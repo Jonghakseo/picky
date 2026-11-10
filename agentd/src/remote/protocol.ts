@@ -193,6 +193,11 @@ export type RemoteErrorCode =
 export interface RemoteError {
   code: RemoteErrorCode;
   message: string;
+  /**
+   * The daemon's own code for a refusal it coded (`runtimeRestarting`, `runtimeUnavailable`, `delayedActionUnavailable`),
+   * so the phone can say why in its own words like the Mac's composer does. Absent for every other failure.
+   */
+  reason?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -283,7 +288,17 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.setModel"), sessionId: IdSchema, provider: IdSchema, modelId: IdSchema }),
   z.object({ type: z.literal("session.setThinking"), sessionId: IdSchema, thinkingLevel: ThinkingLevelSchema }),
   z.object({ type: z.literal("session.setFast"), sessionId: IdSchema, enabled: z.boolean() }),
-  z.object({ type: z.literal("session.setNotify"), sessionId: IdSchema, target: z.enum(["main", "macos"]), enabled: z.boolean() }),
+  /**
+   * `marksUnread` is the "mark as unread when complete" switch: `enabled` is what the user sees, so the daemon's
+   * `setMuteCompletionUnread` (which mutes) gets the opposite.
+   */
+  z.object({ type: z.literal("session.setNotify"), sessionId: IdSchema, target: z.enum(["main", "macos", "marksUnread"]), enabled: z.boolean() }),
+  /** The daemon checks the rules (1 to 200 characters, no line breaks); this only bounds what the gateway forwards. */
+  z.object({ type: z.literal("session.rename"), sessionId: IdSchema, title: z.string().min(1).max(1000) }),
+  /** A new Pickle that resumes from a snapshot of this one's Pi transcript; the gateway names it, like `pickle.create`. */
+  z.object({ type: z.literal("session.duplicate"), sessionId: IdSchema }),
+  /** Permanent deletion; the gateway refuses it for a Pickle it does not know to be archived. */
+  z.object({ type: z.literal("session.delete"), sessionId: IdSchema }),
   // App-owned actions. The gateway forwards these to the hub inside Picky.app.
   z.object({ type: z.literal("session.markRead"), sessionId: IdSchema }),
   z.object({ type: z.literal("session.archive"), sessionId: IdSchema, archived: z.boolean() }),

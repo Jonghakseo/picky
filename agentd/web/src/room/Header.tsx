@@ -36,6 +36,8 @@ export interface HeaderProps {
   onArchive?: () => void;
   onWork?: () => void;
   onMenu?: () => void;
+  /** Makes the usage chip a button that opens the usage details (and "compact"). */
+  onContext?: () => void;
 }
 
 const STATUS_CLASS: Record<RemoteRoomStatus, string> = {
@@ -85,6 +87,21 @@ export function contextLabel(percent: number | null | undefined): string {
   return `${Math.round(Math.max(0, Math.min(100, percent)))}%`;
 }
 
+function ContextBar({ percent, label }: { percent: number | null | undefined; label: string }): JSX.Element {
+  return (
+    <>
+      <span class="ctx-bar">
+        <span
+          class="ctx-fill"
+          style={{ "--ctx": percent === null || percent === undefined ? "0%" : label } as JSX.CSSProperties}
+        />
+      </span>
+      <span class="ctx-label">{label}</span>
+      <span class="sr-only">{t("hud.conversation.meta.context", label)}</span>
+    </>
+  );
+}
+
 export function Header(props: HeaderProps): JSX.Element {
   const { title, status, contextUsage } = props;
   const corner = statusCornerMark(status);
@@ -110,16 +127,21 @@ export function Header(props: HeaderProps): JSX.Element {
       {/* An idle Picky room shows no status: "done" would claim a turn that never ran. */}
       {status === "idle" ? null : <span class="hdr-status">{statusLabel}</span>}
       {contextUsage ? (
-        <span class={`ctx ${contextBandClass(percent)}`}>
-          <span class="ctx-bar">
-            <span
-              class="ctx-fill"
-              style={{ "--ctx": percent === null || percent === undefined ? "0%" : label } as JSX.CSSProperties}
-            />
+        props.onContext ? (
+          <button
+            class={`ctx ${contextBandClass(percent)}`}
+            type="button"
+            title={t("hud.contextCompaction.open.help")}
+            aria-haspopup="dialog"
+            onClick={props.onContext}
+          >
+            <ContextBar percent={percent} label={label} />
+          </button>
+        ) : (
+          <span class={`ctx ${contextBandClass(percent)}`}>
+            <ContextBar percent={percent} label={label} />
           </span>
-          <span class="ctx-label">{label}</span>
-          <span class="sr-only">{t("hud.conversation.meta.context", label)}</span>
-        </span>
+        )
       ) : null}
       {props.showWork ? (
         <button class="hdr-icon hdr-work" type="button" onClick={props.onWork}>

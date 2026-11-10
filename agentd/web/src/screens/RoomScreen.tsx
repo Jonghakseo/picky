@@ -9,6 +9,7 @@ import { RoomView } from "picky:room";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 import type { RemoteRoom } from "../../../src/remote/protocol";
 import type { RoomActions, RoomViewModel } from "../room/contract";
+import { offerArchiveUndo } from "../app/archive-undo";
 import { t } from "../app/i18n";
 import { backToList, navigate } from "../app/navigation";
 import type { AppStore } from "../app/store";
@@ -57,6 +58,9 @@ function roomActions(store: AppStore, roomId: string): RoomActions {
     },
     back: backToList,
     openRoom: (id) => navigate({ name: "room", roomId: id }),
+    offerArchiveUndo: (sessionId, title) => {
+      offerArchiveUndo(sessionId, title);
+    },
     loadDraft: () => store.loadDraft(roomId),
     saveDraft: (text) => store.saveDraft(roomId, text),
     holdReload: () => store.holdReload(),

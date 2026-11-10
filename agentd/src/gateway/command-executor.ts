@@ -36,6 +36,9 @@ const SESSION_ALREADY_EXISTS_CODE = "sessionAlreadyExists";
 /** The daemon's own refusal text (`async-control-coordinator.ts`), so a phone sees the same words whichever side refuses. */
 export const ARCHIVED_SESSION_REFUSAL = "Cannot send input to an archived session";
 
+/** The daemon's own refusal text for a deletion of a Pickle that is not archived (`SessionSupervisor.deleteSession`). */
+export const NOT_ARCHIVED_DELETE_REFUSAL = "Cannot delete a session that is not archived";
+
 export interface CommandContext {
   hubConnected: boolean;
   hubRequest: (deviceId: string, request: HubRequest) => Promise<unknown>;
@@ -65,14 +68,17 @@ export interface CommandContext {
 }
 
 export class RemoteCommandError extends Error {
-  constructor(readonly code: RemoteErrorCode, message: string) {
+  constructor(readonly code: RemoteErrorCode, message: string, readonly reason?: string) {
     super(message);
   }
 
   toRemoteError(): RemoteError {
-    return { code: this.code, message: this.message };
+    return { code: this.code, message: this.message, ...(this.reason !== undefined ? { reason: this.reason } : {}) };
   }
 }
+
+/** A daemon code is a short identifier; anything else (a sentence, a path) is not forwarded as one. */
+const DAEMON_REASON_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
 export async function executeCommand(
   context: CommandContext,
@@ -83,11 +89,7 @@ export async function executeCommand(
 ): Promise<unknown> {
   if (!context.hubConnected) throw new RemoteCommandError("macOffline", "Picky on the Mac is not connected.");
 
-  // The daemon refuses input to an archived Pickle, but a forwarded command is a runtime command: the Host starts the
-  // Pickle's child first, and an archived Pickle's child is never idle-released. Stop it here, before any of that.
-  if ((command.type === "session.send" || command.type === "session.schedule") && context.pickleArchivedState?.(command.sessionId) === true) {
-    throw new RemoteCommandError("rejected", ARCHIVED_SESSION_REFUSAL);
-  }
+  refuseUnsafeCommand(context, command);
 
   const text = await buildCommandText(context, command);
   recordCommandAudit(context, deviceId, command, text, commandId);
@@ -115,6 +117,24 @@ export async function executeCommand(
     }
     case "pickleCreate":
       return createPickle(context, derivePickleSessionId(deviceId, commandId), plan.cwd, plan.text);
+    case "pickleDuplicate":
+      return duplicatePickle(context, derivePickleSessionId(deviceId, commandId), plan.sourceSessionId);
+  }
+}
+
+/**
+ * Commands the gateway stops itself, before anything is forwarded:
+ * - A message to an archived Pickle: the daemon refuses it too, but a forwarded command is a runtime command: the Host starts the
+ *   Pickle's child first, and an archived Pickle's child is never idle-released.
+ * - A deletion of a Pickle that is not known to be archived: the daemon refuses that too, but only the Mac's own list says what is
+ *   archived, so a state not known yet never deletes anything for good.
+ */
+function refuseUnsafeCommand(context: CommandContext, command: RemoteCommand): void {
+  if ((command.type === "session.send" || command.type === "session.schedule") && context.pickleArchivedState?.(command.sessionId) === true) {
+    throw new RemoteCommandError("rejected", ARCHIVED_SESSION_REFUSAL);
+  }
+  if (command.type === "session.delete" && context.pickleArchivedState?.(command.sessionId) !== true) {
+    throw new RemoteCommandError("rejected", NOT_ARCHIVED_DELETE_REFUSAL);
   }
 }
 
@@ -157,6 +177,27 @@ async function createPickle(
   const ready = await context.waitForSession(sessionId, PICKLE_CREATE_SETTLE_MS);
   if (!ready) throw new RemoteCommandError("timeout", "The new Pickle did not start in time.");
   await requireDaemon(context).send({ type: "followUp", sessionId, text }).catch(rethrowAsRemote);
+  return { sessionId };
+}
+
+/**
+ * The copy is named here and created by the Host, like a new Pickle: the same command the Mac app sends
+ * (`PickySessionViewModel.duplicate`), which names the copy and the source and lets the Host start the copy's child. The id
+ * comes from the phone's command, so a resend of an unanswered duplicate finds its copy instead of making a second one.
+ */
+async function duplicatePickle(context: CommandContext, sessionId: string, sourceSessionId: string): Promise<{ sessionId: string }> {
+  const daemon = requireDaemon(context);
+  const created = await daemon.send(
+    { type: "duplicatePickleSession", sessionId, sourceSessionId },
+    PICKLE_CREATE_COMMAND_TIMEOUT_MS,
+  ).then(() => true, (error: unknown) => {
+    if (error instanceof DaemonCommandError && error.code === SESSION_ALREADY_EXISTS_CODE) return false;
+    return rethrowCreationFailure(daemon, error);
+  });
+  if (!created) {
+    const present = await context.waitForSession(sessionId, PICKLE_CREATE_COMMAND_TIMEOUT_MS);
+    if (!present) throw new RemoteCommandError("timeout", "The new Pickle did not start in time.");
+  }
   return { sessionId };
 }
 
@@ -340,7 +381,8 @@ function rethrowAsRemote(error: unknown): never {
   if (error instanceof DaemonCommandError && (error.code === "primaryUnavailable" || error.code === "sessionOwnerUnavailable")) {
     throw new RemoteCommandError("macOffline", message);
   }
-  throw new RemoteCommandError(/timed out/i.test(message) ? "timeout" : "rejected", message);
+  const reason = error instanceof DaemonCommandError && error.code !== undefined && DAEMON_REASON_PATTERN.test(error.code) ? error.code : undefined;
+  throw new RemoteCommandError(/timed out/i.test(message) ? "timeout" : "rejected", message, reason);
 }
 
 function remoteCodeForHubError(code: string): RemoteErrorCode {

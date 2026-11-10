@@ -14,6 +14,7 @@ import type { PlatformFacts } from "../app/platform";
 import type { Route } from "../app/router";
 import type { AppStore } from "../app/store";
 import { IconSprite, Spinner } from "../ui/icons";
+import { ArchiveUndoToast } from "./ArchiveUndoToast";
 import { FilePreviewScreen } from "./FilePreviewScreen";
 import { InstallScreen } from "./InstallScreen";
 import { PairScreen } from "./PairScreen";
@@ -101,6 +102,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       ) : (
         <main class="app-main">{renderRoute()}</main>
       )}
+      <ArchiveUndoToast store={store} />
     </>
   );
 

@@ -1,0 +1,9 @@
+{
+  "$comment": "Phone-only copy for the room's header menu, rename, delete, archive undo and scheduled-send notice (web/src/room/RoomMenu.tsx, screens/ArchiveUndoToast.tsx, room/policy/send-failure.ts). Catalog keys stay in Picky/Resources/Localizable.xcstrings; only wording that exists on the phone alone belongs here. Keys must not collide with the other files in this folder.",
+
+  "remote.room.menu.rename": { "ko": "이름 바꾸기", "en": "Rename" },
+  "remote.room.menu.confirmDelete": { "ko": "한 번 더 누르면 삭제", "en": "Tap again to delete" },
+  "remote.room.menu.deleteFailed": { "ko": "피클을 삭제하지 못했어요. 보관함에 그대로 남아 있어요.", "en": "Couldn't delete the Pickle. It stays in the archive." },
+  "remote.room.menu.undoFailed": { "ko": "되돌리지 못했어요. 보관함에서 복원할 수 있어요.", "en": "Couldn't undo. You can restore it from the archive." },
+  "remote.room.composer.scheduleUnavailable": { "ko": "예약해서 보내려면 Mac의 Picky에 delayed action 플러그인을 설치해 주세요.", "en": "To send at a set time, install the delayed action plugin in Picky on your Mac." }
+}

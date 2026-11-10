@@ -19,7 +19,9 @@ export type CommandPlan =
   | { target: "primaryDaemon"; command: DaemonCommand; timeoutMs?: number }
   | { target: "hub"; request: HubRequest }
   /** Two steps: the Host creates the Pickle (the executor names it), then the owning daemon gets the text. */
-  | { target: "pickleCreate"; cwd: string; text?: string };
+  | { target: "pickleCreate"; cwd: string; text?: string }
+  /** The Host creates the copy (the executor names it); the copy's own child builds it from the source's stored record. */
+  | { target: "pickleDuplicate"; sourceSessionId: string };
 
 export interface CommandPlanInput {
   command: RemoteCommand;
@@ -29,6 +31,9 @@ export interface CommandPlanInput {
 
 /** The Host holds a restore while the Pickle's child starts (up to 40 s); the link's 10 s default would give up on a healthy one. */
 const ARCHIVE_COMMAND_TIMEOUT_MS = 60_000;
+
+/** The app waits 30 s for a deletion (`PickySessionArchiveCoordinator.delete`): the owner settles connected work first. */
+const DELETE_COMMAND_TIMEOUT_MS = 30_000;
 
 type PlannerFor<Type extends RemoteCommand["type"]> = (
   command: Extract<RemoteCommand, { type: Type }>,
@@ -56,11 +61,21 @@ const PLANNERS: CommandPlanners = {
   "session.setModel": (command) => daemon(command.sessionId, { type: "setSessionModel", sessionId: command.sessionId, provider: command.provider, modelId: command.modelId }),
   "session.setThinking": (command) => daemon(command.sessionId, { type: "setSessionThinkingLevel", sessionId: command.sessionId, thinkingLevel: command.thinkingLevel }),
   "session.setFast": (command) => daemon(command.sessionId, { type: "setSessionFastMode", sessionId: command.sessionId, enabled: command.enabled }),
-  "session.setNotify": (command) => daemon(command.sessionId, {
-    type: command.target === "main" ? "setNotifyMainOnCompletion" : "setNotifyMacOSOnCompletion",
-    sessionId: command.sessionId,
-    enabled: command.enabled,
-  }),
+  "session.setNotify": (command) => {
+    switch (command.target) {
+      case "main":
+        return daemon(command.sessionId, { type: "setNotifyMainOnCompletion", sessionId: command.sessionId, enabled: command.enabled });
+      case "macos":
+        return daemon(command.sessionId, { type: "setNotifyMacOSOnCompletion", sessionId: command.sessionId, enabled: command.enabled });
+      // The phone's switch says "marks unread"; the daemon's setting mutes the mark, so the meaning flips here and nowhere else.
+      case "marksUnread":
+        return daemon(command.sessionId, { type: "setMuteCompletionUnread", sessionId: command.sessionId, enabled: !command.enabled });
+    }
+  },
+  // The command the app's title editor sends (`PickySessionViewModel.renameSession`).
+  "session.rename": (command) => daemon(command.sessionId, { type: "renameSession", sessionId: command.sessionId, title: command.title }),
+  "session.duplicate": (command) => ({ target: "pickleDuplicate", sourceSessionId: command.sessionId }),
+  "session.delete": (command) => daemon(command.sessionId, { type: "deleteSession", sessionId: command.sessionId }, DELETE_COMMAND_TIMEOUT_MS),
   // The owning daemon keeps the unread mark (domain/session-unread.ts), as it does for the Mac.
   "session.markRead": (command) => daemon(command.sessionId, { type: "markSessionRead", sessionId: command.sessionId }),
   // No `archiveMode`: the owner takes the same path as the app's archive without a choice (it refuses with "archive_mode_required"

@@ -1,0 +1,33 @@
+/**
+ * Editing a queued or scheduled message in the composer without losing what was being written.
+ *
+ * Swift source: `PickyComposerScheduledModel` (Picky/HUD/Conversation/PickyComposerScheduledModel.swift): `beginEdit` keeps the
+ * draft from before the edit, cancel and save give it back, and `reconcile` ends an edit whose row is gone.
+ */
+import type { PickyAgentSession } from "../../../../src/protocol";
+
+export type EditTarget = { kind: "queue"; itemId: string } | { kind: "scheduled"; scheduledId: string };
+
+export interface EditInProgress<Target extends EditTarget = EditTarget> {
+  target: Target;
+  /** The composer's text before the first edit began. */
+  restoredDraft: string;
+}
+
+/**
+ * Starting an edit. Switching to another row mid-edit keeps the original draft, not the text of the row being abandoned.
+ */
+export function beginEdit<Target extends EditTarget>(current: EditInProgress | null, target: Target, currentDraft: string): EditInProgress<Target> {
+  return { target, restoredDraft: current?.restoredDraft ?? currentDraft };
+}
+
+/** Whether the row being edited is still in the Pickle's queue or scheduled messages. */
+export function editedRowExists(
+  target: EditTarget,
+  session: Pick<PickyAgentSession, "queuedFollowUps" | "scheduledMessages"> | undefined,
+): boolean {
+  // Nothing is known until the first snapshot: an edit never ends for lack of data.
+  if (!session) return true;
+  if (target.kind === "queue") return (session.queuedFollowUps ?? []).some((item) => item.id === target.itemId);
+  return (session.scheduledMessages ?? []).some((message) => message.id === target.scheduledId);
+}

@@ -8,6 +8,8 @@
 #   studio/vm.sh ssh CMD   run a command in the guest
 #   studio/vm.sh gui CMD   run a command inside the guest's login session
 #   studio/vm.sh clip TEXT put text on the guest's clipboard (paste with alt-v)
+#   studio/vm.sh push      copy studio/assets and the sheet mockup to ~/Studio in the guest
+#   studio/vm.sh clock H   show hour H (0-23) in the guest's menu bar by changing its time zone
 #   studio/vm.sh stop      shut down, keep the disk (settings and sign-ins stay)
 #   studio/vm.sh destroy   shut down and delete the VM
 #
@@ -91,7 +93,7 @@ cmd_up() {
   else
     stop_vnc_session
     : > "$LOG"
-    nohup "$PICKY_VM_TART" run --no-graphics --vnc-experimental "$VM" >"$LOG" 2>&1 &
+    nohup "$PICKY_VM_TART" run --no-graphics --no-audio --vnc-experimental "$VM" >"$LOG" 2>&1 &
     echo "▶ Booting $VM (tart pid $!)"
   fi
   local ip url
@@ -106,6 +108,8 @@ cmd_up() {
     printf 'IP=%s\nVNC_PORT=%s\nVNC_PASSWORD=%s\n' \
       "$ip" "${url##*:}" "$(echo "$url" | sed -E 's#vnc://:([^@]+)@.*#\1#')" > "$STATE" )
   set_display_mode "$ip"
+  # The fictional pages are served from the guest itself (see cmd_push).
+  vm_ssh "$ip" "[ -x ~/Studio/serve.sh ] && ! pgrep -qf 'http.server 80' && (echo '$PICKY_VM_PASSWORD' | sudo -S -p '' nohup ~/Studio/serve.sh >/tmp/serve.log 2>&1 &) ; true"
   start_vnc_session
   echo "✅ $VM is up at $ip, ${POINTS_WIDE}x${POINTS_HIGH} @2x. Shots: studio/vnc.py"
 }
@@ -138,6 +142,32 @@ cmd_clip() {
   cmd_gui "sh -c 'pbcopy < /tmp/picky-clip.txt'"
 }
 
+cmd_push() {
+  local ip
+  ip="$(guest_ip)"
+  tar -C "$SCRIPT_DIR" -cf - assets | vm_ssh_stdin "$ip" 'mkdir -p ~/Studio && tar -C ~/Studio -xf -'
+  tar -C "$ROOT/tools/product-content" -cf - sheets | vm_ssh_stdin "$ip" 'mkdir -p ~/Studio/site && tar -C ~/Studio/site -xf -'
+  vm_ssh "$ip" 'cp ~/Studio/assets/pages/*.html ~/Studio/site/ && ls ~/Studio/site'
+}
+
+# The film follows one working day by the menu bar clock. Changing the guest's
+# time zone moves the hour and leaves real time alone, so sign-ins and
+# certificates keep working. Minutes stay the real ones.
+cmd_clock() {
+  local want="$1" utc offset zone
+  # Cities without daylight saving time, from UTC-11 to UTC+14.
+  local zones=(Pacific/Pago_Pago Pacific/Honolulu Pacific/Gambier Pacific/Pitcairn America/Phoenix
+    America/Costa_Rica America/Bogota America/La_Paz America/Argentina/Buenos_Aires America/Noronha
+    Atlantic/Cape_Verde Africa/Abidjan Africa/Lagos Africa/Johannesburg Asia/Riyadh Asia/Dubai
+    Asia/Karachi Asia/Dhaka Asia/Bangkok Asia/Singapore Asia/Seoul Australia/Brisbane
+    Pacific/Guadalcanal Pacific/Tarawa Pacific/Tongatapu Pacific/Kiritimati)
+  utc="$(date -u +%H)"
+  offset=$(( (want - 10#$utc + 24) % 24 ))
+  [ "$offset" -gt 14 ] && offset=$(( offset - 24 ))
+  zone="${zones[$(( offset + 11 ))]}"
+  vm_ssh "$(guest_ip)" "echo '$PICKY_VM_PASSWORD' | sudo -S -p '' systemsetup -settimezone $zone >/dev/null 2>&1; date '+%m-%d %H:%M'"
+}
+
 cmd_stop() {
   stop_vnc_session
   vm_stop "$VM"
@@ -151,7 +181,9 @@ case "${1:-}" in
   ssh) shift; vm_ssh "$(guest_ip)" "$@" ;;
   gui) shift; cmd_gui "$*" ;;
   clip) cmd_clip "$2" ;;
+  push) cmd_push ;;
+  clock) cmd_clock "$2" ;;
   stop) cmd_stop ;;
   destroy) cmd_stop; vm_tart delete "$VM"; echo "▶ $VM deleted" ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
 esac

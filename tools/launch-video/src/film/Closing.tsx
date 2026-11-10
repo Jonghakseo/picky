@@ -78,7 +78,7 @@ export const Phone: FC<{ lang: Lang; length: number }> = ({ lang, length }) => {
 };
 
 // The setup window in the three setup shots, in desktop points.
-const setupWindow = { left: 480, top: 164, width: 1088, height: 768 };
+const setupWindow = { left: 450, top: 154, width: 1021, height: 721 };
 const setupShots = ["setup-1-connect", "setup-2-five-of-five", "setup-3-ready"];
 
 /** Setup, last: three real screens of the three steps, as proof that starting is short. */

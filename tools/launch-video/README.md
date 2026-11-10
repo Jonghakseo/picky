@@ -8,15 +8,17 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 |---|---|
 | `studio/vm.sh` | The shooting VM: a clone of the UI gate's golden VM (`scripts/vm-ui-gate/`), 1920x1080 @2x, headless. |
 | `studio/vnc.py` | Takes shots and sends clicks and keys through the VM's framebuffer. |
+| `studio/fonts.sh` | Fetches the film's typeface, Paperlogy (SIL OFL 1.1), into `public/fonts/` from a pinned commit, with checksums. |
 | `src/lib/design.ts` | The film's colors, frame, and type family. |
 | `src/lib/motion.ts` | Easing curves, keyframe tracks, beats to seconds. |
 | `src/components/` | `Stage` (the dark room and grain), `Type` (display type, keycaps), `Mascot`. |
-| `src/film/` | The film. `Film.tsx` is the timeline and the sound cues, `Cases.tsx` the use cases as data (shots, camera, words), `Opening.tsx` and `Closing.tsx` the scenes without a screen, `kit.tsx` the shared moves, `copy.ts` every word on screen. |
+| `src/film/` | The film. `Film.tsx` holds the two timelines (the 60 second film and the 20 second cut) and their sound cues, `Cases.tsx` the use cases as data (shots, camera, words), `Opening.tsx` and `Closing.tsx` the scenes without a screen, `kit.tsx` the shared moves, `copy.ts` every word on screen. |
 | `studio/assets/` | The fictional material the cases run on: pages, quotes, a memo, a meeting script, the shop repository. |
 | `audio/sfx.py` | Synthesises the sound effects. |
 | `public/shots/` | Shots from the VM. Git-ignored: they are large and show a real account's answers. |
 | `audio/cut.py`, `audio/cuts.json` | Cuts the music beds out of the chosen track on bar lines and checks the splices. The map of which bars play when is the JSON. |
 | `public/audio/` | Music candidates and the chosen track. Git-ignored; the licence and measurements are in the brief. |
+| `public/fonts/` | Paperlogy, fetched by `studio/fonts.sh`. Git-ignored. |
 
 Everything generated goes to `build/launch-video/` (git-ignored): `music/` for the cut beds, `out/` for renders, `review/` for contact sheets, `studio/` for the VM's state and logs.
 
@@ -37,7 +39,7 @@ tools/launch-video/studio/vm.sh install   # the released Picky.dmg into the gues
 tools/launch-video/studio/vm.sh ssh 'open -a /Applications/Picky.app'
 
 cd tools/launch-video
-studio/vnc.py shot public/shots/ko/first-run.png
+studio/vnc.py shot public/shots/ko/first-run.png   # ko and en are shot separately, in VMs of their own (below)
 studio/vnc.py move 1019 422 wait 0.4 click wait 1.5 shot public/shots/ko/first-run-allowed.png
 studio/vnc.py drag 360 56 480 100        # move a window by its toolbar
 
@@ -48,6 +50,18 @@ for i in $(seq -w 1 30); do studio/vnc.py wait 0.3 snap public/shots/ko/takes/as
 tools/launch-video/studio/vm.sh stop      # keeps the disk: settings and sign-ins stay
 ```
 
+Each language has its own VM, so a reshoot of one never disturbs the other's windows, Pickles, and sign-ins. `picky-video-studio` is the Korean one. The English one is a clone of it with the system language switched and Picky's data cleared; every command takes it through `PICKY_VIDEO_VM`:
+
+```bash
+tart clone picky-video-studio picky-video-studio-en      # with the Korean VM stopped
+export PICKY_VIDEO_VM=picky-video-studio-en
+studio/vm.sh up && studio/vm.sh push
+studio/vm.sh ssh 'defaults write -g AppleLanguages -array en-US ko-KR; defaults write -g AppleLocale en_US'
+studio/vm.sh stop && studio/vm.sh up                      # a full restart, see the limits below
+```
+
+Only one of the two runs at a time: they share `build/launch-video/studio/state.env`. English shots keep the Korean ones' window frames, so the camera positions in `Cases.tsx` serve both. Give a Pickle, a dock group, and a meeting a name of about 14 letters or fewer, or the dock cuts it short.
+
 `~/Studio/picky` in the guest wraps the CLI inside Picky.app (`Contents/Resources/agentd/dist/cli.js` run by the bundled Node). `submit` sends a request with the live screen as context, the way a spoken or typed one does; `alarm-add`, `inbox-add`, `meeting-import`, and `pickle-create` stage the other cases. `shot` waits for a still screen; `snap` does not, so a loop of snaps catches an answer arriving. Keep the frames that tell the story as named shots and delete the rest of the take.
 
 Coordinates are guest points. A shot waits until the screen has been still for half a second.
@@ -57,6 +71,7 @@ Limits found on 2026-11-10 (Tart 2.41.1, macOS 27.0 guest):
 - The guest cannot capture its own screen over SSH: SIP is on and `screencapture` has no Screen Recording grant. Shots therefore come from Virtualization's VNC server (`tart run --vnc-experimental`).
 - That server is experimental. It answers one full-frame request per connection and then reports only changes, and a quickly repeated connection crashed tart, taking the VM down (`_VZVNCServer`, assertion in `addAccessorObserver`). `vnc.py serve` holds one connection for the whole session. Do not connect another VNC client to the port.
 - `tart set --display` only offers a mode; the guest keeps its last one. `vm.sh up` selects 1920x1080 @2x from inside the guest.
+- After the guest restarts on its own (`shutdown -r`), the VNC session keeps the old picture wherever the new one did not change: a shot then mixes both. Stop the VM and start it again (`vm.sh stop`, `vm.sh up`) instead of restarting from inside.
 - Restarting the VNC session while the VM runs is not safe: it worked twice after a 12 second wait and crashed tart the third time. A change to `vnc.py` takes effect at the next VM boot.
 - The guest has no microphone and no Korean on-device transcription. Push-to-Talk's listening state opens with `picky ptt press`; a meeting's notes come from an imported transcript.
 - The VM runs with `--no-audio`. With audio on, the guest plays through this Mac's speakers and listens to its microphone.
@@ -73,15 +88,17 @@ Limits found on 2026-11-10 (Tart 2.41.1, macOS 27.0 guest):
 ```bash
 cd tools/launch-video
 pnpm install
+studio/fonts.sh                                   # the typeface, once
 pnpm run studio                                   # preview in the browser
 audio/sfx.py && audio/cut.py                      # sound effects and beds, then copy the beds:
 cp ../../build/launch-video/music/ramp-it-up-60s.wav public/audio/bed-60s.wav
+cp ../../build/launch-video/music/ramp-it-up-20s.wav public/audio/bed-20s.wav
 pnpm run render Draft-ko ../../build/launch-video/out/picky-launch-ko-draft.mp4 --image-format=jpeg --crf=18   # 30 fps
-pnpm run render Film-ko ../../build/launch-video/out/picky-launch-ko.mp4 --crf=16                            # 60 fps
+studio/master.sh                                  # all four films at 60 fps, -14 LUFS
 pnpm run render Film-ko ../../build/launch-video/out/picky-launch-ko-4k.mp4 --scale=2                        # 3840x2160
 ```
 
-Compositions are `Film-<lang>` (60 fps) and `Draft-<lang>` (30 fps), the same film. A shot is 3840x2160 and the stage is 1920x1080, so a camera zoom up to 2 stays sharp at 1080p output.
+Compositions are `Film-<lang>` and `Cut-<lang>` (60 fps: the 60 second film and the 20 second cut) with `Draft-<lang>` and `CutDraft-<lang>` (30 fps) as their drafts, the same timelines. A shot is 3840x2160 and the stage is 1920x1080, so a camera zoom up to 2 stays sharp at 1080p output.
 
 ## Rules for scenes
 

@@ -260,8 +260,9 @@ const Chores: FC<{ t: number; lang: Lang }> = ({ t, lang }) => {
 	);
 };
 
-export const Opening: FC<{ lang: Lang }> = ({ lang }) => {
-	const t = useSeconds();
+/** `rate` 2 plays the same eight seconds in four, for the 20 second cut. */
+export const Opening: FC<{ lang: Lang; rate?: number }> = ({ lang, rate = 1 }) => {
+	const t = useSeconds() * rate;
 	return t < cut.paste ? <Capture t={t} lang={lang} /> : <Chores t={t} lang={lang} />;
 };
 

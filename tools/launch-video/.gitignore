@@ -2,3 +2,5 @@ node_modules/
 # Shots from the VM are large and hold a real account's answers; see README.md.
 public/shots/
 public/audio/
+# Fetched by studio/fonts.sh.
+public/fonts/

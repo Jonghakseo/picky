@@ -45,7 +45,28 @@ const copy = {
 		switchLang: "ko",
 		download: "Download for macOS",
 		meta: "Apple silicon, macOS 14.2 or later",
-		heroAlt: "“Where do I click?” Picky marks Pivot table in a spreadsheet menu with a numbered card and replies beside the cursor",
+		// The first screen's film. Chapter names and the lines people say are the film's own
+		// (tools/launch-video/src/film/copy.ts); `scenes` follows the backdrop loop's order.
+		film: {
+			label: "Picky launch film, 60 seconds",
+			watch: "Watch the 60-second film",
+			soundOn: "Sound on",
+			soundOff: "Sound off",
+			close: "Close",
+			pause: "Pause background video",
+			play: "Play background video",
+			chapters: ["Ask.", "Have it done.", "Hand it off."],
+			scenes: [
+				{ chapter: 1, said: "Where do I click for sales per client?" },
+				{ chapter: 1, said: "Show this page in English" },
+				{ chapter: 2, said: "Add these three to Reminders" },
+				{ chapter: 3, said: "Have a Pickle compare the three quotes" },
+				{ chapter: 3, said: "Fix the checkout button that won’t click" },
+				{ chapter: 3, fact: "No bot in the call" },
+				{ chapter: 3, said: "Summarize yesterday’s sales every day at 9" },
+				{ chapter: 3, said: "Tell me to leave at 6:15" }
+			]
+		},
 		intro: [
 			"“Where do I click to see total sales by client?”<br>Mark the part you mean and ask."
 		],
@@ -125,7 +146,26 @@ const copy = {
 		switchLang: "en",
 		download: "macOS용 다운로드",
 		meta: "Apple silicon, macOS 14.2 이상",
-		heroAlt: "“여기서 뭘 눌러야 해?” Picky가 스프레드시트의 피벗 테이블 메뉴에 번호 카드를 붙이고 커서 옆에서 답하는 화면",
+		film: {
+			label: "Picky 소개 영상, 60초",
+			watch: "60초 영상 보기",
+			soundOn: "소리 켜기",
+			soundOff: "소리 끄기",
+			close: "닫기",
+			pause: "배경 영상 일시정지",
+			play: "배경 영상 재생",
+			chapters: ["물어보세요", "부탁하세요", "맡겨두세요"],
+			scenes: [
+				{ chapter: 1, said: "거래처별 매출 합계를 보려면 어디 눌러?" },
+				{ chapter: 1, said: "이 페이지 한국어로 보여줘" },
+				{ chapter: 2, said: "이 세 가지, 미리 알림에 추가해줘" },
+				{ chapter: 3, said: "피클로 견적서 세 개 비교해줘" },
+				{ chapter: 3, said: "결제 버튼 안 눌리는 거 고쳐줘" },
+				{ chapter: 3, fact: "회의방에 봇 없이" },
+				{ chapter: 3, said: "매일 오전 9시에 어제 매출 요약해줘" },
+				{ chapter: 3, said: "6시 50분에 퇴근하라고 알려줘" }
+			]
+		},
 		intro: [
 			"“거래처별 매출 합계를 보려면 어디 눌러?”<br>막힌 곳을 표시하고 바로 물어보세요."
 		],
@@ -188,6 +228,14 @@ const copy = {
 		privacyLink: "개인정보 처리 안내"
 	}
 }[lang];
+
+// What the caption under the first screen shows for each scene of the backdrop loop.
+const scenes = copy.film.scenes.map((scene) => ({
+	number: `0${scene.chapter}`,
+	verb: copy.film.chapters[scene.chapter - 1],
+	line: "said" in scene ? `\u201c${scene.said}\u201d` : scene.fact,
+	said: "said" in scene,
+}));
 
 const url = `https://picky.day${prefix}/`;
 const image = `https://picky.day${images}/01-hero.jpg`;
@@ -279,6 +327,8 @@ const structuredData = {
 		<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />
 		<link rel="icon" href="/favicon-192.png" type="image/png" sizes="192x192" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<!-- The first screen's picture until the loop starts. -->
+		<link rel="preload" as="image" href={`/film/backdrop-${lang}.jpg`} fetchpriority="high" />
 	</head>
 	<body>
 		<nav class="site-nav" aria-label={lang === "ko" ? "사이트" : "Site"}>
@@ -291,16 +341,71 @@ const structuredData = {
 			</a>
 		</nav>
 
+		<!--
+			The first screen: the film's wordless loop plays large behind the page's own words.
+			Files come from tools/launch-video/studio/web.sh; the script is src/landing-film.ts.
+		-->
 		<header class="hero">
-			<!-- Sized from the SVG (1940x512) so nothing moves when it arrives; fetched first. -->
-			<img class="logo" src="/images/logo.svg" alt="Picky" width="200" height="53" fetchpriority="high" />
-			<h1 class="tagline">{copy.headline.map((line) => <span>{line}</span>)}</h1>
-			<p class="hero-summary">{copy.summary}</p>
-			<a class="download" href="https://dl.picky.day/Picky.dmg" data-download="hero">{copy.download}</a>
-			<p class="meta"><span data-version></span>{copy.meta}</p>
-			<a class="coding-link" href="#coding">{copy.codingLink}</a>
-			<img class="hero-shot" src={`${images}/${webp("01-hero.jpg")}`} alt={copy.heroAlt} width="1600" height="1000" />
+			<video
+				class="hero-film"
+				poster={`/film/backdrop-${lang}.jpg`}
+				muted
+				loop
+				playsinline
+				preload="auto"
+				disablepictureinpicture
+				aria-hidden="true"
+				tabindex="-1"
+				data-film-backdrop
+			>
+				<source src={`/film/backdrop-${lang}-small.mp4`} media="(max-width: 760px)" type="video/mp4" />
+				<source src={`/film/backdrop-${lang}.mp4`} type="video/mp4" />
+			</video>
+			<div class="hero-shade"></div>
+			<div class="hero-copy">
+				<!-- Sized from the SVG (1940x512) so nothing moves when it arrives. -->
+				<img class="logo" src="/images/logo.svg" alt="Picky" width="150" height="40" />
+				<h1 class="tagline">{copy.headline.map((line) => <span>{line}</span>)}</h1>
+				<p class="hero-summary">{copy.summary}</p>
+				<div class="hero-actions">
+					<a class="download" href="https://dl.picky.day/Picky.dmg" data-download="hero">{copy.download}</a>
+					<button class="hero-watch" type="button" data-film-open>
+						<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>
+						{copy.film.watch}
+					</button>
+				</div>
+				<p class="meta"><span data-version></span>{copy.meta}</p>
+			</div>
+			<div class="hero-foot">
+				<!-- Names the scene playing behind. Decorative, so screen readers skip its changes. -->
+				<p class="hero-caption" aria-hidden="true" data-film-caption data-scenes={JSON.stringify(scenes)}>
+					<i>{scenes[0].number}</i>
+					<span class="rule"></span>
+					<b>{scenes[0].verb}</b>
+					<q data-said={String(scenes[0].said)}>{scenes[0].line}</q>
+				</p>
+				<a class="coding-link" href="#coding">{copy.codingLink}</a>
+				<button class="hero-pause" type="button" aria-label={copy.film.pause} data-film-pause data-label-pause={copy.film.pause} data-label-play={copy.film.play}>
+					<svg class="when-playing" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>
+					<svg class="when-paused" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>
+				</button>
+			</div>
 		</header>
+
+		<!-- The whole film. It opens silent; sound is one button away. -->
+		<dialog class="theater" aria-label={copy.film.label} data-film-theater>
+			<video src={`/film/film-${lang}.mp4`} poster={`/film/film-${lang}.jpg`} controls muted playsinline preload="none"></video>
+			<div class="theater-bar">
+				<button class="theater-button" type="button" aria-pressed="false" data-film-sound data-label-on={copy.film.soundOn} data-label-off={copy.film.soundOff}>
+					<svg class="when-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3l5-4v13l-5-4H4z" fill="currentColor" /><path d="M16.5 9.5l5 5m0-5l-5 5" /></svg>
+					<svg class="when-sounding" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3l5-4v13l-5-4H4z" fill="currentColor" /><path d="M16 9a4.5 4.5 0 0 1 0 6m2.8-8.5a8.5 8.5 0 0 1 0 11" /></svg>
+					<span>{copy.film.soundOn}</span>
+				</button>
+				<button class="theater-button" type="button" aria-label={copy.film.close} data-film-close>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+				</button>
+			</div>
+		</dialog>
 
 		<main>
 			<section class="intro">
@@ -357,6 +462,7 @@ const structuredData = {
 		<script>
 			import "../analytics.ts";
 			import "../landing-version.ts";
+			import "../landing-film.ts";
 			import { rememberLanguageLinks } from "../language.ts";
 
 			rememberLanguageLinks();

@@ -14,6 +14,7 @@ const cuts: readonly [name: string, edit: keyof typeof timelines, fps: number][]
 	["Draft", "film", 30],
 	["Cut", "cut", 60],
 	["CutDraft", "cut", 30],
+	["Backdrop", "backdrop", 30],
 ];
 
 export const Root: FC = () => (
@@ -28,7 +29,7 @@ export const Root: FC = () => (
 					width={frame.width}
 					height={frame.height}
 					fps={fps}
-					durationInFrames={timelines[edit].length * fps}
+					durationInFrames={Math.round(timelines[edit].length * fps)}
 				/>
 			)),
 		)}

@@ -16,41 +16,141 @@
 body { margin: 0; }
 img { max-width: 100%; height: auto; display: block; }
 
+/*
+ * The first screen is the launch film's own room: ink, with the film's wordless loop playing
+ * large behind the words. It stays dark in light mode too, like the film.
+ */
 .hero {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	text-align: center;
-	padding: 4rem 1.5rem 2rem;
-	gap: 0.75rem;
+	--text: #f4f6ff;
+	--muted: rgb(244 246 255 / 0.66);
+	--accent: #6699ff;
+	position: relative;
+	isolation: isolate;
+	overflow: clip;
+	height: 100svh;
+	min-height: 620px;
+	max-height: 1200px;
+	color: var(--text);
+	background: #05070e;
 }
-.logo { margin-bottom: 0.5rem; }
-.tagline { font-size: clamp(1.5rem, 3.5vw, 2.5rem); line-height: 1.25; font-weight: 600; margin: 0; max-width: 48rem; }
+.hero-film {
+	position: absolute; inset: 0; z-index: -2;
+	width: 100%; height: 100%; object-fit: cover; object-position: 62% 40%;
+	filter: brightness(0.9);
+}
+/* Dark where the words are, clear where the screen is, and a floor for the page below. */
+.hero-shade {
+	position: absolute; inset: 0; z-index: -1; pointer-events: none;
+	background:
+		linear-gradient(to bottom, rgb(5 7 14 / 0.55) 0%, rgb(5 7 14 / 0) 16%, rgb(5 7 14 / 0) 62%, rgb(5 7 14 / 0.92) 100%),
+		linear-gradient(to right, rgb(5 7 14 / 0.95) 0%, rgb(5 7 14 / 0.86) 30%, rgb(5 7 14 / 0.34) 60%, rgb(5 7 14 / 0.12) 100%);
+}
+/* The screen goes out of focus under the words and stays sharp beside them. */
+.hero-shade::before {
+	content: ""; position: absolute; inset: 0;
+	-webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+	-webkit-mask-image: linear-gradient(to right, #000 0%, #000 30%, transparent 56%);
+	mask-image: linear-gradient(to right, #000 0%, #000 30%, transparent 56%);
+}
+.hero-copy {
+	position: absolute; left: clamp(1.5rem, 6.2vw, 7.5rem); top: 50%; transform: translateY(-52%);
+	display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem;
+	max-width: min(40rem, calc(100vw - 3rem));
+}
+.logo { margin-bottom: 1.75rem; }
+/* The film's turn: the old way small and dim, the new way large. */
+.tagline { font-size: clamp(2.4rem, 5.6vw, 4.75rem); line-height: 1.06; font-weight: 700; letter-spacing: -0.035em; margin: 0; white-space: nowrap; }
 .tagline span { display: block; }
-.tagline, .hero-summary, .intro p { word-break: keep-all; text-wrap: balance; }
+.tagline span:first-child { font-size: 0.38em; font-weight: 600; letter-spacing: -0.015em; color: var(--muted); margin-bottom: 0.55em; }
+.hero-summary, .intro p { word-break: keep-all; text-wrap: balance; }
 .tour figcaption { text-wrap: pretty; }
 .privacy p { text-wrap: balance; }
-.hero-summary { max-width: 38rem; margin: 0.5rem 0 0; color: var(--muted); }
+.hero-summary { max-width: 30rem; margin: 0.75rem 0 0; font-size: 1.1rem; color: var(--muted); text-wrap: pretty; }
 .meta { color: var(--muted); font-size: 0.875rem; margin: 0; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1.25rem; }
 
 .download {
-	margin-top: 1rem;
-	padding: 0.8rem 1.75rem;
+	padding: 0.9rem 1.9rem;
 	border-radius: 999px;
-	background: var(--accent);
+	background: #2563eb;
 	color: #fff;
 	font-weight: 600;
 	text-decoration: none;
 }
 .download:hover { filter: brightness(1.08); }
-.download:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 3px; }
-
-.hero-shot {
-	margin-top: 2.5rem;
-	width: min(1100px, 100%);
-	border-radius: 14px;
-	box-shadow: 0 20px 60px rgb(0 0 0 / 0.18);
+.download:focus-visible, .hero-watch:focus-visible, .hero-pause:focus-visible, .theater-button:focus-visible { outline: 3px solid rgb(102 153 255 / 0.7); outline-offset: 3px; }
+.hero-watch {
+	display: inline-flex; align-items: center; gap: 0.6rem;
+	padding: 0.9rem 1.4rem 0.9rem 1.1rem; border-radius: 999px;
+	border: 1px solid rgb(244 246 255 / 0.28); background: rgb(14 19 34 / 0.5);
+	-webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+	color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
 }
+.hero-watch:hover { background: rgb(244 246 255 / 0.16); }
+.hero-watch svg { width: 1rem; height: 1rem; }
+
+.coding-link { flex: none; color: var(--accent); font-size: 0.95rem; font-weight: 600; text-decoration: none; }
+.coding-link:hover { text-decoration: underline; }
+
+/* Under the first screen: what is playing behind, the way down the page, and a pause. */
+.hero-foot {
+	position: absolute; left: clamp(1.5rem, 6.2vw, 7.5rem); right: clamp(1.5rem, 5vw, 5rem); bottom: 2rem;
+	display: flex; align-items: center; gap: 1.25rem;
+}
+.hero-caption {
+	flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 0.9rem;
+	font-size: 0.95rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: opacity 0.3s;
+}
+.hero-caption[data-changing] { opacity: 0; }
+.hero-caption i { font-style: normal; color: var(--text); font-variant-numeric: tabular-nums; }
+.hero-caption .rule { flex: none; width: 2.25rem; height: 2px; background: rgb(244 246 255 / 0.2); }
+.hero-caption b { color: var(--text); font-weight: 600; }
+.hero-caption q { quotes: none; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+/* Amber is what the person says, as in the film. */
+.hero-caption q[data-said="true"] { color: #fda31d; }
+.hero-pause {
+	flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem;
+	border: 1px solid rgb(244 246 255 / 0.22); border-radius: 50%; background: rgb(14 19 34 / 0.5);
+	color: var(--text); cursor: pointer;
+}
+.hero-pause:hover { background: rgb(244 246 255 / 0.16); }
+.hero-pause svg { width: 0.95rem; height: 0.95rem; }
+.hero-pause .when-paused, .hero[data-film="paused"] .hero-pause .when-playing { display: none; }
+.hero[data-film="paused"] .hero-pause .when-paused { display: block; margin-left: 0.1rem; }
+
+/* Narrow screens: the words first, then the film as a band under them. A phone-high crop of a
+   wide film would show only a sliver of each screen. */
+@media (max-width: 760px) {
+	.hero { height: auto; min-height: 0; max-height: none; display: flex; flex-direction: column; padding-bottom: 1.75rem; }
+	.hero-copy { position: static; transform: none; order: 1; padding: 5.5rem 1.5rem 0; max-width: none; }
+	.tagline { white-space: normal; text-wrap: balance; }
+	.hero-film { position: static; order: 2; height: auto; aspect-ratio: 16 / 9; margin-top: 2.25rem; filter: none; object-position: center; }
+	.hero-shade { display: none; }
+	.hero-foot { position: static; order: 3; flex-wrap: wrap; row-gap: 0.75rem; padding: 1rem 1.5rem 0; }
+	.hero-caption { flex-basis: 100%; flex-wrap: wrap; white-space: normal; row-gap: 0.25rem; }
+	.hero-caption q { flex-basis: 100%; }
+	.coding-link { flex: 1; }
+}
+
+/* The whole film, opened from the first screen. */
+.theater {
+	width: min(1280px, 94vw); padding: 0; border: 0; border-radius: 18px; overflow: hidden; background: #05070e;
+	box-shadow: 0 0 0 1px rgb(244 246 255 / 0.14), 0 40px 140px rgb(37 99 235 / 0.45);
+}
+.theater::backdrop { background: rgb(5 7 14 / 0.86); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.theater video { display: block; width: 100%; aspect-ratio: 16 / 9; }
+.theater-bar { position: absolute; top: 0.75rem; right: 0.75rem; display: flex; gap: 0.5rem; }
+.theater-button {
+	display: inline-flex; align-items: center; gap: 0.45rem; height: 2.25rem; min-width: 2.25rem; padding: 0 0.6rem;
+	border: 1px solid rgb(244 246 255 / 0.18); border-radius: 999px; background: rgb(14 19 34 / 0.62);
+	-webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+	color: #f4f6ff; font: inherit; font-size: 0.85rem; font-weight: 600; line-height: 1; cursor: pointer;
+}
+.theater-button:hover { background: rgb(37 99 235 / 0.75); }
+.theater-button svg { width: 1.05rem; height: 1.05rem; flex: none; }
+.theater-button[data-film-sound] { padding: 0 0.9rem 0 0.7rem; }
+.theater-button .when-sounding, .theater-button[aria-pressed="true"] .when-muted { display: none; }
+.theater-button[aria-pressed="true"] .when-sounding { display: block; }
 
 main { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; }
 .intro { max-width: 44rem; margin: 2rem auto 3rem; }
@@ -65,9 +165,6 @@ main { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; }
 .tour img { border-radius: 12px; background: var(--surface); }
 .tour figcaption { margin-top: 0.75rem; color: var(--muted); }
 .tour figcaption b { color: var(--text); }
-
-.coding-link { margin-top: 0.25rem; color: var(--accent); font-size: 0.95rem; font-weight: 600; text-decoration: none; }
-.coding-link:hover { text-decoration: underline; }
 
 .coding {
 	margin: 5rem auto 0;
@@ -98,15 +195,16 @@ main { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; }
 .privacy { max-width: 44rem; margin: 3rem auto; color: var(--muted); text-align: center; }
 .privacy a { color: inherit; }
 
+/* Over the first screen, which is always dark. */
 .site-nav {
+	position: absolute; z-index: 1; top: 0; right: 0;
 	display: flex;
-	justify-content: flex-end;
 	gap: 1.25rem;
-	padding: 1rem 1.5rem 0;
+	padding: 1.25rem clamp(1.5rem, 5vw, 5rem) 0;
 	font-size: 0.9rem;
 }
-.site-nav a { color: var(--muted); text-decoration: none; }
-.site-nav a:hover { color: var(--text); }
+.site-nav a { color: rgb(244 246 255 / 0.66); text-decoration: none; }
+.site-nav a:hover { color: #f4f6ff; }
 
 footer { text-align: center; padding: 2rem 1.5rem 4rem; }
 footer a { color: var(--accent); font-weight: 600; text-decoration: none; }

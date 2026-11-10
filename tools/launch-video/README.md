@@ -8,6 +8,8 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 |---|---|
 | `studio/vm.sh` | The shooting VM: a clone of the UI gate's golden VM (`scripts/vm-ui-gate/`), 1920x1080 @2x, headless. |
 | `studio/vnc.py` | Takes shots and sends clicks and keys through the VM's framebuffer. |
+| `studio/master.sh` | Renders the four masters at 60 fps and brings their sound to -14 LUFS. |
+| `studio/web.sh` | Makes the files picky.day's first screen plays (`picky-day/public/film/`): the wordless backdrop loop and the 60 second film for the web. |
 | `studio/fonts.sh` | Fetches the film's typeface, Paperlogy (SIL OFL 1.1), into `public/fonts/` from a pinned commit, with checksums. |
 | `src/lib/design.ts` | The film's colors, frame, and type family. |
 | `src/lib/motion.ts` | Easing curves, keyframe tracks, beats to seconds. |
@@ -98,7 +100,7 @@ studio/master.sh                                  # all four films at 60 fps, -1
 pnpm run render Film-ko ../../build/launch-video/out/picky-launch-ko-4k.mp4 --scale=2                        # 3840x2160
 ```
 
-Compositions are `Film-<lang>` and `Cut-<lang>` (60 fps: the 60 second film and the 20 second cut) with `Draft-<lang>` and `CutDraft-<lang>` (30 fps) as their drafts, the same timelines. A shot is 3840x2160 and the stage is 1920x1080, so a camera zoom up to 2 stays sharp at 1080p output.
+Compositions are `Film-<lang>` and `Cut-<lang>` (60 fps: the 60 second film and the 20 second cut) with `Draft-<lang>` and `CutDraft-<lang>` (30 fps) as their drafts, the same timelines. `Backdrop-<lang>` (30 fps) is every case's screen with no words and no sound at three-quarter speed, a loop for the site's first screen; `studio/web.sh` renders it and writes the web files after `studio/master.sh`. A shot is 3840x2160 and the stage is 1920x1080, so a camera zoom up to 2 stays sharp at 1080p output.
 
 ## Rules for scenes
 

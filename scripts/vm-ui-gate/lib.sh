@@ -23,7 +23,14 @@ vm_require_tart() {
 
 vm_tart() { "$PICKY_VM_TART" "$@"; }
 
-vm_exists() { vm_tart list --quiet 2>/dev/null | grep -qx "$1"; }
+# Read the whole list before matching: `tart list | grep -q` under pipefail
+# fails when grep exits early and tart dies of SIGPIPE (141), which reported a
+# present golden VM as missing in about one run of five.
+vm_exists() {
+  local names
+  names="$(vm_tart list --quiet 2>/dev/null)" || return 1
+  grep -qx -- "$1" <<<"$names"
+}
 
 # The vanilla image only knows a password. Feed it through SSH_ASKPASS so no
 # terminal prompt or extra tool (sshpass) is needed; the key never leaves /tmp.

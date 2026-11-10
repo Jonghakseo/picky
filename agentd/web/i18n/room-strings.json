@@ -39,8 +39,6 @@
   "remote.room.tasks.stop.accessibility": { "ko": "%@ 중지", "en": "Stop %@" },
   "remote.room.tasks.resume": { "ko": "이어가기", "en": "Resume" },
   "remote.room.tasks.resume.accessibility": { "ko": "%@ 이어가기", "en": "Resume %@" },
-  "remote.room.tasks.blockers": { "ko": "막힌 부분", "en": "Blockers" },
-  "remote.room.tasks.handoff": { "ko": "이 작업은 피클이 이어받았어요", "en": "A Pickle took this over" },
   "remote.room.tasks.status.queued": { "ko": "차례 기다리는 중", "en": "Queued" },
   "remote.room.tasks.status.running": { "ko": "진행 중", "en": "Running" },
   "remote.room.tasks.status.stopping": { "ko": "중지하는 중", "en": "Stopping" },

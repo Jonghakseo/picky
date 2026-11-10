@@ -120,6 +120,34 @@ describe("a scheduled message with attachments", () => {
   });
 });
 
+describe("a message of images only", () => {
+  const imagesOnly: RemoteCommand = { type: "session.send", sessionId: "room1", text: "", kind: "followUp", uploadIds: ["upload-0001"] };
+
+  it("passes validation and is sent as the attachment paths alone", async () => {
+    expect(RemoteCommandSchema.safeParse(imagesOnly).success).toBe(true);
+    const { context, sent } = harness();
+    context.resolveUploads = async () => ["/tmp/uploads/shot.png"];
+    await execute(context, imagesOnly);
+    expect(sent).toEqual([{ type: "followUp", sessionId: "room1", text: "/tmp/uploads/shot.png" }]);
+  });
+
+  it("is refused without reaching the daemon when it has no upload either", async () => {
+    const { context, sent } = harness();
+    await expect(execute(context, { type: "session.send", sessionId: "room1", text: "  ", kind: "followUp" })).rejects.toMatchObject({ code: "rejected" });
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("questions about an archived Pickle", () => {
+  it("that would start its child are refused, while a state not known yet still asks", async () => {
+    const archived = harness({ archived: true });
+    for (const type of ["session.slashCommands", "session.rewindTargets", "session.autocomplete.capabilities"] as const) {
+      await expect(executeQuery(archived.context, { type, sessionId: "s1" })).rejects.toMatchObject({ code: "rejected" });
+    }
+    expect(archived.sent).toEqual([]);
+  });
+});
+
 describe("archiving and restoring from a phone", () => {
   it("goes to the Host as setPickleArchived with no mode and a wait that outlasts a restore's child start, never to the app", async () => {
     const { context, sent, timeouts, hub } = harness();
@@ -147,7 +175,11 @@ describe("archiving and restoring from a phone", () => {
 describe("deleting an archived Pickle from a phone", () => {
   it("goes to the owner as deleteSession with the app's 30 s wait", async () => {
     const { context, sent, timeouts, hub } = harness({ archived: true });
+    const forgotten: string[] = [];
+    context.forgetSession = (id) => forgotten.push(id);
     await execute(context, { type: "session.delete", sessionId: "s1" });
+    // The Host does not tell the asking client that the session is gone, so the gateway closes the room itself.
+    expect(forgotten).toEqual(["s1"]);
     expect(sent).toEqual([{ type: "deleteSession", sessionId: "s1" }]);
     expect(timeouts).toEqual([30_000]);
     expect(hub).toEqual([]);

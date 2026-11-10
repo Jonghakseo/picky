@@ -360,7 +360,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     if (!session) return;
     const choice = stopChoiceForSession(session);
     if (choice === "immediate") {
-      void abort("response");
+      // Nothing runs in the background, so the Mac's stop is the whole session's (`stop(scope: .all)`), as the menu's is.
+      void abort("all");
       return;
     }
     setStopSheet(choice);

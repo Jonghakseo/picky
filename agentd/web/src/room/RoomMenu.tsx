@@ -2,8 +2,8 @@
  * The conversation menu behind the header's ellipsis, and the rename sheet it opens.
  *
  * Source: Picky/HUD/Conversation/PickyConversationMenu.swift (items and when each is enabled) and
- * Picky/HUD/Conversation/PickyHUDArchivedSessionsListView.swift (delete asks twice). "Copy resume command", "Sync from Pi" and
- * "Rewind" are not here: the first two are about a Pi terminal on the Mac, and rewind needs its own picker.
+ * Picky/HUD/Conversation/PickyHUDArchivedSessionsListView.swift (delete asks twice). "Copy resume command" and "Sync from Pi"
+ * are not here: both are about a Pi terminal on the Mac. "Rewind" opens the room's `RewindSheet`.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
@@ -28,6 +28,7 @@ export interface RoomMenuProps {
   disabled: boolean;
   onRename: () => void;
   onDuplicate: () => void;
+  onRewind: () => void;
   onCompact: () => void;
   onStop: () => void;
   onArchive: () => void;
@@ -58,6 +59,7 @@ export function RoomMenu(props: RoomMenuProps): JSX.Element {
           <ActionRow title={t("hud.menu.duplicate")} disabled={disabled || !availability.duplicate} onPress={props.onDuplicate} />
           {props.archived ? null : (
             <>
+              <ActionRow title={t("hud.menu.rewind")} disabled={disabled || !availability.rewind} onPress={props.onRewind} />
               <ActionRow title={t("hud.menu.compact")} disabled={disabled || !availability.compact} onPress={props.onCompact} />
               <ActionRow title={t("hud.menu.stopSession")} detail={t("hud.menu.stopSession.help")} disabled={disabled || !availability.stop} onPress={props.onStop} />
             </>

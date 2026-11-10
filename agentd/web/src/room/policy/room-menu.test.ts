@@ -26,7 +26,7 @@ describe("which menu items are enabled", () => {
   });
 
   it("offers nothing before the Pickle's first snapshot", () => {
-    expect(roomMenuAvailability(undefined)).toEqual({ duplicate: false, compact: false, stop: false });
+    expect(roomMenuAvailability(undefined)).toEqual({ duplicate: false, rewind: false, compact: false, stop: false });
   });
 });
 

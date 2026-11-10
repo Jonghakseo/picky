@@ -19,7 +19,7 @@ import { locale, t } from "../i18n";
 import type { ActivityCategory } from "../policy/message";
 import { isTruncated, truncatedMarkdown } from "../policy/message";
 import type { Presence } from "../policy/presence";
-import { elapsedText, presenceTitleKey } from "../policy/presence";
+import { elapsedText, presenceTitle } from "../policy/presence";
 import { screenContextRows, screenName } from "../policy/screen-context";
 import type { UserBubbleHeaderKind } from "../policy/user-message";
 import { BubbleActions } from "./BubbleActions";
@@ -533,7 +533,7 @@ export function PresenceRow({ presence, now }: PresenceRowProps): JSX.Element {
         <i />
       </div>
       <div class="presence-text">
-        <span class="presence-title">{t(presenceTitleKey(presence.phase))}</span>
+        <span class="presence-title">{presenceTitle(presence)}</span>
         {presence.detail ? (
           <>
             <span class="presence-sep" aria-hidden="true">

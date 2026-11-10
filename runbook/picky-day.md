@@ -33,11 +33,12 @@
    pnpm typecheck
    pnpm exec astro build
    pnpm check
+   pnpm check:ranges   # Worker 코드, cloudflare.config.ts, 영상 파일, cf 버전을 바꿨을 때
    ```
-   `pnpm check`가 실패하면 고치고 다시 돌린다. 경고를 무시하고 배포하지 않는다.
+   `pnpm check`가 실패하면 고치고 다시 돌린다. 경고를 무시하고 배포하지 않는다. `pnpm check:ranges`는 배포될 빌드 출력을 로컬 Workers 런타임에 올려 영상의 Range 응답을 파일과 대조한다.
 3. **눈으로 확인**: `pnpm dev`로 바뀐 페이지를 en과 ko로 각각 연다. 화면이 바뀌었으면 라이트·다크 모드에서도 본다.
 4. **미리보기**: `pnpm exec astro preview`로 빌드 결과를 로컬에서 띄워 확인한다. `cf previews deploy`는 쓰지 않는다(7절 참고).
-5. **운영 배포**: `pnpm run deploy`. `run`을 빼면 같은 이름의 pnpm 내장 명령이 실행된다. 배포 직후 `pnpm run check:distribution`이 자동으로 돌아 업데이트 피드, 업데이트 zip, `Picky.dmg`, `latest.json`, 리다이렉트를 확인한다. 이 검사가 실패하면 설치된 앱이 업데이트를 못 받는 상태이므로 바로 되돌리거나 고친다.
+5. **운영 배포**: `pnpm run deploy`. `run`을 빼면 같은 이름의 pnpm 내장 명령이 실행된다. 배포 직후 `pnpm run check:distribution`이 자동으로 돌아 업데이트 피드, 업데이트 zip, `Picky.dmg`, `latest.json`, 리다이렉트를 확인한다. 이 검사가 실패하면 설치된 앱이 업데이트를 못 받는 상태이므로 바로 되돌리거나 고친다. 이어서 `pnpm run check:ranges --live`가 운영 사이트의 영상이 Range 요청에 206으로 답하는지 확인한다. 이것만 실패하면 사이트와 업데이트는 정상이고 영상도 재생되지만, 영상에서 뒤로 건너뛰기가 느리다.
 6. **배포 후 확인**: 5절의 명령으로 사이트 응답을 확인한다. Cloudflare 설정(`cf workers triggers deploy`, DNS, R2 도메인)만 바꿨을 때도 `pnpm run check:distribution`을 직접 돌린다.
 7. **정리**: 커밋은 `.agents/skills/picky-commit/SKILL.md`를 따른다.
 
@@ -200,6 +201,7 @@ URL을 옮겼다면 옛 주소가 301로 새 주소를 가리키는지 `curl -sI
 ## 7. 알려진 함정
 
 - **오래된 Build Output 업로드**: `cf build`는 `astro build`를 실행만 하고 Cloudflare Build Output을 만들지 않는다. `src/integrations/cloudflare-build-output.mjs`가 `dist/`에서 만들어 준다. 이 통합을 빼거나 순서를 바꾸면 `cf deploy`가 예전 `.cloudflare/output`을 그대로 올린다. 의심되면 `.cloudflare/output/v0/workers/default/assets/index.html`이 방금 빌드와 같은지 본다.
+- **Worker 코드는 영상 Range 하나뿐**: `/film/*.mp4` 요청만 `src/worker/film-ranges.mjs`를 거친다(`cloudflare.config.ts`의 `runWorkerFirst`). Cloudflare 정적 자산이 Range 요청에 파일 전체를 돌려주기 때문에 둔 것이다. 패턴을 넓히면 맞는 요청마다 Worker가 실행되니 넓히지 않는다. 영상 파일을 추가하면 빌드가 크기 표(`film-sizes.mjs`)를 다시 만든다.
 - **도메인 설정 반영 시점**: `cloudflare.config.ts`의 `domains`는 `cf deploy`나 `cf workers triggers deploy`로만 반영된다.
 - **미리보기를 켜지 않는다**: `previews: true`이면 Worker가 `*.picky.day` 와일드카드를 차지해 `dl.picky.day`(R2)까지 가로챈다. 2026-10-17에 이 때문에 Sparkle 피드, `Picky.dmg`, 업데이트 zip이 모두 404를 냈다. 다시 켜야 하면 `dl.picky.day`와 겹치지 않는 별도 호스트로 옮기고, 배포 뒤 `curl -sI https://dl.picky.day/appcast.xml`이 `200`인지 확인한다.
 - **분석 테스트**: 분석은 `picky.day`에서만 돈다. 로컬에서는 GA에 아무것도 가지 않는 것이 정상이다. 운영에서 확인할 때는 GA4 DebugView나 GTM 미리보기를 쓴다.

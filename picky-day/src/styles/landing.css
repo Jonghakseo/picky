@@ -102,8 +102,6 @@ img { max-width: 100%; height: auto; display: block; }
 	font-size: 0.95rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: opacity 0.3s;
 }
 .hero-caption[data-changing] { opacity: 0; }
-.hero-caption i { font-style: normal; color: var(--text); font-variant-numeric: tabular-nums; }
-.hero-caption .rule { flex: none; width: 2.25rem; height: 2px; background: rgb(244 246 255 / 0.2); }
 .hero-caption b { color: var(--text); font-weight: 600; }
 .hero-caption q { quotes: none; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 /* Amber is what the person says, as in the film. */

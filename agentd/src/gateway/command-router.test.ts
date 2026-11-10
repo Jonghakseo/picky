@@ -88,6 +88,23 @@ const CASES: Record<RemoteCommand["type"], () => void> = {
       .toEqual({ type: "setNotifyMainOnCompletion", sessionId: SESSION, enabled: true });
     expect(daemonCommand({ type: "session.setNotify", sessionId: SESSION, target: "macos", enabled: false }))
       .toEqual({ type: "setNotifyMacOSOnCompletion", sessionId: SESSION, enabled: false });
+    // The switch reads "mark as unread when complete"; the daemon's setting mutes the mark, so the value flips.
+    expect(daemonCommand({ type: "session.setNotify", sessionId: SESSION, target: "marksUnread", enabled: true }))
+      .toEqual({ type: "setMuteCompletionUnread", sessionId: SESSION, enabled: false });
+    expect(daemonCommand({ type: "session.setNotify", sessionId: SESSION, target: "marksUnread", enabled: false }))
+      .toEqual({ type: "setMuteCompletionUnread", sessionId: SESSION, enabled: true });
+  },
+  "session.rename": () => {
+    expect(daemonCommand({ type: "session.rename", sessionId: SESSION, title: "새 이름" }))
+      .toEqual({ type: "renameSession", sessionId: SESSION, title: "새 이름" });
+  },
+  "session.duplicate": () => {
+    expect(plan({ type: "session.duplicate", sessionId: SESSION }))
+      .toEqual({ target: "pickleDuplicate", sourceSessionId: SESSION });
+  },
+  "session.delete": () => {
+    expect(plan({ type: "session.delete", sessionId: SESSION }))
+      .toEqual({ target: "daemon", sessionId: SESSION, command: { type: "deleteSession", sessionId: SESSION }, timeoutMs: 30_000 });
   },
   "session.markRead": () => {
     expect(daemonCommand({ type: "session.markRead", sessionId: SESSION }))

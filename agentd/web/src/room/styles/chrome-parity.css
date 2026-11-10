@@ -1,0 +1,560 @@
+/* Conversation chrome that follows the HUD card: the header menu, the usage details, the context line, the plan's progress
+ * line, the runtime recovery banner, the rename sheet and the archive undo toast.
+ *
+ * Sources are named beside each block. Colours and spacing come from tokens.css only; every control that can be pressed
+ * reaches 44px, the way the rest of the room does. Loaded after room.css, which owns the menu and sheet shells
+ * (.sheet-backdrop, .room-menu, .settings-row, .switch) these blocks build on.
+ */
+
+/* ---- header: the usage chip is a button now ------------------------------ */
+button.ctx {
+  background: none;
+  cursor: pointer;
+}
+
+button.ctx:focus-visible {
+  outline: 2px solid var(--ds-color-accent);
+  outline-offset: 1px;
+}
+
+/* ---- conversation menu rows ---------------------------------------------- */
+.room-menu {
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top));
+  overflow-y: auto;
+  padding-top: var(--ds-space-3);
+}
+
+.menu-action:disabled {
+  opacity: 0.4;
+}
+
+.menu-action.is-destructive .settings-row-title {
+  color: var(--ds-color-destructive-text);
+}
+
+/* Armed: the next press deletes for good, so the row turns into the warning. */
+.menu-action.is-armed {
+  background: color-mix(in srgb, var(--ds-color-destructive) 12%, transparent);
+}
+
+.menu-action.is-armed .settings-row-title {
+  font: var(--hud-type-body-compact-semibold);
+}
+
+/* ---- usage details (PickyHeaderContextCompactionPopoverView) -------------- */
+.usage-sheet {
+  width: 280px;
+  padding: var(--ds-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.usage-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ds-space-2);
+}
+
+.usage-title {
+  margin-right: auto;
+  font: var(--hud-type-label-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.usage-percent {
+  font: var(--hud-type-meta-monospaced-semibold);
+  color: var(--band-text);
+}
+
+.usage-bar {
+  display: block;
+  height: var(--ds-space-1);
+  overflow: hidden;
+  border-radius: var(--ds-radius-pill);
+  background: color-mix(in srgb, var(--ds-color-surface3) 85%, transparent);
+  box-shadow: inset 0 0 0 0.6px color-mix(in srgb, var(--band) 42%, transparent);
+}
+
+.usage-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--ds-radius-pill);
+  background: var(--band);
+}
+
+.usage-detail,
+.usage-description,
+.usage-unavailable {
+  margin: 0;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}
+
+.usage-detail {
+  font: var(--hud-type-meta-monospaced-medium);
+}
+
+.usage-unavailable {
+  color: var(--ds-color-text-tertiary);
+}
+
+.usage-action {
+  display: flex;
+}
+
+.usage-action.is-progress {
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-height: 44px;
+  font: var(--hud-type-status-semibold);
+  color: var(--ds-color-text-secondary);
+}
+
+/* ---- context line (PickyConversationContextLineView.contextSummaryLine) ---- */
+.context-line {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-width: 0;
+  padding: 0 var(--ds-space-3);
+  background: var(--ds-color-surface1);
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-secondary);
+}
+
+.context-summary,
+.context-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-width: 0;
+  min-height: 32px;
+  color: inherit;
+}
+
+.context-summary {
+  flex: 0 1 auto;
+}
+
+/* 44px to press, in a 32px row: the hit area reaches past the row without moving anything. */
+.context-summary::after,
+.context-chip::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+}
+
+.context-folder {
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+}
+
+.context-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ds-space-1);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.context-workspace,
+.context-branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.context-workspace {
+  flex: 0 1 auto;
+}
+
+.context-branch {
+  flex: 0 100 auto;
+}
+
+.context-sep {
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+}
+
+.context-chip {
+  flex: none;
+  padding: 0 var(--ds-space-1);
+  font: var(--hud-type-meta-monospaced-semibold);
+}
+
+.context-add {
+  color: var(--ds-color-success-text);
+}
+
+.context-del {
+  color: var(--ds-color-destructive-text);
+}
+
+.context-position {
+  flex: none;
+  font: var(--hud-type-meta-monospaced-semibold);
+  color: var(--ds-color-text-tertiary);
+}
+
+/* ---- plan progress (PickyConversationLiveStepView, PickyTodoProgressOverlayView) -- */
+.todo-zone {
+  position: relative;
+  flex: none;
+  z-index: 3;
+  padding: var(--ds-space-1) var(--ds-space-3) 0;
+  background: var(--ds-color-surface1);
+}
+
+.todo-line {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--ds-space-2);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface2);
+  text-align: left;
+}
+
+.todo-zone:has(.todo-list) .todo-line {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.todo-ring {
+  flex: none;
+}
+
+.todo-ring-track {
+  stroke: color-mix(in srgb, var(--ds-color-border-subtle) 70%, transparent);
+}
+
+.todo-ring-value {
+  stroke: var(--ds-color-info);
+}
+
+.todo-ring-value.is-complete {
+  stroke: var(--ds-color-success);
+}
+
+.todo-count {
+  flex: none;
+  font: var(--hud-type-status-monospaced-medium);
+  color: var(--ds-color-info);
+}
+
+.todo-count.is-complete {
+  color: var(--ds-color-success-text);
+}
+
+.todo-active {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--hud-type-status-medium);
+  color: var(--ds-color-text-secondary);
+}
+
+.todo-chevron {
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+}
+
+/* The checklist opens over the transcript, like the HUD's drawer, so the messages underneath do not move. */
+.todo-list {
+  position: absolute;
+  top: 100%;
+  left: var(--ds-space-3);
+  right: var(--ds-space-3);
+  margin: 0;
+  padding: 0;
+  max-height: min(46dvh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border-radius: 0 0 var(--ds-radius-control) var(--ds-radius-control);
+  background: var(--ds-color-surface2);
+  border-top: 1px solid var(--ds-color-border-subtle);
+  box-shadow: 0 var(--ds-elevation-floating-panel-shadow-yoffset)
+    var(--ds-elevation-floating-panel-shadow-radius)
+    rgb(0 0 0 / var(--ds-elevation-floating-panel-shadow-opacity));
+}
+
+.todo-row {
+  display: flex;
+  align-items: baseline;
+  gap: 9px; /* PickyTodoProgressListView.taskRow spacing */
+  min-height: 44px;
+  padding: var(--ds-space-3);
+}
+
+.todo-row + .todo-row {
+  border-top: 1px solid color-mix(in srgb, var(--ds-color-border-subtle) 45%, transparent);
+}
+
+.todo-marker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  align-self: center;
+}
+
+.todo-row.is-completed .todo-marker {
+  color: var(--ds-color-success-text);
+}
+
+.todo-dot {
+  display: block;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border-radius: var(--ds-radius-circle);
+  border: 1.3px solid color-mix(in srgb, var(--ds-color-text-tertiary) 80%, transparent);
+}
+
+.todo-row.is-in_progress .todo-dot {
+  border-color: var(--ds-color-info);
+  border-top-color: transparent;
+}
+
+.todo-dot.is-live {
+  animation: chrome-spin 0.9s linear infinite;
+}
+
+.todo-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.todo-row.is-in_progress .todo-text {
+  font: var(--hud-type-supporting-semibold);
+  color: var(--ds-color-info);
+}
+
+.todo-row.is-completed .todo-text {
+  color: var(--ds-color-text-tertiary);
+  text-decoration: line-through;
+}
+
+/* ---- runtime recovery banner (PickyRuntimeRecoveryBanner) ------------------ */
+.recovery-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+  margin: 0 var(--ds-space-3) var(--ds-space-2);
+  padding: var(--ds-space-2) 10px; /* the HUD's 10pt inset, matching the bubble column */
+  border-radius: var(--ds-radius-medium);
+  background: color-mix(in srgb, var(--ds-color-surface2) 70%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ds-color-accent-text) 45%, transparent);
+}
+
+.recovery-banner.is-warning {
+  background: color-mix(in srgb, var(--ds-color-warning) 10%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ds-color-warning-text) 45%, transparent);
+}
+
+.recovery-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 18px;
+  color: var(--ds-color-accent-text);
+}
+
+.recovery-banner.is-warning .recovery-icon {
+  color: var(--ds-color-warning-text);
+}
+
+.recovery-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recovery-title {
+  font: var(--hud-type-supporting-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.recovery-detail {
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-secondary);
+}
+
+.recovery-action {
+  flex: 0 0 auto;
+  margin-top: var(--ds-space-2);
+}
+
+.recovery-dismiss {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--ds-color-text-tertiary);
+}
+
+.recovery-dismiss::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+}
+
+.recovery-spinner {
+  display: block;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border-radius: var(--ds-radius-circle);
+  border: 1.6px solid var(--ds-color-info);
+  border-top-color: transparent;
+  animation: chrome-spin 0.9s linear infinite;
+}
+
+@keyframes chrome-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recovery-spinner,
+  .todo-dot.is-live {
+    animation: none;
+  }
+}
+
+/* ---- rename sheet --------------------------------------------------------- */
+.rename-sheet {
+  width: min(320px, 100%);
+  padding: var(--ds-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface2);
+  border: 0.5px solid var(--ds-color-border-subtle);
+  box-shadow: 0 var(--ds-elevation-floating-panel-shadow-yoffset)
+    var(--ds-elevation-floating-panel-shadow-radius)
+    rgb(0 0 0 / var(--ds-elevation-floating-panel-shadow-opacity));
+}
+
+.rename-title {
+  margin: 0;
+  font: var(--hud-type-title);
+  color: var(--ds-color-text-primary);
+}
+
+.rename-input {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 var(--ds-space-3);
+  border: 0.5px solid var(--ds-color-border-strong);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface1);
+  font: var(--hud-type-body);
+  color: var(--ds-color-text-primary);
+}
+
+.rename-input:focus-visible {
+  outline: 2px solid var(--ds-color-accent);
+  outline-offset: 1px;
+}
+
+.rename-input[aria-invalid="true"] {
+  border-color: var(--ds-color-destructive-text);
+}
+
+.rename-note {
+  margin: 0;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+}
+
+.rename-note.is-error {
+  color: var(--ds-color-destructive-text);
+}
+
+.rename-actions {
+  display: flex;
+  gap: var(--ds-space-2);
+}
+
+/* ---- archive undo toast (PickyHUDArchiveUndoToast) ------------------------- */
+.archive-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--ds-space-4) + env(safe-area-inset-bottom));
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  width: min(360px, calc(100% - 2 * var(--ds-space-4)));
+  box-sizing: border-box;
+  padding: var(--ds-space-2) var(--ds-space-2) var(--ds-space-2) var(--ds-space-4);
+  transform: translateX(-50%);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface2);
+  border: 0.5px solid var(--ds-color-border-subtle);
+  box-shadow: 0 var(--ds-elevation-floating-panel-shadow-yoffset)
+    var(--ds-elevation-floating-panel-shadow-radius)
+    rgb(0 0 0 / var(--ds-elevation-floating-panel-shadow-opacity));
+}
+
+.archive-toast-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.archive-toast-title {
+  font: var(--hud-type-body-compact-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.archive-toast-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}
+
+.archive-toast-undo {
+  flex: none;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 var(--ds-space-4);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-accent-subtle);
+  font: var(--hud-type-body-compact-semibold);
+  color: var(--ds-color-accent-text);
+}
+
+.archive-toast-undo:disabled {
+  opacity: 0.5;
+}

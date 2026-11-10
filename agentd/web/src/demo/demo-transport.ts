@@ -336,6 +336,42 @@ export class DemoTransport implements Transport {
         this.patchRoom(command.sessionId, { archived: command.archived });
         this.ok(commandId);
         return;
+      case "session.rename": {
+        const session = this.sessions.get(command.sessionId);
+        if (session) {
+          session.title = command.title.trim();
+          this.transact(command.sessionId, [{ type: "metaPatch", patch: { title: session.title } }]);
+        }
+        this.patchRoom(command.sessionId, { title: command.title.trim() });
+        this.ok(commandId);
+        return;
+      }
+      case "session.setNotify": {
+        const session = this.sessions.get(command.sessionId);
+        if (session) {
+          const patch =
+            command.target === "main"
+              ? { notifyMainOnCompletion: command.enabled }
+              : command.target === "macos"
+                ? { notifyMacOSOnCompletion: command.enabled }
+                : { muteCompletionUnread: !command.enabled };
+          Object.assign(session, patch);
+          this.transact(command.sessionId, [{ type: "metaPatch", patch }]);
+        }
+        this.ok(commandId);
+        return;
+      }
+      case "session.delete":
+        // Only an archived Pickle can be deleted, as at the gateway.
+        if (this.rooms.find((room) => room.id === command.sessionId)?.archived) {
+          this.rooms = this.rooms.filter((room) => room.id !== command.sessionId);
+          this.sessions.delete(command.sessionId);
+          this.refreshRooms();
+          this.ok(commandId);
+        } else {
+          this.emit({ type: "command.result", commandId, ok: false, error: { code: "rejected", message: "Cannot delete a session that is not archived" } });
+        }
+        return;
       case "pickle.create": {
         const sessionId = `s-demo-${(this.counter += 1)}`;
         const now = new Date().toISOString();

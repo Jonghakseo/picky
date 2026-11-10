@@ -28,7 +28,7 @@ interface Harness {
   audit: AuditEvent[];
 }
 
-function harness(options: { primary?: boolean; sendFails?: string | Error } = {}): Harness {
+function harness(options: { primary?: boolean; sendFails?: string | Error; archived?: boolean } = {}): Harness {
   const sent: DaemonCommand[] = [];
   const timeouts: Array<number | undefined> = [];
   const hub: unknown[] = [];
@@ -52,6 +52,7 @@ function harness(options: { primary?: boolean; sendFails?: string | Error } = {}
         return undefined;
       },
       daemon: () => (options.primary === false ? undefined : primary),
+      ...(options.archived !== undefined ? { pickleArchivedState: () => options.archived } : {}),
       resolveUploads: async () => [],
       waitForSession: async () => true,
       sessionFolder: () => undefined,
@@ -127,11 +128,79 @@ describe("archiving and restoring from a phone", () => {
   });
 });
 
+describe("deleting an archived Pickle from a phone", () => {
+  it("goes to the owner as deleteSession with the app's 30 s wait", async () => {
+    const { context, sent, timeouts, hub } = harness({ archived: true });
+    await execute(context, { type: "session.delete", sessionId: "s1" });
+    expect(sent).toEqual([{ type: "deleteSession", sessionId: "s1" }]);
+    expect(timeouts).toEqual([30_000]);
+    expect(hub).toEqual([]);
+  });
+
+  it("is refused without reaching the daemon unless the gateway knows the Pickle is archived", async () => {
+    for (const archived of [false, undefined]) {
+      const { context, sent, audit } = harness(archived === undefined ? {} : { archived });
+      await expect(execute(context, { type: "session.delete", sessionId: "s1" })).rejects.toMatchObject({ code: "rejected" });
+      expect(sent).toEqual([]);
+      expect(audit).toEqual([]);
+    }
+  });
+
+  it("shows the owner's refusal to the phone", async () => {
+    const { context } = harness({ archived: true, sendFails: "Cannot delete a session that is not archived: s1" });
+    await expect(execute(context, { type: "session.delete", sessionId: "s1" }))
+      .rejects.toMatchObject({ code: "rejected", message: "Cannot delete a session that is not archived: s1" });
+  });
+});
+
+describe("duplicating a Pickle from a phone", () => {
+  const duplicate: RemoteCommand = { type: "session.duplicate", sessionId: "source-1" };
+
+  it("asks the Host for a copy named from the device and command, so a resend finds the same copy", async () => {
+    const first = harness();
+    const answer = await execute(first.context, duplicate, "cmd-a") as { sessionId: string };
+    expect(first.sent).toEqual([{ type: "duplicatePickleSession", sessionId: answer.sessionId, sourceSessionId: "source-1" }]);
+    expect(first.timeouts).toEqual([60_000]);
+    expect(answer.sessionId).toMatch(/^session-/);
+
+    const resent = harness();
+    expect(await execute(resent.context, duplicate, "cmd-a")).toEqual(answer);
+    const other = await execute(harness().context, duplicate, "cmd-b") as { sessionId: string };
+    expect(other.sessionId).not.toBe(answer.sessionId);
+  });
+
+  it("waits for the copy that an earlier try already made instead of making another", async () => {
+    const taken = harness({ sendFails: new DaemonCommandError("exists", "sessionAlreadyExists") });
+    const waited: Array<[string, number]> = [];
+    taken.context.waitForSession = async (id, ms) => { waited.push([id, ms]); return true; };
+    const answer = await execute(taken.context, duplicate, "cmd-a") as { sessionId: string };
+    expect(waited).toEqual([[answer.sessionId, 60_000]]);
+  });
+
+  it("reaches the phone as rejected with the Host's reason while the Host link is up", async () => {
+    const { context } = harness({ sendFails: "Pickle has no Pi session file" });
+    await expect(execute(context, duplicate)).rejects.toMatchObject({ code: "rejected", message: "Pickle has no Pi session file" });
+  });
+});
+
 describe("a command the Host could not deliver", () => {
   it.each(["primaryUnavailable", "sessionOwnerUnavailable"])("reaches the phone as macOffline for %s", async (code) => {
     const { context } = harness({ sendFails: new DaemonCommandError("The daemon is not reachable.", code) });
     await expect(execute(context, { type: "session.send", sessionId: "s1", text: "hi", kind: "followUp" }))
       .rejects.toMatchObject({ code: "macOffline" });
+  });
+
+  it("carries the daemon's own refusal code so the phone can say why a message did not go out", async () => {
+    const { context } = harness({ sendFails: new DaemonCommandError("Pickle runtime is restarting", "runtimeRestarting") });
+    const error = await execute(context, { type: "session.send", sessionId: "s1", text: "hi", kind: "followUp" }).catch((caught: unknown) => caught);
+    expect((error as RemoteCommandError).toRemoteError())
+      .toEqual({ code: "rejected", message: "Pickle runtime is restarting", reason: "runtimeRestarting" });
+  });
+
+  it("does not forward a daemon code that is not a plain identifier", async () => {
+    const { context } = harness({ sendFails: new DaemonCommandError("bad", "see /Users/me/secret") });
+    const error = await execute(context, { type: "session.send", sessionId: "s1", text: "hi", kind: "followUp" }).catch((caught: unknown) => caught);
+    expect((error as RemoteCommandError).toRemoteError()).toEqual({ code: "rejected", message: "bad" });
   });
 
   it("stays rejected for any other daemon error code", async () => {

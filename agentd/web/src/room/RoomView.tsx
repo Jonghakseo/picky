@@ -9,21 +9,37 @@ import type { JSX, RefObject } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import type { PickyExtensionUiRequest, PickyQueueItem } from "../../../src/protocol";
-import type { RemoteCommand } from "../../../src/remote/protocol";
+import type { RemoteCommand, RemoteError } from "../../../src/remote/protocol";
 import { BackgroundWorkFooter } from "./BackgroundWorkFooter";
 import { Composer } from "./composer/Composer";
+import { StopChoiceSheet } from "./composer/StopChoiceSheet";
+import { ContextLine } from "./ContextLine";
+import { ContextUsageSheet } from "./ContextUsageSheet";
 import { ArchiveToggle, showsRestoreBar } from "./policy/archived-room";
+import { compactionSendKind, compactionState, contextUsageDetail } from "./policy/compaction";
 import { draftRestoringQueuedInputs } from "./policy/composer";
+import { contextLine, runJustEnded } from "./policy/context-line";
+import { parseGitSummary, type GitSummary } from "./policy/git-summary";
 import { mainTimeline, waitingDecision } from "./policy/main-tasks";
 import { answerableMethod } from "./policy/question";
+import { beginEdit, editedRowExists, type EditInProgress } from "./policy/queue-edit";
+import { recoveryBanner } from "./policy/runtime-recovery";
+import { roomMenuAvailability } from "./policy/room-menu";
+import { sendFailureKey } from "./policy/send-failure";
+import { stopChoiceForSession, type AbortScope, type StopChoice } from "./policy/stop";
+import { todoProgress } from "./policy/todo-progress";
 import type { RoomViewProps } from "./contract";
 import { Header } from "./Header";
 import { ArrowDown, QuestionCircle } from "./icons";
 import { setLocale, t } from "./i18n";
 import type { QueueEdit } from "./MessageList";
 import { MessageList } from "./MessageList";
+import { RenameSheet, RoomMenu, type NotifyTarget } from "./RoomMenu";
+import { RuntimeRecoveryBanner } from "./RuntimeRecoveryBanner";
+import { TodoProgress } from "./TodoProgress";
 import { WorkPanel } from "./WorkPanel";
 import "./styles/room.css";
+import "./styles/chrome-parity.css";
 
 /** Below this many pixels from the bottom, new messages scroll into view. */
 const NEAR_BOTTOM = 80;
@@ -34,8 +50,18 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const [hasNew, setHasNew] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [draft, setDraft] = useState(() => actions.loadDraft());
-  const [edit, setEdit] = useState<QueueEdit | null>(null);
+  // The edit and the draft the composer had before it began, so cancel and save give the writing back.
+  const [editing, setEditing] = useState<EditInProgress<QueueEdit> | null>(null);
+  const edit = editing?.target ?? null;
+  const [notice, setNotice] = useState<string | null>(null);
   const [workOpen, setWorkOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [usageOpen, setUsageOpen] = useState(false);
+  const [stopSheet, setStopSheet] = useState<Exclude<StopChoice, "immediate"> | null>(null);
+  const [dismissedRecovery, setDismissedRecovery] = useState<string | undefined>(undefined);
+  const [gitSummary, setGitSummary] = useState<GitSummary | null>(null);
+  const [gitTick, setGitTick] = useState(0);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const archiveToggle = useRef<ArchiveToggle | null>(null);
   const now = useNow(isLive(vm.room.status) || vm.main?.busy === true);
@@ -45,9 +71,16 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const roomId = vm.room.id;
   useEffect(() => {
     setDraft(actions.loadDraft());
-    setEdit(null);
+    setEditing(null);
     setFailure(null);
+    setNotice(null);
     setWorkOpen(false);
+    setMenuOpen(false);
+    setRenameOpen(false);
+    setUsageOpen(false);
+    setStopSheet(null);
+    setDismissedRecovery(undefined);
+    setGitSummary(null);
     setArchiveBusy(false);
     archiveToggle.current = null;
     // A different room is a different conversation: start at its latest message.
@@ -68,9 +101,12 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   // draft through a ref: typing redraws the composer, not every message above it.
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
+  const latestEditing = useRef(editing);
+  latestEditing.current = editing;
   const onEditQueued = useCallback(
     (next: QueueEdit) => {
-      setEdit(next);
+      setEditing((current) => beginEdit(current, next, latestDraft.current));
+      setNotice(null);
       onDraft(next.text);
     },
     [onDraft],
@@ -82,23 +118,59 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     },
     [onDraft],
   );
-  const onCancelEdit = useCallback(() => setEdit(null), []);
+  // Ends the edit, cancelled or saved, and gives the composer back the writing it had before the edit began.
+  const onCancelEdit = useCallback(() => {
+    const current = latestEditing.current;
+    setEditing(null);
+    if (current) onDraft(current.restoredDraft);
+  }, [onDraft]);
+
+  // A bubble's "edit" puts its text in the composer: it replaces the draft, as the HUD's `replaceComposerDraftText` does.
+  // Not passed to the transcript yet: `MessageList` takes it as `onReuseText` once that prop exists.
+  const onReuseText = useCallback(
+    (text: string) => {
+      const incoming = text.trim();
+      if (incoming.length > 0) onDraft(incoming);
+    },
+    [onDraft],
+  );
+  void onReuseText;
+
+  // A save in flight can drop the edited row for a moment (a timed message is cancelled and scheduled again).
+  const savingEdit = useRef(false);
 
   const send = useCallback(
     async (command: RemoteCommand): Promise<boolean> => {
-      const result = await actions.command(command);
+      const saves = command.type === "session.queue.edit" || command.type === "session.scheduled.edit";
+      if (saves) savingEdit.current = true;
+      let result: Awaited<ReturnType<typeof actions.command>>;
+      try {
+        result = await actions.command(command);
+      } finally {
+        if (saves) savingEdit.current = false;
+      }
       if (result.ok) {
         setFailure(null);
+        setNotice(null);
         actions.feedback?.("success");
         return true;
       }
       // The gateway's error text is English diagnostics; the phone shows its own copy by code.
-      setFailure(t(result.error.code === "macOffline" ? "remote.room.composer.macOffline" : "remote.room.composer.sendFailed"));
+      setFailure(t(sendFailureKey(result.error)));
       actions.feedback?.("error");
       return false;
     },
     [actions],
   );
+
+  // The row being edited was taken by the Pickle (a follow-up) or fired (a timer): the edit ends and says so. What was typed stays.
+  const session = vm.session;
+  useEffect(() => {
+    if (!editing || savingEdit.current) return;
+    if (editedRowExists(editing.target, session)) return;
+    setEditing(null);
+    setNotice(t("hud.scheduled.edit.alreadySent"));
+  }, [session, editing]);
 
   // The archive toggle outlives renders (it holds the in-flight request), while `send` is rebuilt with `actions`.
   const latestSend = useRef(send);
@@ -153,7 +225,109 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   async function toggleArchive(): Promise<void> {
     archiveToggle.current ??= new ArchiveToggle((command) => latestSend.current(command), setArchiveBusy);
     const outcome = await archiveToggle.current.press(vm.room);
-    if (outcome !== "busy" && outcome.ok && outcome.archiving) actions.back();
+    if (outcome === "busy" || !outcome.ok || !outcome.archiving) return;
+    // The room closes with the archive, so the undo is offered by the shell, which outlives it.
+    actions.offerArchiveUndo?.(roomId, vm.room.title);
+    actions.back();
+  }
+
+  // Repository, branch and uncommitted counts: asked when the room opens and again when a run ends (its work has landed), never polled.
+  const isMain = vm.room.kind === "main";
+  const status = vm.session?.status;
+  const lastStatus = useRef(status);
+  useEffect(() => {
+    if (runJustEnded(lastStatus.current, status)) setGitTick((tick) => tick + 1);
+    lastStatus.current = status;
+  }, [status]);
+  const folder = vm.session?.cwd ?? vm.room.cwd;
+  const gitReady = !isMain && !vm.loading && vm.macConnected;
+  useEffect(() => {
+    if (!gitReady) return;
+    let cancelled = false;
+    void actions.query({ type: "session.gitSummary", sessionId: roomId }).then((result) => {
+      if (!cancelled) setGitSummary(result.ok ? parseGitSummary(result.data) : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // `actions` is built once per room; the query inputs are the identity here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, gitReady, gitTick]);
+  const line = isMain ? null : contextLine(gitSummary, folder);
+  const progress = isMain ? null : todoProgress(vm.session?.todoState);
+
+  async function setNotify(target: NotifyTarget, enabled: boolean): Promise<void> {
+    await send({ type: "session.setNotify", sessionId: roomId, target, enabled });
+  }
+
+  /** `/compact` goes the way the Mac sends it: steer after a failure or stop, follow-up otherwise. */
+  async function compact(): Promise<void> {
+    setMenuOpen(false);
+    setUsageOpen(false);
+    const session = vm.session;
+    const kind = session ? compactionSendKind(session.status, session.lastSummary) : null;
+    if (kind) await send({ type: "session.send", sessionId: roomId, text: "/compact", kind });
+  }
+
+  /** The stop item and the stop sheet: queued text goes back into the composer first, as the Mac does before it aborts. */
+  function stopSession(): void {
+    setMenuOpen(false);
+    const session = vm.session;
+    if (!session) return;
+    const choice = stopChoiceForSession(session);
+    if (choice === "immediate") void abort("all");
+    else setStopSheet(choice);
+  }
+
+  async function abort(scope: AbortScope): Promise<void> {
+    setStopSheet(null);
+    const queued = [...(vm.session?.queuedSteers ?? []), ...(vm.session?.queuedFollowUps ?? [])];
+    const restored = draftRestoringQueuedInputs(latestDraft.current, queued);
+    if (restored !== null) {
+      onDraft(restored);
+      await send({ type: "session.queue.clear", sessionId: roomId, kind: "all" });
+    }
+    await send({ type: "session.abort", sessionId: roomId, scope });
+  }
+
+  /** A copy of this Pickle from its Pi transcript; the new room opens when the Host has made it. */
+  async function duplicate(): Promise<void> {
+    setMenuOpen(false);
+    const result = await actions.command({ type: "session.duplicate", sessionId: roomId });
+    if (!result.ok) {
+      setFailure(t(result.error.code === "macOffline" ? "remote.room.composer.macOffline" : "hud.actionFailure.duplicate"));
+      actions.feedback?.("error");
+      return;
+    }
+    setFailure(null);
+    actions.feedback?.("success");
+    const created = (result.data as { sessionId?: unknown } | undefined)?.sessionId;
+    if (typeof created === "string") actions.openRoom(created);
+  }
+
+  async function rename(title: string): Promise<RemoteError | null> {
+    const result = await actions.command({ type: "session.rename", sessionId: roomId, title });
+    if (!result.ok) {
+      actions.feedback?.("error");
+      return result.error;
+    }
+    actions.feedback?.("success");
+    setRenameOpen(false);
+    return null;
+  }
+
+  /** Permanent deletion of an archived Pickle. The room is gone once it succeeds, so the phone goes back to the list. */
+  async function deleteArchived(): Promise<boolean> {
+    const result = await actions.command({ type: "session.delete", sessionId: roomId });
+    setMenuOpen(false);
+    if (!result.ok) {
+      setFailure(t(result.error.code === "macOffline" ? "remote.room.composer.macOffline" : "remote.room.menu.deleteFailed"));
+      actions.feedback?.("error");
+      return false;
+    }
+    actions.feedback?.("success");
+    actions.back();
+    return true;
   }
 
   // A phone screen is short, so a waiting question scrolls away quickly. The bar
@@ -181,9 +355,11 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     control?.focus({ preventScroll: true });
   }
 
-  const isMain = vm.room.kind === "main";
   const restoreBar = showsRestoreBar(vm.room);
+  const availability = roomMenuAvailability(vm.session);
+  const banner = isMain ? null : recoveryBanner(vm.session?.runtimeRecovery, dismissedRecovery, availability.duplicate);
   const wide = vm.layout === "wide";
+  const usage = vm.session?.contextUsage ? contextUsageDetail(vm.session.contextUsage) : undefined;
   return (
     <div class={`room-view${wide ? " is-wide" : ""}`} ref={root}>
       <Header
@@ -194,12 +370,16 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         archived={vm.room.archived}
         archiveBusy={archiveBusy}
         showWork={!isMain}
-        showMenu={false}
+        showMenu={!isMain}
         showBack={!wide}
         onBack={actions.back}
         onWork={() => setWorkOpen(true)}
         onArchive={() => void toggleArchive()}
+        onMenu={() => setMenuOpen(true)}
+        onContext={usage ? () => setUsageOpen(true) : undefined}
       />
+      {line ? <ContextLine line={line} onOpen={() => setWorkOpen(true)} /> : null}
+      {progress ? <TodoProgress progress={progress} running={status === "running"} /> : null}
       <div
         class="room-scroll"
         ref={scroll}
@@ -234,6 +414,14 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           </button>
         ) : null}
         {failure ? <div class="composer-note is-error" role="alert">{failure}</div> : null}
+        {notice && !failure ? <div class="composer-note" role="status">{notice}</div> : null}
+        {banner ? (
+          <RuntimeRecoveryBanner
+            banner={banner}
+            onDismiss={() => setDismissedRecovery(vm.session?.runtimeRecovery?.updatedAt)}
+            onDuplicate={duplicate}
+          />
+        ) : null}
         {isMain ? null : <BackgroundWorkFooter session={vm.session} now={now} />}
         {questionOffscreen && pinnedId ? (
           <div class="q-pin">
@@ -282,6 +470,40 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       {workOpen ? (
         <WorkPanel sessionId={vm.room.id} session={vm.session} actions={actions} onDismiss={() => setWorkOpen(false)} />
       ) : null}
+      {menuOpen && !isMain ? (
+        <RoomMenu
+          archived={vm.room.archived}
+          availability={availability}
+          notifyMain={vm.session?.notifyMainOnCompletion === true}
+          notifyMacOS={vm.session?.notifyMacOSOnCompletion === true}
+          marksUnread={vm.session?.muteCompletionUnread !== true}
+          disabled={!vm.online || !vm.macConnected}
+          onRename={() => {
+            setMenuOpen(false);
+            setRenameOpen(true);
+          }}
+          onDuplicate={() => void duplicate()}
+          onCompact={() => void compact()}
+          onStop={stopSession}
+          onArchive={() => {
+            setMenuOpen(false);
+            void toggleArchive();
+          }}
+          onToggleNotify={(target, enabled) => void setNotify(target, enabled)}
+          onDelete={deleteArchived}
+          onDismiss={() => setMenuOpen(false)}
+        />
+      ) : null}
+      {renameOpen ? <RenameSheet title={vm.room.title} onSave={rename} onDismiss={() => setRenameOpen(false)} /> : null}
+      {usageOpen && usage ? (
+        <ContextUsageSheet
+          usage={usage}
+          state={vm.session ? compactionState(vm.session.status, vm.session.lastSummary) : "unavailable"}
+          onCompact={() => void compact()}
+          onDismiss={() => setUsageOpen(false)}
+        />
+      ) : null}
+      {stopSheet ? <StopChoiceSheet choice={stopSheet} onStop={(scope) => void abort(scope)} onDismiss={() => setStopSheet(null)} /> : null}
     </div>
   );
 }

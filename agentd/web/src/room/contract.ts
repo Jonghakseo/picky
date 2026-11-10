@@ -74,6 +74,11 @@ export interface RoomActions {
   back(): void;
   /** Opens another room, such as the Pickle a delegation question created. */
   openRoom(roomId: string): void;
+  /**
+   * The room archived its Pickle and is about to close: the shell offers the undo for a few seconds, because the room is gone
+   * by then (`src/app/archive-undo.ts`). Missing where there is no shell, as in the gallery.
+   */
+  offerArchiveUndo?(sessionId: string, title: string): void;
   /** Per-room draft that survives navigation and reloads. */
   loadDraft(): string;
   saveDraft(text: string): void;

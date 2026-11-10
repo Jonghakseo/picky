@@ -14,7 +14,7 @@ export const copy = {
 	dont: { ko: "캡처해서 붙여넣지 마세요.", en: "Skip the screenshot." },
 	justAsk: { ko: "그냥 물어보세요.", en: "Just ask." },
 	ask: { ko: "물어보세요", en: "Ask." }, // NEW
-	haveItDone: { ko: "부탁하세요", en: "Have it done." }, // NEW
+	haveItDone: { ko: "요청하세요", en: "Have it done." }, // NEW, the Korean changed from 부탁하세요 on 2026-11-10
 	handOff: { ko: "맡겨두세요", en: "Hand it off." }, // NEW
 	sayAsk: { ko: "거래처별 매출 합계를 보려면 어디 눌러?", en: "Where do I click for sales per client?" },
 	factAsk: { ko: "답은 화면 위에 바로", en: "Answers on the screen" },

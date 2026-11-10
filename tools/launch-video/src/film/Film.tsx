@@ -11,16 +11,21 @@ type Sound = readonly [at: number, name: string, volume?: number, length?: numbe
 export type Timeline = { length: number; bed?: string; parts: readonly Part[]; sounds: readonly Sound[] };
 
 const part = (at: number, length: number, node: Part["node"]): Part => ({ at, length, node });
-const scene = (at: number, spec: CaseSpec) => part(at, spec.length, (lang) => <Case spec={spec} lang={lang} />);
+/** `rate` plays a case faster or slower so it fills the bars it is given. */
+const scene = (at: number, spec: CaseSpec, rate = 1) =>
+	part(at, spec.length / rate, (lang) => <Case spec={spec} lang={lang} rate={rate} />);
 
 // The 60 second film. The bed changes at 0:08, 0:24, 0:40 and 0:52.
 const parts: readonly Part[] = [
 	part(0, openingLength, (lang) => <Opening lang={lang} />),
 	part(8, turnLength, (lang) => <Turn lang={lang} />),
 	scene(10, cases.ask),
-	scene(18, cases.translate),
-	part(24, 1, (lang) => <ChapterCard chapter={chapters.haveItDone} lang={lang} length={1} />),
-	scene(25, cases.app),
+	// "Show this page in ..." is a request, not a question, so the second verb starts here.
+	// The translation plays in five seconds and the app case in six, so the app case, where
+	// Picky does the work itself, begins on the bed's lift at 0:24.
+	part(18, 1, (lang) => <ChapterCard chapter={chapters.haveItDone} lang={lang} length={1} />),
+	scene(19, cases.translate, 6 / 5),
+	scene(24, cases.app, 5 / 6),
 	part(30, 1, (lang) => <ChapterCard chapter={chapters.handOff} lang={lang} length={1} />),
 	scene(31, cases.pickle),
 	scene(36.5, cases.code),
@@ -44,15 +49,17 @@ const sounds: readonly Sound[] = [
 	[10.0, "whip"],
 	[10.5, "press"],
 	[14.2, "answer"],
-	[18.0, "whip"],
-	...[20.0, 20.25, 20.5, 20.75, 21.0, 21.25, 21.5].map((at): [number, string, number] => [at, "tick", 0.7]),
-	[24.0, "thud"],
-	[25.0, "whip"],
-	[26.5, "press", 0.7],
-	[27.7, "tick"],
-	[28.3, "tick"],
-	[28.6, "tick"],
-	[29.0, "answer"],
+	[18.0, "thud"],
+	[19.0, "whip"],
+	// The translation's seven steps, at the case's 2.0 to 3.5 s played at 6/5.
+	...[2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5].map((t): [number, string, number] => [19 + (t * 5) / 6, "tick", 0.7]),
+	[24.0, "whip"],
+	// The app case's cues at 1.5, 2.7, 3.3, 3.6 and 4.0 s, played at 5/6.
+	[24 + 1.5 * 1.2, "press", 0.7],
+	[24 + 2.7 * 1.2, "tick"],
+	[24 + 3.3 * 1.2, "tick"],
+	[24 + 3.6 * 1.2, "tick"],
+	[24 + 4.0 * 1.2, "answer"],
 	[30.0, "thud"],
 	[31.0, "whip"],
 	[33.6, "done"],

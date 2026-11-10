@@ -184,7 +184,7 @@ export const cases = {
 	},
 	translate: {
 		length: 6,
-		chapter: chapters.ask,
+		chapter: chapters.haveItDone,
 		clock: clock.translate,
 		say: { text: copy.sayTranslate, from: 0.3, to: 1.5 },
 		fact: { text: copy.factTranslate, at: 3.8 },
@@ -361,7 +361,7 @@ export const cutCases = {
 	},
 	translate: {
 		length: 1.5,
-		chapter: chapters.ask,
+		chapter: chapters.haveItDone,
 		clock: clock.translate,
 		say: { text: copy.sayTranslate, from: 0.05, to: 0.45 },
 		shots: [

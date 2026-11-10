@@ -7,10 +7,11 @@
 		"dev": "astro dev",
 		"build": "cf build",
 		"preview": "astro preview",
-		"deploy": "cf deploy && pnpm run check:distribution",
+		"deploy": "cf deploy && pnpm run check:distribution && pnpm run check:ranges --live",
 		"check:distribution": "python3 ../scripts/check-distribution-health.py",
 		"typecheck": "astro sync && tsc --noEmit",
 		"check": "node scripts/check-site.mjs",
+		"check:ranges": "node scripts/check-film-ranges.mjs",
 		"downloads": "node scripts/download-stats.mjs",
 		"utm": "node scripts/utm-link.mjs"
 	},

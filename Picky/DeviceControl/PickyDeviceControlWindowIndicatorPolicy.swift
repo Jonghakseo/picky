@@ -18,7 +18,7 @@ struct PickyDeviceControlOperator: Equatable, Sendable {
         /// The always-on main agent, under the name the user saved.
         case mainAgent
         case pickle
-        /// A caller outside Picky's sessions: a Pi terminal or a script.
+        /// A caller outside Picky's sessions: a terminal command or a script.
         case external
     }
 

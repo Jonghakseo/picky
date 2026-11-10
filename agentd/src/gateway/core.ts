@@ -13,7 +13,7 @@ import { LocalOpenTokens } from "./local-open.js";
 import { LockoutTracker } from "./lockout.js";
 import { MainConversation } from "./main-conversation.js";
 import { PairingSession } from "./pairing.js";
-import { queryRepository, RepositoryClientError } from "./repository-client.js";
+import { queryRepository, RepositoryClientError, runRepositoryRemote } from "./repository-client.js";
 import { PushService } from "./push/push-service.js";
 import {
   PushThrottle,
@@ -433,6 +433,11 @@ export class GatewayCore {
         const host = this.daemons.host();
         if (!host) return Promise.reject(new RepositoryClientError("macOffline", "Picky on the Mac is not reachable right now."));
         return queryRepository(host, cwd, query);
+      },
+      runRepositoryRemote: (cwd: string, action: "push" | "pull") => {
+        const host = this.daemons.host();
+        if (!host) return Promise.reject(new RepositoryClientError("macOffline", "Picky on the Mac is not reachable right now."));
+        return runRepositoryRemote(host, cwd, action);
       },
       audit: this.audit,
       onMainSend: (deviceId: string) => {

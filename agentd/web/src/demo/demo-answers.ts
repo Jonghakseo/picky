@@ -63,6 +63,30 @@ export function demoQueryResult(query: RemoteQuery): unknown {
         aheadCount: 1,
         behindCount: 0,
       };
+    case "session.commits":
+      return {
+        kind: "commits",
+        commits: [
+          { hash: "c3f1a9e07b6d4a2e9d8c5b1a0f7e6d5c4b3a2910", shortHash: "c3f1a9e", subject: "큐 길이에 상한을 둬요", author: "Jong", date: Math.floor(Date.now() / 1000) - 3_600, isInBase: false, filesChanged: 2, additions: 5, deletions: 1 },
+          { hash: "8d2b7c4e1a9f6035d8b7a6c5e4f3a2b1c0d9e8f7", shortHash: "8d2b7c4", subject: "재시도 간격을 지수형으로 바꿔요", author: "Jong", date: Math.floor(Date.now() / 1000) - 86_400, isInBase: false, filesChanged: 1, additions: 12, deletions: 4 },
+          { hash: "1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b", shortHash: "1a0b9c8", subject: "릴리즈 스크립트 로그 정리", author: "Jong", date: Math.floor(Date.now() / 1000) - 5 * 86_400, isInBase: true, filesChanged: 3, additions: 20, deletions: 18 },
+        ],
+      };
+    case "session.commitDiff":
+      return {
+        kind: "diff",
+        oldSideCommit: "0000000000000000000000000000000000000000",
+        files: [demoFile("agentd/src/queue/schedule.ts", "modified", 4, 1, DEMO_SCHEDULE_HUNK)],
+      };
+    case "session.rewindTargets":
+      return {
+        targets: [
+          { entryId: "e1", role: "user", preview: "0.9.3-beta.2 릴리즈 노트 초안 만들어 줘", createdAt: new Date(Date.now() - 7_200_000).toISOString() },
+          { entryId: "e2", role: "assistant", preview: "변경 12건을 세 묶음으로 정리했어요.", createdAt: new Date(Date.now() - 7_000_000).toISOString() },
+          { entryId: "e3", role: "user", preview: "요약을 더 짧게 줄여 줘", createdAt: new Date(Date.now() - 600_000).toISOString() },
+          { entryId: "e4", role: "assistant", preview: "세 줄로 줄였어요.", createdAt: new Date(Date.now() - 500_000).toISOString(), selectable: false },
+        ],
+      };
     case "session.diff":
       return {
         kind: "diff",

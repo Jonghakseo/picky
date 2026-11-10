@@ -6,7 +6,7 @@ import { createServer, type Server } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import { DaemonLink } from "./daemon-link.js";
-import { queryRepository, RepositoryClientError } from "./repository-client.js";
+import { queryRepository, RepositoryClientError, runRepositoryRemote } from "./repository-client.js";
 
 interface Command {
   id: string;
@@ -213,6 +213,71 @@ describe("queryRepository", () => {
     const error = await failure(queryRepository(link, "/work/picky", { kind: "summary" }));
     expect(error.code).toBe("rejected");
     await waitUntil(() => host.received.some((command) => command.type === "cancelRepositoryQuery"));
+  });
+});
+
+describe("runRepositoryRemote", () => {
+  const remoteResult = (commandId: string, exitCode: number) => JSON.stringify({ type: "repositoryRemoteResult", commandId, exitCode, output: "To github.com:secret/repo.git" });
+
+  it("sends the folder and action under its own id and resolves with the exit code, never git's output", async () => {
+    const host = await startHost((command, socket) => { socket.send(remoteResult(command.id, 0)); });
+    cleanups.push(() => host.close());
+    const link = await connectedLink(host);
+
+    const outcome = await runRepositoryRemote(link, "/work/picky", "push");
+
+    expect(outcome).toEqual({ kind: "finished", exitCode: 0 });
+    expect(host.received[0]).toMatchObject({ type: "runRepositoryRemote", cwd: "/work/picky", action: "push" });
+  });
+
+  it("reports a failing git as finished with its exit code", async () => {
+    const host = await startHost((command, socket) => { socket.send(remoteResult(command.id, 1)); });
+    cleanups.push(() => host.close());
+    const link = await connectedLink(host);
+
+    await expect(runRepositoryRemote(link, "/work/picky", "pull")).resolves.toEqual({ kind: "finished", exitCode: 1 });
+  });
+
+  it("is unknown, not a failure, when the wait runs out, and never tells the Host to cancel the push", async () => {
+    const host = await startHost(() => {});
+    cleanups.push(() => host.close());
+    const link = await connectedLink(host);
+
+    await expect(runRepositoryRemote(link, "/work/picky", "push", 50)).resolves.toEqual({ kind: "unknown" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(host.received.map((command) => command.type)).toEqual(["runRepositoryRemote"]);
+  });
+
+  it("is unknown when the Host's worker died under it or the link dropped, and a failure when the Host refused it", async () => {
+    const died = await startHost((command, socket) => {
+      socket.send(JSON.stringify({ type: "error", commandId: command.id, code: "repositoryUnavailable", message: "worker died" }));
+    });
+    cleanups.push(() => died.close());
+    await expect(runRepositoryRemote(await connectedLink(died), "/work/picky", "push")).resolves.toEqual({ kind: "unknown" });
+
+    const refused = await startHost((command, socket) => {
+      socket.send(JSON.stringify({ type: "error", commandId: command.id, code: "invalidCommand", message: "bad folder" }));
+    });
+    cleanups.push(() => refused.close());
+    await expect(runRepositoryRemote(await connectedLink(refused), "/work/picky", "push")).resolves.toEqual({ kind: "finished", exitCode: -1 });
+
+    const dropped = await startHost(() => {});
+    cleanups.push(() => dropped.close());
+    const link = await connectedLink(dropped);
+    const pending = runRepositoryRemote(link, "/work/picky", "push");
+    await waitUntil(() => dropped.received.length === 1);
+    for (const socket of dropped.sockets) socket.terminate();
+    await expect(pending).resolves.toEqual({ kind: "unknown" });
+  });
+
+  it("fails as macOffline, sending nothing, when the link is not connected", async () => {
+    const host = await startHost(() => {});
+    cleanups.push(() => host.close());
+    const link = new DaemonLink(host.url, "token", { onSnapshot: () => {}, onTransaction: () => {}, onEvent: () => {}, onConnectionChange: () => {} }, "idle");
+
+    const error = await failure(runRepositoryRemote(link, "/work/picky", "push"));
+    expect(error.code).toBe("macOffline");
+    expect(host.received).toEqual([]);
   });
 });
 

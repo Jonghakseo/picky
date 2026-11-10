@@ -21,7 +21,9 @@ export type CommandPlan =
   /** Two steps: the Host creates the Pickle (the executor names it), then the owning daemon gets the text. */
   | { target: "pickleCreate"; cwd: string; text?: string }
   /** The Host creates the copy (the executor names it); the copy's own child builds it from the source's stored record. */
-  | { target: "pickleDuplicate"; sourceSessionId: string };
+  | { target: "pickleDuplicate"; sourceSessionId: string }
+  /** `git push` / `git pull` in the room's own folder, run by the Host's repository service rather than a daemon. */
+  | { target: "repositoryRemote"; sessionId: string; action: "push" | "pull" };
 
 export interface CommandPlanInput {
   command: RemoteCommand;
@@ -34,6 +36,9 @@ const ARCHIVE_COMMAND_TIMEOUT_MS = 60_000;
 
 /** The app waits 30 s for a deletion (`PickySessionArchiveCoordinator.delete`): the owner settles connected work first. */
 const DELETE_COMMAND_TIMEOUT_MS = 30_000;
+
+/** A rewind ends the turn in flight and rewrites the session file; the link's 10 s default is tight for a long session. */
+export const REWIND_COMMAND_TIMEOUT_MS = 30_000;
 
 type PlannerFor<Type extends RemoteCommand["type"]> = (
   command: Extract<RemoteCommand, { type: Type }>,
@@ -94,6 +99,10 @@ const PLANNERS: CommandPlanners = {
   // desktop side effect the phone must not cause.
   "main.task.control": (command) => primaryDaemon({ type: "controlMainTask", taskId: command.taskId, action: command.action }),
   "main.delegation.resolve": (command) => primaryDaemon({ type: "resolveMainDelegation", decisionId: command.decisionId, choice: command.choice }),
+  "session.gitRemote": (command) => ({ target: "repositoryRemote", sessionId: command.sessionId, action: command.action }),
+  // The daemon interrupts a turn in flight first and answers once the conversation is cut, so the wait is longer than the default.
+  "session.rewind": (command) => daemon(command.sessionId, { type: "rewindSession", sessionId: command.sessionId, entryId: command.entryId }, REWIND_COMMAND_TIMEOUT_MS),
+  "session.rewindUndo": (command) => daemon(command.sessionId, { type: "undoRewind", sessionId: command.sessionId }, REWIND_COMMAND_TIMEOUT_MS),
 };
 
 export function planCommand({ command, text }: CommandPlanInput): CommandPlan {

@@ -148,6 +148,17 @@ const CASES: Record<RemoteCommand["type"], () => void> = {
         .toEqual({ target: "primaryDaemon", command: { type: "resolveMainDelegation", decisionId: "d1", choice } });
     }
   },
+  "session.gitRemote": () => {
+    for (const action of ["push", "pull"] as const) {
+      expect(plan({ type: "session.gitRemote", sessionId: SESSION, action })).toEqual({ target: "repositoryRemote", sessionId: SESSION, action });
+    }
+  },
+  "session.rewind": () => {
+    expect(daemonCommand({ type: "session.rewind", sessionId: SESSION, entryId: "e1" })).toEqual({ type: "rewindSession", sessionId: SESSION, entryId: "e1" });
+  },
+  "session.rewindUndo": () => {
+    expect(daemonCommand({ type: "session.rewindUndo", sessionId: SESSION })).toEqual({ type: "undoRewind", sessionId: SESSION });
+  },
 };
 
 describe("every remote command is routed", () => {

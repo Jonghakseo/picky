@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { AuditLog } from "./audit.js";
 import { executeQuery, type CommandContext } from "./command-executor.js";
 import type { DaemonLink } from "./daemon-link.js";
+import { RemoteQuerySchema } from "../remote/protocol.js";
 import { RepositoryClientError } from "./repository-client.js";
 
 const PROBE = { kind: "probe", root: "/work/picky", isGitRepository: true, branchName: "feat", baseRef: "origin/main", baseCommit: "a".repeat(40) };
@@ -93,5 +94,44 @@ describe("session.diff", () => {
       const { context } = harness({ folders: ROOM, fails: new RepositoryClientError(code, "text") });
       await expect(executeQuery(context, diffOf("room1"))).rejects.toMatchObject({ code });
     }
+  });
+});
+
+const HASH = "c".repeat(40);
+const COMMITS = { kind: "commits", commits: [{ hash: HASH, shortHash: "ccccccc", subject: "fix", author: "Jong", date: 1700000000, isInBase: false, filesChanged: 1, additions: 2, deletions: 1 }] };
+
+describe("session.commits and session.commitDiff", () => {
+  it("lists the commits of the probed repository root with the probe's facts", async () => {
+    const { context, asked } = harness({ folders: ROOM, answers: { commits: COMMITS } });
+    await expect(executeQuery(context, { type: "session.commits", sessionId: "room1" })).resolves.toEqual(COMMITS);
+    expect(asked[1]).toEqual({
+      cwd: "/work/picky",
+      query: { kind: "commits", repository: { isGitRepository: true, baseRef: "origin/main", baseCommit: "a".repeat(40) } },
+    });
+  });
+
+  it("asks one commit's diff under the phone's limits", async () => {
+    const { context, asked } = harness({ folders: ROOM });
+    await expect(executeQuery(context, { type: "session.commitDiff", sessionId: "room1", hash: HASH })).resolves.toEqual(DIFF);
+    expect(asked[1]?.query).toMatchObject({
+      kind: "diff",
+      scope: { kind: "commit", hash: HASH },
+      limits: { maxFileBytes: 200 * 1024, maxTotalBytes: 2 * 1024 * 1024, maxFiles: 200 },
+    });
+  });
+
+  it("answers the question's own kind when the folder is not a repository, and only a code when git failed", async () => {
+    const plain = harness({ folders: ROOM, answers: { probe: { kind: "probe", root: "/work/picky", isGitRepository: false } } });
+    await expect(executeQuery(plain.context, { type: "session.commits", sessionId: "room1" })).resolves.toEqual({ kind: "commits", error: { code: "notGitRepository" } });
+
+    const failing = harness({ folders: ROOM, answers: { commits: { kind: "commits", error: { code: "gitFailed", message: "fatal: /Users/secret" } } } });
+    await expect(executeQuery(failing.context, { type: "session.commits", sessionId: "room1" })).resolves.toEqual({ kind: "commits", error: { code: "gitFailed" } });
+  });
+
+  it("refuses a commit hash that is not a hash before anything is asked", () => {
+    for (const hash of ["--output=/tmp/x", "HEAD", "abc", "g".repeat(40)]) {
+      expect(RemoteQuerySchema.safeParse({ type: "session.commitDiff", sessionId: "room1", hash }).success).toBe(false);
+    }
+    expect(RemoteQuerySchema.safeParse({ type: "session.commitDiff", sessionId: "room1", hash: HASH }).success).toBe(true);
   });
 });

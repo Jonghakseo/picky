@@ -405,6 +405,8 @@ const completedSession = session({
   activitySummary: { read: 24, bash: 3, edit: 6, write: 2, thinking: 7, other: 1 },
   artifacts: [
     { id: "a-report", kind: "report", title: "릴리즈 노트 초안", path: "/Users/you/Pickles/picky/build/reports/release-0.9.3-beta.2.md", updatedAt: at(111) },
+    { id: "a-pr", kind: "pr", title: "릴리즈 노트 PR", url: "https://github.com/jonghakseo/picky/pull/412", updatedAt: at(112) },
+    { id: "a-notion", kind: "notion", title: "릴리즈 체크리스트", url: "https://www.notion.so/Release-checklist-9f2c", updatedAt: at(113) },
   ],
   changedFiles: [
     { path: "docs/release-notes.md", status: "modified", summary: "+48 -2" },

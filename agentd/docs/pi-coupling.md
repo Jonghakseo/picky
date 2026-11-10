@@ -738,6 +738,36 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
   `patches/pi-coding-agent@1.5.0.patch`로 옮긴다(내용과 hash 동일).
 - async task 특성 테스트의 SDK 버전 가드를 `1.5.0`으로 바꾼다. 기대 동작은 그대로다.
 
+### 1.5.0 -> 1.5.1
+
+공식 근거: [Pi CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md).
+`pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다. 패키지 root의 공개 API는 바뀌지 않았지만,
+`picky-mcp.ts`가 읽는 내부 모듈 하나가 바뀌었다.
+
+- 필수 수정: `core/mcp-servers.js`가 `mcpNamespace`와 `isLoopbackRedirectUri`를 더 이상 내보내지 않는다.
+  `mcpNamespace`는 `@earendil-works/pi-mcp` 1.5.1의 공개 export(`dist/naming.js`, 구현 동일)로 옮겨졌다.
+  `loadPiMcpInternals`는 이제 SDK 패키지 위치에서 Node 규칙대로 찾은 `pi-mcp` 사본의 `exports["."].import`
+  entry에서 읽는다. SDK가 실제로 쓰는 사본과 같은 함수라 `mcp-auth.json` 키가 어긋나지 않고, agentd에
+  직접 의존성을 늘리지 않는다. 수정 전에는 `picky-mcp.test.ts`와 `picky-mcp-credentials.test.ts` 14개가
+  `Pi SDK MCP internals moved: mcpNamespace`로 실패했다. `isLoopbackRedirectUri`는 Picky가 쓰지 않는다.
+- `dist/core/tools/bash.js`는 timeout 보고(`ShellTimeoutError`, #11613)만 바뀌었고 cwd 검사 뒤 abort를
+  여전히 다시 확인하지 않는다. 패치 본문은 그대로 두고 hunk 위치만 옮겨
+  `patches/pi-coding-agent@1.5.1.patch`로 다시 만든다.
+- `cacheWarming` 기본값이 `"streaming"`에서 `"idle"`로 바뀌었다. Picky의 SDK 세션도 사용자 전역
+  `settings.json`을 읽으므로, 값이 없으면 run 사이 최대 30분 동안 수지가 맞을 때만 prompt cache를 데운다.
+  Pi CLI와 같은 설정을 공유하는 동작이라 그대로 상속한다.
+- Anthropic message threads(#11545)가 `api.anthropic.com`에서 기본으로 켜진다. 이어 보내기 여부는
+  system, tools, 이전 messages의 hash로 판단하므로, bootstrap 주입이나 `repairDanglingToolCalls`로
+  기록이 바뀌면 전체 요청으로 돌아간다. 코드 변경은 없다.
+- `PackageManager.update()`가 바뀐 패키지마다 `type: "result"` progress 이벤트를 보낸다.
+  `package-operations.ts`는 `event.message`를 그대로 `packageOperationProgress`로 넘기므로
+  `npm:foo 1.2.0 -> 1.3.0` 같은 줄이 Hub 진행 문구에 보인다.
+- grep `readFile` 컨텍스트 경로 제거, read 도구 스트리밍, RPC 종료 처리(#11599), OAuth 갱신 중 종료 시
+  저장 대기(#11692), 세션 runtime dispose가 active tool abort를 기다리는 수정(#9126)은 SDK 경로로 그대로
+  상속한다. Picky는 `GrepOperations`/`ReadOperations`를 직접 구현하지 않는다.
+- lockfile 변화는 Pi 계열 패키지와 새 Mermaid 렌더러 `lovely-mermaid` 0.3.3이다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.5.1`로 바꾼다. 기대 동작은 그대로다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

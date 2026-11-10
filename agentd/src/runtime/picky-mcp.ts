@@ -11,10 +11,11 @@
  * validates server entries without rejecting unknown keys and keeps them when it edits the file.
  *
  * The config helpers and `pi mcp` command runner are not exported from the package root, so they
- * are loaded from the SDK's dist next to its entry point. `picky-mcp.test.ts` fails when an SDK
- * update moves them.
+ * are loaded from the SDK's dist next to its entry point. `mcpNamespace` is a public export of
+ * `@earendil-works/pi-mcp` since Pi 1.5.1; it is read from the copy the SDK itself resolves, so the
+ * names always match the SDK's. `picky-mcp.test.ts` fails when an SDK update moves them.
  */
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -68,13 +69,15 @@ let internals: Promise<PiMcpInternals> | undefined;
 
 export function loadPiMcpInternals(): Promise<PiMcpInternals> {
   internals ??= (async () => {
-    const dist = piCodingAgentDist();
+    const sdkRoot = packageRoot("@earendil-works/pi-coding-agent", createRequire(import.meta.url));
+    const dist = join(sdkRoot, "dist");
     const load = async (path: string) => await import(pathToFileURL(join(dist, path)).href) as Record<string, unknown>;
-    const [config, servers, cli, auth] = await Promise.all([
+    const [config, servers, cli, auth, mcp] = await Promise.all([
       load("./extensions/mcp/config.js"),
       load("./core/mcp-servers.js"),
       load("./extensions/mcp/cli.js"),
       load("./core/auth-storage.js"),
+      importPackageEntry(packageRoot("@earendil-works/pi-mcp", createRequire(join(sdkRoot, "package.json")))),
     ]);
     const loaded: Record<keyof PiMcpInternals, unknown> = {
       loadMcpConfig: config.loadMcpConfig,
@@ -82,7 +85,7 @@ export function loadPiMcpInternals(): Promise<PiMcpInternals> {
       removeMcpServerConfig: config.removeMcpServerConfig,
       updateMcpServerConfig: config.updateMcpServerConfig,
       validateMcpServerConfig: servers.validateMcpServerConfig,
-      mcpNamespace: servers.mcpNamespace,
+      mcpNamespace: mcp.mcpNamespace,
       FileAuthStorageBackend: auth.FileAuthStorageBackend,
       runMcpCommand: cli.runMcpCommand,
     };
@@ -96,14 +99,24 @@ export function loadPiMcpInternals(): Promise<PiMcpInternals> {
   return internals;
 }
 
-/** The package's `exports` hide its dist files, so look the package up where Node would. */
-function piCodingAgentDist(): string {
-  const name = "@earendil-works/pi-coding-agent";
-  for (const dir of createRequire(import.meta.url).resolve.paths(name) ?? []) {
+/**
+ * The package's `exports` hide its dist files, and `require.resolve` cannot resolve an import-only
+ * package, so look the package up where Node would from `require`'s location.
+ */
+function packageRoot(name: string, require: NodeJS.Require): string {
+  for (const dir of require.resolve.paths(name) ?? []) {
     const root = join(dir, name);
-    if (existsSync(join(root, "package.json"))) return join(realpathSync(root), "dist");
+    if (existsSync(join(root, "package.json"))) return realpathSync(root);
   }
   throw new Error(`Cannot find ${name}`);
+}
+
+/** Imports the package's public `.` entry (its `import` condition). */
+async function importPackageEntry(root: string): Promise<Record<string, unknown>> {
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { exports?: { "."?: { import?: unknown } } };
+  const entry = manifest.exports?.["."]?.import;
+  if (typeof entry !== "string") throw new Error(`${root} has no import entry`);
+  return await import(pathToFileURL(join(root, entry)).href) as Record<string, unknown>;
 }
 
 export function globalMcpConfigPath(agentDir: string): string {

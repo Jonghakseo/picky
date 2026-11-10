@@ -2,6 +2,10 @@
 // caption that names the scene playing, and a dialog that plays the whole film.
 // The loop never has sound. The film opens silent and has a sound button.
 // Files: public/film/, made by tools/launch-video/studio/web.sh.
+//
+// Loading: the first screen shows a still picture (CSS, landing.css). The loop is megabytes, so it
+// is attached only after the page has loaded, and a slow connection or a narrow screen gets the
+// 540p file. The film in the dialog and its poster load when the dialog opens.
 
 type Scene = { verb: string; line: string; said: boolean };
 
@@ -26,13 +30,33 @@ if (hero && backdrop && caption && pause && theater) {
 	let wanted = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 	let onScreen = true;
 	let shown = 0;
+	// False until the page's own load is over: the loop must not take bandwidth from it.
+	let pageLoaded = document.readyState === "complete";
 
+	// The 1080p loop needs about 1 Mbit/s without a pause. A request that already took long to
+	// answer, a connection the browser calls 3g or worse, or Save-Data gets the 540p file.
+	const slowConnection = () => {
+		const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+		if (connection?.saveData) return true;
+		if (connection?.effectiveType && connection.effectiveType !== "4g") return true;
+		const page = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+		return page ? page.responseStart - page.requestStart > 450 : false;
+	};
+	const attach = () => {
+		if (backdrop.currentSrc || backdrop.getAttribute("src")) return;
+		const small = matchMedia("(max-width: 760px)").matches || slowConnection();
+		const source = small ? backdrop.dataset.srcSmall : backdrop.dataset.src;
+		if (source) backdrop.src = source;
+	};
 	const settle = () => {
-		if (wanted && onScreen && !theater.open) backdrop.play().catch(() => {});
-		else backdrop.pause();
+		if (wanted && onScreen && !theater.open && pageLoaded) {
+			attach();
+			backdrop.play().catch(() => {});
+		} else backdrop.pause();
 	};
 	const reflect = () => {
-		hero.dataset.film = backdrop.paused ? "paused" : "playing";
+		// The button shows what was asked for: while the loop is still on its way it reads as playing.
+		hero.dataset.film = wanted ? "playing" : "paused";
 		pause.setAttribute("aria-label", (wanted ? pause.dataset.labelPause : pause.dataset.labelPlay) ?? "");
 	};
 	backdrop.addEventListener("play", reflect);
@@ -57,9 +81,24 @@ if (hero && backdrop && caption && pause && theater) {
 
 	pause.addEventListener("click", () => {
 		wanted = backdrop.paused;
+		// Asked for by hand: no reason to wait for the rest of the page.
+		pageLoaded = true;
 		settle();
 		reflect();
 	});
+	if (!pageLoaded) {
+		addEventListener(
+			"load",
+			() => {
+				// One more beat, so images and scripts that start on load go first.
+				setTimeout(() => {
+					pageLoaded = true;
+					settle();
+				}, 300);
+			},
+			{ once: true },
+		);
+	}
 	// It plays only while the first screen is in view.
 	new IntersectionObserver(
 		([entry]) => {
@@ -76,6 +115,7 @@ if (hero && backdrop && caption && pause && theater) {
 		if (label) label.textContent = (on ? sound.dataset.labelOff : sound.dataset.labelOn) ?? "";
 	};
 	document.querySelector("[data-film-open]")?.addEventListener("click", () => {
+		if (!film.poster && film.dataset.poster) film.poster = film.dataset.poster;
 		theater.showModal();
 		settle();
 		film.muted = true;

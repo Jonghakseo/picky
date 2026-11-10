@@ -33,9 +33,11 @@ img { max-width: 100%; height: auto; display: block; }
 	color: var(--text);
 	background: #05070e;
 }
+/* The still picture is the element's background, framed like the video, so the loop starts in place. */
 .hero-film {
 	position: absolute; inset: 0; z-index: -2;
 	width: 100%; height: 100%; object-fit: cover; object-position: 62% 40%;
+	background: var(--poster) 62% 40% / cover no-repeat;
 	filter: brightness(0.9);
 }
 /* Dark where the words are, clear where the screen is, and a floor for the page below. */
@@ -122,7 +124,7 @@ img { max-width: 100%; height: auto; display: block; }
 	.hero { height: auto; min-height: 0; max-height: none; display: flex; flex-direction: column; padding-bottom: 1.75rem; }
 	.hero-copy { position: static; transform: none; order: 1; padding: 5.5rem 1.5rem 0; max-width: none; }
 	.tagline { white-space: normal; text-wrap: balance; }
-	.hero-film { position: static; order: 2; height: auto; aspect-ratio: 16 / 9; margin-top: 2.25rem; filter: none; object-position: center; }
+	.hero-film { position: static; order: 2; height: auto; aspect-ratio: 16 / 9; margin-top: 2.25rem; filter: none; object-position: center; background-image: var(--poster-small); background-position: center; }
 	.hero-shade { display: none; }
 	.hero-foot { position: static; order: 3; flex-wrap: wrap; row-gap: 0.75rem; padding: 1rem 1.5rem 0; }
 	.hero-caption { flex-basis: 100%; flex-wrap: wrap; white-space: normal; row-gap: 0.25rem; }

@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { changesTabCounts, compactWorkspacePath, gitSummaryPresentation, parseGitSummary, type GitSummary } from "./git-summary";
+import { changesTabCounts, compactWorkspacePath, gitRemoteOutcome, gitSummaryPresentation, parseGitSummary, type GitSummary } from "./git-summary";
 
 /** The Host's `summary` document (contracts/repository/README.md). */
 const repo = (overrides: Record<string, unknown> = {}): GitSummary => {
@@ -141,5 +141,22 @@ describe("changesTabCounts", () => {
   it("shows no counts without a repository or a summary", () => {
     expect(changesTabCounts(null)).toEqual({});
     expect(changesTabCounts(parseGitSummary({ kind: "summary", error: { code: "notGitRepository" } }))).toEqual({});
+  });
+});
+
+describe("gitRemoteOutcome", () => {
+  it("reports a failed git, and says nothing for an end that is not known", () => {
+    expect(gitRemoteOutcome({ ok: true, data: { outcome: "succeeded" } })).toBe("succeeded");
+    expect(gitRemoteOutcome({ ok: true, data: { outcome: "failed" } })).toBe("failed");
+    expect(gitRemoteOutcome({ ok: true, data: { outcome: "unknown" } })).toBe("unknown");
+    expect(gitRemoteOutcome({ ok: true })).toBe("unknown");
+    expect(gitRemoteOutcome({ ok: true, data: { outcome: "pushed" } })).toBe("unknown");
+  });
+
+  it("treats the phone's own wait running out as unknown, and a refusal or an offline Mac as what they are", () => {
+    expect(gitRemoteOutcome({ ok: false, error: { code: "timeout" } })).toBe("unknown");
+    expect(gitRemoteOutcome({ ok: false, error: { code: "macOffline" } })).toBe("macOffline");
+    expect(gitRemoteOutcome({ ok: false, error: { code: "rejected" } })).toBe("failed");
+    expect(gitRemoteOutcome({ ok: false, error: { code: "notFound" } })).toBe("failed");
   });
 });

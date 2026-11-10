@@ -12,10 +12,10 @@ import type { AuditLog } from "./audit.js";
 import { HubRequestError } from "./hub-link.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "../remote/protocol.js";
-import { planCommand, roomIdForCommand } from "./command-router.js";
-import { DaemonCommandError, type DaemonLink } from "./daemon-link.js";
+import { planCommand, roomIdForCommand, type CommandPlan } from "./command-router.js";
+import { DaemonCommandError, type DaemonCommand, type DaemonLink } from "./daemon-link.js";
 import { logGateway } from "./log.js";
-import { RepositoryClientError, type RepositoryQueryResult } from "./repository-client.js";
+import { RepositoryClientError, type RepositoryQueryResult, type RepositoryRemoteOutcome } from "./repository-client.js";
 import { derivePickleSessionId, neutralPickleContext, trimmedPickleFolder } from "./pickle-creation.js";
 import { summarizeShellCommand } from "./shell-audit.js";
 import { bashCommandIn, submissionTextWithAttachments } from "./submission-text.js";
@@ -61,6 +61,11 @@ export interface CommandContext {
   sessionFolder: (sessionId: string) => { cwd?: string } | undefined;
   /** One question to the Host's repository service (`repository-client.ts`); rejects with `RepositoryClientError`. */
   queryRepository: (cwd: string, query: RepositoryQuery) => Promise<RepositoryQueryResult>;
+  /**
+   * `git push` or `git pull` in a folder through the Host (`runRepositoryRemote` in `repository-client.ts`); rejects with
+   * `RepositoryClientError`. A context without it cannot run git, and the command is refused.
+   */
+  runRepositoryRemote?: (cwd: string, action: "push" | "pull") => Promise<RepositoryRemoteOutcome>;
   audit: AuditLog;
   onMainSend: (deviceId: string) => void;
   /** The main turn ended without a daemon event: aborted, or the submit failed. */
@@ -98,12 +103,10 @@ export async function executeCommand(
   switch (plan.target) {
     // The Host picks the daemon: a session command goes to that session's owner, a main one to the primary.
     case "daemon":
-    case "primaryDaemon": {
-      const daemon = context.daemon();
-      if (!daemon) throw new RemoteCommandError("macOffline", "Picky on the Mac is not reachable right now.");
-      await daemon.send(plan.command, plan.timeoutMs).catch(rethrowAsRemote);
-      return undefined;
-    }
+    case "primaryDaemon":
+      return await sendToDaemon(context, plan);
+    case "repositoryRemote":
+      return await gitRemote(context, plan.sessionId, plan.action);
     case "hub": {
       if (plan.request.type === "main.send") context.onMainSend(deviceId);
       try {
@@ -180,6 +183,58 @@ async function createPickle(
   return { sessionId };
 }
 
+async function sendToDaemon(context: CommandContext, plan: Extract<CommandPlan, { target: "daemon" | "primaryDaemon" }>): Promise<unknown> {
+  const daemon = requireDaemon(context);
+  if (plan.target === "daemon" && plan.command.type === "rewindSession") return await rewindSession(daemon, plan.sessionId, plan.command, plan.timeoutMs);
+  await daemon.send(plan.command, plan.timeoutMs).catch(rethrowAsRemote);
+  return undefined;
+}
+
+/** What `DaemonLink.request` says when the command was acknowledged without the reply event it waited for. */
+const NO_REPLY_MESSAGE = "daemon returned no reply";
+
+/**
+ * A rewind answers with the daemon's `sessionRewound` event, which carries what the HUD shows afterwards: how many of the user's
+ * messages left, whether the rewind can be undone, and the message that went back to the input box (the phone puts it in its
+ * composer). The event comes before the acknowledgement; a rewind acknowledged without it still succeeded, so the phone is told
+ * "done" without those details rather than "failed".
+ */
+async function rewindSession(daemon: DaemonLink, sessionId: string, command: DaemonCommand, timeoutMs: number | undefined): Promise<unknown> {
+  const event = await daemon.request(
+    command,
+    (candidate) => candidate.type === "sessionRewound" && candidate.sessionId === sessionId,
+    timeoutMs,
+  ).catch((error: unknown) => {
+    if (error instanceof Error && error.message === NO_REPLY_MESSAGE) return undefined;
+    return rethrowAsRemote(error);
+  });
+  if (!event) return undefined;
+  return {
+    ...(typeof event.removedMessageCount === "number" ? { removedMessageCount: event.removedMessageCount } : {}),
+    ...(typeof event.undoAvailable === "boolean" ? { undoAvailable: event.undoAvailable } : {}),
+    ...(typeof event.editorText === "string" && event.editorText !== "" ? { editorText: event.editorText } : {}),
+  };
+}
+
+/**
+ * `git push` or `git pull` in the room's own folder, run by the Host as for the Mac's chip. The phone gets the outcome only:
+ * git's output can hold remote URLs. A wait that ran out or a dropped link is `unknown`, not a failure, as on the Mac: the
+ * phone asks for the Git summary again and that shows what happened.
+ */
+async function gitRemote(context: CommandContext, sessionId: string, action: "push" | "pull"): Promise<{ outcome: "succeeded" | "failed" | "unknown" }> {
+  const session = context.sessionFolder(sessionId);
+  if (!session) throw new RemoteCommandError("notFound", "This Pickle is not known.");
+  const cwd = session.cwd?.trim();
+  if (!cwd || !isAbsolute(cwd)) throw new RemoteCommandError("rejected", "This Pickle has no working folder.");
+  if (!context.runRepositoryRemote) throw new RemoteCommandError("unsupported", "This gateway cannot run git.");
+  const result = await context.runRepositoryRemote(cwd, action).catch((error: unknown) => {
+    if (error instanceof RepositoryClientError) throw new RemoteCommandError(error.code, error.message);
+    return rethrowAsRemote(error);
+  });
+  if (result.kind === "unknown") return { outcome: "unknown" };
+  return { outcome: result.exitCode === 0 ? "succeeded" : "failed" };
+}
+
 /**
  * The copy is named here and created by the Host, like a new Pickle: the same command the Mac app sends
  * (`PickySessionViewModel.duplicate`), which names the copy and the source and lets the Host start the copy's child. The id
@@ -247,6 +302,8 @@ function recordCommandAudit(context: CommandContext, deviceId: string, command: 
     ...(sessionId ? { sessionId } : {}),
     ...(text !== undefined ? { textChars: text.length } : {}),
     ...(shellCommand ? summarizeShellCommand(shellCommand) : {}),
+    // A push or pull leaves the Mac for a remote: the log says which one.
+    ...(command.type === "session.gitRemote" ? { gitAction: command.action } : {}),
   });
 }
 
@@ -270,13 +327,27 @@ export async function executeQuery(context: CommandContext, query: RemoteQuery):
     return { commands: Array.isArray(event.commands) ? event.commands : [] };
   }
 
+  if (query.type === "session.rewindTargets") {
+    // The snapshot answers by the command's id (`requestId`), so two pickers open at once never take each other's rows.
+    let commandId = "";
+    const event = await owner.request(
+      (id) => {
+        commandId = id;
+        return { type: "listRewindTargets", sessionId: query.sessionId };
+      },
+      (candidate) => candidate.type === "rewindTargetsSnapshot" && candidate.sessionId === query.sessionId && candidate.requestId === commandId,
+    ).catch(rethrowAsRemote);
+    return { targets: Array.isArray(event.targets) ? event.targets : [] };
+  }
+
   if (query.type === "session.gitSummary") return await gitSummary(context, query.sessionId);
+  if (query.type === "session.commits") return await sessionCommits(context, query.sessionId);
+  if (query.type === "session.commitDiff") return await sessionCommitDiff(context, query.sessionId, query.hash);
   return await sessionDiff(context, query.sessionId, query.scope);
 }
 
 /** What the phone is told for a room that has no folder to ask about, or one that is not a repository. */
 const NOT_A_REPOSITORY_SUMMARY = { kind: "summary", error: { code: "notGitRepository" } } as const;
-const NOT_A_REPOSITORY_DIFF = { kind: "diff", error: { code: "notGitRepository" } } as const;
 
 /**
  * What the phone takes of a diff: 200 KiB a file, 2 MiB in all, 200 files. The phone's own policy; the Host applies it to the
@@ -322,30 +393,51 @@ async function gitSummary(context: CommandContext, sessionId: string): Promise<u
 }
 
 /**
- * The phone's diff is the Host's `diff` document for one of the Mac review window's two working scopes, asked as the Mac asks:
- * probe the room's folder first, then send the probe's facts and its root with the question, so the Host starts no git to find the
- * repository again. The phone's limits cut the document on the Host, so a huge diff never crosses the tunnel. A branch scope without
- * a base answers the Host's `noBranchBase`.
+ * Asks the Host a question that needs the repository's facts, as the Mac asks: probe the room's folder first, then send the
+ * probe's facts and its root with the question, so the Host starts no git to find the repository again. A folder that is not a
+ * repository answers `notGitRepository` for the question's own `kind`; any failure document is reduced to its code.
  */
-async function sessionDiff(context: CommandContext, sessionId: string, scope: "uncommitted" | "branch"): Promise<unknown> {
+async function askAboutRepository(
+  context: CommandContext,
+  sessionId: string,
+  kind: "diff" | "commits",
+  ask: (facts: NonNullable<ReturnType<typeof probeFacts>>) => Promise<RepositoryQueryResult>,
+): Promise<unknown> {
+  const notARepository = { kind, error: { code: "notGitRepository" } } as const;
   return await askAboutRoomFolder(
     context,
     sessionId,
     async (cwd) => {
       const probed = (await context.queryRepository(cwd, { kind: "probe" })).document;
-      if (isErrorDocument(probed)) return withoutErrorMessage(probed, "diff");
+      if (isErrorDocument(probed)) return withoutErrorMessage(probed, kind);
       const facts = probeFacts(probed);
-      if (!facts) return NOT_A_REPOSITORY_DIFF;
-      const answer = await context.queryRepository(facts.root, {
-        kind: "diff",
-        scope: { kind: scope },
-        repository: facts.repository,
-        limits: PHONE_DIFF_LIMITS,
-      });
-      return withoutErrorMessage(answer.document, "diff");
+      if (!facts) return notARepository;
+      return withoutErrorMessage((await ask(facts)).document, kind);
     },
-    NOT_A_REPOSITORY_DIFF,
+    notARepository,
   );
+}
+
+/**
+ * The phone's diff is the Host's `diff` document for one of the Mac review window's two working scopes. The phone's limits cut
+ * the document on the Host, so a huge diff never crosses the tunnel. A branch scope without a base answers the Host's
+ * `noBranchBase`.
+ */
+async function sessionDiff(context: CommandContext, sessionId: string, scope: "uncommitted" | "branch"): Promise<unknown> {
+  return await askAboutRepository(context, sessionId, "diff", (facts) =>
+    context.queryRepository(facts.root, { kind: "diff", scope: { kind: scope }, repository: facts.repository, limits: PHONE_DIFF_LIMITS }));
+}
+
+/** The commit scope of the Changes tab: one commit against its first parent, cut by the phone's limits like the other scopes. */
+async function sessionCommitDiff(context: CommandContext, sessionId: string, hash: string): Promise<unknown> {
+  return await askAboutRepository(context, sessionId, "diff", (facts) =>
+    context.queryRepository(facts.root, { kind: "diff", scope: { kind: "commit", hash }, repository: facts.repository, limits: PHONE_DIFF_LIMITS }));
+}
+
+/** The Host's `commits` document for the current branch: the list the review window's timeline shows, newest first. */
+async function sessionCommits(context: CommandContext, sessionId: string): Promise<unknown> {
+  return await askAboutRepository(context, sessionId, "commits", (facts) =>
+    context.queryRepository(facts.root, { kind: "commits", repository: facts.repository }));
 }
 
 /** The probe's answer as the facts every later question carries; `undefined` for a folder that is not a repository. */
@@ -367,7 +459,7 @@ function isErrorDocument(document: unknown): boolean {
 }
 
 /** An error document reduced to its code, whatever the question was; any other document is returned as it is. */
-function withoutErrorMessage(document: unknown, kind: "summary" | "diff" = "summary"): unknown {
+function withoutErrorMessage(document: unknown, kind: "summary" | "diff" | "commits" = "summary"): unknown {
   if (!isErrorDocument(document)) return document;
   const error = (document as { error?: { code?: unknown } }).error;
   return { kind, error: { code: typeof error?.code === "string" ? error.code : "gitFailed" } };

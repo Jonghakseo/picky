@@ -311,6 +311,12 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
   // delegation decision the main agent already raised.
   z.object({ type: z.literal("main.task.control"), taskId: IdSchema, action: z.enum(["stop", "resume"]) }),
   z.object({ type: z.literal("main.delegation.resolve"), decisionId: IdSchema, choice: z.enum(["pickle", "task", "cancel"]) }),
+  // `git push` / `git pull` in the room's own folder. The phone never names the folder: the gateway reads it from the session's
+  // projection and the Host runs git (`runRepositoryRemote`). The answer is the outcome only, never git's output.
+  z.object({ type: z.literal("session.gitRemote"), sessionId: IdSchema, action: z.enum(["push", "pull"]) }),
+  // Message rewind (the HUD's `/tree`): go back to one of the rows `session.rewindTargets` listed, and undo that straight after.
+  z.object({ type: z.literal("session.rewind"), sessionId: IdSchema, entryId: IdSchema }),
+  z.object({ type: z.literal("session.rewindUndo"), sessionId: IdSchema }),
 ]);
 export type RemoteCommand = z.infer<typeof RemoteCommandSchema>;
 
@@ -325,6 +331,12 @@ export const RemoteQuerySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.gitSummary"), sessionId: IdSchema }),
   /** The Pickle's slash commands (extensions, prompts, skills, built-ins), for composer autocomplete. */
   z.object({ type: z.literal("session.slashCommands"), sessionId: IdSchema }),
+  /** The Host's `commits` document for the room's folder (newest first, at most 100): the commit scope of the Changes tab. */
+  z.object({ type: z.literal("session.commits"), sessionId: IdSchema }),
+  /** The Host's `diff` document for one commit against its first parent. `hash` is the full hash a `session.commits` answer listed. */
+  z.object({ type: z.literal("session.commitDiff"), sessionId: IdSchema, hash: z.string().regex(/^[0-9a-f]{7,64}$/) }),
+  /** The rows of the rewind sheet (the daemon's `rewindTargetsSnapshot`). */
+  z.object({ type: z.literal("session.rewindTargets"), sessionId: IdSchema }),
 ]);
 export type RemoteQuery = z.infer<typeof RemoteQuerySchema>;
 

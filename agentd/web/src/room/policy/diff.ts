@@ -6,6 +6,9 @@
  */
 export type DiffScope = "uncommitted" | "branch";
 
+/** The Changes tab's three views: the two working scopes, and one commit picked from the list. */
+export type ChangesScope = DiffScope | "commit";
+
 /** `A`, `M`, `D`, `R` as the Host sends them; an untracked file is `added`, as on the Mac. */
 export type DiffFileStatus = "added" | "modified" | "deleted" | "renamed";
 
@@ -125,4 +128,65 @@ export function diffLineKind(line: string): DiffLineKind {
 /** `+12 -3`, the same shorthand the HUD puts beside a changed file. */
 export function changeCounts(additions: number, deletions: number): string {
   return `+${additions} -${deletions}`;
+}
+
+/** One row of the commit list (`PickyReviewCommit`), newest first. */
+export interface DiffCommit {
+  /** The full hash, which `session.commitDiff` takes. */
+  hash: string;
+  shortHash: string;
+  subject: string;
+  author: string;
+  /** Milliseconds since the epoch; 0 when the Host sent none. */
+  date: number;
+  /** Already part of the branch base, so not new on this branch. */
+  isInBase: boolean;
+  filesChanged: number;
+  additions: number;
+  deletions: number;
+}
+
+export type CommitsResult =
+  | { kind: "commits"; commits: DiffCommit[] }
+  | { kind: "notGitRepository" }
+  | { kind: "failed" };
+
+/**
+ * Reads the Host's `commits` document. A folder that is not a repository (or is gone) reads as `notGitRepository`; any other failure,
+ * including a document that is no commit list, as `failed`. A row without a full hash is dropped: nothing could be asked about it.
+ */
+export function parseCommitsResult(data: unknown): CommitsResult {
+  const record = (data !== null && typeof data === "object" ? data : {}) as Record<string, unknown>;
+  const error = record.error;
+  if (error !== null && typeof error === "object") {
+    const code = (error as Record<string, unknown>).code;
+    return code === "notGitRepository" || code === "folderMissing" ? { kind: "notGitRepository" } : { kind: "failed" };
+  }
+  if (record.kind !== "commits" || !Array.isArray(record.commits)) return { kind: "failed" };
+  const commits = record.commits.flatMap((entry): DiffCommit[] => {
+    const commit = (entry !== null && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+    if (typeof commit.hash !== "string" || !/^[0-9a-f]{7,64}$/.test(commit.hash)) return [];
+    return [
+      {
+        hash: commit.hash,
+        shortHash: typeof commit.shortHash === "string" && commit.shortHash !== "" ? commit.shortHash : commit.hash.slice(0, 7),
+        subject: typeof commit.subject === "string" ? commit.subject : "",
+        author: typeof commit.author === "string" ? commit.author : "",
+        date: asNumber(commit.date) * 1000,
+        isInBase: commit.isInBase === true,
+        filesChanged: asNumber(commit.filesChanged),
+        additions: asNumber(commit.additions),
+        deletions: asNumber(commit.deletions),
+      },
+    ];
+  });
+  return { kind: "commits", commits };
+}
+
+/**
+ * The commit the list opens on: the newest one that is new on this branch, else the newest of all. The Mac's timeline likewise
+ * opens on the branch's own work, not on the history it forked from.
+ */
+export function defaultCommitHash(commits: readonly DiffCommit[]): string | undefined {
+  return (commits.find((commit) => !commit.isInBase) ?? commits[0])?.hash;
 }

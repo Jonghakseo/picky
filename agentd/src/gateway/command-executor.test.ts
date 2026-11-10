@@ -10,8 +10,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { AuditEvent, AuditLog } from "./audit.js";
-import { executeCommand, RemoteCommandError, type CommandContext } from "./command-executor.js";
-import { DaemonCommandError, type DaemonCommand, type DaemonLink } from "./daemon-link.js";
+import { executeCommand, executeQuery, RemoteCommandError, type CommandContext } from "./command-executor.js";
+import { DaemonCommandError, type DaemonCommand, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
+import { RepositoryClientError, type RepositoryRemoteOutcome } from "./repository-client.js";
 import { RemoteCommandSchema, type RemoteCommand } from "../remote/protocol.js";
 
 const DEVICE = "device-1";
@@ -180,6 +181,111 @@ describe("duplicating a Pickle from a phone", () => {
   it("reaches the phone as rejected with the Host's reason while the Host link is up", async () => {
     const { context } = harness({ sendFails: "Pickle has no Pi session file" });
     await expect(execute(context, duplicate)).rejects.toMatchObject({ code: "rejected", message: "Pickle has no Pi session file" });
+  });
+});
+
+describe("git push and pull from a phone", () => {
+  function remoteHarness(run: (cwd: string, action: "push" | "pull") => Promise<RepositoryRemoteOutcome>, folder: { cwd?: string } | null = { cwd: "/work/picky" }) {
+    const base = harness();
+    const ran: Array<{ cwd: string; action: string }> = [];
+    base.context.sessionFolder = (id) => (id === "s1" && folder ? folder : undefined);
+    base.context.runRepositoryRemote = async (cwd, action) => {
+      ran.push({ cwd, action });
+      return await run(cwd, action);
+    };
+    return { ...base, ran };
+  }
+  const push: RemoteCommand = { type: "session.gitRemote", sessionId: "s1", action: "push" };
+
+  it("runs in the room's own folder, never one the phone names, and answers the outcome only", async () => {
+    const { context, ran, sent } = remoteHarness(async () => ({ kind: "finished", exitCode: 0 }));
+    await expect(execute(context, push)).resolves.toEqual({ outcome: "succeeded" });
+    expect(ran).toEqual([{ cwd: "/work/picky", action: "push" }]);
+    // Not a daemon command: the Host's repository service runs git.
+    expect(sent).toEqual([]);
+  });
+
+  it("tells a failed git from one whose end is not known", async () => {
+    const failed = remoteHarness(async () => ({ kind: "finished", exitCode: 128 }));
+    await expect(execute(failed.context, push)).resolves.toEqual({ outcome: "failed" });
+    const unknown = remoteHarness(async () => ({ kind: "unknown" }));
+    await expect(execute(unknown.context, push)).resolves.toEqual({ outcome: "unknown" });
+  });
+
+  it("records which action the phone asked for in the audit log", async () => {
+    const { context, audit } = remoteHarness(async () => ({ kind: "finished", exitCode: 0 }));
+    await execute(context, { type: "session.gitRemote", sessionId: "s1", action: "pull" });
+    expect(audit).toEqual([{ action: "command", deviceId: DEVICE, type: "session.gitRemote", sessionId: "s1", gitAction: "pull" }]);
+  });
+
+  it("refuses a room that is unknown or has no absolute folder, without running git", async () => {
+    const unknown = remoteHarness(async () => ({ kind: "finished", exitCode: 0 }), null);
+    await expect(execute(unknown.context, push)).rejects.toMatchObject({ code: "notFound" });
+    for (const folder of [{}, { cwd: "relative/dir" }]) {
+      const room = remoteHarness(async () => ({ kind: "finished", exitCode: 0 }), folder);
+      await expect(execute(room.context, push)).rejects.toMatchObject({ code: "rejected" });
+      expect(room.ran).toEqual([]);
+    }
+  });
+
+  it("reports the Mac as offline when nothing could be sent", async () => {
+    const { context } = remoteHarness(async () => { throw new RepositoryClientError("macOffline", "away"); });
+    await expect(execute(context, push)).rejects.toMatchObject({ code: "macOffline" });
+  });
+});
+
+describe("rewinding from a phone", () => {
+  function rewindHarness(reply: (command: DaemonCommand, match: (event: DaemonEvent) => boolean) => DaemonEvent | undefined | Error) {
+    const requests: Array<{ command: DaemonCommand; timeoutMs?: number }> = [];
+    const base = harness();
+    base.context.daemon = () => ({
+      request: async (input: DaemonCommand | ((id: string) => DaemonCommand), match: (event: DaemonEvent) => boolean, timeoutMs?: number) => {
+        const command = typeof input === "function" ? input("cmd-id") : input;
+        requests.push({ command, ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
+        const answer = reply(command, match);
+        if (answer instanceof Error) throw answer;
+        if (!answer) throw new Error("daemon returned no reply");
+        return answer;
+      },
+      send: async () => {},
+    }) as unknown as DaemonLink;
+    return { ...base, requests };
+  }
+
+  it("answers with what the daemon's sessionRewound event says, so the phone can offer the undo and restore the message", async () => {
+    const { context, requests } = rewindHarness(() => ({ type: "sessionRewound", sessionId: "s1", removedIds: ["a"], removedMessageCount: 2, undoAvailable: true, editorText: "fix the typo" }));
+    await expect(execute(context, { type: "session.rewind", sessionId: "s1", entryId: "e1" }))
+      .resolves.toEqual({ removedMessageCount: 2, undoAvailable: true, editorText: "fix the typo" });
+    expect(requests[0]?.command).toEqual({ type: "rewindSession", sessionId: "s1", entryId: "e1" });
+    expect(requests[0]?.timeoutMs).toBeGreaterThan(10_000);
+  });
+
+  it("still succeeds when the daemon acknowledged without the event", async () => {
+    const { context } = rewindHarness(() => undefined);
+    await expect(execute(context, { type: "session.rewind", sessionId: "s1", entryId: "e1" })).resolves.toBeUndefined();
+  });
+
+  it("surfaces the daemon's refusal instead of reporting success", async () => {
+    const { context } = rewindHarness(() => new DaemonCommandError("Rewind is not available", "rejected"));
+    await expect(execute(context, { type: "session.rewind", sessionId: "s1", entryId: "e1" })).rejects.toMatchObject({ code: "rejected", message: "Rewind is not available" });
+  });
+
+  it("sends the undo to the owner daemon as undoRewind", async () => {
+    const { context, sent } = harness();
+    await execute(context, { type: "session.rewindUndo", sessionId: "s1" });
+    expect(sent).toEqual([{ type: "undoRewind", sessionId: "s1" }]);
+  });
+
+  it("lists the rows from the snapshot that answers its own command", async () => {
+    const targets = [{ entryId: "e1", role: "user", preview: "hello" }];
+    const { context, requests } = rewindHarness((_command, match) => {
+      const mine = { type: "rewindTargetsSnapshot", sessionId: "s1", requestId: "cmd-id", targets };
+      expect(match({ ...mine, requestId: "another" })).toBe(false);
+      expect(match(mine)).toBe(true);
+      return mine;
+    });
+    await expect(executeQuery(context, { type: "session.rewindTargets", sessionId: "s1" })).resolves.toEqual({ targets });
+    expect(requests[0]?.command).toEqual({ type: "listRewindTargets", sessionId: "s1" });
   });
 });
 

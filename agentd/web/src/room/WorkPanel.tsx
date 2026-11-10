@@ -11,18 +11,44 @@ import type { JSX } from "preact";
 import type { PickyAgentSession } from "../../../src/protocol";
 import type { RoomActions } from "./contract";
 import { onTablistKeyDown, useDialog } from "../ui/use-dialog";
-import { t } from "./i18n";
-import { changeCounts, diffLineKind, diffStatusLetter, parseDiffResult, type DiffFile, type DiffResult, type DiffScope } from "./policy/diff";
+import { locale, t } from "./i18n";
+import {
+  artifactAction,
+  artifactCopyValue,
+  artifactSubtitle,
+  artifactTitle,
+  linkBadgeKind,
+  linkBadgeLabel,
+  splitArtifacts,
+} from "./policy/artifact-links";
+import { dateDividerTitle } from "./format";
+import {
+  changeCounts,
+  defaultCommitHash,
+  diffLineKind,
+  diffStatusLetter,
+  parseCommitsResult,
+  parseDiffResult,
+  type ChangesScope,
+  type CommitsResult,
+  type DiffCommit,
+  type DiffFile,
+  type DiffResult,
+  type DiffScope,
+} from "./policy/diff";
 import {
   changesTabCounts,
   compactWorkspacePath,
+  gitRemoteOutcome,
   gitSummaryPresentation,
   parseGitSummary,
   type ChangesTabCounts,
   type GitMetricPair,
+  type GitRemoteAction,
   type GitSummary,
 } from "./policy/git-summary";
 import { Branch, Checkmark, DocOnDoc, Folder } from "./icons";
+import "./styles/work-parity.css";
 
 export type WorkTab = "artifacts" | "changes";
 
@@ -35,10 +61,14 @@ export interface WorkPanelProps {
 
 export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelProps): JSX.Element {
   const [tab, setTab] = useState<WorkTab>("artifacts");
-  const [scope, setScope] = useState<DiffScope>("uncommitted");
+  const [scope, setScope] = useState<ChangesScope>("uncommitted");
   const [diff, setDiff] = useState<DiffResult | null>(null);
   const [diffError, setDiffError] = useState<string | null>(null);
+  const [commits, setCommits] = useState<CommitsResult | null>(null);
+  const [commitHash, setCommitHash] = useState<string | null>(null);
   const [gitSummary, setGitSummary] = useState<GitSummary | null>(null);
+  // Bumped when a push or pull ended: the summary and the open diff are asked again.
+  const [refreshTick, setRefreshTick] = useState(0);
   const dialog = useDialog<HTMLDivElement>({ onDismiss });
 
   // Refreshed when the Pickle changes state, which is when its work lands.
@@ -54,33 +84,57 @@ export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelP
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, sessionStatus]);
+  }, [sessionId, sessionStatus, refreshTick]);
   const tabCounts = changesTabCounts(gitSummary);
+
+  // The commit list is asked each time the commit scope opens; the rows already shown stay until the new answer replaces them.
+  const commitScope = tab === "changes" && scope === "commit";
+  useEffect(() => {
+    if (!commitScope) return;
+    let cancelled = false;
+    void actions.query({ type: "session.commits", sessionId }).then((result) => {
+      if (cancelled) return;
+      const parsed: CommitsResult = result.ok ? parseCommitsResult(result.data) : { kind: "failed" };
+      setCommits(parsed);
+      if (parsed.kind !== "commits") return;
+      // The open commit stays while it is still in the list; otherwise the list opens on the branch's own newest work.
+      setCommitHash((held) => (held && parsed.commits.some((commit) => commit.hash === held) ? held : (defaultCommitHash(parsed.commits) ?? null)));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commitScope, sessionId, refreshTick]);
 
   useEffect(() => {
     if (tab !== "changes") return;
-    let cancelled = false;
+    const hash = scope === "commit" ? commitHash : null;
     setDiff(null);
     setDiffError(null);
-    void actions.query({ type: "session.diff", sessionId, scope }).then((result) => {
-      if (cancelled) return;
-      if (!result.ok) {
-        // The gateway's error text is English diagnostics; the phone shows its own copy by code.
-        setDiffError(
-          result.error.code === "macOffline"
-            ? t("hud.changes.error", t("remote.mac.offline.title"))
-            : t("remote.room.changes.failed"),
-        );
-        return;
-      }
-      setDiff(parseDiffResult(result.data));
-    });
+    // The commit scope waits for a commit to be picked from the list.
+    if (scope === "commit" && !hash) return;
+    let cancelled = false;
+    void actions
+      .query(hash ? { type: "session.commitDiff", sessionId, hash } : { type: "session.diff", sessionId, scope: scope as DiffScope })
+      .then((result) => {
+        if (cancelled) return;
+        if (!result.ok) {
+          // The gateway's error text is English diagnostics; the phone shows its own copy by code.
+          setDiffError(
+            result.error.code === "macOffline"
+              ? t("hud.changes.error", t("remote.mac.offline.title"))
+              : t("remote.room.changes.failed"),
+          );
+          return;
+        }
+        setDiff(parseDiffResult(result.data));
+      });
     return () => {
       cancelled = true;
     };
     // `actions` is rebuilt each render by the shell; the query inputs are the identity here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, scope, sessionId]);
+  }, [tab, scope, commitHash, sessionId, refreshTick]);
 
   return (
     <div class="sheet-backdrop work-sheet" onClick={onDismiss}>
@@ -99,7 +153,13 @@ export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelP
             <span class="sr-only">{t("common.close")}</span>
           </button>
         </div>
-        <GitSummarySection cwd={session?.cwd} summary={gitSummary} />
+        <GitSummarySection
+          sessionId={sessionId}
+          cwd={session?.cwd}
+          summary={gitSummary}
+          actions={actions}
+          onRemoteDone={() => setRefreshTick((tick) => tick + 1)}
+        />
         <div class="panel-tabs" role="tablist" onKeyDown={onTablistKeyDown}>
           {(["artifacts", "changes"] as WorkTab[]).map((option) => (
             <button
@@ -134,6 +194,9 @@ export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelP
               counts={tabCounts}
               diff={diff}
               error={diffError}
+              commits={commits}
+              commitHash={commitHash}
+              onCommit={setCommitHash}
             />
           )}
         </div>
@@ -142,10 +205,50 @@ export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelP
   );
 }
 
-function GitSummarySection({ cwd, summary }: { cwd?: string; summary: GitSummary | null }): JSX.Element | null {
+interface GitRemoteFailure {
+  action: GitRemoteAction;
+  /** Nothing ran because the Mac was not reachable; the HUD's network advice would mislead. */
+  offline: boolean;
+}
+
+function GitSummarySection({
+  sessionId,
+  cwd,
+  summary,
+  actions,
+  onRemoteDone,
+}: {
+  sessionId: string;
+  cwd?: string;
+  summary: GitSummary | null;
+  actions: RoomActions;
+  onRemoteDone: () => void;
+}): JSX.Element | null {
+  const [running, setRunning] = useState<GitRemoteAction | null>(null);
+  const [failure, setFailure] = useState<GitRemoteFailure | null>(null);
   const presentation = summary ? gitSummaryPresentation(summary) : undefined;
   const path = cwd?.trim();
   if (!presentation && !path) return null;
+
+  // The Mac runs git in this room's folder (the gateway reads the folder from the session, never from the phone). Whatever
+  // happened, the summary is asked again: when the end is not known it is the only thing that can tell.
+  const run = (action: GitRemoteAction): void => {
+    if (running) return;
+    setRunning(action);
+    setFailure(null);
+    void actions.command({ type: "session.gitRemote", sessionId, action }).then((result) => {
+      setRunning(null);
+      const outcome = gitRemoteOutcome(result);
+      if (outcome === "failed" || outcome === "macOffline") {
+        setFailure({ action, offline: outcome === "macOffline" });
+        actions.feedback?.("error");
+      } else if (outcome === "succeeded") {
+        actions.feedback?.("success");
+      }
+      onRemoteDone();
+    });
+  };
+
   return (
     <section class="work-git" aria-label={t("hud.context.details.accessibilityLabel")}>
       {presentation ? (
@@ -159,15 +262,26 @@ function GitSummarySection({ cwd, summary }: { cwd?: string; summary: GitSummary
           ) : null}
           {presentation.branchLabel ? <span class="work-git-branch">{presentation.branchLabel}</span> : null}
           {presentation.ahead > 0 ? (
-            <span class="work-git-position is-ahead" role="img" aria-label={t("remote.room.work.git.ahead", presentation.ahead)}>
-              ↑{presentation.ahead}
-            </span>
+            <GitRemoteChip action="push" count={presentation.ahead} running={running} onRun={run} />
           ) : null}
           {presentation.behind > 0 ? (
-            <span class="work-git-position is-behind" role="img" aria-label={t("remote.room.work.git.behind", presentation.behind)}>
-              ↓{presentation.behind}
-            </span>
+            <GitRemoteChip action="pull" count={presentation.behind} running={running} onRun={run} />
           ) : null}
+        </div>
+      ) : null}
+      {failure ? (
+        <div class="work-git-failure" role="alert">
+          {failure.offline ? (
+            <>
+              <strong>{t("remote.mac.offline.title")}</strong>
+              <span>{t("remote.mac.offline.body")}</span>
+            </>
+          ) : (
+            <>
+              <strong>{t(failure.action === "push" ? "hud.gitRemote.push.failed.title" : "hud.gitRemote.pull.failed.title")}</strong>
+              <span>{t("hud.gitRemote.failed.body")}</span>
+            </>
+          )}
         </div>
       ) : null}
       {presentation?.total ? (
@@ -190,6 +304,44 @@ function GitSummarySection({ cwd, summary }: { cwd?: string; summary: GitSummary
   );
 }
 
+/** The `↑N` / `↓M` chip of the HUD's context line, as a button: one push or pull at a time, the others dimmed while it runs. */
+function GitRemoteChip({
+  action,
+  count,
+  running,
+  onRun,
+}: {
+  action: GitRemoteAction;
+  count: number;
+  running: GitRemoteAction | null;
+  onRun: (action: GitRemoteAction) => void;
+}): JSX.Element {
+  const isPush = action === "push";
+  const isRunning = running === action;
+  const label = isRunning
+    ? t(isPush ? "hud.context.remote.push.running" : "hud.context.remote.pull.running")
+    : t(isPush ? "hud.context.remote.push.help" : "hud.context.remote.pull.help", count);
+  return (
+    <button
+      class={`work-git-position work-git-remote ${isPush ? "is-ahead" : "is-behind"}${isRunning ? " is-running" : ""}`}
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-busy={isRunning}
+      // The running chip keeps focus; the other one is out of play until it ends.
+      disabled={running !== null && !isRunning}
+      aria-disabled={isRunning || undefined}
+      onClick={() => onRun(action)}
+    >
+      <span class="work-git-remote-text" aria-hidden="true">
+        {isPush ? "↑" : "↓"}
+        {count}
+      </span>
+      {isRunning ? <span class="work-git-spinner" aria-hidden="true" /> : null}
+    </button>
+  );
+}
+
 function MetricPair({ pair, dim = false }: { pair: GitMetricPair; dim?: boolean }): JSX.Element {
   return (
     <span class={`work-git-pair${dim ? " is-dim" : ""}`}>
@@ -199,7 +351,20 @@ function MetricPair({ pair, dim = false }: { pair: GitMetricPair; dim?: boolean 
   );
 }
 
-function WorkspacePath({ path }: { path: string }): JSX.Element {
+/** A copy button that shows a check for a moment. Renders nothing where the browser has no clipboard. */
+function CopyValueButton({
+  value,
+  label,
+  copiedLabel,
+  className,
+  iconSize = 14,
+}: {
+  value: string;
+  label: string;
+  copiedLabel: string;
+  className: string;
+  iconSize?: number;
+}): JSX.Element | null {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -207,60 +372,112 @@ function WorkspacePath({ path }: { path: string }): JSX.Element {
     return () => clearTimeout(timer);
   }, [copied]);
   const clipboard = globalThis.navigator?.clipboard;
-  const label = t(copied ? "hud.context.workspace.copy.copied" : "hud.context.workspace.copy.help");
+  if (!clipboard) return null;
+  const text = copied ? copiedLabel : label;
+  return (
+    <button
+      class={`${className}${copied ? " is-copied" : ""}`}
+      type="button"
+      aria-label={text}
+      title={text}
+      onClick={() => {
+        void clipboard.writeText(value).then(
+          () => setCopied(true),
+          () => setCopied(false),
+        );
+      }}
+    >
+      {copied ? <Checkmark size={iconSize} /> : <DocOnDoc size={iconSize} />}
+    </button>
+  );
+}
+
+function WorkspacePath({ path }: { path: string }): JSX.Element {
   return (
     <div class="work-git-path">
       <Folder size={14} class="work-git-icon" />
       <span class="work-git-path-text">{compactWorkspacePath(path)}</span>
-      {clipboard ? (
-        <button
-          class={`work-git-copy${copied ? " is-copied" : ""}`}
-          type="button"
-          aria-label={label}
-          title={label}
-          onClick={() => {
-            void clipboard.writeText(path).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            );
-          }}
-        >
-          {copied ? <Checkmark size={14} /> : <DocOnDoc size={14} />}
-        </button>
-      ) : null}
+      <CopyValueButton
+        value={path}
+        label={t("hud.context.workspace.copy.help")}
+        copiedLabel={t("hud.context.workspace.copy.copied")}
+        className="work-git-copy"
+      />
     </div>
   );
 }
 
+/**
+ * What this Pickle produced. Files and links are told apart as on the Mac: the utility panel keeps the files, and the artifact
+ * tray keeps the links and reports (`PickyArtifactTrayPresentation.trayArtifacts`), each link with a badge for where it points.
+ */
 function Artifacts({ session, actions }: { session?: PickyAgentSession; actions: RoomActions }): JSX.Element {
-  const artifacts = session?.artifacts ?? [];
-  if (artifacts.length === 0) return <div class="panel-empty">{t("hud.artifacts.empty")}</div>;
+  const { files, links } = splitArtifacts(session?.artifacts ?? []);
+  if (files.length === 0 && links.length === 0) return <div class="panel-empty">{t("hud.artifacts.empty")}</div>;
+  const headed = files.length > 0 && links.length > 0;
   return (
     <div class="panel-list">
-      {artifacts.map((artifact) => {
-        const url = artifact.url;
-        const path = artifact.path;
-        const open = (): void => {
-          if (path) actions.openFile(path);
-          else if (url) actions.openExternal(url);
-        };
-        return (
-          <button class="panel-row" type="button" key={artifact.id} onClick={open} disabled={!path && !url}>
-            <span class="panel-row-text">
-              <span class="panel-row-title">{artifact.title}</span>
-              <span class="panel-row-detail">{path ?? url ?? t("hud.artifactTray.missing")}</span>
-            </span>
-          </button>
-        );
-      })}
+      {files.length > 0 ? <ArtifactSection heading={headed ? t("remote.room.work.artifacts.files") : undefined} artifacts={files} actions={actions} /> : null}
+      {links.length > 0 ? <ArtifactSection heading={headed ? t("remote.room.work.artifacts.links") : undefined} artifacts={links} actions={actions} /> : null}
     </div>
   );
 }
 
-const SCOPE_LABELS: Record<DiffScope, string> = {
+function ArtifactSection({
+  heading,
+  artifacts,
+  actions,
+}: {
+  heading?: string;
+  artifacts: PickyAgentSession["artifacts"];
+  actions: RoomActions;
+}): JSX.Element {
+  return (
+    <section class="artifact-section">
+      {heading ? <h3 class="artifact-heading">{heading}</h3> : null}
+      {artifacts.map((artifact) => {
+        const action = artifactAction(artifact);
+        const kind = artifact.kind === "file" ? null : linkBadgeKind(artifact);
+        const copyValue = artifactCopyValue(artifact);
+        const subtitle = artifact.url || artifact.path ? artifactSubtitle(artifact) : t("hud.artifactTray.missing");
+        const open = (): void => {
+          if (action.kind === "url") actions.openExternal(action.url);
+          else if (action.kind === "path") actions.openFile(action.path);
+        };
+        return (
+          <div class="panel-row artifact-row" key={artifact.id}>
+            <button class="artifact-open" type="button" onClick={open} disabled={action.kind === "none"}>
+              <span class="panel-row-text">
+                <span class="panel-row-title">{artifactTitle(artifact)}</span>
+                <span class="artifact-meta">
+                  {kind ? <span class="artifact-badge">{linkBadgeLabel(artifact, kind)}</span> : null}
+                  <span class="panel-row-detail">{subtitle}</span>
+                </span>
+              </span>
+            </button>
+            {copyValue ? (
+              <CopyValueButton
+                value={copyValue}
+                label={t(artifact.kind === "file" ? "hud.artifacts.action.copyPath" : "hud.artifactTray.copy")}
+                copiedLabel={t("hud.artifactTray.copied")}
+                className="artifact-copy"
+                iconSize={16}
+              />
+            ) : null}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+const SCOPE_LABELS: Record<ChangesScope, string> = {
   uncommitted: "remote.room.work.git.uncommitted",
   branch: "remote.room.work.git.branchTotal",
+  commit: "remote.room.work.scope.commit",
 };
+
+const SCOPES: readonly ChangesScope[] = ["uncommitted", "branch", "commit"];
 
 function Changes({
   session,
@@ -269,21 +486,31 @@ function Changes({
   counts,
   diff,
   error,
+  commits,
+  commitHash,
+  onCommit,
 }: {
   session?: PickyAgentSession;
-  scope: DiffScope;
-  onScope: (scope: DiffScope) => void;
+  scope: ChangesScope;
+  onScope: (scope: ChangesScope) => void;
   counts: ChangesTabCounts;
   diff: DiffResult | null;
   error: string | null;
+  commits: CommitsResult | null;
+  commitHash: string | null;
+  onCommit: (hash: string) => void;
 }): JSX.Element {
   const changed = session?.changedFiles ?? [];
   const files = diff?.kind === "files" ? diff.files : [];
+  const isCommit = scope === "commit";
+  // The commit scope has nothing to show until the list has rows to pick from.
+  const hasCommits = commits?.kind === "commits" && commits.commits.length > 0;
+  const showDiff = !isCommit || (hasCommits && commitHash !== null);
   return (
     <div class="panel-list">
-      {/* The Mac review window's two working scopes: a segmented choice that refetches, not a tab set with panels of its own. */}
+      {/* The Mac review window's working scopes and its commit timeline: a segmented choice that refetches, not a tab set with panels of its own. */}
       <div class="panel-tabs" role="group">
-        {(["uncommitted", "branch"] as DiffScope[]).map((option) => (
+        {SCOPES.map((option) => (
           <button
             key={option}
             class={`panel-tab${scope === option ? " is-selected" : ""}`}
@@ -292,7 +519,7 @@ function Changes({
             onClick={() => onScope(option)}
           >
             {t(SCOPE_LABELS[option])}
-            {counts[option] ? (
+            {option !== "commit" && counts[option] ? (
               <span class="panel-tab-counts">
                 <MetricPair pair={counts[option]} />
               </span>
@@ -300,14 +527,17 @@ function Changes({
           </button>
         ))}
       </div>
-      {error ? <div class="panel-empty">{error}</div> : null}
-      {!error && diff === null ? <div class="panel-empty">{t("hud.changes.loading")}</div> : null}
-      {diff?.kind === "notGitRepository" ? <div class="panel-empty">{t("hud.changes.notGitRepository")}</div> : null}
-      {diff?.kind === "noBranchBase" ? <div class="panel-empty">{t("hud.review.scope.branch.unavailable")}</div> : null}
-      {diff?.kind === "tooLarge" ? <div class="panel-empty">{t("remote.room.changes.tooLarge")}</div> : null}
-      {diff?.kind === "failed" ? <div class="panel-empty">{t("remote.room.changes.failed")}</div> : null}
-      {diff?.kind === "files" && files.length === 0 ? (
-        changed.length > 0 ? (
+      {isCommit ? <CommitList commits={commits} selected={commitHash} onSelect={onCommit} /> : null}
+      {showDiff && error ? <div class="panel-empty">{error}</div> : null}
+      {showDiff && !error && diff === null ? <div class="panel-empty">{t("hud.changes.loading")}</div> : null}
+      {showDiff && diff?.kind === "notGitRepository" ? <div class="panel-empty">{t("hud.changes.notGitRepository")}</div> : null}
+      {showDiff && diff?.kind === "noBranchBase" ? <div class="panel-empty">{t("hud.review.scope.branch.unavailable")}</div> : null}
+      {showDiff && diff?.kind === "tooLarge" ? <div class="panel-empty">{t("remote.room.changes.tooLarge")}</div> : null}
+      {showDiff && diff?.kind === "failed" ? <div class="panel-empty">{t("remote.room.changes.failed")}</div> : null}
+      {showDiff && diff?.kind === "files" && files.length === 0 ? (
+        isCommit ? (
+          <div class="panel-empty">{t("hud.review.empty.commit")}</div>
+        ) : changed.length > 0 ? (
           changed.map((file) => (
             <div class="panel-row" key={file.path}>
               <span class="panel-row-text">
@@ -321,11 +551,62 @@ function Changes({
           <div class="panel-empty">{t("hud.changes.empty")}</div>
         )
       ) : null}
-      {files.map((file) => (
-        <DiffFileView key={file.path} file={file} />
-      ))}
-      {diff?.kind === "files" && diff.filesTruncated ? <div class="panel-empty">{t("hud.changes.filesTruncated")}</div> : null}
+      {showDiff && files.map((file) => <DiffFileView key={file.path} file={file} />)}
+      {showDiff && diff?.kind === "files" && diff.filesTruncated ? <div class="panel-empty">{t("hud.changes.filesTruncated")}</div> : null}
     </div>
+  );
+}
+
+/** The commits to pick one from, newest first (the review window's timeline). A commit already on the base branch is dimmed and said so. */
+function CommitList({
+  commits,
+  selected,
+  onSelect,
+}: {
+  commits: CommitsResult | null;
+  selected: string | null;
+  onSelect: (hash: string) => void;
+}): JSX.Element {
+  if (commits === null) return <div class="panel-empty">{t("hud.changes.loading")}</div>;
+  if (commits.kind === "notGitRepository") return <div class="panel-empty">{t("hud.changes.notGitRepository")}</div>;
+  if (commits.kind === "failed") return <div class="panel-empty">{t("remote.room.changes.failed")}</div>;
+  if (commits.commits.length === 0) return <div class="panel-empty">{t("remote.room.work.commits.empty")}</div>;
+  const now = Date.now();
+  return (
+    <div class="commit-list" role="group" aria-label={t("hud.review.timeline.accessibilityLabel")}>
+      {commits.commits.map((commit) => (
+        <CommitRow key={commit.hash} commit={commit} selected={commit.hash === selected} now={now} onSelect={onSelect} />
+      ))}
+    </div>
+  );
+}
+
+function CommitRow({
+  commit,
+  selected,
+  now,
+  onSelect,
+}: {
+  commit: DiffCommit;
+  selected: boolean;
+  now: number;
+  onSelect: (hash: string) => void;
+}): JSX.Element {
+  const meta = [commit.shortHash, commit.author, commit.date > 0 ? dateDividerTitle(commit.date, now, locale()) : ""].filter((part) => part !== "");
+  return (
+    <button
+      class={`commit-row${selected ? " is-selected" : ""}${commit.isInBase ? " is-base" : ""}`}
+      type="button"
+      aria-pressed={selected}
+      onClick={() => onSelect(commit.hash)}
+    >
+      <span class="panel-row-text">
+        <span class="panel-row-title">{commit.subject || commit.shortHash}</span>
+        <span class="panel-row-detail">{meta.join(" · ")}</span>
+        {commit.isInBase ? <span class="commit-base-note">{t("remote.room.work.commits.inBase")}</span> : null}
+      </span>
+      <MetricPair pair={{ ...(commit.additions ? { insertions: `+${commit.additions}` } : {}), ...(commit.deletions ? { deletions: `-${commit.deletions}` } : {}) }} />
+    </button>
   );
 }
 

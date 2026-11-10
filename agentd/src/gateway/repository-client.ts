@@ -85,6 +85,67 @@ export function queryRepository(
   });
 }
 
+/**
+ * How long the phone waits for a push or pull. The Host ends git at 300 s, but the phone's own command wait is 60 s
+ * (`COMMAND_TIMEOUT_MS` in the PWA), so this ends a little before it and answers "not known yet" rather than a timeout.
+ */
+export const REPOSITORY_REMOTE_WAIT_MS = 55_000;
+
+/** How a push or pull ended, as far as the gateway can tell (the Mac app's `PickyGitRemoteRunResult`). */
+export type RepositoryRemoteOutcome =
+  /** git ran, or could not run, and its end is known. Success is exit code 0. Git's output is dropped: it can hold remote URLs. */
+  | { kind: "finished"; exitCode: number }
+  /**
+   * The wait ended, the link dropped, or the Host's worker died while git may still be running or may have finished. Not a
+   * failure: the Git summary, asked again, shows what happened.
+   */
+  | { kind: "unknown" };
+
+/**
+ * Asks the Host to run `git push` or `git pull` in `cwd` and resolves with how it ended. Unlike a query it is never cancelled
+ * from here (`cancelRepositoryQuery` does not name it): a push cut halfway is worse than a result nobody reads, so a wait that
+ * runs out leaves git running and resolves `unknown`. Rejects with `RepositoryClientError("macOffline")` only when nothing was
+ * sent because the link is not up; a refusal by the Host means git did not run and resolves as a finished failure.
+ */
+export function runRepositoryRemote(
+  link: DaemonLink,
+  cwd: string,
+  action: "push" | "pull",
+  waitMs: number = REPOSITORY_REMOTE_WAIT_MS,
+): Promise<RepositoryRemoteOutcome> {
+  return new Promise<RepositoryRemoteOutcome>((resolve, reject) => {
+    let timer: NodeJS.Timeout | undefined;
+    let stream: ReturnType<DaemonLink["openStream"]> | undefined;
+    const end = (outcome: RepositoryRemoteOutcome): void => {
+      if (timer) clearTimeout(timer);
+      stream?.close();
+      resolve(outcome);
+    };
+    try {
+      stream = link.openStream((id) => ({ type: "runRepositoryRemote", id, cwd, action }), {
+        onEvent: (event) => {
+          if (event.type !== "repositoryRemoteResult") return;
+          end(typeof event.exitCode === "number" ? { kind: "finished", exitCode: event.exitCode } : { kind: "unknown" });
+        },
+        onFail: (error) => {
+          if (error instanceof DaemonCommandError) {
+            // The worker died under it: git may have been past the point of no return. Any other refusal means git did not run.
+            end(error.code === "repositoryUnavailable" ? { kind: "unknown" } : { kind: "finished", exitCode: -1 });
+            return;
+          }
+          // The link dropped, stopped, or reconnected under the command: git runs on in the Host.
+          end({ kind: "unknown" });
+        },
+      });
+    } catch {
+      reject(new RepositoryClientError("macOffline", "Picky on the Mac is not reachable right now."));
+      return;
+    }
+    timer = setTimeout(() => end({ kind: "unknown" }), waitMs);
+    timer.unref?.();
+  });
+}
+
 function answerPart(event: DaemonEvent): RepositoryAnswerPart | undefined {
   const { part, final, body, fingerprint } = event;
   if (typeof part !== "number" || typeof final !== "boolean" || typeof body !== "string") return undefined;

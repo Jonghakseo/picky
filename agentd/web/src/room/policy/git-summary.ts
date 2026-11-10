@@ -154,3 +154,24 @@ export function changesTabCounts(summary: GitSummary | null): ChangesTabCounts {
 export function compactWorkspacePath(path: string): string {
   return path.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
 }
+
+export type GitRemoteAction = "push" | "pull";
+
+/**
+ * How a push or pull ended, as the HUD tells it (`PickyGitRemoteRunResult`): `failed` is reported, `unknown` is not, because the
+ * wait ran out or the link dropped while git may well have finished. The summary, asked again, shows what happened.
+ */
+export type GitRemoteOutcome = "succeeded" | "failed" | "unknown" | "macOffline";
+
+/** The phone's `session.gitRemote` result as an outcome. An answer it cannot read is `unknown`, never a failure. */
+export function gitRemoteOutcome(
+  result: { ok: true; data?: unknown } | { ok: false; error: { code: string } },
+): GitRemoteOutcome {
+  if (!result.ok) {
+    if (result.error.code === "macOffline") return "macOffline";
+    // The phone's own wait ran out: git is still running on the Mac.
+    return result.error.code === "timeout" ? "unknown" : "failed";
+  }
+  const outcome = (result.data !== null && typeof result.data === "object" ? (result.data as Record<string, unknown>).outcome : undefined);
+  return outcome === "succeeded" || outcome === "failed" ? outcome : "unknown";
+}

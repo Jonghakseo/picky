@@ -2903,8 +2903,7 @@ textarea.composer-editor::placeholder {
  * (PickyConversationContextLineView.swift): repository · branch,
  * push/pull counts, branch total with the uncommitted subset dimmed at 0.72
  * (uncommittedMetricOpacity), then the working folder with a copy button.
- * Push and pull stay read-only here: running them from the phone would
- * change the remote repository without the Mac in front of the user. */
+ * The push and pull counts are buttons (styles/work-parity.css). */
 .work-git {
   display: flex;
   flex-direction: column;

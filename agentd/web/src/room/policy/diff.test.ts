@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { changeCounts, diffLineKind, diffStatusLetter, parseDiffResult } from "./diff";
+import { changeCounts, defaultCommitHash, diffLineKind, diffStatusLetter, parseCommitsResult, parseDiffResult } from "./diff";
 
 interface RecordedDiff {
   name: string;
@@ -105,5 +105,47 @@ describe("diff lines", () => {
 
   it("shows the Mac's status letters", () => {
     expect(["added", "modified", "deleted", "renamed"].map((status) => diffStatusLetter(status as never))).toEqual(["A", "M", "D", "R"]);
+  });
+});
+
+describe("the commit list", () => {
+  const sent = (hash: string, fields: Record<string, unknown> = {}) => ({
+    hash, shortHash: hash.slice(0, 7), subject: "fix", author: "Jong", date: 1_700_000_000, isInBase: false, filesChanged: 2, additions: 5, deletions: 1, ...fields,
+  });
+  const A = "a".repeat(40);
+  const B = "b".repeat(40);
+
+  it("reads each row as the Host sent it, with the date in milliseconds", () => {
+    const parsed = parseCommitsResult({ kind: "commits", commits: [sent(A), sent(B, { isInBase: true, subject: "older" })] });
+    expect(parsed).toEqual({
+      kind: "commits",
+      commits: [
+        { hash: A, shortHash: "aaaaaaa", subject: "fix", author: "Jong", date: 1_700_000_000_000, isInBase: false, filesChanged: 2, additions: 5, deletions: 1 },
+        { hash: B, shortHash: "bbbbbbb", subject: "older", author: "Jong", date: 1_700_000_000_000, isInBase: true, filesChanged: 2, additions: 5, deletions: 1 },
+      ],
+    });
+  });
+
+  it("drops a row that has no usable hash, because nothing could be asked about it", () => {
+    const parsed = parseCommitsResult({ kind: "commits", commits: [sent("not-a-hash"), { subject: "no hash" }, sent(A)] });
+    expect(parsed.kind === "commits" && parsed.commits.map((commit) => commit.hash)).toEqual([A]);
+  });
+
+  it("reads a folder that is not a repository, and every other failure, as the panel words them", () => {
+    expect(parseCommitsResult({ kind: "commits", error: { code: "notGitRepository" } })).toEqual({ kind: "notGitRepository" });
+    expect(parseCommitsResult({ kind: "commits", error: { code: "folderMissing" } })).toEqual({ kind: "notGitRepository" });
+    expect(parseCommitsResult({ kind: "commits", error: { code: "gitFailed" } })).toEqual({ kind: "failed" });
+    expect(parseCommitsResult(null)).toEqual({ kind: "failed" });
+    expect(parseCommitsResult({ kind: "diff", files: [] })).toEqual({ kind: "failed" });
+  });
+
+  it("opens on the newest commit that is new on the branch, else the newest", () => {
+    const commits = (rows: Array<[string, boolean]>) => {
+      const parsed = parseCommitsResult({ kind: "commits", commits: rows.map(([hash, isInBase]) => sent(hash, { isInBase })) });
+      return parsed.kind === "commits" ? parsed.commits : [];
+    };
+    expect(defaultCommitHash(commits([[A, true], [B, false]]))).toBe(B);
+    expect(defaultCommitHash(commits([[A, true], [B, true]]))).toBe(A);
+    expect(defaultCommitHash([])).toBeUndefined();
   });
 });

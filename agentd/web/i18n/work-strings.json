@@ -1,0 +1,19 @@
+{
+  "$comment": "Phone-only copy for the work panel's additions (commits, link artifacts, git push/pull) and the rewind sheet. Catalog keys stay in Picky/Resources/Localizable.xcstrings; the plural rewind strings are here because the web build reads only a catalog key's plain string, and the catalog keeps English plurals as variations. Keys must not collide with the other files in web/i18n.",
+
+  "remote.room.work.artifacts.files": { "ko": "파일", "en": "Files" },
+  "remote.room.work.artifacts.links": { "ko": "링크와 보고서", "en": "Links and reports" },
+
+  "remote.room.work.scope.commit": { "ko": "커밋", "en": "Commits" },
+  "remote.room.work.commits.empty": { "ko": "아직 커밋이 없어요", "en": "No commits yet" },
+  "remote.room.work.commits.inBase": { "ko": "기준 브랜치에 있어요", "en": "Already on the base branch" },
+
+  "remote.room.rewind.loading": { "ko": "메시지를 불러오는 중이에요", "en": "Loading messages" },
+  "remote.room.rewind.loadFailed": { "ko": "메시지를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.", "en": "Couldn't load the messages. Try again in a moment." },
+  "remote.room.rewind.images.one": { "ko": "이미지 %lld장", "en": "%lld image" },
+  "remote.room.rewind.images.other": { "ko": "이미지 %lld장", "en": "%lld images" },
+  "remote.room.rewind.summary.keep.one": { "ko": "메시지 %lld개와 그 답변이 지워져요.", "en": "%lld message and its reply will be removed." },
+  "remote.room.rewind.summary.keep.other": { "ko": "메시지 %lld개와 그 답변이 지워져요.", "en": "%lld messages and their replies will be removed." },
+  "remote.room.rewind.undo.title.one": { "ko": "메시지 %lld개를 되돌렸어요", "en": "%lld message rewound" },
+  "remote.room.rewind.undo.title.other": { "ko": "메시지 %lld개를 되돌렸어요", "en": "%lld messages rewound" }
+}

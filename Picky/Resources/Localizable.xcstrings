@@ -54140,19 +54140,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Terminal"
+            "value": "Agent"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "터미널"
+            "value": "에이전트"
           }
         }
       }
     },
     "deviceControl.windowIndicator.operating": {
-      "comment": "Tag on the top edge of a window an agent is operating, after the operator's name (Picky, a Pickle title, or Terminal). No particle after the name.",
+      "comment": "Tag on the top edge of a window an agent is operating, after the operator's name (Picky, a Pickle title, or Agent). No particle after the name.",
       "localizations": {
         "en": {
           "stringUnit": {

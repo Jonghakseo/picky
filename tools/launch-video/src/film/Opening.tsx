@@ -270,6 +270,7 @@ export const Turn: FC<{ lang: Lang }> = ({ lang }) => {
 	const t = useSeconds();
 	const pop = tween(t, 0.42, 0.85, 0, 1, ease.out);
 	const out = turnLength - 0.22;
+	const gone = tween(t, out + 0.03, out + 0.25, 0, 1, ease.in);
 	return (
 		<Stage>
 			<div
@@ -290,17 +291,21 @@ export const Turn: FC<{ lang: Lang }> = ({ lang }) => {
 						{copy.dont[lang]}
 					</Display>
 				</Rise>
-				<Rise t={t} at={0.06} out={out + 0.03} easing={ease.drama} style={{ marginTop: 18 }}>
-					<div style={{ display: "flex", alignItems: "center", gap: 36 }}>
+				{/* The mark sits beside the line's mask, not inside it: the mask would cut its glow into a box. */}
+				<div style={{ display: "flex", alignItems: "center", gap: 36, marginTop: 18 }}>
+					<Rise t={t} at={0.06} out={out + 0.03} easing={ease.drama}>
 						<Display size={lang === "ko" ? 190 : 250}>{copy.justAsk[lang]}</Display>
-						<Mascot
-							size={lang === "ko" ? 176 : 220}
-							color={color.sky}
-							glow={46 * pop}
-							style={{ opacity: pop, transform: `scale(${0.6 + 0.4 * pop}) rotate(${(1 - pop) * -18}deg)` }}
-						/>
-					</div>
-				</Rise>
+					</Rise>
+					<Mascot
+						size={lang === "ko" ? 176 : 220}
+						color={color.sky}
+						glow={46 * pop}
+						style={{
+							opacity: pop * (1 - gone),
+							transform: `translateY(${gone * -70}px) scale(${0.6 + 0.4 * pop}) rotate(${(1 - pop) * -18}deg)`,
+						}}
+					/>
+				</div>
 			</div>
 		</Stage>
 	);

@@ -8,6 +8,7 @@
     studio/vnc.py shot public/shots/ko/010-first-run.png
     studio/vnc.py move 1019 425 click wait 1.5 shot after.png
     studio/vnc.py down ctrl down alt wait 2 up alt up ctrl
+    studio/vnc.py drag 1023 707 1800 1010
 
 The command line runs in order. Coordinates are guest points (1920x1080); the
 framebuffer is twice that. The pointer is not part of a shot: the video draws
@@ -130,6 +131,20 @@ def serve() -> None:
             elif verb == "click":
                 client.mouseDown(1)
                 yield task.deferLater(reactor, 0.06, lambda: None)
+                client.mouseUp(1)
+            elif verb == "drag":
+                x1, y1, x2, y2 = (int(queue.pop(0)) for _ in range(4))
+                client.mouseMove(x1 * SCALE, y1 * SCALE)
+                yield task.deferLater(reactor, 0.15, lambda: None)
+                client.mouseDown(1)
+                steps = 24
+                for step in range(1, steps + 1):
+                    yield task.deferLater(reactor, 0.02, lambda: None)
+                    client.mouseMove(
+                        round((x1 + (x2 - x1) * step / steps) * SCALE),
+                        round((y1 + (y2 - y1) * step / steps) * SCALE),
+                    )
+                yield task.deferLater(reactor, 0.15, lambda: None)
                 client.mouseUp(1)
             elif verb == "wait":
                 yield task.deferLater(reactor, float(queue.pop(0)), lambda: None)

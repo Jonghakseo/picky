@@ -12,9 +12,9 @@ MCP 서버를 추가하고, 메인 에이전트만 쓰게 할지 정해요.
 
 ## 1
 
-Hub의 통합에서 MCP 서버 아래 서버 추가를 눌러요. 서버 항목 하나와 이름을 넣거나, 다른 앱의 mcpServers 블록을 통째로 붙여 넣을 수 있어요.
+Hub의 ‘통합’에서 MCP 서버 아래 ‘서버 추가’를 눌러요. ‘Picky에게 부탁’에 서비스 이름이나 설치 문서 링크를 적으면 Picky가 설정을 만들어 보여 줘요. 검토한 뒤 토큰 같은 비밀값은 직접 넣어요. 설정을 이미 알고 있으면 ‘직접 입력’에서 서버 항목과 이름을 넣거나, 다른 앱의 mcpServers 블록을 통째로 붙여 넣어요.
 
-![MCP 서버 연결 (1)](../../../Picky/Resources/HubGuides/guide-mcp-servers-1-ko.png)
+![MCP 서버 연결 (1)](../../../Picky/Resources/HubGuides/guide-mcp-servers-1-ko.gif)
 
 ## 2
 

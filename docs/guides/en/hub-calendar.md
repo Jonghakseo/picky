@@ -12,7 +12,7 @@ See Google Calendar events, meetings, and scheduled jobs together, and choose ah
 
 ## 1
 
-Calendar in Hub shows your Google Calendar events, the meetings Picky recorded, and scheduled jobs together. Switch between Day, Week, and Month at the top; in Week, scheduled jobs gather in the Scheduled jobs line below.
+Calendar in Hub shows your Google Calendar events, upcoming and recorded meetings, and scheduled jobs together. Switch between Day, Week, and Month at the top; in Week, scheduled jobs gather in the Scheduled jobs line below.
 
 ![See your week in the Hub calendar (1)](../../../Picky/Resources/HubGuides/guide-hub-calendar-1-en.png)
 

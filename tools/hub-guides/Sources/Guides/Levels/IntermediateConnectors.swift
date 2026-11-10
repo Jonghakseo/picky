@@ -110,7 +110,8 @@ extension IntermediateGuides {
     }
 
     /// Desktop points measured on the rendered page: Google's Connect, the dialog's continue button, and an example request.
-    static var connectCardsClip: GuideClip { connectScene("ix-hub-off", pointer: CGPoint(x: 946, y: 524)) }
+    /// The English cards wrap one more line, so their buttons and examples sit lower.
+    static var connectCardsClip: GuideClip { connectScene("ix-hub-off", pointer: StageLang.isEnglish ? CGPoint(x: 965, y: 601) : CGPoint(x: 946, y: 524)) }
     static var connectGoogleClip: GuideClip { connectScene("ix-hub-google", pointer: CGPoint(x: 962, y: 622)) }
-    static var connectDoneClip: GuideClip { connectScene("ix-hub-on", pointer: CGPoint(x: 1070, y: 462)) }
+    static var connectDoneClip: GuideClip { connectScene("ix-hub-on", pointer: StageLang.isEnglish ? CGPoint(x: 1120, y: 499) : CGPoint(x: 1070, y: 462)) }
 }

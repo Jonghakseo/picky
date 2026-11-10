@@ -12,7 +12,7 @@ Hand the work from a Pi terminal to a new Pickle and keep going.
 
 ## 1
 
-Run Picky, install “Pi conversation handoff” from Hub → Plugins, then run `/reload` in Pi. In the Pi terminal, type `/handoff-to-picky` followed by what to do next. If Pi is busy and you give no instruction, `continue` is sent.
+Run Picky, install “Pi conversation handoff” from Hub → Plugins, then run `/reload` in Pi. In the Pi terminal, type `/handoff-to-picky` followed by what to do next. If Pi is busy and you give no instruction, the Pickle carries on with the same work.
 
 ![Hand a Pi session to Picky (1)](../../../Picky/Resources/HubGuides/guide-pi-handoff-1-en.gif)
 

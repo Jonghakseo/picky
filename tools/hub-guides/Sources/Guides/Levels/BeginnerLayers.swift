@@ -220,7 +220,6 @@ enum BeginnerKeys {
             Cap(id: "cmd", keys: [("⌘", "command")], status: tr("1초 누르는 중", "Holding 1 s")),
             Cap(id: "cmd2", keys: [("⌘", "command"), ("2", tr("숫자", "number"))], status: nil),
             Cap(id: "focus", keys: [("⌘", tr("왼쪽", "left")), ("⌘", tr("오른쪽", "right"))], status: nil),
-            Cap(id: "hold", keys: [("●", tr("누르기", "press"))], status: tr("1.2초 누르는 중", "Holding 1.2 s")),
         ]
     }
 

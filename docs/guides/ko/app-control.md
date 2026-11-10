@@ -18,7 +18,7 @@ order: 26
 
 ## 2
 
-조작하는 동안 커서 옆 칩에 앱 이름과 단계가 떠요(예: ‘Safari 조작 중 3/6’). 클릭하거나 입력하기 전마다 누를 곳에 파란 링이 생기고, Picky 커서가 날아가 눌러요. 잘되면 물결이 퍼지고, 안 되면 커서가 고개를 저어요.
+조작하는 동안 커서 옆 칩에 조작 중인 앱 이름이 떠요(예: ‘Safari 조작 중’). 클릭하거나 입력하기 전마다 누를 곳에 파란 링이 생기고, Picky 커서가 날아가 눌러요. 잘되면 물결이 퍼지고, 안 되면 커서가 고개를 저어요.
 
 ![다른 앱 조작 맡기기 (2)](../../../Picky/Resources/HubGuides/guide-app-control-2-ko.gif)
 
@@ -42,7 +42,7 @@ Picky는 단계마다 묻지 않아요. 신청서 제출처럼 확인이 필요�
 
 ## 6
 
-Chrome 페이지는 내가 로그인해 둔 Chrome에서 그대로 조작해요. chrome://inspect/#remote-debugging 에서 원격 디버깅을 한 번 켜 두고, Picky가 처음 연결할 때 Chrome이 물으면 허용하세요. 조작한 탭이 보이는 창에는 몇 초 동안 같은 테두리가 붙어요. 보고 있지 않은 탭이면 테두리 없이 칩에 ‘Google Chrome 다른 탭에서 조작 중’이 떠요.
+Chrome 페이지는 내가 로그인해 둔 Chrome에서 그대로 조작해요. chrome://inspect/#remote-debugging 에서 원격 디버깅을 켜 두세요. 꺼져 있으면 Picky가 그 페이지를 열어 줘요. Chrome이 연결을 허용할지 물으면 Picky가 5초 뒤 대신 허용하고, 그 전에 멈출 수 있어요. 조작한 탭이 보이는 창에는 몇 초 동안 같은 테두리가 붙어요. 보고 있지 않은 탭이면 테두리 없이 칩에 ‘Google Chrome 다른 탭에서 조작 중’이 떠요.
 
 ![다른 앱 조작 맡기기 (6)](../../../Picky/Resources/HubGuides/guide-app-control-6-ko.gif)
 

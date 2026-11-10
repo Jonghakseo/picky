@@ -156,14 +156,21 @@ extension BeginnerGuides {
     static let toastOrigin = CGPoint(x: 1600 - 18 - 304, y: 900 - 18 - 78)
     static let undoButton = CGPoint(x: toastOrigin.x + 203, y: toastOrigin.y + 39)
 
+    /// The Dock row's context menu, opened to the left of the row like the arm guide's.
+    static let archiveMenuOrigin = CGPoint(x: reportRow.x - IntermediateDockMenu.size.width, y: reportRow.y + 4)
+    /// "Archive", the seventh entry of `IntermediateDockMenu`.
+    static let archiveMenuItem = CGPoint(x: archiveMenuOrigin.x + 60, y: archiveMenuOrigin.y + 122)
+
     static let archiveClip = GuideClip(duration: 6.6) { t in
         var s = blank(dock: "bg-org-dock-grouped")
-        // Press at 1.2, archived after the 1.2 s hold, Undo clicked at 4.7.
+        // Right-click at 1.2, Archive clicked at 2.3, Undo clicked at 4.7.
         var cursor = pointerPath(t, from: away, to: reportRow, start: 0.3, duration: 0.8)
-        if t >= 3.7 { cursor = pointerPath(t, from: reportRow, to: undoButton, start: 3.7, duration: 0.8) }
+        if t >= 1.6 { cursor = pointerPath(t, from: reportRow, to: archiveMenuItem, start: 1.6, duration: 0.5) }
+        if t >= 3.7 { cursor = pointerPath(t, from: archiveMenuItem, to: undoButton, start: 3.7, duration: 0.8) }
         if t >= 5.3 { cursor = pointerPath(t, from: undoButton, to: reportRow, start: 5.3, duration: 0.8) }
         s.cursor = cursor
         ripple(&s, t, at: 1.2, reportRow)
+        ripple(&s, t, at: 2.3, archiveMenuItem)
         if t < 2.4 {
             s.dock = "bg-org-dock-grouped"
         } else if t < 5.0 {
@@ -172,17 +179,20 @@ extension BeginnerGuides {
             swapDock(&s, t, from: "bg-org-dock-archived", to: "bg-org-dock-grouped", at: 5.0)
         }
         ripple(&s, t, at: 4.7, undoButton)
+        if t >= 1.3 && t < 2.45 {
+            s.aboveHUD = [StageOverlay(name: t >= 2.0 ? "bg-org-menu-archive" : "bg-org-menu", origin: archiveMenuOrigin,
+                                       opacity: easeOut(prog(t, 1.3, 0.12)))]
+        }
         if t >= 2.6 && t < 5.1 {
             let slide = easeOut(prog(t, 2.6, 0.35))
             s.top = [StageOverlay(name: "bg-org-toast", origin: CGPoint(x: toastOrigin.x + (1 - slide) * 40, y: toastOrigin.y),
                                   opacity: slide * (1 - prog(t, 4.9, 0.2)))]
         }
-        // Camera follows: dock while holding, toast while undoing, dock again after.
+        // Camera follows: dock while archiving, toast while undoing, dock again after.
         let down = easeInOut(prog(t, 2.8, 0.8)) - easeInOut(prog(t, 5.3, 0.8))
         let camera = Camera.mix(Camera(zoom: 1.3, focus: CGPoint(x: 1250, y: 250)),
                                 Camera(zoom: 1.3, focus: CGPoint(x: 1250, y: 640)), down)
-        return GuideFrame(desktop: s, camera: camera,
-                          overlays: BeginnerKeys.overlay("hold", t, show: 0.8, press: 1.2, release: 2.4, hide: 2.7))
+        return GuideFrame(desktop: s, camera: camera)
     }
 
     // MARK: shortcuts
@@ -257,7 +267,8 @@ extension BeginnerGuides {
 
     static let notifyOpenClip = GuideClip(duration: 6.4) { t in
         var s = blank(dock: "bg-nt-dock-done")
-        s.top = [StageOverlay(name: "bg-nt-banner", origin: bannerOrigin, opacity: 1 - prog(t, 1.9, 0.2))]
+        // Under the pointer, so the click on the banner stays visible.
+        s.aboveHUD = [StageOverlay(name: "bg-nt-banner", origin: bannerOrigin, opacity: 1 - prog(t, 1.9, 0.2))]
         s.cursor = pointerPath(t, from: away, to: bannerCenter, start: 0.3, duration: 1.1)
         ripple(&s, t, at: 1.7, bannerCenter)
         if t >= 1.8 {

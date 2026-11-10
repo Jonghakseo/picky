@@ -24,6 +24,6 @@ Keep holding Command and press the displayed number to open that card. Press the
 
 ## 3
 
-While using another app, press the Focus Pickle shortcut (Left Command + Right Command by default). It opens an unread Pickle first on the display your cursor is on. If none is unread, it opens the Pickle you opened last. If you have not opened one before, it opens the first Pickle in the Dock.
+While using another app, press the Focus Pickle shortcut (Left Command + Right Command by default). It opens an unread Pickle first on the display your cursor is on. If none is unread, it opens the Pickle you opened last.
 
 ![Move fast with shortcuts (3)](../../../Picky/Resources/HubGuides/guide-shortcuts-3-en.gif)

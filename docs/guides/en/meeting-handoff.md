@@ -12,7 +12,7 @@ Pick action items from a meeting, and a Pickle takes them on with the meeting's 
 
 ## 1
 
-On the meeting card, choose Hand to a Pickle… and pick the items and the work folder. One Pickle takes the checked items along with the summary and the words each came from. Email drafts stay in Gmail; nothing is sent.
+On a meeting card whose notes are ready, choose Hand to a Pickle… and pick the items and the work folder. One Pickle takes the checked items along with the summary and the words each came from. Email drafts stay in Gmail; nothing is sent.
 
 ![Hand meeting action items to a Pickle (1)](../../../Picky/Resources/HubGuides/guide-meeting-handoff-1-en.png)
 

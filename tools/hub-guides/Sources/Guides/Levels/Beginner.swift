@@ -47,6 +47,7 @@ enum BeginnerGuides {
         ),
         alarmGuide,
         inboxGuide,
+        backgroundWorkGuide,
     ] }
 
     static func renderLayers(hub: StageHubFixture) throws {
@@ -58,6 +59,7 @@ enum BeginnerGuides {
         try renderNotifyLayers()
         try renderAlarmLayers()
         try renderInboxLayers(hub: hub)
+        try renderBackgroundWorkLayers()
     }
 
     typealias B = BeginnerFixtures
@@ -183,6 +185,8 @@ enum BeginnerGuides {
                                           onCreate: { _, _ in }, onCancel: {})
             }
         }
+        try StageLayers.renderFixture("bg-org-menu", size: IntermediateDockMenu.size) { IntermediateDockMenu(highlight: -1) }
+        try StageLayers.renderFixture("bg-org-menu-archive", size: IntermediateDockMenu.size) { IntermediateDockMenu(highlight: 6) }
         try StageLayers.render("bg-org-toast") {
             PickyHUDArchiveUndoToastPanelRoot(
                 toast: PickyHUDArchiveUndoToast(sessionID: "report", title: tr("주간 지표 리포트", "Weekly report")), onUndo: {})

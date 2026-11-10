@@ -18,7 +18,7 @@ Ask out loud or in writing for something to be done in another app. Even work wi
 
 ## 2
 
-While it works, the chip beside the cursor shows the app and the step, such as “Operating Safari 3/6”. Before each click or typing, a blue ring marks the spot and Picky's cursor flies over to press it. A ripple spreads when the step works; the cursor shakes its head when it doesn't.
+While it works, the chip beside the cursor names the app, such as “Operating Safari”. Before each click or typing, a blue ring marks the spot and Picky's cursor flies over to press it. A ripple spreads when the step works; the cursor shakes its head when it doesn't.
 
 ![Have Picky operate other apps (2)](../../../Picky/Resources/HubGuides/guide-app-control-2-en.gif)
 
@@ -42,7 +42,7 @@ Click in the window Picky is operating, or type while that app is in front, and 
 
 ## 6
 
-Chrome pages are operated in your own Chrome, signed in as you are. Turn on remote debugging once at chrome://inspect/#remote-debugging, then allow the connection when Chrome asks the first time. The window showing the tab Picky acted on gets the same border for a few seconds. When it works in a tab you aren't looking at, there's no border and the chip says “Operating a background Google Chrome tab”.
+Chrome pages are operated in your own Chrome, signed in as you are. Turn on remote debugging at chrome://inspect/#remote-debugging; if it is off, Picky opens that page for you. When Chrome asks whether to allow the connection, Picky presses Allow after a 5-second countdown you can stop. The window showing the tab Picky acted on gets the same border for a few seconds. When it works in a tab you aren't looking at, there's no border and the chip says “Operating a background Google Chrome tab”.
 
 ![Have Picky operate other apps (6)](../../../Picky/Resources/HubGuides/guide-app-control-6-en.gif)
 

@@ -76,6 +76,7 @@ enum GuideFeatureFixtures {
         // Layers with a Hub dialog, and the review window: they need this task to wait between steps.
         try await IntermediateGuides.renderConnectorLayers(hub: hub)
         try await AdvancedGuides.renderMemoryLayers(hub: hub)
+        try await AdvHub.renderMcpAddDialog(hub: hub)
         try await AdvancedGuides.renderReviewLayers()
     }
 }

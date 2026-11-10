@@ -77,6 +77,7 @@ xcrun swiftc -parse-as-library -enable-testing -swift-version 5 -O \
   "$ROOT/PickyTests/PickyRenderGalleryRasterizer.swift" \
   "$ROOT/PickyTests/FakePickyAgentClient.swift" \
   "$ROOT/PickyTests/PickyGithubPullRequestFixtures.swift" \
+  "$ROOT/PickyTests/PickyProjectionEventFixtures.swift" \
   -o "$HARNESS/Contents/MacOS/Renderer"
 
 if [ "$VALIDATE_ONLY" = 1 ]; then

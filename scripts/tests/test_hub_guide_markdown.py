@@ -240,6 +240,30 @@ class CommandLineTests(CatalogFixture):
         self.output.write_text(json.dumps(self.compile()), encoding="utf-8")  # compact formatting
         self.assertEqual(self.run_cli("--check")[0], 0)
 
+    def write_index(self, language, *lines):
+        (self.root / "docs/guides" / language / "README.md").write_text("# Guides\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
+
+    def test_index_must_repeat_each_guide_title_and_summary(self):
+        self.write_pair()
+        self.write_index("en", "- [Title](voice.md): Summary.")
+        self.write_index("ko", "- [제목](voice.md): 요약.")
+        self.assertEqual(self.run_cli()[0], 0)
+        self.write_index("ko", "- [옛 제목](voice.md): 요약.")
+        status, _, err = self.run_cli("--check")
+        self.assertEqual(status, 1)
+        self.assertIn("differs from voice.md", err)
+
+    def test_index_must_list_every_guide_and_nothing_else(self):
+        self.write_pair()
+        self.write_index("en")
+        status, _, err = self.run_cli()
+        self.assertEqual(status, 1)
+        self.assertIn("'voice' is not listed", err)
+        self.write_index("en", "- [Title](voice.md): Summary.", "- [Gone](gone.md): Removed.")
+        status, _, err = self.run_cli()
+        self.assertEqual(status, 1)
+        self.assertIn("do not exist: gone", err)
+
     def test_invalid_sources_fail_without_touching_json(self):
         self.write_guide("en")
         (self.root / "docs/guides/ko").mkdir(parents=True)
@@ -257,6 +281,7 @@ class RepositoryCatalogTests(unittest.TestCase):
         entries = catalog.compile_catalog(ROOT)
         committed = json.loads((ROOT / "Picky/Resources/hub-guides.json").read_text(encoding="utf-8"))
         self.assertEqual(committed, entries, "run: python3 tools/hub-guides/catalog.py")
+        catalog.check_indexes(ROOT, entries)
         self.assertGreater(len(entries), 0)
 
 

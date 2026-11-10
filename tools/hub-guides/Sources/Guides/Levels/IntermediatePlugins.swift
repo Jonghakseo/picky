@@ -4,7 +4,8 @@ import SwiftUI
 @testable import Picky
 
 extension IntermediateGuides {
-    static let plugin = PickyCuratedPlugin.askUserQuestion
+    /// A plugin the catalog recommends and that is not built in.
+    static let plugin = PickyCuratedPlugin.delayedAction
 
     /// Hub dependencies identical to the shared fixture except for the plugin catalog, whose install state
     /// the guide controls. Nothing is installed or removed on disk: statuses come from a closure.
@@ -14,7 +15,7 @@ extension IntermediateGuides {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("IntermediatePlugins-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         let curated = PickyCuratedPluginsViewModel(
-            plugins: [.diffReview, .askUserQuestion, .delayedAction, .cron],
+            plugins: [.diffReview, .delayedAction, .cron],
             statusForSource: { source in
                 if source == PickyCuratedPlugin.diffReview.source { return .installed(isPinned: false) }
                 if source == plugin.source, installed { return .installed(isPinned: false) }
@@ -77,7 +78,7 @@ extension IntermediateGuides {
 
     // MARK: Geometry (Hub-local points, read from the rendered layers)
 
-    static let plDetailButton = CGPoint(x: 668, y: 613)
+    static let plDetailButton = CGPoint(x: 276, y: 524)
     static let plInstallButton = CGPoint(x: 736, y: 479)
 
     private static func hubPoint(_ p: CGPoint) -> CGPoint { CGPoint(x: hubWindowOrigin.x + p.x, y: hubWindowOrigin.y + p.y) }

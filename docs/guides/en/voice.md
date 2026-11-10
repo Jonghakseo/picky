@@ -12,7 +12,7 @@ Ask a question about what’s on your screen.
 
 ## 1
 
-Hold the Push-to-Talk shortcut (Control + Option by default) and ask, “Where do I click to see total sales by client?” Release to send. Depending on your permissions and settings, screen context goes with your question, so you don’t need to capture and paste a screenshot yourself.
+Hold the Push to Talk shortcut (Control + Option by default) and ask, “Where do I click to see total sales by client?” Release to send. Depending on your permissions and settings, screen context goes with your question, so you don’t need to capture and paste a screenshot yourself.
 
 ![A spreadsheet with sales data and the Insert menu open, plus a Picky voice bubble asking how to see total sales by client](../../../Picky/Resources/HubGuides/native-guide-voice-1-en.png)
 

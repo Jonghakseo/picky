@@ -3,7 +3,8 @@
 // Layers and clips for each guide live beside this file:
 //   IntermediateArm.swift, IntermediateAttach.swift, IntermediateResults.swift,
 //   IntermediateQuickStart.swift, IntermediatePlugins.swift,
-//   IntermediateAppControl.swift (+ IntermediateAppControlLayers.swift)
+//   IntermediateAppControl.swift (+ IntermediateAppControlLayers.swift),
+//   IntermediateRewind.swift, IntermediateToolHistory.swift
 // `IntermediateSupport.swift` holds the shared stores and card/Dock helpers.
 import AppKit
 import SwiftUI
@@ -49,6 +50,8 @@ enum IntermediateGuides {
         hubCalendarGuide,
         meetingRecordGuide,
         meetingHandoffGuide,
+        rewindGuide,
+        toolHistoryGuide,
     ] }
 
     static func renderLayers(hub: StageHubFixture) throws {
@@ -60,6 +63,8 @@ enum IntermediateGuides {
         try renderAppControlLayers(hub: hub)
         try renderCalendarLayers(hub: hub)
         try renderMeetingLayers(hub: hub)
+        try renderRewindLayers()
+        try renderToolHistoryLayers()
     }
 
     // MARK: arm-pickle clips

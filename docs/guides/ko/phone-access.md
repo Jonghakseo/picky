@@ -12,7 +12,7 @@ order: 23
 
 ## 1
 
-Hub의 웹 접속에서 ‘웹 접속 사용’을 켜고 ‘접속 방법’을 골라요. Tailscale Serve를 쓰려면 Mac과 폰을 같은 테일넷에 연결하고 Mac에서 ‘Serve 켜기’를 눌러요. Cloudflare Tunnel은 직접 운영하는 주소를 넣거나, cloudflared를 설치하고 ‘임시 주소’를 골라요. 임시 주소는 Cloudflare 계정 없이 쓸 수 있어요. ‘잠자기 방지’를 켜면 Mac의 자동 잠자기를 막지만, 덮개를 닫으면 여전히 잠자기에 들어가요.
+Hub의 웹 접속에서 ‘웹 접속 사용’을 켜고 ‘접속 방법’을 골라요. Tailscale Serve를 쓰려면 Mac과 폰을 같은 테일넷에 연결하고 Mac에서 ‘Serve 켜기’를 눌러요. Cloudflare Tunnel은 ‘내 도메인’을 골라 직접 운영하는 주소를 넣거나, cloudflared를 설치하고 ‘임시 주소’를 골라요. 임시 주소는 Cloudflare 계정 없이 쓸 수 있어요. ‘잠자기 방지’를 켜면 Mac의 자동 잠자기를 막지만, 덮개를 닫으면 여전히 잠자기에 들어가요.
 
 ![Hub의 웹 접속 설정 화면](../../../Picky/Resources/HubGuides/guide-phone-access-1-ko.png)
 
@@ -20,7 +20,7 @@ Hub의 웹 접속에서 ‘웹 접속 사용’을 켜고 ‘접속 방법’을
 
 연결한 기기는 이 Mac의 피클과 메인 대화를 열고 지시를 보내며, 셸 명령이 포함된 작업도 실행할 수 있어요. 신뢰하는 기기만 연결해요. ‘기기 연결’을 누른 뒤 폰 브라우저에서 표시된 주소를 열어 홈 화면에 추가해요. 그 앱에서 QR 코드를 스캔하거나 연결 코드를 입력해요. 코드 하나로 기기 하나를 연결하며, 만료되면 새 코드를 만들어요.
 
-![기기 연결 QR 코드와 연결 코드, 연결된 기기 목록이 보이는 Hub 화면](../../../Picky/Resources/HubGuides/guide-phone-access-2-ko.png)
+![기기 연결 버튼과 연결된 기기 목록이 보이는 Hub 화면](../../../Picky/Resources/HubGuides/guide-phone-access-2-ko.png)
 
 ## 3
 

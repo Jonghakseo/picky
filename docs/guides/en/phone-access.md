@@ -12,7 +12,7 @@ Turn on web access and pair your phone to continue the same conversations you se
 
 ## 1
 
-In Web access in Hub, turn on “Use web access” and choose “How your phone connects”. For Tailscale Serve, connect the Mac and phone to the same tailnet and choose “Turn Serve on” on the Mac. For Cloudflare Tunnel, enter the address of a tunnel you run, or install cloudflared and choose “Temporary address”. A temporary address needs no Cloudflare account. “Prevent sleep” stops the Mac from sleeping on its own, but closing the lid still puts it to sleep.
+In Web access in Hub, turn on “Use web access” and choose “How your phone connects”. For Tailscale Serve, connect the Mac and phone to the same tailnet and choose “Turn Serve on” on the Mac. For Cloudflare Tunnel, choose “My domain” and enter the address of a tunnel you run, or install cloudflared and choose “Temporary address”. A temporary address needs no Cloudflare account. “Prevent sleep” stops the Mac from sleeping on its own, but closing the lid still puts it to sleep.
 
 ![The Web access settings in Hub](../../../Picky/Resources/HubGuides/guide-phone-access-1-en.png)
 
@@ -20,7 +20,7 @@ In Web access in Hub, turn on “Use web access” and choose “How your phone 
 
 A paired device can open this Mac's Pickles and main conversation, send instructions, and run work that includes shell commands. Pair only devices you trust. Choose “Connect a device”, open the displayed address in your phone browser, and add it to the Home Screen. Open that app to scan the QR code or enter the pairing code. One code pairs one device; create a new code if it expires.
 
-![The Hub screen showing a pairing QR code, the pairing code, and the list of paired devices](../../../Picky/Resources/HubGuides/guide-phone-access-2-en.png)
+![The Hub screen showing the Connect a device button and the list of paired devices](../../../Picky/Resources/HubGuides/guide-phone-access-2-en.png)
 
 ## 3
 

@@ -12,9 +12,9 @@ Add an MCP server and choose whether only the main agent can use it.
 
 ## 1
 
-In Hub, open Integrations and press Add server under MCP servers. Enter one server entry and a name, or paste a whole mcpServers block from another app.
+In Hub, open Integrations and press Add server under MCP servers. On Ask Picky, name the service or paste a link to its setup guide, and Picky drafts the settings for you to review; you enter secrets such as tokens yourself. If you already have the settings, use Enter JSON to add one server entry and a name, or paste a whole mcpServers block from another app.
 
-![Connect an MCP server (1)](../../../Picky/Resources/HubGuides/guide-mcp-servers-1-en.png)
+![Connect an MCP server (1)](../../../Picky/Resources/HubGuides/guide-mcp-servers-1-en.gif)
 
 ## 2
 

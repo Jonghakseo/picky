@@ -18,6 +18,6 @@ Click the Picky icon in the menu bar to open Hub in its own window. Closing it d
 
 ## 2
 
-Choose the page you need from the sidebar. In Conversation, read your chat with Picky and send messages. In Dashboard, find guides and Quick Start. In Settings, change your shortcuts and voice settings.
+Click the Picky logo at the top of the sidebar to open the Dashboard, with guides, Quick Start, and recommended plugins in one view. Choose other pages from the sidebar: in Conversation, read your chat with Picky and send messages; in Settings, change your shortcuts and voice settings.
 
 ![Tour the Hub (2)](../../../Picky/Resources/HubGuides/guide-hub-tour-2-en.gif)

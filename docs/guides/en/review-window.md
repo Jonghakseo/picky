@@ -12,7 +12,7 @@ Read what a Pickle changed in one window, and send your line comments back toget
 
 ## 1
 
-On a Pickle's card, click the document-with-magnifier icon (View changes and files) beside the arrow on the line under the title. The review window opens.
+For a Pickle with a working folder, the line under the card's title shows a document-with-magnifier icon (View changes and files) beside the arrow. Click it to open the review window.
 
 ![Review changes in the review window (1)](../../../Picky/Resources/HubGuides/guide-review-window-1-en.gif)
 

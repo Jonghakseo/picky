@@ -5,7 +5,7 @@ Hub → **Guides** shows step-by-step guides made of GIFs and screenshots. [Mark
 | Path | Role |
 |---|---|
 | `docs/guides/<ko\|en>/<id>.md` | Canonical title, summary, level, date, reading order, captions, and media links. Paths are relative to the repository root. |
-| `catalog.py` | Compiles paired Markdown sources into the app catalog. `--check` rejects stale JSON, invalid sources, or missing media. |
+| `catalog.py` | Compiles paired Markdown sources into the app catalog. `--check` rejects stale JSON, invalid sources, or missing media. Every run also rejects a `README.md` index whose entry for a guide differs from that guide's title and summary, or that leaves a guide out. |
 | `Sources/Guides/Levels/<Level>.swift` | Guide IDs, clips, and layers only they use. No duplicate titles or captions. |
 | `Sources/Guides/GuideCatalog.swift` | Joins the levels into the feed. |
 | `Sources/Guides/GuideCore.swift` | `GuideClip`, `GuideFrame`, media-only `GuideDefinition`, keycaps, and timeline helpers. |
@@ -27,7 +27,7 @@ Six guides use approved static scenes rendered by [`tools/product-content`](../p
 
 ## What is real and what is staged
 
-Picky surfaces are production SwiftUI components rendered offscreen with mock data and `FakePickyAgentClient`: the Dock, conversation card, screen annotations, cursor reply bubble, activity chips, Quick Input, and capture border. The wallpaper, menu bar, browser window, landing page, macOS pointer, and keycaps are staged. The cursor mascot and voice prompt bubble are private views in `BlueCursorView`, so the stage redraws them with the same assets, colors, and sizes. The `github-pr` guide feeds the production GitHub card, PR badge, and popover the same summaries the Host sends, built with `PickyTests/PickyGithubPullRequestFixtures.swift` (compiled into the renderer); the popover is drawn in `AdvPopoverFrame` because a native popover cannot render offscreen.
+Picky surfaces are production SwiftUI components rendered offscreen with mock data and `FakePickyAgentClient`: the Dock, conversation card, screen annotations, cursor reply bubble, activity chips, Quick Input, and capture border. The wallpaper, menu bar, browser window, landing page, macOS pointer, and keycaps are staged. The cursor mascot and voice prompt bubble are private views in `BlueCursorView`, so the stage redraws them with the same assets, colors, and sizes. The `github-pr` guide feeds the production GitHub card, PR badge, and popover the same summaries the Host sends, built with `PickyTests/PickyGithubPullRequestFixtures.swift` (compiled into the renderer); the popover is drawn in `AdvPopoverFrame` because a native popover cannot render offscreen. The `background-work` guide renders the Hub Conversation page from a Hub fixture of its own and gives the handed-off Pickle's card a session through `PickyTests/PickyProjectionEventFixtures.swift` (also compiled into the renderer). In the `rewind` guide the picker content and the undo row are production views; the card menu and the sheet's surface are staged, as in the other card-menu guides.
 
 The inbox, connector, calendar, meeting, memory, and review guides feed production stores and views what the Host would answer (`Levels/FeatureFixtures.swift` and each guide's level file). Three things there are staged: the meeting hand-off confirmation is drawn as its own floating panel beside the card, where the app opens it; the review window's send sheet, a native sheet that cannot render offscreen, is its production content on a sheet surface below the window's title bar; and the calendar opens its detail panel through `PickyHubCronCalendarView(initialSelection:)`, the state a click sets. The calendar renders in an offscreen window that is never shown (`StageLayers.render(inWindow:)`) so the week scrolls to its first hour; AppKit draws that window's switches and selected segment in the inactive gray.
 
@@ -45,7 +45,7 @@ python3 tools/hub-guides/catalog.py --check
 python3 -m unittest discover -s scripts/tests -p 'test_hub_guide_markdown.py'
 ```
 
-No Xcode build or GIF generation is needed for title, summary, or caption edits. Text inside an image is still defined by the Swift stage and needs a re-render. Update each language's `README.md` index when adding, removing, or renaming a guide.
+No Xcode build or GIF generation is needed for title, summary, or caption edits. Text inside an image is still defined by the Swift stage and needs a re-render. Each language's `README.md` index repeats every guide's title and summary as `- [title](id.md): summary`; `catalog.py` fails until the index matches, so update it in the same edit.
 
 ### Markdown format
 
@@ -64,7 +64,7 @@ Ask out loud about what is on screen.
 
 ## 1
 
-Hold the Push-to-Talk shortcut and talk.
+Hold the Push to Talk shortcut and talk.
 
 ![Ask by voice (1)](../../../Picky/Resources/HubGuides/guide-voice-1-en.gif)
 ```
@@ -93,7 +93,7 @@ Phone frames use the [iPhone 18 Pro specifications](https://www.apple.com/iphone
 
 ## Adding a guide
 
-1. Check the behavior in `docs/user-manual.md` and the code. Captions must describe what the app does now. Name shortcuts as the setting plus its default (for example "the Push-to-Talk shortcut (Control + Option by default)") because users can change them.
+1. Check the behavior in `docs/user-manual.md` and the code. Captions must describe what the app does now. Name shortcuts as the setting plus its default (for example "the Push to Talk shortcut (Control + Option by default)") because users can change them.
 2. Add paired Markdown files and links in `docs/guides/<ko|en>/README.md`.
 3. Render layers the guide needs in its level's `renderLayers(hub:)`. A view that loads after it appears (a store that answers a selection, a list that refreshes when shown, a Hub dialog that has to be gone before the next layer) renders in `GuideFeatureFixtures.prepare` instead, which runs before that synchronous pass and can wait. Add a `GuideClip` to the level enum. A clip with `stillTime` becomes a PNG; otherwise a looping GIF of `duration` seconds at 15 fps. Keep GIFs under about 8 seconds.
 4. Add the media-only guide definition to the level's `all` and render. The renderer verifies IDs, step counts, and media names against the Markdown-generated catalog before replacing media.

@@ -12,7 +12,7 @@ Pi 터미널에서 하던 일을 새 피클로 넘겨 이어가요.
 
 ## 1
 
-Picky를 실행하고 Hub의 플러그인에서 ‘Pi 대화 가져오기 명령’을 설치한 뒤, Pi에서 `/reload`를 실행해요. 그다음 Pi 터미널에서 `/handoff-to-picky 이어서 할 지시`를 입력해요. Pi가 작업 중일 때 지시를 생략하면 `continue`가 전달돼요.
+Picky를 실행하고 Hub의 플러그인에서 ‘Pi 대화 가져오기 명령’을 설치한 뒤, Pi에서 `/reload`를 실행해요. 그다음 Pi 터미널에서 `/handoff-to-picky 이어서 할 지시`를 입력해요. Pi가 작업 중일 때 지시를 생략하면 하던 일을 그대로 이어가요.
 
 ![Pi에서 Picky로 넘기기 (1)](../../../Picky/Resources/HubGuides/guide-pi-handoff-1-ko.gif)
 

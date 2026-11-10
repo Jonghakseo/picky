@@ -12,7 +12,7 @@ See which screens will go with your next request and leave out any you don't wan
 
 ## 1
 
-While you hold Push-to-Talk or have Quick Input open, the edge of each screen included in your next request glows blue. The notice at the top of each screen also shows whether it is included. On the screen where Quick Input is open, a screen button at the left of the input field replaces that notice.
+While you hold Push to Talk or have Quick Input open, the edge of each screen included in your next request glows blue. The notice at the top of each screen also shows whether it is included. On the screen where Quick Input is open, a screen button at the left of the input field replaces that notice.
 
 ![See which screen is shared (1)](../../../Picky/Resources/HubGuides/guide-screen-context-1-en.gif)
 

@@ -235,7 +235,8 @@ extension IntermediateGuides {
             acChip("ac-chip-2", at: mascot, in: s, opacity: 1 - prog(t, stopped, 0.2)),
             acMascot(t >= 3.8 ? "cursor-idle" : "cursor-processing", at: mascot, scale: t < 2.4 ? run.mascotScale : back.1),
         ]
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.35, focus: CGPoint(x: 650, y: 420)))
+        // Wide enough for the Stop pill at the top of the screen, which the caption points at.
+        return GuideFrame(desktop: s, camera: Camera(zoom: 1.2, focus: CGPoint(x: 650, y: 392)))
     }
 
     // MARK: 6. Chrome

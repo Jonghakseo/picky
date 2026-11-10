@@ -54185,6 +54185,24 @@
         }
       }
     },
+    "deviceControl.windowIndicator.subagent": {
+      "comment": "Tag on an operated window, after the name of the Pickle (or main agent) whose subagent operates it, and before deviceControl.windowIndicator.operating.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "subagent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "하위 에이전트"
+          }
+        }
+      }
+    },
     "deviceControl.windowIndicator.waiting": {
       "comment": "Tag on the operated window after a run, shown after the operator's name while it is expected to send its next step.",
       "localizations": {

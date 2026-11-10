@@ -18,22 +18,42 @@ struct PickyDeviceControlOperator: Equatable, Sendable {
         /// The always-on main agent, under the name the user saved.
         case mainAgent
         case pickle
-        /// A caller outside Picky's sessions: a terminal command or a script.
+        /// A caller Picky cannot name: an agent in a terminal, a script, or a subagent of an unknown session.
         case external
     }
 
     var kind: Kind
     var name: String
+    /// An agent the named session started (a Pickle's subagent), not the session itself.
+    var isSubagent = false
 
-    static func from(_ caller: PickyDeviceControlCaller, mainAgentName: String) -> PickyDeviceControlOperator {
+    /// `pickleTitle` answers a Pickle's title for a session id the app knows (empty while untitled), or nil for an
+    /// unknown id. An external caller is named after the session it runs under only when that session is known, so an
+    /// unverified hint can never put a made-up name on the window; anything else keeps the neutral external name.
+    static func from(
+        _ caller: PickyDeviceControlCaller,
+        mainAgentName: String,
+        pickleTitle: (String) -> String? = { _ in nil }
+    ) -> PickyDeviceControlOperator {
         guard let session = caller.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines), !session.isEmpty else {
-            return PickyDeviceControlOperator(kind: .external, name: L10n.t("deviceControl.windowIndicator.externalCaller"))
+            return external(parent: caller.parentSessionId, mainAgentName: mainAgentName, pickleTitle: pickleTitle)
         }
         if session == PickyCliCallerContext.mainAgentSessionID {
             return PickyDeviceControlOperator(kind: .mainAgent, name: mainAgentName)
         }
         let label = caller.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return PickyDeviceControlOperator(kind: .pickle, name: label.isEmpty ? L10n.t("deviceControl.windowIndicator.pickle") : label)
+    }
+
+    private static func external(parent: String?, mainAgentName: String, pickleTitle: (String) -> String?) -> PickyDeviceControlOperator {
+        let parent = parent?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if parent == PickyCliCallerContext.mainAgentSessionID {
+            return PickyDeviceControlOperator(kind: .mainAgent, name: mainAgentName, isSubagent: true)
+        }
+        if !parent.isEmpty, let title = pickleTitle(parent)?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            return PickyDeviceControlOperator(kind: .pickle, name: title.isEmpty ? L10n.t("deviceControl.windowIndicator.pickle") : title, isSubagent: true)
+        }
+        return PickyDeviceControlOperator(kind: .external, name: L10n.t("deviceControl.windowIndicator.externalCaller"))
     }
 }
 

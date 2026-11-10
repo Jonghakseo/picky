@@ -184,6 +184,9 @@ struct PickyDeviceControlCaller: Codable, Equatable, Sendable {
     var label: String?
     /// The caller session's task (agent run) number. The daemon stamps it; external callers have none.
     var turn: Int?
+    /// External callers only: the Picky session the calling process runs under (a subagent a Pickle started), as the
+    /// CLI read it from its environment. Unvalidated; the tag names it only when the app knows the session.
+    var parentSessionId: String? = nil
 }
 
 struct PickyDeviceControlLimits: Codable, Equatable, Sendable {

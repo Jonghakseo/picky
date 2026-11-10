@@ -34,7 +34,7 @@ export function deviceControlCommandHandlers(ctx: DeviceControlFeatureContext): 
     runDeviceControl: async (command) => {
       const request: DeviceControlRequest = {
         version: 1,
-        caller: resolveCaller(ctx, command.callerContext),
+        caller: resolveCaller(ctx, command.callerContext, command.parentSessionId),
         steps: command.request.steps,
         limits: { maxDurationMs: command.request.limits?.maxDurationMs ?? DEVICE_CONTROL_DEFAULT_DURATION_MS },
       };
@@ -61,11 +61,12 @@ export function deviceControlCommandHandlers(ctx: DeviceControlFeatureContext): 
  * The caller is decided here, never by the client. A CLI run that carries a context this daemon
  * confirms is a desktop caller named after its session, or a remote one while that session's current turn came
  * from the phone (the app then poses a `confirm` question through the main agent's question instead of its own panel);
- * anything else is external and carries no label or turn. The turn is the session's own count of agent
- * runs, never a client's claim.
+ * anything else is external and carries no label or turn, only the parent session hint the CLI read (a Pickle's
+ * subagent), which the app may use to name the window. The turn is the session's own count of agent runs, never a
+ * client's claim.
  */
-function resolveCaller(ctx: DeviceControlFeatureContext, callerContext: PickyCliCallerContext | undefined): DeviceControlCaller {
-  if (!callerContext) return { surface: "cli", origin: "external" };
+function resolveCaller(ctx: DeviceControlFeatureContext, callerContext: PickyCliCallerContext | undefined, parentSessionId: string | undefined): DeviceControlCaller {
+  if (!callerContext) return { surface: "cli", origin: "external", ...(parentSessionId ? { parentSessionId } : {}) };
   ctx.validateCallerContext(callerContext);
   const label = ctx.sessionLabel(callerContext.sessionId);
   const turn = ctx.callerTurn(callerContext);

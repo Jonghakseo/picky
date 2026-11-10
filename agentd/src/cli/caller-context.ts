@@ -15,6 +15,45 @@ export function readCliCallerContext(env: NodeJS.ProcessEnv = process.env): Pick
   return result.data;
 }
 
+/** What `picky device` and `picky chrome` know about who is calling, for the name on the operated window. */
+export interface DeviceCallerIdentity {
+  /** A binding this shell was given for its own Pi session (main agent or Pickle bash). */
+  callerContext?: PickyCliCallerContext;
+  /**
+   * The Picky session this process runs under without being that session's own shell: a subagent a Pickle started.
+   * Read from an inherited binding issued to another Pi session, or from the Pickle child daemon's
+   * `PICKY_AGENTD_SESSION_ID`, which every process it spawns inherits. A display hint only, never validated.
+   */
+  parentSessionId?: string;
+}
+
+/**
+ * Device control uses the caller only to name the operated window, so a binding inherited from another Pi
+ * session (a nested agent started from a Pickle's shell) names its parent instead of failing the command.
+ */
+export function readDeviceCallerIdentity(env: NodeJS.ProcessEnv = process.env): DeviceCallerIdentity {
+  if (env.PICKY_CLI_CONTEXT) {
+    try {
+      return { callerContext: readCliCallerContext(env) };
+    } catch {
+      const inherited = inheritedSessionId(env.PICKY_CLI_CONTEXT);
+      if (inherited) return { parentSessionId: inherited };
+    }
+  }
+  const owner = env.PICKY_AGENTD_SESSION_ID?.trim();
+  return owner && owner.length <= 256 ? { parentSessionId: owner } : {};
+}
+
+function inheritedSessionId(raw: string): string | undefined {
+  if (raw.length > 4_096) return undefined;
+  try {
+    const parsed = PickyCliCallerContextSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data.sessionId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** For commands that work with or without a Picky session: no variable means an external caller, a present one must be valid. */
 export function readOptionalCliCallerContext(env: NodeJS.ProcessEnv = process.env): PickyCliCallerContext | undefined {
   return env.PICKY_CLI_CONTEXT ? readCliCallerContext(env) : undefined;

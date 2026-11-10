@@ -24,6 +24,7 @@ final class PickyDeviceControlCoordinator {
         userSettings: PickyDeviceControlSettingsAccess = .standard,
         mainQuestions: PickyDeviceControlMainQuestionAsking? = nil,
         mainAgentName: @escaping @MainActor () -> String = { PickyMainAgentNamePolicy.defaultName },
+        pickleTitle: @escaping @MainActor (String) -> String? = { _ in nil },
         consentWatcher: PickyChromeConsentWatching? = nil,
         process: PickyCuaDriverProcess? = nil
     ) {
@@ -38,7 +39,8 @@ final class PickyDeviceControlCoordinator {
                 activity: activity,
                 mascot: mascot ?? PickyDeviceControlMascotBridge(),
                 indicator: PickyDeviceControlWindowIndicatorController(),
-                mainAgentName: mainAgentName
+                mainAgentName: mainAgentName,
+                pickleTitle: pickleTitle
             ),
             intervention: PickyDeviceControlInterventionMonitor(),
             consentWatcher: consentWatcher,

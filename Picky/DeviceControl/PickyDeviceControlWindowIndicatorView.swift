@@ -82,6 +82,12 @@ struct PickyDeviceControlOperatorTag: View {
                 .pickyFont(size: 12, weight: .semibold)
                 .lineLimit(1)
                 .truncationMode(.tail)
+            if operatorInfo.isSubagent {
+                // Fixed, so a long Pickle title truncates before the word that says it is not the Pickle itself.
+                Text(L10n.t("deviceControl.windowIndicator.subagent"))
+                    .pickyFont(size: 12, weight: .semibold)
+                    .fixedSize()
+            }
             Text(L10n.t(isWaiting ? "deviceControl.windowIndicator.waiting" : "deviceControl.windowIndicator.operating"))
                 .pickyFont(size: 12)
                 .opacity(0.85)

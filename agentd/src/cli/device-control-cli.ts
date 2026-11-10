@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
-import { readOptionalCliCallerContext } from "./caller-context.js";
+import { readDeviceCallerIdentity } from "./caller-context.js";
 import { loadCliConnection } from "./connection-loader.js";
 import { sendCommand } from "./ws-client.js";
 import { DEVICE_CONTROL_APPROVAL_WAIT_MS, DEVICE_CONTROL_DEFAULT_DURATION_MS, DeviceControlRunInputSchema, type DeviceControlRunInput, type DeviceControlRunResult } from "../features/device-control/schema.js";
@@ -99,12 +99,13 @@ async function readStdin(): Promise<string> {
 
 /** Sends one run to the daemon and returns its result. Who is calling comes from the injected session context. */
 export async function sendDeviceRun(input: DeviceControlRunInput, options?: { timeoutMs?: number }): Promise<DeviceControlRunResult> {
-  const callerContext = readOptionalCliCallerContext();
+  const { callerContext, parentSessionId } = readDeviceCallerIdentity();
   const connection = await loadCliConnection();
   const event = await sendCommand(connection, {
     type: "runDeviceControl",
     request: input,
     ...(callerContext ? { callerContext } : {}),
+    ...(parentSessionId ? { parentSessionId } : {}),
   }, {
     timeoutMs: options?.timeoutMs ?? deviceRunTimeoutMs(input),
     matchEvent: (event, id) => event.type === "deviceControlResult" && event.commandId === id ? event : null,

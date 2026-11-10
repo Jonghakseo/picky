@@ -126,6 +126,7 @@ function session(id: string, title: string, logs: string[] = []): PickyAgentSess
 
 interface Recorder {
   resets: string[];
+  autoRetries: Array<[string, unknown]>;
   sessionsChanged: number;
   linkConnected: number;
 }
@@ -140,6 +141,9 @@ function listener(recorder: Recorder): DaemonPoolListener {
       recorder.sessionsChanged += 1;
     },
     onMainEvent: () => {},
+    onAutoRetry: (sessionId, retry) => {
+      recorder.autoRetries.push([sessionId, retry]);
+    },
     onLinkConnected: () => {
       recorder.linkConnected += 1;
     },
@@ -173,7 +177,7 @@ function roomIds(pool: DaemonPool): string[] {
 
 async function connect(sessions: PickyAgentSession[]): Promise<{ host: FakeHost; pool: DaemonPool; recorder: Recorder }> {
   const host = await startFakeHost(sessions);
-  const recorder: Recorder = { resets: [], sessionsChanged: 0, linkConnected: 0 };
+  const recorder: Recorder = { resets: [], autoRetries: [], sessionsChanged: 0, linkConnected: 0 };
   const pool = new DaemonPool(listener(recorder));
   cleanups.push(async () => {
     pool.stop();
@@ -233,6 +237,52 @@ describe("a Host that goes away", () => {
 
     expect(pool.host()).toBeUndefined();
     expect(pool.projection("s1")?.title).toBe("one");
+  });
+});
+
+describe("live retry state", () => {
+  const retrying = { attempt: 2, maxAttempts: 5, errorCode: "429", errorMessage: "rate limited" };
+
+  it("passes a retry on and clears it when the model makes progress", async () => {
+    const { host, pool, recorder } = await connect([session("s1", "one")]);
+
+    host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s1", retry: retrying });
+    await until(() => pool.autoRetry("s1") !== undefined, "the retry never arrived");
+    expect(pool.autoRetry("s1")).toEqual(retrying);
+
+    host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s1", retry: null });
+    await until(() => pool.autoRetry("s1") === undefined, "the retry was never cleared");
+    expect(recorder.autoRetries).toEqual([["s1", retrying], ["s1", undefined]]);
+  });
+
+  it("tells a phone the Mac is waiting for its network, with no attempt count", async () => {
+    const { host, pool } = await connect([session("s1", "one")]);
+
+    host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s1", retry: { attempt: 0, maxAttempts: 0, errorMessage: "offline", waitingForNetwork: true } });
+    await until(() => pool.autoRetry("s1") !== undefined, "the wait never arrived");
+
+    expect(pool.autoRetry("s1")).toMatchObject({ waitingForNetwork: true, attempt: 0, maxAttempts: 0 });
+  });
+
+  it("does not keep a retry past the end of its session or of the link", async () => {
+    const { host, pool, recorder } = await connect([session("s1", "one"), session("s2", "two")]);
+    host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s1", retry: retrying });
+    host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s2", retry: retrying });
+    await until(() => pool.autoRetry("s2") !== undefined, "the retries never arrived");
+
+    host.broadcast({ type: "sessionProjectionRemoved", sessionId: "s1" });
+    await until(() => pool.autoRetry("s1") === undefined, "the removed session kept its retry");
+
+    host.dropClients(4000);
+    await until(() => pool.autoRetry("s2") === undefined, "the retry outlived the link");
+    expect(recorder.autoRetries.filter(([, retry]) => retry === undefined).map(([id]) => id)).toEqual(["s1", "s2"]);
+  });
+
+  it("ignores a retry it cannot read", async () => {
+    const { host, pool } = await connect([session("s1", "one")]);
+    host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s1", retry: { attempt: "x" } });
+    await delay(100);
+    expect(pool.autoRetry("s1")).toBeUndefined();
   });
 });
 
@@ -347,7 +397,7 @@ describe("keeping the fold honest", () => {
   it("applies the transaction that continues the held revision and forwards it", async () => {
     const recorderFrames: number[] = [];
     const host = await startFakeHost([session("s1", "one", ["first"])]);
-    const recorder: Recorder = { resets: [], sessionsChanged: 0, linkConnected: 0 };
+    const recorder: Recorder = { resets: [], autoRetries: [], sessionsChanged: 0, linkConnected: 0 };
     const pool = new DaemonPool({ ...listener(recorder), onSessionTransaction: (frame) => recorderFrames.push(frame.revision) });
     cleanups.push(async () => {
       pool.stop();

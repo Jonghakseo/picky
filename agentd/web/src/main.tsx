@@ -12,6 +12,7 @@ import "./styles/wide.css";
 import "./styles/a11y.css";
 import "./styles/splash.css";
 import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry } from "./app/app-update";
+import { startAppBadge } from "./app/app-badge";
 import { GatewayTransport } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
 import { openOfflineCache } from "./app/offline-cache";
@@ -67,6 +68,7 @@ async function boot(): Promise<void> {
     onRevoked: () => store.markRevoked(),
   });
   const store = new AppStore(transport);
+  startAppBadge(store);
   const cache = openOfflineCache();
   const offline = cache ? new OfflineCopy(store, cache) : undefined;
   offline?.start();

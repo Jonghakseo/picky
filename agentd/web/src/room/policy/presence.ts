@@ -4,9 +4,12 @@
  * The Mac builds `PickyConversationPresencePresentation` from live daemon
  * signals (`isWritingReply`, `isPreparingToolCall`) that the projection does
  * not carry. The phone derives the same phases from what a remote client can
- * see: the session status and the tool call that is still running.
+ * see: the session status and the tool call that is still running. The one live
+ * signal the gateway does relay is the retry state (`session.autoRetry`), which
+ * outranks every other phase exactly as in `PickyConversationPresencePresentation.make`.
  */
 import type { PickyAgentSession, PickyToolActivity } from "../../../../src/protocol";
+import type { RemoteAutoRetry } from "../../../../src/remote/protocol";
 import { t } from "../i18n";
 
 export type PresencePhase =
@@ -17,10 +20,16 @@ export type PresencePhase =
   | "working"
   | "workCompleted"
   | "workFailed"
+  /** Pi is waiting to re-send a failed model request. `titleArgs` are the attempt and its limit. */
+  | "retrying"
+  /** The request waits for the Mac to get back online; nothing is retried until then. */
+  | "waitingForNetwork"
   | "waitingForInput";
 
 export interface Presence {
   phase: PresencePhase;
+  /** Values for the title's format placeholders (the retry's attempt and limit). */
+  titleArgs?: number[];
   /** Human-written description of the step. Never a raw command or JSON argument. */
   detail?: string;
   /** Full text behind a shortened detail, such as the path behind a file name. */
@@ -36,11 +45,18 @@ const PHASE_TITLE_KEYS: Record<PresencePhase, string> = {
   working: "hud.liveStep.working",
   workCompleted: "hud.presence.workCompleted",
   workFailed: "hud.presence.workFailed",
+  retrying: "hud.presence.retrying",
+  waitingForNetwork: "hud.presence.waitingForNetwork",
   waitingForInput: "hud.conversation.status.waiting",
 };
 
 export function presenceTitleKey(phase: PresencePhase): string {
   return PHASE_TITLE_KEYS[phase];
+}
+
+/** The line's title as shown: the phase's catalog string with its arguments filled in. */
+export function presenceTitle(presence: Pick<Presence, "phase" | "titleArgs">): string {
+  return t(presenceTitleKey(presence.phase), ...(presence.titleArgs ?? []));
 }
 
 /**
@@ -189,12 +205,34 @@ function finishedWork(tools: PickyToolActivity[] | undefined, now: number): Pres
   return { phase: failed ? "workFailed" : "workCompleted", detail: workingDetail(tool), startedAt: tool.startedAt };
 }
 
-/** `null` while nothing is in flight: the room shows no line at all. */
-export function derivePresence(session: PickyAgentSession, now: number = Date.now()): Presence | null {
+/**
+ * "429 · Usage credits are required for fast mode." The provider's own text, first line only, because it names
+ * the actual cause. `PickyConversationPresencePresentation.retryDetail`.
+ */
+export function retryDetail(retry: Pick<RemoteAutoRetry, "errorCode" | "errorMessage">): string | undefined {
+  const detail = [firstLine(retry.errorCode), firstLine(retry.errorMessage)].filter((part): part is string => part !== undefined).join(" · ");
+  return detail.length > 0 ? detail : undefined;
+}
+
+/**
+ * `null` while nothing is in flight: the room shows no line at all. `autoRetry` is the live retry state the
+ * gateway relays; while it is set it outranks every other phase of a running Pickle.
+ */
+export function derivePresence(session: PickyAgentSession, now: number = Date.now(), autoRetry?: RemoteAutoRetry): Presence | null {
   if (session.status === "waiting_for_input") {
     return session.pendingExtensionUiRequest ? null : { phase: "waitingForInput" };
   }
   if (session.status !== "running" && session.status !== "queued") return null;
+  if (autoRetry) {
+    if (autoRetry.waitingForNetwork === true) return { phase: "waitingForNetwork", startedAt: session.updatedAt };
+    const detail = retryDetail(autoRetry);
+    return {
+      phase: "retrying",
+      titleArgs: [autoRetry.attempt, autoRetry.maxAttempts],
+      ...(detail ? { detail } : {}),
+      startedAt: session.updatedAt,
+    };
+  }
   // Background work (bash_async, subagents) keeps the session running after the
   // agent has answered. The HUD drops the line then; the work shows in the
   // background-work footer instead of as a "thinking" that never ends.

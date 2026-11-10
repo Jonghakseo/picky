@@ -5,7 +5,8 @@
  * re-notify on every unrelated projection update. The throttle is the second
  * guard, for a session that flaps between states inside ten seconds.
  */
-import type { RemoteRoom, RemoteRoomStatus } from "../../remote/protocol.js";
+import type { RemoteRoom, RemoteRoomKind, RemoteRoomStatus } from "../../remote/protocol.js";
+import { dockUnreadBadgeCount } from "../../remote/status-presentation.js";
 import type { PushKind } from "./push-copy.js";
 
 export const PUSH_THROTTLE_MS = 10_000;
@@ -17,6 +18,10 @@ export interface RoomPushState {
   title: string;
   status: RemoteRoomStatus;
   pendingQuestion: boolean;
+  /** What the home screen badge counts (see `badgeCount`). */
+  kind: RemoteRoomKind;
+  unread: boolean;
+  archived: boolean;
 }
 
 export interface PushEvent {
@@ -26,7 +31,15 @@ export interface PushEvent {
 }
 
 export function roomPushState(room: RemoteRoom): RoomPushState {
-  return { id: room.id, title: room.title, status: room.status, pendingQuestion: room.pendingQuestion };
+  return {
+    id: room.id,
+    title: room.title,
+    status: room.status,
+    pendingQuestion: room.pendingQuestion,
+    kind: room.kind,
+    unread: room.unread,
+    archived: room.archived,
+  };
 }
 
 export function diffRoomPushEvents(
@@ -48,8 +61,13 @@ export function diffRoomPushEvents(
   return events;
 }
 
+/**
+ * The home screen badge: the number on the Mac's minimized dock, Pickles not opened since they completed,
+ * failed, or started waiting (`dockUnreadBadgeCount`). The phone sets the same number itself while the app
+ * is open (`web/src/app/app-badge.ts`).
+ */
 export function badgeCount(rooms: readonly RoomPushState[]): number {
-  return rooms.filter((room) => room.pendingQuestion).length;
+  return dockUnreadBadgeCount(rooms);
 }
 
 /** One notification per room per 10 s, shared by every device. */

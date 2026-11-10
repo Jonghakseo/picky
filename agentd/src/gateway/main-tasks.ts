@@ -57,22 +57,34 @@ function remoteMainTask(task: MainTask): RemoteMainTask {
     readonly: task.readonly,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
+    ...(task.revisionStartedAt ? { revisionStartedAt: task.revisionStartedAt } : {}),
     canStop: task.canStop,
     canResume: task.canResume,
     ...(task.tier ? { tier: task.tier } : {}),
+    ...(task.selection ? { selection: { provider: task.selection.provider, model: task.selection.model, thinking: task.selection.thinking } } : {}),
     ...(instructions ? { instructions: clamp(instructions, REMOTE_LIMITS.mainTaskTextChars) } : {}),
     ...(task.report
       ? {
           report: {
             status: task.report.status,
             summary: clamp(task.report.summary, REMOTE_LIMITS.mainTaskTextChars),
-            blockers: task.report.blockers.slice(0, REMOTE_LIMITS.mainTaskListItems).map((line) => clamp(line, REMOTE_LIMITS.mainTaskTextChars)),
+            artifacts: lines(task.report.artifacts),
+            verification: lines(task.report.verification),
+            blockers: lines(task.report.blockers),
+            ...(task.report.escalation ? { escalation: task.report.escalation } : {}),
           },
         }
       : {}),
     ...(task.error ? { error: clamp(task.error, REMOTE_LIMITS.mainTaskTextChars) } : {}),
+    ...(task.cleanup ? { cleanup: task.cleanup } : {}),
+    ...(task.handoff ? { handoffStarted: true as const } : {}),
     ...(task.handoff?.pickleSessionId ? { handoffSessionId: task.handoff.pickleSessionId } : {}),
   };
+}
+
+/** A list inside one Task, bounded in rows and in each row's length. */
+function lines(items: readonly string[]): string[] {
+  return items.slice(0, REMOTE_LIMITS.mainTaskListItems).map((line) => clamp(line, REMOTE_LIMITS.mainTaskTextChars));
 }
 
 function remoteDelegation(decision: MainDelegationDecision): RemoteMainDelegation {

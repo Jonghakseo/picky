@@ -7,11 +7,13 @@
  * messages around it have left the transcript; an answered one stays as one
  * line so the conversation keeps what was decided. The daemon decides what may
  * be stopped or resumed (`canStop` / `canResume`); the phone only draws what it
- * is told. The Mac applies the same placement in
- * `Picky/MainAgent/PickyMainTaskPresentation.swift`.
+ * is told. The Mac applies the same placement, display states, caution lines and
+ * details in `Picky/MainAgent/PickyMainTaskPresentation.swift` and
+ * `Picky/Hub/Pages/PickyHubMainTaskBlocks.swift`.
  */
 import type { RemoteMainDelegation, RemoteMainMessage, RemoteMainState, RemoteMainTask } from "../../../../src/remote/protocol";
 import { parseTimestamp } from "../format";
+import { t } from "../i18n";
 
 export type MainTaskTone = "running" | "attention" | "done";
 
@@ -20,7 +22,7 @@ export type MainTaskTone = "running" | "attention" | "done";
  * background job, not on the user) read as plain "running": the user has
  * nothing to do in either, matching the Mac.
  */
-export const TASK_STATUS_KEY: Record<RemoteMainTask["status"], string> = {
+export const TASK_STATUS_KEY: Record<TaskDisplayState, string> = {
   queued: "remote.room.tasks.status.queued",
   evaluating: "remote.room.tasks.status.running",
   running: "remote.room.tasks.status.running",
@@ -31,7 +33,23 @@ export const TASK_STATUS_KEY: Record<RemoteMainTask["status"], string> = {
   blocked: "remote.room.tasks.status.blocked",
   cancelled: "remote.room.tasks.status.cancelled",
   interrupted: "remote.room.tasks.status.interrupted",
+  handedOff: "hub.tasks.status.handedOff",
 };
+
+/** The wire status, except a blocked Task a Pickle took over, which reads as history. */
+export type TaskDisplayState = RemoteMainTask["status"] | "handedOff";
+
+/**
+ * A blocked Task that a Pickle took over needs nothing more from the user: it reads as finished history, not as
+ * "needs input". `PickyMainTaskPresentation.displayState(for:)`.
+ */
+export function taskDisplayState(task: RemoteMainTask): TaskDisplayState {
+  return task.status === "blocked" && task.handoffSessionId !== undefined ? "handedOff" : task.status;
+}
+
+export function taskStatusKey(task: RemoteMainTask): string {
+  return TASK_STATUS_KEY[taskDisplayState(task)];
+}
 
 /** The level names the Mac uses on Task blocks and in Settings (shared catalog). */
 export const TASK_TIER_KEY: Record<NonNullable<RemoteMainTask["tier"]>, string> = {
@@ -49,7 +67,90 @@ export function isActiveTask(task: RemoteMainTask): boolean {
 
 export function taskTone(task: RemoteMainTask): MainTaskTone {
   if (ACTIVE.has(task.status)) return "running";
+  if (taskDisplayState(task) === "handedOff") return "done";
   return ATTENTION.has(task.status) ? "attention" : "done";
+}
+
+/**
+ * Where the elapsed clock starts: only while the Task works (choosing a model, running, or waiting on its own
+ * background job). Queued and stopping Tasks show none. `PickyMainTaskPresentation.rows`.
+ */
+export function taskElapsedSince(task: RemoteMainTask): number | null {
+  if (task.status !== "evaluating" && task.status !== "running" && task.status !== "waiting") return null;
+  return task.revisionStartedAt ? parseTimestamp(task.revisionStartedAt) : null;
+}
+
+/** `m:ss` under an hour, `h:mm:ss` above it. Digits only. `PickyMainTaskPresentation.elapsedText`. */
+export function taskElapsedText(sinceMs: number, nowMs: number): string {
+  const total = Math.max(0, Math.floor((nowMs - sinceMs) / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
+}
+
+/**
+ * One line under the title that the status label alone would hide: an unconfirmed cleanup, why the Task stopped,
+ * or that continuing needs production code. A Task a Pickle took over has none; its details explain.
+ * `PickyMainTaskPresentation.noteKey`.
+ */
+export function taskNoteKey(task: RemoteMainTask): string | null {
+  if (task.status === "cancelled" && task.cleanup === "uncertain") return "hub.tasks.note.cleanupUncertain";
+  if (task.handoffStarted) return null;
+  if (task.status === "interrupted") return "hub.tasks.note.interrupted";
+  if (task.report?.escalation === "production_code") return "hub.tasks.note.productionCode";
+  return null;
+}
+
+/** Leads the details of a Task a Pickle took over, which the status label only names. */
+export function taskDetailNoteKey(task: RemoteMainTask): string | null {
+  return task.handoffStarted ? "hub.tasks.note.handoff" : null;
+}
+
+export interface TaskDetailSection {
+  /** Catalog key of the section's label. */
+  labelKey: string;
+  lines: string[];
+  /** Said instead of `lines` when a report has none: an empty list means nothing was run, not that it passed. */
+  emptyKey?: string;
+  monospaced?: boolean;
+}
+
+/** The names the Mac prints for a thinking level (`PickyMainAgentThinkingLevel.displayName`). */
+const THINKING_LABEL_KEY = {
+  off: "enum.thinking.off",
+  minimal: "enum.thinking.minimal",
+  low: "enum.thinking.low",
+  medium: "enum.thinking.medium",
+  high: "enum.thinking.high",
+  xhigh: "enum.thinking.xhigh",
+  max: "enum.thinking.max",
+} as const;
+
+/** `provider/model · reasoning` for a Task's details. `PickyMainTaskPresentation.modelText`. */
+export function taskModelText(selection: NonNullable<RemoteMainTask["selection"]>): string {
+  return t("hub.tasks.detail.modelValue", `${selection.provider}/${selection.model}`, t(THINKING_LABEL_KEY[selection.thinking]));
+}
+
+/**
+ * The expanded Task, in the Mac's order: instructions, summary, artifacts, verification, blockers, error, model,
+ * working folder. A report with no artifacts or no checks says so. `PickyHubMainTaskDetails.fieldBlocks`.
+ */
+export function taskDetailSections(task: RemoteMainTask): TaskDetailSection[] {
+  const sections: TaskDetailSection[] = [];
+  if (task.instructions) sections.push({ labelKey: "hub.tasks.detail.instructions", lines: [task.instructions] });
+  const report = task.report;
+  if (report) {
+    if (report.summary) sections.push({ labelKey: "hub.tasks.detail.summary", lines: [report.summary] });
+    sections.push({ labelKey: "hub.tasks.detail.artifacts", lines: report.artifacts, emptyKey: "hub.tasks.detail.artifacts.none" });
+    sections.push({ labelKey: "hub.tasks.detail.verification", lines: report.verification, emptyKey: "hub.tasks.detail.verification.none" });
+    if (report.blockers.length > 0) sections.push({ labelKey: "hub.tasks.detail.blockers", lines: report.blockers });
+  }
+  if (task.error) sections.push({ labelKey: "hub.tasks.detail.error", lines: [task.error] });
+  if (task.selection) sections.push({ labelKey: "hub.tasks.detail.model", lines: [taskModelText(task.selection)] });
+  if (task.cwd) sections.push({ labelKey: "hub.tasks.detail.cwd", lines: [task.cwd], monospaced: true });
+  return sections;
 }
 
 /** The user still has to answer this one: nothing runs until they do. */
@@ -160,13 +261,4 @@ export function waitingDecision(main: Pick<RemoteMainState, "decisions">): Remot
     if (!newest || decision.createdAt > newest.createdAt) newest = decision;
   }
   return newest;
-}
-
-/** Result lines for an expanded Task: what it did, what stopped it, where it went. */
-export function taskDetailLines(task: RemoteMainTask): string[] {
-  const lines: string[] = [];
-  if (task.report?.summary) lines.push(task.report.summary);
-  else if (task.instructions) lines.push(task.instructions);
-  if (task.error) lines.push(task.error);
-  return lines;
 }

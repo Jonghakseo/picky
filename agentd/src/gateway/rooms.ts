@@ -8,7 +8,7 @@
  */
 import type { PickyAgentSession } from "../protocol.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
-import type { RemoteCronRun, RemoteDockGroup, RemoteFolders, RemoteRoom, RemoteRoomStatus } from "../remote/protocol.js";
+import type { RemoteCronRun, RemoteDockGroup, RemoteFolders, RemoteRoom, RemoteRoomStatus, RemoteTodoProgress } from "../remote/protocol.js";
 import type { HubOverlay } from "./hub-link.js";
 
 /** The default only. The shown title is the user's main-agent name (`GatewayCore.mainRoomTitle`). */
@@ -211,10 +211,18 @@ function pickleRoom(
     pendingQuestion: question !== undefined && isUserFacingQuestion(question.method),
     backgroundTasks: session.asyncWorkSummary?.activeRootCount ?? 0,
     ...nextScheduledMessage(session, overlayState.archived),
+    ...todoProgress(session),
     ...(overlayState.cronRuns.length > 0
       ? { cronRuns: [...overlayState.cronRuns].sort((left, right) => left.nextRunAt.localeCompare(right.nextRunAt)) }
       : {}),
   };
+}
+
+/** Plan progress for the row's ring: finished and total items. A Pickle without a plan has none. */
+function todoProgress(session: PickyAgentSession): { todo?: RemoteTodoProgress } {
+  const tasks = session.todoState?.tasks ?? [];
+  if (tasks.length === 0) return {};
+  return { todo: { done: tasks.filter((task) => task.status === "completed").length, total: tasks.length } };
 }
 
 /** The phone decides what is still upcoming against its own clock; the list only carries the earliest. */

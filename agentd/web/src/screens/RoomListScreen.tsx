@@ -8,7 +8,8 @@ import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useMemo } from "preact/hooks";
 import type { JSX } from "preact";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
-import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
+import type { RemoteDockGroup, RemoteRoom, RemoteTodoProgress } from "../../../src/remote/protocol";
+import { groupRunningCount, groupUnreadCount } from "../../../src/remote/status-presentation";
 import { formatRoomTime, type RoomTimeLabels } from "../app/format";
 import { t } from "../app/i18n";
 import { navigate } from "../app/navigation";
@@ -141,8 +142,11 @@ export function RoomListScreen({
 type RowProps = { now: Date; locale: "ko" | "en"; times: RoomTimeLabels };
 
 /**
- * One thin header for both states: chevron, group color swatch, name, member count, and
- * the unread dot when any member is unread. Collapsing only hides the rows.
+ * One thin header for both states: chevron, group color swatch, name and member count.
+ * Collapsing only hides the rows, so a collapsed header keeps what the rows would have
+ * shown, as the Mac's does (`PickyHUDDockListViews.swift`): a dot while any member is
+ * unread or still waits on the user (input, blocked, failed), and a running mark with
+ * the number of members at work.
  */
 function GroupSection({
   group,
@@ -159,7 +163,8 @@ function GroupSection({
   selectedRoomId?: string;
   rowProps: RowProps;
 }): JSX.Element {
-  const unread = rooms.some((room) => room.unread);
+  const attention = groupUnreadCount(rooms);
+  const running = groupRunningCount(rooms);
   const membersId = `group-members-${group.id}`;
   return (
     <div class={`group-section ${groupClass(group.color)}`}>
@@ -168,7 +173,11 @@ function GroupSection({
         type="button"
         aria-expanded={!collapsed}
         aria-controls={membersId}
-        aria-label={t("remote.roomList.group.label", group.name, rooms.length) + (unread ? `, ${t("dock.unread")}` : "")}
+        aria-label={
+          t("remote.roomList.group.label", group.name, rooms.length) +
+          (attention > 0 ? `, ${t("dock.unread")}` : "") +
+          (collapsed && running > 0 ? `, ${t("group.folder.accessibility.running", running)}` : "")
+        }
         onClick={onToggle}
       >
         <span class="group-chevron" style={collapsed ? undefined : "transform:rotate(90deg)"}>
@@ -177,7 +186,8 @@ function GroupSection({
         <span class="group-swatch" aria-hidden="true" />
         <span class="group-name">{group.name}</span>
         <span class="group-count">{rooms.length}</span>
-        {unread && <span class="group-unread" aria-hidden="true" />}
+        {collapsed && running > 0 && <GroupRunningMark count={running} />}
+        {collapsed && attention > 0 && <span class="group-unread" aria-hidden="true" />}
       </button>
       {!collapsed && (
         <div class="group-members" id={membersId}>
@@ -187,6 +197,18 @@ function GroupSection({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The running Pickle's ring: the glyph alone for one member, the number for two or more, "9+" past nine
+ * (`PickyHUDDockGroupRunningBadgeLayout.label`).
+ */
+function GroupRunningMark({ count }: { count: number }): JSX.Element {
+  return (
+    <span class="group-running" aria-hidden="true">
+      {count < 2 ? <PickleGlyph class="group-running-glyph" /> : <span class="group-running-count">{count > 9 ? "9+" : count}</span>}
+    </span>
   );
 }
 
@@ -221,10 +243,13 @@ const RoomRow = memo(function RoomRow({ room, now, locale, times, selected }: Ro
   const isMain = room.id === MAIN_ROOM_ID;
   const classes = ["room-row", statusClass(room.status)];
   if (selected) classes.push("is-selected");
-  if (room.pinned || isMain) classes.push("pinned");
+  // `pinned` only means a Pi handoff pinned the session, which the Mac dock never marks; it still sorts first
+  // (gateway/rooms.ts). Only the Picky room, pinned on top by this list, carries the mark.
+  if (isMain) classes.push("pinned");
   if (room.unread) classes.push("unread");
   const schedule = nextSchedule(room, now.getTime());
   const scheduleText = schedule ? nextScheduleText(schedule, now.getTime(), locale) : null;
+  const todo = room.todo && room.todo.total > 0 ? room.todo : undefined;
 
   return (
     <a
@@ -237,8 +262,10 @@ const RoomRow = memo(function RoomRow({ room, now, locale, times, selected }: Ro
         navigate({ name: "room", roomId: room.id });
       }}
     >
-      <span class={`avatar${isMain ? " picky" : ""}${room.status === "running" && !isMain ? " is-running" : ""}`}>
-        {room.status === "running" && !isMain && <span class="avatar-ring" />}
+      <span class={`avatar${isMain ? " picky" : ""}${room.status === "running" && !isMain ? " is-running" : ""}${todo ? " has-todo" : ""}`}>
+        {/* A plan's progress ring replaces the running ring, as on the Mac dock glyph. */}
+        {room.status === "running" && !isMain && !todo && <span class="avatar-ring" />}
+        {todo && <TodoRing todo={todo} />}
         <PickleGlyph class="avatar-glyph" />
         {room.unread && (
           <>
@@ -256,7 +283,7 @@ const RoomRow = memo(function RoomRow({ room, now, locale, times, selected }: Ro
       <span class="row-main">
         <span class="row-top">
           <span class="row-title">{room.title}</span>
-          {(room.pinned || isMain) && (
+          {isMain && (
             <>
               <svg class="row-pin" width="10" height="10" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                 <path d="M9.6 1.6l4.8 4.8-1.4 1.4-1-.2-3 3 .3 2.1-1.2 1.2-3-3-3 3-.8-.8 3-3-3-3L2.5 5.9l2.1.3 3-3-.2-1z" />
@@ -286,6 +313,24 @@ const RoomRow = memo(function RoomRow({ room, now, locale, times, selected }: Ro
     </a>
   );
 });
+
+/**
+ * The plan's progress around the glyph: a faint track, an arc for the finished share, green once every item is
+ * done (`PickyHUDDockRowGlyph.todoRing`). The count is spoken, since the ring is only a picture.
+ */
+function TodoRing({ todo }: { todo: RemoteTodoProgress }): JSX.Element {
+  const complete = todo.done >= todo.total;
+  const fraction = Math.min(1, Math.max(0, todo.done / todo.total));
+  return (
+    <>
+      <svg class={`avatar-todo${complete ? " is-complete" : ""}`} viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+        <circle class="avatar-todo-track" cx="12" cy="12" r="11.3" />
+        {fraction > 0 && <circle class="avatar-todo-arc" cx="12" cy="12" r="11.3" pathLength="100" stroke-dasharray={`${fraction * 100} 100`} />}
+      </svg>
+      <span class="sr-only">{t("hud.toolHistory.todoProgress", todo.done, todo.total)}</span>
+    </>
+  );
+}
 
 /** Clock face in the dock badge's grammar: a thin ring and two hands at three o'clock. */
 function ScheduleClockMark(): JSX.Element {

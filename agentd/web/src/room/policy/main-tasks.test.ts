@@ -10,7 +10,17 @@
 import { describe, expect, it } from "vitest";
 
 import type { RemoteMainDelegation, RemoteMainMessage, RemoteMainState, RemoteMainTask } from "../../../../src/remote/protocol";
-import { mainTimeline, taskTone, waitingDecision } from "./main-tasks";
+import {
+  mainTimeline,
+  taskDetailNoteKey,
+  taskDetailSections,
+  taskElapsedSince,
+  taskElapsedText,
+  taskNoteKey,
+  taskStatusKey,
+  taskTone,
+  waitingDecision,
+} from "./main-tasks";
 
 const START = Date.parse("2026-10-08T10:00:00.000Z");
 const at = (seconds: number): string => new Date(START + seconds * 1000).toISOString();
@@ -109,5 +119,92 @@ describe("Tasks and questions in the Picky room", () => {
     expect(taskTone(task("t", at(0), { status: "interrupted" }))).toBe("attention");
     expect(taskTone(task("t", at(0), { status: "cancelled" }))).toBe("done");
     expect(taskTone(task("t", at(0), { status: "completed" }))).toBe("done");
+  });
+});
+
+describe("how a Task reads on its block", () => {
+  it("shows a blocked Task a Pickle took over as handed off, not as needing input", () => {
+    const blocked = task("t", at(0), { status: "blocked", canStop: false });
+    expect(taskStatusKey(blocked)).toBe("remote.room.tasks.status.blocked");
+    expect(taskTone(blocked)).toBe("attention");
+
+    const handedOff = { ...blocked, handoffStarted: true as const, handoffSessionId: "s1" };
+    expect(taskStatusKey(handedOff)).toBe("hub.tasks.status.handedOff");
+    expect(taskTone(handedOff)).toBe("done");
+    expect(taskDetailNoteKey(handedOff)).toBe("hub.tasks.note.handoff");
+  });
+
+  it("keeps a Task whose Pickle is still being made blocked, and silent about production code", () => {
+    const creating = task("t", at(0), {
+      status: "blocked",
+      canStop: false,
+      handoffStarted: true,
+      report: { status: "blocked", summary: "", artifacts: [], verification: [], blockers: [], escalation: "production_code" },
+    });
+    expect(taskStatusKey(creating)).toBe("remote.room.tasks.status.blocked");
+    expect(taskNoteKey(creating)).toBeNull();
+  });
+
+  it("runs the elapsed clock only while the Task works", () => {
+    const startedAt = at(0);
+    const since = Date.parse(startedAt);
+    expect(taskElapsedSince(task("t", at(0), { status: "running", revisionStartedAt: startedAt }))).toBe(since);
+    expect(taskElapsedSince(task("t", at(0), { status: "evaluating", revisionStartedAt: startedAt }))).toBe(since);
+    expect(taskElapsedSince(task("t", at(0), { status: "waiting", revisionStartedAt: startedAt }))).toBe(since);
+    expect(taskElapsedSince(task("t", at(0), { status: "queued", revisionStartedAt: startedAt }))).toBeNull();
+    expect(taskElapsedSince(task("t", at(0), { status: "stopping", revisionStartedAt: startedAt }))).toBeNull();
+    expect(taskElapsedSince(task("t", at(0), { status: "completed", revisionStartedAt: startedAt }))).toBeNull();
+    expect(taskElapsedSince(task("t", at(0), { status: "running" }))).toBeNull();
+  });
+
+  it("writes elapsed time as m:ss, then h:mm:ss from an hour", () => {
+    expect(taskElapsedText(START, START + 7_000)).toBe("0:07");
+    expect(taskElapsedText(START, START + 65_000)).toBe("1:05");
+    expect(taskElapsedText(START, START + 3_599_000)).toBe("59:59");
+    expect(taskElapsedText(START, START + 3_661_000)).toBe("1:01:01");
+    // A clock behind the daemon's never shows a negative time.
+    expect(taskElapsedText(START + 5_000, START)).toBe("0:00");
+  });
+
+  it("adds the one caution line the state word would hide", () => {
+    expect(taskNoteKey(task("t", at(0), { status: "cancelled", cleanup: "uncertain" }))).toBe("hub.tasks.note.cleanupUncertain");
+    expect(taskNoteKey(task("t", at(0), { status: "cancelled", cleanup: "confirmed" }))).toBeNull();
+    expect(taskNoteKey(task("t", at(0), { status: "interrupted" }))).toBe("hub.tasks.note.interrupted");
+    expect(taskNoteKey(task("t", at(0), {
+      status: "blocked",
+      report: { status: "blocked", summary: "", artifacts: [], verification: [], blockers: [], escalation: "production_code" },
+    }))).toBe("hub.tasks.note.productionCode");
+    expect(taskNoteKey(task("t", at(0), { status: "running" }))).toBeNull();
+  });
+
+  it("lists the details in the Mac's order and says when a report has no artifacts or checks", () => {
+    const finished = task("t", at(0), {
+      status: "completed",
+      cwd: "/work",
+      instructions: "정리해 줘",
+      report: { status: "success", summary: "끝났어요", artifacts: [], verification: [], blockers: ["남은 일"] },
+      error: "경고",
+    });
+    const sections = taskDetailSections(finished);
+    expect(sections.map((section) => section.labelKey)).toEqual([
+      "hub.tasks.detail.instructions",
+      "hub.tasks.detail.summary",
+      "hub.tasks.detail.artifacts",
+      "hub.tasks.detail.verification",
+      "hub.tasks.detail.blockers",
+      "hub.tasks.detail.error",
+      "hub.tasks.detail.cwd",
+    ]);
+    // Nothing run must not read as passed.
+    expect(sections.filter((section) => section.lines.length === 0).map((section) => section.emptyKey)).toEqual([
+      "hub.tasks.detail.artifacts.none",
+      "hub.tasks.detail.verification.none",
+    ]);
+    expect(sections.at(-1)).toMatchObject({ lines: ["/work"], monospaced: true });
+  });
+
+  it("shows only what a Task still running has: its instruction and folder", () => {
+    expect(taskDetailSections(task("t", at(0), { cwd: "/work", instructions: "정리해 줘" })).map((section) => section.labelKey))
+      .toEqual(["hub.tasks.detail.instructions", "hub.tasks.detail.cwd"]);
   });
 });

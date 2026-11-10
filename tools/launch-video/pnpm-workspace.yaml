@@ -1,0 +1,7 @@
+# Separate pnpm root: keeps the video's dependencies out of the repo-root
+# workspace (agentd) and its lockfile.
+# pnpm 10 reads onlyBuiltDependencies; pnpm 11 reads allowBuilds.
+onlyBuiltDependencies:
+  - esbuild
+allowBuilds:
+  esbuild: true

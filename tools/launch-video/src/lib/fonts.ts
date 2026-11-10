@@ -1,6 +1,6 @@
 import { continueRender, delayRender } from "remotion";
 import pretendard from "pretendard/dist/web/variable/woff2/PretendardVariable.woff2";
-import { brand } from "./brand";
+import { font } from "./design";
 
 let loading: Promise<void> | undefined;
 
@@ -8,7 +8,7 @@ let loading: Promise<void> | undefined;
 export function loadFonts(): void {
 	if (loading) return;
 	const handle = delayRender("Pretendard");
-	const face = new FontFace(brand.font, `url(${pretendard}) format("woff2")`, { weight: "45 920" });
+	const face = new FontFace(font, `url(${pretendard}) format("woff2")`, { weight: "45 920" });
 	loading = face
 		.load()
 		.then((loaded) => {

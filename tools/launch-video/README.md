@@ -10,19 +10,21 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 | `studio/vnc.py` | Takes shots and sends clicks and keys through the VM's framebuffer. |
 | `src/lib/design.ts` | The film's colors, frame, and type family. |
 | `src/lib/motion.ts` | Easing curves, keyframe tracks, beats to seconds. |
-| `src/components/` | `Stage` (the dark room and grain), `Plate` (a shot behind a camera), `Type` (display type, labels, keycaps), `Mascot`. |
-| `src/styleframes/` | Six still key frames that fix the look before anything moves. |
+| `src/components/` | `Stage` (the dark room and grain), `Type` (display type, keycaps), `Mascot`. |
+| `src/film/` | The film. `Film.tsx` is the timeline and the sound cues, `Cases.tsx` the use cases as data (shots, camera, words), `Opening.tsx` and `Closing.tsx` the scenes without a screen, `kit.tsx` the shared moves, `copy.ts` every word on screen. |
+| `studio/assets/` | The fictional material the cases run on: pages, quotes, a memo, a meeting script, the shop repository. |
+| `audio/sfx.py` | Synthesises the sound effects. |
 | `public/shots/` | Shots from the VM. Git-ignored: they are large and show a real account's answers. |
 | `audio/cut.py`, `audio/cuts.json` | Cuts the music beds out of the chosen track on bar lines and checks the splices. The map of which bars play when is the JSON. |
 | `public/audio/` | Music candidates and the chosen track. Git-ignored; the licence and measurements are in the brief. |
 
-Everything generated goes to `build/launch-video/` (git-ignored): `styleframes/` for the key frames, `out/` for renders, `review/` for contact sheets, `studio/` for the VM's state and logs.
+Everything generated goes to `build/launch-video/` (git-ignored): `music/` for the cut beds, `out/` for renders, `review/` for contact sheets, `studio/` for the VM's state and logs.
 
 ## What is real and what is drawn
 
 - **Real:** every screen in a shot. Picky is the released build from `dl.picky.day`, installed in the VM, and the answers come from a real model account. A shot is one frame of the VM's display, lossless.
 - **Drawn by the video:** the pointer (shots carry none), camera moves, the change from one shot to the next, the screenshot marquee and the unnamed chat box of the opening, type, keycaps, light, the end card, and anything that only exists in motion (a spinner, a voice level, streaming text). The film must not present a drawn element as a measurement: no response times, no success rates.
-- The styleframes lay stand-in Picky bubbles over a real plate; the film replaces them with shots of a real answer.
+- The only stand-in screen is the phone: the real PWA with sample data, inside a drawn phone. What each case really did, and where a shot differs from what the film implies, is in section 11 of the brief.
 - On-screen words use the approved copy in `assets/screenshots/copy.json` and `design/UX_WRITING.md`. A new claim goes there first.
 
 ## Shoot
@@ -55,7 +57,10 @@ Limits found on 2026-11-10 (Tart 2.41.1, macOS 27.0 guest):
 - The guest cannot capture its own screen over SSH: SIP is on and `screencapture` has no Screen Recording grant. Shots therefore come from Virtualization's VNC server (`tart run --vnc-experimental`).
 - That server is experimental. It answers one full-frame request per connection and then reports only changes, and a quickly repeated connection crashed tart, taking the VM down (`_VZVNCServer`, assertion in `addAccessorObserver`). `vnc.py serve` holds one connection for the whole session. Do not connect another VNC client to the port.
 - `tart set --display` only offers a mode; the guest keeps its last one. `vm.sh up` selects 1920x1080 @2x from inside the guest.
-- A VNC session restarted 12 seconds after the last one closed did not crash.
+- Restarting the VNC session while the VM runs is not safe: it worked twice after a 12 second wait and crashed tart the third time. A change to `vnc.py` takes effect at the next VM boot.
+- The guest has no microphone and no Korean on-device transcription. Push-to-Talk's listening state opens with `picky ptt press`; a meeting's notes come from an imported transcript.
+- The VM runs with `--no-audio`. With audio on, the guest plays through this Mac's speakers and listens to its microphone.
+- Open a page with `open -a Safari http://...` and close the old tab; typed addresses with an unknown TLD become a search. Swipe the login notification away once only: a second swipe drags the window under it.
 - Key combinations with Command sent as `super-` or `meta-` did nothing in Safari; use the menus.
 - Anything that needs the GUI session from SSH (setting the wallpaper with `NSWorkspace`) has to run under `sudo launchctl asuser $(id -u) sudo -u admin`. AppleScript still times out there.
 - A screen is language-matched to its film: set `AppleLanguages` and `AppleLocale`, then restart the guest.
@@ -69,14 +74,14 @@ Limits found on 2026-11-10 (Tart 2.41.1, macOS 27.0 guest):
 cd tools/launch-video
 pnpm install
 pnpm run studio                                   # preview in the browser
-for f in 0 1 2 3 4 5; do                          # the six styleframes
-  pnpm exec remotion still src/index.ts Styleframes-ko ../../build/launch-video/styleframes/ko-$f.png --frame=$f
-done
-pnpm run render <Scene>-ko ../../build/launch-video/out/<scene>-ko.mp4 --crf=16
-pnpm run render <Scene>-ko ../../build/launch-video/out/<scene>-ko-4k.mp4 --scale=2   # 3840x2160
+audio/sfx.py && audio/cut.py                      # sound effects and beds, then copy the beds:
+cp ../../build/launch-video/music/ramp-it-up-60s.wav public/audio/bed-60s.wav
+pnpm run render Draft-ko ../../build/launch-video/out/picky-launch-ko-draft.mp4 --image-format=jpeg --crf=18   # 30 fps
+pnpm run render Film-ko ../../build/launch-video/out/picky-launch-ko.mp4 --crf=16                            # 60 fps
+pnpm run render Film-ko ../../build/launch-video/out/picky-launch-ko-4k.mp4 --scale=2                        # 3840x2160
 ```
 
-Compositions are registered per language (`<Scene>-ko`, `<Scene>-en`). A shot is 3840x2160 and the stage is 1920x1080, so a camera zoom up to 2 stays sharp at 1080p output.
+Compositions are `Film-<lang>` (60 fps) and `Draft-<lang>` (30 fps), the same film. A shot is 3840x2160 and the stage is 1920x1080, so a camera zoom up to 2 stays sharp at 1080p output.
 
 ## Rules for scenes
 

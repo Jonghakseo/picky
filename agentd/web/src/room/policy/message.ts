@@ -22,7 +22,6 @@ export type BubbleKind =
   | "questionFallback"
   | "error"
   | "activitySummary"
-  | "subagentInvocation"
   | "toolImage"
   | "compactCompletion"
   | "compactFailure"
@@ -146,7 +145,8 @@ export function bubbleKind(message: PickySessionMessage): BubbleKind {
     case "agent_activity":
       return visibleActivityCounts(message.activitySnapshot).length > 0 ? "activitySummary" : "hidden";
     case "subagent_invocation":
-      return message.subagentInvocation ? "subagentInvocation" : "hidden";
+      // The background work footer owns delegated runs (`isBackgroundWorkVisible` hides them first).
+      return "hidden";
     case "system":
       if (message.toolImage) return "toolImage";
       if (isCompactCompletionMessage(message)) return "compactCompletion";
@@ -204,6 +204,16 @@ export function isRecoverableRuntimeRace(errorMessage: string | undefined): bool
   return errorMessage.toLowerCase().includes("agent is already processing a prompt");
 }
 
+/**
+ * Whether the failed request never reached the model, so recovery resends it
+ * instead of continuing the transcript. A refused sign-in is one: no account
+ * could authenticate, so nothing was accepted
+ * (`PickyErrorBubbleView.resendsOriginalRequest`).
+ */
+export function resendsOriginalRequest(message: Pick<PickySessionMessage, "errorMessage" | "presentation">): boolean {
+  return isRecoverableRuntimeRace(message.errorMessage) || message.presentation?.code === "providerAuthRequired";
+}
+
 export type ErrorRecovery =
   /** Resend the request Pi never accepted. */
   | { kind: "retryLastRequest"; text: string }
@@ -214,23 +224,41 @@ export type ErrorRecovery =
 export const CONTINUE_PROMPT_KEY = "hud.error.retry.continuePrompt";
 
 /**
- * What the error bubble's chip sends. A runtime race resends the request that
- * never arrived; anything else continues the turn with a short prompt. `null`
- * when the race left nothing to resend, which also hides the chip.
+ * The one error that may offer recovery: the newest `agent_error`, and only
+ * while the Pickle is still failed. Older errors in the history window are
+ * past, and steering a finished or running Pickle with "계속해 줘" is an input
+ * the Mac never offers (`PickyConversationListView.retryAction`).
+ */
+export function recoverableErrorId(
+  messages: readonly Pick<PickySessionMessage, "id" | "kind">[],
+  status: PickyAgentSession["status"],
+): string | undefined {
+  if (status !== "failed") return undefined;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.kind === "agent_error") return message.id;
+  }
+  return undefined;
+}
+
+/**
+ * What the error bubble's chip sends. A request that never arrived is resent;
+ * anything else continues the turn with a short prompt. `null` when there is
+ * nothing to resend, which also hides the chip.
  */
 export function errorRecovery(
-  message: Pick<PickySessionMessage, "errorMessage">,
+  message: Pick<PickySessionMessage, "errorMessage" | "presentation">,
   lastRequest: PickyAgentSession["lastRequest"],
   continuePrompt: string,
 ): ErrorRecovery | null {
-  if (isRecoverableRuntimeRace(message.errorMessage)) {
+  if (resendsOriginalRequest(message)) {
     const text = lastRequest?.text.trim();
     return text ? { kind: "retryLastRequest", text } : null;
   }
   return { kind: "continue", text: continuePrompt };
 }
 
-/** The chip's label: 다시 시도 for a race, 이어가기 for an accepted failure. */
+/** The chip's label: 다시 시도 when the request is resent, 이어가기 for an accepted failure. */
 export function errorRecoveryLabelKey(recovery: ErrorRecovery): string {
   return recovery.kind === "retryLastRequest" ? "hud.error.retry" : "hud.error.continue";
 }

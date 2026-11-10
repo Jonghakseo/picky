@@ -13,6 +13,7 @@ import type { JSX } from "preact";
 import type { PickySessionMessage } from "../../../../src/protocol";
 import { ChevronDown, ChevronDownSmall, ChevronRight, ChevronUp, CheckCircle, NotifyError, NotifyInfo, NotifyWarning, Warning } from "../icons";
 import { locale, t } from "../i18n";
+import { BubbleActions } from "./BubbleActions";
 import { Markdown } from "../markdown/Markdown";
 import { isTruncated, truncatedMarkdown } from "../policy/message";
 import type { ExtensionCustomMessagePresentation } from "../policy/system-message";
@@ -65,11 +66,16 @@ export function NotifyBubble({ message, onOpenExternal, onOpenFile }: NotifyBubb
 
 export interface ExtensionCustomMessageBubbleProps {
   presentation: ExtensionCustomMessagePresentation;
+  onOpenAsReport?: (() => void) | undefined;
 }
 
-/** Pi's terminal keeps the `customType` label visible and folds the payload; so does this. */
-export function ExtensionCustomMessageBubble({ presentation }: ExtensionCustomMessageBubbleProps): JSX.Element {
+/**
+ * Pi's terminal keeps the `customType` label visible and folds the payload; so does this. A tap on
+ * the bubble opens its copy and report actions, which the Mac keeps in the bubble's context menu.
+ */
+export function ExtensionCustomMessageBubble({ presentation, onOpenAsReport }: ExtensionCustomMessageBubbleProps): JSX.Element {
   const [expanded, setExpanded] = useState(false);
+  const [tapped, setTapped] = useState(false);
   const body = expanded ? presentation.fullText : presentation.previewLines.join("\n");
   const head = (
     <>
@@ -81,29 +87,42 @@ export function ExtensionCustomMessageBubble({ presentation }: ExtensionCustomMe
     </>
   );
   return (
-    <div class="row row--agent">
-      <div class="xmsg">
-        {presentation.isCollapsible ? (
-          <button
-            class="xmsg-head"
-            type="button"
-            aria-expanded={expanded}
-            aria-label={presentation.customType}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {head}
-          </button>
-        ) : (
-          <div class="xmsg-head">{head}</div>
-        )}
-        <pre class="xmsg-body">{body}</pre>
+    <div class="bubble-unit">
+      <div class={`row row--agent${tapped ? " row--tapped" : ""}`}>
+        <div class="xmsg" onClick={() => setTapped((value) => !value)}>
+          {presentation.isCollapsible ? (
+            <button
+              class="xmsg-head"
+              type="button"
+              aria-expanded={expanded}
+              aria-label={presentation.customType}
+              onClick={(event: MouseEvent) => {
+                event.stopPropagation();
+                setExpanded((value) => !value);
+              }}
+            >
+              {head}
+            </button>
+          ) : (
+            <div class="xmsg-head">{head}</div>
+          )}
+          <pre class="xmsg-body">{body}</pre>
+        </div>
       </div>
+      <BubbleActions open={tapped} side="agent" text={presentation.fullText} onOpenAsReport={onOpenAsReport} />
     </div>
   );
 }
 
 /** "Conversation compacted", with the token change and the kept summary behind a tap. */
-export function CompactCompletionRow({ message }: { message: PickySessionMessage }): JSX.Element {
+export function CompactCompletionRow({
+  message,
+  onOpenAsReport,
+}: {
+  message: PickySessionMessage;
+  /** Offered with the summary Pi kept, which is what the report holds. */
+  onOpenAsReport?: (() => void) | undefined;
+}): JSX.Element {
   const [expanded, setExpanded] = useState(false);
   const tokenChange = compactTokenChangeText(message.compaction);
   const summary = compactSummaryPreview(message.compaction);
@@ -124,6 +143,11 @@ export function CompactCompletionRow({ message }: { message: PickySessionMessage
         <div class="compact-done-detail">
           <p>{t("hud.compact.done.body")}</p>
           {summary ? <p class="compact-done-summary">{summary}</p> : null}
+          {summary && onOpenAsReport ? (
+            <button class="compact-done-report" type="button" onClick={onOpenAsReport}>
+              {t("hud.extensionMessage.openAsReport")}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

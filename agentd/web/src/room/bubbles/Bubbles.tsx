@@ -5,12 +5,12 @@
  * tap here: a phone has no hover. The tapped row keeps the HUD's visual, so a
  * capture of either side lines up.
  */
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
 import { memo } from "../../ui/memo";
 
-import type { PickyScreenContextAttachment, PickySubagentRun, PickyToolImage } from "../../../../src/protocol";
+import type { PickyScreenContextAttachment, PickyToolImage } from "../../../../src/protocol";
 import type { PickyInboxItemReference } from "../../../../src/protocol-inbox-item";
 import type { PickyMeetingReference } from "../../../../src/protocol-meeting-reference";
 import { Markdown } from "../markdown/Markdown";
@@ -21,6 +21,9 @@ import { isTruncated, truncatedMarkdown } from "../policy/message";
 import type { Presence } from "../policy/presence";
 import { elapsedText, presenceTitleKey } from "../policy/presence";
 import { screenContextRows, screenName } from "../policy/screen-context";
+import type { UserBubbleHeaderKind } from "../policy/user-message";
+import { BubbleActions } from "./BubbleActions";
+import { Bolt, ExclamationCircle, SlashCircle } from "./transcript-icons";
 import {
   ChevronDownSmall,
   ChevronRight,
@@ -48,47 +51,115 @@ interface LinkHandlers {
 }
 
 export interface UserBubbleProps extends LinkHandlers {
-  text: string;
+  /** The body while folded; the same text as `expanded` when nothing folds. */
+  folded: string;
+  expanded: string;
+  /** Offers "더 보기". */
+  foldable: boolean;
+  /** The slash command or skill the message invoked, above the body. */
+  headerKind?: UserBubbleHeaderKind | undefined;
+  headerTitle?: string | undefined;
+  /** The main agent sent this on the user's behalf. */
+  fromMainAgent?: boolean | undefined;
+  /** A Pi extension (the terminal) sent this. */
+  fromPiExtension?: boolean | undefined;
   /** Send time, shown on tap. `null` keeps the slot empty. */
   time: string | null;
   /** `true` draws the clock pin the HUD shows while a message is still in flight. */
   pending?: boolean;
+  /** The text Copy puts on the clipboard; `null` offers no Copy. */
+  actionText?: string | null | undefined;
+  /** Puts the message back in the composer to edit and send again. */
+  onReuseText?: (() => void) | undefined;
+  onOpenAsReport?: (() => void) | undefined;
+}
+
+/** A plain body: it folds when long and has no chip. Main-room messages and queued input use this. */
+export function plainUserBody(text: string): Pick<UserBubbleProps, "folded" | "expanded" | "foldable"> {
+  return { folded: isTruncated(text) ? truncatedMarkdown(text) : text, expanded: text, foldable: isTruncated(text) };
+}
+
+function headerIcon(kind: UserBubbleHeaderKind): JSX.Element {
+  switch (kind) {
+    case "skill":
+      return <Bolt />;
+    case "command":
+      return <SlashCircle />;
+    case "failedCommand":
+      return <ExclamationCircle />;
+  }
+}
+
+function headerMetaKey(kind: UserBubbleHeaderKind): string {
+  switch (kind) {
+    case "skill":
+      return "hud.userBubble.meta.skill";
+    case "command":
+      return "hud.userBubble.meta.command";
+    case "failedCommand":
+      return "hud.command.failed";
+  }
 }
 
 /** Memoized: a bubble whose text and time did not change keeps its rendered markdown. */
-export const UserBubble = memo(function UserBubble({ text, time, pending, onOpenExternal, onOpenFile }: UserBubbleProps): JSX.Element {
+export const UserBubble = memo(function UserBubble({
+  folded,
+  expanded: expandedBody,
+  foldable,
+  headerKind,
+  headerTitle,
+  fromMainAgent,
+  fromPiExtension,
+  time,
+  pending,
+  actionText,
+  onReuseText,
+  onOpenAsReport,
+  onOpenExternal,
+  onOpenFile,
+}: UserBubbleProps): JSX.Element {
   const [expanded, setExpanded] = useState(false);
   const [tapped, setTapped] = useState(false);
-  const foldable = isTruncated(text);
-  const body = foldable && !expanded ? truncatedMarkdown(text) : text;
+  const body = foldable && !expanded ? folded : expandedBody;
   return (
-    <div class={`row row--user${tapped ? " row--tapped" : ""}`}>
-      {/* The HUD puts a user bubble's time on its left, so the bubble itself
-          stays flush with the right edge (PickyBubbleTimestampAccessory). */}
-      {pending ? (
-        <div class="sendtime sendtime--pinned">
-          <Clock />
-          <span class="sr-only">{t("common.sending")}</span>
+    <div class="bubble-unit">
+      <div class={`row row--user${tapped ? " row--tapped" : ""}`}>
+        {/* The HUD puts a user bubble's time on its left, so the bubble itself
+            stays flush with the right edge (PickyBubbleTimestampAccessory). */}
+        {pending ? (
+          <div class="sendtime sendtime--pinned">
+            <Clock />
+            <span class="sr-only">{t("common.sending")}</span>
+          </div>
+        ) : (
+          <div class="sendtime">{time ?? ""}</div>
+        )}
+        <div class={`bubble bubble--user${fromPiExtension ? " bubble--pi" : ""}`} onClick={() => setTapped((value) => !value)}>
+          {fromMainAgent ? <div class="bubble-origin">{t("hud.message.fromMainAgent")}</div> : null}
+          {headerKind ? (
+            <div class={`bubble-chip is-${headerKind}`}>
+              {headerIcon(headerKind)}
+              <span class="bubble-chip-name">{headerTitle}</span>
+              <span class="bubble-chip-meta">{t(headerMetaKey(headerKind))}</span>
+            </div>
+          ) : null}
+          {body.length > 0 ? <Markdown text={body} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} /> : null}
+          {foldable ? (
+            <button
+              class="bubble-expand"
+              type="button"
+              onClick={(event: MouseEvent) => {
+                event.stopPropagation();
+                setExpanded((value) => !value);
+              }}
+            >
+              <span>{expanded ? t("common.collapse") : t("common.showMore")}</span>
+              {expanded ? <ChevronUp /> : <ChevronDownSmall />}
+            </button>
+          ) : null}
         </div>
-      ) : (
-        <div class="sendtime">{time ?? ""}</div>
-      )}
-      <div class="bubble bubble--user" onClick={() => setTapped((value) => !value)}>
-        <Markdown text={body} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
-        {foldable ? (
-          <button
-            class="bubble-expand"
-            type="button"
-            onClick={(event: MouseEvent) => {
-              event.stopPropagation();
-              setExpanded((value) => !value);
-            }}
-          >
-            <span>{expanded ? t("common.collapse") : t("common.showMore")}</span>
-            {expanded ? <ChevronUp /> : <ChevronDownSmall />}
-          </button>
-        ) : null}
       </div>
+      <BubbleActions open={tapped} side="user" text={actionText ?? null} onReuseText={onReuseText} onOpenAsReport={onOpenAsReport} />
     </div>
   );
 });
@@ -177,31 +248,44 @@ export function MessageReferenceLine({ reference, kind }: { reference: PickyInbo
 export interface AgentBubbleProps extends LinkHandlers {
   text: string;
   time: string | null;
-  onOpenAsReport?: () => void;
+  /** Shows the report button on the bubble and in its tap actions. */
+  onOpenAsReport?: (() => void) | undefined;
+  /** Offers Copy under the tapped bubble; `false` for a placeholder that is not the message. */
+  copyable?: boolean | undefined;
 }
 
 /** Memoized like `UserBubble`. */
-export const AgentBubble = memo(function AgentBubble({ text, time, onOpenAsReport, onOpenExternal, onOpenFile }: AgentBubbleProps): JSX.Element {
+export const AgentBubble = memo(function AgentBubble({
+  text,
+  time,
+  onOpenAsReport,
+  copyable = true,
+  onOpenExternal,
+  onOpenFile,
+}: AgentBubbleProps): JSX.Element {
   const [tapped, setTapped] = useState(false);
   return (
-    <div class={`row row--agent${tapped ? " row--tapped" : ""}`}>
-      <div class="bubble bubble--agent" onClick={() => setTapped((value) => !value)}>
-        <Markdown text={text} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
-        {onOpenAsReport ? (
-          <button
-            class="open-report"
-            type="button"
-            onClick={(event: MouseEvent) => {
-              event.stopPropagation();
-              onOpenAsReport();
-            }}
-          >
-            <OpenReport />
-            <span class="sr-only">{t("hud.message.openReport.help")}</span>
-          </button>
-        ) : null}
+    <div class="bubble-unit">
+      <div class={`row row--agent${tapped ? " row--tapped" : ""}`}>
+        <div class="bubble bubble--agent" onClick={() => setTapped((value) => !value)}>
+          <Markdown text={text} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
+          {onOpenAsReport ? (
+            <button
+              class="open-report"
+              type="button"
+              onClick={(event: MouseEvent) => {
+                event.stopPropagation();
+                onOpenAsReport();
+              }}
+            >
+              <OpenReport />
+              <span class="sr-only">{t("hud.message.openReport.help")}</span>
+            </button>
+          ) : null}
+        </div>
+        <div class="sendtime">{time ?? ""}</div>
       </div>
-      <div class="sendtime">{time ?? ""}</div>
+      <BubbleActions open={tapped} side="agent" text={copyable && text.trim().length > 0 ? text : null} />
     </div>
   );
 });
@@ -209,13 +293,55 @@ export const AgentBubble = memo(function AgentBubble({ text, time, onOpenAsRepor
 /** A queued steer or follow-up: a dimmed user bubble with its own link row. */
 export interface PendingQueueRowProps {
   text: string;
-  /** Follow-ups can be edited in the composer, like the HUD. */
-  onEdit?: () => void;
-  onRemove: () => void;
+  /**
+   * Follow-ups can be edited in the composer, like the HUD. `false` means the command failed,
+   * so the row says so; a steer's edit withdraws it first, which is the part that can fail.
+   */
+  onEdit?: () => void | Promise<boolean>;
+  /** `false` means the command failed. */
+  onRemove: () => void | Promise<boolean>;
   onSendNow?: () => void;
+  /**
+   * Ask before cancelling (a steer, as in PickyPendingSteerBubbleView): the first tap swaps the
+   * links for "전송을 취소할까요? 유지 · 전송 취소", so one stray tap cannot lose the message.
+   */
+  confirmRemove?: boolean;
 }
 
-export function PendingQueueRow({ text, onEdit, onRemove, onSendNow }: PendingQueueRowProps): JSX.Element {
+/** How long a failed cancel stays on the row, as on the Mac. */
+const QUEUE_ERROR_DISPLAY_MS = 4000;
+
+export function PendingQueueRow({ text, onEdit, onRemove, onSendNow, confirmRemove }: PendingQueueRowProps): JSX.Element {
+  const [confirming, setConfirming] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const failTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (failTimer.current !== null) clearTimeout(failTimer.current);
+    },
+    [],
+  );
+
+  // A command that came back `false` leaves its failure on the row for a few seconds.
+  async function run(action: () => void | Promise<boolean>): Promise<void> {
+    if (working) return;
+    setWorking(true);
+    setFailed(false);
+    let ok: boolean | void = true;
+    try {
+      ok = await action();
+    } finally {
+      setWorking(false);
+      setConfirming(false);
+    }
+    if (ok === false) {
+      setFailed(true);
+      if (failTimer.current !== null) clearTimeout(failTimer.current);
+      failTimer.current = setTimeout(() => setFailed(false), QUEUE_ERROR_DISPLAY_MS);
+    }
+  }
+
   return (
     <div class="steer">
       <span class="sr-only">{t("hud.queue.pending.steer")}</span>
@@ -228,25 +354,45 @@ export function PendingQueueRow({ text, onEdit, onRemove, onSendNow }: PendingQu
         </div>
       </div>
       <div class="steer-links">
-        {onSendNow ? (
+        {failed ? (
+          <span class="steer-failed" role="status">
+            {t("hud.queue.steer.cancel.failed")}
+          </span>
+        ) : confirming ? (
           <>
-            <button type="button" onClick={onSendNow}>
-              {t("hud.scheduled.row.sendNow")}
+            <span class="steer-confirm">{t("hud.queue.steer.cancel.confirm")}</span>
+            <span aria-hidden="true">·</span>
+            <button type="button" disabled={working} onClick={() => setConfirming(false)}>
+              {t("hud.queue.steer.cancel.keep")}
             </button>
             <span aria-hidden="true">·</span>
-          </>
-        ) : null}
-        {onEdit ? (
-          <>
-            <button type="button" onClick={onEdit}>
-              {t("hud.queue.steer.edit.short")}
+            <button type="button" class="is-destructive" disabled={working} onClick={() => void run(onRemove)}>
+              {t("hud.queue.steer.cancel")}
             </button>
-            <span aria-hidden="true">·</span>
           </>
-        ) : null}
-        <button type="button" onClick={onRemove}>
-          {t("hud.queue.steer.cancel")}
-        </button>
+        ) : (
+          <>
+            {onSendNow ? (
+              <>
+                <button type="button" onClick={onSendNow}>
+                  {t("hud.scheduled.row.sendNow")}
+                </button>
+                <span aria-hidden="true">·</span>
+              </>
+            ) : null}
+            {onEdit ? (
+              <>
+                <button type="button" disabled={working} onClick={() => void run(onEdit)}>
+                  {t("hud.queue.steer.edit.short")}
+                </button>
+                <span aria-hidden="true">·</span>
+              </>
+            ) : null}
+            <button type="button" disabled={working} onClick={() => (confirmRemove ? setConfirming(true) : void run(onRemove))}>
+              {t("hud.queue.steer.cancel")}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -433,35 +579,6 @@ export function ToolImageBubble({ toolImage, src, onOpen }: ToolImageBubbleProps
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-export function SubagentRuns({ runs }: { runs: PickySubagentRun[] }): JSX.Element | null {
-  if (runs.length === 0) return null;
-  const done = runs.filter((run) => run.status !== "running").length;
-  return (
-    <div class="subagents">
-      <div class="subagents-head">
-        {runs.length === 1
-          ? t("hud.subagent.header.one", done, runs.length)
-          : t("hud.subagent.header", runs.length, done, runs.length)}
-      </div>
-      {runs.map((run) => (
-        <div class="subagent-row" key={run.runId}>
-          <span class="subagent-name">{run.agent}</span>
-          <span class="subagent-task">{run.displayTask ?? run.task}</span>
-          <span class={`subagent-status${run.status === "running" ? " is-running" : run.status === "error" ? " is-error" : ""}`}>
-            {t(
-              run.status === "running"
-                ? "hud.subagent.status.running"
-                : run.status === "error"
-                  ? "hud.subagent.status.error"
-                  : "hud.subagent.status.done",
-            )}
-          </span>
-        </div>
-      ))}
     </div>
   );
 }

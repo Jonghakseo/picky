@@ -26,6 +26,22 @@ export function optionsLayout(options: string[]): QuestionOptionsLayout {
   return "inlineRow";
 }
 
+/**
+ * Inline-only markdown: question copy is a label, so block syntax is dropped and bold, code
+ * and links stay (`PickyQuestionMarkdown.text`).
+ */
+export function inlineQuestionMarkdown(source: string): string {
+  return source.replaceAll("```", "").replace(/^#{1,6}\s+/gm, "").replace(/^>\s?/gm, "");
+}
+
+/**
+ * The description sits under the title of the first step only: a later step has its own
+ * question to read. A locked answered form keeps it on screen whatever step is viewed.
+ */
+export function showsQuestionDescription(stepped: boolean, step: number, answered = false): boolean {
+  return !stepped || step === 0 || answered;
+}
+
 /** Methods the room renders as an interactive question. Everything else is a plain bubble. */
 export type AnswerableMethod = "confirm" | "select" | "input" | "editor" | "askUserQuestion";
 

@@ -12,7 +12,7 @@ Pick a task in Hub Quick Start and Picky asks for what it needs, one question at
 
 ## 1
 
-In Hub Quick Start, choose a task and click Start. To pick the folder yourself, click "Start in another folder…". Only Learn an app runs in your main-agent conversation instead of a new Pickle.
+In Hub Quick Start, choose a task and click Start. To pick the folder yourself, click “Start in another folder…”. Learn an app runs in your main-agent conversation instead of a new Pickle, so it has no folder button.
 
 ![Start your first task from Quick Start (1)](../../../Picky/Resources/HubGuides/guide-quick-start-1-en.gif)
 

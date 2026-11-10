@@ -12,7 +12,7 @@ Drop in files, then pick files with @ and commands with /.
 
 ## 1
 
-Drop files or screenshots onto a Pickle card to attach them in the composer. Check which files you are sending and remove any unwanted attachments before sending.
+Drop files or screenshots onto a Pickle card, or pick them with the paperclip button, to attach them in the composer. Check which files you are sending and remove any unwanted attachments before sending.
 
 ![Attach files, and use @ and / suggestions (1)](../../../Picky/Resources/HubGuides/guide-attach-mention-1-en.gif)
 

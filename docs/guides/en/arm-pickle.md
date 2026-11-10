@@ -12,7 +12,7 @@ Send voice or Quick Input requests to the Pickle you choose instead of the main 
 
 ## 1
 
-Click the Pickle badge in the card header to send your next Push to Talk or Quick Input request to that Pickle. The target clears after one delivery. To cancel before sending, click the badge again. With the card active and focus outside a text field, Command + K also sets or clears the target.
+Click the input-target badge in the card header to send your next Push to Talk or Quick Input request to that Pickle. The target clears after one delivery. To cancel before sending, click the badge again. With the card active and focus outside a text field, Command + K also sets or clears the target.
 
 ![Send your next input to one Pickle (1)](../../../Picky/Resources/HubGuides/guide-arm-pickle-1-en.gif)
 

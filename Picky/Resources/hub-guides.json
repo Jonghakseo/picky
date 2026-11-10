@@ -7,7 +7,7 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Hold the Push-to-Talk shortcut (Control + Option by default) and ask, “Where do I click to see total sales by client?” Release to send. Depending on your permissions and settings, screen context goes with your question, so you don’t need to capture and paste a screenshot yourself.",
+          "en" : "Hold the Push to Talk shortcut (Control + Option by default) and ask, “Where do I click to see total sales by client?” Release to send. Depending on your permissions and settings, screen context goes with your question, so you don’t need to capture and paste a screenshot yourself.",
           "ko" : "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 “거래처별 매출 합계를 보려면 어디 눌러?”라고 말해요. 손을 떼면 질문을 보내요. 권한과 설정에 따라 화면 정보도 함께 보내므로, 화면을 따로 캡처해 붙여 넣지 않아도 돼요."
         },
         "media" : {
@@ -79,8 +79,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Find the path to the folder containing the quotes you want to compare. For example, if you have two quote files in Documents/Quotes, open Quick Input (double-tap Control by default) and send “Pickle: compare ~/Documents/Quotes.” Asking for a Pickle creates a separate conversation in the Dock.",
-          "ko" : "비교할 견적서가 있는 폴더 경로를 확인해요. 예를 들어 문서 폴더의 Quotes에 견적서 두 개가 있다면, 빠른 입력 단축키(기본값 Control 두 번)를 누르고 “피클로 ~/Documents/Quotes 비교”라고 보내요. 피클을 직접 요청하면 도크에 새 대화가 생겨요."
+          "en" : "Find the path to the folder containing the quotes you want to compare. For example, if you have two quote files in Documents/Quotes, open Quick Input (double-tap Control by default) and send “Pickle: compare ~/Documents/Quotes.” Asking for a Pickle creates a new Pickle in the Dock.",
+          "ko" : "비교할 견적서가 있는 폴더 경로를 확인해요. 예를 들어 문서 폴더의 Quotes에 견적서 두 개가 있다면, 빠른 입력 단축키(기본값 Control 두 번)를 누르고 “피클로 ~/Documents/Quotes 비교”라고 보내요. 피클을 직접 요청하면 도크에 새 피클이 생겨요."
         },
         "media" : {
           "en" : "native-guide-pickle-1-en.png",
@@ -110,7 +110,7 @@
       {
         "caption" : {
           "en" : "Send another instruction in the same card. After the first calculation, add the missing condition: “Compare the total for two revisions.”",
-          "ko" : "같은 카드에서 바로 후속 요청을 보낼 수 있어요. 첫 계산이 나온 뒤 '수정 2회 기준으로 비교해줘.'처럼 조건을 바꿔 요청해요."
+          "ko" : "같은 카드에서 바로 후속 요청을 보낼 수 있어요. 첫 계산이 나온 뒤 “수정 2회 기준으로 비교해줘.”처럼 빠진 조건을 더해 요청해요."
         },
         "media" : {
           "en" : "native-guide-pickle-4-en.png",
@@ -135,7 +135,7 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Hold the Push-to-Talk shortcut (Control + Option by default), ask “Where do I click to see total sales by client?”, and circle the Client column heading. A click leaves a dot; a drag draws a freehand stroke. You can also draw while Quick Input is open.",
+          "en" : "Hold the Push to Talk shortcut (Control + Option by default), ask “Where do I click to see total sales by client?”, and circle the Client column heading. A click leaves a dot; a drag draws a freehand stroke. You can also draw while Quick Input is open.",
           "ko" : "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 “거래처별 매출 합계를 보려면 어디 눌러?”라고 말하면서 거래처 열 제목을 둘러싸요. 클릭하면 점이, 드래그하면 자유 곡선이 남아요. 빠른 입력 중에도 그릴 수 있어요."
         },
         "media" : {
@@ -145,7 +145,7 @@
       },
       {
         "caption" : {
-          "en" : "Release the Push-to-Talk shortcut to send your question together with the marks you drew on screen. Read the reply and follow the guidance to take your next step.",
+          "en" : "Release the Push to Talk shortcut to send your question together with the marks you drew on screen. Read the reply and follow the guidance to take your next step.",
           "ko" : "눌러서 말하기 단축키에서 손을 떼면 질문과 화면에 그린 표시를 함께 보내요. 답을 확인하고 안내에 따라 다음 작업을 해 보세요."
         },
         "media" : {
@@ -171,7 +171,7 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "While you hold Push-to-Talk or have Quick Input open, the edge of each screen included in your next request glows blue. The notice at the top of each screen also shows whether it is included. On the screen where Quick Input is open, a screen button at the left of the input field replaces that notice.",
+          "en" : "While you hold Push to Talk or have Quick Input open, the edge of each screen included in your next request glows blue. The notice at the top of each screen also shows whether it is included. On the screen where Quick Input is open, a screen button at the left of the input field replaces that notice.",
           "ko" : "눌러서 말하는 동안이나 빠른 입력을 열어 둔 동안, 다음 요청에 포함할 화면의 가장자리가 파랗게 빛나요. 화면 위쪽 안내에서도 포함 여부를 확인할 수 있어요. 빠른 입력을 연 화면에서는 위쪽 안내 대신 입력창 왼쪽에 화면 버튼이 보여요."
         },
         "media" : {
@@ -237,8 +237,8 @@
       },
       {
         "caption" : {
-          "en" : "To clear only the voice and the bubble, click “Dismiss” next to it. The work keeps going, and this request's answer stays in the conversation without appearing on screen again.",
-          "ko" : "음성과 말풍선만 치우려면 옆의 ‘응답 닫기’를 누르세요. 작업은 계속되고, 이번 요청의 답은 화면에 다시 띄우지 않고 대화에만 남겨요."
+          "en" : "To clear the voice, the bubble, and the marks on screen at once, click “Dismiss” next to it. The work keeps going, and this request's answer stays in the conversation without appearing on screen again.",
+          "ko" : "음성과 말풍선, 화면 표시를 한 번에 치우려면 옆의 ‘응답 닫기’를 누르세요. 작업은 계속되고, 이번 요청의 답은 화면에 다시 띄우지 않고 대화에만 남겨요."
         },
         "media" : {
           "en" : "guide-clear-stop-4-en.gif",
@@ -273,8 +273,8 @@
       },
       {
         "caption" : {
-          "en" : "Choose the page you need from the sidebar. In Conversation, read your chat with Picky and send messages. In Dashboard, find guides and Quick Start. In Settings, change your shortcuts and voice settings.",
-          "ko" : "왼쪽 목록에서 필요한 페이지를 골라요. ‘대화’에서는 Picky와 나눈 대화를 확인하고 메시지를 보낼 수 있어요. ‘대시보드’에서는 가이드와 빠른 시작을 찾고, ‘설정’에서는 단축키와 음성 설정을 바꿀 수 있어요."
+          "en" : "Click the Picky logo at the top of the sidebar to open the Dashboard, with guides, Quick Start, and recommended plugins in one view. Choose other pages from the sidebar: in Conversation, read your chat with Picky and send messages; in Settings, change your shortcuts and voice settings.",
+          "ko" : "왼쪽 위 Picky 로고를 누르면 대시보드가 열려요. 가이드와 빠른 시작, 추천 플러그인을 한 화면에서 봐요. 다른 페이지는 왼쪽 목록에서 골라요. ‘대화’에서는 Picky와 나눈 대화를 확인하고 메시지를 보내고, ‘설정’에서는 단축키와 음성 설정을 바꿔요."
         },
         "media" : {
           "en" : "guide-hub-tour-2-en.gif",
@@ -402,7 +402,7 @@
       {
         "caption" : {
           "en" : "Right-click a Pickle in the Dock and choose Archive, or rest the pointer on it and click the archive button. If it has unfinished work, choose Archive without stopping or Stop and archive. Archiving does not delete the Pickle. Click Undo while the notice is visible, or later open Archived Pickles from the Dock and click Restore to bring it back.",
-          "ko" : "도크에서 피클을 오른쪽 클릭해 ‘보관’을 고르거나, 피클 위에 포인터를 잠시 두면 나타나는 보관 버튼을 눌러요. 끝나지 않은 작업이 있으면 ‘중지하지 않고 보관’할지, ‘중지한 뒤 보관’할지 선택해요. 보관은 삭제가 아니에요. 알림이 떠 있는 동안 ‘되돌리기’를 누르거나, 나중에 도크의 보관함을 열어 ‘복원’을 누르면 도크로 돌아와요."
+          "ko" : "도크에서 피클을 오른쪽 클릭해 ‘보관’을 고르거나, 피클 위에 포인터를 잠시 두면 나타나는 보관 버튼을 눌러요. 끝나지 않은 작업이 있으면 ‘중지하지 않고 보관’할지, ‘중지한 뒤 보관’할지 선택해요. 보관은 삭제가 아니에요. 알림이 떠 있는 동안 ‘되돌리기’를 누르거나, 나중에 도크의 ‘보관된 피클’을 열어 ‘복원’을 누르면 도크로 돌아와요."
         },
         "media" : {
           "en" : "guide-dock-organize-3-en.gif",
@@ -447,8 +447,8 @@
       },
       {
         "caption" : {
-          "en" : "While using another app, press the Focus Pickle shortcut (Left Command + Right Command by default). It opens an unread Pickle first on the display your cursor is on. If none is unread, it opens the Pickle you opened last. If you have not opened one before, it opens the first Pickle in the Dock.",
-          "ko" : "다른 앱을 쓰는 중에는 피클 열기 단축키(기본값 왼쪽 Command + 오른쪽 Command)를 눌러요. 커서가 있는 화면에 읽지 않은 피클을 우선 열고, 없으면 마지막으로 연 피클을 열어요. 처음 여는 경우에는 도크의 첫 피클을 열어요."
+          "en" : "While using another app, press the Focus Pickle shortcut (Left Command + Right Command by default). It opens an unread Pickle first on the display your cursor is on. If none is unread, it opens the Pickle you opened last.",
+          "ko" : "다른 앱을 쓰는 중에는 피클 열기 단축키(기본값 왼쪽 Command + 오른쪽 Command)를 눌러요. 커서가 있는 화면에 읽지 않은 피클을 먼저 열고, 없으면 마지막으로 연 피클을 열어요."
         },
         "media" : {
           "en" : "guide-shortcuts-3-en.gif",
@@ -473,8 +473,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Open the settings chip (model and thinking level) under the card and turn on “Send a macOS notification” under “When done”. To also report completion to the main agent, turn on “Report to the main agent” as well.",
-          "ko" : "카드 아래 설정 칩(모델·생각 수준)을 열고 ‘완료되면’에서 ‘macOS 알림 보내기’를 켜요. 완료 사실을 메인 에이전트에게도 전하려면 ‘메인 에이전트에 보고’를 함께 켤 수 있어요."
+          "en" : "Click the chip with the model name under the card to open Pickle settings, then turn on “Send a macOS notification” under “When done”. To also report completion to the main agent, turn on “Report to the main agent” as well.",
+          "ko" : "카드 아래 모델 이름이 적힌 칩을 눌러 ‘이 피클 설정’을 열고, ‘완료되면’에서 ‘macOS 알림 보내기’를 켜요. 완료 사실을 메인 에이전트에게도 전하려면 ‘메인 에이전트에 보고’를 함께 켤 수 있어요."
         },
         "media" : {
           "en" : "guide-notify-done-1-en.gif",
@@ -493,8 +493,8 @@
       },
       {
         "caption" : {
-          "en" : "Click the notification to open that Pickle's card right away, without opening Hub.",
-          "ko" : "알림을 누르면 Hub를 열지 않고 그 피클 카드가 바로 열려요."
+          "en" : "Click the notification to open that Pickle's card right away.",
+          "ko" : "알림을 누르면 그 피클 카드가 바로 열려요."
         },
         "media" : {
           "en" : "guide-notify-done-3-en.gif",
@@ -519,8 +519,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Click the Pickle badge in the card header to send your next Push to Talk or Quick Input request to that Pickle. The target clears after one delivery. To cancel before sending, click the badge again. With the card active and focus outside a text field, Command + K also sets or clears the target.",
-          "ko" : "피클 카드 머리글의 피클 배지를 누르면, 눌러서 말하기나 빠른 입력으로 보내는 다음 요청이 그 피클로 가요. 한 번 보내면 지정이 풀려요. 보내기 전에 취소하려면 배지를 다시 눌러요. 카드가 활성화되고 입력창 밖에 초점이 있을 때는 Command + K로도 지정하거나 해제할 수 있어요."
+          "en" : "Click the input-target badge in the card header to send your next Push to Talk or Quick Input request to that Pickle. The target clears after one delivery. To cancel before sending, click the badge again. With the card active and focus outside a text field, Command + K also sets or clears the target.",
+          "ko" : "피클 카드 머리글의 입력 대상 배지를 누르면, 눌러서 말하기나 빠른 입력으로 보내는 다음 요청이 그 피클로 가요. 한 번 보내면 지정이 풀려요. 보내기 전에 취소하려면 배지를 다시 눌러요. 카드가 활성화되고 입력창 밖에 초점이 있을 때는 Command + K로도 지정하거나 해제할 수 있어요."
         },
         "media" : {
           "en" : "guide-arm-pickle-1-en.gif",
@@ -565,8 +565,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Drop files or screenshots onto a Pickle card to attach them in the composer. Check which files you are sending and remove any unwanted attachments before sending.",
-          "ko" : "파일이나 스크린샷을 피클 카드 위에 끌어다 놓으면 입력창에 첨부돼요. 보낼 파일을 확인하고, 필요 없는 첨부는 전송 전에 지워요."
+          "en" : "Drop files or screenshots onto a Pickle card, or pick them with the paperclip button, to attach them in the composer. Check which files you are sending and remove any unwanted attachments before sending.",
+          "ko" : "파일이나 스크린샷을 피클 카드 위에 끌어다 놓거나 입력창의 클립 버튼으로 고르면 입력창에 첨부돼요. 보낼 파일을 확인하고, 필요 없는 첨부는 전송 전에 지워요."
         },
         "media" : {
           "en" : "guide-attach-mention-1-en.gif",
@@ -611,8 +611,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "After receiving the quote comparison reply, activate its card and press Command + R to open the latest reply in a report panel beside it. If there is not enough room, it opens in a separate window. You can also choose “Open in Window” at the top of the panel. With two or more headings, Command + Shift + O toggles the outline. Use Command + F to search, or Copy to copy the Markdown.",
-          "ko" : "견적 비교 답변을 받은 뒤 카드를 활성화하고 Command + R을 누르면 가장 최근 답변이 카드 옆 보고서 패널로 열려요. 공간이 부족하면 별도 창으로 열려요. 패널 상단의 ‘창으로 분리’로도 별도 창을 열 수 있어요. 제목이 둘 이상인 보고서는 Command + Shift + O로 목차를 열고 닫아요. Command + F로 검색하고, 복사 버튼으로 Markdown을 가져갈 수 있어요."
+          "en" : "After receiving the quote comparison reply, activate its card and press Command + R to open the latest reply in a report panel beside it. If there is not enough room, it opens in a separate window. Use Command + F to search, or Copy to take the Markdown.",
+          "ko" : "견적 비교 답변을 받은 뒤 카드를 활성화하고 Command + R을 누르면 가장 최근 답변이 카드 옆 보고서 패널로 열려요. 공간이 부족하면 별도 창으로 열려요. Command + F로 검색하고, 복사 버튼으로 Markdown을 가져가요."
         },
         "media" : {
           "en" : "native-guide-results-1-en.png",
@@ -637,8 +637,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "In Hub Quick Start, choose a task and click Start. To pick the folder yourself, click \"Start in another folder…\". Only Learn an app runs in your main-agent conversation instead of a new Pickle.",
-          "ko" : "Hub의 빠른 시작에서 하고 싶은 작업을 골라 시작하기를 눌러요. 폴더를 직접 정하려면 '다른 폴더에서 시작…'을 눌러요. 앱 사용법 배우기만 새 피클 대신 메인 에이전트 대화에서 진행돼요."
+          "en" : "In Hub Quick Start, choose a task and click Start. To pick the folder yourself, click “Start in another folder…”. Learn an app runs in your main-agent conversation instead of a new Pickle, so it has no folder button.",
+          "ko" : "Hub의 빠른 시작에서 하고 싶은 작업을 골라 시작하기를 눌러요. 폴더를 직접 정하려면 ‘다른 폴더에서 시작…’을 눌러요. 앱 사용법 배우기는 새 피클 대신 메인 에이전트 대화에서 진행돼서 이 버튼이 없어요."
         },
         "media" : {
           "en" : "guide-quick-start-1-en.gif",
@@ -673,8 +673,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "On the Plugins page in Hub, choose the Extensions or Skills tab to find a capability. Search and category filters apply to the selected tab. Open “View details” on a card for examples and any one-time setup.",
-          "ko" : "Hub의 플러그인 페이지에서 익스텐션이나 스킬 탭을 고르고 필요한 기능을 찾아요. 검색과 분류는 선택한 탭 안에서 적용돼요. 카드의 ‘상세 보기’에서 사용 예와 처음 한 번 준비할 내용을 확인해요."
+          "en" : "On the Plugins page in Hub, choose the Extensions or Skills tab to find a capability. Open “View details” on a card for examples and any one-time setup.",
+          "ko" : "Hub의 플러그인 페이지에서 익스텐션이나 스킬 탭을 고르고 필요한 기능을 찾아요. 카드의 ‘상세 보기’에서 사용 예와 처음 한 번 준비할 내용을 확인해요."
         },
         "media" : {
           "en" : "guide-plugins-1-en.gif",
@@ -693,8 +693,8 @@
       },
       {
         "caption" : {
-          "en" : "When installation finishes, the card shows “Installed”. Changes apply automatically to the main agent and live Pickles. If a reply or background task is in progress, the change waits until it finishes. If an apply error appears, use the retry button shown with it.",
-          "ko" : "설치가 끝나면 카드에 ‘설치됨’이 떠요. 변경은 메인 에이전트와 실행 중인 피클에 자동으로 적용돼요. 응답이나 백그라운드 작업이 진행 중이면 끝난 뒤 반영돼요. 적용 오류가 표시되면 함께 나온 재시도 버튼을 눌러요."
+          "en" : "When installation finishes, it reads “Installed” and appears under Installed extensions. Changes apply automatically to the main agent and live Pickles. If a reply or background task is in progress, the change waits until it finishes. If an apply error appears, choose “Try again” next to it.",
+          "ko" : "설치가 끝나면 ‘설치됨’으로 바뀌고 ‘설치된 익스텐션’ 목록에 나타나요. 변경은 메인 에이전트와 실행 중인 피클에 자동으로 적용돼요. 응답이나 백그라운드 작업이 진행 중이면 끝난 뒤 반영돼요. 적용 오류가 표시되면 함께 나온 ‘다시 시도’를 눌러요."
         },
         "media" : {
           "en" : "guide-plugins-3-en.png",
@@ -719,7 +719,7 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Hold the Push-to-Talk shortcut (Control + Option by default) and say a rule you want kept, such as \"From now on, start Pickles for my shop project in ~/Projects/shop\".",
+          "en" : "Hold the Push to Talk shortcut (Control + Option by default) and say a rule you want kept, such as \"From now on, start Pickles for my shop project in ~/Projects/shop\".",
           "ko" : "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채, 계속 지켜 줬으면 하는 규칙을 말해요. 예를 들면 \"앞으로 쇼핑몰 작업은 ~/Projects/shop에서 피클로 시작해줘\"처럼요."
         },
         "media" : {
@@ -729,8 +729,8 @@
       },
       {
         "caption" : {
-          "en" : "Picky follows the rule for this request and tells you what it saved in AGENTS.md.",
-          "ko" : "Picky는 이번 요청부터 규칙을 따르고, AGENTS.md에 저장한 내용을 알려줘요."
+          "en" : "Picky follows the rule from this request on and tells you which section of AGENTS.md it changed.",
+          "ko" : "Picky는 이번 요청부터 규칙을 따르고, AGENTS.md의 어느 부분을 고쳤는지 알려줘요."
         },
         "media" : {
           "en" : "guide-teach-rules-2-en.gif",
@@ -739,8 +739,8 @@
       },
       {
         "caption" : {
-          "en" : "The rule stays in AGENTS.md in the main agent's working folder. To edit it yourself, choose “Open AGENTS.md” in Hub → Settings → Accounts and agents → Main agent. Manual edits apply the next time you restart Picky.",
-          "ko" : "규칙은 메인 에이전트 작업 폴더의 AGENTS.md에 남아요. 직접 고치려면 Hub → 설정 → 계정 및 에이전트 → 메인 에이전트에서 ‘AGENTS.md 열기’를 눌러요. 직접 편집한 내용은 다음에 Picky를 다시 켜면 적용돼요."
+          "en" : "The rule stays in AGENTS.md in the main agent's working folder. To edit it yourself, choose “Open AGENTS.md” in Hub → Settings → Accounts and agents → Main agent. Manual edits apply when you start a new conversation or restart Picky.",
+          "ko" : "규칙은 메인 에이전트 작업 폴더의 AGENTS.md에 남아요. 직접 고치려면 Hub → 설정 → 계정 및 에이전트 → 메인 에이전트에서 ‘AGENTS.md 열기’를 눌러요. 직접 편집한 내용은 새 대화를 시작하거나 Picky를 다시 켜면 적용돼요."
         },
         "media" : {
           "en" : "guide-teach-rules-3-en.png",
@@ -765,8 +765,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "After the Pickle finishes or is stopped, open the ⋯ menu at the top right of its card and choose Copy resume command. This is available for Pickles with a Pi session file and copies a command that opens the working folder and session.",
-          "ko" : "피클의 작업이 끝나거나 중지된 뒤, 카드 오른쪽 위 ⋯ 메뉴에서 ‘재개 명령 복사’를 눌러요. Pi 세션 파일이 있는 피클에서 사용할 수 있고, 작업 폴더와 세션을 여는 명령이 복사돼요."
+          "en" : "After the Pickle finishes or is stopped, open the ⋯ menu at the top right of its card and choose Copy resume command. It copies a command that opens the working folder and continues the same conversation. The item is unavailable for a Pickle with no conversation yet.",
+          "ko" : "피클의 작업이 끝나거나 중지된 뒤, 카드 오른쪽 위 ⋯ 메뉴에서 ‘재개 명령 복사’를 눌러요. 작업 폴더를 열고 같은 대화를 이어가는 명령이 복사돼요. 대화를 아직 시작하지 않은 피클에서는 이 메뉴를 쓸 수 없어요."
         },
         "media" : {
           "en" : "guide-terminal-resume-1-en.gif",
@@ -811,8 +811,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Ask Picky by voice or text, for example “Every day at 9, summarize open PRs.” Scheduling is included with Picky, so there is nothing to install. Schedules remain active when Picky is closed and run through a background service on your Mac. The Mac must be on and awake for a job to run at its scheduled time.",
-          "ko" : "Picky에게 “매일 오전 9시에 열린 PR 목록을 요약해줘”처럼 말이나 글로 부탁해요. 예약 기능은 Picky에 들어 있어서 따로 설치하지 않아요. 예약은 Picky를 닫아도 유지되고 Mac의 백그라운드 서비스가 실행해요. 예정 시각에 실행하려면 Mac이 켜져 있고 깨어 있어야 해요."
+          "en" : "Ask Picky by voice or text, for example “Every day at 9 a.m., summarize open PRs.” A schedule stays active when Picky is closed, but the Mac must be on and awake for a job to run at its scheduled time.",
+          "ko" : "Picky에게 “매일 오전 9시에 열린 PR 목록을 요약해줘”처럼 말이나 글로 부탁해요. 예약은 Picky를 닫아도 유지되지만, 예정 시각에 실행하려면 Mac이 켜져 있고 깨어 있어야 해요."
         },
         "media" : {
           "en" : "guide-scheduled-jobs-1-en.gif",
@@ -821,8 +821,8 @@
       },
       {
         "caption" : {
-          "en" : "In the Week view of Calendar in Hub, the Scheduled jobs line shows each job's results by day: completed, failed, sent to chat, and scheduled. It starts open when a run failed.",
-          "ko" : "Hub ‘캘린더’ 주 보기의 ‘예약 작업’ 줄에 작업마다 날짜별 결과가 보여요. 완료, 실패, 대화로 보냄, 예약을 구분해 보여 주고, 실패한 실행이 있으면 처음부터 펼쳐져 있어요."
+          "en" : "Open the Scheduled jobs line under the Week view of Calendar in Hub to see each job's results by day: completed, failed, sent to chat, and scheduled. It starts open when a run failed.",
+          "ko" : "Hub ‘캘린더’ 주 보기 아래 ‘예약 작업’ 줄을 펼치면 작업마다 날짜별 결과가 보여요. 완료, 실패, 대화로 보냄, 예약을 구분해 보여 주고, 실패한 실행이 있으면 처음부터 펼쳐져 있어요."
         },
         "media" : {
           "en" : "guide-scheduled-jobs-2-en.png",
@@ -857,12 +857,12 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "In Hub, open Integrations and press Add server under MCP servers. Enter one server entry and a name, or paste a whole mcpServers block from another app.",
-          "ko" : "Hub의 통합에서 MCP 서버 아래 서버 추가를 눌러요. 서버 항목 하나와 이름을 넣거나, 다른 앱의 mcpServers 블록을 통째로 붙여 넣을 수 있어요."
+          "en" : "In Hub, open Integrations and press Add server under MCP servers. On Ask Picky, name the service or paste a link to its setup guide, and Picky drafts the settings for you to review; you enter secrets such as tokens yourself. If you already have the settings, use Enter JSON to add one server entry and a name, or paste a whole mcpServers block from another app.",
+          "ko" : "Hub의 ‘통합’에서 MCP 서버 아래 ‘서버 추가’를 눌러요. ‘Picky에게 부탁’에 서비스 이름이나 설치 문서 링크를 적으면 Picky가 설정을 만들어 보여 줘요. 검토한 뒤 토큰 같은 비밀값은 직접 넣어요. 설정을 이미 알고 있으면 ‘직접 입력’에서 서버 항목과 이름을 넣거나, 다른 앱의 mcpServers 블록을 통째로 붙여 넣어요."
         },
         "media" : {
-          "en" : "guide-mcp-servers-1-en.png",
-          "ko" : "guide-mcp-servers-1-ko.png"
+          "en" : "guide-mcp-servers-1-en.gif",
+          "ko" : "guide-mcp-servers-1-ko.gif"
         }
       },
       {
@@ -903,8 +903,8 @@
       },
       {
         "caption" : {
-          "en" : "The context line on a Pickle's card shows a PR badge. Press it to see reviews, unresolved conversations, and CI. Depending on the PR, you can also merge, turn on auto-merge, or update the branch in the same panel. A merge asks you to confirm the method and the commit before anything is sent to GitHub.",
-          "ko" : "피클 카드의 맥락 줄에 PR 배지가 보여요. 배지를 누르면 리뷰, 해결 안 된 대화, CI 상태를 볼 수 있어요. 상황에 따라 병합, ‘자동 병합 켜기’, ‘브랜치 최신화’도 배지를 눌러 연 창에서 해요. 병합은 방식과 커밋을 확인하는 질문에 답한 뒤에만 GitHub로 보내요."
+          "en" : "The line under the title on a Pickle's card shows a PR badge. Press it to see reviews, unresolved conversations, and CI. Depending on the PR, you can also merge, turn on auto-merge, or update the branch in the same panel. A merge asks you to confirm the method and the commit before anything is sent to GitHub.",
+          "ko" : "피클 카드 제목 아래 줄에 PR 배지가 보여요. 배지를 누르면 리뷰, 해결 안 된 대화, CI 상태를 볼 수 있어요. 상황에 따라 병합, ‘자동 병합 켜기’, ‘브랜치 최신화’도 배지를 눌러 연 창에서 해요. 병합은 방식과 커밋을 확인하는 질문에 답한 뒤에만 GitHub로 보내요."
         },
         "media" : {
           "en" : "guide-github-pr-2-en.png",
@@ -913,8 +913,8 @@
       },
       {
         "caption" : {
-          "en" : "A new review or CI failure appears in a box at the top of the badge's panel. Press “Hand to the Pickle” and the Pickle reads the new activity and responds. The response style decides how: the line under the box says which one is used, and the arrow lets you pick another style or choose “Write one and hand over…” to give an instruction for this time only. To skip pressing it each time, turn on “Manage this PR automatically” and pick a style; you can fill in “Add for this PR only” even with auto-management off, and its text goes along every time this PR is handed over. You can edit styles or add your own on the GitHub card in Hub Integrations. “Later” folds the box into one line.",
-          "ko" : "새 리뷰나 CI 실패는 배지를 누르면 창 맨 위 상자에 떠요. ‘피클에게 맡기기’를 누르면 그 피클이 새 활동을 읽고 대응해요. 어떻게 대응할지는 ‘대응 방식’이 정해요. 상자 아래 줄이 쓰일 방식을 알려 주고, 화살표를 누르면 다른 방식을 고르거나 ‘직접 써서 맡기기…’로 이번에만 쓸 지시를 적을 수 있어요. 매번 누르지 않으려면 ‘이 PR 자동관리’를 켜고 방식을 골라요. ‘이 PR에만 덧붙일 말’은 자동관리가 꺼져 있어도 적을 수 있고, 적으면 이 PR을 맡길 때마다 함께 가요. 방식은 Hub 통합의 GitHub 카드에서 고치거나 새로 만들 수 있어요. ‘나중에’를 누르면 상자가 한 줄로 접혀요."
+          "en" : "A new review or CI failure appears in a box at the top of the badge's panel. Press “Hand to the Pickle” and the Pickle reads the new activity and responds. The line under the box says which response style is used; the arrow lets you pick another style or choose “Write one and hand over…” to give an instruction for this time only. To skip pressing it each time, turn on “Manage this PR automatically”. On a PR managed automatically, approvals and an all-green CI go to the Pickle too. Text in “Add for this PR only” goes along every time this PR is handed over.",
+          "ko" : "새 리뷰나 CI 실패는 배지를 누르면 창 맨 위 상자에 떠요. ‘피클에게 맡기기’를 누르면 그 피클이 새 활동을 읽고 대응해요. 상자 아래 줄이 쓰일 ‘대응 방식’을 알려 주고, 화살표를 누르면 다른 방식을 고르거나 ‘직접 써서 맡기기…’로 이번에만 쓸 지시를 적을 수 있어요. 매번 누르지 않으려면 ‘이 PR 자동관리’를 켜요. 자동관리를 켠 PR은 승인과 CI 전체 통과도 피클에게 전해요. ‘이 PR에만 덧붙일 말’을 적으면 이 PR을 맡길 때마다 함께 가요."
         },
         "media" : {
           "en" : "guide-github-pr-3-en.png",
@@ -923,8 +923,8 @@
       }
     ],
     "summary" : {
-      "en" : "Check reviews and CI on the PRs your Pickles open from the HUD, and hand a new review or CI failure to the Pickle.",
-      "ko" : "피클이 올린 PR의 리뷰·CI를 HUD에서 보고, 새 리뷰나 CI 실패를 피클에게 맡겨요."
+      "en" : "Check reviews and CI for the PRs your Pickles open on the Pickle's card, and hand a new review or CI failure to the Pickle.",
+      "ko" : "피클이 올린 PR의 리뷰·CI를 피클 카드에서 보고, 새 리뷰나 CI 실패를 피클에게 맡겨요."
     },
     "title" : {
       "en" : "Watch GitHub pull requests",
@@ -939,8 +939,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "In Web access in Hub, turn on “Use web access” and choose “How your phone connects”. For Tailscale Serve, connect the Mac and phone to the same tailnet and choose “Turn Serve on” on the Mac. For Cloudflare Tunnel, enter the address of a tunnel you run, or install cloudflared and choose “Temporary address”. A temporary address needs no Cloudflare account. “Prevent sleep” stops the Mac from sleeping on its own, but closing the lid still puts it to sleep.",
-          "ko" : "Hub의 웹 접속에서 ‘웹 접속 사용’을 켜고 ‘접속 방법’을 골라요. Tailscale Serve를 쓰려면 Mac과 폰을 같은 테일넷에 연결하고 Mac에서 ‘Serve 켜기’를 눌러요. Cloudflare Tunnel은 직접 운영하는 주소를 넣거나, cloudflared를 설치하고 ‘임시 주소’를 골라요. 임시 주소는 Cloudflare 계정 없이 쓸 수 있어요. ‘잠자기 방지’를 켜면 Mac의 자동 잠자기를 막지만, 덮개를 닫으면 여전히 잠자기에 들어가요."
+          "en" : "In Web access in Hub, turn on “Use web access” and choose “How your phone connects”. For Tailscale Serve, connect the Mac and phone to the same tailnet and choose “Turn Serve on” on the Mac. For Cloudflare Tunnel, choose “My domain” and enter the address of a tunnel you run, or install cloudflared and choose “Temporary address”. A temporary address needs no Cloudflare account. “Prevent sleep” stops the Mac from sleeping on its own, but closing the lid still puts it to sleep.",
+          "ko" : "Hub의 웹 접속에서 ‘웹 접속 사용’을 켜고 ‘접속 방법’을 골라요. Tailscale Serve를 쓰려면 Mac과 폰을 같은 테일넷에 연결하고 Mac에서 ‘Serve 켜기’를 눌러요. Cloudflare Tunnel은 ‘내 도메인’을 골라 직접 운영하는 주소를 넣거나, cloudflared를 설치하고 ‘임시 주소’를 골라요. 임시 주소는 Cloudflare 계정 없이 쓸 수 있어요. ‘잠자기 방지’를 켜면 Mac의 자동 잠자기를 막지만, 덮개를 닫으면 여전히 잠자기에 들어가요."
         },
         "media" : {
           "en" : "guide-phone-access-1-en.png",
@@ -985,8 +985,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Run Picky, install “Pi conversation handoff” from Hub → Plugins, then run `/reload` in Pi. In the Pi terminal, type `/handoff-to-picky` followed by what to do next. If Pi is busy and you give no instruction, `continue` is sent.",
-          "ko" : "Picky를 실행하고 Hub의 플러그인에서 ‘Pi 대화 가져오기 명령’을 설치한 뒤, Pi에서 `/reload`를 실행해요. 그다음 Pi 터미널에서 `/handoff-to-picky 이어서 할 지시`를 입력해요. Pi가 작업 중일 때 지시를 생략하면 `continue`가 전달돼요."
+          "en" : "Run Picky, install “Pi conversation handoff” from Hub → Plugins, then run `/reload` in Pi. In the Pi terminal, type `/handoff-to-picky` followed by what to do next. If Pi is busy and you give no instruction, the Pickle carries on with the same work.",
+          "ko" : "Picky를 실행하고 Hub의 플러그인에서 ‘Pi 대화 가져오기 명령’을 설치한 뒤, Pi에서 `/reload`를 실행해요. 그다음 Pi 터미널에서 `/handoff-to-picky 이어서 할 지시`를 입력해요. Pi가 작업 중일 때 지시를 생략하면 하던 일을 그대로 이어가요."
         },
         "media" : {
           "en" : "guide-pi-handoff-1-en.gif",
@@ -1051,8 +1051,8 @@
       },
       {
         "caption" : {
-          "en" : "If an alarm is long overdue because your Mac was asleep or Picky was closed, it appears as Missed alarm without sound when you return. Choose OK to dismiss it.",
-          "ko" : "Mac이 잠자거나 Picky가 꺼져 있어 예정 시각이 한참 지난 알람은, 다시 사용할 때 소리 없이 ‘놓친 알람’으로 남아요. ‘확인’을 누르면 닫혀요."
+          "en" : "If an alarm is more than a minute late because your Mac was asleep or Picky was closed, it appears as Missed alarm without sound when you return. Choose OK to dismiss it.",
+          "ko" : "Mac이 잠자거나 Picky가 꺼져 있어 예정 시각보다 1분 넘게 늦은 알람은, 다시 사용할 때 소리 없이 ‘놓친 알람’으로 남아요. ‘확인’을 누르면 닫혀요."
         },
         "media" : {
           "en" : "guide-alarm-3-en.gif",
@@ -1087,8 +1087,8 @@
       },
       {
         "caption" : {
-          "en" : "While it works, the chip beside the cursor shows the app and the step, such as “Operating Safari 3/6”. Before each click or typing, a blue ring marks the spot and Picky's cursor flies over to press it. A ripple spreads when the step works; the cursor shakes its head when it doesn't.",
-          "ko" : "조작하는 동안 커서 옆 칩에 앱 이름과 단계가 떠요(예: ‘Safari 조작 중 3/6’). 클릭하거나 입력하기 전마다 누를 곳에 파란 링이 생기고, Picky 커서가 날아가 눌러요. 잘되면 물결이 퍼지고, 안 되면 커서가 고개를 저어요."
+          "en" : "While it works, the chip beside the cursor names the app, such as “Operating Safari”. Before each click or typing, a blue ring marks the spot and Picky's cursor flies over to press it. A ripple spreads when the step works; the cursor shakes its head when it doesn't.",
+          "ko" : "조작하는 동안 커서 옆 칩에 조작 중인 앱 이름이 떠요(예: ‘Safari 조작 중’). 클릭하거나 입력하기 전마다 누를 곳에 파란 링이 생기고, Picky 커서가 날아가 눌러요. 잘되면 물결이 퍼지고, 안 되면 커서가 고개를 저어요."
         },
         "media" : {
           "en" : "guide-app-control-2-en.gif",
@@ -1127,8 +1127,8 @@
       },
       {
         "caption" : {
-          "en" : "Chrome pages are operated in your own Chrome, signed in as you are. Turn on remote debugging once at chrome://inspect/#remote-debugging, then allow the connection when Chrome asks the first time. The window showing the tab Picky acted on gets the same border for a few seconds. When it works in a tab you aren't looking at, there's no border and the chip says “Operating a background Google Chrome tab”.",
-          "ko" : "Chrome 페이지는 내가 로그인해 둔 Chrome에서 그대로 조작해요. chrome://inspect/#remote-debugging 에서 원격 디버깅을 한 번 켜 두고, Picky가 처음 연결할 때 Chrome이 물으면 허용하세요. 조작한 탭이 보이는 창에는 몇 초 동안 같은 테두리가 붙어요. 보고 있지 않은 탭이면 테두리 없이 칩에 ‘Google Chrome 다른 탭에서 조작 중’이 떠요."
+          "en" : "Chrome pages are operated in your own Chrome, signed in as you are. Turn on remote debugging at chrome://inspect/#remote-debugging; if it is off, Picky opens that page for you. When Chrome asks whether to allow the connection, Picky presses Allow after a 5-second countdown you can stop. The window showing the tab Picky acted on gets the same border for a few seconds. When it works in a tab you aren't looking at, there's no border and the chip says “Operating a background Google Chrome tab”.",
+          "ko" : "Chrome 페이지는 내가 로그인해 둔 Chrome에서 그대로 조작해요. chrome://inspect/#remote-debugging 에서 원격 디버깅을 켜 두세요. 꺼져 있으면 Picky가 그 페이지를 열어 줘요. Chrome이 연결을 허용할지 물으면 Picky가 5초 뒤 대신 허용하고, 그 전에 멈출 수 있어요. 조작한 탭이 보이는 창에는 몇 초 동안 같은 테두리가 붙어요. 보고 있지 않은 탭이면 테두리 없이 칩에 ‘Google Chrome 다른 탭에서 조작 중’이 떠요."
         },
         "media" : {
           "en" : "guide-app-control-6-en.gif",
@@ -1163,8 +1163,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Ask something like “Tell me what's left after the release.” Picky writes down what to do while it knows the details and sends it to your Inbox at that time. You can ask a Pickle too.",
-          "ko" : "“화요일 릴리즈 끝나면 남은 정리 작업 알려줘”처럼 부탁해요. Picky가 지금 아는 내용으로 할 일을 적어 두고, 정한 때에 수신함으로 보내요. 피클에게 부탁해도 돼요."
+          "en" : "Ask with a time, like “Tuesday afternoon, tell me what's left after the release.” Picky writes down what to do while it knows the details and sends it to your Inbox then. Picky doesn't watch for a condition such as whether the release is out; it notes the condition in the item for you to check when it arrives. You can ask a Pickle too.",
+          "ko" : "“화요일 오후에 릴리즈 뒤 남은 정리 작업 알려줘”처럼 때를 정해 부탁해요. Picky가 지금 아는 내용으로 할 일을 적어 두고, 그때 수신함으로 보내요. 릴리즈가 끝났는지 같은 조건은 Picky가 지켜보지 않고 항목에 적어 두니, 받았을 때 확인해요. 피클에게 부탁해도 돼요."
         },
         "media" : {
           "en" : "guide-inbox-1-en.gif",
@@ -1255,8 +1255,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Calendar in Hub shows your Google Calendar events, the meetings Picky recorded, and scheduled jobs together. Switch between Day, Week, and Month at the top; in Week, scheduled jobs gather in the Scheduled jobs line below.",
-          "ko" : "Hub의 ‘캘린더’에 Google 캘린더 일정과 Picky가 기록한 회의, 예약 작업이 함께 보여요. 위에서 일·주·월을 바꿔 보고, 주 보기에서는 예약 작업이 아래 ‘예약 작업’ 줄에 모여요."
+          "en" : "Calendar in Hub shows your Google Calendar events, upcoming and recorded meetings, and scheduled jobs together. Switch between Day, Week, and Month at the top; in Week, scheduled jobs gather in the Scheduled jobs line below.",
+          "ko" : "Hub의 ‘캘린더’에 Google 캘린더 일정과 다가오는 회의, 기록한 회의, 예약 작업이 함께 보여요. 위에서 일·주·월을 바꿔 보고, 주 보기에서는 예약 작업이 아래 ‘예약 작업’ 줄에 모여요."
         },
         "media" : {
           "en" : "guide-hub-calendar-1-en.png",
@@ -1347,7 +1347,7 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "On the meeting card, choose Hand to a Pickle… and pick the items and the work folder. One Pickle takes the checked items along with the summary and the words each came from. Email drafts stay in Gmail; nothing is sent.",
+          "en" : "On a meeting card whose notes are ready, choose Hand to a Pickle… and pick the items and the work folder. One Pickle takes the checked items along with the summary and the words each came from. Email drafts stay in Gmail; nothing is sent.",
           "ko" : "정리된 회의 카드에서 ‘피클에 맡기기…’를 누르고 맡길 할 일과 작업 폴더를 골라요. 고른 할 일은 피클 하나가 회의 요약과 근거 발언까지 받아서 처리해요. 메일 초안은 Gmail에 만들어 두기만 하고 보내지 않아요."
         },
         "media" : {
@@ -1393,8 +1393,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "With the Memory Layer plugin installed, Memory in Hub lists the rules and decisions Picky and Pickles remember, and you can edit them. With Automatic memory cleanup on, Picky rereads the related memories while you're away and tidies them.",
-          "ko" : "Memory Layer 플러그인을 설치하면 Hub의 ‘메모리’에서 Picky와 피클이 기억하는 규칙과 결정을 보고 고칠 수 있어요. ‘메모리 자동 정리’를 켜 두면 Picky를 쓰지 않는 동안 관련 메모리를 다시 읽고 정리해요."
+          "en" : "With the Memory Layer plugin installed, Memory in Hub lists the rules and decisions Picky and Pickles remember, and you can edit them. With Automatic memory cleanup on, Picky rereads the related memories while you're away and tidies them. Cleanup sends conversation summaries and memories to the cleanup model, which uses model quota.",
+          "ko" : "Memory Layer 플러그인을 설치하면 Hub의 ‘메모리’에서 Picky와 피클이 기억하는 규칙과 결정을 보고 고칠 수 있어요. ‘메모리 자동 정리’를 켜 두면 Picky를 쓰지 않는 동안 관련 메모리를 다시 읽고 정리해요. 정리할 때 대화 요약과 메모리를 정리용 모델에 보내서 그만큼 모델 사용량이 생겨요."
         },
         "media" : {
           "en" : "guide-memory-cleanup-1-en.png",
@@ -1429,8 +1429,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "On a Pickle's card, click the document-with-magnifier icon (View changes and files) beside the arrow on the line under the title. The review window opens.",
-          "ko" : "피클 카드 제목 아래 줄 오른쪽, 펼침 화살표 옆의 돋보기 문서 아이콘(변경사항과 파일 보기)을 누르면 리뷰 창이 열려요."
+          "en" : "For a Pickle with a working folder, the line under the card's title shows a document-with-magnifier icon (View changes and files) beside the arrow. Click it to open the review window.",
+          "ko" : "작업 폴더가 있는 피클이면 카드 제목 아래 줄 오른쪽, 펼침 화살표 옆에 돋보기 문서 아이콘(변경사항과 파일 보기)이 있어요. 누르면 리뷰 창이 열려요."
         },
         "media" : {
           "en" : "guide-review-window-1-en.gif",
@@ -1465,6 +1465,134 @@
     "title" : {
       "en" : "Review changes in the review window",
       "ko" : "리뷰 창에서 변경 검토하기"
+    }
+  },
+  {
+    "id" : "background-work",
+    "kind" : "guide",
+    "level" : "beginner",
+    "publishedOn" : "2026-11-10",
+    "steps" : [
+      {
+        "caption" : {
+          "en" : "Ask by voice or text for something that takes several steps, like “Find out why the monthly report fails.” Picky says it started and works in the background, so you can ask something else without waiting. Conversation in Hub shows the work with its elapsed time. Click Stop to end it. Stopping does not undo files it already changed.",
+          "ko" : "“월간 리포트가 왜 실패하는지 알아봐줘”처럼 여러 단계가 필요한 일을 말이나 글로 부탁해요. Picky가 시작했다고 알리고 뒤에서 처리하니, 기다리지 않고 다른 질문을 해도 돼요. Hub의 ‘대화’에는 그 일이 걸린 시간과 함께 보여요. 멈추려면 ‘중지’를 눌러요. 멈춰도 이미 바꾼 파일은 되돌리지 않아요."
+        },
+        "media" : {
+          "en" : "guide-background-work-1-en.png",
+          "ko" : "guide-background-work-1-ko.png"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "When the work needs a change to product code, Picky asks first. Choose Hand to Pickle and a new Pickle picks up what was found so far; choose Don't hand off and Picky continues here. No code changes until you answer.",
+          "ko" : "제품 코드를 고쳐야 하는 일이면 Picky가 먼저 물어요. ‘피클로 맡기기’를 누르면 새 피클이 지금까지 찾은 내용을 받아 이어서 하고, ‘맡기지 않기’를 누르면 Picky가 여기서 계속해요. 답하기 전에는 코드를 고치지 않아요."
+        },
+        "media" : {
+          "en" : "guide-background-work-2-en.gif",
+          "ko" : "guide-background-work-2-ko.gif"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "After you hand it off, a Pickle card takes the question's place. It shows the Pickle's status, and Open Pickle opens its conversation. Choose Turn on to get a macOS notification when it finishes. For work Picky did itself, Details shows the result summary and the checks that ran.",
+          "ko" : "피클로 맡기면 질문 자리에 피클 카드가 생겨요. 진행 상태가 보이고, ‘피클 열기’로 피클 대화를 열 수 있어요. 끝났을 때 macOS 알림을 받으려면 카드의 ‘알림 켜기’를 눌러요. Picky가 직접 처리한 일은 ‘자세히’에서 결과 요약과 실행한 검증을 확인해요."
+        },
+        "media" : {
+          "en" : "guide-background-work-3-en.png",
+          "ko" : "guide-background-work-3-ko.png"
+        }
+      }
+    ],
+    "summary" : {
+      "en" : "Work that takes several steps, like finding and fixing files or researching several sources, runs in the background while you keep asking.",
+      "ko" : "파일을 찾아 고치거나 여러 곳을 조사하는 일은 Picky가 뒤에서 처리해요. 그동안 다른 질문을 이어가요."
+    },
+    "title" : {
+      "en" : "Leave longer work with Picky",
+      "ko" : "여러 단계 일 맡겨 두기"
+    }
+  },
+  {
+    "id" : "rewind",
+    "kind" : "guide",
+    "level" : "intermediate",
+    "publishedOn" : "2026-11-10",
+    "steps" : [
+      {
+        "caption" : {
+          "en" : "Open the ⋯ menu at the top right of a Pickle's card and choose Rewind message…. Sending /tree in the input box opens the same picker.",
+          "ko" : "피클 카드 오른쪽 위 ⋯ 메뉴에서 ‘메시지 되돌리기…’를 골라요. 입력창에 /tree를 보내도 같은 창이 열려요."
+        },
+        "media" : {
+          "en" : "guide-rewind-1-en.gif",
+          "ko" : "guide-rewind-1-ko.gif"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "Pick where the conversation should stop. Choose one of your messages and click Edit and resend: that message and everything after it are removed, and its text goes back to the input box. Choose a reply and click Keep up to here to remove only what follows it. If the Pickle was replying, that reply stops.",
+          "ko" : "어디까지 남길지 골라요. 내 메시지를 고르고 ‘고쳐서 다시 보내기’를 누르면 그 메시지부터 지워지고, 메시지 내용이 입력창으로 돌아와요. 답변을 고르고 ‘여기까지 남기기’를 누르면 그 답변 아래 대화만 지워져요. 피클이 응답하는 중이었다면 그 응답은 멈춰요."
+        },
+        "media" : {
+          "en" : "guide-rewind-2-en.gif",
+          "ko" : "guide-rewind-2-ko.gif"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "Right after a rewind, Undo rewind appears above the input box. Click it to bring the removed messages back. The row goes away once you send another message.",
+          "ko" : "되돌린 직후에는 입력창 위에 ‘되돌리기 취소’가 떠요. 누르면 지운 대화가 돌아와요. 새 메시지를 보내면 이 줄은 사라져요."
+        },
+        "media" : {
+          "en" : "guide-rewind-3-en.gif",
+          "ko" : "guide-rewind-3-ko.gif"
+        }
+      }
+    ],
+    "summary" : {
+      "en" : "Take a conversation back to the point you choose. A message you sent comes back to the input box so you can fix and resend it.",
+      "ko" : "잘못 보낸 요청이나 엇나간 대화를 원하는 지점으로 되돌려요. 내 메시지는 고쳐서 다시 보낼 수 있어요."
+    },
+    "title" : {
+      "en" : "Rewind a message",
+      "ko" : "메시지 되돌리기"
+    }
+  },
+  {
+    "id" : "tool-history",
+    "kind" : "guide",
+    "level" : "intermediate",
+    "publishedOn" : "2026-11-10",
+    "steps" : [
+      {
+        "caption" : {
+          "en" : "While a Pickle works, its conversation shows the running tool on one line. Click that line to open the tool history window. For a finished reply, unfold the “Completed in …” line and click the counts.",
+          "ko" : "피클이 일하는 동안 대화에 실행 중인 도구가 한 줄로 보여요. 그 줄을 누르면 도구 실행 내역 창이 열려요. 끝난 응답은 ‘… 동안 완료’ 줄을 펼친 뒤 횟수를 눌러요."
+        },
+        "media" : {
+          "en" : "guide-tool-history-1-en.gif",
+          "ko" : "guide-tool-history-1-ko.gif"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "The window lists the tools this reply used, in order, with how long each took. A failed tool is marked in red. Click a row to unfold its actual input and result. At the top, widen the scope to Whole conversation or search.",
+          "ko" : "창에는 이번 응답에서 쓴 도구가 순서대로, 걸린 시간과 함께 나와요. 실패한 도구에는 빨간 표시가 붙어요. 줄을 누르면 실제 입력과 결과가 펼쳐져요. 위쪽에서 범위를 ‘전체 대화’로 넓히거나 검색할 수 있어요."
+        },
+        "media" : {
+          "en" : "guide-tool-history-2-en.png",
+          "ko" : "guide-tool-history-2-ko.png"
+        }
+      }
+    ],
+    "summary" : {
+      "en" : "Check the files a Pickle read, the commands it ran, and the edits it made, one by one, in the tool history.",
+      "ko" : "피클이 읽은 파일, 실행한 명령, 고친 내용을 도구 실행 내역에서 하나씩 확인해요."
+    },
+    "title" : {
+      "en" : "See what a Pickle did",
+      "ko" : "피클이 한 일 확인하기"
     }
   }
 ]

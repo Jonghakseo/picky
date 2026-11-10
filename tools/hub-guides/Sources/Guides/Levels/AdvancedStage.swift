@@ -199,7 +199,7 @@ struct AdvMacMenu: View {
             .separator,
             .header(L10n.t("hud.menu.section.session")),
             .item(L10n.t("hud.menu.duplicate")),
-            .item(L10n.t("hud.menu.rewind")),
+            .item(L10n.t("hud.menu.rewind"), highlighted: highlight == "rewind"),
             .item(L10n.t("hud.menu.compact")),
             .item(L10n.t("hud.menu.stopSession")),
             .item(L10n.t("hud.menu.archive")),

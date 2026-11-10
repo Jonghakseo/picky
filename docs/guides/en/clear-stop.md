@@ -30,6 +30,6 @@ While “Stop” is visible at the top of the screen, press Escape twice quickly
 
 ## 4
 
-To clear only the voice and the bubble, click “Dismiss” next to it. The work keeps going, and this request's answer stays in the conversation without appearing on screen again.
+To clear the voice, the bubble, and the marks on screen at once, click “Dismiss” next to it. The work keeps going, and this request's answer stays in the conversation without appearing on screen again.
 
 ![Clear annotations or stop work (4)](../../../Picky/Resources/HubGuides/guide-clear-stop-4-en.gif)

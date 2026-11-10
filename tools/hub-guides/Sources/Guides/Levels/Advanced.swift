@@ -348,12 +348,17 @@ enum AdvancedGuides {
 
     static var mcpCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 800, y: 440)) }
 
-    static let mcpList = GuideClip.still {
+    /// "Add server" in the MCP servers card (Hub points), then the dialog it opens.
+    static var mcpAddButton: CGPoint { CGPoint(x: hubOrigin.x + 289, y: hubOrigin.y + 136) }
+
+    static let mcpList = GuideClip(duration: 4.4) { t in
         var s = DesktopState()
         s.showBrowser = false
         s.mascot = nil
-        s.cursor = CGPoint(x: hubOrigin.x + 285, y: hubOrigin.y + 235)
-        s.windows = [StageOverlay(name: "adv-hub-mcp-1", origin: hubOrigin)]
+        s.cursor = pointerPath(t, from: CGPoint(x: mcpAddButton.x + 260, y: mcpAddButton.y + 240), to: mcpAddButton, start: 0.4, duration: 0.9)
+        s.clickRipple = ripple(t, at: 1.5, mcpAddButton)
+        s.windows = [StageOverlay(name: "adv-hub-mcp-1", origin: hubOrigin),
+                     StageOverlay(name: "adv-hub-mcp-add", origin: hubOrigin, opacity: easeOut(prog(t, 1.7, 0.25)))]
         return GuideFrame(desktop: s, camera: mcpCamera)
     }
 
@@ -361,7 +366,8 @@ enum AdvancedGuides {
         var s = DesktopState()
         s.showBrowser = false
         s.mascot = nil
-        s.cursor = CGPoint(x: hubOrigin.x + 410, y: hubOrigin.y + 530)
+        // The new server's menu, where its scope is changed.
+        s.cursor = CGPoint(x: hubOrigin.x + 956, y: hubOrigin.y + 320)
         s.windows = [StageOverlay(name: "adv-hub-mcp-2", origin: hubOrigin)]
         return GuideFrame(desktop: s, camera: mcpCamera)
     }

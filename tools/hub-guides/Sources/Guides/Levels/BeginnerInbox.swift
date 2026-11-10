@@ -19,7 +19,7 @@ extension BeginnerGuides {
 
     // MARK: Copy shown inside frames
 
-    static var inboxAsk: String { tr("화요일 릴리즈 끝나면 남은 정리 작업 알려줘", "Tell me what's left after the release") }
+    static var inboxAsk: String { tr("화요일 오후에 릴리즈 뒤 남은 정리 작업 알려줘", "Tuesday afternoon, tell me what's left after the release") }
     static var inboxReply: String {
         tr("화요일 오후 6시에 수신함으로 보내 드릴게요. 남은 정리 작업 3가지를 적어 뒀어요.",
            "I'll send it to your Inbox on Tuesday at 6:00 PM. I wrote down the 3 cleanup tasks that are left.")

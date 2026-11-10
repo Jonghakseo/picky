@@ -29,6 +29,8 @@ Usage:
     python3 tools/hub-guides/catalog.py --check               # fail if stale or invalid, never writes
     python3 tools/hub-guides/catalog.py --allow-missing-media # skip media existence (render prep)
 
+Every run also checks that `docs/guides/{en,ko}/README.md` lists each guide with its current title and summary.
+
 Standard library only. The compiled list is ordered by the frontmatter `order`
 field; `order` itself is not part of the JSON.
 """
@@ -211,6 +213,32 @@ def compile_catalog(root: Path, allow_missing_media: bool = False) -> list[dict]
     return [entry for _, entry in sorted(entries, key=lambda pair: pair[0])]
 
 
+_INDEX_LINE = re.compile(r"^- \[(?P<title>[^\]\n]+)\]\((?P<id>[a-z0-9-]+)\.md\): (?P<summary>.+?)\s*$", re.MULTILINE)
+
+
+def check_indexes(root: Path, entries: list[dict]) -> None:
+    """Each locale's README.md lists every guide as `- [title](id.md): summary`, with the guide's own words.
+
+    The index is written by hand for GitHub readers, so it drifts when a guide is retitled. A locale
+    without a README.md is not checked.
+    """
+    guides = {entry["id"]: entry for entry in entries if entry["kind"] == "guide"}
+    for locale in LOCALES:
+        path = Path(root) / GUIDES_DIR / locale / "README.md"
+        if not path.is_file():
+            continue
+        listed = {match["id"]: (match["title"], match["summary"]) for match in _INDEX_LINE.finditer(path.read_text(encoding="utf-8"))}
+        for guide_id, entry in guides.items():
+            expected = (entry["title"][locale], entry["summary"][locale])
+            if guide_id not in listed:
+                raise _fail(path, f"guide '{guide_id}' is not listed; add '- [{expected[0]}]({guide_id}.md): {expected[1]}'")
+            if listed[guide_id] != expected:
+                raise _fail(path, f"entry for '{guide_id}' differs from {guide_id}.md; expected '- [{expected[0]}]({guide_id}.md): {expected[1]}'")
+        unknown = sorted(set(listed) - set(guides))
+        if unknown:
+            raise _fail(path, f"lists guide(s) that do not exist: {', '.join(unknown)}")
+
+
 def serialize(entries: list[dict]) -> str:
     """Match Swift's pretty-printed, key-sorted JSONEncoder output."""
     return json.dumps(entries, indent=2, ensure_ascii=False, sort_keys=True, separators=(",", " : ")) + "\n"
@@ -225,6 +253,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         entries = compile_catalog(args.root, allow_missing_media=args.allow_missing_media)
+        check_indexes(args.root, entries)
     except GuideCatalogError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

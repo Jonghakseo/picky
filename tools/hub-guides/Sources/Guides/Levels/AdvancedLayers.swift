@@ -12,8 +12,8 @@ enum AdvCopy {
            "From now on, start Pickles for my shop project in ~/Projects/shop")
     }
     static var ruleReply: String {
-        tr("알겠어요. 이 규칙을 **AGENTS.md**에 저장했어요.",
-           "Got it. I saved this rule in **AGENTS.md**.")
+        tr("알겠어요. **AGENTS.md**의 Pickle execution에 적어 뒀어요.",
+           "Got it. I added it under Pickle execution in **AGENTS.md**.")
     }
     static var ruleLine: String {
         tr("- 쇼핑몰 작업은 ~/Projects/shop에서 피클을 시작한다.",

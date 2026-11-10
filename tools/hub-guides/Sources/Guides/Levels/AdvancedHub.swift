@@ -107,7 +107,8 @@ enum AdvHub {
 
     static func loadMcpModels() async throws {
         for step in mcpSteps {
-            let model = PickyHubMcpServersViewModel(client: AdvMcpClient(servers: step.servers))
+            // With a way to reach the main agent, as in the app: the add dialog then opens on its Ask Picky tab.
+            let model = PickyHubMcpServersViewModel(client: AdvMcpClient(servers: step.servers), sendToMainAgent: { _ in })
             await model.refresh()
             guard model.hasLoaded, model.servers == step.servers else {
                 throw StageError.bitmap("mcp server list did not load for \(step.name)")
@@ -117,19 +118,33 @@ enum AdvHub {
     }
 
     static func renderMcp(hub: StageHubFixture) throws {
-        for (name, servers) in mcpSteps {
-            guard let model = loadedModels[name] else { throw StageError.bitmap("call loadMcpModels() before rendering \(name)") }
-            // The Integrations page scrolled to its MCP servers section; the service cards sit above.
-            try StageLayers.renderHubWindow(name, hub: hub, page: .integrations) {
-                PickyHubPageScroll(page: .integrations) {
-                    PickyHubIntegrationsSectionHeading(
-                        title: "hub.integrations.section.mcp",
-                        trailing: L10n.t("hub.plugins.count", Int64(servers.count))
-                    )
-                    PickyHubMcpServersSection(model: model)
-                }
+        for (name, _) in mcpSteps { try renderMcpPage(name, model: name, hub: hub) }
+    }
+
+    /// The Integrations page scrolled to its MCP servers section; the service cards sit above.
+    private static func renderMcpPage(_ name: String, model key: String, hub: StageHubFixture) throws {
+        guard let model = loadedModels[key] else { throw StageError.bitmap("call loadMcpModels() before rendering \(name)") }
+        try StageLayers.renderHubWindow(name, hub: hub, page: .integrations) {
+            PickyHubPageScroll(page: .integrations) {
+                PickyHubIntegrationsSectionHeading(
+                    title: "hub.integrations.section.mcp",
+                    trailing: L10n.t("hub.plugins.count", Int64(model.servers.count))
+                )
+                PickyHubMcpServersSection(model: model)
             }
         }
+    }
+
+    /// The add dialog as "Add server" opens it. Async for the same reason as the connector layers: the dialog has to
+    /// be gone before the next Hub layer.
+    static func renderMcpAddDialog(hub: StageHubFixture) async throws {
+        guard let model = loadedModels[mcpSteps[0].name] else { throw StageError.bitmap("call loadMcpModels() before the add dialog") }
+        let modal = hub.dependencies.modalHost
+        modal.present(width: 560, accessibilityLabel: L10n.t("hub.mcp.add.title")) {
+            PickyHubMcpAddServerDialog(model: model, onClose: {})
+        }
+        try renderMcpPage("adv-hub-mcp-add", model: mcpSteps[0].name, hub: hub)
+        try await GuideStores.dismiss(modal)
     }
 
     // MARK: Web access

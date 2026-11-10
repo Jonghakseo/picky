@@ -12,7 +12,7 @@ Ask now, and an item listing what to do arrives when you said. Pick the work up 
 
 ## 1
 
-Ask something like “Tell me what's left after the release.” Picky writes down what to do while it knows the details and sends it to your Inbox at that time. You can ask a Pickle too.
+Ask with a time, like “Tuesday afternoon, tell me what's left after the release.” Picky writes down what to do while it knows the details and sends it to your Inbox then. Picky doesn't watch for a condition such as whether the release is out; it notes the condition in the item for you to check when it arrives. You can ask a Pickle too.
 
 ![Get it back later in your Inbox (1)](../../../Picky/Resources/HubGuides/guide-inbox-1-en.gif)
 

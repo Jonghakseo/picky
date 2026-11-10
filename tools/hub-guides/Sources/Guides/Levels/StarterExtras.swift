@@ -30,7 +30,7 @@ extension StarterGuides {
             id: "hub-tour",
             steps: [
                 .init(clip: hubOpen),
-                .init(clip: hubConversation),
+                .init(clip: hubDashboard),
             ]
         ),
     ] }
@@ -315,10 +315,11 @@ extension StarterGuides {
         if t >= 1.5 && t < 1.95 { s.clickRipple = (menuIcon, prog(t, 1.5, 0.45)) }
         if t >= 1.6 {
             let p = easeOut(prog(t, 1.6, 0.45))
-            let size = StageLayers.load("hub-window-dashboard").size
+            // Hub opens on the page it showed last; a first launch shows Conversation.
+            let size = StageLayers.load("hub-window-conversation").size
             let k = lerp(0.95, 1, p)
             let center = CGPoint(x: hubWindowOrigin.x + size.width / 2, y: hubWindowOrigin.y + size.height / 2)
-            s.belowHUD = [StageOverlay(name: "hub-window-dashboard",
+            s.belowHUD = [StageOverlay(name: "hub-window-conversation",
                                        origin: CGPoint(x: center.x - size.width * k / 2, y: center.y - size.height * k / 2),
                                        opacity: p, scale: k)]
         }
@@ -326,18 +327,18 @@ extension StarterGuides {
         return GuideFrame(desktop: s, camera: Camera.mix(Camera(zoom: 1.7, focus: CGPoint(x: 1300, y: 250)), hubCamera, pull))
     }
 
-    /// Sidebar row for Recent Conversation inside the Hub window (desktop points).
-    static let hubConversationRow = CGPoint(x: hubOrigin.x + 90, y: hubOrigin.y + 394)
+    /// The Picky wordmark at the top of the sidebar, the only way to the Dashboard (desktop points).
+    static let hubWordmark = CGPoint(x: hubOrigin.x + 60, y: hubOrigin.y + 47)
 
-    static let hubConversation = GuideClip(duration: 4.8) { t in
+    static let hubDashboard = GuideClip(duration: 4.8) { t in
         var s = DesktopState()
         s.mascot = nil
-        s.cursor = pointerPath(t, from: CGPoint(x: hubOrigin.x + 560, y: hubOrigin.y + 400), to: hubConversationRow, start: 0.5, duration: 1.0)
-        if t >= 1.8 && t < 2.25 { s.clickRipple = (hubConversationRow, prog(t, 1.8, 0.45)) }
+        s.cursor = pointerPath(t, from: CGPoint(x: hubOrigin.x + 560, y: hubOrigin.y + 400), to: hubWordmark, start: 0.5, duration: 1.0)
+        if t >= 1.8 && t < 2.25 { s.clickRipple = (hubWordmark, prog(t, 1.8, 0.45)) }
         let mix = easeOut(prog(t, 1.9, 0.3))
         s.belowHUD = [
-            overlay("hub-window-dashboard", at: hubWindowOrigin),
-            overlay("hub-window-conversation", at: hubWindowOrigin, opacity: mix),
+            overlay("hub-window-conversation", at: hubWindowOrigin),
+            overlay("hub-window-dashboard", at: hubWindowOrigin, opacity: mix),
         ]
         return GuideFrame(desktop: s, camera: hubCamera)
     }

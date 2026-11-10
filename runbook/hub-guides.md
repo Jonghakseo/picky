@@ -23,7 +23,7 @@ Hub → **가이드 및 업데이트**에 들어가는 GIF·스크린샷 가이�
 
 ## 3. 제작
 
-1. 제목·요약·단계별 캡션과 미디어 링크는 `docs/guides/ko/<id>.md`, `docs/guides/en/<id>.md`에 작성하고 언어별 `README.md` 목차에 연결한다. 레벨 Swift 파일(`tools/hub-guides/Sources/Guides/Levels/<Level>.swift`)에는 가이드 ID·클립·전용 레이어만 둔다. 여러 사람이 동시에 만들면 가이드 또는 레벨 단위로 나눠 맡고, 공용 스테이지(`Sources/Stage/`) 수정은 한 사람이 모아서 한다.
+1. 제목·요약·단계별 캡션과 미디어 링크는 `docs/guides/ko/<id>.md`, `docs/guides/en/<id>.md`에 작성하고 언어별 `README.md` 목차에 연결한다. 목차 줄은 `- [제목](id.md): 요약`으로 본문과 글자까지 같아야 하며, 다르면 `catalog.py`가 실패한다. 레벨 Swift 파일(`tools/hub-guides/Sources/Guides/Levels/<Level>.swift`)에는 가이드 ID·클립·전용 레이어만 둔다. 여러 사람이 동시에 만들면 가이드 또는 레벨 단위로 나눠 맡고, 공용 스테이지(`Sources/Stage/`) 수정은 한 사람이 모아서 한다.
 2. Picky 화면은 production 컴포넌트를 목 데이터로 렌더한 레이어만 쓴다. 비슷하게 다시 그린 UI는 쓰지 않는다. 배경화면·브라우저·터미널·폰 베젤·키캡처럼 Picky 밖의 것만 연출한다.
 3. `GUIDE_ONLY=<id>`로 그 가이드만 렌더하고, `build/hub-guides/<lang>/frames/`에서 핵심 프레임을 직접 열어 본다. GIF는 8초 안팎, 장면 하나에 동작 하나만 담는다.
 4. 한국어와 영어를 모두 렌더한다. 한 화면에 두 언어가 섞이면 안 된다(연출상 원문 페이지는 예외). 이미지 밖의 문구만 바꾸면 `python3 tools/hub-guides/catalog.py`로 앱 카탈로그만 갱신하며, GIF를 다시 만들 필요는 없다.

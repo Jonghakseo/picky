@@ -12,7 +12,7 @@ Continue a Pickle's Pi session in your own terminal, then bring the work back to
 
 ## 1
 
-After the Pickle finishes or is stopped, open the ⋯ menu at the top right of its card and choose Copy resume command. This is available for Pickles with a Pi session file and copies a command that opens the working folder and session.
+After the Pickle finishes or is stopped, open the ⋯ menu at the top right of its card and choose Copy resume command. It copies a command that opens the working folder and continues the same conversation. The item is unavailable for a Pickle with no conversation yet.
 
 ![Continue in your terminal (1)](../../../Picky/Resources/HubGuides/guide-terminal-resume-1-en.gif)
 

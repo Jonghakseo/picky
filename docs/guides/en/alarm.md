@@ -24,6 +24,6 @@ At that time the alarm appears at the top of the Dock with a sound. If all Docks
 
 ## 3
 
-If an alarm is long overdue because your Mac was asleep or Picky was closed, it appears as Missed alarm without sound when you return. Choose OK to dismiss it.
+If an alarm is more than a minute late because your Mac was asleep or Picky was closed, it appears as Missed alarm without sound when you return. Choose OK to dismiss it.
 
 ![Get an alarm at a set time (3)](../../../Picky/Resources/HubGuides/guide-alarm-3-en.gif)

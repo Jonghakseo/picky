@@ -7,8 +7,10 @@
 //   node tools/product-content/pwa/capture.mjs --keep-work
 //
 // What is replaced, and when:
-//   Only the DATA module `agentd/web/src/demo/fixtures.ts`, at BUILD time, through an
-//   esbuild onLoad override. The app code, CSS, components, labels and layout are the
+//   The DATA module `agentd/web/src/demo/fixtures.ts`, at BUILD time, through an
+//   esbuild onLoad override, and one answer in `src/demo/demo-answers.ts`: the demo says
+//   every Pickle sits in a git repository on a feature branch, which is wrong for a folder
+//   of quotes, so that one answer becomes the Host's "not a git repository". The app code, CSS, components, labels and layout are the
 //   untouched production sources. Nothing in the DOM is edited after render, no UI is
 //   drawn, and nothing is hidden. The temp build script is a copy of agentd/web/build.mjs
 //   with four anchored substitutions (esbuild path, webDir, generatedDir, one plugin);
@@ -290,7 +292,16 @@ function buildLocale(locale, workDir) {
   script = replaceOnce(script, 'import { build, context } from "esbuild";', `import { build, context } from ${JSON.stringify(esbuildEntry)};`, "esbuild import");
   script = replaceOnce(script, "const webDir = dirname(fileURLToPath(import.meta.url));", `const webDir = ${JSON.stringify(webDir)};`, "webDir");
   script = replaceOnce(script, 'const generatedDir = join(webDir, ".generated");', `const generatedDir = ${JSON.stringify(join(dir, "generated"))};`, "generatedDir");
-  const plugin = `{ name: "picky-demo-fixtures-data-override", setup(b) { b.onLoad({ filter: /[\\\\/]src[\\\\/]demo[\\\\/]fixtures\\.ts$/ }, () => ({ contents: ${JSON.stringify(fixtureSource)}, loader: "js", resolveDir: ${JSON.stringify(join(webDir, "src/demo"))} })); } }`;
+  // The quotes folder is not a repository. The Host answers that with this error document, and the room then shows the folder name alone.
+  const answersPath = join(webDir, "src/demo/demo-answers.ts");
+  const answers = readFileSync(answersPath, "utf8");
+  const gitAnswer = answers.match(/case "session\.gitSummary":\s*return \{[\s\S]*?\n      \};/g) ?? [];
+  if (gitAnswer.length !== 1 || !gitAnswer[0].includes('kind: "summary"')) {
+    throw new Error("demo-answers.ts changed: the session.gitSummary answer must match exactly once. Update tools/product-content/pwa/capture.mjs.");
+  }
+  const answersSource = answers.replace(gitAnswer[0], 'case "session.gitSummary":\n      return { error: { code: "notGitRepository", message: "not a git repository" } };');
+  const demoDir = JSON.stringify(join(webDir, "src/demo"));
+  const plugin = `{ name: "picky-demo-fixtures-data-override", setup(b) { b.onLoad({ filter: /[\\\\/]src[\\\\/]demo[\\\\/]fixtures\\.ts$/ }, () => ({ contents: ${JSON.stringify(fixtureSource)}, loader: "js", resolveDir: ${demoDir} })); b.onLoad({ filter: /[\\\\/]src[\\\\/]demo[\\\\/]demo-answers\\.ts$/ }, () => ({ contents: ${JSON.stringify(answersSource)}, loader: "ts", resolveDir: ${demoDir} })); } }`;
   script = replaceOnce(script, "plugins: [seamPlugin()],", `plugins: [seamPlugin(), ${plugin}],`, "app plugins");
 
   const tempScript = join(dir, "build-demo.mjs");
@@ -305,6 +316,7 @@ function buildLocale(locale, workDir) {
   const bundle = readdirSync(assets).filter((file) => file.endsWith(".js")).map((file) => readFileSync(join(assets, file), "utf8")).join("\n");
   if (bundle.includes("PAYMENTS_WEBHOOK_2026Q4")) throw new Error(`[${locale}] original demo fixtures are still bundled; the data override did not apply`);
   if (!bundle.includes("q-quote-travel")) throw new Error(`[${locale}] replacement fixtures are not in the bundle`);
+  if (bundle.includes("feat/remote-git-summary")) throw new Error(`[${locale}] the demo's git summary is still bundled; the answer override did not apply`);
   return out;
 }
 
@@ -596,7 +608,7 @@ try {
     viewport: { cssPixels: `${VIEWPORT.width}x${VIEWPORT.height}`, deviceScaleFactor: VIEWPORT.deviceScaleFactor, colorScheme: "dark" },
     method: {
       app: "production agentd/web sources built with `--demo`, served from an isolated output directory",
-      replaced: "agentd/web/src/demo/fixtures.ts only, at build time through an esbuild onLoad data override (plain data, same exports)",
+      replaced: "agentd/web/src/demo/fixtures.ts at build time through an esbuild onLoad data override (plain data, same exports), and the session.gitSummary answer in src/demo/demo-answers.ts, which becomes the Host's not-a-git-repository error because the quotes folder is no repository",
       notReplaced: "components, CSS, layout, labels, i18n catalog, demo transport. No DOM edits after render, no drawn UI, nothing hidden.",
       fixtureSources: ["fixtures/ko.fixtures.js", "fixtures/en.fixtures.js"],
       timestamps: "relative to page load, so list times read like '2분 전' / '2m ago'",

@@ -13,19 +13,19 @@
           "npm": "@earendil-works/pi-coding-agent"
         }
       ],
-      "version": "1.5.0",
+      "version": "1.5.1",
       "pins": [
         {
           "path": "agentd/package.json",
-          "contains": "\"@earendil-works/pi-coding-agent\": \"1.5.0\""
+          "contains": "\"@earendil-works/pi-coding-agent\": \"1.5.1\""
         },
         {
           "path": "agentd/package.json",
-          "contains": "\"@earendil-works/pi-ai\": \"1.5.0\""
+          "contains": "\"@earendil-works/pi-ai\": \"1.5.1\""
         },
         {
           "path": "agentd/package.json",
-          "contains": "\"@earendil-works/pi-tui\": \"1.5.0\""
+          "contains": "\"@earendil-works/pi-tui\": \"1.5.1\""
         }
       ],
       "packages": [
@@ -37,13 +37,13 @@
       "usedIn": [
         "agentd/src/runtime/",
         "agentd/src/bootstrap.ts",
-        "patches/pi-coding-agent@1.5.0.patch"
+        "patches/pi-coding-agent@1.5.1.patch"
       ],
       "watchFor": [
         "New session events, extension API hooks, or tool contracts that Picky's HUD could show (agentd/src/runtime/pi-sdk-runtime.ts).",
         "Compaction, RPC, and session file format changes (pi-session-syncer, Task engine RPC workers).",
         "New providers, OAuth flows, or model settings that the Hub settings expose.",
-        "An upstream fix for the abort-during-cwd-check bug, which would let us drop patches/pi-coding-agent@1.5.0.patch.",
+        "An upstream fix for the abort-during-cwd-check bug, which would let us drop patches/pi-coding-agent@1.5.1.patch.",
         "Exports of the MCP config helpers and `pi mcp` runner that agentd/src/runtime/picky-mcp.ts reaches without a public API."
       ],
       "security": {

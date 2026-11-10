@@ -34,6 +34,16 @@ Each language has its own URL (`/path` and `/ko/path`), and every page lists bot
 - **Suggestion banner** (`src/language-suggestion.ts`): on Starlight pages, a small banner offers the same page in the other language when the browser prefers it. It never redirects.
 - **Remembered choice**: the landing language link (`data-lang-switch`), the banner's link or close button, and Starlight's language picker store `en` or `ko` in `localStorage["picky-day:language"]` (`src/language.ts`). Once set, the landing does not redirect and the banner stays hidden.
 
+### The landing film
+
+The landing page's first screen plays the launch film (`tools/launch-video/`). Three things are on it:
+
+- **The backdrop**: a wordless, silent loop of the film's screens fills the first screen behind the headline (`public/film/backdrop-<lang>.mp4`, a 540p copy for narrow screens, and a poster). It plays only while the first screen is in view, has a pause button, and does not start for people who ask for reduced motion. On screens up to 760px wide it sits under the words as a 16:9 band instead of behind them.
+- **The caption** under it names the scene playing: the chapter and what the person says. Its text is `copy.film.scenes` in `Landing.astro`; its timing is `LENGTHS` in `src/landing-film.ts`, which must match the loop (see the comment there).
+- **The film**: "Watch the 60-second film" opens `public/film/film-<lang>.mp4` in a dialog. It starts muted; the Sound on button and the player's own volume control turn sound on.
+
+The files in `public/film/` are written by `tools/launch-video/studio/web.sh` and committed, because the site deploys from git and the film's source shots are not in the repository. They keep their names, so `_headers` caches them for a day.
+
 Korean landing screenshots in `public/images/ko/` are copies of `assets/screenshots/ko/`. Embedded image titles and captions come from [`assets/screenshots/copy.json`](../assets/screenshots/copy.json); see the [screenshot refresh notes](../assets/screenshots/README.md) when changing product wording.
 
 ## Where content comes from

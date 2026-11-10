@@ -8,7 +8,7 @@ import { Opening, Turn, openingLength, turnLength } from "./Opening";
 // Times are seconds; the beds (audio/cuts.json) are 120 BPM, so a bar is two seconds.
 type Part = { at: number; length: number; node: (lang: Lang) => ReactNode };
 type Sound = readonly [at: number, name: string, volume?: number, length?: number];
-export type Timeline = { length: number; bed: string; parts: readonly Part[]; sounds: readonly Sound[] };
+export type Timeline = { length: number; bed?: string; parts: readonly Part[]; sounds: readonly Sound[] };
 
 const part = (at: number, length: number, node: Part["node"]): Part => ({ at, length, node });
 const scene = (at: number, spec: CaseSpec) => part(at, spec.length, (lang) => <Case spec={spec} lang={lang} />);
@@ -120,7 +120,23 @@ export const cut: Timeline = {
 	],
 };
 
-export const timelines = { film, cut } satisfies Record<string, Timeline>;
+// The backdrop: every case's screen with no words and no sound, slowed down, for the site's
+// first screen, where the page's own headline sits on top. The last case whips into the
+// first, so it loops.
+const backdropRate = 0.75;
+const backdropCases = [cases.ask, cases.translate, cases.app, cases.pickle, cases.code, cases.meeting, cases.schedule, cases.alarm];
+const backdropParts = backdropCases.reduce<Part[]>((list, spec) => {
+	const last = list.at(-1);
+	const at = last ? last.at + last.length : 0;
+	return [...list, part(at, spec.length / backdropRate, (lang) => <Case spec={spec} lang={lang} bare rate={backdropRate} />)];
+}, []);
+export const backdrop: Timeline = {
+	length: backdropParts.reduce((sum, item) => sum + item.length, 0),
+	parts: backdropParts,
+	sounds: [],
+};
+
+export const timelines = { film, cut, backdrop } satisfies Record<string, Timeline>;
 
 /** `edit` is a name, not the timeline itself: composition props have to survive serialization. */
 export const Film: FC<{ lang: Lang; edit: keyof typeof timelines }> = ({ lang, edit }) => {
@@ -134,7 +150,7 @@ export const Film: FC<{ lang: Lang; edit: keyof typeof timelines }> = ({ lang, e
 					{item.node(lang)}
 				</Sequence>
 			))}
-			<Audio src={staticFile(`audio/${timeline.bed}.wav`)} volume={0.7} />
+			{timeline.bed ? <Audio src={staticFile(`audio/${timeline.bed}.wav`)} volume={0.7} /> : null}
 			{timeline.sounds.map(([at, name, volume = 1, length], index) => (
 				<Sequence key={index} from={frames(at)} durationInFrames={length === undefined ? undefined : frames(length)}>
 					<Audio src={staticFile(`audio/sfx/${name}.wav`)} volume={volume} />

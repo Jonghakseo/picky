@@ -59,8 +59,17 @@ const Spoken: FC<{ t: number; say: Say; lang: Lang; out: number }> = ({ t, say, 
 	);
 };
 
-export const Case: FC<{ spec: CaseSpec; lang: Lang }> = ({ spec, lang }) => {
-	const t = useSeconds();
+/**
+ * `bare` leaves the words out: only the screen and its camera, for the backdrop loop
+ * behind the site's own headline. `rate` below 1 plays the case slower.
+ */
+export const Case: FC<{ spec: CaseSpec; lang: Lang; bare?: boolean; rate?: number }> = ({
+	spec,
+	lang,
+	bare = false,
+	rate = 1,
+}) => {
+	const t = useSeconds() * rate;
 	const end = spec.length - 0.3;
 	const next = spec.sayNext;
 	const first = spec.say;
@@ -72,8 +81,8 @@ export const Case: FC<{ spec: CaseSpec; lang: Lang }> = ({ spec, lang }) => {
 			<Whip t={t} length={spec.length}>
 				<ScreenView t={t} shots={spec.shots} camera={spec.camera} lang={lang} />
 			</Whip>
-			<Scrim />
-			<div style={{ position: "absolute", left: frame.margin, bottom: 78, width: 1300 }}>
+			{bare ? null : <Scrim />}
+			<div style={{ position: "absolute", left: frame.margin, bottom: 78, width: 1300, display: bare ? "none" : undefined }}>
 				<Rise t={t} at={0.08} out={end}>
 					<div style={{ ...small, display: "flex", alignItems: "center", gap: 18 }}>
 						<span style={{ color: color.white }}>{spec.chapter.index}</span>

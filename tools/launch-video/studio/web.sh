@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Makes the files picky.day's first screen plays, into picky-day/public/film/:
+#
+#   backdrop-<lang>.mp4        the wordless loop behind the headline (Backdrop-<lang>), 1080p, no sound
+#   backdrop-<lang>-small.mp4  the same at 540p, for narrow screens
+#   backdrop-<lang>.jpg        its poster: what shows before the loop starts
+#   film-<lang>.mp4            the 60 second film with sound, from the master
+#   film-<lang>.jpg            its poster
+#
+# The film comes from build/launch-video/out/picky-launch-<lang>-60s.mp4, so run
+# studio/master.sh first. These files are committed: the site deploys from git.
+#
+#   studio/web.sh
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
+MASTERS="$ROOT/build/launch-video/out"
+DEST="$ROOT/picky-day/public/film"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/picky-film-web.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$DEST"
+cd "$SCRIPT_DIR/.."
+
+x264=(-c:v libx264 -preset slow -pix_fmt yuv420p -profile:v high -movflags +faststart)
+for lang in ko en; do
+  master="$MASTERS/picky-launch-$lang-60s.mp4"
+  [ -f "$master" ] || { echo "❌ web: $master is missing. Run studio/master.sh." >&2; exit 1; }
+  echo "▶ $lang"
+  pnpm exec remotion render src/index.ts "Backdrop-$lang" "$WORK/backdrop.mp4" --image-format=jpeg --jpeg-quality=92 --crf=18 --muted --log=error
+  ffmpeg -v error -y -i "$WORK/backdrop.mp4" -an "${x264[@]}" -crf 28 "$DEST/backdrop-$lang.mp4"
+  ffmpeg -v error -y -i "$WORK/backdrop.mp4" -an -vf scale=960:540 "${x264[@]}" -crf 28 "$DEST/backdrop-$lang-small.mp4"
+  # One second in: the whole desktop, tilted, after the first whip has settled.
+  ffmpeg -v error -y -ss 1 -i "$WORK/backdrop.mp4" -frames:v 1 -vf scale=1600:-2 -q:v 5 "$DEST/backdrop-$lang.jpg"
+  ffmpeg -v error -y -i "$master" -vf fps=30 "${x264[@]}" -crf 25 -c:a aac -b:a 128k "$DEST/film-$lang.mp4"
+  ffmpeg -v error -y -ss 14.5 -i "$master" -frames:v 1 -vf scale=1600:-2 -q:v 5 "$DEST/film-$lang.jpg"
+done
+ls -lh "$DEST"

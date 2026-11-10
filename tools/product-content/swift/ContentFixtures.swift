@@ -35,8 +35,9 @@ enum ContentFixtures {
     }
 
     static var delegatePrompt: String {
+        // English is shorter than a literal translation: Quick Input is one 330 pt line, and a longer draft is cut off.
         tr("피클로 ~/Documents/Quotes 비교",
-           "Pickle: compare ~/Documents/Quotes")
+           "Pickle: check ~/Documents/Quotes")
     }
 
     static var delegateReply: String {

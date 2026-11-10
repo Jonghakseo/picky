@@ -27,8 +27,8 @@
       },
       {
         "caption" : {
-          "en" : "After following the guidance, ask, “Is this set up right?” You can keep asking questions about the updated screen.",
-          "ko" : "안내대로 해 본 뒤 “이렇게 맞추면 돼?”라고 다시 물어봐요. 바뀐 화면을 보며 다음 질문을 이어갈 수 있어요."
+          "en" : "After following the guidance, ask, “Is this set up right?” and Picky answers from the updated screen. Keep asking as the screen changes.",
+          "ko" : "안내대로 해 본 뒤 “이렇게 맞추면 돼?”라고 다시 물으면, Picky가 바뀐 화면을 보고 답해요. 이렇게 화면을 바꿔 가며 질문을 이어가요."
         },
         "media" : {
           "en" : "native-guide-voice-3-en.png",
@@ -53,7 +53,7 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Open Quick Input with its shortcut (double-tap Control by default). Type “Where do I click to see total sales by client?” and press Return. Press Escape to close.",
+          "en" : "Open Quick Input with its shortcut (double-tap Control by default). Type a short question such as “Total sales by client?” and press Return. Press Escape to close.",
           "ko" : "빠른 입력 단축키(기본값 Control 두 번)로 커서 옆 입력창을 열어요. “거래처별 매출 합계를 보려면 어디 눌러?”라고 쓰고 Return으로 보내요. 닫으려면 Esc를 눌러요."
         },
         "media" : {
@@ -79,7 +79,7 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Find the path to the folder containing the quotes you want to compare. For example, if you have two quote files in Documents/Quotes, open Quick Input (double-tap Control by default) and send “Pickle: compare ~/Documents/Quotes.” Asking for a Pickle creates a new Pickle in the Dock.",
+          "en" : "Find the path to the folder containing the quotes you want to compare. For example, if you have two quote files in Documents/Quotes, open Quick Input (double-tap Control by default) and send “Pickle: check ~/Documents/Quotes.” Asking for a Pickle creates a new Pickle in the Dock.",
           "ko" : "비교할 견적서가 있는 폴더 경로를 확인해요. 예를 들어 문서 폴더의 Quotes에 견적서 두 개가 있다면, 빠른 입력 단축키(기본값 Control 두 번)를 누르고 “피클로 ~/Documents/Quotes 비교”라고 보내요. 피클을 직접 요청하면 도크에 새 피클이 생겨요."
         },
         "media" : {
@@ -145,8 +145,8 @@
       },
       {
         "caption" : {
-          "en" : "Release the Push to Talk shortcut to send your question together with the marks you drew on screen. Read the reply and follow the guidance to take your next step.",
-          "ko" : "눌러서 말하기 단축키에서 손을 떼면 질문과 화면에 그린 표시를 함께 보내요. 답을 확인하고 안내에 따라 다음 작업을 해 보세요."
+          "en" : "Release the Push to Talk shortcut to send your question together with the marks you drew; the marks then leave the screen. Read the reply and follow the guidance to take your next step.",
+          "ko" : "눌러서 말하기 단축키에서 손을 떼면 질문과 화면에 그린 표시를 함께 보내고, 그린 표시는 화면에서 사라져요. 답을 확인하고 안내에 따라 다음 작업을 해 보세요."
         },
         "media" : {
           "en" : "native-guide-ink-mark-2-en.png",

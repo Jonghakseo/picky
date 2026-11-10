@@ -13,6 +13,7 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 | `src/components/` | `Stage` (the dark room and grain), `Plate` (a shot behind a camera), `Type` (display type, labels, keycaps), `Mascot`. |
 | `src/styleframes/` | Six still key frames that fix the look before anything moves. |
 | `public/shots/` | Shots from the VM. Git-ignored: they are large and show a real account's answers. |
+| `audio/cut.py`, `audio/cuts.json` | Cuts the music beds out of the chosen track on bar lines and checks the splices. The map of which bars play when is the JSON. |
 | `public/audio/` | Music candidates and the chosen track. Git-ignored; the licence and measurements are in the brief. |
 
 Everything generated goes to `build/launch-video/` (git-ignored): `styleframes/` for the key frames, `out/` for renders, `review/` for contact sheets, `studio/` for the VM's state and logs.

@@ -1,0 +1,38 @@
+{
+  "source": "public/audio/candidates/1-ramp-it-up-120bpm.mp3",
+  "track": "Ramp It Up, Ahjay Stelino (Mixkit Stock Music Free License)",
+  "bpm": 120,
+  "firstBar": 1.65,
+  "structure": [
+    { "bars": "-1..6", "from": 0.0, "what": "intro, no drums" },
+    { "bars": "7..14", "from": 15.65, "what": "A: drums and bass enter" },
+    { "bars": "15..22", "from": 31.65, "what": "B: fuller bass, the lift" },
+    { "bars": "23..30", "from": 47.65, "what": "breakdown" },
+    { "bars": "31..46", "from": 63.65, "what": "D: the return; bar 39 (79.65) opens with the track's biggest hit" },
+    { "bars": "47..", "from": 95.65, "what": "ending bar and tail" }
+  ],
+  "edits": {
+    "60s-v1": {
+      "length": 60,
+      "note": "As the brief: silence under the cold open, the drop at 0:08, the lift at 0:24, the return at 0:40, stop on the track's own hit at 0:52. One splice, at 0:40.",
+      "pieces": [
+        { "at": 8.0, "from": 15.65, "length": 32.0 },
+        { "at": 40.0, "from": 67.65, "length": 12.0, "ring": 0.35, "fade": 0.55 }
+      ]
+    },
+    "60s-v2": {
+      "length": 60,
+      "note": "v1 plus the track's ending bar and tail under the end card from 0:56.5.",
+      "pieces": [
+        { "at": 8.0, "from": 15.65, "length": 32.0 },
+        { "at": 40.0, "from": 67.65, "length": 12.0, "ring": 0.35, "fade": 0.55 },
+        { "at": 56.5, "from": 95.65, "length": 3.5, "fade": 0.4 }
+      ]
+    },
+    "20s": {
+      "length": 20,
+      "note": "Six bars of the return running into the same hit at 0:16. No splice.",
+      "pieces": [{ "at": 4.0, "from": 67.65, "length": 12.0, "ring": 0.35, "fade": 0.55 }]
+    }
+  }
+}

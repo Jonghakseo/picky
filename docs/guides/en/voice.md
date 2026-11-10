@@ -24,6 +24,6 @@ Read the reply beside your cursor. In this example, Picky points out the Pivot t
 
 ## 3
 
-After following the guidance, ask, “Is this set up right?” You can keep asking questions about the updated screen.
+After following the guidance, ask, “Is this set up right?” and Picky answers from the updated screen. Keep asking as the screen changes.
 
 ![Client totals and the pivot editor, with a Picky numbered card pointing to Client, Sales, and SUM settings](../../../Picky/Resources/HubGuides/native-guide-voice-3-en.png)

@@ -12,7 +12,7 @@ Hand a long job like a quote comparison to a Pickle, and check its progress from
 
 ## 1
 
-Find the path to the folder containing the quotes you want to compare. For example, if you have two quote files in Documents/Quotes, open Quick Input (double-tap Control by default) and send “Pickle: compare ~/Documents/Quotes.” Asking for a Pickle creates a new Pickle in the Dock.
+Find the path to the folder containing the quotes you want to compare. For example, if you have two quote files in Documents/Quotes, open Quick Input (double-tap Control by default) and send “Pickle: check ~/Documents/Quotes.” Asking for a Pickle creates a new Pickle in the Dock.
 
 ![Quick Input over two open quotes, with a request to hand the quote comparison to a Pickle](../../../Picky/Resources/HubGuides/native-guide-pickle-1-en.png)
 

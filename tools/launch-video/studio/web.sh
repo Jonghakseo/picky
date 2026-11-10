@@ -3,7 +3,8 @@
 #
 #   backdrop-<lang>.mp4        the wordless loop behind the headline (Backdrop-<lang>), 1080p, no sound
 #   backdrop-<lang>-small.mp4  the same at 540p, for narrow screens
-#   backdrop-<lang>.jpg        its poster: what shows before the loop starts
+#   backdrop-<lang>.webp       its poster: what shows before the loop starts (the first thing the page loads, so kept small)
+#   backdrop-<lang>-small.webp the poster for narrow screens
 #   film-<lang>.mp4            the 60 second film with sound, from the master
 #   film-<lang>.jpg            its poster
 #
@@ -33,7 +34,8 @@ for lang in ko en; do
     ffmpeg -v error -y -i "$WORK/backdrop.mp4" -an "${x264[@]}" -crf 28 "$DEST/backdrop-$lang.mp4"
     ffmpeg -v error -y -i "$WORK/backdrop.mp4" -an -vf scale=960:540 "${x264[@]}" -crf 28 "$DEST/backdrop-$lang-small.mp4"
     # One second in: the whole desktop, tilted, after the first whip has settled.
-    ffmpeg -v error -y -ss 1 -i "$WORK/backdrop.mp4" -frames:v 1 -vf scale=1600:-2 -q:v 5 "$DEST/backdrop-$lang.jpg"
+    ffmpeg -v error -y -ss 1 -i "$WORK/backdrop.mp4" -frames:v 1 -vf scale=1600:-2 -c:v libwebp -quality 50 -compression_level 6 "$DEST/backdrop-$lang.webp"
+    ffmpeg -v error -y -ss 1 -i "$WORK/backdrop.mp4" -frames:v 1 -vf scale=960:-2 -c:v libwebp -quality 50 -compression_level 6 "$DEST/backdrop-$lang-small.webp"
   fi
   ffmpeg -v error -y -i "$master" -vf fps=30 "${x264[@]}" -crf 25 -c:a aac -b:a 128k "$DEST/film-$lang.mp4"
   ffmpeg -v error -y -ss 14.5 -i "$master" -frames:v 1 -vf scale=1600:-2 -q:v 5 "$DEST/film-$lang.jpg"

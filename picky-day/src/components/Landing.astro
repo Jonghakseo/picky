@@ -1,7 +1,9 @@
 ---
 // The landing page in both languages: `/` (en) and `/ko/` (ko). Kept outside
 // Starlight so it can use its own full-width layout.
-import "../styles/landing.css";
+// Inlined into the page (see <style> in <head>): a separate stylesheet costs one more round trip before
+// the first paint, and this page is the first one most visitors load.
+import landingCss from "../styles/landing.css?inline";
 import { LANGUAGE_STORAGE_KEY, REDIRECT_REFERRER_KEY } from "../language.ts";
 import { showBlogLinks } from "../blog-status.mjs";
 
@@ -326,8 +328,10 @@ const structuredData = {
 		<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />
 		<link rel="icon" href="/favicon-192.png" type="image/png" sizes="192x192" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-		<!-- The first screen's picture until the loop starts. -->
-		<link rel="preload" as="image" href={`/film/backdrop-${lang}.jpg`} fetchpriority="high" />
+		<!-- The first screen's picture until the loop starts: one file per layout, so a phone loads the small one. -->
+		<link rel="preload" as="image" type="image/webp" href={`/film/backdrop-${lang}.webp`} media="(min-width: 761px)" fetchpriority="high" />
+		<link rel="preload" as="image" type="image/webp" href={`/film/backdrop-${lang}-small.webp`} media="(max-width: 760px)" fetchpriority="high" />
+		<style set:html={landingCss}></style>
 	</head>
 	<body>
 		<nav class="site-nav" aria-label={lang === "ko" ? "사이트" : "Site"}>
@@ -345,21 +349,25 @@ const structuredData = {
 			Files come from tools/launch-video/studio/web.sh; the script is src/landing-film.ts.
 		-->
 		<header class="hero">
+			<!--
+				No source and no poster here. The picture is the element's CSS background (landing.css), and
+				src/landing-film.ts attaches the loop after the page has loaded, so megabytes of video never
+				compete with the text, the picture, and the images below.
+			-->
 			<video
 				class="hero-film"
-				poster={`/film/backdrop-${lang}.jpg`}
+				style={`--poster: url(/film/backdrop-${lang}.webp); --poster-small: url(/film/backdrop-${lang}-small.webp)`}
 				muted
 				loop
 				playsinline
-				preload="auto"
+				preload="none"
 				disablepictureinpicture
 				aria-hidden="true"
 				tabindex="-1"
 				data-film-backdrop
-			>
-				<source src={`/film/backdrop-${lang}-small.mp4`} media="(max-width: 760px)" type="video/mp4" />
-				<source src={`/film/backdrop-${lang}.mp4`} type="video/mp4" />
-			</video>
+				data-src={`/film/backdrop-${lang}.mp4`}
+				data-src-small={`/film/backdrop-${lang}-small.mp4`}
+			></video>
 			<div class="hero-shade"></div>
 			<div class="hero-copy">
 				<!-- Sized from the SVG (1940x512) so nothing moves when it arrives. -->
@@ -391,7 +399,8 @@ const structuredData = {
 
 		<!-- The whole film. It opens silent; sound is one button away. -->
 		<dialog class="theater" aria-label={copy.film.label} data-film-theater>
-			<video src={`/film/film-${lang}.mp4`} poster={`/film/film-${lang}.jpg`} controls muted playsinline preload="none"></video>
+			<!-- Its poster is set when the dialog opens: a poster attribute would load with the page. -->
+			<video src={`/film/film-${lang}.mp4`} data-poster={`/film/film-${lang}.jpg`} controls muted playsinline preload="none"></video>
 			<div class="theater-bar">
 				<button class="theater-button" type="button" aria-pressed="false" data-film-sound data-label-on={copy.film.soundOn} data-label-off={copy.film.soundOff}>
 					<svg class="when-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3l5-4v13l-5-4H4z" fill="currentColor" /><path d="M16.5 9.5l5 5m0-5l-5 5" /></svg>

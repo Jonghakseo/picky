@@ -470,7 +470,26 @@ const failedSession = session({
   status: "failed",
   updatedAt: at(196),
   lastSummary: "pnpm build 종료 코드 1",
+  lastRequest: { source: "followUp", text: "알림 큐를 새 스키마로 옮겨 줘" },
   messages: [
+    message({ id: "f0a", kind: "user_text", text: "/skill:unslop 이 릴리즈 노트 문단을 다듬어 줘", createdAt: at(260), originatedBy: "user" }),
+    message({
+      id: "f0b",
+      kind: "command_receipt",
+      text: "/deploy staging",
+      createdAt: at(255),
+      commandReceipt: { command: "/deploy staging", status: "failed", detail: "unknown command" },
+    }),
+    message({ id: "f0c", kind: "user_text", text: "어제 회의에서 나온 결정부터 정리해 줘\npicky://meeting/m-0924?t=12:30\npicky://inbox/01J9X", createdAt: at(250), originatedBy: "user" }),
+    message({ id: "f0d", kind: "user_text", text: "picky://hub/integrations", createdAt: at(248), originatedBy: "main_agent" }),
+    message({
+      id: "f0e",
+      kind: "user_text",
+      text: "Pull request #6296 has new activity. Review the comments and CI results and address them.",
+      createdAt: at(245),
+      githubActivity: { repo: "creatrip/picky", number: 6296, url: "https://github.com/creatrip/picky/pull/6296", trigger: "user", reviews: 2, ciFailed: {} },
+    }),
+    message({ id: "f0f", kind: "system", text: "Cancelled by user", createdAt: at(240), presentation: { code: "sessionCancelledByUser" } }),
     message({ id: "f1", kind: "user_text", text: "알림 큐를 새 스키마로 옮겨 줘", createdAt: at(230), originatedBy: "user" }),
     message({
       id: "f2",

@@ -46,11 +46,13 @@ const SUBAGENT_LIFECYCLE_NOTIFICATIONS = [
  * False for the duplicate surfaces of background work. The journal keeps them
  * for Pi, reconnect and reports; only the conversation row is suppressed.
  *
- * Unlike the HUD this does not hide `subagent_invocation`: the Mac moves those
- * runs into the task footer, and the phone has no such surface yet, so hiding
- * them here would drop the delegation from the room entirely.
+ * A `subagent_invocation` is hidden too: the background work footer
+ * (`BackgroundWorkFooter`, `policy/background-work.ts`) lists the same delegated
+ * agents with their state and elapsed time, so a conversation row would only
+ * repeat them.
  */
 export function isBackgroundWorkVisible(message: PickySessionMessage): boolean {
+  if (message.kind === "subagent_invocation") return false;
   if (message.kind !== "system") return true;
   const customType = message.customType?.trim() ?? "";
   if (customType.length > 0) return !HIDDEN_CUSTOM_TYPES.has(customType);

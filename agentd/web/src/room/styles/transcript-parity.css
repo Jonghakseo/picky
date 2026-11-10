@@ -1,0 +1,295 @@
+/* ====================================================================
+ * Transcript parity with the Pickle HUD
+ * Rows and bubbles that room.css does not draw: tap actions under a bubble, the command and
+ * skill chip, message origin, the pull request hand-off line, pasted `picky://` lines,
+ * the steer cancel confirmation, the report sheet and inline question copy.
+ * ==================================================================== */
+
+/* A bubble row with its action strip under it. The gap is the one a steer's link row uses. */
+.bubble-unit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* ---------- tap actions: copy, edit, open as report ----------
+ * The Mac keeps these in a bubble's context menu and hover icon. The strip is in the tab
+ * order while closed: clipped until the bubble is tapped or a button takes focus. */
+.bubble-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1) var(--ds-space-3);
+  padding: 0 var(--ds-space-1);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+}
+
+.bubble-actions--user {
+  justify-content: flex-end;
+}
+
+.bubble-actions--agent {
+  justify-content: flex-start;
+}
+
+.bubble-actions:not(.is-open):not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.bubble-action {
+  position: relative;
+  color: inherit;
+  font: inherit;
+}
+
+/* Link text stays 11pt as on the Mac; the tap target grows to 44pt around it. */
+.bubble-action::after {
+  content: "";
+  position: absolute;
+  inset: -16px -8px;
+}
+
+/* ---------- message origin and chip ---------- */
+
+/* PickyUserBubbleSurfaceView: a message a Pi extension sent is tinted surface2 @ 0.92. */
+.bubble--user.bubble--pi {
+  background: color-mix(in srgb, var(--ds-color-surface2) 92%, transparent);
+}
+
+.bubble-origin {
+  margin-bottom: 2px;
+  font: var(--hud-type-meta);
+  color: var(--ds-color-text-secondary);
+}
+
+/* Header row above a user bubble's body: the invoked slash command or skill. */
+.bubble-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 5px;
+}
+
+.bubble-chip:last-child {
+  margin-bottom: 0;
+}
+
+.bubble-chip svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.bubble-chip.is-skill svg {
+  color: var(--ds-color-info);
+}
+
+.bubble-chip.is-command svg {
+  color: var(--ds-color-text-secondary);
+}
+
+.bubble-chip.is-failedCommand svg {
+  color: var(--ds-color-destructive-text);
+}
+
+.bubble-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--hud-type-supporting-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.bubble-chip-meta {
+  flex: none;
+  font: var(--hud-type-meta);
+  color: var(--ds-color-text-tertiary);
+}
+
+.bubble-chip.is-failedCommand .bubble-chip-meta {
+  color: var(--ds-color-destructive-text);
+}
+
+/* ---------- pull request hand-off ----------
+ * PickyGithubActivityReferenceView: one quiet line, right-aligned, tertiary tone. */
+.github-activity {
+  min-width: 0;
+}
+
+.github-activity-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-width: 0;
+  max-width: min(96%, calc(100% - 16px));
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+  text-align: right;
+}
+
+.github-activity-line svg {
+  flex: none;
+}
+
+.github-activity-line span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.github-activity-line:not(:disabled):active {
+  color: var(--ds-color-text-secondary);
+}
+
+.github-activity-line::after {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
+}
+
+/* ---------- pasted picky:// links ----------
+ * PickyMessageReferenceLinksView: a line each under the bubble; a message of only links
+ * keeps no empty bubble and holds its lines in one thin capsule tinted like the user bubble. */
+.reference-links {
+  margin-top: calc(var(--ds-space-1) - var(--ds-space-2));
+}
+
+.reference-links-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(96%, calc(100% - 16px));
+}
+
+/* The lines size the column, so a percentage of it would collapse them. */
+.reference-links-body .inbox-reference-body {
+  max-width: 100%;
+}
+
+.reference-links.is-grouped {
+  margin-top: 0;
+}
+
+.reference-links.is-grouped .reference-links-body {
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ds-color-accent-subtle) 95%, transparent);
+}
+
+/* ---------- steer cancel confirmation ---------- */
+.steer-links .steer-confirm {
+  color: var(--ds-color-text-secondary);
+}
+
+.steer-links .steer-failed {
+  color: var(--ds-color-destructive-text);
+}
+
+.steer-links button.is-destructive {
+  color: var(--ds-color-destructive-text);
+}
+
+.steer-links button:disabled {
+  opacity: 0.5;
+}
+
+/* ---------- compaction: open the kept summary as a report ---------- */
+.compact-done-report {
+  position: relative;
+  align-self: flex-start;
+  margin-top: var(--ds-space-1);
+  font: var(--hud-type-status-semibold);
+  color: var(--ds-color-accent-text);
+}
+
+.compact-done-report::after {
+  content: "";
+  position: absolute;
+  inset: -16px -8px;
+}
+
+/* ---------- inline question copy ----------
+ * Title, body and description are labels: inline markdown only, so paragraphs lose their gaps. */
+.md--inline > p {
+  margin: 0;
+}
+
+.md--inline > p + p {
+  margin-top: 4px;
+}
+
+.md--inline code {
+  font: var(--hud-type-label-monospaced-medium);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- report sheet ----------
+ * This file loads before room.css, so these selectors carry the extra class that wins over
+ * the shared sheet rules. */
+.sheet-backdrop.report-sheet {
+  z-index: 20;
+}
+
+.sheet-panel.report-panel {
+  flex: 1 1 auto;
+  max-height: none;
+  border-radius: 0;
+  padding-top: env(safe-area-inset-top);
+}
+
+.report-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report-copy {
+  position: relative;
+  min-height: 28px;
+  padding: 0 var(--ds-space-2);
+  border-radius: var(--ds-radius-control);
+  font: var(--hud-type-supporting-semibold);
+  color: var(--ds-color-accent-text);
+}
+
+.report-copy::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) 0;
+}
+
+.report-body {
+  padding: var(--ds-space-3) var(--ds-space-4) var(--ds-space-6);
+  overflow-wrap: anywhere;
+  font: var(--hud-type-body);
+  color: var(--ds-color-text-body);
+}
+
+.report-empty {
+  margin: 0;
+  color: var(--ds-color-text-tertiary);
+}
+
+.room-view.is-wide .sheet-backdrop.report-sheet {
+  justify-content: center;
+  align-items: center;
+}
+
+.room-view.is-wide .sheet-panel.report-panel {
+  flex: none;
+  width: min(760px, 100%);
+  height: 100%;
+  border-radius: 0;
+}

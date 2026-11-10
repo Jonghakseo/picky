@@ -62,6 +62,17 @@ export function crossesDay(previous: number | null, current: number): boolean {
   return startOfDay(previous) !== startOfDay(current);
 }
 
+/**
+ * Whether the divider above the first visible message shows
+ * (`PickyConversationDateDividerPolicy.showsLeadingDivider`). A conversation that stays
+ * within one day does not need it, unless the top marker row is shown. The rule never
+ * depends on today's date, so passing midnight with the room open does not insert a
+ * divider above rows on screen.
+ */
+export function showsLeadingDivider(firstAt: number, lastAt: number, topMarkerShown: boolean): boolean {
+  return topMarkerShown || startOfDay(firstAt) !== startOfDay(lastAt);
+}
+
 export function fileName(path: string): string {
   const parts = path.split("/").filter((part) => part.length > 0);
   return parts[parts.length - 1] ?? path;

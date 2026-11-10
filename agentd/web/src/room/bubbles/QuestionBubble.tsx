@@ -8,7 +8,9 @@
  * a time. An answered askUserQuestion keeps its form on screen, locked, so the
  * context behind the choice stays readable; the header folds it to one line.
  * Other answered or skipped questions collapse to one line that carries the
- * answer summary and expand on tap, with no controls redrawn.
+ * answer summary and expand on tap, with no controls redrawn. What the user picked or typed
+ * in an unanswered question is kept per request while the bubble is off screen
+ * (`policy/question-drafts.ts`). Title, body and description take inline markdown only.
  */
 import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -17,6 +19,8 @@ import type { JSX } from "preact";
 import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "../../../../src/protocol";
 import { CheckCircle, Checkmark, ChevronDown, ChevronRight, MinusCircle, QuestionCircle } from "../icons";
 import { t } from "../i18n";
+import { Markdown } from "../markdown/Markdown";
+import { questionDrafts } from "../policy/question-drafts";
 import {
   CANCELLED_ANSWER,
   OTHER_SENTINEL,
@@ -28,6 +32,7 @@ import {
   displayAnswer,
   formAnswerPayload,
   formQuestionKey,
+  inlineQuestionMarkdown,
   isOptionSelected,
   isOtherSelected,
   isPrimaryEnabled,
@@ -35,6 +40,7 @@ import {
   optionsLayout,
   seedFormState,
   selectOption,
+  showsQuestionDescription,
   usesSteps,
   type FormQuestion,
   type FormState,
@@ -51,18 +57,54 @@ export interface QuestionBubbleProps {
   /** The question was closed without an answer. */
   cancelled?: boolean;
   onAnswer: (value: unknown) => Promise<boolean>;
+  /** Opens an http(s) link in the title, body or description. */
+  onOpenExternal?: ((url: string) => void) | undefined;
+  onOpenFile?: ((path: string) => void) | undefined;
 }
 
-export function QuestionBubble({ request, active, answerRows, answerValues, cancelled, onAnswer }: QuestionBubbleProps): JSX.Element {
+/** Question copy is a label: inline markdown only, so block syntax is dropped (`PickyQuestionMarkdown`). */
+function QuestionText({ text, onOpenExternal, onOpenFile }: { text: string } & Pick<QuestionBubbleProps, "onOpenExternal" | "onOpenFile">): JSX.Element {
+  return <Markdown class="md md--inline" text={inlineQuestionMarkdown(text)} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
+}
+
+export function QuestionBubble({
+  request,
+  active,
+  answerRows,
+  answerValues,
+  cancelled,
+  onAnswer,
+  onOpenExternal,
+  onOpenFile,
+}: QuestionBubbleProps): JSX.Element {
   const [expanded, setExpanded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [lastValue, setLastValue] = useState<unknown>(undefined);
-  const [text, setText] = useState(request.text ?? "");
-  const [form, setForm] = useState<FormState>(() => seedFormState(request.questions ?? []));
-  const [step, setStep] = useState(0);
+  // What was picked or typed before this bubble left the screen comes back with it.
+  const [draft] = useState(() => (active ? questionDrafts.draft(request.id) : undefined));
+  const [text, setText] = useState(draft?.text ?? request.text ?? "");
+  const [form, setForm] = useState<FormState>(() => draft?.form ?? seedFormState(request.questions ?? []));
+  const [step, setStep] = useState(draft?.step ?? 0);
   const otherField = useRef<HTMLInputElement | null>(null);
   const method = answerableMethod(request);
+  const settled = useRef(false);
+  const mounted = useRef(false);
+
+  // The draft follows the edits; it is dropped once the question closes or the answer is taken.
+  useEffect(() => {
+    if (!active) {
+      questionDrafts.removeDraft(request.id);
+      return;
+    }
+    // The first run is the state the bubble started with, which is not an edit.
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    if (settled.current) return;
+    questionDrafts.setDraft(request.id, { text, form, step });
+  }, [active, request.id, text, form, step]);
 
   async function send(value: unknown): Promise<void> {
     setSubmitting(true);
@@ -70,6 +112,10 @@ export function QuestionBubble({ request, active, answerRows, answerValues, canc
     const ok = await onAnswer(value);
     setSubmitting(false);
     setFailed(!ok);
+    if (ok) {
+      settled.current = true;
+      questionDrafts.removeDraft(request.id);
+    }
   }
 
   if (!active && canShowAnsweredForm(request, answerValues, cancelled === true)) {
@@ -141,9 +187,30 @@ export function QuestionBubble({ request, active, answerRows, answerValues, canc
           </span>
         ) : null}
       </div>
-      {heading ? <div class="q-title">{heading}</div> : null}
-      {request.prompt && request.prompt !== heading ? <div class="q-body">{request.prompt}</div> : null}
-      {request.description ? <div class="q-description">{request.description}</div> : null}
+      {heading ? (
+        <div class="q-title">
+          <QuestionText text={heading} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
+        </div>
+      ) : null}
+      {request.prompt && request.prompt !== heading ? (
+        <div class="q-body">
+          <QuestionText text={request.prompt} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
+        </div>
+      ) : null}
+      {request.description && showsQuestionDescription(stepped, stepIndex) ? (
+        <div class="q-description">
+          <QuestionText text={request.description} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
+        </div>
+      ) : null}
+
+      {method === null ? (
+        // A method this phone cannot draw still has to be closable, or the Pickle waits for it forever.
+        <div class="q-foot">
+          <button class="q-btn is-ghost" type="button" disabled={disabled} onClick={() => void send(CANCELLED_ANSWER)}>
+            {t("common.dismiss")}
+          </button>
+        </div>
+      ) : null}
 
       {method === "confirm" ? (
         <div class="q-foot">
@@ -524,9 +591,21 @@ function AnsweredQuestion({ request, values, answerRows }: AnsweredQuestionProps
       </button>
       {collapsed ? null : (
         <Fragment>
-          {heading ? <div class="q-title">{heading}</div> : null}
-          {request.prompt && request.prompt !== heading ? <div class="q-body">{request.prompt}</div> : null}
-          {request.description ? <div class="q-description">{request.description}</div> : null}
+          {heading ? (
+            <div class="q-title">
+              <QuestionText text={heading} />
+            </div>
+          ) : null}
+          {request.prompt && request.prompt !== heading ? (
+            <div class="q-body">
+              <QuestionText text={request.prompt} />
+            </div>
+          ) : null}
+          {request.description && showsQuestionDescription(stepped, index, true) ? (
+            <div class="q-description">
+              <QuestionText text={request.description} />
+            </div>
+          ) : null}
           {stepped ? (
             <Fragment>
               <div class="q-progress" aria-hidden="true">

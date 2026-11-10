@@ -2,9 +2,11 @@
  * Runtime error bubble.
  * Source: Picky/HUD/Conversation/Bubbles/PickyErrorBubbleView.swift.
  *
- * The chip resends the request Pi never accepted (a runtime race), or steers a
- * short continuation prompt when the failure was reported for a request that
- * did arrive.
+ * The chip resends the request Pi never accepted (a runtime race or a refused
+ * sign-in), or steers a short continuation prompt when the failure was reported
+ * for a request that did arrive. Only the newest error of a failed Pickle offers
+ * it. A sentence Picky itself worded comes from the catalog; a runtime or shell
+ * message the daemon quoted stays exactly as it arrived.
  */
 import type { JSX } from "preact";
 
@@ -13,16 +15,23 @@ import { Refresh, Warning } from "../icons";
 import { t } from "../i18n";
 import type { ErrorRecovery } from "../policy/message";
 import { errorRecoveryLabelKey } from "../policy/message";
+import { localizedPresentationText } from "../policy/presentation-copy";
 
 export interface ErrorBubbleProps {
   message: PickySessionMessage;
-  /** `null` hides the chip: nothing is left to retry. */
+  /** `null` hides the chip: nothing is left to retry, or this is not the newest error of a failed Pickle. */
   recovery: ErrorRecovery | null;
   onRecover: (recovery: ErrorRecovery) => void;
+  /**
+   * This error asks for an AI account and may still be recovered. Connecting one happens in
+   * Picky on the Mac, so the bubble says where instead of offering a button.
+   */
+  connectAccountOnMac?: boolean;
 }
 
-export function ErrorBubble({ message, recovery, onRecover }: ErrorBubbleProps): JSX.Element {
+export function ErrorBubble({ message, recovery, onRecover, connectAccountOnMac }: ErrorBubbleProps): JSX.Element {
   const title = errorTitle(message.text);
+  const detail = localizedPresentationText(message) ?? message.errorMessage;
   return (
     <div class="e-bubble">
       <div class="e-header">
@@ -30,8 +39,9 @@ export function ErrorBubble({ message, recovery, onRecover }: ErrorBubbleProps):
         <span>{t("hud.error.header")}</span>
       </div>
       {title ? <div class="e-title">{title}</div> : null}
-      {message.errorMessage ? <div class="e-message">{message.errorMessage}</div> : null}
+      {detail ? <div class="e-message">{detail}</div> : null}
       {message.errorContext ? <div class="e-context">{message.errorContext}</div> : null}
+      {connectAccountOnMac ? <div class="e-context">{t("remote.room.error.connectAccountOnMac")}</div> : null}
       {recovery ? (
         <button class="e-chip" type="button" onClick={() => onRecover(recovery)}>
           <Refresh />

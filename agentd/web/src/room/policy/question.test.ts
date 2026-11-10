@@ -9,11 +9,13 @@ import {
   displayAnswer,
   formAnswerPayload,
   isFormComplete,
+  inlineQuestionMarkdown,
   isPrimaryEnabled,
   optionsLayout,
   resolveQuestionRequest,
   seedFormState,
   selectOption,
+  showsQuestionDescription,
   type FormQuestion,
 } from "./question";
 
@@ -197,5 +199,22 @@ describe("answered form", () => {
     expect(canShowAnsweredForm(asked, { version: "b2" }, true)).toBe(false);
     expect(canShowAnsweredForm(asked, undefined, false)).toBe(false);
     expect(canShowAnsweredForm(request({ id: "s", method: "select", options: ["a"] }), { q1: "a" }, false)).toBe(false);
+  });
+});
+
+describe("question copy markdown", () => {
+  it("keeps bold, code and links and drops block syntax", () => {
+    expect(inlineQuestionMarkdown("## **경고**\n> `config.json`을 [문서](https://picky.day)대로 지울까요?")).toBe(
+      "**경고**\n`config.json`을 [문서](https://picky.day)대로 지울까요?",
+    );
+    expect(inlineQuestionMarkdown("```\n코드\n```")).toBe("\n코드\n");
+  });
+
+  it("shows the description under the first step only", () => {
+    expect(showsQuestionDescription(false, 0)).toBe(true);
+    expect(showsQuestionDescription(true, 0)).toBe(true);
+    expect(showsQuestionDescription(true, 1)).toBe(false);
+    // A locked, answered form keeps it whatever step is viewed.
+    expect(showsQuestionDescription(true, 2, true)).toBe(true);
   });
 });

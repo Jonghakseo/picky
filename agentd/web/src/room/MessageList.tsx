@@ -7,14 +7,13 @@
  * its own what a message looks like.
  */
 import type { JSX } from "preact";
-import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type {
   PickyAgentSession,
   PickyExtensionUiRequest,
   PickyQueueItem,
   PickySessionMessage,
-  PickySubagentRun,
 } from "../../../src/protocol";
 import type { RemoteCommand, RemoteCronRun, RemoteMainState } from "../../../src/remote/protocol";
 import { cronRuleText, upcomingCronRuns } from "../app/schedule-marks";
@@ -28,12 +27,14 @@ import {
   PresenceRow,
   ScheduledRow,
   ScreenContextThumbnails,
-  SubagentRuns,
   ToolImageBubble,
   UserBubble,
+  plainUserBody,
 } from "./bubbles/Bubbles";
 import { ErrorBubble } from "./bubbles/ErrorBubble";
+import { GithubActivityLine } from "./bubbles/GithubActivityLine";
 import { QuestionBubble } from "./bubbles/QuestionBubble";
+import { MessageReferenceLinks } from "./bubbles/ReferenceLines";
 import { MainBlock } from "./MainTaskBlocks";
 import {
   CompactCompletionRow,
@@ -42,7 +43,7 @@ import {
   NotifyBubble,
 } from "./bubbles/SystemBubbles";
 import type { RoomActions } from "./contract";
-import { crossesDay, dateDividerTitle, parseTimestamp, timeOfDay } from "./format";
+import { crossesDay, dateDividerTitle, parseTimestamp, showsLeadingDivider, timeOfDay } from "./format";
 import { locale, t } from "./i18n";
 import { ClockArrowCirclepath, Flag } from "./icons";
 import { Markdown } from "./markdown/Markdown";
@@ -64,13 +65,20 @@ import {
   bubbleKind,
   errorRecovery,
   mergeTurnActivitySnapshots,
+  recoverableErrorId,
   visibleActivityCounts,
 } from "./policy/message";
 import { derivePresence } from "./policy/presence";
+import { localizedForDisplay, messageBodyText } from "./policy/presentation-copy";
 import { resolveQuestionRequest } from "./policy/question";
+import { offersReport, openAsReportMarkdown, reportTitle } from "./policy/report";
 import { absoluteDetail, relativeTitle } from "./policy/schedule";
 import { extensionCustomMessagePresentation } from "./policy/system-message";
+import { userBubbleContent } from "./policy/user-message";
+import { ReportSheet } from "./ReportSheet";
+import type { ReportDocument } from "./ReportSheet";
 import { memo } from "../ui/memo";
+import "./styles/transcript-parity.css";
 
 export type QueueEdit =
   | { kind: "queue"; itemId: string; text: string }
@@ -90,6 +98,12 @@ export interface MessageListProps {
   now: number;
   /** Session Cron runs for this Pickle, from the room list. */
   cronRuns?: readonly RemoteCronRun[];
+  /**
+   * Puts a sent message's text back in the composer to edit and send again. Keep it stable
+   * between renders: a new function redraws every row. Without it a user bubble offers no
+   * "입력창에서 수정".
+   */
+  onReuseText?: (text: string) => void;
 }
 
 /**
@@ -107,6 +121,9 @@ interface RowEnvironment {
   sessionId: string;
   actions: RoomActions;
   send: (command: RemoteCommand) => Promise<boolean>;
+  /** Opens one message as a report; stable, it reads the Pickle's name when called. */
+  openReport: (message: PickySessionMessage) => void;
+  onReuseText?: ((text: string) => void) | undefined;
 }
 
 function SessionRows({
@@ -118,13 +135,30 @@ function SessionRows({
   onRestore,
   now,
   cronRuns,
+  onReuseText,
 }: MessageListProps & { session: PickyAgentSession }): JSX.Element {
   const language = locale();
   // The store keeps `session.messages` as the same list until a message changes (store.ts `materializeSharing`).
   const messages = useMemo(() => mergeTurnActivitySnapshots(session.messages ?? []), [session.messages]);
-  const env = useMemo<RowEnvironment>(() => ({ sessionId, actions, send }), [sessionId, actions, send]);
+  const [report, setReport] = useState<ReportDocument | null>(null);
+  const pickleTitle = useRef(session.title);
+  pickleTitle.current = session.title;
+  const openReport = useCallback((message: PickySessionMessage) => {
+    const markdown = openAsReportMarkdown(message);
+    if (markdown !== null) setReport({ title: reportTitle(message, pickleTitle.current), markdown });
+  }, []);
+  const env = useMemo<RowEnvironment>(
+    () => ({ sessionId, actions, send, openReport, onReuseText }),
+    [sessionId, actions, send, openReport, onReuseText],
+  );
   const pending = session.pendingExtensionUiRequest;
   const history = useHistoryWindow(sessionId, messages, pending);
+  // Only the newest error of a failed Pickle offers recovery; the rest are history.
+  const recoverableId = recoverableErrorId(messages, session.status);
+  const firstAt = parseTimestamp(messages[history.start]?.createdAt);
+  const lastAt = parseTimestamp(messages[messages.length - 1]?.createdAt);
+  // A conversation that stays within one day needs no divider above its first message.
+  const leadingDivider = firstAt === null || lastAt === null || showsLeadingDivider(firstAt, lastAt, history.showsTopMarker);
   let previousDay: number | null = null;
   // createdAt of the visible user/command message that opened the current turn,
   // the same boundary PickyTurnGrouper uses for the HUD's turn duration.
@@ -151,7 +185,9 @@ function SessionRows({
     const message = messages[index];
     const at = parseTimestamp(message.createdAt);
     if (at !== null && crossesDay(previousDay, at)) {
-      rows.push(<DateDivider key={`day-${message.id}`} title={dateDividerTitle(at, now, language)} />);
+      if (previousDay !== null || leadingDivider) {
+        rows.push(<DateDivider key={`day-${message.id}`} title={dateDividerTitle(at, now, language)} />);
+      }
       previousDay = at;
     }
     const kind = bubbleKind(message);
@@ -172,8 +208,8 @@ function SessionRows({
         activityLabel={activityLabel}
         // Only the rows that read these get them, so a new question or request redraws only those rows.
         pendingRequest={kind === "question" ? pending : undefined}
-        lastRequest={kind === "error" ? session.lastRequest : undefined}
-        subagentRuns={kind === "subagentInvocation" ? session.subagentRuns : undefined}
+        recoverable={kind === "error" ? message.id === recoverableId : undefined}
+        lastRequest={kind === "error" && message.id === recoverableId ? session.lastRequest : undefined}
         env={env}
       />,
     );
@@ -195,17 +231,17 @@ function SessionRows({
         text={text}
         onEdit={
           itemId && restorable
-            ? () => {
+            ? async () => {
                 // Removed first, so a steer the Pickle already took never comes back as a draft.
-                void send({ type: "session.queue.remove", sessionId, itemId }).then((ok) => {
-                  if (ok) onRestore(item);
-                });
+                const ok = await send({ type: "session.queue.remove", sessionId, itemId });
+                if (ok) onRestore(item);
+                return ok;
               }
             : undefined
         }
-        onRemove={() => {
-          if (itemId) void send({ type: "session.queue.remove", sessionId, itemId });
-        }}
+        onRemove={() => (itemId ? send({ type: "session.queue.remove", sessionId, itemId }) : undefined)}
+        // One stray tap must not lose the message (PickyPendingSteerBubbleView).
+        confirmRemove
       />,
     );
   }
@@ -217,9 +253,7 @@ function SessionRows({
         key={`queued-followup-${itemId ?? text}`}
         text={text}
         onEdit={itemId ? () => onEdit({ kind: "queue", itemId, text }) : undefined}
-        onRemove={() => {
-          if (itemId) void send({ type: "session.queue.remove", sessionId, itemId });
-        }}
+        onRemove={() => (itemId ? send({ type: "session.queue.remove", sessionId, itemId }) : undefined)}
         onSendNow={itemId ? () => void send({ type: "session.queue.sendNow", sessionId, itemId }) : undefined}
       />,
     );
@@ -257,7 +291,19 @@ function SessionRows({
   const presence = derivePresence(session, now);
   if (presence) rows.push(<PresenceRow key="presence" presence={presence} now={now} />);
 
-  return <div class="msgs">{rows}</div>;
+  return (
+    <div class="msgs">
+      {rows}
+      {report ? (
+        <ReportSheet
+          report={report}
+          onDismiss={() => setReport(null)}
+          onOpenExternal={actions.openExternal}
+          onOpenFile={actions.openFile}
+        />
+      ) : null}
+    </div>
+  );
 }
 
 interface MessageRowProps {
@@ -268,8 +314,9 @@ interface MessageRowProps {
   /** "19분 동안 완료": activity summaries only. */
   activityLabel?: string;
   pendingRequest?: PickyExtensionUiRequest;
+  /** An error row: it is the newest error of a failed Pickle, so it may offer recovery. */
+  recoverable?: boolean | undefined;
   lastRequest?: PickyAgentSession["lastRequest"];
-  subagentRuns?: PickySubagentRun[];
   env: RowEnvironment;
 }
 
@@ -284,47 +331,43 @@ const MessageRow = memo(function MessageRow({
   time,
   activityLabel,
   pendingRequest,
+  recoverable,
   lastRequest,
-  subagentRuns,
   env,
 }: MessageRowProps): JSX.Element | null {
   const { sessionId, actions, send } = env;
   const links = { onOpenExternal: actions.openExternal, onOpenFile: actions.openFile };
+  const report = () => env.openReport(message);
   switch (kind) {
     case "userText":
-      return (
-        <>
-          <UserBubble text={message.text ?? ""} time={time} {...links} />
-          {message.screenContext ? (
-            <ScreenContextThumbnails screenContext={message.screenContext} fileUrl={actions.fileUrl} onOpen={actions.openFile} />
-          ) : null}
-          {message.inboxItem ? <MessageReferenceLine kind="inbox" reference={message.inboxItem} /> : null}
-        </>
-      );
+      return <UserMessage message={message} time={time} env={env} />;
     case "agentText":
-      return <AgentBubble text={message.text ?? ""} time={time} {...links} />;
+      return <AgentBubble text={messageBodyText(message)} time={time} onOpenAsReport={offersReport(message) ? report : undefined} {...links} />;
     case "question": {
       const copy = message.question;
       if (!copy) return null;
       const { request, active } = resolveQuestionRequest(copy, pendingRequest, message.cancelledAt);
       return (
         <QuestionBubble
-          request={request}
+          // The Gmail confirmations read in the catalog's words; answers keep the daemon's values.
+          request={localizedForDisplay(request)}
           active={active}
           {...(message.answerRows ? { answerRows: message.answerRows } : {})}
           {...(message.answerValues ? { answerValues: message.answerValues } : {})}
           cancelled={message.cancelledAt !== undefined}
           onAnswer={(value) => send({ type: "session.answer", sessionId, requestId: request.id, value })}
+          {...links}
         />
       );
     }
     case "questionFallback":
-      return <AgentBubble text={message.text ?? t("hud.question.empty")} time={time} {...links} />;
+      return <AgentBubble text={message.text ?? t("hud.question.empty")} time={time} copyable={message.text !== undefined} {...links} />;
     case "error":
       return (
         <ErrorBubble
           message={message}
-          recovery={errorRecovery(message, lastRequest, t(CONTINUE_PROMPT_KEY))}
+          recovery={recoverable ? errorRecovery(message, lastRequest, t(CONTINUE_PROMPT_KEY)) : null}
+          connectAccountOnMac={recoverable === true && message.presentation?.code === "providerAuthRequired"}
           onRecover={(choice: ErrorRecovery) => {
             void send({ type: "session.send", sessionId, text: choice.text, kind: "steer" });
           }}
@@ -337,31 +380,75 @@ const MessageRow = memo(function MessageRow({
           counts={visibleActivityCounts(message.activitySnapshot)}
         />
       );
-    case "subagentInvocation": {
-      const runs = invocationRuns(message.subagentInvocation, subagentRuns ?? []);
-      return runs.length > 0 ? <SubagentRuns runs={runs} /> : null;
-    }
     case "toolImage": {
       const toolImage = message.toolImage;
       if (!toolImage) return null;
       return <ToolImageBubble toolImage={toolImage} src={actions.fileUrl(toolImage.path)} onOpen={() => actions.openFile(toolImage.path)} />;
     }
     case "compactCompletion":
-      return <CompactCompletionRow message={message} />;
+      return <CompactCompletionRow message={message} onOpenAsReport={offersReport(message) ? report : undefined} />;
     case "compactFailure":
       return <CompactFailureBubble message={message} />;
     case "notify":
       return <NotifyBubble message={message} {...links} />;
     case "extensionCustomMessage": {
       const presentation = extensionCustomMessagePresentation(message);
-      return presentation ? <ExtensionCustomMessageBubble presentation={presentation} /> : null;
+      return presentation ? <ExtensionCustomMessageBubble presentation={presentation} onOpenAsReport={offersReport(message) ? report : undefined} /> : null;
     }
-    case "systemText":
+    case "systemText": {
       // The HUD draws a plain system line through the agent bubble surface.
       // A date divider would not: its label is `white-space: nowrap`.
-      return (message.text ?? "").trim().length > 0 ? <AgentBubble text={message.text ?? ""} time={time} {...links} /> : null;
+      const text = messageBodyText(message);
+      return text.trim().length > 0 ? <AgentBubble text={text} time={time} onOpenAsReport={offersReport(message) ? report : undefined} {...links} /> : null;
+    }
   }
 });
+
+interface UserMessageProps {
+  message: PickySessionMessage;
+  time: string | null;
+  env: RowEnvironment;
+}
+
+/**
+ * A user message: the bubble with its command or skill chip and its origin, then what hangs
+ * under it (screenshots, the inbox item or meeting it was about, pasted `picky://` links). A
+ * pull request hand-off draws its one-line reference instead of the model's instruction.
+ */
+function UserMessage({ message, time, env }: UserMessageProps): JSX.Element {
+  const { actions } = env;
+  const content = userBubbleContent(message);
+  const { actionText } = content;
+  const github = message.githubActivity;
+  return (
+    <>
+      {github ? (
+        <GithubActivityLine reference={github} onOpenExternal={actions.openExternal} />
+      ) : content.onlyReferences ? null : (
+        <UserBubble
+          folded={content.folded}
+          expanded={content.expanded}
+          foldable={content.foldable}
+          headerKind={content.headerKind}
+          headerTitle={content.headerTitle}
+          fromMainAgent={content.fromMainAgent}
+          fromPiExtension={content.fromPiExtension}
+          time={time}
+          actionText={actionText}
+          onReuseText={env.onReuseText && actionText !== null ? () => env.onReuseText?.(actionText) : undefined}
+          onOpenAsReport={offersReport(message) ? () => env.openReport(message) : undefined}
+          onOpenExternal={actions.openExternal}
+          onOpenFile={actions.openFile}
+        />
+      )}
+      {message.screenContext ? (
+        <ScreenContextThumbnails screenContext={message.screenContext} fileUrl={actions.fileUrl} onOpen={actions.openFile} />
+      ) : null}
+      {message.inboxItem ? <MessageReferenceLine kind="inbox" reference={message.inboxItem} /> : null}
+      {github ? null : <MessageReferenceLinks links={content.references} grouped={content.onlyReferences} />}
+    </>
+  );
+}
 
 interface HistoryWindow {
   /** Index of the first message drawn. */
@@ -427,7 +514,7 @@ function useHistoryWindow(
  * The main room has no journal projection: the gateway keeps a short transcript
  * and one activity line, which is what the HUD's main card shows too.
  */
-function MainRows({ main, send, actions, now }: MessageListProps & { main: RemoteMainState }): JSX.Element {
+function MainRows({ main, send, actions, now, onReuseText }: MessageListProps & { main: RemoteMainState }): JSX.Element {
   const language = locale();
   let previousDay: number | null = null;
   const rows: JSX.Element[] = [];
@@ -460,8 +547,10 @@ function MainRows({ main, send, actions, now }: MessageListProps & { main: Remot
       message.role === "user" ? (
         <UserBubble
           key={message.id}
-          text={message.text}
+          {...plainUserBody(message.text)}
           time={time}
+          actionText={message.text.trim().length > 0 ? message.text : null}
+          onReuseText={onReuseText && message.text.trim().length > 0 ? () => onReuseText(message.text) : undefined}
           onOpenExternal={actions.openExternal}
           onOpenFile={actions.openFile}
         />
@@ -501,6 +590,8 @@ function MainRows({ main, send, actions, now }: MessageListProps & { main: Remot
         request={request}
         active
         onAnswer={(value) => send({ type: "main.answer", requestId: request.id, value })}
+        onOpenExternal={actions.openExternal}
+        onOpenFile={actions.openFile}
       />,
     );
   }
@@ -529,28 +620,6 @@ function mainActivityText(main: RemoteMainState): string | null {
   if (activity.kind === "thinking") return activity.thinkingPreview?.trim() || t("hud.presence.thinking");
   const name = activity.toolName?.trim();
   return name && name.length > 0 ? name : t("hud.liveStep.working");
-}
-
-/**
- * Rows for a `subagent_invocation` message: the live run when the session still
- * carries it, otherwise the plan the message recorded, so an old invocation
- * still reads as "what was delegated".
- */
-function invocationRuns(
-  invocation: { planned: Array<{ agent: string; task: string }>; completed?: boolean } | undefined,
-  runs: PickySubagentRun[],
-): PickySubagentRun[] {
-  if (!invocation) return [];
-  return invocation.planned.map((planned, index) => {
-    const live = runs.find((run) => run.agent === planned.agent && run.task === planned.task);
-    if (live) return live;
-    return {
-      runId: -(index + 1),
-      agent: planned.agent,
-      task: planned.task,
-      status: invocation.completed ? "done" : "running",
-    } satisfies PickySubagentRun;
-  });
 }
 
 /** Re-exported so the room view can render a bare markdown block (empty states). */

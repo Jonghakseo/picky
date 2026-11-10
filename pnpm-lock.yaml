@@ -5,6 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@earendil-works/pi-ai@1.5.1':
+    hash: b871674adf51412c78b3ca9d37b0af6c3dcbb759e941fdac9246503608831424
+    path: patches/pi-ai@1.5.1.patch
   '@earendil-works/pi-coding-agent@1.5.1':
     hash: 0b94e0412ab41cbaf9d28531b05394f2e07704b4bc040179bc818e1fb9cdd9ed
     path: patches/pi-coding-agent@1.5.1.patch
@@ -24,7 +27,7 @@ importers:
     dependencies:
       '@earendil-works/pi-ai':
         specifier: 1.5.1
-        version: 1.5.1(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)
+        version: 1.5.1(patch_hash=b871674adf51412c78b3ca9d37b0af6c3dcbb759e941fdac9246503608831424)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-coding-agent':
         specifier: 1.5.1
         version: 1.5.1(patch_hash=0b94e0412ab41cbaf9d28531b05394f2e07704b4bc040179bc818e1fb9cdd9ed)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(ws@8.22.0)(zod@4.6.7)
@@ -2173,7 +2176,7 @@ snapshots:
 
   '@earendil-works/pi-agent-core@1.5.1(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)':
     dependencies:
-      '@earendil-works/pi-ai': 1.5.1(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)
+      '@earendil-works/pi-ai': 1.5.1(patch_hash=b871674adf51412c78b3ca9d37b0af6c3dcbb759e941fdac9246503608831424)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-schema': 1.5.1
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -2188,7 +2191,7 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-ai@1.5.1(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)':
+  '@earendil-works/pi-ai@1.5.1(patch_hash=b871674adf51412c78b3ca9d37b0af6c3dcbb759e941fdac9246503608831424)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)':
     dependencies:
       '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
       '@aws-sdk/client-bedrock-runtime': 3.1127.0
@@ -2220,7 +2223,7 @@ snapshots:
   '@earendil-works/pi-coding-agent@1.5.1(patch_hash=0b94e0412ab41cbaf9d28531b05394f2e07704b4bc040179bc818e1fb9cdd9ed)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(ws@8.22.0)(zod@4.6.7)':
     dependencies:
       '@earendil-works/pi-agent-core': 1.5.1(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)
-      '@earendil-works/pi-ai': 1.5.1(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)
+      '@earendil-works/pi-ai': 1.5.1(patch_hash=b871674adf51412c78b3ca9d37b0af6c3dcbb759e941fdac9246503608831424)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-codemode': 1.5.1
       '@earendil-works/pi-mcp': 1.5.1
       '@earendil-works/pi-tui': 1.5.1

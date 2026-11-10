@@ -1384,7 +1384,8 @@
       "usedIn": [
         "scripts/vm-ui-gate/",
         "scripts/release-local.sh",
-        "docs/test-desktop-isolation.md"
+        "docs/test-desktop-isolation.md",
+        "tools/launch-video/studio/"
       ],
       "watchFor": [
         "A vanilla image for the macOS version the GitHub xcode runner moves to.",
@@ -1399,6 +1400,46 @@
         "manual"
       ],
       "notes": "Not bundled. Installed from the GitHub release into ~/.local because the Homebrew tap formula fails on current brew."
+    },
+    {
+      "id": "remotion",
+      "name": "Remotion (launch video renderer)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "dev",
+      "upstreams": [
+        {
+          "repo": "remotion-dev/remotion",
+          "npm": "remotion"
+        }
+      ],
+      "version": "4.0.542",
+      "pins": [
+        {
+          "path": "tools/launch-video/package.json",
+          "contains": "\"remotion\": \"4.0.542\""
+        },
+        {
+          "path": "tools/launch-video/package.json",
+          "contains": "\"@remotion/cli\": \"4.0.542\""
+        }
+      ],
+      "usedFor": "Renders the launch film from React scenes and VM shots (tools/launch-video/). A development tool; nothing from it ships in the app.",
+      "usedIn": [
+        "tools/launch-video/"
+      ],
+      "watchFor": [
+        "Licence terms: free for individuals and teams of up to three people, a company licence above that.",
+        "Changes to the Chrome Headless Shell the renderer downloads, and to interpolate/Easing that the scenes are timed with."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Runs locally on the developer's Mac to render video; not bundled or deployed."
+      },
+      "detectedBy": [
+        "manual"
+      ],
+      "notes": "Proprietary licence, not open source. remotion and @remotion/cli must stay on the same version."
     },
     {
       "id": "ref-terminal-mac",

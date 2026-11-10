@@ -74,7 +74,7 @@ _마지막 수정: 2026-11-02_
 - 한 번의 실행에서 자동 병합으로 지워질 메모리가 전체의 25%를 넘으면 그 병합들도 검토로 보낸다.
 - 나머지는 모두 제안으로 남는다. 메모리 화면 카드에 `정리 제안 N개를 검토해 주세요`가 뜨고, 검토 창에서 고른 것만 적용한다. 고르지 않은 제안은 적용과 함께 버린다.
 
-모델에는 `submit_memory_changes` 도구 하나만 주고, 결과를 그 도구 호출 인자로 받는다(`MEMORY_CLEANUP_TOOL`). 스키마는 strict 도구로 보내서 프로바이더가 형식을 맞추게 하고, 지원하지 않는 모델에서는 Pi가 strict만 뺀다. 호출을 강제하지는 않는다(`tool_choice: auto`). [Anthropic 문서](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use)에 따르면 Claude Opus 5.5·Sonnet 5.5·Fable 5.1·Mythos 5.1은 강제 호출을 400으로 거절하고, Haiku 5.5처럼 받는 모델도 강제하면 thinking을 건너뛴다. 도구를 부르지 않고 글로 답하면 그 사실을 실패 이유로 남긴다.
+모델에는 `submit_memory_changes` 도구 하나만 주고, 결과를 그 도구 호출 인자로 받는다(`MEMORY_CLEANUP_TOOL`). 스키마는 strict 도구로 보내서 프로바이더가 형식을 맞추게 하고, 지원하지 않는 모델에서는 Pi가 strict만 뺀다. 호출을 강제하지는 않는다(`tool_choice: auto`). [Anthropic 문서](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use)에 따르면 Claude Fable 5.2·Mythos 5.2·Opus 5.5·Sonnet 5.5·Fable 5.1·Mythos 5.1은 강제 호출을 400으로 거절하고, Haiku 5.5처럼 받는 모델도 강제하면 thinking을 건너뛴다. 도구를 부르지 않고 글로 답하면 그 사실을 실패 이유로 남긴다.
 
 모델 응답에서 없는 메모리 id를 가리키거나, 종류와 모양이 맞지 않거나, 다른 제안이 이미 쓴 메모리를 다시 쓰거나, 초안이 유효하지 않은 제안은 고치지 않고 버린다(`proposal.ts`).
 

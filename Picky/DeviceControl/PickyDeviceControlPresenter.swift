@@ -83,6 +83,7 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
     private let environment: PickyDeviceControlPresenterEnvironment
     private let indicator: PickyDeviceControlWindowIndicating?
     private let mainAgentName: @MainActor () -> String
+    private let pickleTitle: @MainActor (String) -> String?
 
     /// A native run owns the chip while it lasts; a `picky chrome` command's chip waits for it to end.
     private var runIsActive = false
@@ -120,12 +121,14 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
         mascot: PickyDeviceControlMascotBridge,
         indicator: PickyDeviceControlWindowIndicating? = nil,
         mainAgentName: @escaping @MainActor () -> String = { PickyMainAgentNamePolicy.defaultName },
+        pickleTitle: @escaping @MainActor (String) -> String? = { _ in nil },
         environment: PickyDeviceControlPresenterEnvironment = PickyDeviceControlPresenterEnvironment()
     ) {
         self.activity = activity
         self.mascot = mascot
         self.indicator = indicator
         self.mainAgentName = mainAgentName
+        self.pickleTitle = pickleTitle
         self.environment = environment
     }
 
@@ -149,14 +152,18 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
 
     func operating(windowID: Int, caller: PickyDeviceControlCaller) {
         runWindows.insert(windowID)
-        indicator?.showForRun(windowID: windowID, operatorInfo: PickyDeviceControlOperator.from(caller, mainAgentName: mainAgentName()))
+        indicator?.showForRun(windowID: windowID, operatorInfo: operatorInfo(for: caller))
+    }
+
+    private func operatorInfo(for caller: PickyDeviceControlCaller) -> PickyDeviceControlOperator {
+        PickyDeviceControlOperator.from(caller, mainAgentName: mainAgentName(), pickleTitle: pickleTitle)
     }
 
     func tabOperated(bundleID: String, appName: String?, pageTitle: String, caller: PickyDeviceControlCaller) {
         let seconds = environment.tabMarkDuration / .seconds(1)
         let match = PickyDeviceControlTabWindowMatch.match(pageTitle: pageTitle, windows: environment.titledWindows(bundleID))
         if case .frontTab(let windowID) = match {
-            indicator?.show(windowID: windowID, operatorInfo: PickyDeviceControlOperator.from(caller, mainAgentName: mainAgentName()), for: seconds)
+            indicator?.show(windowID: windowID, operatorInfo: operatorInfo(for: caller), for: seconds)
         }
         guard !runIsActive, waiting == nil else { return }
         let label = match == .backgroundTab ? L10n.t("deviceControl.activity.operatingOtherTab", appName ?? bundleID) : nil
@@ -199,9 +206,13 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
 
     nonisolated static let externalCallerKey = "external"
 
+    /// A subagent shares its parent session's key: it works inside that session's turn, whose end also ends its wait.
     private static func key(for caller: PickyDeviceControlCaller) -> String {
-        let session = caller.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return session.isEmpty ? externalCallerKey : session
+        for id in [caller.sessionId, caller.parentSessionId] {
+            let session = id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !session.isEmpty { return session }
+        }
+        return externalCallerKey
     }
 
     private func startWaiting(on windows: Set<Int>) {

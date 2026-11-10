@@ -278,6 +278,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         userSettings: PickyDeviceControlSettingsAccess(read: { [settingsStore] in PickyDeviceControlUserSettings(settingsStore.load()) }),
         mainQuestions: hudAgentClientRouter.mainQuestions,
         mainAgentName: { [weak self] in self?.mainAgentIdentity.displayName ?? PickyMainAgentNamePolicy.defaultName },
+        pickleTitle: { [weak self] sessionID in self?.hudSessionViewModel.card(sessionID: sessionID)?.title },
         consentWatcher: chromeAutoAllow
     )
     /// Answers Chrome's "Allow remote debugging?" dialog while picky chrome connects (design 8.10, auto-allow).

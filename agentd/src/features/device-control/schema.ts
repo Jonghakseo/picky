@@ -115,6 +115,12 @@ export const DeviceControlCallerSchema = z.object({
    * reads it now (design 8.10).
    */
   turn: z.number().int().positive().optional(),
+  /**
+   * External callers only: the Picky session the calling process runs under without being its shell, as the CLI
+   * read it from its environment (a subagent a Pickle started). Unvalidated; the app names the window after that
+   * session only when it knows the id, and otherwise keeps the neutral external name.
+   */
+  parentSessionId: z.string().min(1).max(256).optional(),
 });
 export type DeviceControlCaller = z.infer<typeof DeviceControlCallerSchema>;
 
@@ -167,6 +173,8 @@ export const deviceControlCommandSchemas = [
     type: z.literal("runDeviceControl"),
     request: DeviceControlRunInputSchema,
     callerContext: PickyCliCallerContextSchema.optional(),
+    /** See `DeviceControlCaller.parentSessionId`. Ignored when `callerContext` is present. Does not route the command. */
+    parentSessionId: z.string().min(1).max(256).optional(),
   }),
   CommandBaseSchema.extend({ type: z.literal("getDeviceControlStatus") }),
   CommandBaseSchema.extend({

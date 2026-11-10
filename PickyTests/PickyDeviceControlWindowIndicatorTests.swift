@@ -132,7 +132,7 @@ struct PickyDeviceControlWindowIndicatorTests {
 
     // MARK: Operator
 
-    @Test func theTagNamesTheMainAgentByItsSavedNameAPickleByItsTitleAndAnythingElseAsAPiTerminal() {
+    @Test func theTagNamesTheMainAgentByItsSavedNameAPickleByItsTitleAndAnythingElseNeutrally() {
         let main = PickyDeviceControlOperator.from(.init(surface: .cli, origin: .remote, sessionId: "picky"), mainAgentName: "Momo")
         #expect(main == .init(kind: .mainAgent, name: "Momo"))
         let pickle = PickyDeviceControlOperator.from(.init(surface: .cli, origin: .desktop, sessionId: "s-1", label: "Weekly report"), mainAgentName: "Momo")
@@ -141,6 +141,18 @@ struct PickyDeviceControlWindowIndicatorTests {
         #expect(untitled == .init(kind: .pickle, name: L10n.t("deviceControl.windowIndicator.pickle")))
         let outside = PickyDeviceControlOperator.from(.init(surface: .cli, origin: .external), mainAgentName: "Momo")
         #expect(outside == .init(kind: .external, name: L10n.t("deviceControl.windowIndicator.externalCaller")))
+    }
+
+    @Test func aSubagentIsNamedAfterTheSessionItRunsUnderOnlyWhenPickyKnowsThatSession() {
+        let titles = ["s-1": "Weekly report", "s-2": ""]
+        func tag(_ parent: String) -> PickyDeviceControlOperator {
+            PickyDeviceControlOperator.from(.init(surface: .cli, origin: .external, parentSessionId: parent), mainAgentName: "Momo", pickleTitle: { titles[$0] })
+        }
+        #expect(tag("s-1") == .init(kind: .pickle, name: "Weekly report", isSubagent: true))
+        #expect(tag("s-2") == .init(kind: .pickle, name: L10n.t("deviceControl.windowIndicator.pickle"), isSubagent: true))
+        #expect(tag("picky") == .init(kind: .mainAgent, name: "Momo", isSubagent: true))
+        // An unverified hint naming no known session keeps the neutral name rather than inventing one.
+        #expect(tag("s-404") == .init(kind: .external, name: L10n.t("deviceControl.windowIndicator.externalCaller")))
     }
 
     // MARK: Presenter

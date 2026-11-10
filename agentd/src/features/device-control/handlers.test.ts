@@ -53,6 +53,16 @@ describe("device control command handlers", () => {
     expect(sent).toEqual([{ type: "deviceControlResult", commandId: "cmd-1", result: done }]);
   });
 
+  it("passes an external caller's parent session hint through for the app, and drops it for a validated caller", async () => {
+    const external = harness({ titles: { "pickle-1": "Release notes" } });
+    await external.handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, parentSessionId: "pickle-1" }));
+    expect(external.requests[0]?.caller).toEqual({ surface: "cli", origin: "external", parentSessionId: "pickle-1" });
+
+    const validated = harness();
+    await validated.handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps }, callerContext, parentSessionId: "pickle-2" }));
+    expect(validated.requests[0]?.caller).toEqual({ surface: "cli", origin: "desktop", sessionId: "pickle-1" });
+  });
+
   it("names a validated session as a desktop caller with its title, sending no label for an untitled one", async () => {
     const titled = harness({ titles: { "pickle-1": "Release notes" } });
     await titled.handlers.runDeviceControl(parse({ type: "runDeviceControl", request: { steps, limits: { maxDurationMs: 90_000 } }, callerContext }));

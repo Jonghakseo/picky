@@ -35,7 +35,7 @@ export interface UsageLimitsServiceOptions {
 const PROVIDERS: readonly UsageLimitsProviderId[] = ["anthropic", "openai-codex"];
 // Pi's own Anthropic OAuth requests identify as this Claude Code build; the
 // usage endpoint withholds reset grants from clients it does not recognize.
-const CLAUDE_USER_AGENT = "claude-cli/2.1.280 (external, cli)";
+const CLAUDE_USER_AGENT = "claude-cli/2.1.321 (external, cli)";
 
 class UsageRequestError extends Error {}
 

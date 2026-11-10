@@ -10,6 +10,7 @@ import type { ThinkingLevel } from "../../../../src/protocol";
 import { ChevronRight } from "../icons";
 import { useDialog } from "../../ui/use-dialog";
 import { t } from "../i18n";
+import { fastModeToggleDecision, filterModels, readFastModeAcknowledged, rememberFastModeAcknowledged } from "../policy/composer-extras";
 import { stopInsideMenu } from "./sheet-anchor";
 
 export interface RuntimeModelOption {
@@ -66,8 +67,15 @@ export function parseRuntimeOptions(data: unknown): RuntimeOptions {
   return { models, thinkingLevels: levels.length > 0 ? levels : THINKING_LEVELS };
 }
 
+/** The model list's load, as the HUD's picker shows it: spinner, list, or a failure with a retry. */
+export type RuntimeOptionsState =
+  | { status: "loading" }
+  | { status: "failed"; reason: "macOffline" | "other" }
+  | { status: "loaded"; options: RuntimeOptions };
+
 export interface SettingsSheetProps {
-  options: RuntimeOptions | null;
+  runtime: RuntimeOptionsState;
+  onRetryRuntime: () => void;
   model?: string;
   thinkingLevel?: ThinkingLevel;
   fastMode: boolean;
@@ -81,7 +89,7 @@ export interface SettingsSheetProps {
   onDismiss: () => void;
 }
 
-type Page = "root" | "model" | "thinking";
+type Page = "root" | "model" | "thinking" | "fastNotice";
 
 export function SettingsSheet(props: SettingsSheetProps): JSX.Element {
   const [page, setPage] = useState<Page>("root");
@@ -103,25 +111,32 @@ export function SettingsSheet(props: SettingsSheetProps): JSX.Element {
         <div class="settings-menu" role="dialog" aria-modal="true" aria-label={t("hud.composer.settings.title")} ref={dialog}>
           {page === "root" ? <RootPage {...props} onOpen={setPage} /> : null}
           {page === "model" ? (
-            <ListPage
-              title={t("hud.composer.settings.model")}
+            <ModelPage
+              runtime={props.runtime}
+              selected={props.model}
+              onRetry={props.onRetryRuntime}
               onBack={() => setPage("root")}
-              rows={(props.options?.models ?? []).map((model) => ({
-                id: `${model.provider}/${model.modelId}`,
-                title: model.displayName,
-                selected: props.model === model.modelId || props.model === `${model.provider}/${model.modelId}`,
-                onSelect: () => {
-                  props.onSelectModel(model);
-                  setPage("root");
-                },
-              }))}
+              onSelect={(model) => {
+                props.onSelectModel(model);
+                setPage("root");
+              }}
+            />
+          ) : null}
+          {page === "fastNotice" ? (
+            <FastModeNotice
+              onCancel={() => setPage("root")}
+              onConfirm={() => {
+                rememberFastModeAcknowledged(globalThis.localStorage);
+                props.onToggleFast(true);
+                setPage("root");
+              }}
             />
           ) : null}
           {page === "thinking" ? (
             <ListPage
               title={t("hud.composer.settings.thinking")}
               onBack={() => setPage("root")}
-              rows={(props.options?.thinkingLevels ?? THINKING_LEVELS).map((level) => ({
+              rows={(props.runtime.status === "loaded" ? props.runtime.options.thinkingLevels : THINKING_LEVELS).map((level) => ({
                 id: level,
                 title: t(THINKING_LABEL_KEY[level]),
                 selected: props.thinkingLevel === level,
@@ -161,7 +176,15 @@ function RootPage(props: SettingsSheetProps & { onOpen: (page: Page) => void }):
           title={t("hud.composer.settings.fast")}
           detail={t("hud.composer.settings.fast.detail")}
           on={props.fastMode}
-          onToggle={() => props.onToggleFast(!props.fastMode)}
+          onToggle={() => {
+            // The first time Fast mode is turned on, the cost notice comes first, as in the HUD.
+            const decision = fastModeToggleDecision({
+              currentlyOn: props.fastMode,
+              acknowledged: readFastModeAcknowledged(globalThis.localStorage),
+            });
+            if (decision === "confirm") props.onOpen("fastNotice");
+            else props.onToggleFast(!props.fastMode);
+          }}
         />
       ) : null}
       <div class="settings-divider" role="separator" />
@@ -201,6 +224,94 @@ function ToggleRow({
         <span class="switch-knob" />
       </span>
     </button>
+  );
+}
+
+/** Search, then the models; a failed or empty load says so and offers a retry, like `pickerContent` in the HUD. */
+function ModelPage({
+  runtime,
+  selected,
+  onRetry,
+  onBack,
+  onSelect,
+}: {
+  runtime: RuntimeOptionsState;
+  selected: string | undefined;
+  onRetry: () => void;
+  onBack: () => void;
+  onSelect: (model: RuntimeModelOption) => void;
+}): JSX.Element {
+  const [query, setQuery] = useState("");
+  const models = runtime.status === "loaded" ? filterModels(runtime.options.models, query) : [];
+  return (
+    <>
+      <button class="settings-row" type="button" onClick={onBack}>
+        <span class="settings-row-title">{t("hud.composer.settings.model")}</span>
+        <span class="settings-row-value">{t("hud.composer.settings.back.accessibilityLabel")}</span>
+      </button>
+      <div class="settings-divider" role="separator" />
+      <input
+        class="model-search"
+        type="search"
+        enterkeyhint="search"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck={false}
+        placeholder={t("hud.composer.runtime.picker.search")}
+        aria-label={t("hud.composer.runtime.picker.search")}
+        value={query}
+        onInput={(event: JSX.TargetedEvent<HTMLInputElement>) => setQuery(event.currentTarget.value)}
+      />
+      {runtime.status === "loading" ? (
+        <div class="model-picker-note" role="status">
+          {t("hud.composer.runtime.picker.loading")}
+        </div>
+      ) : null}
+      {runtime.status === "failed" ? (
+        <div class="model-picker-failed">
+          <div class="model-picker-note is-error" role="alert">
+            {runtime.reason === "macOffline" ? t("remote.room.composer.macOffline") : t("remote.room.models.failed")}
+          </div>
+          <button class="settings-row" type="button" onClick={onRetry}>
+            <span class="settings-row-title">{t("hud.composer.runtime.picker.retry")}</span>
+          </button>
+        </div>
+      ) : null}
+      {runtime.status === "loaded" && models.length === 0 ? (
+        <div class="model-picker-note" role="status">
+          {t("hud.composer.runtime.picker.empty")}
+        </div>
+      ) : null}
+      {models.map((model) => {
+        const id = `${model.provider}/${model.modelId}`;
+        return (
+          <button key={id} class="settings-row" type="button" onClick={() => onSelect(model)}>
+            <span class="settings-row-title">{model.displayName}</span>
+            {selected === model.modelId || selected === id ? <span class="settings-row-value">{t("common.selected")}</span> : null}
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
+/** What turning Fast mode on costs, shown before the first time (`fastModeCostNotice` in the HUD). */
+function FastModeNotice({ onCancel, onConfirm }: { onCancel: () => void; onConfirm: () => void }): JSX.Element {
+  return (
+    <div class="fast-notice" role="group" aria-labelledby="fast-notice-title">
+      <div class="fast-notice-title" id="fast-notice-title">
+        {t("hud.composer.fastMode.notice.title")}
+      </div>
+      <p class="fast-notice-message">{t("hud.composer.fastMode.notice.message")}</p>
+      <div class="fast-notice-actions">
+        <button class="fast-notice-button" type="button" onClick={onCancel}>
+          {t("common.cancel")}
+        </button>
+        <button class="fast-notice-button is-primary" type="button" onClick={onConfirm}>
+          {t("hud.composer.fastMode.notice.enable")}
+        </button>
+      </div>
+    </div>
   );
 }
 

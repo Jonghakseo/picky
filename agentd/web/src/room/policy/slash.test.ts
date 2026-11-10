@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { parseSlashCommands, slashCompletion, slashKeyAction, slashSuggestions, type SlashCommand } from "./slash";
+import { SLASH_LIST_MAX_AGE_MS, isSlashListStale, parseSlashCommands, slashCompletion, slashKeyAction, slashSuggestions, type SlashCommand } from "./slash";
 
 const commands: SlashCommand[] = [
   { name: "skill:review", source: "skill" },
@@ -76,5 +76,12 @@ describe("keys in the open list", () => {
   it("keeps a phone keyboard's Return as a new line until a hardware key is seen", () => {
     expect(press("Enter", { keyboard: false })).toBe("none");
     expect(press("ArrowDown", { keyboard: false })).toBe("next");
+  });
+});
+
+describe("how long a fetched list is trusted", () => {
+  it("asks again after a minute, so a skill installed on the Mac shows up", () => {
+    expect(isSlashListStale(1_000, 1_000 + SLASH_LIST_MAX_AGE_MS - 1)).toBe(false);
+    expect(isSlashListStale(1_000, 1_000 + SLASH_LIST_MAX_AGE_MS)).toBe(true);
   });
 });

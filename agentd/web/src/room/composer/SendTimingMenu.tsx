@@ -11,7 +11,8 @@ import { useDialog } from "../../ui/use-dialog";
 import { t } from "../i18n";
 import { stopInsideMenu } from "./sheet-anchor";
 import type { SendTiming, SendTimingOption } from "../policy/schedule";
-import { delayMilliseconds, isWithinScheduleLimit } from "../policy/schedule";
+import { delayMilliseconds, isWithinScheduleLimit, localDateTimeValue, relativeTitle, resolveCustomTime } from "../policy/schedule";
+import { REMOTE_LIMITS } from "../../../../src/remote/constants";
 
 export interface SendTimingMenuProps {
   options: SendTimingOption[];
@@ -22,6 +23,8 @@ export interface SendTimingMenuProps {
 
 export function SendTimingMenu(props: SendTimingMenuProps): JSX.Element {
   const [custom, setCustom] = useState<string | null>(null);
+  // Set when the person commits a value that cannot be read; typing clears it, as the HUD's `showsTimeError`.
+  const [committedInvalid, setCommittedInvalid] = useState(false);
   // Focus, Tab, Esc and focus return; Esc on the custom time goes back to the list.
   const menu = useDialog<HTMLDivElement>({ onDismiss: () => (custom === null ? props.onDismiss() : setCustom(null)) });
   useEffect(() => {
@@ -49,6 +52,7 @@ export function SendTimingMenu(props: SendTimingMenuProps): JSX.Element {
       return;
     }
     if (timing.kind === "custom") {
+      setCommittedInvalid(false);
       setCustom(defaultCustomValue());
       return;
     }
@@ -89,39 +93,90 @@ export function SendTimingMenu(props: SendTimingMenuProps): JSX.Element {
             ))}
           </div>
         ) : (
-          <div class="send-timing-menu" role="dialog" aria-labelledby="send-timing-custom-title">
-            <div class="send-timing-title" id="send-timing-custom-title">{t("remote.room.schedule.sheet.title")}</div>
-            <div class="send-timing-row">
-              <input
-                class="q-field"
-                type="datetime-local"
-                aria-labelledby="send-timing-custom-title"
-                value={custom}
-                onInput={(event: JSX.TargetedEvent<HTMLInputElement>) => setCustom(event.currentTarget.value)}
-              />
-            </div>
-            <button
-              class="send-timing-row"
-              type="button"
-              onClick={() => {
-                const at = Date.parse(custom);
-                if (Number.isNaN(at)) return;
-                const delayMs = delayMilliseconds({ kind: "at", at }, Date.now());
-                if (delayMs !== null && isWithinScheduleLimit(delayMs)) props.onSchedule(delayMs);
-              }}
-            >
-              <span class="send-timing-row-title">{t("remote.room.schedule.custom.send")}</span>
-            </button>
-          </div>
+          <CustomTimeEditor
+            value={custom}
+            invalidCommitted={committedInvalid}
+            onChange={(value) => {
+              setCommittedInvalid(false);
+              setCustom(value);
+            }}
+            onSchedule={() => {
+              const resolution = resolveCustomTime(custom, Date.now());
+              if (resolution.kind === "valid") props.onSchedule(resolution.delayMs);
+              else setCommittedInvalid(true);
+            }}
+          />
         )}
       </div>
     </div>
   );
 }
 
-/** `datetime-local` wants a local `YYYY-MM-DDTHH:mm`, not an ISO instant. */
+/** The editor opens an hour ahead; `datetime-local` wants a local `YYYY-MM-DDTHH:mm`, not an ISO instant. */
 function defaultCustomValue(): string {
-  const date = new Date(Date.now() + 60 * 60 * 1000);
-  const pad = (value: number): string => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return localDateTimeValue(Date.now() + 60 * 60 * 1000);
+}
+
+/**
+ * The custom time screen. The footer says what the value means (when it will send, or why it
+ * cannot), as the HUD's `footerStatus` does; the phone adds the seven-day ceiling the gateway enforces.
+ */
+function CustomTimeEditor({
+  value,
+  invalidCommitted,
+  onChange,
+  onSchedule,
+}: {
+  value: string;
+  invalidCommitted: boolean;
+  onChange: (value: string) => void;
+  onSchedule: () => void;
+}): JSX.Element {
+  const now = Date.now();
+  const resolution = resolveCustomTime(value, now);
+  let status: { text: string; error: boolean } | null = null;
+  switch (resolution.kind) {
+    case "valid":
+      status = { text: relativeTitle(now, resolution.at), error: false };
+      break;
+    case "past":
+      status = { text: t("hud.composer.sendTiming.custom.past"), error: true };
+      break;
+    case "tooFar":
+      status = { text: t("remote.room.schedule.custom.tooFar"), error: true };
+      break;
+    case "invalid":
+      if (invalidCommitted) status = { text: t("remote.room.schedule.custom.invalid"), error: true };
+      break;
+  }
+  return (
+    <div class="send-timing-menu" role="dialog" aria-labelledby="send-timing-custom-title">
+      <div class="send-timing-title" id="send-timing-custom-title">{t("remote.room.schedule.sheet.title")}</div>
+      <div class="send-timing-row">
+        <input
+          class="q-field"
+          type="datetime-local"
+          aria-labelledby="send-timing-custom-title"
+          aria-invalid={status?.error === true}
+          aria-describedby={status ? "send-timing-custom-status" : undefined}
+          min={localDateTimeValue(now)}
+          max={localDateTimeValue(now + REMOTE_LIMITS.scheduleMaxDelayMs)}
+          value={value}
+          onInput={(event: JSX.TargetedEvent<HTMLInputElement>) => onChange(event.currentTarget.value)}
+        />
+      </div>
+      {status ? (
+        <div
+          class={`send-timing-status${status.error ? " is-error" : ""}`}
+          id="send-timing-custom-status"
+          role={status.error ? "alert" : "status"}
+        >
+          {status.text}
+        </div>
+      ) : null}
+      <button class="send-timing-row" type="button" disabled={resolution.kind !== "valid"} onClick={onSchedule}>
+        <span class="send-timing-row-title">{t("remote.room.schedule.custom.send")}</span>
+      </button>
+    </div>
+  );
 }

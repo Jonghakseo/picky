@@ -320,6 +320,15 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
 ]);
 export type RemoteCommand = z.infer<typeof RemoteCommandSchema>;
 
+/** The draft an autocomplete query reads: its lines, the caret, and the daemon's capability generation the phone last saw. */
+const AutocompleteDraftShape = {
+  generation: z.number().int().nonnegative(),
+  lines: z.array(z.string().max(REMOTE_LIMITS.textChars)).min(1).max(1_000),
+  cursorLine: z.number().int().nonnegative(),
+  cursorCol: z.number().int().nonnegative(),
+  force: z.boolean().optional(),
+};
+
 export const RemoteQuerySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.runtimeOptions"), sessionId: IdSchema }),
   /**
@@ -337,6 +346,19 @@ export const RemoteQuerySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.commitDiff"), sessionId: IdSchema, hash: z.string().regex(/^[0-9a-f]{7,64}$/) }),
   /** The rows of the rewind sheet (the daemon's `rewindTargetsSnapshot`). */
   z.object({ type: z.literal("session.rewindTargets"), sessionId: IdSchema }),
+  /**
+   * Pi's composed autocomplete (paths, `@` file mentions, extension triggers) for the composer, relayed to the Pickle's own daemon
+   * as `getAutocompleteCapabilities`, `autocompleteQuery` and `autocompleteApply`. They read the draft, never change the session.
+   */
+  z.object({ type: z.literal("session.autocomplete.capabilities"), sessionId: IdSchema }),
+  z.object({ type: z.literal("session.autocomplete.query"), sessionId: IdSchema, ...AutocompleteDraftShape }),
+  z.object({
+    type: z.literal("session.autocomplete.apply"),
+    sessionId: IdSchema,
+    ...AutocompleteDraftShape,
+    item: z.object({ value: z.string().max(4096), label: z.string().max(4096), description: z.string().max(4096).optional() }),
+    prefix: z.string().max(4096),
+  }),
 ]);
 export type RemoteQuery = z.infer<typeof RemoteQuerySchema>;
 

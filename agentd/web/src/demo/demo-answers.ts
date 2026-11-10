@@ -51,6 +51,24 @@ export function demoQueryResult(query: RemoteQuery): unknown {
           { name: "handoff-to-picky", description: "Continue this work in Picky", source: "extension" },
         ],
       };
+    case "session.autocomplete.capabilities":
+      return { generation: 1, triggerCharacters: [] };
+    case "session.autocomplete.query":
+      return {
+        generation: query.generation,
+        prefix: "@",
+        items: [
+          { value: "@agentd/", label: "agentd/" },
+          { value: "@docs/", label: "docs/" },
+          { value: "@README.md ", label: "README.md" },
+        ],
+      };
+    case "session.autocomplete.apply": {
+      const line = query.lines[query.cursorLine] ?? "";
+      const completed = `${line.slice(0, Math.max(0, query.cursorCol - query.prefix.length))}${query.item.value}${line.slice(query.cursorCol)}`;
+      const lines = query.lines.map((entry, index) => (index === query.cursorLine ? completed : entry));
+      return { generation: query.generation, lines, cursorLine: query.cursorLine, cursorCol: completed.length - line.slice(query.cursorCol).length };
+    }
     case "session.gitSummary":
       return {
         kind: "summary",

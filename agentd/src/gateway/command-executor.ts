@@ -13,7 +13,7 @@ import { HubRequestError } from "./hub-link.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "../remote/protocol.js";
 import { planCommand, roomIdForCommand, type CommandPlan } from "./command-router.js";
-import { DaemonCommandError, type DaemonCommand, type DaemonLink } from "./daemon-link.js";
+import { DaemonCommandError, type DaemonCommand, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
 import { logGateway } from "./log.js";
 import { RepositoryClientError, type RepositoryQueryResult, type RepositoryRemoteOutcome } from "./repository-client.js";
 import { derivePickleSessionId, neutralPickleContext, trimmedPickleFolder } from "./pickle-creation.js";
@@ -340,10 +340,80 @@ export async function executeQuery(context: CommandContext, query: RemoteQuery):
     return { targets: Array.isArray(event.targets) ? event.targets : [] };
   }
 
+  if (query.type === "session.autocomplete.capabilities") {
+    const event = await requestAutocomplete(owner, query.sessionId, "autocompleteCapabilitiesSnapshot", () => ({
+      type: "getAutocompleteCapabilities",
+      sessionId: query.sessionId,
+    }));
+    return {
+      generation: typeof event.generation === "number" ? event.generation : 0,
+      triggerCharacters: Array.isArray(event.triggerCharacters) ? event.triggerCharacters.filter((item: unknown): item is string => typeof item === "string") : [],
+    };
+  }
+
+  if (query.type === "session.autocomplete.query") {
+    const event = await requestAutocomplete(owner, query.sessionId, "autocompleteSuggestionsSnapshot", () => ({
+      type: "autocompleteQuery",
+      sessionId: query.sessionId,
+      generation: query.generation,
+      lines: query.lines,
+      cursorLine: query.cursorLine,
+      cursorCol: query.cursorCol,
+      ...(query.force !== undefined ? { force: query.force } : {}),
+      draftRevision: 0,
+      draftFingerprint: AUTOCOMPLETE_DRAFT_FINGERPRINT,
+    }));
+    return {
+      generation: event.generation,
+      ...(typeof event.prefix === "string" ? { prefix: event.prefix } : {}),
+      items: Array.isArray(event.items) ? event.items : [],
+    };
+  }
+
+  if (query.type === "session.autocomplete.apply") {
+    const event = await requestAutocomplete(owner, query.sessionId, "autocompleteCompletionApplied", () => ({
+      type: "autocompleteApply",
+      sessionId: query.sessionId,
+      generation: query.generation,
+      lines: query.lines,
+      cursorLine: query.cursorLine,
+      cursorCol: query.cursorCol,
+      ...(query.force !== undefined ? { force: query.force } : {}),
+      draftRevision: 0,
+      draftFingerprint: AUTOCOMPLETE_DRAFT_FINGERPRINT,
+      item: query.item,
+      prefix: query.prefix,
+    }));
+    return { generation: event.generation, lines: event.lines, cursorLine: event.cursorLine, cursorCol: event.cursorCol };
+  }
+
   if (query.type === "session.gitSummary") return await gitSummary(context, query.sessionId);
   if (query.type === "session.commits") return await sessionCommits(context, query.sessionId);
   if (query.type === "session.commitDiff") return await sessionCommitDiff(context, query.sessionId, query.hash);
   return await sessionDiff(context, query.sessionId, query.scope);
+}
+
+/** The daemon echoes the draft revision and fingerprint; the phone checks staleness itself, so these carry no meaning. */
+const AUTOCOMPLETE_DRAFT_FINGERPRINT = "remote";
+
+/**
+ * One autocomplete question to the Pickle's daemon. The answer is matched by the command's own id, so a query and an apply that are
+ * in flight together on one Pickle never take each other's reply.
+ */
+async function requestAutocomplete(
+  owner: DaemonLink,
+  sessionId: string,
+  replyType: string,
+  command: () => DaemonCommand,
+): Promise<DaemonEvent> {
+  let commandId = "";
+  return await owner.request(
+    (id) => {
+      commandId = id;
+      return command();
+    },
+    (candidate) => candidate.type === replyType && candidate.sessionId === sessionId && candidate.requestId === commandId,
+  ).catch(rethrowAsRemote);
 }
 
 /** What the phone is told for a room that has no folder to ask about, or one that is not a repository. */

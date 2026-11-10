@@ -1,0 +1,15 @@
+{
+  "$comment": "Phone-only copy for the composer parity work (docs: /tmp/picky-pwa-parity). Korean in 해요체, no exclamation marks; reviewed with .agents/skills/picky-ux-writing/SKILL.md.",
+  "remote.room.schedule.custom.invalid": {
+    "ko": "날짜와 시간을 골라 주세요",
+    "en": "Choose a date and time"
+  },
+  "remote.room.schedule.custom.tooFar": {
+    "ko": "일주일 안의 시간만 예약할 수 있어요",
+    "en": "You can schedule up to a week ahead"
+  },
+  "remote.room.models.failed": {
+    "ko": "모델을 불러오지 못했어요",
+    "en": "Couldn't load models"
+  }
+}

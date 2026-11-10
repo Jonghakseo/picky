@@ -576,7 +576,7 @@ export const demoMain: RemoteMainState = {
       canStop: false,
       canResume: false,
       instructions: "노트 앱 세 개의 가격 페이지를 비교해 줘",
-      report: { status: "success", summary: "세 앱의 요금제와 무료 한도를 표로 정리했어요.", blockers: [] },
+      report: { status: "success", summary: "세 앱의 요금제와 무료 한도를 표로 정리했어요.", artifacts: ["pricing-comparison.md"], verification: [], blockers: [] },
     },
     {
       id: "task-login-retry",
@@ -593,7 +593,10 @@ export const demoMain: RemoteMainState = {
       report: {
         status: "blocked",
         summary: "원인은 인증 클라이언트예요. 고치려면 제품 코드를 바꿔야 해요.",
+        artifacts: [],
+        verification: ["pnpm test auth (재현 확인)"],
         blockers: ["src/auth/client.ts의 제품 코드 수정이 필요해요"],
+        escalation: "production_code",
       },
     },
     {
@@ -605,6 +608,9 @@ export const demoMain: RemoteMainState = {
       readonly: false,
       createdAt: at(9),
       updatedAt: at(3),
+      // The elapsed clock runs on the phone's own clock, so the anchor follows it too (the Cron runs below do the same).
+      revisionStartedAt: new Date(Date.now() - 4 * 60_000 - 12_000).toISOString(),
+      selection: { provider: "anthropic", model: "claude-sonnet-4-6", thinking: "medium" },
       canStop: true,
       canResume: false,
       instructions: "바탕화면 스크린샷 이름을 찍은 날짜로 바꿔 줘",
@@ -699,6 +705,9 @@ export function demoRooms(): RemoteRoom[] {
       cwd: held.cwd,
       pendingQuestion: held.pendingExtensionUiRequest !== undefined,
       backgroundTasks: held.asyncTasks?.filter((task) => task.execution === "running").length ?? 0,
+      ...(held.todoState && held.todoState.tasks.length > 0
+        ? { todo: { done: held.todoState.tasks.filter((task) => task.status === "completed").length, total: held.todoState.tasks.length } }
+        : {}),
       ...(held.scheduledMessages?.[0] ? { nextScheduledMessageAt: held.scheduledMessages[0].dueAt } : {}),
       ...(cronRuns[held.id] ? { cronRuns: cronRuns[held.id] } : {}),
     });

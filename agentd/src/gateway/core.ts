@@ -37,7 +37,7 @@ import { errorMessage, logGateway } from "./log.js";
 import { dataPath, pruneOlderThan } from "./storage.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
 import type { PickyAgentSession, PickySessionProjectionMutation } from "../protocol.js";
-import type { RemoteMacState, RemoteRoom, RemoteServerMessage } from "../remote/protocol.js";
+import type { RemoteAutoRetry, RemoteMacState, RemoteRoom, RemoteServerMessage } from "../remote/protocol.js";
 import { HubMacPresenceSchema, type HubRequest } from "../remote/hub-protocol.js";
 import type { RepositoryQuery } from "../host/repository/repository-types.js";
 import type { CommandContext } from "./command-executor.js";
@@ -563,6 +563,11 @@ export class GatewayCore {
       onMainEvent: (event: { type: string; [key: string]: unknown }) => {
         this.main.handleEvent(event);
       },
+      onAutoRetry: (sessionId: string, retry: RemoteAutoRetry | undefined) => {
+        for (const client of this.clients) {
+          if (client.openRooms.has(sessionId)) client.send({ type: "session.autoRetry", sessionId, ...(retry ? { retry } : {}) });
+        }
+      },
       onLinkConnected: () => void this.loadMainMessages(),
       onConnectionChange: () => this.broadcast({ type: "mac", mac: this.macState() }),
     };
@@ -619,6 +624,9 @@ export class GatewayCore {
       omittedFields: [...REMOTE_OMITTED_FIELDS],
       projection: remoteSnapshotProjection(projection),
     });
+    // A retry already under way is not part of the snapshot: a phone that opens the room now has to be told.
+    const retry = this.daemons.autoRetry(sessionId);
+    if (retry) client.send({ type: "session.autoRetry", sessionId, retry });
   }
 }
 

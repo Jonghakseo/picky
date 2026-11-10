@@ -189,6 +189,34 @@ describe("the Picky room's Tasks", () => {
     main.handleEvent({ type: "mainTasksUpdated", tasks: [task("judged", { tier: "powerful" }), task("judging", { status: "evaluating" })], decisions: [] });
     expect(main.state().tasks.map((entry) => entry.tier)).toEqual(["powerful", undefined]);
   });
+
+  it("carries what the Task block needs to show the clock, the caution line and the details", () => {
+    const { main } = room();
+    main.handleEvent({
+      type: "mainTasksUpdated",
+      tasks: [
+        task("working", { revisionStartedAt: "2026-10-08T10:00:00.000Z", selection: { provider: "anthropic", model: "claude-sonnet-4-6", thinking: "high" } }),
+        task("stopped", {
+          status: "cancelled",
+          canStop: false,
+          cleanup: "uncertain",
+          report: {
+            status: "blocked",
+            summary: "필요한 변경이 제품 코드에 있어요",
+            artifacts: ["notes.md"],
+            verification: ["pnpm test"],
+            blockers: [],
+            escalation: "production_code",
+          },
+        }),
+      ],
+      decisions: [],
+    });
+    const [working, stopped] = main.state().tasks;
+    expect(working).toMatchObject({ revisionStartedAt: "2026-10-08T10:00:00.000Z", selection: { provider: "anthropic", model: "claude-sonnet-4-6", thinking: "high" } });
+    expect(stopped?.cleanup).toBe("uncertain");
+    expect(stopped?.report).toMatchObject({ artifacts: ["notes.md"], verification: ["pnpm test"], escalation: "production_code" });
+  });
 });
 
 describe("images the main agent read", () => {

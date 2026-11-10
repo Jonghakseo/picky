@@ -7,7 +7,7 @@
  * (`agentd/src/domain/session-projection-reducer.ts`), which is what keeps the
  * phone and the HUD showing the same session.
  */
-import { signal, type Signal } from "@preact/signals";
+import { batch, signal, type Signal } from "@preact/signals";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 import {
   applySessionProjectionSnapshot,
@@ -17,6 +17,7 @@ import {
 } from "../../../src/domain/session-projection-reducer";
 import type { PickyAgentSession } from "../../../src/protocol";
 import type {
+  RemoteAutoRetry,
   RemoteCommand,
   RemoteDockGroup,
   RemoteError,
@@ -45,6 +46,8 @@ export interface RoomRuntime {
   projection?: SessionProjectionState;
   session?: PickyAgentSession;
   unavailable?: "notFound" | "macOffline";
+  /** The Pickle waits to re-send a failed model request, or for the Mac's network. Live only: not in the projection. */
+  autoRetry?: RemoteAutoRetry;
   /** The session shown is this phone's saved copy from this time (ms); the first live snapshot replaces it. */
   savedAt?: number;
 }
@@ -150,11 +153,15 @@ export class AppStore {
   showSavedCopy(copy: SavedCopy): void {
     this.loadSavedSession = copy.loadSession;
     if (copy.rooms && !this.roomsLoaded.value) {
-      this.rooms.value = copy.rooms.rooms;
-      this.groups.value = copy.rooms.groups;
-      this.folders.value = copy.rooms.folders;
-      this.roomsLoaded.value = true;
-      this.savedCopyAt.value = copy.rooms.savedAt;
+      const saved = copy.rooms;
+      // One step: what watches `roomsLoaded` and `savedCopyAt` (the home screen badge) must never see a saved list as live.
+      batch(() => {
+        this.rooms.value = saved.rooms;
+        this.groups.value = saved.groups;
+        this.folders.value = saved.folders;
+        this.roomsLoaded.value = true;
+        this.savedCopyAt.value = saved.savedAt;
+      });
     }
     if (copy.main && !this.mainLive && this.main.value.messages.length === 0) {
       this.main.value = copy.main.main;
@@ -168,11 +175,13 @@ export class AppStore {
   discardSavedCopy(): void {
     this.loadSavedSession = undefined;
     if (this.savedCopyAt.value !== undefined) {
-      this.rooms.value = [];
-      this.groups.value = [];
-      this.folders.value = { pinned: [], recent: [] };
-      this.roomsLoaded.value = false;
-      this.savedCopyAt.value = undefined;
+      batch(() => {
+        this.rooms.value = [];
+        this.groups.value = [];
+        this.folders.value = { pinned: [], recent: [] };
+        this.roomsLoaded.value = false;
+        this.savedCopyAt.value = undefined;
+      });
     }
     if (!this.mainLive) this.main.value = emptyMain;
     for (const held of this.runtimes.values()) {
@@ -293,6 +302,10 @@ export class AppStore {
   private setStatus(status: ConnectionStatus): void {
     this.connection.value = status;
     if (status !== "open") return;
+    // A retry that ended while the socket was down is never announced; the gateway repeats a live one on open.
+    for (const held of this.runtimes.values()) {
+      if (held.value.autoRetry) held.value = { ...held.value, autoRetry: undefined };
+    }
     // Re-subscribe, then resend commands whose result we never saw. The gateway
     // dedupes by command id, so a command that did run is not run twice.
     for (const roomId of this.openRooms) this.transport.send({ type: "room.open", roomId });
@@ -312,11 +325,13 @@ export class AppStore {
         this.mac.value = message.mac;
         break;
       case "rooms":
-        this.rooms.value = message.rooms;
-        this.groups.value = message.groups;
-        this.folders.value = message.folders;
-        this.roomsLoaded.value = true;
-        this.savedCopyAt.value = undefined;
+        batch(() => {
+          this.rooms.value = message.rooms;
+          this.groups.value = message.groups;
+          this.folders.value = message.folders;
+          this.roomsLoaded.value = true;
+          this.savedCopyAt.value = undefined;
+        });
         break;
       case "rooms.update":
         this.applyRoomsUpdate(message.rooms);
@@ -330,6 +345,11 @@ export class AppStore {
       case "session.unavailable": {
         const held = this.runtime(message.sessionId);
         held.value = { ...held.value, loading: false, unavailable: message.reason };
+        break;
+      }
+      case "session.autoRetry": {
+        const held = this.runtime(message.sessionId);
+        held.value = { ...held.value, autoRetry: message.retry };
         break;
       }
       case "main.state": {
@@ -406,6 +426,8 @@ export class AppStore {
       revision: message.revision,
       projection,
       session: materializeSessionProjection(projection),
+      // Not part of a snapshot: a retry under way stays until the gateway says it ended.
+      ...(current.autoRetry ? { autoRetry: current.autoRetry } : {}),
     };
     if (held.value.session) this.onLiveSession?.(message.sessionId, held.value.session);
   }

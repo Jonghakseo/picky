@@ -20,6 +20,7 @@ import {
   type SessionProjectionState,
 } from "../domain/session-projection-reducer.js";
 import type { PickyAgentSession } from "../protocol.js";
+import type { RemoteAutoRetry } from "../remote/protocol.js";
 import {
   DaemonLink,
   type DaemonBootstrapCompleteFrame,
@@ -58,6 +59,11 @@ export interface DaemonPoolListener {
   /** Projection content changed in a way the room list may care about. */
   onSessionsChanged: () => void;
   onMainEvent: (event: DaemonEvent) => void;
+  /**
+   * A session's live retry state changed (`sessionAutoRetryUpdated`); undefined once the model makes
+   * progress, the turn ends, or the state is dropped with its session or the link.
+   */
+  onAutoRetry: (sessionId: string, retry: RemoteAutoRetry | undefined) => void;
   /** The link registered with the Host; its bootstrap is on its way or done. */
   onLinkConnected: () => void;
   onConnectionChange: () => void;
@@ -80,6 +86,11 @@ const MAIN_EVENT_TYPES = new Set([
 export class DaemonPool {
   private link?: DaemonLink;
   private readonly projections = new Map<string, SessionProjectionEntry>();
+  /**
+   * Live retry state per session. Like the Mac's `autoRetry`, it is not a projection field and is not
+   * replayed by a bootstrap, so it lives only as long as the link and the session do.
+   */
+  private readonly autoRetries = new Map<string, RemoteAutoRetry>();
 
   constructor(private readonly listener: DaemonPoolListener) {}
 
@@ -112,6 +123,12 @@ export class DaemonPool {
     this.link?.stop();
     this.link = undefined;
     this.projections.clear();
+    this.autoRetries.clear();
+  }
+
+  /** What a phone opening this room should be told now. */
+  autoRetry(sessionId: string): RemoteAutoRetry | undefined {
+    return this.autoRetries.get(sessionId);
   }
 
   /** The Host link while it is registered, else nothing: every command and query goes through it. */
@@ -205,6 +222,7 @@ export class DaemonPool {
     for (const sessionId of [...this.projections.keys()]) {
       if (listed.has(sessionId)) continue;
       this.projections.delete(sessionId);
+      this.setAutoRetry(sessionId, undefined);
       removed = true;
       this.listener.onSessionReset(sessionId);
     }
@@ -214,6 +232,7 @@ export class DaemonPool {
   /** Another client deleted the session: its room closes now rather than at the next bootstrap. */
   private handleSessionRemoved(link: DaemonLink, sessionId: string): void {
     if (link !== this.link || !this.projections.delete(sessionId)) return;
+    this.setAutoRetry(sessionId, undefined);
     this.listener.onSessionReset(sessionId);
     this.listener.onSessionsChanged();
   }
@@ -229,13 +248,46 @@ export class DaemonPool {
   private handleEvent(link: DaemonLink, event: DaemonEvent): void {
     if (link !== this.link) return;
     if (MAIN_EVENT_TYPES.has(event.type)) this.listener.onMainEvent(event);
+    else if (event.type === "sessionAutoRetryUpdated") this.handleAutoRetry(event);
+  }
+
+  private handleAutoRetry(event: DaemonEvent): void {
+    if (typeof event.sessionId !== "string") return;
+    this.setAutoRetry(event.sessionId, remoteAutoRetry(event.retry));
+  }
+
+  private setAutoRetry(sessionId: string, retry: RemoteAutoRetry | undefined): void {
+    const held = this.autoRetries.get(sessionId);
+    if (!retry && !held) return;
+    if (retry) this.autoRetries.set(sessionId, retry);
+    else this.autoRetries.delete(sessionId);
+    this.listener.onAutoRetry(sessionId, retry);
   }
 
   private handleConnectionChange(link: DaemonLink, connected: boolean): void {
     if (link !== this.link) return;
     logGateway("host connection", { connected });
+    // Retry state is live-only: after a drop nobody tells the gateway that the retry ended.
+    if (!connected) for (const sessionId of [...this.autoRetries.keys()]) this.setAutoRetry(sessionId, undefined);
     if (connected) this.listener.onLinkConnected();
     this.listener.onConnectionChange();
     this.listener.onSessionsChanged();
   }
+}
+
+/** Longest provider message a phone gets: the cause of a retry, not a log. */
+const RETRY_MESSAGE_CHARS = 500;
+
+/** The wire's `retry` (an object, or null once the model makes progress) as what a phone receives. */
+function remoteAutoRetry(value: unknown): RemoteAutoRetry | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const retry = value as Record<string, unknown>;
+  if (typeof retry.attempt !== "number" || typeof retry.maxAttempts !== "number" || typeof retry.errorMessage !== "string") return undefined;
+  return {
+    attempt: retry.attempt,
+    maxAttempts: retry.maxAttempts,
+    ...(typeof retry.errorCode === "string" && retry.errorCode ? { errorCode: retry.errorCode.slice(0, 80) } : {}),
+    errorMessage: retry.errorMessage.length <= RETRY_MESSAGE_CHARS ? retry.errorMessage : `${retry.errorMessage.slice(0, RETRY_MESSAGE_CHARS - 1)}…`,
+    ...(retry.waitingForNetwork === true ? { waitingForNetwork: true as const } : {}),
+  };
 }

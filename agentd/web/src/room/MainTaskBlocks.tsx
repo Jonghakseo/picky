@@ -6,34 +6,54 @@
  * A Pickle room shows `BackgroundWorkFooter`; the main conversation has no
  * section above the composer: its background work reads as part of the
  * conversation, like the Mac's Recent Conversation. A question the user has
- * not answered is a card; an answered one stays as one line.
+ * not answered is a card; one answered with "Pickle" becomes that Pickle's live
+ * card (`PickleCard`), and any other answer stays as one line.
  */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useContext, useEffect, useState } from "preact/hooks";
 
 import type { RemoteCommand, RemoteMainDelegation, RemoteMainTask } from "../../../src/remote/protocol";
+import { StatusGlyph } from "../ui/icons";
 import type { RoomActions } from "./contract";
 import { ChevronDown, ChevronUp, NotifyError, QuestionCircle } from "./icons";
 import { t } from "./i18n";
 import {
-  TASK_STATUS_KEY,
   TASK_TIER_KEY,
   decisionCreatingPickle,
   decisionFailed,
   decisionNeedsUser,
-  taskDetailLines,
+  taskDetailNoteKey,
+  taskDetailSections,
+  taskElapsedSince,
+  taskElapsedText,
+  taskNoteKey,
+  taskStatusKey,
   taskTone,
   type MainTimelineBlock,
 } from "./policy/main-tasks";
+import {
+  PICKLE_CARD_DETAIL_KEY,
+  PICKLE_CARD_STATUS_KEY,
+  pickleCardModel,
+  pickleCardOpensPrimary,
+  pickleCardSessionId,
+} from "./policy/pickle-card";
+import { PickleRoomsContext, type PickleRooms } from "./pickle-rooms";
+import "./styles/main-blocks.css";
 
 /** The room's own sender: it reports failures and haptics like every other control. */
 type Send = (command: RemoteCommand) => Promise<boolean>;
 
 export function MainBlock({ block, send, actions }: { block: MainTimelineBlock; send: Send; actions: RoomActions }): JSX.Element {
+  const rooms = useContext(PickleRoomsContext);
   if (block.kind === "task") return <TaskBlock task={block.task} send={send} />;
   const decision = block.decision;
   if (decisionNeedsUser(decision) || decisionFailed(decision)) return <DecisionCard decision={decision} send={send} />;
-  return <DecisionRecord decision={decision} onOpenPickle={(sessionId) => actions.openRoom(sessionId)} />;
+  const pickleId = pickleCardSessionId(decision);
+  const onOpenPickle = (sessionId: string) => actions.openRoom(sessionId);
+  // The card needs the room list; a conversation shown without one keeps the one-line record.
+  if (pickleId && rooms) return <PickleCard decision={decision} sessionId={pickleId} rooms={rooms} onOpen={onOpenPickle} />;
+  return <DecisionRecord decision={decision} onOpenPickle={onOpenPickle} />;
 }
 
 /** One request at a time per block; the daemon's next broadcast is the answer. */
@@ -52,9 +72,11 @@ function useCommand(send: Send): { busy: boolean; run: (command: RemoteCommand) 
 function TaskBlock({ task, send }: { task: RemoteMainTask; send: Send }): JSX.Element {
   const [open, setOpen] = useState(false);
   const { busy, run } = useCommand(send);
-  const details = taskDetailLines(task);
-  const blockers = task.report?.blockers ?? [];
-  const expandable = details.length > 0 || blockers.length > 0 || task.handoffSessionId !== undefined;
+  const sections = taskDetailSections(task);
+  const detailNote = taskDetailNoteKey(task);
+  const note = taskNoteKey(task);
+  const elapsedSince = taskElapsedSince(task);
+  const expandable = sections.length > 0 || detailNote !== null || task.readonly;
   const control = (action: "stop" | "resume") => run({ type: "main.task.control", taskId: task.id, action });
   return (
     <div class="main-task main-block">
@@ -68,8 +90,9 @@ function TaskBlock({ task, send }: { task: RemoteMainTask; send: Send }): JSX.El
         >
           <span class="main-task-title">{task.title}</span>
           {task.tier ? <span class="main-task-tier">{t(TASK_TIER_KEY[task.tier])}</span> : null}
+          {elapsedSince !== null ? <TaskElapsed since={elapsedSince} /> : null}
           {/* The state is named, not only colored. */}
-          <span class={`main-task-state is-${taskTone(task)}`}>{t(TASK_STATUS_KEY[task.status])}</span>
+          <span class={`main-task-state is-${taskTone(task)}`}>{t(taskStatusKey(task))}</span>
           {expandable ? (
             <span class="main-task-chevron" aria-hidden="true">{open ? <ChevronUp /> : <ChevronDown />}</span>
           ) : null}
@@ -97,27 +120,47 @@ function TaskBlock({ task, send }: { task: RemoteMainTask; send: Send }): JSX.El
           </button>
         ) : null}
       </div>
+      {/* What the status word alone would hide: an unconfirmed cleanup, why it stopped, what continuing needs. */}
+      {note ? <p class="main-task-note">{t(note)}</p> : null}
       {open && expandable ? (
         <div class="main-task-detail">
-          {details.map((line) => (
-            <p key={line} class="main-task-line">{line}</p>
+          {detailNote ? <p class="main-task-line">{t(detailNote)}</p> : null}
+          {sections.map((section) => (
+            <div key={section.labelKey} class="main-task-section">
+              <p class="main-task-caption">{t(section.labelKey)}</p>
+              {section.lines.length > 0 ? (
+                section.lines.map((line, index) => (
+                  <p key={index} class={`main-task-line${section.monospaced ? " is-path" : ""}`}>{line}</p>
+                ))
+              ) : section.emptyKey ? (
+                <p class="main-task-line">{t(section.emptyKey)}</p>
+              ) : null}
+            </div>
           ))}
-          {blockers.length > 0 ? (
-            <>
-              <p class="main-task-caption">{t("remote.room.tasks.blockers")}</p>
-              <ul class="main-task-blockers">
-                {blockers.map((blocker) => (
-                  <li key={blocker}>{blocker}</li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-          {task.handoffSessionId ? (
-            <p class="main-task-caption">{t("remote.room.tasks.handoff")}</p>
-          ) : null}
+          {task.readonly ? <p class="main-task-caption">{t("hub.tasks.detail.readonly")}</p> : null}
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Ticks on its own so the running clock redraws this label, not the conversation. Every five seconds, like the
+ * Mac; it is information, so Reduce Motion does not stop it.
+ */
+function TaskElapsed({ since }: { since: number }): JSX.Element {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 5_000);
+    return () => clearInterval(timer);
+  }, [since]);
+  const text = taskElapsedText(since, now);
+  return (
+    <span class="main-task-elapsed">
+      <span aria-hidden="true">{text}</span>
+      <span class="sr-only">{t("hub.tasks.elapsed", text)}</span>
+    </span>
   );
 }
 
@@ -154,6 +197,49 @@ function DecisionCard({ decision, send }: { decision: RemoteMainDelegation; send
           {pending ? t("remote.room.delegation.pickle") : t("remote.room.delegation.retry")}
         </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The Pickle a "hand this to a Pickle?" answer created, as a live card: its status, its newest line once it has
+ * ended or is stuck, and the way into it. It replaces the one-line record, so the conversation shows one entry for
+ * that handoff. The status comes from the room list, the same entry the Pickle's own row reads.
+ */
+function PickleCard({
+  decision,
+  sessionId,
+  rooms,
+  onOpen,
+}: {
+  decision: RemoteMainDelegation;
+  sessionId: string;
+  rooms: PickleRooms;
+  onOpen: (sessionId: string) => void;
+}): JSX.Element {
+  const room = rooms.value.find((candidate) => candidate.id === sessionId);
+  const model = pickleCardModel(room, decision.title);
+  const status = t(PICKLE_CARD_STATUS_KEY[model.phase]);
+  return (
+    <div class={`pickle-card main-block is-${model.phase}`} role="group" aria-label={`${t("hub.pickleCard.label")}, ${model.title}, ${status}`}>
+      <div class="pickle-card-head">
+        <span class="pickle-card-glyph" aria-hidden="true">
+          <StatusGlyph status={room?.status ?? "queued"} size={14} />
+        </span>
+        <span class="pickle-card-title">{model.title}</span>
+        <span class="pickle-card-status">{status}</span>
+      </div>
+      <p class="pickle-card-detail">{t(PICKLE_CARD_DETAIL_KEY[model.phase])}</p>
+      {model.summary ? <p class="pickle-card-summary">{model.summary}</p> : null}
+      {model.canOpen ? (
+        <button
+          class={`q-btn pickle-card-open ${pickleCardOpensPrimary(model.phase) ? "is-primary" : "is-secondary"}`}
+          type="button"
+          onClick={() => onOpen(sessionId)}
+        >
+          {t("hub.pickleCard.openPickle")}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -10,6 +10,7 @@
  */
 import type { PickyAgentSession } from "../../../src/protocol";
 import type {
+  RemoteAutoRetry,
   RemoteCommand,
   RemoteDictationAvailability,
   RemoteDictationResponse,
@@ -30,6 +31,8 @@ export interface RoomViewModel {
   session?: PickyAgentSession;
   /** The main ("Picky") room only. */
   main?: RemoteMainState;
+  /** Pickle rooms: live retry state while Pi re-sends a failed model request (`session.autoRetry`). */
+  autoRetry?: RemoteAutoRetry;
   /** True while the first snapshot (or main state) for this room has not arrived. */
   loading: boolean;
   /** False when Picky.app is not connected to the gateway: commands will fail with `macOffline`. */

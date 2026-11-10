@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { PickyAgentSession } from "../protocol.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
 import type { HubOverlay } from "./hub-link.js";
-import { buildRoomList, MAIN_ROOM_TITLE, truncatePreview, type MainRoomInput } from "./rooms.js";
+import { buildRoomList, diffRoomList, MAIN_ROOM_TITLE, truncatePreview, type MainRoomInput } from "./rooms.js";
 
 const IDLE_MAIN: MainRoomInput = {
   busy: false,
@@ -281,5 +281,31 @@ describe("scheduled marks", () => {
     // An archived Pickle shows no mark, as in the Mac dock.
     expect(byId.get("old")).not.toHaveProperty("cronRuns");
     expect(byId.get("old")).not.toHaveProperty("nextScheduledMessageAt");
+  });
+});
+
+describe("plan progress", () => {
+  const plan = (...statuses: Array<"pending" | "in_progress" | "completed">) => ({
+    todoState: {
+      tasks: statuses.map((status, index) => ({ id: `t${index}`, content: `item ${index}`, status })),
+      updatedAt: "2026-01-01T00:00:00Z",
+    },
+  });
+
+  it("reports finished and total items for a Pickle with a plan, and nothing for one without", () => {
+    const { rooms } = build([session("planned", plan("completed", "in_progress", "pending")), session("plain"), session("empty", plan())]);
+    const byId = new Map(rooms.map((room) => [room.id, room]));
+    expect(byId.get("planned")?.todo).toEqual({ done: 1, total: 3 });
+    expect(byId.get("plain")).not.toHaveProperty("todo");
+    expect(byId.get("empty")).not.toHaveProperty("todo");
+  });
+
+  it("sends only the changed row when a plan item finishes", () => {
+    const before = build([session("a", plan("in_progress", "pending")), session("b")]);
+    const { published } = diffRoomList(undefined, before);
+    const after = build([session("a", plan("completed", "in_progress")), session("b")]);
+    const { change } = diffRoomList(published, after);
+    expect(change.kind).toBe("rooms");
+    expect(change.kind === "rooms" ? change.rooms.map((room) => [room.id, room.todo]) : []).toEqual([["a", { done: 1, total: 2 }]]);
   });
 });

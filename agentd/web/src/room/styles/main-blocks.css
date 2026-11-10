@@ -1,0 +1,97 @@
+/* Picky room blocks added after the first Task and question design: the Task block's clock, caution line and
+ * detail sections (Picky/Hub/Pages/PickyHubMainTaskBlocks.swift), and the live card for a Pickle the main agent
+ * handed work to (Picky/Hub/Conversation/PickyHubPickleCardView.swift). Base block rules live in room.css. */
+
+.main-task-elapsed {
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+  font: var(--hud-type-status);
+  font-variant-numeric: tabular-nums;
+}
+
+/* One extra line under the title that the state word would hide. */
+.main-task-note {
+  margin: 0;
+  padding: 0 var(--ds-space-3) var(--ds-space-2);
+  color: var(--ds-color-text-secondary);
+  font: var(--hud-type-status);
+}
+
+.main-task-section {
+  margin-bottom: 4px;
+}
+
+.main-task-section .main-task-caption {
+  margin-bottom: 1px;
+}
+
+.main-task-line.is-path {
+  font-family: var(--hud-font-family-mono);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Pickle card ---------- */
+.pickle-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-3);
+}
+
+.pickle-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  color: var(--ds-color-text-primary);
+}
+
+.pickle-card-glyph {
+  display: flex;
+  flex: none;
+  color: var(--pickle-card-tone, var(--ds-color-text-tertiary));
+}
+
+.pickle-card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: var(--hud-type-body-semibold);
+}
+
+.pickle-card-status {
+  flex: none;
+  color: var(--pickle-card-tone, var(--ds-color-text-tertiary));
+  font: var(--hud-type-status-semibold);
+}
+
+.pickle-card-detail {
+  margin: 0;
+  color: var(--ds-color-text-secondary);
+  font: var(--hud-type-status);
+}
+
+.pickle-card-summary {
+  margin: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  color: var(--ds-color-text-primary);
+  font: var(--hud-type-status);
+  overflow-wrap: anywhere;
+}
+
+.pickle-card-open {
+  flex: none;
+  align-self: flex-start;
+  min-width: 104px;
+}
+
+.pickle-card.is-running { --pickle-card-tone: var(--ds-color-info); }
+.pickle-card.is-waiting,
+.pickle-card.is-blocked { --pickle-card-tone: var(--ds-color-warning-text); }
+.pickle-card.is-completed { --pickle-card-tone: var(--ds-color-success-text); }
+.pickle-card.is-failed { --pickle-card-tone: var(--ds-color-destructive-text); }

@@ -103,6 +103,32 @@
   background: var(--ds-color-notification);
 }
 
+/* Running members of a collapsed group (PickyHUDDockGroupRunningBadge.swift): the running ring, with the glyph
+ * for one member and the count for several. */
+.group-running {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1.1px solid color-mix(in srgb, var(--ds-color-info) 72%, transparent);
+  border-radius: var(--ds-radius-circle);
+  color: var(--ds-color-info);
+}
+
+.group-running-glyph {
+  display: block;
+  width: 8px;
+  height: 8px;
+}
+
+.group-running-count {
+  font: var(--hud-type-meta-monospaced-medium);
+  font-size: 8px;
+  line-height: 1;
+}
+
 /* Member rows keep full width (an indent would eat the title on a phone); a
  * 2pt rail in the group color marks membership instead. */
 .group-members {
@@ -202,6 +228,37 @@
 
 .avatar.picky .avatar-glyph {
   color: var(--ds-color-accent-text);
+}
+
+/* Plan progress ring (PickyHUDDockRowGlyph.todoRing): ring side x 1.2 of the logo, the glyph shrinks to x 0.72,
+ * and the running ring steps aside. The arc starts at twelve o'clock. */
+.avatar-todo {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  transform: rotate(-90deg);
+}
+
+.avatar-todo circle {
+  stroke-width: 1.3;
+}
+
+.avatar-todo-track {
+  stroke: color-mix(in srgb, var(--ds-color-border-subtle) 70%, transparent);
+}
+
+.avatar-todo-arc {
+  stroke: var(--ds-color-info);
+  stroke-linecap: round;
+}
+
+.avatar-todo.is-complete .avatar-todo-arc {
+  stroke: var(--ds-color-success);
+}
+
+.avatar.has-todo .avatar-glyph {
+  width: 14.4px;
+  height: 14.4px;
 }
 
 /* unreadDot (PickyHUDDockIconView.swift:196) sits on the tile's top-trailing corner. */

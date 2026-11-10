@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type { PickyAgentSession, PickyToolActivity } from "../../../../src/protocol";
 import { setLocale } from "../i18n";
-import { derivePresence } from "./presence";
+import { derivePresence, presenceTitle } from "./presence";
 
 function running(tool: Partial<PickyToolActivity> & Pick<PickyToolActivity, "name">): PickyAgentSession {
   return {
@@ -19,7 +19,7 @@ function installCatalogStrings(): void {
     strings: Record<string, { localizations: Record<string, { stringUnit: { value: string } }> }>;
   };
   const tables: Record<string, Record<string, string>> = { ko: {}, en: {} };
-  for (const key of ["hud.presence.skill", "hud.presence.subagent"]) {
+  for (const key of ["hud.presence.skill", "hud.presence.subagent", "hud.presence.retrying", "hud.presence.waitingForNetwork"]) {
     for (const locale of ["ko", "en"]) {
       const table = tables[locale];
       const value = catalog.strings[key]?.localizations[locale]?.stringUnit.value;
@@ -108,5 +108,41 @@ describe("presence right after a step finishes (HUD parity)", () => {
     expect(derivePresence(background(wire(`Command finished while bash was waiting`, { jobId, title: "빌드" })), at(1))?.phase).toBe("thinking");
     expect(derivePresence(background(wire(`[${jobId}] succeeded (exit 0) in 1.2s`, { jobId, status: "succeeded", exitCode: 0, title: "빌드" })), at(1))?.phase).toBe("workCompleted");
     expect(derivePresence(background(wire("plain output", { exitCode: 0 })), at(1))?.phase).toBe("workCompleted");
+  });
+});
+
+describe("retry and network wait (HUD parity)", () => {
+  const retry = { attempt: 2, maxAttempts: 5, errorCode: "429", errorMessage: "Usage credits are required.\nSecond line" };
+  const base = (status: string, extra: Record<string, unknown> = {}) => ({ status, updatedAt: "2026-10-05T06:00:00.000Z", tools: [], ...extra }) as unknown as PickyAgentSession;
+
+  beforeAll(() => {
+    installCatalogStrings();
+    setLocale("ko");
+  });
+
+  it("outranks a running tool and names the attempt and the provider's reason", () => {
+    const session = running({ name: "edit", argsPreview: '{"path":"/repo/View.swift"}' });
+    const presence = derivePresence(session, Date.parse("2026-10-05T06:00:02.000Z"), retry);
+    expect(presence).toMatchObject({ phase: "retrying", detail: "429 · Usage credits are required.", startedAt: "2026-10-05T06:00:00.000Z" });
+    expect(presence && presenceTitle(presence)).toBe("다시 시도하는 중 2/5");
+  });
+
+  it("shows the network wait without an attempt count", () => {
+    const presence = derivePresence(base("running"), 0, { attempt: 0, maxAttempts: 0, errorMessage: "fetch failed", waitingForNetwork: true });
+    expect(presence).toMatchObject({ phase: "waitingForNetwork" });
+    expect(presence?.detail).toBeUndefined();
+    expect(presence && presenceTitle(presence)).toBe("인터넷 연결을 기다리는 중");
+  });
+
+  it("says nothing once the Pickle is not running, so a stale retry cannot linger", () => {
+    expect(derivePresence(base("completed"), 0, retry)).toBeNull();
+    expect(derivePresence(base("failed"), 0, retry)).toBeNull();
+    expect(derivePresence(base("waiting_for_input"), 0, retry)).toMatchObject({ phase: "waitingForInput" });
+  });
+
+  it("keeps showing a retry while the agent cycle reads idle, as the HUD does", () => {
+    const session = base("running", { agentCycle: { phase: "idle" } });
+    expect(derivePresence(session, 0, retry)?.phase).toBe("retrying");
+    expect(derivePresence(session, 0)).toBeNull();
   });
 });

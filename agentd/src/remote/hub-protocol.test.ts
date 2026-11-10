@@ -81,7 +81,7 @@ describe("status presentation matches PickySessionStatusPresentation.swift", () 
     ["queued", "other", false, 2],
     ["running", "inProgress", false, 1],
     ["waiting_for_input", "other", false, 0],
-    ["blocked", "error", false, 3],
+    ["blocked", "blocked", false, 3],
     ["completed", "completed", true, 5],
     ["failed", "error", true, 4],
     ["cancelled", "other", true, 6],

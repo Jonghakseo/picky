@@ -17,7 +17,7 @@ import {
 } from "./triggers.js";
 
 function state(overrides: Partial<RoomPushState> & { id: string }): RoomPushState {
-  return { title: overrides.id, status: "running", pendingQuestion: false, ...overrides };
+  return { title: overrides.id, status: "running", pendingQuestion: false, kind: "pickle", unread: false, archived: false, ...overrides };
 }
 
 function previous(...rooms: RoomPushState[]): Map<string, RoomPushState> {
@@ -78,16 +78,26 @@ describe("room push events", () => {
       pendingQuestion: true,
       backgroundTasks: 0,
     };
-    expect(roomPushState(room)).toEqual({ id: "s1", title: "리팩터링", status: "waiting_for_input", pendingQuestion: true });
+    expect(roomPushState(room)).toEqual({
+      id: "s1",
+      title: "리팩터링",
+      status: "waiting_for_input",
+      pendingQuestion: true,
+      kind: "pickle",
+      unread: true,
+      archived: false,
+    });
   });
 });
 
 describe("badge and throttle", () => {
-  it("counts only the rooms waiting for the user", () => {
+  it("counts the Pickles the user has not opened, as the Mac's minimized dock does", () => {
     expect(badgeCount([
-      state({ id: "s1", pendingQuestion: true }),
-      state({ id: "s2" }),
-      state({ id: "s3", pendingQuestion: true }),
+      state({ id: "s1", status: "completed", unread: true }),
+      state({ id: "s2", status: "waiting_for_input", pendingQuestion: true }),
+      state({ id: "s3", status: "failed", unread: true }),
+      state({ id: "s4", status: "completed", unread: true, archived: true }),
+      state({ id: "main", kind: "main", status: "idle", unread: true }),
     ])).toBe(2);
   });
 

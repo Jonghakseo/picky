@@ -58,3 +58,46 @@ describe("main-agent display name", () => {
     store.stop();
   });
 });
+
+describe("retry state of an open Pickle room", () => {
+  function connectedStore() {
+    let handlers!: TransportHandlers;
+    const transport: Transport = {
+      start: (value) => { handlers = value; },
+      stop: vi.fn(), send: vi.fn(), me: vi.fn(), pair: vi.fn(), unpair: vi.fn(),
+      upload: vi.fn(), uploadUrl: vi.fn(), dictate: vi.fn(),
+      fileMeta: vi.fn(), fileUrl: vi.fn(), pushSubscribe: vi.fn(),
+      pushUnsubscribe: vi.fn(), pushTest: vi.fn(),
+    };
+    const store = new AppStore(transport);
+    store.start();
+    return { store, handlers: () => handlers };
+  }
+  const retry = { attempt: 1, maxAttempts: 3, errorMessage: "overloaded" };
+
+  it("is held until the gateway says it ended, and survives a snapshot", () => {
+    const { store, handlers } = connectedStore();
+    handlers().message({ type: "session.autoRetry", sessionId: "s1", retry });
+    expect(store.runtime("s1").value.autoRetry).toEqual(retry);
+
+    handlers().message({
+      type: "session.snapshot", sessionId: "s1", epoch: "e", revision: 1, complete: true, omittedFields: [],
+      projection: { id: "s1", title: "s1", status: "running", messages: [], logs: [] } as never,
+    });
+    expect(store.runtime("s1").value.autoRetry).toEqual(retry);
+    expect(store.runtime("s1").value.session?.id).toBe("s1");
+
+    handlers().message({ type: "session.autoRetry", sessionId: "s1" });
+    expect(store.runtime("s1").value.autoRetry).toBeUndefined();
+  });
+
+  it("is dropped on reconnect, because an end announced while the socket was down is never heard", () => {
+    const { store, handlers } = connectedStore();
+    handlers().message({ type: "session.autoRetry", sessionId: "s1", retry });
+
+    handlers().status("offline");
+    handlers().status("open");
+
+    expect(store.runtime("s1").value.autoRetry).toBeUndefined();
+  });
+});

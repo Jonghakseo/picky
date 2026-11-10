@@ -6,6 +6,7 @@
 import { useEffect, useMemo } from "preact/hooks";
 import type { JSX } from "preact";
 import { RoomView } from "picky:room";
+import { PickleRoomsContext } from "../room/pickle-rooms";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 import type { RemoteRoom } from "../../../src/remote/protocol";
 import type { RoomActions, RoomViewModel } from "../room/contract";
@@ -27,6 +28,7 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
   const vm: RoomViewModel = {
     room,
     session: runtime.session,
+    autoRetry: runtime.autoRetry,
     main,
     loading: roomId === MAIN_ROOM_ID ? runtime.loading && main === undefined : runtime.loading,
     macConnected: store.mac.value.connected,
@@ -40,7 +42,12 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
   // store change would make every row draw again.
   const actions = useMemo(() => roomActions(store, roomId), [store, roomId]);
 
-  return <RoomView vm={vm} actions={actions} />;
+  // The Picky room's Pickle cards read the live room list (room/pickle-rooms.ts).
+  return (
+    <PickleRoomsContext.Provider value={store.rooms}>
+      <RoomView vm={vm} actions={actions} />
+    </PickleRoomsContext.Provider>
+  );
 }
 
 function roomActions(store: AppStore, roomId: string): RoomActions {

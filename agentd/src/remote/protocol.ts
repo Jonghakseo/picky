@@ -17,6 +17,7 @@ import {
   type PickyScreenContextAttachment,
   type PickySessionProjectionMutation,
   type SessionStatus,
+  type ThinkingLevel,
 } from "../protocol.js";
 import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
 import type { PickyMeetingReference } from "../protocol-meeting-reference.js";
@@ -56,8 +57,16 @@ export interface RemoteRoom {
   backgroundTasks: number;
   /** Earliest timed message waiting to be sent (ISO). Absent when none. */
   nextScheduledMessageAt?: string;
+  /** The Pickle's plan progress for the row's ring. Absent while it has no plan. */
+  todo?: RemoteTodoProgress;
   /** Upcoming runs of session-scoped Cron jobs, earliest first. Absent when none. */
   cronRuns?: RemoteCronRun[];
+}
+
+/** Finished and total items of a Pickle's plan (`PickyTodoProgressPresentation`: complete when every item is). */
+export interface RemoteTodoProgress {
+  done: number;
+  total: number;
 }
 
 /** One upcoming run of a Cron job that delivers into this Pickle. */
@@ -141,12 +150,28 @@ export interface RemoteMainTask {
   canResume: boolean;
   /** How demanding the work was judged, which picks its model. Absent until chosen. */
   tier?: "fast" | "balanced" | "powerful";
+  /** Start of the current revision. The phone ticks an elapsed clock from it while the Task works. */
+  revisionStartedAt?: string;
   /** First instruction line, for the expanded row. */
   instructions?: string;
-  report?: { status: "success" | "failed" | "blocked"; summary: string; blockers: string[] };
+  /** The model and thinking level the revision runs with, once chosen. */
+  selection?: { provider: string; model: string; thinking: ThinkingLevel };
+  report?: {
+    status: "success" | "failed" | "blocked";
+    summary: string;
+    artifacts: string[];
+    verification: string[];
+    blockers: string[];
+    /** The Task stopped because continuing needs a change to production code. */
+    escalation?: "production_code";
+  };
   error?: string;
+  /** Set on `cancelled`: whether the worker process was confirmed to have exited. */
+  cleanup?: "confirmed" | "uncertain";
   /** A Pickle took this Task over; its own result stays as it was. */
   handoffSessionId?: string;
+  /** The handoff has started, though its Pickle may not exist yet (`handoffSessionId` is set once it does). */
+  handoffStarted?: true;
 }
 
 /** A "hand this to a Pickle?" decision. `pending` means nothing runs until the user answers. */
@@ -204,6 +229,16 @@ export interface RemoteError {
 /* Server -> client (WebSocket /api/ws)                                */
 /* ------------------------------------------------------------------ */
 
+/** Pi is waiting to re-send a failed model request, or waiting for the Mac's network. `PickyAutoRetryStatus`. */
+export interface RemoteAutoRetry {
+  attempt: number;
+  maxAttempts: number;
+  errorCode?: string;
+  errorMessage: string;
+  /** The request waits for the Mac to get back online; `attempt` and `maxAttempts` are 0. */
+  waitingForNetwork?: true;
+}
+
 export interface RemoteSessionSnapshotMessage {
   type: "session.snapshot";
   sessionId: string;
@@ -250,6 +285,12 @@ export type RemoteServerMessage =
   | RemoteSessionSnapshotMessage
   | RemoteSessionTransactionMessage
   | { type: "session.unavailable"; sessionId: string; reason: "notFound" | "macOffline" }
+  /**
+   * Live retry state of an open Pickle room (`sessionAutoRetryUpdated`): not part of the projection, so it
+   * has its own message. Sent to a phone that has the room open, again when it opens the room while a retry
+   * is under way, and with no `retry` once the model makes progress or the turn ends.
+   */
+  | { type: "session.autoRetry"; sessionId: string; retry?: RemoteAutoRetry }
   | { type: "main.state"; state: RemoteMainState }
   | { type: "main.message"; message: RemoteMainMessage }
   | { type: "main.activity"; activity?: PickyMainActivity; busy: boolean }

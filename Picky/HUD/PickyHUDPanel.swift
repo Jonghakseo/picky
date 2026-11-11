@@ -49,12 +49,14 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
         self?.updateDockPointer(NSEvent.mouseLocation)
     }
     private var dockPointerLocalMonitor: Any?
+    private var accessibilityGrantObserver: NSObjectProtocol?
     private var acceptsMouseMovedEventsBeforeMinimizing = false
     private var hasMinimizedPointerCapture = false
     private var hasExpandedPointerCapture = false
 
     isolated deinit {
         if let dockPointerLocalMonitor { NSEvent.removeMonitor(dockPointerLocalMonitor) }
+        if let accessibilityGrantObserver { NotificationCenter.default.removeObserver(accessibilityGrantObserver) }
     }
 
     func minimizeDockInput() {
@@ -99,7 +101,19 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
             return
         }
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
-        dockPointerTap.start()
+        // The tap waits for Accessibility (see `PickyHUDPointerMovementTap.start`). Until then the
+        // local monitor below still tracks the pointer over Picky's own windows.
+        if dockPointerTap.start() {
+            stopWaitingForAccessibility()
+        } else if accessibilityGrantObserver == nil {
+            accessibilityGrantObserver = NotificationCenter.default.addObserver(
+                forName: PickyPermissionMonitor.accessibilityGrantChanged,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.synchronizeDockPointerMonitoring() }
+            }
+        }
         guard dockPointerLocalMonitor == nil else { return }
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
         dockPointerLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
@@ -108,7 +122,13 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
         })
     }
 
+    private func stopWaitingForAccessibility() {
+        if let accessibilityGrantObserver { NotificationCenter.default.removeObserver(accessibilityGrantObserver) }
+        accessibilityGrantObserver = nil
+    }
+
     private func stopDockPointerMonitoring() {
+        stopWaitingForAccessibility()
         dockPointerTap.stop()
         if let dockPointerLocalMonitor { NSEvent.removeMonitor(dockPointerLocalMonitor) }
         dockPointerLocalMonitor = nil

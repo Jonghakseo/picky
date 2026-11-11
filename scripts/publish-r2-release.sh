@@ -134,9 +134,20 @@ fi
 # The feed goes last so it never points at a zip that is not uploaded yet.
 put "${appcast_path}" "appcast.xml" application/xml no-cache
 
-# Confirm the public feed serves the new build (appcast.xml is never edge-cached).
+# Confirm the public feed serves the new build. appcast.xml is never edge-cached, but the public
+# address can answer with the previous object for a few seconds after the upload (it failed both
+# 0.20.14 releases on the first read), so read it again for up to a minute before giving up.
 public_appcast="${public_base}/${prefix}appcast.xml"
-if ! curl -fsSL --retry 3 --retry-delay 2 "${public_appcast}" | grep -qF "<sparkle:version>${BUILD_NUMBER}</sparkle:version>"; then
+feed_lists_build=false
+for _ in $(seq 1 12); do
+  feed="$(curl -fsSL --retry 3 --retry-delay 2 "${public_appcast}" || true)"
+  if grep -qF "<sparkle:version>${BUILD_NUMBER}</sparkle:version>" <<<"${feed}"; then
+    feed_lists_build=true
+    break
+  fi
+  sleep 5
+done
+if [[ "${feed_lists_build}" != true ]]; then
   echo "publish-r2-release: ${public_appcast} does not list build ${BUILD_NUMBER}" >&2
   exit 1
 fi

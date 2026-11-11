@@ -1,6 +1,9 @@
 import type { PickyContextPacket, PickySessionMessage } from "../protocol.js";
 import { normalizeOptionalString } from "./strings.js";
 
+// What an empty Pickle is called lives with the rule for showing it; callers that seed a Pickle import it from here.
+export { titleForEmptyPickleSession } from "./pickle-placeholder-title.js";
+
 // Seed enough turns to fill the Picky HUD default visible window (15).
 export const PINNED_SOURCE_TURN_COUNT = 15;
 
@@ -35,9 +38,3 @@ export function piSessionFilePathFromHandoffTranscript(transcript: string | unde
   return undefined;
 }
 
-export function titleForEmptyPickleSession(context: PickyContextPacket): string {
-  const cwd = normalizeOptionalString(context.cwd);
-  if (!cwd) return "New Pickle";
-  const basename = cwd.split(/[\\/]/).filter(Boolean).at(-1);
-  return basename ? `New Pickle · ${basename}` : "New Pickle";
-}

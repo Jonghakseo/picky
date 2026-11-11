@@ -29,7 +29,8 @@ import type {
   RemoteServerMessage,
 } from "../../../src/remote/protocol";
 import { CommandRegistry, type CommandResult } from "./commands";
-import { currentLocale, type Locale } from "./i18n";
+import { shownPickleTitle } from "../../../src/domain/pickle-placeholder-title";
+import { currentLocale, t, type Locale } from "./i18n";
 import { decideSnapshot, decideTransaction } from "./room-sync";
 import { loadCollapsedGroups, saveCollapsedGroups } from "./room-sections";
 import type { ConnectionStatus, Transport } from "./transport";
@@ -67,6 +68,17 @@ const emptyMac: RemoteMacState = { connected: false, dictation: { available: tru
 const emptyMain: RemoteMainState = { messages: [], busy: false, tasks: [], decisions: [] };
 
 const DRAFT_PREFIX = "picky.draft.";
+
+/**
+ * A Pickle nobody has named yet arrives as "New Pickle · <folder>" (the Mac does not know this phone's language).
+ * Every screen reads rooms from the store, so the word is put in this phone's language here, once.
+ * A room that needs no change is returned as it is, so its row does not redraw.
+ */
+function withShownTitle(room: RemoteRoom): RemoteRoom {
+  if (room.kind !== "pickle") return room;
+  const title = shownPickleTitle(room.title, t("remote.roomList.newPickle"));
+  return title === room.title ? room : { ...room, title };
+}
 
 export class AppStore {
   readonly connection = signal<ConnectionStatus>("connecting");
@@ -156,7 +168,7 @@ export class AppStore {
       const saved = copy.rooms;
       // One step: what watches `roomsLoaded` and `savedCopyAt` (the home screen badge) must never see a saved list as live.
       batch(() => {
-        this.rooms.value = saved.rooms;
+        this.rooms.value = saved.rooms.map(withShownTitle);
         this.groups.value = saved.groups;
         this.folders.value = saved.folders;
         this.roomsLoaded.value = true;
@@ -326,7 +338,7 @@ export class AppStore {
         break;
       case "rooms":
         batch(() => {
-          this.rooms.value = message.rooms;
+          this.rooms.value = message.rooms.map(withShownTitle);
           this.groups.value = message.groups;
           this.folders.value = message.folders;
           this.roomsLoaded.value = true;
@@ -399,7 +411,7 @@ export class AppStore {
    */
   private applyRoomsUpdate(changed: readonly RemoteRoom[]): void {
     if (!this.roomsLoaded.value || this.savedCopyAt.value !== undefined || changed.length === 0) return;
-    const byId = new Map(changed.map((room) => [room.id, room]));
+    const byId = new Map(changed.map((room) => [room.id, withShownTitle(room)]));
     this.rooms.value = this.rooms.value.map((room) => byId.get(room.id) ?? room);
   }
 

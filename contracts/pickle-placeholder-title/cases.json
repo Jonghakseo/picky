@@ -1,0 +1,17 @@
+{
+  "description": "The title the daemon gives a Pickle nobody has named yet (titleForEmptyPickleSession), and what the Mac app and the phone show for it. The stored title stays English; each client swaps the leading word for its own language. `word` is that client's translation of \"New Pickle\".",
+  "placeholders": [
+    { "label": "folder", "cwd": "/Users/me/projects/picky", "title": "New Pickle · picky", "word": "새 피클", "shown": "새 피클 · picky" },
+    { "label": "folder with spaces", "cwd": "/Users/me/Application Support/My Work", "title": "New Pickle · My Work", "word": "새 피클", "shown": "새 피클 · My Work" },
+    { "label": "trailing slash", "cwd": "/Users/me/projects/picky/", "title": "New Pickle · picky", "word": "새 피클", "shown": "새 피클 · picky" },
+    { "label": "no folder", "cwd": null, "title": "New Pickle", "word": "새 피클", "shown": "새 피클" },
+    { "label": "english stays", "cwd": "/tmp/demo", "title": "New Pickle · demo", "word": "New Pickle", "shown": "New Pickle · demo" }
+  ],
+  "otherTitles": [
+    "New Pickles",
+    "New Pickle: release notes",
+    "Fix the New Pickle · picky title",
+    "새 피클 · picky",
+    ""
+  ]
+}

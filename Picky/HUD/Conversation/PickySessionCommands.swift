@@ -224,7 +224,7 @@ struct PickyConversationHeaderProjection {
             preconditionFailure("Conversation header requires loaded metadata")
         }
         id = metadata.id
-        title = metadata.title
+        title = metadata.shownTitle
         status = metadata.status
         lastSummary = metadata.lastSummary ?? ""
         contextUsage = metadata.contextUsage

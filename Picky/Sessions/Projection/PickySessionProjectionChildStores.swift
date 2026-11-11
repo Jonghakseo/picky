@@ -27,6 +27,10 @@ struct PickySessionMetadata: Equatable {
     /// `"user"` while the title is an explicit rename that Pi's automatic naming
     /// must not overwrite.
     var titleOrigin: String?
+    /// What the screen shows for `title`: a Pickle nobody has named yet is stored as the
+    /// daemon's English "New Pickle · <folder>" and shown in the app's language. Everything
+    /// that draws a title reads this; `title` stays what the daemon sent.
+    var shownTitle: String { PickyPlaceholderPickleTitle.shown(title, titleOrigin: titleOrigin) }
     var status: PickySessionStatus
     var cwd: String?
     var piSessionFilePath: String?

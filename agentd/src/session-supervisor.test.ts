@@ -7235,8 +7235,9 @@ describe("SessionSupervisor", () => {
     supervisor.on("resourcesReloaded", (id: string) => reloaded.push(id));
     expect((await supervisor.reloadPlugins()).pickleReloadedCount).toBe(1);
     await waitUntil(() => reloaded.includes("viewed"));
+    // A status bar repaint leaves no log line; the title change and the diagnostics stay.
     expect((await store.loadReadOnly("viewed"))?.logs.slice(-4)).toEqual([
-      "extension ui: setStatus", "extension ui: setTitle Pickle", "extension error: [object Object]", reloadLog,
+      "pi session: /tmp/view-only.jsonl", "extension ui: setTitle Pickle", "extension error: [object Object]", reloadLog,
     ]);
 
     expect(projected.length).toBeGreaterThan(0);

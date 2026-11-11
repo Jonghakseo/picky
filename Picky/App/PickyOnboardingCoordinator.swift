@@ -23,10 +23,10 @@ final class PickyOnboardingCoordinator {
     /// them, so no browser opens and the clipboard stays untouched.
     struct Environment {
         var sampleURL: @MainActor () -> URL? = {
-            guard let url = Bundle.main.url(forResource: "onboarding-sample", withExtension: "html") else { return nil }
-            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            components?.fragment = L10n.t("onboarding.sample.language")
-            return components?.url ?? url
+            // One file per language: a file URL opened through LaunchServices arrives without its
+            // #fragment, so a page that chose its language from the fragment always showed English.
+            let korean = LocaleManager.shared.effectiveLocale.language.languageCode?.identifier == "ko"
+            return Bundle.main.url(forResource: korean ? "onboarding-sample-ko" : "onboarding-sample", withExtension: "html")
         }
         var openURL: @MainActor (URL) -> Bool = {
             PickyRuntimeEnvironment.allowsUserEnvironmentEffects && NSWorkspace.shared.open($0)

@@ -146,7 +146,7 @@ struct CompanionPanelPrerequisitesView: View {
                     .frame(width: 16)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(l10n: "prereq.screenRecording.title")
+                    Text(l10n: PickyL10nKey(WindowPositionManager.screenRecordingPermissionTitleKey()))
                         .pickyFont(size: 13, weight: .medium)
                         .foregroundColor(DS.Colors.textSecondary)
 

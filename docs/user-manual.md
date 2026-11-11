@@ -25,7 +25,7 @@ Required items:
 | Item | Why Picky needs it |
 | --- | --- |
 | Microphone | Captures Push-to-Talk voice input, and your side of a recorded meeting. |
-| Accessibility | Enables global shortcuts and capture interactions. |
+| Accessibility | Enables global shortcuts and capture interactions (shown as **Device Control and Data Access** in System Settings on macOS 27; setup uses the name your Mac shows). |
 | Screen Recording | Captures screenshots for context, and the other side's audio when you record a meeting (shown as **Screen & System Audio Recording** in System Settings). |
 | Screen Content | Confirms Picky can read the screen. The row stays visible but becomes actionable only after Screen Recording is granted. |
 | Speech Recognition | Required when Apple Speech is the selected transcription provider, and for meeting transcription on this Mac (the live transcript while recording always uses it). Other providers do not require this permission. |
@@ -1122,7 +1122,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 | Setting | Values | Notes |
 | --- | --- | --- |
 | App language | System default, English, 한국어 | Most UI retranslates immediately. Some macOS-owned surfaces require relaunch. |
-| Open Picky at login | Toggle | On by default for a new install, and also shown in the first-run checklist. Shows the state in System Settings > General > Login Items; Picky never turns it back on after you switch it off there or here. |
+| Open Picky at login | Toggle | On by default for a new install: Picky registers it when this switch is first shown (the last setup step, or here), so macOS's "Login Item Added" notice arrives next to the switch. Also shown in the first-run checklist. Shows the state in System Settings > General > Login Items; Picky never turns it back on after you switch it off there or here. |
 | Appearance | Light or Dark | Also available from the sidebar footer. |
 | App text size | 90%–130% | Changes Hub controls and text. While Hub is open, **View → Font Size** in the menu bar does the same with `Cmd + =`, `Cmd + -`, and `Cmd + 0`. **Report text size** and **Terminal text size** are separate. |
 | Update channel | Stable or Beta | Kept for settings-file compatibility. The installed app bundle determines which updates are eligible, so this setting does not move an installed app between release channels. |

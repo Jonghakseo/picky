@@ -8,6 +8,7 @@
 //  user asked for that grant and it still reads as missing.
 //
 
+import AppKit
 import SwiftUI
 
 struct PickyOnboardingPermissionsStep: View {
@@ -25,8 +26,13 @@ struct PickyOnboardingPermissionsStep: View {
         readiness.requiredPermissions.first { !readiness.isGranted($0) && isActionable($0) }
     }
 
+    /// True once Picky became active again after the Screen Recording request, that is, after
+    /// the user was away in macOS's prompt or System Settings. Showing the panel at the press
+    /// itself offered a restart before there was anything to apply and pushed Continue off screen.
+    @State private var returnedAfterScreenRecordingRequest = false
+
     private var suggestsRestart: Bool {
-        store.screenRecordingRequested && !readiness.screenRecording
+        returnedAfterScreenRecordingRequest && !readiness.screenRecording
     }
 
     var body: some View {
@@ -67,6 +73,9 @@ struct PickyOnboardingPermissionsStep: View {
                     minWidth: 88
                 ) { store.confirmPermissions() }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if store.screenRecordingRequested { returnedAfterScreenRecordingRequest = true }
         }
     }
 
@@ -159,7 +168,7 @@ struct PickyOnboardingPermissionsStep: View {
         case .microphone: "onboarding.permission.microphone.title"
         case .speechRecognition: "onboarding.permission.speech.title"
         case .accessibility: WindowPositionManager.accessibilityPermissionTitleKey()
-        case .screenRecording: "onboarding.permission.screenRecording.title"
+        case .screenRecording: WindowPositionManager.screenRecordingPermissionTitleKey()
         case .screenContent: "onboarding.permission.screenContent.title"
         }
     }

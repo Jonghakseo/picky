@@ -17329,22 +17329,6 @@
         }
       }
     },
-    "prereq.screenRecording.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Screen Recording"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면 기록"
-          }
-        }
-      }
-    },
     "settings.action.openAgentsFile": {
       "localizations": {
         "en": {
@@ -26968,22 +26952,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "업데이트 확인"
-          }
-        }
-      }
-    },
-    "hub.settings.permission.screen": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Screen recording"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면 기록"
           }
         }
       }
@@ -42179,6 +42147,23 @@
         }
       }
     },
+    "hud.userBubble.meta.quickStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Start"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠른 시작"
+          }
+        }
+      }
+    },
     "hud.userBubble.meta.command": {
       "comment": "Meta label on a user message that ran a slash command.",
       "localizations": {
@@ -47611,6 +47596,40 @@
         }
       }
     },
+    "permission.screenRecording.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen Recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 기록"
+          }
+        }
+      }
+    },
+    "permission.screenRecording.title.macOS15": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen & System Audio Recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 및 시스템 오디오 녹음"
+          }
+        }
+      }
+    },
     "onboarding.permission.captureFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -47743,23 +47762,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "요청에 지금 보는 화면을 포함해요."
-          }
-        }
-      }
-    },
-    "onboarding.permission.screenRecording.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Screen Recording"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면 기록"
           }
         }
       }
@@ -48627,23 +48629,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "4일차  점심 먹고 공항으로 이동"
-          }
-        }
-      }
-    },
-    "onboarding.sample.language": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "en"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ko"
           }
         }
       }

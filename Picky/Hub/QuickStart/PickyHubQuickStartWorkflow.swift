@@ -68,6 +68,19 @@ struct PickyHubQuickStartWorkflow: Identifiable, Equatable {
         all.first { $0.id == id }
     }
 
+    /// Every bundled guide opens with this heading; it is how a kickoff message is told apart.
+    private static let kickoffHeadingPrefix = "# Quick start:"
+
+    /// The workflow whose guide `text` is, when `text` is the first instruction a quick start
+    /// sent. The conversation shows such a message as one line naming the workflow: the
+    /// guide is written for the agent ("Ask one question at a time with the
+    /// `ask_user_question` tool"), not for the person who pressed Start.
+    static func kickoffWorkflow(in text: String, bundle: Bundle = .main) -> PickyHubQuickStartWorkflow? {
+        guard text.hasPrefix(kickoffHeadingPrefix) else { return nil }
+        let heading = text.prefix { !$0.isNewline }
+        return all.first { $0.loadGuide(bundle: bundle).prefix { !$0.isNewline } == heading }
+    }
+
     /// Bundled guide markdown. Falls back to a one-line instruction so a
     /// missing resource degrades to a plain Pickle rather than a failure.
     func loadGuide(bundle: Bundle = .main) -> String {

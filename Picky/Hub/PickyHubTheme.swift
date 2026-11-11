@@ -210,7 +210,11 @@ final class PickyHubKeyboardFocusVisibility: ObservableObject {
     @Published private(set) var isKeyboardNavigating = false
     private var monitor: Any?
 
-    private init() {
+    private init() { installMonitor() }
+
+    /// Tests never watch the developer's keyboard and mouse; rings then stay off unless `always` asks for one.
+    private func installMonitor() {
+        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
         let mask: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
         monitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
             MainActor.assumeIsolated { self?.note(event) }

@@ -60,7 +60,7 @@ struct PickyHubConversationComposer: View {
                 RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
                     .stroke(PickyHubTheme.Colors.border, lineWidth: 1)
             )
-            .pickyHubFocusRing(isFocused: composerFocused, cornerRadius: PickyHubTheme.Radius.card)
+            .pickyHubFocusRing(isFocused: composerFocused, cornerRadius: PickyHubTheme.Radius.card, always: true)
         }
         .frame(maxWidth: PickyHubTheme.Layout.contentMaxWidth, alignment: .leading)
         .padding(.horizontal, PickyHubTheme.Layout.contentHorizontalPadding)

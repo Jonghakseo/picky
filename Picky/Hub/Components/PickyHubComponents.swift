@@ -393,7 +393,7 @@ struct PickyHubInputChrome: ViewModifier {
                 border: isInvalid ? PickyHubTheme.Colors.danger : PickyHubTheme.Colors.border
             )
             .opacity(isEnabled ? 1 : PickyHubTheme.Control.disabledOpacity)
-            .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+            .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control, always: true)
     }
 }
 

@@ -6,6 +6,8 @@
 //  component contract. Do not use these to restyle Pickle HUD or overlays.
 //
 
+import AppKit
+import Combine
 import SwiftUI
 
 enum PickyHubTheme {
@@ -145,15 +147,12 @@ enum PickyHubTheme {
 }
 
 extension View {
-    /// Mockup `:focus-visible` treatment for keyboard focus on custom controls.
-    func pickyHubFocusRing(isFocused: Bool, cornerRadius: CGFloat) -> some View {
-        overlay {
-            if isFocused {
-                RoundedRectangle(cornerRadius: cornerRadius + PickyHubTheme.focusRingOffset, style: .continuous)
-                    .stroke(PickyHubTheme.focusRingColor, lineWidth: PickyHubTheme.focusRingWidth)
-                    .padding(-PickyHubTheme.focusRingOffset)
-            }
-        }
+    /// Mockup `:focus-visible` treatment for keyboard focus on custom controls: the ring shows
+    /// only while the user moves focus with the keyboard (`PickyHubKeyboardFocusVisibility`).
+    /// A text input passes `always: true`, because a field shows where typing goes however it
+    /// got focus.
+    func pickyHubFocusRing(isFocused: Bool, cornerRadius: CGFloat, always: Bool = false) -> some View {
+        modifier(PickyHubFocusRingModifier(isFocused: isFocused, cornerRadius: cornerRadius, always: always))
     }
 
     /// Room inside a `ScrollView` for the focus ring of a field at its edge. A ScrollView clips its content to its own bounds, and
@@ -177,4 +176,60 @@ extension View {
             y: PickyHubTheme.Shadow.subtleY
         )
     }
+}
+
+private struct PickyHubFocusRingModifier: ViewModifier {
+    let isFocused: Bool
+    let cornerRadius: CGFloat
+    let always: Bool
+    @ObservedObject private var visibility = PickyHubKeyboardFocusVisibility.shared
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if isFocused, always || visibility.isKeyboardNavigating {
+                RoundedRectangle(cornerRadius: cornerRadius + PickyHubTheme.focusRingOffset, style: .continuous)
+                    .stroke(PickyHubTheme.focusRingColor, lineWidth: PickyHubTheme.focusRingWidth)
+                    .padding(-PickyHubTheme.focusRingOffset)
+            }
+        }
+    }
+}
+
+/// Whether the user is moving focus with the keyboard, like the web's `:focus-visible`.
+///
+/// Focus state alone cannot decide when to draw a ring. On macOS 27, while the Hub's hosting view
+/// itself is first responder (after a click on empty space, or when a dialog closes and the page
+/// is enabled again), every `.focused($bool)` binding in the window reads true at once: closing a
+/// guide left a ring on the logo and on every sidebar row (logged in a macOS 27.0 guest on
+/// 2026-11-11). A ring was also drawn on whatever control a mouse click or a window opening had
+/// focused. Tab and the arrow keys turn the rings on; any mouse press turns them off.
+@MainActor
+final class PickyHubKeyboardFocusVisibility: ObservableObject {
+    static let shared = PickyHubKeyboardFocusVisibility()
+
+    @Published private(set) var isKeyboardNavigating = false
+    private var monitor: Any?
+
+    private init() {
+        let mask: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+        monitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            MainActor.assumeIsolated { self?.note(event) }
+            return event
+        }
+    }
+
+    private func note(_ event: NSEvent) {
+        let next: Bool
+        if event.type == .keyDown {
+            guard Self.focusMovingKeyCodes.contains(event.keyCode) else { return }
+            next = true
+        } else {
+            next = false
+        }
+        // Publish only a change: every ring in the window observes this.
+        if next != isKeyboardNavigating { isKeyboardNavigating = next }
+    }
+
+    /// Tab, and the four arrow keys.
+    private static let focusMovingKeyCodes: Set<UInt16> = [48, 123, 124, 125, 126]
 }

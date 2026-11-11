@@ -36,7 +36,7 @@ Each permission button requests access or opens the matching macOS settings pane
 
 Once setup is ready, open the bundled sample page in your browser or skip the practice. The page contains a fictional Seoul travel note. Open Quick Input with your configured shortcut, check the screens included with the request, and explicitly send a request such as “Summarize this page in three lines.” Opening the page does not send anything. Only a matching successful reply completes the practice, not the send acknowledgement.
 
-Choose **Open in conversation** to return to that reply in the saved conversation. Closing or reopening Picky never resends an unfinished practice. After a failed or interrupted request, check the conversation before sending again; retrying opens the sample so you can review and capture the current screen again. After setup, **Conversation** is Hub's default page.
+Choose **View in conversation** to return to that reply in the saved conversation. Closing or reopening Picky never resends an unfinished practice. After a failed or interrupted request, check the conversation before sending again; retrying opens the sample so you can review and capture the current screen again. After setup, **Conversation** is Hub's default page.
 
 ## 2. Picky Hub
 
@@ -52,21 +52,21 @@ Hub behavior:
 
 ### 2.1 Sidebar pages
 
-Hub has these thirteen pages. The Picky wordmark at the top of the sidebar opens **Dashboard**; the other twelve are sidebar rows:
+Hub has thirteen pages. The Picky wordmark at the top of the sidebar opens **Dashboard**; the other twelve are sidebar rows, listed here in sidebar order:
 
-- **Dashboard**: an update card when a new Picky version is ready, setup and shell-command status, **Your days with Picky** (the same daily streak and activity calendar as Statistics **Rhythm**, with a **View statistics** link), guide previews, Quick Start shortcuts, up to four recommended plugins (plugins you have not installed yet come first), and feedback entry points.
-- **Statistics**: four local tabs. **Rhythm** (the first tab) shows your daily streak and activity calendar, then hour-of-day patterns, work types, and per-Pickle records filtered by period (**Last 7 days** ends today) and project. **Badges** has 31 badges in two sections. **Picky** badges (12) count talking to Picky, days in a row you talk to it, voice and Quick Input requests, on-screen guides, spoken replies, finished Tasks, Pickles Picky handed work to, alarms, review comments, requests from your phone, and requests with screen context; most of them count only activity on this Mac since the update that added them. **Pickle** badges (19) come from your whole Pickle history. Each badge has bronze, silver, and gold medals with rising targets, and the tab shows your next goal. Click a badge to see what each medal takes and when you earned it. Medals you earned stay even if older history is no longer available, and badges earned before medals existed carry over as the medal whose target they met. **Pickle Hall of Fame** totals changed files, results, tool runs, and subagents, and lists the all-time leading Pickles, which you can open in the HUD. **AI usage** shows plan limits and token usage for the last day, 7 days, or 30 days. Usage is split by who spent it: Picky (labeled with the name you gave it), Pickles, Tasks Picky ran, Cron jobs, and memory cleanup; the owner menu narrows the view to one of them. Memory cleanup usage is counted only from the update that added it. The tab also shows the **Cache hit rate**: the share of input tokens read from the prompt cache, with cache read and write totals, a daily chart, and a rate per model. Models that never use the cache show —, and usage recorded before 0.19.8 is left out of the rate because it does not separate cache reads from writes. Automatic work classification is optional and is controlled in **Hub → Settings → Notifications, permissions, and privacy**.
+- **Dashboard**: what needs you and what is coming, on one page. An update card appears when a new Picky version is ready, and a card with the cause and **Try again** appears when Picky's local service cannot start (see [14.10](#1410-when-something-goes-wrong)). **Needs attention** lists questions waiting for your answer, scheduled jobs that can't run, memory suggestions waiting for review, and an expired service sign-in, each with a button that opens it. **Coming up** shows the next 7 days of meetings and scheduled runs. Below them are setup and shell-command status, the web access state with its paired devices, **Your days with Picky** (the same daily streak and activity calendar as Statistics **Rhythm**, with a **View statistics** link), guide previews, Quick Start shortcuts, up to four recommended plugins (plugins you have not installed yet come first), and **Copy share link**.
+- **Conversation**: the Picky main-agent timeline and composer. See [2.3](#23-conversation).
 - **Inbox**: follow-ups you asked for, updates from scheduled jobs, and results you asked to keep. See [2.9](#29-inbox).
 - **Meetings**: meetings you recorded and recordings you imported, with their notes, action items, and transcripts. See [2.10](#210-meetings).
-- **Guides**: step-by-step guides and release updates bundled with the app, so they work offline. Opening a card steps through its animations and screenshots with **Previous** and **Next** (or the arrow keys). Animations play unless Reduce Motion is on; the play button switches them either way. The same guides are on the website in [English](https://picky.day/guides/) and [Korean](https://picky.day/ko/guides/).
 - **Quick Start**: four guided flows: build a landing page, build a native app, learn an app, or organize files. Building and organizing open a new Pickle that interviews you first and confirms where to save before creating files; start in the default working directory or choose a folder. If a previous launch is still recoverable, resume it instead of creating a duplicate Pickle. **Learn an app** runs in the Picky conversation instead: bring the app to the front and talk to Picky with push-to-talk or quick input so it can see the screen and point at controls.
-- **Calendar**: meetings, Google Calendar events, and scheduled jobs in one calendar, by **Day**, **Week**, or **Month**. With Google connected in **Integrations**, every event in the shown period appears, meeting or not, since a title or a guest list does not say which events are meetings; Picky reads them when the page opens and every 30 seconds while it stays open, and does not save them. A meeting Picky keeps (planned, recorded, or imported) replaces its own event, so nothing appears twice; a recording that is linked to no event offers the event it overlaps (**Link to This Event**), and Picky never links them on its own. The toolbar shows the next meeting or event. **Week** places meetings and events by their time and length; events you declined are struck through, events you have not answered get a dashed edge, and back-to-back events whose titles differ only at the end (`CTO 1:1 - Minji`, `CTO 1:1 - Sam`) show the differing part first. Click an item to open its details in a panel beside the calendar (a popover when the Hub window is narrow); **↑** and **↓** step to the previous or next item, and **esc** closes it. Click an upcoming meeting to see its guests, place, video link, and your response, turn **Record when it starts** on or off, **Start recording** from 10 minutes before it starts until it ends, open its briefing, or open it on the Meetings page. Click a recorded meeting to see how many to-dos are left and open it on the Meetings page. Click an event to **Start recording** while it is under way, or **Make It a Meeting** before it starts so it gets a briefing and can record on its own (the same as `picky meeting-plan`); `picky meeting-calendar` lists the same events. Without Google connected the calendar shows meetings and jobs and offers **Connect**. Scheduled jobs come from Cron, which is part of Picky; while Picky is still setting it up, the calendar shows meetings and events and says so above them. Jobs stay off the time grid: in **Week** they sit in one **Scheduled jobs** line under it with the number of runs and failures, folded unless something failed. Opened, it lists each recurring job on its own row and the one-time jobs together, and each day shows **Completed**, **Sent to chat** (a session-scoped job handed its prompt to a Pi session; the result is in that conversation), **Failed**, and planned runs; **Checked only** means the job's pre-run check found nothing to do, and **Off schedule** marks a run on a day the job is not scheduled, usually a catch-up after the Mac slept. A job whose name is an identifier (`pr-group-hourly-check`) is shown by its prompt's first heading. **Day** shows the day's meetings and events on a strip with the day's jobs listed beside them, and **Month** lists three meetings or events a day (**+N more** opens the day) and marks days with a failed run. Click a job's day to read or copy the instructions of that run. Create or manage schedules on the Plugins page by talking to Picky. A job that can't run (its working folder is missing, or its pre-run check failed 3 times in a row) leads the jobs lane in red, with its failing days marked and its later runs as **Blocked**. Its details show the folder, the check, and the latest error. From there, **Recreate folder and resume** creates an empty folder at the missing path (deleted files and git worktrees are not restored), **Delete job** removes the job after confirmation (a running job can't be deleted; its conversation and past runs stay), and **Ask Picky why** sends the job's settings and latest error to the main agent, which asks before changing or deleting the job.
+- **Guides**: step-by-step guides and release updates bundled with the app, so they work offline. Opening a card steps through its animations and screenshots with **Previous** and **Next** (or the arrow keys). Animations play unless Reduce Motion is on; the play button switches them either way. The same guides are on the website in [English](https://picky.day/guides/) and [Korean](https://picky.day/ko/guides/).
+- **Statistics**: four local tabs. **Rhythm** (the first tab) shows your daily streak and activity calendar, then hour-of-day patterns, work types, and per-Pickle records filtered by period (**Last 7 days** ends today) and project. **Badges** has 31 badges in two sections. **Picky** badges (12) count talking to Picky, days in a row you talk to it, voice and Quick Input requests, on-screen guides, spoken replies, finished Tasks, Pickles Picky handed work to, alarms, review comments, requests from your phone, and requests with screen context; most of them count only activity this Mac recorded, with no backfill from older history. **Pickle** badges (19) come from your whole Pickle history. Each badge has bronze, silver, and gold medals with rising targets, and the tab shows your next goal. Click a badge to see what each medal takes and when you earned it. Medals you earned stay even if older history is no longer available, and badges earned before medals existed carry over as the medal whose target they met. **Pickle Hall of Fame** totals changed files, results, tool runs, and subagents, and lists the all-time leading Pickles, which you can open in the HUD. **AI usage** shows plan limits and token usage for the last day, 7 days, or 30 days. Usage is split by who spent it: Picky (labeled with the name you gave it), Pickles, Tasks Picky ran, Cron jobs, and memory cleanup; the owner menu narrows the view to one of them. The tab also shows the **Cache hit rate**: the share of input tokens read from the prompt cache, with cache read and write totals, a daily chart, and a rate per model. Models that never use the cache show —, and older records that do not separate cache reads from writes are left out of the rate. Every tab ends with the time of the last refresh and a **Refresh** link. Automatic work classification is optional and is controlled in **Hub → Settings → Notifications, permissions, and privacy**.
 - **Plugins**: two tabs, **Extensions** and **Skills**. Each starts with recommended catalog plugins you have not installed, then lists everything Pi loads from your Pi folder with an on/off switch for each, and ends with what one project folder adds. Changes apply to the main agent and live Pickles automatically. See [2.4](#24-plugins).
-- **Integrations**: the services you sign in to with your own account (Notion, Google Workspace), then your MCP servers, on one page. See [2.5](#25-integrations).
+- **Integrations**: the services you sign in to with your own account (Notion, Google Workspace, Gmail, GitHub), then your MCP servers, on one page. See [2.5](#25-integrations).
 - **Memory**: the memories Picky and Pickles keep using across conversations, and automatic memory cleanup. See [2.6](#26-memory).
-- **Conversation**: the Picky main-agent timeline and composer.
+- **Calendar**: meetings, Google Calendar events, and scheduled jobs in one calendar, by **Day**, **Week**, or **Month**. With Google connected in **Integrations**, every event in the shown period appears, meeting or not, since a title or a guest list does not say which events are meetings; Picky reads them when the page opens and every 30 seconds while it stays open, and does not save them. A meeting Picky keeps (planned, recorded, or imported) replaces its own event, so nothing appears twice; a recording that is linked to no event offers the event it overlaps (**Link to This Event**), and Picky never links them on its own. The toolbar shows the next meeting or event. **Week** places meetings and events by their time and length; events you declined are struck through, events you have not answered get a dashed edge, and back-to-back events whose titles differ only at the end (`CTO 1:1 - Minji`, `CTO 1:1 - Sam`) show the differing part first. Click an item to open its details in a panel beside the calendar (a popover when the Hub window is narrow); **↑** and **↓** step to the previous or next item, and **esc** closes it. Click an upcoming meeting to see its guests, place, video link, and your response, turn **Record when it starts** on or off, **Start recording** from 10 minutes before it starts until it ends, open its briefing, or open it on the Meetings page. Click a recorded meeting to see how many to-dos are left and open it on the Meetings page. Click an event to **Start recording** while it is under way, or **Make It a Meeting** before it starts so it gets a briefing and can record on its own (the same as `picky meeting-plan`); `picky meeting-calendar` lists the same events. Without Google connected the calendar shows meetings and jobs and offers **Connect Google Calendar**. Scheduled jobs come from Cron, which is part of Picky; while Picky is still setting it up, the calendar shows meetings and events and says so above them. Jobs stay off the time grid: in **Week** they sit in one **Scheduled jobs** line under it with the number of runs and failures, folded unless something failed. Opened, it lists each recurring job on its own row and the one-time jobs together, and each day shows **Completed**, **Sent to chat** (a session-scoped job handed its prompt to a Pi session; the result is in that conversation), **Failed**, and planned runs; **Checked only** means the job's pre-run check found nothing to do, and **Off schedule** marks a run on a day the job is not scheduled, usually a catch-up after the Mac slept. A job whose name is an identifier (`pr-group-hourly-check`) is shown by its prompt's first heading. **Day** shows the day's meetings and events on a strip with the day's jobs listed beside them, and **Month** lists up to three meetings or events a day (with four or more, two and **+N more**, which opens the day) and marks days with a failed run. Click a job's day to read or copy the instructions of that run. Create or manage schedules on the Plugins page by talking to Picky. A job that can't run (its working folder is missing, or its pre-run check failed 3 times in a row) leads the jobs lane in red, with its failing days marked and its later runs as **Blocked**. Its details show the folder, the check, and the latest error. From there, **Recreate folder and resume** creates an empty folder at the missing path (deleted files and git worktrees are not restored), **Delete job** removes the job after confirmation (a running job can't be deleted; its conversation and past runs stay), and **Ask Picky why** sends the job's settings and latest error to the main agent, which asks before changing or deleting the job.
 - **Web access**: opens Picky in a browser on this Mac and pairs your phone to the same sessions. See [15](#15-web-access-this-macs-browser-and-your-phone).
-- **Settings**: grouped controls for Picky's behavior, accounts, local data, and diagnostics.
+- **Settings**: grouped controls for Picky's behavior, accounts, local data, and diagnostics. See [2.7](#27-settings) and [13](#13-settings-reference).
 
 Closing a guide, plugin detail, or settings confirmation returns keyboard focus to the control that opened it. With macOS **Keyboard navigation** enabled, press Space to activate that control again.
 
@@ -85,7 +85,7 @@ The top of **Statistics → AI usage** shows a **Plan limits** card for each Cla
 
 ### 2.3 Conversation
 
-**Conversation**, the first sidebar page, is the Picky main-agent chat. Review prompts and replies, send a direct message from the bottom composer, or open the **…** menu for **New session**, **Copy resume command**, and **Change name**. Direct messages capture current desktop context through the same local-first flow as voice and Quick Input. Your messages show the screenshots they sent below them, the same way as in a Pickle conversation card (see [8](#8-pickle-conversation-card)).
+**Conversation**, the first sidebar page, is the Picky main-agent chat. Review prompts and replies, send a direct message from the bottom composer, or open the **…** menu for **New conversation**, **Copy resume command**, and **Change name**. Direct messages capture current desktop context through the same local-first flow as voice and Quick Input. Your messages show the screenshots they sent below them, the same way as in a Pickle conversation card (see [8](#8-pickle-conversation-card)).
 
 Picky's background Tasks and its questions about handing work to a Pickle appear inside the conversation, in the turn where they started (see [5.2](#52-tasks-and-pickle-choices)). A Task block follows the reply in which Picky started it; a question follows what Picky said right before asking. When a waiting question has scrolled out of view, a bar above the composer shows it with **Answer**, which scrolls back to it.
 
@@ -104,35 +104,34 @@ If an existing custom agent declares `runtime: claude`, remove that field before
 The **Extensions** and **Skills** tabs each have three parts. Search covers all of them by name, description, command, or path.
 
 - **Recommended**: catalog plugins you have not installed, with their category, provider, use cases, and description. Filter by category, open the details, or **Install**. When you have installed them all, the section says so in one line.
-- **Installed**: everything Pi loads from your Pi folder, grouped as **Recommended by Picky** (catalog and bundled plugins), **Packages you installed** (npm or git packages added another way, for example with `pi install`), and **Your folder** (folders in `~/.pi/agent/extensions`, `~/.pi/agent/skills`, or `~/.agents/skills`). The switch turns one off or back on without deleting files; it writes the same setting as `pi config`, so Pi in your terminal applies it after `/reload`. The ⋯ menu has the details, **Update** when a newer version exists, **Show in Finder**, **Set up** and **View scheduled jobs** for Cron, and removal: packages are uninstalled through Pi's package manager, and your own folders move to the Trash. Both ask first, and Picky never deletes files outright.
+- **Installed**: everything Pi loads from your Pi folder, grouped as **Recommended by Picky** (catalog and bundled plugins), **Packages you installed** (npm or git packages added another way, for example with `pi install`), and **Your folder** (folders in `~/.pi/agent/extensions`, `~/.pi/agent/skills`, or `~/.agents/skills`). The switch turns one off or back on without deleting files; it writes the same setting as `pi config`, so Pi in your terminal applies it after `/reload`. The ⋯ menu has the details, **Update** when a newer version exists, **Show in Finder**, **Set up background scheduling** and **View scheduled jobs** for Cron, and removal: packages are uninstalled through Pi's package manager, and your own folders move to the Trash. Both ask first, and Picky never deletes files outright.
 - **Folder-only**: skills and extensions a project folder adds, such as a repository's `.agents/skills`. They load only when working in that folder. Choose among your default and recent Pickle folders that have such files; change them by editing the folder's files.
 
 The details of an installed package or folder show what it adds (commands, tools, events, or skills, as the main agent's session registered them), where it lives, and who loads it. An extension that failed to load in that session shows **Failed to load** with Pi's error, and a line at the top of the tab leads to it; after fixing it, choose **Reload** from its menu. A skill that shares its name with another shows **Not used** and which skill Pi uses instead.
 
-When a recommendation changes for a plugin you already have, Hub shows why and offers a replacement. Existing **Generative UI** users now see **Excalidraw** recommended for visualization work. Install the replacement first, then confirm removal of the old plugin if you want to switch; Picky does not remove it automatically. When Picky already includes what a plugin adds (**Ask User Question**, **Enhanced Bash**, **Subagent**, **Bash Async**), the card names no replacement and only suggests removing the plugin; these are no longer offered to people who have not installed them. **Keep using** hides that recommendation across app restarts, while the reason remains in the plugin's details. Retired plugins remain manageable for existing users but are hidden from new installations.
+When a recommendation changes for a plugin you already have, Hub shows why and offers a replacement. People who have **Generative UI** installed see **Excalidraw** recommended for visualization work. Install the replacement first, then confirm removal of the old plugin if you want to switch; Picky does not remove it automatically. When Picky already includes what a plugin adds (**Ask User Question**, **Enhanced Bash**, **Subagent**, **Bash Async**), the card names no replacement and only suggests removing the plugin; these are not offered to people who have not installed them. **Keep using** hides that recommendation across app restarts, while the reason remains in the plugin's details. Retired plugins remain manageable for existing users but are hidden from new installations.
 
 The catalog includes tools such as `ask_user_question` for structured clarification forms, delayed actions, local memory, clipboard access, and cross-agent bridges. It also includes:
 
-- **Cron** schedules jobs on your Mac. It is part of Picky: Picky installs it and sets up its background service shortly after launch (it retries while you are offline), and you cannot remove it or turn it off, so its row shows **Required by Picky** instead of a switch. If Cron was turned off before it became part of Picky, Picky turns it back on. If another package or folder already provides Cron's `cron` tool, Picky leaves Cron uninstalled so no tool loads twice; the **Calendar** says so, lists that copy, and offers **Remove duplicates** when Picky can remove it. Cron is not listed among the plugins to install. No separate Pi installation is needed. Picky never rewrites an existing background service on its own, so use **Set up** only when you want to change the Pi installation or folder it uses. Older installations keep using the Pi installation they were set up with until you choose **Set up** again. Updating lets active jobs finish before replacing the scheduler and does not start a scheduler you had stopped. **View jobs** opens a read-only list of schedules and run status, without prompt contents, working folders, or run logs. Use **Set up** only when changing the Pi installation or folder used by the scheduler, after its work has stopped.
-- **Memory Layer** — adds local `memory_remember`, `memory_recall`, `memory_list`, and `memory_forget` tools so Pi can reuse durable memories across sessions. With Memory Layer 0.6.0 or later installed, the Hub **Memory** page ([2.6](#26-memory)) lists the memories Picky and Pickles keep using: search titles and content, filter by scope (shared across projects or one project) and importance (Core, Log, Note; Core is used first), and add, edit, or delete a memory. Deleting asks for confirmation and cannot be undone. Memories saved for a single conversation stay in that conversation and are not listed. Before Memory Layer is installed or while an older version is installed, the page offers the install or update in place; updating keeps saved memories.
-- **Automatic memory cleanup** — the card at the top of the **Memory** page. It is on while Memory Layer is installed unless you turn it off. Picky reviews memories after conversations are compacted, and 6 hours after you archive a Pickle (only Pickles archived while cleanup is on). An archived Pickle is not compacted: Picky reads its session file and summarizes the part no earlier compaction or archive covered, the way VCC Compaction would, whether or not that plugin is installed; a part too short to compact waits for the conversation to continue. Once something is waiting, Picky has been quiet for 30 minutes with no Pickle running, and 6 hours have passed since the last cleanup, it rereads the newest summaries (up to 10 compactions and 10 archived Pickles) with the memories they concern. A Pickle's summaries are checked against its project's memories and the shared ones, the main conversation's against the shared ones only. Before proposing a new memory it may search and read Markdown and plain-text documents in your Pi folder and the project's repository, so notes you already keep in files are not duplicated. After 3 failed runs in a row, automatic cleanup pauses until **Clean up now** succeeds. It masks secrets and merges exact duplicates right away, before anything is sent to the model, and leaves other changes (merges, rewrites, deletions, scope moves, new memories) as suggestions. **Review** lists each suggestion with its before and after; apply the ones you select or discard the rest. **Clean up now** runs it immediately. Memories are backed up before each change, and **Undo** restores the latest cleanup, except memories you edited since. Cleanup sends conversation excerpts and memories to the **Automatic memory cleanup** model in **Settings → Models**, which uses model quota.
-- **Web Access** (`web_search`, `fetch_content`), **VCC Compaction**, and skill packages: **Skill Creator**, **Excalidraw**, **tmux Terminal**, and **A4 Word**. Skills install as npm Pi packages. Some depend on local tools such as tmux or Chrome; their detail dialog lists what to set up the first time. Pickles always use the Enhanced Bash and Subagent versions built into Picky, so those plugins are no longer offered; where Enhanced Bash or Bash Async is installed, Hub suggests removing it. **Chrome DevTools** is no longer in the catalog, because Picky operates Chrome pages itself with the same engine ([16](#16-operating-mac-apps)); where it is installed, Hub suggests removing it.
+- **Cron** schedules jobs on your Mac. It is part of Picky: Picky installs it and sets up its background service shortly after launch (it retries while you are offline), and you cannot remove it or turn it off, so its row shows **Required by Picky** instead of a switch. If Cron was turned off before it became part of Picky, Picky turns it back on. If another package or folder already provides Cron's `cron` tool, Picky leaves Cron uninstalled so no tool loads twice; the **Calendar** says so, lists that copy, and offers **Remove duplicates** when Picky can remove it. Cron is not listed among the plugins to install. No separate Pi installation is needed. Picky never rewrites an existing background service on its own, so use **Set up background scheduling** only when you want to change the Pi installation or folder it uses, after scheduled work has stopped. Older installations keep using the Pi installation they were set up with until you choose it again. Updating lets active jobs finish before replacing the scheduler and does not start a scheduler you had stopped. **View scheduled jobs** opens the Hub **Calendar**.
+- **Memory Layer** adds the local `memory_remember`, `memory_recall`, `memory_list`, and `memory_forget` tools, so Picky and Pickles can reuse what they learned in later conversations. The Hub **Memory** page lists and cleans up those memories; see [2.6](#26-memory).
+- **Web Access** (`web_search`, `fetch_content`), **VCC Compaction**, and skill packages: **Skill Creator**, **Excalidraw**, **tmux Terminal**, **A4 Word**, and **Hairline**. Skills install as npm Pi packages. Some depend on local tools such as tmux or Chrome; their detail dialog lists what to set up the first time. Pickles always use the Enhanced Bash and Subagent versions built into Picky, so those plugins are not offered; where Enhanced Bash or Bash Async is installed, Hub suggests removing it. **Chrome DevTools** is not offered either, because Picky operates Chrome pages itself with the same engine ([16](#16-operating-mac-apps)); where it is installed, Hub recommends the Picky Chrome skill in its place.
 
 Before installing, Hub checks your Pi directory for another copy that registers the same tool or skill name, such as a local extension folder or a different npm package. If it finds one, nothing is installed and the card shows a **Duplicate** badge with the conflicting paths. **Remove duplicates** uninstalls the duplicate npm packages and moves duplicate local folders to the Trash; anything it cannot remove is listed for manual cleanup. An already installed plugin with a duplicate shows the same badge, because Pi may use only one copy or load both.
 
 When an install, update, or removal fails, Hub shows a short explanation of the cause instead of raw npm output.
 
-A successful install, update, or removal applies to the main agent and every live Pickle without a manual reload. Idle sessions reload right away; a session that is working reloads when its current turn ends, so no work is aborted. Follow-ups sent while a reload is waiting are delivered after it; steers stay in the current turn. If a reload fails or times out, sessions keep the previous plugins and Hub shows the error with **Retry**.
+A successful install, update, or removal applies to the main agent and every live Pickle without a manual reload. Idle sessions reload right away; a session that is working reloads when its current turn ends, so no work is aborted. Follow-ups sent while a reload is waiting are delivered after it; steers stay in the current turn. If a reload fails or times out, sessions keep the previous plugins and Hub shows the error with **Try again**.
 
-Hub checks for newer versions of installed packages, including ones outside the catalog, when the Plugins page or Dashboard opens, and checks again on a later visit once the previous result is more than 10 minutes old. When an installed, non-pinned plugin has an update available, **Update** appears with its other actions. Plugins with updates, including bundled plugins replaced by a Picky update, are also listed together above the Plugins tabs with their current and new versions. **Update All** updates them one at a time; a failed update stays listed with its error and **Retry** while the rest continue.
+Hub checks for newer versions of installed packages, including ones outside the catalog, when the Plugins page or Dashboard opens, and checks again on a later visit once the previous result is more than 10 minutes old. When an installed, non-pinned plugin has an update available, **Update** appears with its other actions. Plugins with updates, including bundled plugins replaced by a Picky update, are also listed together above the Plugins tabs with their current and new versions. **Update All** updates them one at a time; a failed update stays listed with its error and **Try again** while the rest continue.
 
-Hub installs the latest Memory Layer and Cron releases. It blocks versions older than Memory Layer 0.6.0 or Cron 0.4.0, but still lets you remove Memory Layer or open a plugin's setup. Cron cannot be removed. Existing installations change only when you choose to update them.
+Hub installs the latest Memory Layer and Cron releases. It blocks versions older than Memory Layer 0.6.0 or Cron 0.4.0, but still lets you remove Memory Layer or open Cron's setup. Cron cannot be removed. Existing installations change only when you choose to update them.
 
 Before updating these plugins outside Hub:
 
 1. Let scheduled work finish, then stop the scheduler and any Pi sessions using these plugins, including separate terminal sessions.
 2. Back up your memory, conversation, and schedule data.
-3. Update the plugins, then reopen the sessions that use them. If you changed the plugin location or Pi folder, configure the scheduler with **Set up** before starting scheduled work again.
+3. Update the plugins, then reopen the sessions that use them. If you changed the plugin location or Pi folder, configure the scheduler with **Set up background scheduling** before starting scheduled work again.
 
 Restarting Picky does not stop separate Pi terminals or a separately running scheduler. Updating plugin files alone does not update copies already running in those processes.
 
@@ -144,7 +143,9 @@ The **Integrations** page lists everything Picky connects to outside your Mac. I
 
 #### Services
 
-Service cards connect **Notion**, **Google Workspace** (Calendar, Docs and Sheets, Drive), and **Gmail** with your own account. Click **Connect** and sign in in the browser; the main agent and Pickles can then find, read, and work with your documents and events. Sign-in details stay on this Mac. Notion connects through its official MCP server, so it is managed by its card and not listed again under MCP servers. For Google Workspace, choose which services to allow; **Change items** adjusts them later. Gmail connects through an OAuth client in your own Google Cloud project, because Google restricts mail access for apps many people share: on the Gmail card choose **Set Up**, then let a Pickle create the client in Chrome or follow the four steps yourself and drop the downloaded client file. **Confirm before Gmail actions** on the Gmail card makes Picky ask before each Gmail search, read, or draft. A service that offers its own MCP server, such as Linear or Sentry, is added under **MCP servers** below.
+Service cards connect **Notion**, **Google Workspace** (Calendar, Docs and Sheets, Drive), and **Gmail** with your own account. Click **Connect** and sign in in the browser; the main agent and Pickles can then find, read, and work with your documents and events. Sign-in details stay on this Mac. Notion connects through its official MCP server, so it is managed by its card and not listed again under MCP servers. For Google Workspace, choose which services to allow; **Change items** adjusts them later. Gmail connects through an OAuth client in your own Google Cloud project, because Google restricts mail access for apps many people share: on the Gmail card choose **Set Up**, then let a Pickle create the client in Chrome or follow the four steps yourself and drop the downloaded client file. **Confirm before Gmail actions** on the Gmail card makes Picky ask before each Gmail search, read, or draft. **Change App** on a connected Gmail card swaps the OAuth client, and the card reads **Needs setup again** when Google stops accepting it.
+
+Each card lists example requests; pressing one puts it in the conversation field without sending it. A connected card has **Disconnect**, which asks first: Notion is signed out, and Google Workspace and Gmail access is revoked with Google. When a sign-in expires the card shows **Reconnect needed** with **Reconnect**, and the Dashboard lists it under **Needs attention**. A service that offers its own MCP server, such as Linear or Sentry, is added under **MCP servers** below.
 
 #### GitHub
 
@@ -154,7 +155,7 @@ The **GitHub** card sits with the service cards but works differently: it connec
 - **Sign in to GitHub** opens a one-time code. Press **Copy code and open GitHub**, enter the code in your browser, and approve. The card connects by itself once you approve; you don't need a terminal. The code expires after 5 minutes. If the account needs more repository access, the card shows **Add permission**, which asks for one more browser approval.
 - **Watch PRs** is the master switch (on by default). While it is on, Picky watches the PR open for the branch in each Pickle's work folder and shows new reviews and CI failures on that Pickle's card. The list headed **Watching N PRs** below it shows each PR with its Pickle and what needs attention first (new reviews, CI failing, approved, merged); press a row to open that Pickle. Turning the switch off stops new-activity alerts and hand-offs, and hides the list. The PR badge still shows its reviews and CI.
 - **Response style** sits under the switch while it is on. It lists the instructions a Pickle can be given along with new activity; Picky adds the PR details (what came in, the counts, the link) in front, and you write only how the Pickle should respond. **Ask first**, **Act on its own**, and **Act and merge** are built in (**Act and merge** lets the Pickle merge with the repository's default method once the PR has an approval, every CI check passed, no review still requests changes, and GitHub says it can merge), and you can edit them (**Reset to default** brings back the text Picky ships) but not delete them. **Add response style** creates your own. Press a row to edit its name and instruction; the preview shows the message the Pickle receives, with an example PR's details; Picky writes those details in the language the app shows, and the preview is that exact text. Check **Use as the default response style** to make one the default. Closing the editor with unsaved changes asks once whether to discard them. The instruction is the only boundary: nothing else stops a Pickle from merging or closing a PR, so say so in the text if you want it. Review text is never included; the Pickle reads it with `gh`.
-- If Picky is close to GitHub's request limit, the card says checks are slower or stopped and when they resume. If the signed-in `gh` account changes, the card says so.
+- If Picky is close to GitHub's request limit, the card says checks are slower or stopped and when they resume. If the signed-in `gh` account changes, the card says so. When Picky cannot read the connection state the card offers **Check again**, and a `gh` you installed yourself that is too old is named so you can update it.
 
 #### MCP servers
 
@@ -166,6 +167,7 @@ The **MCP servers** section below the services connects [Model Context Protocol]
 - **Available to** chooses which agents connect: **Main agent and Pickles** (default) or **Main agent only**. Background tasks the main agent runs count as the main agent. Picky stores the second choice as `"pickyScope": "main"` in the server entry; Pi ignores this key.
 - Each row shows the connection state and tool count. HTTP servers that use OAuth show **Sign in**, which opens the authorization page in the browser; Pi stores the tokens in `~/.pi/agent/mcp-auth.json`.
 - Each row's switch turns a server on or off, and its **…** menu holds the tools list, the scope, sign-out, **Edit…**, and **Remove…**. These edit the shared `mcp.json`, so they affect Pi terminals too. A connection error is shown in plain words with the original message behind **Details**.
+- If `mcp.json` cannot be read, the section says near which character the problem is and offers **Open File**. Fix the JSON and the list comes back on its own.
 
 You can also ask the main agent to install a server in the conversation: show it the server's docs or settings page and say "install this MCP". A server without credentials it adds with `picky mcp-add` and checks with `picky mcp-list`; one that needs a token, or a change to an existing server, it drafts for review in Hub.
 
@@ -173,7 +175,21 @@ Adding, removing, enabling, or changing a server's scope applies to live session
 
 ### 2.6 Memory
 
-The **Memory** page lists saved memories and holds the automatic memory cleanup card. It needs the Memory Layer plugin; until it is installed, or while a version older than 0.6.0 is installed, the page offers the install or update in place. What you can do here is described under **Memory Layer** and **Automatic memory cleanup** in [2.4](#24-plugins).
+The **Memory** page lists the memories Picky and Pickles keep using across conversations, and holds the automatic memory cleanup card. It needs the Memory Layer plugin, version 0.6.0 or later. Until it is installed, or while an older version is installed, the page offers the install or update in place; updating keeps saved memories.
+
+#### Saved memories
+
+Search titles and content, and filter by scope (shared across projects or one project) and importance (**Core**, **Log**, **Note**; Core is used first). Add, edit, or delete a memory from the list. The editor's **Topic** field groups memories: ones with the same topic are listed together, and an empty topic becomes `general`. Deleting asks for confirmation and cannot be undone. Memories saved for a single conversation stay in that conversation and are not listed.
+
+#### Automatic memory cleanup
+
+The card at the top of the page. It is on while Memory Layer is installed unless you turn it off.
+
+- **When it runs**: Picky reviews memories after conversations are compacted, and 6 hours after you archive a Pickle (only Pickles archived while cleanup is on). Once something is waiting, Picky has been quiet for 30 minutes with no Pickle running, and 6 hours have passed since the last cleanup, it rereads the newest summaries (up to 10 compactions and 10 archived Pickles) with the memories they concern. **Clean up now** runs it immediately, and **Stop** ends a run in progress. After 3 failed runs in a row, automatic cleanup pauses until **Clean up now** succeeds.
+- **What it reads**: a Pickle's summaries are checked against its project's memories and the shared ones, the main conversation's against the shared ones only. An archived Pickle is not compacted: Picky reads its session file and summarizes the part no earlier compaction or archive covered, whether or not the VCC Compaction plugin is installed; a part too short to compact waits for the conversation to continue. Before proposing a new memory, cleanup may search and read Markdown and plain-text documents in your Pi folder and the project's repository, so notes you already keep in files are not duplicated.
+- **What it changes**: it masks secrets and merges exact duplicates right away, before anything is sent to the model. Other changes (merges, rewrites, deletions, scope moves, new memories) are left as suggestions. **Review** lists each suggestion with its before and after; apply the ones you select or discard the rest. **What changed** lists what the last cleanup applied.
+- **Undo**: memories are backed up before each change, and **Undo** restores the latest cleanup, except memories you edited since.
+- **What is sent**: conversation summaries, memories, and instruction files such as `AGENTS.md` go to the **Automatic memory cleanup** model in **Settings → Accounts and agents → Models**, which uses model quota.
 
 ### 2.7 Settings
 
@@ -185,11 +201,11 @@ The **Accounts and agents** group starts with **Connected accounts**, the Pi OAu
 
 The controls at the bottom of the sidebar are always available:
 
-- **Check for updates**: runs the same action as the button in **Settings → General → New version**. Once Picky knows of a newer version the button reads **Install Update**, and after the download **Update and Restart**; Picky asks before restarting when a download finishes. Hidden in builds without automatic updates (Alpha), and dimmed while a check or download is in progress. The button also reports its own check: **Checking…** with a spinner, then **Up to date** for a few seconds, or **Check failed · Try again** (pressing it checks again).
+- **Check for updates**: runs the same action as the button in **Settings → General → New version**. Once Picky knows of a newer version the button reads **Install Update**, and after the download **Update and Restart**; Picky asks before restarting when a download finishes. Hidden in builds without automatic updates (Alpha), and dimmed while a check or download is in progress. The button also reports its own check: **Checking…** with a spinner, then **Up to date** for a few seconds, or **Check failed · Try again** (pressing it checks again). A failed download or install reads **Update failed · Try again**.
 - **Dock**: with one connected display, toggles that display's HUD dock. With multiple displays, opens a picker with a visibility checkbox for every connected display. Each choice persists independently; opening a Pickle from a notification restores the required dock.
-- **Send feedback (bug glyph)**: opens a feedback dialog from any Hub page. It supports Bug, Idea, or Other; text; up to 5 attachments (100 MB each, 250 MB total); and optional masked diagnostics. **Send** saves the feedback and copies of its attachments on this Mac, then closes the dialog; Picky collects diagnostics and sends it in the background, and resumes queued feedback after a restart. Feedback that fails, or whose delivery Slack did not confirm, stays listed at the top of the dialog with **Retry** or **Send again** and **Discard**, and a dot appears on the bug glyph. **Send again** may post the same feedback twice. If feedback is unavailable in the build/environment, sending is disabled.
+- **Send feedback (bug glyph)**: opens a feedback dialog from any Hub page. It supports **Bug report**, **Suggestion**, or **Other**; text; up to 5 attachments (100 MB each, 250 MB total); and optional masked diagnostics. **Send** saves the feedback and copies of its attachments on this Mac, then closes the dialog; Picky collects diagnostics and sends it in the background, and resumes queued feedback after a restart. Feedback that fails, or whose delivery Slack did not confirm, stays listed at the top of the dialog with **Retry** or **Send again** and **Discard**. **Send again** may post the same feedback twice. `picky feedback` sends the same report from a terminal (see [13.10](#1310-picky-shell-command)). If feedback is unavailable in the build/environment, sending is disabled.
 - **Quit**: asks for confirmation before terminating Picky. When saved settings require a fresh process, this becomes **Restart**.
-- **Light/Dark icons**: select and persist Hub's appearance.
+- **Light/Dark icons**: select and persist the appearance of every Picky window, the dock and cards included.
 
 The installed Picky version and build number appear below these controls.
 
@@ -207,13 +223,13 @@ The page has three tabs:
 
 Items on the same subject, such as a weekly report or a follow-up and its correction, stay separate items in their own tabs and are never changed after they arrive. When an item has others on its topic, **N on this topic** beside its title lists them all, wherever each one is; pick one to open it.
 
-Below an item, type in **Continue with …** to answer whoever left it: the Pickle that wrote it if it is still in the dock, otherwise Picky. The agent reads the item itself, so you can just write "the release is out, go ahead". The link button copies a `picky://inbox/…` link; paste it into any conversation and the agent reads that item. Delete shows **Undo** for a few seconds.
+An item that came from a Pickle, a scheduled job, a conversation, or a meeting has a button that opens it (**Open Pickle**, **Open scheduled job**, **Open meeting**). Below an arrived item, type in **Continue with …** to answer whoever left it: the Pickle that wrote it if it is still in the dock, otherwise Picky. The agent reads the item itself, so you can just write "the release is out, go ahead". The link button copies a `picky://inbox/…` link; paste it into any conversation and the agent reads that item. Items still in **Scheduled** have neither the field nor the link button until they arrive. Delete shows **Undo** for a few seconds.
 
 The menu bar icon and the **Inbox** row in the sidebar show how many new items arrived. Briefings before meetings arrive here ([2.10](#210-meetings)), but meeting notes do not: a meeting whose notes you have not opened gets a dot in the Meetings list and counts on the **Meetings** row and in the menu bar icon's number until you open it on its card or the Meetings page. **Arrival notices** at the top of the page turns the short notice in the dock on or off; the counts stay either way. Attachments are copies kept by Picky, so they stay even if the original file moves. Items stay until you delete them; when the inbox nears its limit (8,000 items or 2 GB of attachments) the page suggests deleting handled ones.
 
 Scripts and scheduled jobs can add items too: `picky inbox-add "Weekly report" --at "2026-11-10 09:00" --body-file report.md`. See `picky inbox-add --help` for the options.
 
-The Inbox was called Reminders in Picky 0.20.7 and 0.20.8-beta.1. The `picky reminder-*` commands and `picky://reminder/…` links from then still work.
+Scripts and links written for the Inbox's earlier name, Reminders, still work: `picky reminder-*` commands and `picky://reminder/…` links.
 
 ### 2.10 Meetings
 
@@ -221,13 +237,13 @@ Picky can record a meeting on your Mac, transcribe it, and write notes with the 
 
 #### Before a meeting
 
-With Google Calendar connected in **Integrations**, Picky reads the next day and a half of your calendar every 15 minutes and turns events with other guests or a call link into upcoming meetings. Other events can be made meetings from the Hub calendar with **Make It a Meeting**. Picky never creates or changes calendar events.
+With Google Calendar connected in **Integrations**, Picky reads the next day and a half of your calendar every 15 minutes and turns events with other guests or a call link into upcoming meetings. All-day events, cancelled events, and events you declined are left out. Other events can be made meetings from the Hub calendar with **Make It a Meeting**. Meeting features only read your calendar; they never create or change events.
 
 Before an upcoming meeting with attendees, a briefing arrives in the inbox: earlier meetings with the same people or title and their open action items. It arrives 10 minutes before the start by default. At the same time the meeting appears at the top of the dock (**Starts in 10 min**), and from 10 minutes before the start its row offers **Record**, with **Briefing** or **Don't Record** beside it. Click the row's icon to open the meeting card, which shows the start time, attendees, and the first lines of the briefing.
 
 Turn on **Record when it starts** for a meeting (on the meeting card, the Meetings page, the calendar, or the briefing) and Picky starts recording at the start time without asking. Picky must be open at that time.
 
-When a call app starts using the microphone, the dock asks **On a call · Record it?** with **Don't Record** and **Record**. Picky never starts recording on its own; turn this off with **Detect calls**.
+When a call app starts using the microphone, the dock asks **On a call · Record it?** with **Don't Record** and **Record**. A detected call is never recorded without your answer; turn the question off with **Detect calls**.
 
 #### Recording
 
@@ -241,11 +257,11 @@ While recording, macOS shows its screen-recording indicator in the menu bar. Pic
 
 Click the row to open the meeting card: the live transcript (macOS 26 or later; on earlier versions the transcript appears after the meeting), action candidates Picky spots in the conversation, **Pause** and **Resume**, **End Recording**, and a box for memos. A memo is saved with the time it was written, and the notes take it into account.
 
-Only one meeting records at a time. When the next meeting on your calendar starts while you are recording, the dock row says **Next meeting starting** and offers **Keep Recording** and **Record Next Meeting**; the second ends the current recording, starts its notes, and records the new meeting. If you do nothing, the current recording continues. If the next meeting has **Record when it starts** on, Picky switches without asking.
+Only one meeting records at a time. When the next meeting on your calendar starts while you are recording, the dock row says **Next meeting starting** and offers **Keep Recording** and **Record Next Meeting**; the second ends the current recording, starts its notes, and records the new meeting. If you do nothing, the current recording continues. Picky switches without asking only when both meetings have **Record when it starts** on; a recording you started yourself is never ended for you.
 
 #### After the meeting
 
-When you end the recording, the card shows each step: the recording is saved, transcribed, then summarized into action items. You can close the card; the work continues. With Groq as the transcriber, a step that takes longer than 30 seconds offers **Don't Wait**, which transcribes on this Mac instead. Picky keeps part of each hour's Groq limit for dictation, so a long recording may wait for the limit; the card then says when it continues.
+When you end the recording, the card shows each step: the recording is saved, transcribed, then summarized into action items. You can close the card; the work continues. With Groq as the transcriber, transcription that takes longer than 30 seconds offers **Don't Wait**, which transcribes on this Mac instead. Picky keeps part of each hour's Groq limit for dictation, so a long recording may wait for the limit; the card then says when it continues and offers **Don't Wait** right away. Transcription runs in the app: if you quit Picky before it finishes, the meeting reads **Open Picky to transcribe** and continues the next time Picky opens. A recording that stopped partway keeps the audio up to that point.
 
 When the notes are ready, the dock row reads **N to do · Ready**, or macOS shows a notification if no dock is visible. Until you open them on the card or the Meetings page, the meeting has a dot in the list and counts on the **Meetings** row and in the menu bar icon's number. If a step fails, the row says **Couldn't finish**; click it to open the meeting, where the banner says which step failed and offers **Write Notes Again** or **Transcribe Again**.
 
@@ -269,7 +285,9 @@ The search field above the list searches what was said in every meeting.
 
 #### Info, import, and deleting
 
-The **Info** tab shows the linked calendar event, the time, the attendees, the transcriber, and the file size. **Link calendar event** picks the Google Calendar event a recording belongs to and brings in its title and attendees; the meeting keeps its own time, and when the two differ Picky offers **Use the event's time**. Changing the attendees here does not change your calendar.
+Click a meeting's title to rename it, or right-click its row in the list and choose **Rename**. **Copy link** beside the tabs copies `picky://meeting/<id>` for the whole meeting.
+
+The **Info** tab shows the linked calendar event, the time, the attendees, the transcriber, and the file size. **Link calendar event** picks the Google Calendar event a recording belongs to and brings in its title and attendees; the meeting keeps its own time, and when the two differ Picky offers **Use the event's time**. **Change event** and **Unlink** undo or replace the link. Changing the attendees here does not change your calendar.
 
 **Import File**, or dropping a file on the page, imports an audio or video file, or a transcript as text (txt, md, srt, vtt). Picky keeps a copy and leaves the original alone, suggests the calendar event that overlaps the recording time, and lets you pick the transcriber. A text transcript is summarized without transcribing. An imported recording is one track, so it has no Me or Them. Importing the same file again opens the existing meeting. If a downloaded file's date is not when it was recorded, fix it with **Time → Edit**.
 
@@ -316,7 +334,7 @@ Supported shortcut shapes:
   - Modifier + key combo.
 - Focus Pickle also supports the side-specific physical Left Command + Right Command chord used by default.
 
-The shortcut editor prevents invalid or conflicting shortcuts. Use **Reset to defaults** to restore all three defaults.
+The shortcut editor prevents invalid or conflicting shortcuts. **Restore all defaults** → **Restore** puts all three back.
 
 ## 4. Push-to-Talk voice input
 
@@ -346,15 +364,15 @@ To speak to one Pickle, use the microphone button on the left of that Pickle's c
 2. Click it again or press `Cmd + D` again to stop. Picky transcribes the recording and adds the text to the end of the composer, after anything you already typed. Nothing is sent yet.
 3. Review or edit the text, then send it as usual. While the Pickle is running, Send queues it as a follow-up.
 
-Press `esc` while listening to cancel without changing the composer. If nothing was recognized, the composer stays as it was and the status line says so. Only one Pickle can dictate at a time, and Push-to-Talk is ignored while a composer is dictating.
+Press `esc` while listening to cancel without changing the composer. If nothing was recognized, the composer stays as it was and the status line says so. **Microphone access needed** on that line means Picky lacks microphone or speech recognition access; allow both in System Settings. Only one Pickle can dictate at a time, and Push-to-Talk is ignored while a composer is dictating.
 
 ### 4.3 Screen-context target to a Pickle
 
 You can explicitly arm a Pickle as the target for the next Picky screen-context input:
 
 1. Open a Pickle card.
-2. Click the Pickle/Pi badge in the header, or press `Cmd + K`.
-3. The composer shows: “The next Picky voice or quick text input goes to this Pickle”.
+2. Click the Pickle badge at the left of the header, or press `Cmd + K`. To arm a Pickle without opening it, right-click its Dock icon and choose **Send Next Input to This Pickle**.
+3. The composer shows: “The next voice or quick text input goes to this Pickle”.
 4. To keep targeting the Pickle until you clear it, press and hold that badge for about one second, or right-click / Control-click its Dock icon and choose **Pin Input to This Pickle**.
 5. Use Push-to-Talk or Quick Input.
 6. The next screen-context input is sent directly to that Pickle.
@@ -371,7 +389,7 @@ Default shortcut: double-tap Control.
 Behavior:
 
 1. Trigger Quick Input.
-2. A compact pill composer appears near the cursor. For main-agent input, recent main-session messages appear in a lightweight history card above it; scrolling the history makes the card solid until the next presentation. Picky's Tasks show there as one status line each. A question about handing work to a Pickle has the same **Hand to Pickle**, **Don't hand off**, and **Cancel request** buttons as in Conversation; when it belongs to your latest request, the card opens on it. An answered question stays as one line, with **Open Pickle** when it created one.
+2. A compact pill composer appears near the cursor. For main-agent input, recent main-session messages appear in a lightweight history card above it; scrolling the history makes the card solid until the next presentation. Picky's Tasks show there as one status line each. A question about handing work to a Pickle has the same **Hand to Pickle**, **Don't hand off**, and **Cancel request** buttons as in Conversation; when it belongs to your latest request, the card opens on it. An answered question stays as one line, with **Open Pickle** when it created one. Once you scroll the history, **New conversation** appears above the composer and starts a fresh main-agent conversation.
 3. Type a message.
 4. Press Return or click the up-arrow send button.
 5. Press Escape or click `x` to close.
@@ -386,7 +404,7 @@ Quick Input is suppressed while Push-to-Talk or dictation is active, and also wh
 
 ### 5.1 Main-agent activity, questions, and cancellation
 
-While the main agent is working, compact activity chips near the cursor show only readable progress: the title of a shell command, memory lookups and saves, web search queries, and **{server} MCP** for any MCP call. Thinking shows as **Thinking…** without its content. Other tools stay behind a single **Working** chip until the reply ends. If the agent calls `ask_user_question`, Picky opens an interactive cursor-side form. Multi-question requests advance one step at a time; radio and checkbox questions can offer an **Other** response, and text questions accept free-form input.
+While the main agent is working, compact activity chips near the cursor show only readable progress: the title of a shell command, memory lookups and saves, web search queries, **Using {server} MCP** for any MCP call, and the title of a Pickle it is starting or steering. Thinking shows as **Thinking…** without its content. Other tools stay behind a single **Working** chip until the reply ends. If the agent calls `ask_user_question`, Picky opens an interactive cursor-side form. Multi-question requests advance one step at a time; radio and checkbox questions can offer an **Other** response, and text questions accept free-form input.
 
 An active main turn also shows a **Stop** pill at the top center of the screen under the pointer. Click it to abort the current turn, or press Escape twice within the confirmation window. While a reply is showing or being spoken, the pill also offers **Dismiss**: it stops the voice and removes the cursor bubble and drawings, but the turn keeps working, and the final answer still lands in the main conversation. After a click it briefly reads **Dismissed**, then only **Stop** remains for that turn. Escape twice still stops the turn. Picky suppresses this shortcut while another visible panel owns Escape for its own close/cancel action. During Korean or other IME composition in the question form, Escape is first passed to the input method so it can cancel the marked text instead of dismissing the form.
 
@@ -400,7 +418,7 @@ Picky decides how to handle each request you send it:
 - When you ask for a Pickle directly, such as "hand this to a Pickle", Picky creates one without asking.
 - When you ask Picky to do something in another Mac app, it operates the app itself, even when that takes several steps, instead of starting a Task ([16](#16-operating-mac-apps)). When you ask how or where to do something, it guides you step by step ([6.2](#62-step-by-step-guides)).
 
-A Task belongs to the main conversation. Its result arrives once Picky is not busy with your current request or a question; if you asked by voice, the short summary is spoken. Interrupting Picky's reply with Push-to-Talk or **Stop** does not stop Tasks. Stop a Task from its block or ask Picky to stop it; stopping does not undo files the Task already changed.
+A Task belongs to the main conversation. Its result arrives once Picky is not busy with your current request or a question; if you asked by voice, the short summary is spoken. Interrupting Picky's reply with Push-to-Talk or **Stop** does not stop Tasks. Stop a Task from its block or ask Picky to stop it; stopping does not undo files the Task already changed. Up to 4 Tasks run at once; more wait as **Queued**.
 
 In **Conversation**, each Task is a block that keeps its place while its state changes; while it runs, it shows the elapsed time. Next to its title, the block shows the level Picky picked for it (**Fast**, **Balanced**, or **Powerful**), which decides its model; set the model for each level in **Task models** (see [13.3](#133-main-agent-and-models-accounts-and-agents)). **Details** shows the instructions, the result summary, files, the checks that actually ran (**No verification run** when none did), what is blocking it, the model and reasoning level it ran on, and the working folder. **Stop** ends a running Task and its background jobs; **Continue** resumes a stopped, failed, blocked, or interrupted Task in the same worker session. A waiting question offers **Cancel request**, **Don't hand off** (Picky does the work here), and **Hand to Pickle**; if creating the Pickle fails, **Retry** appears with the error. Once answered, the question stays as one line saying what you chose, with **Open Pickle** when it created one. Finished Tasks and answered questions leave the conversation with the messages around them; work still running and questions still waiting stay. A new session starts without earlier results.
 
@@ -422,7 +440,7 @@ How to use it:
 Details:
 
 - A click without movement becomes a dot-shaped click mark; dragging turns it into a freehand stroke.
-- The app underneath does not receive mouse events while Picky owns ink capture. The Quick Input panel and the HUD card stay click-through during **Quick Input** ink capture so you can still interact with them; Push-to-Talk ink capture blocks every surface, Picky's own panels included.
+- The app underneath does not receive mouse events while Picky owns ink capture. The Quick Input panel and the HUD card stay click-through during **Quick Input** ink capture so you can still interact with them; Push-to-Talk ink capture blocks every other surface, Picky's own panels included; only the screen capsules described below stay clickable.
 - Use marks to show which area you mean, and say or type what you want Picky to do with it.
 - If macOS refuses the screen capture (for example, Screen Recording is off for Picky), the request is not sent and Picky shows why. Allow Picky in System Settings, then try again.
 - Any display whose pixels are about to be sent as context shows a subtle blue edge glow and an **Include this screen with the next request** capsule while you record or type, so you always know which screens are captured. Use the capsule's **Cancel** to exclude that display; an omitted display shows **Do not include this screen with the next request** with **Include** to add it back. Only the visible capsule is interactive; its transparent panel area does not block the app underneath. During Quick Input the display it opened on has no capsule; use the screen button at the left of the composer instead. It shows whether any screen goes with the request and, when two or more do, how many. Click it to remove every screen from the request, or, when none is included, to add the screen Quick Input is on. On other displays the capsules still work as above.
@@ -485,7 +503,7 @@ Pickle status can be:
 | failed | Failed. |
 | cancelled | Stopped/cancelled. |
 
-The dock row's glyph color, trailing dot, and completion flash reflect these states. A running Pickle shows a ring around its glyph; Pickles that need you (waiting for input, blocked, failed) show a colored dot at the end of the row, and an unread Pickle shows a blue dot instead. A blocked Pickle uses a diamond dot and a pause-eyed glyph, so it stays distinct from a failed one without relying on color. A Pickle with a scheduled message or a Cron job tied to it shows a small clock on the lower corner of its glyph, visible even in the collapsed dock; the large dock also shows the next one under the title, such as **Sends in 29 min** or **Runs tomorrow 4:37 PM**. A Pickle whose open PR is managed automatically (see [PR badge and popover](#pr-badge-and-popover)) shows a small GitHub mark on the upper corner of its glyph; a slash through the mark means auto-management is paused.
+The dock row's glyph color, trailing dot, and completion flash reflect these states. A running Pickle shows a ring around its glyph; Pickles that need you (waiting for input, blocked, failed) show a colored dot on the corner of the glyph, and an unread Pickle shows a blue dot instead. The glyph's eyes change too: sleepy while it waits for input, crossed when it failed, and paused when it is blocked, which also uses a diamond dot, so the states stay distinct without relying on color. A Pickle with a scheduled message or a Cron job tied to it shows a small clock on the lower corner of its glyph, visible even in the collapsed dock; the large dock also shows the next one under the title, such as **Sends in 29 min** or **Runs tomorrow 4:37 PM**. A Pickle whose open PR is managed automatically (see [PR badge and popover](#pr-badge-and-popover)) shows a small GitHub mark on the upper corner of its glyph; a slash through the mark means auto-management is paused.
 
 ### 7.2 Dock interactions
 
@@ -498,6 +516,7 @@ The dock row's glyph color, trailing dot, and completion flash reflect these sta
 | Drag the tab on the dock's inner edge | Resizes the dock between **S**, **M**, and **L** on this display only. The tab appears while the pointer is over the dock. Each display remembers its own size, just like its dock position and orientation; there is no size selector in Settings. |
 | Click the ribbon at the top corner of the expanded vertical dock | Pins the dock open on this display: the ribbon turns blue and hangs lower, and the dock no longer collapses when the pointer leaves. Click it again to unpin. Each display remembers its own pin across restarts. The ribbon sits on the name side, opposite the handle, and hides while the dock is collapsed. |
 | Click **New** (`+`) | Opens the **New** popover with **Record Meeting**, pinned, frequent, and recent folders, **Choose Folder…**, and **New Group…**. |
+| Click the archive box beside **New** | Opens the archived Pickles list, with **Restore** and **Delete** on each row and **Delete all archived Pickles** (see [7.5](#75-archiving-and-undo)). |
 | Drag the dock handle | Move the dock along or across screen edges. The dock may tuck partly off-screen, but its handle slot stays visible so it remains grabbable. |
 | Double-click the dock handle | Toggle the dock between vertical and horizontal layouts. |
 | Click the notch at the bottom (right in horizontal mode) | Minimize the dock to a Picky logo button at the handle end. Click that button to expand the dock, or drag it to move the minimized dock without expanding it. While minimized, a badge on the button counts unread Pickles (the same Pickles that show an unread dot in the expanded dock). |
@@ -560,8 +579,8 @@ Right-click a group header for more actions:
 | --- | --- |
 | Rename | Rename the group via a dialog. |
 | Color | Pick the group's accent color. |
-| Ungroup (keep pickles) | Remove the group but keep its Pickles in the dock. |
-| Delete group + archive pickles | Remove the group and archive its active Pickles (with confirmation when any are active; no prompt when the group is empty or only has archived members). |
+| Ungroup (keep Pickles) | Remove the group but keep its Pickles in the dock. |
+| Delete group and archive Pickles | Remove the group and archive its active Pickles (with confirmation when any are active; no prompt when the group is empty or only has archived members). |
 
 ### 7.5 Archiving and undo
 
@@ -582,18 +601,19 @@ After archiving:
 Restore paths after archiving:
 
 - The screen-level **Undo** toast (immediate, time-limited).
-- **Hub → Settings → Pickles and workspace → Archived Pickles** (footer disclosure, hidden when empty). Each row has a **Restore** button.
+- The archive box beside **New** in the dock, which opens the archived list. Each row has a **Restore** button.
+- **Hub → Settings → Pickles and workspace → Archived Pickles** (hidden when empty), which shows the same list.
 - Asking the Picky main agent to bring it back (e.g. "되살려", "restore that pickle").
 
 Permanently deleting archives:
 
 - Each row in the archived list has its own **Delete** button with a 4-second confirm.
-- The list header also has a **Delete all** button (visible only when the archive is non-empty) that opens a confirmation alert and purges every archived Pickle from both Picky and the local agent's session store in one shot. The action cannot be undone.
+- The dock's archived list also has **Delete all archived Pickles**, which opens a confirmation alert and purges every archived Pickle from both Picky and the local agent's session store in one shot. The action cannot be undone. The list in Settings has no such button.
 - **Delete archived Pickles after 30 days** (Hub → Settings → Pickles and workspace, on by default): each time Picky starts, every Pickle archived more than 30 days ago is permanently deleted, whatever its status. The same setting deletes the records of the main agent Tasks that finished more than 30 days ago and whose result Picky already received; files a Task changed in your folders are not touched. Turn it off to keep archives and Task records until you delete them yourself. The change applies the next time Picky starts.
 
 ### 7.6 Alarms
 
-Ask Picky to tell you something at a time, for example "tell me to leave at 6:20" or "remind me to take a break in 45 minutes", and it sets an alarm. You can also set one yourself with `picky alarm-add` (see [CLI](#picky-shell-command-advanced-and-diagnostics)). Picky keeps alarms and rings them on its own clock, so an alarm rings on time even while the main agent is busy.
+Ask Picky to tell you something at a time, for example "tell me to leave at 6:20" or "remind me to take a break in 45 minutes", and it sets an alarm. You can also set one yourself with `picky alarm-add` (see [CLI](#1310-picky-shell-command)). Picky keeps alarms and rings them on its own clock, so an alarm rings on time even while the main agent is busy.
 
 A ringing alarm stays in the dock until you choose **OK** or **Snooze 5 min**:
 
@@ -615,9 +635,9 @@ The card contains:
 
 - Header with title, status badge, and menu. Clicking the context percentage opens a popover that can compact the conversation and, when the Pickle's model runs on a subscription shown under Plan limits, lists that plan's session and weekly limits.
 - Context line with working folder, Git/PR/link badges.
-- Conversation history as a messenger thread with Markdown-rendered replies and day dividers (**Today**, **Yesterday**, then dates). Hover a bubble to see its send time. Thinking is not shown in the thread; while a Pickle is replying, a line under the last bubble shows **Working · <step>** while a tool runs (the current checklist step, shell command title, skill, or delegated agent), **Preparing next step** while the agent writes out its next tool call, a short writing phrase such as **Choosing words** while reply text streams, and **Thinking** otherwise, with the elapsed time on hover. The last step stays on the line through pauses shorter than 5 seconds. The line disappears once the reply finishes, even if background work keeps running.
+- Conversation history as a messenger thread with Markdown-rendered replies and day dividers (**Today**, **Yesterday**, then dates). Hover a bubble to see its send time. Thinking is not shown in the thread; while a Pickle is replying, a line under the last bubble shows **Working · <step>** while a tool runs (the current checklist step, shell command title, skill, or delegated agent), or **Reading file**, **Editing file**, or **Writing file** with the file's name, **Preparing next step** while the agent writes out its next tool call, a short writing phrase such as **Choosing words** while reply text streams, and **Thinking** otherwise, with the elapsed time on hover. For up to 5 seconds after a tool finishes, the line reads **Step done** or **Step failed** for that step. The line disappears once the reply finishes, even if background work keeps running.
 - Opening a card lands on what you haven't read: the list stops just above the newest reply of the last turn, with the end of the message before it in view, and a long reply opens at its first line rather than its last. While the card is open, new messages move the list only if you haven't scrolled in the last 20 seconds; otherwise **Latest** takes you to the first new message.
-- Picky replies always render in full in the HUD, including Markdown tables rendered as cell grids, and can still be opened as reports. A fenced `mermaid` code block holding a flowchart, sequence, state, class, or ER diagram is drawn as a diagram in the reply, the report viewer, and on your phone; **Show source** switches the block to its text. Wide diagrams scroll sideways, and other Mermaid diagram types stay as code. Hover any reply with at least 150 characters to show its side-panel button, including intermediate replies in the same turn. Replies under 150 characters do not show this button; leading and trailing whitespace does not count toward the minimum. Only user message bubbles keep the **Show more** and collapse controls. A message that went with screen context shows the screenshots it sent under its bubble. Click one to open the image. Hover a thumbnail and click its info button (or right-click it) for the app, window, URL, selected text (two lines at most), screens, and capture time. Screenshots are kept in a temporary folder, so once macOS clears it the thumbnails disappear and only the text remains. On your phone, tap a thumbnail to open it and tap its info button for the same details. Messages sent before this release show no thumbnails. The card keeps a window of the most recent turns; when older turns are hidden, a **Show earlier turns** pill at the top of the history reveals more per click (full history stays in the Pi session file).
+- Picky replies always render in full in the HUD, including Markdown tables rendered as cell grids, and can still be opened as reports. A fenced `mermaid` code block holding a flowchart, sequence, state, class, or ER diagram is drawn as a diagram in the reply, the report viewer, and on your phone; **Show source** switches the block to its text. Wide diagrams scroll sideways, and other Mermaid diagram types stay as code. Hover any reply with at least 150 characters to show its side-panel button, including intermediate replies in the same turn. Replies under 150 characters do not show this button; leading and trailing whitespace does not count toward the minimum. Only user message bubbles keep the **Show more** and collapse controls. A message that went with screen context shows the screenshots it sent under its bubble. Click one to open the image. Hover a thumbnail and click its info button (or right-click it) for the app, window, URL, selected text (two lines at most), screens, and capture time. Screenshots are kept in a temporary folder, so once macOS clears it the thumbnails disappear and only the text remains. On your phone, tap a thumbnail to open it and tap its info button for the same details. The card shows the 5 most recent turns; when older turns are hidden, a **Show 5 earlier turns** pill at the top of the history says how many are hidden and reveals 5 more per click (full history stays in the Pi session file).
 - A running-work footer when the runtime reports active background tasks. Expand it to see task names and elapsed times; subagent work shows agent types when available. The footer can open as a popover in a compact card. Background jobs may keep running after the current response ends. Completed subagent launches and background bash completion notifications are not duplicated in the conversation.
 - Composer for steer/follow-up input. Attach, terminal panel (`Cmd + E`), and microphone (`Cmd + D`) sit on the left of its toolbar; the model and thinking settings chip sits next to Send.
 - Inline question forms when Pi/tools need user input. Answered `ask_user_question` forms keep the submitted choices visible and locked, including on the phone; they cannot be submitted again.
@@ -653,17 +673,26 @@ The context line can show:
 - Pull request status.
 - Link badges from artifacts, such as GitHub, Slack, Notion, Jira, Linear, or generic links. Generic web links display the site's favicon when it is available; otherwise they use the standard link icon.
 
+Interactions:
+
+- Click working folder to open Finder.
+- Click repository/branch links to open the remote web URL when available.
+- Click `↑N` to run `git push`.
+- Click `↓N` to run `git pull`.
+- Click the PR badge to open its popover, and link badges to open external links.
+
 #### PR badge and popover
 
-When a Pickle's branch has an open PR, the context line shows a PR badge: the number in the PR's state color, then a review icon once the PR is approved or changes are requested (while two or more people are asked to review, the badge shows how many approved, such as **1/2**, until all of them approve; bot reviewers are not counted), the count of unresolved conversations, and a CI icon. A blue dot marks **New activity** (a review, a comment, or a CI failure) while **Watch PRs** is on; opening the popover clears it until something new arrives. Press the badge to open its popover.
+When a Pickle's branch has a PR, the context line shows a PR badge. A draft, merged, or closed PR shows that word after the number and nothing else. An open PR shows the number in the PR's state color, then a review icon once the PR is approved or changes are requested (while two or more people are asked to review, the badge shows how many approved, such as **1/2**, until all of them approve; bot reviewers are not counted), the count of unresolved conversations, and a CI icon. A blue dot marks **New activity** (a review, a comment, or a CI failure) while **Watch PRs** is on; opening the popover clears it until something new arrives. Press the badge to open its popover.
 
-- The line at the top says why the PR can or can't merge, with the one button that moves it on. When it can merge, press **Squash and merge** (or choose another method from **Choose merge method**, as the repository allows); an inline question confirms the method and the commit you saw before anything is sent, and **Delete the remote branch after merging** is an option there. If checks or reviews still block it, **Turn on auto-merge** asks GitHub to merge once the required reviews and CI pass (its arrow picks the merge method). **Update branch** brings in the base branch; updating with rebase asks first. Without write access to the repository these buttons are hidden.
-- **Reviews**, **Unresolved conversations**, and **CI** are one line each; press a line to open it. Unresolved conversations and failing CI start open. **Reviews** lists each reviewer's verdict (**Approved**, **Changes requested**, **Review requested**), with **Request again** for a reviewer whose review predates newer commits. The conversation and job lists load when the popover opens; gray rows hold their place until they arrive.
+- The line at the top says why the PR can or can't merge, with the one button that moves it on. When it can merge, press **Squash and merge** (or choose another method from **Choose merge method**, as the repository allows); an inline question confirms the method and the commit you saw before anything is sent, and **Delete the remote branch after merging** is an option there. If checks or reviews still block it, **Turn on auto-merge** asks GitHub to merge once the required reviews and CI pass (its arrow picks the merge method); while it is on, the line reads **Auto-merge on** with who turned it on and **Turn off**. **Update branch** brings in the base branch; updating with rebase asks first. Without write access to the repository these buttons are hidden.
+- **Reviews**, **Unresolved conversations**, and **CI** are one line each; press a line to open it. Unresolved conversations and failing CI start open. **Reviews** lists each reviewer's verdict (**Approved**, **Changes requested**, **Review requested**), with **Request again** for a reviewer whose review predates newer commits. The conversation and job lists load when the popover opens; gray rows hold their place until they arrive. Up to three unresolved conversations are listed, with a link to the rest on GitHub.
 - A new-activity box shows who left what, and says which response style a hand-over uses. **Hand to the Pickle** sends the activity to that Pickle with this PR's style, or the default style when it has none; its arrow lists the styles (the current one is checked) and **Write one and hand over…**, which opens a field for an instruction used this one time only. **Later** folds the box into one line that keeps the button, and the line under it still names the style the button uses. Merged or closed PRs show only new comments from people, for 14 days.
-- **Manage this PR automatically** (off by default, locked while **Watch PRs** is off, and gone from merged or closed PRs, which show a one-line note instead) hands new reviews, comments, and CI failures to the Pickle on its own, about two minutes after the first one. It also hands over approvals (with who approved) and a CI run where every check passed (once per commit); without auto-management those only show in the badge. While it is on, its line names the response style. The settings button beside the switch opens **Response style** (shown while the switch is on) and **Add for this PR only**; **Edit** beside the style's instruction opens the style in Hub. Changing the style or the note never turns auto-management on again; only the switch or **Resume** does. If Picky could not save a change, one line in the section says so. **Add for this PR only** is one line of your own that goes along with every hand-over of this PR, by hand or automatic, whether or not the switch is on (not with an instruction you wrote for one time). After the same CI job fails five times in a row, or after 30 hand-offs in 24 hours, auto-management stops and offers **Resume**.
+- **Manage this PR automatically** (off by default, locked while **Watch PRs** is off, and gone from merged or closed PRs, which show a one-line note instead) hands new reviews, comments, and CI failures to the Pickle on its own, about two minutes after the first one. It also hands over approvals (with who approved) and a CI run where every check passed (once per commit); without auto-management those only show in the badge. While it is on, its line names the response style. The settings button beside the switch opens **Response style** (shown while the switch is on) and **Add for this PR only**; **Edit** beside the style's instruction opens the style in Hub. Changing the style or the note never turns auto-management on again; only the switch or **Resume** does. If Picky could not save a change, one line in the section says so. **Add for this PR only** is one line of your own that goes along with every hand-over of this PR, by hand or automatic, whether or not the switch is on (not with an instruction you wrote for one time). After the same CI job fails five times in a row, its failures are no longer handed over, and the popover says so; auto-management stays on for everything else. After 30 hand-offs in 24 hours, auto-management stops and offers **Resume**.
+- The footer says when Picky last checked the PR. If the GitHub account signed in now cannot see the PR, the popover says so and the badge drops its review, conversation, and CI marks.
 - **Open on GitHub** opens the PR. **Unlink this PR**, in the **⋯** menu, stops watching it and shows an **Undo** toast for six seconds. An unlinked PR is not linked again by itself; the context line's details list it with **Link again**.
 
-### Review window
+#### Review window
 
 Each Pickle can open a separate window for reviewing its folder:
 
@@ -673,11 +702,11 @@ Each Pickle can open a separate window for reviewing its folder:
 
 The top of the sidebar picks what you review. The branch button shows the branch on screen; it opens a picker with a search field that lists this Pickle's branch, branches other Pickles have checked out in their own folders, pinned branches plus the base branch, and a few recent ones. Every other local branch is found by searching. Hover a branch to pin or unpin it; pins are kept per repository. Picking another branch shows its commits without checking it out, and comments written there still go to this Pickle, with the branch named in the message.
 
-Below it, the commit timeline lists **Uncommitted changes** (only for the branch checked out in this Pickle's folder), the commits new on the branch along its first-parent history, and where it branched from the base. When a branch has more than 100 new commits, only the newest 100 are listed. Click a row to see that commit, or the uncommitted changes, alone. Drag the handles at either end of the selection to include more or fewer commits; the selection follows the pointer and the changes load once you pause. Hovering a row shows **From Here**, which picks that commit through the newest changes. `↑`/`↓` move the selection one row and `Shift + ↑`/`↓` stretch it. Right-click a row to show only it, pick from it, or copy the commit hash. Picking every row from **Uncommitted changes** to the oldest new commit is the same set the branch label opens, and **Uncommitted changes** alone is the set the `+N −M` chip opens. The toolbar line under the title says what is shown. Drag the divider under the timeline to give it more or less height; double-clicking fits the commits again, and the height is remembered for new windows.
+Below it, the commit timeline lists **Uncommitted changes** (only for the branch checked out in this Pickle's folder), the commits new on the branch along its first-parent history, and where it branched from the base. The timeline lists up to the newest 100 commits; when the base is further back than that, it ends with **Older commits aren't shown**. A branch with no new commits lists its recent history instead. Click a row to see that commit, or the uncommitted changes, alone. Drag the handles at either end of the selection to include more or fewer commits; the selection follows the pointer and the changes load once you pause. Hovering a row shows **From Here**, which picks that commit through the newest changes. `↑`/`↓` move the selection one row and `Shift + ↑`/`↓` stretch it. Right-click a row to show only it, pick from it, or copy the commit hash. Picking every row from **Uncommitted changes** to the oldest new commit is the same set the branch label opens, and **Uncommitted changes** alone is the set the `+N −M` chip opens. The toolbar line under the title says what is shown. Drag the divider under the timeline to give it more or less height; double-clicking fits the commits again, and the height is remembered for new windows.
 
-The sidebar never shortens a name. Searching or showing only changed files keeps the full tree's folder expansion choices separate, so clearing the filter restores them. When a path is wider than the sidebar, the tree scrolls sideways while comment counts and the **Viewed** checkbox stay at the visible right edge. It opens with names starting at the left, and when it follows the file shown in Changes it only scrolls up or down. Drag the divider between the sidebar and the viewer to change its width (200 points up to what the window leaves for the viewer); the width is remembered for new windows, and double-clicking the divider restores the default.
+The sidebar never shortens a name. The filter field, the **Changed files only** toggle, and the button that expands or collapses every folder sit above the tree, and the header counts viewed files. Searching or showing only changed files keeps the full tree's folder expansion choices separate, so clearing the filter restores them. When a path is wider than the sidebar, the tree scrolls sideways while comment counts and the **Viewed** checkbox stay at the visible right edge. It opens with names starting at the left, and when it follows the file shown in Changes it only scrolls up or down. Drag the divider between the sidebar and the viewer to change its width (200 to 640 points, or less when the window leaves the viewer too little room); the width is remembered for new windows, and double-clicking the divider restores the default.
 
-**Changes** shows every changed file in one continuous list with sticky file headers, in the same folder-first order as the sidebar tree. The layout button in the toolbar switches between one column and side by side (old file on the left, new file on the right); the choice is remembered for new windows. In a pair of removed and added lines, the words that changed get a stronger tint. Diffs over 800 changed lines, lockfiles, string catalogs, and other generated files start collapsed; binary files, files whose mode alone changed, files renamed without edits, and empty files show a notice instead of lines. Marking a file **Viewed** collapses it and counts toward the review progress for the current diff. Files that leave the diff no longer count. A new untracked file that exceeds the read limit shows a partial-content notice even when collapsed; a file that could not be read says so instead of appearing empty.
+**Changes** shows every changed file in one continuous list with sticky file headers, in the same folder-first order as the sidebar tree. The layout button in the toolbar switches between one column and side by side (old file on the left, new file on the right); the choice is remembered for new windows. In a pair of removed and added lines, the words that changed get a stronger tint. Diffs over 800 changed lines, lockfiles, string catalogs, and other generated files start collapsed; binary files, files whose mode alone changed, files renamed without edits, and empty files show a notice instead of lines. Marking a file **Viewed** collapses it and counts toward the review progress for the current diff. Files that leave the diff no longer count. A new untracked file that exceeds the read limit shows a partial-content notice even when collapsed; a file that could not be read says so instead of appearing empty. A diff too large to load at once says so; pick a smaller view, such as a single commit. With no uncommitted changes, the empty view offers **Show Whole Branch**.
 
 Unchanged lines the diff leaves out show as a row with buttons in the line-number gutter, where the hunk mark sits otherwise. When 20 or fewer lines are hidden, one button shows them all. A longer gap between two changes has ↓ to show 20 more lines below the change above it and ↑ to show 20 more above the change below it; the top of a file has only ↑ and its end only ↓. Shown lines join the changes around them and work like any unchanged line: you can select them, find in them, and comment on them. The first click in a file reads the file as the diff's new side has it. If the file changed since the diff was loaded, nothing is added and the refresh button is marked instead.
 
@@ -685,7 +714,7 @@ A Markdown file's header has **Code** and **Preview**. **Preview** shows the who
 
 The wrap button in the toolbar wraps long lines at the viewer's width instead of scrolling them sideways, in both viewers and both layouts. A wrapped line keeps its indentation, and its number and change mark stay on its first visual line. The choice is remembered for new windows.
 
-**Files** shows the whole repository tree (or the folder, outside Git) and opens any file with line numbers. It keeps the branch button and the timeline: the selection from **Changes** stays as a gray range, and the row whose files are shown is highlighted with an eye. At first that is the newest end of the selection, so a selection that reaches **Uncommitted changes** shows the current files and otherwise the files as they were in its newest commit. Click a row, or use `↑`/`↓`, to see the files at another point without changing the selection in **Changes**; a new selection there brings Files back to its newest end. Comments written in Files count lines in the version shown. When that version is the one the diff ends on, changed lines are marked in the gutter: green for added, amber for modified, and a red wedge where lines were removed. The previous/next arrows jump between changes.
+**Files** shows the whole repository tree (or the folder, outside Git) and opens any file with line numbers. It keeps the branch button and the timeline: the selection from **Changes** stays as a gray range, and the row whose files are shown is highlighted with an eye. At first that is the newest end of the selection, so a selection that reaches **Uncommitted changes** shows the current files and otherwise the files as they were in its newest commit. Click a row, or use `↑`/`↓`, to see the files at another point without changing the selection in **Changes**; a new selection there brings Files back to its newest end. Comments written in Files count lines in the version shown. When that version is the one the diff ends on, changed lines are marked in the gutter: green for added, amber for modified, and a red wedge where lines were removed. The previous/next arrows jump between changes, and **Show in Changes** in the header opens the same file in the diff.
 
 Right-click a diff file header, a sidebar file row, or the file viewer's path for **Open in Default App**, **Show in Finder**, and **Copy Path** (folders offer **Show in Finder** and **Copy Path**). The file viewer header has the same two open buttons for every revision; on an older commit they open the current file on disk. For a deleted file, opening is disabled and **Show Folder in Finder** shows its closest remaining folder.
 
@@ -697,27 +726,19 @@ New repository changes mark the refresh button instead of replacing the code whi
 
 Code is colored for Swift, JavaScript, TypeScript, JSON (including `.jsonc`), shell scripts, HTML, CSS, SCSS, YAML, Python, Go, Markdown, TOML, Dockerfile, HCL and Terraform, SQL, Rust, Java, C, Objective-C (also used for `.h` headers), Vue, Kotlin, and Ruby, including files known by name such as `Podfile`, `Fastfile`, and `Cargo.lock`. Code inside another language takes its own colors: fenced code blocks in Markdown, `<script>` and `<style>` in HTML, and the script, style, and template expressions in Vue. Other files stay in the plain text color. Colors appear a moment after the lines when a file is large.
 
-Drag across code in either view to select text, then press `Cmd + C` to copy it. Click or drag in the line-number gutter to open an inline comment editor right below the selected lines; a selection that spans hunks keeps to the first one, since the lines between hunks are hidden. In the side-by-side layout, the half you start in decides whether the comment is on the old or the new code. `⌘↩` adds the comment and `esc` cancels. If you start a comment while an unfinished one with text is out of view (another selection, a collapsed file, or the other viewer), the unfinished text is saved as a comment instead of being lost. Saved comments can be edited or deleted until they are sent. Each comment belongs to the version of the file its line numbers count in: the working tree, a commit, or, for removed lines, the commit they were removed from (`HEAD` or the fork point when you wrote it). It shows wherever that version is on screen, so after the Pickle commits, a comment on a removed line appears in that commit rather than on other lines. **Send to Pickle** opens a confirmation that lists every unsent comment, including ones from another selection, with **Delete** for each; **Message the Pickle receives** shows the exact text, where each file names the version its line numbers count in and the commented lines are quoted. For a renamed file, comments on removed lines name its path in the old commit. Sending delivers the comments and the optional overall comment as one follow-up; comments added or edited while that send is in progress stay pending for the next send. A running Pickle receives it after its current response; an idle Pickle starts on it right away. Unsent comments and the overall comment are kept when you close the window and when Picky quits or updates, and come back the next time you open that Pickle's review. Comments already sent are not kept.
-
-Interactions:
-
-- Click working folder to open Finder.
-- Click repository/branch links to open the remote web URL when available.
-- Click `↑N` to run `git push`.
-- Click `↓N` to run `git pull`.
-- Click PR/link badges to open external links.
+Drag across code in either view to select text, then press `Cmd + C` to copy it. Click or drag in the line-number gutter to open an inline comment editor right below the selected lines; a selection that spans hunks keeps to the first one, since the lines between hunks are hidden. In the side-by-side layout, the half you start in decides whether the comment is on the old or the new code. `⌘↩` adds the comment and `esc` cancels. From the keyboard, `Return` or `c` opens the editor for the selected lines. If you start a comment while an unfinished one with text is out of view (another selection, a collapsed file, or the other viewer), the unfinished text is saved as a comment instead of being lost. Saved comments can be edited or deleted until they are sent. Each comment belongs to the version of the file its line numbers count in: the working tree, a commit, or, for removed lines, the commit they were removed from (`HEAD` or the fork point when you wrote it). It shows wherever that version is on screen, so after the Pickle commits, a comment on a removed line appears in that commit rather than on other lines. **Send to Pickle** (`⇧⌘↩`) opens a confirmation that lists every unsent comment, including ones from another selection, with **Delete** for each; **Message the Pickle receives** shows the exact text, where each file names the version its line numbers count in and the commented lines are quoted. For a renamed file, comments on removed lines name its path in the old commit. Sending delivers the comments and the optional overall comment as one follow-up; comments added or edited while that send is in progress stay pending for the next send. A running Pickle receives it after its current response; an idle Pickle starts on it right away. Unsent comments and the overall comment are kept when you close the window and when Picky quits or updates, and come back the next time you open that Pickle's review. Comments already sent are not kept.
 
 ### 8.3 Composer behavior
 
-The composer stays pinned to the bottom of a resized Pickle card. It uses one bordered surface with the editor in the middle and actions along the bottom. A single settings chip opens the model, thinking level, fast mode, and completion notification controls. `Control + P` and `Shift + Tab` still cycle the model and thinking level without opening the settings. Each picker can save the current value as the default for new Pickles. Resumed Pickles keep the model and thinking level stored in their Pi transcript instead.
+The composer stays pinned to the bottom of a resized Pickle card. It uses one bordered surface with the editor in the middle and actions along the bottom. A single settings chip opens the model, thinking level, fast mode, and completion notification controls. `Control + P` and `Shift + Tab` cycle the model and thinking level without opening the settings. Each picker can save the current value as the default for new Pickles. Resumed Pickles keep the model and thinking level stored in their Pi transcript instead.
 
 When the Pickle's current model supports provider fast mode, its settings offer a fast mode control. Turning it on asks the provider for faster replies at a higher price: `service_tier: "priority"` for GPT-5.4 and later on the OpenAI Codex (ChatGPT) account. Other accounts, including Anthropic, do not offer it. The first time you turn it on, a short notice explains the extra cost and asks you to confirm; once you confirm, it does not appear again in any Pickle. Cancelling leaves fast mode off. The choice belongs to that Pickle only, survives restarts, and stays when you switch to a model without fast mode, where the control hides and requests go out unchanged. New and duplicated Pickles always start with fast mode off.
 
 Picky checks for available models when it starts a Pickle and when you open the model picker, respecting Pi's `PI_OFFLINE` setting. If it cannot refresh the list, previously available models remain selectable. To update the AI support included in Picky, update Picky itself; updating a separate Pi installation does not update the app.
 
-The model picker follows Pi's effective `enabledModels` scope. **All models…** edits the global scope in `~/.pi/agent/settings.json` with an explicit Apply action. A project override is identified but left unchanged, and scopes containing globs, thinking suffixes, or unresolved model IDs remain read-only to avoid destructive rewrites. A configured default model may start outside the scope; Picky marks it as outside while still allowing it as the initial model.
+The model picker has a search field and follows Pi's effective `enabledModels` scope. **All models…** edits the global scope in `~/.pi/agent/settings.json` with an explicit Apply action. A project override is identified but left unchanged, and scopes containing globs, thinking suffixes, or unresolved model IDs remain read-only to avoid destructive rewrites. A configured default model may start outside the scope; Picky marks it as outside while still allowing it as the initial model. If the scope changed elsewhere while the editor was open, **Apply** is refused and **Reload** loads the latest scope.
 
-A control stays disabled while its change is in flight, and a failed change shows a warning icon next to the pair. The editor grows from one through four lines as you type, temporarily expanding the card, then scrolls internally from the fifth line onward.
+A control stays disabled while its change is in flight, and a failed change shows a warning icon next to the pair. The editor starts two lines tall and grows through four lines as you type, temporarily expanding the card, then scrolls internally from the fifth line onward.
 
 | Session status | Default Return action |
 | --- | --- |
@@ -728,11 +749,11 @@ A control stays disabled while its change is in flight, and a failed change show
 
 When a runtime request fails, its error bubble shows **Continue**. Continue keeps the existing Pickle transcript and resumes it with a short continuation, so it does not re-send the original request or intentionally repeat completed work. If Pi rejected the original request before it was delivered, the bubble shows **Retry**, which safely sends that original request again instead. When the request was rejected because no AI account is connected, the bubble says so and also offers **Connect account**, which opens **Connected accounts** in Settings; connect an account, then use **Retry**. For manual diagnosis, the card menu's **Copy resume command** reopens the same session in your own terminal.
 
-If a Pickle's previous run does not shut down, Picky restarts the Pickle on its own on a copy of its Pi session file. A banner above the composer shows **Restarting this Pickle**, then **Pickle restarted**; work that was in progress does not continue, but you can keep the conversation going. If the restart fails, the banner reads **This Pickle can't continue** and offers **Duplicate and continue**, which starts a new Pickle with the same conversation. A message you send while the Pickle is restarting or has no runtime stays in the composer, with the reason it did not go out. A background task whose stop could not be confirmed stays listed as status unknown, but no longer blocks new messages.
+If a Pickle's previous run does not shut down, Picky restarts the Pickle on its own on a copy of its Pi session file. A banner above the composer shows **Restarting this Pickle**, then **Pickle restarted**; work that was in progress does not continue, but you can keep the conversation going. If the restart fails, the banner reads **This Pickle can't continue** and offers **Duplicate and continue**, which starts a new Pickle with the same conversation. A message you send while the Pickle is restarting or has no runtime stays in the composer, with the reason it did not go out. A background task whose stop could not be confirmed stays listed as status unknown and does not block new messages.
 
-A submitted message appears immediately as a dimmed bubble while delivery is pending. Once accepted, it becomes the normal message in the conversation. If delivery is rejected, the pending bubble disappears and the draft is restored.
+A submitted message appears immediately as a dimmed bubble while delivery is pending. Once accepted, it becomes the normal message in the conversation. If delivery is rejected, the pending bubble disappears and the draft is restored. If Picky cannot confirm the send, it says so; send the message again if it does not appear in the conversation.
 
-If Picky restarts during a response, the interrupted Pickle no longer stays running; send another message to continue. The conversation says that a restart stopped it and quotes any steers or follow-ups that were waiting, which are not sent. A finished answer remains completed if only its subsequent context compaction was interrupted.
+If Picky restarts during a response, the interrupted Pickle stops and is marked blocked; send another message to continue. The conversation says that a restart stopped it and quotes any steers or follow-ups that were waiting, which are not sent. A finished answer remains completed if only its subsequent context compaction was interrupted.
 
 Keyboard behavior inside the composer:
 
@@ -741,17 +762,17 @@ Keyboard behavior inside the composer:
 | Return | Submit default action. |
 | Shift + Return | Insert newline. |
 | Option + Return | Submit follow-up when available. |
-| Escape | Dismiss autocomplete; if armed, cancel screen context; otherwise stop an active session and keep the draft. Esc in the composer never closes the card. |
+| Escape | Dismiss autocomplete; cancel editing a scheduled message; if armed, cancel screen context; otherwise stop an active session and keep the draft. Esc in the composer never closes the card. |
 | Tab | Accept selected autocomplete. |
 | Shift + Tab | Cycle thinking level. |
 | Control + P | Cycle model forward. |
 | Control + Shift + P | Cycle model backward. |
 | Up / Down | Navigate autocomplete when it is open. Otherwise, Up on an empty draft recalls your earlier messages one at a time and Down walks forward, back to an empty draft. In a multi-line message the arrows move the cursor until it reaches the first or last line. Editing a recalled message stops browsing. |
-| Option + Up | Pull queued messages back into the composer and clear the queue. |
+| Option + Up | Pull queued messages back into the composer and clear the queue. Refused while a queued message carries screen images, which cannot be put back. |
 
 #### Queued steers and scheduled messages
 
-A steer sent while the Pickle is busy appears in the thread right away as your message, dimmed until the Pickle takes it. Under it, **Edit in composer** pulls it back into the composer and **Cancel send** removes it after a confirmation.
+A steer sent while the Pickle is busy appears in the thread right away as your message, dimmed until the Pickle takes it. Under it, **Edit in composer** pulls it back into the composer and **Cancel send** removes it after a confirmation. A steer that carries screen images offers only **Cancel send**.
 
 Follow-ups and timed messages wait outside the thread, in a one-line **scheduled** bar above the composer that shows the count and the next delivery. Click it to open the list grouped by when each message goes out. Each row offers **Send now**, **Edit** (the text moves into the composer; Return saves), and **Delete** with an inline confirmation. Cron runs scheduled for this Pickle appear in the same list in time order, with their repeat rule; they are read-only here, and hovering one offers **View in Calendar**.
 
@@ -768,7 +789,7 @@ The chevron on the right of the send button opens **Send when**:
 
 In **Custom time**, the date menu lists the next two weeks; **Other date…** opens a month calendar for dates up to a year ahead. Type the time (for example `15:30`, `1530`, `3pm`, or `오후 3시`) or pick it from 15-minute steps. A time typed without AM/PM means the next time it occurs on the chosen day. **Schedule** stays disabled for an unreadable or past time.
 
-Timed options need the delayed action plugin; without it they stay visible but disabled, with an **Install** link. Timed messages send text only, so they are disabled while the draft has attachments or armed screen context. The menu is unavailable while you edit a scheduled message. A timed message keeps its exact time; if the Mac is asleep then, it is sent shortly after the Mac wakes.
+Timed options need the delayed action plugin; without it they stay visible but disabled, with an **Install** link. Timed messages cannot carry screen context, so they are disabled while it is armed. Attachments go along as file paths. The menu is unavailable while you edit a scheduled message. A timed message keeps its exact time; if the Mac is asleep then, it is sent shortly after the Mac wakes.
 
 ### 8.4 Steer vs follow-up
 
@@ -790,7 +811,7 @@ Visual cues:
 
 - Composer border changes color.
 - Left badge shows **BASH** or **PRIVATE**.
-- Send icon changes from paper plane to play icon.
+- Send icon changes to a play icon.
 
 Safety behavior:
 
@@ -816,8 +837,6 @@ When file mention syntax is detected, Picky suggests files relative to the Pickl
 
 Suggestions open automatically for `@` mentions. A bare path token such as `.`, `./src`, or `docs/guide` does not open the panel on its own, so ordinary prose like a sentence-ending period stays untouched; press Tab to request path completions for the token at the caret.
 
-File search runs on the `fd` binary, resolved from `~/.pi/agent/bin/fd`, Homebrew, or system paths. If `fd` is not installed, the panel shows "File search requires fd (not installed)".
-
 Controls:
 
 - Tab: request path completions when no suggestion is selected.
@@ -837,6 +856,8 @@ Behavior:
 - Chips can be removed before sending.
 - On submit, attachment paths are appended to the message.
 
+A pasted `picky://` link, such as one copied from an inbox item or a meeting, becomes a chip with the item's title, and the sent bubble shows it as a reference line. A link to something that is not on this Mac says so and is sent as written.
+
 ### 8.9 Notify on completion
 
 The composer settings chip (it shows the model, such as `opus-5-5 · medium`) opens **Pickle settings**, whose **When done** section holds three independent toggles for successful completion:
@@ -855,14 +876,15 @@ When Pi or an extension asks for input, Picky shows an inline question bubble.
 
 Supported controls:
 
-- Confirm: **Allow** / **Cancel**.
-- Select: choose one option or cancel.
-- Input/editor: type a response and submit.
+- Confirm: **Allow** / **Cancel**. Picky's own confirmations, such as Gmail actions, read **Allow** / **Don't allow**.
+- Select: choose one option, or **Skip**.
+- Input/editor: type a response and submit, or **Skip**.
 - askUserQuestion form:
   - radio
   - checkbox
   - free-text
   - optional “Other…” entries
+  - several questions in one form, one step at a time with **Previous** and **Next**
 
 Click an option to select it. The first nine options show their number; when the question has keyboard focus, press `1`–`9` to select or toggle an option.
 
@@ -886,7 +908,7 @@ Extension notices show up to four lines or 180 characters; **Expand** shows the 
 
 ### 8.13 Tool History viewer
 
-Click a tool/activity summary in a Pickle card to open **Tool History** in a separate window. Tool History helps inspect what the Pickle actually did. It loads the original history from the Pickle's Pi session file, so the record survives Picky restarts and the scope toggle can still switch between the current turn and the whole session.
+Click a tool/activity summary in a Pickle card to open **Tool History** in a separate window. Tool History helps inspect what the Pickle actually did. Its toolbar searches the calls and filters them by category or to **Failures only**. It loads the original history from the Pickle's Pi session file, so the record survives Picky restarts and the scope toggle can still switch between the current turn and the whole session.
 
 It can show:
 
@@ -910,7 +932,7 @@ Tool History is a local inspection surface for the current user, so treat visibl
 
 The Pickle card menu contains:
 
-**QUICK**
+**Shortcuts**
 
 | Menu item | Shortcut | Description |
 | --- | --- | --- |
@@ -925,24 +947,25 @@ The Pickle card menu contains:
 | Notify in macOS when complete | Toggle the Pickle's macOS success notification independently. |
 | Mark as unread when complete | Toggle whether a successful completion marks the Pickle unread. Failures and questions always mark it. |
 
-**SESSION**
+**Conversation**
 
 | Menu item | Description |
 | --- | --- |
-| Duplicate | Duplicate this Pickle session. |
-| Compact | Ask Pi to compress older session context (see [§9.3](#93-compaction-ux)). Available only when the session is not running or compacting. |
+| Duplicate | Start a new Pickle with the same conversation. Available when the Pickle has a Pi session file. |
 | Rewind message… | Go back to an earlier message or answer in the conversation (see [§9.4](#94-message-rewind)). Available when the Pickle has a Pi session file. |
-| Stop session | Abort the active session. |
+| Compact | Ask Pi to compress older session context (see [§9.3](#93-compaction-ux)). Available only when the session is not running or compacting. |
+| Stop task | Stop the current work and move queued text back to the message field. Queued screen images cannot be restored. |
 | Archive | Archive the Pickle. |
 
-The archived Pickle list lives in **Hub → Settings → Pickles and workspace → Archived Pickles**, not in the card menu — see [§7.5](#75-archiving-and-undo).
+To rename a Pickle, double-click its title in the header. The archived Pickle list opens from the archive box in the dock, not from the card menu; see [§7.5](#75-archiving-and-undo).
 
 ### 9.2 Dock right-click menu
 
 Right-click or Control-click a Pickle dock icon to open a smaller context menu. Labels follow Picky's selected app language:
 
 - **Pin Input to This Pickle** / **Unpin Input**: Route all subsequent Picky voice and Quick Input messages to this Pickle until you unpin it. The pinned item shows a checkmark.
-- **Send Next Input to This Pickle** / **Cancel Next Input Target**: Route only one Picky voice or Quick Input message to this Pickle.
+- **Send Next Input to This Pickle** / **Cancel Next Input Target**: Route only one Picky voice or Quick Input message to this Pickle. Hidden while the Pickle is pinned.
+- **Move to Group** / **Remove from Group**: Put the Pickle in a dock group or take it out.
 - **Compact**: Ask Pi to compress older session context.
 - **Archive**: Archive the Pickle.
 - **Stop**: Abort the Pickle when its current status allows stopping. It is disabled for terminal sessions.
@@ -957,8 +980,8 @@ What you will see:
 
 - While compaction is running, the card shows a **Compacting…** overlay. The composer remains editable and accepts steer or follow-up messages; submitted messages appear in the queue and run in submission order after compaction finishes.
 - Use `Option + Up` if you want to pull those queued messages back into the composer and clear the queue before they run.
-- A queued message that carried screen context shows a `🖥️ N attached` marker, so you can tell which pending messages already have screenshots. The marker is display-only: the screenshots cannot be restored into the composer, so Picky blocks the `Option + Up` restore rather than silently dropping them.
-- On success, a **Session compacted** system row appears in the conversation with the token change (for example `128k → ~21k`; the after value is Pi's estimate). Expand the row to preview Pi's compaction summary, and use **Open as Report** to read the full summary.
+- Screenshots attached to a queued message cannot be put back into the composer, so while one is queued Picky refuses the `Option + Up` restore and says why, rather than silently dropping them.
+- On success, a **Conversation compacted** system row appears in the conversation with the token change (for example `128k → ~21k`; the after value is Pi's estimate). Expand the row to preview Pi's compaction summary, and use **Open as Report** to read the full summary.
 - On failure, an error bubble explains the reason; queued messages are still released so they are not stranded.
 
 ### 9.4 Message rewind
@@ -999,7 +1022,7 @@ Holding Command can reveal shortcut badges on relevant HUD controls.
 
 ## 11. Resume a Pi session in your own terminal
 
-Picky no longer embeds a Pi terminal. When you want the raw Pi TUI, Picky hands you the command and keeps the HUD card in sync afterwards.
+Picky has no Pi terminal of its own. When you want the raw Pi TUI, Picky gives you the command to open the same session in your terminal, and reads what you did there back into the HUD card.
 
 From a Pickle card:
 
@@ -1067,8 +1090,6 @@ Picky is local-first and keeps everything under one durable folder:
   Workspace/                — main agent cwd, seeded AGENTS.md, optional .pi/*
   sessions/                 — Pickle session history (active + archived)
   picky.json                — main agent runtime state (compaction summaries, etc.)
-  skills/                   — Picky-only skill catalog (<name>/SKILL.md, seeded once,
-                              freely hand-authored or deleted afterwards)
   GeneratedReports/         — Markdown copies of reports (swept after 30 days)
   Host/picky.db             — inbox items, alarms, and meetings (transcripts, notes, actions)
   Host/meetings/            — meeting recordings and imported files, kept until you delete them
@@ -1076,11 +1097,11 @@ Picky is local-first and keeps everything under one durable folder:
   Logs/                     — picky-agentd stdout/stderr logs
 ```
 
-Only **screenshots** are written outside this tree, to the per-user temporary directory (`FileManager.default.temporaryDirectory/Picky/Screenshots`), so capture bytes do not accumulate in the durable folder.
+Short-lived files are written outside this tree, to the per-user temporary directory, so they do not accumulate in the durable folder: screenshots (`Picky/Screenshots` under that directory), images you drop or paste into a composer, and working files for meeting transcription. macOS clears that directory on its own schedule. Skills that come with Picky are installed in your Pi folder (`~/.pi/agent/skills` by default), not here.
 
-**API keys typed into Settings are stored in the macOS Keychain**, one item per key under service `com.jonghakseo.picky.secrets` (accounts such as `OPENAI_STT_API_KEY`, `ELEVENLABS_TTS_API_KEY`, `AZURE_OPENAI_API_KEY`, `GROQ_STT_API_KEY`), not in `settings.json`. Custom base URLs and other voice settings stay in `settings.json`. Versions before 0.18 kept the OpenAI, Azure, and ElevenLabs keys in plain JSON. At launch Picky moves any key it still finds there into the Keychain and rewrites the file without it. A key already saved in the Keychain wins, and the copy in the file is discarded. A key the Keychain refuses is removed as well, so type it again in Settings. If the Keychain refuses a key you type in Settings, the field keeps it and the voice section shows Save again while you stay in that section. When Picky needs a credential, it resolves it in this order: **(1) the key saved in Settings, (2) the corresponding environment variable, (3) a consolidated Keychain entry at service `com.jonghakseo.picky.azure-openai` (account `AZURE_OPENAI_VOICE_CONFIG`)**, so env and that entry are *fallbacks*, not overrides. You populate the consolidated Azure entry by hand (for example with `security add-generic-password`). After going back to an older version, its Settings shows these keys as empty until you enter them again; a key entered there moves back into the Keychain when you update.
+**API keys typed into Settings are stored in the macOS Keychain**, one item per key under service `com.jonghakseo.picky.secrets` (accounts such as `OPENAI_STT_API_KEY`, `ELEVENLABS_TTS_API_KEY`, `AZURE_OPENAI_API_KEY`, `GROQ_STT_API_KEY`), not in `settings.json`. Custom base URLs and other voice settings stay in `settings.json`. If `settings.json` still holds a key in plain text (old versions stored the OpenAI, Azure, and ElevenLabs keys there), Picky moves it into the Keychain at launch and rewrites the file without it. A key already saved in the Keychain wins, and the copy in the file is discarded. A key the Keychain refuses is removed as well, so type it again in Settings. If the Keychain refuses a key you type in Settings, the field keeps it and the voice section shows Save again while you stay in that section. When Picky needs a credential, it resolves it in this order: **(1) the key saved in Settings, (2) the corresponding environment variable, (3) a consolidated Keychain entry at service `com.jonghakseo.picky.azure-openai` (account `AZURE_OPENAI_VOICE_CONFIG`)**, so env and that entry are *fallbacks*, not overrides. You populate the consolidated Azure entry by hand (for example with `security add-generic-password`). After going back to an older version, its Settings shows these keys as empty until you enter them again; a key entered there moves back into the Keychain when you update.
 
-**Reinstalling Picky.app keeps everything above.** macOS only replaces the bundle in `/Applications`; the Application Support tree and any Keychain entries you populated survive. The Alpha build's "reinstall the latest alpha package" notice does not touch your settings, sessions, or workspace.
+**Reinstalling Picky.app keeps everything above.** macOS only replaces the bundle in `/Applications`; the Application Support tree and any Keychain entries you populated survive. Installing a newer Alpha package by hand does not touch your settings, sessions, or workspace either.
 
 ---
 
@@ -1089,7 +1110,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 | Group | Cards |
 | --- | --- |
 | General | App language, **Open Picky at login**, appearance, text sizes, and **Updates**. |
-| Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, and Task models). |
+| Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, Task models, and the background-work models for memory cleanup and meeting notes). |
 | Voice and input | **Speech recognition**, **Meeting transcription**, **Meeting helpers**, **Spoken replies**, **Shortcuts**, and **Sending to a working Pickle**. |
 | Screen and overlays | **Screen capture**, **Cursor**, and **Bubbles**. |
 | Pickles and workspace | **Work folders** and **Archive**. |
@@ -1103,105 +1124,13 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 | App language | System default, English, 한국어 | Most UI retranslates immediately. Some macOS-owned surfaces require relaunch. |
 | Open Picky at login | Toggle | On by default for a new install, and also shown in the first-run checklist. Shows the state in System Settings > General > Login Items; Picky never turns it back on after you switch it off there or here. |
 | Appearance | Light or Dark | Also available from the sidebar footer. |
-| App text size | 90%–130% | Changes Hub controls and text. **Report text size** and **Terminal text size** are separate. |
+| App text size | 90%–130% | Changes Hub controls and text. While Hub is open, **View → Font Size** in the menu bar does the same with `Cmd + =`, `Cmd + -`, and `Cmd + 0`. **Report text size** and **Terminal text size** are separate. |
 | Update channel | Stable or Beta | Kept for settings-file compatibility. The installed app bundle determines which updates are eligible, so this setting does not move an installed app between release channels. |
-| Check for updates automatically / Check now | Toggle / button | Checks every 4 hours for a newer version. Checking only reads the version list; nothing is downloaded until you choose **Update**. The result of a check appears beside the button (see 13.8). |
+| Check for updates automatically / New version | Toggle / button | Checks every 4 hours for a newer version. Checking only reads the version list; nothing is downloaded until you choose **Install Update**. See [13.8](#138-updates-general). |
 
 #### Connected accounts (Accounts and agents)
 
-The **Connected accounts** card lists OpenAI Codex and Anthropic independently. It shows each current authentication state. Use **Refresh status** to query both providers, **Sign in** or **Reconnect** to authenticate in a browser, and **Disconnect** to remove a configured provider after confirmation. A successful sign-in or disconnect reloads authentication for the current Picky/Pickle daemon sessions.
-
-#### Picky shell command (Advanced and diagnostics)
-
-**Manage picky command** → **Install shell command** (**Advanced and diagnostics → Diagnostics**) installs, reinstalls, or uninstalls the `picky` launcher at `/usr/local/bin/picky`; macOS asks for an administrator password when that folder is not writable. At launch, Picky also installs it quietly when the folder is writable, nothing is there yet, and you have not uninstalled it before. After installing the shell command, use it to drive Picky from a terminal or hardware automation. The Picky main agent does not depend on this optional installation: primary agentd gives its existing bash tool an internal `picky` command automatically.
-
-Ordinary terminals, resumed Pi sessions, Pickles, and subagents must omit `--from-main`; it is reserved for the live Picky main agent's inspect and manage commands. The main agent creates its own Pickles with its `pickle_delegation` tool, which keeps the Pickle's card in the main conversation, so `picky pickle-create --from-main` is rejected. For self-contained coding or research from a terminal, use `picky pickle-create <title> --instructions <brief> --cwd <workspace> --no-context`. Creation uses the external route and the configured new-Pickle completion-notification defaults.
-
-```bash
-picky submit "summarize the current screen"
-picky pickle-create "Research" --instructions "Compare the open tabs" --group "Research"
-picky pickle-create "Login fix" --instructions "Fix the login bug" --worktree ~/Documents/product --branch fix/login --no-context
-picky whoami --json                       # from a Picky-hosted session
-picky pickle-rename --self "Research"     # from the current Pickle
-picky pickle-rename <session-id> "Research"
-picky pickle-list --json
-picky pickle-list --archived --query sentry
-picky pickle-list --limit 20                        # first page plus "# total=..." line
-picky pickle-list --limit 20 --cursor <token>       # next page, same options
-picky pickle-archive <session-id>
-picky pickle-unarchive <session-id>
-picky pickle-notify <session-id>                    # show completion notifications
-picky pickle-notify <session-id> --main off --macos on
-picky pickle-steer <session-id> "focus on production impact"
-picky pickle-abort <session-id>
-picky pickle-group-list
-picky pickle-group-list --include-archived
-picky pickle-group-create "Research" <session-id>...
-picky pickle-group-add <group-id> <session-id>...
-picky pickle-group-remove-members <group-id> <session-id>...
-picky pickle-group-remove <group-id>                # keeps members active
-picky pickle-group-delete <group-id> --archive-members --confirm
-picky ptt press
-picky ptt release
-picky alarm-add "Leave work in 10 minutes" --at 18:20 --label leave
-picky alarm-add "Take a break" --in 45m
-picky alarm-list
-picky alarm-cancel --label leave
-picky alarm-snooze <alarm-id> 10m
-picky settings-list --json
-picky settings-get hud.dockVisible
-picky settings-set hud.dockVisible toggle --display <display-id>
-picky settings-set mainAgent.model "claude*sonnet"
-```
-
-`picky pickle-create --group <name>` places the new Pickle in the named dock group, creating that group when needed. If multiple groups share the same name, Picky uses the first matching group in dock order. `picky pickle-list` includes each grouped Pickle's exact group ID and name. `picky pickle-list --archived` shows Pickles hidden from the dock; add `--query <text>` to search by ID, title, cwd, status, summary, or final answer. `picky pickle-archive` archives a Pickle, and `picky pickle-unarchive` restores it while it remains inside Picky's archived-session retention window. `picky pickle-group-remove` removes only the group and keeps members active, while `picky pickle-group-delete --archive-members --confirm` removes the group and archives its members. `picky pickle-group-list --json` returns group IDs, names, colors, legacy collapsed state, and member session IDs for external scripting. The collapsed field is the fallback for displays without a saved group state, not the state of any specific display. Both `picky pickle-list` and `picky pickle-group-list` hide archived Pickles by default for every caller and output format, including JSON. Pass `--include-archived` to include them. Main-agent group lists use bounded text output.
-
-`picky alarm-add "<message>"` sets an alarm with `--at <HH:MM>` (today, local time), `--at "YYYY-MM-DD HH:MM"`, or `--in <duration>` such as `10m` or `1h30m`, at most 30 days ahead. A time that already passed today is an error rather than tomorrow, so a typo never sets an alarm half a day off. Asking the main agent "tell me when it's 6:20" sets the same kind of alarm. How a ringing or missed alarm looks and sounds is described in [7.6 Alarms](#76-alarms). `picky alarm-list` shows every alarm with its state (`scheduled`, `ringing`, `missed`), `picky alarm-cancel <alarm-id>` or `--label <name>` cancels or dismisses one, and `picky alarm-snooze <alarm-id> [duration]` rings it again later (default 5 minutes). `--json` on each returns `{ schemaVersion: 1, alarm, alarms }`. Invalid times exit with code 64 and an unknown alarm with code 1.
-
-`picky pickle-create --worktree <repo>` creates a new git worktree of the repository and starts the Pickle in it, so the work happens on its own branch. The worktree goes to `~/.worktrees/<repository name>/<last segment of the branch>`; for example, `--worktree ~/Documents/product --branch fix/login` creates `~/.worktrees/product/login` on a new branch `fix/login`. Without `--branch`, the branch is named after the title (Latin letters and digits only, or `pickle-<date>-<time>` when the title has none). Without `--base`, Picky fetches origin's default branch and starts from it, or from the repository's current commit when there is no origin, origin's default branch is unknown, or the fetch fails. Passing a worktree of the repository files the new one under the main repository's name. An existing branch or folder is an error, `--worktree` cannot be combined with `--cwd` or `--empty`, and if Picky refuses the Pickle or can't be reached, the new worktree and branch are removed again; when it is unknown whether the Pickle was created (a timeout, a dropped connection), the worktree is kept and its path is named in the error. The Picky main agent has the same option in its `pickle_delegation` tool; when it asks whether to hand work to a Pickle, the worktree is created only after you choose the Pickle.
-
-`picky pickle-create --wait` keeps the terminal connection open until the Pickle completes, fails, or is cancelled, then prints its final answer. A `blocked` or `waiting_for_input` state does not finish the wait; resolve the request in Picky so the Pickle can continue. This option is unavailable to the Picky main agent.
-
-`picky pickle-list --json` is the safe automation format. It returns `{ type: "pickleList", schemaVersion: 1, sessions: [...], total, nextCursor }`. Every session contains only `id`, `title`, `status`, `createdAt`, `updatedAt`, normalized `archived`, and compact `artifacts`; `cwd`, `archivedAt`, and `dockGroup` appear when available. Artifacts contain `id`, `kind`, `title`, optional `url`, and `updatedAt`. Dock groups contain `id`, `name`, `color`, and `collapsed`. Session messages, logs, tool previews, final answers, local paths, queue text, changed files, and artifact paths are deliberately excluded.
-
-Existing consumers of `.sessions[].id`, title, status, or artifact links should stay on `--json`. Legacy scripts that require session details omitted above must explicitly migrate to `picky pickle-list --raw-json`. That flag returns the former filtered session snapshot and may expose sensitive session details. It is not an authoritative message journal: the app bridge can return `messages: []` with `messageJournalAvailable: false`. Activity histories are also omitted: `tools` and `logs` and `subagentRuns` are empty, and `asyncTasks` and `completionTickets` are absent. Archive selection, query filtering, paging, `total`, `nextCursor`, and dock-group enrichment are identical in both JSON modes.
-
-`picky pickle-list` pages with `--limit <count>` and `--cursor <token>`. The first page keeps Picky's recent-activity order, so a running Pickle stays near the top. Later pages continue through the remaining Pickles by creation time, newest first, and skip the ones already shown. `total` is the number of Pickles that match the archive scope and `--query` when the command runs, across all pages: non-archived Pickles by default, only archived ones with `--archived`, and both with `--include-archived`. `nextCursor` is `null` on the last page. Otherwise pass it back with `--cursor` and the same archive and query options; a cursor from different options exits with code 64. Paging returns each Pickle that remains in the list throughout the walk exactly once, even while running Pickles update. A Pickle created or restored during the walk can fall before the cursor and is not returned; start again to include it. Each page fetches the whole list from Picky again, so walk every page only when you need the complete list. Text output adds one final `# total=N scope=... showing=A-B; next: ...` line when `--limit` or `--cursor` is given, and always for the main agent. The main agent receives at most 20 rows per page (10 by default) and cannot use JSON modes, so it reads the count from that line and follows the cursor to list everything.
-
-`picky pickle-notify <session-id>` prints one Pickle's two completion channels from section 8.9: `main` (report completion to the main agent) and `macos` (macOS notification). Pass `--main on|off` and/or `--macos on|off` to change them; an omitted channel keeps its value, and a value that already matches is not sent again. The change goes through the Pickle's owning daemon, just like the composer and conversation-menu toggles, and appears in the HUD. It never changes the new-Pickle defaults in Settings. Any caller may use it, including archived Pickles; the main agent itself has no notification settings. `--json` returns `{ schemaVersion: 1, id, notifications: { main, macos }, changed }`. Invalid values exit with code 64 and an unknown session with code 1.
-
-#### Caller identity and Pickle names
-
-`picky whoami --json` returns `{ schemaVersion: 1, kind, id, name, status, cwd, createdAt, group }`. The kind is `picky` or `pickle`; `group` is `{ id, name }` or `null`. The main agent has no Pickle creation date, so its `createdAt` is `null`. Conversation messages, tool output, and caller-binding values are excluded.
-
-Identity comes from the current Picky-hosted `bash` execution, in the foreground or as a background job (`bash_async` too, where the main agent has it installed). An ordinary terminal or subagent cannot claim the parent session with `--from-main`. Missing, inherited, or expired caller context produces an error instead of falling back to the selected Pickle. `/new` and runtime replacement invalidate the old context. `whoami` does not start or resume an agent.
-
-`picky pickle-rename <session-id> "<name>"` works from an ordinary terminal. Inside a Pickle, `picky pickle-rename --self "<name>"` uses the validated caller instead; do not combine `--self` with an ID. The main agent cannot rename itself. Add `--json` for `{ schemaVersion: 1, id, name, revision }` containing the saved result.
-
-Names are trimmed, limited to 200 Unicode code points, and cannot contain line breaks or control characters. Duplicate names are allowed. Renaming preserves work, unanswered questions, queued inputs, and archive state. It changes Picky's display name, not the Pi session file. A user-assigned name takes precedence over Pi auto-naming until `/new` resets the Pickle. The title editor and `/name` in a Pickle conversation use this same metadata-only operation.
-
-An archived or detached Pickle can be renamed without resuming it. If Picky cannot confirm exclusive ownership during a daemon transition, the command fails rather than writing another owner's state. A connection failure after saving leaves the result unconfirmed; check `picky pickle-list --include-archived` before retrying. The CLI does not retry a rename automatically. Picky keeps spawning and deletion blocked while the owner's write remains unconfirmed. If the owner never replies and those actions remain blocked, reopen Picky after checking the saved name.
-
-#### CLI settings control
-
-`picky settings-list`, `picky settings-get <key>`, and `picky settings-set <key> <value>` read and change a small allowlisted subset of Picky settings while Picky is running. Picky's daemon answers the agent, Pickle, and notification keys; the dock and cursor keys go to the app and fail with a clear error when it is not connected. The current keys are:
-
-| Key | Type | Notes |
-| --- | --- | --- |
-| `hud.dockVisible` | bool, `toggle` | Optional `--display <id>` targets one display; without it, all displays change together. A display ID that is not currently connected is stored as an offline override and takes effect when that display returns. |
-| `hud.dockSizePreset` | enum | `s`, `m`, `l`. Legacy default for displays without a saved size. Resizing a dock directly saves a display-specific size that this default does not overwrite. |
-| `cursor.visible` | bool, `toggle` | Shows or hides the Pi cursor overlay. |
-| `mainAgent.model` | string pattern | Applied to the running main session; the CLI reports `saved but not applied: <reason>` if the daemon rejects or times out. |
-| `mainAgent.thinkingLevel` | enum | Same applied/pending semantics as the model key. |
-| `mainAgent.fastMode` | bool, `toggle` | Provider fast mode for the main agent: faster replies at a higher price, supported models only. Because it costs more, only you can change it; the main agent cannot. |
-| `pickleAgent.model` | string pattern | Affects newly created Pickles only. |
-| `pickleAgent.thinkingLevel` | enum | Affects newly created Pickles only. |
-| `notifications.newPicklesNotifyMainOnCompletion` | bool, read-only | New-Pickle default for reporting completion to the main agent; change it in Settings. |
-| `notifications.newPicklesNotifyMacOSOnCompletion` | bool, read-only | New-Pickle default for macOS completion notifications; change it in Settings. |
-
-`settings-list` prints each key's type, allowed values, and current value; `--json` returns the full catalog for scripting. `settings-set` responses distinguish `persisted` (written to `settings.json`) from `applied` (live in the running app/daemon). API keys and other sensitive fields are intentionally not exposed through the CLI.
-
-The Picky main agent can also run these commands itself: asking Picky to "hide the dock", "turn off the cursor", or "switch the model" changes the setting through the same allowlist. The agent is instructed to change settings only when you explicitly ask.
+The **Connected accounts** card lists OpenAI Codex and Anthropic independently, each with its current sign-in state. Sign-in, the ChatGPT code sign-in, and disconnecting are described in [2.7](#27-settings).
 
 ### 13.2 Shortcuts (Voice and input)
 
@@ -1209,7 +1138,7 @@ The Picky main agent can also run these commands itself: asking Picky to "hide t
 | --- | --- | --- |
 | Push to Talk | Control + Option | Hold to start voice; release to send. |
 | Quick Input | Double-tap Control | Opens quick text composer near cursor. |
-| Focus Pickle | Left Command + Right Command | Opens the unread-first Pickle on the cursor's display and gives its HUD keyboard focus. |
+| Focus Pickle | Left Command + Right Command | Opens the first unread Pickle on the cursor's display and gives its HUD keyboard focus; with none unread, the most recently opened Pickle. |
 
 Use **Change**, then **Save** or **Cancel**. Conflicts are rejected. **Restore all defaults** → **Restore** puts all three back.
 
@@ -1224,11 +1153,11 @@ The **Main agent** card holds the agent's name, its working folder, and its inst
 | AGENTS.md | **Open AGENTS.md** opens the main agent's instructions in its working folder. Edits apply after you reset the conversation or restart Picky. See **Customizing the Picky workspace** below. |
 | Preset | Sets the main agent's model and reasoning, the model and reasoning for new Pickles, every Task level, and the **Meeting notes** model (the preset's Fast model) at once. **Claude subscription** uses Claude Opus for the main agent (lowest reasoning) and new Pickles (Medium), and Claude Haiku (High), Opus (Medium), and Opus (High) for Tasks. **OpenAI subscription** uses gpt-6.1-sol for the main agent (lowest reasoning) and new Pickles (Medium), and gpt-6-luna (High), gpt-6.1-sol (Medium), and gpt-6.1-sol (High) for Tasks. **Automatic** returns all of them to automatic. Changing any of them afterward shows the preset as **Custom**. A **Meeting notes** model left on **Follow Fast level** counts as the preset's Fast model, so a preset you chose before that setting existed still shows as that preset. Running Pickles and Tasks keep their models. When you connect your first account before using Picky, and every model is still automatic, Picky applies that account's preset for you. If a model was already usable, you had chosen one, or you already have conversations or Pickles, nothing changes. |
 | Main agent model | **Automatic (Pi default)** or a pinned model pattern. |
-| Main agent reasoning level | Off, Minimal, Low, Medium, High, Extra High, Maximum. Maximum appears only for Pi models that support it. |
+| Main agent reasoning level | Off, Minimal, Low, Medium, High, Extra High, Maximum. |
 | Fast mode | Off (default) or On. Asks the provider for faster replies at a higher price, and applies only while the main model supports fast mode (the same models as the Pickle lightning button). Disabled when the selected model is known not to support it. |
 | New Pickles model | **Automatic (Pi default)** or a pinned initial model for newly created Pickles, including ones created through the CLI. Resumed Pickles keep the settings saved in their transcript, and a running Pickle can still change its own model. |
 | New Pickles reasoning level | Automatic, Off, Minimal, Low, Medium, High, Extra High, Maximum. Applies as the initial setting for new Pickles; Maximum requires a Pi model that supports it. |
-| Task models | One model and reasoning level for each Task level: **Fast** (simple, well-defined work), **Balanced** (most work), and **Powerful** (hard or broad work). When a Task starts, a lightweight model reads its instructions and picks the level; that model can't be changed. **Automatic** follows the account of Picky's own model, and the menu shows what it runs now. Fast, Balanced, and Powerful use Low, Medium, and High reasoning on gpt-6-luna, gpt-6.1-sol, and gpt-6-astra for ChatGPT and OpenAI accounts, or on Claude Haiku, Sonnet, and Opus for Anthropic; other accounts use Picky's own model and change only the reasoning level. Choosing only a model keeps the level's automatic reasoning. **Preset** above sets these levels together with the main agent and Pickle models. Changes apply to Tasks that start next. If you're signed out of a chosen model, Tasks at that level don't start and Picky says why. |
+| Task models | One model and reasoning level for each Task level: **Fast** (simple, well-defined work), **Balanced** (most work), and **Powerful** (hard or broad work). The main agent picks the level when it starts the Task, and uses **Balanced** when it does not say. **Automatic** follows the account of Picky's own model, and the menu shows what it runs now. Fast, Balanced, and Powerful use Low, Medium, and High reasoning on gpt-6-luna, gpt-6.1-sol, and gpt-6-astra for ChatGPT and OpenAI accounts, or on Claude Haiku, Sonnet, and Opus for Anthropic; other accounts use Picky's own model and change only the reasoning level. Choosing only a model keeps the level's automatic reasoning. **Preset** above sets these levels together with the main agent and Pickle models. Changes apply to Tasks that start next. If you're signed out of a chosen model, Tasks at that level don't start and Picky says why. |
 | Automatic memory cleanup | **Follow Fast level** (default) uses the Fast Task level's model and reasoning, or choose a model. It never falls back to Pi's default model; if the chosen model can't be used, the cleanup fails and the Memory page says why. |
 | Meeting notes | **Follow Fast level** (default) uses the Fast Task level's model, or choose a model. Under **Background work**, next to **Automatic memory cleanup**. This model writes a meeting's summary and action items when it ends; its reasoning level is always the Fast level's. It never falls back to Pi's default model. |
 
@@ -1238,12 +1167,13 @@ Screen capture settings are in **Screen and overlays** ([13.7](#137-screen-overl
 
 The name belongs to this Mac installation and is shared with paired phones. It does not rename the app, your Pickles, the `picky` CLI, or the internal `picky` / `main` identifiers.
 
+- On a new install, the Dashboard also asks what to call your agent, with **Use this name**.
 - Edit **Agent name**: **Save changes** and **Cancel** appear while the field differs from the saved name. **Cancel** discards only the unsaved edit; leaving the field does not save it. When no edit is open and the saved name is not Picky, **Reset to Picky** saves the default name.
 - Names support 1–24 characters, including Korean and emoji, up to 256 UTF-8 bytes. Leading/trailing whitespace is removed and Unicode is normalized. Empty names, internal line breaks, tabs, and hidden control characters are rejected. Names do not need to be unique.
 - A saved name updates sender labels and remote room titles. Once the agent confirms receipt, new replies use it; the current response, recording, speech playback, conversation, and background work continue unchanged. While disconnected, the app keeps the saved name and applies it after reconnection. A failed apply can be retried without saving again.
 - Earlier message text and delivered notifications are not rewritten. Future phone notifications use the current name, which may appear on the lock screen. The name can also be sent to the selected AI provider and, where supported, the transcription provider as a recognition hint. Apple Speech and ElevenLabs do not use this hint.
 - A malformed name field displays as Picky without rewriting the file on load. An explicit later settings save writes that fallback alongside your requested changes.
-- An unreadable settings file is not treated as a new install. Fix the file and use **Retry**; the name editor does not delete or replace it. Other invalid settings, such as a missing workspace folder, must also be corrected before saving.
+- An unreadable settings file is not treated as a new install. Fix the file and use **Try again**; the name editor does not delete or replace it. Other invalid settings, such as a missing workspace folder, must also be corrected before saving.
 - Change the name in Hub, not in `AGENTS.md`, a natural-language request, or `picky pickle-rename`. Resetting the conversation does not reset the name. A session resumed directly in an external Pi terminal does not receive Picky's current-name contract automatically.
 
 #### Customizing the Picky workspace
@@ -1284,15 +1214,15 @@ The model and reasoning level for new Pickles are in **Models** ([13.3](#133-mai
 
 ### 13.5 Built-in tools (Advanced and diagnostics)
 
-**Advanced and diagnostics → Pi runtime → Built-in tools** expands into a switch for each built-in capability that adds dedicated agent context. Pickle creation, listing, steering, abort, archive, and dock-group management use the local `picky` CLI and are always available, so they do not appear as switches.
+**Advanced and diagnostics → Pi runtime → Built-in tools** expands into a switch for each built-in capability that adds dedicated agent context. Creating Pickles, and listing, steering, stopping, archiving, and grouping them, are always available to the main agent, so they do not appear as switches.
 
 | Tool | Default | What turning it off does |
 | --- | --- | --- |
 | Screen pointing & drawing | On | Removes every agent-authored pointer and shape overlay, including step-by-step guides ([6.2](#62-step-by-step-guides)). Marks you draw yourself still work. |
-| Read user guide | On | The agent stops consulting this manual for questions about using Picky. |
+| Read user guide | On | The agent stops consulting this manual for questions about using Picky. Switching it either way interrupts the main agent's current reply and starts a new main conversation that carries a summary of the old one. |
 | Operate apps | On | Refuses every request to operate other apps, from the main agent, Pickles, and Pi terminals ([16](#16-operating-mac-apps)). |
 
-Tool changes apply to the main agent immediately and interrupt any in-progress turn. Pickles that started before the change keep their existing tool list until the next turn.
+**Screen pointing & drawing** and **Operate apps** apply from the main agent's next request without interrupting the current one. Pickles that started before the change keep their existing tool list until the next turn.
 
 ### 13.6 Voice (STT & TTS, Voice and input)
 
@@ -1305,15 +1235,15 @@ Each provider's relevant settings appear only when that provider is selected.
 
 | Setting | Values / behavior |
 | --- | --- |
-| Speech recognition service | Apple Speech (default), Groq (free), OpenAI, Azure OpenAI, ElevenLabs. Each provider shows a one-line note on cost and where speech is sent. Apple Speech uses the on-device `SFSpeechRecognizer` (offline) and offers a **Switch to Groq** shortcut. Groq uses Whisper through `api.groq.com/openai`. OpenAI uses `gpt-4o-transcribe` against `api.openai.com`. Azure OpenAI uses your deployment URL. ElevenLabs uses `scribe_v2` against `api.elevenlabs.io` (the legacy `scribe_v1` is deprecated as of 2026). |
-| Read replies aloud | On/off (**Spoken replies** card). When off, text replies still appear but audio playback is skipped. Long narrated replies can begin playing sentence by sentence while the remaining response is still streaming. TTS reads rendered Markdown text rather than syntax markers (`**`, headings, list prefixes, or link destinations); inline code text is read, while fenced code blocks are skipped. |
+| Speech recognition service | Apple Speech (default), Groq (free), OpenAI, Azure OpenAI, ElevenLabs. Each provider shows a one-line note on cost and where speech is sent. Apple Speech uses `SFSpeechRecognizer`, on this Mac when the language supports on-device recognition and through Apple's servers otherwise, and offers a **Switch to Groq** shortcut. Groq uses Whisper through `api.groq.com/openai`. OpenAI uses `gpt-4o-transcribe` against `api.openai.com`. Azure OpenAI uses your deployment URL. ElevenLabs uses `scribe_v2` against `api.elevenlabs.io` (the legacy `scribe_v1` is deprecated as of 2026). |
+| Read replies aloud | On/off (**Spoken replies** card). When off, text replies still appear but audio playback is skipped. Long narrated replies can begin playing sentence by sentence while the remaining response is still streaming. TTS reads rendered Markdown text rather than syntax markers (`**`, headings, list prefixes, or link destinations); inline code text is read, while fenced code blocks and anything in parentheses are skipped. A URL is spoken as "a link" and a file path as "that path". |
 | Speech playback service | macOS Speech (default), OpenAI, Azure OpenAI, ElevenLabs, Edge TTS (Online, explicit opt-in; playback only). macOS Speech uses the system `NSSpeechSynthesizer` voice. OpenAI uses `gpt-4o-mini-tts` against `api.openai.com`. ElevenLabs uses `eleven_v4` with the Korean female voice Kyung against `api.elevenlabs.io` by default. Edge TTS sends spoken response text to Microsoft Edge Read Aloud through local `picky-agentd`. |
 | Choose voice | Opens the system Spoken Content settings to pick the macOS Speech voice. |
 | Skip speech while the Mac is muted | Off by default. Shown for OpenAI, Azure OpenAI, and ElevenLabs. When on, Picky checks the Mac's output before each sentence and sends no synthesis request while it is muted, so those sentences cost nothing; narration still advances on silent timing. Unmuting makes the next sentence audible. Volume 0 is not treated as muted, because some Multi-Output and virtual devices report 0 while still playing. |
 
 Groq STT fields (when Speech recognition service = Groq):
 
-- API key (`gsk_…`), saved in the macOS Keychain rather than `settings.json`. A new key applies to the next dictation. Leave empty to fall back to `GROQ_API_KEY` from the environment. When no key is entered, Settings shows a three-step guide and an **Open Groq console** button (`console.groq.com/keys`).
+- API key (`gsk_…`), saved in the macOS Keychain rather than `settings.json`, like every provider key below; copying `settings.json` to another Mac does not carry the keys. A new key applies to the next dictation. Leave empty to fall back to `GROQ_API_KEY` from the environment. When no key is entered, Settings shows a three-step guide and an **Open Groq console** button (`console.groq.com/keys`).
 - **Check connection** sends one second of silence to Groq and reports success with the response time, a rejected key (401/403), a usage limit (429), or a network/HTTP failure. Picky does not switch to Apple Speech automatically when the limit is reached.
 - Model: **Accuracy first** (`whisper-large-v3`, default) or **Speed first** (`whisper-large-v3-turbo`). Both share the same free limits.
 - Spoken language: Detect automatically (default), Korean, English, Japanese, or Chinese.
@@ -1321,8 +1251,8 @@ Groq STT fields (when Speech recognition service = Groq):
 
 Frequent words (Groq, OpenAI, and Azure STT):
 
-- **Frequent words** — comma- or newline-separated spellings sent as transcription hints, default `Picky, Pickle`. They are placed before automatic hints so they are never dropped.
-- **Also send the current app and window names** — on by default. When off, only the frequent words are sent as hints.
+- **Frequent words** — comma- or newline-separated spellings sent as transcription hints, default `Picky, Pickle` (with `피키, 피클` added when the app is in Korean). At most 40 terms are sent: the agent's name first, then your words in order, then the automatic hints, so words past the limit in a long list are dropped.
+- **Also send the current app and window names** — on by default. When off, only the agent's name and the frequent words are sent as hints.
 
 OpenAI STT fields (when Speech recognition service = OpenAI):
 
@@ -1367,10 +1297,7 @@ ElevenLabs TTS fields (when Speech playback service = ElevenLabs):
 > **Edge TTS (Online, explicit opt-in; playback only).** Choose **Edge TTS
 > (Online)** in the Speech playback service menu, then select a language and voice. Picky
 > sends spoken response text through its local `picky-agentd` adapter to Microsoft
-> Edge Read Aloud. Picky starts with the newer Microsoft endpoint; if it returns
-> HTTP 403, Picky retries once on the other endpoint. This works in both directions, and a
-> successful endpoint is reused until the daemon restarts or that endpoint returns
-> 403. This unofficial service may change or become unavailable; Picky falls back
+> Edge Read Aloud. If the voice list cannot be loaded, the voice menus offer **Retry**. This unofficial service may change or become unavailable; Picky falls back
 > to macOS Speech if synthesis fails. macOS Speech remains the default. Picky
 > uses the MIT-licensed `msedge-tts` package for this adapter.
 
@@ -1402,7 +1329,7 @@ ElevenLabs TTS fields (when Speech playback service = ElevenLabs):
 
 If **Show Picky Cursor** is off, smooth follow and idle animations are disabled. Picky still shows a minimal waiting indicator near the system cursor while a cursor-side request is in flight, then hides it again when the response arrives or the request ends. While Picky operates an app for you, its cursor appears at each element it acts on regardless of this setting ([16.4](#164-while-picky-works-and-stopping-it)).
 
-While the Mac App Store is the frontmost app, Picky temporarily hides the cursor overlay and brings it back when you switch away. macOS suppresses secure purchase confirmations whenever another app's window overlaps them, so this keeps App Store purchase sheets working while Picky runs.
+While the Mac App Store is the frontmost app, Picky temporarily hides its floating windows (the cursor, the dock and cards, Quick Input, and reply bubbles) and brings them back when you switch away. macOS suppresses secure purchase confirmations whenever another app's window overlaps them, so this keeps App Store purchase sheets working while Picky runs.
 
 **Bubbles**
 
@@ -1416,12 +1343,12 @@ While the Mac App Store is the frontmost app, Picky temporarily hides the cursor
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Completion reports to the main agent | Off | Default main-agent completion reporting for newly created Pickles. |
-| macOS completion notification | Off | Default macOS completion notification for newly created Pickles. |
-| Failure notification | On | Show a banner when a Pickle fails. |
-| Input needed notification | On | Show a banner when a Pickle waits for your input. |
+| Report new Pickles to the main agent when complete | Off | Default main-agent completion reporting for newly created Pickles. |
+| Notify in macOS when new Pickles complete | Off | Default macOS completion notification for newly created Pickles. |
+| On failure | On | Show a banner when a Pickle fails. |
+| On input request | On | Show a banner when a Pickle waits for your input. |
 
-The two completion defaults are independent and do not modify existing Pickles. Change an existing Pickle's controls in its composer or conversation menu. Upgrading preserves the former **On success** setting as the macOS default for future Pickles.
+The two completion defaults are independent and do not modify existing Pickles. Change an existing Pickle's controls in its composer or conversation menu.
 
 **Permissions**
 
@@ -1442,11 +1369,11 @@ Each row says what the permission is for and shows **Allowed** or **Not allowed*
 | --- | --- |
 | Update channel | Stable or Beta. This legacy saved preference does not change the installed build's release channel or update eligibility. Install the matching release artifact to move between Stable, Beta, or Alpha. |
 | Check for updates automatically | Checks every 4 hours. The check only reads the available version; it never downloads. |
-| Check now | **Check for updates** runs a manual check, and the result appears beside the button: **Checking…**, **Up to date** with the installed version, **Couldn't check for updates** (the button becomes **Try again**), or the newer version that is available. Otherwise it shows when Picky last checked. |
+| New version | **Check for updates** runs a manual check, and the result appears beside the button: **Checking…**, **Up to date** with the installed version, **Couldn't check for updates** (the button becomes **Try again**), or the newer version that is available. Otherwise it shows when Picky last checked. |
 
-When a newer version exists, the Dashboard shows it under the greeting. **Update** checks again and downloads the newest version available at that moment, so a release published after the notice appeared is the one you get. The download is reported on the card; when it finishes, Picky asks before restarting if any Pickle is still responding or has a question waiting for your answer. Restarting stops those responses and cancels those questions, and conversations are kept. If you choose **Later**, the card stays hidden for that version.
+When a newer version exists, the Dashboard shows it under the greeting. **Install Update** checks again and downloads the newest version available at that moment, so a release published after the notice appeared is the one you get. The download is reported on the card; when it finishes, Picky asks before restarting if any Pickle is still responding or has a question waiting for your answer. Restarting stops those responses and cancels those questions, and conversations are kept. If you choose **Later**, the card stays hidden for that version.
 
-A version Picky downloaded before this behavior changed still installs the next time you quit.
+A version that is downloaded but not yet installed is installed the next time you quit Picky.
 
 Alpha builds do not expose Sparkle updates; install the next trusted alpha package manually.
 
@@ -1462,9 +1389,113 @@ Alpha builds do not expose Sparkle updates; install the next trusted alpha packa
 
 When a saved change needs a fresh process (currently the effective `PI_CODING_AGENT_DIR` for running Picky/Pi sessions), Settings shows **Restart Picky to apply these changes.** with **Restart**, so you don't have to reopen Picky yourself.
 
-**Operate apps** appears while the **Operate apps** built-in tool is on. It holds **Apps Picky won't operate** ([16.3](#163-settings)).
+**Operate apps** appears while the **Operate apps** built-in tool is on. It holds **Auto-allow Chrome connections** and **Apps Picky won't operate** ([16.3](#163-settings)).
 
-**Diagnostics** holds **Unresponsive app diagnostics** (records a diagnostic signal when the app becomes unresponsive), **Manage picky command** (see [Picky shell command](#picky-shell-command-advanced-and-diagnostics)), and **Reset work classifications**. Resetting classifications asks for confirmation and affects only the locally stored work-classification data; it does not delete Pickles or their conversation history.
+**Diagnostics** holds **Unresponsive app diagnostics** (records a diagnostic signal when the app becomes unresponsive), **Manage picky command** (see [Picky shell command](#1310-picky-shell-command)), and **Reset work classifications**. Resetting classifications asks for confirmation and affects only the locally stored work-classification data; it does not delete Pickles or their conversation history.
+
+### 13.10 Picky shell command
+
+**Manage picky command** → **Install shell command** (**Advanced and diagnostics → Diagnostics**) installs, reinstalls, or uninstalls the `picky` launcher at `/usr/local/bin/picky`; macOS asks for an administrator password when that folder is not writable. At launch, Picky also installs it quietly when the folder is writable, nothing is there yet, and you have not uninstalled it before. After installing the shell command, use it to drive Picky from a terminal or hardware automation. The Picky main agent does not depend on this optional installation: primary agentd gives its existing bash tool an internal `picky` command automatically.
+
+Ordinary terminals, resumed Pi sessions, Pickles, and subagents must omit `--from-main`; it is reserved for the live Picky main agent's inspect and manage commands. The main agent creates its own Pickles with its `pickle_delegation` tool, which keeps the Pickle's card in the main conversation, so `picky pickle-create --from-main` is rejected. For self-contained coding or research from a terminal, use `picky pickle-create <title> --instructions <brief> --cwd <workspace> --no-context`. Creation uses the external route and the configured new-Pickle completion-notification defaults.
+
+```bash
+picky submit "summarize the current screen"
+picky submit "any more samples?" --wait        # wait for the reply and print it
+picky pickle-create "Research" --instructions "Compare the open tabs" --group "Research"
+picky pickle-create "Login fix" --instructions "Fix the login bug" --worktree ~/Documents/product --branch fix/login --no-context
+picky whoami --json                       # from a Picky-hosted session
+picky pickle-rename --self "Research"     # from the current Pickle
+picky pickle-rename <session-id> "Research"
+picky pickle-list --json
+picky pickle-list --archived --query sentry
+picky pickle-list --limit 20                        # first page plus "# total=..." line
+picky pickle-list --limit 20 --cursor <token>       # next page, same options
+picky pickle-archive <session-id>
+picky pickle-archive <session-id> --archive-mode stopThenArchive
+picky pickle-unarchive <session-id>
+picky pickle-notify <session-id>                    # show completion notifications
+picky pickle-notify <session-id> --main off --macos on
+picky pickle-steer <session-id> "focus on production impact"
+picky pickle-followup <session-id> "then run it against staging"
+picky pickle-abort <session-id>
+picky pickle-group-list
+picky pickle-group-list --include-archived
+picky pickle-group-create "Research" <session-id>...
+picky pickle-group-add <group-id> <session-id>...
+picky pickle-group-remove-members <group-id> <session-id>...
+picky pickle-group-remove <group-id>                # keeps members active
+picky pickle-group-delete <group-id> --archive-members --confirm
+picky ptt press
+picky ptt release
+picky alarm-add "Leave work in 10 minutes" --at 18:20 --label leave
+picky alarm-add "Take a break" --in 45m
+picky alarm-list
+picky alarm-cancel --label leave
+picky alarm-snooze <alarm-id> 10m
+picky settings-list --json
+picky settings-get hud.dockVisible
+picky settings-set hud.dockVisible toggle --display <display-id>
+picky settings-set mainAgent.model "claude*sonnet"
+picky feedback "The dock stopped updating after a Pickle finished" --attach ~/Desktop/dock.png
+```
+
+Every command exits with 0 on success, 1 when Picky answered with an error, 2 when Picky is not running, and 3 when it did not answer in time, so a script can tell a closed app from a failed command. `picky <command> --help` lists each command's options.
+
+`picky pickle-create --group <name>` places the new Pickle in the named dock group, creating that group when needed. If multiple groups share the same name, Picky uses the first matching group in dock order. `picky pickle-list` includes each grouped Pickle's exact group ID and name. `picky pickle-list --archived` shows Pickles hidden from the dock; add `--query <text>` to search by ID, title, cwd, status, summary, or final answer. `picky pickle-archive` archives a Pickle; while it still has background work, pass `--archive-mode continue` (leave the work running) or `--archive-mode stopThenArchive`, or the command fails with `archive_mode_required`. `picky pickle-unarchive` restores it while it remains inside Picky's archived-session retention window. `picky pickle-group-remove` removes only the group and keeps members active, while `picky pickle-group-delete --archive-members --confirm` removes the group and archives its members. `picky pickle-group-list --json` returns group IDs, names, colors, legacy collapsed state, and member session IDs for external scripting. The collapsed field is the fallback for displays without a saved group state, not the state of any specific display. Both `picky pickle-list` and `picky pickle-group-list` hide archived Pickles by default for every caller and output format, including JSON. Pass `--include-archived` to include them. Main-agent group lists use bounded text output.
+
+`picky alarm-add "<message>"` sets an alarm with `--at <HH:MM>` (today, local time), `--at "YYYY-MM-DD HH:MM"`, or `--in <duration>` such as `10m` or `1h30m`, at most 30 days ahead. A time that already passed today is an error rather than tomorrow, so a typo never sets an alarm half a day off. Asking the main agent "tell me when it's 6:20" sets the same kind of alarm. How a ringing or missed alarm looks and sounds is described in [7.6 Alarms](#76-alarms). `picky alarm-list` shows every alarm with its state (`scheduled`, `ringing`, `missed`), `picky alarm-cancel <alarm-id>` or `--label <name>` cancels or dismisses one, and `picky alarm-snooze <alarm-id> [duration]` rings it again later (default 5 minutes). `--json` returns `{ schemaVersion: 1, alarm, alarms }`, without `alarm` for `alarm-list`. Invalid times exit with code 64 and an unknown alarm with code 1.
+
+`picky pickle-create --worktree <repo>` creates a new git worktree of the repository and starts the Pickle in it, so the work happens on its own branch. The worktree goes to `~/.worktrees/<repository name>/<last segment of the branch>`; for example, `--worktree ~/Documents/product --branch fix/login` creates `~/.worktrees/product/login` on a new branch `fix/login`. Without `--branch`, the branch is named after the title (Latin letters and digits only, or `pickle-<date>-<time>` when the title has none). Without `--base`, Picky fetches origin's default branch and starts from it, or from the repository's current commit when there is no origin, origin's default branch is unknown, or the fetch fails. Passing a worktree of the repository files the new one under the main repository's name. An existing branch or folder is an error, `--worktree` cannot be combined with `--cwd` or `--empty`, and if Picky refuses the Pickle or can't be reached, the new worktree and branch are removed again; when it is unknown whether the Pickle was created (a timeout, a dropped connection), the worktree is kept and its path is named in the error. The Picky main agent has the same option in its `pickle_delegation` tool; when it asks whether to hand work to a Pickle, the worktree is created only after you choose the Pickle.
+
+`picky submit --wait` keeps the connection open until the main agent's reply arrives and prints it; without it the command returns as soon as the request is accepted. `--no-context` sends the text without capturing the screen. `picky pickle-followup <session-id> "<text>"` queues a follow-up for a Pickle, where `pickle-steer` directs the work in progress; an archived Pickle must be restored first. `picky pickle-create --empty` creates a blank Pickle with no title or instructions.
+
+`picky feedback "<message>"` sends a report the same way as the feedback dialog ([2.8](#28-sidebar-controls)): `--category bug|idea|other` (default `bug`), `--diagnostics off|logs|full` (default `logs`), `--attach <path>` up to 5 times, and `--stdin` to read the text from standard input. Picky stores it and sends it in the background.
+
+`picky mcp-add <name> '<config-json>'` adds an MCP server ([2.5](#25-integrations)); `--scope main` limits it to the main agent, and the default `all` includes Pickles.
+
+`picky pickle-create --wait` keeps the terminal connection open until the Pickle completes, fails, or is cancelled, then prints its final answer. A `blocked` or `waiting_for_input` state does not finish the wait; resolve the request in Picky so the Pickle can continue. This option is unavailable to the Picky main agent.
+
+`picky pickle-list --json` is the safe automation format. It returns `{ type: "pickleList", schemaVersion: 1, sessions: [...], total, nextCursor }`. Every session contains only `id`, `title`, `status`, `createdAt`, `updatedAt`, normalized `archived`, and compact `artifacts`; `cwd`, `archivedAt`, and `dockGroup` appear when available. Artifacts contain `id`, `kind`, `title`, optional `url`, and `updatedAt`. Dock groups contain `id`, `name`, `color`, and `collapsed`. Session messages, logs, tool previews, final answers, local paths, queue text, changed files, and artifact paths are deliberately excluded.
+
+Existing consumers of `.sessions[].id`, title, status, or artifact links should stay on `--json`. Legacy scripts that require session details omitted above must explicitly migrate to `picky pickle-list --raw-json`. That flag returns the former filtered session snapshot and may expose sensitive session details. It is not an authoritative message journal: the app bridge can return `messages: []` with `messageJournalAvailable: false`. Activity histories are also omitted: `tools` and `logs` and `subagentRuns` are empty, and `asyncTasks` and `completionTickets` are absent. Archive selection, query filtering, paging, `total`, `nextCursor`, and dock-group enrichment are identical in both JSON modes.
+
+`picky pickle-list` pages with `--limit <count>` and `--cursor <token>`. The first page keeps Picky's recent-activity order, so a running Pickle stays near the top. Later pages continue through the remaining Pickles by creation time, newest first, and skip the ones already shown. `total` is the number of Pickles that match the archive scope and `--query` when the command runs, across all pages: non-archived Pickles by default, only archived ones with `--archived`, and both with `--include-archived`. `nextCursor` is `null` on the last page. Otherwise pass it back with `--cursor` and the same archive and query options; a cursor from different options exits with code 64. Paging returns each Pickle that remains in the list throughout the walk exactly once, even while running Pickles update. A Pickle created or restored during the walk can fall before the cursor and is not returned; start again to include it. Each page fetches the whole list from Picky again, so walk every page only when you need the complete list. Text output adds one final `# total=N scope=... showing=A-B; next: ...` line when `--limit` or `--cursor` is given, and always for the main agent. The main agent receives at most 20 rows per page (10 by default) and cannot use JSON modes, so it reads the count from that line and follows the cursor to list everything.
+
+`picky pickle-notify <session-id>` prints one Pickle's two completion channels from section 8.9: `main` (report completion to the main agent) and `macos` (macOS notification). Pass `--main on|off` and/or `--macos on|off` to change them; an omitted channel keeps its value, and a value that already matches is not sent again. The change goes through the Pickle's owning daemon, just like the composer and conversation-menu toggles, and appears in the HUD. It never changes the new-Pickle defaults in Settings. Any caller may use it, including archived Pickles; the main agent itself has no notification settings. `--json` returns `{ schemaVersion: 1, id, notifications: { main, macos }, changed }`. Invalid values exit with code 64 and an unknown session with code 1.
+
+#### Caller identity and Pickle names
+
+`picky whoami --json` returns `{ schemaVersion: 1, kind, id, name, status, cwd, createdAt, group }`, plus `remote: true` when the current turn started from a phone. The kind is `picky` or `pickle`; `group` is `{ id, name }` or `null`. The main agent has no Pickle creation date, so its `createdAt` is `null`. Conversation messages, tool output, and caller-binding values are excluded.
+
+Identity comes from the current Picky-hosted `bash` execution, in the foreground or as a background job (`bash_async` too, where the main agent has it installed). An ordinary terminal or subagent cannot claim the parent session with `--from-main`. Missing, inherited, or expired caller context produces an error instead of falling back to the selected Pickle. `/new` and runtime replacement invalidate the old context. `whoami` does not start or resume an agent.
+
+`picky pickle-rename <session-id> "<name>"` works from an ordinary terminal. Inside a Pickle, `picky pickle-rename --self "<name>"` uses the validated caller instead; do not combine `--self` with an ID. The main agent cannot rename itself. Add `--json` for `{ schemaVersion: 1, id, name, revision }` containing the saved result.
+
+Names are trimmed, limited to 200 Unicode code points, and cannot contain line breaks or control characters. Duplicate names are allowed. Renaming preserves work, unanswered questions, queued inputs, and archive state. It changes Picky's display name, not the Pi session file. A user-assigned name takes precedence over Pi auto-naming until `/new` resets the Pickle. The title editor and `/name` in a Pickle conversation use this same metadata-only operation.
+
+An archived or detached Pickle can be renamed without resuming it. If Picky cannot confirm exclusive ownership during a daemon transition, the command fails rather than writing another owner's state. A connection failure after saving leaves the result unconfirmed; check `picky pickle-list --include-archived` before retrying. The CLI does not retry a rename automatically. Picky keeps spawning and deletion blocked while the owner's write remains unconfirmed. If the owner never replies and those actions remain blocked, reopen Picky after checking the saved name.
+
+#### CLI settings control
+
+`picky settings-list`, `picky settings-get <key>`, and `picky settings-set <key> <value>` read and change a small allowlisted subset of Picky settings while Picky is running. Picky's daemon answers the agent, Pickle, and notification keys; the dock and cursor keys go to the app and fail with a clear error when it is not connected. The current keys are:
+
+| Key | Type | Notes |
+| --- | --- | --- |
+| `hud.dockVisible` | bool, `toggle` | Optional `--display <id>` targets one display; without it, all displays change together. A display ID that is not currently connected is stored as an offline override and takes effect when that display returns. |
+| `hud.dockSizePreset` | enum | `s`, `m`, `l`. Legacy default for displays without a saved size. Resizing a dock directly saves a display-specific size that this default does not overwrite. |
+| `cursor.visible` | bool, `toggle` | Shows or hides the Picky cursor. |
+| `mainAgent.model` | string pattern | Applied to the running main session; the CLI reports `saved but not applied: <reason>` if the daemon rejects or times out. |
+| `mainAgent.thinkingLevel` | enum | Same applied/pending semantics as the model key. |
+| `mainAgent.fastMode` | bool, `toggle` | Provider fast mode for the main agent: faster replies at a higher price, supported models only. Because it costs more, only you can change it; the main agent cannot. |
+| `pickleAgent.model` | string pattern | Affects newly created Pickles only. |
+| `pickleAgent.thinkingLevel` | enum | Affects newly created Pickles only. |
+| `notifications.newPicklesNotifyMainOnCompletion` | bool, read-only | New-Pickle default for reporting completion to the main agent; change it in Settings. |
+| `notifications.newPicklesNotifyMacOSOnCompletion` | bool, read-only | New-Pickle default for macOS completion notifications; change it in Settings. |
+
+`settings-list` prints each key's type, allowed values, and current value; `--json` returns the full catalog for scripting. `settings-set` responses distinguish `persisted` (written to `settings.json`) from `applied` (live in the running app/daemon). API keys and other sensitive fields are intentionally not exposed through the CLI.
+
+The Picky main agent can also run these commands itself: asking Picky to "hide the dock", "turn off the cursor", or "switch the model" changes the setting through the same allowlist. The agent is instructed to change settings only when you explicitly ask.
 
 ## 14. Common workflows
 
@@ -1475,7 +1506,7 @@ When a saved change needs a fresh process (currently the effective `PI_CODING_AG
 3. Speak your request.
 4. Optionally draw a mark on the relevant region.
 5. Release the shortcut.
-6. Picky sends voice transcript + screen context to Pi.
+6. Picky sends the transcript and screen context to the main agent.
 
 ### 14.2 Ask about the current screen by text
 
@@ -1483,7 +1514,7 @@ When a saved change needs a fresh process (currently the effective `PI_CODING_AG
 2. Type your request.
 3. Optionally mark the screen.
 4. Press Return.
-5. Picky sends text + screen context to Pi.
+5. Picky sends the text and screen context to the main agent.
 
 ### 14.3 Continue a Pickle
 
@@ -1529,7 +1560,7 @@ One-off facts ("my OpenAI key lives at `~/.config/foo`") are stored in the built
 
 **By hand-editing the file** (full control):
 
-1. Open `~/Library/Application Support/Picky/Workspace/AGENTS.md` in any editor.
+1. Choose **Open AGENTS.md** in **Hub → Settings → Accounts and agents → Main agent**, or open `~/Library/Application Support/Picky/Workspace/AGENTS.md` in any editor.
 2. Edit the persona, rules for specific kinds of work, or any other instructions.
 3. Save. The next Picky main session picks up the changes.
 
@@ -1548,6 +1579,24 @@ To experiment without touching the default, point **Hub → Settings → Account
 3. At that time the message appears in the dock with a sound. Choose **OK** to dismiss it or **Snooze 5 min** to hear it again later.
 4. To check or cancel alarms, ask Picky ("what alarms do I have?", "cancel the leave alarm") or run `picky alarm-list` and `picky alarm-cancel`.
 
+### 14.10 When something goes wrong
+
+Where to look first when Picky does not do what you expect:
+
+| What you see | What to do |
+| --- | --- |
+| A shortcut does nothing, or a request stops before sending | A permission is missing. **Hub → Settings → Notifications, permissions, and privacy → Permissions** shows which one, with a button to the matching System Settings pane ([13.7](#137-screen-overlays-notifications-and-privacy)). After allowing Screen Recording, macOS may need Picky to restart. |
+| The Dashboard says the local Picky service could not start or keeps quitting | Use **Try again** on the card. If another app is using Picky's port, quit that app first. **Show logs** opens the service logs, and **Report a problem** sends them with your report. |
+| A Pickle's error bubble | **Continue** resumes the same conversation; **Retry** appears when the request never reached the model; **Connect account** appears when no AI account is signed in ([8.3](#83-composer-behavior)). |
+| **Waiting for internet** under a reply | The Mac is offline. The request continues by itself when the connection returns ([8.11](#811-background-work)). |
+| **Working folder not found** on a Pickle | Pick another folder or recreate the folder to keep the conversation going ([8](#8-pickle-conversation-card)). |
+| A scheduled job in red on the Calendar | Open its day for the folder, the check, and the latest error, then **Recreate folder and resume** or **Ask Picky why** ([2.1](#21-sidebar-pages)). |
+| A service card reads **Reconnect needed**, or an MCP server shows an error | Sign in again from **Integrations**; **Details** on a server row shows the original message ([2.5](#25-integrations)). |
+| The phone cannot connect | Picky must be running and the Mac awake. A temporary Cloudflare address changes when the tunnel reopens, so pair again from the new address ([15.1](#151-turn-it-on)). |
+| Plan limits show **No data** | The provider did not answer the usage check. **Refresh** tries again; your subscription itself is unaffected ([2.2](#22-plan-limits)). |
+
+If none of these fits, send feedback from the bug button at the bottom of the Hub sidebar with diagnostics included ([2.8](#28-sidebar-controls)). Picky masks secrets in the diagnostics before sending.
+
 ## 15. Web access: this Mac's browser and your phone
 
 Web access opens Picky as a web app: in a browser on this Mac, where a wide window shows the Pickle list beside the conversation, and on your phone, where you can check on Pickles and the Picky conversation, answer their questions, and send instructions while you are away. The phone adds the app to its Home Screen and reaches the Mac over a path you set up yourself (your Tailscale tailnet or your Cloudflare Tunnel); Picky runs no server of its own.
@@ -1564,7 +1613,7 @@ Web access is off until you turn it on. A paired device can do what the HUD can 
    - **Cloudflare Tunnel**, with one of two addresses:
      - **Temporary address**: Picky runs `cloudflared` (install it with `brew install cloudflared`) and shows the `https://<words>.trycloudflare.com` address it gets. No Cloudflare account is needed. The address changes whenever the tunnel opens again, including every time Picky restarts. A Home Screen app and its notifications belong to one address, so after a change pair the phone again, add the Home Screen app again from the new address, and turn notifications back on; the page says so when it happens. Cloudflare offers these tunnels for testing, without an uptime guarantee.
      - **My domain**: run your own named tunnel with a hostname on your domain that points at `http://127.0.0.1:17640`, then paste its https address. It does not change. Cloudflare Access can sit in front as an extra login.
-4. The status line shows the address your phone uses, or that only this Mac can open it.
+4. The status line shows the address your phone uses, or that only this Mac can open it. It also says what went wrong: when another app uses port 17640, quit that app and turn web access on again; when the access server stops, Picky restarts it and offers **Restart**; a temporary tunnel that could not open is retried.
 
 Picky has to be running and the Mac awake for the phone to connect. **Prevent sleep** keeps the Mac from idle sleep while web access runs; closing the lid still puts it to sleep.
 
@@ -1578,7 +1627,7 @@ Pair inside the Home Screen app, not in Safari: iOS keeps the Home Screen app's 
 
 ### 15.3 Using it on the phone
 
-- **Room list**: Picky (the main conversation) stays at the top, then Pickles in the same order as the Mac dock, so a reply never moves a row. Times read as just now, minutes ago, or hours ago. Dock groups appear as sections; tap a group header to collapse or expand it. The phone remembers which groups you collapsed, and collapsing one never changes the Mac dock. Archived Pickles sit at the bottom, and reading a room clears its unread mark on both the phone and Mac dock. Archiving from a room returns to the list after the Mac confirms. **New Pickle** creates one in a pinned, frequent (up to three), or recent folder.
+- **Room list**: Picky (the main conversation) stays at the top, then Pickles in the same order as the Mac dock, so a reply never moves a row. Times read as just now, minutes ago, or hours ago, then **Yesterday**, a weekday, and a date. Dock groups appear as sections; tap a group header to collapse or expand it. The phone remembers which groups you collapsed, and collapsing one never changes the Mac dock. Archived Pickles sit at the bottom, and reading a room clears its unread mark on both the phone and Mac dock. Archiving from a room returns to the list after the Mac confirms. **New Pickle** creates one in a pinned, frequent (up to three), or recent folder.
 - **Wide windows**: from 768 points wide (a browser on the Mac, an iPad), the room list stays on the left and the open room fills the right side; the room list never opens a room on its own. Option+Up and Option+Down open the previous or next room in the list, and the browser's back button returns to the room before. From 1200 points the Pickle work panel opens as a third column instead of covering the conversation. Narrower windows use the phone layout.
 - **Schedules**: a Pickle with a scheduled message or Cron run shows a clock on its tile and the next one in its second line. Inside the room, Cron runs appear among scheduled messages in time order, read-only.
 - **Rooms** look like the HUD conversation card. Tap a bubble to see what the Mac shows on hover (sent time, open as report, elapsed time).
@@ -1596,11 +1645,11 @@ Pair inside the Home Screen app, not in Safari: iOS keeps the Home Screen app's 
 - **While the Mac is away**: when the Mac sleeps or the connection drops, the app still opens to the room list, Picky's room, and the Pickle rooms you opened on this phone, from a copy the phone saved (the newest 40 rooms, 200 messages each). The connection banner shows **Last received** with the time of that copy, and sending waits until the connection is back. Unpairing, revoking, or **Disconnect this device** removes the copy.
 - **Updates**: after you update Picky, the Home Screen app switches to the new version on its own while it is open and nothing is in progress (typing, a sheet or menu, photos not yet sent, a recording, or a command waiting for its answer). Drafts are kept.
 - Messages you send to Picky from the phone do not show a cursor bubble or speak on the Mac.
-- Mac-only features: Push-to-Talk, screen context, the embedded terminal, Pi terminal sync, and dock drag.
+- Mac-only features: Push-to-Talk, screen context, the terminal panel, Pi session sync, meetings, and dock drag.
 
 ### 15.4 Notifications
 
-In the Home Screen app, open Settings and turn on **Pickle notifications** (iOS 16.4 or later, https entrance only). The phone is notified when a Pickle waits for your answer, finishes, or stops with an error, and when Picky replies to a message you sent from that phone. Nothing is sent for the room you have open. The app icon badge counts the rooms waiting for you. **Send a test notification** checks the setup.
+In the Home Screen app, open Settings and turn on **Pickle notifications** (iOS 16.4 or later, https entrance only). The phone is notified when a Pickle waits for your answer, finishes, or stops with an error, and when Picky replies to a message you sent from that phone within the last 30 minutes. Nothing is sent for the room you have open. The app icon badge counts the Pickles with something unread; Picky's own room does not count. **Send a test notification** checks the setup.
 
 **Also while using the Mac** is off by default. Then a Pickle notification skips this phone when the Mac's keyboard or mouse was used in the last 2 minutes, because the dock already shows it. Notifications still come while the Mac's screen is locked, replies to requests sent from this phone still come, and when Picky cannot tell whether the Mac is in use, it sends. A skipped notification is not sent later. Each phone keeps its own setting.
 
@@ -1608,7 +1657,7 @@ In the Home Screen app, open Settings and turn on **Pickle notifications** (iOS 
 
 The Mac lists paired phones under **Paired devices** with their last connection and notification state. **Revoke** disconnects that phone at once; it needs a new pairing code to come back. On the phone, Settings → **Disconnect this device** does the same from the other side.
 
-Picky keeps remote access data in `~/Library/Application Support/Picky/Remote/`: paired devices (only token hashes), notification keys, an audit log of pairing, commands, and file access (it records the full command line of `!` shell commands, but not message text or recordings), and uploaded photos (deleted after 7 days).
+Picky keeps remote access data in `~/Library/Application Support/Picky/Remote/`: paired devices (only token hashes), notification keys, an audit log of pairing, commands, and file access (for a `!` shell command it records the length and the first 80 characters with tokens and passwords masked, and never message text or recordings), and uploaded photos (deleted after 7 days).
 
 ## 16. Operating Mac apps
 
@@ -1620,7 +1669,7 @@ To find what to press, Picky reads the app's window as text, such as button name
 
 - **Picky** (the main agent) operates apps itself when you ask it to do something in one, even when that takes several steps. It doesn't hand this to a Task, and Tasks can't operate apps. When you ask how or where to do something instead, Picky guides you through it ([6.2](#62-step-by-step-guides)). When a file, a command-line tool, or a web API can do the job, Picky uses that first.
 - **Pickles** and **Pi in your terminal** use the same `picky device` and `picky chrome` commands. They learn how from the **Picky app control skill** and the **Picky Chrome skill**; install them from **Hub → Plugins → Skills**.
-- Pages in Google Chrome are operated in your own Chrome, signed in as you are, through Chrome's remote debugging. Turn it on once at `chrome://inspect/#remote-debugging`. The first time Picky connects, Chrome asks you to allow it; the connection stays while Picky runs. By default Picky presses Allow for you after a 5-second countdown in a card at the top-right corner, which you can cancel. Change it or turn it off in Settings > Operate apps > Auto-allow Chrome connections. Chrome does not say which program asks, so a connection another program asks for at the same moment can be allowed too. Picky does other work in a new tab and leaves the tab you are on alone, unless the task is about that page.
+- Pages in Google Chrome are operated in your own Chrome, signed in as you are, through Chrome's remote debugging. This needs Chrome 144 or later. Turn it on once at `chrome://inspect/#remote-debugging`; when it is off, Picky opens that page in Chrome for you. The first time Picky connects, Chrome asks you to allow it; the connection stays while Picky runs. By default Picky presses Allow for you after a 5-second countdown in a card at the top-right corner. The card names who is connecting and offers **Allow now**, **Cancel auto-allow**, and **Allow right away from now on**. If it reads **Couldn't press Allow**, Picky lacks Accessibility access; press Allow in Chrome yourself or use **Open Privacy Settings**. Change the wait or turn it off in **Settings → Advanced and diagnostics → Operate apps → Auto-allow Chrome connections** (Off, after 3, 5, or 10 seconds, or right away). Chrome does not say which program asks, so a connection another program asks for at the same moment can be allowed too. Picky does other work in a new tab and leaves the tab you are on alone, unless the task is about that page.
 - To find the right page, Picky reads the titles and addresses of the matching tabs and the page as text, and sends them to your AI service, the same way it sends screen context.
 - Besides clicking and typing, the agents can run JavaScript in a page, read its console and network requests, take screenshots, and measure performance (traces and Lighthouse). Picky does not send a trace's page addresses to Google's Chrome UX Report service. Extension and web app tools are not available, because Chrome allows them only for a browser started for that purpose.
 - Pages in Microsoft Edge and Brave are not operated. Other apps, including Safari, are operated in your own windows.
@@ -1632,10 +1681,11 @@ To find what to press, Picky reads the app's window as text, such as button name
 
 Picky does not ask before it operates an app or a Chrome page. A click, typing, a menu choice, going to an address, and uploading a file all run as soon as the agent sends them, for Picky, Pickles, Pi in your terminal, and requests you sent from your phone. The agent is the one who decides, so ask for what you want done.
 
-Four things still stop it:
+Five things still stop it:
 
 - **Operate apps** turned off. Every request is refused and the agents are told so ([16.3](#163-settings)).
 - An app on **Apps Picky won't operate**, and the apps that are always off limits ([16.3](#163-settings)).
+- A step-by-step guide on screen ([6.2](#62-step-by-step-guides)). While Picky is showing you where to click, it refuses to click or type itself.
 - Files Picky never uploads: files in hidden folders, keychains, browser profiles, and Picky's own data.
 - A step the agent marks for confirmation, such as the final **Submit**. It asks **Continue with this step?** with **Continue** and **Cancel**. For a request you sent from your phone, the question appears in the Picky room on the phone like Picky's other questions, and the Mac shows it too; answer on either. Picky waits up to about two minutes. No answer, closing the question, or **Cancel** all mean no, and the agent is told not to try again.
 
@@ -1650,9 +1700,9 @@ Terminals, password managers, System Settings, Keychain Access, and Picky itself
 
 ### 16.4 While Picky works, and stopping it
 
-- The activity chip near the cursor shows **Operating** with the app's name and the step, such as **Operating TextEdit 4/7**.
+- The activity chip near the cursor shows **Operating** with the app's name, such as **Operating TextEdit**.
 - Before each click, typing, or menu choice, a blue ring marks the element and Picky's cursor flies beside it and presses it; then the action happens. A small ripple spreads from the element when the step worked, and the cursor shakes its head when it didn't. Over several steps the cursor moves from one target to the next, then returns beside your pointer when Picky is done. It appears even when **Show Picky Cursor** is off.
-- The window being operated gets a blue border and a tag on its top edge naming who is at work: **Picky** (or the name you gave the main agent), the Pickle's title, or **Pi terminal**. A window that fills the screen gets the border just inside its edges. The border hides while the window moves and when most of it is covered, and it goes when the work ends.
+- The window being operated gets a blue border and a tag on its top edge naming who is at work: **Picky** (or the name you gave the main agent), the Pickle's title, or **Agent** for a terminal or script. A window that fills the screen gets the border just inside its edges. The border hides while the window moves and when most of it is covered, and it goes when the work ends.
 - Picky never brings a covered window forward. When something else covers the element, the cursor waits at a visible part of that window without a ring; when the window can't be seen at all (minimized, on another Space), nothing moves on screen.
 - In Chrome pages the cursor does not fly. After a command acts on a tab, the Chrome window showing that tab gets the same border for a few seconds, and the chip says **Operating Google Chrome**. When the agent works in a tab you are not looking at, the window gets no border and the chip says **Operating a background Google Chrome tab**. Picky finds the window by the tab's title, so when two windows show tabs with the same title, neither gets the border.
 - With Reduce Motion on, only the ring appears.

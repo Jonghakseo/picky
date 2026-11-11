@@ -3,7 +3,7 @@ import { PickyCliIdentitySchema, type DockGroup, type EventEnvelope, type PickyA
 import { loadCliConnection, PickyCliDaemonNotRunningError } from "./cli/connection-loader.js";
 import { readCliCallerContext } from "./cli/caller-context.js";
 import { awaitTerminalAfterAck, matchExternalEntryAck, matchMainReplyForContext, printAck, printWaitResult, type ExternalEntryAck } from "./cli/external-entry.js";
-import { PickyCliExitError, resolveCwdOption, runPickleCreate, type PickleCreateOptions } from "./cli/pickle-create-cli.js";
+import { parsePickleNotifyChannel, PickyCliExitError, resolveCwdOption, runPickleCreate, type PickleCreateOptions } from "./cli/pickle-create-cli.js";
 import { DEVICE_EXIT, DeviceControlInputError, executeDeviceRun, executeDeviceStatus, loadDeviceRunInput, snapshotRunInput } from "./cli/device-control-cli.js";
 import { buildFeedbackCommand, FEEDBACK_DIAGNOSTICS_OPTIONS, FeedbackInputError, readFeedbackStdin } from "./cli/feedback-cli.js";
 import { CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, executeChromeCommand, PICKY_CHROME_COMMANDS } from "./cli/chrome-cli.js";
@@ -217,6 +217,8 @@ const pickleCreate = program
   .option("--base <ref>", "With --worktree: start point (default: origin's default branch after a fetch, else HEAD)")
   .option("--group <name>", "Assign the new Pickle to a dock group by name (created if it doesn't exist; first match wins on duplicate names)")
   .option("--no-context", "Use for self-contained handoffs: skip desktop context (omit --from-main, which currently overrides this option)")
+  .option("--notify-main <on|off>", "Report this Pickle's completion to the main agent (default: the new-Pickle setting)")
+  .option("--notify-macos <on|off>", "Show a macOS notification when this Pickle completes (default: the new-Pickle setting)")
   .option("--json", "Emit the raw ack JSON to stdout")
   .addHelpText("after", `
 Examples:
@@ -240,7 +242,9 @@ Caller and context:
   For self-contained work, pass --no-context and put all relevant context in --instructions.
   The live Picky main agent does not create Pickles here: it uses its pickle_delegation
   tool, which also records the request in the main conversation. pickle-create rejects --from-main.
-  Creation uses the external route and configured new-Pickle notification defaults.
+  Creation uses the external route. --notify-main and --notify-macos set this Pickle's
+  completion notifications; an omitted one takes the new-Pickle default in Settings.
+  Neither changes those defaults. Change them later with \`picky pickle-notify\`.
 `)
   .option("--wait", "Keep the connection open until the Pickle finishes, then print its final answer (default: fire-and-forget)")
   .action(async (title: string | undefined, options: PickleCreateOptions) => {
@@ -1286,14 +1290,6 @@ function printArchiveNoop(sessionId: string, archived: boolean, asJson: boolean 
     return;
   }
   process.stdout.write(archived ? `Pickle already archived: ${sessionId}\n` : `Pickle already visible: ${sessionId}\n`);
-}
-
-function parsePickleNotifyChannel(flag: string, raw: string | undefined): boolean | undefined {
-  if (raw === undefined) return undefined;
-  const normalized = raw.trim().toLowerCase();
-  if (normalized === "on" || normalized === "true") return true;
-  if (normalized === "off" || normalized === "false") return false;
-  fail(`${flag} must be on or off`, 64);
 }
 
 /** Matches the HUD toggles: only an explicit true enables a channel. */

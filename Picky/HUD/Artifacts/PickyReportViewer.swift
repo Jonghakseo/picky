@@ -1105,6 +1105,8 @@ struct PickyReportViewerWindowView: View {
                                 RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
                                     .fill(activeSectionID == entry.targetBlockID ? DS.Colors.accentSubtle : Color.clear)
                             )
+                            // An unselected row's clear fill is not hit-testable; keep the whole row clickable.
+                            .contentShape(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(entry.title)

@@ -492,6 +492,21 @@ final class PickyIMENSTextView: NSTextView {
         return super.performKeyEquivalent(with: event)
     }
 
+    /// Control-P and Shift-Tab change this editor's model and thinking level.
+    /// They run before the input method so they also work mid-composition,
+    /// and only here: the key reaches the editor that is first responder of
+    /// the key window, so another open card's editor never takes it.
+    private func handleRuntimeShortcut(_ event: NSEvent) -> Bool {
+        if event.keyCode == Self.pKeyCode, event.modifierFlags.contains(.control), let onControlP {
+            onControlP(event.modifierFlags.contains(.shift))
+            return true
+        }
+        if event.keyCode == Self.tabKeyCode, event.modifierFlags.contains(.shift) {
+            return onTab?(event.modifierFlags) == true
+        }
+        return false
+    }
+
     private func handleCommandD(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard isEditable, modifiers == .command,
@@ -504,6 +519,7 @@ final class PickyIMENSTextView: NSTextView {
     override func keyDown(with event: NSEvent) {
         activateAppIfNeeded()
         if handleCommandD(event) { return }
+        if handleRuntimeShortcut(event) { return }
         let isReturn = event.keyCode == Self.returnKeyCode || event.keyCode == Self.keypadReturnKeyCode
         if hasMarkedText() {
             let handledByInputContext: Bool
@@ -515,11 +531,6 @@ final class PickyIMENSTextView: NSTextView {
                 handledByInputContext = inputContext?.handleEvent(event) == true
             }
             if handledByInputContext { return }
-        }
-
-        if event.keyCode == Self.pKeyCode, event.modifierFlags.contains(.control) {
-            onControlP?(event.modifierFlags.contains(.shift))
-            return
         }
 
         switch event.keyCode {

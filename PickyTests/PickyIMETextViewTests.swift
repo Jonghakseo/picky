@@ -140,6 +140,28 @@ struct PickyIMETextViewTests {
         #expect(editor.hasMarkedText())
     }
 
+    @Test func runtimeShortcutsReachTheEditorMidCompositionAndKeepMarkedText() {
+        let editor = PickyIMENSTextView()
+        editor.setMarkedText("ㅎ", selectedRange: NSRange(location: 1, length: 0),
+            replacementRange: NSRange(location: 0, length: 0))
+        var modelCycles: [Bool] = []
+        var shiftTabs = 0
+        editor.onControlP = { modelCycles.append($0) }
+        editor.onTab = { modifiers in
+            if modifiers.contains(.shift) { shiftTabs += 1 }
+            return true
+        }
+
+        editor.keyDown(with: Self.keyEvent("p", keyCode: PickyIMENSTextView.pKeyCode, modifiers: .control))
+        editor.keyDown(with: Self.keyEvent("p", keyCode: PickyIMENSTextView.pKeyCode, modifiers: [.control, .shift]))
+        editor.keyDown(with: Self.keyEvent("\t", keyCode: PickyIMENSTextView.tabKeyCode, modifiers: .shift))
+
+        #expect(modelCycles == [false, true])
+        #expect(shiftTabs == 1)
+        #expect(editor.string == "ㅎ")
+        #expect(editor.hasMarkedText())
+    }
+
     @Test func returnCommitsThroughSubmitHandlerWithoutInsertingNewline() throws {
         let textView = PickyIMENSTextView()
         textView.string = "ready"
@@ -521,6 +543,12 @@ struct PickyIMETextViewTests {
             timestamp: 0, windowNumber: 0, context: nil, characters: characters,
             charactersIgnoringModifiers: characters, isARepeat: isARepeat,
             keyCode: PickyIMENSTextView.dKeyCode)!
+    }
+
+    private static func keyEvent(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+            timestamp: 0, windowNumber: 0, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode)!
     }
 
     private static func returnKeyEvent(modifiers: NSEvent.ModifierFlags = []) -> NSEvent {

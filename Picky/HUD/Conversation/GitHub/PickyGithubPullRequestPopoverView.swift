@@ -1418,6 +1418,7 @@ struct PickyGithubPopoverContent: View {
                     .font(PickyHUDTypography.labelSemibold)
                     .padding(.leading, DS.Spacing.space3)
                     .padding(.trailing, menu.isEmpty ? DS.Spacing.space3 : DS.Spacing.space2)
+                    .padding(.vertical, DS.Spacing.space1)
                     .contentShape(Rectangle())
             }
             .buttonStyle(PickyGithubSplitPressStyle())
@@ -1441,6 +1442,7 @@ struct PickyGithubPopoverContent: View {
                         .font(PickyHUDTypography.metaSemibold)
                         .foregroundColor(foreground)
                         .padding(.horizontal, DS.Spacing.space2)
+                        .padding(.vertical, DS.Spacing.space1)
                         .contentShape(Rectangle())
                 }
                 .menuStyle(.borderlessButton)
@@ -1452,7 +1454,7 @@ struct PickyGithubPopoverContent: View {
             }
         }
         .foregroundColor(foreground)
-        .padding(.vertical, DS.Spacing.space1)
+        // The vertical padding is inside each label so the capsule's full height is clickable.
         .background(Capsule().fill(primary ? DS.Colors.accent : DS.Colors.surface1))
         .overlay(Capsule().stroke(primary ? Color.clear : DS.Colors.borderSubtle, lineWidth: 1))
         // A disabled button answers neither the pointer nor a press: only an enabled one brightens on hover.

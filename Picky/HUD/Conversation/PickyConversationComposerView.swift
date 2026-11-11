@@ -1395,15 +1395,10 @@ struct PickyConversationComposerView: View {
                 composerDictation.cancel(sessionID: session.id)
                 return nil
             }
-            guard isFocused, !isComposerInputDisabled else { return event }
-            if event.keyCode == Self.tabKeyCode, event.modifierFlags.contains(.shift) {
-                runtimeControls.cycleThinkingLevel(commands: commands, sessionID: session.id)
-                return nil
-            }
-            if event.keyCode == Self.pKeyCode, event.modifierFlags.contains(.control) {
-                runtimeControls.cycleModel(direction: event.modifierFlags.contains(.shift) ? .backward : .forward, commands: commands, sessionID: session.id)
-                return nil
-            }
+            // Control-P and Shift-Tab are handled by the editor itself. This
+            // monitor sees every window's keys, and each open card's editor
+            // can be its own window's first responder, so handling them here
+            // let another card take the shortcut.
             return event
         }
     }
@@ -1414,9 +1409,7 @@ struct PickyConversationComposerView: View {
         self.keyDownMonitor = nil
     }
 
-    private static let tabKeyCode: UInt16 = 48
     private static let escapeKeyCode: UInt16 = 53
-    private static let pKeyCode: UInt16 = 35
     private static let autocompleteDebounceNanoseconds: UInt64 = 80_000_000
 
     private func stopIfPossible() {

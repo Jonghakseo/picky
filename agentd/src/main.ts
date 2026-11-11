@@ -10,6 +10,7 @@ import { CRON_SESSION_RESERVATION_ENV } from "./domain/cron-session-delegate.js"
 import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_WRITE_BARRIER_MS } from "./domain/shutdown-policy.js";
 import { exposeInternalPickyCli, installInternalPickyCli } from "./application/internal-picky-cli.js";
 import { exposePickyGh } from "./host/github/gh-environment.js";
+import { exposeGitShim } from "./platform/git-shim.js";
 import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, useBundledPiForSubagents } from "./runtime/bundled-pi-cli.js";
 
 // pi extensions run in-process within agentd. A throw from a passive hook
@@ -28,6 +29,8 @@ const config = parseAgentdConfig(process.env);
 exposeInternalPickyCli(config.appSupportDir);
 // The `gh` Picky downloaded (if any) is on every runtime's PATH after the user's own tools; the user's shell is untouched.
 exposePickyGh(config.appSupportDir);
+// Without Xcode or the Command Line Tools, /usr/bin/git opens Apple's install dialog; the shim fails quietly instead.
+exposeGitShim(config.appSupportDir);
 // Children use the primary-owned wrapper; the Cron lifecycle checks it is executable before use.
 process.env[BUNDLED_PI_BIN_ENV] ??= bundledPiWrapperPath(config.appSupportDir);
 useBundledPiForSubagents();

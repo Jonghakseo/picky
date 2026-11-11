@@ -4,6 +4,7 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseParentPid, startParentExitWatcher } from "../parent-watchdog.js";
 import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";
+import { exposeGitShim } from "../platform/git-shim.js";
 import { planAdoption } from "./adoption.js";
 import { DockLayoutStore, dockLayoutPath } from "./dock-layout-store.js";
 import { PickleFoldersStore, pickleFoldersPath } from "./pickle-folders-store.js";
@@ -69,6 +70,8 @@ const env = process.env;
 const token = env.PICKY_AGENTD_TOKEN ?? "";
 if (!token) throw new Error("PICKY_AGENTD_TOKEN is required");
 const appSupportDir = env.PICKY_APP_SUPPORT_DIR ?? defaultPickyAppSupportDir({ env });
+// Before the repository worker starts: it copies this PATH, and its `git` must not open Apple's developer-tools dialog.
+exposeGitShim(appSupportDir, env);
 const parentPid = parseParentPid(env.PICKY_AGENTD_PARENT_PID);
 const hostPort = resolveHostPort(env);
 // Made once per app launch (not per Host launch), so a Host restarted inside the same app run still recognizes its sessions.

@@ -862,7 +862,7 @@ export class AgentdServer {
       completeGithubRequest: (cmd) => this.githubRequests.complete(ws, cmd),
       recordSystemNote: (cmd) => this.options.supervisor.get(cmd.sessionId) ? this.options.supervisor.messageBuilder.recordSystemMessage(cmd.sessionId, cmd.text, cmd.presentation ? { presentation: cmd.presentation } : {}) : Promise.reject(new Error(`Session not found: ${cmd.sessionId}`)),
       submitMainFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "submitMain", { text: cmd.text, captureContext: cmd.captureContext, cwd: cmd.cwd }),
-      createPickleFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "createPickle", { title: cmd.title, instructions: cmd.instructions, captureContext: cmd.captureContext, cwd: cmd.cwd, group: cmd.group }),
+      createPickleFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "createPickle", { title: cmd.title, instructions: cmd.instructions, captureContext: cmd.captureContext, cwd: cmd.cwd, group: cmd.group, notifyMainOnCompletion: cmd.notifyMainOnCompletion, notifyMacOSOnCompletion: cmd.notifyMacOSOnCompletion }),
       createPickleFromMain: (cmd) => this.createPickleFromMainCli(ws, cmd),
       // The daemon that holds the caller's session answers; the Host adds the dock group from its layout (`group` is null here).
       whoami: (cmd) => {
@@ -1159,7 +1159,7 @@ export class AgentdServer {
     ws: WebSocket,
     commandId: string,
     kind: "submitMain" | "createPickle",
-    payload: { text?: string; title?: string; instructions?: string; captureContext: boolean; cwd?: string; group?: string },
+    payload: ExternalEntryPayload,
   ): void {
     this.externalEntryPendingCount += 1;
     logAgentd("external entry queued", { commandId, kind, pending: this.externalEntryPendingCount });
@@ -1184,7 +1184,7 @@ export class AgentdServer {
     ws: WebSocket,
     commandId: string,
     kind: "submitMain" | "createPickle",
-    payload: { text?: string; title?: string; instructions?: string; captureContext: boolean; cwd?: string; group?: string },
+    payload: ExternalEntryPayload,
   ): Promise<void> {
     // Reject a bad explicit cwd before context capture or session creation, so the
     // CLI gets a clear error and no failed Pickle is left in the dock.
@@ -1232,9 +1232,15 @@ export class AgentdServer {
           ...(session ? { sessionId: session.id } : {}),
         });
       } else {
-        // The Host creates the Pickle in a child daemon, with the notification defaults the primary reads from its core settings and the
-        // model and thinking level the Host reads from the same settings for the child.
-        const session = await this.createPickleThroughHost(finalContext, { title: payload.title!, instructions: payload.instructions!, ...(payload.cwd ? { cwd: payload.cwd } : {}), ...(payload.group ? { group: payload.group } : {}) });
+        // The Host creates the Pickle in a child daemon. A notification channel the caller did not choose takes the default the primary
+        // reads from its core settings; the Host reads the model and thinking level from the same settings for the child.
+        const session = await this.createPickleThroughHost(finalContext, {
+          title: payload.title!,
+          instructions: payload.instructions!,
+          ...(payload.cwd ? { cwd: payload.cwd } : {}),
+          ...(payload.group ? { group: payload.group } : {}),
+          ...chosenCompletionNotifications(payload),
+        });
         this.broadcastToCapability("externalEntry", {
           type: "externalEntryAccepted",
           commandId,
@@ -1461,6 +1467,25 @@ function writeJSON(response: ServerResponse, statusCode: number, payload: unknow
     "Cache-Control": "no-store",
   });
   response.end(body);
+}
+
+interface ExternalEntryPayload {
+  text?: string;
+  title?: string;
+  instructions?: string;
+  captureContext: boolean;
+  cwd?: string;
+  group?: string;
+  notifyMainOnCompletion?: boolean;
+  notifyMacOSOnCompletion?: boolean;
+}
+
+/** The completion channels a caller chose; an omitted one is left out so the new-Pickle default applies. */
+function chosenCompletionNotifications(payload: ExternalEntryPayload): { notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean } {
+  return {
+    ...(payload.notifyMainOnCompletion !== undefined ? { notifyMainOnCompletion: payload.notifyMainOnCompletion } : {}),
+    ...(payload.notifyMacOSOnCompletion !== undefined ? { notifyMacOSOnCompletion: payload.notifyMacOSOnCompletion } : {}),
+  };
 }
 
 interface ExternalEntryPending {

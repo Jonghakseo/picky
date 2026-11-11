@@ -2977,6 +2977,31 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
+  it("creates a CLI Pickle with the notification channel the caller chose, and the default only for the other one", async () => {
+    const host = await withCreationHost();
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "register-choice", protocolVersion: PROTOCOL_VERSION,
+      type: "registerAppCapabilities", capabilities: ["settingsControl"] }));
+    await waitForRegisteredCapability("settingsControl");
+    const cli = await connectWithHello();
+    cli.ws.send(JSON.stringify({ id: "create-chosen", protocolVersion: PROTOCOL_VERSION, type: "createPickleFromExternal",
+      title: "Chosen", instructions: "do the thing", captureContext: false, notifyMainOnCompletion: false }));
+    const request = await waitForEvent(app.ws, "pickySettingsRequested");
+    if (request.type !== "pickySettingsRequested") throw new Error("expected settings request");
+    expect(request.key).toBe("notifications.newPicklesNotifyMacOSOnCompletion");
+    app.ws.send(JSON.stringify({ id: "reply-chosen", protocolVersion: PROTOCOL_VERSION,
+      type: "completePickySettingsRequest", requestId: request.requestId, result: { key: request.key, value: true } }));
+
+    const ack = await waitForEvent(cli.ws, "externalEntryAck");
+    if (ack.type !== "externalEntryAck") throw new Error("expected external ack");
+    expect(host.requests[0]).toMatchObject({ title: "Chosen", notifyMainOnCompletion: false, notifyMacOSOnCompletion: true });
+    expect((await store.loadAll()).find((session) => session.id === ack.sessionId)).toMatchObject({
+      title: "Chosen", notifyMainOnCompletion: false, notifyMacOSOnCompletion: true,
+    });
+    app.ws.close();
+    cli.ws.close();
+  });
+
   it("holds a creation that arrives before the Host has connected, and delivers it once the Host registers", async () => {
     const { ws } = await connectWithHello();
     trackEvents(ws);

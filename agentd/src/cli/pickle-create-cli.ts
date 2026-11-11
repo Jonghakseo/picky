@@ -31,17 +31,41 @@ export interface PickleCreateOptions {
   worktree?: string;
   branch?: string;
   base?: string;
+  notifyMain?: string;
+  notifyMacos?: string;
 }
+
+/** The notification channels the caller chose; an omitted one is left out so the daemon applies the new-Pickle default. */
+type NotificationChoice = { notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean };
 
 export async function runPickleCreate(title: string | undefined, options: PickleCreateOptions, caller: { isMainAgent: boolean }): Promise<void> {
   if (caller.isMainAgent) fail("The Picky main agent creates Pickles with its pickle_delegation tool (action create), not `picky pickle-create`, so the request stays in the conversation.", 64);
   const group = options.group?.trim();
   if (options.group !== undefined && !group) fail("--group cannot be empty", 64);
+  const notifications = notificationChoice(options);
   const worktreeRepo = resolveWorktreeOptions(options);
   options.cwd = await resolveCwdOption(options.cwd);
   const connection = await loadCliConnection();
-  if (options.empty) return await createEmptyPickle(connection, title, options, group);
-  return await createNamedPickle(connection, title, options, group, worktreeRepo);
+  if (options.empty) return await createEmptyPickle(connection, title, options, group, notifications);
+  return await createNamedPickle(connection, title, options, group, worktreeRepo, notifications);
+}
+
+/** Parses a completion-notification flag: on/true or off/false, case-insensitive. */
+export function parsePickleNotifyChannel(flag: string, raw: string | undefined): boolean | undefined {
+  if (raw === undefined) return undefined;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "on" || normalized === "true") return true;
+  if (normalized === "off" || normalized === "false") return false;
+  fail(`${flag} must be on or off`, 64);
+}
+
+function notificationChoice(options: PickleCreateOptions): NotificationChoice {
+  const main = parsePickleNotifyChannel("--notify-main", options.notifyMain);
+  const macOS = parsePickleNotifyChannel("--notify-macos", options.notifyMacos);
+  return {
+    ...(main !== undefined ? { notifyMainOnCompletion: main } : {}),
+    ...(macOS !== undefined ? { notifyMacOSOnCompletion: macOS } : {}),
+  };
 }
 
 /** Validates the worktree flags together and returns the absolute repository path, if any. */
@@ -64,6 +88,7 @@ async function createEmptyPickle(
   title: string | undefined,
   options: PickleCreateOptions,
   group: string | undefined,
+  notifications: NotificationChoice,
 ): Promise<void> {
   if (title || options.instructions) fail("--empty cannot be combined with a title or --instructions", 64);
   const command = {
@@ -73,6 +98,7 @@ async function createEmptyPickle(
     captureContext: options.context !== false,
     ...(options.cwd ? { cwd: options.cwd } : {}),
     ...(group ? { group } : {}),
+    ...notifications,
   };
   if (!options.wait) {
     const ack = await sendCommand(connection, command, { matchEvent: matchExternalEntryAck("createPickle") });
@@ -93,13 +119,14 @@ async function createNamedPickle(
   options: PickleCreateOptions,
   group: string | undefined,
   worktreeRepo: string | undefined,
+  notifications: NotificationChoice,
 ): Promise<void> {
   if (!title) fail("Missing required <title>. Use `picky pickle-create --help` for usage, or pass --empty.", 64);
   const instructions = options.instructions?.trim();
   if (!instructions) fail("Missing required --instructions. Use `picky pickle-create --help` for usage, or pass --empty.", 64);
   const worktree = worktreeRepo ? await createWorktreeForCli(worktreeRepo, title, options) : undefined;
   const cwd = worktree?.path ?? options.cwd;
-  const command = { type: "createPickleFromExternal" as const, title, instructions, captureContext: options.context !== false, ...(cwd ? { cwd } : {}), ...(group ? { group } : {}) };
+  const command = { type: "createPickleFromExternal" as const, title, instructions, captureContext: options.context !== false, ...(cwd ? { cwd } : {}), ...(group ? { group } : {}), ...notifications };
   // Until the daemon acknowledges the Pickle, a failure means it was not created and the new
   // worktree is removed again. Once acknowledged, the worktree belongs to the Pickle.
   let acknowledged = false;

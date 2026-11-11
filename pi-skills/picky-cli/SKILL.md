@@ -47,6 +47,7 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
   - Use `--no-context` only when live app-side context should be skipped.
   - Use `--wait` only when the caller needs the final Pickle answer before continuing.
   - Use `--group <name>` to assign the Pickle to a dock group.
+  - Use `--notify-main on|off` and/or `--notify-macos on|off` only when the user asks how this Pickle should report completion (`main` = report to Main Picky, `macos` = macOS notification). An omitted one takes the new-Pickle default in Settings.
   - Use `picky pickle-create --empty` only when the user asks for a blank Pickle.
 
 - `picky pickle-list` lists Pickle sessions currently shown in the Picky dock.

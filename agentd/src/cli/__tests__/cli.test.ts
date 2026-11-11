@@ -298,6 +298,28 @@ describe("picky cli", () => {
     });
   });
 
+  it("pickle-create sends only the notification channels the caller chose", async () => {
+    server.onCommand("createPickleFromExternal", (command, send) => {
+      send({ type: "externalEntryAck", commandId: (command as { id: string }).id, kind: "createPickle", sessionId: "pickle-notify" });
+    });
+    const both = await runCli(["pickle-create", "Audit", "--instructions", "Check things", "--notify-main", "off", "--notify-macos", "ON", "--no-context"]);
+    const onlyMain = await runCli(["pickle-create", "--empty", "--notify-main", "on", "--no-context"]);
+    const neither = await runCli(["pickle-create", "Audit", "--instructions", "Check things", "--no-context"]);
+    expect([both.code, onlyMain.code, neither.code]).toEqual([0, 0, 0]);
+    expect(server.received[0]).toMatchObject({ notifyMainOnCompletion: false, notifyMacOSOnCompletion: true });
+    expect(server.received[1]).toMatchObject({ notifyMainOnCompletion: true });
+    expect(server.received[1]).not.toHaveProperty("notifyMacOSOnCompletion");
+    expect(server.received[2]).not.toHaveProperty("notifyMainOnCompletion");
+    expect(server.received[2]).not.toHaveProperty("notifyMacOSOnCompletion");
+  });
+
+  it("pickle-create rejects an invalid notification value before contacting the daemon", async () => {
+    const result = await runCli(["pickle-create", "Audit", "--instructions", "Check things", "--notify-macos", "maybe", "--no-context"]);
+    expect(result.code).toBe(64);
+    expect(result.stderr).toContain("--notify-macos must be on or off");
+    expect(server.received).toHaveLength(0);
+  });
+
   it.each([
     ["pickle-create", "Audit", "--instructions", "Check things"],
     ["pickle-create", "--empty"],

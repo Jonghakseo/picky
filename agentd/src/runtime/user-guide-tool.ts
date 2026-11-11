@@ -36,40 +36,43 @@ const USER_GUIDE_SECTIONS_DESCRIPTION = `Available sections: ${PICKY_USER_GUIDE_
  * Deep-link routes the Picky app understands when it sees a `picky://...` URL
  * inside an assistant message. The path after the scheme is matched exactly,
  * so keep these in sync with `PickyDeepLink` on the Swift side. Each entry is
- * `[path, human-friendly description]` — the description is only used to
- * teach the LLM which screen each route opens.
+ * `[path, what the route opens]`; both go into the tool description, so the
+ * agent picks a route by what is on that screen. The app still opens the older
+ * `picky://panel/*` links, which are no longer taught.
  */
 export const PICKY_DEEP_LINK_ROUTES: ReadonlyArray<readonly [string, string]> = [
-  ["picky://hub/dashboard", "Hub → Dashboard."],
-  ["picky://hub/statistics", "Hub → Statistics."],
-  ["picky://hub/guides", "Hub → Guides and updates."],
-  ["picky://hub/quickstart", "Hub → Quick start."],
-  ["picky://hub/plugins", "Hub → Plugins (extensions and skills)."],
-  ["picky://hub/integrations", "Hub → Integrations (GitHub, Notion, and Google Workspace connection cards, MCP servers)."],
-  ["picky://hub/memory", "Hub → Memory (saved memories and memory cleanup)."],
-  ["picky://hub/conversation", "Hub → Recent conversation."],
-  ["picky://hub/inbox", "Hub → Inbox (what Picky, Pickles, scheduled jobs, and scripts delivered, and what is still scheduled to arrive)."],
-  ["picky://inbox/<id>", "Hub → Inbox with that item open; <id> is the inbox item id."],
-  ["picky://meeting/<id>", "Hub → Meetings with that meeting open; <id> is the meeting id. Add ?t=mm:ss to open its transcript at that time."],
-  ["picky://hub/settings", "Hub → Settings."],
-  ["picky://panel/status",  "Menu bar panel → Status tab (permissions, prerequisites, voice status, updates). Feedback is reachable from the footer bug glyph."],
-  ["picky://panel/messages", "Menu bar panel → Status → Recent conversation sub-page (chat with the main agent)."],
-  ["picky://panel/settings", "Menu bar panel → Settings tab index (grouped: General / Agents / Surface)."],
-  ["picky://settings/general", "Settings → General (language, appearance, shell command)."],
-  ["picky://settings/shortcuts", "Settings → Shortcuts (Push-to-Talk, Quick Input)."],
-  ["picky://settings/mainAgent", "Settings → Main agent (name, model, screen context)."],
-  ["picky://settings/pickle", "Settings → Pickle agent (model, reasoning level, HUD dock size, archived sessions)."],
-  ["picky://settings/tools", "Settings → Tools (built-in tools the agents can call)."],
-  ["picky://settings/voice", "Settings → Voice (STT/TTS provider)."],
-  ["picky://settings/overlayAndNotifications", "Settings → Overlay & Notifications (cursor, speech bubbles, macOS banners)."],
+  ["picky://hub/dashboard", "Hub Dashboard: what needs attention, what is coming up, setup status."],
+  ["picky://hub/conversation", "Hub Conversation: the chat with the main agent."],
+  ["picky://hub/inbox", "Hub Inbox: what Picky, Pickles, scheduled jobs, and scripts delivered, and what is still scheduled to arrive."],
+  ["picky://inbox/<id>", "Hub Inbox with that item open; <id> is the inbox item id."],
+  ["picky://hub/meetings", "Hub Meetings: recorded and imported meetings."],
+  ["picky://meeting/<id>", "Hub Meetings with that meeting open; <id> is the meeting id. Add ?t=mm:ss to open its transcript at that time."],
+  ["picky://hub/quickstart", "Hub Quick Start."],
+  ["picky://hub/guides", "Hub Guides and release updates."],
+  ["picky://hub/statistics", "Hub Statistics: rhythm, badges, AI usage, plan limits."],
+  ["picky://hub/plugins", "Hub Plugins: extensions and skills."],
+  ["picky://hub/integrations", "Hub Integrations: GitHub, Notion, Google Workspace, and Gmail cards, MCP servers."],
+  ["picky://hub/memory", "Hub Memory: saved memories and memory cleanup."],
+  ["picky://hub/calendar", "Hub Calendar: meetings, Google Calendar events, scheduled jobs."],
+  ["picky://hub/remote", "Hub Web access: this Mac's browser and paired phones."],
+  ["picky://hub/settings", "Hub Settings, at the top."],
+  ["picky://settings/general", "Settings, General: language, open at login, appearance, text size, updates."],
+  ["picky://settings/accounts", "Settings, Accounts and agents: Connected accounts (AI sign-ins)."],
+  ["picky://settings/mainAgent", "Settings, Accounts and agents: main agent name, working folder, AGENTS.md, and every model."],
+  ["picky://settings/voice", "Settings, Voice and input: speech recognition, spoken replies, meeting transcription."],
+  ["picky://settings/shortcuts", "Settings, Voice and input: Push-to-Talk, Quick Input, and Focus Pickle shortcuts."],
+  ["picky://settings/overlayAndNotifications", "Settings, Screen and overlays: screen capture, cursor, bubbles."],
+  ["picky://settings/pickle", "Settings, Pickles and workspace: work folders, archived Pickles."],
+  ["picky://settings/notification", "Settings, Notifications, permissions, and privacy: alerts, permissions."],
+  ["picky://settings/tools", "Settings, Advanced and diagnostics: built-in tools, Pi paths, picky command."],
 ] as const;
 
 const PICKY_DEEP_LINK_GUIDANCE = [
-  "picky:// auto-open links: Picky auto-opens the panel for the FIRST `[label](picky://...)` markdown link in your reply the moment it is shown — no click. Treat the link as a side-effect, never as a UI affordance: do not write 'click here', 'go here', or any equivalent CTA in any language.",
+  "picky:// auto-open links: Picky auto-opens Hub at the FIRST `[label](picky://...)` markdown link in your reply the moment it is shown — no click. Treat the link as a side-effect, never as a UI affordance: do not write 'click here', 'go here', or any equivalent CTA in any language.",
   "Routes (do not invent others):",
-  ...PICKY_DEEP_LINK_ROUTES.map(([path]) => `  - \`${path}\``),
-  "Rules: (1) embed inline on the screen name, never as a trailing line; (2) at most one link per response — only the first opens, mention other screens in plain prose; (3) when the user asks where a setting lives, how to configure something, or whether a setting exists, include exactly one matching settings/panel link whenever a registered route applies; (4) TTS strips `(picky://...)`, so make the bracketed label the natural screen name; (5) when the user asks to connect GitHub (or Notion or Google Workspace), name [Integrations](picky://hub/integrations), where the connection cards are, and do not run the sign-in yourself.",
-  "Example: Pick your provider under [Voice, STT and TTS](picky://settings/voice) and swap the matching model field.",
+  ...PICKY_DEEP_LINK_ROUTES.map(([path, opens]) => `  - \`${path}\`: ${opens}`),
+  "Rules: (1) embed inline on the screen name, never as a trailing line; (2) at most one link per response — only the first opens, mention other screens in plain prose; (3) when the user asks where a setting lives, how to configure something, or whether a setting exists, include exactly one matching link whenever a registered route applies; (4) TTS strips `(picky://...)`, so make the bracketed label the natural screen name; (5) when the user asks to connect GitHub (or Notion or Google Workspace), name [Integrations](picky://hub/integrations), where the connection cards are, and do not run the sign-in yourself.",
+  "Example: Pick your provider under [Voice and input](picky://settings/voice) and swap the matching model field.",
 ].join("\n");
 
 export interface PickyUserGuideRequest {

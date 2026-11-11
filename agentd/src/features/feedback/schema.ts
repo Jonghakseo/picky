@@ -3,7 +3,7 @@ import { CommandBaseSchema, EventBaseSchema } from "../../protocol-base.js";
 
 /**
  * `picky feedback`: a bug report, idea, or other note for the Picky team, sent
- * the same way as the feedback form in the menu bar panel. The Mac app owns the
+ * the same way as the feedback form in Picky Hub. The Mac app owns the
  * delivery (its bundled Slack token, the diagnostics bundle built from macOS
  * logs, and the durable outbox that retries), so the daemon only carries the
  * request to the app that registered `feedback` and returns its answer.

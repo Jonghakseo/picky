@@ -41889,13 +41889,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When a Task starts, a lightweight model reads its instructions and picks the level. That model can't be changed."
+            "value": "The main agent picks the level when it starts a Task, and uses Balanced when it doesn't say."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업을 시작할 때마다 가벼운 모델이 지시를 읽고 단계를 정해요. 이 모델은 바꿀 수 없어요."
+            "value": "메인 에이전트가 작업을 시작할 때 단계를 정해요. 따로 정하지 않으면 균형으로 실행해요."
           }
         }
       }

@@ -5,7 +5,7 @@
 //  Parses `picky://...` URLs the LLM emits inside conversation markdown so a
 //  click on `[label](picky://settings/cursorBubbles)` opens the right screen
 //  in the hub window. Keep this list in sync with
-//  `PICKY_DEEP_LINK_ROUTES` in `agentd/src/application/user-guide-tool.ts` —
+//  `PICKY_DEEP_LINK_ROUTES` in `agentd/src/runtime/user-guide-tool.ts` —
 //  that's the table the LLM is taught to draw from.
 //
 

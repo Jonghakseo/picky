@@ -795,7 +795,7 @@ program
 
 program
   .command("feedback [message]")
-  .description("Send a bug report, idea, or other feedback to the Picky team, the same way as the feedback form in Picky's menu bar panel. Picky stores it and sends it in the background, retrying if the network is down.")
+  .description("Send a bug report, idea, or other feedback to the Picky team, the same way as the feedback form in Picky Hub. Picky stores it and sends it in the background, retrying if the network is down.")
   .addOption(new Option("--category <category>", "What kind of feedback").choices(["bug", "idea", "other"]).default("bug"))
   .addOption(new Option("--diagnostics <scope>", "Diagnostics to attach: off, logs (recent Picky logs), or full (logs plus sanitized settings)").choices([...FEEDBACK_DIAGNOSTICS_OPTIONS]).default("logs"))
   .option("--attach <path>", "Attach a file such as a screenshot or screen recording; repeat for more (up to 5)", (value: string, previous: string[] = []) => [...previous, value])
@@ -829,7 +829,7 @@ Examples:
         process.stdout.write(`${JSON.stringify({ schemaVersion: 1, feedbackId: ack.feedbackId }, null, 2)}\n`);
         return;
       }
-      process.stdout.write(`Feedback saved (${ack.feedbackId}). Picky sends it in the background; its status shows in the feedback form of the menu bar panel.\n`);
+      process.stdout.write(`Feedback saved (${ack.feedbackId}). Picky sends it in the background; its status shows in Hub's feedback form.\n`);
     });
   });
 

@@ -15,6 +15,7 @@ final class PickyOnboardingCoordinator {
     private let environment: Environment
     private var quickInputShortcutLabel: String
     private var cancellables = Set<AnyCancellable>()
+    private var didLoadAccountStatuses = false
     var showHub: () -> Void = {}
     var dismissHub: () -> Void = {}
 
@@ -110,6 +111,16 @@ final class PickyOnboardingCoordinator {
         readiness.speechAuthorizationDenied = permissions.speechRecognitionStatus == .denied
             || permissions.speechRecognitionStatus == .restricted
         store.updateReadiness(readiness)
+        loadAccountStatusesOnce(modelReady: readiness.accountReady)
+    }
+
+    /// Which account is connected is only known after asking the daemon, and setup never did:
+    /// after reopening Picky the ready screen could not name the account. Ask once, when the
+    /// model list proves the daemon answers, so a slow start is not shown as a failed account.
+    private func loadAccountStatusesOnce(modelReady: Bool) {
+        guard modelReady, !didLoadAccountStatuses else { return }
+        didLoadAccountStatuses = true
+        oauth.refreshAll()
     }
 
     @discardableResult

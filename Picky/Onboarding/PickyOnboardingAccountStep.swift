@@ -61,7 +61,7 @@ struct PickyOnboardingAccountStep: View {
                 HStack(spacing: 12) {
                     PickyHubTextLink(title: "onboarding.account.noAccountLink") { showsUnavailable = true }
                     if showsCodeLogin {
-                        PickyHubTextLink(title: "settings.oauth.signInWithCode") {
+                        PickyHubTextLink(title: "onboarding.account.codeLink") {
                             oauth.signIn(provider: .openAICodex, method: .deviceCode)
                         }
                     }
@@ -137,9 +137,12 @@ struct PickyOnboardingAccountStep: View {
     // MARK: - Waiting for the browser
 
     private func waiting(_ signingIn: PickyPiOAuthLoginProvider) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
+        // Code sign-in opens no page by itself: the user opens it and types the code.
+        let usesCode = oauth.inFlightMethods[signingIn] == .deviceCode
+        let code = oauth.deviceCodes[signingIn]
+        return VStack(alignment: .leading, spacing: 20) {
             PickyOnboardingTitle(
-                title: L10n.t("onboarding.waiting.title"),
+                title: L10n.t(usesCode ? "onboarding.waiting.code.title" : "onboarding.waiting.title"),
                 subtitle: L10n.t("onboarding.waiting.subtitle")
             )
             PickyOnboardingCard {
@@ -150,7 +153,7 @@ struct PickyOnboardingAccountStep: View {
                             icon: "circle.dotted",
                             iconTone: .info,
                             title: title(for: provider),
-                            detail: L10n.t("onboarding.waiting.detail")
+                            detail: L10n.t(usesCode ? "onboarding.waiting.code.detail" : "onboarding.waiting.detail")
                         ) {
                             PickyOnboardingStatusLabel(
                                 icon: "circle.dotted",
@@ -169,11 +172,18 @@ struct PickyOnboardingAccountStep: View {
                     }
                 }
             }
-            if let code = oauth.deviceCodes[signingIn] {
+            if let code {
                 deviceCodePanel(code)
             }
             HStack(spacing: 12) {
-                pickyOnboardingButton("onboarding.waiting.reopen", role: .secondary) { reopen(signingIn) }
+                if usesCode {
+                    // Restarting a code sign-in would replace the code the user may be typing.
+                    pickyOnboardingButton("settings.oauth.deviceCode.openPage", enabled: code != nil) {
+                        if let code { openURL(code.verificationURL) }
+                    }
+                } else {
+                    pickyOnboardingButton("onboarding.waiting.reopen", role: .secondary) { reopen(signingIn) }
+                }
                 pickyOnboardingButton("common.cancel", role: .secondary) { oauth.cancel(provider: signingIn) }
             }
         }

@@ -31,6 +31,16 @@ class WindowPositionManager {
 
     // MARK: - Accessibility Permission
 
+    /// The catalog key for the permission's name as this Mac's System Settings shows it.
+    /// macOS 27 renamed the Privacy & Security page from "Accessibility" to "Device Control and
+    /// Data Access" (`ACCESSIBILITY` in SecurityPrivacyExtension's string table, read on 27.0);
+    /// a row that still says Accessibility sends the user looking for a page that is not there.
+    static func accessibilityPermissionTitleKey(
+        operatingSystem: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
+    ) -> String {
+        operatingSystem.majorVersion >= 27 ? "permission.accessibility.title.macOS27" : "permission.accessibility.title"
+    }
+
     /// Returns true if the app has Accessibility permission.
     static func hasAccessibilityPermission() -> Bool {
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return false }

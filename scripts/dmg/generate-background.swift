@@ -325,7 +325,7 @@ func drawFooter(in ctx: CGContext) {
         NSFont(name: "SFProText-Regular", size: 11)
         ?? NSFont.systemFont(ofSize: 11, weight: .regular)
     drawText(
-        "Local-first command center for Pi",
+        "A Mac app for asking about what is on your screen",
         in: ctx,
         at: CGPoint(x: width / 2, y: height - 36),
         font: footerFont,

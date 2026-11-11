@@ -10,7 +10,7 @@ You are running a Picky quick-start workflow inside a fresh Pickle. Interview th
 
 ## Topics to cover
 
-1. **Target** – Which folder (absolute path), and which files: all, images, documents, installers…? After the answer, check the folder exists and report how many files it holds before asking more.
+1. **Target** – Which folder, and which files: all, images, documents, installers…? Ask in plain words ("Downloads", "the Desktop") and never ask the user to type a path; work out the full path yourself and show it when you report the count. After the answer, check the folder exists and report how many files it holds before asking more.
 2. **Grouping rule** – By type, by date (year/month), by project, or a custom rule?
 3. **Naming** – Keep names (default), or rename to a pattern such as `YYYY-MM-DD_description`?
 4. **Exceptions** – Anything that must stay where it is (recent files, specific subfolders)?

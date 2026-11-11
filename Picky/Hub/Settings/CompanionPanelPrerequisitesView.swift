@@ -75,7 +75,7 @@ struct CompanionPanelPrerequisitesView: View {
                     .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warningText)
                     .frame(width: 16)
 
-                Text(l10n: "prereq.accessibility.title")
+                Text(l10n: PickyL10nKey(WindowPositionManager.accessibilityPermissionTitleKey()))
                     .pickyFont(size: 13, weight: .medium)
                     .foregroundColor(DS.Colors.textSecondary)
             }

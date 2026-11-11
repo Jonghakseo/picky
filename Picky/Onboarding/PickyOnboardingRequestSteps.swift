@@ -261,7 +261,7 @@ struct PickyOnboardingReplyStep: View {
                     store.returnToConversation()
                     actions.openConversation()
                 }
-                PickyHubTextLink(title: "onboarding.skip.start") { store.finishWithoutPractice() }
+                PickyHubTextLink(title: "onboarding.reply.finish") { store.finishWithoutPractice() }
             }
         }
     }

@@ -355,13 +355,28 @@ final class EdgeTTSSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvider
                 PickyLog.notice(
                     .latency,
                     prefix: "⏱️ Picky latency —",
-                    message: "event=ttsSynthFailed provider=edge speechID=\(speechID) ms=\(synthesisMilliseconds) chars=\(characterCount) prefetchHit=\(prefetchedAudioHit)"
+                    message: "event=ttsSynthFailed provider=edge speechID=\(speechID) ms=\(synthesisMilliseconds) chars=\(characterCount) prefetchHit=\(prefetchedAudioHit) error=\(Self.failureLabel(error))"
                 )
                 guard !Task.isCancelled else { return }
                 self.finishPlaybackIfActive(speechID: speechID, didFinish: false)
             }
         }
         return true
+    }
+
+    /// What failed, for the diagnostics log: agentd's HTTP status or the
+    /// transport error's domain and code. Never the error's text.
+    static func failureLabel(_ error: Error) -> String {
+        switch error {
+        case EdgeTTSError.httpError(let status): return "http\(status)"
+        case EdgeTTSError.emptyResponse: return "emptyResponse"
+        case EdgeTTSError.invalidConnectionInfo: return "invalidConnectionInfo"
+        case EdgeTTSError.insecureConnectionInfo: return "insecureConnectionInfo"
+        case is CancellationError: return "cancelled"
+        default:
+            let underlying = error as NSError
+            return "\(underlying.domain)(\(underlying.code))"
+        }
     }
 
     func prefetch(_ utterance: String) {

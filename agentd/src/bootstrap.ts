@@ -590,7 +590,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     // Edge Read Aloud is a primary-only opt-in adapter. A child daemon must
     // never expose this route because it is not the app-owned daemon whose
     // connection token is published to the Settings client.
-    edgeTTS: config.mode === "primary" ? new EdgeTTSService() : undefined,
+    edgeTTS: config.mode === "primary" ? new EdgeTTSService(undefined, undefined, undefined, { log: logAgentd }) : undefined,
     piOAuth: config.mode === "primary" ? new PiOAuthService() : undefined,
     ...mcp.serverOptions,
     hubStatistics,

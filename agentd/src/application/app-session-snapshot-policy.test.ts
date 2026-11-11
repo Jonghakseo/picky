@@ -85,6 +85,20 @@ describe("app session snapshot policy", () => {
     })).toBeLessThanOrEqual(APP_EVENT_SAFE_PAYLOAD_BYTE_LIMIT);
   });
 
+  it("drops log lines before the conversation when logs push a snapshot over the frame budget", () => {
+    // A Pickle whose extension logs every second: the logs, not the conversation, exceed the frame.
+    const logs = Array.from({ length: 9 * 1024 }, (_, index) => `log ${index} ${"x".repeat(1024)}`);
+    const messages = [
+      { id: "request", kind: "user_text" as const, createdAt: "2026-08-24T00:00:00.000Z", text: "check Sentry" },
+      { id: "reply", kind: "agent_text" as const, createdAt: "2026-08-24T00:00:01.000Z", text: "Nothing suspicious." },
+    ];
+    const result = boundedSessionForProjectionSnapshot(session({ logs, messages }), { requestId: "recovery-logs", epoch: "daemon-epoch-001" });
+
+    expect(result.omittedFields).toEqual(["logs"]);
+    expect(result.session?.logs).toEqual([]);
+    expect(result.session?.messages.map((message) => message.id)).toEqual(["request", "reply"]);
+  });
+
   it("builds a bounded bootstrap projection snapshot without recovery correlation", () => {
     const result = boundedSessionForProjectionSnapshot(session(), {
       epoch: "daemon-epoch-001",

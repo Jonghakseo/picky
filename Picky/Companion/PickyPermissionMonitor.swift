@@ -45,6 +45,9 @@ final class PickyPermissionMonitor: ObservableObject {
     /// Emits after every refresh with the current accessibility state, so the
     /// global event-tap owners can start or stop on each probe.
     let accessibilityProbed = PassthroughSubject<Bool, Never>()
+    /// Posted when the Accessibility grant flips, for owners that hold no reference to this
+    /// monitor (each HUD panel starts its pointer tap once the grant arrives).
+    static let accessibilityGrantChanged = Notification.Name("PickyPermissionMonitor.accessibilityGrantChanged")
     /// Emits once per false → true transition of `allGranted`.
     let becameAllGranted = PassthroughSubject<Void, Never>()
 
@@ -80,6 +83,9 @@ final class PickyPermissionMonitor: ObservableObject {
         // (including hidden Hub pages) even when the value is unchanged.
         let probedAccessibility = probes.accessibility()
         accessibilityProbed.send(probedAccessibility)
+        if previouslyHadAccessibility != probedAccessibility {
+            NotificationCenter.default.post(name: Self.accessibilityGrantChanged, object: self)
+        }
         let probedScreenRecording = probes.screenRecording()
         let probedMicrophone = probes.microphone()
         let probedSpeech = forceMissing ? .notDetermined : probes.speechRecognition()

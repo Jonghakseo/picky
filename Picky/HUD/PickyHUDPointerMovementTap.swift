@@ -35,6 +35,12 @@ final class PickyHUDPointerMovementTap {
     func start() -> Bool {
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return false }
         guard eventTap == nil else { return true }
+        // A session tap created before Accessibility is granted makes macOS show its own
+        // "Keystroke Receiving" (Input Monitoring) prompt, a permission Picky never asks for.
+        // On a first launch that prompt hid behind setup and then answered the Accessibility
+        // button with the wrong System Settings page. With Accessibility granted the tap needs
+        // nothing else, so wait for it; `PickyPermissionMonitor.accessibilityGrantChanged` says when.
+        guard AXIsProcessTrusted() else { return false }
         let eventTypes: [CGEventType] = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
         let eventMask = eventTypes.reduce(CGEventMask(0)) { mask, eventType in
             mask | (CGEventMask(1) << eventType.rawValue)

@@ -10,6 +10,7 @@
 import AppKit
 import Combine
 import Foundation
+import SystemConfiguration
 
 /// The gateway process as the controller uses it, so tests can run the whole
 /// lifecycle without spawning Node.
@@ -111,7 +112,7 @@ final class PickyRemoteAccessController: ObservableObject {
         quickTunnelAddressMemory: PickyQuickTunnelAddressMemory = .userDefaults,
         appSupportRoot: URL = PickyAppSupport.defaultRoot(),
         appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown",
-        macName: String = ProcessInfo.processInfo.hostName,
+        macName: String = PickyRemoteAccessController.localMacName(),
         tokenFactory: @escaping () -> String = PickyRemoteGatewayCommandResolver.randomHubToken,
         openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
@@ -417,6 +418,14 @@ final class PickyRemoteAccessController: ObservableObject {
         isOpeningBrowser = false
         openBrowserTimeout?.cancel()
         openBrowserTimeout = nil
+    }
+
+    /// The Mac's name as System Settings shows it, read without touching the network.
+    /// `ProcessInfo.hostName` resolves the name through DNS and Bonjour, and this controller is
+    /// built at launch, so it made macOS ask for Local Network access before any Picky window.
+    nonisolated static func localMacName() -> String {
+        if let name = SCDynamicStoreCopyComputerName(nil, nil) as String?, !name.isEmpty { return name }
+        return "Mac"
     }
 
     static func isLoopbackLink(_ url: URL) -> Bool {

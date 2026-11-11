@@ -263,7 +263,7 @@ struct PickyHubGithubStyleDialog: View {
                     radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.canvas,
                     border: shownProblems.contains(where: instructionProblems.contains) ? PickyHubTheme.Colors.danger : PickyHubTheme.Colors.border
                 )
-                .pickyHubFocusRing(isFocused: focus == .instruction, cornerRadius: PickyHubTheme.Radius.control)
+                .pickyHubFocusRing(isFocused: focus == .instruction, cornerRadius: PickyHubTheme.Radius.control, always: true)
             problemLine(instructionProblems)
         }
     }

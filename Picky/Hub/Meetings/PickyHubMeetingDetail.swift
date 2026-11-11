@@ -193,7 +193,7 @@ struct PickyHubMeetingDetailView: View {
                     .padding(.vertical, 2)
                     .background(shape.fill(PickyHubTheme.Colors.canvas))
                     .overlay(shape.stroke(PickyHubTheme.Colors.border, lineWidth: 1))
-                    .pickyHubFocusRing(isFocused: isTitleFieldFocused, cornerRadius: PickyHubTheme.Radius.control - 2)
+                    .pickyHubFocusRing(isFocused: isTitleFieldFocused, cornerRadius: PickyHubTheme.Radius.control - 2, always: true)
             } else {
                 Button { isRenaming.wrappedValue = true } label: {
                     // The pencil rides on the last line, so a wrapped title keeps it next to its end. It is left out at rest: a hidden

@@ -532,7 +532,7 @@ struct PickyHubMemoryEditorDialog: View {
                 .padding(PickyHubTheme.Spacing.related)
                 .frame(minHeight: 110, maxHeight: 220)
                 .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.canvas)
-                .pickyHubFocusRing(isFocused: focusedField == .content, cornerRadius: PickyHubTheme.Radius.control)
+                .pickyHubFocusRing(isFocused: focusedField == .content, cornerRadius: PickyHubTheme.Radius.control, always: true)
             }
 
             HStack(alignment: .top, spacing: PickyHubTheme.Spacing.group) {

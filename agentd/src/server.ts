@@ -13,6 +13,7 @@ import { isAuthorized } from "./auth.js";
 import { pickyCliCallerTurn, validatePickyCliContext } from "./runtime/picky-cli-context.js";
 import { isAsyncTracked } from "./domain/async-work-aggregate.js";
 import { archivePickleForCli } from "./application/cli-pickle-archive.js";
+import { buildNeutralCliContext, chosenCompletionNotifications, type ExternalEntryPayload, type ExternalEntryPending } from "./application/external-entry.js";
 import { compareByRecentActivity, pickleListSummary } from "./domain/pickle-list-summary.js";
 import { FOLLOWUP_PREFIX, HANDOFF_PREFIX, STEER_PREFIX } from "./domain/log-prefixes.js";
 import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket, type PickyPushToTalkControlAction } from "./protocol.js";
@@ -1469,48 +1470,10 @@ function writeJSON(response: ServerResponse, statusCode: number, payload: unknow
   response.end(body);
 }
 
-interface ExternalEntryPayload {
-  text?: string;
-  title?: string;
-  instructions?: string;
-  captureContext: boolean;
-  cwd?: string;
-  group?: string;
-  notifyMainOnCompletion?: boolean;
-  notifyMacOSOnCompletion?: boolean;
-}
-
-/** The completion channels a caller chose; an omitted one is left out so the new-Pickle default applies. */
-function chosenCompletionNotifications(payload: ExternalEntryPayload): { notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean } {
-  return {
-    ...(payload.notifyMainOnCompletion !== undefined ? { notifyMainOnCompletion: payload.notifyMainOnCompletion } : {}),
-    ...(payload.notifyMacOSOnCompletion !== undefined ? { notifyMacOSOnCompletion: payload.notifyMacOSOnCompletion } : {}),
-  };
-}
-
-interface ExternalEntryPending {
-  resolve: (context: PickyContextPacket) => void;
-  reject: (error: Error) => void;
-  timer: NodeJS.Timeout;
-}
-
 interface PushToTalkControlPending {
   resolve: () => void;
   reject: (error: Error) => void;
   timer: NodeJS.Timeout;
-}
-
-function buildNeutralCliContext(payload: { cwd?: string; transcript?: string }): PickyContextPacket {
-  return {
-    id: `context-cli-${randomUUID()}`,
-    source: "cli",
-    capturedAt: new Date().toISOString(),
-    screenshots: [],
-    inkMarks: [],
-    warnings: [],
-    ...(payload.transcript !== undefined ? { transcript: payload.transcript } : {}),
-    ...(payload.cwd !== undefined ? { cwd: payload.cwd } : {}),
-  };
 }
 
 function protocolSession(session: PickyAgentSession): PickyAgentSessionParsed {

@@ -792,7 +792,7 @@ private struct PickyHubPermissionRows: View {
                 granted: permissions.hasMicrophone
             )
             permissionRow(
-                "hub.settings.permission.accessibility",
+                PickyL10nKey(WindowPositionManager.accessibilityPermissionTitleKey()),
                 purpose: "onboarding.permission.accessibility.purpose",
                 target: .accessibility,
                 granted: permissions.hasAccessibility

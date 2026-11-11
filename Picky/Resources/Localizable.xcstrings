@@ -17200,22 +17200,6 @@
         }
       }
     },
-    "prereq.accessibility.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accessibility"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "손쉬운 사용"
-          }
-        }
-      }
-    },
     "prereq.copy.contextHandoff": {
       "localizations": {
         "en": {
@@ -27016,22 +27000,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "마이크"
-          }
-        }
-      }
-    },
-    "hub.settings.permission.accessibility": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accessibility"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "손쉬운 사용"
           }
         }
       }
@@ -47609,7 +47577,7 @@
         }
       }
     },
-    "onboarding.permission.accessibility.title": {
+    "permission.accessibility.title": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -47622,6 +47590,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "손쉬운 사용"
+          }
+        }
+      }
+    },
+    "permission.accessibility.title.macOS27": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device Control and Data Access"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기 제어 및 데이터 접근"
           }
         }
       }
@@ -47717,13 +47702,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After Screen Recording is allowed, check that Picky can capture the screen."
+            "value": "After Screen Recording is allowed, check that Picky can capture the screen. macOS may ask once more to allow direct access."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "화면 기록을 허용한 뒤 화면을 캡처할 수 있는지 확인해요."
+            "value": "화면 기록을 허용한 뒤 화면을 캡처할 수 있는지 확인해요. macOS가 직접 접근을 허용할지 한 번 더 물을 수 있어요."
           }
         }
       }
@@ -49162,13 +49147,81 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in in your browser"
+            "value": "Finish sign-in in your browser"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
             "value": "브라우저에서 로그인해 주세요"
+          }
+        }
+      }
+    },
+    "onboarding.waiting.code.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the code to sign in"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드를 입력해 로그인해 주세요"
+          }
+        }
+      }
+    },
+    "onboarding.waiting.code.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for you to enter the code on the sign-in page."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 페이지에서 코드를 입력하기를 기다리고 있어요."
+          }
+        }
+      }
+    },
+    "onboarding.account.codeLink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to ChatGPT with a code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드로 ChatGPT 로그인"
+          }
+        }
+      }
+    },
+    "onboarding.reply.finish": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish setup"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 마치기"
           }
         }
       }

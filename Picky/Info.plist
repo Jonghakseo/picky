@@ -5,13 +5,13 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Picky reads the active browser tab's URL and title only at capture time so the local agent receives accurate desktop context.</string>
+	<string>Picky reads the front browser tab's address and title when you make a request, so your question comes with the page you are looking at.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Picky uses your microphone only when you dictate a local agent task or record a meeting.</string>
+	<string>Picky listens only while you speak a request or record a meeting.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Picky captures screenshots only during invocation so Pi can receive neutral desktop context. It also records the Mac's sound while you record a meeting.</string>
+	<string>Picky captures the screen only when you make a request, so your question comes with what you are looking at. It also records the Mac's sound while you record a meeting.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Picky uses local speech recognition to transcribe your voice when you invoke it.</string>
+	<string>Picky turns what you say into text on this Mac when you speak a request or record a meeting.</string>
 	<key>SUFeedURL</key>
 	<string>https://dl.picky.day/appcast.xml</string>
 	<key>SUPublicEDKey</key>

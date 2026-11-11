@@ -20,6 +20,17 @@ struct PickyHubSidebarView: View {
     let dockDisplayIDProvider: () -> CGDirectDisplayID?
     @FocusState.Binding var focusedControl: String?
     let onFeedbackTapped: () -> Void
+    @State private var scrollerStyle = NSScroller.preferredScrollerStyle
+
+    static let horizontalPadding: CGFloat = 16
+
+    /// Space between the nav rows and the scroll view's trailing edge, so the rows keep the width
+    /// of the logo and footer whichever scroll bar the Mac uses. A legacy scroll bar (a mouse, or
+    /// "Show scroll bars: Always") takes its own width from the content; an overlay one takes none.
+    static func navRowsTrailingInset(scrollerStyle: NSScroller.Style) -> CGFloat {
+        guard scrollerStyle == .legacy else { return horizontalPadding }
+        return max(0, horizontalPadding - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -58,6 +69,14 @@ struct PickyHubSidebarView: View {
                         }
                     }
                 }
+                .padding(.trailing, Self.navRowsTrailingInset(scrollerStyle: scrollerStyle))
+            }
+            // The scroll view reaches the sidebar's edge so an always-visible scroll bar sits in the
+            // sidebar's padding. Inside the padding it took 15pt from every row, and the selected
+            // (semibold) "Conversation" was cut to "Conversati...".
+            .padding(.trailing, -Self.horizontalPadding)
+            .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
+                scrollerStyle = NSScroller.preferredScrollerStyle
             }
             .padding(.top, PickyHubTheme.Spacing.group)
             .accessibilityElement(children: .contain)
@@ -72,7 +91,7 @@ struct PickyHubSidebarView: View {
                 onFeedbackTapped: onFeedbackTapped
             )
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Self.horizontalPadding)
         .padding(.bottom, 18)
         .frame(width: PickyHubTheme.Layout.sidebarWidth, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)

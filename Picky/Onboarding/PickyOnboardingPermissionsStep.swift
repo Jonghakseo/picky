@@ -158,7 +158,7 @@ struct PickyOnboardingPermissionsStep: View {
         switch permission {
         case .microphone: "onboarding.permission.microphone.title"
         case .speechRecognition: "onboarding.permission.speech.title"
-        case .accessibility: "onboarding.permission.accessibility.title"
+        case .accessibility: WindowPositionManager.accessibilityPermissionTitleKey()
         case .screenRecording: "onboarding.permission.screenRecording.title"
         case .screenContent: "onboarding.permission.screenContent.title"
         }

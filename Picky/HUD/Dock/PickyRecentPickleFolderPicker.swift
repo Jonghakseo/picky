@@ -40,7 +40,9 @@ enum PickyRecentPickleFolderPickerPurpose {
 
     var emptyMessage: String {
         switch self {
-        case .newPickle, .handOffMeetingAction: L10n.t("dock.recentFolders.empty")
+        // With no folder yet, this is where a new user first meets the word, so it says what a Pickle does.
+        case .newPickle: L10n.t("dock.recentFolders.empty.newPickle")
+        case .handOffMeetingAction: L10n.t("dock.recentFolders.empty")
         case .continuePickle: L10n.t("hud.workingFolder.picker.empty")
         }
     }

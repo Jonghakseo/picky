@@ -10704,6 +10704,22 @@
         }
       }
     },
+    "dock.recentFolders.empty.newPickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Pickle works on a task in the folder you choose while you do other things. Choose a folder to start one."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클은 고른 폴더에서 일을 맡아 따로 진행해요. 폴더를 선택해 시작하세요."
+          }
+        }
+      }
+    },
     "dock.recentFolders.forgetFrequent": {
       "localizations": {
         "en": {

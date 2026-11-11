@@ -303,6 +303,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "core-pending",
     reason: "Mirror of the core setting meetingNotes.model, which the primary daemon already owns and meeting notes read (docs/meeting-mode-plan.md). The settings.json copy goes with the other core mirrors (taskModelPresets) when step 1c drops them.",
   }],
+  ["settings:loginItemDefaultRegistrationPending", {
+    owner: "mac-app",
+    reason: "Whether a fresh install still owes its default open-at-login registration (SMAppService on this Mac), applied when the switch is first shown; it belongs with loginItemChoiceRecorded.",
+  }],
   ["settings:deviceControlBlockedBundleIDs", {
     owner: "mac-app",
     reason: "Apps this Mac's user never wants operated; bundle identifiers that only the Mac app's device control executor reads.",

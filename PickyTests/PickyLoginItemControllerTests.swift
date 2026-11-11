@@ -3,9 +3,9 @@
 //  PickyTests
 //
 //  Open-at-login: on by default only for a new install, and never turned back
-//  on after the user switched it off. A fresh install's default registration is
-//  offered on the Hub dashboard until the user has seen or changed it, whether
-//  or not any permission is missing.
+//  on after the user switched it off. A fresh install's default registration
+//  waits until the switch is first shown, and stays offered on the Hub until the
+//  user has seen or changed it, whether or not any permission is missing.
 //
 
 import Foundation
@@ -51,6 +51,9 @@ struct PickyLoginItemControllerTests {
 
         let firstLaunch = PickyLoginItemController(service: service, settingsStore: store)
         firstLaunch.applyLaunchPolicy(isFreshInstall: true)
+        // Nothing is registered before a Picky window shows the switch.
+        #expect(service.registerCount == 0)
+        firstLaunch.switchDidAppear()
         #expect(service.registerCount == 1)
         #expect(firstLaunch.isOn)
 
@@ -69,12 +72,15 @@ struct PickyLoginItemControllerTests {
     @Test func turningItOffInSystemSettingsIsRespectedOnLaterLaunches() async {
         let store = makeStore()
         let service = FakeLoginItemService(status: .disabled)
-        PickyLoginItemController(service: service, settingsStore: store).applyLaunchPolicy(isFreshInstall: true)
+        let firstLaunch = PickyLoginItemController(service: service, settingsStore: store)
+        firstLaunch.applyLaunchPolicy(isFreshInstall: true)
+        firstLaunch.switchDidAppear()
         await settle(store)
 
         service.status = .disabled // switched off in System Settings > Login Items
         let later = PickyLoginItemController(service: service, settingsStore: store)
         later.applyLaunchPolicy(isFreshInstall: false)
+        later.switchDidAppear()
 
         #expect(service.registerCount == 1)
         #expect(!later.isOn)
@@ -105,10 +111,14 @@ struct PickyLoginItemControllerTests {
         #expect(firstLaunch.needsFirstRunReview)
         await settle(store)
 
-        // The app quit before the dashboard was ever shown.
+        // The app quit before any switch was shown: the default is still owed, not lost.
+        #expect(service.registerCount == 0)
         let relaunch = PickyLoginItemController(service: service, settingsStore: store)
         relaunch.applyLaunchPolicy(isFreshInstall: false)
         #expect(relaunch.needsFirstRunReview)
+        #expect(service.registerCount == 0)
+        relaunch.switchDidAppear()
+        relaunch.switchDidAppear()
         #expect(service.registerCount == 1)
 
         relaunch.acknowledgeFirstRunChoice()
@@ -119,6 +129,23 @@ struct PickyLoginItemControllerTests {
         laterLaunch.applyLaunchPolicy(isFreshInstall: false)
         #expect(!laterLaunch.needsFirstRunReview)
         #expect(service.registerCount == 1)
+    }
+
+    @Test func turningItOffBeforeTheDefaultWasAppliedNeverRegisters() async {
+        let store = makeStore()
+        let service = FakeLoginItemService(status: .disabled)
+        let controller = PickyLoginItemController(service: service, settingsStore: store)
+        controller.applyLaunchPolicy(isFreshInstall: true)
+
+        controller.setOpenAtLogin(false)
+        controller.switchDidAppear()
+        await settle(store)
+
+        let relaunch = PickyLoginItemController(service: service, settingsStore: store)
+        relaunch.applyLaunchPolicy(isFreshInstall: false)
+        relaunch.switchDidAppear()
+        #expect(service.registerCount == 0)
+        #expect(!relaunch.isOn)
     }
 
     @Test func switchingTheLoginItemEndsTheFirstRunReview() async {

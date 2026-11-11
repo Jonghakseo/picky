@@ -54,7 +54,7 @@ struct PickyLoginItemSettingRow: View {
                     .pickyHubSelectableText()
             }
         }
-        .onAppear { controller.refresh() }
+        .onAppear { controller.switchDidAppear() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             controller.refresh()
         }

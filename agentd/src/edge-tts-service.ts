@@ -3,6 +3,24 @@ import type { Readable } from "node:stream";
 
 export const EDGE_TTS_MAX_INPUT_CHARACTERS = 5_000;
 export const EDGE_TTS_TIMEOUT_MS = 30_000;
+// Microsoft answers a healthy handshake in well under a second and the first audio frame within about 300ms. Since late October
+// 2026 the endpoint sometimes refuses a new connection with 503, leaves the handshake unanswered, or accepts the text and stays
+// silent. These limits end such an attempt early enough that another connection can still speak the sentence.
+const EDGE_TTS_CONNECT_TIMEOUT_MS = 3_000;
+const EDGE_TTS_FIRST_AUDIO_TIMEOUT_MS = 4_000;
+const EDGE_TTS_MAX_ATTEMPTS = 3;
+/** No new attempt starts later than this after the request began: past it the app's macOS voice is the faster answer. */
+const EDGE_TTS_RETRY_WINDOW_MS = 6_000;
+
+type EdgeTTSLog = (event: string, fields: Record<string, string | number | boolean>) => void;
+
+export interface EdgeTTSServiceOptions {
+  /** How long an attempt may wait for its first audio frame. */
+  firstAudioTimeoutMs?: number;
+  /** How long after the request began a failed attempt may still be followed by another. */
+  retryWindowMs?: number;
+  log?: EdgeTTSLog;
+}
 
 export interface EdgeTTSVoice {
   shortName: string;
@@ -16,11 +34,11 @@ interface EdgeTTSStreamResult {
 }
 
 // msedge-tts owns the endpoint and its Sec-MS-GEC signature (v2 since 2.1.1)
-// and retries a 403 once after correcting for clock skew. Its own connection
-// (10s) and idle-synthesis (60s) limits stay at their defaults; the service's
-// timeout below bounds each whole operation.
+// and retries a 403 once after correcting for clock skew. Its idle-synthesis
+// limit (60s) stays at the default; the service's timeout below bounds each
+// whole operation.
 function createEdgeClient(): EdgeTTSClient {
-  return new MsEdgeTTS();
+  return new MsEdgeTTS({ connectionTimeoutMs: EDGE_TTS_CONNECT_TIMEOUT_MS });
 }
 
 interface PooledClient {
@@ -63,6 +81,7 @@ export class EdgeTTSService {
     private readonly createClient: () => EdgeTTSClient = createEdgeClient,
     private readonly timeoutMs = EDGE_TTS_TIMEOUT_MS,
     private readonly maxPoolSize = 4,
+    private readonly options: EdgeTTSServiceOptions = {},
   ) {}
 
   async listVoices(): Promise<EdgeTTSVoice[]> {
@@ -116,9 +135,37 @@ export class EdgeTTSService {
     }
   }
 
+  /**
+   * One sentence, tried on up to three connections. A failed attempt has given the caller nothing yet (the audio is collected
+   * whole before it is returned), so another connection can take over without the listener hearing a cut. The first attempt uses
+   * the warm pooled connection; a later one opens a new connection, because an idle pooled one may be as stale as the one that
+   * failed. Without this the app speaks the sentence in the macOS voice, in the middle of a reply in the Edge voice.
+   */
   private async synthesizeAt(text: string, voiceName: string, signal?: AbortSignal): Promise<Buffer> {
+    const startedAt = Date.now();
+    const deadline = startedAt + this.timeoutMs;
+    const retryWindowMs = this.options.retryWindowMs ?? EDGE_TTS_RETRY_WINDOW_MS;
+    for (let attempt = 1; ; attempt += 1) {
+      const attemptStartedAt = Date.now();
+      try {
+        return await this.synthesizeOnce(text, voiceName, deadline, signal, attempt > 1);
+      } catch (error) {
+        const failure = error instanceof EdgeTTSServiceError ? error : serviceError("Microsoft Edge speech synthesis failed.", error);
+        const now = Date.now();
+        const retry = failure.statusCode >= 500 && !signal?.aborted && attempt < EDGE_TTS_MAX_ATTEMPTS && now - startedAt < retryWindowMs && now < deadline;
+        // The response only says "synthesis failed"; this line keeps what Microsoft or the socket actually answered.
+        if (failure.statusCode !== 499) {
+          this.options.log?.("edge tts attempt failed", { attempt, ms: now - attemptStartedAt, status: failure.statusCode, error: underlyingMessage(failure), retry, chars: text.length });
+        }
+        if (!retry) throw failure;
+      }
+    }
+  }
+
+  private async synthesizeOnce(text: string, voiceName: string, deadline: number, signal: AbortSignal | undefined, newConnection: boolean): Promise<Buffer> {
     if (signal?.aborted) throw new EdgeTTSServiceError("Microsoft Edge speech synthesis was cancelled.", 499);
-    const pooled = this.acquire(voiceName);
+    const remainingMs = Math.max(1, deadline - Date.now());
+    const pooled = this.acquire(voiceName, newConnection);
 
     try {
       // Configure (and open the WS) only once per pooled client. A reused
@@ -128,13 +175,16 @@ export class EdgeTTSService {
         await withClientTimeout(
           pooled.client.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3),
           pooled.client,
-          this.timeoutMs,
+          remainingMs,
           signal,
         );
         pooled.configured = true;
       }
       const { audioStream } = pooled.client.toStream(escapeSSMLText(text));
-      const audio = await collectAudio(audioStream, pooled.client, this.timeoutMs, signal, { closeClientOnError: false });
+      const audio = await collectAudio(audioStream, pooled.client, Math.max(1, deadline - Date.now()), signal, {
+        closeClientOnError: false,
+        firstAudioTimeoutMs: this.options.firstAudioTimeoutMs ?? EDGE_TTS_FIRST_AUDIO_TIMEOUT_MS,
+      });
       this.release(pooled);
       return audio;
     } catch (error) {
@@ -153,8 +203,8 @@ export class EdgeTTSService {
     }
   }
 
-  private acquire(voice: string): PooledClient {
-    const idle = this.pool.find((entry) => !entry.busy && entry.voice === voice);
+  private acquire(voice: string, newConnection = false): PooledClient {
+    const idle = newConnection ? undefined : this.pool.find((entry) => !entry.busy && entry.voice === voice);
     if (idle) {
       idle.busy = true;
       return idle;
@@ -245,7 +295,7 @@ function collectAudio(
   client: EdgeTTSClient,
   timeoutMs: number,
   signal?: AbortSignal,
-  options: { closeClientOnError?: boolean } = {},
+  options: { closeClientOnError?: boolean; firstAudioTimeoutMs?: number } = {},
 ): Promise<Buffer> {
   const closeClientOnError = options.closeClientOnError ?? true;
   return new Promise((resolve, reject) => {
@@ -257,6 +307,7 @@ function collectAudio(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(firstAudioTimer);
       signal?.removeEventListener("abort", onAbort);
       stream.removeAllListeners("data");
       stream.removeAllListeners("end");
@@ -275,13 +326,20 @@ function collectAudio(
     };
     const onAbort = () => abort("Microsoft Edge speech synthesis was cancelled.", 499);
     const timer = setTimeout(() => abort("Microsoft Edge speech synthesis timed out.", 504), timeoutMs);
+    // A connection that took the text and then says nothing is not coming back; the whole-operation limit alone would wait it out.
+    const firstAudioTimer = options.firstAudioTimeoutMs === undefined
+      ? undefined
+      : setTimeout(() => abort("Microsoft Edge sent no audio in time.", 504), options.firstAudioTimeoutMs);
 
     if (signal?.aborted) {
       onAbort();
       return;
     }
     signal?.addEventListener("abort", onAbort, { once: true });
-    stream.on("data", (chunk: Buffer | Uint8Array | string) => chunks.push(Buffer.from(chunk)));
+    stream.on("data", (chunk: Buffer | Uint8Array | string) => {
+      clearTimeout(firstAudioTimer);
+      chunks.push(Buffer.from(chunk));
+    });
     stream.once("error", (error) => settle({ error: serviceError("Microsoft Edge speech synthesis failed.", error) }));
     stream.once("end", () => {
       ended = true;
@@ -296,6 +354,11 @@ function collectAudio(
       if (!ended) settle({ error: new EdgeTTSServiceError("Microsoft Edge returned truncated audio.") });
     });
   });
+}
+
+/** What the package or the socket reported, for the log: the service's own message when nothing lies under it. */
+function underlyingMessage(error: EdgeTTSServiceError): string {
+  return error.cause instanceof Error ? error.cause.message : error.message;
 }
 
 function serviceError(message: string, error: unknown): EdgeTTSServiceError {

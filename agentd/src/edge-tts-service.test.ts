@@ -192,7 +192,90 @@ describe("EdgeTTSService", () => {
       close: () => { closed += 1; },
     }));
     await expect(truncated.synthesize("hello", "en-US-AriaNeural")).rejects.toMatchObject({ message: "Microsoft Edge returned truncated audio." });
-    expect(closed).toBe(2);
+    // Every attempt's client is closed: three attempts for each of the two sentences.
+    expect(closed).toBe(6);
+  });
+
+  it("speaks the sentence on a new connection when Microsoft refuses the first one", async () => {
+    const created: number[] = [];
+    const closed: number[] = [];
+    const logged: Array<Record<string, unknown>> = [];
+    const service = new EdgeTTSService(() => {
+      const index = created.push(created.length);
+      return client({
+        setMetadata: async () => {
+          if (index === 1) throw new Error("Edge TTS WebSocket error: Unexpected server response: 503");
+        },
+        toStream: () => ({ audioStream: Readable.from([Buffer.from(`audio-${index}`)]) }),
+        close: () => { closed.push(index); },
+      });
+    }, undefined, undefined, { log: (_event, fields) => logged.push(fields) });
+    try {
+      await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("audio-2"));
+      expect(closed).toEqual([1]);
+      expect(logged).toEqual([expect.objectContaining({ attempt: 1, status: 502, retry: true, error: "Edge TTS WebSocket error: Unexpected server response: 503" })]);
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it("leaves a stale pooled connection alone when it retries", async () => {
+    let created = 0;
+    const turnsByClient: number[] = [];
+    const service = new EdgeTTSService(() => {
+      created += 1;
+      const index = created;
+      let turns = 0;
+      return client({
+        toStream: () => {
+          turns += 1;
+          turnsByClient[index] = turns;
+          // Clients 1 and 2 answer their first sentence; afterwards they are the stale pooled connections.
+          if (index <= 2 && turns === 1) {
+            const stream = new Readable({ read() {} });
+            setTimeout(() => { stream.push(Buffer.from("mp3")); stream.push(null); }, 5);
+            return { audioStream: stream };
+          }
+          if (index <= 2) return { audioStream: Readable.from([]) };
+          return { audioStream: Readable.from([Buffer.from(`fresh-${index}`)]) };
+        },
+      });
+    });
+    try {
+      await Promise.all([service.synthesize("a", "ko-KR-SunHiNeural"), service.synthesize("b", "ko-KR-SunHiNeural")]);
+      // Two idle connections are pooled. The first one fails; the retry must not pick the second.
+      await expect(service.synthesize("c", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("fresh-3"));
+      expect(turnsByClient[2]).toBe(1);
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it("moves on from a connection that accepts the text and sends no audio", async () => {
+    let created = 0;
+    const service = new EdgeTTSService(() => {
+      created += 1;
+      const index = created;
+      return client({
+        toStream: () => ({ audioStream: index === 1 ? new Readable({ read() {} }) : Readable.from([Buffer.from("spoken")]) }),
+      });
+    }, undefined, undefined, { firstAudioTimeoutMs: 10 });
+    try {
+      await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("spoken"));
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it("stops retrying once the sentence would be late anyway", async () => {
+    let created = 0;
+    const service = new EdgeTTSService(() => {
+      created += 1;
+      return client({ toStream: () => ({ audioStream: new Readable({ read() {} }) }) });
+    }, undefined, undefined, { firstAudioTimeoutMs: 30, retryWindowMs: 20 });
+
+    await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).rejects.toMatchObject({ statusCode: 504 });
+    expect(created).toBe(1);
   });
 
   it("bounds stalled Edge client setup and closes it", async () => {
@@ -281,16 +364,22 @@ describe("EdgeTTSService", () => {
 
   it("cancels the underlying stream and client", async () => {
     let closed = 0;
+    let created = 0;
     const controller = new AbortController();
-    const service = new EdgeTTSService(() => client({
-      toStream: () => ({ audioStream: new Readable({ read() {} }) }),
-      close: () => { closed += 1; },
-    }));
+    const service = new EdgeTTSService(() => {
+      created += 1;
+      return client({
+        toStream: () => ({ audioStream: new Readable({ read() {} }) }),
+        close: () => { closed += 1; },
+      });
+    });
     const result = service.synthesize("hello", "en-US-AriaNeural", controller.signal);
     controller.abort();
 
     await expect(result).rejects.toMatchObject({ statusCode: 499 });
     expect(closed).toBeGreaterThanOrEqual(1);
+    // A cancelled sentence is not wanted any more: no second connection opens for it.
+    expect(created).toBe(1);
   });
 });
 

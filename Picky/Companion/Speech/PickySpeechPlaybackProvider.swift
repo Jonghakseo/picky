@@ -32,12 +32,18 @@ protocol PickySpeechPlaybackProvider: AnyObject {
     /// is likely. Providers with a costly first connection open it here.
     /// Default is a no-op.
     func prepareForUpcomingSpeech()
+
+    /// Names the reply the next `speak` belongs to (its context id), or nil for
+    /// an utterance that belongs to no reply. A provider that can change voice
+    /// between utterances uses it to keep one reply in one voice. Default is a no-op.
+    func setCurrentReply(_ replyID: String?)
 }
 
 extension PickySpeechPlaybackProvider {
     var supportsIncrementalPlayback: Bool { false }
     func prefetch(_ utterance: String) {}
     func prepareForUpcomingSpeech() {}
+    func setCurrentReply(_ replyID: String?) {}
 }
 
 enum PickySpeechPlaybackProviderFactory {
@@ -317,8 +323,24 @@ final class PickyFallbackSpeechPlaybackProvider: PickySpeechPlaybackProvider {
     /// ends up playing after a possible primary failover. No-op on providers that
     /// do not implement prefetch.
     func prefetch(_ utterance: String) {
-        primary.prefetch(utterance)
+        // A reply that already moved to the fallback voice will not use the primary's audio.
+        if !isCurrentReplyOnFallback { primary.prefetch(utterance) }
         fallback.prefetch(utterance)
+    }
+
+    /// The primary and the fallback sound like different people (an Edge voice
+    /// and the macOS voice). Once the primary fails inside a reply, the rest of
+    /// that reply stays on the fallback, so the listener hears one voice change
+    /// at most and never a switch back mid-reply. The next reply tries the
+    /// primary again.
+    func setCurrentReply(_ replyID: String?) {
+        currentReplyID = replyID
+        if fallbackReplyID != replyID { fallbackReplyID = nil }
+    }
+
+    private var isCurrentReplyOnFallback: Bool {
+        guard let currentReplyID else { return false }
+        return fallbackReplyID == currentReplyID
     }
 
     func prepareForUpcomingSpeech() {
@@ -330,6 +352,9 @@ final class PickyFallbackSpeechPlaybackProvider: PickySpeechPlaybackProvider {
     let primary: any PickySpeechPlaybackProvider
     let fallback: any PickySpeechPlaybackProvider
     private var activeSpeechID: UUID?
+    private var currentReplyID: String?
+    /// The reply whose remaining sentences go straight to the fallback.
+    private var fallbackReplyID: String?
 
     init(primary: any PickySpeechPlaybackProvider, fallback: any PickySpeechPlaybackProvider) {
         self.primary = primary
@@ -348,11 +373,17 @@ final class PickyFallbackSpeechPlaybackProvider: PickySpeechPlaybackProvider {
         let speechID = UUID()
         activeSpeechID = speechID
 
+        let replyID = currentReplyID
+        guard !isCurrentReplyOnFallback else {
+            return startFallback(speechID: speechID, utterance: utterance, onFinish: onFinish)
+        }
+
         let startedPrimary = primary.speak(utterance) { [weak self] didFinish in
             Task { @MainActor [weak self] in
                 self?.handlePrimaryFinished(
                     speechID: speechID,
                     utterance: utterance,
+                    replyID: replyID,
                     didFinish: didFinish,
                     onFinish: onFinish
                 )
@@ -360,6 +391,7 @@ final class PickyFallbackSpeechPlaybackProvider: PickySpeechPlaybackProvider {
         }
 
         guard startedPrimary else {
+            fallbackReplyID = replyID
             return startFallback(speechID: speechID, utterance: utterance, onFinish: onFinish)
         }
         return true
@@ -374,6 +406,7 @@ final class PickyFallbackSpeechPlaybackProvider: PickySpeechPlaybackProvider {
     private func handlePrimaryFinished(
         speechID: UUID,
         utterance: String,
+        replyID: String?,
         didFinish: Bool,
         onFinish: @escaping (Bool) -> Void
     ) {
@@ -384,6 +417,7 @@ final class PickyFallbackSpeechPlaybackProvider: PickySpeechPlaybackProvider {
             return
         }
 
+        fallbackReplyID = replyID
         print("🔊 TTS primary failed — falling back to \(fallback.displayName)")
         _ = startFallback(speechID: speechID, utterance: utterance, onFinish: onFinish)
     }

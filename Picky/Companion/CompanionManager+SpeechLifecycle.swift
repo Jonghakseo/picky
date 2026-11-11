@@ -27,6 +27,7 @@ extension CompanionManager {
         reduceVoiceInteraction(.agentReply(text: utterance, shouldSpeak: true, speechID: speechID, timerID: speechID, inputID: interactionVoiceInputID, now: Date()))
 
         logSpeech("system start speechID=\(speechID) provider=\(speechPlaybackProvider.displayName) chars=\(utterance.count)")
+        speechPlaybackProvider.setCurrentReply(nil)
         guard speechPlaybackProvider.speak(utterance, onFinish: { [weak self] didFinish in
             Task { @MainActor [weak self] in
                 self?.logSpeech("system provider callback speechID=\(speechID) didFinish=\(didFinish)")
@@ -201,6 +202,8 @@ extension CompanionManager {
         reduceVoiceInteraction(.agentReply(text: text, shouldSpeak: true, speechID: speechID, timerID: speechID, inputID: interactionVoiceInputID, now: Date()))
 
         logSpeech("interaction start speechID=\(speechID) provider=\(speechPlaybackProvider.displayName) chars=\(text.count) context=\(contextID ?? "none")")
+        // Every sentence of one reply carries the reply's context id.
+        speechPlaybackProvider.setCurrentReply(contextID)
         guard speechPlaybackProvider.speak(text, onFinish: { [weak self] didFinish in
             Task { @MainActor [weak self] in
                 self?.logSpeech("interaction provider callback speechID=\(speechID) didFinish=\(didFinish) context=\(contextID ?? "none")")

@@ -433,6 +433,39 @@ struct EdgeTTSSpeechPlaybackProviderTests {
         #expect(fallback.speakCount == 1)
     }
 
+    /// A reply must not go back to the Edge voice after one sentence fell back
+    /// to the macOS voice; the next reply tries Edge again.
+    @MainActor
+    @Test func replyStaysOnFallbackVoiceAfterPrimaryFailsAndNextReplyTriesPrimaryAgain() async throws {
+        EdgeTTSCountingURLProtocol.requestCount = 0
+        // The stub's bytes are not playable audio, so every primary sentence fails after its request.
+        let primary = EdgeTTSSpeechPlaybackProvider(
+            voice: "ko-KR-SunHiNeural",
+            connectionInfoStore: EdgeTTSFakeConnectionStore(connection: PickyAgentdConnectionInfo(url: "ws://127.0.0.1:17631", token: "test-token")),
+            urlSession: edgeTTSTestSession(protocolClass: EdgeTTSCountingURLProtocol.self)
+        )
+        let fallback = EdgeTTSFallbackProvider()
+        let provider = PickyFallbackSpeechPlaybackProvider(primary: primary, fallback: fallback)
+
+        provider.setCurrentReply("reply-1")
+        provider.speak("first sentence") { _ in }
+        try await waitForEdgeTTSCondition { fallback.speakCount == 1 }
+        #expect(EdgeTTSCountingURLProtocol.requestCount == 1)
+        fallback.complete(true)
+
+        provider.setCurrentReply("reply-1")
+        provider.prefetch("third sentence")
+        provider.speak("second sentence") { _ in }
+        #expect(fallback.speakCount == 2)
+        fallback.complete(true)
+        // Neither the second sentence nor the queued third one asked the primary again.
+        #expect(EdgeTTSCountingURLProtocol.requestCount == 1)
+
+        provider.setCurrentReply("reply-2")
+        provider.speak("next reply") { _ in }
+        try await waitForEdgeTTSCondition { EdgeTTSCountingURLProtocol.requestCount == 2 }
+    }
+
     @MainActor
     @Test func supportsIncrementalPlaybackSoNarrationStreamsPerSentence() {
         let provider = EdgeTTSSpeechPlaybackProvider(

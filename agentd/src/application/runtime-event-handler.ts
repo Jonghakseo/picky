@@ -702,7 +702,10 @@ export class RuntimeEventHandler {
     const request = mapExtensionUiRequest(rawRequest);
     if (this.dependencies.getSession(sessionId).asyncWorkSummary && request.sessionId !== sessionId) return;
     if (!waitsForInput) {
-      if (request.method === "setWidget") return;
+      // Status bars and widgets are terminal chrome. An extension may repaint them every second
+      // (delayed-action's countdown does while a delay is pending), and a log line per repaint grew
+      // one Pickle's logs to 292k lines and 7.9 MB.
+      if (request.method === "setWidget" || request.method === "setStatus") return;
       await this.dependencies.appendLog(sessionId, extensionUiLogLine(request));
       if (request.method === "notify") {
         // Do NOT flush the in-flight assistant draft here. notify is a background

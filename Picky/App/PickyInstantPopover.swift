@@ -50,6 +50,25 @@ private final class PickyInstantPopoverPositioningView: NSView {
     }
 }
 
+/// Near-solid layer between the popover's system material and its content.
+///
+/// The system material alone lets the backdrop through: over a bright wallpaper the
+/// popover took on its color and `textSecondary` fell to about 2:1 contrast (seen on
+/// macOS 27, 2026-11). The Dock shell had the same problem and the same answer
+/// (`DS.Colors.dockShellScrim`). The view sits in the popover's frame view rather than in
+/// the content, so the arrow is covered as well.
+private final class PickyInstantPopoverScrimView: NSView {
+    override var wantsUpdateLayer: Bool { true }
+
+    // Never takes a click meant for the content above it.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    // AppKit calls this again when the appearance changes, with the view's appearance current.
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor(DS.Colors.dockShellScrim).cgColor
+    }
+}
+
 private final class PickyInstantPopoverHostingController: NSHostingController<AnyView> {
     var onCancel: (() -> Void)?
 
@@ -211,6 +230,17 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             popover.contentViewController = host
             let target = pointsAtClick ? Self.clickRect(NSApp.currentEvent, in: view) ?? view.bounds : view.bounds
             popover.show(relativeTo: target, of: view, preferredEdge: arrowEdge.nsRectEdge)
+            installScrim(under: host.view)
+        }
+
+        /// The frame view exists only once the popover is shown, and each show gets a new one.
+        private func installScrim(under contentView: NSView) {
+            guard let frameView = contentView.superview,
+                  !frameView.subviews.contains(where: { $0 is PickyInstantPopoverScrimView }) else { return }
+            let scrim = PickyInstantPopoverScrimView(frame: frameView.bounds)
+            scrim.autoresizingMask = [.width, .height]
+            scrim.wantsLayer = true
+            frameView.addSubview(scrim, positioned: .below, relativeTo: contentView)
         }
 
         /// A small rect at the mouse click that is presenting the popover, or

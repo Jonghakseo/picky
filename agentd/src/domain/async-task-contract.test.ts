@@ -81,7 +81,7 @@ describe("async task shared contract", () => {
     expect(minimal.agentCycle).toEqual(original.agentCycle);
     expect(minimal.asyncWorkSummary).toEqual(original.asyncWorkSummary);
     expect(minimal.asyncTasks).toBeUndefined();
-    const bounded = boundedSessionForProjectionSnapshot({ ...original, logs: ["x".repeat(9 * 1024 * 1024)] }, { epoch: "epoch" });
+    const bounded = boundedSessionForProjectionSnapshot({ ...original, messages: [{ id: "oversized", kind: "agent_text", createdAt: "2026-08-24T00:00:00.000Z", text: "x".repeat(9 * 1024 * 1024) }] }, { epoch: "epoch" });
     expect(bounded.session?.asyncWorkSummary?.uncertainExecutionCount).toBe(1);
     expect(bounded.omittedFields).toEqual(expect.arrayContaining(["asyncTasks", "completionTickets", "asyncControl"]));
     expect(bounded.session?.asyncTasks).toBeUndefined();

@@ -87,9 +87,19 @@ function boundedSessionForFrame(
 ): { session?: PickyAgentSessionParsed; omittedFields: string[] } {
   if (eventPayloadByteLength(payload(session, [])) <= APP_EVENT_SAFE_PAYLOAD_BYTE_LIMIT) return { session, omittedFields: [] };
 
-  const asyncOmissions = ["asyncTasks", "completionTickets", "asyncControl"].filter((field) => field in session);
-  const withoutAsync = protocolSession({ ...session, asyncTasks: undefined, completionTickets: undefined, asyncControl: undefined });
-  if (asyncOmissions.length && eventPayloadByteLength(payload(withoutAsync, asyncOmissions)) <= APP_EVENT_SAFE_PAYLOAD_BYTE_LIMIT) {
+  // Log lines go first: no screen needs them to draw the conversation, and a
+  // Pickle whose extension logs every second keeps hundreds of thousands of them
+  // (one 14 MB session held 7.9 MB of logs). Dropping messages while the logs
+  // stayed left such a Pickle's room empty on the phone and after a recovery.
+  const logOmissions = session.logs.length > 0 ? ["logs"] : [];
+  const withoutLogs = logOmissions.length ? protocolSession({ ...session, logs: [] }) : session;
+  if (logOmissions.length && eventPayloadByteLength(payload(withoutLogs, logOmissions)) <= APP_EVENT_SAFE_PAYLOAD_BYTE_LIMIT) {
+    return { session: withoutLogs, omittedFields: logOmissions };
+  }
+
+  const asyncOmissions = [...logOmissions, ...["asyncTasks", "completionTickets", "asyncControl"].filter((field) => field in session)];
+  const withoutAsync = protocolSession({ ...withoutLogs, asyncTasks: undefined, completionTickets: undefined, asyncControl: undefined });
+  if (asyncOmissions.length > logOmissions.length && eventPayloadByteLength(payload(withoutAsync, asyncOmissions)) <= APP_EVENT_SAFE_PAYLOAD_BYTE_LIMIT) {
     return { session: withoutAsync, omittedFields: asyncOmissions };
   }
   const withoutSubagentRuns = protocolSession({ ...withoutAsync, subagentRuns: [] });

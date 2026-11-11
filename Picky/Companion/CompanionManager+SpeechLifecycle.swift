@@ -202,7 +202,6 @@ extension CompanionManager {
         reduceVoiceInteraction(.agentReply(text: text, shouldSpeak: true, speechID: speechID, timerID: speechID, inputID: interactionVoiceInputID, now: Date()))
 
         logSpeech("interaction start speechID=\(speechID) provider=\(speechPlaybackProvider.displayName) chars=\(text.count) context=\(contextID ?? "none")")
-        // Every sentence of one reply carries the reply's context id.
         speechPlaybackProvider.setCurrentReply(contextID)
         guard speechPlaybackProvider.speak(text, onFinish: { [weak self] didFinish in
             Task { @MainActor [weak self] in

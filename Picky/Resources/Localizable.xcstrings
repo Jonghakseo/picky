@@ -10720,6 +10720,22 @@
         }
       }
     },
+    "pickle.placeholderTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 피클"
+          }
+        }
+      }
+    },
     "dock.recentFolders.forgetFrequent": {
       "localizations": {
         "en": {

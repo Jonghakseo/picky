@@ -125,7 +125,7 @@ final class PickySessionStore {
 
         return PickySessionListViewModel.SessionCard(
             id: metadata.id,
-            title: metadata.title,
+            title: metadata.shownTitle,
             status: metadata.status,
             cwd: metadata.cwd,
             createdAt: metadata.createdAt,
@@ -195,7 +195,7 @@ final class PickySessionStore {
         }()
         return PickyAgentSession(
             id: metadata.id,
-            title: metadata.title,
+            title: metadata.shownTitle,
             titleOrigin: metadata.titleOrigin,
             status: metadata.status,
             cwd: metadata.cwd,

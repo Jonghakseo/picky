@@ -6229,7 +6229,8 @@ struct PickySessionViewModelTests {
         ))))
 
         let card = try #require(viewModel.sessions.first)
-        #expect(card.title == "New Pickle · picky")
+        // The daemon's English placeholder is shown with the app's own word for it.
+        #expect(card.title == "\(L10n.t("pickle.placeholderTitle")) · picky")
         #expect(card.status == .waiting_for_input)
         #expect(card.lastSummary == "Ready for instructions")
         #expect(card.messages.isEmpty)
@@ -6260,7 +6261,8 @@ struct PickySessionViewModelTests {
         ))))
 
         let card = try #require(viewModel.sessions.first)
-        #expect(card.title == "New Pickle · picky")
+        // The daemon's English placeholder is shown with the app's own word for it.
+        #expect(card.title == "\(L10n.t("pickle.placeholderTitle")) · picky")
         #expect(card.status == .waiting_for_input)
         #expect(card.lastSummary == "Ready for instructions")
         #expect(card.messages.isEmpty)

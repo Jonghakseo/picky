@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PickyAgentSession, PickySessionMessage } from "../../../src/protocol";
 import type { RemoteRoom } from "../../../src/remote/protocol";
+import { setLocale } from "./i18n";
 import { AppStore } from "./store";
 import type { Transport, TransportHandlers } from "./transport";
 
@@ -54,6 +55,22 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("room list updates", () => {
+  it("shows a Pickle nobody has named yet in this phone's language, in the list and in later updates", () => {
+    // The build inlines the strings; a test run has none, so this gives the two the store asks for.
+    vi.stubGlobal("__STRINGS__", { ko: { "remote.roomList.newPickle": "새 피클" }, en: { "remote.roomList.newPickle": "New Pickle" } });
+    setLocale("ko");
+    try {
+      const { store, receive } = phone();
+      receive({ type: "rooms", rooms: [{ ...room("p1"), title: "New Pickle · picky" }, { ...room("p2"), title: "Fix login" }], groups: [], folders });
+      expect(store.rooms.value.map((entry) => entry.title)).toEqual(["새 피클 · picky", "Fix login"]);
+
+      receive({ type: "rooms.update", rooms: [{ ...room("p2", "running"), title: "New Pickle" }] });
+      expect(store.room("p2")?.title).toBe("새 피클");
+    } finally {
+      setLocale("en");
+    }
+  });
+
   it("replaces the rooms an update names and keeps every other room as it was", () => {
     const { store, receive } = phone();
     receive({ type: "rooms", rooms: [room("p1"), room("p2")], groups: [], folders });

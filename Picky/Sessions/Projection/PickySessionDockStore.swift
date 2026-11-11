@@ -39,7 +39,7 @@ struct PickySessionDockProjection: Equatable {
         id = metadata.id
         self.piSessionFilePath = piSessionFilePath ?? metadata.piSessionFilePath
         nextScheduledMessageAt = scheduledMessages.map(\.dueAt).min()
-        title = metadata.title
+        title = metadata.shownTitle
         status = metadata.status
         cwd = metadata.cwd
         self.todoState = todoState

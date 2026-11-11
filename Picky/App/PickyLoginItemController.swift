@@ -43,8 +43,9 @@ final class PickyMainAppLoginItemService: PickyLoginItemService {
 
 enum PickyLoginItemLaunchPolicy {
     enum Action: Equatable {
-        /// First launch of a new install: open at login is on by default, and the
-        /// first-run checklist shows the switch so the user can turn it off.
+        /// First launch of a new install: open at login is on by default. The
+        /// registration itself waits until the switch is first shown, so macOS's
+        /// "Login Item Added" notice never arrives before any Picky window.
         case registerByDefault
         /// Leave macOS's current state alone.
         case keepCurrentState
@@ -84,6 +85,9 @@ final class PickyLoginItemController: ObservableObject {
     /// changed by the user yet.
     @Published private(set) var needsFirstRunReview: Bool
 
+    /// A fresh install's default registration that has not happened yet.
+    private var defaultRegistrationPending: Bool
+
     private let service: PickyLoginItemService
     private let settingsStore: PickySettingsStore
     private let persistence: PickySettingsPersistenceCoordinator
@@ -99,12 +103,15 @@ final class PickyLoginItemController: ObservableObject {
         self.settingsStore = settingsStore
         self.persistence = persistence ?? .shared(for: settingsStore)
         self.status = service.status
-        self.needsFirstRunReview = settingsStore.load().loginItemFirstRunReviewPending
+        let settings = settingsStore.load()
+        self.needsFirstRunReview = settings.loginItemFirstRunReviewPending
+        self.defaultRegistrationPending = settings.loginItemDefaultRegistrationPending
     }
 
     var isOn: Bool { status != .disabled }
 
-    /// Call once at launch. Records the choice so later launches never register again.
+    /// Call once at launch. Records the choice so later launches never decide again.
+    /// A fresh install only notes that the default is owed; `switchDidAppear` pays it.
     func applyLaunchPolicy(isFreshInstall: Bool) {
         let settings = settingsStore.load()
         let action = PickyLoginItemLaunchPolicy.action(
@@ -112,14 +119,27 @@ final class PickyLoginItemController: ObservableObject {
             isFreshInstall: isFreshInstall
         )
         if action == .registerByDefault {
+            needsFirstRunReview = true
+            defaultRegistrationPending = true
+        }
+        if !settings.loginItemChoiceRecorded { recordChoice(byDefault: action == .registerByDefault) }
+        refresh()
+    }
+
+    /// Every view that shows the open-at-login switch calls this when it appears. The first
+    /// time on a fresh install, it registers the default, so the switch reads "on" and
+    /// macOS's notice arrives beside the control that turns it off. A user who never reaches
+    /// a switch is never registered; the owed default survives relaunches until then.
+    func switchDidAppear() {
+        if defaultRegistrationPending {
+            defaultRegistrationPending = false
+            persistence.enqueue { $0.loginItemDefaultRegistrationPending = false }
             do {
                 try service.register()
             } catch {
                 print("⚠️ Picky: Failed to register as login item: \(error)")
             }
-            needsFirstRunReview = true
         }
-        if !settings.loginItemChoiceRecorded { recordChoice(firstRunReviewPending: action == .registerByDefault) }
         refresh()
     }
 
@@ -131,7 +151,12 @@ final class PickyLoginItemController: ObservableObject {
         } catch {
             lastError = error.localizedDescription
         }
-        recordChoice(firstRunReviewPending: false)
+        // An explicit choice replaces a default that was still owed.
+        if defaultRegistrationPending {
+            defaultRegistrationPending = false
+            persistence.enqueue { $0.loginItemDefaultRegistrationPending = false }
+        }
+        recordChoice(byDefault: false)
         acknowledgeFirstRunChoice()
         refresh()
     }
@@ -155,11 +180,12 @@ final class PickyLoginItemController: ObservableObject {
 
     /// Goes through the shared settings writer so it is ordered with other writes;
     /// the coordinator logs a failed write instead of dropping it silently.
-    private func recordChoice(firstRunReviewPending: Bool) {
+    private func recordChoice(byDefault: Bool) {
         persistence.enqueue { settings in
             guard !settings.loginItemChoiceRecorded else { return }
             settings.loginItemChoiceRecorded = true
-            settings.loginItemFirstRunReviewPending = firstRunReviewPending
+            settings.loginItemFirstRunReviewPending = byDefault
+            settings.loginItemDefaultRegistrationPending = byDefault
         }
     }
 }

@@ -105,7 +105,10 @@ struct PickyQuestionOptionRow<Accessory: View>: View {
     @ViewBuilder var accessory: () -> Accessory
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
+        // The row's padding lives inside the button label so the whole bordered
+        // box is clickable, not just the text and indicator inside it.
+        VStack(alignment: .leading, spacing: 0) {
             Button(action: action) {
                 HStack(alignment: .top, spacing: 8) {
                     PickyQuestionSelectionIndicator(kind: kind, selected: selected)
@@ -129,7 +132,10 @@ struct PickyQuestionOptionRow<Accessory: View>: View {
                         PickyQuestionKeycap(text: keyHint)
                     }
                 }
-                .contentShape(Rectangle())
+                .padding(.horizontal, DS.Spacing.space2)
+                .padding(.vertical, PickyQuestionFormMetrics.optionRowVerticalPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(shape)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(PickyBubbleMarkdown.displayString(for: label))
@@ -137,16 +143,13 @@ struct PickyQuestionOptionRow<Accessory: View>: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
             accessory()
                 .padding(.leading, PickyQuestionFormMetrics.optionAccessoryIndent)
+                .padding(.horizontal, DS.Spacing.space2)
+                .padding(.bottom, PickyQuestionFormMetrics.optionRowVerticalPadding)
         }
-        .padding(.horizontal, DS.Spacing.space2)
-        .padding(.vertical, PickyQuestionFormMetrics.optionRowVerticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
-                .fill(selected ? DS.Colors.accentSubtle : rowFill)
-        )
+        .background(shape.fill(selected ? DS.Colors.accentSubtle : rowFill))
         .overlay(
-            RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
+            shape
                 .strokeBorder(selected ? DS.Colors.accent.opacity(0.7) : DS.Colors.borderSubtle, lineWidth: selected ? 1 : 0.5)
         )
         .hoverAffordance()

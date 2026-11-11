@@ -780,7 +780,7 @@ private struct PickyHubPermissionRows: View {
     var body: some View {
         PickyHubSettingsCard("hub.settings.permissions.title", summary: "hub.settings.permissions.summary") {
             permissionRow(
-                "hub.settings.permission.screen",
+                PickyL10nKey(WindowPositionManager.screenRecordingPermissionTitleKey()),
                 purpose: "onboarding.permission.screenRecording.purpose",
                 target: .screenRecording,
                 granted: permissions.hasScreenRecording

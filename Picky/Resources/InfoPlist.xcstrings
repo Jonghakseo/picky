@@ -1,0 +1,78 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSAppleEventsUsageDescription": {
+      "comment": "Shown by macOS in its permission prompt. Keep in step with Picky/Info.plist.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky reads the front browser tab's address and title when you make a request, so your question comes with the page you are looking at."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청할 때 맨 앞 브라우저 탭의 주소와 제목을 읽어, 보고 있는 페이지와 함께 질문을 보내요."
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "comment": "Shown by macOS in its permission prompt. Keep in step with Picky/Info.plist.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky listens only while you speak a request or record a meeting."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청을 말하거나 회의를 기록하는 동안에만 들어요."
+          }
+        }
+      }
+    },
+    "NSScreenCaptureUsageDescription": {
+      "comment": "Shown by macOS in its permission prompt. Keep in step with Picky/Info.plist.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky captures the screen only when you make a request, so your question comes with what you are looking at. It also records the Mac's sound while you record a meeting."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청할 때만 화면을 캡처해, 보고 있는 화면과 함께 질문을 보내요. 회의를 기록하는 동안에는 Mac의 소리도 기록해요."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "comment": "Shown by macOS in its permission prompt. Keep in step with Picky/Info.plist.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky turns what you say into text on this Mac when you speak a request or record a meeting."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청을 말하거나 회의를 기록할 때 말한 내용을 이 Mac에서 글로 바꿔요."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

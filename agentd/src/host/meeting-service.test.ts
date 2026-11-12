@@ -284,6 +284,26 @@ describe("RecordingIsCaptured", () => {
     expect(worker.last("meetingTranscriptionRequested").speakerCount).toBeUndefined();
   });
 
+  it("transcribes again with a new count while the notes are being written, and drops those notes", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    await expect.poll(() => worker.ofType("meetingTranscriptionRequested").some((event) => event.meetingId === meeting.id)).toBe(true);
+    await submitTranscript(meeting.id);
+    await untilStatus(meeting.id, "summarizing");
+    const asked = summarizer.requests.length;
+
+    // The Hub saves the count and asks at once, whatever the meeting is doing.
+    expect((await meetingOf(call("editMeeting", { meetingId: meeting.id, speakerCount: 5 }))).status).toBe("summarizing");
+    expect((await meetingOf(call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "apple" }))).status).toBe("transcribing");
+    expect(worker.last("meetingTranscriptionRequested")).toMatchObject({ transcriber: "apple", speakerCount: 5 });
+
+    // The summary that was in flight answers late: the meeting still waits for the new transcript, and no notes came of it.
+    summarizer.answer(NOTES);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await detail(meeting.id)).toMatchObject({ status: "transcribing", hasNotes: false });
+    expect(summarizer.requests.length).toBe(asked);
+  });
+
   it("lets the diarizer count when the attendee list says nothing about who spoke", async () => {
     const meeting = await readyMeeting();
     expect(worker.last("meetingTranscriptionRequested").speakerCount).toBeUndefined();

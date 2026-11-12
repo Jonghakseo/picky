@@ -4711,19 +4711,36 @@
         }
       }
     },
-    "hub.meetings.info.speakers.applies": {
-      "comment": "Notice after changing the speaker count of a meeting that cannot be transcribed again right now (it is being transcribed or summarized): nothing reruns by itself",
+    "hub.meetings.info.speakers.ask.message.transcribing": {
+      "comment": "Speaker count dialog while the meeting is being transcribed. %@ is the saved count (\"4\" / \"4명\", or Automatic / 자동; both Korean forms take 으로). Transcribing again stops the run in progress and starts a new one.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The new speaker count applies the next time you transcribe again."
+            "value": "The speaker count is now set to %@. The transcription in progress still uses the earlier count. Transcribing again stops it and starts over with the new count."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "바꾼 화자 수는 다음에 다시 받아쓸 때 반영돼요."
+            "value": "화자 수를 %@으로 바꿨어요. 지금 하고 있는 받아쓰기는 이전 수로 진행 중이에요. 다시 받아쓰면 그 받아쓰기를 멈추고 바꾼 수로 처음부터 해요."
+          }
+        }
+      }
+    },
+    "hub.meetings.info.speakers.ask.message.summarizing": {
+      "comment": "Speaker count dialog while the notes are being written. %@ is the saved count (\"4\" / \"4명\", or Automatic / 자동; both Korean forms take 으로). Transcribing again drops the notes in progress; the new transcript starts without speaker names.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The speaker count is now set to %@. It applies only when the meeting is transcribed again. That drops the notes being written now, writes them from the new transcript, and starts without speaker names."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화자 수를 %@으로 바꿨어요. 다시 받아써야 반영돼요. 다시 받아쓰면 지금 쓰고 있는 정리는 그만두고 새 받아쓰기로 다시 써요. 화자 이름은 다시 붙여야 해요."
           }
         }
       }

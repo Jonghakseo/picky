@@ -235,18 +235,35 @@ enum PickyHubMeetingsPresentation {
 
     /// What follows saving a new speaker count. The count reaches only the next transcription, and nothing runs by itself.
     enum SpeakerCountFollowUp: Equatable {
+        /// Work a new transcription gives up: the Host stops the run or the notes under way and starts over.
+        enum Interrupted: Equatable { case transcription, notes }
+
         /// Not transcribed yet: the first transcription uses the count.
         case none
-        /// It has a transcript and its recording: ask whether to transcribe again now.
-        case askToTranscribeAgain
-        /// A transcription or the notes are under way, so it cannot start again now: say the count waits for the next one.
-        case notice
+        /// Ask whether to transcribe again now, saying what that gives up when the meeting is busy.
+        case askToTranscribeAgain(interrupts: Interrupted?)
     }
 
+    /// Asks whenever a transcript exists or is being made, busy or not: the Host takes `retranscribeMeeting` in each of those states
+    /// (it drops the run and the notes in flight). A change made seconds after naming speakers lands while the notes are rewritten,
+    /// so "ready" alone would leave the most common moment without the question.
     static func speakerCountFollowUp(_ meeting: PickyMeetingSummary, detail: PickyMeetingDetail?) -> SpeakerCountFollowUp {
-        if meeting.visibleRunId != nil, canTranscribeAgain(meeting, detail: detail) { return .askToTranscribeAgain }
-        if meeting.visibleRunId != nil || meeting.status == .transcribing { return .notice }
-        return .none
+        guard showsSpeakerCount(meeting, detail: detail) else { return .none }
+        switch meeting.status {
+        case .planned, .recording, .paused: return .none
+        case .transcribing: return .askToTranscribeAgain(interrupts: .transcription)
+        case .summarizing: return .askToTranscribeAgain(interrupts: .notes)
+        case .waitingApp, .ready, .failed: return meeting.visibleRunId != nil ? .askToTranscribeAgain(interrupts: nil) : .none
+        }
+    }
+
+    static func speakerCountAskMessage(count: Int?, interrupts: SpeakerCountFollowUp.Interrupted?) -> String {
+        let key = switch interrupts {
+        case nil: "hub.meetings.info.speakers.ask.message"
+        case .transcription: "hub.meetings.info.speakers.ask.message.transcribing"
+        case .notes: "hub.meetings.info.speakers.ask.message.summarizing"
+        }
+        return L10n.t(key, speakerCountText(count))
     }
 
     /// The attendees' names, the user first as 나. nil when there are none.

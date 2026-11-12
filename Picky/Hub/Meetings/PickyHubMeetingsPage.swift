@@ -411,11 +411,12 @@ private struct PickyHubMeetingsContent: View {
                 Task { @MainActor in
                     guard count != (summary.speakerCount ?? 0) else { return }
                     guard await attempt(busyKey: PickyHubMeetingsBusy.speakers, { _ = try await store.edit(id, speakerCount: count) }) else { return }
+                    // The meeting as it is after the save: it may have started or finished its notes since the menu opened.
+                    let current = store.meeting(id: id) ?? summary
                     let detail = store.selectedDetail?.id == id ? store.selectedDetail : nil
-                    switch PickyHubMeetingsPresentation.speakerCountFollowUp(summary, detail: detail) {
+                    switch PickyHubMeetingsPresentation.speakerCountFollowUp(current, detail: detail) {
                     case .none: break
-                    case .notice: notice = .info(L10n.t("hub.meetings.info.speakers.applies"))
-                    case .askToTranscribeAgain: askToTranscribeAgain(summary, speakerCount: count)
+                    case .askToTranscribeAgain(let interrupts): askToTranscribeAgain(current, speakerCount: count, interrupts: interrupts)
                     }
                 }
             },
@@ -605,12 +606,13 @@ private struct PickyHubMeetingsContent: View {
 
     /// The speaker count was saved for a meeting that has a transcript: asks whether to transcribe again with it now, and with
     /// which transcriber (it starts on the one the meeting was transcribed with).
-    private func askToTranscribeAgain(_ summary: PickyMeetingSummary, speakerCount: Int) {
+    private func askToTranscribeAgain(_ summary: PickyMeetingSummary, speakerCount: Int, interrupts: PickyHubMeetingsPresentation.SpeakerCountFollowUp.Interrupted?) {
         let modalHost = dependencies.modalHost
         let transcriber = PickyHubMeetingsPresentation.defaultRetranscriber(meeting: summary, setting: store.settings?.transcriber)
         modalHost.present(width: 390, accessibilityLabel: L10n.t("hub.meetings.info.speakers.ask.title")) {
             PickyHubMeetingSpeakerCountDialog(
                 count: speakerCount > 0 ? speakerCount : nil,
+                interrupts: interrupts,
                 initialTranscriber: transcriber,
                 onLater: { modalHost.dismiss() },
                 onTranscribeAgain: { transcriber in

@@ -70,7 +70,7 @@ enum PickyMeetingFailureCopy {
             let folder = String(reason.dropFirst(folderMissingPrefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
             if !folder.isEmpty {
                 return ActionReason(
-                    copy: PickyMeetingCopy("meeting.action.reason.folderMissing", .string(PickyMeetingHandoffPolicy.compactPath(folder))), detail: nil)
+                    copy: PickyMeetingCopy("meeting.action.reason.folderMissing", .string(PickyHomeRelativePath.abbreviate(folder))), detail: nil)
             }
         }
         return ActionReason(copy: PickyMeetingCopy("meeting.action.reason.failed"), detail: reason)

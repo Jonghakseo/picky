@@ -60,15 +60,6 @@ enum PickyMeetingHandoffPolicy {
         let numbers = checkedNumbers(presentation, checked: checked)
         return numbers.isEmpty ? nil : PickyMeetingHandoffChoice(numbers: numbers, folder: folder)
     }
-
-    /// "~/work/billing" for a path under the home folder.
-    static func compactPath(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-        let standardized = NSString(string: path).standardizingPath
-        if standardized == home { return "~" }
-        if standardized.hasPrefix(home + "/") { return "~" + String(standardized.dropFirst(home.count)) }
-        return path
-    }
 }
 
 /// Where the card's window puts the sheet: next to the card, on the screen the card is on, instead of the middle of it.
@@ -231,7 +222,7 @@ struct PickyMeetingHandoffSheet: View {
             Button { if folders != nil { isChoosingFolder = true } } label: {
                 HStack {
                     Image(systemName: "folder").font(.system(size: 11)) // design-token-exception: glyph beside a 12pt value.
-                    Text(verbatim: folder.map { PickyMeetingHandoffPolicy.compactPath($0) } ?? L10n.t("meeting.handoff.folder.default"))
+                    Text(verbatim: folder.map { PickyHomeRelativePath.abbreviate($0) } ?? L10n.t("meeting.handoff.folder.default"))
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
@@ -251,7 +242,7 @@ struct PickyMeetingHandoffSheet: View {
             .modifier(PickyMeetingHandoffFolderPicker(
                 folders: folders, isPresented: $isChoosingFolder, isFolderPanelOpen: $isFolderPanelOpen, onChoose: { folder = $0 }))
             .accessibilityLabel(L10n.t("meeting.handoff.folder"))
-            .accessibilityValue(folder.map { PickyMeetingHandoffPolicy.compactPath($0) } ?? L10n.t("meeting.handoff.folder.default"))
+            .accessibilityValue(folder.map { PickyHomeRelativePath.abbreviate($0) } ?? L10n.t("meeting.handoff.folder.default"))
         }
     }
 }

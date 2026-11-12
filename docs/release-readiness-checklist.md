@@ -89,7 +89,7 @@
 
 ### 2.3 빌드와 배포
 
-이 절의 `beta-notarized-release.yml` 항목은 2026-10-10 구현 기록이다. 워크플로는 2026-10-17에 삭제됐고, 같은 검사는 `scripts/release-local.sh`가 한다. Xcode 16.3(16E140) 고정과 검증은 `PICKY_RELEASE_DEVELOPER_DIR`, appcast 직렬화는 로컬 잠금(`picky-release-local.lock`)과 `--require-existing`, Node `allow-jit`과 `releaseChannel` 확인, lineage 검사도 같은 스크립트에 있다.
+이 절의 `beta-notarized-release.yml` 항목은 2026-10-10 구현 기록이다. 워크플로는 2026-10-17에 삭제됐고, 같은 검사는 `scripts/release-local.sh`가 한다. Xcode 고정과 검증은 `PICKY_RELEASE_DEVELOPER_DIR`와 `scripts/lib/pinned-toolchain.sh`(지금 핀은 27.1, 27A9275), appcast 직렬화는 로컬 잠금(`picky-release-local.lock`)과 `--require-existing`, Node `allow-jit`과 `releaseChannel` 확인, lineage 검사도 같은 스크립트에 있다.
 
 - [x] 릴리즈 워크플로에 Xcode 16.3 고정과 검증 단계를 추가한다. 지금은 `runs-on: macos-15`만 지정한다(`beta-notarized-release.yml:72,532`, `docs/known-issues/xcode-26-3-isolated-deinit.md`). `2b476b70d`
 - [x] appcast 갱신을 고정 concurrency 그룹으로 직렬화한다. 다운로드 실패를 `|| true`로 넘기지 않는다(`beta-notarized-release.yml:44-45,628,640`, `scripts/update-sparkle-appcast.py:42-45`). `2b476b70d` (`--require-existing`, `--require-no-shrink`)

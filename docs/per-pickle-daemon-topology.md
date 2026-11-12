@@ -86,7 +86,7 @@ second create throws, so a child can never grow a second session.
 4. Every command goes through that client. The Host sends a command with a session
    id to the session's owner and everything else to the primary
    (`agentd/src/host/command-routing.ts`). A command for a child that is starting or
-   between sockets is held for it (35 s and 10 s), never sent elsewhere.
+   between sockets is held for it (40 s and 10 s, `agentd/src/host/session-relay-timing.ts`), never sent elsewhere.
 5. `releaseChild` asks the Host to release that generation (`releasePickleDaemon`:
    the Host checks the generation and signals in one turn, then answers after the
    real exit) and marks the id retired. A follow-up to a retired or exited child

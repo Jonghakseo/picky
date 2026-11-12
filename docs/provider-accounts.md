@@ -33,6 +33,8 @@ Several Claude accounts, switched by hand from Picky, with the credentials kept 
 
 The first primary start with no `accounts.json` copies every entry of `~/.pi/agent/auth.json`. Pi's file is left alone. Later starts copy only keys Picky does not have for providers it has no sign-in screen for (an API key, GitHub Copilot), so a sign-in made in the Pi CLI for those still reaches Picky. A Claude or ChatGPT sign-in is never taken a second time.
 
+The account that came this way is marked `importedFromPi` in `accounts.json` until the user signs in to it in Picky. Setup skips its account step when a model is already available, so the ready screen is the only place that says so: "Claude (sign-in taken from Pi CLI)". The user kept the takeover on 2026-11-12 after seeing that it skips the sign-in step.
+
 This departs from the stricter line in `picky-grok-bot-port-prd-b.md` ("do not read or copy the user's Pi `auth.json`"), which belongs to a plan that is not applied. Without the copy, every existing user would be signed out by the update.
 
 ## Known limits

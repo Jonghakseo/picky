@@ -125,14 +125,25 @@ export class ProviderAccountStore {
     const firstRun = !existsSync(this.accountsPath);
     if (!firstRun && !legacy) return { imported: 0, firstRun };
     let imported = 0;
+    const takenAccounts: AccountProviderId[] = [];
     await this.transact((tx) => {
       for (const [key, value] of Object.entries(legacy ?? {})) {
         if (key.includes("#") || key in tx.credentials || !looksLikeCredential(value)) continue;
         if (!firstRun && isAccountProviderId(key)) continue;
         tx.credentials[key] = value;
         imported += 1;
+        if (isAccountProviderId(key)) takenAccounts.push(key);
       }
-    }, { alwaysWriteAccounts: firstRun });
+    }, {
+      alwaysWriteAccounts: firstRun,
+      // The account's record exists only after the list was brought in line with the copied credential.
+      afterReconcile: (tx) => {
+        for (const provider of takenAccounts) {
+          const activeId = tx.activeId(provider);
+          tx.setRecords(provider, tx.records(provider).map((entry) => entry.id === activeId ? { ...entry, importedFromPi: true as const } : entry));
+        }
+      },
+    });
     return { imported, firstRun };
   }
 
@@ -159,7 +170,12 @@ export class ProviderAccountStore {
       if (existing) {
         const key = tx.keyOf(provider, existing.id) ?? accountSlotKey(provider, existing.id);
         tx.credentials[key] = credential;
-        if (identity) tx.setRecords(provider, records.map((entry) => entry.id === existing.id ? withIdentity(entry, identity) : entry));
+        // Its own sign-in now: the Pi CLI no longer shares this account's refresh token.
+        tx.setRecords(provider, records.map((entry) => {
+          if (entry.id !== existing.id) return entry;
+          const { importedFromPi: _taken, ...own } = entry;
+          return identity ? withIdentity(own, identity) : own;
+        }));
         return { accountId: existing.id, outcome: "refreshed" as const };
       }
       const account: ProviderAccountRecord = withIdentity({ id: this.newId(), addedAt: this.now().toISOString() }, identity);
@@ -265,7 +281,7 @@ export class ProviderAccountStore {
 
   private async transact<T>(
     fn: (tx: Transaction) => T | Promise<T>,
-    options: { alwaysWriteAccounts?: boolean; signal?: AbortSignal } = {},
+    options: { alwaysWriteAccounts?: boolean; signal?: AbortSignal; afterReconcile?: (tx: Transaction) => void } = {},
   ): Promise<T> {
     this.backend ??= this.loadBackend().catch((error: unknown) => {
       this.backend = undefined;
@@ -309,6 +325,7 @@ export class ProviderAccountStore {
       const result = await fn(tx);
       // The change may have moved the account in use; bring the list in line before saving it.
       for (const provider of ACCOUNT_PROVIDER_IDS) reconcile(provider);
+      options.afterReconcile?.(tx);
 
       if (options.alwaysWriteAccounts || JSON.stringify(file) !== storedAccounts) writeAccountsFile(this.accountsPath, file);
       const next = JSON.stringify(credentials, null, 2);
@@ -357,13 +374,14 @@ function readAccountsFile(path: string): ProviderAccountsFile {
       if (!Array.isArray(entries)) continue;
       providers[provider] = entries.flatMap((entry): ProviderAccountRecord[] => {
         if (entry === null || typeof entry !== "object") return [];
-        const { id, identity, label, name, addedAt } = entry as Record<string, unknown>;
+        const { id, identity, label, name, importedFromPi, addedAt } = entry as Record<string, unknown>;
         if (typeof id !== "string" || id.length === 0) return [];
         return [{
           id,
           ...(typeof identity === "string" ? { identity } : {}),
           ...(typeof label === "string" ? { label } : {}),
           ...(typeof name === "string" ? { name } : {}),
+          ...(importedFromPi === true ? { importedFromPi: true as const } : {}),
           addedAt: typeof addedAt === "string" ? addedAt : new Date(0).toISOString(),
         }];
       });

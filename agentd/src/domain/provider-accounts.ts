@@ -30,6 +30,8 @@ export interface ProviderAccountRecord {
   label?: string;
   /** A name the user gave it. Shown instead of the label. */
   name?: string;
+  /** Set while the credential is the one copied from the Pi CLI, which may still refresh the same token. */
+  importedFromPi?: true;
   addedAt: string;
 }
 
@@ -43,6 +45,7 @@ export interface ProviderAccount {
   id: string;
   label?: string;
   name?: string;
+  importedFromPi?: true;
   active: boolean;
 }
 
@@ -147,6 +150,7 @@ export function toProviderAccounts(records: readonly ProviderAccountRecord[], ac
     id: entry.id,
     ...(entry.label ? { label: entry.label } : {}),
     ...(entry.name ? { name: entry.name } : {}),
+    ...(entry.importedFromPi ? { importedFromPi: true as const } : {}),
     active: entry.id === activeId,
   }));
 }

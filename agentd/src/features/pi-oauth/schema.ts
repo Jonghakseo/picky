@@ -16,6 +16,8 @@ export const PiOAuthAccountSchema = z.object({
   id: z.string().min(1),
   label: z.string().optional(),
   name: z.string().optional(),
+  /** The sign-in was copied from the Pi CLI and has not been made again in Picky. */
+  importedFromPi: z.literal(true).optional(),
   active: z.boolean(),
 });
 const AccountIdSchema = z.string().min(1).max(64);

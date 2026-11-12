@@ -255,7 +255,7 @@ struct PickyMeetingHubPresentationTests {
         }
     }
 
-    @Test func changingTheSpeakerCountAsksToTranscribeAgainOnlyWhenThatCanRunNow() {
+    @Test func changingTheSpeakerCountAsksToTranscribeAgainWheneverThereIsATranscriptToReplace() {
         typealias Presentation = PickyHubMeetingsPresentation
         let audio = [PickyMeetingAudioFile(role: .original, path: "/tmp/a.m4a", bytes: 1)]
         func detail(_ summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile]) -> PickyMeetingDetail {
@@ -263,21 +263,26 @@ struct PickyMeetingHubPresentationTests {
         }
         // Transcribed, with its recording: the count is saved and the user is asked.
         let ready = meeting("r", status: .ready, visibleRunId: "run-1")
-        #expect(Presentation.speakerCountFollowUp(ready, detail: detail(ready, audio: audio)) == .askToTranscribeAgain)
-        // Not transcribed yet: the first transcription uses the count, so there is nothing to say.
-        for status in [PickyMeetingStatus.planned, .recording, .paused] {
-            let early = meeting("e", status: status)
-            #expect(Presentation.speakerCountFollowUp(early, detail: detail(early, audio: [])) == .none)
-        }
-        // Under way: it cannot start again now, so the count is said to wait.
-        let transcribing = meeting("t", status: .transcribing)
-        #expect(Presentation.speakerCountFollowUp(transcribing, detail: detail(transcribing, audio: audio)) == .notice)
+        #expect(Presentation.speakerCountFollowUp(ready, detail: detail(ready, audio: audio)) == .askToTranscribeAgain(interrupts: nil))
+        // The notes are being written (right after naming speakers, for one): still asked, and told the notes in flight are dropped.
         let summarizing = meeting("s", status: .summarizing, visibleRunId: "run-1")
-        #expect(Presentation.speakerCountFollowUp(summarizing, detail: detail(summarizing, audio: audio)) == .notice)
-        // The recording was deleted after the transcript: a count could never be used, so the row is not offered at all.
+        #expect(Presentation.speakerCountFollowUp(summarizing, detail: detail(summarizing, audio: audio)) == .askToTranscribeAgain(interrupts: .notes))
+        // Being transcribed with the earlier count: asked, and told that run is stopped.
+        let transcribing = meeting("t", status: .transcribing)
+        #expect(Presentation.speakerCountFollowUp(transcribing, detail: detail(transcribing, audio: audio)) == .askToTranscribeAgain(interrupts: .transcription))
+        // Not transcribed yet: the first transcription uses the count, so there is nothing to ask.
+        for status in [PickyMeetingStatus.planned, .recording, .paused, .failed] {
+            let early = meeting("e", status: status)
+            #expect(Presentation.speakerCountFollowUp(early, detail: detail(early, audio: status == .failed ? audio : [])) == .none)
+        }
+        // The recording was deleted after the transcript: a count could never be used, so the row is not offered and nothing is asked.
         #expect(!Presentation.showsSpeakerCount(ready, detail: detail(ready, audio: [])))
+        #expect(Presentation.speakerCountFollowUp(ready, detail: detail(ready, audio: [])) == .none)
         #expect(Presentation.showsSpeakerCount(ready, detail: detail(ready, audio: audio)))
         #expect(Presentation.showsSpeakerCount(meeting("p", status: .planned), detail: nil))
+        // Each state has its own sentence about what transcribing again gives up.
+        let messages = [nil, .transcription, .notes].map { Presentation.speakerCountAskMessage(count: 4, interrupts: $0) }
+        #expect(Set(messages).count == 3 && messages.allSatisfy { $0.contains(Presentation.speakerCountText(4)) })
     }
 
     @Test func transcribingAgainStartsOnTheMeetingsOwnTranscriberWhenTheChooserListsIt() {

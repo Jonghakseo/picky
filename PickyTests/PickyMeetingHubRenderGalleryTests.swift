@@ -229,13 +229,18 @@ struct PickyMeetingHubRenderGalleryTests {
                 let fit = NSHostingView(rootView: sheet).fittingSize
                 try write(sheet, name: name, size: CGSize(width: 440, height: ceil(fit.height)), dark: false, to: output)
             }
-            // Asked after the speaker count of a transcribed meeting changed: a number with Groq, 자동 with Apple, and the three
-            // transcribers listed as after "바꾸기", which a static render cannot press.
-            for (name, count, transcriber, lists) in [
-                ("speakers-ask-chosen", 4 as Int?, PickyMeetingTranscriber.groqTurbo, false), ("speakers-ask-auto", nil, PickyMeetingTranscriber.apple, false),
-                ("speakers-ask-choosing", 4, PickyMeetingTranscriber.groqTurbo, true),
-            ] {
-                let dialog = PickyHubMeetingSpeakerCountDialog(count: count, initialTranscriber: transcriber, listsTranscribers: lists, onLater: {}, onTranscribeAgain: { _ in })
+            // Asked after the speaker count of a transcribed meeting changed: a number with Groq, 자동 with Apple, the three
+            // transcribers listed as after "바꾸기" (which a static render cannot press), and the two busy states.
+            typealias Interrupted = PickyHubMeetingsPresentation.SpeakerCountFollowUp.Interrupted
+            let asks: [(String, Int?, String, Bool, Interrupted?)] = [
+                ("speakers-ask-chosen", 4, PickyMeetingTranscriber.groqTurbo, false, nil), ("speakers-ask-auto", nil, PickyMeetingTranscriber.apple, false, nil),
+                ("speakers-ask-choosing", 4, PickyMeetingTranscriber.groqTurbo, true, nil),
+                ("speakers-ask-summarizing", 5, PickyMeetingTranscriber.apple, false, .notes),
+                ("speakers-ask-transcribing", 5, PickyMeetingTranscriber.apple, false, .transcription),
+            ]
+            for (name, count, transcriber, lists, interrupts) in asks {
+                let dialog = PickyHubMeetingSpeakerCountDialog(
+                    count: count, interrupts: interrupts, initialTranscriber: transcriber, listsTranscribers: lists, onLater: {}, onTranscribeAgain: { _ in })
                     .frame(width: 390)
                     .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.modal, shadow: true)
                 let fit = NSHostingView(rootView: dialog).fittingSize

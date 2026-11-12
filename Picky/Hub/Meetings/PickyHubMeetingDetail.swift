@@ -987,14 +987,20 @@ extension PickyMeetingActionRowStyle {
 struct PickyHubMeetingSpeakerCountDialog: View {
     /// The saved count; nil when the user chose 자동.
     let count: Int?
+    /// The transcription or the notes under way, which transcribing again gives up; nil when the meeting is at rest.
+    let interrupts: PickyHubMeetingsPresentation.SpeakerCountFollowUp.Interrupted?
     let onLater: () -> Void
     /// Transcribes again with the chosen transcriber.
     let onTranscribeAgain: (String) -> Void
     @State private var transcriber: String
     private let listsTranscribers: Bool
 
-    init(count: Int?, initialTranscriber: String, listsTranscribers: Bool = false, onLater: @escaping () -> Void, onTranscribeAgain: @escaping (String) -> Void) {
+    init(
+        count: Int?, interrupts: PickyHubMeetingsPresentation.SpeakerCountFollowUp.Interrupted? = nil, initialTranscriber: String,
+        listsTranscribers: Bool = false, onLater: @escaping () -> Void, onTranscribeAgain: @escaping (String) -> Void
+    ) {
         self.count = count
+        self.interrupts = interrupts
         self.listsTranscribers = listsTranscribers
         self.onLater = onLater
         self.onTranscribeAgain = onTranscribeAgain
@@ -1004,7 +1010,7 @@ struct PickyHubMeetingSpeakerCountDialog: View {
     var body: some View {
         PickyHubConfirmDialog(
             title: L10n.t("hub.meetings.info.speakers.ask.title"),
-            message: L10n.t("hub.meetings.info.speakers.ask.message", PickyHubMeetingsPresentation.speakerCountText(count)),
+            message: PickyHubMeetingsPresentation.speakerCountAskMessage(count: count, interrupts: interrupts),
             confirmTitle: "hub.meetings.context.retranscribe",
             confirmRole: .primary,
             cancelTitle: "common.later",

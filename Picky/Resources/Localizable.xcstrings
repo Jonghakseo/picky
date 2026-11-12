@@ -4700,13 +4700,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Change"
+            "value": "Edit"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "변경"
+            "value": "수정"
           }
         }
       }

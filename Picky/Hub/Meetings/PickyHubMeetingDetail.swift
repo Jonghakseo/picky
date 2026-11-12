@@ -570,7 +570,9 @@ struct PickyHubMeetingDetailView: View {
             } label: {
                 infoEditLabel("hub.meetings.info.speakers.edit")
             }
-            .menuStyle(.borderlessButton)
+            // A plain button menu keeps the label's own color and weight, so it reads like the 수정 buttons of the rows above.
+            .menuStyle(.button)
+            .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
             .disabled(busy.contains(PickyHubMeetingsBusy.speakers))

@@ -155,8 +155,10 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, requestId: command.requestId };
     case "answerMainExtensionUi":
       return { commandId: command.id, type: command.type, requestId: command.requestId };
-    case "getPiOAuthStatus": case "signInPiOAuth": case "signOutPiOAuth":
+    case "getPiOAuthStatus":
       return { commandId: command.id, type: command.type, providerId: command.providerId };
+    case "signInPiOAuth": case "signOutPiOAuth": case "switchPiOAuthAccount": case "renamePiOAuthAccount":
+      return { commandId: command.id, type: command.type, providerId: command.providerId, account: command.accountId === undefined ? 0 : 1 };
     case "answerPiOAuthPrompt":
       return { commandId: command.id, type: command.type, requestId: command.requestId, promptId: command.promptId, cancelled: command.cancelled ? 1 : 0, valueChars: command.value?.length };
     case "cancelPiOAuth":

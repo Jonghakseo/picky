@@ -74,7 +74,7 @@ Long work-history and model-usage tables scroll within their own area. Scroll in
 
 ### 2.2 Plan limits
 
-The top of **Statistics → AI usage** shows a **Plan limits** card for each Claude or ChatGPT subscription Picky is signed in to through Pi. Signed-out providers and free plans do not appear.
+The top of **Statistics → AI usage** shows a **Plan limits** card for each Claude or ChatGPT subscription Picky is signed in to. Signed-out providers and free plans do not appear. With several accounts connected for a provider, the card's bars belong to the account in use, and **Other accounts** below lists the rest with what each has left and a **Switch** button. When the account in use has used up its session limit, the account with the most session left gets the highlighted button; Picky never switches by itself.
 
 - Each card shows the 5-hour **Session** and **Weekly** limits with their reset times, the number of available **Limit resets**, and **Status** and **Dashboard** links to the provider's pages. A plan with only a weekly window shows **No data** for Session.
 - **Remaining | Used** above the cards switches every card, the menu bar item, and the HUD popover between what is left ("80% left", the default) and what was used ("20% used"). Bars fill with the share shown.
@@ -195,7 +195,11 @@ The card at the top of the page. It is on while Memory Layer is installed unless
 
 Settings keeps its category jump links visible while you scroll through seven groups: **General**, **Accounts and agents**, **Voice and input**, **Screen and overlays**, **Pickles and workspace**, **Notifications, permissions, and privacy**, and **Advanced and diagnostics**. Each group is a set of cards with the label on the left and the control on the right; [13](#13-settings-reference) lists every card. Most toggles and menus save immediately. Directory and provider text fields retain their own drafts and show **Save changes** / **Saved** status.
 
-The **Accounts and agents** group starts with **Connected accounts**, the Pi OAuth connections for OpenAI Codex and Anthropic. Use **Refresh status** to query the current status, **Sign in** or **Reconnect** to authenticate in your browser, and **Disconnect** to remove a provider after confirmation. ChatGPT also offers **Sign in with code**: copy the displayed code, open the sign-in page, and enter it there. Picky waits for approval and connects the account automatically; **Cancel** stops the attempt and clears the code. Claude uses browser sign-in only. Completing either sign-in or disconnect refreshes authentication for the current Picky/Pickle daemon sessions.
+The **Accounts and agents** group starts with **Connected accounts**, the sign-ins for OpenAI Codex and Anthropic. Picky keeps them in its own file on this Mac, apart from a Pi CLI you may also use, so signing in or out here does not change the Pi CLI and the other way around. The first time Picky runs with its own file it takes over the sign-ins the Pi CLI already had; if both keep using the same account afterwards, one of them may ask you to sign in again once.
+
+Use **Sign in** to authenticate in your browser. ChatGPT also offers **Sign in with code**: copy the displayed code, open the sign-in page, and enter it there. Picky waits for approval and connects the account automatically; **Cancel** stops the attempt and clears the code. Claude uses browser sign-in only. **Refresh status** queries the current status.
+
+A provider can hold several accounts. **Add account** (and **Add with code** for ChatGPT) signs in to another one; the browser connects whichever account it is signed in to, so switch accounts there first. Signing in to an account that is already listed refreshes it instead of listing it twice. Each account shows its plan and what is left of its session and weekly limits. Picky uses one account per provider everywhere: the main agent, every Pickle, Tasks, subagents, and scheduled jobs. Click another account to switch to it. Nothing restarts; conversations in progress use the new account from their next request. The account menu (**...**) has **Rename** (a name shown only in Picky), **Sign in again**, and **Disconnect**. Disconnecting the account in use hands over to the next one in the list. An account whose sign-in expired says so and offers **Sign in again**; it cannot be chosen until then.
 
 ### 2.8 Sidebar controls
 
@@ -1130,7 +1134,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 
 #### Connected accounts (Accounts and agents)
 
-The **Connected accounts** card lists OpenAI Codex and Anthropic independently, each with its current sign-in state. Sign-in, the ChatGPT code sign-in, and disconnecting are described in [2.7](#27-settings).
+The **Connected accounts** card lists OpenAI Codex and Anthropic independently, each with its accounts and the one in use. Sign-in, the ChatGPT code sign-in, several accounts, switching, and disconnecting are described in [2.7](#27-settings).
 
 ### 13.2 Shortcuts (Voice and input)
 

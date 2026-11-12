@@ -955,6 +955,8 @@ describe("AgentdServer", () => {
         answerPrompt: vi.fn(),
         cancel: vi.fn(() => true),
         cancelOwnedBy: vi.fn(() => 1),
+        switchAccount: vi.fn(async () => ({ configured: true })),
+        renameAccount: vi.fn(async () => ({ configured: true })),
       };
       vi.spyOn(supervisor, "listMainAgentModels").mockResolvedValueOnce(before).mockResolvedValue(after);
       vi.spyOn(supervisor, "listMainMessages").mockReturnValue(history ? [{ id: "m1", role: "user", text: "hi", createdAt: new Date(0).toISOString() }] as never : []);
@@ -998,6 +1000,8 @@ describe("AgentdServer", () => {
       answerPrompt: vi.fn(),
       cancel: vi.fn(() => true),
       cancelOwnedBy: vi.fn(() => 1),
+      switchAccount: vi.fn(async () => ({ configured: true, source: "stored", accounts: [{ id: "acct-b", label: "b@example.com", active: true }] })),
+      renameAccount: vi.fn(async () => ({ configured: true })),
     };
     const reloadAuthentication = vi.spyOn(supervisor, "reloadPiAuthentication").mockResolvedValue(2);
     server = new AgentdServer({ port: 0, token: "test-token", supervisor, piOAuth });
@@ -1049,7 +1053,22 @@ describe("AgentdServer", () => {
       source: "environment",
       label: "API key",
     });
-    expect(piOAuth.logout).toHaveBeenCalledWith("anthropic");
+    expect(piOAuth.logout).toHaveBeenCalledWith("anthropic", undefined);
+
+    requester.ws.send(JSON.stringify({
+      id: "cmd-oauth-switch",
+      protocolVersion: PROTOCOL_VERSION,
+      type: "switchPiOAuthAccount",
+      providerId: "anthropic",
+      accountId: "acct-b",
+    }));
+    await expect(waitForEvent(requester.ws, "piOAuthStatus")).resolves.toMatchObject({
+      requestId: "cmd-oauth-switch",
+      providerId: "anthropic",
+      configured: true,
+      accounts: [{ id: "acct-b", label: "b@example.com", active: true }],
+    });
+    expect(piOAuth.switchAccount).toHaveBeenCalledWith("anthropic", "acct-b");
 
     requester.ws.send(JSON.stringify({
       id: "cmd-oauth-answer",

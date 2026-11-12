@@ -233,7 +233,29 @@ export interface ProviderUsageLimitsEntry {
   resets: UsageLimitResets | null;
 }
 
+/**
+ * One stored sign-in of a provider, whether or not it is the one in use. Unlike a provider entry it
+ * is listed even on a free plan or after a failed check, so the app can still offer to switch to it.
+ */
+export interface AccountUsageLimitsEntry {
+  provider: UsageLimitsProviderId;
+  accountId: string;
+  label: string | null;
+  name: string | null;
+  active: boolean;
+  plan: string | null;
+  checkedAt: string | null;
+  errorMessage: string | null;
+  /** The stored sign-in no longer works; the user has to sign in again. */
+  needsLogin: boolean;
+  session: UsageLimitWindow | null;
+  weekly: UsageLimitWindow | null;
+}
+
 export interface UsageLimitsSnapshotData {
   checkedAt: string;
+  /** The account in use of each subscribed provider. */
   providers: ProviderUsageLimitsEntry[];
+  /** Every stored sign-in, when the daemon keeps several per provider. */
+  accounts?: AccountUsageLimitsEntry[];
 }

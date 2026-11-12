@@ -38,8 +38,22 @@ struct PickyUsageProviderLogo: View {
 
 struct PickyHubUsageLimitsSection: View {
     @ObservedObject var store: PickyUsageLimitsStore
+    /// Switches the account in use from a card. Its account list is not read here: the cards draw the
+    /// snapshot's accounts, so the limits and the names always come from the same check.
+    @StateObject private var accounts: PickyPiOAuthLoginController
     @Environment(\.pickyHubContentWidth) private var contentWidth
     @Environment(\.pickyAppFontScale) private var fontScale
+
+    init(store: PickyUsageLimitsStore, accountRunner: PickyPiOAuthLoginRunning, onAccountsChanged: @escaping @MainActor () -> Void = {}) {
+        self.store = store
+        _accounts = StateObject(wrappedValue: PickyPiOAuthLoginController(
+            runner: accountRunner,
+            onAccountsChanged: { [weak store] in
+                store?.refresh()
+                onAccountsChanged()
+            }
+        ))
+    }
 
     var body: some View {
         let providers = store.providers
@@ -69,6 +83,7 @@ struct PickyHubUsageLimitsSection: View {
                 TimelineView(.everyMinute) { context in
                     LazyVGrid(columns: columns, alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                         ForEach(providers) { provider in
+                            let login = provider.provider.loginProvider
                             PickyHubUsageLimitCard(
                                 provider: provider,
                                 now: context.date,
@@ -76,7 +91,15 @@ struct PickyHubUsageLimitsSection: View {
                                 isPinned: Binding(
                                     get: { store.isPinned(provider.provider) },
                                     set: { store.setPinned($0, for: provider.provider) }
-                                )
+                                ),
+                                accounts: PickyUsageAccountsPresentation(
+                                    accounts: store.snapshot?.accounts(of: provider.provider) ?? [],
+                                    notice: accounts.notices[login],
+                                    isSwitching: accounts.switchingAccountIDs[login] != nil,
+                                    isRefreshing: store.isRefreshing
+                                ),
+                                onSwitch: { accounts.switchAccount(provider: login, accountID: $0) },
+                                onSignInAgain: { accounts.signIn(provider: login, accountID: $0) }
                             )
                         }
                     }
@@ -86,8 +109,16 @@ struct PickyHubUsageLimitsSection: View {
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, PickyHubTheme.Spacing.related)
+                if providers.contains(where: { (store.snapshot?.accounts(of: $0.provider).count ?? 0) > 1 }) {
+                    Text("usageLimits.accounts.caption")
+                        .pickyFont(size: PickyHubTheme.Typography.caption)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.top, PickyHubTheme.Spacing.group)
+            // The switch needs the stored accounts the daemon knows, which the limits snapshot does not carry.
+            .onAppear { accounts.refreshAll() }
         }
     }
 }
@@ -97,12 +128,23 @@ struct PickyHubUsageLimitCard: View {
     let now: Date
     let mode: PickyUsageLimitDisplayMode
     @Binding var isPinned: Bool
+    /// The provider's stored accounts. Empty for a daemon that keeps a single sign-in.
+    var accounts = PickyUsageAccountsPresentation()
+    var onSwitch: (String) -> Void = { _ in }
+    var onSignInAgain: (String) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            header
+            VStack(alignment: .leading, spacing: 6) {
+                header
+                if let active = accounts.activeName { accountLine(active) }
+            }
+            if let notice = accounts.noticeLine {
+                PickyHubInlineStatus(tone: notice.tone, message: notice.message)
+            }
             PickyHubUsageLimitRow(title: "usageLimits.session", window: provider.session, kind: .session, now: now, mode: mode, dimmed: provider.isStale)
             PickyHubUsageLimitRow(title: "usageLimits.weekly", window: provider.weekly, kind: .weekly, now: now, mode: mode, dimmed: provider.isStale)
+            if !accounts.others.isEmpty { otherAccounts }
             if provider.isStale {
                 Text(provider.checkedAt == nil ? "usageLimits.error.unavailable" : "usageLimits.error.stale")
                     .pickyFont(size: PickyHubTheme.Typography.caption)
@@ -152,6 +194,56 @@ struct PickyHubUsageLimitCard: View {
         }
     }
 
+    /// Which account the bars above belong to.
+    private func accountLine(_ name: String) -> some View {
+        HStack(spacing: 6) {
+            Text(verbatim: name)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if !accounts.others.isEmpty {
+                Text("settings.oauth.account.inUse")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.action)
+                    .fixedSize()
+            }
+        }
+    }
+
+    private var otherAccounts: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("usageLimits.accounts.others")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .padding(.bottom, DS.Spacing.space1)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(Array(accounts.others.enumerated()), id: \.element.id) { index, other in
+                if index > 0 { Divider().overlay(PickyHubTheme.Colors.borderSoft) }
+                PickyHubUsageOtherAccountRow(
+                    other: other,
+                    now: now,
+                    mode: mode,
+                    isEnabled: !accounts.isSwitching,
+                    onSwitch: { onSwitch(other.account.accountId) },
+                    onSignInAgain: { onSignInAgain(other.account.accountId) }
+                )
+            }
+        }
+        .padding(.horizontal, PickyHubTheme.Spacing.rowVertical)
+        .padding(.top, PickyHubTheme.Spacing.rowVertical)
+        .padding(.bottom, DS.Spacing.space1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.cardCompact, style: .continuous)
+                .fill(PickyHubTheme.Colors.canvas)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.cardCompact, style: .continuous)
+                .stroke(PickyHubTheme.Colors.borderSoft, lineWidth: 1)
+        )
+    }
+
     private var resetsRow: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("usageLimits.resets.title")
@@ -185,6 +277,78 @@ struct PickyHubUsageLimitCard: View {
         case .later: PickyHubTheme.Colors.action
         case .withinWeek: DS.Colors.warning
         case .within48Hours: DS.Colors.destructive
+        }
+    }
+}
+
+/// One stored account that is not the one in use: what it has left, and the button that switches to it.
+private struct PickyHubUsageOtherAccountRow: View {
+    let other: PickyUsageAccountsPresentation.Other
+    let now: Date
+    let mode: PickyUsageLimitDisplayMode
+    let isEnabled: Bool
+    let onSwitch: () -> Void
+    let onSignInAgain: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: PickyHubTheme.Spacing.related) {
+            VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                HStack(spacing: 6) {
+                    Text(verbatim: other.name)
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let plan = other.account.plan {
+                        Text(verbatim: plan)
+                            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                            .foregroundColor(PickyHubTheme.Colors.badgeText)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                }
+                detail
+            }
+            Spacer(minLength: PickyHubTheme.Spacing.related)
+            if other.account.needsLogin {
+                PickyHubButton(title: "settings.oauth.account.signInAgain", role: .secondary, isEnabled: isEnabled, action: onSignInAgain)
+            } else {
+                PickyHubButton(title: "usageLimits.accounts.switch", role: other.isSuggested ? .primary : .secondary, isEnabled: isEnabled, action: onSwitch)
+                    .accessibilityLabel(Text(verbatim: L10n.t("usageLimits.accounts.switch.accessibility", other.name)))
+            }
+        }
+        .padding(.vertical, PickyHubTheme.Spacing.related)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        let account = other.account
+        if account.needsLogin {
+            Text("usageLimits.accounts.needsLogin")
+                .pickyFont(size: PickyHubTheme.Typography.caption)
+                .foregroundColor(PickyHubTheme.Colors.warning)
+        } else if account.session == nil, account.weekly == nil {
+            if account.errorMessage != nil {
+                Text("usageLimits.accounts.unavailable")
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .help(account.errorMessage ?? "")
+            }
+        } else {
+            PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
+                if account.session != nil {
+                    PickyOAuthAccountMeter(title: "usageLimits.session", window: account.session, mode: mode, spelledOut: false)
+                }
+                if account.weekly != nil {
+                    PickyOAuthAccountMeter(title: "usageLimits.weekly", window: account.weekly, mode: mode, spelledOut: false)
+                }
+            }
+            // An account that is nearly out is only worth switching to once it resets.
+            if PickyUsageLimitTone(window: account.session) == .danger {
+                Text(verbatim: L10n.t("usageLimits.accounts.sessionReset", PickyUsageLimitsPresentation.resetText(account.session, now: now)))
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            }
         }
     }
 }

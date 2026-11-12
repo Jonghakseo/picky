@@ -43,6 +43,8 @@ import { InProcessConnectorsAccess, RemoteConnectorsAccess, type ConnectorsAcces
 import type { ConnectorsService } from "./features/connectors/connectors-service.js";
 import { PiSubscriptionCredentials } from "./runtime/pi-subscription-credentials.js";
 import { UsageLimitsService } from "./application/usage-limits-service.js";
+import { createAccountIdentifier } from "./application/provider-account-identity.js";
+import { createProviderAccountStore } from "./runtime/provider-account-store.js";
 import { PiTextCompleter, type TextCompletionModelChoice } from "./runtime/pi-text-completer.js";
 import { MeetingNotesService } from "./features/meeting-notes/summary-service.js";
 import { CANDIDATE_MAX_TOKENS } from "./features/meeting-notes/candidates-prompt.js";
@@ -69,11 +71,19 @@ import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_
 import { idleReleaseBlocker, piSessionFileExists } from "./application/child-idle-eligibility.js";
 import { RequiredPackageScheduler, shouldEnsureRequiredPackages } from "./application/required-package-scheduler.js";
 
-/** Primary-only, and real provider endpoints only: the mock runtime has no Pi credentials to check. */
-function createUsageLimitsService(config: Pick<AgentdConfig, "mode" | "useMockRuntime">): UsageLimitsService | undefined {
-  return config.mode === "primary" && !config.useMockRuntime
-    ? new UsageLimitsService({ credentials: new PiSubscriptionCredentials() })
-    : undefined;
+/**
+ * Provider sign-in and plan limits, both over the stored accounts. Primary-only. With the mock runtime
+ * there are no provider credentials to check: sign-in keeps one account per provider and limits are off.
+ */
+function createProviderAccountServices(config: Pick<AgentdConfig, "mode" | "useMockRuntime" | "appSupportDir">): { piOAuth?: PiOAuthService; usageLimits?: UsageLimitsService } {
+  if (config.mode !== "primary") return {};
+  if (config.useMockRuntime) return { piOAuth: new PiOAuthService() };
+  const store = createProviderAccountStore(config.appSupportDir);
+  const usageLimits = new UsageLimitsService({ credentials: new PiSubscriptionCredentials({ accounts: { store } }) });
+  const piOAuth = new PiOAuthService({
+    accounts: { store, identify: createAccountIdentifier(), onChanged: () => usageLimits.invalidate() },
+  });
+  return { piOAuth, usageLimits };
 }
 
 export type AgentdMode = "primary" | "child";
@@ -591,11 +601,10 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     // never expose this route because it is not the app-owned daemon whose
     // connection token is published to the Settings client.
     edgeTTS: config.mode === "primary" ? new EdgeTTSService(undefined, undefined, undefined, { log: logAgentd }) : undefined,
-    piOAuth: config.mode === "primary" ? new PiOAuthService() : undefined,
+    ...createProviderAccountServices(config),
     ...mcp.serverOptions,
     hubStatistics,
     pickleClassifier,
-    usageLimits: createUsageLimitsService(config),
     connectors: connectors.service,
     coreSettings,
     memory,

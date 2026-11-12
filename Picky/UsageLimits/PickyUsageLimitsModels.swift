@@ -114,9 +114,38 @@ struct PickyUsageLimitsProvider: Codable, Equatable, Identifiable {
     var isStale: Bool { errorMessage != nil }
 }
 
+/// One stored sign-in of a provider, the one in use included. Listed even on a free plan or after a failed check.
+struct PickyUsageLimitsAccount: Codable, Equatable, Identifiable {
+    let provider: PickyUsageLimitsProviderID
+    let accountId: String
+    let label: String?
+    let name: String?
+    let active: Bool
+    let plan: String?
+    let checkedAt: Date?
+    let errorMessage: String?
+    /// The stored sign-in stopped working; the user has to sign in again.
+    let needsLogin: Bool
+    let session: PickyUsageLimitWindow?
+    let weekly: PickyUsageLimitWindow?
+
+    var id: String { "\(provider.rawValue)#\(accountId)" }
+}
+
 struct PickyUsageLimitsSnapshot: Codable, Equatable {
     let checkedAt: Date
+    /// The account in use of each subscribed provider.
     let providers: [PickyUsageLimitsProvider]
+    /// Every stored sign-in. Absent from a daemon that keeps a single sign-in per provider.
+    var accounts: [PickyUsageLimitsAccount]? = nil
+
+    func accounts(of id: PickyUsageLimitsProviderID) -> [PickyUsageLimitsAccount] {
+        (accounts ?? []).filter { $0.provider == id }
+    }
+
+    func account(_ accountId: String, of id: PickyUsageLimitsProviderID) -> PickyUsageLimitsAccount? {
+        accounts?.first { $0.provider == id && $0.accountId == accountId }
+    }
 
     func provider(_ id: PickyUsageLimitsProviderID) -> PickyUsageLimitsProvider? {
         providers.first { $0.provider == id }

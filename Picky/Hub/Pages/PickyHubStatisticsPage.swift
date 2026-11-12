@@ -80,7 +80,11 @@ struct PickyHubStatisticsPage: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             if selectedTab == .usage, let usageLimitsStore = dependencies.usageLimitsStore {
-                PickyHubUsageLimitsSection(store: usageLimitsStore)
+                PickyHubUsageLimitsSection(
+                    store: usageLimitsStore,
+                    accountRunner: dependencies.companionManager.makePiOAuthLoginRunner(),
+                    onAccountsChanged: { [weak companion = dependencies.companionManager] in companion?.refreshMainAgentModelOptions() }
+                )
                     .padding(.top, PickyHubTheme.Spacing.group)
                     .id(PickyHubStatisticsAnchor.planLimits.rawValue)
             }

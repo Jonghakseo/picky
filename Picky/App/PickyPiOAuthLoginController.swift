@@ -13,6 +13,25 @@ struct PickyPiOAuthLoginAuthStatus: Codable, Equatable {
     var configured: Bool
     var source: String?
     var label: String?
+    /// The provider's stored sign-ins. Empty for a daemon that keeps a single one.
+    var accounts: [PickyPiOAuthAccount] = []
+    /// Only after a sign-in: the account it landed on.
+    var signIn: PickyPiOAuthSignInResult?
+}
+
+/// One line under a provider about what the last action did. Cleared by the next action.
+enum PickyPiOAuthNotice: Equatable {
+    /// The account now in use, by display name.
+    case switched(String)
+    /// A sign-in landed on an account that was already stored.
+    case alreadyConnected(String)
+    case failed(String)
+}
+
+struct PickyPiOAuthSignOutTarget: Equatable {
+    let provider: PickyPiOAuthLoginProvider
+    /// Nil: the provider's single sign-in (a daemon without stored accounts, or an API key fallback).
+    let accountID: String?
 }
 
 enum PickyPiOAuthLoginStatus: Equatable {
@@ -85,12 +104,52 @@ protocol PickyPiOAuthLoginRunning: AnyObject {
     ) async throws -> PickyPiOAuthLoginAuthStatus
     func signOut(provider: PickyPiOAuthLoginProvider) async throws -> PickyPiOAuthLoginAuthStatus
     func cancel(provider: PickyPiOAuthLoginProvider)
+    /// Signs in and, with `accountID`, signs that stored account in again when the provider cannot say who signed in.
+    func signIn(
+        provider: PickyPiOAuthLoginProvider,
+        method: PickyPiOAuthLoginMethod,
+        accountID: String?,
+        onDeviceCode: @escaping @MainActor (PickyPiOAuthDeviceCode) -> Void
+    ) async throws -> PickyPiOAuthLoginAuthStatus
+    func signOut(provider: PickyPiOAuthLoginProvider, accountID: String?) async throws -> PickyPiOAuthLoginAuthStatus
+    func switchAccount(provider: PickyPiOAuthLoginProvider, accountID: String) async throws -> PickyPiOAuthLoginAuthStatus
+    func renameAccount(provider: PickyPiOAuthLoginProvider, accountID: String, name: String) async throws -> PickyPiOAuthLoginAuthStatus
+}
+
+/// A runner that keeps one sign-in per provider needs none of the account operations.
+extension PickyPiOAuthLoginRunning {
+    func signIn(
+        provider: PickyPiOAuthLoginProvider,
+        method: PickyPiOAuthLoginMethod,
+        accountID: String?,
+        onDeviceCode: @escaping @MainActor (PickyPiOAuthDeviceCode) -> Void
+    ) async throws -> PickyPiOAuthLoginAuthStatus {
+        try await signIn(provider: provider, method: method, onDeviceCode: onDeviceCode)
+    }
+
+    func signOut(provider: PickyPiOAuthLoginProvider, accountID: String?) async throws -> PickyPiOAuthLoginAuthStatus {
+        try await signOut(provider: provider)
+    }
+
+    func switchAccount(provider: PickyPiOAuthLoginProvider, accountID: String) async throws -> PickyPiOAuthLoginAuthStatus {
+        throw PickyPiOAuthLoginError.daemon("Account switching is unavailable")
+    }
+
+    func renameAccount(provider: PickyPiOAuthLoginProvider, accountID: String, name: String) async throws -> PickyPiOAuthLoginAuthStatus {
+        throw PickyPiOAuthLoginError.daemon("Account renaming is unavailable")
+    }
 }
 
 @MainActor
 final class PickyPiOAuthLoginController: ObservableObject {
     @Published private var statuses: [PickyPiOAuthLoginProvider: PickyPiOAuthLoginStatus]
-    @Published private(set) var pendingSignOutProvider: PickyPiOAuthLoginProvider?
+    /// The sign-out waiting for the user's confirmation.
+    @Published private(set) var pendingSignOut: PickyPiOAuthSignOutTarget?
+    /// Each provider's stored sign-ins, as of its last status.
+    @Published private var storedAccounts: [PickyPiOAuthLoginProvider: [PickyPiOAuthAccount]] = [:]
+    @Published private(set) var notices: [PickyPiOAuthLoginProvider: PickyPiOAuthNotice] = [:]
+    /// The account a switch that has not answered yet is moving to.
+    @Published private(set) var switchingAccountIDs: [PickyPiOAuthLoginProvider: String] = [:]
     /// Device codes waiting for the user to enter them. Present only while the
     /// matching device code sign-in is in flight.
     @Published private(set) var deviceCodes: [PickyPiOAuthLoginProvider: PickyPiOAuthDeviceCode] = [:]
@@ -115,6 +174,22 @@ final class PickyPiOAuthLoginController: ObservableObject {
 
     func status(for provider: PickyPiOAuthLoginProvider) -> PickyPiOAuthLoginStatus {
         statuses[provider] ?? .unknown
+    }
+
+    var pendingSignOutProvider: PickyPiOAuthLoginProvider? { pendingSignOut?.provider }
+
+    func accounts(for provider: PickyPiOAuthLoginProvider) -> [PickyPiOAuthAccount] {
+        storedAccounts[provider] ?? []
+    }
+
+    /// What to call an account: its name, or its place in the list when it has none.
+    func displayName(of accountID: String, provider: PickyPiOAuthLoginProvider) -> String {
+        Self.displayName(of: accountID, in: accounts(for: provider))
+    }
+
+    static func displayName(of accountID: String, in accounts: [PickyPiOAuthAccount]) -> String {
+        guard let index = accounts.firstIndex(where: { $0.id == accountID }) else { return "" }
+        return accounts[index].givenName ?? L10n.t("settings.oauth.account.numbered", index + 1)
     }
 
     var indexSummary: String {
@@ -143,7 +218,7 @@ final class PickyPiOAuthLoginController: ObservableObject {
             do {
                 let authStatus = try await runner.authStatus(for: provider)
                 guard !Task.isCancelled else { return }
-                statuses[provider] = Self.loginStatus(from: authStatus)
+                apply(authStatus, to: provider)
             } catch {
                 guard !Task.isCancelled else { return }
                 statuses[provider] = .failed(Self.presentableError(error))
@@ -152,8 +227,11 @@ final class PickyPiOAuthLoginController: ObservableObject {
         }
     }
 
-    func signIn(provider: PickyPiOAuthLoginProvider, method: PickyPiOAuthLoginMethod = .browser) {
+    /// Adds an account, or with `accountID` signs that stored account in again.
+    func signIn(provider: PickyPiOAuthLoginProvider, method: PickyPiOAuthLoginMethod = .browser, accountID: String? = nil) {
         guard !isBusy(provider), provider.supportedLoginMethods.contains(method) else { return }
+        let hadAccounts = !accounts(for: provider).isEmpty
+        notices[provider] = nil
         statuses[provider] = .signingIn
         deviceCodes[provider] = nil
         inFlightMethods[provider] = method
@@ -163,7 +241,7 @@ final class PickyPiOAuthLoginController: ObservableObject {
         tasks[provider] = Task { [weak self] in
             guard let self else { return }
             do {
-                let authStatus = try await runner.signIn(provider: provider, method: method) { [weak self] deviceCode in
+                let authStatus = try await runner.signIn(provider: provider, method: method, accountID: accountID) { [weak self] deviceCode in
                     // Ignore codes from a cancelled or superseded attempt.
                     guard let self, self.signInAttemptIDs[provider] == attemptID,
                           self.status(for: provider) == .signingIn else { return }
@@ -171,48 +249,87 @@ final class PickyPiOAuthLoginController: ObservableObject {
                 }
                 guard !Task.isCancelled else { return }
                 clearSignInProgress(provider)
-                statuses[provider] = Self.loginStatus(from: authStatus)
+                apply(authStatus, to: provider)
+                // Adding an account that turned out to be one already listed is worth a line; signing one in again is not.
+                if hadAccounts, accountID == nil, let signIn = authStatus.signIn, signIn.outcome == .refreshed {
+                    notices[provider] = .alreadyConnected(displayName(of: signIn.accountId, provider: provider))
+                }
                 onAccountsChanged()
             } catch is CancellationError {
                 guard !Task.isCancelled else { return }
                 clearSignInProgress(provider)
-                statuses[provider] = .notConfigured
+                statuses[provider] = hadAccounts ? .configured(source: nil) : .notConfigured
             } catch {
                 guard !Task.isCancelled else { return }
                 clearSignInProgress(provider)
-                statuses[provider] = .failed(Self.presentableError(error))
+                settle(provider, failure: error, keepsAccounts: hadAccounts)
             }
             tasks[provider] = nil
         }
     }
 
-    func requestSignOut(provider: PickyPiOAuthLoginProvider) {
+    /// Puts a stored account in use everywhere. There is nothing to confirm: switching back is one more click.
+    func switchAccount(provider: PickyPiOAuthLoginProvider, accountID: String) {
+        guard !isBusy(provider), switchingAccountIDs[provider] == nil,
+              let account = accounts(for: provider).first(where: { $0.id == accountID }), !account.active else { return }
+        notices[provider] = nil
+        switchingAccountIDs[provider] = accountID
+        Task { [weak self] in
+            guard let self else { return }
+            defer { switchingAccountIDs[provider] = nil }
+            do {
+                let authStatus = try await runner.switchAccount(provider: provider, accountID: accountID)
+                apply(authStatus, to: provider)
+                notices[provider] = .switched(displayName(of: accountID, provider: provider))
+                onAccountsChanged()
+            } catch {
+                notices[provider] = .failed(Self.presentableError(error))
+            }
+        }
+    }
+
+    func renameAccount(provider: PickyPiOAuthLoginProvider, accountID: String, name: String) {
+        guard accounts(for: provider).contains(where: { $0.id == accountID }) else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                apply(try await runner.renameAccount(provider: provider, accountID: accountID, name: name), to: provider)
+                onAccountsChanged()
+            } catch {
+                notices[provider] = .failed(Self.presentableError(error))
+            }
+        }
+    }
+
+    func requestSignOut(provider: PickyPiOAuthLoginProvider, accountID: String? = nil) {
         guard !isBusy(provider) else { return }
-        pendingSignOutProvider = provider
+        pendingSignOut = PickyPiOAuthSignOutTarget(provider: provider, accountID: accountID)
     }
 
     func cancelSignOutConfirmation() {
-        pendingSignOutProvider = nil
+        pendingSignOut = nil
     }
 
     func confirmSignOut(provider: PickyPiOAuthLoginProvider) {
-        guard pendingSignOutProvider == provider, !isBusy(provider) else { return }
-        pendingSignOutProvider = nil
+        guard let target = pendingSignOut, target.provider == provider, !isBusy(provider) else { return }
+        pendingSignOut = nil
+        let hadOtherAccounts = accounts(for: provider).contains { $0.id != target.accountID }
+        notices[provider] = nil
         statuses[provider] = .signingOut
         tasks[provider]?.cancel()
         tasks[provider] = Task { [weak self] in
             guard let self else { return }
             do {
-                let authStatus = try await runner.signOut(provider: provider)
+                let authStatus = try await runner.signOut(provider: provider, accountID: target.accountID)
                 guard !Task.isCancelled else { return }
-                statuses[provider] = Self.loginStatus(from: authStatus)
+                apply(authStatus, to: provider)
                 onAccountsChanged()
             } catch is CancellationError {
                 guard !Task.isCancelled else { return }
                 statuses[provider] = .notConfigured
             } catch {
                 guard !Task.isCancelled else { return }
-                statuses[provider] = .failed(Self.presentableError(error))
+                settle(provider, failure: error, keepsAccounts: hadOtherAccounts || target.accountID != nil)
             }
             tasks[provider] = nil
         }
@@ -224,8 +341,24 @@ final class PickyPiOAuthLoginController: ObservableObject {
         tasks[provider] = nil
         signInAttemptIDs[provider] = nil
         clearSignInProgress(provider)
-        statuses[provider] = .notConfigured
+        statuses[provider] = accounts(for: provider).isEmpty ? .notConfigured : .configured(source: nil)
         refresh(provider: provider)
+    }
+
+    private func apply(_ authStatus: PickyPiOAuthLoginAuthStatus, to provider: PickyPiOAuthLoginProvider) {
+        storedAccounts[provider] = authStatus.accounts
+        statuses[provider] = Self.loginStatus(from: authStatus)
+    }
+
+    /// A failure that leaves stored accounts behind must not hide them behind the provider-wide failed state.
+    private func settle(_ provider: PickyPiOAuthLoginProvider, failure: Error, keepsAccounts: Bool) {
+        let message = Self.presentableError(failure)
+        if keepsAccounts, !accounts(for: provider).isEmpty {
+            statuses[provider] = .configured(source: nil)
+            notices[provider] = .failed(message)
+        } else {
+            statuses[provider] = .failed(message)
+        }
     }
 
     private func clearSignInProgress(_ provider: PickyPiOAuthLoginProvider) {
@@ -290,7 +423,17 @@ final class PickyPiOAuthLoginAgentRunner: PickyPiOAuthLoginRunning {
         method: PickyPiOAuthLoginMethod,
         onDeviceCode: @escaping @MainActor (PickyPiOAuthDeviceCode) -> Void
     ) async throws -> PickyPiOAuthLoginAuthStatus {
-        let command = PickyCommandEnvelope(type: .signInPiOAuth, providerId: provider)
+        try await signIn(provider: provider, method: method, accountID: nil, onDeviceCode: onDeviceCode)
+    }
+
+    func signIn(
+        provider: PickyPiOAuthLoginProvider,
+        method: PickyPiOAuthLoginMethod,
+        accountID: String?,
+        onDeviceCode: @escaping @MainActor (PickyPiOAuthDeviceCode) -> Void
+    ) async throws -> PickyPiOAuthLoginAuthStatus {
+        var command = PickyCommandEnvelope(type: .signInPiOAuth, providerId: provider)
+        command.accountId = accountID
         loginRequestIDs[provider] = command.id
         defer {
             if loginRequestIDs[provider] == command.id {
@@ -325,13 +468,39 @@ final class PickyPiOAuthLoginAgentRunner: PickyPiOAuthLoginRunning {
     }
 
     func signOut(provider: PickyPiOAuthLoginProvider) async throws -> PickyPiOAuthLoginAuthStatus {
+        try await signOut(provider: provider, accountID: nil)
+    }
+
+    func signOut(provider: PickyPiOAuthLoginProvider, accountID: String?) async throws -> PickyPiOAuthLoginAuthStatus {
         let status = try await requestStatus(
             provider: provider,
             commandType: .signOutPiOAuth,
+            accountID: accountID,
             timeoutNanoseconds: statusTimeoutNanoseconds
         )
         try await reloadAuthenticationAcrossDaemons()
         return status
+    }
+
+    /// No reload afterwards: every runtime reads the credential file again on its next request, and the
+    /// provider stays signed in either way.
+    func switchAccount(provider: PickyPiOAuthLoginProvider, accountID: String) async throws -> PickyPiOAuthLoginAuthStatus {
+        try await requestStatus(
+            provider: provider,
+            commandType: .switchPiOAuthAccount,
+            accountID: accountID,
+            timeoutNanoseconds: statusTimeoutNanoseconds
+        )
+    }
+
+    func renameAccount(provider: PickyPiOAuthLoginProvider, accountID: String, name: String) async throws -> PickyPiOAuthLoginAuthStatus {
+        try await requestStatus(
+            provider: provider,
+            commandType: .renamePiOAuthAccount,
+            accountID: accountID,
+            name: name,
+            timeoutNanoseconds: statusTimeoutNanoseconds
+        )
     }
 
     func cancel(provider: PickyPiOAuthLoginProvider) {
@@ -342,9 +511,12 @@ final class PickyPiOAuthLoginAgentRunner: PickyPiOAuthLoginRunning {
     private func requestStatus(
         provider: PickyPiOAuthLoginProvider,
         commandType: PickyCommandType,
+        accountID: String? = nil,
+        name: String? = nil,
         timeoutNanoseconds: UInt64
     ) async throws -> PickyPiOAuthLoginAuthStatus {
-        let command = PickyCommandEnvelope(type: commandType, providerId: provider)
+        var command = PickyCommandEnvelope(type: commandType, providerId: provider, name: name)
+        command.accountId = accountID
         return try await awaitStatus(command: command, provider: provider, timeoutNanoseconds: timeoutNanoseconds)
     }
 

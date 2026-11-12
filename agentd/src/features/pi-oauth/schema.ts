@@ -11,17 +11,36 @@ export const PiOAuthPromptOptionSchema = z.object({
   description: z.string().optional(),
 });
 export type PiOAuthPromptOption = z.infer<typeof PiOAuthPromptOptionSchema>;
+/** One stored sign-in of a provider. `label` is the provider's name for it (an email), `name` the user's. */
+export const PiOAuthAccountSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().optional(),
+  name: z.string().optional(),
+  active: z.boolean(),
+});
+const AccountIdSchema = z.string().min(1).max(64);
 
 /**
  * Provider sign-in for the Hub. Primary-only: a child daemon has no OAuth
- * coordinator and rejects these commands. `reloadPiAuthentication` is the one
+ * coordinator and rejects these commands. A provider keeps several stored sign-ins
+ * and uses one of them everywhere: `signInPiOAuth` adds one (or, with `accountId`,
+ * signs that one in again), `switchPiOAuthAccount` chooses the one in use, and
+ * `signOutPiOAuth` removes `accountId`, or the one in use without it. `reloadPiAuthentication` is the one
  * command with a session-wide effect; it refreshes credentials on live runtime
  * handles through a narrow supervisor port (see handlers.ts).
  */
 export const piOAuthCommandSchemas = [
   CommandBaseSchema.extend({ type: z.literal("getPiOAuthStatus"), providerId: PiOAuthProviderIdSchema }),
-  CommandBaseSchema.extend({ type: z.literal("signInPiOAuth"), providerId: PiOAuthProviderIdSchema }),
-  CommandBaseSchema.extend({ type: z.literal("signOutPiOAuth"), providerId: PiOAuthProviderIdSchema }),
+  CommandBaseSchema.extend({ type: z.literal("signInPiOAuth"), providerId: PiOAuthProviderIdSchema, accountId: AccountIdSchema.optional() }),
+  CommandBaseSchema.extend({ type: z.literal("signOutPiOAuth"), providerId: PiOAuthProviderIdSchema, accountId: AccountIdSchema.optional() }),
+  CommandBaseSchema.extend({ type: z.literal("switchPiOAuthAccount"), providerId: PiOAuthProviderIdSchema, accountId: AccountIdSchema }),
+  CommandBaseSchema.extend({
+    type: z.literal("renamePiOAuthAccount"),
+    providerId: PiOAuthProviderIdSchema,
+    accountId: AccountIdSchema,
+    /** Empty clears the name, so the provider's label shows again. */
+    name: z.string().max(200),
+  }),
   CommandBaseSchema.extend({
     type: z.literal("answerPiOAuthPrompt"),
     requestId: z.string().min(1),
@@ -41,6 +60,9 @@ export const piOAuthEventSchemas = [
     configured: z.boolean(),
     source: z.string().optional(),
     label: z.string().optional(),
+    accounts: z.array(PiOAuthAccountSchema).optional(),
+    /** Only on the reply to `signInPiOAuth`: the account the sign-in landed on. */
+    signIn: z.object({ accountId: z.string().min(1), outcome: z.enum(["added", "refreshed"]) }).optional(),
   }),
   EventBaseSchema.extend({
     type: z.literal("piOAuthUrlRequested"),

@@ -259,7 +259,8 @@ struct PickyHubSettingsPage: View {
             mainConversation: dependencies.companionManager.mainConversation,
             route: .constant(route),
             presentation: presentation,
-            meetings: dependencies.meetings
+            meetings: dependencies.meetings,
+            usageLimits: dependencies.usageLimitsStore
         )
     }
 

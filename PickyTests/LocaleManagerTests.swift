@@ -41,11 +41,11 @@ final class LocaleManagerTests: XCTestCase {
         } onChange: {
             invalidated = true
         }
-        XCTAssertEqual(resolved, "Pi에 로그인 정보 저장됨")
+        XCTAssertEqual(resolved, "로그인 정보 저장됨")
 
         manager.apply(.english)
         XCTAssertTrue(invalidated)
-        XCTAssertEqual(L10n.t("settings.oauth.status.stored"), "Credentials saved in Pi")
+        XCTAssertEqual(L10n.t("settings.oauth.status.stored"), "Sign-in saved")
     }
 
     /// Relative times follow the app language, not the system locale, and a

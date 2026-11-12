@@ -18267,13 +18267,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign-in details are stored in Pi’s credential store on this Mac."
+            "value": "Sign-ins are stored in Picky on this Mac. Connect several accounts and switch the one in use."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로그인 정보는 이 Mac의 Pi 인증 저장소에 저장돼요."
+            "value": "로그인 정보는 이 Mac의 Picky에 저장돼요. 계정을 여러 개 연결해 두고 쓸 계정을 바꿀 수 있어요."
           }
         }
       }
@@ -18315,13 +18315,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the shared Pi credentials. Other Pi sessions using this account may need to sign in again."
+            "value": "This removes the account's sign-in stored in Picky."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "저장된 로그인 정보를 삭제해요. 이 계정을 쓰는 다른 Pi 세션에서도 다시 로그인해야 할 수 있어요."
+            "value": "Picky에 저장된 이 계정의 로그인 정보를 삭제해요."
           }
         }
       }
@@ -18571,13 +18571,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Credentials saved in Pi"
+            "value": "Sign-in saved"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi에 로그인 정보 저장됨"
+            "value": "로그인 정보 저장됨"
           }
         }
       }
@@ -64760,6 +64760,444 @@
           "stringUnit": {
             "state": "translated",
             "value": "예약 실행에 쓰여서 끄거나 지울 수 없어요."
+          }
+        }
+      }
+    },
+    "settings.oauth.account.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 추가"
+          }
+        }
+      }
+    },
+    "settings.oauth.account.addWithCode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add with code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드로 추가"
+          }
+        }
+      }
+    },
+    "settings.oauth.account.numbered": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 %lld"
+          }
+        }
+      },
+      "comment": "An account that has no name yet, by its place in the list"
+    },
+    "settings.oauth.account.inUse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In use"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용 중"
+          }
+        }
+      }
+    },
+    "settings.oauth.account.use.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use account %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 계정 사용"
+          }
+        }
+      }
+    },
+    "settings.oauth.account.options": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account options"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 옵션"
+          }
+        }
+      }
+    },
+    "settings.oauth.account.rename": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름 바꾸기"
+          }
+        }
+      }
+    },
+    "settings.oauth.account.rename.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 이름 바꾸기"
+          }
+        }
+      }
+    },
+    "settings.oauth.account.rename.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This name is only shown in Picky. Leave it empty to show the account's email."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 이름은 Picky에만 보여요. 비워 두면 계정 이메일을 보여 줘요."
+          }
+        }
+      }
+    },
+    "settings.oauth.account.rename.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        }
+      }
+    },
+    "settings.oauth.account.signInAgain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 로그인"
+          }
+        }
+      }
+    },
+    "settings.oauth.account.needsLogin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This sign-in expired. Sign in again to keep using it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인이 만료됐어요. 다시 로그인하면 계속 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.oauth.account.switched": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to %@. Conversations in progress use it from their next request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 계정으로 바꿨어요. 진행 중인 대화도 다음 요청부터 이 계정을 써요."
+          }
+        }
+      },
+      "comment": "%@ is the account's name or email"
+    },
+    "settings.oauth.account.alreadyConnected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account is already connected. Refreshed the sign-in for %@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 연결된 계정이에요. %@의 로그인 정보를 새로 고쳤어요."
+          }
+        }
+      },
+      "comment": "%@ is the account's name or email"
+    },
+    "settings.oauth.account.browserHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The account your browser is signed in to gets connected. To add a different one, switch to it in the browser first."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에 로그인돼 있는 계정이 연결돼요. 다른 계정을 추가하려면 브라우저에서 먼저 그 계정으로 바꾸세요."
+          }
+        }
+      }
+    },
+    "settings.oauth.account.limitReached": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The account in use has no session limit left. Pick another account below to keep going."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 쓰는 계정의 세션 한도를 다 썼어요. 아래에서 다른 계정을 고르면 바로 이어서 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.oauth.disconnect.confirmation.account.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect %@?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 계정의 연결을 해제할까요?"
+          }
+        }
+      },
+      "comment": "%@ is the account's name or email"
+    },
+    "settings.oauth.disconnect.confirmation.nextAccount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the account's sign-in stored in Picky. It is the account in use, so Picky switches to the next one in the list."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky에 저장된 이 계정의 로그인 정보를 삭제해요. 지금 쓰는 계정이라, 해제하면 목록의 다음 계정으로 바뀌어요."
+          }
+        }
+      }
+    },
+    "usageLimits.accounts.others": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other accounts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 계정"
+          }
+        }
+      }
+    },
+    "usageLimits.accounts.switch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전환"
+          }
+        }
+      }
+    },
+    "usageLimits.accounts.switch.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 계정으로 전환"
+          }
+        }
+      },
+      "comment": "%@ is the account's name or email"
+    },
+    "usageLimits.accounts.switched": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to this account."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정으로 바꿨어요."
+          }
+        }
+      }
+    },
+    "usageLimits.accounts.limitReached": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account has no session limit left. Switch to another account to keep going."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정의 세션 한도를 다 썼어요. 다른 계정으로 전환하면 바로 이어서 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "usageLimits.accounts.needsLogin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in expired"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인이 만료됐어요"
+          }
+        }
+      }
+    },
+    "usageLimits.accounts.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load limits"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한도를 불러오지 못했어요"
+          }
+        }
+      }
+    },
+    "usageLimits.accounts.sessionReset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션 %@"
+          }
+        }
+      },
+      "comment": "%@ is a sentence such as 'Resets in 2h 14m'"
+    },
+    "usageLimits.accounts.caption": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After a switch, conversations in progress use the new account from their next request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전환하면 진행 중인 대화도 다음 요청부터 그 계정을 써요."
           }
         }
       }

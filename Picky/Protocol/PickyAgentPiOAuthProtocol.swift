@@ -8,15 +8,40 @@
 
 import Foundation
 
+/// One stored sign-in of a provider. `label` is the provider's name for it (an email address), `name` the one the user gave it.
+nonisolated struct PickyPiOAuthAccount: Codable, Equatable, Identifiable, Sendable {
+    let id: String
+    var label: String?
+    var name: String?
+    var active: Bool
+
+    /// The user's name for it, else the provider's, else nothing: the caller then numbers it.
+    var givenName: String? {
+        if let name, !name.isEmpty { return name }
+        if let label, !label.isEmpty { return label }
+        return nil
+    }
+}
+
+/// Where a finished sign-in landed: a new account, or one Picky already stored.
+nonisolated struct PickyPiOAuthSignInResult: Codable, Equatable, Sendable {
+    enum Outcome: String, Codable, Sendable { case added, refreshed }
+    let accountId: String
+    let outcome: Outcome
+}
+
 nonisolated struct PickyPiOAuthStatusEvent: Decodable, Equatable {
     let requestId: String
     let providerId: PickyPiOAuthLoginProvider
     let configured: Bool
     let source: String?
     let label: String?
+    /// Absent from a daemon that keeps a single sign-in per provider.
+    var accounts: [PickyPiOAuthAccount]? = nil
+    var signIn: PickyPiOAuthSignInResult? = nil
 
     var authStatus: PickyPiOAuthLoginAuthStatus {
-        PickyPiOAuthLoginAuthStatus(configured: configured, source: source, label: label)
+        PickyPiOAuthLoginAuthStatus(configured: configured, source: source, label: label, accounts: accounts ?? [], signIn: signIn)
     }
 }
 

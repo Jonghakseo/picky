@@ -1,10 +1,41 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import type { AuthEvent, AuthInteraction, AuthPrompt, Credential, Provider } from "@earendil-works/pi-ai";
+import { InMemoryCredentialStore, type AuthEvent, type AuthInteraction, type AuthPrompt, type Credential, type Provider } from "@earendil-works/pi-ai";
+import { isAccountProviderId, type AccountIdentity, type AccountProviderId, type ProviderAccount } from "../domain/provider-accounts.js";
 
 export interface PiOAuthAuthStatus {
   configured: boolean;
   source?: string;
   label?: string;
+  /** The provider's stored sign-ins, when this daemon keeps several per provider. */
+  accounts?: ProviderAccount[];
+  /** After a sign-in: the account it landed on, and whether that account is new. */
+  signIn?: { accountId: string; outcome: "added" | "refreshed" };
+}
+
+/** The stored sign-ins this service adds to and switches between. Implemented by `provider-account-store.ts`. */
+export interface PiOAuthAccountStore {
+  list(provider: AccountProviderId): Promise<ProviderAccount[]>;
+  add(
+    provider: AccountProviderId,
+    credential: Credential,
+    options?: { identity?: AccountIdentity; replaceAccountId?: string },
+  ): Promise<{ accountId: string; outcome: "added" | "refreshed" }>;
+  activate(provider: AccountProviderId, accountId: string): Promise<void>;
+  remove(provider: AccountProviderId, accountId: string): Promise<void>;
+  rename(provider: AccountProviderId, accountId: string, name: string): Promise<void>;
+}
+
+export interface PiOAuthAccountsOptions {
+  store: PiOAuthAccountStore;
+  /**
+   * A runtime whose credentials live in memory. A sign-in must not land on the provider's key,
+   * which holds the account in use; the store decides where the new credential goes.
+   */
+  createLoginRuntime?: () => Promise<PiOAuthRuntime>;
+  /** Asks the provider who a fresh sign-in is, so the same account is never listed twice. */
+  identify?: (providerId: AccountProviderId, credential: Credential) => Promise<AccountIdentity | undefined>;
+  /** The stored accounts or the one in use changed. */
+  onChanged?: () => void;
 }
 
 export interface PiOAuthRuntime {
@@ -17,6 +48,8 @@ export interface PiOAuthRuntime {
 export interface PiOAuthLoginRequest {
   requestId: string;
   providerId: string;
+  /** Sign this stored account in again, when the provider cannot say who signed in. */
+  accountId?: string;
   owner: object;
   onNotify(event: AuthEvent): void;
   onPrompt(promptId: string, prompt: AuthPrompt): void;
@@ -32,12 +65,17 @@ export interface PiOAuthPromptAnswer {
 
 export interface PiOAuthServiceOptions {
   createRuntime?: () => Promise<PiOAuthRuntime>;
+  /** Without it the service keeps one sign-in per provider, straight in the runtime's credential file. */
+  accounts?: PiOAuthAccountsOptions;
 }
 
 export interface PiOAuthHandling {
   status(providerId: string): Promise<PiOAuthAuthStatus>;
   login(request: PiOAuthLoginRequest): Promise<PiOAuthAuthStatus>;
-  logout(providerId: string): Promise<PiOAuthAuthStatus>;
+  /** Without `accountId`, the account in use. */
+  logout(providerId: string, accountId?: string): Promise<PiOAuthAuthStatus>;
+  switchAccount(providerId: string, accountId: string): Promise<PiOAuthAuthStatus>;
+  renameAccount(providerId: string, accountId: string, name: string): Promise<PiOAuthAuthStatus>;
   answerPrompt(answer: PiOAuthPromptAnswer): void;
   cancel(owner: object, requestId: string): boolean;
   cancelOwnedBy(owner: object): number;
@@ -67,6 +105,7 @@ interface PendingLogin {
  */
 export class PiOAuthService implements PiOAuthHandling {
   private readonly createRuntime: () => Promise<PiOAuthRuntime>;
+  private readonly accounts?: PiOAuthAccountsOptions;
   private runtimePromise: Promise<PiOAuthRuntime> | undefined;
   private readonly logins = new Map<string, PendingLogin>();
   private readonly providerRequests = new Map<string, string>();
@@ -74,12 +113,33 @@ export class PiOAuthService implements PiOAuthHandling {
 
   constructor(options: PiOAuthServiceOptions = {}) {
     this.createRuntime = options.createRuntime ?? (() => ModelRuntime.create({ allowModelNetwork: false }));
+    this.accounts = options.accounts;
   }
 
   async status(providerId: string): Promise<PiOAuthAuthStatus> {
     const runtime = await this.runtime();
     this.requireOAuthProvider(runtime, providerId);
-    return runtime.getProviderAuthStatus(providerId);
+    const status = runtime.getProviderAuthStatus(providerId);
+    if (!this.accounts || !isAccountProviderId(providerId)) return status;
+    const accounts = await this.accounts.store.list(providerId);
+    // The credential file is the truth; the runtime's snapshot may be from before the last change.
+    if (accounts.some((account) => account.active)) return { configured: true, source: "stored", accounts };
+    return { ...(status.source === "stored" ? { configured: false } : status), accounts };
+  }
+
+  async switchAccount(providerId: string, accountId: string): Promise<PiOAuthAuthStatus> {
+    const { accounts, provider } = this.requireAccounts(providerId);
+    this.requireIdle(providerId);
+    await accounts.store.activate(provider, accountId);
+    this.accountsChanged();
+    return this.status(providerId);
+  }
+
+  async renameAccount(providerId: string, accountId: string, name: string): Promise<PiOAuthAuthStatus> {
+    const { accounts, provider } = this.requireAccounts(providerId);
+    await accounts.store.rename(provider, accountId, name);
+    this.accountsChanged();
+    return this.status(providerId);
   }
 
   async login(request: PiOAuthLoginRequest): Promise<PiOAuthAuthStatus> {
@@ -108,28 +168,28 @@ export class PiOAuthService implements PiOAuthHandling {
     this.providerRequests.set(request.providerId, request.requestId);
 
     try {
-      const runtime = await this.runtime();
+      const accounts = this.accounts && isAccountProviderId(request.providerId) ? this.accounts : undefined;
+      const runtime = accounts ? await (accounts.createLoginRuntime ?? createInMemoryLoginRuntime)() : await this.runtime();
       if (pending.controller.signal.aborted) throw new Error("Pi OAuth login cancelled");
       this.requireOAuthProvider(runtime, request.providerId);
-      await runtime.login(request.providerId, "oauth", {
+      const credential = await runtime.login(request.providerId, "oauth", {
         signal: pending.controller.signal,
         notify: request.onNotify,
         prompt: (prompt) => this.prompt(request, pending, prompt),
       });
-      return runtime.getProviderAuthStatus(request.providerId);
+      if (!accounts || !isAccountProviderId(request.providerId)) return runtime.getProviderAuthStatus(request.providerId);
+      // Not being able to ask who signed in must not lose the sign-in: it is stored as its own account.
+      const identity = await accounts.identify?.(request.providerId, credential).catch(() => undefined);
+      const signIn = await accounts.store.add(request.providerId, credential, { identity, replaceAccountId: request.accountId });
+      this.accountsChanged();
+      return { ...await this.status(request.providerId), signIn };
     } finally {
       this.finishLogin(request.requestId, pending, new Error("Pi OAuth login finished"));
     }
   }
 
-  async logout(providerId: string): Promise<PiOAuthAuthStatus> {
-    const existingRequestId = this.providerRequests.get(providerId);
-    if (existingRequestId) {
-      throw new Error(`Pi OAuth login already in progress for '${providerId}' (${existingRequestId})`);
-    }
-    if (this.signingOutProviders.has(providerId)) {
-      throw new Error(`Pi OAuth logout already in progress for '${providerId}'`);
-    }
+  async logout(providerId: string, accountId?: string): Promise<PiOAuthAuthStatus> {
+    this.requireIdle(providerId);
 
     // As with login, reserve before waiting for ModelRuntime initialization so
     // concurrent websocket commands cannot remove credentials twice or race a login.
@@ -137,6 +197,14 @@ export class PiOAuthService implements PiOAuthHandling {
     try {
       const runtime = await this.runtime();
       this.requireOAuthProvider(runtime, providerId);
+      if (this.accounts && isAccountProviderId(providerId)) {
+        const target = accountId ?? (await this.accounts.store.list(providerId)).find((account) => account.active)?.id;
+        if (target !== undefined) {
+          await this.accounts.store.remove(providerId, target);
+          this.accountsChanged();
+          return await this.status(providerId);
+        }
+      }
       await runtime.logout(providerId);
       // ModelRuntime reports the effective credential source after deletion.
       // This can remain configured when an environment or API-key fallback exists.
@@ -176,6 +244,28 @@ export class PiOAuthService implements PiOAuthHandling {
       cancelled += 1;
     }
     return cancelled;
+  }
+
+  private requireAccounts(providerId: string): { accounts: PiOAuthAccountsOptions; provider: AccountProviderId } {
+    if (!this.accounts || !isAccountProviderId(providerId)) throw new Error(`'${providerId}' keeps a single sign-in`);
+    return { accounts: this.accounts, provider: providerId };
+  }
+
+  /** A sign-in or sign-out that is still running owns the provider's credentials. */
+  private requireIdle(providerId: string): void {
+    const existingRequestId = this.providerRequests.get(providerId);
+    if (existingRequestId) {
+      throw new Error(`Pi OAuth login already in progress for '${providerId}' (${existingRequestId})`);
+    }
+    if (this.signingOutProviders.has(providerId)) {
+      throw new Error(`Pi OAuth logout already in progress for '${providerId}'`);
+    }
+  }
+
+  /** The status runtime read the credential file before this change; the next status builds a new one. */
+  private accountsChanged(): void {
+    this.runtimePromise = undefined;
+    this.accounts?.onChanged?.();
   }
 
   private async runtime(): Promise<PiOAuthRuntime> {
@@ -248,4 +338,8 @@ export class PiOAuthService implements PiOAuthHandling {
     }
     login.prompts.clear();
   }
+}
+
+function createInMemoryLoginRuntime(): Promise<PiOAuthRuntime> {
+  return ModelRuntime.create({ credentials: new InMemoryCredentialStore(), allowModelNetwork: false, refreshOnCreate: false });
 }

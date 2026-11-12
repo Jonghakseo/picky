@@ -1,6 +1,6 @@
 # Picky Current Architecture
 
-_Last updated: 2026-10-18_
+_Last updated: 2026-11-04_
 
 ## 1. Product shape
 

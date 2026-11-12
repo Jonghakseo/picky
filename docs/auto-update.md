@@ -23,7 +23,7 @@ authenticated archive (`docs/private-distribution-migration.md`).
 | Auto download     | OFF, always. `automaticallyDownloadsUpdates` is forced to `false` on every launch  |
 | UX                | Hub dashboard update card only; Picky implements `SPUUserDriver` and never shows Sparkle's windows |
 | alpha builds      | `SPUUpdater` is **not** started — trusted sideload testers update manually via the next internal alpha zip/package |
-| Settings entry    | `CompanionPanelStatusView` adds an **Updates** section with a read-only channel    |
+| Settings entry    | Hub > Settings has an **Updates** card (`Picky/Hub/Pages/PickyHubSettingsPage.swift`): a channel menu that only stores the setting (the installed bundle decides which channel it follows), the automatic-check toggle, and the update button |
 | Menu entry        | App menu item that runs the shared update button action; its title follows that action (`Check for Updates…`, `Install Update`, `Update and Restart`, `What's New`) |
 
 References:

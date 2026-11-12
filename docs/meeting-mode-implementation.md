@@ -79,7 +79,7 @@ stateDiagram-v2
 | S3 HUD 화면 | 표시만 하는 뷰(입력은 presentation 구조체와 클로저): 독 고정 영역의 회의 행(알람·우편 행과 같은 방식, 상태: 기록 중+실시간 끝 단어, 잠시 멈춤, 멈춤 경고, 무음 경고, 다음 회의 시작 질문(기록 중인 행이 주인공), 정리하는 중, 정리됨, waitingApp, Groq 대기), 회의 카드(실시간, 정리하는 중 단계, Groq 몫 대기, 끝내야 할 일 목록), 맡기기 창(초안, 피클 하나에 묶기, 폴더), 할 일 행의 상태와 예외, 독 "새로 만들기" 창의 "회의 기록 시작"/"기록 중인 회의 열기" 항목(클로저로 받음) | `Picky/HUD/Meetings/**`, `Picky/HUD/Dock/PickyHUDDockMeetingViews.swift`, 회의 행을 고정 영역에 넣기 위한 독 레일 파일, `Picky/HUD/Dock/PickyRecentPickleFolderPicker.swift`, `PickyTests/PickyMeetingHUD*Tests.swift` |
 | S4 앱 통합 (2차) | `PickyMeetingCoordinator`: 워커 이벤트를 녹음기와 전사기에 연결하고 보고, 복구, 저장소와 HUD 뷰 연결, 회의 카드를 띄우는 패널, 정리 완료 알림, 독 메뉴 항목 연결 | S1~S3 병합 뒤에 정한다 |
 
-문구: Swift 단위는 `Localizable.xcstrings`를 직접 고치지 않는다. 쓰는 키를 `build/meeting-strings/<unit>.json`(`{"key": {"en": "...", "ko": "...", "comment": "..."}}`)에 적어 커밋하고, 메인 에이전트가 합친다. 문구는 `design/UX_WRITING.md`와 기획서 시안(4.5, 4.8)을 따른다.
+문구: 1단계에서는 Swift 단위가 `Localizable.xcstrings`를 직접 고치지 않고, 쓰는 키를 `build/meeting-strings/<unit>.json`에 적어 커밋하면 메인 에이전트가 합쳤다. 합친 뒤에는 카탈로그가 정본이고, 그 파일들은 카탈로그보다 낡아서 2026-11-12에 지웠다. 지금은 `Localizable.xcstrings`를 직접 고친다. 문구는 `design/UX_WRITING.md`와 기획서 시안(4.5, 4.8)을 따른다.
 
 ## 4. Swift 엔진 계약 (S1이 만들고 S4가 쓴다)
 

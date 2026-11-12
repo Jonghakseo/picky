@@ -188,13 +188,7 @@ struct PickySessionCard: Equatable, Identifiable {
         let trimmed = cwd?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmed.isEmpty else { return nil }
 
-        let homePath = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-        let standardizedPath = NSString(string: trimmed).standardizingPath
-        if standardizedPath == homePath { return "~" }
-        if standardizedPath.hasPrefix(homePath + "/") {
-            return "~" + String(standardizedPath.dropFirst(homePath.count))
-        }
-        return trimmed
+        return PickyHomeRelativePath.abbreviate(trimmed)
     }
 }
 

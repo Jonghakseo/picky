@@ -381,11 +381,7 @@ struct PickyConversationContextProjection {
     var compactCwdDescription: String? {
         let trimmed = cwd?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmed.isEmpty else { return nil }
-        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-        let standardized = NSString(string: trimmed).standardizingPath
-        if standardized == home { return "~" }
-        if standardized.hasPrefix(home + "/") { return "~" + String(standardized.dropFirst(home.count)) }
-        return trimmed
+        return PickyHomeRelativePath.abbreviate(trimmed)
     }
 
     var linkBadgeArtifacts: [PickyArtifact] {

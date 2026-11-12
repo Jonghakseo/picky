@@ -608,13 +608,7 @@ private struct PickyRecentPickleFolderRow: View {
     }
 
     private var compactPath: String {
-        let homePath = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-        let standardizedPath = NSString(string: cwd).standardizingPath
-        if standardizedPath == homePath { return "~" }
-        if standardizedPath.hasPrefix(homePath + "/") {
-            return "~" + String(standardizedPath.dropFirst(homePath.count))
-        }
-        return cwd
+        PickyHomeRelativePath.abbreviate(cwd)
     }
 }
 

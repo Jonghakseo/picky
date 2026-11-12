@@ -14,7 +14,8 @@ export interface ScheduledMessageProjectorOptions {
   /** Overridden in tests; production resolves `PI_DELAYED_ACTION_DIR` at call time. */
   dir?: () => string;
   readStoreFile?: (path: string) => Promise<string>;
-  watchDir?: (dir: string, listener: () => void) => () => void;
+  /** `onClosed` fires once when the watcher ends by itself (not through the returned stop function). */
+  watchDir?: (dir: string, listener: () => void, onClosed?: () => void) => () => void;
   /** Coalesces the write + rename burst the extension performs on every mutation. */
   debounceMs?: number;
   /** Shortest gap between two attempts to watch a directory that does not exist yet. */
@@ -119,10 +120,20 @@ export class ScheduledMessageProjector {
     if (!options.force && !this.watcher && lastFailure?.dir === dir && Date.now() - lastFailure.at < cooldown) return;
     this.stopWatching();
     const listener = () => this.scheduleRefreshAll();
+    let handle: (() => void) | undefined;
+    // A watcher that dies on its own must not keep `ensureWatching` returning early forever.
+    const onClosed = () => {
+      if (!handle || this.watcher !== handle) return;
+      this.watcher = undefined;
+      this.watchedDir = undefined;
+      this.lastFailedWatchAttempt = { dir, at: Date.now() };
+      logAgentd("delayed-action watch closed", { dir });
+    };
     try {
-      this.watcher = this.options.watchDir
-        ? this.options.watchDir(dir, listener)
-        : nodeWatch(dir, listener);
+      handle = this.options.watchDir
+        ? this.options.watchDir(dir, listener, onClosed)
+        : nodeWatch(dir, listener, onClosed);
+      this.watcher = handle;
       this.watchedDir = dir;
       this.lastFailedWatchAttempt = undefined;
     } catch (error) {
@@ -152,8 +163,15 @@ export class ScheduledMessageProjector {
   }
 }
 
-function nodeWatch(dir: string, listener: () => void): () => void {
+function nodeWatch(dir: string, listener: () => void, onClosed?: () => void): () => void {
   let watcher: FSWatcher | undefined = watch(dir, { persistent: false }, () => listener());
-  watcher.on("error", () => { watcher?.close(); watcher = undefined; });
-  return () => { watcher?.close(); watcher = undefined; };
+  const endedByItself = () => {
+    if (!watcher) return;
+    watcher.close();
+    watcher = undefined;
+    onClosed?.();
+  };
+  watcher.on("error", endedByItself);
+  watcher.on("close", endedByItself);
+  return () => { const current = watcher; watcher = undefined; current?.close(); };
 }

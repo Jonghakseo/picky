@@ -484,6 +484,20 @@ describe("a command the Host sends to a daemon", () => {
     links.stop();
   });
 
+  it("says it was the Pickle's daemon, not the primary, when a child does not answer in time", async () => {
+    vi.useFakeTimers();
+    const { links, topology, of } = harness();
+    topology.children = [{ sessionId: "s1", generation: 2, port: 2001 }];
+    links.sync();
+    const child = of("child:s1#2")[0]!;
+    child.hello();
+    const outcome = links.sendToDaemon({ kind: "child", sessionId: "s1", generation: 2 }, { type: "followUp", sessionId: "s1", text: "hello" }, 1_000)
+      .then(() => "delivered", (error: Error) => error.message);
+    await vi.advanceTimersByTimeAsync(1_001);
+    expect(await outcome).toBe("This Pickle's daemon did not answer in time.");
+    links.stop();
+  });
+
   it("rejects with the daemon's refusal", async () => {
     const { links, of } = harness();
     links.sync();

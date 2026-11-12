@@ -214,14 +214,15 @@ export class CompletionLinks {
 
   private sendCommand(entry: LinkEntry, body: Record<string, unknown>, timeoutMs: number): Promise<void> {
     return new Promise<void>((resolve, reject) => {
+      const toPrimary = entry.link.daemon === PRIMARY_DAEMON;
       if (!entry.link.ready) {
-        reject(new Error("The Host is not connected to the primary."));
+        reject(new Error(toPrimary ? "The Host is not connected to the primary." : "The Host is not connected to this Pickle's daemon."));
         return;
       }
       const id = this.write(entry, body);
       const timer = setTimeout(() => {
         entry.pending.delete(id);
-        reject(new NoReply("timeout", "The primary did not answer in time."));
+        reject(new NoReply("timeout", toPrimary ? "The primary did not answer in time." : "This Pickle's daemon did not answer in time."));
       }, timeoutMs);
       timer.unref?.();
       entry.pending.set(id, { resolve, reject, timer });

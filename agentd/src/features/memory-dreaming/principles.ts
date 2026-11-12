@@ -128,7 +128,9 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /glpat-[A-Za-z0-9_-]{20,}/g,
   /sk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}/g,
   /AKIA[0-9A-Z]{16}/g,
-  /xox[abpr]-[0-9A-Za-z-]{20,}/g,
+  /xox[abprs]-[0-9A-Za-z-]{20,}/g,
+  // A digit is required: a redaction here rewrites the user's memory, and `Bearer TokenAuthenticationFilter` is prose.
+  /\bBearer\s+(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{20,}/g,
   /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
   /\b[A-Z][A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD)\s*[=:]\s*["']?[^\s"']{20,}/g,

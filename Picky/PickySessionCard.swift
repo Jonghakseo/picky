@@ -91,10 +91,6 @@ struct PickySessionCard: Equatable, Identifiable {
         artifacts.filter(\.isHUDLinkBadge)
     }
 
-    var prArtifacts: [PickyArtifact] {
-        linkBadgeArtifacts.filter { $0.linkBadgeKind == .github }
-    }
-
     var latestAgentResponseReportMessageID: String? {
         messages.last { message in
             message.kind == .agentText && message.openAsReportMarkdown != nil

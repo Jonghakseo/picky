@@ -169,7 +169,6 @@ struct PickyConversationCardViewTests {
         let snapshot = PickyConversationListView(session: session, viewModel: viewModel).renderSnapshot
 
         #expect(snapshot.activitySummaryCount == 0)
-        #expect(snapshot.contextUsageFooterCount == 0)
     }
 
     @Test func contextLineOnlyOccupiesCardSpaceWhenSessionHasContext() {
@@ -680,7 +679,6 @@ struct PickyConversationCardViewTests {
 
         #expect(session.isCompacting)
         #expect(snapshot.compactingOverlayCount == 1)
-        #expect(!composer.isComposerInputDisabled)
         #expect(composer.defaultSubmitKind == .steer)
         #expect(composer.optionReturnSubmitKind == .followUp)
         #expect(composer.placeholderText == L10n.t("hud.composer.placeholder.compacting"))

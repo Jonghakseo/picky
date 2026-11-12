@@ -186,18 +186,3 @@ struct PickyHubPluginCardView: View {
         }
     }
 }
-
-struct PickyHubCronJobsDialog: View {
-    @EnvironmentObject private var modalHost: PickyHubModalHost
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.group) {
-            PickyHubModalHeader(
-                title: L10n.t("extensions.cron.jobs.title"),
-                onClose: { modalHost.dismiss() }
-            )
-            PickyCronJobsView(onBack: { modalHost.dismiss() })
-        }
-        .padding(PickyHubTheme.Spacing.cardInset)
-    }
-}

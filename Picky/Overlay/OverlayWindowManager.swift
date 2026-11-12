@@ -75,10 +75,6 @@ class OverlayWindowManager {
         })
     }
 
-    func isShowingOverlay() -> Bool {
-        return !overlayWindows.isEmpty
-    }
-
     private func rebuildOverlayWindows(onScreens screens: [NSScreen], companionManager: CompanionManager) {
         removeOverlayWindows()
 

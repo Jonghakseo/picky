@@ -11582,166 +11582,6 @@
         }
       }
     },
-    "extensions.cron.jobs.back": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plugins"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "플러그인"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read-only schedule and run status. Picky never opens scheduled prompts or run logs."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "예약 일정과 실행 상태를 읽기 전용으로 보여줘요. Picky는 예약 프롬프트나 실행 로그를 열지 않아요."
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.empty.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create jobs with Cron in Pi, then refresh this page."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pi에서 Cron 작업을 만든 뒤 이 페이지를 새로고침하세요."
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.empty.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Cron jobs yet"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "아직 Cron 작업이 없어요"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.exit.code": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exit %lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "종료 코드 %lld"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.exit.success": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Succeeded"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "성공"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.lastResult": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last result"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "최근 결과"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.lastRun": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last run"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "최근 실행"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.loading": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading Cron jobs…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron 작업을 불러오는 중…"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.malformed.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron may still be saving its job list. Try Refresh in a moment."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron이 작업 목록을 저장하는 중일 수 있어요. 잠시 뒤 새로고침해 보세요."
-          }
-        }
-      }
-    },
     "extensions.cron.jobs.malformed.title": {
       "localizations": {
         "en": {
@@ -11754,54 +11594,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cron 작업을 읽지 못했어요"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.missing.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set up Cron’s background service or create a job in Pi, then refresh this page."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron 백그라운드 실행을 설정하거나 Pi에서 작업을 만든 뒤 새로고침해 주세요."
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.missing.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron job store not found"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron 작업 저장소를 찾지 못했어요"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.nextRun": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Next run"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다음 실행"
           }
         }
       }
@@ -11822,54 +11614,6 @@
         }
       }
     },
-    "extensions.cron.jobs.refresh.help": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reload the Cron job list."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron 작업 목록을 다시 불러와요."
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.status.active": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Active"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "활성"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.status.completed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Completed"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "완료"
-          }
-        }
-      }
-    },
     "extensions.cron.jobs.status.disabled": {
       "localizations": {
         "en": {
@@ -11886,70 +11630,6 @@
         }
       }
     },
-    "extensions.cron.jobs.status.failed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Failed"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "실패"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.status.running": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Running"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "실행 중"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron jobs"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron 작업"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.unreadable.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check the Cron job store permissions, then refresh."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron 작업 저장소 권한을 확인한 뒤 새로고침해 주세요."
-          }
-        }
-      }
-    },
     "extensions.cron.jobs.unreadable.title": {
       "localizations": {
         "en": {
@@ -11962,54 +11642,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cron 작업 저장소를 열 수 없어요"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.unsupported.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This store uses version %lld. Update Picky before viewing these jobs."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 저장소는 버전 %lld를 사용해요. 작업을 보려면 Picky를 업데이트하세요."
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.unsupported.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unsupported Cron store version"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "지원하지 않는 Cron 저장소 버전"
-          }
-        }
-      }
-    },
-    "extensions.cron.jobs.value.none": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "None"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "없음"
           }
         }
       }
@@ -18748,38 +18380,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "로그인 정보 저장됨"
-          }
-        }
-      }
-    },
-    "settings.oauth.summary.configured": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d of %d configured"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d/%d 연결됨"
-          }
-        }
-      }
-    },
-    "settings.oauth.summary.none": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No accounts connected"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "연결된 계정 없음"
           }
         }
       }
@@ -42481,40 +42081,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "⌘E 숨기기"
-          }
-        }
-      }
-    },
-    "hud.context.usage.chip": {
-      "comment": "Short label before the context usage bar in the activity chip.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Context"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "컨텍스트"
-          }
-        }
-      }
-    },
-    "hud.context.usage.accessibilityLabel": {
-      "comment": "%@ is the usage percentage, for example 42%.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Context usage %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "컨텍스트 사용량 %@"
           }
         }
       }

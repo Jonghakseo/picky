@@ -192,17 +192,6 @@ final class PickyPiOAuthLoginController: ObservableObject {
         return accounts[index].givenName ?? L10n.t("settings.oauth.account.numbered", index + 1)
     }
 
-    var indexSummary: String {
-        let configuredCount = PickyPiOAuthLoginProvider.allCases.filter { provider in
-            if case .configured = status(for: provider) { return true }
-            return false
-        }.count
-        if configuredCount == 0 {
-            return L10n.t("settings.oauth.summary.none")
-        }
-        return L10n.t("settings.oauth.summary.configured", configuredCount, PickyPiOAuthLoginProvider.allCases.count)
-    }
-
     func refreshAll() {
         for provider in PickyPiOAuthLoginProvider.allCases {
             refresh(provider: provider)

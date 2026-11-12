@@ -121,8 +121,6 @@ final class PickyFeedbackOutboxCenter: ObservableObject {
         items.filter { $0.state.needsAttention }.count
     }
 
-    var hasQueuedWork: Bool { !items.isEmpty }
-
     /// Reads persisted jobs and starts delivering the ones that are safe to
     /// resume. Called once at launch.
     func resumePendingJobs() {

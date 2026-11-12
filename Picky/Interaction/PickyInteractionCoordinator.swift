@@ -12,8 +12,6 @@ protocol PickyInteractionEffectRunning: AnyObject {
 
 @MainActor
 final class PickyInteractionCoordinator {
-    typealias EffectCompletionHandler = @MainActor (_ event: PickyInteractionEvent, _ correlation: PickyInteractionCorrelation) -> Void
-
     private struct QueuedInteractionEvent {
         let event: PickyInteractionEvent
         let correlation: PickyInteractionCorrelation

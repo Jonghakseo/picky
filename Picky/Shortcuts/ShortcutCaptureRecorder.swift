@@ -102,8 +102,6 @@ final class ShortcutCaptureRecorder: ObservableObject {
         }
     }
 
-    var allowanceHint: String { allowance.hint }
-
     func start() {
         guard !isCapturing else { return }
         captureWindow = NSApp.keyWindow

@@ -60,13 +60,6 @@ final class PickySessionRegistry {
         }
     }
 
-    func removeSessionStore(sessionID: String) {
-        storesBySessionID.removeValue(forKey: sessionID)
-        orderedSessionIDs.removeAll { $0 == sessionID }
-        activeSessionIDs.removeAll { $0 == sessionID }
-        archivedSessionIDs.removeAll { $0 == sessionID }
-    }
-
     private func unique(_ ids: [String]) -> [String] {
         var seen = Set<String>()
         return ids.filter { seen.insert($0).inserted }

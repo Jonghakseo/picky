@@ -1122,10 +1122,6 @@ struct PickyHUDView: View {
         PickyHUDKeyboardShortcutPolicy.isEditableTextInputFocused(window.firstResponder)
     }
 
-    private func isTerminalInputFocused(in window: NSWindow) -> Bool {
-        focusedTerminalView(in: window) != nil
-    }
-
     private func focusedTerminalView(in window: NSWindow) -> PickySwiftTermView? {
         var currentView = window.firstResponder as? NSView
         while let view = currentView {

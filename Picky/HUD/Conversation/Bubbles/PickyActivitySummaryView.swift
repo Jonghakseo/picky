@@ -160,46 +160,6 @@ enum PickyActivityDurationFormat {
     }
 }
 
-struct PickyContextUsageChip: View {
-    let display: ContextUsageBatteryDisplay
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(verbatim: L10n.t("hud.context.usage.chip"))
-            ContextUsageBar(progress: display.fraction, color: display.barColor)
-                .frame(width: 24, height: 5)
-            Text(display.label)
-                .fontWeight(.bold)
-        }
-        .font(PickyHUDTypography.metaMonospacedMedium)
-        .foregroundColor(display.textColor.opacity(0.9))
-        .lineLimit(1)
-        .help(display.tooltip)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.t("hud.context.usage.accessibilityLabel", display.label))
-    }
-}
-
-private struct ContextUsageBar: View {
-    let progress: Double
-    let color: Color
-
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(DS.Colors.surface2.opacity(0.85))
-                Capsule()
-                    .fill(color)
-                    .frame(width: geometry.size.width * CGFloat(max(0, min(1, progress))))
-            }
-            .overlay(
-                Capsule().stroke(DS.Colors.borderSubtle.opacity(0.5), lineWidth: 0.5)
-            )
-        }
-    }
-}
-
 struct ContextUsageBatteryDisplay {
     let fraction: Double
     let label: String

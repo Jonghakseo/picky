@@ -651,26 +651,6 @@ struct PickyHubBadgePill: View {
     }
 }
 
-/// Neutral status badge (mockup `.status-badge`).
-struct PickyHubStatusBadge: View {
-    let text: LocalizedStringKey
-    var body: some View {
-        Text(text)
-            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-            .foregroundColor(PickyHubTheme.Colors.badgeText)
-            .padding(.horizontal, 9)
-            .frame(minWidth: 52, minHeight: 33)
-            .background(
-                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
-                    .fill(PickyHubTheme.Colors.canvas)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
-                    .stroke(PickyHubTheme.Colors.border, lineWidth: 1)
-            )
-    }
-}
-
 // MARK: - States
 
 /// Centered empty state (mockup `.empty-state`).

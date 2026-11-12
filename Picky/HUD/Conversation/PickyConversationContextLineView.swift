@@ -655,13 +655,6 @@ struct PickyConversationContextLineView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var contextLinkCount: Int {
-        PickyConversationContextLinkCountPolicy.count(
-            visibleLinkArtifacts: visibleLinkArtifacts,
-            pullRequest: linkedPullRequest
-        )
-    }
-
     /// The card uses this before constructing the context row so sessions with no
     /// folder or artifact metadata do not retain an empty layout slot. Git and pull
     /// request state require a working directory, which already supplies the

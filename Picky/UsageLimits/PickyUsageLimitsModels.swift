@@ -69,7 +69,6 @@ struct PickyUsageLimitWindow: Codable, Equatable {
     let resetsAt: Date?
 
     var remainingPercent: Int { Int(max(0, min(100, 100 - usedPercent)).rounded()) }
-    var remainingFraction: Double { Double(remainingPercent) / 100 }
 
     /// The share shown in `mode`. Used is the complement of the rounded
     /// remaining share, so both views always add up to 100.

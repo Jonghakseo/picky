@@ -78,10 +78,6 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         isRecordingFromMicrophoneButton || isRecordingFromKeyboardShortcut
     }
 
-    var isMicrophoneButtonActivelyRecordingAudio: Bool {
-        isRecordingFromMicrophoneButton
-    }
-
     var isMicrophoneButtonSessionBusy: Bool {
         activeStartSource == .microphoneButton
             && (isPreparingToRecord || isRecordingFromMicrophoneButton || isFinalizingTranscript)
@@ -165,10 +161,6 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         if let observer = audioEngineConfigurationChangeObserver {
             NotificationCenter.default.removeObserver(observer)
         }
-    }
-
-    func updateContextualKeyterms(_ contextualKeyterms: [String]) {
-        self.contextualKeyterms = contextualKeyterms
     }
 
     func bindMainAgentIdentity(_ identity: PickyMainAgentIdentityStore) {
@@ -262,33 +254,6 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         resetSessionState()
         if notifiesDiscard {
             reportSessionDiscarded(inputID: discardedInputID)
-        }
-    }
-
-    func requestInitialPushToTalkPermissionsIfNeeded() async {
-        guard needsInitialPermissionPrompt else { return }
-        guard !isDictationInProgress else { return }
-
-        lastErrorMessage = nil
-        currentPermissionProblem = nil
-        isPreparingToRecord = true
-
-        NSApplication.shared.activate(ignoringOtherApps: true)
-
-        do {
-            try await Task.sleep(for: .milliseconds(200))
-        } catch {
-            // If the task is cancelled while we are waiting for macOS to bring
-            // the app forward, we can safely continue into the permission check.
-        }
-
-        let hasPermissions = await requestMicrophoneAndSpeechPermissionsWithoutDuplicatePrompts()
-        isPreparingToRecord = false
-
-        if hasPermissions {
-            lastErrorMessage = nil
-        } else if let message = lastErrorMessage {
-            reportSessionError(message, inputID: nil)
         }
     }
 
@@ -986,22 +951,6 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             currentPermissionProblem = .speechRecognitionDenied
             return false
         }
-    }
-
-    func openRelevantPrivacySettings() {
-        let settingsURLString: String
-
-        switch currentPermissionProblem {
-        case .microphoneAccessDenied:
-            settingsURLString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
-        case .speechRecognitionDenied:
-            settingsURLString = "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition"
-        case nil:
-            settingsURLString = "x-apple.systempreferences:com.apple.preference.security"
-        }
-
-        guard let settingsURL = URL(string: settingsURLString) else { return }
-        NSWorkspace.shared.open(settingsURL)
     }
 
     /// Computed (not stored) so the lookup happens every time at the user's

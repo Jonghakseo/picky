@@ -821,24 +821,6 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         self.restartSleep = restartSleep
     }
 
-    /// In-process launch identity, never a PID. A failed replacement launch also
-    /// invalidates an earlier capture. Only a running launch can be released.
-    var runningProcessGeneration: Int? {
-        state == .running ? launchGeneration : nil
-    }
-
-    /// True while a launched process has not confirmed exit. Callers that are
-    /// about to rewrite state the daemon owns must wait for this to clear;
-    /// `stop()` returning is not proof that the process is gone.
-    var hasLiveProcess: Bool { liveProcessGeneration != nil }
-
-    @discardableResult
-    func stop(ifProcessGeneration expected: Int) -> Bool {
-        guard runningProcessGeneration == expected else { return false }
-        stop()
-        return true
-    }
-
     func start() {
         guard state == .stopped else { return }
         pickyDaemonLog("start requested port=\(configuration.port) cwd=\(configuration.defaultCwd)")

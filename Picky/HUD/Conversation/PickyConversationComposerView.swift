@@ -270,9 +270,7 @@ struct PickyConversationComposerView: View {
         }
         .onChange(of: droppedFilePaths) { _, paths in
             guard !paths.isEmpty else { return }
-            if !isComposerInputDisabled {
-                appendAttachmentPaths(paths)
-            }
+            appendAttachmentPaths(paths)
             droppedFilePaths = []
         }
         .onChange(of: session.id) { _, _ in
@@ -544,9 +542,11 @@ struct PickyConversationComposerView: View {
             PickyIMETextView(
                 text: $draft,
                 isFocused: $isFocused,
-                isEditable: !isComposerInputDisabled,
+                // Compaction is a runtime submit barrier, not an editor lock: keep draft
+                // typing/editing and persistence alive so in-progress text is not lost.
+                isEditable: true,
                 font: composerNSFont,
-                textColor: isComposerInputDisabled ? .secondaryLabelColor : .labelColor,
+                textColor: .labelColor,
                 textContainerInsetHeight: Self.editorTextInsetHeight,
                 selectionOverride: $composerSelectionOverride,
                 temporaryHighlightRange: autocompleteHighlightRange,
@@ -633,8 +633,7 @@ struct PickyConversationComposerView: View {
     }
 
     private var autocompleteIsVisible: Bool {
-        !isComposerInputDisabled
-            && !autocompleteInput.isComposing
+        !autocompleteInput.isComposing
             && !isAutocompleteDismissed
             && autocompleteSuggestions?.items.isEmpty == false
     }
@@ -856,8 +855,7 @@ struct PickyConversationComposerView: View {
     /// Pi sends forced requests without its natural-trigger debounce, so this
     /// queries directly instead of going through the debounced query task.
     private func requestForcedAutocomplete() -> Bool {
-        guard !isComposerInputDisabled,
-              let capabilities = autocompleteCapabilities,
+        guard let capabilities = autocompleteCapabilities,
               capabilities.generation > 0,
               autocompleteApplyRequestID == nil,
               !autocompleteInput.isComposing,
@@ -1055,12 +1053,6 @@ struct PickyConversationComposerView: View {
         PickyComposerSubmitPresentation(kind: activeSubmitKind, bashMode: effectiveBashMode)
     }
 
-    var isComposerInputDisabled: Bool {
-        // Compaction is a runtime submit barrier, not an editor lock: keep draft
-        // typing/editing and persistence alive so in-progress text is not lost.
-        false
-    }
-
     private var isSendDisabled: Bool {
         // A scheduled-row edit is a local save, not a send, so the send lock does not apply.
         activeSubmitKind == nil
@@ -1075,12 +1067,11 @@ struct PickyConversationComposerView: View {
     private var composerBackground: some View {
         PickyComposerBackground(
             borderState: PickyComposerPolicy.composerBorderState(
-                isDropTargeted: isFileDropTargeted && !isComposerInputDisabled,
+                isDropTargeted: isFileDropTargeted,
                 bashMode: effectiveBashMode,
                 isRunning: session.status == .running,
                 isFocused: isFocused
             ),
-            isInputDisabled: isComposerInputDisabled,
             isFileDropTargeted: isFileDropTargeted,
             bashAccentColor: bashAccentColor
         )
@@ -1179,7 +1170,6 @@ struct PickyConversationComposerView: View {
     }
 
     private func focusComposerIfPossible() {
-        guard !isComposerInputDisabled else { return }
         isFocused = true
     }
 

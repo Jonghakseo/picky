@@ -944,10 +944,6 @@ struct PickyConversationListView: View {
         )
     }
 
-    private var visibleQueuedFollowUps: [PickyQueueItem] {
-        visibleQueue.followUps
-    }
-
     private var visibleQueuedSteers: [PickyQueueItem] {
         visibleQueue.steers
     }
@@ -1429,7 +1425,6 @@ struct PickyConversationListRenderSnapshot: Equatable {
     var activitySummaryCount = 0
     var notifyBubbleCount = 0
     var extensionCustomMessageBubbleCount = 0
-    var contextUsageFooterCount = 0
     var compactingOverlayCount = 0
     var compactCompletionBubbleCount = 0
     var compactFailureBubbleCount = 0

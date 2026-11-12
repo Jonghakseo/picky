@@ -15,7 +15,10 @@ import {
   decideAutoHandOff,
   observe,
   paused,
+  raiseStanding,
+  seenByPickle,
   totalOf,
+  turnsAutoManageOn,
   withAutoManage,
   type HandedStyle,
   type PickleRunInfo,
@@ -766,10 +769,15 @@ export class GithubFollowService {
     for (const record of group) this.dueAtMs.set(prKey(record), until);
   }
 
-  /** Folds a read status into the record: state, new activity, guard counters. Saves it, remembers the status, and notes the session for sending. */
-  private async applyStatus(read: FollowedPrRecord, status: PullRequestStatus, cadence: WatchCadence): Promise<void> {
+  /**
+   * Folds a read status into the record: state, new activity, guard counters. Saves it, remembers the status, and notes the session
+   * for sending. The record is the stored one of now, not the one the read started with: GitHub took a while to answer, and a PR
+   * unlinked meanwhile must not come back with the answer.
+   */
+  private async applyStatus(read: PrRef, status: PullRequestStatus, cadence: WatchCadence): Promise<void> {
     const nowMs = this.now();
-    const record = this.deps.store.getFollowed(read) ?? read;
+    const record = this.deps.store.getFollowed(read);
+    if (!record) return;
     const key = prKey(record);
     const watch = this.deps.watchStore.read();
     const before = JSON.stringify(record);
@@ -785,17 +793,22 @@ export class GithubFollowService {
 
   // MARK: Hand-offs and settling
 
+  /**
+   * A delivery waits for the Pickle's daemon (seconds, when it has to wake), and the user's commands run meanwhile. So every PR is
+   * decided on its stored record of that moment, not on the list read before the first delivery, and the result is written onto the
+   * record as it is after the delivery: a PR switched off, handed over by the user, or unlinked in between is left as the user put it.
+   */
   private async handOffPass(): Promise<void> {
-    const nowMs = this.now();
-    const watching = this.watching();
-    for (const record of this.deps.store.listFollowed()) {
-      if (this.unreadable.has(prKey(record))) continue;
+    for (const listed of this.deps.store.listFollowed()) {
+      const record = this.deps.store.getFollowed(listed);
+      if (!record || this.unreadable.has(prKey(record))) continue;
+      const nowMs = this.now();
       const retryAt = this.handOffRetryAtMs.get(prKey(record));
       if (retryAt !== undefined && retryAt > nowMs) {
         this.wakeAt(retryAt);
         continue;
       }
-      const decision = decideAutoHandOff(record, { nowMs, watching });
+      const decision = decideAutoHandOff(record, { nowMs, watching: this.watching() });
       if (decision.kind === "wait") this.wakeAt(decision.untilMs);
       else if (decision.kind === "pause") {
         this.deps.store.saveFollowed(paused(record));
@@ -805,15 +818,23 @@ export class GithubFollowService {
         try {
           const style = await this.deliver(record, decision.counts, "autoManage");
           this.handOffRetryAtMs.delete(prKey(record));
-          this.deps.store.saveFollowed(afterAutoHandOff(this.deps.store.getFollowed(record) ?? record, nowMs, handedStyleOf(style)));
+          const delivered = this.stillFollowedBy(record.sessionId, record);
+          if (delivered) this.deps.store.saveFollowed(seenByPickle(afterAutoHandOff(delivered, this.now(), handedStyleOf(style)), this.statuses.get(prKey(delivered))?.status));
           this.dirty.add(record.sessionId);
         } catch (error) {
           this.log("github hand-off failed", { repo: record.repo, number: record.number, error: message(error) });
-          this.handOffRetryAtMs.set(prKey(record), nowMs + HANDOFF_RETRY_MS);
-          this.wakeAt(nowMs + HANDOFF_RETRY_MS);
+          const failedAtMs = this.now();
+          this.handOffRetryAtMs.set(prKey(record), failedAtMs + HANDOFF_RETRY_MS);
+          this.wakeAt(failedAtMs + HANDOFF_RETRY_MS);
         }
       }
     }
+  }
+
+  /** The PR's stored record of now, when this session still follows it: what is written after something was waited for starts from it. */
+  private stillFollowedBy(sessionId: string, ref: PrRef): FollowedPrRecord | undefined {
+    const record = this.deps.store.getFollowed(ref);
+    return record?.sessionId === sessionId ? record : undefined;
   }
 
   /** What the message of a hand-off is made from, for the PR's real values. */
@@ -861,19 +882,24 @@ export class GithubFollowService {
   /** Ends what is over: a merged PR's 14 days, and the "Pickle is responding" mark once the Pickle has been quiet for a minute. */
   private async settlePass(): Promise<void> {
     const nowMs = this.now();
-    for (const record of this.deps.store.listFollowed()) {
-      if (record.state !== "open" && record.followUntilMs !== undefined && nowMs >= record.followUntilMs) {
-        this.deps.store.removeFollowed(record);
-        this.forgetPullRequest(record);
-        this.dirty.add(record.sessionId);
+    for (const listed of this.deps.store.listFollowed()) {
+      // Reading a Pickle's run is waited for: each PR is looked at as it is stored then, before and after (see `handOffPass`).
+      const before = this.deps.store.getFollowed(listed);
+      if (!before) continue;
+      if (before.state !== "open" && before.followUntilMs !== undefined && nowMs >= before.followUntilMs) {
+        this.deps.store.removeFollowed(before);
+        this.forgetPullRequest(before);
+        this.dirty.add(before.sessionId);
         continue;
       }
-      if (!record.activity || record.activity.handling === "none") continue;
-      const run = await this.deps.readRun(record.sessionId).catch(() => undefined);
+      if (!before.activity || before.activity.handling === "none") continue;
+      const run = await this.deps.readRun(before.sessionId).catch(() => undefined);
       if (run?.running) {
         this.wakeAt(nowMs + SETTLE_CHECK_MS);
         continue;
       }
+      const record = this.stillFollowedBy(before.sessionId, before);
+      if (!record) continue;
       const settled = afterPickleSettled(record, nowMs, SETTLED_AFTER_MS);
       if (settled !== record) {
         this.deps.store.saveFollowed(settled);
@@ -901,7 +927,11 @@ export class GithubFollowService {
     const styleId = change.styleId ?? change.mode;
     if (styleId !== undefined) this.requireStyle(this.styleList(), styleId);
     const note = change.note === undefined ? undefined : invalidAsRefusal(() => cleanNote(change.note as string) ?? "");
-    this.deps.store.saveFollowed(withAutoManage(record, on, { styleId, note }));
+    const next = withAutoManage(record, on, { styleId, note });
+    // Turning it on hands over what stands on the PR now (an approval, a finished CI result), from the last read of it.
+    const status = this.statuses.get(prKey(record))?.status;
+    const standing = turnsAutoManageOn(record, on) ? raiseStanding(next, status, { nowMs: this.now(), watchLogin: this.deps.watchStore.read().login, prAuthorLogin: status?.authorLogin, watching: true }) : next;
+    this.deps.store.saveFollowed(standing);
     this.handOffRetryAtMs.delete(prKey(record));
     this.dirty.add(sessionId);
     this.flush();
@@ -934,7 +964,9 @@ export class GithubFollowService {
       if (error instanceof GithubConnectorError) throw error;
       throw new GithubConnectorError("githubUnavailable", `The Pickle could not be reached: ${message(error)}`);
     }
-    this.deps.store.saveFollowed(afterUserLooked(record, this.now()));
+    // The delivery was waited for: what the user changed meanwhile (the auto switch, an unlink) stays as they put it.
+    const delivered = this.stillFollowedBy(sessionId, record);
+    if (delivered) this.deps.store.saveFollowed(seenByPickle(afterUserLooked(delivered, this.now()), this.statuses.get(prKey(delivered))?.status));
     this.dirty.add(sessionId);
     this.flush();
   }

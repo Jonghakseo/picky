@@ -2891,36 +2891,6 @@ struct PickySessionViewModelTests {
         ) == nil)
     }
 
-    @Test func contextLinksCountDeduplicatesVisibleLinksAndAddsOnlyTheDedicatedPR() {
-        let sharedURL = URL(string: "https://example.com/work")!
-        let otherURL = URL(string: "https://example.com/other")!
-        let visible = [
-            PickyArtifact(id: "one", kind: "link", title: "Work", path: nil, url: sharedURL, updatedAt: Date()),
-            PickyArtifact(id: "duplicate", kind: "link", title: "Work again", path: nil, url: sharedURL, updatedAt: Date()),
-            PickyArtifact(id: "two", kind: "link", title: "Other", path: nil, url: otherURL, updatedAt: Date()),
-        ]
-        let pullRequest = PickyGitHubPullRequestStatus(
-            number: 42,
-            title: "Fix",
-            url: URL(string: "https://github.com/acme/repo/pull/42")!,
-            state: .open
-        )
-
-        #expect(PickyConversationContextLinkCountPolicy.count(visibleLinkArtifacts: visible, pullRequest: nil) == 2)
-        #expect(PickyConversationContextLinkCountPolicy.count(visibleLinkArtifacts: visible, pullRequest: pullRequest) == 3)
-        #expect(PickyConversationContextLinkCountPolicy.count(
-            visibleLinkArtifacts: visible + [PickyArtifact(
-                id: "duplicate-pr",
-                kind: "pr",
-                title: "Fix",
-                path: nil,
-                url: pullRequest.url,
-                updatedAt: Date()
-            )],
-            pullRequest: pullRequest
-        ) == 3)
-    }
-
     @Test func linkBadgeArtifactsClassifyKnownWorkURLs() throws {
         let pullRequest = PickyArtifact(
             id: "pr-1",

@@ -59,7 +59,6 @@ private final class PickyAnnotationDismissPanel: PickySecureSurfacePanel, PickyS
 final class PickyAnnotationDismissPanelController {
     private var panels: [PickyAnnotationDismissPanel] = []
     private var presentedVisibleFrames: [CGRect] = []
-    private var isSuppressed = false
 
     func update(
         annotations: [PickyAgentAnnotation],
@@ -83,7 +82,7 @@ final class PickyAnnotationDismissPanelController {
             return
         }
         guard visibleFrames != presentedVisibleFrames else {
-            applySuppression()
+            orderPanelsFront()
             return
         }
 
@@ -92,9 +91,7 @@ final class PickyAnnotationDismissPanelController {
         for screen in targetScreens {
             let panel = makePanel(on: screen, onDismiss: onDismiss)
             panels.append(panel)
-            if !isSuppressed {
-                panel.orderFrontRegardless()
-            }
+            panel.orderFrontRegardless()
         }
     }
 
@@ -107,13 +104,9 @@ final class PickyAnnotationDismissPanelController {
         presentedVisibleFrames = []
     }
 
-    private func applySuppression() {
+    private func orderPanelsFront() {
         for panel in panels {
-            if isSuppressed {
-                panel.orderOut(nil)
-            } else {
-                panel.orderFrontRegardless()
-            }
+            panel.orderFrontRegardless()
         }
     }
 

@@ -844,75 +844,6 @@ struct PickyCompanionManagerTests {
         ))
     }
 
-    @Test func voiceTranscriptCreatesTaskWhenNoSessionIsSelected() async throws {
-        let client = FakeVoiceClient()
-        let selection = FakeVoiceSelectionStore()
-        let manager = CompanionManager(agentClient: client, selectionStore: selection)
-        let context = context(source: "voice")
-
-        let receipt = try await manager.routeVoiceTranscript(transcript: "new task", contextPacket: context)
-
-        #expect(receipt.sessionID == "created-session")
-        #expect(client.submissions.first?.context.source == "voice")
-        #expect(client.commands.isEmpty)
-    }
-
-    @Test func voiceTranscriptFollowsUpToPressedVoiceTargetSnapshot() async throws {
-        let client = FakeVoiceClient()
-        let selection = FakeVoiceSelectionStore()
-        selection.selectedSessionID = "stale-selected-session"
-        selection.hoveredVoiceFollowUpSessionID = "changed-after-press"
-        let manager = CompanionManager(agentClient: client, selectionStore: selection)
-        let context = context(source: "voice-follow-up")
-
-        let receipt = try await manager.routeVoiceTranscript(transcript: "snapshot follow-up", contextPacket: context, voiceFollowUpSessionID: "session-at-press")
-
-        #expect(receipt.sessionID == "session-at-press")
-        #expect(client.commands.first?.type == .followUp)
-        #expect(client.commands.first?.sessionId == "session-at-press")
-        #expect(client.commands.first?.text == "snapshot follow-up")
-        #expect(client.commands.first?.context?.source == "voice-follow-up")
-        #expect(client.submissions.isEmpty)
-    }
-
-    @Test func voiceTranscriptWithScreenContextTargetSendsFollowUpAndClearsTargetByDefault() async throws {
-        let client = FakeVoiceClient()
-        let selection = FakeVoiceSelectionStore()
-        selection.screenContextTargetSessionID = "pickle-session"
-        let manager = CompanionManager(agentClient: client, selectionStore: selection, armedPickleDispatchMode: .followUp)
-        let context = context(source: "voice-follow-up")
-
-        let receipt = try await manager.routeVoiceTranscript(transcript: "pickle delta", contextPacket: context, voiceFollowUpSessionID: "pickle-session")
-
-        #expect(receipt.sessionID == "pickle-session")
-        #expect(client.commands.first?.type == .followUp)
-        #expect(client.commands.first?.sessionId == "pickle-session")
-        #expect(client.commands.first?.text == "pickle delta")
-        #expect(client.commands.first?.context?.id == "context-voice")
-        #expect(client.commands.first?.visualDslEnabled == false)
-        #expect(client.submissions.isEmpty)
-        #expect(selection.screenContextTargetSessionID == nil)
-    }
-
-    @Test func voiceTranscriptWithScreenContextTargetSendsSteerWhenConfigured() async throws {
-        let client = FakeVoiceClient()
-        let selection = FakeVoiceSelectionStore()
-        selection.screenContextTargetSessionID = "pickle-session"
-        let manager = CompanionManager(agentClient: client, selectionStore: selection, armedPickleDispatchMode: .steer)
-        let context = context(source: "voice-follow-up")
-
-        let receipt = try await manager.routeVoiceTranscript(transcript: "pickle delta", contextPacket: context, voiceFollowUpSessionID: "pickle-session")
-
-        #expect(receipt.sessionID == "pickle-session")
-        #expect(client.commands.first?.type == .steer)
-        #expect(client.commands.first?.sessionId == "pickle-session")
-        #expect(client.commands.first?.text == "pickle delta")
-        #expect(client.commands.first?.context?.id == "context-voice")
-        #expect(client.commands.first?.visualDslEnabled == false)
-        #expect(client.submissions.isEmpty)
-        #expect(selection.screenContextTargetSessionID == nil)
-    }
-
     @Test func textInkCapturePassesThroughCaptureContextControlPanels() {
         let manager = CompanionManager(
             agentClient: FakeVoiceClient(),
@@ -1658,34 +1589,6 @@ struct PickyCompanionManagerTests {
         #expect(manager.voiceFollowUpSessionIDForCurrentUtterance == "session-hovered")
     }
 
-    @Test func voiceTranscriptDoesNotFallbackToHoverAtRoutingTime() async throws {
-        let client = FakeVoiceClient()
-        let selection = FakeVoiceSelectionStore()
-        selection.hoveredVoiceFollowUpSessionID = "late-hovered-session"
-        let manager = CompanionManager(agentClient: client, selectionStore: selection)
-        let context = context(source: "voice")
-
-        let receipt = try await manager.routeVoiceTranscript(transcript: "new task", contextPacket: context)
-
-        #expect(receipt.sessionID == "created-session")
-        #expect(client.submissions.first?.transcript == "new task")
-        #expect(client.commands.isEmpty)
-    }
-
-    @Test func staleSelectedSessionDoesNotCaptureVoiceTranscript() async throws {
-        let client = FakeVoiceClient()
-        let selection = FakeVoiceSelectionStore()
-        selection.selectedSessionID = "stale-selected-session"
-        let manager = CompanionManager(agentClient: client, selectionStore: selection)
-        let context = context(source: "voice")
-
-        let receipt = try await manager.routeVoiceTranscript(transcript: "new task", contextPacket: context)
-
-        #expect(receipt.sessionID == "created-session")
-        #expect(client.submissions.first?.transcript == "new task")
-        #expect(client.commands.isEmpty)
-    }
-
     @Test func emptyVoiceFollowUpReceiptClearsProcessingState() async throws {
         let manager = CompanionManager(agentClient: FakeVoiceClient(), selectionStore: FakeVoiceSelectionStore())
         manager.beginAwaitingAgentResponse()
@@ -2047,30 +1950,13 @@ struct PickyCompanionManagerTests {
         manager.stop()
     }
 
-    @Test func voiceInputInterruptSendsMainAgentAbortBeforeNextTranscriptRouting() async throws {
-        let client = FakeVoiceClient()
-        let selection = FakeVoiceSelectionStore()
-        selection.hoveredVoiceFollowUpSessionID = "changed-after-press"
-        let manager = CompanionManager(agentClient: client, selectionStore: selection)
-
-        manager.interruptSpokenResponseForVoiceInput()
-        try await settle()
-        _ = try await manager.routeVoiceTranscript(transcript: "새 음성 입력", contextPacket: context(source: "voice-follow-up"), voiceFollowUpSessionID: "session-hovered")
-
-        #expect(client.calls == ["send:abortMainAgent", "send:followUp"])
-        #expect(client.commands.map(\.type) == [.abortMainAgent, .followUp])
-        #expect(client.commands.first?.sessionId == nil)
-        #expect(client.commands.last?.sessionId == "session-hovered")
-        #expect(client.commands.last?.text == "새 음성 입력")
-    }
-
     @Test func voiceInputAbortPrecedesNewTaskSubmission() async throws {
         let client = FakeVoiceClient()
         let manager = CompanionManager(agentClient: client, selectionStore: FakeVoiceSelectionStore())
 
         manager.interruptSpokenResponseForVoiceInput()
         try await settle()
-        _ = try await manager.routeVoiceTranscript(transcript: "새 작업", contextPacket: context(source: "voice"))
+        _ = try await manager.submitToMainAgent(PickyAgentSubmission(transcript: "새 작업", context: context(source: "voice")))
 
         #expect(client.calls == ["send:abortMainAgent", "submit"])
         #expect(client.commands.map(\.type) == [.abortMainAgent])

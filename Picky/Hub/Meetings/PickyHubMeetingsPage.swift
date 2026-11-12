@@ -409,9 +409,13 @@ private struct PickyHubMeetingsContent: View {
             editAttendees: { presentAttendeeEditor(summary) },
             setSpeakerCount: { count in
                 Task { @MainActor in
-                    let saved = await attempt(busyKey: PickyHubMeetingsBusy.speakers) { _ = try await store.edit(id, speakerCount: count) }
-                    if saved, PickyHubMeetingsPresentation.speakerCountNeedsTranscribingAgain(summary) {
-                        notice = .info(L10n.t("hub.meetings.info.speakers.applies"))
+                    guard count != (summary.speakerCount ?? 0) else { return }
+                    guard await attempt(busyKey: PickyHubMeetingsBusy.speakers, { _ = try await store.edit(id, speakerCount: count) }) else { return }
+                    let detail = store.selectedDetail?.id == id ? store.selectedDetail : nil
+                    switch PickyHubMeetingsPresentation.speakerCountFollowUp(summary, detail: detail) {
+                    case .none: break
+                    case .notice: notice = .info(L10n.t("hub.meetings.info.speakers.applies"))
+                    case .askToTranscribeAgain: askToTranscribeAgain(summary, speakerCount: count)
                     }
                 }
             },
@@ -595,6 +599,24 @@ private struct PickyHubMeetingsContent: View {
                     run { _ = try await store.handOff(summary.id, numbers: choice.numbers, mode: .group, cwd: choice.folder) }
                 },
                 onCancel: { modalHost.dismiss() }
+            )
+        }
+    }
+
+    /// The speaker count was saved for a meeting that has a transcript: asks whether to transcribe again with it now, with the
+    /// transcriber the meeting was transcribed with.
+    private func askToTranscribeAgain(_ summary: PickyMeetingSummary, speakerCount: Int) {
+        let modalHost = dependencies.modalHost
+        let transcriber = summary.transcriber ?? store.settings?.transcriber ?? PickyMeetingTranscriber.apple
+        modalHost.present(width: 390, accessibilityLabel: L10n.t("hub.meetings.info.speakers.ask.title")) {
+            PickyHubMeetingSpeakerCountDialog(
+                count: speakerCount > 0 ? speakerCount : nil,
+                transcriber: transcriber,
+                onLater: { modalHost.dismiss() },
+                onTranscribeAgain: {
+                    modalHost.dismiss()
+                    run(busyKey: PickyHubMeetingsBusy.retranscribe) { _ = try await store.retranscribe(summary.id, transcriber: transcriber) }
+                }
             )
         }
     }

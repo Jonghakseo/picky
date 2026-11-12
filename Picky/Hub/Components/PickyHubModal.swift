@@ -285,6 +285,8 @@ struct PickyHubConfirmDialog: View {
     let message: String
     var confirmTitle: String
     var confirmRole: PickyHubButtonRole = .danger
+    /// The key of the button that declines. "Cancel" promises nothing happened; a dialog that follows a change already made says "Later".
+    var cancelTitle: String = "common.cancel"
     var isBusy = false
     let onCancel: () -> Void
     let onConfirm: () -> Void
@@ -305,7 +307,7 @@ struct PickyHubConfirmDialog: View {
                 .padding(.top, 8)
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                PickyHubButton(title: "common.cancel", role: .secondary, isEnabled: !isBusy, action: onCancel)
+                PickyHubButton(title: cancelTitle, role: .secondary, isEnabled: !isBusy, action: onCancel)
                     .focused($cancelFocused)
                 PickyHubButton(title: confirmTitle, role: confirmRole, isBusy: isBusy, action: onConfirm)
             }

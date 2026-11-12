@@ -172,15 +172,6 @@ enum CompanionScreenCaptureUtility {
         )
     }
 
-    /// Captures all connected displays as JPEG data, labeling each with
-    /// whether the user's cursor is on that screen. This gives the AI
-    /// full context across multiple monitors.
-    static func captureAllScreensAsJPEG(
-        maximumDimension: Int = PickyScreenshotQuality.defaultMaximumDimension
-    ) async throws -> [CompanionScreenCapture] {
-        try await captureScreensAsJPEG(scope: .allScreens, maximumDimension: maximumDimension)
-    }
-
     /// Captures the user-configured screen context scope as JPEG data.
     /// The focused screen is the display containing the physical cursor at capture time.
     ///

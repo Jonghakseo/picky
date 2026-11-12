@@ -11,7 +11,6 @@ import SwiftUI
 
 struct PickyComposerBackground: View {
     let borderState: PickyComposerBorderState
-    let isInputDisabled: Bool
     let isFileDropTargeted: Bool
     let bashAccentColor: Color
 
@@ -43,7 +42,6 @@ struct PickyComposerBackground: View {
     }
 
     private var fill: Color {
-        if isInputDisabled { return DS.Colors.surface2.opacity(0.38) }
         return isFileDropTargeted ? DS.Colors.accentSubtle.opacity(0.28) : DS.Colors.surface2.opacity(0.55)
     }
 }

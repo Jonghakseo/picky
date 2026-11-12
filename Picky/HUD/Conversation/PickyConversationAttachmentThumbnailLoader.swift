@@ -43,10 +43,6 @@ nonisolated enum PickyConversationAttachmentThumbnailPolicy {
         return cacheKey(for: standardizedURL.path, modificationDate: modificationDate)
     }
 
-    static func standardizePath(_ path: String) -> String {
-        standardizeURL(URL(fileURLWithPath: path)).path
-    }
-
     static func standardizeURL(_ url: URL) -> URL {
         url.standardizedFileURL.resolvingSymlinksInPath()
     }

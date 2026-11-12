@@ -431,9 +431,4 @@ final class PickyHUDNoticePanelsController {
             width: max(0, size.width - inset * 2), height: max(0, size.height - inset * 2)
         )]
     }
-
-    // MARK: - Test inspection
-
-    var visibleErrorToastDisplayIDs: Set<CGDirectDisplayID> { Set(errorToastsByDisplayID.keys) }
-    var healthPanelDisplayIDs: Set<CGDirectDisplayID> { Set(healthPanelsByDisplayID.keys) }
 }

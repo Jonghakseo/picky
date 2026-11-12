@@ -98,12 +98,6 @@ final class PickyAnnotationDismissPanelController {
         }
     }
 
-    func setSuppressed(_ suppressed: Bool) {
-        guard suppressed != isSuppressed else { return }
-        isSuppressed = suppressed
-        applySuppression()
-    }
-
     func dismiss() {
         for panel in panels {
             panel.orderOut(nil)

@@ -40,13 +40,6 @@ struct PickyVoiceInteractionContext: Equatable {
     var minimumDisplayUntil: Date?
     var isSpeechFinishPending = false
     var speechQueue: [PickyVoiceSpeechQueueItem] = []
-
-    var isAbortable: Bool {
-        switch (inputID, activeSpeechID, pendingSince, targetSessionID) {
-        case (.some, _, _, _), (_, .some, _, _), (_, _, .some, _), (_, _, _, .some): true
-        default: false
-        }
-    }
 }
 
 struct PickyVoiceInteractionState: Equatable {

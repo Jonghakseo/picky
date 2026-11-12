@@ -53,10 +53,6 @@ struct PickyGitRepositoryStatus: Equatable {
         hasUncommittedChanges ? "\(branchName)*" : branchName
     }
 
-    var hasVisibleMetrics: Bool {
-        insertions > 0 || deletions > 0 || aheadCount > 0 || behindCount > 0
-    }
-
     static func cached(cwd: String?) -> PickyGitRepositoryStatus? {
         refreshCache.cached(cwd: cwd)
     }

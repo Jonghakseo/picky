@@ -77,7 +77,6 @@ enum PickyHUDTypography {
     }
     static var bodyCompactMedium: Font { .system(size: Size.bodyCompact, weight: .medium) }
     static var bodyCompactSemibold: Font { .system(size: Size.bodyCompact, weight: .semibold) }
-    static var bodyCompactMonospaced: Font { .system(size: Size.bodyCompact, weight: .regular, design: .monospaced) }
 
     static var supporting: Font { .system(size: Size.supporting, weight: .regular) }
     /// AppKit counterpart for widths that must match the supporting role.
@@ -92,18 +91,6 @@ enum PickyHUDTypography {
 
     static var labelMedium: Font { .system(size: Size.label, weight: .medium) }
     static var labelSemibold: Font { .system(size: Size.label, weight: .semibold) }
-    static var labelBold: Font { .system(size: Size.label, weight: .bold) }
-
-    /// Quiet identity for a dock folder. It deliberately shares the compact
-    /// control-label scale while keeping its semantic purpose distinct from
-    /// metadata and badges.
-    static var dockGroupIdentity: Font { labelSemibold }
-
-    /// AppKit counterpart for the dock-group identity role. Layout reserves
-    /// this exact font's line height before SwiftUI renders its label.
-    static func dockGroupIdentityNSFont(fontScale: CGFloat) -> NSFont {
-        labelSemiboldNSFont(fontScale: fontScale)
-    }
 
     /// AppKit counterpart for width checks that share the label role with a
     /// SwiftUI surface.
@@ -133,25 +120,12 @@ enum PickyHUDTypography {
 
     static var minimum: Font { .system(size: Size.minimumText, weight: .regular) }
 
-    /// AppKit counterpart for measurements that use the minimum metadata role.
-    static func minimumNSFont(fontScale: CGFloat) -> NSFont {
-        .systemFont(ofSize: BaseSize.minimum * max(0, fontScale), weight: .regular)
-    }
-
     static var minimumMedium: Font { .system(size: Size.minimumText, weight: .medium) }
     static var minimumSemibold: Font { .system(size: Size.minimumText, weight: .semibold) }
-    static var minimumBold: Font { .system(size: Size.minimumText, weight: .bold) }
     static var minimumMonospacedMedium: Font { .system(size: Size.minimumText, weight: .medium, design: .monospaced) }
     static var minimumMonospaced: Font { .system(size: Size.minimumText, weight: .regular, design: .monospaced) }
-    static var minimumMonospacedBold: Font { .system(size: Size.minimumText, weight: .bold, design: .monospaced) }
 
     static var badgeSemibold: Font { .system(size: Size.badge, weight: .semibold) }
-    static var badgeBold: Font { .system(size: Size.badge, weight: .bold) }
-
-    /// AppKit counterpart for compact shortcut-hint column measurements.
-    static func badgeSemiboldNSFont(fontScale: CGFloat) -> NSFont {
-        .systemFont(ofSize: BaseSize.badge * max(0, fontScale), weight: .semibold)
-    }
     static var badgeBoldRounded: Font { .system(size: Size.badge, weight: .bold, design: .rounded) }
     static var badgeMonospacedBold: Font { .system(size: Size.badge, weight: .bold, design: .monospaced) }
     static var badgeIconBold: Font { .system(size: Size.badgeIcon, weight: .bold) }

@@ -151,13 +151,6 @@ enum PickyPiInstallation {
         return paths.filter { seen.insert($0).inserted }.joined(separator: ":")
     }
 
-    private static func inferredAgentDir(fromBinaryURL binaryURL: URL?) -> URL? {
-        guard let binaryURL, binaryURL.lastPathComponent == "pi" else { return nil }
-        let binURL = binaryURL.deletingLastPathComponent()
-        guard binURL.lastPathComponent == "bin" else { return nil }
-        return binURL.deletingLastPathComponent()
-    }
-
     static func normalizedPath(_ path: String) -> String? {
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }

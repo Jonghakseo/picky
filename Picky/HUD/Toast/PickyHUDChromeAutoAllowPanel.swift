@@ -20,11 +20,6 @@ struct PickyHUDChromeAutoAllowCardView: View {
     let presentation: PickyChromeAutoAllowPresentation
     let onAction: (PickyChromeAutoAllowAction) -> Void
 
-    private var isCountdown: Bool {
-        if case .countdown = presentation.phase { return true }
-        return false
-    }
-
     private var tone: PickyHUDNoticeTone {
         switch presentation.phase {
         case .countdown: .info

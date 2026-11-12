@@ -88,8 +88,4 @@ enum PickyRestartSettingsSnapshotStore {
         let snapshot = appliedSnapshot ?? PickyRestartRequirementDetector.snapshot(from: settings)
         return PickyRestartRequirementDetector.requirement(for: settings, applied: snapshot)
     }
-
-    static func resetForTesting() {
-        appliedSnapshot = nil
-    }
 }

@@ -33,17 +33,4 @@ extension PickySessionStatus {
         case .queued, .running, .waiting_for_input, .blocked: false
         }
     }
-
-    var hudPriority: Int {
-        switch self {
-        case .waiting_for_input: 0
-        case .running: 1
-        case .queued: 2
-        case .blocked: 3
-        case .failed: 4
-        case .completed: 5
-        case .cancelled: 6
-        }
-    }
-
 }

@@ -36,13 +36,6 @@ final class PickyUpdaterController: NSObject, ObservableObject {
     private var updater: SPUUpdater?
     private var engine: (any PickyUpdaterEngine)?
 
-    var updateChannelDisplayName: String {
-        switch releaseChannel {
-        case "stable": return PickyUpdateChannel.stable.displayName
-        case "beta": return PickyUpdateChannel.beta.displayName
-        default: return Self.channelLabel(forReleaseChannel: releaseChannel)
-        }
-    }
     /// Picky bundles `picky-agentd` under `Contents/Resources/agentd`. Sparkle
     /// replaces the entire .app on relaunch, which would crash the running Node
     /// child with `ENOENT: uv_cwd`. Hosts hook this closure to stop the daemon
@@ -321,12 +314,6 @@ final class PickyUpdaterController: NSObject, ObservableObject {
 
     private nonisolated static func normalizedReleaseChannel(_ releaseChannel: String) -> String {
         releaseChannel.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-
-    private static func channelLabel(forReleaseChannel releaseChannel: String) -> String {
-        let raw = normalizedReleaseChannel(releaseChannel)
-        guard !raw.isEmpty else { return "Unknown" }
-        return raw.prefix(1).uppercased() + raw.dropFirst()
     }
 }
 

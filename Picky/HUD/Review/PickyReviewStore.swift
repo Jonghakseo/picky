@@ -128,8 +128,6 @@ final class PickyReviewStore: ObservableObject {
     private(set) var diffSnapshot = PickyReviewDiffSnapshot()
     private(set) var fileSnapshot = PickyReviewFileSnapshot()
     var diffRows: [PickyReviewDiffRow] { diffSnapshot.rows }
-    var diffHeaderRows: [Int: Int] { diffSnapshot.headerRowByFile }
-    var diffMaxLineLength: Int { diffSnapshot.maxLineLength }
     var fileRows: [PickyReviewFileRow] { fileSnapshot.rows }
     private(set) var openFileMarks = PickyReviewChangeMarks.none
     /// Unsent text in the inline editor. Not published: typing must not rebuild rows.
@@ -1199,11 +1197,6 @@ final class PickyReviewStore: ObservableObject {
 
     func toggleCollapsed(path: String) {
         if collapsedPaths.contains(path) { collapsedPaths.remove(path) } else { collapsedPaths.insert(path) }
-        rebuildDiffRows()
-    }
-
-    func setAllCollapsed(_ collapsed: Bool) {
-        collapsedPaths = collapsed ? Set(diffFiles.map(\.path)) : []
         rebuildDiffRows()
     }
 

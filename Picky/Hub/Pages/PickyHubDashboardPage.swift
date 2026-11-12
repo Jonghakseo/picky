@@ -734,14 +734,6 @@ enum PickyHubDashboardPresentation {
         let day = calendar.ordinality(of: .day, in: .year, for: date) ?? 0
         return Greeting(title: title, subtitle: options[day % options.count])
     }
-
-    static func relativeGuideDate(_ date: Date?, locale: Locale, now: Date = Date()) -> String {
-        guard let date else { return "" }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = locale
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: now)
-    }
 }
 
 enum PickyHubShareLinks {

@@ -106,7 +106,6 @@ enum PickyHubTheme {
         static let cardGap = Spacing.field
         static let quickGap = Spacing.field
         static let navRowMinHeight: CGFloat = 36
-        static let trafficLightsInset = CGPoint(x: 16, y: 20)
     }
 
     enum Radius {
@@ -123,9 +122,6 @@ enum PickyHubTheme {
         static let subtleColor = Color(hex: "#191B26").opacity(0.045)
         static let subtleRadius: CGFloat = 12
         static let subtleY: CGFloat = 8
-        static let floatingColor = Color(hex: "#191B26").opacity(0.12)
-        static let floatingRadius: CGFloat = 6
-        static let floatingY: CGFloat = 4
         static let modalColor = Color(hex: "#131419").opacity(0.28)
         static let modalRadius: CGFloat = 32
         static let modalY: CGFloat = 24

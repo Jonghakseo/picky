@@ -13,8 +13,6 @@ import SwiftUI
 
 final class PickyBubbleMarkdownContentView: NSView {
     private enum Metrics {
-        static let blockPadding: CGFloat = 8
-        static let codeCornerRadius: CGFloat = 7
         static let slowMeasureLogThreshold: TimeInterval = 0.05
     }
 

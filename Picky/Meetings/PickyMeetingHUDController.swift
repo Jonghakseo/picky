@@ -342,11 +342,6 @@ final class PickyMeetingHUDController {
         if !isRefreshing { refresh() }
     }
 
-    /// Called when the dock moved, resized, or hid, so the card follows.
-    func refreshCardPlacement() {
-        cardPanel.refreshPlacement()
-    }
-
     private func refreshCard(meetings: [PickyMeetingSummary], now: Date) {
         guard let id = openCardMeetingID else { return }
         if let callID = PickyMeetingPresentationBuilder.callID(ofCardID: id) {

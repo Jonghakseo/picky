@@ -14,15 +14,6 @@ struct PickyHUDArchivedSessionAccess {
     let commands: any PickySessionArchiveCommands
 }
 
-/// Archive and rail bounds share the HUD coordinate space for geometry checks.
-struct PickyHUDDockArchiveFramePreferenceKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next != .zero { value = next }
-    }
-}
-
 /// Fixed utility entry rendered inside the dock rail, not alongside its material.
 struct PickyHUDArchivedDockAccessView: View {
     let archiveMembership: any PickySessionArchiveMembership
@@ -49,10 +40,6 @@ struct PickyHUDArchivedDockAccessView: View {
         .buttonStyle(PickyHUDDockUtilityButtonStyle())
         .onChange(of: isPresented) { _, presented in onPresentationChanged(presented) }
         .onDisappear { onPresentationChanged(false) }
-        .background(GeometryReader { proxy in
-            Color.clear.preference(key: PickyHUDDockArchiveFramePreferenceKey.self,
-                value: proxy.frame(in: .named(PickyHUDVisibleChromeCoordinateSpaceName)))
-        })
         .help(L10n.t("hud.archivedList.title"))
         .accessibilityLabel(L10n.t("hud.archivedList.title"))
         .accessibilityValue("\(archiveMembership.archivedSessionIDs.count)")

@@ -75,7 +75,6 @@ final class PickyUserBubbleSurfaceNSView: NSView {
         static let expansionButtonHeight: CGFloat = 22
         static let headerIconSize: CGFloat = 13
         static let headerItemSpacing: CGFloat = 6
-        static let headerMinimumNameWidth: CGFloat = 40
         static let headerBodySpacing: CGFloat = 5
         static let maxBubbleWidthFallback: CGFloat = 320
         static let bubbleRadii = BubbleRadii(

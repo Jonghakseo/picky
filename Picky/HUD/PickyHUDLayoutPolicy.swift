@@ -23,7 +23,6 @@ enum PickyHUDExpansion {
     static let panelShrinkDelay: TimeInterval = duration + 0.03
     static let animation = Animation.easeInOut(duration: duration)
     static let outerPadding: CGFloat = 11
-    static let dockShadowOpacity = 0.14
     static let dockShadowRadius: CGFloat = 8
     static let dockShadowYOffset: CGFloat = 6
     // SwiftUI shadows are drawn outside layout bounds. Give the transparent NSPanel
@@ -51,16 +50,9 @@ enum PickyHUDExpansion {
     static var dockShadowVerticalPadding: CGFloat {
         dockShadowTopPadding + dockShadowBottomPadding
     }
-    static let dockTightShadowOpacity = 0.06
-    static let dockTightShadowRadius: CGFloat = 1.5
-    static let dockTightShadowYOffset: CGFloat = 0.5
     static let cardShadowOpacity = 0.12
     static let cardShadowRadius: CGFloat = 8
     static let cardShadowYOffset: CGFloat = 4
-    /// Hit area height for the drag handle that lives inside the dock capsule's top
-    /// row. The surrounding capsule padding keeps the 14pt row easy to grab without
-    /// adding a visually heavy band above the session tiles.
-    static let dockHandleAreaHeight: CGFloat = 14
     /// Distance from the panel content's top edge (in SwiftUI top-down coords) down
     /// to the dock CAPSULE's top edge. The handle now lives inside the capsule, so
     /// the offset is just the top shadow bleed wrapping the HStack — the anchor
@@ -80,11 +72,6 @@ enum PickyHUDExpansion {
 
     static func cardVerticalPadding(isExpanded: Bool) -> CGFloat {
         8
-    }
-
-    static func contentFrameHeight(isExpanded: Bool, measuredHeight: CGFloat) -> CGFloat? {
-        guard isExpanded else { return 0 }
-        return measuredHeight > 0 ? measuredHeight : nil
     }
 
     static let anchorsContentToPanelTopDuringDeferredShrink = true
@@ -185,7 +172,6 @@ struct PickyHUDDockMetrics: Equatable {
         min(preferred, max(0, thickness - 2 * horizontalShellCornerRadius(thickness: thickness)))
     }
     var horizontalPadding: CGFloat { 2 }
-    var handleAreaHeight: CGFloat { max(12, scaled(PickyHUDExpansion.dockHandleAreaHeight)) }
     var handleIdleWidth: CGFloat { max((handleNotchWidth * 0.44).rounded(), 15) }
     var horizontalHandleIdleWidth: CGFloat { 15 }
     var handleHeight: CGFloat { 2.5 }
@@ -318,7 +304,6 @@ struct PickyHUDDockMetrics: Equatable {
         PickyHUDTypography.bodyNSFont(fontScale: 1).pointSize - (preset == .small ? 1 : 0)
     }
 
-    var chipSpacing: CGFloat { 3 }
     var horizontalHeaderNameMaxWidth: CGFloat { preset == .small ? 52 : 84 }
     /// Scroll fade length at a clipped list edge.
     var scrollFadeLength: CGFloat { 24 }
@@ -350,10 +335,6 @@ enum PickyHUDDockLabelPolicy {
             usedUnits = nextUnits
         }
         return label.isEmpty ? String(normalized.prefix(1)) : label
-    }
-
-    static func containsHangul(_ string: String) -> Bool {
-        string.unicodeScalars.contains { isHangul($0.value) }
     }
 
     private static func displayWeight(for character: Character) -> Double {

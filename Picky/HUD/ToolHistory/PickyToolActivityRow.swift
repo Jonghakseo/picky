@@ -56,10 +56,3 @@ struct PickyToolActivityRow: View {
         }
     }
 }
-
-private func shortCwd(_ cwd: String?) -> String {
-    guard let cwd, !cwd.isEmpty else { return "no cwd" }
-    let url = URL(fileURLWithPath: cwd)
-    let last = url.lastPathComponent
-    return last.isEmpty ? cwd : last
-}

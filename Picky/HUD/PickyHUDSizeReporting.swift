@@ -128,54 +128,6 @@ struct PickyHUDCardSizeReader: View {
     }
 }
 
-private struct PickyHUDCollapsibleContentHeightPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        let next = nextValue()
-        if next > 0 { value = next }
-    }
-}
-
-private struct PickyHUDCollapsibleContent<Content: View>: View {
-    let isExpanded: Bool
-    private let content: Content
-    @State private var measuredHeight: CGFloat = 0
-
-    init(isExpanded: Bool, @ViewBuilder content: () -> Content) {
-        self.isExpanded = isExpanded
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .fixedSize(horizontal: false, vertical: true)
-            .background(
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: PickyHUDCollapsibleContentHeightPreferenceKey.self,
-                        value: proxy.size.height
-                    )
-                }
-            )
-            .frame(
-                height: PickyHUDExpansion.contentFrameHeight(
-                    isExpanded: isExpanded,
-                    measuredHeight: measuredHeight
-                ),
-                alignment: .top
-            )
-            .opacity(isExpanded ? 1 : 0)
-            .clipped()
-            .allowsHitTesting(isExpanded)
-            .accessibilityHidden(!isExpanded)
-            .animation(PickyHUDExpansion.animation, value: isExpanded)
-            .onPreferenceChange(PickyHUDCollapsibleContentHeightPreferenceKey.self) { height in
-                measuredHeight = height
-            }
-    }
-}
-
 extension CGSize {
     func isApproximatelyEqual(to other: CGSize, tolerance: CGFloat = 0.5) -> Bool {
         abs(width - other.width) <= tolerance

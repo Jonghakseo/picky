@@ -50,11 +50,6 @@ final class PickyInkCaptureController {
     private var watchdogWorkItem: DispatchWorkItem?
     private let voiceSessionSafetyTimeout: TimeInterval = 120
 
-    /// True while the shared suppressing event tap is installed and listening.
-    /// The tap is kept alive across capture sessions (installed on first use or
-    /// pre-warm) so arming ink never has to race a fresh `CGEvent.tapCreate`.
-    var isEventTapInstalled: Bool { eventTap != nil }
-
     /// Sliding window of recent virtual-cursor positions painted as a fading
     /// blue ink trail behind the system pointer to signal "drawing mode".
     /// Filled only while the user is *not* actively dragging an ink stroke,

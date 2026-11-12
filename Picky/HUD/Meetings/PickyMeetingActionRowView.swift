@@ -4,7 +4,7 @@
 //
 //  One action of a meeting, drawn the same way on the meeting card and in the Hub (rule 0-7 of design/proposals/meeting-ux-2026-11.md).
 //  On the left the done circle (a progress ring while a Pickle works, a caution mark when the hand-off failed). In the middle the
-//  numbered title, where in the recording the promise was made, and a line that says why it went back to open. On the right only where
+//  title, where in the recording the promise was made, and a line that says why it went back to open. On the right only where
 //  the action stands: a quiet tag, a link to its Pickle, or "다시 맡기기". Handing work off is not a row's business: the list's header
 //  has one button for it. `PickyMeetingActionRowPolicy` decides what each state shows; the style only says how big and in which colors,
 //  so each surface keeps its own typography.
@@ -88,7 +88,7 @@ struct PickyMeetingActionRowView: View {
 
     private var title: some View {
         let finished = PickyMeetingActionRowPolicy.isFinished(row)
-        return Text(verbatim: "\(row.number). \(row.title)")
+        return Text(verbatim: row.title)
             .pickyFont(size: style.titleSize, weight: .medium)
             .foregroundStyle(finished ? style.textSecondary : style.textPrimary)
             .strikethrough(finished, color: style.textTertiary)

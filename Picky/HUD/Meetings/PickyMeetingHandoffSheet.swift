@@ -191,7 +191,7 @@ struct PickyMeetingHandoffSheet: View {
                     .font(.system(size: 13, weight: .medium)) // design-token-exception: checkbox glyph sized to the row's first text line.
                     .foregroundStyle(isChecked ? DS.Colors.accent : DS.Colors.textTertiary)
                     .padding(.top, 1) // design-token-exception: lines the glyph up with the title's first line
-                Text(verbatim: "\(item.number). \(item.title)")
+                Text(verbatim: item.title)
                     .pickyFont(size: 12.5, weight: .medium)
                     .foregroundStyle(DS.Colors.textPrimary)
                     .multilineTextAlignment(.leading)

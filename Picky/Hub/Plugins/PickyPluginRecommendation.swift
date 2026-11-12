@@ -54,8 +54,14 @@ struct PickyPluginRecommendation: Equatable, Identifiable {
         pluginID: "subagent",
         reasonKey: "hub.plugins.recommendation.builtIn.subagent.reason"
     )
+    /// Picky names Pickles itself (Settings > Models > Pickle names); an installed copy is left out of Picky's sessions.
+    static let autoName = PickyPluginRecommendation(
+        id: "auto-name-builtin-v1",
+        pluginID: "auto-name",
+        reasonKey: "hub.plugins.recommendation.builtIn.autoName.reason"
+    )
     static let current: [PickyPluginRecommendation] = [
-        .generativeUI, .chromeCDP, .askUserQuestion, .enhancedBash, .bashAsync, .subagent
+        .generativeUI, .chromeCDP, .askUserQuestion, .enhancedBash, .bashAsync, .subagent, .autoName
     ]
 }
 

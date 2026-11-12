@@ -1241,7 +1241,7 @@ final class PickyHubRenderGalleryFixture {
             try packageSettings.write(to: directory.appendingPathComponent("settings.json"))
         }
         let curated = PickyCuratedPluginsViewModel(
-            plugins: packageSettings == nil ? [.diffReview, .autoName, .cron, .memoryLayer] : PickyCuratedPlugin.curatedDefaults,
+            plugins: packageSettings == nil ? [.diffReview, .delayedAction, .cron, .memoryLayer] : PickyCuratedPlugin.curatedDefaults,
             statusForSource: { source in
                 if packageSettings != nil {
                     return PickyCuratedPluginInstaller.status(source: source, homeURL: packageHome)

@@ -68,6 +68,10 @@ export const CoreSettingsValuesSchema = z.object({
   "memory.cleanupModel": z.string().max(500),
   /** The model meeting notes run with (`provider/id`). Empty follows the Task fast tier's model. Its thinking level is the fast tier's either way. */
   "meetingNotes.model": z.string().max(500),
+  /** Whether Picky names a new Pickle from its first message. A name the user gives always wins. */
+  "pickleAgent.autoName": z.boolean(),
+  /** The model that names Pickles (`provider/id`). Empty follows the Task fast tier's model. */
+  "pickleAgent.autoNameModel": z.string().max(500),
 }).strict();
 export type CoreSettingsValues = z.infer<typeof CoreSettingsValuesSchema>;
 export type CoreSettingKey = keyof CoreSettingsValues;

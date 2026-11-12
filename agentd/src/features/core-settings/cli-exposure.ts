@@ -29,6 +29,7 @@ export const CORE_SETTING_CLI_ENTRIES: readonly CoreSettingCliEntry[] = [
   { key: "mainAgent.fastMode", type: "bool", writable: true, mainAgentAllowed: false, supportsToggle: true, restartRequired: false, description: "Main agent provider fast mode (faster replies at a higher price, supported models only)." },
   { key: "pickleAgent.model", type: "string", writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default model pattern for new Pickles." },
   { key: "pickleAgent.thinkingLevel", type: "enum", choices: ["automatic", ...thinkingLevels], writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default thinking level for new Pickles." },
+  { key: "pickleAgent.autoName", type: "bool", writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Whether Picky names a new Pickle from its first message." },
   { key: "notifications.newPicklesNotifyMainOnCompletion", type: "bool", writable: false, mainAgentAllowed: false, supportsToggle: false, restartRequired: false, description: "Whether new Pickles report completion to the main agent." },
   { key: "notifications.newPicklesNotifyMacOSOnCompletion", type: "bool", writable: false, mainAgentAllowed: false, supportsToggle: false, restartRequired: false, description: "Whether new Pickles send a macOS completion notification." },
 ];

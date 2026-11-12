@@ -44,6 +44,8 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     @Binding var taskModelPresets: PickyTaskModelPresetSettings
     @Binding var memoryCleanupModelPattern: String
     @Binding var meetingNotesModelPattern: String
+    @Binding var pickleAutoNameEnabled: Bool
+    @Binding var pickleAutoNameModelPattern: String
     @Binding var pickleAgentModelPattern: String
     @Binding var pickleAgentThinkingLevel: PickyPickleAgentThinkingLevel
     @Binding var screenContextScope: PickyScreenContextScope
@@ -91,6 +93,8 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         _taskModelPresets = settings.taskModelPresets
         _memoryCleanupModelPattern = settings.memoryCleanupModelPattern
         _meetingNotesModelPattern = settings.meetingNotesModelPattern
+        _pickleAutoNameEnabled = settings.pickleAutoNameEnabled
+        _pickleAutoNameModelPattern = settings.pickleAutoNameModelPattern
         _pickleAgentModelPattern = settings.pickleAgentModelPattern
         _pickleAgentThinkingLevel = settings.pickleAgentThinkingLevel
         _screenContextScope = settings.screenContextScope
@@ -245,6 +249,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             PickyHubSettingsSubheading("settings.models.section.background")
             memoryCleanupModelRow
             meetingNotesModelRow
+            pickleNamesRow
 
             PickyHubSettingsDetails(details: [
                 "settings.taskModels.details.level",
@@ -288,6 +293,33 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             modelMenu(title: L10n.t("settings.models.meetingNotes"), selection: $meetingNotesModelPattern, automaticTitle: presetTitle)
                 .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
                 .onChange(of: meetingNotesModelPattern) { _, _ in save() }
+        }
+    }
+
+    /// Naming new Pickles: a switch, and the model that names them. Unset follows the Task fast
+    /// level, which the option names; the name never waits for reasoning. A name the user gives
+    /// always wins over this one.
+    private var pickleNamesRow: some View {
+        let chosenFast = taskModelPresets[.fast].modelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fastPattern = chosenFast.isEmpty ? automaticTaskModels?[.fast]?.pattern : chosenFast
+        let presetTitle = fastPattern.map { L10n.t("settings.models.pickleNames.taskFastValue", $0) }
+            ?? L10n.t("settings.models.pickleNames.taskFast")
+        return PickyHubSettingsRow(
+            titleText: Text(l10n: "settings.models.pickleNames"),
+            detailText: Text(l10n: "settings.models.pickleNames.detail"),
+            controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
+        ) {
+            HStack(spacing: DS.Spacing.space2) {
+                modelMenu(title: L10n.t("settings.models.pickleNames"), selection: $pickleAutoNameModelPattern, automaticTitle: presetTitle)
+                    .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
+                    .disabled(!pickleAutoNameEnabled)
+                Toggle(L10n.t("settings.models.pickleNames.toggle"), isOn: $pickleAutoNameEnabled)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(PickyHubTheme.Colors.action)
+            }
+            .onChange(of: pickleAutoNameModelPattern) { _, _ in save() }
+            .onChange(of: pickleAutoNameEnabled) { _, _ in save() }
         }
     }
 

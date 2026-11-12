@@ -269,6 +269,8 @@ struct PickyCuratedPlugin: Identifiable {
         // Retained for existing installations and recommendation-change advice.
         // The Hub hides this entry when it is not installed.
         .generativeUI,
+        // Retained for existing installations and the advice to remove it; Picky names Pickles itself.
+        // The Hub hides this entry when it is not installed.
         .autoName,
         .delayedAction,
         .cron,

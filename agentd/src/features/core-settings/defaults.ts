@@ -25,5 +25,7 @@ export function defaultCoreSettings(appSupportDir: string): CoreSettingsValues {
     "pickleAgent.defaultCwd": join(appSupportDir, "Workspace"),
     "memory.cleanupModel": "",
     "meetingNotes.model": "",
+    "pickleAgent.autoName": true,
+    "pickleAgent.autoNameModel": "",
   };
 }

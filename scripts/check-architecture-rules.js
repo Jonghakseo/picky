@@ -387,6 +387,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "listMeetingCalendarEvents",
   "composeMeetingBriefing",
   "findMeetingActionCandidates",
+  // A Pickle's daemon asks the primary to name the Pickle from its first message (Settings > Pickle names); the app never sends it.
+  "generatePickleTitle",
 ]);
 const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "dockGroupsSnapshot",
@@ -424,6 +426,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "meetingCalendarEventsResult",
   "meetingBriefingResult",
   "meetingCandidatesResult",
+  // The primary's answer to `generatePickleTitle`, to the Pickle daemon that asked; the app never decodes it.
+  "pickleTitleResult",
 ]);
 
 // Reads the `type: z.literal("...")` discriminators of a `const <name> = [ ... ]`

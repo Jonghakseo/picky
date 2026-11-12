@@ -280,17 +280,34 @@ struct PickyHubModalCloseButton: View {
 }
 
 /// Two-button confirmation dialog body (mockup `.plugin-confirm-dialog`).
-struct PickyHubConfirmDialog: View {
+struct PickyHubConfirmDialog<Accessory: View>: View {
     let title: String
     let message: String
     var confirmTitle: String
-    var confirmRole: PickyHubButtonRole = .danger
+    var confirmRole: PickyHubButtonRole
     /// The key of the button that declines. "Cancel" promises nothing happened; a dialog that follows a change already made says "Later".
-    var cancelTitle: String = "common.cancel"
-    var isBusy = false
+    var cancelTitle: String
+    var isBusy: Bool
     let onCancel: () -> Void
     let onConfirm: () -> Void
+    /// A choice the confirmation runs with, between the message and the buttons.
+    let accessory: Accessory
     @FocusState private var cancelFocused: Bool
+
+    init(
+        title: String, message: String, confirmTitle: String, confirmRole: PickyHubButtonRole = .danger, cancelTitle: String = "common.cancel",
+        isBusy: Bool = false, onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void, @ViewBuilder accessory: () -> Accessory
+    ) {
+        self.title = title
+        self.message = message
+        self.confirmTitle = confirmTitle
+        self.confirmRole = confirmRole
+        self.cancelTitle = cancelTitle
+        self.isBusy = isBusy
+        self.onCancel = onCancel
+        self.onConfirm = onConfirm
+        self.accessory = accessory()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -305,6 +322,8 @@ struct PickyHubConfirmDialog: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
                 .padding(.top, 8)
+            accessory
+                .padding(.top, PickyHubTheme.Spacing.field)
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 PickyHubButton(title: cancelTitle, role: .secondary, isEnabled: !isBusy, action: onCancel)
@@ -315,5 +334,17 @@ struct PickyHubConfirmDialog: View {
         }
         .padding(PickyHubTheme.Spacing.cardInset)
         .pickyHubModalInitialFocus($cancelFocused)
+    }
+}
+
+extension PickyHubConfirmDialog where Accessory == EmptyView {
+    init(
+        title: String, message: String, confirmTitle: String, confirmRole: PickyHubButtonRole = .danger, cancelTitle: String = "common.cancel",
+        isBusy: Bool = false, onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void
+    ) {
+        self.init(
+            title: title, message: message, confirmTitle: confirmTitle, confirmRole: confirmRole, cancelTitle: cancelTitle, isBusy: isBusy,
+            onCancel: onCancel, onConfirm: onConfirm, accessory: { EmptyView() }
+        )
     }
 }

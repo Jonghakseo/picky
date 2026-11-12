@@ -620,6 +620,13 @@ enum PickyHubMeetingsPresentation {
         ImportArguments(event: plannedEvent, transcriber: isText ? nil : transcriber, at: isText ? nil : recordedAt)
     }
 
+    /// The transcriber a meeting is transcribed again with unless the user picks another: the one it was transcribed with, else the
+    /// setting, as long as it is one the chooser lists.
+    static func defaultRetranscriber(meeting: PickyMeetingSummary, setting: String?) -> String {
+        if let own = meeting.transcriber, transcriberChoices.contains(own) { return own }
+        return defaultImportTranscriber(setting: setting)
+    }
+
     /// The transcriber the import starts on: the setting, as long as it is one the sheet lists.
     static func defaultImportTranscriber(setting: String?) -> String {
         guard let setting, transcriberChoices.contains(setting) else { return PickyMeetingTranscriber.apple }

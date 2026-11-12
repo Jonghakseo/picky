@@ -280,6 +280,17 @@ struct PickyMeetingHubPresentationTests {
         #expect(Presentation.showsSpeakerCount(meeting("p", status: .planned), detail: nil))
     }
 
+    @Test func transcribingAgainStartsOnTheMeetingsOwnTranscriberWhenTheChooserListsIt() {
+        typealias Presentation = PickyHubMeetingsPresentation
+        func transcribed(with transcriber: String?) -> PickyMeetingSummary {
+            PickyMeetingSummary(id: "m", title: "m", source: .recorded, status: .ready, visibleRunId: "run-1", transcriber: transcriber, createdAt: at(0, 0))
+        }
+        #expect(Presentation.defaultRetranscriber(meeting: transcribed(with: PickyMeetingTranscriber.groqAccurate), setting: PickyMeetingTranscriber.apple) == PickyMeetingTranscriber.groqAccurate)
+        // A model the chooser does not list, or none: the setting, and Apple when that is not listed either.
+        #expect(Presentation.defaultRetranscriber(meeting: transcribed(with: "groq:some-other-model"), setting: PickyMeetingTranscriber.groqTurbo) == PickyMeetingTranscriber.groqTurbo)
+        #expect(Presentation.defaultRetranscriber(meeting: transcribed(with: nil), setting: nil) == PickyMeetingTranscriber.apple)
+    }
+
     @Test func theRunChoiceShowsOnlyWhenThereIsAnotherFinishedRunToPick() {
         func run(_ id: String, _ state: PickyMeetingRunState) -> PickyMeetingTranscriptRun {
             PickyMeetingTranscriptRun(id: id, meetingId: "m", transcriber: PickyMeetingTranscriber.apple, state: state, createdAt: at(0, 9))

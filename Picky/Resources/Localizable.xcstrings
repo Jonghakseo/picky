@@ -4746,18 +4746,18 @@
       }
     },
     "hub.meetings.info.speakers.ask.message": {
-      "comment": "Speaker count dialog. %1$@ is the saved count (\"4\" / \"4명\", or Automatic / 자동; both Korean forms take 으로), %2$@ the transcriber that will run (Apple, Groq · Fast). The earlier transcript stays as a run; the new one starts without speaker names.",
+      "comment": "Speaker count dialog, above the transcriber chooser. %@ is the saved count (\"4\" / \"4명\", or Automatic / 자동; both Korean forms take 으로). The earlier transcript stays as a run; the new one starts without speaker names.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The speaker count is now set to %1$@. It applies only when the meeting is transcribed again, which also rewrites the notes and starts without speaker names.\n\nTranscriber: %2$@"
+            "value": "The speaker count is now set to %@. It applies only when the meeting is transcribed again, which also rewrites the notes and starts without speaker names."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "화자 수를 %1$@으로 바꿨어요. 다시 받아써야 반영돼요. 다시 받아쓰면 정리를 새로 쓰고, 화자 이름은 다시 붙여야 해요.\n\n받아쓰기: %2$@"
+            "value": "화자 수를 %@으로 바꿨어요. 다시 받아써야 반영돼요. 다시 받아쓰면 정리를 새로 쓰고, 화자 이름은 다시 붙여야 해요."
           }
         }
       }

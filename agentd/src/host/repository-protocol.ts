@@ -107,7 +107,6 @@ export const RepositoryResultEventSchema = EventBaseSchema.extend({
   /** On the final part: the sha256, in hex, of the whole document text. */
   fingerprint: z.string().optional(),
 });
-export type RepositoryResultEvent = z.infer<typeof RepositoryResultEventSchema>;
 
 /** The end of a `runRepositoryRemote`, sent only to the client that asked. */
 export const RepositoryRemoteResultEventSchema = EventBaseSchema.extend({
@@ -117,7 +116,6 @@ export const RepositoryRemoteResultEventSchema = EventBaseSchema.extend({
   exitCode: z.number().int(),
   output: z.string(),
 });
-export type RepositoryRemoteResultEvent = z.infer<typeof RepositoryRemoteResultEventSchema>;
 
 export const RepositoryErrorCodeSchema = z.enum(["repositoryNotRegistered", "invalidCommand", "repositoryUnavailable"]);
 export type RepositoryErrorCode = z.infer<typeof RepositoryErrorCodeSchema>;

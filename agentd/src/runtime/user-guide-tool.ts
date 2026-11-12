@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { sliceUtf16Safe } from "../domain/safe-truncate.js";
+import { normalizeOptionalString } from "../domain/strings.js";
 
 export const READ_PICKY_USER_GUIDE_TOOL_NAME = "read_picky_user_guide";
 
@@ -316,9 +317,4 @@ function formatUserGuideToolOutput(result: PickyUserGuideResult): string {
     "",
     result.content,
   ].join("\n");
-}
-
-function normalizeOptionalString(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : undefined;
 }

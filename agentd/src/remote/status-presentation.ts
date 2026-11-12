@@ -32,10 +32,6 @@ export function hudStatusTone(status: RemoteRoomStatus): HudStatusTone {
   }
 }
 
-export function isTerminalStatus(status: RemoteRoomStatus): boolean {
-  return status === "completed" || status === "failed" || status === "cancelled";
-}
-
 /** Lower sorts first. Matches `PickySessionStatus.hudPriority`; `idle` (main room only) sorts last. */
 export function hudStatusPriority(status: RemoteRoomStatus): number {
   const priorities: Record<SessionStatus, number> = {

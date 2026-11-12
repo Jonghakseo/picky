@@ -84,7 +84,6 @@ export const DockLayoutSnapshotEventSchema = EventBaseSchema.extend({
   seeded: z.boolean(),
   layout: DockLayoutSchema,
 });
-export type DockLayoutSnapshotEvent = z.infer<typeof DockLayoutSnapshotEventSchema>;
 
 /** The `code` of the `error` event that answers a command of this protocol, besides `invalidCommand` for one that does not parse. */
 export const DockLayoutErrorCodeSchema = z.enum([

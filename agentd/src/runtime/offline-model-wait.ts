@@ -3,6 +3,7 @@ import type { AssistantMessage, AssistantMessageEvent } from "@earendil-works/pi
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
 import { logAgentd, type LogField } from "../local-log.js";
+import { isCacheWarmRequest } from "./cache-warm-request.js";
 
 /**
  * Keeps a model request waiting while this Mac is offline instead of failing it.
@@ -202,11 +203,6 @@ function isPrivateIPv4(host: string): boolean {
   if (a === 127 || a === 10) return true;
   if (a === 172) return b >= 16 && b <= 31;
   return (a === 192 && b === 168) || (a === 169 && b === 254);
-}
-
-/** Pi's cache warmer asks for one token with retries off; turn and summary requests never do both. */
-function isCacheWarmRequest(options: StreamOptions | undefined): boolean {
-  return options?.maxTokens === 1 && options.maxRetries === 0;
 }
 
 /**

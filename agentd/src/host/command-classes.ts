@@ -87,9 +87,9 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   // MARK: Creation
   createEmptyPickleSession: "creation",
   createPickleFromHandoff: "creation",
+  duplicatePickleSession: "creation", // `sessionId` is the copy's: its child is started in the source's folder and builds the copy from the source's stored record
 
   // MARK: Primary
-  duplicatePickleSession: "creation", // `sessionId` is the copy's: its child is started in the source's folder and builds the copy from the source's stored record
   notifyMainOfPickleCompletion: "primary",
 
   // MARK: Host only

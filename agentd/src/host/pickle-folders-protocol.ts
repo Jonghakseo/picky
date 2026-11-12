@@ -44,7 +44,6 @@ export const PickleFoldersSnapshotEventSchema = EventBaseSchema.extend({
   /** Most often started in the last 30 days first; never a pinned folder. May also be recent: the picker shows each folder once. */
   frequent: z.array(z.string()),
 });
-export type PickleFoldersSnapshotEvent = z.infer<typeof PickleFoldersSnapshotEventSchema>;
 
 export const PickleFoldersErrorCodeSchema = z.enum(["pickleFoldersNotRegistered", "pickleFoldersNotSeeded", "pickleFoldersWriteFailed"]);
 export type PickleFoldersErrorCode = z.infer<typeof PickleFoldersErrorCodeSchema>;

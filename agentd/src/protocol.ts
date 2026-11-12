@@ -421,14 +421,11 @@ export const PickyMainAgentModelOptionSchema = z.object({
 });
 export type PickyMainAgentModelOption = z.infer<typeof PickyMainAgentModelOptionSchema>;
 export const PickySessionRuntimeModelOptionSchema = PickyMainAgentModelOptionSchema;
-export type PickySessionRuntimeModelOption = z.infer<typeof PickySessionRuntimeModelOptionSchema>;
 export const PickySessionRuntimeModelIdentitySchema = z.object({
   provider: z.string().min(1),
   modelId: z.string().min(1),
 });
-export type PickySessionRuntimeModelIdentity = z.infer<typeof PickySessionRuntimeModelIdentitySchema>;
 export const PickyRuntimeModelScopeModeSchema = z.enum(["all", "exact"]);
-export type PickyRuntimeModelScopeMode = z.infer<typeof PickyRuntimeModelScopeModeSchema>;
 export const PickyRuntimeModelScopeSchema = z.object({
   mode: PickyRuntimeModelScopeModeSchema,
   patterns: z.array(z.string()),
@@ -438,7 +435,6 @@ export const PickyRuntimeModelScopeSchema = z.object({
   resolvedModelIds: z.array(z.string().min(1)).optional(),
   reason: z.enum(["advancedPatterns"]).optional(),
 });
-export type PickyRuntimeModelScope = z.infer<typeof PickyRuntimeModelScopeSchema>;
 
 export const PickyQuestionAnswerRowSchema = z.object({ label: z.string(), value: z.string() });
 export type PickyQuestionAnswerRow = z.infer<typeof PickyQuestionAnswerRowSchema>;
@@ -494,7 +490,6 @@ export const PickySessionMessageSchema = z.object({
 export type PickySessionMessage = z.infer<typeof PickySessionMessageSchema>;
 
 export const PickySessionLastRequestSourceSchema = z.enum(["steer", "followUp", "handoff", "extensionAnswer", "transcript"]);
-export type PickySessionLastRequestSource = z.infer<typeof PickySessionLastRequestSourceSchema>;
 export const PickySessionLastRequestSchema = z.object({
   source: PickySessionLastRequestSourceSchema,
   text: z.string(),
@@ -533,7 +528,6 @@ export const PickyCliIdentitySchema = z.object({
    */
   remote: z.literal(true).optional(),
 });
-export type PickyCliIdentity = z.infer<typeof PickyCliIdentitySchema>;
 
 export const PickyAgentSessionSchema = z.object({
   id: z.string(),
@@ -619,7 +613,6 @@ export type PickyAgentSession = Omit<PickyAgentSessionParsed, "revision" | "mess
 // while reconnect/sessionSnapshot and lifecycle sessionUpdated events retain full
 // message hydration.
 export const PickyAgentSessionMetaSchema = PickyAgentSessionSchema.omit({ messages: true, logs: true, tools: true });
-export type PickyAgentSessionMeta = z.infer<typeof PickyAgentSessionMetaSchema>;
 
 // Projection v2 patches only scalar metadata. Collections and specialized state
 // have explicit mutations so a field's ownership cannot be hidden in metaPatch.
@@ -766,7 +759,6 @@ export const PickyAnnotationOverlayAnnotationSchema = z.object({
     context.addIssue({ code: z.ZodIssueCode.custom, message: `${annotation.shape} does not support commands`, path: ["commands"] });
   }
 });
-export type PickyAnnotationOverlayAnnotation = z.infer<typeof PickyAnnotationOverlayAnnotationSchema>;
 
 export const PickyAnnotationOverlayRequestSchema = z.object({
   id: z.string().min(1),
@@ -824,7 +816,6 @@ export const PickyAppCapabilitySchema = z.enum([
   // docs/github-connector-plan.md) asks its holder, which answers with `completeInboxRequest` / `completeGithubRequest`. Not a desktop bridge capability.
   "inboxRequests", "githubRequests",
 ]);
-export type PickyAppCapability = z.infer<typeof PickyAppCapabilitySchema>;
 
 /**
  * What a connected client can render. Optional on the wire: a client that omits

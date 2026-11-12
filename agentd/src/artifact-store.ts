@@ -1,13 +1,5 @@
 import { createHash } from "node:crypto";
-import { basename } from "node:path";
 import type { PickyAgentSession, PickyArtifact } from "./protocol.js";
-
-export function safeRelativeName(name: string): string {
-  if (!name || name.includes("\0") || name.includes("/") || name.includes("\\") || name !== basename(name) || name === "." || name === "..") {
-    throw new Error(`Unsafe artifact path: ${name}`);
-  }
-  return name;
-}
 
 export function extractGithubPullRequestUrls(text: string): string[] {
   return extractSessionLinks(text).filter((link) => link.kind === "github" && /\/pull\/[0-9]+\/?(?:$|[?#])/.test(link.url)).map((link) => link.url);

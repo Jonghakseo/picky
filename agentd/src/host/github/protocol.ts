@@ -468,7 +468,6 @@ export const GithubResponseStyleSchema = z.object({
   /** A built-in whose name or instruction is edited: "기본값으로 되돌리기" is offered. Present only when true. */
   edited: z.literal(true).optional(),
 });
-export type GithubResponseStyle = z.infer<typeof GithubResponseStyleSchema>;
 
 /**
  * The response styles, to every client that registered `github` when it registers and after every change, and to the asker of

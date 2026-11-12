@@ -81,6 +81,15 @@ AGENTD_RUNTIME_DIR="${PICKY_AGENTD_RUNTIME_DIR:-${BUILD_ROOT}/agentd-runtime}"
 # (PICKY_CLEAN=1) does not invalidate the SPM cache. CI restores this path
 # from actions/cache.
 CLONED_SOURCE_PACKAGES_DIR="${PICKY_CLONED_SOURCE_PACKAGES_DIR:-${BUILD_ROOT}/spm-cache}"
+# A clean package build deletes its DerivedData. Other scripts default
+# PICKY_DERIVED_DATA_PATH to the shared agent cache, which is meant to persist
+# (AGENTS.md), so a shell that exported it for them must not lose that cache here.
+SHARED_AGENT_DERIVED_DATA="${HOME}/Library/Caches/Picky/AgentDD"
+if [[ "${PICKY_CLEAN:-1}" == "1" && "${DERIVED_DATA_PATH%/}" == "${SHARED_AGENT_DERIVED_DATA}" ]]; then
+  echo "❌ PICKY_DERIVED_DATA_PATH is the shared agent cache (${SHARED_AGENT_DERIVED_DATA}), which a clean package build would delete." >&2
+  echo "   Unset it to package under ${BUILD_ROOT}/DerivedData, or pass PICKY_CLEAN=0 to build there without deleting it." >&2
+  exit 1
+fi
 # The full xcodebuild transcript goes to this file; the terminal gets a summary.
 # PICKY_VERBOSE=1 also streams the full transcript.
 XCODEBUILD_LOG="${BUILD_ROOT}/xcodebuild.log"

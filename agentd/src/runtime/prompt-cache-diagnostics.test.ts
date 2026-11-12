@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
+import type { LogField } from "../local-log.js";
+import { instrumentPromptCacheDiagnostics, resetPromptCacheDiagnosticsRefusal } from "./prompt-cache-diagnostics.js";
+
+type ModelRuntime = AgentSessionServices["modelRuntime"];
+type StreamSimple = ModelRuntime["streamSimple"];
+type Options = NonNullable<Parameters<StreamSimple>[2]>;
+
+const claude = { provider: "anthropic", api: "anthropic-messages", id: "claude-opus" };
+const codex = { provider: "openai-codex", api: "openai-codex-responses", id: "gpt-real" };
+
+interface Reply {
+  id?: string;
+  diagnostics?: unknown;
+  cacheRead?: number;
+  cacheWrite?: number;
+  error?: string;
+}
+
+/** A model runtime that sends each request body to a fake provider and replays that provider's reply. */
+function harness() {
+  let clock = 0;
+  const lines: Array<{ event: string; fields: Record<string, LogField> }> = [];
+  const sent: Array<Record<string, unknown>> = [];
+  const replies: Reply[] = [];
+  const runtime = {
+    streamSimple(model: typeof claude, _context: unknown, options?: Options): ReturnType<StreamSimple> {
+      const settled = (async () => {
+        const built = { model: model.id, system: "stable" };
+        const body = (await options?.onPayload?.(built, model as never)) ?? built;
+        sent.push(body as Record<string, unknown>);
+        const reply = replies.shift() ?? {};
+        if (reply.error) return { stopReason: "error", errorMessage: reply.error, usage: { input: 0, cacheRead: 0, cacheWrite: 0 } };
+        await options?.onProviderStreamEvent?.({ type: "message_start", message: { id: reply.id, diagnostics: reply.diagnostics ?? null } }, model as never);
+        return { stopReason: "stop", usage: { input: 12, cacheRead: reply.cacheRead ?? 0, cacheWrite: reply.cacheWrite ?? 0 } };
+      })();
+      return { result: () => settled } as unknown as ReturnType<StreamSimple>;
+    },
+  } as unknown as ModelRuntime;
+  instrumentPromptCacheDiagnostics(runtime, { sessionId: "picky", now: () => clock, log: (event, fields) => lines.push({ event, fields }) });
+  const request = async (reply: Reply, at: number, options: Partial<Options> = {}, model = claude) => {
+    clock = at;
+    replies.push(reply);
+    const before = sent.length;
+    await runtime.streamSimple(model as never, { messages: [] } as never, options as Options).result();
+    await vi.waitFor(() => expect(sent.length).toBe(before + 1));
+    await Promise.resolve();
+  };
+  return { lines, sent, request };
+}
+
+describe("prompt cache diagnostics", () => {
+  beforeEach(() => resetPromptCacheDiagnosticsRefusal());
+
+  it("chains each turn to the previous answer and logs what Anthropic said changed", async () => {
+    const { lines, sent, request } = harness();
+
+    await request({ id: "msg_1", cacheWrite: 60_000 }, 1_000);
+    await request({ id: "msg_2", cacheRead: 60_000 }, 31_000);
+    await request({ id: "msg_3", cacheWrite: 61_000, diagnostics: { cache_miss_reason: { type: "system_changed", cache_missed_input_tokens: 58_000 } } }, 400_000, { cacheRetention: "long" });
+    await request({ id: "msg_4", diagnostics: { cache_miss_reason: null } }, 401_000);
+
+    expect(sent.map((body) => body.diagnostics)).toEqual([
+      { previous_message_id: null },
+      { previous_message_id: "msg_1" },
+      { previous_message_id: "msg_2" },
+      { previous_message_id: "msg_3" },
+    ]);
+    // The rest of the request is what Pi built.
+    expect(sent[0]).toMatchObject({ model: "claude-opus", system: "stable" });
+    expect(lines.map((line) => line.fields)).toEqual([
+      expect.objectContaining({ sessionId: "picky", model: "claude-opus", comparison: "first", sincePreviousMs: undefined, cacheRead: 0, cacheWrite: 60_000, retention: "short" }),
+      expect.objectContaining({ comparison: "same", sincePreviousMs: 30_000, cacheRead: 60_000 }),
+      expect.objectContaining({ comparison: "system_changed", missedTokens: 58_000, sincePreviousMs: 369_000, cacheRead: 0, retention: "long" }),
+      expect.objectContaining({ comparison: "pending", sincePreviousMs: 1_000 }),
+    ]);
+  });
+
+  it("keeps a change another extension made to the request", async () => {
+    const { sent, request } = harness();
+    await request({ id: "msg_1" }, 0, { onPayload: (payload) => ({ ...(payload as object), system: "edited" }) });
+    expect(sent[0]).toEqual({ model: "claude-opus", system: "edited", diagnostics: { previous_message_id: null } });
+  });
+
+  it("leaves cache warming, uncached summaries, and other providers out of the chain", async () => {
+    const { lines, sent, request } = harness();
+    await request({ id: "msg_1" }, 0);
+    await request({ id: "msg_warm" }, 10, { maxTokens: 1, maxRetries: 0 });
+    await request({ id: "msg_summary" }, 20, { cacheRetention: "none" });
+    await request({ id: "resp_1" }, 30, {}, codex);
+    await request({ id: "msg_2" }, 40);
+
+    expect(sent.map((body) => body.diagnostics)).toEqual([{ previous_message_id: null }, undefined, undefined, undefined, { previous_message_id: "msg_1" }]);
+    expect(lines).toHaveLength(2);
+  });
+
+  it("stops asking once the provider refuses the field", async () => {
+    const { lines, sent, request } = harness();
+    await request({ error: "400 diagnostics: Extra inputs are not permitted" }, 0);
+    await request({ id: "msg_2" }, 10);
+
+    expect(sent.map((body) => body.diagnostics)).toEqual([{ previous_message_id: null }, undefined]);
+    expect(lines.map((line) => line.event)).toEqual(["pi prompt cache diagnostics refused"]);
+  });
+});

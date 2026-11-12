@@ -123,6 +123,40 @@ describe("ScheduledMessageProjector", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  it("watches again after the directory watcher ends by itself", async () => {
+    const dir = await storeDir();
+    const listeners: Array<() => void> = [];
+    const closers: Array<(() => void) | undefined> = [];
+    const published: PickyScheduledMessage[][] = [];
+    const projector = new ScheduledMessageProjector(
+      (_sessionId, messages) => { published.push(messages); },
+      {
+        dir: () => dir,
+        watchDir: (_target, listener, onClosed) => {
+          listeners.push(listener);
+          closers.push(onClosed);
+          return () => undefined;
+        },
+        watchRetryCooldownMs: 0,
+        debounceMs: 0,
+      },
+    );
+    await projector.track("session-1", "pi-session-1");
+    expect(listeners).toHaveLength(1);
+
+    closers[0]!();
+    await writeStore(dir, "pi-session-1", [{ id: "delay-1", prompt: "still scheduled", dueAt: 60_000 }]);
+    await projector.refresh("session-1");
+    expect(listeners).toHaveLength(2);
+
+    await writeStore(dir, "pi-session-1", [{ id: "delay-2", prompt: "fired elsewhere", dueAt: 90_000 }]);
+    listeners[1]!();
+    await vi.waitFor(() => expect(published.at(-1)?.map((message) => message.id)).toEqual(["delay-2"]));
+
+    projector.dispose();
+    await rm(dir, { recursive: true, force: true });
+  });
+
   /** A tracked session with nothing scheduled refreshes constantly; each refresh must not
    *  re-attempt (and re-log) a watch on a directory that is still missing. */
   it("throttles watch retries while the store directory is still missing", async () => {

@@ -14,9 +14,6 @@
 /** Environment variable that carries the serialized caller context into a tool-run shell. */
 export const PICKY_CLI_CONTEXT_ENV_VAR = "PICKY_CLI_CONTEXT";
 
-/** Pi's own session-id variable, exposed by Pi's bash tool (`exposeSessionEnvironment`). */
-export const PI_SESSION_ID_ENV_VAR = "PI_SESSION_ID";
-
 export interface PickyCliCallerContext {
   /** Identifies the issuing runtime handle. Unique per process; never reused after disposal. */
   readonly bindingId: string;
@@ -34,9 +31,7 @@ export type PickyCliCallerContextErrorCode =
   /** No live binding claims this context (wrong daemon, disposed handle, forged value). */
   | "unknown"
   /** The issuing Pi session was replaced (`/new`, resume, fork) after the context was issued. */
-  | "stale"
-  /** The shell's `PI_SESSION_ID` disagrees with the injected context. */
-  | "piSessionMismatch";
+  | "stale";
 
 export class PickyCliCallerContextError extends Error {
   readonly code: PickyCliCallerContextErrorCode;
@@ -69,31 +64,6 @@ export function parsePickyCliCallerContext(value: unknown): PickyCliCallerContex
     piSessionId: requiredId(record.piSessionId, "piSessionId"),
     generation: requiredGeneration(record.generation),
   };
-}
-
-/**
- * Reads the caller context a Picky-hosted shell was given.
- *
- * Returns `undefined` when the command did not come from a Picky session (a plain terminal).
- * Throws `piSessionMismatch` when the shell's live `PI_SESSION_ID` contradicts the injected
- * context, which is what an inherited context from an older/foreign shell looks like.
- */
-export function readPickyCliCallerContext(env: Readonly<Record<string, string | undefined>>): PickyCliCallerContext | undefined {
-  const raw = env[PICKY_CLI_CONTEXT_ENV_VAR]?.trim();
-  if (!raw) return undefined;
-  const context = parsePickyCliCallerContext(raw);
-  const piSessionId = env[PI_SESSION_ID_ENV_VAR]?.trim();
-  if (piSessionId && piSessionId !== context.piSessionId) {
-    throw new PickyCliCallerContextError("piSessionMismatch", "Picky CLI caller context was issued by a different Pi session.");
-  }
-  return context;
-}
-
-export function samePickyCliCallerContext(left: PickyCliCallerContext, right: PickyCliCallerContext): boolean {
-  return left.bindingId === right.bindingId
-    && left.sessionId === right.sessionId
-    && left.piSessionId === right.piSessionId
-    && left.generation === right.generation;
 }
 
 /** The shell statement that exports the context for one command and its children. */

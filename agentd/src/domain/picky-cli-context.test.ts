@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   PICKY_CLI_CONTEXT_ENV_VAR,
-  PI_SESSION_ID_ENV_VAR,
   type PickyCliCallerContext,
   PickyCliCallerContextError,
   parsePickyCliCallerContext,
   pickyCliCallerContextExport,
-  readPickyCliCallerContext,
-  samePickyCliCallerContext,
   serializePickyCliCallerContext,
   withPickyCliCallerContext,
 } from "./picky-cli-context.js";
@@ -29,24 +26,6 @@ function errorCode(run: () => unknown): string {
 }
 
 describe("picky CLI caller context wire shape", () => {
-  it("round-trips through the environment the CLI actually reads", () => {
-    const env = { [PICKY_CLI_CONTEXT_ENV_VAR]: serializePickyCliCallerContext(context), [PI_SESSION_ID_ENV_VAR]: "pi-abc" };
-
-    expect(readPickyCliCallerContext(env)).toEqual(context);
-  });
-
-  it("reports no caller for a plain terminal", () => {
-    expect(readPickyCliCallerContext({})).toBeUndefined();
-    expect(readPickyCliCallerContext({ [PICKY_CLI_CONTEXT_ENV_VAR]: "   " })).toBeUndefined();
-  });
-
-  it("rejects a context whose Pi session disagrees with the running shell", () => {
-    // An inherited variable from an older shell looks exactly like this.
-    const env = { [PICKY_CLI_CONTEXT_ENV_VAR]: serializePickyCliCallerContext(context), [PI_SESSION_ID_ENV_VAR]: "pi-other" };
-
-    expect(errorCode(() => readPickyCliCallerContext(env))).toBe("piSessionMismatch");
-  });
-
   it("rejects values that cannot be trusted as an identity", () => {
     expect(errorCode(() => parsePickyCliCallerContext("not json"))).toBe("malformed");
     expect(errorCode(() => parsePickyCliCallerContext("[]"))).toBe("malformed");
@@ -54,12 +33,6 @@ describe("picky CLI caller context wire shape", () => {
     expect(errorCode(() => parsePickyCliCallerContext(JSON.stringify({ ...context, generation: 1.5 })))).toBe("malformed");
     expect(errorCode(() => parsePickyCliCallerContext(JSON.stringify({ ...context, generation: -1 })))).toBe("malformed");
     expect(errorCode(() => parsePickyCliCallerContext(JSON.stringify({ bindingId: "b", sessionId: "s" })))).toBe("malformed");
-  });
-
-  it("compares identities field by field", () => {
-    expect(samePickyCliCallerContext(context, { ...context })).toBe(true);
-    expect(samePickyCliCallerContext(context, { ...context, generation: 3 })).toBe(false);
-    expect(samePickyCliCallerContext(context, { ...context, bindingId: "binding-2" })).toBe(false);
   });
 });
 

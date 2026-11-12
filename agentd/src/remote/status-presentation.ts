@@ -1,50 +1,14 @@
 /**
- * Status presentation shared by the gateway (push badge) and the PWA (room list,
- * group headers, home screen badge).
+ * Dock rules shared by the gateway (push badge) and the PWA (room list, group
+ * headers, home screen badge): which statuses ask for the user, and the unread
+ * and running counts.
  *
- * TypeScript port of `Picky/HUD/PickySessionStatusPresentation.swift` and the
- * dock rules in `Picky/HUD/Dock/PickyHUDDockListViews.swift`
+ * TypeScript port of the dock rules in `Picky/HUD/Dock/PickyHUDDockListViews.swift`
  * (`PickyHUDDockRowStatusPresentation`). Keep them in step: the tests pin the
  * same tables the Swift code encodes, so a change on one side fails until the
  * other follows.
  */
-import type { SessionStatus } from "../protocol.js";
 import type { RemoteRoom, RemoteRoomStatus } from "./protocol.js";
-
-/** `blocked` is its own tone since 2026-10-10: held up by something outside the work, not a failure. */
-export type HudStatusTone = "inProgress" | "error" | "blocked" | "completed" | "other";
-
-export function hudStatusTone(status: RemoteRoomStatus): HudStatusTone {
-  switch (status) {
-    case "running":
-      return "inProgress";
-    case "blocked":
-      return "blocked";
-    case "failed":
-      return "error";
-    case "completed":
-      return "completed";
-    case "queued":
-    case "waiting_for_input":
-    case "cancelled":
-    case "idle":
-      return "other";
-  }
-}
-
-/** Lower sorts first. Matches `PickySessionStatus.hudPriority`; `idle` (main room only) sorts last. */
-export function hudStatusPriority(status: RemoteRoomStatus): number {
-  const priorities: Record<SessionStatus, number> = {
-    waiting_for_input: 0,
-    running: 1,
-    queued: 2,
-    blocked: 3,
-    failed: 4,
-    completed: 5,
-    cancelled: 6,
-  };
-  return status === "idle" ? 7 : priorities[status];
-}
 
 /**
  * States that ask the user for something. `PickyHUDDockRowStatusPresentation.needsResponse`.

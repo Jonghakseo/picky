@@ -6,10 +6,9 @@ import { promisify } from "node:util";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   PICKY_CLI_CONTEXT_ENV_VAR,
-  PI_SESSION_ID_ENV_VAR,
   type PickyCliCallerContext,
   PickyCliCallerContextError,
-  readPickyCliCallerContext,
+  parsePickyCliCallerContext,
 } from "../domain/picky-cli-context.js";
 import {
   applyPickyCliSessionShutdown,
@@ -74,10 +73,13 @@ function errorCode(check: () => void): string {
 }
 
 /** Runs the patched command in a real shell and reports what the CLI would have seen. */
-async function readContextFromShell(command: string, piSessionId: string): Promise<PickyCliCallerContext | undefined> {
+async function readContextFromShell(command: string, piSessionId: string): Promise<PickyCliCallerContext> {
   const probe = `${command}\nprintf '%s' "$${PICKY_CLI_CONTEXT_ENV_VAR}"`;
-  const { stdout } = await run("/bin/sh", ["-c", probe], { env: { PATH: `${cliStandInDir}:${process.env.PATH ?? ""}`, [PI_SESSION_ID_ENV_VAR]: piSessionId } });
-  return readPickyCliCallerContext({ [PICKY_CLI_CONTEXT_ENV_VAR]: stdout, [PI_SESSION_ID_ENV_VAR]: piSessionId });
+  const { stdout } = await run("/bin/sh", ["-c", probe], { env: { PATH: `${cliStandInDir}:${process.env.PATH ?? ""}`, PI_SESSION_ID: piSessionId } });
+  const context = parsePickyCliCallerContext(stdout);
+  // The CLI rejects a context issued for another Pi session than the shell's own.
+  if (context.piSessionId !== piSessionId) throw new Error(`context was issued for ${context.piSessionId}, not ${piSessionId}`);
+  return context;
 }
 
 describe("picky CLI caller binding", () => {

@@ -108,10 +108,11 @@ export class NodeDaemonLauncher implements DaemonProcessLauncher {
       readyPipe.setEncoding("utf8");
       readyPipe.on("data", (chunk: string) => {
         buffer += chunk;
-        const newline = buffer.indexOf("\n");
-        if (newline === -1) return;
-        const port = parseListeningPort(buffer.slice(0, newline));
-        if (port !== undefined) reportReady(port);
+        for (let newline = buffer.indexOf("\n"); newline !== -1 && readyPort === undefined; newline = buffer.indexOf("\n")) {
+          const port = parseListeningPort(buffer.slice(0, newline));
+          buffer = buffer.slice(newline + 1);
+          if (port !== undefined) reportReady(port);
+        }
       });
       readyPipe.on("error", () => {});
     }

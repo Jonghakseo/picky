@@ -22,6 +22,7 @@ import { type DialogMethod } from "../runtime/extension-ui-bridge.js";
 import type { AgentRuntime,RuntimeCreateOptions,RuntimeGlobalModelScopeChange,RuntimeModelOption,RuntimeSessionHandle,ThinkingLevel } from "./types.js";
 import { PiInputRewriteObserver } from "./pi-input-rewrite-observer.js";
 import { instrumentProviderStreamTiming } from "./provider-stream-timing.js";
+import { instrumentPromptCacheDiagnostics } from "./prompt-cache-diagnostics.js";
 import { waitOutOfflineModelRequests } from "./offline-model-wait.js";
 import { applyMainAgentNetworkPolicy } from "./main-agent-network-policy.js";
 import { applyMainAgentPromptCacheRetention } from "./main-agent-prompt-cache.js";
@@ -125,6 +126,8 @@ function applyPickyServiceOverrides(
   onNetworkWait?: (errorMessage: string) => void,
 ): void {
   keepPickyImageInputEnabled(services.settingsManager);
+  // Innermost: it sees the retention the wrappers above it chose and each attempt the offline wait repeats.
+  instrumentPromptCacheDiagnostics(services.modelRuntime, { sessionId });
   instrumentProviderStreamTiming(services.modelRuntime, { sessionId });
   // Installed after the timing wrapper so it sits outside it: each attempt is timed, the offline wait is not.
   waitOutOfflineModelRequests(services.modelRuntime, { sessionId, ...(onNetworkWait ? { onWaiting: onNetworkWait } : {}) });

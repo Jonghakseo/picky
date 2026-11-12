@@ -98,6 +98,19 @@ describe("PiSessionTailWatcher", () => {
     expect(entries.flat().map((entry) => entry.id)).toEqual(["split"]);
   });
 
+  it("keeps a multi-byte character intact when two reads split it", async () => {
+    await startWatcher("");
+    const bytes = Buffer.from(line({ id: "한글 메시지", message: { role: "user" } }), "utf8");
+    // "한" is three bytes long; cut after its first byte so each read sees half of it.
+    const cut = bytes.indexOf(Buffer.from("한", "utf8")) + 1;
+    await appendFile(filePath, bytes.subarray(0, cut));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(entries).toEqual([]);
+    await appendFile(filePath, bytes.subarray(cut));
+    await waitForBatches(1);
+    expect(entries.flat().map((entry) => entry.id)).toEqual(["한글 메시지"]);
+  });
+
   it("resets after truncation and suppresses the next emit so a compaction rewrite isn't replayed", async () => {
     await startWatcher("");
     await appendFile(filePath, line({ id: "before-trunc", message: { role: "user" } }));

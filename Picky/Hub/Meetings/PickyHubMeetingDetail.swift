@@ -435,7 +435,7 @@ struct PickyHubMeetingDetailView: View {
                         isPlaceholder: summary.people.isEmpty,
                         edit: .init(title: summary.people.isEmpty ? "hub.meetings.info.attendees.add" : "hub.meetings.info.attendees.edit", action: actions.editAttendees)
                     )
-                    if PickyHubMeetingsPresentation.showsSpeakerCount(summary) { speakerCountRow }
+                    if PickyHubMeetingsPresentation.showsSpeakerCount(summary, detail: detail) { speakerCountRow }
                     if let transcriber = summary.transcriber {
                         infoRow(
                             "hub.meetings.info.transcriber", value: PickyHubMeetingsPresentation.transcriberName(transcriber),
@@ -979,4 +979,29 @@ extension PickyMeetingActionRowStyle {
         openCircle: PickyHubTheme.Colors.textTertiary, evidenceTime: PickyHubTheme.Colors.action,
         accent: PickyHubTheme.Colors.action, success: PickyHubTheme.Colors.success, warning: PickyHubTheme.Colors.warning,
         hairline: PickyHubTheme.Colors.borderSoft)
+}
+
+/// Asked right after the user changed the speaker count of a meeting that already has a transcript: the count is saved, and only a
+/// new transcription uses it. It names the transcriber, because Groq takes the recording and its share again.
+struct PickyHubMeetingSpeakerCountDialog: View {
+    /// The saved count; nil when the user chose 자동.
+    let count: Int?
+    let transcriber: String
+    let onLater: () -> Void
+    let onTranscribeAgain: () -> Void
+
+    var body: some View {
+        PickyHubConfirmDialog(
+            title: L10n.t("hub.meetings.info.speakers.ask.title"),
+            message: L10n.t(
+                "hub.meetings.info.speakers.ask.message",
+                PickyHubMeetingsPresentation.speakerCountText(count), PickyHubMeetingsPresentation.transcriberName(transcriber)
+            ),
+            confirmTitle: "hub.meetings.context.retranscribe",
+            confirmRole: .primary,
+            cancelTitle: "common.later",
+            onCancel: onLater,
+            onConfirm: onTranscribeAgain
+        )
+    }
 }

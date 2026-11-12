@@ -219,8 +219,13 @@ enum PickyHubMeetingsPresentation {
     /// The numbers the 화자 수 menu offers after 자동; the Host takes no more.
     static let speakerCountChoices = Array(1...20)
 
-    /// A text transcript carries its speakers' names and is never diarized, so it has no count to set.
-    static func showsSpeakerCount(_ meeting: PickyMeetingSummary) -> Bool { !meeting.isTextOnly }
+    /// A text transcript carries its speakers' names and is never diarized, so it has no count to set. Neither has a meeting whose
+    /// recording was deleted after it was transcribed: nothing can be transcribed again, so a count would never be used.
+    static func showsSpeakerCount(_ meeting: PickyMeetingSummary, detail: PickyMeetingDetail?) -> Bool {
+        if meeting.isTextOnly { return false }
+        if let detail, detail.audio.isEmpty, meeting.visibleRunId != nil { return false }
+        return true
+    }
 
     /// "4명", or 자동 when the diarizer counts the voices itself.
     static func speakerCountText(_ count: Int?) -> String {
@@ -228,9 +233,20 @@ enum PickyHubMeetingsPresentation {
         return L10n.t("hub.meetings.info.speakers.count", count)
     }
 
-    /// A new count reaches only the next transcription, so a meeting that already has one (or is being transcribed) is told so.
-    static func speakerCountNeedsTranscribingAgain(_ meeting: PickyMeetingSummary) -> Bool {
-        meeting.visibleRunId != nil || meeting.status == .transcribing
+    /// What follows saving a new speaker count. The count reaches only the next transcription, and nothing runs by itself.
+    enum SpeakerCountFollowUp: Equatable {
+        /// Not transcribed yet: the first transcription uses the count.
+        case none
+        /// It has a transcript and its recording: ask whether to transcribe again now.
+        case askToTranscribeAgain
+        /// A transcription or the notes are under way, so it cannot start again now: say the count waits for the next one.
+        case notice
+    }
+
+    static func speakerCountFollowUp(_ meeting: PickyMeetingSummary, detail: PickyMeetingDetail?) -> SpeakerCountFollowUp {
+        if meeting.visibleRunId != nil, canTranscribeAgain(meeting, detail: detail) { return .askToTranscribeAgain }
+        if meeting.visibleRunId != nil || meeting.status == .transcribing { return .notice }
+        return .none
     }
 
     /// The attendees' names, the user first as 나. nil when there are none.

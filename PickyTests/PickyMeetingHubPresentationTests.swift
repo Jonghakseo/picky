@@ -255,6 +255,31 @@ struct PickyMeetingHubPresentationTests {
         }
     }
 
+    @Test func changingTheSpeakerCountAsksToTranscribeAgainOnlyWhenThatCanRunNow() {
+        typealias Presentation = PickyHubMeetingsPresentation
+        let audio = [PickyMeetingAudioFile(role: .original, path: "/tmp/a.m4a", bytes: 1)]
+        func detail(_ summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile]) -> PickyMeetingDetail {
+            PickyMeetingDetail(summary: summary, audio: audio)
+        }
+        // Transcribed, with its recording: the count is saved and the user is asked.
+        let ready = meeting("r", status: .ready, visibleRunId: "run-1")
+        #expect(Presentation.speakerCountFollowUp(ready, detail: detail(ready, audio: audio)) == .askToTranscribeAgain)
+        // Not transcribed yet: the first transcription uses the count, so there is nothing to say.
+        for status in [PickyMeetingStatus.planned, .recording, .paused] {
+            let early = meeting("e", status: status)
+            #expect(Presentation.speakerCountFollowUp(early, detail: detail(early, audio: [])) == .none)
+        }
+        // Under way: it cannot start again now, so the count is said to wait.
+        let transcribing = meeting("t", status: .transcribing)
+        #expect(Presentation.speakerCountFollowUp(transcribing, detail: detail(transcribing, audio: audio)) == .notice)
+        let summarizing = meeting("s", status: .summarizing, visibleRunId: "run-1")
+        #expect(Presentation.speakerCountFollowUp(summarizing, detail: detail(summarizing, audio: audio)) == .notice)
+        // The recording was deleted after the transcript: a count could never be used, so the row is not offered at all.
+        #expect(!Presentation.showsSpeakerCount(ready, detail: detail(ready, audio: [])))
+        #expect(Presentation.showsSpeakerCount(ready, detail: detail(ready, audio: audio)))
+        #expect(Presentation.showsSpeakerCount(meeting("p", status: .planned), detail: nil))
+    }
+
     @Test func theRunChoiceShowsOnlyWhenThereIsAnotherFinishedRunToPick() {
         func run(_ id: String, _ state: PickyMeetingRunState) -> PickyMeetingTranscriptRun {
             PickyMeetingTranscriptRun(id: id, meetingId: "m", transcriber: PickyMeetingTranscriber.apple, state: state, createdAt: at(0, 9))

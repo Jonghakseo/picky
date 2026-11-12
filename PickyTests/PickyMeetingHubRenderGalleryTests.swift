@@ -229,6 +229,16 @@ struct PickyMeetingHubRenderGalleryTests {
                 let fit = NSHostingView(rootView: sheet).fittingSize
                 try write(sheet, name: name, size: CGSize(width: 440, height: ceil(fit.height)), dark: false, to: output)
             }
+            // Asked after the speaker count of a transcribed meeting changed: a number with Groq, and 자동 with Apple.
+            for (name, count, transcriber) in [("speakers-ask-chosen", 4 as Int?, PickyMeetingTranscriber.groqTurbo), ("speakers-ask-auto", nil, PickyMeetingTranscriber.apple)] {
+                let dialog = PickyHubMeetingSpeakerCountDialog(count: count, transcriber: transcriber, onLater: {}, onTranscribeAgain: {})
+                    .frame(width: 390)
+                    .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.modal, shadow: true)
+                let fit = NSHostingView(rootView: dialog).fittingSize
+                for dark in [false, true] {
+                    try write(dialog, name: name, size: CGSize(width: 390, height: ceil(fit.height)), dark: dark, to: output)
+                }
+            }
             // The hand-off confirmation in the Hub's modal chrome.
             let handoff = PickyMeetingHandoffSheet(
                 presentation: PickyMeetingHandoffPresentation(

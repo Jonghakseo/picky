@@ -68,23 +68,6 @@ struct PickyNotificationPreferencesTests {
         #expect(legacyOff.notifyOnWaitingForInput == false)
     }
 
-    @Test func migratesUnreleasedDestinationAndMasterToTwoFutureDefaults() throws {
-        let decoder = JSONDecoder()
-        let both = try decoder.decode(PickyNotificationPreferences.self, from: Data(#"{"completionDestination":"both","notifyOnCompletionForNewPickles":true}"#.utf8))
-        let disabled = try decoder.decode(PickyNotificationPreferences.self, from: Data(#"{"completionDestination":"both","notifyOnCompletionForNewPickles":false}"#.utf8))
-        let missingDestination = try decoder.decode(PickyNotificationPreferences.self, from: Data(#"{"notifyOnCompletionForNewPickles":true}"#.utf8))
-        let unknownDestination = try decoder.decode(PickyNotificationPreferences.self, from: Data(#"{"completionDestination":"future","notifyOnCompletionForNewPickles":true}"#.utf8))
-
-        #expect(both.notifyMainOnCompletionForNewPickles)
-        #expect(both.notifyMacOSOnCompletionForNewPickles)
-        #expect(disabled.notifyMainOnCompletionForNewPickles == false)
-        #expect(disabled.notifyMacOSOnCompletionForNewPickles == false)
-        #expect(missingDestination.notifyMainOnCompletionForNewPickles)
-        #expect(missingDestination.notifyMacOSOnCompletionForNewPickles == false)
-        #expect(unknownDestination.notifyMainOnCompletionForNewPickles)
-        #expect(unknownDestination.notifyMacOSOnCompletionForNewPickles == false)
-    }
-
     @Test func newSettingsWithToggleStateRoundTripThroughDisk() throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)

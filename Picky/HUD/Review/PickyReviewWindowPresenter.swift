@@ -144,6 +144,19 @@ final class PickyReviewWindowPresenter: PickyReviewPresenting {
         stores[sessionID]?.releaseLoadedContent()
     }
 
+    /// Forgets the review of a deleted Pickle: its store, its saved draft, and its window. The store goes first
+    /// because closing the window flushes the draft.
+    func forgetSession(sessionID: String) {
+        if let store = stores.removeValue(forKey: sessionID) {
+            store.discardDraft()
+        } else {
+            PickyReviewDraftPersistence.userDefaults().save(sessionID, nil)
+        }
+        if let record = windows.removeValue(forKey: sessionID) {
+            record.window.close()
+        }
+    }
+
     /// Saves any overall note still waiting on its debounce. Called on quit.
     func flushUnsentReviews() {
         for store in stores.values { store.flushDraft() }

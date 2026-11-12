@@ -868,6 +868,31 @@ struct PickyReviewStoreTests {
         #expect(persistence.load("pickle") == nil)
     }
 
+    /// A deleted Pickle's review must not come back: the saved entry goes, and a note still waiting on its
+    /// debounce does not write it again when the window closes.
+    @Test func discardingTheReviewRemovesWhatWasSavedAndWhatWasPending() async throws {
+        let suiteName = "PickyReviewDraftTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let persistence = PickyReviewDraftPersistence.userDefaults(defaults)
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            draftPersistence: persistence
+        )
+        await store.open(.changes(.uncommitted)).value
+        store.beginDraft(anchor: PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 1, endLine: 1), excerpt: "new", origin: .changes)
+        store.submitDraft(text: "Unsent")
+        store.overallComment = "Pending note"
+        #expect(persistence.load("pickle")?.comments.map(\.text) == ["Unsent"])
+
+        store.discardDraft()
+        store.flushDraft()
+
+        #expect(persistence.load("pickle") == nil)
+        #expect(defaults.object(forKey: PickyReviewDraftPersistence.defaultsKey) == nil)
+    }
+
     // MARK: Sending
 
     @Test func anOverallNoteAloneCanBeSentAndClearsAfterDelivery() async throws {

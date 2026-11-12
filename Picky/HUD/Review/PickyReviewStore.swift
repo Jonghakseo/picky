@@ -1308,6 +1308,14 @@ final class PickyReviewStore: ObservableObject {
         saveDraft()
     }
 
+    /// Drops the saved review of this session and cancels a pending debounced save,
+    /// so a later `flushDraft()` writes nothing. Called when the Pickle is deleted.
+    func discardDraft() {
+        draftSaveTask?.cancel()
+        draftSaveTask = nil
+        draftPersistence.save(sessionID, nil)
+    }
+
     private func scheduleDraftSave() {
         draftSaveTask?.cancel()
         draftSaveTask = Task { [weak self] in

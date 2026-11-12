@@ -126,6 +126,8 @@ final class PickySessionListViewModel: ObservableObject {
     }
     private let toolHistoryPresenter: PickyToolHistoryPresenting
     private let childSessionReleaser: (any PickyChildSessionReleasing)?
+    /// Drops the unsent review of a deleted Pickle (its saved comments, note, and window).
+    private let forgetReviewDraft: (String) -> Void
     let projectionOwnerReconnector: (any PickyProjectionOwnerReconnecting)?
     private let archiveCommitDelayNanoseconds: UInt64
     let archiveCoordinator = PickySessionArchiveCoordinator()
@@ -182,6 +184,7 @@ final class PickySessionListViewModel: ObservableObject {
         generatedReportDirectory: URL = PickyAppSupport.defaultRoot().appendingPathComponent("GeneratedReports", isDirectory: true),
         childSessionReleaser: (any PickyChildSessionReleasing)? = nil,
         projectionOwnerReconnector: (any PickyProjectionOwnerReconnecting)? = nil,
+        forgetReviewDraft: @escaping (String) -> Void = { _ in },
         archiveCommitDelayNanoseconds: UInt64 = PickyHUDArchiveUndoToastPolicy.durationNanoseconds,
         manualPickleSessionIdFactory: @escaping () -> String = { "session-\(UUID().uuidString)" },
         shellTerminalSessionFactory: ((SessionCard) -> PickyShellTerminalSession)? = nil,
@@ -221,6 +224,7 @@ final class PickySessionListViewModel: ObservableObject {
         self.toolHistoryPresenter = toolHistoryPresenter ?? PickyToolHistoryPresenter.shared
         self.childSessionReleaser = childSessionReleaser
         self.projectionOwnerReconnector = projectionOwnerReconnector
+        self.forgetReviewDraft = forgetReviewDraft
         self.archiveCommitDelayNanoseconds = archiveCommitDelayNanoseconds
         self.manualPickleSessionIdFactory = manualPickleSessionIdFactory
         self.shellTerminalSessionFactory = shellTerminalSessionFactory ?? { session in
@@ -1463,6 +1467,7 @@ final class PickySessionListViewModel: ObservableObject {
         unreadController.forget(sessionIDs: [sessionID])
         pendingDoneFlashSessionIDs.remove(sessionID)
         notificationController.clearTerminalNotifications(sessionID: sessionID)
+        forgetReviewDraft(sessionID)
         mutateDisclosureState { $0.forget(sessionID: sessionID) }
         slashCommandController.clear(sessionID: sessionID)
         syncSlashCommands()
@@ -1525,6 +1530,7 @@ final class PickySessionListViewModel: ObservableObject {
         unreadController.forget(sessionIDs: [sessionID])
         pendingDoneFlashSessionIDs.remove(sessionID)
         notificationController.forgetSession(sessionID: sessionID)
+        forgetReviewDraft(sessionID)
         mutateDisclosureState { $0.forget(sessionID: sessionID) }
         slashCommandController.clear(sessionID: sessionID)
         composerDraftController.clearDraft(sessionID: sessionID)

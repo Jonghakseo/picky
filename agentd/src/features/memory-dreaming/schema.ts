@@ -75,8 +75,6 @@ export const MemoryDreamingStateSchema = z.object({
 
 export type DreamChange = z.infer<typeof DreamChangeSchema>;
 export type DreamProposal = z.infer<typeof DreamProposalSchema>;
-export type DreamLastRun = z.infer<typeof DreamLastRunSchema>;
-export type DreamUndo = z.infer<typeof DreamUndoSchema>;
 export type MemoryDreamingState = z.infer<typeof MemoryDreamingStateSchema>;
 
 export const memoryDreamingCommandSchemas = [

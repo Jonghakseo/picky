@@ -16,4 +16,3 @@ export const SessionProjectionRemovedEventSchema = EventBaseSchema.extend({
   type: z.literal("sessionProjectionRemoved"),
   sessionId: z.string().min(1),
 });
-export type SessionProjectionRemovedEvent = z.infer<typeof SessionProjectionRemovedEventSchema>;

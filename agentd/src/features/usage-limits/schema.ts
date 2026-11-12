@@ -33,7 +33,6 @@ export const UsageLimitsProviderSchema = z.object({
   models: z.array(UsageLimitModelWindowSchema).optional(),
   modelResets: z.array(UsageLimitModelResetsSchema).optional(),
 });
-export type UsageLimitsProvider = z.infer<typeof UsageLimitsProviderSchema>;
 
 /**
  * One stored sign-in of a provider. Every stored sign-in is listed, the one in use included, also on
@@ -53,7 +52,6 @@ export const UsageLimitsAccountSchema = z.object({
   weekly: UsageLimitWindowSchema.nullable(),
   models: z.array(UsageLimitModelWindowSchema).optional(),
 });
-export type UsageLimitsAccount = z.infer<typeof UsageLimitsAccountSchema>;
 
 export const UsageLimitsSnapshotSchema = z.object({
   checkedAt: isoTimestamp,

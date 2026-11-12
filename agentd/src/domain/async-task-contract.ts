@@ -159,4 +159,3 @@ export type AsyncTaskHostMessage = z.infer<typeof AsyncTaskHostMessageSchema>;
 export type AsyncCompletionDelivery = z.infer<typeof AsyncCompletionDeliverySchema>;
 export type AsyncTaskCommand = z.infer<typeof AsyncTaskCommandSchema>;
 export type AsyncTaskCommandResult = z.infer<typeof AsyncTaskCommandResultSchema>;
-export type ReleaseApproval = z.infer<typeof ReleaseApprovalSchema>;

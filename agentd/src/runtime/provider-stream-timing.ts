@@ -1,5 +1,6 @@
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
 import { logAgentd, type LogField } from "../local-log.js";
+import { isCacheWarmRequest } from "./cache-warm-request.js";
 
 /**
  * Logs how long each model request waited for its first provider event and the longest silence between two
@@ -81,9 +82,4 @@ export function instrumentProviderStreamTiming(runtime: ModelRuntime | undefined
       });
     }
   }) as StreamSimple;
-}
-
-/** Pi's cache warmer asks for one token with retries off; turn and summary requests never do both. */
-function isCacheWarmRequest(options: StreamOptions | undefined): boolean {
-  return options?.maxTokens === 1 && options.maxRetries === 0;
 }

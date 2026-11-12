@@ -145,7 +145,6 @@ export interface MeetingServiceOptions {
 
 const SEARCH_LIMIT = 200;
 const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "calendarSync", "briefings", "briefingLeadMinutes", "detectCalls", "liveCandidates"];
-/** The transcriber of a run read from an imported text transcript. */
 /** The `host_meta` key of the one-time pass that marks unclear lines in transcripts stored before the policy existed. */
 const UNCLEAR_TEXT_PASS_KEY = "meeting-unclear-text-pass-v1";
 /**

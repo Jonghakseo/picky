@@ -28,7 +28,6 @@ export const AlarmSchema = z.object({
   firedAt: isoTimestamp.optional(),
 }).strict();
 
-export type AlarmState = z.infer<typeof AlarmStateSchema>;
 export type Alarm = z.infer<typeof AlarmSchema>;
 
 export const alarmsCommandSchemas = [

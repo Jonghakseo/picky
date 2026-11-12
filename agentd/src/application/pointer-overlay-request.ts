@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { normalizeOptionalString } from "../domain/strings.js";
 import type { PickyPointerOverlayRequest } from "../protocol.js";
 
 export interface PickyShowPointerRequest {
@@ -24,9 +25,4 @@ export function makePointerOverlayRequest(input: PickyShowPointerRequest, defaul
     screenBounds: defaults.screenBounds,
     screenshotSize: defaults.screenshotSize,
   };
-}
-
-function normalizeOptionalString(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : undefined;
 }

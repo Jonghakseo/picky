@@ -13,8 +13,6 @@ export const PAIRING_CODE_LENGTH = 8;
 export const PAIRING_TTL_MS = 5 * 60 * 1000;
 export const PAIRING_MAX_ATTEMPTS = 5;
 
-export type PairingEndReason = "paired" | "expired" | "cancelled" | "exhausted";
-
 export interface PairingCode {
   /** Normalized code (no dashes, upper case). */
   code: string;

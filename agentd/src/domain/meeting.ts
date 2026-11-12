@@ -23,11 +23,9 @@ export type MeetingSource = z.infer<typeof MeetingSourceSchema>;
 
 /** `apple` (on-device) or `groq:<model>`. */
 export const MeetingTranscriberSchema = z.string().regex(/^(apple|groq:[a-z0-9.\-]+)$/);
-export type MeetingTranscriber = z.infer<typeof MeetingTranscriberSchema>;
 
 /** Who made a transcript run: a transcriber, or `file` for a transcript the user imported as text (txt, md, srt, vtt). */
 export const MeetingRunTranscriberSchema = z.union([MeetingTranscriberSchema, z.literal("file")]);
-export type MeetingRunTranscriber = z.infer<typeof MeetingRunTranscriberSchema>;
 
 /** `self`: the user, as the calendar marks them on their own events. The Hub shows them as 나 and the summary knows the user by them. */
 export const MeetingAttendeeSchema = z.object({ name: z.string().min(1).max(200), email: z.string().max(320).optional(), self: z.boolean().optional() });
@@ -95,7 +93,6 @@ export const MeetingAudioFileSchema = z.object({
   bytes: z.number().int().nonnegative(),
   durationMs: z.number().int().nonnegative().optional(),
 });
-export type MeetingAudioFile = z.infer<typeof MeetingAudioFileSchema>;
 
 /** Why a meeting is waiting: the app is not connected, or Groq's share for this hour (or day) is used up until `resumeAt`. */
 export const MeetingWaitSchema = z.object({
@@ -189,7 +186,6 @@ export const MeetingNotesSchema = z.object({
   runId: z.string(),
   createdAt: isoTimestamp,
 });
-export type MeetingNotes = z.infer<typeof MeetingNotesSchema>;
 
 /**
  * Who a diarized voice of a run is, as the user said in the 전사 tab or `meeting-speaker`: the user (`me`) or a name. At most one voice of
@@ -284,9 +280,6 @@ export const MeetingSettingsSchema = z.object({
   liveCandidates: z.boolean().default(true),
 });
 export type MeetingSettings = z.infer<typeof MeetingSettingsSchema>;
-export const DEFAULT_MEETING_SETTINGS: MeetingSettings = {
-  transcriber: "apple", calendarSync: true, briefings: true, briefingLeadMinutes: 10, detectCalls: true, liveCandidates: true,
-};
 
 /** What the Host gives the primary to summarize (`summarizeMeetingTranscript`). */
 export interface MeetingSummaryRequest {

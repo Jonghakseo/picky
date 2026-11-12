@@ -7,9 +7,6 @@ import type { IdleReleaseHost } from "./completion-links.js";
 import type { WakeOutcome } from "./scheduled-message-wake.js";
 import { DEFAULT_CHILD_KILL_GRACE_MS, type ChildExitEvent, type ChildState, type SpawnPickleDaemonRequest } from "./supervisor.js";
 
-/** Creation commands name a session the child makes itself, so they go to a ready child before it has reported anything. */
-export const CREATION_COMMANDS: ReadonlySet<string> = new Set(["createEmptyPickleSession", "createPickleFromHandoff"]);
-
 /** The error code, and message, a creation command gets when its session id is already taken (a home, a running child, or a creation in progress). */
 export const SESSION_ALREADY_EXISTS_CODE = "sessionAlreadyExists";
 

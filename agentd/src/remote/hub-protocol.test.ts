@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
 import { HubMacPresenceSchema, HubRequestSchema, HubToGatewayMessageSchema } from "./hub-protocol.js";
 import { RemoteClientMessageSchema } from "./protocol.js";
-import { hudStatusPriority, hudStatusTone, isTerminalStatus } from "./status-presentation.js";
+import { hudStatusPriority, hudStatusTone } from "./status-presentation.js";
 
 const fixtureRoot = fileURLToPath(new URL("../../../contracts/remote/hub/", import.meta.url));
 
@@ -78,18 +78,17 @@ describe("client messages", () => {
 
 describe("status presentation matches PickySessionStatusPresentation.swift", () => {
   const table = [
-    ["queued", "other", false, 2],
-    ["running", "inProgress", false, 1],
-    ["waiting_for_input", "other", false, 0],
-    ["blocked", "blocked", false, 3],
-    ["completed", "completed", true, 5],
-    ["failed", "error", true, 4],
-    ["cancelled", "other", true, 6],
+    ["queued", "other", 2],
+    ["running", "inProgress", 1],
+    ["waiting_for_input", "other", 0],
+    ["blocked", "blocked", 3],
+    ["completed", "completed", 5],
+    ["failed", "error", 4],
+    ["cancelled", "other", 6],
   ] as const;
 
-  it.each(table)("%s", (status, tone, terminal, priority) => {
+  it.each(table)("%s", (status, tone, priority) => {
     expect(hudStatusTone(status)).toBe(tone);
-    expect(isTerminalStatus(status)).toBe(terminal);
     expect(hudStatusPriority(status)).toBe(priority);
   });
 });

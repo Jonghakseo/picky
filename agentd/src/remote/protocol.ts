@@ -447,7 +447,6 @@ export const RemotePairRequestSchema = z.object({
   code: z.string().min(4).max(32),
   deviceName: z.string().min(1).max(60),
 });
-export type RemotePairRequest = z.infer<typeof RemotePairRequestSchema>;
 
 /** POST /api/uploads (raw image body, `Content-Type: image/*`, header `X-File-Name`) */
 export interface RemoteUploadResponse {

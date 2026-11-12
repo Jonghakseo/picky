@@ -26,11 +26,6 @@ export function delayedActionStoreFileName(sessionId: string): string | undefine
   return safe === undefined ? undefined : `${safe}.json`;
 }
 
-export function delayedActionStorePath(sessionId: string, dir: string): string | undefined {
-  const fileName = delayedActionStoreFileName(sessionId);
-  return fileName === undefined ? undefined : join(dir, fileName);
-}
-
 interface PersistedDelayedActionTask {
   id: string;
   prompt: string;

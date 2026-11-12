@@ -117,11 +117,6 @@ export function roomIdForCommand(command: RemoteCommand): string | undefined {
   return undefined;
 }
 
-/** Commands whose text the user typed, used for the audit log's length field. */
-export function commandText(command: RemoteCommand): string | undefined {
-  return "text" in command ? command.text : undefined;
-}
-
 function daemon(sessionId: string, command: DaemonCommand, timeoutMs?: number): CommandPlan {
   return { target: "daemon", sessionId, command, ...(timeoutMs !== undefined ? { timeoutMs } : {}) };
 }

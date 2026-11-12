@@ -23,7 +23,6 @@ export const DeviceControlRoleSchema = z.enum([
   "button", "textbox", "checkbox", "combobox", "link", "menuitem", "heading", "dialog", "sheet", "window",
   "statictext", "radio", "tab", "cell", "row", "image", "other",
 ]);
-export type DeviceControlRole = z.infer<typeof DeviceControlRoleSchema>;
 
 /** `w<windowId>:s<snapshotId>:<row>`; Cua prints snapshot ids as 8 hex digits ("s00000001"). */
 export const DEVICE_CONTROL_REF_PATTERN = /^w\d+:s[0-9a-f]{8}:\d+$/;
@@ -43,7 +42,6 @@ export const DeviceControlTargetSchema = z.union([
     index: z.number().int().positive().optional(),
   }).strict(),
 ]);
-export type DeviceControlTarget = z.infer<typeof DeviceControlTargetSchema>;
 
 const ClickActionSchema = z.enum(["press", "open", "confirm", "show_menu"]);
 const ScrollDirectionSchema = z.enum(["up", "down", "left", "right"]);
@@ -82,7 +80,6 @@ export const DeviceControlStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("scroll"), target: DeviceControlTargetSchema.optional(), app: nonEmpty.optional(), window: nonEmpty.optional(), direction: ScrollDirectionSchema, amount: z.number().int().min(1).max(20).optional() }).strict()
     .refine((step) => step.target !== undefined || step.app !== undefined, "scroll needs a target or an app"),
 ]);
-export type DeviceControlStep = z.infer<typeof DeviceControlStepSchema>;
 
 const StepsSchema = z.array(DeviceControlStepSchema).min(1).max(DEVICE_CONTROL_MAX_STEPS);
 const MaxDurationMs = z.number().int().positive().max(DEVICE_CONTROL_MAX_DURATION_MS);

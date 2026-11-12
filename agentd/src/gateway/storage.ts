@@ -7,16 +7,11 @@
  * that would silently unpair every phone.
  */
 import { randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export const DIRECTORY_MODE = 0o700;
 export const FILE_MODE = 0o600;
-
-export function ensureDirectorySync(path: string): void {
-  mkdirSync(path, { recursive: true, mode: DIRECTORY_MODE });
-}
 
 export async function ensureDirectory(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: DIRECTORY_MODE });
@@ -46,10 +41,6 @@ export async function writeFileAtomic(path: string, data: string | Uint8Array): 
     await unlink(temporaryPath).catch(() => {});
     throw error;
   }
-}
-
-export async function removeFile(path: string): Promise<void> {
-  await rm(path, { force: true });
 }
 
 /** Deletes direct children of `directory` last modified more than `maxAgeMs` ago. Returns how many went. */

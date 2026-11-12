@@ -62,30 +62,6 @@ function warnOnceForAbsence(sessionId: string, capability: string): void {
   logAgentd("pi capability absent", { sessionId, capability });
 }
 
-/** Per-process map of (sessionId -> set of capabilities recorded as available). Lets the smoke
- *  test inspect which capabilities a session actually exposed at runtime without hammering pi's
- *  internals from outside this module. */
-const recordedPresence = new Map<string, Set<string>>();
-
-function recordPresence(sessionId: string, capability: string): void {
-  let set = recordedPresence.get(sessionId);
-  if (!set) {
-    set = new Set();
-    recordedPresence.set(sessionId, set);
-  }
-  set.add(capability);
-}
-
-export function observedCapabilities(sessionId: string): ReadonlySet<string> {
-  return recordedPresence.get(sessionId) ?? new Set();
-}
-
-/** Reset the per-process warn/observe caches. Tests rely on this; production code never calls it. */
-export function __resetPiCapabilityCachesForTests(): void {
-  warnedAbsences.clear();
-  recordedPresence.clear();
-}
-
 // MARK: - Capability accessors
 
 export function trySetThinkingLevel(session: AgentSession, sessionId: string, level: ThinkingLevel): boolean {
@@ -94,7 +70,6 @@ export function trySetThinkingLevel(session: AgentSession, sessionId: string, le
     warnOnceForAbsence(sessionId, "setThinkingLevel");
     return false;
   }
-  recordPresence(sessionId, "setThinkingLevel");
   method.call(session, level);
   return true;
 }
@@ -105,7 +80,6 @@ export function availableThinkingLevels(session: AgentSession, sessionId: string
     warnOnceForAbsence(sessionId, "getAvailableThinkingLevels");
     return [];
   }
-  recordPresence(sessionId, "getAvailableThinkingLevels");
   const levels = method.call(session);
   return Array.isArray(levels) ? levels.filter(isThinkingLevel) : [];
 }
@@ -120,7 +94,6 @@ export function tryCycleThinkingLevel(session: AgentSession, sessionId: string):
     warnOnceForAbsence(sessionId, "cycleThinkingLevel");
     return undefined;
   }
-  recordPresence(sessionId, "cycleThinkingLevel");
   return method.call(session);
 }
 
@@ -134,7 +107,6 @@ export async function tryCycleModel(
     warnOnceForAbsence(sessionId, "cycleModel");
     return undefined;
   }
-  recordPresence(sessionId, "cycleModel");
   return await method.call(session, direction);
 }
 
@@ -144,7 +116,6 @@ export function tryGetContextUsage(session: AgentSession, sessionId: string): Pi
     warnOnceForAbsence(sessionId, "getContextUsage");
     return undefined;
   }
-  recordPresence(sessionId, "getContextUsage");
   return method.call(session);
 }
 
@@ -154,7 +125,6 @@ export async function tryCompact(session: AgentSession, sessionId: string, instr
     warnOnceForAbsence(sessionId, "compact");
     return { supported: false };
   }
-  recordPresence(sessionId, "compact");
   await method.call(session, instructions);
   return { supported: true };
 }
@@ -165,7 +135,6 @@ export async function tryReload(session: AgentSession, sessionId: string, option
     warnOnceForAbsence(sessionId, "reload");
     return { supported: false };
   }
-  recordPresence(sessionId, "reload");
   await method.call(session, options);
   return { supported: true };
 }
@@ -184,7 +153,6 @@ export async function reloadModelRuntimeCredentials(modelRuntime: ModelRuntime, 
     warnOnceForAbsence(sessionId, "modelRuntime.credentials.reload");
     throw new Error("Installed Pi runtime cannot reload changed credentials");
   }
-  recordPresence(sessionId, "modelRuntime.credentials.reload");
   credentialStore.reload();
   await modelRuntime.refresh({ allowNetwork: false });
 }
@@ -196,8 +164,6 @@ export function tryRefreshSystemPromptFromActiveTools(session: AgentSession, ses
     return false;
   }
   try {
-    recordPresence(sessionId, "getActiveToolNames");
-    recordPresence(sessionId, "setActiveToolsByName");
     candidate.setActiveToolsByName.call(session, candidate.getActiveToolNames.call(session));
     return true;
   } catch (error) {
@@ -236,13 +202,8 @@ export function tryGetBashSurface(session: AgentSession, sessionId: string): PiB
     warnOnceForAbsence(sessionId, "executeBash/recordBashResult");
     return undefined;
   }
-  recordPresence(sessionId, "executeBash");
-  recordPresence(sessionId, "recordBashResult");
   const runner = candidate.extensionRunner;
   const rawEmit = runner?.emitUserBash;
-  if (typeof rawEmit === "function") {
-    recordPresence(sessionId, "extensionRunner.emitUserBash");
-  }
   const emitUserBash = typeof rawEmit === "function"
     ? (event: PiUserBashEvent) => rawEmit.call(runner, { type: "user_bash", ...event })
     : undefined;

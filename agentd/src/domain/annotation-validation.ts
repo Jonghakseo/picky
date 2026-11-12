@@ -91,7 +91,7 @@ const STEP_FORBIDDEN_FIELDS = ["x", "y", "w", "h", "x1", "y1", "x2", "y2", "comm
 
 /** `target` and `hover` take a rectangle and a `step`; a `step` shape takes neither geometry nor decoration; every other shape refuses `step`. */
 function assertGuideFields(input: AnnotationInput): void {
-  const guide = input.shape === "target" || input.shape === "hover" || input.shape === "step";
+  const guide = GUIDE_ANNOTATION_SHAPES.some((shape) => shape === input.shape);
   if (input.shape === "step") {
     const forbidden = STEP_FORBIDDEN_FIELDS.find((key) => input[key] !== undefined);
     if (forbidden) throw new Error(`step does not support ${forbidden}.`);

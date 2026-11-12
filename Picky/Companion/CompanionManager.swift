@@ -1371,47 +1371,6 @@ final class CompanionManager: ObservableObject {
         )
     }
 
-    func routeVoiceTranscript(
-        transcript: String,
-        contextPacket: PickyContextPacket,
-        voiceFollowUpSessionID: String? = nil
-    ) async throws -> PickyAgentSubmissionReceipt {
-        switch PickyVoiceTranscriptRoutingPolicy.route(
-            voiceFollowUpSessionID: voiceFollowUpSessionID,
-            screenContextTargetSessionID: selectionStore.screenContextTargetSessionID,
-            armedDispatchMode: armedPickleDispatchMode
-        ) {
-        case .steerPickle(let targetSessionID):
-            print("🎙️ Picky voice route — STEER Pickle=\(targetSessionID)")
-            let visualDslEnabled = prepareArmedPickleVisualDslContext(contextPacket, sessionID: targetSessionID)
-            try await agentClient.send(PickyCommandEnvelope(
-                type: .steer,
-                context: contextPacket,
-                sessionId: targetSessionID,
-                text: transcript,
-                visualDslEnabled: visualDslEnabled
-            ))
-            screenContextTarget.clearIfCurrent(targetSessionID)
-            return PickyAgentSubmissionReceipt(sessionID: targetSessionID, message: "")
-        case .followUpPickle(let targetSessionID):
-            print("🎙️ Picky voice route — FOLLOW-UP Pickle=\(targetSessionID)")
-            let context = pickleFollowUpContext(contextPacket, sessionID: targetSessionID)
-            let visualDslEnabled = prepareArmedPickleVisualDslContext(context, sessionID: targetSessionID)
-            try await agentClient.send(PickyCommandEnvelope(
-                type: .followUp,
-                context: context,
-                sessionId: targetSessionID,
-                text: transcript,
-                visualDslEnabled: visualDslEnabled
-            ))
-            screenContextTarget.clearIfCurrent(targetSessionID)
-            return PickyAgentSubmissionReceipt(sessionID: targetSessionID, message: "")
-        case .submitToMain:
-            print("🎙️ Picky voice route — SUBMIT Picky (arg=\(voiceFollowUpSessionID ?? "<nil>") self=\(voiceFollowUpSessionIDForCurrentUtterance ?? "<nil>"))")
-            return try await submitToMainAgent(PickyAgentSubmission(transcript: transcript, context: contextPacket))
-        }
-    }
-
     /// Single funnel for main-agent submissions. Recording the overlay context
     /// here keeps every submit call site honest, so the voice, text, and
     /// follow-up paths cannot forget it.

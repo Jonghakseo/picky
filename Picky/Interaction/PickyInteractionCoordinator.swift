@@ -18,7 +18,6 @@ final class PickyInteractionCoordinator {
     }
 
     private let runtime: any PickyInteractionRuntimeProtocol
-    private let journal: PickyInteractionJournal?
     private let envelopeMaker: PickyInteractionEnvelopeMaking
     private let effectRunner: PickyInteractionEffectRunning
     private var eventQueue: [QueuedInteractionEvent] = []
@@ -37,13 +36,11 @@ final class PickyInteractionCoordinator {
 
     init(
         runtime: any PickyInteractionRuntimeProtocol = PickyInteractionRuntime(),
-        journal: PickyInteractionJournal? = nil,
         envelopeMaker: PickyInteractionEnvelopeMaking,
         effectRunner: PickyInteractionEffectRunning? = nil,
         initialProjection: PickyInteractionProjection = PickyInteractionProjection(state: PickyInteractionState())
     ) {
         self.runtime = runtime
-        self.journal = journal
         self.envelopeMaker = envelopeMaker
         self.effectRunner = effectRunner ?? PickyInteractionNoopEffectRunner()
         self.projection = initialProjection
@@ -83,10 +80,6 @@ final class PickyInteractionCoordinator {
                 onProjectionPublished?(result.sequence, projection)
                 trace(next, previousState: tracedPreviousState, state: result.state, sequence: result.sequence, dropped: false)
                 effectRunner.run(result.effects)
-                if let journal {
-                    let records = result.journalRecords
-                    Task { await journal.append(records) }
-                }
             }
         }
     }

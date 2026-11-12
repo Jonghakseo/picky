@@ -126,7 +126,6 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     private var pendingStartRequestIdentifier = UUID()
     private var activeStartRequestIdentifier: UUID?
     private var activeRecordingStartedAt: Date?
-    private var contextualKeyterms: [String] = []
     /// Snapshot read when a new STT session starts. Renaming never touches a
     /// session that is already recording; the next one picks the new name up.
     private var mainAgentDisplayName = PickyMainAgentNamePolicy.defaultName
@@ -778,11 +777,10 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             "localhost"
         ]
 
-        let combinedKeyterms = baseKeyterms + contextualKeyterms
         var uniqueNormalizedKeyterms = Set<String>()
         var orderedKeyterms: [String] = []
 
-        for keyterm in combinedKeyterms {
+        for keyterm in baseKeyterms {
             let trimmedKeyterm = keyterm.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedKeyterm.isEmpty else { continue }
 

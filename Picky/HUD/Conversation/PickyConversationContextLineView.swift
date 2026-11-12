@@ -9,18 +9,6 @@ import AppKit
 import SwiftUI
 import UserNotifications
 
-enum PickyConversationContextLinkCountPolicy {
-    static func count(visibleLinkArtifacts: [PickyArtifact], pullRequest: PickyGitHubPullRequestStatus?) -> Int {
-        let linkKeys = Set(visibleLinkArtifacts.map { artifact in
-            artifact.url?.absoluteString.lowercased() ?? "artifact:\(artifact.id)"
-        })
-        guard let pullRequest else { return linkKeys.count }
-        // `visibleLinkArtifacts` normally removes this already, but count the
-        // dedicated PR only when it is not a remaining visible link as well.
-        return linkKeys.count + (linkKeys.contains(pullRequest.url.absoluteString.lowercased()) ? 0 : 1)
-    }
-}
-
 struct PickyConversationContextSummaryPresentation: Equatable {
     let workspaceName: String?
     let branchDisplayName: String?

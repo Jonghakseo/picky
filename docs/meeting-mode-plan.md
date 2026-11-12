@@ -46,7 +46,8 @@ Caddie는 회의 후 후속 조치를 초안까지 만들어 주는 데 집중�
 
 - 전사에는 두 트랙을 16kHz 모노로 섞은 소리를 쓴다. 회의 1시간이 Groq 사용량 1시간이다. 따로 보내면 2시간이다.
 - "나/상대"는 전사 조각 구간에서 어느 트랙 소리가 컸는지로 로컬에서 붙인다.
-- 최종 전사가 끝나면 앱이 녹음을 다시 섞어 Argmax SpeakerKit(pyannote community-1, Core ML)으로 화자를 나눈다(2026-11-05, 8.8). 임계값은 0.4, 화자 수는 자동이다. Apple 전사는 단어 시각이 있어서 화자가 바뀌는 곳에서 줄을 나누고, 1초보다 짧은 끼어들기는 앞뒤 줄에 붙인다. 단어 시각이 없는 Groq 줄은 가장 많이 겹치는 화자를 받는다. 통화에서 마이크 쪽이 주인 목소리가 하나뿐이고 시스템 쪽 목소리가 따로 있으면 그 목소리를 "나"로 두고 번호를 붙이지 않는다. 나머지는 처음 들린 순서대로 화자 1, 2, ...다. 대면 회의처럼 마이크 하나에 모두가 들어 있으면 모두 번호로 구분한다. 화자 분리가 실패하면(모델을 아직 못 받은 오프라인 등) 화자 번호 없이 그대로 보낸다.
+- 최종 전사가 끝나면 앱이 녹음을 다시 섞어 Argmax SpeakerKit(pyannote community-1, Core ML)으로 화자를 나눈다(2026-11-05, 8.8). 임계값은 0.4다. 화자 수는 회의마다 정할 수 있다(아래). Apple 전사는 단어 시각이 있어서 화자가 바뀌는 곳에서 줄을 나누고, 1초보다 짧은 끼어들기는 앞뒤 줄에 붙인다. 단어 시각이 없는 Groq 줄은 가장 많이 겹치는 화자를 받는다. 통화에서 마이크 쪽이 주인 목소리가 하나뿐이고 시스템 쪽 목소리가 따로 있으면 그 목소리를 "나"로 두고 번호를 붙이지 않는다. 나머지는 처음 들린 순서대로 화자 1, 2, ...다. 대면 회의처럼 마이크 하나에 모두가 들어 있으면 모두 번호로 구분한다. 화자 분리가 실패하면(모델을 아직 못 받은 오프라인 등) 화자 번호 없이 그대로 보낸다.
+- 화자 수(2026-11-12): 회의마다 화자 분리가 찾을 목소리 수를 정한다(`meetings.speaker_count`, `editMeeting`의 `speakerCount`, 정보 탭의 "화자 수" 줄, `picky meeting-edit <id> --speakers <N|auto>`). 사용자가 정하지 않았으면 참석자가 2명에서 10명일 때 그 수를 쓴다(나 포함, `meetingSpeakerCount`). 참석자가 없거나 1명이거나 11명 이상이면 자동이다. 사용자가 "자동"을 고르면(0) 참석자가 있어도 자동이다. Host가 전사 요청(`meetingTranscriptionRequested.speakerCount`)에 실어 보내고 앱이 SpeakerKit `numberOfSpeakers`로 넘긴다. SpeakerKit은 임계값으로 찾은 수가 다르면 K-Means로 정확히 그 수만큼 다시 묶는다. 그래서 초대만 받고 오지 않았거나 말하지 않은 사람이 있으면 한 사람이 둘로 갈라질 수 있다. 일정의 수락·거절 응답은 회의에 저장하지 않아서 거절한 사람도 센다. 바꾼 수는 다음 전사부터 쓴다. 이미 전사한 회의는 다시 받아써야 하고, 화자 분리만 다시 돌리는 길은 아직 없다(Apple 전사의 단어 시각을 Host가 저장하지 않는다).
 - 화자 번호는 이름이 아니다. 전사 탭에서 "화자 N"을 누르면 그 목소리가 누구인지(나, 참석자, 직접 입력) 정할 수 있고, `picky meeting-speaker`도 같다. 이름은 전사 run에 붙고(`transcript_runs.voice_names`), 정리가 그 run에서 나왔으면 다시 정리한다(넘긴 할 일과 끝난 할 일은 남는다). 이름은 여러 개를 연달아 붙이는 일이 많고 primary는 시작한 정리를 멈추지 못해서, 마지막 이름을 붙이고 1분이 지나면 한 번 정리한다. 이름을 붙인 뒤 전사 탭을 떠나면(다른 탭, 다른 회의, Hub를 닫을 때) 기다리지 않고 바로 정리한다(`summarizeMeeting`의 `scheduledOnly`). 기다리는 정리는 Host 메모리에만 있어서 그사이 Host가 다시 뜨면 노트는 예전 이름으로 남는다(2026-11-06). 다시 쓰는 정리(이름, 다시 정리, 다시 전사)는 독 맨 위로 올라오지 않고 정리 완료 배너도 띄우지 않는다. 독과 배너는 그 회의의 첫 정리만 알린다(`MeetingSummary.hasNotes`, `PickyMeetingPresentationBuilder.observedMeetings`). 다시 전사하면 번호가 새로 매겨지므로 이름도 새 run에는 없다(2026-11-05).
 - 정리 모델은 사용자가 누구인지 캘린더 일정의 본인 참석자(`self`)로 안다. 본인은 참석자 목록에 표시를 달고 남는다(Hub는 "나"로 보여 준다). 이름을 정하지 않은 화자 번호에는 자기소개나 이름을 불러 답한 것 같은 분명한 근거가 있을 때만 이름을 붙이고, 할 일의 담당자가 확실하지 않으면 이름을 쓰지 않는다. 대면 회의에서 화자 1을 참석자 목록의 첫 사람으로 짐작해 사용자 할 일이 다른 사람 것으로 적힌 일이 있었다(2026-11-05).
 - 화자 분리 모델(약 11 MB)은 처음 쓸 때 Hugging Face에서 고정 커밋으로 받아 `~/Library/Application Support/Picky/Models/SpeakerKit`에 둔다. 1시간 회의에 M4 Pro 기준 약 7초, 메모리 약 1.5 GB를 쓴다.
@@ -179,7 +180,7 @@ flowchart TD
 | 가져오기 | `meeting-import <파일> [--title] [--at <시각>] [--event <ref>] [--transcriber apple\|groq[:model]]` |
 | 일정 묶기 | `meeting-link <id> --event google:<eventId> --title "<제목>" --at <시작> [--end <끝>] [--attendee <이름>]...` (캘린더의 값 그대로), `meeting-unlink <id>` |
 | 다가오는 회의 | `meeting-plan "<제목>" --event google:<eventId> --at <시작> [--end] [--attendee]...`, `meeting-plan-cancel <id>` |
-| 회의 정보 | `meeting-edit <id> [--title] [--at <시작>] [--attendee]... [--clear-attendees]` |
+| 회의 정보 | `meeting-edit <id> [--title] [--at <시작>] [--attendee]... [--clear-attendees] [--speakers <N\|auto>]` |
 | 브리핑, 자동 기록 | `meeting-brief <id\|event-ref> [--deliver-at <시각>]`, `meeting-auto-record <id\|event-ref> on\|off` |
 | 전사 | `meeting-retranscribe <id> --transcriber apple\|groq[:model]`, `meeting-use-transcript <id> <runId>`, `meeting-summarize <id>` |
 | 할 일 | `meeting-actions <id>`, `meeting-action-add <id> "<할 일>" [--at 04:12]`, `meeting-action-edit <id> <번호> [--title] [--kind draft\|pickle\|mine]`, `meeting-action-done <id> <번호>` |
@@ -398,7 +399,7 @@ Apple `SpeechTranscriber`와 `DictationTranscriber`에는 화자 정보가 없�
 | MOSS-Transcribe-Diarize 0.9B (전사와 화자 함께) | 10분에 2 | 10분에 252초 | 11.9 GB | |
 
 - SpeakerKit 임계값: 0.3과 0.35는 6명(주 발표자가 둘로 갈라짐), 0.4는 4명, 0.45부터 0.6까지는 3명(3.3분 말한 사람이 다른 사람에게 합쳐짐)이었다. 화자 수를 4로 고정한 결과와 0.4는 0.6%만 달랐다. 사용자가 화자별 샘플을 듣고 0.4를 골랐다.
-- 0.4 근처가 좁다. 다른 회의에서도 맞는지는 이 녹음 하나로 모른다. 화자 수를 사용자가 고르고 화자 분리만 다시 돌리는 기능은 다음 단계로 남겼다(SpeakerKit `numberOfSpeakers`).
+- 0.4 근처가 좁다. 다른 회의에서도 맞는지는 이 녹음 하나로 모른다. 화자 수를 사용자가 고르는 기능은 2026-11-12에 넣었다(3.2). 화자 분리만 다시 돌리는 기능은 남아 있다.
 
 ### 8.5 남은 측정
 

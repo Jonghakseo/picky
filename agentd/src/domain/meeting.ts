@@ -65,6 +65,22 @@ export const GoogleMeetingEventSchema = MeetingEventSchema.extend({
  * Who was in a meeting: the user's own list when they set one, otherwise the linked event's. The meeting's list stays when the calendar
  * changes the event's, and survives unlinking or linking another event.
  */
+/** The most voices the user can ask the diarizer for. */
+export const MEETING_SPEAKER_COUNT_MAX = 20;
+/** Above this many attendees the list stops being a guess at who spoke (an all-hands), and the diarizer counts the voices itself. */
+const MEETING_ATTENDEE_SPEAKER_COUNT_MAX = 10;
+
+/**
+ * How many voices the diarizer is told to find at the meeting's next transcription. The user's choice wins (`0` is their choice to let
+ * the diarizer count). Without one, the attendee list is the count when it names 2 to 10 people, the user included: the diarizer makes
+ * exactly that many voices, so a list that says nothing about who spoke is left out. No `count` means the diarizer counts.
+ */
+export function meetingSpeakerCount(chosen: number | undefined, attendees: readonly unknown[]): { count?: number; fromAttendees: boolean } {
+  if (chosen !== undefined) return chosen > 0 ? { count: chosen, fromAttendees: false } : { fromAttendees: false };
+  if (attendees.length >= 2 && attendees.length <= MEETING_ATTENDEE_SPEAKER_COUNT_MAX) return { count: attendees.length, fromAttendees: true };
+  return { fromAttendees: false };
+}
+
 export function meetingAttendees(own: readonly MeetingAttendee[] | undefined, event: { attendees: readonly MeetingAttendee[] } | undefined): MeetingAttendee[] {
   return [...(own ?? event?.attendees ?? [])];
 }
@@ -127,6 +143,10 @@ export const MeetingSummarySchema = z.object({
   event: MeetingEventSchema.optional(),
   /** Who was in the meeting: the list the user set, else the linked event's (`meetingAttendees`). */
   attendees: z.array(MeetingAttendeeSchema).max(100).default([]),
+  /** How many voices the next transcription's diarizer is told to find (`meetingSpeakerCount`). Absent: it counts them itself. */
+  speakerCount: z.number().int().min(1).max(MEETING_SPEAKER_COUNT_MAX).optional(),
+  /** `speakerCount` is the number of attendees, not a number the user chose. */
+  speakerCountFromAttendees: z.boolean().optional(),
   /** The capture stopped without a clean finish (the app quit or crashed); the audio up to then was kept. */
   interrupted: z.boolean(),
   wait: MeetingWaitSchema.optional(),

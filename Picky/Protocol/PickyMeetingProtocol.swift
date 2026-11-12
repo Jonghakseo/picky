@@ -243,6 +243,10 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
     let event: PickyMeetingCalendarEvent?
     /// Who was in the meeting: the list the user set, else the linked event's. Absent from older Hosts; read `people`.
     let attendees: [PickyMeetingAttendee]?
+    /// How many voices the next transcription's diarizer is told to find. Absent: it counts them itself (and from older Hosts).
+    let speakerCount: Int?
+    /// `speakerCount` is the number of attendees, not a number the user chose.
+    let speakerCountFromAttendees: Bool?
     /// The capture stopped without a clean finish (the app quit or crashed); the audio up to then was kept.
     let interrupted: Bool
     let wait: PickyMeetingWait?
@@ -277,6 +281,8 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         durationMs: Int? = nil,
         event: PickyMeetingCalendarEvent? = nil,
         attendees: [PickyMeetingAttendee]? = nil,
+        speakerCount: Int? = nil,
+        speakerCountFromAttendees: Bool? = nil,
         interrupted: Bool = false,
         wait: PickyMeetingWait? = nil,
         failure: String? = nil,
@@ -302,6 +308,8 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         self.durationMs = durationMs
         self.event = event
         self.attendees = attendees
+        self.speakerCount = speakerCount
+        self.speakerCountFromAttendees = speakerCountFromAttendees
         self.interrupted = interrupted
         self.wait = wait
         self.failure = failure
@@ -730,8 +738,10 @@ nonisolated struct PickyMeetingTranscriptionRequest: Decodable, Equatable, Senda
     let vocabulary: [String]
     /// Set when the user chose to finish a waiting Groq run now (`finishMeetingTranscriptWithApple`).
     let remainder: PickyMeetingTranscriptionRemainder?
+    /// How many voices the diarizer is to find. Absent: it counts them itself.
+    let speakerCount: Int?
 
-    init(meetingId: String, generation: Int, runId: String, transcriber: String, audio: [PickyMeetingAudioFile], vocabulary: [String], remainder: PickyMeetingTranscriptionRemainder? = nil) {
+    init(meetingId: String, generation: Int, runId: String, transcriber: String, audio: [PickyMeetingAudioFile], vocabulary: [String], remainder: PickyMeetingTranscriptionRemainder? = nil, speakerCount: Int? = nil) {
         self.meetingId = meetingId
         self.generation = generation
         self.runId = runId
@@ -739,6 +749,7 @@ nonisolated struct PickyMeetingTranscriptionRequest: Decodable, Equatable, Senda
         self.audio = audio
         self.vocabulary = vocabulary
         self.remainder = remainder
+        self.speakerCount = speakerCount
     }
 }
 
@@ -935,12 +946,14 @@ extension PickyCommandEnvelope {
         meetingCommand(.cancelPlannedMeeting, meetingId: meetingId, id: id)
     }
 
-    /// `startedAt` moves a recorded or imported meeting to when it really started; its length stays.
-    static func editMeeting(_ meetingId: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, startedAt: Date? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+    /// `startedAt` moves a recorded or imported meeting to when it really started; its length stays. `speakerCount` is how many voices
+    /// the diarizer finds from the next transcription on, 0 to let it count.
+    static func editMeeting(_ meetingId: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, startedAt: Date? = nil, speakerCount: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.editMeeting, meetingId: meetingId, id: id)
         command.title = title
         command.attendees = attendees
         command.startedAt = startedAt
+        command.speakerCount = speakerCount
         return command
     }
 

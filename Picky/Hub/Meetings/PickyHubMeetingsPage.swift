@@ -407,6 +407,14 @@ private struct PickyHubMeetingsContent: View {
             unlinkEvent: { run(busyKey: PickyHubMeetingsBusy.event) { _ = try await store.unlink(id) } },
             editTime: { start in presentTimeEditor(summary, start: start) },
             editAttendees: { presentAttendeeEditor(summary) },
+            setSpeakerCount: { count in
+                Task { @MainActor in
+                    let saved = await attempt(busyKey: PickyHubMeetingsBusy.speakers) { _ = try await store.edit(id, speakerCount: count) }
+                    if saved, PickyHubMeetingsPresentation.speakerCountNeedsTranscribingAgain(summary) {
+                        notice = .info(L10n.t("hub.meetings.info.speakers.applies"))
+                    }
+                }
+            },
             connectGoogle: { navigator.select(.integrations) },
             startRecording: { run(busyKey: PickyHubMeetingsBusy.start) { _ = try await store.startRecording(meetingID: id) } },
             openBriefing: { if let itemID = summary.briefingItemId { navigator.showInbox(itemID: itemID) } },

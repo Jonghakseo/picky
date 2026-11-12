@@ -214,6 +214,25 @@ enum PickyHubMeetingsPresentation {
         return "\(day) \(timeRange(start: event.start, end: event.end, calendar: calendar, locale: locale))"
     }
 
+    // MARK: Speaker count
+
+    /// The numbers the 화자 수 menu offers after 자동; the Host takes no more.
+    static let speakerCountChoices = Array(1...20)
+
+    /// A text transcript carries its speakers' names and is never diarized, so it has no count to set.
+    static func showsSpeakerCount(_ meeting: PickyMeetingSummary) -> Bool { !meeting.isTextOnly }
+
+    /// "4명", or 자동 when the diarizer counts the voices itself.
+    static func speakerCountText(_ count: Int?) -> String {
+        guard let count, count > 0 else { return L10n.t("hub.meetings.info.speakers.auto") }
+        return L10n.t("hub.meetings.info.speakers.count", count)
+    }
+
+    /// A new count reaches only the next transcription, so a meeting that already has one (or is being transcribed) is told so.
+    static func speakerCountNeedsTranscribingAgain(_ meeting: PickyMeetingSummary) -> Bool {
+        meeting.visibleRunId != nil || meeting.status == .transcribing
+    }
+
     /// The attendees' names, the user first as 나. nil when there are none.
     static func attendeeNames(_ meeting: PickyMeetingSummary) -> String? {
         let attendees = meeting.people

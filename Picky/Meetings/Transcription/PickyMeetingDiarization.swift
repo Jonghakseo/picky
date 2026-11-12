@@ -13,8 +13,8 @@ import OSLog
 import SpeakerKit
 
 nonisolated protocol PickyMeetingDiarizing: Sendable {
-    /// The voices in 16 kHz mono `samples`.
-    func voiceTurns(samples: [Float]) async throws -> [PickyMeetingVoiceTurn]
+    /// The voices in 16 kHz mono `samples`: exactly `speakerCount` of them when it is given, as many as the diarizer hears otherwise.
+    func voiceTurns(samples: [Float], speakerCount: Int?) async throws -> [PickyMeetingVoiceTurn]
 }
 
 /// Wraps the transcriber: transcribes, then puts voices on the lines (`PickyMeetingVoiceAttribution`).
@@ -30,10 +30,10 @@ nonisolated struct PickyMeetingDiarizingTranscriber: PickyMeetingTranscribing {
         let started = Date()
         do {
             let samples = try await PickyMeetingAudioMixer.samples(job.files)
-            let turns = try await diarizer.voiceTurns(samples: samples)
+            let turns = try await diarizer.voiceTurns(samples: samples, speakerCount: job.speakerCount)
             output.segments = PickyMeetingVoiceAttribution.apply(turns, to: output.segments)
             let voices = Set(output.segments.compactMap(\.voice)).count
-            Self.log.info("meeting diarization run=\(job.runID, privacy: .public) voices=\(voices) seconds=\(Date().timeIntervalSince(started), format: .fixed(precision: 1))")
+            Self.log.info("meeting diarization run=\(job.runID, privacy: .public) asked=\(job.speakerCount ?? 0) voices=\(voices) seconds=\(Date().timeIntervalSince(started), format: .fixed(precision: 1))")
         } catch {
             if Task.isCancelled || error is CancellationError { throw CancellationError() }
             Self.log.error("meeting diarization skipped run=\(job.runID, privacy: .public): \(String(describing: error), privacy: .public)")
@@ -43,7 +43,8 @@ nonisolated struct PickyMeetingDiarizingTranscriber: PickyMeetingTranscribing {
 }
 
 /// SpeakerKit with the settings the meeting PoC chose (docs/meeting-mode-plan.md 8.8): clustering threshold 0.4, overlapping
-/// turns kept, the number of voices found automatically.
+/// turns kept. Without a count the threshold decides how many voices there are; with one, SpeakerKit clusters again into exactly
+/// that many when the threshold found another number.
 nonisolated struct PickyMeetingSpeakerKitDiarizer: PickyMeetingDiarizing {
     static let clusterDistanceThreshold: Float = 0.4
     static let modelRepository = "argmaxinc/speakerkit-coreml"
@@ -59,7 +60,7 @@ nonisolated struct PickyMeetingSpeakerKitDiarizer: PickyMeetingDiarizing {
         )
     }
 
-    func voiceTurns(samples: [Float]) async throws -> [PickyMeetingVoiceTurn] {
+    func voiceTurns(samples: [Float], speakerCount: Int?) async throws -> [PickyMeetingVoiceTurn] {
         try FileManager.default.createDirectory(at: modelDirectory, withIntermediateDirectories: true)
         let config = PyannoteConfig(
             downloadBase: modelDirectory.path,
@@ -72,6 +73,7 @@ nonisolated struct PickyMeetingSpeakerKitDiarizer: PickyMeetingDiarizing {
         // Loaded for this run only; the models leave memory with it.
         let speakerKit = try await SpeakerKit(config)
         let options = PyannoteDiarizationOptions(
+            numberOfSpeakers: speakerCount,
             clusterDistanceThreshold: Self.clusterDistanceThreshold,
             useExclusiveReconciliation: false
         )

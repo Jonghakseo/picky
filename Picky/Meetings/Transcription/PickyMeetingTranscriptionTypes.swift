@@ -17,6 +17,8 @@ nonisolated struct PickyMeetingTranscriptionJob: Equatable, Sendable {
     var vocabulary: [String]
     /// A Groq run cut short for Apple: what Groq already finished, and where Apple starts. Only the Apple transcriber reads it.
     var remainder: Remainder?
+    /// How many voices the diarizer is to find; nil lets it count them.
+    var speakerCount: Int?
 
     struct Remainder: Equatable, Sendable {
         /// Apple transcribes the recording from here on.
@@ -27,12 +29,13 @@ nonisolated struct PickyMeetingTranscriptionJob: Equatable, Sendable {
         var sentSeconds: Double
     }
 
-    init(runID: String, transcriber: String, files: [PickyMeetingTrackFile], vocabulary: [String] = [], remainder: Remainder? = nil) {
+    init(runID: String, transcriber: String, files: [PickyMeetingTrackFile], vocabulary: [String] = [], remainder: Remainder? = nil, speakerCount: Int? = nil) {
         self.runID = runID
         self.transcriber = transcriber
         self.files = files
         self.vocabulary = vocabulary
         self.remainder = remainder
+        self.speakerCount = speakerCount
     }
 }
 

@@ -222,13 +222,14 @@ struct PickyMeetingCoordinatorTests {
         PickyMeetingTranscriptionRequest(
             meetingId: meetingId, generation: 6, runId: runId, transcriber: transcriber,
             audio: [PickyMeetingAudioFile(role: .system, path: "/tmp/picky-meetings/a/audio/system.m4a", bytes: 10, durationMs: 60_000)],
-            vocabulary: ["Maya"], remainder: remainder
+            vocabulary: ["Maya"], remainder: remainder, speakerCount: 3
         )
     }
 
     @Test func aFinishedTranscriptGoesToTheHostWithItsSpeakersAndTheUsage() async throws {
         let rig = makeRig(transcriber: { job in
             #expect(job.runID == "run-1" && job.vocabulary == ["Maya"] && job.files.first?.role == .system)
+            #expect(job.speakerCount == 3)
             return PickyMeetingTranscriptionOutput(durationMs: 60_000, sentSeconds: 58, segments: [
                 PickyMeetingTranscribedSegment(startMs: 0, endMs: 2_000, speaker: .them, text: "Hello"),
                 PickyMeetingTranscribedSegment(startMs: 2_000, endMs: 3_000, text: "um", suspect: true),

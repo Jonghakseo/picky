@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MEETING_MEMO_MAX_CHARS } from "../domain/meeting-memo.js";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema } from "../protocol-base.js";
 import {
+  MEETING_SPEAKER_COUNT_MAX,
   CalendarEventSchema,
   GoogleMeetingEventSchema,
   MeetingActionKindSchema,
@@ -99,6 +100,11 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     attendees: z.array(MeetingAttendeeSchema).max(100).optional(),
     /** When the meeting really started, for an import whose file dates were wrong. The length stays the recording's. */
     startedAt: isoTimestamp.optional(),
+    /**
+     * How many voices the diarizer finds, from the next transcription on (`retranscribeMeeting`; nothing runs by itself). `0` lets it
+     * count them. Until this is sent the meeting follows its attendee list (`meetingSpeakerCount`).
+     */
+    speakerCount: z.number().int().min(0).max(MEETING_SPEAKER_COUNT_MAX).optional(),
   }),
 
   // Transcripts and notes.
@@ -319,6 +325,8 @@ export const MeetingTranscriptionRequestedEventSchema = EventBaseSchema.extend({
   vocabulary: z.array(z.string()).max(60),
   /** Keep the part of this run Groq already finished and transcribe the rest with Apple (`finishMeetingTranscriptWithApple`). */
   remainder: z.literal("apple").optional(),
+  /** How many voices the diarizer is to find (`meetingSpeakerCount`). Absent: it counts them itself. */
+  speakerCount: z.number().int().min(1).max(MEETING_SPEAKER_COUNT_MAX).optional(),
 });
 
 /**

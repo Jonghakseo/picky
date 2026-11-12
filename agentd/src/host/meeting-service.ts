@@ -20,7 +20,7 @@ import type {
   MeetingTranscriptRun,
   MeetingVoiceName,
 } from "../domain/meeting.js";
-import { meetingAttendees, otherAttendees } from "../domain/meeting.js";
+import { meetingAttendees, meetingSpeakerCount, otherAttendees } from "../domain/meeting.js";
 import type { LogField } from "../local-log.js";
 import {
   createMeetingFolder,
@@ -599,6 +599,8 @@ export class MeetingService {
     const wait = record.waitReason
       ? { reason: record.waitReason, ...(record.waitResumeAt !== undefined ? { resumeAt: iso(record.waitResumeAt) } : {}) }
       : undefined;
+    const attendees = meetingAttendees(record.attendees, event);
+    const speakers = meetingSpeakerCount(record.speakerCount, attendees);
     return {
       id: record.id,
       title: record.title,
@@ -608,7 +610,9 @@ export class MeetingService {
       ...(record.endedAt !== undefined ? { endedAt: iso(record.endedAt) } : {}),
       ...(record.durationMs !== undefined ? { durationMs: record.durationMs } : {}),
       ...(event ? { event: toEvent(event) } : {}),
-      attendees: meetingAttendees(record.attendees, event),
+      attendees,
+      ...(speakers.count !== undefined ? { speakerCount: speakers.count } : {}),
+      ...(speakers.fromAttendees ? { speakerCountFromAttendees: true } : {}),
       interrupted: record.interrupted,
       ...(wait ? { wait } : {}),
       ...(record.failure !== undefined ? { failure: record.failure } : {}),
@@ -886,6 +890,7 @@ export class MeetingService {
     }
     const folder = this.folderOf(record.id);
     const attendees = meetingAttendees(record.attendees, this.store.getEvent(record.id)).map((attendee) => attendee.name);
+    const speakerCount = meetingSpeakerCount(record.speakerCount, attendees).count;
     this.store.updateRun(run.id, { state: "running" });
     if (remainder === "apple") this.appleRemainderRuns.add(run.id);
     else this.appleRemainderRuns.delete(run.id);
@@ -899,6 +904,7 @@ export class MeetingService {
       audio: audio.map((file) => ({ role: file.role, path: path.join(folder.root, file.relPath), bytes: file.bytes, ...(file.durationMs !== undefined ? { durationMs: file.durationMs } : {}) })),
       vocabulary: transcriptionVocabulary(attendees, contextTerms(record.context)),
       ...(remainder !== undefined ? { remainder } : {}),
+      ...(speakerCount !== undefined ? { speakerCount } : {}),
     });
   }
 
@@ -1216,6 +1222,7 @@ export class MeetingService {
     // The meeting's own list: the calendar changing the event's later does not touch it.
     if (command.attendees !== undefined) patch.attendees = command.attendees satisfies MeetingAttendee[];
     if (command.startedAt !== undefined) Object.assign(patch, movedMeetingStart(record, Date.parse(command.startedAt)));
+    if (command.speakerCount !== undefined) patch.speakerCount = command.speakerCount;
     this.patch(record, patch);
     return this.detail(this.store.getMeeting(record.id)!);
   }

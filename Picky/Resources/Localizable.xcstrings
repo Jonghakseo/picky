@@ -4626,6 +4626,108 @@
         }
       }
     },
+    "hub.meetings.info.speakers": {
+      "comment": "Info tab row: how many voices the transcript tells apart",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speakers"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화자 수"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.speakers.auto": {
+      "comment": "Meeting info tab, speaker count: the diarizer counts the voices itself",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.speakers.count": {
+      "comment": "Meeting info tab, speaker count value and menu entry; %lld is the number of speakers. English shows the bare number beside the row label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld명"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.speakers.fromAttendees": {
+      "comment": "Meeting info tab: note under the speaker count while it follows the attendee list",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set from the number of attendees"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "참석자 수에 맞췄어요"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.speakers.edit": {
+      "comment": "Meeting info tab: menu at the end of the speaker count row",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.speakers.applies": {
+      "comment": "Notice after changing the speaker count of a meeting that already has a transcript: nothing reruns by itself",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new speaker count applies when you transcribe again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾼 화자 수는 다시 받아쓰면 반영돼요."
+          }
+        }
+      }
+    },
     "hub.meetings.info.time": {
       "comment": "Info tab row",
       "localizations": {

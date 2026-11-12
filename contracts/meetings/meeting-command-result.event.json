@@ -47,6 +47,8 @@
         "name": "민지"
       }
     ],
+    "speakerCount": 3,
+    "speakerCountFromAttendees": true,
     "interrupted": false,
     "visibleRunId": "run-groq-1",
     "transcriber": "groq:whisper-large-v3-turbo",

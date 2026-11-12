@@ -55,6 +55,8 @@ export interface MeetingRecord {
   memo?: string;
   /** The attendee list the user set; absent while the meeting follows its event's (`meetingAttendees`). */
   attendees?: MeetingAttendee[];
+  /** The number of voices the user chose for the diarizer, 0 for "count them yourself"; absent while the attendee list decides. */
+  speakerCount?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -86,6 +88,7 @@ export type MeetingPatch = Partial<{
   context: string | null;
   memo: string | null;
   attendees: MeetingAttendee[] | null;
+  speakerCount: number | null;
   updatedAt: number;
 }>;
 
@@ -115,6 +118,7 @@ const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" |
   context: { column: "context", kind: "text" },
   memo: { column: "memo", kind: "text" },
   attendees: { column: "attendees", kind: "json" },
+  speakerCount: { column: "speaker_count", kind: "number" },
   updatedAt: { column: "updated_at", kind: "number" },
 };
 
@@ -255,6 +259,8 @@ function meetingFromRow(row: SqlRow): MeetingRecord {
   if (memo !== undefined) record.memo = memo;
   const attendees = optionalText(row, "attendees");
   if (attendees !== undefined) record.attendees = JSON.parse(attendees) as MeetingAttendee[];
+  const speakerCount = optionalInteger(row, "speaker_count");
+  if (speakerCount !== undefined) record.speakerCount = speakerCount;
   return record;
 }
 

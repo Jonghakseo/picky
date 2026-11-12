@@ -3,7 +3,7 @@
 //  Picky
 //
 //  The corner card for Chrome's "Allow remote debugging?" dialog (PickyChromeAutoAllowController): a countdown
-//  the user can stop before Picky presses Allow, then what happened. It sits apart from Chrome's own dialog, in the
+//  the user can stop before Picky presses Allow (or Cancel, when the user chose to deny), then what happened. It sits apart from Chrome's own dialog, in the
 //  alarm card's corner and chrome, so the user can tell Picky's card from Chrome's question.
 //
 
@@ -24,7 +24,7 @@ struct PickyHUDChromeAutoAllowCardView: View {
         switch presentation.phase {
         case .countdown: .info
         case .allowed, .allowedInstantly: .success
-        case .cancelled: .neutral
+        case .denied, .cancelled: .neutral
         case .failedPermission, .failedPress: .warning
         }
     }
@@ -50,20 +50,23 @@ struct PickyHUDChromeAutoAllowCardView: View {
             if case .countdown(let remaining, let total) = presentation.phase {
                 VStack(alignment: .leading, spacing: DS.Spacing.space2) {
                     progress(remaining: remaining, total: total)
-                    alwaysButton
+                    if !denies { alwaysButton }
                 }
             }
         }
         .accessibilityLabel(L10n.t("chromeAutoAllow.card.accessibility"))
     }
 
+    private var denies: Bool { presentation.answer == .deny }
+
     private var title: String {
         switch presentation.phase {
-        case .countdown: L10n.t("chromeAutoAllow.card.countdown.title")
+        case .countdown: L10n.t(denies ? "chromeAutoAllow.card.countdown.deny.title" : "chromeAutoAllow.card.countdown.title")
         case .allowed: L10n.t("chromeAutoAllow.card.allowed.title")
         case .allowedInstantly: L10n.t("chromeAutoAllow.card.allowedInstantly.title")
-        case .cancelled: L10n.t("chromeAutoAllow.card.cancelled.title")
-        case .failedPermission, .failedPress: L10n.t("chromeAutoAllow.card.failed.title")
+        case .denied: L10n.t("chromeAutoAllow.card.denied.title")
+        case .cancelled: L10n.t(denies ? "chromeAutoAllow.card.cancelled.deny.title" : "chromeAutoAllow.card.cancelled.title")
+        case .failedPermission, .failedPress: L10n.t(denies ? "chromeAutoAllow.card.failed.deny.title" : "chromeAutoAllow.card.failed.title")
         }
     }
 
@@ -74,12 +77,13 @@ struct PickyHUDChromeAutoAllowCardView: View {
     private var message: String? {
         switch presentation.phase {
         case .countdown(let remaining, _):
-            requesterLine + " " + L10n.t("chromeAutoAllow.card.countdown.detail", remaining)
-        case .allowed: nil
+            requesterLine + " " + L10n.t(denies ? "chromeAutoAllow.card.countdown.deny.detail" : "chromeAutoAllow.card.countdown.detail", remaining)
+        case .allowed, .denied: nil
         case .allowedInstantly: L10n.t("chromeAutoAllow.card.allowedInstantly.detail")
         case .cancelled: L10n.t("chromeAutoAllow.card.cancelled.detail")
-        case .failedPermission: L10n.t("chromeAutoAllow.card.failed.permission")
-        case .failedPress: L10n.t("chromeAutoAllow.card.failed.press")
+        case .failedPermission: L10n.t(denies ? "chromeAutoAllow.card.failed.deny.permission" : "chromeAutoAllow.card.failed.permission")
+        // Pressing Cancel failed: the user still picks either answer in Chrome.
+        case .failedPress: L10n.t(denies ? "chromeAutoAllow.card.cancelled.detail" : "chromeAutoAllow.card.failed.press")
         }
     }
 
@@ -87,6 +91,7 @@ struct PickyHUDChromeAutoAllowCardView: View {
         switch presentation.phase {
         case .countdown: "timer"
         case .allowed, .allowedInstantly: "checkmark.circle.fill"
+        case .denied: "xmark.circle.fill"
         case .cancelled: "hand.raised"
         case .failedPermission, .failedPress: "exclamationmark.triangle.fill"
         }
@@ -115,6 +120,8 @@ struct PickyHUDChromeAutoAllowCardView: View {
             PickyHUDNoticeButton(L10n.t(key), prominent: prominent) { onAction(action) }
         }
         switch presentation.phase {
+        case .countdown where denies:
+            return [button("chromeAutoAllow.card.cancelDeny", .cancel), button("chromeAutoAllow.card.denyNow", prominent: true, .denyNow)]
         case .countdown:
             return [button("chromeAutoAllow.card.cancel", .cancel), button("chromeAutoAllow.card.allowNow", prominent: true, .allowNow)]
         case .allowedInstantly:
@@ -123,7 +130,7 @@ struct PickyHUDChromeAutoAllowCardView: View {
             return [button("chromeAutoAllow.card.openPermission", .openPermission), button("chromeAutoAllow.card.close", .dismiss)]
         case .failedPress:
             return [button("chromeAutoAllow.card.close", .dismiss)]
-        case .allowed, .cancelled:
+        case .allowed, .denied, .cancelled:
             return []
         }
     }

@@ -321,7 +321,7 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
   }],
   ["settings:chromeAutoAllow", {
     owner: "mac-app",
-    reason: "Whether this Mac's app presses Allow in Chrome's remote debugging dialog while picky chrome connects; only the Mac app's accessibility code can see that dialog.",
+    reason: "Whether this Mac's app presses Allow or Cancel in Chrome's remote debugging dialog while picky chrome connects; only the Mac app's accessibility code can see that dialog.",
   }],
   ["settings:ttsSkipWhileMuted", {
     owner: "mac-app",

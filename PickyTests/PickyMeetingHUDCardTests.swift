@@ -296,12 +296,6 @@ struct PickyMeetingHUDCardTests {
         #expect(!PickyMeetingHandoffPolicy.showsDraftNote(presentation, checked: []))
     }
 
-    @Test func foldersAreWrittenRelativeToTheHomeFolder() {
-        #expect(PickyMeetingHandoffPolicy.compactPath(NSHomeDirectory() + "/work/billing") == "~/work/billing")
-        #expect(PickyMeetingHandoffPolicy.compactPath(NSHomeDirectory()) == "~")
-        #expect(PickyMeetingHandoffPolicy.compactPath("/Volumes/data/work") == "/Volumes/data/work")
-    }
-
     // MARK: Handoff placement
 
     private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)

@@ -363,10 +363,6 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireMeeting(try await perform(.planMeeting(event: event)))
     }
 
-    func cancelPlanned(_ meetingID: String) async throws {
-        _ = try await perform(.cancelPlannedMeeting(meetingID))
-    }
-
     @discardableResult
     func edit(_ meetingID: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, startedAt: Date? = nil, speakerCount: Int? = nil) async throws -> PickyMeetingDetail {
         try Self.requireMeeting(try await perform(.editMeeting(meetingID, title: title, attendees: attendees, startedAt: startedAt, speakerCount: speakerCount)))
@@ -433,17 +429,7 @@ final class PickyMeetingStore: ObservableObject {
         try await perform(.listMeetingActions(meetingID)).actions ?? []
     }
 
-    // The Host answers the three action edits with the meeting's actions, not the meeting (`meeting-service.ts`, the CLI prints them).
-    @discardableResult
-    func addAction(_ meetingID: String, title: String, kind: PickyMeetingActionKind? = nil, evidenceMs: Int? = nil) async throws -> [PickyMeetingAction] {
-        try Self.requireActions(try await perform(.addMeetingAction(meetingID, title: title, kind: kind, evidenceMs: evidenceMs)))
-    }
-
-    @discardableResult
-    func editAction(_ meetingID: String, number: Int, title: String? = nil, kind: PickyMeetingActionKind? = nil) async throws -> [PickyMeetingAction] {
-        try Self.requireActions(try await perform(.editMeetingAction(meetingID, number: number, title: title, kind: kind)))
-    }
-
+    // The Host answers an action edit with the meeting's actions, not the meeting (`meeting-service.ts`, the CLI prints them).
     @discardableResult
     func setActionDone(_ meetingID: String, number: Int, done: Bool) async throws -> [PickyMeetingAction] {
         try Self.requireActions(try await perform(.setMeetingActionDone(meetingID, number: number, done: done)))
@@ -502,21 +488,11 @@ final class PickyMeetingStore: ObservableObject {
 
     // MARK: - Calendar, briefings, auto-record
 
-    /// Reads the connected calendar now instead of waiting for the Host's next sync. Throws when the Host could not.
-    func syncCalendar() async throws {
-        _ = try await perform(.syncMeetingCalendar())
-    }
-
     /// The connected calendar's events in a range, meeting or not, for the Hub calendar. Nothing is kept here; the Host answers a range it
     /// read in the last minute from memory.
     func calendarEvents(from: Date, to: Date) async throws -> PickyCalendarListing {
         let result = try await perform(.listCalendarEvents(from: from, to: to))
         return result.calendarEvents ?? PickyCalendarListing(state: .notConnected, events: [])
-    }
-
-    /// Writes (or rewrites) the briefing of a planned meeting. Without `deliverAt` it arrives the settings' lead time before the start.
-    func writeBriefing(_ meetingID: String, deliverAt: Date? = nil) async throws {
-        _ = try await perform(.writeMeetingBriefing(meetingID, deliverAt: deliverAt))
     }
 
     /// Records a planned meeting on its own when it starts. The Host refuses it for a meeting that is not planned.

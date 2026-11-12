@@ -942,10 +942,6 @@ extension PickyCommandEnvelope {
         return command
     }
 
-    static func cancelPlannedMeeting(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
-        meetingCommand(.cancelPlannedMeeting, meetingId: meetingId, id: id)
-    }
-
     /// `startedAt` moves a recorded or imported meeting to when it really started; its length stays. `speakerCount` is how many voices
     /// the diarizer finds from the next transcription on, 0 to let it count.
     static func editMeeting(_ meetingId: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, startedAt: Date? = nil, speakerCount: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
@@ -1033,14 +1029,6 @@ extension PickyCommandEnvelope {
         command.title = title
         if let kind { command.kind = PickyCommandKind(kind) }
         command.evidenceMs = evidenceMs
-        return command
-    }
-
-    static func editMeetingAction(_ meetingId: String, number: Int, title: String? = nil, kind: PickyMeetingActionKind? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
-        var command = meetingCommand(.editMeetingAction, meetingId: meetingId, id: id)
-        command.number = number
-        command.title = title
-        if let kind { command.kind = PickyCommandKind(kind) }
         return command
     }
 

@@ -49,8 +49,6 @@ struct PickyHubMeetingImportSheet: View {
 
     @State private var plannedID: String?
     @State private var transcriber: String
-    /// Whether the three transcribers are listed; the sheet opens on the one it starts with.
-    @State private var isChoosingTranscriber = false
 
     init(
         file: PickyHubMeetingImportFile,
@@ -77,7 +75,7 @@ struct PickyHubMeetingImportSheet: View {
             fileRow
             if !suggestions.isEmpty { scheduleChoices }
             // A text file is read as it is, so there is no transcriber to choose; the notes say so.
-            if !file.isText { transcriberChoices }
+            if !file.isText { PickyHubMeetingTranscriberChooser(transcriber: $transcriber) }
             note(file.isText ? "hub.meetings.import.sheet.note.text" : "hub.meetings.import.sheet.note")
             if file.isText { note("hub.meetings.import.sheet.note.text.event") }
             HStack(spacing: 8) {
@@ -141,48 +139,6 @@ struct PickyHubMeetingImportSheet: View {
         return L10n.t("hub.meetings.import.sheet.overlapsAttendees", count)
     }
 
-    /// The transcriber the import starts on, in one line with a way to change it. The three choices open only on request: most
-    /// imports keep the one from the settings.
-    @ViewBuilder private var transcriberChoices: some View {
-        if isChoosingTranscriber {
-            VStack(alignment: .leading, spacing: 6) {
-                groupTitle("hub.meetings.import.sheet.transcriber")
-                ForEach(PickyHubMeetingsPresentation.transcriberChoices, id: \.self) { choice in
-                    PickyHubMeetingImportRadio(
-                        isOn: transcriber == choice,
-                        title: PickyHubMeetingsPresentation.transcriberName(choice),
-                        detail: transcriberDetail(choice)
-                    ) { transcriber = choice }
-                }
-            }
-        } else {
-            HStack(spacing: 10) {
-                groupTitle("hub.meetings.import.sheet.transcriber")
-                Text(verbatim: PickyHubMeetingsPresentation.transcriberName(transcriber))
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                PickyHubTextLink(title: "hub.meetings.import.sheet.transcriber.change") { isChoosingTranscriber = true }
-            }
-            .padding(.horizontal, 10)
-            .frame(minHeight: 40)
-            .background(
-                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
-                    .stroke(PickyHubTheme.Colors.borderSoft, lineWidth: 1)
-            )
-            .accessibilityElement(children: .contain)
-        }
-    }
-
-    private func transcriberDetail(_ choice: String) -> String {
-        switch choice {
-        case PickyMeetingTranscriber.apple: L10n.t("hub.meetings.import.sheet.transcriber.apple")
-        case PickyMeetingTranscriber.groqAccurate: L10n.t("hub.meetings.import.sheet.transcriber.groqAccurate")
-        default: L10n.t("hub.meetings.import.sheet.transcriber.groqTurbo")
-        }
-    }
-
     private func note(_ key: PickyL10nKey) -> some View {
         Text(l10n: key)
             .pickyFont(size: PickyHubTheme.Typography.caption)
@@ -198,7 +154,8 @@ struct PickyHubMeetingImportSheet: View {
     }
 }
 
-private struct PickyHubMeetingImportRadio: View {
+/// One choice of a short list in a meeting sheet: a radio with a line of detail under its title.
+struct PickyHubMeetingImportRadio: View {
     let isOn: Bool
     let title: String
     let detail: String

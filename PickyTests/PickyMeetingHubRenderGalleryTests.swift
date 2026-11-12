@@ -229,9 +229,13 @@ struct PickyMeetingHubRenderGalleryTests {
                 let fit = NSHostingView(rootView: sheet).fittingSize
                 try write(sheet, name: name, size: CGSize(width: 440, height: ceil(fit.height)), dark: false, to: output)
             }
-            // Asked after the speaker count of a transcribed meeting changed: a number with Groq, and 자동 with Apple.
-            for (name, count, transcriber) in [("speakers-ask-chosen", 4 as Int?, PickyMeetingTranscriber.groqTurbo), ("speakers-ask-auto", nil, PickyMeetingTranscriber.apple)] {
-                let dialog = PickyHubMeetingSpeakerCountDialog(count: count, transcriber: transcriber, onLater: {}, onTranscribeAgain: {})
+            // Asked after the speaker count of a transcribed meeting changed: a number with Groq, 자동 with Apple, and the three
+            // transcribers listed as after "바꾸기", which a static render cannot press.
+            for (name, count, transcriber, lists) in [
+                ("speakers-ask-chosen", 4 as Int?, PickyMeetingTranscriber.groqTurbo, false), ("speakers-ask-auto", nil, PickyMeetingTranscriber.apple, false),
+                ("speakers-ask-choosing", 4, PickyMeetingTranscriber.groqTurbo, true),
+            ] {
+                let dialog = PickyHubMeetingSpeakerCountDialog(count: count, initialTranscriber: transcriber, listsTranscribers: lists, onLater: {}, onTranscribeAgain: { _ in })
                     .frame(width: 390)
                     .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.modal, shadow: true)
                 let fit = NSHostingView(rootView: dialog).fittingSize

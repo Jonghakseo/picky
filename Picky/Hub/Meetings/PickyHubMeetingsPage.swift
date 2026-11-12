@@ -603,17 +603,17 @@ private struct PickyHubMeetingsContent: View {
         }
     }
 
-    /// The speaker count was saved for a meeting that has a transcript: asks whether to transcribe again with it now, with the
-    /// transcriber the meeting was transcribed with.
+    /// The speaker count was saved for a meeting that has a transcript: asks whether to transcribe again with it now, and with
+    /// which transcriber (it starts on the one the meeting was transcribed with).
     private func askToTranscribeAgain(_ summary: PickyMeetingSummary, speakerCount: Int) {
         let modalHost = dependencies.modalHost
-        let transcriber = summary.transcriber ?? store.settings?.transcriber ?? PickyMeetingTranscriber.apple
+        let transcriber = PickyHubMeetingsPresentation.defaultRetranscriber(meeting: summary, setting: store.settings?.transcriber)
         modalHost.present(width: 390, accessibilityLabel: L10n.t("hub.meetings.info.speakers.ask.title")) {
             PickyHubMeetingSpeakerCountDialog(
                 count: speakerCount > 0 ? speakerCount : nil,
-                transcriber: transcriber,
+                initialTranscriber: transcriber,
                 onLater: { modalHost.dismiss() },
-                onTranscribeAgain: {
+                onTranscribeAgain: { transcriber in
                     modalHost.dismiss()
                     run(busyKey: PickyHubMeetingsBusy.retranscribe) { _ = try await store.retranscribe(summary.id, transcriber: transcriber) }
                 }

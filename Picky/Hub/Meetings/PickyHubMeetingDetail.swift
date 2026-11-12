@@ -982,26 +982,35 @@ extension PickyMeetingActionRowStyle {
 }
 
 /// Asked right after the user changed the speaker count of a meeting that already has a transcript: the count is saved, and only a
-/// new transcription uses it. It names the transcriber, because Groq takes the recording and its share again.
+/// new transcription uses it. The transcriber is the user's pick here, starting on the one the meeting was transcribed with, because
+/// Groq takes the recording and its share again and Apple stays on this Mac.
 struct PickyHubMeetingSpeakerCountDialog: View {
     /// The saved count; nil when the user chose 자동.
     let count: Int?
-    let transcriber: String
     let onLater: () -> Void
-    let onTranscribeAgain: () -> Void
+    /// Transcribes again with the chosen transcriber.
+    let onTranscribeAgain: (String) -> Void
+    @State private var transcriber: String
+    private let listsTranscribers: Bool
+
+    init(count: Int?, initialTranscriber: String, listsTranscribers: Bool = false, onLater: @escaping () -> Void, onTranscribeAgain: @escaping (String) -> Void) {
+        self.count = count
+        self.listsTranscribers = listsTranscribers
+        self.onLater = onLater
+        self.onTranscribeAgain = onTranscribeAgain
+        _transcriber = State(initialValue: initialTranscriber)
+    }
 
     var body: some View {
         PickyHubConfirmDialog(
             title: L10n.t("hub.meetings.info.speakers.ask.title"),
-            message: L10n.t(
-                "hub.meetings.info.speakers.ask.message",
-                PickyHubMeetingsPresentation.speakerCountText(count), PickyHubMeetingsPresentation.transcriberName(transcriber)
-            ),
+            message: L10n.t("hub.meetings.info.speakers.ask.message", PickyHubMeetingsPresentation.speakerCountText(count)),
             confirmTitle: "hub.meetings.context.retranscribe",
             confirmRole: .primary,
             cancelTitle: "common.later",
             onCancel: onLater,
-            onConfirm: onTranscribeAgain
+            onConfirm: { onTranscribeAgain(transcriber) },
+            accessory: { PickyHubMeetingTranscriberChooser(transcriber: $transcriber, startsOpen: listsTranscribers) }
         )
     }
 }

@@ -77,13 +77,17 @@ struct PickyMeetingHubRenderGalleryTests {
         ]
     }
 
-    private func summary(textOnly: Bool = false) -> PickyMeetingSummary {
+    /// The speaker count the Host reports: the attendee count (the fixture's two) unless a scene says the user chose one or 자동.
+    private typealias Speakers = (count: Int?, fromAttendees: Bool)
+
+    private func summary(textOnly: Bool = false, speakers: Speakers = (2, true)) -> PickyMeetingSummary {
         PickyMeetingSummary(
             id: "meeting-1", title: "11월 가격 정책 회의", source: textOnly ? .imported : .recorded, status: .ready,
             startedAt: Self.start, endedAt: Self.start.addingTimeInterval(Double(Self.durationMs) / 1_000), durationMs: Self.durationMs,
             event: PickyMeetingCalendarEvent(
                 title: "11월 가격 정책 회의", start: Self.start, end: Self.start.addingTimeInterval(4_500),
                 attendees: [PickyMeetingAttendee(name: "마야", email: "maya@example.com"), PickyMeetingAttendee(name: "하르샤")], origin: .google, ref: "google:abc"),
+            speakerCount: speakers.count, speakerCountFromAttendees: speakers.fromAttendees ? true : nil,
             visibleRunId: "run-1", transcriber: textOnly ? PickyMeetingTranscriber.file : PickyMeetingTranscriber.groqTurbo, textOnly: textOnly ? true : nil,
             actionCounts: PickyMeetingActionCounts(total: 2, open: 1, handing: 0, running: 0, done: 1), bytes: 34_603_008,
             createdAt: Self.start, updatedAt: Self.start)
@@ -132,10 +136,11 @@ struct PickyMeetingHubRenderGalleryTests {
         _ tab: PickyHubMeetingDetailTab, _ spec: (name: String, window: CGFloat, list: CGFloat, compact: Bool),
         textOnly: Bool = false, audioPath: String?, focus: PickyHubMeetingTranscriptFocus? = nil, height: CGFloat = 560,
         documentsOpen: Bool? = nil, documentOffer: PickyHubMeetingDocumentKind? = nil,
-        diarized: Bool = false, voiceNames: [PickyMeetingVoiceName] = [], isRewritingNotes: Bool = false, actionList: [PickyMeetingAction]? = nil
+        diarized: Bool = false, voiceNames: [PickyMeetingVoiceName] = [], isRewritingNotes: Bool = false, actionList: [PickyMeetingAction]? = nil,
+        speakers: Speakers = (2, true)
     ) -> some View {
         PickyHubMeetingDetailView(
-            summary: summary(textOnly: textOnly), detail: detail(textOnly: textOnly, audioPath: audioPath, voiceNames: voiceNames, actions: actionList),
+            summary: summary(textOnly: textOnly, speakers: speakers), detail: detail(textOnly: textOnly, audioPath: audioPath, voiceNames: voiceNames, actions: actionList),
             tab: .constant(tab), transcriptFocus: .constant(focus), isCompact: spec.compact, busy: [],
             documentsOpen: .constant(documentsOpen), documentOffer: documentOffer, isRewritingNotes: isRewritingNotes,
             actions: actions(diarized ? diarizedSegments() : segments()))
@@ -203,7 +208,12 @@ struct PickyMeetingHubRenderGalleryTests {
                 try write(
                     pane(.notes, spec, audioPath: audio, height: 1_000, documentsOpen: true, documentOffer: .context),
                     name: "notes-docs-open-\(spec.name)", size: CGSize(width: size.width, height: 1_000), dark: false, to: output)
-                try write(pane(.info, spec, audioPath: audio), name: "info-\(spec.name)", size: size, dark: false, to: output)
+                // 화자 수: the attendee count with its note (light and dark), a number the user chose, and 자동.
+                for dark in [false, true] {
+                    try write(pane(.info, spec, audioPath: audio), name: "info-\(spec.name)", size: size, dark: dark, to: output)
+                }
+                try write(pane(.info, spec, audioPath: audio, speakers: (4, false)), name: "info-speakers-chosen-\(spec.name)", size: size, dark: false, to: output)
+                try write(pane(.info, spec, audioPath: audio, speakers: (nil, false)), name: "info-speakers-auto-\(spec.name)", size: size, dark: false, to: output)
             }
             let sheetFile = PickyHubMeetingImportFile(url: URL(fileURLWithPath: "/Users/me/음성 261103_170212.m4a"), bytes: 44_040_192, durationMs: 2_640_000, recordedAt: Self.start)
             let textFile = PickyHubMeetingImportFile(url: URL(fileURLWithPath: "/Users/me/현장 미팅 회의록.vtt"), bytes: 42_000, durationMs: nil, recordedAt: nil)

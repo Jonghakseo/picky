@@ -549,8 +549,8 @@ struct PickySettings: Codable, Equatable {
     var disabledBuiltinTools: Set<PickyBuiltinTool>
     /// Bundle identifiers the user never wants operated, on top of the fixed list that cannot be lifted.
     var deviceControlBlockedBundleIDs: [String]
-    /// Whether Picky presses Allow in Chrome's own "Allow remote debugging?" dialog while `picky chrome` connects,
-    /// and after how long a countdown the user can stop.
+    /// Whether Picky presses Allow, or Cancel to deny, in Chrome's own "Allow remote debugging?" dialog while
+    /// `picky chrome` connects, and after how long a countdown the user can stop.
     var chromeAutoAllow: PickyChromeAutoAllowMode
     // Voice provider API keys live in `PickySecretStore` (Keychain), not here.
     /// Full Azure OpenAI audio/transcriptions URL copied from the Azure portal.

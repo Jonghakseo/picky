@@ -11,6 +11,7 @@ struct PickyChromeAutoAllowTests {
         var allowSucceeds = true
         var finds = 0
         var allows = 0
+        var denies = 0
 
         var access: PickyChromeConsentDialogAccess {
             PickyChromeConsentDialogAccess(
@@ -19,6 +20,11 @@ struct PickyChromeAutoAllowTests {
                 allow: { [self] _ in
                     allows += 1
                     guard allowSucceeds else { return false }
+                    dialog = nil
+                    return true
+                },
+                deny: { [self] _ in
+                    denies += 1
                     dialog = nil
                     return true
                 }
@@ -83,6 +89,33 @@ struct PickyChromeAutoAllowTests {
             .countdown(remaining: 3, total: 3), .countdown(remaining: 2, total: 3), .countdown(remaining: 1, total: 3), .allowed,
         ])
         #expect(h.shown.value.first??.requester == "Checkout review")
+        h.endWatch()
+    }
+
+    @Test func denyCountsDownThenPressesCancelInsteadOfAllow() async {
+        let h = Harness(mode: .denyAfter3)
+        h.watch()
+        await h.settle { h.shown.value.last??.phase == .denied }
+        #expect(h.chrome.denies == 1 && h.chrome.allows == 0)
+        #expect(h.phases.compactMap { $0 }.prefix(4) == [
+            .countdown(remaining: 3, total: 3), .countdown(remaining: 2, total: 3), .countdown(remaining: 1, total: 3), .denied,
+        ])
+        #expect(h.shown.value.compactMap { $0 }.allSatisfy { $0.answer == .deny })
+        h.endWatch()
+    }
+
+    /// The deny card offers "Deny now"; an Allow request the card never shows does not flip the answer.
+    @Test func denyNowPressesCancelAndAllowStaysOffTheTable() async {
+        let h = Harness(mode: .denyAfter10)
+        h.controller.onPresentationChange = { [shown = h.shown, controller = h.controller] presentation in
+            shown.value.append(presentation)
+            if case .countdown(10, _) = presentation?.phase { controller.perform(.allowAlways) }
+            if case .countdown(9, _) = presentation?.phase { controller.perform(.denyNow) }
+        }
+        h.watch()
+        await h.settle { h.chrome.denies > 0 }
+        #expect(h.chrome.allows == 0 && h.saved.value.isEmpty)
+        #expect(h.phases.compactMap { $0 }.filter { if case .countdown = $0 { true } else { false } }.count == 2)
         h.endWatch()
     }
 

@@ -2,11 +2,11 @@
 //  PickyChromeAutoAllow.swift
 //  Picky
 //
-//  Pressing Allow in Chrome's own "Allow remote debugging?" dialog for the user (docs/device-control-design.md
-//  8.10, auto-allow). Chrome asks before every new DevTools connection and offers no way to remember the answer, so
+//  Answering Chrome's own "Allow remote debugging?" dialog for the user (docs/device-control-design.md 8.10,
+//  auto-allow): pressing Allow, or Cancel when the user chose to deny. Chrome asks before every new DevTools connection and offers no way to remember the answer, so
 //  each Chrome or Picky restart stopped `picky chrome` until the user pressed Allow. `picky chrome` tells the app
 //  when a command may connect (a `consent_watch` step); only while one does, the app looks for that dialog, shows a
-//  corner card with a countdown the user can stop, and then presses Allow through Accessibility.
+//  corner card with a countdown the user can stop, and then presses Allow (or Cancel) through Accessibility.
 //
 //  Chrome's dialog does not say which program asks, so a connection another program requests during that window
 //  is allowed too. The Hub setting says so, and the user can turn this off.
@@ -15,6 +15,11 @@
 import AppKit
 import ApplicationServices
 
+/// How Picky answers Chrome's dialog: Allow, or Cancel, which refuses the connection.
+enum PickyChromeConsentAnswer: Equatable, Sendable {
+    case allow, deny
+}
+
 /// The user's choice in Hub > Settings > Operate apps.
 enum PickyChromeAutoAllowMode: String, Codable, CaseIterable, Equatable, Sendable {
     case off
@@ -22,15 +27,27 @@ enum PickyChromeAutoAllowMode: String, Codable, CaseIterable, Equatable, Sendabl
     case after5 = "after5s"
     case after10 = "after10s"
     case instant
+    case denyAfter3 = "denyAfter3s"
+    case denyAfter5 = "denyAfter5s"
+    case denyAfter10 = "denyAfter10s"
 
     static let standard: PickyChromeAutoAllowMode = .after5
 
-    /// Seconds the card counts down before Picky presses Allow; nil when Picky does not count down.
+    /// What Picky presses; nil when it leaves the dialog to the user.
+    var answer: PickyChromeConsentAnswer? {
+        switch self {
+        case .off: nil
+        case .after3, .after5, .after10, .instant: .allow
+        case .denyAfter3, .denyAfter5, .denyAfter10: .deny
+        }
+    }
+
+    /// Seconds the card counts down before Picky presses; nil when Picky does not count down.
     var countdownSeconds: Int? {
         switch self {
-        case .after3: 3
-        case .after5: 5
-        case .after10: 10
+        case .after3, .denyAfter3: 3
+        case .after5, .denyAfter5: 5
+        case .after10, .denyAfter10: 10
         case .off, .instant: nil
         }
     }
@@ -42,6 +59,9 @@ enum PickyChromeAutoAllowMode: String, Codable, CaseIterable, Equatable, Sendabl
         case .after5: "settings.deviceControl.chromeAutoAllow.after5"
         case .after10: "settings.deviceControl.chromeAutoAllow.after10"
         case .instant: "settings.deviceControl.chromeAutoAllow.instant"
+        case .denyAfter3: "settings.deviceControl.chromeAutoAllow.denyAfter3"
+        case .denyAfter5: "settings.deviceControl.chromeAutoAllow.denyAfter5"
+        case .denyAfter10: "settings.deviceControl.chromeAutoAllow.denyAfter10"
         }
     }
 }
@@ -55,14 +75,18 @@ nonisolated final class PickyChromeConsentDialog: @unchecked Sendable, Equatable
     let pid: pid_t
     let sheet: AXUIElement?
     let allowButton: AXUIElement?
+    /// Chrome's Cancel, which refuses the connection.
+    let denyButton: AXUIElement?
     /// The sheet's frame in global top-left coordinates, to pick the display the card goes to.
     let frame: CGRect?
 
-    init(id: UUID = UUID(), pid: pid_t = 0, sheet: AXUIElement? = nil, allowButton: AXUIElement? = nil, frame: CGRect? = nil) {
+    init(id: UUID = UUID(), pid: pid_t = 0, sheet: AXUIElement? = nil, allowButton: AXUIElement? = nil,
+         denyButton: AXUIElement? = nil, frame: CGRect? = nil) {
         self.id = id
         self.pid = pid
         self.sheet = sheet
         self.allowButton = allowButton
+        self.denyButton = denyButton
         self.frame = frame
     }
 
@@ -83,11 +107,14 @@ struct PickyChromeConsentDialogAccess {
     var isShowing: @Sendable (PickyChromeConsentDialog) async -> Bool
     /// Presses Allow and answers whether the dialog went away.
     var allow: @Sendable (PickyChromeConsentDialog) async -> Bool
+    /// Presses Cancel and answers whether the dialog went away.
+    var deny: @Sendable (PickyChromeConsentDialog) async -> Bool
 
     static let live = PickyChromeConsentDialogAccess(
         find: { await Task.detached { PickyChromeConsentDialogAX.find() }.value },
         isShowing: { dialog in await Task.detached { PickyChromeConsentDialogAX.isShowing(dialog) }.value },
-        allow: { dialog in await PickyChromeConsentDialogAX.allow(dialog) }
+        allow: { dialog in await PickyChromeConsentDialogAX.press(dialog.allowButton, in: dialog) },
+        deny: { dialog in await PickyChromeConsentDialogAX.press(dialog.denyButton, in: dialog) }
     )
 }
 
@@ -100,7 +127,7 @@ struct PickyChromeConsentDialogAccess {
 ///           … AXHeading, then AXButton "설정에서 사용 중지" | "취소" | "허용"
 ///
 /// It is matched by that shape, not by its words, so any Chrome language works: an alert sheet with exactly three
-/// buttons, Allow last. A page's own alert or a "Leave site?" sheet has two buttons. Only the sheet's own subtree is
+/// buttons, Allow last and Cancel before it. A page's own alert or a "Leave site?" sheet has two buttons. Only the sheet's own subtree is
 /// searched, never the page. AXDefaultButton names Allow only while the window is in front; behind another window
 /// (measured the same day, after a Picky restart) the attribute is there but empty, so it is checked only when set.
 nonisolated enum PickyChromeConsentDialogAX {
@@ -119,8 +146,9 @@ nonisolated enum PickyChromeConsentDialogAX {
                 for window in elements(element, kAXWindowsAttribute) {
                     let candidates = elements(window, "AXSheets") + elements(window, kAXChildrenAttribute)
                     for sheet in candidates where string(sheet, kAXRoleAttribute) == "AXSheet" {
-                        if let button = allowButton(in: sheet) {
-                            return PickyChromeConsentDialog(pid: pid, sheet: sheet, allowButton: button, frame: frame(sheet))
+                        if let buttons = answerButtons(in: sheet) {
+                            return PickyChromeConsentDialog(pid: pid, sheet: sheet, allowButton: buttons.allow,
+                                                            denyButton: buttons.deny, frame: frame(sheet))
                         }
                     }
                 }
@@ -129,15 +157,16 @@ nonisolated enum PickyChromeConsentDialogAX {
         return nil
     }
 
-    /// Allow, when `sheet` has the consent dialog's shape.
-    static func allowButton(in sheet: AXUIElement) -> AXUIElement? {
+    /// Allow and Cancel, when `sheet` has the consent dialog's shape.
+    static func answerButtons(in sheet: AXUIElement) -> (allow: AXUIElement, deny: AXUIElement)? {
         guard containsAlertDialog(sheet, depth: 0) else { return nil }
         let buttons = collectButtons(sheet, depth: 0)
         let defaultButton = element(sheet, kAXDefaultButtonAttribute)
         let defaultIndex = defaultButton.flatMap { candidate in buttons.firstIndex { CFEqual($0, candidate) } }
         guard let index = allowButtonIndex(buttonCount: buttons.count, defaultButtonIndex: defaultIndex,
                                            hasDefaultButton: defaultButton != nil) else { return nil }
-        return buttons[index]
+        // Cancel sits just before Allow ("Disable in settings" | "Cancel" | "Allow").
+        return (buttons[index], buttons[index - 1])
     }
 
     /// Which of the sheet's buttons is Allow, by shape alone: the last of exactly three, and when Chrome names a
@@ -159,11 +188,12 @@ nonisolated enum PickyChromeConsentDialogAX {
         return true
     }
 
-    /// AXPress first. Chrome 153 and later can acknowledge it without running Allow (yes-dev's measurements), so when
-    /// the sheet stays, the button gets keyboard focus and Space goes to Chrome's process alone: no pointer moves and
-    /// no app comes forward. A second AXPress is never sent; it closes the sheet without allowing.
-    static func allow(_ dialog: PickyChromeConsentDialog) async -> Bool {
-        guard let button = dialog.allowButton else { return false }
+    /// Presses `button` (Allow or Cancel) and answers whether the sheet went away. AXPress first. Chrome 153 and later
+    /// can acknowledge it without running Allow (yes-dev's measurements), so when the sheet stays, the button gets
+    /// keyboard focus and Space goes to Chrome's process alone: no pointer moves and no app comes forward. A second
+    /// AXPress is never sent; it closes the sheet without allowing.
+    static func press(_ button: AXUIElement?, in dialog: PickyChromeConsentDialog) async -> Bool {
+        guard let button else { return false }
         _ = await Task.detached { AXUIElementPerformAction(button, kAXPressAction as CFString) }.value
         try? await Task.sleep(for: verifyWait)
         if !isShowing(dialog) { return true }
@@ -233,12 +263,15 @@ struct PickyChromeAutoAllowPresentation: Equatable {
         case countdown(remaining: Int, total: Int)
         case allowed
         case allowedInstantly
+        case denied
         case cancelled
         case failedPermission
         case failedPress
     }
 
     var phase: Phase
+    /// What the countdown ends in, or what Picky tried to press.
+    var answer: PickyChromeConsentAnswer = .allow
     /// The Pickle that connects, by its title; nil for Picky itself or a caller with no title.
     var requester: String?
     /// The dialog's frame, so the card goes to that display.
@@ -246,7 +279,7 @@ struct PickyChromeAutoAllowPresentation: Equatable {
 }
 
 enum PickyChromeAutoAllowAction: Equatable {
-    case cancel, allowNow, allowAlways, openSettings, openPermission, dismiss
+    case cancel, allowNow, denyNow, allowAlways, openSettings, openPermission, dismiss
 }
 
 /// `picky chrome`'s signal, as the executor passes it on.
@@ -281,6 +314,7 @@ final class PickyChromeAutoAllowController: PickyChromeConsentWatching {
         var allowedCardDuration: Duration = .seconds(2)
         var allowedInstantlyCardDuration: Duration = .seconds(6)
         var cancelledCardDuration: Duration = .seconds(3)
+        var deniedCardDuration: Duration = .seconds(3)
     }
 
     private struct Watch {
@@ -329,7 +363,7 @@ final class PickyChromeAutoAllowController: PickyChromeConsentWatching {
             hideCard()
         case .dismiss:
             hideCard()
-        case .cancel, .allowNow, .allowAlways:
+        case .cancel, .allowNow, .denyNow, .allowAlways:
             pendingAction = action
         }
     }
@@ -355,7 +389,7 @@ final class PickyChromeAutoAllowController: PickyChromeConsentWatching {
 
     /// The setting is read when a watch starts and again when a dialog shows, not on every poll.
     private func startLoopIfNeeded() {
-        guard loop == nil, environment.mode() != .off else { return }
+        guard loop == nil, environment.mode().answer != nil else { return }
         loop = Task { [weak self] in
             await self?.run()
             self?.loop = nil
@@ -379,14 +413,14 @@ final class PickyChromeAutoAllowController: PickyChromeConsentWatching {
     private func answer(_ dialog: PickyChromeConsentDialog) async -> Bool {
         let requester = watches.last?.caller.label
         let mode = environment.mode()
-        guard mode != .off else { return true }
+        guard let answer = mode.answer else { return true }
         guard environment.isAccessibilityTrusted() else {
-            show(.failedPermission, requester: requester, dialog: dialog, for: nil)
+            show(.failedPermission, answer: answer, requester: requester, dialog: dialog, for: nil)
             return false
         }
         pendingAction = nil
         if let total = mode.countdownSeconds {
-            switch await countDown(dialog, total: total, requester: requester) {
+            switch await countDown(dialog, total: total, answer: answer, requester: requester) {
             case .press: break
             case .pressAndRemember: environment.setMode(.instant)
             case .stop: return true
@@ -395,33 +429,42 @@ final class PickyChromeAutoAllowController: PickyChromeConsentWatching {
             await environment.sleep(PickyChromeConsentDialogAX.activationGuard)
             guard await environment.dialogs.isShowing(dialog) else { return true }
         }
-        let instantly = mode == .instant
-        if await environment.dialogs.allow(dialog) {
-            show(instantly ? .allowedInstantly : .allowed, requester: requester, dialog: dialog,
-                 for: instantly ? environment.allowedInstantlyCardDuration : environment.allowedCardDuration)
-            return true
+        if answer == .deny {
+            if await environment.dialogs.deny(dialog) {
+                show(.denied, answer: answer, requester: requester, dialog: dialog, for: environment.deniedCardDuration)
+                return true
+            }
+        } else {
+            let instantly = mode == .instant
+            if await environment.dialogs.allow(dialog) {
+                show(instantly ? .allowedInstantly : .allowed, answer: answer, requester: requester, dialog: dialog,
+                     for: instantly ? environment.allowedInstantlyCardDuration : environment.allowedCardDuration)
+                return true
+            }
         }
-        show(.failedPress, requester: requester, dialog: dialog, for: nil)
+        show(.failedPress, answer: answer, requester: requester, dialog: dialog, for: nil)
         return false
     }
 
     private enum CountdownEnd { case press, pressAndRemember, stop }
 
     /// Ticks once a second, checking the user's buttons and the dialog every tenth of one.
-    private func countDown(_ dialog: PickyChromeConsentDialog, total: Int, requester: String?) async -> CountdownEnd {
+    private func countDown(_ dialog: PickyChromeConsentDialog, total: Int, answer: PickyChromeConsentAnswer,
+                           requester: String?) async -> CountdownEnd {
         for remaining in stride(from: total, to: 0, by: -1) {
-            show(.countdown(remaining: remaining, total: total), requester: requester, dialog: dialog, for: nil)
+            show(.countdown(remaining: remaining, total: total), answer: answer, requester: requester, dialog: dialog, for: nil)
             for _ in 0..<10 {
                 if let action = pendingAction {
                     pendingAction = nil
                     switch action {
                     case .cancel:
                         declined = true
-                        show(.cancelled, requester: requester, dialog: dialog, for: environment.cancelledCardDuration)
+                        show(.cancelled, answer: answer, requester: requester, dialog: dialog, for: environment.cancelledCardDuration)
                         return .stop
-                    case .allowNow: return .press
-                    case .allowAlways: return .pressAndRemember
-                    case .openSettings, .openPermission, .dismiss: break
+                    case .allowNow where answer == .allow, .denyNow where answer == .deny: return .press
+                    case .allowAlways where answer == .allow: return .pressAndRemember
+                    // A button the card does not show for this answer.
+                    case .allowNow, .denyNow, .allowAlways, .openSettings, .openPermission, .dismiss: break
                     }
                 }
                 // The user answered Chrome's dialog, or the command ended: nothing is left to press.
@@ -438,10 +481,11 @@ final class PickyChromeAutoAllowController: PickyChromeConsentWatching {
 
     // MARK: Card
 
-    private func show(_ phase: PickyChromeAutoAllowPresentation.Phase, requester: String?, dialog: PickyChromeConsentDialog, for duration: Duration?) {
+    private func show(_ phase: PickyChromeAutoAllowPresentation.Phase, answer: PickyChromeConsentAnswer, requester: String?,
+                      dialog: PickyChromeConsentDialog, for duration: Duration?) {
         cardTask?.cancel()
         cardTask = nil
-        presentation = PickyChromeAutoAllowPresentation(phase: phase, requester: requester, dialogFrame: dialog.frame)
+        presentation = PickyChromeAutoAllowPresentation(phase: phase, answer: answer, requester: requester, dialogFrame: dialog.frame)
         guard let duration else { return }
         cardTask = Task { [weak self, environment] in
             await environment.sleep(duration)

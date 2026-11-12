@@ -450,22 +450,6 @@ struct PickyFontScales: Codable, Equatable {
     }
 }
 
-/// Unreleased completion-destination setting retained only to decode local
-/// development settings written before the two explicit defaults shipped.
-private enum PickyLegacyCompletionNotificationDestination: String, Decodable {
-    case mainPicky
-    case macOS
-    case both
-
-    var includesMain: Bool { self == .mainPicky || self == .both }
-    var includesMacOS: Bool { self == .macOS || self == .both }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        self = Self(rawValue: try container.decode(String.self)) ?? .mainPicky
-    }
-}
-
 /// Defaults captured only when a new Pickle is created. Existing Pickles own
 /// their independent Main Picky and macOS completion settings.
 struct PickyNotificationPreferences: Codable, Equatable {
@@ -512,25 +496,14 @@ struct PickyNotificationPreferences: Codable, Equatable {
         case notifyOnWaitingForInput
         // Released global macOS completion toggle. It seeds future Pickles only.
         case notifyOnCompleted
-        // Unreleased local-development keys.
-        case completionDestination
-        case notifyOnCompletionForNewPickles
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let legacyDestination = try container.decodeIfPresent(PickyLegacyCompletionNotificationDestination.self, forKey: .completionDestination)
-        let legacyNewPicklesEnabled = try container.decodeIfPresent(Bool.self, forKey: .notifyOnCompletionForNewPickles)
-
-        notifyMainOnCompletionForNewPickles = try container.decodeIfPresent(Bool.self, forKey: .notifyMainOnCompletionForNewPickles)
-            ?? (legacyNewPicklesEnabled == true && (legacyDestination ?? .mainPicky).includesMain)
-        if let explicitMacOS = try container.decodeIfPresent(Bool.self, forKey: .notifyMacOSOnCompletionForNewPickles) {
-            notifyMacOSOnCompletionForNewPickles = explicitMacOS
-        } else if legacyDestination != nil || legacyNewPicklesEnabled != nil {
-            notifyMacOSOnCompletionForNewPickles = legacyNewPicklesEnabled == true && legacyDestination?.includesMacOS == true
-        } else {
-            notifyMacOSOnCompletionForNewPickles = try container.decodeIfPresent(Bool.self, forKey: .notifyOnCompleted) ?? false
-        }
+        notifyMainOnCompletionForNewPickles = try container.decodeIfPresent(Bool.self, forKey: .notifyMainOnCompletionForNewPickles) ?? false
+        notifyMacOSOnCompletionForNewPickles = try container.decodeIfPresent(Bool.self, forKey: .notifyMacOSOnCompletionForNewPickles)
+            ?? container.decodeIfPresent(Bool.self, forKey: .notifyOnCompleted)
+            ?? false
         notifyOnFailed = try container.decodeIfPresent(Bool.self, forKey: .notifyOnFailed) ?? true
         notifyOnWaitingForInput = try container.decodeIfPresent(Bool.self, forKey: .notifyOnWaitingForInput) ?? true
     }

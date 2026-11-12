@@ -13,6 +13,8 @@ nonisolated struct PickyPiOAuthAccount: Codable, Equatable, Identifiable, Sendab
     let id: String
     var label: String?
     var name: String?
+    /// The sign-in was copied from the Pi CLI and has not been made again in Picky.
+    var importedFromPi: Bool?
     var active: Bool
 
     /// The user's name for it, else the provider's, else nothing: the caller then numbers it.

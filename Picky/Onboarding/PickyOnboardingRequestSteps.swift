@@ -21,10 +21,13 @@ struct PickyOnboardingReadyStep: View {
     private var connectedNames: [String] {
         PickyPiOAuthLoginProvider.allCases.compactMap { provider in
             guard case .configured = oauth.status(for: provider) else { return nil }
-            switch provider {
-            case .openAICodex: return L10n.t("onboarding.account.chatgpt.name")
-            case .anthropic: return L10n.t("onboarding.account.claude.name")
+            let name = switch provider {
+            case .openAICodex: L10n.t("onboarding.account.chatgpt.name")
+            case .anthropic: L10n.t("onboarding.account.claude.name")
             }
+            // Setup skipped the sign-in for this one; say where the sign-in came from.
+            let takenFromPi = oauth.accounts(for: provider).first(where: \.active)?.importedFromPi == true
+            return takenFromPi ? L10n.t("onboarding.ready.account.fromPi", name) : name
         }
     }
 

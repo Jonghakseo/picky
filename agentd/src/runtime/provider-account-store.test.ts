@@ -168,9 +168,20 @@ describe("ProviderAccountStore", () => {
       expect(await store.importFrom(legacy)).toEqual({ imported: 2, firstRun: true });
 
       expect(await credentials()).toMatchObject({ anthropic: { access: "pi-claude" }, openrouter: { type: "api_key", key: "sk-or" } });
-      expect(await store.list("anthropic")).toEqual([{ id: "acct-1", active: true }]);
+      expect(await store.list("anthropic")).toEqual([{ id: "acct-1", importedFromPi: true, active: true }]);
       // Pi's own file is left as it was.
       expect(JSON.parse(await readFile(legacy, "utf8"))).toHaveProperty("anthropic");
+    });
+
+    it("stops calling an account taken from Pi once the user signs in to it in Picky", async () => {
+      const legacy = join(dir, "pi-auth.json");
+      await writeFile(legacy, JSON.stringify({ anthropic: oauth("pi-claude") }));
+      await store.importFrom(legacy);
+
+      await store.add("anthropic", oauth("own-sign-in"), { replaceAccountId: "acct-1" });
+
+      expect(await store.list("anthropic")).toEqual([{ id: "acct-1", active: true }]);
+      expect(await credentials()).toMatchObject({ anthropic: { access: "own-sign-in" } });
     });
 
     it("never takes a managed provider's sign-in a second time, but still picks up other providers", async () => {

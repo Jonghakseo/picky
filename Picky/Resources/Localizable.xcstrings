@@ -48240,6 +48240,23 @@
         }
       }
     },
+    "onboarding.ready.account.fromPi": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (sign-in taken from Pi CLI)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@(Pi CLI에서 가져옴)"
+          }
+        }
+      }
+    },
     "onboarding.ready.account.noName": {
       "extractionState": "manual",
       "localizations": {

@@ -331,7 +331,7 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     /// where they end) and has Apple transcribe only what is left; without saved progress Apple does the whole recording.
     private func transcriptionJob(for request: PickyMeetingTranscriptionRequest, files: [PickyMeetingTrackFile]) -> PickyMeetingTranscriptionJob {
         guard request.remainder == .apple else {
-            return PickyMeetingTranscriptionJob(runID: request.runId, transcriber: request.transcriber, files: files, vocabulary: request.vocabulary)
+            return PickyMeetingTranscriptionJob(runID: request.runId, transcriber: request.transcriber, files: files, vocabulary: request.vocabulary, speakerCount: request.speakerCount)
         }
         let saved = groqProgress.savedProgress(runID: request.runId)
         let kept = (saved?.segments ?? []).map {
@@ -339,7 +339,8 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         }
         return PickyMeetingTranscriptionJob(
             runID: request.runId, transcriber: PickyMeetingTranscriber.apple, files: files, vocabulary: request.vocabulary,
-            remainder: .init(startMs: saved?.finishedThroughMs ?? 0, keptSegments: kept, sentSeconds: saved?.sentSeconds ?? 0)
+            remainder: .init(startMs: saved?.finishedThroughMs ?? 0, keptSegments: kept, sentSeconds: saved?.sentSeconds ?? 0),
+            speakerCount: request.speakerCount
         )
     }
 

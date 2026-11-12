@@ -23,7 +23,7 @@ struct PickyMeetingDiarizationTests {
     private struct FakeDiarizer: PickyMeetingDiarizing {
         let turns: [PickyMeetingVoiceTurn]
         var fails = false
-        func voiceTurns(samples: [Float]) async throws -> [PickyMeetingVoiceTurn] {
+        func voiceTurns(samples: [Float], speakerCount: Int?) async throws -> [PickyMeetingVoiceTurn] {
             if fails { throw PickyMeetingTranscriptionError.failed("models missing") }
             return turns
         }

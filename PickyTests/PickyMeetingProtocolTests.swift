@@ -113,7 +113,7 @@ struct PickyMeetingProtocolTests {
             "link-meeting-event.command.json": .linkMeetingEvent("meeting-ready-1", event: event, id: "meeting-cmd-link-001"),
             "edit-meeting.command.json": .editMeeting(
                 "meeting-ready-1", attendees: [PickyMeetingAttendee(name: "마야", email: "maya@example.com"), PickyMeetingAttendee(name: "민지")],
-                startedAt: try date("2026-11-04T07:00:00.000Z"), id: "meeting-cmd-edit-001"
+                startedAt: try date("2026-11-04T07:00:00.000Z"), speakerCount: 3, id: "meeting-cmd-edit-001"
             ),
             "retranscribe-meeting.command.json": .retranscribeMeeting("meeting-ready-1", transcriber: PickyMeetingTranscriber.groqTurbo, id: "meeting-cmd-retranscribe-001"),
             "add-meeting-action.command.json": .addMeetingAction("meeting-ready-1", title: "견적서 다시 보내기", kind: .draft, evidenceMs: 252_000, id: "meeting-cmd-add-action-001"),
@@ -222,6 +222,7 @@ struct PickyMeetingProtocolTests {
         #expect(result.meetings == nil && result.hits == nil && result.duplicate == nil)
         let meeting = try #require(result.meeting)
         #expect(meeting.id == "meeting-ready-1" && meeting.summary.status == .ready)
+        #expect(meeting.summary.speakerCount == 3 && meeting.summary.speakerCountFromAttendees == true)
         #expect(meeting.audio.map(\.role) == [.system, .mic])
         #expect(meeting.audio.first?.durationMs == 2_528_000 && meeting.audio.last?.durationMs == nil)
         #expect(meeting.folder.hasSuffix("/meetings/meeting-ready-1"))
@@ -284,6 +285,7 @@ struct PickyMeetingProtocolTests {
         #expect(transcription.transcriber == PickyMeetingTranscriber.groqTurbo)
         #expect(transcription.audio.map(\.role) == [.system, .mic])
         #expect(transcription.vocabulary == ["11월 가격 정책 회의", "마야", "하르샤"])
+        #expect(transcription.speakerCount == 3)
 
         guard case .recoveryRequested(let recovery) = try decodeEvent("meeting-recovery-requested.event.json") else { Issue.record("not a recovery request"); return }
         #expect(recovery.meetings == [PickyMeetingRecoveryItem(meetingId: "meeting-recording-1", generation: 3, folder: capture.folder)])

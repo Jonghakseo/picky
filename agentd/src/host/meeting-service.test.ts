@@ -261,6 +261,37 @@ describe("RecordingIsCaptured", () => {
     });
   });
 
+  it("asks the diarizer for as many voices as the meeting has attendees, until the user says how many", async () => {
+    const event = { title: "주간 회의", start: "2026-11-05T10:00:00.000Z", origin: "google", ref: "google:s1", attendees: [{ name: "나", self: true }, { name: "김지원" }, { name: "마야" }] };
+    const meeting = await readyMeeting(NOTES, { event });
+    expect(worker.last("meetingTranscriptionRequested")).toMatchObject({ speakerCount: 3 });
+    expect(await detail(meeting.id)).toMatchObject({ speakerCount: 3, speakerCountFromAttendees: true });
+
+    const edited = await meetingOf(call("editMeeting", { meetingId: meeting.id, speakerCount: 2 }));
+    expect(edited).toMatchObject({ speakerCount: 2, status: "ready" });
+    expect(edited.speakerCountFromAttendees).toBeUndefined();
+    await call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "apple" });
+    expect(worker.last("meetingTranscriptionRequested")).toMatchObject({ transcriber: "apple", speakerCount: 2 });
+    const asked = summarizer.requests.length;
+    await submitTranscript(meeting.id);
+    await expect.poll(() => summarizer.requests.length).toBeGreaterThan(asked);
+    summarizer.answer(NOTES);
+    await untilStatus(meeting.id, "ready");
+
+    // 0 is the user's choice to let the diarizer count, even though the attendees are known.
+    expect((await meetingOf(call("editMeeting", { meetingId: meeting.id, speakerCount: 0 }))).speakerCount).toBeUndefined();
+    await call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "apple" });
+    expect(worker.last("meetingTranscriptionRequested").speakerCount).toBeUndefined();
+  });
+
+  it("lets the diarizer count when the attendee list says nothing about who spoke", async () => {
+    const meeting = await readyMeeting();
+    expect(worker.last("meetingTranscriptionRequested").speakerCount).toBeUndefined();
+    const everyone = Array.from({ length: 11 }, (_, index) => ({ name: `참석자 ${index + 1}` }));
+    expect((await meetingOf(call("editMeeting", { meetingId: meeting.id, attendees: everyone }))).speakerCount).toBeUndefined();
+    expect(await meetingOf(call("editMeeting", { meetingId: meeting.id, attendees: everyone.slice(0, 10) }))).toMatchObject({ speakerCount: 10, speakerCountFromAttendees: true });
+  });
+
   it("keeps a recording the app lost, and hands the app those meetings to recover when it registers again", async () => {
     service.attachWorker(worker);
     const meeting = await meetingOf(call("startMeetingRecording"));

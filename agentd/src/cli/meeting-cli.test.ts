@@ -137,6 +137,12 @@ describe("picky meeting-edit and actions", () => {
     expect(buildMeetingEditCommand("m_1", { clearAttendees: true }, NOW)).toEqual({ type: "editMeeting", meetingId: "m_1", attendees: [] });
   });
 
+  it("sends --speakers as the number of voices, and auto as 0", () => {
+    expect(buildMeetingEditCommand("m_1", { speakers: "4" }, NOW)).toEqual({ type: "editMeeting", meetingId: "m_1", speakerCount: 4 });
+    expect(buildMeetingEditCommand("m_1", { speakers: "auto" }, NOW)).toEqual({ type: "editMeeting", meetingId: "m_1", speakerCount: 0 });
+    for (const bad of ["0", "21", "2.5", "many"]) expect(() => buildMeetingEditCommand("m_1", { speakers: bad }, NOW)).toThrow(MeetingCliInputError);
+  });
+
   it("moves a meeting's start with --at, for an import whose file dates were wrong", () => {
     expect(buildMeetingEditCommand("m_1", { at: "14:00" }, NOW)).toEqual({ type: "editMeeting", meetingId: "m_1", startedAt: local(14, 0) });
   });

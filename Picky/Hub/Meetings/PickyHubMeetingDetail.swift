@@ -46,6 +46,8 @@ struct PickyHubMeetingDetailView: View {
         /// Opens the time editor; a date fills its start (the linked event's, from "일정 시각으로 맞추기").
         var editTime: (Date?) -> Void = { _ in }
         var editAttendees: () -> Void = {}
+        /// How many voices the next transcription tells apart; 0 lets the diarizer count them.
+        var setSpeakerCount: (Int) -> Void = { _ in }
         /// Opens Hub > Integrations, where Google is connected.
         var connectGoogle: () -> Void = {}
         /// A planned meeting: start recording it now.
@@ -433,6 +435,7 @@ struct PickyHubMeetingDetailView: View {
                         isPlaceholder: summary.people.isEmpty,
                         edit: .init(title: summary.people.isEmpty ? "hub.meetings.info.attendees.add" : "hub.meetings.info.attendees.edit", action: actions.editAttendees)
                     )
+                    if PickyHubMeetingsPresentation.showsSpeakerCount(summary) { speakerCountRow }
                     if let transcriber = summary.transcriber {
                         infoRow(
                             "hub.meetings.info.transcriber", value: PickyHubMeetingsPresentation.transcriberName(transcriber),
@@ -537,6 +540,49 @@ struct PickyHubMeetingDetailView: View {
         _ key: PickyL10nKey, value: String, isPlaceholder: Bool = false, edit: InfoEdit? = nil, showsDivider: Bool = true, help: String? = nil,
         @ViewBuilder hint: () -> Hint
     ) -> some View {
+        infoRow(key, value: value, isPlaceholder: isPlaceholder, showsDivider: showsDivider, help: help, hint: hint) {
+            if let edit { infoEditButton(edit) }
+        }
+    }
+
+    /// 화자 수: how many voices the next transcription tells apart. The menu at its end picks 자동 or a number; a count that came from
+    /// the attendee list says so.
+    private var speakerCountRow: some View {
+        infoRow("hub.meetings.info.speakers", value: PickyHubMeetingsPresentation.speakerCountText(summary.speakerCount)) {
+            if summary.speakerCountFromAttendees == true {
+                Text(l10n: "hub.meetings.info.speakers.fromAttendees")
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } accessory: {
+            Menu {
+                Picker(selection: Binding(get: { summary.speakerCount ?? 0 }, set: { actions.setSpeakerCount($0) })) {
+                    Text(verbatim: PickyHubMeetingsPresentation.speakerCountText(nil)).tag(0)
+                    ForEach(PickyHubMeetingsPresentation.speakerCountChoices, id: \.self) { count in
+                        Text(verbatim: PickyHubMeetingsPresentation.speakerCountText(count)).tag(count)
+                    }
+                } label: {
+                    EmptyView()
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                infoEditLabel("hub.meetings.info.speakers.edit")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(busy.contains(PickyHubMeetingsBusy.speakers))
+            .help(L10n.t("hub.meetings.info.speakers.edit"))
+            .accessibilityLabel(Text(l10n: "hub.meetings.info.speakers.edit"))
+        }
+    }
+
+    private func infoRow<Hint: View, Accessory: View>(
+        _ key: PickyL10nKey, value: String, isPlaceholder: Bool = false, showsDivider: Bool = true, help: String? = nil,
+        @ViewBuilder hint: () -> Hint, @ViewBuilder accessory: () -> Accessory
+    ) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.field) {
                 Text(l10n: key)
@@ -553,7 +599,7 @@ struct PickyHubMeetingDetailView: View {
                     hint()
                 }
                 Spacer(minLength: 8)
-                if let edit { infoEditButton(edit) }
+                accessory()
             }
             .padding(.vertical, 9)
             if showsDivider { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
@@ -562,25 +608,27 @@ struct PickyHubMeetingDetailView: View {
 
     /// A pencil and its word; at the narrowest window only the pencil, with the word kept for VoiceOver.
     private func infoEditButton(_ edit: InfoEdit) -> some View {
-        Button(action: edit.action) {
-            HStack(spacing: 4) {
-                Image(systemName: "pencil")
-                    .pickyFont(size: 10, weight: .medium)
-                    .accessibilityHidden(true)
-                if !isCompact {
-                    Text(l10n: edit.title)
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                }
+        Button(action: edit.action) { infoEditLabel(edit.title) }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help(edit.title.resolved)
+            .accessibilityLabel(edit.title.resolved)
+    }
+
+    private func infoEditLabel(_ title: PickyL10nKey) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "pencil")
+                .pickyFont(size: 10, weight: .medium)
+                .accessibilityHidden(true)
+            if !isCompact {
+                Text(l10n: title)
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
             }
-            .foregroundColor(PickyHubTheme.Colors.textSecondary)
-            .padding(.horizontal, 6)
-            .frame(minHeight: 24)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .help(edit.title.resolved)
-        .accessibilityLabel(edit.title.resolved)
+        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+        .padding(.horizontal, 6)
+        .frame(minHeight: 24)
+        .contentShape(Rectangle())
     }
 
     /// When the linked event started at another time than the recording: one tap opens the time editor at the event's start.
@@ -645,6 +693,7 @@ enum PickyHubMeetingsBusy {
     static let event = "event"
     static let time = "time"
     static let attendees = "attendees"
+    static let speakers = "speakers"
     static let start = "start"
     static let context = "context"
     static let memo = "memo"

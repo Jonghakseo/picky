@@ -453,6 +453,14 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE github_followed_pr ADD COLUMN passed_ci_head TEXT;
     `,
   },
+  {
+    // How many voices the user told the diarizer to find in a meeting (2026-11): null while the meeting follows its attendee list, 0 when
+    // the user chose to let the diarizer count.
+    version: 20,
+    sql: `
+      ALTER TABLE meetings ADD COLUMN speaker_count INTEGER;
+    `,
+  },
 ];
 
 export class PickyDatabase {

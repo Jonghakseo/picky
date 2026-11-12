@@ -178,7 +178,7 @@ struct PickySettingsOAuthProviderRow: View {
             Circle()
                 .stroke(isActive ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border, lineWidth: 1.5)
             if isActive {
-                Circle().fill(PickyHubTheme.Colors.action).padding(4)
+                Circle().fill(PickyHubTheme.Colors.action).padding(DS.Spacing.space1)
             }
         }
         .frame(width: 16, height: 16)

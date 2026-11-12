@@ -29,7 +29,9 @@ if ! docker info >/dev/null 2>&1; then
   exit 69
 fi
 
-node_version="$(sed -n 's/.*"node": *"\([0-9.]*\)".*/\1/p' agentd/package.json | head -1)"
+# shellcheck source=scripts/lib/node-pin.sh
+. "$ROOT/scripts/lib/node-pin.sh"
+node_version="$(picky_pinned_node_version agentd/package.json)"
 pnpm_version="$(sed -n 's/.*"packageManager": *"pnpm@\([0-9.]*\)".*/\1/p' package.json | head -1)"
 if [ -z "$node_version" ] || [ -z "$pnpm_version" ]; then
   echo "❌ could not read engines.node from agentd/package.json or packageManager from package.json." >&2

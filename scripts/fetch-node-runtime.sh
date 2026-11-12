@@ -15,19 +15,8 @@ log() {
   echo "$*" >&2
 }
 
-read_package_node_version() {
-  awk '
-    /"engines"[[:space:]]*:/ { in_engines = 1; next }
-    in_engines && /}/ { in_engines = 0 }
-    in_engines && /"node"[[:space:]]*:/ {
-      line = $0
-      sub(/^[^"]*"node"[[:space:]]*:[[:space:]]*"/, "", line)
-      sub(/".*/, "", line)
-      print line
-      exit
-    }
-  ' "${PACKAGE_JSON}"
-}
+# shellcheck source=scripts/lib/node-pin.sh
+. "${SCRIPT_DIR}/lib/node-pin.sh"
 
 is_exact_version() {
   [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -57,7 +46,7 @@ if [[ -n "${PICKY_NODE_VERSION:-}" ]]; then
   exit 1
 fi
 
-VERSION="$(read_package_node_version)"
+VERSION="$(picky_pinned_node_version "${PACKAGE_JSON}")"
 if [[ -z "${VERSION}" ]]; then
   error "Could not read engines.node from ${PACKAGE_JSON}"
   exit 1

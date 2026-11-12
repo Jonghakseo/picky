@@ -6274,22 +6274,6 @@
         }
       }
     },
-    "hub.calendar.blocked.count": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blocked · %lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "실행 막힘 %lld개"
-          }
-        }
-      }
-    },
     "hub.calendar.blocked.missingFolder": {
       "localizations": {
         "en": {
@@ -6574,22 +6558,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "예약 삭제"
-          }
-        }
-      }
-    },
-    "hub.calendar.blocked.openDetail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show details"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자세히 보기"
           }
         }
       }
@@ -12363,22 +12331,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "피드백 보내기"
-          }
-        }
-      }
-    },
-    "footer.feedback.unsent.accessibilityLabel": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send feedback — some feedback hasn’t finished sending"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피드백 보내기 — 아직 보내지 못한 피드백이 있어요"
           }
         }
       }
@@ -20103,22 +20055,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "이전 방식으로 설치됐어요. 다시 설치해 주세요."
-          }
-        }
-      }
-    },
-    "status.extensions.state.notInstalled": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not installed"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "미설치"
           }
         }
       }

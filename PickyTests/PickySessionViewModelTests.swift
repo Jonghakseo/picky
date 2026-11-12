@@ -6144,6 +6144,18 @@ struct PickySessionViewModelTests {
         #expect(notifications.delivered.filter { $0.identifier == "deleted:completed" }.isEmpty)
     }
 
+    @MainActor @Test func deletingAnArchivedPickleForgetsItsUnsentReview() {
+        var forgotten: [String] = []
+        let viewModel = PickySessionListViewModel(
+            client: FakePickyAgentClient(),
+            forgetReviewDraft: { forgotten.append($0) }
+        )
+
+        viewModel.finalizeDeletedArchivedSession(sessionID: "deleted")
+
+        #expect(forgotten == ["deleted"])
+    }
+
     @MainActor @Test func sessionUpdatedBeforeHydrationNeverEmitsTerminalBanner() {
         let notifications = PickyNoopNotificationCenter()
         let preferences = PickyStubNotificationPreferences(notificationPreferences: PickyNotificationPreferences(

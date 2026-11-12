@@ -207,7 +207,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         recentPickleFolderStore: PickySettingsRecentPickleFolderStore(settingsStore: settingsStore),
         dockLayoutStore: PickySettingsDockLayoutStore(settingsStore: settingsStore),
         childSessionReleaser: hudAgentClientRouter,
-        projectionOwnerReconnector: hudAgentClientRouter
+        projectionOwnerReconnector: hudAgentClientRouter,
+        forgetReviewDraft: { PickyReviewWindowPresenter.shared.forgetSession(sessionID: $0) }
     )
     /// The Host's inbox (수신함), read from the agent client from the first launch event on. The Hub page, the sidebar
     /// badge, and the menu bar icon draw this one store.

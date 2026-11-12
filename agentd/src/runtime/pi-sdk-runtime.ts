@@ -27,6 +27,7 @@ import { waitOutOfflineModelRequests } from "./offline-model-wait.js";
 import { applyMainAgentNetworkPolicy } from "./main-agent-network-policy.js";
 import { applyMainAgentPromptCacheRetention } from "./main-agent-prompt-cache.js";
 import { logAgentd } from "../local-log.js";
+import { openPiSessionForResume } from "./pi-session-resume.js";
 import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
 import {
 availableModelsFromServices,modelFromServices,
@@ -344,7 +345,7 @@ export class PiSdkRuntime implements AgentRuntime {
     const runtime = await createRuntimeImpl(createRuntime, {
       cwd,
       agentDir,
-      sessionManager: options.sessionFilePath ? SessionManager.open(options.sessionFilePath, undefined, cwd) : SessionManager.create(cwd),
+      sessionManager: options.sessionFilePath ? openPiSessionForResume(options.sessionFilePath, cwd) : SessionManager.create(cwd),
       // A host-created handle for an existing JSONL is a documented Pi resume,
       // not a new startup. Extensions such as cron use this event to transfer a
       // same-process draining lease to the successor without opening a second

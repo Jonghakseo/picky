@@ -1614,7 +1614,13 @@ const mcpPrefixedLiteral = /["'`]mcp_[a-z0-9][a-z0-9_]*["'`]/;
 function checkMcpPrefixedToolNames() {
   for (const dir of toolNameDirs) {
     for (const file of walk(dir, (candidate) => /\.(ts|js|mjs)$/.test(candidate) && !/\.test\.ts$/.test(candidate) && !candidate.includes("node_modules"))) {
-      const match = fs.readFileSync(file, "utf8").match(mcpPrefixedLiteral);
+      // Comment lines may quote Pi's own event names (`mcp_servers_change`); only code defines a tool name.
+      const code = fs
+        .readFileSync(file, "utf8")
+        .split("\n")
+        .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+        .join("\n");
+      const match = code.match(mcpPrefixedLiteral);
       if (match) {
         addError(
           `${rel(file)}: ${match[0]} looks like a tool name starting with mcp_; Anthropic bills a request carrying such a tool ` +
@@ -2039,6 +2045,7 @@ function main() {
     checkInstantPopoverBoundary();
     checkAppStorageBoundary();
     checkRepeatForeverBoundary();
+    checkMcpPrefixedToolNames();
     checkTimeStepperBoundary();
     checkAppRunsNoGit();
     checkCursorRectBoundary();

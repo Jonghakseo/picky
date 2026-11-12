@@ -221,15 +221,18 @@ fi
 mkdir -p "${CLONED_SOURCE_PACKAGES_DIR}"
 
 # Cache guard: skip the agentd repackage step when nothing relevant changed.
-# The hash covers TS sources, pinned provider bytes and dependencies, package
-# metadata, and the workspace lockfile. A newly qualified capsule must never
-# reuse an older signed agentd runtime.
+# The hash covers TS sources, the bundler and minifier scripts, the minify
+# switch, pinned provider bytes and dependencies, package metadata, and the
+# workspace lockfile. A newly qualified capsule must never reuse an older
+# signed agentd runtime.
 agentd_input_hash() {
   (
     cd "${ROOT_DIR}"
+    {
     /usr/bin/find \
       agentd/src \
       agentd/web \
+      agentd/scripts/build.mjs \
       Picky/Resources/Localizable.xcstrings \
       agentd/vendor/async-task-providers \
       agentd/async-task-providers.lock.json \
@@ -237,12 +240,15 @@ agentd_input_hash() {
       agentd/package.json \
       agentd/tsconfig.json \
       scripts/package-agentd-runtime.sh \
+      scripts/minify-agentd-dist.mjs \
       scripts/install-async-task-providers.mjs \
       docs/user-manual.md \
       pnpm-lock.yaml \
       -type f -not -path '*/.generated/*' -print0 2>/dev/null \
       | LC_ALL=C sort -z \
-      | /usr/bin/xargs -0 /usr/bin/shasum -a 256 \
+      | /usr/bin/xargs -0 /usr/bin/shasum -a 256
+    printf 'minify=%s\n' "${PICKY_SKIP_AGENTD_MINIFY:-0}"
+    } \
       | /usr/bin/shasum -a 256 \
       | /usr/bin/awk '{print $1}'
   )

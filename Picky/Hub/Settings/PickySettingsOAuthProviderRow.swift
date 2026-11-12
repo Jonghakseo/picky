@@ -200,6 +200,9 @@ struct PickySettingsOAuthProviderRow: View {
                 if limits.weekly != nil {
                     PickyOAuthAccountMeter(title: "usageLimits.weekly", window: limits.weekly, mode: usageMode)
                 }
+                ForEach(limits.models ?? []) { model in
+                    PickyOAuthAccountMeter(title: PickyL10nKey("usageLimits.model.weekly", argument: model.model), window: model.window, mode: usageMode)
+                }
                 if limits.isSessionExhausted {
                     Text(verbatim: PickyUsageLimitsPresentation.resetText(limits.session, now: Date()))
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)

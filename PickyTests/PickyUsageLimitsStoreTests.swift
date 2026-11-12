@@ -80,7 +80,13 @@ struct PickyUsageLimitsStoreTests {
         #expect(codex.isStale)
         #expect(codex.session == nil)
         #expect(codex.weekly?.remainingPercent == 80)
-        #expect(snapshot.provider(.anthropic)?.resets?.available == 1)
+        let claude = try #require(snapshot.provider(.anthropic))
+        #expect(claude.resets?.available == 1)
+        // A model's weekly allowance and its resets arrive apart from the weekly ones.
+        #expect(claude.models?.map(\.model) == ["Fable"])
+        #expect(claude.models?.first?.window.remainingPercent == 18)
+        #expect(claude.modelResets?.first?.resets.available == 2)
+        #expect(snapshot.accounts(of: .anthropic).first?.models?.first?.window.remainingPercent == 18)
     }
 
     @Test func presentationUsesRemainingShareAndModelProvider() {

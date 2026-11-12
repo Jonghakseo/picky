@@ -21,6 +21,17 @@ export interface UsageLimitResets {
   nextExpiresAt: string | null;
 }
 
+/** A weekly allowance one model draws from inside the weekly window, such as Claude's "Fable". */
+export interface UsageLimitModelWindow extends UsageLimitWindow {
+  /** The provider's display name for the model. */
+  model: string;
+}
+
+/** Resets that refill one model's allowance and leave the rest of the weekly window as it is. */
+export interface UsageLimitModelResets extends UsageLimitResets {
+  model: string;
+}
+
 export interface MappedProviderUsageLimits {
   provider: UsageLimitsProviderId;
   plan: string | null;
@@ -28,7 +39,10 @@ export interface MappedProviderUsageLimits {
   subscribed: boolean;
   session: UsageLimitWindow | null;
   weekly: UsageLimitWindow | null;
+  /** Resets that refill the whole weekly window. A model's own resets are in `modelResets`. */
   resets: UsageLimitResets | null;
+  models: UsageLimitModelWindow[];
+  modelResets: UsageLimitModelResets[];
 }
 
 const SESSION_WINDOW_SECONDS = 5 * 60 * 60;
@@ -80,22 +94,55 @@ function claudeWindow(value: unknown): UsageLimitWindow | null {
   return { usedPercent: clampPercent(used), resetsAt: isoDate(window.resets_at) };
 }
 
-function claudeResets(value: unknown, now: Date): UsageLimitResets | null {
+/** `limits[]` entries of kind `weekly_scoped` that name a model: that model's share of the week. */
+function claudeModelWindows(value: unknown): UsageLimitModelWindow[] {
+  const windows: UsageLimitModelWindow[] = [];
+  for (const entry of Array.isArray(value) ? value : []) {
+    const limit = record(entry);
+    const name = record(record(limit?.scope)?.model)?.display_name;
+    const used = finiteNumber(limit?.percent);
+    if (!limit || limit.kind !== "weekly_scoped" || typeof name !== "string" || name.trim() === "" || used === undefined) continue;
+    if (windows.some((window) => window.model === name.trim())) continue;
+    windows.push({ model: name.trim(), usedPercent: clampPercent(used), resetsAt: isoDate(limit.resets_at) });
+  }
+  return windows;
+}
+
+/**
+ * The model a grant refills, or `undefined` for a grant that refills the whole week. A grant lists
+ * what it clears: `seven_day` is the week. One without it clears only a model's allowance, and the
+ * reply ties it to that model by nothing but its label, so read the label, then fall back to the
+ * only model there is. With no model to name, it counts with the weekly resets.
+ */
+function claudeGrantModel(grant: Record<string, unknown>, models: readonly string[]): string | undefined {
+  if (!Array.isArray(grant.clears) || grant.clears.includes("seven_day")) return undefined;
+  const label = typeof grant.label === "string" ? grant.label.toLowerCase() : "";
+  return models.find((model) => label.includes(model.toLowerCase())) ?? (models.length === 1 ? models[0] : undefined);
+}
+
+function claudeResets(value: unknown, models: readonly string[], now: Date): { resets: UsageLimitResets | null; modelResets: UsageLimitModelResets[] } {
   const program = record(value);
-  if (!program) return null;
-  if (program.eligible !== true) return { available: 0, nextExpiresAt: null };
-  let available = 0;
-  let nextExpiresAt: string | null = null;
+  if (!program) return { resets: null, modelResets: [] };
+  const weekly: UsageLimitResets = { available: 0, nextExpiresAt: null };
+  if (program.eligible !== true) return { resets: weekly, modelResets: [] };
+  const modelResets: UsageLimitModelResets[] = [];
   for (const entry of Array.isArray(program.grants) ? program.grants : []) {
     const grant = record(entry);
     const left = finiteNumber(grant?.resets_left);
     if (!grant || left === undefined || left < 1) continue;
     const endsAt = isoDate(grant.ends_at);
     if (endsAt && Date.parse(endsAt) <= now.getTime()) continue;
-    available += Math.floor(left);
-    if (endsAt && (!nextExpiresAt || endsAt < nextExpiresAt)) nextExpiresAt = endsAt;
+    const model = claudeGrantModel(grant, models);
+    let target: UsageLimitResets = weekly;
+    if (model !== undefined) {
+      let known = modelResets.find((resets) => resets.model === model);
+      if (!known) modelResets.push(known = { model, available: 0, nextExpiresAt: null });
+      target = known;
+    }
+    target.available += Math.floor(left);
+    if (endsAt && (!target.nextExpiresAt || endsAt < target.nextExpiresAt)) target.nextExpiresAt = endsAt;
   }
-  return { available, nextExpiresAt };
+  return { resets: weekly, modelResets };
 }
 
 /**
@@ -116,6 +163,7 @@ export function mapClaudeUsage(usage: unknown, profile: unknown, now: Date): Map
   const body = record(usage) ?? {};
   const session = claudeWindow(body.five_hour);
   const weekly = claudeWindow(body.seven_day);
+  const models = claudeModelWindows(body.limits);
   const { plan, subscribed } = claudePlan(profile);
   return {
     provider: "anthropic",
@@ -124,7 +172,8 @@ export function mapClaudeUsage(usage: unknown, profile: unknown, now: Date): Map
     subscribed: subscribed ?? (session !== null || weekly !== null),
     session,
     weekly,
-    resets: claudeResets(body.cedar_ember, now),
+    ...claudeResets(body.cedar_ember, models.map((window) => window.model), now),
+    models,
   };
 }
 
@@ -203,6 +252,8 @@ export function mapCodexUsage(usage: unknown, resetCredits: unknown, now: Date):
     session,
     weekly,
     resets: codexResets(body, resetCredits),
+    models: [],
+    modelResets: [],
   };
 }
 
@@ -231,6 +282,9 @@ export interface ProviderUsageLimitsEntry {
   session: UsageLimitWindow | null;
   weekly: UsageLimitWindow | null;
   resets: UsageLimitResets | null;
+  /** Absent when the provider reports no per-model allowance. */
+  models?: UsageLimitModelWindow[];
+  modelResets?: UsageLimitModelResets[];
 }
 
 /**
@@ -250,6 +304,7 @@ export interface AccountUsageLimitsEntry {
   needsLogin: boolean;
   session: UsageLimitWindow | null;
   weekly: UsageLimitWindow | null;
+  models?: UsageLimitModelWindow[];
 }
 
 export interface UsageLimitsSnapshotData {

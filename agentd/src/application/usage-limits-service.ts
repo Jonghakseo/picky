@@ -154,6 +154,7 @@ export class UsageLimitsService {
         needsLogin: result.kind === "failed" && result.needsLogin,
         session: known?.session ?? null,
         weekly: known?.weekly ?? null,
+        ...(known?.models?.length ? { models: known.models } : {}),
       };
       return { account, entry, accountEntry };
     }));
@@ -185,6 +186,8 @@ export class UsageLimitsService {
       session: result.mapped.session,
       weekly: result.mapped.weekly,
       resets: result.mapped.resets,
+      ...(result.mapped.models.length > 0 ? { models: result.mapped.models } : {}),
+      ...(result.mapped.modelResets.length > 0 ? { modelResets: result.mapped.modelResets } : {}),
     };
     this.lastGood.set(key, entry);
     return entry;

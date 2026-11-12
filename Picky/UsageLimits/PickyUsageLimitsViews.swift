@@ -144,6 +144,9 @@ struct PickyHubUsageLimitCard: View {
             }
             PickyHubUsageLimitRow(title: "usageLimits.session", window: provider.session, kind: .session, now: now, mode: mode, dimmed: provider.isStale)
             PickyHubUsageLimitRow(title: "usageLimits.weekly", window: provider.weekly, kind: .weekly, now: now, mode: mode, dimmed: provider.isStale)
+            ForEach(provider.models ?? []) { model in
+                PickyHubUsageLimitRow(title: PickyL10nKey("usageLimits.model.weekly", argument: model.model), window: model.window, kind: .weekly, now: now, mode: mode, dimmed: provider.isStale)
+            }
             if !accounts.others.isEmpty { otherAccounts }
             if provider.isStale {
                 Text(provider.checkedAt == nil ? "usageLimits.error.unavailable" : "usageLimits.error.stale")
@@ -153,7 +156,10 @@ struct PickyHubUsageLimitCard: View {
                     .help(provider.errorMessage ?? "")
             }
             Divider().overlay(PickyHubTheme.Colors.borderSoft)
-            resetsRow
+            resetsRow(title: "usageLimits.resets.title", resets: provider.resets)
+            ForEach(provider.modelResets ?? []) { model in
+                resetsRow(title: PickyL10nKey("usageLimits.model.resets", argument: model.model), resets: model.resets)
+            }
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 PickyHubUsageLinkButton(title: "usageLimits.link.status", url: provider.provider.statusURL)
                 PickyHubUsageLinkButton(title: "usageLimits.link.dashboard", url: provider.provider.dashboardURL)
@@ -244,31 +250,31 @@ struct PickyHubUsageLimitCard: View {
         )
     }
 
-    private var resetsRow: some View {
+    private func resetsRow(title: PickyL10nKey, resets: PickyUsageLimitResets?) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("usageLimits.resets.title")
+            Text(l10n: title)
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
             Spacer(minLength: PickyHubTheme.Spacing.related)
             HStack(spacing: 6) {
-                if let resets = provider.resets, resets.available > 0, let expiresAt = resets.nextExpiresAt {
+                if let resets, resets.available > 0, let expiresAt = resets.nextExpiresAt {
                     Circle()
                         .fill(deadlineColor(PickyUsageResetDeadlineTone(expiresAt: expiresAt, now: now)))
                         .frame(width: 7, height: 7)
                         .accessibilityHidden(true)
                 }
-                Text(verbatim: PickyUsageLimitsPresentation.resetsText(provider.resets))
+                Text(verbatim: PickyUsageLimitsPresentation.resetsText(resets))
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
                     .monospacedDigit()
-                    .foregroundColor((provider.resets?.available ?? 0) > 0 ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textTertiary)
+                    .foregroundColor((resets?.available ?? 0) > 0 ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textTertiary)
             }
-            .help(resetsHelp)
+            .help(resetsHelp(resets))
         }
         .accessibilityElement(children: .combine)
     }
 
-    private var resetsHelp: String {
-        guard let expiresAt = provider.resets?.nextExpiresAt, (provider.resets?.available ?? 0) > 0 else { return "" }
+    private func resetsHelp(_ resets: PickyUsageLimitResets?) -> String {
+        guard let expiresAt = resets?.nextExpiresAt, (resets?.available ?? 0) > 0 else { return "" }
         return L10n.t("usageLimits.resets.expires", PickyUsageLimitsPresentation.durationText(until: expiresAt, now: now))
     }
 
@@ -342,6 +348,9 @@ private struct PickyHubUsageOtherAccountRow: View {
                 if account.weekly != nil {
                     PickyOAuthAccountMeter(title: "usageLimits.weekly", window: account.weekly, mode: mode, spelledOut: false)
                 }
+                ForEach(account.models ?? []) { model in
+                    PickyOAuthAccountMeter(title: PickyL10nKey("usageLimits.model.weekly", argument: model.model), window: model.window, mode: mode, spelledOut: false)
+                }
             }
             // An account that is nearly out is only worth switching to once it resets.
             if PickyUsageLimitTone(window: account.session) == .danger {
@@ -354,7 +363,7 @@ private struct PickyHubUsageOtherAccountRow: View {
 }
 
 struct PickyHubUsageLimitRow: View {
-    let title: LocalizedStringKey
+    let title: PickyL10nKey
     let window: PickyUsageLimitWindow?
     let kind: PickyUsageLimitWindowKind
     let now: Date
@@ -366,7 +375,7 @@ struct PickyHubUsageLimitRow: View {
         // Stale values have no trustworthy pace against the current clock.
         let pace = dimmed ? nil : PickyUsageLimitPace(window: window, kind: kind, now: now)
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            Text(title)
+            Text(l10n: title)
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
             PickyUsageLimitBar(
@@ -504,16 +513,13 @@ struct PickyHUDUsageLimitsSection: View {
                     }
                     row("usageLimits.session", provider.session, mode: store.displayMode, now: context.date)
                     row("usageLimits.weekly", provider.weekly, mode: store.displayMode, now: context.date)
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("usageLimits.resets.title")
-                            .font(PickyHUDTypography.status)
-                            .foregroundColor(DS.Colors.textSecondary)
-                        Spacer(minLength: DS.Spacing.space1)
-                        Text(verbatim: PickyUsageLimitsPresentation.resetsText(provider.resets))
-                            .font(PickyHUDTypography.metaMonospacedSemibold)
-                            .foregroundColor(DS.Colors.textPrimary)
+                    ForEach(provider.models ?? []) { model in
+                        row(PickyL10nKey("usageLimits.model.weekly", argument: model.model), model.window, mode: store.displayMode, now: context.date)
                     }
-                    .accessibilityElement(children: .combine)
+                    resetsRow("usageLimits.resets.title", provider.resets)
+                    ForEach(provider.modelResets ?? []) { model in
+                        resetsRow(PickyL10nKey("usageLimits.model.resets", argument: model.model), model.resets)
+                    }
                     if provider.isStale {
                         Text(provider.checkedAt == nil ? "usageLimits.error.unavailable" : "usageLimits.error.stale")
                             .font(PickyHUDTypography.meta)
@@ -537,11 +543,24 @@ struct PickyHUDUsageLimitsSection: View {
         }
     }
 
-    private func row(_ title: LocalizedStringKey, _ window: PickyUsageLimitWindow?, mode: PickyUsageLimitDisplayMode, now: Date) -> some View {
+    private func resetsRow(_ title: PickyL10nKey, _ resets: PickyUsageLimitResets?) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(l10n: title)
+                .font(PickyHUDTypography.status)
+                .foregroundColor(DS.Colors.textSecondary)
+            Spacer(minLength: DS.Spacing.space1)
+            Text(verbatim: PickyUsageLimitsPresentation.resetsText(resets))
+                .font(PickyHUDTypography.metaMonospacedSemibold)
+                .foregroundColor(DS.Colors.textPrimary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ title: PickyL10nKey, _ window: PickyUsageLimitWindow?, mode: PickyUsageLimitDisplayMode, now: Date) -> some View {
         let tone = PickyUsageLimitTone(window: window)
         return VStack(alignment: .leading, spacing: DS.Spacing.space1) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title)
+                Text(l10n: title)
                     .font(PickyHUDTypography.status)
                     .foregroundColor(DS.Colors.textSecondary)
                 Spacer(minLength: DS.Spacing.space1)

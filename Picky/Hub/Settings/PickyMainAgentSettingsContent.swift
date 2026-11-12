@@ -309,14 +309,15 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             detailText: Text(l10n: "settings.models.pickleNames.detail"),
             controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
         ) {
-            HStack(spacing: DS.Spacing.space2) {
-                modelMenu(title: L10n.t("settings.models.pickleNames"), selection: $pickleAutoNameModelPattern, automaticTitle: presetTitle)
-                    .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
-                    .disabled(!pickleAutoNameEnabled)
+            // The switch comes first so the menu keeps the right edge the model menus above share.
+            HStack(spacing: DS.Spacing.space3) {
                 Toggle(L10n.t("settings.models.pickleNames.toggle"), isOn: $pickleAutoNameEnabled)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .tint(PickyHubTheme.Colors.action)
+                modelMenu(title: L10n.t("settings.models.pickleNames"), selection: $pickleAutoNameModelPattern, automaticTitle: presetTitle)
+                    .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
+                    .disabled(!pickleAutoNameEnabled)
             }
             .onChange(of: pickleAutoNameModelPattern) { _, _ in save() }
             .onChange(of: pickleAutoNameEnabled) { _, _ in save() }

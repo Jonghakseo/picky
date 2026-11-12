@@ -45,13 +45,14 @@ nonisolated final class PickyMeetingTrackWriter {
     /// then the audio) start at `start` on the track's timeline.
     func append(_ buffer: AVAudioPCMBuffer, position: TimeInterval) throws -> (start: Int, samples: [Float]) {
         var samples = try convert(buffer)
+        let captured = samples.count
         let target = Int((position * PickyMeetingAudio.sampleRate).rounded())
         let start = writtenSamples
         if writtenSamples == 0 || Double(target - writtenSamples) / PickyMeetingAudio.sampleRate > Self.gapTolerance {
             let gap = target - writtenSamples
             if gap > 0 { samples.insert(contentsOf: [Float](repeating: 0, count: gap), at: 0) }
         }
-        capturedSamples += samples.count
+        capturedSamples += captured
         try write(samples)
         return (start, samples)
     }

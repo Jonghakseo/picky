@@ -25,6 +25,8 @@ const values: CoreSettingsValues = {
   "pickleAgent.defaultCwd": "/tmp/pickles",
   "memory.cleanupModel": "",
   "meetingNotes.model": "",
+  "pickleAgent.autoName": true,
+  "pickleAgent.autoNameModel": "",
 };
 const base = { protocolVersion: PROTOCOL_VERSION } as const;
 const socket = {} as WebSocket;

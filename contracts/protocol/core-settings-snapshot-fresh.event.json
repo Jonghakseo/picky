@@ -17,7 +17,9 @@
     "mainAgent.taskModelPresets": {},
     "pickleAgent.defaultCwd": "/Users/me/Library/Application Support/Picky/Workspace",
     "memory.cleanupModel": "",
-    "meetingNotes.model": ""
+    "meetingNotes.model": "",
+    "pickleAgent.autoName": true,
+    "pickleAgent.autoNameModel": ""
   },
   "unsetKeys": [
     "mainAgent.model",
@@ -32,6 +34,8 @@
     "mainAgent.taskModelPresets",
     "pickleAgent.defaultCwd",
     "memory.cleanupModel",
-    "meetingNotes.model"
+    "meetingNotes.model",
+    "pickleAgent.autoName",
+    "pickleAgent.autoNameModel"
   ]
 }

@@ -16,6 +16,8 @@ const stored: CoreSettingsValues = {
   "pickleAgent.defaultCwd": "/tmp/pickles",
   "memory.cleanupModel": "",
   "meetingNotes.model": "",
+  "pickleAgent.autoName": true,
+  "pickleAgent.autoNameModel": "",
 };
 
 const everyValue = [

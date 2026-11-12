@@ -40,6 +40,10 @@ import { createMcpServerConfigTool, type McpServerConfigToolPort } from "./runti
 import { McpServerProposalStore } from "./application/mcp-server-proposals.js";
 import { createConnectorsService } from "./features/connectors/compose.js";
 import { InProcessConnectorsAccess, RemoteConnectorsAccess, type ConnectorsAccess } from "./features/connectors/access.js";
+import { LazyPickleTitles, RemotePickleTitles } from "./features/pickle-titles/access.js";
+import { pickleTitleModel } from "./features/pickle-titles/model.js";
+import { PickleTitleService } from "./features/pickle-titles/service.js";
+import type { PickleTitleSource } from "./domain/pickle-title.js";
 import type { ConnectorsService } from "./features/connectors/connectors-service.js";
 import { PiSubscriptionCredentials } from "./runtime/pi-subscription-credentials.js";
 import { UsageLimitsService } from "./application/usage-limits-service.js";
@@ -433,6 +437,35 @@ function createMeetingNotes(
 }
 
 /**
+ * Where a Pickle asks for its name. A child asks the primary over the Host's session endpoint; the primary asks its own service,
+ * which it composes after the core settings and Tasks it reads (`attach`).
+ */
+function pickleTitleSources(config: AgentdConfig): { source: PickleTitleSource; attach: (service: PickleTitleService | undefined) => PickleTitleService | undefined } {
+  if (config.mode === "child") return { source: new RemotePickleTitles({ appSupportDir: config.appSupportDir }), attach: (service) => service };
+  let attached: PickleTitleService | undefined;
+  return {
+    source: new LazyPickleTitles(() => attached),
+    attach: (service) => { attached = service; return service; },
+  };
+}
+
+/**
+ * Primary daemon only, and never with the mock runtime: names Pickles for every Pickle's daemon (`generatePickleTitle`). Like
+ * meeting notes it runs in memory and leaves no transcript, so its tokens go to the Hub's usage journal.
+ */
+function createPickleTitles(config: AgentdConfig, coreSettings: CoreSettingsStore | undefined, mainTasks: MainTaskBundle | undefined): PickleTitleService | undefined {
+  if (config.mode !== "primary" || config.useMockRuntime) return undefined;
+  return new PickleTitleService({
+    completer: new PiTextCompleter({
+      cwd: config.mainAgentCwd,
+      modelSelection: () => pickleTitleModel(coreSettings, mainTasks),
+      onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
+    }),
+    enabled: () => coreSettings?.snapshot().settings["pickleAgent.autoName"] ?? true,
+  });
+}
+
+/**
  * The model cleanup runs with: the one chosen in Picky's settings, or else the Task fast tier's model and thinking
  * level. Never Pi's default model, which follows Pi's own settings rather than Picky's.
  */
@@ -466,7 +499,8 @@ function createIntegrations(config: AgentdConfig) {
   // The main agent proposes MCP server changes; the primary keeps them until the user applies one in the Hub.
   const proposals = config.mode === "primary" ? new McpServerProposalStore(admin) : undefined;
   const serverOptions = { mcpServerAdmin: admin, watchMcpConfig: config.mode === "primary", ...(proposals ? { mcpServerProposals: proposals } : {}) };
-  return { connectors: createConnectors(config, admin), mcp: { proposals, serverOptions } };
+  // Pickles reach the primary for their names the way Google tools reach it for a token.
+  return { connectors: createConnectors(config, admin), mcp: { proposals, serverOptions }, pickleTitles: pickleTitleSources(config) };
 }
 
 function createConnectors(config: AgentdConfig, notion: McpServerAdmin): { service?: ConnectorsService; access?: ConnectorsAccess } {
@@ -509,7 +543,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const pickleCompletionRef: { current?: (request: PickleCompletionForwardRequest) => Promise<void> } = {};
   const pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> } = {};
   const childIdleRef: { current?: ChildIdleRelease } = {};
-  const { connectors, mcp } = createIntegrations(config);
+  const { connectors, mcp, pickleTitles } = createIntegrations(config);
   const mainTaskBundleRef: { current?: MainTaskBundle } = {};
   const inboxRequestRef: InboxRequestRef = {};
   const inboxAccess = createDaemonInboxAccess(config, supervisorRef, mainTaskBundleRef, inboxRequestRef);
@@ -519,7 +553,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     if (!githubRequestRef.current) throw new GithubRequestError("githubUnavailable", GITHUB_UNAVAILABLE);
     return githubRequestRef.current(sessionId, operation);
   });
-  const { runtime, hostedAsync } = createPickleRuntime(config, overrides, connectors.access, inboxAccess, githubAccess);
+  const { runtime, hostedAsync } = createPickleRuntime(config, overrides, connectors.access, inboxAccess, githubAccess, pickleTitles.source);
   enterFolderWhenItReturns(config, cwdStabilization, runtime);
 
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
@@ -609,6 +643,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     coreSettings,
     memory,
     memoryDreaming, meetingNotes: createMeetingNotes(config, coreSettings, mainTaskBundle, connectors.access, memory),
+    pickleTitles: pickleTitles.attach(createPickleTitles(config, coreSettings, mainTaskBundle)),
     ...mainTaskServerOptions(mainTaskBundle),
   });
   pickleCompletionRef.current = (request) => server.requestPickleCompletion(request);
@@ -785,7 +820,7 @@ function asyncAdmissionDraining(config: AgentdConfig): boolean {
   }
 }
 
-function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, connectorsAccess?: ConnectorsAccess, inbox?: InboxAccess, github?: GithubFollowAccess): { runtime: AgentRuntime; hostedAsync: boolean } {
+function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, connectorsAccess?: ConnectorsAccess, inbox?: InboxAccess, github?: GithubFollowAccess, pickleTitles?: PickleTitleSource): { runtime: AgentRuntime; hostedAsync: boolean } {
   const capsule = config.useMockRuntime ? undefined : qualifyAsyncProviders(overrides.asyncProviderCapsule?.root, overrides.asyncProviderCapsule?.lockPath);
   const hostedAsync = capsule !== undefined;
   logAgentd("async task rollout", { requested: config.asyncTaskRollout ?? "on", capsuleQualified: hostedAsync });
@@ -811,6 +846,7 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, 
     ...(connectorsAccess ? { connectors: connectorsAccess } : {}),
     ...(inbox ? { inbox } : {}),
     ...(github ? { github } : {}),
+    ...(pickleTitles ? { pickleTitles } : {}),
   }), hostedAsync };
 }
 

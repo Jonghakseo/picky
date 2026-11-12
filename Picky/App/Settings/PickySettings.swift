@@ -647,6 +647,10 @@ struct PickySettings: Codable, Equatable {
     var memoryCleanupModelPattern: String
     /// Model for meeting notes (`provider/id`). Empty follows the Task fast level.
     var meetingNotesModelPattern: String
+    /// Whether Picky names a new Pickle from its first message. A name the user gives always wins.
+    var pickleAutoNameEnabled: Bool
+    /// Model that names Pickles (`provider/id`). Empty follows the Task fast level.
+    var pickleAutoNameModelPattern: String
     var screenContextScope: PickyScreenContextScope
     var armedPickleDispatchMode: PickyArmedPickleDispatchMode
     var screenshotQuality: PickyScreenshotQuality
@@ -845,6 +849,8 @@ struct PickySettings: Codable, Equatable {
         taskModelPresets: PickyTaskModelPresetSettings = .automatic,
         memoryCleanupModelPattern: String = "",
         meetingNotesModelPattern: String = "",
+        pickleAutoNameEnabled: Bool = true,
+        pickleAutoNameModelPattern: String = "",
         screenContextScope: PickyScreenContextScope = .focusedScreen,
         armedPickleDispatchMode: PickyArmedPickleDispatchMode = .followUp,
         screenshotQuality: PickyScreenshotQuality = .onePointFive,
@@ -936,6 +942,8 @@ struct PickySettings: Codable, Equatable {
         self.taskModelPresets = taskModelPresets
         self.memoryCleanupModelPattern = memoryCleanupModelPattern
         self.meetingNotesModelPattern = meetingNotesModelPattern
+        self.pickleAutoNameEnabled = pickleAutoNameEnabled
+        self.pickleAutoNameModelPattern = pickleAutoNameModelPattern
         self.screenContextScope = screenContextScope
         self.armedPickleDispatchMode = armedPickleDispatchMode
         self.screenshotQuality = screenshotQuality
@@ -1131,6 +1139,7 @@ struct PickySettings: Codable, Equatable {
         copy.taskModelPresets = taskModelPresets.normalized
         copy.memoryCleanupModelPattern = memoryCleanupModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.meetingNotesModelPattern = meetingNotesModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.pickleAutoNameModelPattern = pickleAutoNameModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.hudCardSizes = hudCardSizes.mapValues { $0.clamped() }
         copy.pinnedPickleCwds = Self.normalizedPinnedPickleCwds(pinnedPickleCwds)
         copy.recentPickleCwds = Self.normalizedRecentPickleCwds(recentPickleCwds, excluding: copy.pinnedPickleCwds)
@@ -1192,6 +1201,8 @@ struct PickySettings: Codable, Equatable {
         case taskModelPresets
         case memoryCleanupModelPattern
         case meetingNotesModelPattern
+        case pickleAutoNameEnabled
+        case pickleAutoNameModelPattern
         case screenContextScope
         case armedPickleDispatchMode
         case screenshotQuality
@@ -1301,6 +1312,8 @@ struct PickySettings: Codable, Equatable {
         taskModelPresets = try container.decodeIfPresent(PickyTaskModelPresetSettings.self, forKey: .taskModelPresets) ?? defaults.taskModelPresets
         memoryCleanupModelPattern = try container.decodeIfPresent(String.self, forKey: .memoryCleanupModelPattern) ?? defaults.memoryCleanupModelPattern
         meetingNotesModelPattern = try container.decodeIfPresent(String.self, forKey: .meetingNotesModelPattern) ?? defaults.meetingNotesModelPattern
+        pickleAutoNameEnabled = try container.decodeIfPresent(Bool.self, forKey: .pickleAutoNameEnabled) ?? defaults.pickleAutoNameEnabled
+        pickleAutoNameModelPattern = try container.decodeIfPresent(String.self, forKey: .pickleAutoNameModelPattern) ?? defaults.pickleAutoNameModelPattern
         screenContextScope = try container.decodeIfPresent(PickyScreenContextScope.self, forKey: .screenContextScope) ?? defaults.screenContextScope
         armedPickleDispatchMode = try container.decodeIfPresent(PickyArmedPickleDispatchMode.self, forKey: .armedPickleDispatchMode) ?? defaults.armedPickleDispatchMode
         screenshotQuality = try container.decodeIfPresent(PickyScreenshotQuality.self, forKey: .screenshotQuality) ?? defaults.screenshotQuality

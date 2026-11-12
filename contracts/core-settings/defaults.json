@@ -13,6 +13,8 @@
     "mainAgent.taskModelPresets": {},
     "pickleAgent.defaultCwd": "/picky-contract/Application Support/Picky/Workspace",
     "memory.cleanupModel": "",
-    "meetingNotes.model": ""
+    "meetingNotes.model": "",
+    "pickleAgent.autoName": true,
+    "pickleAgent.autoNameModel": ""
   }
 }

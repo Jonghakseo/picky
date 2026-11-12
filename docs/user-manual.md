@@ -661,7 +661,7 @@ Header actions:
 | Click the archive box | Archive the Pickle straight from the header. Also available as `Cmd + Delete`, including when its empty message composer is focused. |
 | Open ellipsis menu | Shows terminal/session actions. |
 
-Renaming saves the Pickle's display name without starting work or changing its Pi session file. You can also type `/name <new title>` directly in the composer or use `picky pickle-rename`. All three update the same Picky name.
+Renaming saves the Pickle's display name without starting work or changing its Pi session file. You can also type `/name <new title>` directly in the composer or use `picky pickle-rename`. All three update the same Picky name. A Pickle you have not named gets a name from its first message while **Pickle names** is on ([13.3](#133-main-agent-and-models-accounts-and-agents)); a name you give always stays.
 
 The header may also show a context-usage percentage/bar. It gives a quick view of how full the Pickle's context window is. The bar becomes more urgent as usage grows, turning amber above roughly 70% and red above roughly 90%. Hover it to see token counts when available.
 
@@ -1114,7 +1114,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 | Group | Cards |
 | --- | --- |
 | General | App language, **Open Picky at login**, appearance, text sizes, and **Updates**. |
-| Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, Task models, and the background-work models for memory cleanup and meeting notes). |
+| Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, Task models, and the background-work models for memory cleanup, meeting notes, and Pickle names). |
 | Voice and input | **Speech recognition**, **Meeting transcription**, **Meeting helpers**, **Spoken replies**, **Shortcuts**, and **Sending to a working Pickle**. |
 | Screen and overlays | **Screen capture**, **Cursor**, and **Bubbles**. |
 | Pickles and workspace | **Work folders** and **Archive**. |
@@ -1164,6 +1164,7 @@ The **Main agent** card holds the agent's name, its working folder, and its inst
 | Task models | One model and reasoning level for each Task level: **Fast** (simple, well-defined work), **Balanced** (most work), and **Powerful** (hard or broad work). The main agent picks the level when it starts the Task, and uses **Balanced** when it does not say. **Automatic** follows the account of Picky's own model, and the menu shows what it runs now. Fast, Balanced, and Powerful use Low, Medium, and High reasoning on gpt-6-luna, gpt-6.1-sol, and gpt-6-astra for ChatGPT and OpenAI accounts, or on Claude Haiku, Sonnet, and Opus for Anthropic; other accounts use Picky's own model and change only the reasoning level. Choosing only a model keeps the level's automatic reasoning. **Preset** above sets these levels together with the main agent and Pickle models. Changes apply to Tasks that start next. If you're signed out of a chosen model, Tasks at that level don't start and Picky says why. |
 | Automatic memory cleanup | **Follow Fast level** (default) uses the Fast Task level's model and reasoning, or choose a model. It never falls back to Pi's default model; if the chosen model can't be used, the cleanup fails and the Memory page says why. |
 | Meeting notes | **Follow Fast level** (default) uses the Fast Task level's model, or choose a model. Under **Background work**, next to **Automatic memory cleanup**. This model writes a meeting's summary and action items when it ends; its reasoning level is always the Fast level's. It never falls back to Pi's default model. |
+| Pickle names | On (default) or off, and the model that names Pickles: **Follow Fast level** (default) uses the Fast Task level's model, or choose a model. Under **Background work**. A new Pickle without a name gets one from its first message, written in that message's language with the least reasoning the model allows; the turn does not wait for it. A name you give (renaming, `/name`, a title a hand-off or the CLI sets) stays. If the model fails, Picky tries again on the Pickle's next message. This replaces the Auto name plugin, which Picky now leaves out of its sessions; Hub offers to remove an installed copy. |
 
 Screen capture settings are in **Screen and overlays** ([13.7](#137-screen-overlays-notifications-and-privacy)), the input-target delivery choice is in **Voice and input** ([13.6](#136-voice-stt--tts-voice-and-input)), and the Pi paths are in **Advanced and diagnostics** ([13.9](#139-advanced-and-diagnostics)).
 

@@ -10,6 +10,7 @@ import { feedbackEventLogFields } from "./features/feedback/log-fields.js";
 import { memoryEventLogFields } from "./features/memory/log-fields.js";
 import { memoryDreamingEventLogFields } from "./features/memory-dreaming/log-fields.js";
 import { meetingNotesEventLogFields } from "./features/meeting-notes/log-fields.js";
+import { pickleTitlesEventLogFields } from "./features/pickle-titles/log-fields.js";
 import type { EventEnvelope, parseCommand } from "./protocol.js";
 
 // eslint-disable-next-line complexity, max-lines-per-function -- This exhaustive protocol projection intentionally mirrors every command variant without executing behavior.
@@ -192,6 +193,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
     case "getUsageLimits":
       return { commandId: command.id, type: command.type, force: command.force ? 1 : 0 };
+    case "generatePickleTitle":
+      return { commandId: command.id, type: command.type, messageChars: command.message.length };
     case "summarizeMeetingTranscript":
       return { commandId: command.id, type: command.type, meetingId: command.meetingId, transcriptChars: command.transcript.length, attendees: command.attendees.length, keptActions: command.keptActions.length };
     case "listMeetingCalendarEvents":
@@ -269,6 +272,11 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
   }
 }
 
+/** The primary's answers to a model request another process made: meeting notes for the Host, a Pickle's name for its daemon. */
+function primaryModelAnswerLogFields(event: Extract<EventEnvelope, { type: "meetingSummaryResult" | "meetingCalendarEventsResult" | "meetingBriefingResult" | "meetingCandidatesResult" | "pickleTitleResult" }>): Record<string, string | number | undefined> {
+  return event.type === "pickleTitleResult" ? pickleTitlesEventLogFields(event) : meetingNotesEventLogFields(event);
+}
+
 /** What a daemon asks the Host for: a Pickle created in a child, a completion routed, an idle release decided. */
 function hostRequestEventLogFields(event: Extract<EventEnvelope, { type: "pickleCreationRequested" | "pickleCompletionRequested" | "pickleIdleReleaseRequested" | "inboxRequested" | "githubRequested" }>): Record<string, string | number | undefined> {
   switch (event.type) {
@@ -334,7 +342,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, records: event.snapshot?.records.length, samples: event.snapshot?.usageSamples.length, errorChars: event.errorMessage?.length };
     case "usageLimitsResult":
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, providers: event.snapshot?.providers.length, errorChars: event.errorMessage?.length ?? undefined };
-    case "meetingSummaryResult": case "meetingCalendarEventsResult": case "meetingBriefingResult": case "meetingCandidatesResult": return meetingNotesEventLogFields(event);
+    case "meetingSummaryResult": case "meetingCalendarEventsResult": case "meetingBriefingResult": case "meetingCandidatesResult": case "pickleTitleResult": return primaryModelAnswerLogFields(event);
     case "mainTasksUpdated": return { eventId: event.id, type: event.type, tasks: event.tasks.length, decisions: event.decisions.length };
     case "mainTaskModelPresets": return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };
     case "alarmsUpdated": case "alarmCommandResult": return { eventId: event.id, type: event.type, commandId: event.type === "alarmCommandResult" ? event.commandId : undefined, alarms: event.alarms.length };

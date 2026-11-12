@@ -48,6 +48,9 @@ import { createPickyCliCallerBinding, createPickyCliContextExtension } from "./p
 import { pickyMcpExtensions, type PickyMcpRuntimeTarget } from "./picky-mcp.js";
 import { createPickyConnectorsExtension } from "./picky-connectors-extension.js";
 import { createPickyInboxExtension } from "./picky-inbox-extension.js";
+import { createPickyAutoNameExtension } from "./picky-auto-name-extension.js";
+import { withoutReplacedExtensions } from "./replaced-extensions.js";
+import type { PickleTitleSource } from "../domain/pickle-title.js";
 import { createPickyGithubExtension } from "./picky-github-extension.js";
 import type { GithubFollowAccess } from "../domain/github-follow.js";
 import type { InboxAccess } from "../domain/inbox.js";
@@ -66,6 +69,10 @@ function inboxExtensions(access: InboxAccess | undefined, sessionId: string): In
 
 function githubExtensions(access: GithubFollowAccess | undefined, sessionId: string): InlineExtension[] {
   return access ? [createPickyGithubExtension(access, sessionId)] : [];
+}
+
+function autoNameExtensions(source: PickleTitleSource | undefined, sessionId: string): InlineExtension[] {
+  return source ? [createPickyAutoNameExtension(source, sessionId)] : [];
 }
 
 // Re-exported so existing importers keep working.
@@ -99,6 +106,8 @@ export interface PiSdkRuntimeOptions {
   inbox?: InboxAccess;
   /** The pull request tools (`pr_follow`, `pr_unfollow`), bound to each handle's session. Pickles only. Absent: no pull request tools. */
   github?: GithubFollowAccess;
+  /** Names an unnamed Pickle from its first message (Settings > Pickle names). Pickles only. Absent: no naming. */
+  pickleTitles?: PickleTitleSource;
   /** Shortens the stream idle timeout and retry backoff for a conversation the user is watching. */
   mainAgentNetworkPolicy?: boolean;
   /** Asks providers for their long prompt-cache lifetime so a pause between turns does not rewrite the prefix. */
@@ -269,14 +278,15 @@ export class PiSdkRuntime implements AgentRuntime {
       // context must name. An extension reload does not come through here, which is exactly why
       // a reload keeps the identity a running command was already given.
       cliCallerBinding.bindPiSession(sessionManager.getSessionId());
-      const resourceLoaderOptions = this.options.resourceLoaderOptions;
+      // Packages Picky replaced with its own features stay out of Picky's sessions (`replaced-extensions.ts`).
+      const resourceLoaderOptions = withoutReplacedExtensions(this.options.resourceLoaderOptions);
       const { settingsManager, providerOptions, refresh } = await prepareAsyncProviderResources(this.options.asyncProviderPaths, resourceLoaderOptions, runtimeCwd, agentDir);
       const ordinaryBus = this.options.asyncProviderPaths ? ordinaryExtensionBus(externalDeliveryEventBus) : externalDeliveryEventBus;
       const mcpFactories = this.options.mcpTarget ? await pickyMcpExtensions(this.options.mcpTarget, agentDir) : [];
       // The rewrite observer must be the last `input` handler to see every transform. The composed
       // loader runs owned providers after ordinary extensions, so it ends whichever loader runs last.
       const loadsOwnedProviders = refresh !== undefined && settingsManager !== undefined;
-      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), ...githubExtensions(this.options.github, sessionId), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
+      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), ...githubExtensions(this.options.github, sessionId), ...autoNameExtensions(this.options.pickleTitles, sessionId), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
       const normalOptions = {
         ...resourceLoaderOptions, ...providerOptions,
         eventBus: ordinaryBus,

@@ -96,6 +96,21 @@ describe("buildContextSnapshot", () => {
     expect(snapshot.entries[1].text).toContain('"api_key": [redacted]');
   });
 
+  it("redacts fine-grained GitHub tokens, GitLab tokens, and PEM private keys", () => {
+    const pem = "-----BEGIN RSA PRIVATE KEY-----\nMIIEabc\ndef==\n-----END RSA PRIVATE KEY-----";
+    const snapshot = buildContextSnapshot([
+      { type: "message", message: { role: "user", content: `pat github_pat_${"A".repeat(82)} here` } },
+      { type: "message", message: { role: "user", content: `gitlab glpat-${"b".repeat(20)} here` } },
+      { type: "message", message: { role: "user", content: `key:\n${pem}\nend` } },
+    ]);
+
+    expect(snapshot.entries.map((entry) => entry.text)).toEqual([
+      "pat [redacted] here",
+      "gitlab [redacted] here",
+      "key:\n[redacted]\nend",
+    ]);
+  });
+
   it("survives corrupt input", () => {
     expect(buildContextSnapshot([]).entries).toEqual([]);
     expect(buildContextSnapshot([{ type: "message" }, { type: "message", message: {} }]).entries).toEqual([]);

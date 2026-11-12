@@ -18,6 +18,10 @@ import { MemoryGithubWatchStore } from "./watch-store.js";
 const MIN = 60_000;
 const REPO = "creatrip/picky";
 const REF = { repo: REPO, number: 812 };
+/** A pull request whose CI has not finished: turning auto-management on finds no CI result standing on it. */
+const RUNNING: FakePr["jobs"] = [{ name: "build", status: "IN_PROGRESS" }];
+const PASSED: FakePr["jobs"] = [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }];
+const FAILED: FakePr["jobs"] = [{ name: "lint", status: "COMPLETED", conclusion: "FAILURE" }];
 
 interface FakeSession {
   cwd: string;
@@ -51,6 +55,10 @@ class Harness {
   accountLooks = 0;
   /** Runs once GitHub answered a read and before the service sees the answer. */
   onGraphqlAnswered: (() => void) | undefined;
+  /** Runs while a hand-off is on its way to the Pickle's daemon, before the service hears it arrived. */
+  onHandOff: ((sessionId: string) => void | Promise<void>) | undefined;
+  /** Runs while the service waits to hear whether a Pickle is working. */
+  onReadRun: (() => void) | undefined;
   readonly connectorListeners = new Set<() => void>();
   readonly queue: GithubReadQueue;
   readonly service: GithubFollowService;
@@ -89,7 +97,10 @@ class Harness {
         const session = this.sessions.get(sessionId);
         return session ? { cwd: session.cwd, ...(session.archived ? { archived: true as const } : {}) } : undefined;
       },
-      readRun: async (sessionId) => this.sessions.get(sessionId)?.run,
+      readRun: async (sessionId) => {
+        this.onReadRun?.();
+        return this.sessions.get(sessionId)?.run;
+      },
       readBranch: async (cwd) => [...this.sessions.values()].find((session) => session.cwd === cwd)?.branch,
       findPullRequest: async (_cwd, branch) => {
         this.lookups.push(branch);
@@ -100,6 +111,7 @@ class Harness {
       handOff: async (sessionId, text, reference) => {
         if (this.handOffError) throw this.handOffError;
         this.handOffs.push({ sessionId, text, reference });
+        await this.onHandOff?.(sessionId);
       },
       note: async (sessionId, { text, presentation }) => void this.notes.push({ sessionId, text, presentation }),
       runGh: async (cwd, args) => {
@@ -512,7 +524,7 @@ describe("what the watching account and the PR's author wrote", () => {
 
 describe("auto-management", () => {
   it("hands a batch over once, 2 minutes after its first event, with the rules of the mode, and ends the mark when the Pickle settles", async () => {
-    const pr = await h.linked();
+    const pr = await h.linked("s1", { jobs: RUNNING });
     h.service.setAutoManage("s1", REF, true, { styleId: "ask" });
     h.github.notifications = [`${REPO}#812`];
     pr.reviews.push({ id: 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
@@ -539,7 +551,7 @@ describe("auto-management", () => {
   });
 
   it("still hands a waiting review over when the user opens the PR on GitHub before its batch window ends", async () => {
-    const pr = await h.linked();
+    const pr = await h.linked("s1", { jobs: RUNNING });
     h.service.setAutoManage("s1", REF, true, { styleId: "act" });
     h.github.notifications = [`${REPO}#812`];
     pr.reviews.push({ id: 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
@@ -648,25 +660,22 @@ describe("auto-management", () => {
   });
 
   it("hands over who approved and a full CI pass, once per head, only while auto-management runs", async () => {
-    const pr = await h.linked();
-    // Without auto-management an approval and a pass are only shown in the chip, as before.
-    pr.reviews.push({ id: 1, state: "APPROVED", author: "carol", atMs: h.nowMs + 1_000 });
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    // Without auto-management an approval and a pass are only shown in the chip.
     pr.headSha = "b".repeat(40);
+    pr.jobs = PASSED;
     await h.after(6 * MIN);
     await h.after(6 * MIN);
     expect(h.summary("s1")?.activity).toBeNull();
-
-    // Turning it on does not make the pass of head b, or carol's approval, news.
-    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    pr.headSha = "c".repeat(40);
+    pr.jobs = RUNNING;
     await h.after(6 * MIN);
-    await h.after(3 * MIN);
-    expect(h.handOffs).toEqual([]);
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
 
     // The user's own approval and a bot's are never news; another person's is, with the name.
     pr.reviews.push({ id: 2, state: "APPROVED", author: "me", atMs: h.nowMs + 1_000 });
     pr.reviews.push({ id: 3, state: "APPROVED", author: "review-bot", bot: true, atMs: h.nowMs + 1_000 });
     pr.reviews.push({ id: 4, state: "APPROVED", author: "dave", atMs: h.nowMs + 2_000 });
-    pr.headSha = "c".repeat(40);
     pr.jobs = [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }, { name: "tests", status: "IN_PROGRESS" }];
     await h.after(6 * MIN);
     expect(h.handOffs).toHaveLength(1);
@@ -688,6 +697,125 @@ describe("auto-management", () => {
     await h.after(6 * MIN);
     await h.after(6 * MIN);
     expect(h.handOffs).toHaveLength(2);
+  });
+
+  it("hands over what already stands on the PR when it is turned on: the approval and the finished CI pass, with no batch window", async () => {
+    const pr = await h.linked();
+    pr.reviews.push({ id: 1, state: "APPROVED", author: "carol", atMs: h.nowMs + 1_000 });
+    pr.reviews.push({ id: 2, state: "APPROVED", author: "review-bot", bot: true, atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    expect(h.summary("s1")?.activity).toBeNull();
+
+    h.service.setAutoManage("s1", REF, true, { styleId: "actAndMerge" });
+    await h.after(1_000);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.text).toContain("Came in: approved by @carol, and every CI check passed.");
+    expect(h.handOffs[0]!.reference).toMatchObject({ trigger: "autoManage", approvedBy: ["carol"], ciPassed: true });
+    // It is said once: nothing more comes while nothing changes.
+    await h.after(6 * MIN);
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+  });
+
+  it("hands over a CI failure that stands when it is turned on, even after the user closed its notice, but not a job held back as stuck", async () => {
+    const pr = await h.linked("s1", { jobs: FAILED });
+    expect(h.summary("s1")?.activity).toMatchObject({ kind: "ci", counts: { ciFailures: 1 } });
+    h.service.dismissActivity("s1", REF);
+    expect(h.summary("s1")?.activity).toBeNull();
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    await h.after(1_000);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.text).toContain('Came in: CI failed (job "lint").');
+
+    // Four more heads fail on the same job: the fifth in a row is held back, and turning it off and on does not hand it over.
+    for (const head of ["b", "c", "d", "e"]) {
+      pr.headSha = head.repeat(40);
+      await h.after(6 * MIN);
+      await h.after(3 * MIN);
+    }
+    expect(h.handOffs).toHaveLength(4);
+    expect(h.summary("s1")?.activity).toMatchObject({ ciAttempts: 5 });
+    h.service.setAutoManage("s1", REF, false);
+    h.service.setAutoManage("s1", REF, true);
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(4);
+  });
+
+  it("tells the Pickle how CI ended when it was woken while a job still ran", async () => {
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    h.service.setAutoManage("s1", REF, true, { styleId: "actAndMerge" });
+    pr.jobs = PASSED;
+    await h.after(MIN);
+    // A workflow that starts after the pass (one a review triggers, a re-run) runs when the pass would go out: the pass is not said.
+    pr.jobs = [...PASSED, { name: "verdict", status: "IN_PROGRESS" }];
+    pr.reviews.push({ id: 1, state: "COMMENTED", author: "alice", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.text).toContain("Came in: 1 new review from @alice.");
+    // The Pickle looked while that job ran. Its end is news, though this head passed once before.
+    pr.jobs = [...PASSED, { name: "verdict", status: "COMPLETED", conclusion: "SUCCESS" }];
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(2);
+    expect(h.handOffs[1]!.text).toContain("Came in: every CI check passed.");
+  });
+
+  it("says a head's CI result again when it turns over, and never a pass and a failure in one message", async () => {
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    h.github.notifications = [`${REPO}#812`];
+    pr.jobs = PASSED;
+    await h.after(61_000);
+    expect(h.summary("s1")?.activity).toMatchObject({ kind: "ciPassed", handling: "none" });
+    // A new commit fails before the pass went out: only the failure is true now.
+    pr.headSha = "b".repeat(40);
+    pr.jobs = FAILED;
+    await h.after(61_000);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.text).toContain('Came in: CI failed (job "lint").');
+    // The same head passes after a re-run, fails when a late job does, and passes again: each turn is said.
+    for (const [jobs, said] of [[PASSED, "Came in: every CI check passed."], [FAILED, 'Came in: CI failed (job "lint").'], [PASSED, "Came in: every CI check passed."]] as const) {
+      pr.jobs = jobs;
+      await h.after(6 * MIN);
+      await h.after(3 * MIN);
+      expect(h.handOffs.at(-1)!.text).toContain(said);
+    }
+    expect(h.handOffs).toHaveLength(4);
+  });
+
+  it("takes back a CI failure nobody was handed once the head passes", async () => {
+    const pr = await h.linked("s1", { jobs: FAILED });
+    expect(h.summary("s1")?.activity).toMatchObject({ kind: "ci", failingJob: "lint" });
+    pr.jobs = PASSED;
+    await h.after(6 * MIN);
+    expect(h.summary("s1")?.activity).toBeNull();
+    // Turned on now, only the pass is said.
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    await h.after(1_000);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.text).toContain("Came in: every CI check passed.");
+  });
+
+  it("gives a review its own batch window while a stuck CI failure is held back", async () => {
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    pr.jobs = FAILED;
+    for (const head of ["b", "c", "d", "e", "f"]) {
+      pr.headSha = head.repeat(40);
+      await h.after(6 * MIN);
+      await h.after(3 * MIN);
+    }
+    expect(h.handOffs).toHaveLength(4);
+    expect(h.summary("s1")?.activity).toMatchObject({ ciAttempts: 5 });
+    h.github.notifications = [`${REPO}#812`];
+    pr.reviews.push({ id: 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
+    await h.after(61_000);
+    expect(h.handOffs).toHaveLength(4);
+    await h.after(MIN);
+    expect(h.handOffs).toHaveLength(5);
+    expect(h.handOffs[4]!.text).toContain("Came in: 1 new review from @alice.");
   });
 
   it("sends the built-in act-and-merge style's text, which says when the Pickle may merge and keeps the other boundaries", async () => {
@@ -739,6 +867,102 @@ describe("auto-management", () => {
     expect(() => h.service.setAutoManage("s1", REF, true, { styleId: "ask" })).toThrow(GithubConnectorError);
     await h.after(15 * 24 * 60 * MIN);
     expect(h.store.listFollowed()).toEqual([]);
+  });
+});
+
+describe("what the user changes while the Host waits for GitHub or for a Pickle", () => {
+  it("keeps a PR unlinked when it is unlinked while GitHub answers a read that has news", async () => {
+    const pr = await h.linked();
+    pr.comments.push({ id: 1, author: "bob", atMs: h.nowMs + 1_000 });
+    h.onGraphqlAnswered = () => {
+      h.onGraphqlAnswered = undefined;
+      h.service.unlink("s1", REF);
+    };
+    await h.after(6 * MIN);
+    expect(h.store.listFollowed()).toEqual([]);
+    expect(h.store.listUnlinked("s1")).toHaveLength(1);
+  });
+
+  it("keeps a PR unlinked when it is unlinked while its activity is on the way to the Pickle", async () => {
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    pr.comments.push({ id: 1, author: "bob", atMs: h.nowMs + 1_000 });
+    h.onHandOff = () => h.service.unlink("s1", REF);
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.store.listFollowed()).toEqual([]);
+
+    // The same for the user's own hand-off.
+    const other = new Harness();
+    const second = await other.linked();
+    second.comments.push({ id: 1, author: "bob", atMs: other.nowMs + 1_000 });
+    await other.after(6 * MIN);
+    other.onHandOff = () => other.service.unlink("s1", REF);
+    await other.service.handOff("s1", REF);
+    expect(other.store.listFollowed()).toEqual([]);
+  });
+
+  it("keeps auto-management as the user set it while their own hand-off was on its way", async () => {
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    pr.comments.push({ id: 1, author: "bob", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    h.onHandOff = () => h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    await h.service.handOff("s1", REF);
+    expect(h.summary("s1")).toMatchObject({ autoManage: true, activity: null });
+  });
+
+  it("does not show a comment as new again when it was read while the user's hand-off was on its way", async () => {
+    const pr = await h.linked();
+    pr.comments.push({ id: 1, author: "bob", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    h.onHandOff = async () => {
+      h.onHandOff = undefined;
+      pr.comments.push({ id: 2, author: "carol", atMs: h.nowMs + 1_000 });
+      await h.after(6 * MIN);
+      expect(h.summary("s1")?.activity).toMatchObject({ counts: { comments: 2 } });
+    };
+    await h.service.handOff("s1", REF);
+    // The Pickle reads the PR after the hand-off arrived, carol's comment included.
+    expect(h.summary("s1")?.activity).toBeNull();
+    await h.after(6 * MIN);
+    expect(h.summary("s1")?.activity).toBeNull();
+  });
+
+  it("does not hand over a PR whose auto-management the user turned off while another PR's hand-off was on its way", async () => {
+    const first = await h.linked("s1", { jobs: RUNNING });
+    const second = h.github.add(fakePr({ repo: REPO, number: 813, branch: "other", jobs: RUNNING }));
+    h.session("s2", "other");
+    h.service.trackSessions(h.client, ["s1", "s2"]);
+    await h.service.pass();
+    const OTHER = { repo: REPO, number: 813 };
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    h.service.setAutoManage("s2", OTHER, true, { styleId: "act" });
+    first.comments.push({ id: 1, author: "bob", atMs: h.nowMs + 1_000 });
+    second.comments.push({ id: 2, author: "bob", atMs: h.nowMs + 1_000 });
+    // Whichever goes first, the other one is switched off while the first is on its way.
+    h.onHandOff = (sessionId) => {
+      h.onHandOff = undefined;
+      if (sessionId === "s1") h.service.setAutoManage("s2", OTHER, false);
+      else h.service.setAutoManage("s1", REF, false);
+    };
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+  });
+
+  it("keeps auto-management as the user set it while the Host asked whether the Pickle still works", async () => {
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    pr.comments.push({ id: 1, author: "bob", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    expect(h.summary("s1")?.activity).toMatchObject({ handling: "acting" });
+    h.onReadRun = () => {
+      h.onReadRun = undefined;
+      h.service.setAutoManage("s1", REF, false);
+    };
+    await h.after(3 * MIN);
+    expect(h.summary("s1")).toMatchObject({ autoManage: false, activity: null });
   });
 });
 

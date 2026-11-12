@@ -49,8 +49,12 @@ export function isHumanApproval(event: RecentEvent, context: ActivityContext): b
 }
 
 function isFromAnotherPerson(event: RecentEvent, context: ActivityContext): boolean {
-  if (event.author.isBot) return false;
-  const login = event.author.login.toLowerCase();
+  return isAnotherPerson(event.author, context);
+}
+
+function isAnotherPerson(actor: { login: string; isBot: boolean }, context: ActivityContext): boolean {
+  if (actor.isBot) return false;
+  const login = actor.login.toLowerCase();
   if (context.watchLogin !== undefined && login === context.watchLogin.toLowerCase()) return false;
   if (context.prAuthorLogin !== undefined && login === context.prAuthorLogin.toLowerCase()) return false;
   return true;
@@ -70,7 +74,8 @@ export interface Observation {
 /**
  * Folds a fresh read of the PR into its record: the state (a merge ends auto-management and starts the 14 days), new human
  * reviews and comments after the cursor, a CI failure of a head not raised yet, and the loop guards' counters. While
- * auto-management runs, human approvals and a full CI pass of a head not raised yet are news too.
+ * auto-management runs, human approvals and a full CI pass of a head not raised yet are news too. A CI result that waits to be
+ * handed over and is no longer true (a pass after a new commit, a failure after a pass) is taken back.
  */
 export function observe(record: FollowedPrRecord, status: PullRequestStatus, context: ActivityContext): Observation {
   let next: FollowedPrRecord = { ...record };
@@ -101,6 +106,11 @@ export function observe(record: FollowedPrRecord, status: PullRequestStatus, con
       changed = true;
     }
   }
+  const current = dropStalePass(next, status);
+  if (current !== next) {
+    next = current;
+    changed = true;
+  }
   if (context.watching) {
     if (status.state === "open") {
       const raised = raiseCiFailure(next, status, context.nowMs);
@@ -127,21 +137,40 @@ export function observe(record: FollowedPrRecord, status: PullRequestStatus, con
 }
 
 /**
- * A single pass starts the same-job count over (plan 5.4), the one the activity shows included. A failure held back as stuck is over
- * with it, so it is not handed over late. The same record comes back when there was nothing to restart.
+ * A single pass starts the same-job count over (plan 5.4), the one the activity shows included. Every CI failure not handed over yet
+ * is over with it, a held-back stuck one too: it is neither handed over late nor named beside the pass in one message. The same
+ * record comes back when there was nothing to restart.
  */
 function restartCiCount(record: FollowedPrRecord): FollowedPrRecord {
   const attempts = record.activity?.ciAttempts;
-  if (record.sameJobFailCount === 0 && record.sameJobName === undefined && attempts === undefined) return record;
+  const unsentFailures = record.activity ? record.activity.counts.ciFailures - record.activity.sent.ciFailures : 0;
+  if (record.sameJobFailCount === 0 && record.sameJobName === undefined && attempts === undefined && unsentFailures === 0) return record;
   const next: FollowedPrRecord = { ...record, sameJobFailCount: 0 };
   delete next.sameJobName;
-  if (!record.activity || attempts === undefined) return next;
-  const activity: StoredActivity = { ...record.activity };
+  if (!record.activity || (attempts === undefined && unsentFailures === 0)) return next;
+  const activity: StoredActivity = { ...record.activity, counts: { ...record.activity.counts, ciFailures: record.activity.sent.ciFailures } };
   delete activity.ciAttempts;
-  if (attempts >= SAME_JOB_FAILURE_LIMIT) {
-    activity.counts = { ...activity.counts, ciFailures: activity.sent.ciFailures };
-    delete activity.failingJob;
-  }
+  if (activity.counts.ciFailures === 0) delete activity.failingJob;
+  return withActivityUnlessEmpty(next, activity);
+}
+
+/**
+ * A full CI pass not handed over yet is a claim about the head as it was read then. Once a read shows something else (a new commit,
+ * a job running again, a failure), the claim goes instead of reaching the Pickle late, and so does the memory of the pass, so the
+ * head passing in full again is news. A pass already handed over stays remembered: `seenByPickle` decides about that one.
+ */
+function dropStalePass(record: FollowedPrRecord, status: PullRequestStatus): FollowedPrRecord {
+  const activity = record.activity;
+  if (!activity || activity.counts.ciPasses === activity.sent.ciPasses) return record;
+  if (status.ci.state === "passing" && status.ci.running === 0 && status.ci.total > 0 && record.passedCiHead === status.headSha) return record;
+  const next = { ...record };
+  delete next.passedCiHead;
+  return withActivityUnlessEmpty(next, { ...activity, counts: { ...activity.counts, ciPasses: activity.sent.ciPasses } });
+}
+
+/** A copy of the record with this activity, or with none when nothing in it waits and no Pickle is responding to it. */
+function withActivityUnlessEmpty(record: FollowedPrRecord, activity: StoredActivity): FollowedPrRecord {
+  const next = { ...record };
   if (activity.handling === "none" && totalOf(differenceOf(activity.counts, activity.sent)) === 0) delete next.activity;
   else next.activity = activity;
   return next;
@@ -174,19 +203,32 @@ function addApprovals(record: FollowedPrRecord, events: readonly RecentEvent[]):
 }
 
 /**
- * Every CI job of the head finished and passed. The head is remembered whatever the switch says, so a pass that came before
- * auto-management was turned on is not news when it is; it is raised only while auto-management runs, once per head.
+ * Every CI job of the head finished and passed. The head is remembered whatever the switch says, and the pass is raised only while
+ * auto-management runs, once per head (turning auto-management on raises a pass that stands then: `raiseStanding`). The pass ends
+ * the failure of this head, so the head failing again later is raised again.
  */
 function raiseCiPass(record: FollowedPrRecord, status: PullRequestStatus, context: ActivityContext): FollowedPrRecord {
   if (status.ci.running > 0 || status.ci.total === 0 || record.passedCiHead === status.headSha) return record;
-  if (!autoManaging(record, context)) return { ...record, passedCiHead: status.headSha };
+  const passed = withoutCiHead({ ...record, passedCiHead: status.headSha }, "handedCiHead", status.headSha);
+  if (!autoManaging(record, context)) return passed;
   const activity = record.activity ?? emptyActivity(context.nowMs);
   const counts = { ...activity.counts, ciPasses: activity.counts.ciPasses + 1 };
   const firstAtMs = isFullySent(activity) ? context.nowMs : activity.firstAtMs;
-  return { ...record, passedCiHead: status.headSha, activity: { ...activity, counts, firstAtMs, atMs: Math.max(activity.atMs, context.nowMs) } };
+  return { ...passed, activity: { ...activity, counts, firstAtMs, atMs: Math.max(activity.atMs, context.nowMs) } };
 }
 
-/** CI failed on a head that was not raised yet, and every job has finished: one activity per head commit. */
+/** The record without its memory of this head's last pass or failure, so the next finished result of the head is news again. */
+function withoutCiHead(record: FollowedPrRecord, key: "passedCiHead" | "handedCiHead", headSha: string): FollowedPrRecord {
+  if (record[key] !== headSha) return record;
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
+
+/**
+ * CI failed on a head that was not raised yet, and every job has finished: one activity per head commit. The failure ends the pass
+ * of this head, so the head passing again later (a re-run) is raised again.
+ */
 function raiseCiFailure(record: FollowedPrRecord, status: PullRequestStatus, nowMs: number): FollowedPrRecord {
   if (status.ci.state !== "failing" || status.ci.running > 0 || record.handedCiHead === status.headSha) return record;
   const failing = status.ciJobs.filter((job) => job.state === "failing").map((job) => job.name);
@@ -202,15 +244,26 @@ function raiseCiFailure(record: FollowedPrRecord, status: PullRequestStatus, now
   // Set or removed outright, so a count left from an earlier streak never survives a failure that starts a new one.
   if (attempts > 1) raised.ciAttempts = attempts;
   else delete raised.ciAttempts;
-  return { ...record, handedCiHead: status.headSha, ...(sameJobName === undefined ? {} : { sameJobName }), sameJobFailCount: attempts, activity: raised };
+  const failed = withoutCiHead(record, "passedCiHead", status.headSha);
+  return { ...failed, handedCiHead: status.headSha, ...(sameJobName === undefined ? {} : { sameJobName }), sameJobFailCount: attempts, activity: raised };
 }
 
 function emptyActivity(atMs: number): StoredActivity {
   return { counts: { ...NO_COUNTS }, sent: { ...NO_COUNTS }, actors: [], firstAtMs: atMs, atMs, handling: "none" };
 }
 
+/**
+ * Nothing of the activity waits to be handed over, so what comes next starts a batch window of its own. A CI failure held back as
+ * stuck waits for nothing: it would otherwise keep the first window open for good, and a later review would go out with no window.
+ */
 function isFullySent(activity: StoredActivity): boolean {
-  return ACTIVITY_COUNT_KEYS.every((key) => activity.counts[key] === activity.sent[key]);
+  return totalOf(unsentOf(activity)) === 0;
+}
+
+function unsentOf(activity: StoredActivity): ActivityCounts {
+  const stuck = (activity.ciAttempts ?? 0) >= SAME_JOB_FAILURE_LIMIT;
+  const unsent = differenceOf(activity.counts, activity.sent);
+  return stuck ? { ...unsent, ciFailures: 0 } : unsent;
 }
 
 function differenceOf(counts: ActivityCounts, sent: ActivityCounts): ActivityCounts {
@@ -227,11 +280,7 @@ function sumOf(a: ActivityCounts, b: ActivityCounts): ActivityCounts {
 
 /** What has come since the last hand-off; CI failures of a job that failed too many times are left out, they are the user's to look at. */
 export function unsentCounts(record: FollowedPrRecord): ActivityCounts {
-  const activity = record.activity;
-  if (!activity) return { ...NO_COUNTS };
-  const stuck = (activity.ciAttempts ?? 0) >= SAME_JOB_FAILURE_LIMIT;
-  const unsent = differenceOf(activity.counts, activity.sent);
-  return stuck ? { ...unsent, ciFailures: 0 } : unsent;
+  return record.activity ? unsentOf(record.activity) : { ...NO_COUNTS };
 }
 
 export function totalOf(counts: ActivityCounts): number {
@@ -284,6 +333,83 @@ export function afterAutoHandOff(record: FollowedPrRecord, nowMs: number, handed
       ...(handed.handling === "handed" ? { handedStyleName: handed.styleName } : {}),
     },
   };
+}
+
+/**
+ * A hand-off wakes the Pickle, and it reads the pull request as it is then. `status` is what the Host last read, so it stands for what
+ * the Pickle saw: unless that was the head's finished pass (or failure), the memory of having raised one for this head goes, and the
+ * result is news once it is in. Without this a Pickle woken while a job still ran (a workflow that starts after a review, a re-run)
+ * was never told how it ended, because the head had "passed" once before. With nothing read, both memories go.
+ */
+export function seenByPickle(record: FollowedPrRecord, status: PullRequestStatus | undefined): FollowedPrRecord {
+  const finished = status !== undefined && status.ci.running === 0 && status.ci.total > 0;
+  let next = record;
+  if (!(finished && status.ci.state === "passing")) next = forgetCiHead(next, "passedCiHead", status?.headSha);
+  if (!(finished && status.ci.state === "failing")) next = forgetCiHead(next, "handedCiHead", status?.headSha);
+  return next;
+}
+
+/** Like `withoutCiHead`, and with no head named (nothing was read) the memory goes whatever head it is of. */
+function forgetCiHead(record: FollowedPrRecord, key: "passedCiHead" | "handedCiHead", headSha: string | undefined): FollowedPrRecord {
+  if (record[key] === undefined) return record;
+  return withoutCiHead(record, key, headSha ?? record[key]);
+}
+
+/** Whether this change of the switch starts auto-management: from off, or from the safety net's stop. */
+export function turnsAutoManageOn(record: FollowedPrRecord, on: boolean | undefined): boolean {
+  return on === true && (!record.autoManage || record.autoManagePaused);
+}
+
+/**
+ * Auto-management was just turned on (docs/github-connector-plan.md 5.3, 2026-11-12): what stands on the pull request now goes to
+ * the Pickle once, so a PR that was approved and green before the switch does not sit there untouched. `status` is the Host's last
+ * read. Raised: the approvals of other people that stand, and the finished CI result of the head (a pass, or a failure unless that
+ * job is held back as stuck). They are facts of before now, so they wait for no batch window; a review that is still inside its own
+ * window keeps it. While CI still runs, or with nothing read, the head's memories go instead, and the result is news when it is in.
+ */
+export function raiseStanding(record: FollowedPrRecord, status: PullRequestStatus | undefined, context: ActivityContext): FollowedPrRecord {
+  if (!status) return seenByPickle(record, undefined);
+  const next = raiseStandingApprovals(record, status, context);
+  const finished = status.ci.running === 0 && status.ci.total > 0;
+  if (finished && status.ci.state === "passing") return raiseStandingPass(next, status, context.nowMs);
+  if (finished && status.ci.state === "failing") return raiseStandingFailure(next, status, context.nowMs);
+  return seenByPickle(next, status);
+}
+
+function raiseStandingApprovals(record: FollowedPrRecord, status: PullRequestStatus, context: ActivityContext): FollowedPrRecord {
+  const approvers = status.reviewers.filter((reviewer) => reviewer.verdict === "approved" && isAnotherPerson(reviewer, context)).map((reviewer) => reviewer.login);
+  if (approvers.length === 0 || unsentCounts(record).approvals > 0) return record;
+  // After a hand-off the names start over, as in `addApprovals`.
+  const names = !record.activity || isFullySent(record.activity) ? [] : [...(record.activity.approvers ?? [])];
+  for (const login of approvers) if (!names.includes(login)) names.push(login);
+  const activity = standingActivity(record, context.nowMs);
+  return { ...record, activity: { ...activity, counts: { ...activity.counts, approvals: activity.counts.approvals + approvers.length }, approvers: names } };
+}
+
+function raiseStandingPass(record: FollowedPrRecord, status: PullRequestStatus, nowMs: number): FollowedPrRecord {
+  if (unsentCounts(record).ciPasses > 0) return record;
+  const activity = standingActivity(record, nowMs);
+  const passed = withoutCiHead({ ...record, passedCiHead: status.headSha }, "handedCiHead", status.headSha);
+  return { ...passed, activity: { ...activity, counts: { ...activity.counts, ciPasses: activity.counts.ciPasses + 1 } } };
+}
+
+/** A failure that already waits is not raised twice, and one held back as stuck stays held back: turning the switch does not lift that guard. */
+function raiseStandingFailure(record: FollowedPrRecord, status: PullRequestStatus, nowMs: number): FollowedPrRecord {
+  const waiting = record.activity ? record.activity.counts.ciFailures - record.activity.sent.ciFailures : 0;
+  if (waiting > 0 || record.sameJobFailCount >= SAME_JOB_FAILURE_LIMIT) return record;
+  const activity = standingActivity(record, nowMs);
+  const job = status.ciJobs.find((entry) => entry.state === "failing")?.name;
+  const raised: StoredActivity = { ...activity, counts: { ...activity.counts, ciFailures: activity.counts.ciFailures + 1 } };
+  if (job !== undefined) raised.failingJob = job;
+  if (record.sameJobFailCount > 1) raised.ciAttempts = record.sameJobFailCount;
+  return { ...withoutCiHead(record, "passedCiHead", status.headSha), handedCiHead: status.headSha, activity: raised };
+}
+
+/** The activity a standing fact is added to: an existing one keeps its window while something in it still waits; otherwise it is due now. */
+function standingActivity(record: FollowedPrRecord, nowMs: number): StoredActivity {
+  const dueNowMs = nowMs - BATCH_WINDOW_MS;
+  const activity = record.activity ?? emptyActivity(dueNowMs);
+  return { ...activity, firstAtMs: isFullySent(activity) ? dueNowMs : activity.firstAtMs, atMs: Math.max(activity.atMs, nowMs) };
 }
 
 /** The user handed the activity over or opened it on GitHub: nothing is new any more. */
@@ -344,7 +470,7 @@ export function withAutoManage(record: FollowedPrRecord, on: boolean | undefined
   // Only an explicit turning on (from off, or from the safety net's stop) starts the day's count over. A style or note change sends no
   // `on`, so it neither ends a pause nor gives the hand-off limit a fresh start; an older client that resends `on: true` with a note
   // to a PR that is already running keeps its count as well.
-  if (on === true && (!record.autoManage || record.autoManagePaused)) {
+  if (turnsAutoManageOn(record, on)) {
     next.autoManagePaused = false;
     next.handoffTimesMs = [];
   }

@@ -189,13 +189,7 @@ final class PickyShellTerminalModel: ObservableObject, PickyTerminalProcessEvent
     }
 
     private static func compactPath(_ path: String) -> String {
-        let homePath = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-        let standardizedPath = NSString(string: path).standardizingPath
-        if standardizedPath == homePath { return "~" }
-        if standardizedPath.hasPrefix(homePath + "/") {
-            return "~" + String(standardizedPath.dropFirst(homePath.count))
-        }
-        return path
+        PickyHomeRelativePath.abbreviate(path)
     }
 }
 

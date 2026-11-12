@@ -13,6 +13,10 @@ const UsageLimitResetsSchema = z.object({
   nextExpiresAt: isoTimestamp.nullable(),
 });
 
+/** One model's weekly allowance inside the weekly window, and the resets that refill only it. */
+const UsageLimitModelWindowSchema = UsageLimitWindowSchema.extend({ model: z.string().min(1) });
+const UsageLimitModelResetsSchema = UsageLimitResetsSchema.extend({ model: z.string().min(1) });
+
 /**
  * One subscribed provider. Signed-out and free-plan providers are omitted.
  * `checkedAt` is the last successful check; when the latest check failed,
@@ -26,6 +30,8 @@ export const UsageLimitsProviderSchema = z.object({
   session: UsageLimitWindowSchema.nullable(),
   weekly: UsageLimitWindowSchema.nullable(),
   resets: UsageLimitResetsSchema.nullable(),
+  models: z.array(UsageLimitModelWindowSchema).optional(),
+  modelResets: z.array(UsageLimitModelResetsSchema).optional(),
 });
 export type UsageLimitsProvider = z.infer<typeof UsageLimitsProviderSchema>;
 
@@ -45,6 +51,7 @@ export const UsageLimitsAccountSchema = z.object({
   needsLogin: z.boolean(),
   session: UsageLimitWindowSchema.nullable(),
   weekly: UsageLimitWindowSchema.nullable(),
+  models: z.array(UsageLimitModelWindowSchema).optional(),
 });
 export type UsageLimitsAccount = z.infer<typeof UsageLimitsAccountSchema>;
 

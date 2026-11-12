@@ -46,7 +46,31 @@ describe("mapClaudeUsage", () => {
       session: { usedPercent: 7, resetsAt: "2026-10-05T17:40:00.030Z" },
       weekly: { usedPercent: 3, resetsAt: "2026-10-06T22:00:00.030Z" },
       resets: { available: 1, nextExpiresAt: "2026-10-22T16:00:00.000Z" },
+      models: [],
+      modelResets: [],
     });
+  });
+
+  it("reads a model's weekly allowance and keeps its resets apart from the weekly ones", () => {
+    // Trimmed from a live reply of an account with the Fable allowance.
+    const mapped = mapClaudeUsage({
+      seven_day: { utilization: 77, resets_at: "2026-11-17T22:00:00.385114+00:00" },
+      limits: [
+        { kind: "weekly_all", percent: 77, resets_at: "2026-11-17T22:00:00.385114+00:00", scope: null },
+        { kind: "weekly_scoped", percent: 82, resets_at: "2026-11-17T22:00:00.385235+00:00", scope: { model: { id: null, display_name: "Fable" }, surface: null } },
+      ],
+      cedar_ember: {
+        eligible: true,
+        grants: [
+          { label: "One full limit reset (November 2026)", resets_left: 1, ends_at: "2026-12-10T22:00:00+00:00", clears: ["seven_day", "seven_day_overage_included"] },
+          { label: "New model launch: one Fable reset for Max", resets_left: 1, ends_at: "2027-03-09T07:59:00+00:00", clears: ["seven_day_overage_included"] },
+          { label: "New model launch: one more Fable reset at 6 months' tenure", resets_left: 1, ends_at: "2027-02-01T00:00:00+00:00", clears: ["seven_day_overage_included"] },
+        ],
+      },
+    }, claudeProfile, now);
+    expect(mapped.models).toEqual([{ model: "Fable", usedPercent: 82, resetsAt: "2026-11-17T22:00:00.385Z" }]);
+    expect(mapped.resets).toEqual({ available: 1, nextExpiresAt: "2026-12-10T22:00:00.000Z" });
+    expect(mapped.modelResets).toEqual([{ model: "Fable", available: 2, nextExpiresAt: "2027-02-01T00:00:00.000Z" }]);
   });
 
   it("treats a free organization as unsubscribed and keeps limits without a profile", () => {
@@ -72,6 +96,8 @@ describe("mapCodexUsage", () => {
       session: null,
       weekly: { usedPercent: 20, resetsAt: new Date(1791580202 * 1000).toISOString() },
       resets: { available: 2, nextExpiresAt: "2026-10-22T20:31:42.482Z" },
+      models: [],
+      modelResets: [],
     });
   });
 

@@ -99,6 +99,27 @@ struct PickyUsageLimitResets: Codable, Equatable {
     let nextExpiresAt: Date?
 }
 
+/// A weekly allowance one model draws from inside the weekly window, such as Claude's "Fable".
+struct PickyUsageLimitModelWindow: Codable, Equatable, Identifiable {
+    /// The provider's display name for the model.
+    let model: String
+    let usedPercent: Double
+    let resetsAt: Date?
+
+    var id: String { model }
+    var window: PickyUsageLimitWindow { PickyUsageLimitWindow(usedPercent: usedPercent, resetsAt: resetsAt) }
+}
+
+/// Resets that refill one model's allowance and leave the rest of the weekly window as it is.
+struct PickyUsageLimitModelResets: Codable, Equatable, Identifiable {
+    let model: String
+    let available: Int
+    let nextExpiresAt: Date?
+
+    var id: String { model }
+    var resets: PickyUsageLimitResets { PickyUsageLimitResets(available: available, nextExpiresAt: nextExpiresAt) }
+}
+
 struct PickyUsageLimitsProvider: Codable, Equatable, Identifiable {
     let provider: PickyUsageLimitsProviderID
     let plan: String?
@@ -108,7 +129,11 @@ struct PickyUsageLimitsProvider: Codable, Equatable, Identifiable {
     let errorMessage: String?
     let session: PickyUsageLimitWindow?
     let weekly: PickyUsageLimitWindow?
+    /// Resets that refill the whole weekly window. A model's own resets are in `modelResets`.
     let resets: PickyUsageLimitResets?
+    /// Absent when the provider reports no per-model allowance, and from an older daemon.
+    var models: [PickyUsageLimitModelWindow]? = nil
+    var modelResets: [PickyUsageLimitModelResets]? = nil
 
     var id: String { provider.rawValue }
     var isStale: Bool { errorMessage != nil }
@@ -128,6 +153,7 @@ struct PickyUsageLimitsAccount: Codable, Equatable, Identifiable {
     let needsLogin: Bool
     let session: PickyUsageLimitWindow?
     let weekly: PickyUsageLimitWindow?
+    var models: [PickyUsageLimitModelWindow]? = nil
 
     var id: String { "\(provider.rawValue)#\(accountId)" }
 }

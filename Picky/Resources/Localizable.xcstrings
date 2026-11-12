@@ -38922,6 +38922,40 @@
         }
       }
     },
+    "usageLimits.model.weekly": {
+      "comment": "Weekly allowance of one model inside the weekly limit; %@ is the model name, such as Fable",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ weekly"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 주간"
+          }
+        }
+      }
+    },
+    "usageLimits.model.resets": {
+      "comment": "One-off grants that refill only one model's weekly allowance; %@ is the model name",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ resets"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 리셋권"
+          }
+        }
+      }
+    },
     "usageLimits.reset.unknown": {
       "localizations": {
         "en": {

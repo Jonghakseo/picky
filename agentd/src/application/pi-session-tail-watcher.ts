@@ -1,5 +1,6 @@
 import { watch, type FSWatcher } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
+import { StringDecoder } from "node:string_decoder";
 import type { PiSessionEntry } from "./pi-session-syncer.js";
 
 export type PiSessionTailEntry = PiSessionEntry;
@@ -28,6 +29,8 @@ export class PiSessionTailWatcher {
   private handle?: FileHandle;
   private cursor = 0;
   private buffer = "";
+  /** Holds the head of a multi-byte character until the next read brings its tail. */
+  private decoder = new StringDecoder("utf8");
   private inflight = false;
   private pending = false;
   private stopped = false;
@@ -94,6 +97,7 @@ export class PiSessionTailWatcher {
       // we don't fabricate status transitions out of the rewritten prefix.
       this.cursor = size;
       this.buffer = "";
+      this.decoder = new StringDecoder("utf8");
       this.suppressNextEmit = true;
       // Notify the host (supervisor) so it can invalidate any in-memory runtime
       // bound to the pre-rewrite state. Failures are routed to `onError` so the
@@ -113,7 +117,7 @@ export class PiSessionTailWatcher {
     const buffer = Buffer.alloc(length);
     const { bytesRead } = await this.handle.read({ buffer, position: this.cursor, length });
     this.cursor += bytesRead;
-    this.buffer += buffer.slice(0, bytesRead).toString("utf8");
+    this.buffer += this.decoder.write(buffer.subarray(0, bytesRead));
     const lines = this.buffer.split(/\r?\n/);
     this.buffer = lines.pop() ?? "";
     if (this.suppressNextEmit) {

@@ -96,8 +96,8 @@ enum PickyGithubFixtures {
             ? "리뷰와 코멘트를 읽은 뒤, 코드를 고치기 전에 ask_user_question으로 어떻게 대응할지 사용자에게 물어보세요. "
             : "Read it, then ask the user how to respond with ask_user_question before you change any code. "
         let act = ko
-            ? "이 PR의 리뷰와 CI 범위 안에서 처리하세요. 요청받은 내용을 고치고, 커밋하고, push하고, 고친 대화에는 답글을 남기고, 리뷰를 다시 요청하세요. "
-            : "Handle it inside this pull request's review and CI scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review. "
+            ? "이 PR의 리뷰와 CI 범위 안에서 처리하세요. 요청받은 내용을 고치고, 커밋하고, push하고, 고친 대화에는 답글을 남기고, 변경을 요청했거나 코멘트를 남긴 리뷰어에게만 리뷰를 다시 요청하세요. 이미 승인한 리뷰어에게는 다시 요청하지 마세요. "
+            : "Handle it inside this pull request's review and CI scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review only from reviewers who requested changes or left comments. Never re-request review from a reviewer who already approved. "
         let actEditedText = ko
             ? "이 PR의 리뷰와 CI 범위 안에서 처리하세요. 고친 뒤 테스트를 돌리고 push하세요. 병합은 하지 마세요."
             : "Handle it inside this pull request's review and CI scope. Run the tests after you fix it, then push. Do not merge."

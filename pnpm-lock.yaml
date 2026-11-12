@@ -9,7 +9,7 @@ patchedDependencies:
     hash: b871674adf51412c78b3ca9d37b0af6c3dcbb759e941fdac9246503608831424
     path: patches/pi-ai@1.5.1.patch
   '@earendil-works/pi-coding-agent@1.5.1':
-    hash: 0b94e0412ab41cbaf9d28531b05394f2e07704b4bc040179bc818e1fb9cdd9ed
+    hash: 8401cd837d437cf24ce778fa1d6a99efe8feb662171d3b18167c59312bc2475e
     path: patches/pi-coding-agent@1.5.1.patch
 
 importers:
@@ -30,7 +30,7 @@ importers:
         version: 1.5.1(patch_hash=b871674adf51412c78b3ca9d37b0af6c3dcbb759e941fdac9246503608831424)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-coding-agent':
         specifier: 1.5.1
-        version: 1.5.1(patch_hash=0b94e0412ab41cbaf9d28531b05394f2e07704b4bc040179bc818e1fb9cdd9ed)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(ws@8.22.0)(zod@4.6.7)
+        version: 1.5.1(patch_hash=8401cd837d437cf24ce778fa1d6a99efe8feb662171d3b18167c59312bc2475e)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-tui':
         specifier: 1.5.1
         version: 1.5.1
@@ -2220,7 +2220,7 @@ snapshots:
     dependencies:
       quickjs-wasi: 3.6.2
 
-  '@earendil-works/pi-coding-agent@1.5.1(patch_hash=0b94e0412ab41cbaf9d28531b05394f2e07704b4bc040179bc818e1fb9cdd9ed)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(ws@8.22.0)(zod@4.6.7)':
+  '@earendil-works/pi-coding-agent@1.5.1(patch_hash=8401cd837d437cf24ce778fa1d6a99efe8feb662171d3b18167c59312bc2475e)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(ws@8.22.0)(zod@4.6.7)':
     dependencies:
       '@earendil-works/pi-agent-core': 1.5.1(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-ai': 1.5.1(patch_hash=b871674adf51412c78b3ca9d37b0af6c3dcbb759e941fdac9246503608831424)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.12.3)(ws@8.22.0)(zod@4.6.7)

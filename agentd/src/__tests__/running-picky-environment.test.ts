@@ -17,6 +17,7 @@ describe("agentd tests and the running Picky's environment", () => {
       PI_REASONING_LEVEL: "high",
       PI_TODO_PATH: "/live/todos",
       PI_CODING_AGENT: "true",
+      PI_CODING_AGENT_AUTH_PATH: "/live/Auth/auth.json",
       PI_CODING_AGENT_DIR: "/home/dev/.pi/agent",
       PICKY_RUN_PI_INTEGRATION: "1",
       PICKY_EDGE_TTS_LIVE_TEST: "1",

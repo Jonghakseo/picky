@@ -148,7 +148,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var runtimeInstanceId: String?, connectorId: PickyConnectorID?, googleServices: [PickyGoogleService]?, confirmGmail: Bool?, clientJson: String? // connectors (PickyAgentConnectorProtocol.swift); nil `googleServices` lets agentd pick calendar, docs, and drive; `confirmGmail` is for `updateConnectorSettings`; `clientJson` is the Gmail client file for `setGmailClient`
     /// Dock layout and Pickle folder commands, answered by the Host itself (PickyDockLayoutProtocol.swift, PickyPickleFoldersProtocol.swift); `sessionId`, `groupId`, `name`, `sessionIds`, `cwd` are shared.
     var layout: PickyDockLayout?, expandAllGroups: Bool?, legacyManualOrder: [String]?, appendOrder: [String]?
-    var feedbackId: String? // `completeFeedbackSubmission`: the outbox job that stores the report (PickyFeedbackProtocol.swift); set after init
+    var feedbackId: String?, accountId: String? // `completeFeedbackSubmission`: the outbox job that stores the report (PickyFeedbackProtocol.swift); set after init; `accountId`: one stored account of a provider sign-in command (PickyAgentPiOAuthProtocol.swift)
     var memberSessionIds: [String]?, colorRaw: Int?, isCollapsed: Bool?, destination: PickyDockSessionDestination?, placement: PickyDockPlacement?, pinned: [String]?, recent: [String]?, cwds: [String]?, query: PickyCommandQuery?, fingerprintOnly: Bool?, commandId: String?, done: Bool?, deliverAt: String?, now: Bool?, refresh: Bool?, repo: String?, number: Int?, on: Bool?, open: Bool?, method: PickyGithubMergeMethod?, headSha: String?, deleteBranch: Bool?, rebase: Bool?, login: String? // pull request commands: `repo`, `number` (PickyGithubPullRequestProtocol.swift); `refresh`: `githubStatus` rechecks `gh`; `done`, `deliverAt` (ISO), `now`: inbox, item in `itemId`; repository queries (`cwd`: the folder): PickyRepositoryProtocol.swift
     /// Meeting commands, answered by the Host itself (PickyMeetingProtocol.swift); `title`, `cwd`, `kind`, `mode`, `number`, `done`, `generation`, `callerContext`, `query` are shared. Dates travel as ISO strings.
     var meetingId: String?, runId: String?, since: Date?, upcoming: Bool?, imported: Bool?, limit: Int?, fromMs: Int?, toMs: Int?, switchRecording: Bool?, path: String?, at: Date?, event: PickyMeetingCalendarEvent?, transcriber: String?, attendees: [PickyMeetingAttendee]?, numbers: [Int]?, evidenceMs: Int?, atMs: Int?, base: String?, voice: Int?, me: Bool?, scheduledOnly: Bool? // `base`: the memo `setMeetingMemo` was edited from; `voice`, `me` (and `name`): `setMeetingVoiceName`; `scheduledOnly`: `summarizeMeeting`
@@ -375,7 +375,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case listMainAgentModels
     case getPiOAuthStatus
     case signInPiOAuth
-    case signOutPiOAuth
+    case signOutPiOAuth, switchPiOAuthAccount, renamePiOAuthAccount
     case answerPiOAuthPrompt
     case cancelPiOAuth
     case reloadPiAuthentication

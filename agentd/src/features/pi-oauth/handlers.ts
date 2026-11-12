@@ -8,6 +8,8 @@ export type PiOAuthCommandType =
   | "getPiOAuthStatus"
   | "signInPiOAuth"
   | "signOutPiOAuth"
+  | "switchPiOAuthAccount"
+  | "renamePiOAuthAccount"
   | "answerPiOAuthPrompt"
   | "cancelPiOAuth"
   | "reloadPiAuthentication";
@@ -16,6 +18,8 @@ export interface PiOAuthStatusResult {
   configured: boolean;
   source?: string;
   label?: string;
+  accounts?: { id: string; label?: string; name?: string; active: boolean }[];
+  signIn?: { accountId: string; outcome: "added" | "refreshed" };
 }
 
 /** Login progress this slice renders. Other kinds are logged and not forwarded. */
@@ -38,11 +42,14 @@ export interface PiOAuthPort {
   login(request: {
     requestId: string;
     providerId: string;
+    accountId?: string;
     owner: object;
     onNotify(event: PiOAuthNotification): void;
     onPrompt(promptId: string, prompt: PiOAuthPrompt): void;
   }): Promise<PiOAuthStatusResult>;
-  logout(providerId: string): Promise<PiOAuthStatusResult>;
+  logout(providerId: string, accountId?: string): Promise<PiOAuthStatusResult>;
+  switchAccount(providerId: string, accountId: string): Promise<PiOAuthStatusResult>;
+  renameAccount(providerId: string, accountId: string, name: string): Promise<PiOAuthStatusResult>;
   answerPrompt(answer: { owner: object; requestId: string; promptId: string; value?: string; cancelled?: boolean }): void;
   cancel(owner: object, requestId: string): boolean;
 }
@@ -78,6 +85,7 @@ export function piOAuthCommandHandlers(ctx: PiOAuthFeatureContext): CommandHandl
       const status = await ctx.requirePiOAuth().login({
         requestId: command.id,
         providerId: command.providerId,
+        accountId: command.accountId,
         owner: ctx.socket,
         onNotify: (event) => {
           if (event.type === "auth_url") {
@@ -119,7 +127,13 @@ export function piOAuthCommandHandlers(ctx: PiOAuthFeatureContext): CommandHandl
       sendStatus(command.id, command.providerId, status);
     },
     signOutPiOAuth: async (command) => {
-      sendStatus(command.id, command.providerId, await ctx.requirePiOAuth().logout(command.providerId));
+      sendStatus(command.id, command.providerId, await ctx.requirePiOAuth().logout(command.providerId, command.accountId));
+    },
+    switchPiOAuthAccount: async (command) => {
+      sendStatus(command.id, command.providerId, await ctx.requirePiOAuth().switchAccount(command.providerId, command.accountId));
+    },
+    renamePiOAuthAccount: async (command) => {
+      sendStatus(command.id, command.providerId, await ctx.requirePiOAuth().renameAccount(command.providerId, command.accountId, command.name));
     },
     answerPiOAuthPrompt: (command) => ctx.requirePiOAuth().answerPrompt({
       owner: ctx.socket,

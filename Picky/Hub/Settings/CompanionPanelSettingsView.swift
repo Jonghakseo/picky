@@ -21,6 +21,8 @@ struct CompanionPanelSettingsView: View {
     let presentation: CompanionPanelSettingsPresentation
     /// The Host's meetings, for the card that picks the meeting transcriber. Absent where the page has no Host connection.
     let meetings: PickyMeetingStore?
+    /// Plan limits shown beside each connected account. Absent under unit tests and renders.
+    let usageLimits: PickyUsageLimitsStore?
     @State private var mainAgentCwdDraft: String = ""
     @State private var piBinaryPathDraft: String = ""
     @State private var piCodingAgentDirDraft: String = ""
@@ -65,18 +67,24 @@ struct CompanionPanelSettingsView: View {
         mainConversation: PickyMainAgentConversationStore,
         route: Binding<CompanionPanelSettingsRoute>,
         presentation: CompanionPanelSettingsPresentation = .embedded,
-        meetings: PickyMeetingStore? = nil
+        meetings: PickyMeetingStore? = nil,
+        usageLimits: PickyUsageLimitsStore? = nil
     ) {
         self.viewModel = viewModel
         self.companionManager = companionManager
         self.mainConversation = mainConversation
         self.presentation = presentation
         self.meetings = meetings
+        self.usageLimits = usageLimits
         _route = route
         _oauthLoginController = StateObject(
             wrappedValue: PickyPiOAuthLoginController(
                 runner: companionManager.makePiOAuthLoginRunner(),
-                onAccountsChanged: { [weak companionManager] in companionManager?.refreshMainAgentModelOptions() }
+                onAccountsChanged: { [weak companionManager, weak usageLimits] in
+                    companionManager?.refreshMainAgentModelOptions()
+                    // The limits shown beside each account follow the account list and the one in use.
+                    usageLimits?.refresh()
+                }
             )
         )
     }
@@ -367,10 +375,29 @@ struct CompanionPanelSettingsView: View {
         }
     }
 
+    @ViewBuilder
     private func oauthProviderRow(_ provider: PickyPiOAuthLoginProvider) -> some View {
-        PickySettingsOAuthProviderRow(controller: oauthLoginController, provider: provider)
+        if let usageLimits {
+            PickyUsageLimitsReader(store: usageLimits) { snapshot, mode in
+                oauthProviderRow(provider, usage: snapshot, usageMode: mode)
+            }
+        } else {
+            oauthProviderRow(provider, usage: nil, usageMode: .remaining)
+        }
+    }
+
+    private func oauthProviderRow(
+        _ provider: PickyPiOAuthLoginProvider,
+        usage: PickyUsageLimitsSnapshot?,
+        usageMode: PickyUsageLimitDisplayMode
+    ) -> some View {
+        let confirmation = PickyOAuthSignOutConfirmation(
+            target: oauthLoginController.pendingSignOut,
+            accounts: oauthLoginController.accounts(for: provider)
+        )
+        return PickySettingsOAuthProviderRow(controller: oauthLoginController, provider: provider, usage: usage, usageMode: usageMode)
             .alert(
-                L10n.t("settings.oauth.disconnect.confirmation.title"),
+                confirmation.title,
                 isPresented: Binding(
                     get: { oauthLoginController.pendingSignOutProvider == provider },
                     set: { isPresented in
@@ -385,7 +412,7 @@ struct CompanionPanelSettingsView: View {
                     oauthLoginController.confirmSignOut(provider: provider)
                 }
             } message: {
-                Text(l10n: "settings.oauth.disconnect.confirmation.message")
+                Text(verbatim: confirmation.message)
             }
     }
 

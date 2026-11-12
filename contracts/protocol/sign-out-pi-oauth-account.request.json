@@ -1,0 +1,7 @@
+{
+  "id": "cmd-oauth-logout-002",
+  "protocolVersion": "2026-08-25",
+  "type": "signOutPiOAuth",
+  "providerId": "anthropic",
+  "accountId": "3f9a1c0b7d2e"
+}

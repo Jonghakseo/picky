@@ -89,4 +89,107 @@ describe("UsageLimitsService", () => {
     await Promise.all([service.snapshot({ force: true }), service.snapshot({ force: true })]);
     expect(requests.length).toBe(firstCount * 3);
   });
+
+  describe("with several stored accounts", () => {
+    const profileOf = (email: string, tier: string, type = "claude_max") => ({
+      account: { uuid: `uuid-${email}`, email },
+      organization: { uuid: `org-${email}`, organization_type: type, rate_limit_tier: tier },
+    });
+
+    function accountsHarness() {
+      const stored = [
+        { id: "a", label: "a@example.com", active: true },
+        { id: "b", name: "Work", active: false },
+      ];
+      /** Per token: what the provider answers, or the error reading the token throws. */
+      const usage = new Map<string, { status: number; body?: unknown }>([
+        ["token-a", { status: 200, body: { five_hour: { utilization: 100, resets_at: null }, seven_day: { utilization: 69, resets_at: null } } }],
+        ["token-b", { status: 200, body: { five_hour: { utilization: 0, resets_at: null }, seven_day: { utilization: 12, resets_at: null } } }],
+      ]);
+      const tokenErrors = new Map<string, Error>();
+      const freeTokens = new Set<string>();
+      const identities: unknown[] = [];
+      const service = new UsageLimitsService({
+        credentials: {
+          accounts: async (provider) => provider === "anthropic" ? stored : [],
+          oauthAccessToken: async (_provider, accountId) => {
+            const error = tokenErrors.get(accountId ?? "");
+            if (error) throw error;
+            return `token-${accountId}`;
+          },
+          recordIdentity: async (provider, accountId, identity) => { identities.push([provider, accountId, identity]); },
+        },
+        fetch: async (url, init) => {
+          const token = init.headers.Authorization!.replace("Bearer ", "");
+          if (new URL(url).pathname === "/api/oauth/profile") {
+            if (freeTokens.has(token)) return { status: 200, json: async () => profileOf("b@example.com", "default", "claude_free") };
+            return { status: 200, json: async () => profileOf(token === "token-a" ? "a@example.com" : "b@example.com", token === "token-a" ? "default_claude_max_20x" : "default_claude_max_5x") };
+          }
+          const reply = usage.get(token) ?? { status: 404 };
+          return { status: reply.status, json: async () => reply.body };
+        },
+        now: () => new Date("2026-10-05T15:00:00.000Z"),
+      });
+      return { service, stored, usage, tokenErrors, freeTokens, identities };
+    }
+
+    it("reports every account's limits and keeps the provider entry on the account in use", async () => {
+      const { service, identities } = accountsHarness();
+
+      const snapshot = await service.snapshot({ force: true });
+
+      expect(snapshot.providers).toEqual([expect.objectContaining({ provider: "anthropic", plan: "Max 20x", session: { usedPercent: 100, resetsAt: null } })]);
+      expect(snapshot.accounts).toEqual([
+        expect.objectContaining({ provider: "anthropic", accountId: "a", label: "a@example.com", name: null, active: true, plan: "Max 20x", needsLogin: false, session: { usedPercent: 100, resetsAt: null } }),
+        expect.objectContaining({ provider: "anthropic", accountId: "b", label: null, name: "Work", active: false, plan: "Max 5x", needsLogin: false, session: { usedPercent: 0, resetsAt: null }, weekly: { usedPercent: 12, resetsAt: null } }),
+      ]);
+      // The profile read for the plan also says who each account is.
+      expect(identities).toContainEqual(["anthropic", "b", { identity: "uuid-b@example.com:org-b@example.com", label: "b@example.com" }]);
+    });
+
+    it("follows the account in use after a switch without waiting for the reuse window", async () => {
+      const { service, stored } = accountsHarness();
+      await service.snapshot({ force: false });
+
+      stored[0]!.active = false;
+      stored[1]!.active = true;
+      service.invalidate();
+      const switched = await service.snapshot({ force: false });
+
+      expect(switched.providers).toEqual([expect.objectContaining({ plan: "Max 5x", session: { usedPercent: 0, resetsAt: null } })]);
+    });
+
+    it("marks an account whose sign-in the provider no longer accepts, and only that one", async () => {
+      const { service, tokenErrors, usage } = accountsHarness();
+      await service.snapshot({ force: true });
+      tokenErrors.set("b", new Error("OAuth refresh failed for anthropic", { cause: new Error("400 invalid_grant") }));
+
+      const rejected = await service.snapshot({ force: true });
+      expect(rejected.accounts?.find((account) => account.accountId === "b")).toMatchObject({ needsLogin: true, plan: "Max 5x", session: { usedPercent: 0, resetsAt: null } });
+      expect(rejected.accounts?.find((account) => account.accountId === "a")).toMatchObject({ needsLogin: false, errorMessage: null });
+
+      // Not reaching the provider is not a reason to ask for a new sign-in.
+      tokenErrors.set("b", new Error("OAuth refresh failed for anthropic", { cause: new Error("fetch failed") }));
+      const offline = await service.snapshot({ force: true });
+      expect(offline.accounts?.find((account) => account.accountId === "b")).toMatchObject({ needsLogin: false, errorMessage: "OAuth refresh failed for anthropic" });
+
+      tokenErrors.delete("b");
+      usage.set("token-b", { status: 401 });
+      const revoked = await service.snapshot({ force: true });
+      expect(revoked.accounts?.find((account) => account.accountId === "b")).toMatchObject({ needsLogin: true, errorMessage: "HTTP 401" });
+    });
+
+    it("still lists a free account so the user can switch to it, without a provider entry for it", async () => {
+      const { service, stored, usage, freeTokens } = accountsHarness();
+      stored.splice(0, 1);
+      stored[0]!.active = true;
+      usage.set("token-b", { status: 200, body: {} });
+      freeTokens.add("token-b");
+
+      const snapshot = await service.snapshot({ force: true });
+
+      expect(snapshot.providers).toEqual([]);
+      expect(snapshot.accounts).toEqual([expect.objectContaining({ accountId: "b", active: true, plan: "Free", needsLogin: false, session: null, weekly: null })]);
+    });
+  });
 });

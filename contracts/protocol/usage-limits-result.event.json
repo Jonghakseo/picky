@@ -27,6 +27,34 @@
         "weekly": { "usedPercent": 20, "resetsAt": "2026-10-09T20:30:02.000Z" },
         "resets": { "available": 2, "nextExpiresAt": "2026-10-22T20:31:42.482Z" }
       }
+    ],
+    "accounts": [
+      {
+        "provider": "anthropic",
+        "accountId": "8c1d02e4a5b6",
+        "label": "me@example.com",
+        "name": null,
+        "active": true,
+        "plan": "Max 20x",
+        "checkedAt": "2026-10-05T15:00:00.000Z",
+        "errorMessage": null,
+        "needsLogin": false,
+        "session": { "usedPercent": 7, "resetsAt": "2026-10-05T17:40:00.030Z" },
+        "weekly": { "usedPercent": 3, "resetsAt": "2026-10-06T22:00:00.030Z" }
+      },
+      {
+        "provider": "anthropic",
+        "accountId": "3f9a1c0b7d2e",
+        "label": "work@example.com",
+        "name": "Work",
+        "active": false,
+        "plan": "Max 5x",
+        "checkedAt": "2026-10-05T14:55:00.000Z",
+        "errorMessage": "OAuth refresh failed for anthropic",
+        "needsLogin": true,
+        "session": null,
+        "weekly": { "usedPercent": 41, "resetsAt": null }
+      }
     ]
   }
 }

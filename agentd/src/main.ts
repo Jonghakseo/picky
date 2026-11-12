@@ -12,6 +12,7 @@ import { exposeInternalPickyCli, installInternalPickyCli } from "./application/i
 import { exposePickyGh } from "./host/github/gh-environment.js";
 import { exposeGitShim } from "./platform/git-shim.js";
 import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, useBundledPiForSubagents } from "./runtime/bundled-pi-cli.js";
+import { usePickyCredentialFile } from "./runtime/provider-account-store.js";
 
 // pi extensions run in-process within agentd. A throw from a passive hook
 // (e.g. an idle-timer screensaver calling `ctx.ui.custom`, or an extension
@@ -34,6 +35,14 @@ exposeGitShim(config.appSupportDir);
 // Children use the primary-owned wrapper; the Cron lifecycle checks it is executable before use.
 process.env[BUNDLED_PI_BIN_ENV] ??= bundledPiWrapperPath(config.appSupportDir);
 useBundledPiForSubagents();
+// Provider sign-ins live in Picky's own file, apart from the Pi CLI's. Every runtime created below reads it.
+try {
+  const takenOver = await usePickyCredentialFile({ appSupportDir: config.appSupportDir, importLegacy: config.mode === "primary" && !config.useMockRuntime });
+  if (takenOver) logAgentd("provider credentials ready", takenOver);
+} catch (error) {
+  // The file is still the one in use; a sign-in the takeover missed is one the user makes again.
+  logAgentd("provider credential takeover failed", { error: error instanceof Error ? error.message : String(error) });
+}
 logAgentd("startup", {
   mode: config.mode,
   port: config.port,

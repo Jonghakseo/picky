@@ -29,9 +29,30 @@ export const UsageLimitsProviderSchema = z.object({
 });
 export type UsageLimitsProvider = z.infer<typeof UsageLimitsProviderSchema>;
 
+/**
+ * One stored sign-in of a provider. Every stored sign-in is listed, the one in use included, also on
+ * a free plan or after a failed check (`needsLogin`: the sign-in itself stopped working).
+ */
+export const UsageLimitsAccountSchema = z.object({
+  provider: UsageLimitsProviderIdSchema,
+  accountId: z.string().min(1),
+  label: z.string().nullable(),
+  name: z.string().nullable(),
+  active: z.boolean(),
+  plan: z.string().nullable(),
+  checkedAt: isoTimestamp.nullable(),
+  errorMessage: z.string().nullable(),
+  needsLogin: z.boolean(),
+  session: UsageLimitWindowSchema.nullable(),
+  weekly: UsageLimitWindowSchema.nullable(),
+});
+export type UsageLimitsAccount = z.infer<typeof UsageLimitsAccountSchema>;
+
 export const UsageLimitsSnapshotSchema = z.object({
   checkedAt: isoTimestamp,
+  /** The account in use of each subscribed provider. */
   providers: z.array(UsageLimitsProviderSchema),
+  accounts: z.array(UsageLimitsAccountSchema).optional(),
 });
 export type UsageLimitsSnapshot = z.infer<typeof UsageLimitsSnapshotSchema>;
 

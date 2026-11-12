@@ -2,10 +2,11 @@
 //  PickySettingsOAuthProviderRow.swift
 //  Picky
 //
-//  Contents of one Settings > Connected accounts row: provider status, the
-//  available sign-in methods, and the device code panel shown while a code
-//  sign-in is in flight. The surrounding card chrome and the disconnect
-//  confirmation stay with the settings section that owns the list.
+//  Contents of one Settings > Connected accounts block: the provider, its
+//  stored accounts with the one in use, the sign-in methods, and the device
+//  code panel shown while a code sign-in is in flight. The surrounding card
+//  chrome and the disconnect confirmation stay with the settings section that
+//  owns the list.
 //
 
 import AppKit
@@ -14,12 +15,18 @@ import SwiftUI
 struct PickySettingsOAuthProviderRow: View {
     @ObservedObject var controller: PickyPiOAuthLoginController
     let provider: PickyPiOAuthLoginProvider
+    /// Plan limits per account, when the app has them.
+    var usage: PickyUsageLimitsSnapshot? = nil
+    var usageMode: PickyUsageLimitDisplayMode = .remaining
 
     @State private var didCopyCode = false
     @State private var copyFeedbackGeneration = 0
+    @State private var renamingAccountID: String?
+    @State private var renameDraft = ""
 
     var body: some View {
         let status = controller.status(for: provider)
+        let accounts = controller.accounts(for: provider)
         let deviceCode: PickyPiOAuthDeviceCode? = {
             if case .signingIn = status { return controller.deviceCodes[provider] }
             return nil
@@ -28,21 +35,25 @@ struct PickySettingsOAuthProviderRow: View {
             if case .failed(let message) = status { return message }
             return nil
         }()
-        let hasDetails = deviceCode != nil || failure != nil
+        let notices = noticeLines(status: status, accounts: accounts)
+        let hasDetails = deviceCode != nil || failure != nil || !notices.isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             PickyHubSettingsRow(
                 titleText: Text(L10n.t(provider.titleKey)),
                 detailText: Text(L10n.t(provider.subtitleKey)),
                 controlMaxWidth: 420,
-                showsDivider: !hasDetails
+                showsDivider: !hasDetails && accounts.isEmpty
             ) {
                 HStack(spacing: PickyHubTheme.Spacing.related) {
-                    statusText(status)
-                    actions(status)
+                    if accounts.isEmpty || isBusy(status) { statusText(status) }
+                    actions(status, hasAccounts: !accounts.isEmpty)
                 }
             }
             if hasDetails {
-                PickyHubSettingsRowContent {
+                PickyHubSettingsRowContent(showsDivider: accounts.isEmpty) {
+                    ForEach(Array(notices.enumerated()), id: \.offset) { _, notice in
+                        PickyHubInlineStatus(tone: notice.tone, message: notice.message)
+                    }
                     if let deviceCode {
                         deviceCodePanel(deviceCode)
                     }
@@ -55,16 +66,196 @@ struct PickySettingsOAuthProviderRow: View {
                     }
                 }
             }
+            if !accounts.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(accounts) { account in
+                        accountRow(account, in: accounts, isBusy: isBusy(status))
+                    }
+                }
+                .padding(.bottom, PickyHubTheme.Spacing.related)
+                .overlay(alignment: .bottom) { PickyHubSettingsRowDivider() }
+            }
+        }
+        .alert(
+            L10n.t("settings.oauth.account.rename.title"),
+            isPresented: Binding(get: { renamingAccountID != nil }, set: { if !$0 { renamingAccountID = nil } })
+        ) {
+            TextField(renamePlaceholder(in: accounts), text: $renameDraft)
+            Button(L10n.t("settings.oauth.cancel"), role: .cancel) { renamingAccountID = nil }
+            Button(L10n.t("settings.oauth.account.rename.save")) {
+                if let accountID = renamingAccountID {
+                    controller.renameAccount(provider: provider, accountID: accountID, name: renameDraft)
+                }
+                renamingAccountID = nil
+            }
+        } message: {
+            Text(L10n.t("settings.oauth.account.rename.message"))
         }
     }
 
+    // MARK: - Accounts
+
+    private func accountRow(_ account: PickyPiOAuthAccount, in accounts: [PickyPiOAuthAccount], isBusy: Bool) -> some View {
+        let limits = usage?.account(account.id, of: provider.usageProvider)
+        let name = PickyPiOAuthLoginController.displayName(of: account.id, in: accounts)
+        let presentation = PickyOAuthAccountRowPresentation(
+            account: account,
+            limits: limits,
+            accountCount: accounts.count,
+            isSwitching: controller.switchingAccountIDs[provider] != nil,
+            isBusy: isBusy
+        )
+        return HStack(alignment: .center, spacing: PickyHubTheme.Spacing.rowVertical) {
+            Button {
+                // Hit testing is off for a row that cannot be chosen; the keyboard and VoiceOver still reach it.
+                guard presentation.canSwitch else { return }
+                controller.switchAccount(provider: provider, accountID: account.id)
+            } label: {
+                HStack(alignment: .center, spacing: PickyHubTheme.Spacing.rowVertical) {
+                    if presentation.showsChoice {
+                        choiceMark(isActive: account.active)
+                            .opacity(presentation.canSwitch || account.active ? 1 : PickyHubTheme.Control.disabledOpacity)
+                    }
+                    VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                        HStack(spacing: PickyHubTheme.Spacing.related) {
+                            Text(verbatim: name)
+                                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            if let plan = limits?.plan { PickyOAuthPlanBadge(plan: plan) }
+                            if presentation.showsInUse {
+                                Text(l10n: "settings.oauth.account.inUse")
+                                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                                    .foregroundColor(PickyHubTheme.Colors.action)
+                                    .fixedSize()
+                            }
+                        }
+                        accountDetail(limits)
+                    }
+                    Spacer(minLength: PickyHubTheme.Spacing.related)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // Not `.disabled`: that greys out the account in use, which is the row the user reads first.
+            .allowsHitTesting(presentation.canSwitch)
+            .accessibilityLabel(Text(verbatim: L10n.t("settings.oauth.account.use.accessibility", name)))
+            .accessibilityAddTraits(account.active ? .isSelected : [])
+
+            if presentation.needsLogin {
+                PickyHubButton(title: "settings.oauth.account.signInAgain", role: .secondary, isEnabled: !isBusy) {
+                    controller.signIn(provider: provider, accountID: account.id)
+                }
+            }
+            PickyHubEllipsisMenu(title: L10n.t("settings.oauth.account.options")) {
+                Button(L10n.t("settings.oauth.account.rename")) {
+                    renameDraft = account.name ?? ""
+                    renamingAccountID = account.id
+                }
+                Button(L10n.t("settings.oauth.account.signInAgain")) {
+                    controller.signIn(provider: provider, accountID: account.id)
+                }
+                .disabled(isBusy)
+                Divider()
+                Button(L10n.t("settings.oauth.disconnect"), role: .destructive) {
+                    controller.requestSignOut(provider: provider, accountID: account.id)
+                }
+                .disabled(isBusy)
+            }
+        }
+        .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
+        .padding(.vertical, PickyHubTheme.Spacing.related)
+        .background(
+            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                .fill(presentation.showsInUse ? PickyHubTheme.Colors.actionTint : Color.clear)
+                .padding(.horizontal, PickyHubTheme.Spacing.related)
+        )
+    }
+
+    private func choiceMark(isActive: Bool) -> some View {
+        ZStack {
+            Circle()
+                .stroke(isActive ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border, lineWidth: 1.5)
+            if isActive {
+                Circle().fill(PickyHubTheme.Colors.action).padding(4)
+            }
+        }
+        .frame(width: 16, height: 16)
+        .accessibilityHidden(true)
+    }
+
     @ViewBuilder
-    private func actions(_ status: PickyPiOAuthLoginStatus) -> some View {
+    private func accountDetail(_ limits: PickyUsageLimitsAccount?) -> some View {
+        if let limits, limits.needsLogin {
+            Text(l10n: "settings.oauth.account.needsLogin")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let limits, limits.session != nil || limits.weekly != nil {
+            PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.rowVertical) {
+                if limits.session != nil {
+                    PickyOAuthAccountMeter(title: "usageLimits.session", window: limits.session, mode: usageMode)
+                }
+                if limits.weekly != nil {
+                    PickyOAuthAccountMeter(title: "usageLimits.weekly", window: limits.weekly, mode: usageMode)
+                }
+                if limits.isSessionExhausted {
+                    Text(verbatim: PickyUsageLimitsPresentation.resetText(limits.session, now: Date()))
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .fixedSize()
+                }
+            }
+        }
+    }
+
+    private func renamePlaceholder(in accounts: [PickyPiOAuthAccount]) -> String {
+        guard let accountID = renamingAccountID, let index = accounts.firstIndex(where: { $0.id == accountID }) else { return "" }
+        return accounts[index].label ?? L10n.t("settings.oauth.account.numbered", index + 1)
+    }
+
+    /// What the last action did, and what the user should know before the next one.
+    private func noticeLines(
+        status: PickyPiOAuthLoginStatus,
+        accounts: [PickyPiOAuthAccount]
+    ) -> [(tone: PickyHubInlineStatusTone, message: String)] {
+        var lines: [(tone: PickyHubInlineStatusTone, message: String)] = []
+        if case .signingIn = status, !accounts.isEmpty, controller.inFlightMethods[provider] != .deviceCode {
+            lines.append((.neutral, L10n.t("settings.oauth.account.browserHint")))
+        }
+        switch controller.notices[provider] {
+        case .switched(let name): lines.append((.success, L10n.t("settings.oauth.account.switched", name)))
+        case .alreadyConnected(let name): lines.append((.neutral, L10n.t("settings.oauth.account.alreadyConnected", name)))
+        case .failed(let message): lines.append((.error, message))
+        case nil: break
+        }
+        let limits = usage?.accounts(of: provider.usageProvider) ?? []
+        if accounts.count > 1, limits.first(where: { $0.active })?.isSessionExhausted == true {
+            lines.append((.warning, L10n.t("settings.oauth.account.limitReached")))
+        }
+        return lines
+    }
+
+    // MARK: - Provider actions
+
+    @ViewBuilder
+    private func actions(_ status: PickyPiOAuthLoginStatus, hasAccounts: Bool) -> some View {
         if case .signingIn = status {
             PickyHubButton(title: "settings.oauth.cancel", role: .secondary) {
                 controller.cancel(provider: provider)
             }
+        } else if hasAccounts {
+            if provider.supportedLoginMethods.contains(.deviceCode) {
+                PickyHubButton(title: "settings.oauth.account.addWithCode", role: .secondary, isEnabled: !isBusy(status)) {
+                    controller.signIn(provider: provider, method: .deviceCode)
+                }
+            }
+            PickyHubButton(title: "settings.oauth.account.add", role: .secondary, systemImage: "plus", isEnabled: !isBusy(status)) {
+                controller.signIn(provider: provider)
+            }
         } else if case .configured = status {
+            // A sign-in Picky does not list as an account: an API key, or a daemon that keeps a single one.
             PickyHubButton(title: "settings.oauth.reconnect", role: .secondary) {
                 controller.signIn(provider: provider)
             }
@@ -191,10 +382,29 @@ struct PickySettingsOAuthProviderRow: View {
 
     private func isBusy(_ status: PickyPiOAuthLoginStatus) -> Bool {
         switch status {
-        case .checking, .signingIn, .signingOut:
+        case .signingIn, .signingOut:
             return true
+        case .checking:
+            // A status check with accounts on screen keeps them usable; without any, the buttons wait for the answer.
+            return controller.accounts(for: provider).isEmpty
         default:
             return false
         }
+    }
+}
+
+/// What one account row shows and allows, apart from how it is drawn.
+struct PickyOAuthAccountRowPresentation: Equatable {
+    /// With a single account there is nothing to choose, so the row has no radio mark.
+    let showsChoice: Bool
+    let showsInUse: Bool
+    let needsLogin: Bool
+    let canSwitch: Bool
+
+    init(account: PickyPiOAuthAccount, limits: PickyUsageLimitsAccount?, accountCount: Int, isSwitching: Bool, isBusy: Bool) {
+        needsLogin = limits?.needsLogin == true
+        showsChoice = accountCount > 1
+        showsInUse = account.active && accountCount > 1
+        canSwitch = !account.active && !needsLogin && !isSwitching && !isBusy
     }
 }

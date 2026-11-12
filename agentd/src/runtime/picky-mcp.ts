@@ -99,6 +99,12 @@ export function loadPiMcpInternals(): Promise<PiMcpInternals> {
   return internals;
 }
 
+/** A module of the SDK's dist that its package entry does not export, such as `./core/auth-storage.js`. */
+export async function loadPiSdkDistModule(path: string): Promise<Record<string, unknown>> {
+  const sdkRoot = packageRoot("@earendil-works/pi-coding-agent", createRequire(import.meta.url));
+  return await import(pathToFileURL(join(sdkRoot, "dist", path)).href) as Record<string, unknown>;
+}
+
 /**
  * The package's `exports` hide its dist files, and `require.resolve` cannot resolve an import-only
  * package, so look the package up where Node would from `require`'s location.

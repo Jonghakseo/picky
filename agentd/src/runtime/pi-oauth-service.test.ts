@@ -5,6 +5,7 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { AuthInteraction, AuthPrompt, Credential, Provider } from "@earendil-works/pi-ai";
 import { describe, expect, it, vi } from "vitest";
 import { PiOAuthService, type PiOAuthRuntime } from "./pi-oauth-service.js";
+import { ProviderAccountStore } from "./provider-account-store.js";
 
 const anthropicProvider = {
   id: "anthropic",
@@ -247,6 +248,131 @@ describe("PiOAuthService", () => {
 
     service.cancel(owner, "login-first");
     await expect(first).rejects.toThrow("cancelled");
+  });
+});
+
+describe("PiOAuthService with stored accounts", () => {
+  async function accountsHarness() {
+    const dir = await mkdtemp(join(tmpdir(), "picky-pi-oauth-accounts-"));
+    const authPath = join(dir, "auth.json");
+    let ids = 0;
+    const store = new ProviderAccountStore({ authPath, accountsPath: join(dir, "accounts.json"), newId: () => `acct-${++ids}` });
+    /** The account the browser is signed in to: what the next sign-in returns. */
+    const browser = { account: "a" };
+    const changed = vi.fn();
+    const service = new PiOAuthService({
+      createRuntime: () => ModelRuntime.create({ authPath, modelsPath: null, allowModelNetwork: false }),
+      accounts: {
+        store,
+        createLoginRuntime: async () => fakeRuntime(async () => ({ ...oauthCredential(), access: `token-${browser.account}-${Date.now()}-${Math.random()}` })),
+        identify: async () => browser.account === "unknown" ? undefined : { identity: browser.account, label: `${browser.account}@example.com` },
+        onChanged: changed,
+      },
+    });
+    const signIn = (requestId: string, accountId?: string) => service.login({ requestId, providerId: "anthropic", accountId, owner: {}, onPrompt: () => {}, onNotify: () => {} });
+    const stored = async () => JSON.parse(await readFile(authPath, "utf8")) as Record<string, { access: string }>;
+    return { dir, service, browser, changed, signIn, stored };
+  }
+
+  it("adds a second account beside the one in use instead of replacing it", async () => {
+    const { dir, service, browser, changed, signIn, stored } = await accountsHarness();
+    try {
+      await expect(signIn("first")).resolves.toMatchObject({ configured: true, signIn: { accountId: "acct-1", outcome: "added" } });
+      const inUse = (await stored()).anthropic!.access;
+
+      browser.account = "b";
+      const second = await signIn("second");
+
+      expect(second.signIn).toEqual({ accountId: "acct-2", outcome: "added" });
+      expect(second.accounts).toEqual([
+        { id: "acct-1", label: "a@example.com", active: true },
+        { id: "acct-2", label: "b@example.com", active: false },
+      ]);
+      expect((await stored()).anthropic!.access).toBe(inUse);
+      expect(changed).toHaveBeenCalledTimes(2);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refreshes the listed account when the browser signs in to one Picky already stores", async () => {
+    const { dir, browser, signIn } = await accountsHarness();
+    try {
+      await signIn("first");
+      browser.account = "b";
+      await signIn("second");
+
+      const again = await signIn("third");
+
+      expect(again.signIn).toEqual({ accountId: "acct-2", outcome: "refreshed" });
+      expect(again.accounts).toHaveLength(2);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("signs the chosen account in again when the provider cannot say who signed in", async () => {
+    const { dir, browser, signIn, stored } = await accountsHarness();
+    try {
+      await signIn("first");
+      browser.account = "b";
+      await signIn("second");
+      const expired = (await stored())["anthropic#acct-2"]!.access;
+
+      browser.account = "unknown";
+      const again = await signIn("again", "acct-2");
+
+      expect(again.signIn).toEqual({ accountId: "acct-2", outcome: "refreshed" });
+      expect((await stored())["anthropic#acct-2"]!.access).not.toBe(expired);
+      expect(again.accounts).toHaveLength(2);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("switches the account in use and reports it", async () => {
+    const { dir, service, browser, signIn, stored } = await accountsHarness();
+    try {
+      await signIn("first");
+      browser.account = "b";
+      await signIn("second");
+      const waiting = (await stored())["anthropic#acct-2"]!.access;
+
+      const status = await service.switchAccount("anthropic", "acct-2");
+
+      expect(status).toMatchObject({ configured: true, source: "stored" });
+      expect(status.accounts?.map((account) => [account.id, account.active])).toEqual([["acct-1", false], ["acct-2", true]]);
+      expect((await stored()).anthropic!.access).toBe(waiting);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("removes one account, and reports the provider signed out once none is left", async () => {
+    const { dir, service, browser, signIn } = await accountsHarness();
+    try {
+      await signIn("first");
+      browser.account = "b";
+      await signIn("second");
+
+      const afterWaiting = await service.logout("anthropic", "acct-2");
+      expect(afterWaiting).toMatchObject({ configured: true, accounts: [{ id: "acct-1", active: true }] });
+
+      await expect(service.logout("anthropic")).resolves.toEqual({ configured: false, accounts: [] });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("shows a renamed account under its new name", async () => {
+    const { dir, service, signIn } = await accountsHarness();
+    try {
+      await signIn("first");
+      const status = await service.renameAccount("anthropic", "acct-1", "Personal");
+      expect(status.accounts).toEqual([{ id: "acct-1", label: "a@example.com", name: "Personal", active: true }]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

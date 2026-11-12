@@ -1,0 +1,16 @@
+{
+  "id": "event-oauth-status-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-12T00:00:00.000Z",
+  "type": "piOAuthStatus",
+  "requestId": "cmd-oauth-login-002",
+  "providerId": "anthropic",
+  "configured": true,
+  "source": "stored",
+  "accounts": [
+    { "id": "8c1d02e4a5b6", "label": "me@example.com", "active": true },
+    { "id": "3f9a1c0b7d2e", "label": "work@example.com", "name": "Work", "active": false },
+    { "id": "a71b93c2d004", "active": false }
+  ],
+  "signIn": { "accountId": "3f9a1c0b7d2e", "outcome": "refreshed" }
+}

@@ -57,6 +57,28 @@ describe("installBundledPiCli", () => {
     }
   });
 
+  // Cron's LaunchAgent and subagents run outside agentd's own credential setup; the wrapper has to name the file.
+  it("runs with Picky's credential file instead of the agent directory's", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-pi-cli-"));
+    try {
+      const appSupportDir = join(root, "support");
+      const agentDir = join(root, "agent");
+      await mkdir(join(appSupportDir, "Auth"), { recursive: true });
+      await mkdir(agentDir, { recursive: true });
+      await writeFile(join(appSupportDir, "Auth", "auth.json"), JSON.stringify({ groq: { type: "api_key", key: "gsk-picky" } }));
+      const wrapper = await installBundledPiCli({ appSupportDir, env: {}, cliEntry: sdkCli, extensionPaths: [] });
+
+      // The agent directory has no credentials at all, so any listed model came from Picky's file.
+      const { stdout } = await execFileAsync(wrapper, ["--list-models"], {
+        env: { PATH: process.env.PATH, HOME: root, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" },
+      });
+
+      expect(stdout).toMatch(/^groq\s/m);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   // Cron jobs and subagents run Pi through this wrapper; a Claude subscription rejects Pi's own docs list.
   it("runs every request with Picky's prompt section instead of Pi's documentation list", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-pi-cli-"));

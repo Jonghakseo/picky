@@ -9,7 +9,9 @@
  * The Pi side leaves its own marks in a Pickle's shell: `PI_SUBAGENT_PI_BIN` (the vendored subagent runner launches its
  * children with that binary instead of `pi`, so a test that starts native subagent children inside a Pickle waits for
  * children that never connect; 10 of the 31 admission tests failed that way), the session file, the model, provider, and
- * reasoning level of the turn that started the shell, the todo folder, and the coding-agent marker. `PI_CODING_AGENT_DIR`
+ * reasoning level of the turn that started the shell, the todo folder, the coding-agent marker, and
+ * `PI_CODING_AGENT_AUTH_PATH`: with it, the patched SDK opens the running Picky's credential file for every `auth.json`,
+ * so a test that signs a temporary file out would sign the developer out. `PI_CODING_AGENT_DIR`
  * stays: it is where a developer points Pi on purpose, and the tests that care set their own.
  *
  * Kept: the switches and paths a developer sets for a test run on purpose (`PICKY_TEST_*` and the opt-in integration runs).
@@ -25,6 +27,7 @@ const RUNNING_PI_VARIABLES: ReadonlySet<string> = new Set([
   "PI_REASONING_LEVEL",
   "PI_TODO_PATH",
   "PI_CODING_AGENT",
+  "PI_CODING_AGENT_AUTH_PATH",
 ]);
 
 export function isRunningPickyVariable(name: string): boolean {

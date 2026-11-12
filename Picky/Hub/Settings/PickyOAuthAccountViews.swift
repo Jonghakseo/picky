@@ -83,8 +83,8 @@ struct PickyOAuthPlanBadge: View {
             .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
             .foregroundColor(PickyHubTheme.Colors.badgeText)
             .lineLimit(1)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
+            .padding(.horizontal, 7) // design-token-exception: badge inset sized to the 12pt caption, between space1 and space2
+            .padding(.vertical, 2) // design-token-exception: keeps the badge no taller than the account name's line
             .background(Capsule().fill(PickyHubTheme.Colors.navHighlight))
             .fixedSize()
     }

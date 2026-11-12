@@ -34,6 +34,23 @@ setTimeout(() => process.exit(5), 100);
     expect(ports).toEqual([4321]);
   });
 
+  it("still finds the ready line after an unrelated first line on the ready fd", async () => {
+    const entry = path.join(dir, "daemon.mjs");
+    await writeFile(entry, `import { writeSync, closeSync } from "node:fs";
+writeSync(${READY_FD}, "starting up\\n");
+setTimeout(() => {
+  writeSync(${READY_FD}, "picky-agentd listening on 127.0.0.1:" + process.env.TEST_PORT + "\\n");
+  closeSync(${READY_FD});
+}, 50);
+setTimeout(() => process.exit(0), 150);
+`);
+    const handle = new NodeDaemonLauncher(entry).spawn({ env: { ...process.env, TEST_PORT: "4322" } });
+    const ports: number[] = [];
+    handle.onReady((port) => ports.push(port));
+    await new Promise<ProcessExit>((resolve) => handle.onExit(resolve));
+    expect(ports).toEqual([4322]);
+  });
+
   it("does not take the port from anything a daemon prints on stdout", async () => {
     const entry = path.join(dir, "daemon.mjs");
     await writeFile(entry, `console.log("picky-agentd listening on 127.0.0.1:9999");\n`);

@@ -8,7 +8,7 @@ import Foundation
 
 struct WorkspacePickyApplicationContextProvider: PickyApplicationContextProviding {
     func activeApplicationContext() -> PickyApplicationContext? {
-        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        guard let app = PickyHUDKeyboardLease.applicationForContext() else { return nil }
         return PickyApplicationContext(
             bundleId: app.bundleIdentifier,
             name: app.localizedName,

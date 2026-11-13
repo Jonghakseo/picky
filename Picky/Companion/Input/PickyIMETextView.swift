@@ -65,15 +65,20 @@ struct PickyIMETextView: NSViewRepresentable {
     var onCommandD: (() -> Void)?
     /// Opt-in, used only by the Pickle composer to attach a pasted image.
     var pasteFallback: PickyIMEPasteFallback?
-    /// Opt-in, used only by the Pickle composer: make Picky the active app on the first click or keystroke.
-    /// A nonactivating panel takes keys while the previous app stays active, so a moment without key status
-    /// sends the next keystrokes to that app (Slack's caret keeps blinking there too).
+    /// Opt-in, used only by the Pickle composer: make Picky the frontmost app as soon as this editor takes the
+    /// keyboard (focus, click, or keystroke). A nonactivating panel takes keys while the previous app stays
+    /// frontmost, so that app keeps blinking its caret (Slack) and gets the keys the moment the panel loses key.
+    /// `PickyHUDKeyboardLease` hands activation back when the card closes.
     var activatesAppOnInput: Bool = false
+    /// Opt-in: true only while this editor is first responder of the key window, which is when typing lands here.
+    /// `isFocused` stays true after the window loses key status, so it cannot tell the user where keys go.
+    var ownsKeyboard: Binding<Bool>? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             text: $text,
             isFocused: isFocused,
+            ownsKeyboard: ownsKeyboard,
             onSelectionChange: onSelectionChange,
             onMeasuredContentHeight: onMeasuredContentHeight,
             onInputChange: onInputChange
@@ -123,6 +128,7 @@ struct PickyIMETextView: NSViewRepresentable {
         guard let textView = scrollView.documentView as? PickyIMENSTextView else { return }
         context.coordinator.text = $text
         context.coordinator.isFocused = isFocused
+        context.coordinator.ownsKeyboard = ownsKeyboard
         context.coordinator.onSelectionChange = onSelectionChange
         context.coordinator.onMeasuredContentHeight = onMeasuredContentHeight
         context.coordinator.onInputChange = onInputChange
@@ -171,6 +177,9 @@ struct PickyIMETextView: NSViewRepresentable {
         textView.onFocusChange = { focused in
             context.coordinator.setFocused(focused)
         }
+        textView.onKeyboardOwnershipChange = { [weak coordinator = context.coordinator] owns in
+            coordinator?.setOwnsKeyboard(owns)
+        }
         textView.onLayout = { textView in
             context.coordinator.measure(textView: textView)
         }
@@ -209,6 +218,7 @@ struct PickyIMETextView: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
         var isFocused: Binding<Bool>?
+        var ownsKeyboard: Binding<Bool>?
         var onSelectionChange: ((NSRange) -> Void)?
         var onMeasuredContentHeight: ((CGFloat) -> Void)?
         var onInputChange: ((PickyIMETextInput) -> Void)?
@@ -218,12 +228,14 @@ struct PickyIMETextView: NSViewRepresentable {
         init(
             text: Binding<String>,
             isFocused: Binding<Bool>?,
+            ownsKeyboard: Binding<Bool>?,
             onSelectionChange: ((NSRange) -> Void)?,
             onMeasuredContentHeight: ((CGFloat) -> Void)?,
             onInputChange: ((PickyIMETextInput) -> Void)?
         ) {
             self.text = text
             self.isFocused = isFocused
+            self.ownsKeyboard = ownsKeyboard
             self.onSelectionChange = onSelectionChange
             self.onMeasuredContentHeight = onMeasuredContentHeight
             self.onInputChange = onInputChange
@@ -279,6 +291,13 @@ struct PickyIMETextView: NSViewRepresentable {
             }
         }
 
+        func setOwnsKeyboard(_ owns: Bool) {
+            guard let ownsKeyboard, ownsKeyboard.wrappedValue != owns else { return }
+            DispatchQueue.main.async {
+                ownsKeyboard.wrappedValue = owns
+            }
+        }
+
         func measure(textView: NSTextView) {
             guard let onMeasuredContentHeight else { return }
             guard let layoutManager = textView.layoutManager, let textContainer = textView.textContainer else { return }
@@ -306,6 +325,10 @@ final class PickyIMENSTextView: NSTextView {
     }
 
     var onFocusChange: ((Bool) -> Void)?
+    /// Reports first responder of the key window, on each change. See `PickyIMETextView.ownsKeyboard`.
+    var onKeyboardOwnershipChange: ((Bool) -> Void)?
+    private var windowKeyObservers: [NSObjectProtocol] = []
+    private var lastReportedKeyboardOwnership = false
     var onLayout: ((PickyIMENSTextView) -> Void)?
     var onMarkedTextChange: ((Bool) -> Void)?
     var onNativeInputStateChange: ((PickyIMENSTextView) -> Void)?
@@ -324,8 +347,13 @@ final class PickyIMENSTextView: NSTextView {
     var routesMarkedTextReturnToReturnHandler = false
 
     private func activateAppIfNeeded() {
-        guard activatesAppOnInput, !NSApp.isActive, PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        guard activatesAppOnInput, PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        // Not `NSApp.isActive`: it is already true once a nonactivating panel is key, while another app is
+        // still frontmost (measured 2026-11-13), so that check never let this run.
+        let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        guard frontmostPID != ProcessInfo.processInfo.processIdentifier else { return }
         NSApp.activate(ignoringOtherApps: true)
+        PickyHUDFocusDiagnostics.record("composer asked to activate")
     }
 
     private struct MarkedTextReturnState {
@@ -357,6 +385,8 @@ final class PickyIMENSTextView: NSTextView {
         allowsUndo = false
         delegate = nil
         onFocusChange = nil
+        onKeyboardOwnershipChange = nil
+        stopObservingWindowKeyStatus()
         onLayout = nil
         onMarkedTextChange = nil
         onNativeInputStateChange = nil
@@ -415,13 +445,48 @@ final class PickyIMENSTextView: NSTextView {
 
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
-        if result { onFocusChange?(true) }
+        if result {
+            onFocusChange?(true)
+            // The window still names the previous responder until this call returns.
+            reportKeyboardOwnership(isFirstResponder: true)
+        }
         return result
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopObservingWindowKeyStatus()
+        if let window {
+            let center = NotificationCenter.default
+            windowKeyObservers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
+                center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.reportKeyboardOwnership() }
+                }
+            }
+        }
+        reportKeyboardOwnership()
+    }
+
+    private func stopObservingWindowKeyStatus() {
+        windowKeyObservers.forEach(NotificationCenter.default.removeObserver)
+        windowKeyObservers = []
+    }
+
+    private func reportKeyboardOwnership(isFirstResponder: Bool? = nil) {
+        let owns = window?.isKeyWindow == true && (isFirstResponder ?? (window?.firstResponder === self))
+        guard owns != lastReportedKeyboardOwnership else { return }
+        lastReportedKeyboardOwnership = owns
+        // Focus given without a click or key (a card that opens with its composer focused) counts as input too.
+        if owns { activateAppIfNeeded() }
+        onKeyboardOwnershipChange?(owns)
     }
 
     override func resignFirstResponder() -> Bool {
         let result = super.resignFirstResponder()
-        if result { onFocusChange?(false) }
+        if result {
+            onFocusChange?(false)
+            reportKeyboardOwnership(isFirstResponder: false)
+        }
         return result
     }
 

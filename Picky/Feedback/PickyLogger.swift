@@ -34,6 +34,7 @@ enum PickyLog {
         case feedback = "feedback"
         case latency = "latency"
         case permission = "permission"
+        case hudFocus = "hud-focus"
     }
 
     /// Returns a fresh `Logger` for `category`. `Logger` is a thin wrapper

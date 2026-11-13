@@ -20,6 +20,7 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
                 acceptsMouseMovedEventsBeforeMinimizing = acceptsMouseMovedEvents
                 acceptsMouseMovedEvents = true
                 resignFocusedControl()
+                PickyHUDKeyboardLease.yield(from: self)
                 if isKeyWindow { resignKey() }
             } else {
                 acceptsMouseMovedEvents = acceptsMouseMovedEventsBeforeMinimizing
@@ -82,6 +83,12 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
     /// Keep the whole press/drag sequence with this panel, even when a drag
     /// moves outside the visible rail or card before mouse-up.
     func updateDockPointer(_ point: CGPoint) {
+        let ignoredBefore = ignoresMouseEvents
+        defer {
+            if ignoredBefore != ignoresMouseEvents {
+                PickyHUDFocusDiagnostics.record("pointer ownership: ignoresMouse=\(ignoresMouseEvents)", panels: [self])
+            }
+        }
         ignoresMouseEvents = !ownsEntireFrameForPointer
             && !hasExpandedPointerCapture
             && !hasMinimizedPointerCapture
@@ -197,7 +204,25 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
         return makeFirstResponder(responder)
     }
 
+    override func becomeKey() {
+        PickyHUDKeyboardLease.panelBecameKey()
+        super.becomeKey()
+        PickyHUDFocusDiagnostics.record("panel became key", panels: [self])
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        PickyHUDFocusDiagnostics.record("panel resigned key", panels: [self])
+    }
+
     override func sendEvent(_ event: NSEvent) {
+        if PickyHUDFocusDiagnostics.isArmed {
+            switch event.type {
+            case .leftMouseDown, .rightMouseDown: PickyHUDFocusDiagnostics.record("panel mouse down", panels: [self])
+            case .keyDown: PickyHUDFocusDiagnostics.record("panel key down", panels: [self])
+            default: break
+            }
+        }
         if !isDockMinimized && handlePickyCloseWindowShortcut(event) { return }
         if !isDockMinimized && (event.type == .leftMouseDown || event.type == .rightMouseDown) {
             hasExpandedPointerCapture = true

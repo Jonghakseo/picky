@@ -71,7 +71,7 @@ FireOK(q) == IF RECHECK = "rank" THEN NowRank(q) <= 1 ELSE item.approval # "ask"
 Set(r, q) == req' = [req EXCEPT ![r] = q]
 End(r) == req' = [req EXCEPT ![r] = NewReq]
 EndWhere(states, cond(_)) == [r \in Reqs |-> IF req[r].st \in states /\ cond(req[r]) THEN NewReq ELSE req[r]]
-Note(bad) == viol' = (viol \/ WATCH \in bad)
+Note(bad) == viol' = (viol \/ WATCH \in bad \/ (WATCH = "any" /\ bad # {}))   \* "any": every violation at once, for a mode that should have none
 
 \* ---- begin(): `ui` = the session has a dialog surface, `deadline` = the item's "refuse after N seconds" is set ----
 Begin(r, s, h, ext, ui, deadline) ==

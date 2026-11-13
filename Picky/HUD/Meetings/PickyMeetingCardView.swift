@@ -428,6 +428,7 @@ struct PickyMeetingCardView: View {
                         rows: done.actions,
                         canOpenPickle: { PickyMeetingActionRowPolicy.dockKnowsPickle($0) },
                         onSetDone: callbacks.onSetActionDone,
+                        onRemove: callbacks.onRemoveAction,
                         onOpenPickle: callbacks.onOpenPickle,
                         onRetry: callbacks.onRetryAction)
                 }

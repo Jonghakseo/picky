@@ -179,6 +179,9 @@ export interface MeetingActionRecord {
   updatedAt: number;
 }
 
+/** What `reason` holds in the row of an action the user removed (see the Actions section of the store). */
+const REMOVED_ACTION_REASON = "picky:removed";
+
 export interface ActionCounts {
   total: number;
   open: number;
@@ -689,14 +692,30 @@ export class MeetingStore {
   }
 
   // MARK: Actions
+  //
+  // An action the user removed stays as a row no reader sees, so the next summary does not bring it back (`removedActionTitles`).
+  // The table's CHECK allows no status of its own for it, so the row is kept as `done` with `REMOVED_ACTION_REASON` in `reason`;
+  // every query below that lists or counts actions leaves those rows out.
 
   actionsFor(meetingId: string): MeetingActionRecord[] {
-    return (this.db.prepare("SELECT * FROM meeting_actions WHERE meeting_id = ? ORDER BY number").all(meetingId) as SqlRow[]).map(actionFromRow);
+    return (this.db.prepare("SELECT * FROM meeting_actions WHERE meeting_id = ? AND reason IS NOT ? ORDER BY number").all(meetingId, REMOVED_ACTION_REASON) as SqlRow[]).map(actionFromRow);
   }
 
   getAction(meetingId: string, number: number): MeetingActionRecord | undefined {
-    const row = this.db.prepare("SELECT * FROM meeting_actions WHERE meeting_id = ? AND number = ?").get(meetingId, number) as SqlRow | undefined;
+    const row = this.db.prepare("SELECT * FROM meeting_actions WHERE meeting_id = ? AND number = ? AND reason IS NOT ?").get(meetingId, number, REMOVED_ACTION_REASON) as SqlRow | undefined;
     return row ? actionFromRow(row) : undefined;
+  }
+
+  /** Takes the action out of the meeting's list for good; its title is remembered so a later summary does not write it again. */
+  removeAction(meetingId: string, number: number, now: number): void {
+    this.db.prepare("UPDATE meeting_actions SET status = 'done', reason = ?, pickle_session_id = NULL, updated_at = ? WHERE meeting_id = ? AND number = ?")
+      .run(REMOVED_ACTION_REASON, now, meetingId, number);
+  }
+
+  /** The titles of the actions the user removed from this meeting. */
+  removedActionTitles(meetingId: string): string[] {
+    return (this.db.prepare("SELECT title FROM meeting_actions WHERE meeting_id = ? AND reason IS ? ORDER BY number").all(meetingId, REMOVED_ACTION_REASON) as SqlRow[])
+      .map((row) => text(row, "title"));
   }
 
   saveAction(action: MeetingActionRecord): void {
@@ -724,7 +743,7 @@ export class MeetingStore {
 
   actionCounts(): Map<string, ActionCounts> {
     const counts = new Map<string, ActionCounts>();
-    for (const row of this.db.prepare("SELECT meeting_id, status, COUNT(*) AS n FROM meeting_actions GROUP BY meeting_id, status").all() as SqlRow[]) {
+    for (const row of this.db.prepare("SELECT meeting_id, status, COUNT(*) AS n FROM meeting_actions WHERE reason IS NOT ? GROUP BY meeting_id, status").all(REMOVED_ACTION_REASON) as SqlRow[]) {
       const id = text(row, "meeting_id");
       const entry = counts.get(id) ?? { total: 0, open: 0, handing: 0, running: 0, done: 0 };
       const n = integer(row, "n");

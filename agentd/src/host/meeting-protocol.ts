@@ -197,6 +197,11 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   }),
   CommandBaseSchema.extend({ type: z.literal("setMeetingActionDone"), meetingId: MeetingIdSchema, number: Number1, done: z.boolean() }),
   /**
+   * Takes an action out of the meeting's list for good (its number is not used again). The Host remembers its title, so writing the
+   * notes again does not bring it back. Refused with `meetingActionBusy` while it is being handed off or a Pickle works on it.
+   */
+  CommandBaseSchema.extend({ type: z.literal("removeMeetingAction"), meetingId: MeetingIdSchema, number: Number1 }),
+  /**
    * Hands actions to Pickles: `each` makes one Pickle per action, `group` one Pickle for all. The Host claims the actions at once
    * (`handing`) and refuses any that are not `open`, so a second click or a CLI call at the same time cannot make a second Pickle.
    */

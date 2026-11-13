@@ -1142,6 +1142,13 @@ extension PickyCommandEnvelope {
         return command
     }
 
+    /// Takes the action out of the meeting's list for good; the Host keeps later summaries from writing it again.
+    static func removeMeetingAction(_ meetingId: String, number: Int, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.removeMeetingAction, meetingId: meetingId, id: id)
+        command.number = number
+        return command
+    }
+
     /// `each` makes one Pickle per action, `group` one Pickle for all.
     static func handOffMeetingActions(_ meetingId: String, numbers: [Int], mode: PickyMeetingHandOffMode, cwd: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.handOffMeetingActions, meetingId: meetingId, id: id)

@@ -1145,6 +1145,14 @@ function registerActionCommands({ program, exec, caller }: MeetingCliKit): void 
     });
 
   program
+    .command("meeting-action-remove <meeting> <number>")
+    .description("Remove an action from the meeting's list for good; writing the notes again does not bring it back. Use it for an action that is not one, and meeting-action-done for one that was done. Refused while a Pickle works on it.")
+    .option("--json", "Emit { schemaVersion: 1, actions } to stdout")
+    .action(async (meetingId: string, number: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "removeMeetingAction", meetingId, number: parseActionNumber(number) }), () => `Action #${number} removed (${meetingId})`);
+    });
+
+  program
     .command("meeting-handoff <meeting> <numbers...>")
     .description("Hand open actions to Pickles: one Pickle per action (--each, the default) or one for all of them (--group). Draft actions leave a Gmail draft and send nothing.")
     .option("--each", "One Pickle per action (default)")

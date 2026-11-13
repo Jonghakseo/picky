@@ -908,6 +908,40 @@ describe("NoLostPickle", () => {
   });
 });
 
+describe("removing an action", () => {
+  it("takes it out of the list and the counts for good: summarizing again does not bring it back", async () => {
+    const meeting = await readyMeeting();
+    await call("setMeetingActionDone", { meetingId: meeting.id, number: 3, done: true });
+
+    const left = (await call("removeMeetingAction", { meetingId: meeting.id, number: 1 })).actions!;
+    expect(left.map((action) => [action.number, action.status])).toEqual([[2, "open"], [3, "done"]]);
+    // A finished action can go too.
+    await call("removeMeetingAction", { meetingId: meeting.id, number: 3 });
+    const after = await detail(meeting.id);
+    expect(after.actions.map((action) => action.number)).toEqual([2]);
+    expect(after.actionCounts).toMatchObject({ total: 1, open: 1, done: 0 });
+    expect(await code(call("removeMeetingAction", { meetingId: meeting.id, number: 1 }))).toBe("meetingNotFound");
+
+    await call("summarizeMeeting", { meetingId: meeting.id });
+    await expect.poll(() => summarizer.requests.length).toBe(2);
+    expect(summarizer.requests[1]!.keptActions).toEqual(["가격표 보내기", "회의록 공유"]);
+    // The summarizer writes the removed one again anyway, in other letter case and spacing.
+    summarizer.answer({ ...NOTES, actions: [{ title: " 가격표  보내기", kind: "draft" }, { title: "계약서 정리", kind: "pickle" }, { title: "새 할 일", kind: "mine" }] });
+    const again = await untilStatus(meeting.id, "ready");
+    expect(again.actions.map((action) => [action.number, action.title, action.status])).toEqual([[4, "계약서 정리", "open"], [5, "새 할 일", "open"]]);
+  });
+
+  it("refuses an action a Pickle works on", async () => {
+    const meeting = await readyMeeting();
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
+    expect(await code(call("removeMeetingAction", { meetingId: meeting.id, number: 1 }))).toBe("meetingActionBusy");
+    expect((await detail(meeting.id)).actions.map((action) => action.status)).toEqual(["running", "open", "open"]);
+    // Its Pickle finishing still finds it.
+    await service.pickleCompleted("session-1");
+    expect((await detail(meeting.id)).actions[0]).toMatchObject({ status: "done" });
+  });
+});
+
 describe("importing a file", () => {
   it("copies it into the meeting folder and leaves the user's file where it is", async () => {
     service.attachWorker(worker);

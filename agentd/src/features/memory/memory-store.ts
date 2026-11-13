@@ -261,9 +261,10 @@ function parseTimeMetadata(raw: string | null): Map<string, MemorySaveTime> {
 }
 
 /**
- * Save times for the entries a write keeps. Known entries keep their time, entries this write stamped get that
- * time, and entries with no record get the topic file's modification time from before the write as a lower bound
- * on their age, so the rewrite does not make them look new.
+ * Save times for the entries a write keeps. Entries this write stamped get that time, other known entries keep
+ * theirs, and entries with no record get the topic file's modification time from before the write as a lower bound
+ * on their age, so the rewrite does not make them look new. A stamp wins over a recorded time because the sidecar
+ * can hold a stale one: a writer that does not know the sidecar (Memory Layer 0.6.0) deletes an entry without it.
  */
 function buildTimeMetadata(
   entries: TopicEntry[],
@@ -275,7 +276,7 @@ function buildTimeMetadata(
   for (const entry of entries) {
     const key = tierKey(entry);
     if (result[key]) continue;
-    const time = previous.get(key) ?? stamps.get(key) ?? (previousFileModifiedAt !== undefined ? { savedAt: previousFileModifiedAt, approx: true as const } : undefined);
+    const time = stamps.get(key) ?? previous.get(key) ?? (previousFileModifiedAt !== undefined ? { savedAt: previousFileModifiedAt, approx: true as const } : undefined);
     if (time) result[key] = time;
   }
   return { version: TIME_METADATA_VERSION, entries: result };
@@ -531,6 +532,7 @@ export class MemoryFileStore {
         this.ensureUniqueTitle(file.entries, target.entry.title, null);
         file.entries.push(target.entry);
         await this.writeTopic(target.location, target.topic, file, stamp());
+        await this.forgetAccess(target.location, target.topic, target.entry.title);
         await this.rebuildIndex(target.location);
       });
       return this.toEntry(target.location, target.topic, target.entry);
@@ -547,7 +549,8 @@ export class MemoryFileStore {
       if (sameFile) {
         this.ensureUniqueTitle(sourceFile.entries, target.entry.title, index);
         sourceFile.entries[index] = target.entry;
-        await this.writeTopic(source, source.topic, sourceFile, stamp());
+        // A change of importance alone keeps the time the memory was saved.
+        await this.writeTopic(source, source.topic, sourceFile, rewritten ? stamp() : undefined);
         await this.moveAccess({ ...source, title: original.title }, { ...source, title: target.entry.title }, rewritten);
         await this.rebuildIndex(source);
         return;
@@ -583,8 +586,11 @@ export class MemoryFileStore {
       const replaced = matches.length === 1 ? file.entries[matches[0]!] : undefined;
       if (replaced) file.entries[matches[0]!] = target.entry;
       else file.entries.push(target.entry);
-      await this.writeTopic(target.location, target.topic, file, new Map([[tierKey(target.entry), { savedAt: this.now() }]]));
-      if (replaced && replaced.content !== target.entry.content) {
+      const unchanged = replaced?.content === target.entry.content;
+      await this.writeTopic(target.location, target.topic, file, unchanged ? undefined : new Map([[tierKey(target.entry), { savedAt: this.now() }]]));
+      if (!replaced) {
+        await this.forgetAccess(target.location, target.topic, target.entry.title);
+      } else if (!unchanged) {
         const ref = { ...target.location, topic: target.topic, title: target.entry.title };
         await this.moveAccess(ref, ref, true);
       }
@@ -666,6 +672,14 @@ export class MemoryFileStore {
     const access = parseAccessFile(await readIfPresent(filePath).catch(() => null));
     if (edit(access) === false) return;
     await atomicWrite(filePath, serializeAccessFile(access));
+  }
+
+  /**
+   * A new entry starts without history. A record can be left under its title by an entry a writer that does not
+   * know the access file deleted (the Memory Layer extension in a Pi CLI). Call inside the scope's lock.
+   */
+  private async forgetAccess(location: Location, topic: string, title: string): Promise<void> {
+    await this.editAccess(location, (access) => access.topics.get(topic)?.delete(title) === true);
   }
 
   /** Carries an entry's record to its new title, topic, or scope. A rewritten entry starts its unread count over. */

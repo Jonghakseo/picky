@@ -1393,8 +1393,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "With the Memory Layer plugin installed, Memory in Hub lists the rules and decisions Picky and Pickles remember, and you can edit them. With Automatic memory cleanup on, Picky rereads the related memories while you're away and tidies them. Cleanup sends conversation summaries and memories to the cleanup model, which uses model quota.",
-          "ko" : "Memory Layer 플러그인을 설치하면 Hub의 ‘메모리’에서 Picky와 피클이 기억하는 규칙과 결정을 보고 고칠 수 있어요. ‘메모리 자동 정리’를 켜 두면 Picky를 쓰지 않는 동안 관련 메모리를 다시 읽고 정리해요. 정리할 때 대화 요약과 메모리를 정리용 모델에 보내서 그만큼 모델 사용량이 생겨요."
+          "en" : "Memory in Hub lists the rules and decisions Picky and Pickles remember, and you can edit them. With Automatic memory cleanup on, Picky rereads the related memories while you're away and tidies them. Cleanup sends conversation summaries and memories to the cleanup model, which uses model quota.",
+          "ko" : "Hub의 ‘메모리’에서 Picky와 피클이 기억하는 규칙과 결정을 보고 고칠 수 있어요. ‘메모리 자동 정리’를 켜 두면 Picky를 쓰지 않는 동안 관련 메모리를 다시 읽고 정리해요. 정리할 때 대화 요약과 메모리를 정리용 모델에 보내서 그만큼 모델 사용량이 생겨요."
         },
         "media" : {
           "en" : "guide-memory-cleanup-1-en.png",

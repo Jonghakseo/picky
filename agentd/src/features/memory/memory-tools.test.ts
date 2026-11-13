@@ -148,6 +148,32 @@ describe("memory tools", () => {
     await expect(toolbox.recall({ id: later.memoryId, tier: "profile" }, ctx)).rejects.toThrow("Memory not found with id and supplied filters");
   });
 
+  it("records a session's index once, not on every turn, and tries again after a write that failed", async () => {
+    await store.remember({ scope: "user", topic: "general", title: "규칙", content: "본문", tier: "profile" });
+    let writes = 0;
+    let failing = true;
+    const counting = Object.assign(Object.create(store) as MemoryFileStore, {
+      recordIndexed: async (...args: Parameters<MemoryFileStore["recordIndexed"]>) => {
+        writes += 1;
+        if (failing) throw new Error("Memory files are being written by another session.");
+        return store.recordIndexed(...args);
+      },
+    });
+    const turns = new MemoryToolbox({ store: counting, projectIdOf: async () => PROJECT, now: () => clock });
+    const ctx = context();
+
+    await turns.indexPrompt(ctx);
+    await turns.accessRecorded();
+    expect((await usageOf("규칙")).indexedSessionCount).toBe(0);
+    failing = false;
+    for (let turn = 0; turn < 4; turn += 1) {
+      await turns.indexPrompt(ctx);
+      await turns.accessRecorded();
+    }
+    expect(writes).toBe(2);
+    expect((await usageOf("규칙")).indexedSessionCount).toBe(1);
+  });
+
   it("says an entry without a recorded save time is at least as old as its file", async () => {
     await fs.mkdir(path.join(root, "user"), { recursive: true });
     const file = path.join(root, "user/general.md");

@@ -251,6 +251,8 @@ enum PickyCommandAction: String, Codable, Equatable {
     case snapshot, text, pttPress, pttRelease
     /// `runRepositoryRemote` (PickyRepositoryProtocol.swift): `git push` or `git pull` in the command's folder.
     case push, pull
+    /// `resolveVaultNotice` (PickyVaultProtocol.swift): stop a waiting use, or let it go now.
+    case cancel, useNow
 }
 
 extension PickyCommandEnvelope {

@@ -1,0 +1,17 @@
+{
+  "id": "vault-cmd-create-002",
+  "protocolVersion": "2026-08-25",
+  "type": "createVaultItem",
+  "item": {
+    "id": "0b9a7d4e-2f61-4e0e-8a3c-5c2d9e4f7a02",
+    "name": "Linear API",
+    "kind": "token",
+    "target": {
+      "hosts": [
+        "api.linear.app"
+      ],
+      "header": "Authorization",
+      "prefix": ""
+    }
+  }
+}

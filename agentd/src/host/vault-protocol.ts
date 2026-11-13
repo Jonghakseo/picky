@@ -1,0 +1,83 @@
+import { z } from "zod";
+import { CommandBaseSchema, EventBaseSchema } from "../protocol-base.js";
+import {
+  VaultGrantSchema,
+  VaultItemDraftSchema,
+  VaultItemPatchSchema,
+  VaultItemSchema,
+  VaultNoticeSchema,
+  VaultUseSchema,
+} from "../domain/vault.js";
+
+/**
+ * The Vault's messages on the Host's session endpoint (docs/vault-implementation.md 7.1). The Host answers them itself and never
+ * forwards them to a daemon. The Mac app's Hub page sends the commands and registers `vault` to be sent the snapshot; the same app
+ * registers `vaultValues` to be asked for a credential's value, which it reads from the Keychain and answers with
+ * `completeVaultValueRequest`. The Host removes both capability names before it passes a registration on.
+ *
+ * The one frame that carries a value, `completeVaultValueRequest`, is never logged anywhere: the relay parses it without echoing any
+ * part of it (`session-relay-vault.ts`). Agents do not use these messages: their tools reach the Host on the daemon's own link
+ * (`vaultRequested`, see `completion-links.ts`).
+ */
+
+export const VAULT_CAPABILITY = "vault";
+export const VAULT_VALUES_CAPABILITY = "vaultValues";
+
+const ItemIdSchema = z.string().min(1).max(64);
+
+export const VaultCommandSchema = z.discriminatedUnion("type", [
+  /** The app wrote the value into the Keychain under this id first, and removes it again when this fails. */
+  CommandBaseSchema.extend({ type: z.literal("createVaultItem"), item: VaultItemDraftSchema }),
+  CommandBaseSchema.extend({ type: z.literal("updateVaultItem"), itemId: ItemIdSchema, patch: VaultItemPatchSchema }),
+  /** The app removes the Keychain value after this succeeds. */
+  CommandBaseSchema.extend({ type: z.literal("removeVaultItem"), itemId: ItemIdSchema }),
+  CommandBaseSchema.extend({ type: z.literal("listVaultUses"), itemId: ItemIdSchema.optional(), limit: z.number().int().min(1).max(200).optional() }),
+  /** The user takes back "until this Pickle ends" for one Pickle. */
+  CommandBaseSchema.extend({ type: z.literal("revokeVaultGrant"), itemId: ItemIdSchema, sessionId: z.string().min(1).max(256) }),
+  CommandBaseSchema.extend({ type: z.literal("resolveVaultNotice"), noticeId: z.string().min(1).max(128), action: z.enum(["cancel", "useNow"]) }),
+  /** The answer to `vaultValueRequested`: the value, or why there is none. Only the client that was asked can answer. */
+  CommandBaseSchema.extend({
+    type: z.literal("completeVaultValueRequest"),
+    requestId: z.string().min(1).max(128),
+    value: z.string().max(16_384).optional(),
+    errorCode: z.enum(["vaultValueMissing", "vaultKeychainFailed"]).optional(),
+  }).refine((command) => (command.value !== undefined) !== (command.errorCode !== undefined), "Give a value or an error code."),
+]);
+export type VaultCommand = z.infer<typeof VaultCommandSchema>;
+
+export const VAULT_COMMAND_TYPES: ReadonlySet<string> = new Set(
+  VaultCommandSchema.options.map((option) => option.shape.type.value as string),
+);
+
+/** The answer to one command, sent to the client that asked and followed by its `ack`. */
+export const VaultCommandResultEventSchema = EventBaseSchema.extend({
+  type: z.literal("vaultCommandResult"),
+  commandId: z.string(),
+  /** `createVaultItem`, `updateVaultItem`: the item as stored. */
+  item: VaultItemSchema.optional(),
+  /** `listVaultUses`: newest first. */
+  uses: z.array(VaultUseSchema).optional(),
+});
+export type VaultCommandResultEvent = z.infer<typeof VaultCommandResultEventSchema>;
+
+/** Every item, grant, and waiting notice, to every client that registered `vault`, when it registers and after each change. */
+export const VaultSnapshotEventSchema = EventBaseSchema.extend({
+  type: z.literal("vaultSnapshot"),
+  revision: z.number().int().nonnegative(),
+  items: z.array(VaultItemSchema),
+  grants: z.array(VaultGrantSchema),
+  notices: z.array(VaultNoticeSchema),
+});
+export type VaultSnapshotEvent = z.infer<typeof VaultSnapshotEventSchema>;
+
+/** To the one client that holds `vaultValues` (the most recent desktop): read this item's value from the Keychain and answer. */
+export const VaultValueRequestedEventSchema = EventBaseSchema.extend({
+  type: z.literal("vaultValueRequested"),
+  requestId: z.string(),
+  itemId: z.string(),
+  field: z.literal("token"),
+});
+export type VaultValueRequestedEvent = z.infer<typeof VaultValueRequestedEventSchema>;
+
+export const VaultErrorCodeSchema = z.enum(["vaultNotFound", "vaultInvalid", "vaultNameTaken", "vaultWriteFailed"]);
+export type VaultErrorCode = z.infer<typeof VaultErrorCodeSchema>;

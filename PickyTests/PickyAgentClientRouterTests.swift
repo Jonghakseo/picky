@@ -492,7 +492,7 @@ struct PickyAgentClientRouterTests {
 
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == registrationsBeforeReconnect + 1)
-        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker"])
+        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker", "vault", "vaultValues"])
     }
 
     /// The review window's git questions go to the Host and come back through the router. The router hands the answers
@@ -1106,7 +1106,7 @@ struct PickyAgentClientRouterTests {
         try await Task.sleep(nanoseconds: 20_000_000)
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == 1)
-        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker"])
+        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker", "vault", "vaultValues"])
         #expect(registrations.first?.profile == .desktop)
     }
 

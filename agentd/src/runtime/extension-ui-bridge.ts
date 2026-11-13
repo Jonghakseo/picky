@@ -6,7 +6,7 @@ import { PickyExtensionUiPresentationSchema, type PickyExtensionNotifyType, type
 
 type ExtensionUiMethod = PickyExtensionUiRequest["method"];
 
-export type AskUserQuestionFunction = (request: unknown, options?: { signal?: AbortSignal }) => Promise<unknown>;
+export type AskUserQuestionFunction = (request: unknown, options?: { signal?: AbortSignal; timeout?: number }) => Promise<unknown>;
 
 /**
  * Finds the `askUserQuestion` dialog (or its snake_case alias) that Picky layers on top

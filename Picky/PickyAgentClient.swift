@@ -711,6 +711,13 @@ private extension PickyEventEnvelope {
             case .transcriptionCancelled(let request): return "type=meetingTranscriptionCancelled id=\(id) meeting=\(request.meetingId) run=\(request.runId ?? "all")"
             case .recoveryRequested(let request): return "type=meetingRecoveryRequested id=\(id) meetings=\(request.meetings.count)"
             }
+        case .vault(let event):
+            // Item names and targets are the user's own words, and a value never rides on an event the app receives: the log keeps ids and counts.
+            switch event {
+            case .snapshot(let snapshot): return "type=vaultSnapshot id=\(id) revision=\(snapshot.revision) items=\(snapshot.items.count) grants=\(snapshot.grants.count) notices=\(snapshot.notices.count)"
+            case .commandResult(let result): return "type=vaultCommandResult id=\(id) command=\(result.commandId) item=\(result.item?.id ?? "none") uses=\(result.uses?.count ?? 0)"
+            case .valueRequested(let request): return "type=vaultValueRequested id=\(id) request=\(request.requestId) item=\(request.itemId)"
+            }
         case .githubConnectorUpdated(let update):
             // The one-time login code stays out of the log.
             return "type=githubConnectorUpdated id=\(id) revision=\(update.revision) state=\(update.state.rawValue) watching=\(update.watching ? 1 : 0)"

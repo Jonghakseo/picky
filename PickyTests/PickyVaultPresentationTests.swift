@@ -1,0 +1,400 @@
+//
+//  PickyVaultPresentationTests.swift
+//  PickyTests
+//
+//  What Vault shows and accepts, apart from any view: how the one "before use" menu maps to the Host's three numbers, what
+//  the list's tabs and search show, how a use reads in the log, what the add form lets through, and how a Pickle's or the main
+//  agent's question to use a token becomes the card the user answers.
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+@MainActor
+struct PickyVaultPresentationTests {
+    private func item(
+        _ id: String = "a",
+        name: String = "Sentry API",
+        hosts: [String] = ["sentry.io"],
+        enabled: Bool = true,
+        approval: PickyVaultApproval = .ask,
+        notifySeconds: Int = 5,
+        askTimeoutSeconds: Int? = nil
+    ) -> PickyVaultItem {
+        PickyVaultItem(
+            id: id, name: name,
+            target: PickyVaultTarget(hosts: hosts, header: "Authorization", prefix: "Bearer "),
+            enabled: enabled, approval: approval, notifySeconds: notifySeconds, askTimeoutSeconds: askTimeoutSeconds,
+            createdAt: Date(timeIntervalSince1970: 0)
+        )
+    }
+
+    // MARK: - The "before use" menu
+
+    @Test func theMenuChoiceIsReadFromTheThreeNumbersTheHostKeeps() {
+        #expect(PickyVaultApprovalChoice(item: item(approval: .direct)) == .direct)
+        #expect(PickyVaultApprovalChoice(item: item(approval: .notify, notifySeconds: 10)) == .notify(seconds: 10))
+        #expect(PickyVaultApprovalChoice(item: item(approval: .ask)) == .ask)
+        #expect(PickyVaultApprovalChoice(item: item(approval: .ask, askTimeoutSeconds: 60)) == .askThenDeny(seconds: 60))
+        // The time limit only counts under "ask"; a leftover one does not turn "direct" or "notify" into something else.
+        #expect(PickyVaultApprovalChoice(item: item(approval: .direct, askTimeoutSeconds: 30)) == .direct)
+        #expect(PickyVaultApprovalChoice(item: item(approval: .notify, askTimeoutSeconds: 30)) == .notify(seconds: 5))
+    }
+
+    @Test func anApprovalThisBuildDoesNotKnowIsShownAsTheMostCarefulChoice() {
+        #expect(PickyVaultApprovalChoice(item: item(approval: .unknown)) == .ask)
+    }
+
+    @Test func eachChoiceChangesTheItemTheWayItIsNamed() {
+        let choices: [PickyVaultApprovalChoice] = [.direct, .notify(seconds: 3), .ask, .askThenDeny(seconds: 300)]
+        for choice in choices {
+            // Start from an item that differs in every number, so the patch has to say what it means.
+            let changed = item(approval: .ask, notifySeconds: 7, askTimeoutSeconds: 45).applying(choice.patch)
+            #expect(PickyVaultApprovalChoice(item: changed) == choice)
+        }
+    }
+
+    @Test func choosingAskClearsTheTimeLimitAndChoosingDirectLeavesTheNumbersAlone() {
+        #expect(PickyVaultApprovalChoice.ask.patch == PickyVaultItemPatch(approval: .ask, askTimeout: .clear))
+        #expect(PickyVaultApprovalChoice.direct.patch == PickyVaultItemPatch(approval: .direct))
+        #expect(PickyVaultApprovalChoice.notify(seconds: 10).patch == PickyVaultItemPatch(approval: .notify, notifySeconds: 10))
+        #expect(PickyVaultApprovalChoice.askThenDeny(seconds: 30).patch == PickyVaultItemPatch(approval: .ask, askTimeout: .seconds(30)))
+    }
+
+    @Test func aNewItemIsSentWithTheNumbersOfTheChoiceMade() {
+        var new = PickyVaultNewItem(name: "N", hosts: ["a.example"])
+        PickyVaultApprovalChoice.notify(seconds: 10).applying(to: &new)
+        #expect(new.approval == .notify && new.notifySeconds == 10 && new.askTimeoutSeconds == nil)
+        PickyVaultApprovalChoice.askThenDeny(seconds: 60).applying(to: &new)
+        #expect(new.approval == .ask && new.askTimeoutSeconds == 60)
+        PickyVaultApprovalChoice.ask.applying(to: &new)
+        #expect(new.approval == .ask && new.askTimeoutSeconds == nil)
+    }
+
+    @Test func theMenuOffersTheStandardChoicesAndTheItemsOwnNumberWhenItIsNotOneOfThem() {
+        let standard = PickyVaultApprovalChoice.options(for: nil)
+        #expect(standard == [.direct, .notify(seconds: 3), .notify(seconds: 5), .notify(seconds: 10), .ask, .askThenDeny(seconds: 30), .askThenDeny(seconds: 60), .askThenDeny(seconds: 300)])
+
+        let custom = PickyVaultApprovalChoice.options(for: item(approval: .notify, notifySeconds: 7))
+        #expect(custom.contains(.notify(seconds: 7)))
+        #expect(custom.firstIndex(of: .notify(seconds: 7))! > custom.firstIndex(of: .notify(seconds: 5))!)
+        #expect(custom.firstIndex(of: .notify(seconds: 7))! < custom.firstIndex(of: .notify(seconds: 10))!)
+        // The current choice is always one of the entries, so the menu never shows nothing selected.
+        let current = PickyVaultApprovalChoice(item: item(approval: .ask, askTimeoutSeconds: 120))
+        #expect(PickyVaultApprovalChoice.options(for: item(approval: .ask, askTimeoutSeconds: 120)).contains(current))
+    }
+
+    @Test func theSubjectChoiceRoundTrips() {
+        for subject in [PickyVaultSubject.main, .pickle, .both] {
+            #expect(PickyVaultSubjectChoice(subject: subject).subject == subject)
+        }
+        #expect(PickyVaultSubjectChoice(subject: .unknown) == .both)
+    }
+
+    // MARK: - List
+
+    @Test func theTabsCountAndFilterByWhetherAgentsMayUseTheItem() {
+        let items = [item("a"), item("b", enabled: false), item("c")]
+        #expect(PickyVaultListPresentation.count(.all, in: items) == 3)
+        #expect(PickyVaultListPresentation.count(.enabled, in: items) == 2)
+        #expect(PickyVaultListPresentation.count(.disabled, in: items) == 1)
+        #expect(PickyVaultListPresentation.items(items, tab: .disabled, query: "").map(\.id) == ["b"])
+    }
+
+    @Test func theSearchReadsTheNameAndTheHostsIgnoringCase() {
+        let items = [item("a", name: "Sentry API", hosts: ["sentry.io"]), item("b", name: "Linear", hosts: ["api.linear.app", "us.linear.app"])]
+        #expect(PickyVaultListPresentation.items(items, tab: .all, query: "SENTRY").map(\.id) == ["a"])
+        #expect(PickyVaultListPresentation.items(items, tab: .all, query: "us.linear").map(\.id) == ["b"])
+        #expect(PickyVaultListPresentation.items(items, tab: .all, query: "  ").map(\.id) == ["a", "b"])
+        #expect(PickyVaultListPresentation.items(items, tab: .enabled, query: "nothing").isEmpty)
+    }
+
+    @Test func aRowNamesWhereTheTokenGoesAndWhenItWasLastUsed() {
+        let used = item()
+        var withUse = used
+        withUse.lastUsedAt = Date(timeIntervalSince1970: 1_000)
+        #expect(PickyVaultListPresentation.subtitle(used) == "sentry.io")
+        let subtitle = PickyVaultListPresentation.subtitle(withUse, now: Date(timeIntervalSince1970: 1_000 + 12 * 60))
+        #expect(subtitle.hasPrefix("sentry.io · "))
+        #expect(subtitle.count > "sentry.io · ".count)
+        #expect(PickyVaultListPresentation.hostsText(PickyVaultTarget(hosts: ["a.example", "b.example", "c.example"], header: "H", prefix: "")).hasPrefix("a.example"))
+    }
+
+    // MARK: - Use log
+
+    private func use(_ outcome: PickyVaultUseOutcome, approval: PickyVaultUseApproval = .asked, detail: String? = nil, requester: PickyVaultRequester? = nil) -> PickyVaultUse {
+        PickyVaultUse(
+            id: 1, itemId: "a", itemName: "Sentry API",
+            requester: requester ?? PickyVaultRequester(kind: .pickle, sessionId: "s", label: "릴리즈 준비"),
+            route: .http, target: "GET sentry.io/api/0/projects/", approval: approval, outcome: outcome, detail: detail, at: Date(timeIntervalSince1970: 0)
+        )
+    }
+
+    @Test func eachOutcomeHasItsOwnToneAndLabel() {
+        let outcomes: [(PickyVaultUseOutcome, PickyVaultUseRowPresentation.Tone)] = [
+            (.used, .success), (.denied, .neutral), (.timeout, .neutral), (.cancelled, .neutral), (.refused, .warning), (.failed, .warning),
+        ]
+        for (outcome, tone) in outcomes {
+            #expect(PickyVaultUsePresentation.row(use(outcome, detail: "vaultTargetNotAllowed")).tone == tone)
+        }
+        // A denial by the user and a denial by silence read differently, and so do a use and a refusal.
+        let denied = PickyVaultUsePresentation.row(use(.denied))
+        let timedOut = PickyVaultUsePresentation.row(use(.timeout))
+        #expect(denied.what != timedOut.what)
+        #expect(denied.result != PickyVaultUsePresentation.row(use(.used)).result)
+    }
+
+    @Test func aUseAlwaysNamesWhatItWasFor() {
+        for outcome in [PickyVaultUseOutcome.used, .denied, .timeout, .cancelled, .refused, .failed, .unknown] {
+            #expect(PickyVaultUsePresentation.row(use(outcome)).what.hasPrefix("GET sentry.io/api/0/projects/"))
+        }
+    }
+
+    @Test func aUsedTokenSaysHowItWasAllowedAndARefusalSaysWhichRuleStoppedIt() {
+        let approvals: [PickyVaultUseApproval] = [.direct, .grant, .asked, .notified]
+        let notes = approvals.map { PickyVaultUsePresentation.row(use(.used, approval: $0)).what }
+        #expect(Set(notes).count == approvals.count)
+
+        let codes = ["vaultItemUnavailable", "vaultTargetNotAllowed", "vaultNeedsUser", "vaultApprovalExpired", "vaultChanged", "vaultAppUnavailable", "vaultValueMissing"]
+        let reasons = codes.map { PickyVaultUsePresentation.row(use(.refused, detail: $0)).what }
+        #expect(Set(reasons).count == codes.count)
+        // A code from a newer Host still reads as a blocked use, not as the raw code.
+        let unknown = PickyVaultUsePresentation.row(use(.refused, detail: "vaultFutureRule")).what
+        #expect(!unknown.contains("vaultFutureRule"))
+    }
+
+    @Test func theMainAgentAndAPickleAreNamedTheWayTheyAreAskedAbout() {
+        #expect(PickyVaultUsePresentation.row(use(.used)).who.contains("릴리즈 준비"))
+        let main = PickyVaultUsePresentation.row(use(.used, requester: PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky")))
+        #expect(main.who == "Picky")
+        let untitled = PickyVaultUsePresentation.row(use(.used, requester: PickyVaultRequester(kind: .pickle, sessionId: "s")))
+        #expect(!untitled.who.isEmpty)
+    }
+
+    // MARK: - Failures
+
+    @Test func aTakenNameIsSaidInPlainWords() {
+        let taken = PickyVaultErrorText.message(for: PickyVaultStoreError.refused(code: PickyVaultErrorCode.nameTaken, message: "x"))
+        let other = PickyVaultErrorText.message(for: PickyVaultStoreError.refused(code: PickyVaultErrorCode.notFound, message: "x"))
+        #expect(!taken.isEmpty && taken != other)
+        #expect(!taken.contains("vault"))
+    }
+
+    // MARK: - The add form
+
+    @Test func hostsAreLowercasedDeduplicatedAndReadFromPastedAddresses() throws {
+        let hosts = try PickyVaultFormPolicy.hosts("API.Linear.app\nhttps://sentry.io/api/0/\napi.linear.app, us.sentry.io").get()
+        #expect(hosts == ["api.linear.app", "sentry.io", "us.sentry.io"])
+    }
+
+    @Test func aHostTheHostWouldRefuseIsNamedBeforeAnythingIsSent() {
+        for bad in ["*.example.com", "example.com:8443", "http://example.com", "example.com/path", "-bad.example", "bad_host.example"] {
+            let result = PickyVaultFormPolicy.hosts(bad)
+            guard case .failure(.hostInvalid) = result else {
+                Issue.record("\(bad) was accepted")
+                continue
+            }
+        }
+        #expect(PickyVaultFormPolicy.hosts("  \n ") == .failure(.hostsMissing))
+        let many = (1...11).map { "h\($0).example" }.joined(separator: "\n")
+        #expect(PickyVaultFormPolicy.hosts(many) == .failure(.hostsTooMany))
+    }
+
+    @Test func aMethodLimitOfNoneOrAllMeansNoLimit() {
+        #expect(PickyVaultFormPolicy.methods([]) == nil)
+        #expect(PickyVaultFormPolicy.methods(Set(PickyVaultFormPolicy.allMethods)) == nil)
+        #expect(PickyVaultFormPolicy.methods(["POST", "GET"]) == ["GET", "POST"])
+    }
+
+    @Test func pathsMustStartWithASlash() throws {
+        #expect(try PickyVaultFormPolicy.pathPrefixes("").get() == nil)
+        #expect(try PickyVaultFormPolicy.pathPrefixes("/api/0/\n/v1/").get() == ["/api/0/", "/v1/"])
+        #expect(PickyVaultFormPolicy.pathPrefixes("api/0/") == .failure(.pathInvalid("api/0/")))
+    }
+
+    @Test func aHeaderNameIsAnHTTPToken() {
+        #expect(PickyVaultFormPolicy.headerName("X-API-Key") == .success("X-API-Key"))
+        #expect(PickyVaultFormPolicy.headerName("Bad Header") == .failure(.headerInvalid))
+        #expect(PickyVaultFormPolicy.headerName(" ") == .failure(.headerInvalid))
+        #expect(PickyVaultFormPolicy.prefix("Bearer ") == .success("Bearer "))
+        #expect(PickyVaultFormPolicy.prefix("a\nb") == .failure(.prefixInvalid))
+    }
+
+    @Test func aCompleteFormBecomesTheItemTheHostIsToldAbout() throws {
+        var form = PickyVaultFormValues()
+        form.name = "  Linear API "
+        form.token = "lin_api_x"
+        form.hostsText = "api.linear.app"
+        form.headerPreset = .authorization
+        form.methods = ["GET"]
+        form.subject = .pickle
+        form.approval = .askThenDeny(seconds: 30)
+        form.enabled = false
+
+        let item = try form.newItem().get()
+        #expect(item.name == "Linear API")
+        #expect(item.hosts == ["api.linear.app"] && item.header == "Authorization" && item.prefix == "")
+        #expect(item.methods == ["GET"] && item.pathPrefixes == nil)
+        #expect(item.subject == .pickle && item.approval == .ask && item.askTimeoutSeconds == 30 && item.enabled == false)
+    }
+
+    @Test func theFirstThingToFixIsTheNameThenTheTokenThenTheTarget() {
+        var form = PickyVaultFormValues()
+        #expect(form.newItem() == .failure(.nameMissing))
+        form.name = "N"
+        #expect(form.newItem() == .failure(.tokenMissing))
+        form.token = "t"
+        #expect(form.newItem() == .failure(.hostsMissing))
+        form.hostsText = "a.example"
+        form.headerPreset = .custom
+        form.customHeader = "Bad Header"
+        #expect(form.newItem() == .failure(.headerInvalid))
+        form.name = String(repeating: "n", count: 81)
+        #expect(form.newItem() == .failure(.nameTooLong))
+    }
+
+    @Test func editingSendsOnlyWhatChanged() throws {
+        let original = item(name: "Sentry API", hosts: ["sentry.io"])
+        var form = PickyVaultFormValues(item: original)
+        #expect(try form.patch(from: original).get().isEmpty)
+
+        form.name = "Sentry"
+        #expect(try form.patch(from: original).get() == PickyVaultItemPatch(name: "Sentry"))
+
+        form.hostsText = "sentry.io\nus.sentry.io"
+        let patch = try form.patch(from: original).get()
+        #expect(patch.target?.hosts == ["sentry.io", "us.sentry.io"])
+        #expect(patch.target?.header == "Authorization" && patch.target?.prefix == "Bearer ")
+    }
+
+    @Test func anExistingItemOpensTheFormOnTheSameValues() {
+        let original = PickyVaultItem(
+            id: "a", name: "X", target: PickyVaultTarget(hosts: ["a.example", "b.example"], header: "X-Key", prefix: "Token ", methods: ["GET"], pathPrefixes: ["/v1/"]),
+            subject: .main, approval: .notify, notifySeconds: 10, createdAt: Date(timeIntervalSince1970: 0)
+        )
+        let form = PickyVaultFormValues(item: original)
+        #expect(form.headerPreset == .custom && form.customHeader == "X-Key" && form.customPrefix == "Token ")
+        #expect(form.methods == ["GET"] && form.pathsText == "/v1/")
+        #expect(form.subject == .main && form.approval == .notify(seconds: 10))
+        #expect(form.hostsText == "a.example\nb.example")
+        #expect(PickyVaultHeaderPreset(header: "authorization", prefix: "Bearer ") == .bearer)
+    }
+
+    // MARK: - The question to use a token
+
+    private func request(
+        scopes: [String] = ["once", "session", "always"],
+        requesterKind: String = "pickle",
+        requesterLabel: String? = "릴리즈 준비",
+        timeoutSeconds: Int? = 30,
+        omitting omitted: String? = nil
+    ) throws -> PickyExtensionUiRequest {
+        var params: [String: Any] = ["item": "Sentry API", "requesterKind": requesterKind, "target": "GET sentry.io/api/0/projects/", "scopes": scopes]
+        if let requesterLabel { params["requesterLabel"] = requesterLabel }
+        if let timeoutSeconds { params["timeoutSeconds"] = timeoutSeconds }
+        if let omitted { params[omitted] = nil }
+        let object: [String: Any] = [
+            "id": "q1", "sessionId": "session-42", "method": "askUserQuestion", "title": "Use Sentry API?", "createdAt": "2026-11-13T02:00:00.000Z",
+            "questions": [["id": "scope", "type": "radio", "prompt": "Scope", "options": scopes.map { ["value": $0, "label": $0.capitalized] }, "allowOther": true]],
+            "presentation": ["code": "vaultUseApproval", "params": params],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: object)
+        return try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyExtensionUiRequest.self, from: data)
+    }
+
+    @Test func aPickleIsOfferedTheThreeScopesInTheOrderTheCardListsThem() throws {
+        let card = try request().localizedForDisplay()
+        let options = try #require(card.questions?.first?.options)
+        #expect(options.map(\.value) == ["once", "session", "always"])
+        #expect(options.allSatisfy { !$0.label.isEmpty })
+        // Only the last two say what they change.
+        #expect(options.map { $0.description != nil } == [false, true, true])
+    }
+
+    @Test func theMainAgentIsOfferedOnlyWhatTheDaemonOffered() throws {
+        let card = try request(scopes: ["once", "always"], requesterKind: "main", requesterLabel: "Picky").localizedForDisplay()
+        #expect(card.questions?.first?.options?.map(\.value) == ["once", "always"])
+        let external = try request(scopes: ["once"], requesterKind: "main", requesterLabel: nil).localizedForDisplay()
+        #expect(external.questions?.first?.options?.map(\.value) == ["once"])
+    }
+
+    @Test func theCardStartsOnThisTimeOnlyAndHasNoRowForTypingAnAnswer() throws {
+        let question = try #require(try request().localizedForDisplay().questions?.first)
+        #expect(question.defaultValue == .string("once"))
+        #expect(question.allowsOther == false)
+        #expect(question.type == .radio)
+        #expect(question.prompt == nil)
+        var form = PickyAskUserQuestionFormState()
+        form.seedDefaults(for: [question])
+        #expect(form.isOptionSelected(question: question, index: 0, value: "once"))
+        #expect(form.isSubmittable(questions: [question]))
+    }
+
+    @Test func aScopeTheAppDoesNotKnowIsNotOfferedAndNoScopeFallsBackToThisTimeOnly() throws {
+        let odd = try request(scopes: ["forever", "session"]).vaultApproval
+        #expect(odd?.scopes == [.session])
+        let none = try request(scopes: []).vaultApproval
+        #expect(none?.scopes == [.once])
+    }
+
+    @Test func theTitleAndSentenceNameTheItemWhoAsksAndWhatForInTheUsersOwnWords() throws {
+        let card = try request().localizedForDisplay()
+        let title = try #require(card.title)
+        let detail = try #require(card.description)
+        #expect(title.contains("Sentry API"))
+        #expect(detail.contains("릴리즈 준비") && detail.contains("GET sentry.io/api/0/projects/"))
+        let main = try request(requesterKind: "main", requesterLabel: "Picky").localizedForDisplay().description ?? ""
+        #expect(main.contains("GET sentry.io/api/0/projects/"))
+    }
+
+    @Test func aNameWithMarkdownCharactersIsShownAsTyped() {
+        #expect(PickyVaultApprovalPresentation.escapeMarkdown("my*key_[x]") == "my\\*key\\_\\[x\\]")
+    }
+
+    @Test func onlyAVaultQuestionIsAVaultApproval() throws {
+        #expect(try request().vaultApproval != nil)
+        let gmail = PickyExtensionUiRequest(
+            id: "g", sessionId: "s", method: "askUserQuestion", createdAt: Date(timeIntervalSince1970: 0),
+            presentation: PickyExtensionUiPresentation(code: .connectorGmailSearch, params: PickyExtensionUiPresentationParams(query: "invoice"))
+        )
+        #expect(gmail.vaultApproval == nil)
+    }
+
+    @Test func aQuestionMissingWhatItNeedsFallsBackToTheDaemonsOwnText() throws {
+        let broken = try request(omitting: "target")
+        #expect(broken.presentation?.code == nil)
+        #expect(broken.vaultApproval == nil)
+        let shown = broken.localizedForDisplay()
+        #expect(shown.title == "Use Sentry API?")
+    }
+
+    @Test func silenceDeniesAtTheCreationTimePlusTheLimit() throws {
+        let card = try #require(try request(timeoutSeconds: 30).vaultApproval)
+        let created = Date(timeIntervalSince1970: 1_000)
+        let deadline = try #require(card.deadline(createdAt: created))
+        #expect(deadline == Date(timeIntervalSince1970: 1_030))
+        #expect(PickyVaultApprovalPresentation.remainingSeconds(until: deadline, now: Date(timeIntervalSince1970: 1_006.2)) == 24)
+        #expect(PickyVaultApprovalPresentation.remainingSeconds(until: deadline, now: Date(timeIntervalSince1970: 1_031)) == 0)
+        #expect(try #require(try request(timeoutSeconds: nil).vaultApproval).deadline(createdAt: created) == nil)
+    }
+
+    // MARK: - The corner card of a waiting use
+
+    @Test func theCardCountsDownToTheHostsFiringTime() {
+        let notice = PickyVaultNotice(
+            id: "n", itemId: "a", itemName: "Linear API",
+            requester: PickyVaultRequester(kind: .pickle, sessionId: "s", label: "이슈 정리"), target: "POST api.linear.app/graphql",
+            startedAt: Date(timeIntervalSince1970: 100), firesAt: Date(timeIntervalSince1970: 105)
+        )
+        let start = PickyVaultNoticePresentation(notice, now: Date(timeIntervalSince1970: 100))
+        #expect(start.remainingSeconds == 5 && start.fractionLeft == 1)
+        let mid = PickyVaultNoticePresentation(notice, now: Date(timeIntervalSince1970: 101.5))
+        #expect(mid.remainingSeconds == 4)
+        #expect(abs(mid.fractionLeft - 0.7) < 0.0001)
+        let late = PickyVaultNoticePresentation(notice, now: Date(timeIntervalSince1970: 130))
+        #expect(late.remainingSeconds == 0 && late.fractionLeft == 0)
+        #expect(start.title.contains("Linear API"))
+        #expect(start.detail.contains("이슈 정리") && start.detail.contains("POST api.linear.app/graphql"))
+    }
+}

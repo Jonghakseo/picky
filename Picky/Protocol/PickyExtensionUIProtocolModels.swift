@@ -61,6 +61,8 @@ enum PickyExtensionUiPresentationCode: String, Codable, Equatable {
     case connectorGmailSearch
     case connectorGmailReadThread
     case connectorGmailCreateDraft
+    /// A Pickle or the main agent asks to use a Vault token (docs/vault-implementation.md 7.3).
+    case vaultUseApproval
 }
 
 /// Values the user supplied (a search query, a thread id, recipients, a subject), shown verbatim.
@@ -69,6 +71,15 @@ struct PickyExtensionUiPresentationParams: Codable, Equatable {
     var threadId: String? = nil
     var to: String? = nil
     var subject: String? = nil
+    /// `vaultUseApproval`: the item's name, who asks (`main` or `pickle`, with the Pickle's title when it has one), what the request
+    /// does (`GET api.example.com/v1/issues`), the remember-scopes on offer (`once`, `session`, `always`), and how long the dialog
+    /// waits before it denies.
+    var item: String? = nil
+    var requesterKind: String? = nil
+    var requesterLabel: String? = nil
+    var target: String? = nil
+    var scopes: [String]? = nil
+    var timeoutSeconds: Int? = nil
 }
 
 /// Semantic identity of a confirmation agentd asks on Picky's behalf. The daemon never picks a
@@ -110,6 +121,7 @@ struct PickyExtensionUiPresentation: Codable, Equatable {
         case .connectorGmailSearch: return params.query != nil
         case .connectorGmailReadThread: return params.threadId != nil
         case .connectorGmailCreateDraft: return params.to != nil && params.subject != nil
+        case .vaultUseApproval: return params.item != nil && params.target != nil && params.requesterKind != nil
         }
     }
 

@@ -113,7 +113,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var force: Bool?
     var draftRevision: Int?
     var draftFingerprint: String?
-    var item: PickyAutocompleteItem?
+    var item: PickyCommandItem? // the autocomplete candidate `autocompleteApply` applies, or the Vault item `createVaultItem` creates (PickyVaultProtocol.swift)
     var prefix: String?
     /// Enables turn-scoped visual annotation DSL parsing for an explicitly armed Pickle input.
     /// Agentd still requires at least one screenshot before activating the capability.
@@ -154,7 +154,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var meetingId: String?, runId: String?, since: Date?, upcoming: Bool?, imported: Bool?, limit: Int?, fromMs: Int?, toMs: Int?, switchRecording: Bool?, path: String?, at: Date?, event: PickyMeetingCalendarEvent?, transcriber: String?, attendees: [PickyMeetingAttendee]?, numbers: [Int]?, evidenceMs: Int?, atMs: Int?, base: String?, voice: Int?, me: Bool?, scheduledOnly: Bool?, speakerCount: Int? // `speakerCount`: `editMeeting`, 0 lets the diarizer count; `base`: the memo `setMeetingMemo` was edited from; `voice`, `me` (and `name`): `setMeetingVoiceName`; `scheduledOnly`: `summarizeMeeting`
     var calendarSync: Bool?, briefings: Bool?, briefingLeadMinutes: Int?, briefingInstructions: String?, detectCalls: Bool?, liveCandidates: Bool?, from: Date?, to: Date?, materialId: String?, content: String? // `setMeetingSettings` (step 2); `from`/`to`: `listCalendarEvents`; a meeting's materials: `materialId` names one, `content` is the link or text `addMeetingMaterial` adds
     var state: PickyMeetingCaptureState?, files: [PickyMeetingAudioFile]?, interrupted: Bool?, startedAt: Date?, endedAt: Date?, error: String?, durationMs: Int?, sentSeconds: Double?, segments: [PickyMeetingSegment]?, retryAt: Date? // the worker's reports
-    var styleId: String?, note: String?, instruction: String?, language: PickyGithubStyleLanguage?, makeDefault: Bool? // GitHub response styles (PickyGithubResponseStyleProtocol.swift); a style's name travels in `name`
+    var styleId: String?, note: String?, instruction: String?, language: PickyGithubStyleLanguage?, makeDefault: Bool?, patch: PickyVaultItemPatch?, noticeId: String? // GitHub response styles (PickyGithubResponseStyleProtocol.swift); a style's name travels in `name`; Vault commands (PickyVaultProtocol.swift): the item travels in `item`, the target in `itemId`, `sessionId`, `limit`, `action` is `cancel` or `useNow` for a notice, and `completeVaultValueRequest` answers in `requestId` with `value` or `errorCode`
 
     init(
         id: String = "cmd-\(UUID().uuidString)",
@@ -295,7 +295,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.force = force
         self.draftRevision = draftRevision
         self.draftFingerprint = draftFingerprint
-        self.item = item
+        self.item = item.map(PickyCommandItem.autocomplete)
         self.prefix = prefix
         self.visualDslEnabled = visualDslEnabled
         self.provider = provider
@@ -405,7 +405,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, forgetFrequentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders, queryRepository, cancelRepositoryQuery, runRepositoryRemote, getInboxItem, markInboxItemOpened, setInboxItemDone, rescheduleInboxItem, removeInboxItem, githubStatus, githubInstall, githubCancelInstall, githubLogin, githubCancelLogin, githubAddScopes, githubSetWatching, githubTrackSessions, githubSetAutoManage, githubUnlink, githubRelink, githubHandOff, githubDismissActivity, githubPullRequestDetail, githubAction // Host-handled (the GitHub commands: PickyGithubProtocol.swift)
     case listMeetings, getMeeting, getMeetingTranscript, searchMeetings, startMeetingRecording, pauseMeetingRecording, resumeMeetingRecording, stopMeetingRecording, importMeeting, linkMeetingEvent, unlinkMeetingEvent, planMeeting, cancelPlannedMeeting, editMeeting, retranscribeMeeting, useMeetingTranscript, summarizeMeeting, addMeetingMemo, setMeetingMemo, setMeetingContext, setMeetingVoiceName, markMeetingNotesRead, finishMeetingTranscriptWithApple, addMeetingMaterial, removeMeetingMaterial, rereadMeetingMaterial, setMeetingMaterialText // Host-handled (the meeting commands: PickyMeetingProtocol.swift)
     case listMeetingActions, addMeetingAction, editMeetingAction, setMeetingActionDone, handOffMeetingActions, deleteMeeting, deleteMeetingAudio, getMeetingSettings, setMeetingSettings, reportMeetingCapture, submitMeetingTranscript, failMeetingTranscript, syncMeetingCalendar, listCalendarEvents, writeMeetingBriefing, setMeetingAutoRecord, reportMeetingLiveText // Host-handled; reportMeetingCapture, submitMeetingTranscript, failMeetingTranscript, and reportMeetingLiveText are the worker's reports
-    case githubResponseStyles, githubSaveResponseStyle, githubDeleteResponseStyle, githubResetResponseStyle, githubSetDefaultResponseStyle, githubResponsePreview // Host-handled (the response styles: PickyGithubResponseStyleProtocol.swift)
+    case githubResponseStyles, githubSaveResponseStyle, githubDeleteResponseStyle, githubResetResponseStyle, githubSetDefaultResponseStyle, githubResponsePreview, createVaultItem, updateVaultItem, removeVaultItem, listVaultUses, revokeVaultGrant, resolveVaultNotice, completeVaultValueRequest // Host-handled (the response styles: PickyGithubResponseStyleProtocol.swift; the Vault commands: PickyVaultProtocol.swift, where `completeVaultValueRequest` is the value holder's answer)
     case installPackage
     case removePackage
     case checkPackageUpdates
@@ -507,7 +507,7 @@ nonisolated enum PickyEvent: Equatable {
     case pushToTalkControlRequested(PickyPushToTalkControlRequest), feedbackSubmissionRequested(PickyFeedbackSubmissionRequest)
     case pickySettingsRequested(PickySettingsRequest), deviceControlRequested(PickyDeviceControlRequestedEvent), deviceControlSignal(PickyDeviceControlSignal)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
-    case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String), repositoryResult(PickyRepositoryResultEvent), repositoryRemoteResult(PickyRepositoryRemoteResultEvent), inbox(PickyInboxEvent), meeting(PickyMeetingEvent), githubConnectorUpdated(PickyGithubConnectorUpdate), githubPullRequestsUpdated(PickyGithubPullRequestsUpdate), githubPullRequestDetail(PickyGithubPullRequestDetail), githubActionResult(PickyGithubActionResult) // the Host's: to clients that registered `dockLayout` / `pickleFolders` / `inbox`; repository results (a part of an answer, a push or pull's end) to the asker; `sessionProjectionRemoved` when another client deleted a session
+    case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String), repositoryResult(PickyRepositoryResultEvent), repositoryRemoteResult(PickyRepositoryRemoteResultEvent), inbox(PickyInboxEvent), meeting(PickyMeetingEvent), vault(PickyVaultEvent), githubConnectorUpdated(PickyGithubConnectorUpdate), githubPullRequestsUpdated(PickyGithubPullRequestsUpdate), githubPullRequestDetail(PickyGithubPullRequestDetail), githubActionResult(PickyGithubActionResult) // the Host's: to clients that registered `dockLayout` / `pickleFolders` / `inbox`; repository results (a part of an answer, a push or pull's end) to the asker; `sessionProjectionRemoved` when another client deleted a session
     case githubResponseStylesUpdated(PickyGithubResponseStylesUpdate), githubResponsePreview(PickyGithubResponsePreview) // the Host's, to clients that registered `github`; the preview goes to the asker (PickyGithubResponseStyleProtocol.swift)
     /// `picky-debug` asked the app to take a snapshot or inject an input. The
     /// `debugAppResult` / `debugTrace` replies go to the CLI socket, not here.
@@ -708,7 +708,7 @@ nonisolated enum PickyEvent: Equatable {
         case "repositoryRemoteResult": return .repositoryRemoteResult(try PickyRepositoryRemoteResultEvent(from: decoder))
         case "sessionProjectionRemoved": return .sessionProjectionRemoved(sessionId: try PickySessionProjectionRemovedPayload(from: decoder).sessionId)
         case "debugAppRequested": return .debugAppRequested(try PickyDebugAppRequest(from: decoder))
-        default: return try PickyGithubEventDecoding.decodeIfGithub(type: type, from: decoder) ?? PickyInboxEventDecoding.decodeIfInbox(type: type, from: decoder) ?? PickyMeetingEventDecoding.decodeIfMeeting(type: type, from: decoder) // the GitHub card state, then the inbox events; nil for any other type
+        default: return try PickyGithubEventDecoding.decodeIfGithub(type: type, from: decoder) ?? PickyInboxEventDecoding.decodeIfInbox(type: type, from: decoder) ?? PickyMeetingEventDecoding.decodeIfMeeting(type: type, from: decoder) ?? PickyVaultEventDecoding.decodeIfVault(type: type, from: decoder) // the GitHub card state, then the inbox events; nil for any other type
         }
     }
 }

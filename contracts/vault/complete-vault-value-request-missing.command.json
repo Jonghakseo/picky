@@ -1,0 +1,7 @@
+{
+  "id": "vault-cmd-value-002",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultValueRequest",
+  "requestId": "vault-value-10",
+  "errorCode": "vaultValueMissing"
+}

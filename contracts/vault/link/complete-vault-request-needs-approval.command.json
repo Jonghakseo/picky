@@ -1,0 +1,27 @@
+{
+  "id": "vault-link-cmd-002",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-2",
+  "result": {
+    "outcome": {
+      "status": "needsApproval",
+      "ticketId": "ticket-5",
+      "prompt": {
+        "itemName": "Sentry API",
+        "requester": {
+          "kind": "pickle",
+          "sessionId": "session-42",
+          "label": "릴리즈 준비"
+        },
+        "target": "GET sentry.io/api/0/projects/",
+        "scopes": [
+          "once",
+          "session",
+          "always"
+        ],
+        "timeoutSeconds": 30
+      }
+    }
+  }
+}

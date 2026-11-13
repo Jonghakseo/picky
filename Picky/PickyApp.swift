@@ -221,6 +221,12 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private lazy var meetingCoordinator = PickyMeetingCoordinator.live(store: meetingStore, log: { pickySessionLog($0) })
     /// The dock's meeting row, the New menu entry, the meeting card, and the hand-off window.
     private var meetingHUDController: PickyMeetingHUDController?
+    /// The Host's Vault (인증 정보) items and waiting uses (docs/vault-implementation.md), read from the agent client from the first
+    /// launch event on. It is also the one that answers the Host's requests for a token's value from the Keychain, so it exists
+    /// before the Hub does. The Hub page and the corner card of a waiting use draw it.
+    private lazy var vaultStore = PickyVaultStore(client: hudAgentClientRouter, log: { pickySessionLog($0) }, values: PickyVaultValueStore.shared)
+    /// Shows the corner cards of Vault uses that wait out their seconds.
+    private var vaultNoticesCancellable: AnyCancellable?
     /// The Host's GitHub connector state (docs/github-connector-plan.md), read from the agent client from the first launch
     /// event on so the Integrations card has it before the page opens.
     private lazy var githubStore = PickyGithubConnectorStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
@@ -548,6 +554,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             liveElapsed: { [weak self] meetingID in self?.meetingHUDController?.liveElapsed(for: meetingID) },
             inbox: inboxStore,
             meetings: meetingStore,
+            vault: vaultStore,
             github: githubStore,
             githubPullRequests: githubPullRequestStore,
             githubResponseStyles: githubResponseStyleStore
@@ -1207,6 +1214,18 @@ extension CompanionAppDelegate {
         hudOverlayManager.attachAlarms(companionManager.alarms)
         attachInboxArrivalNotices()
         attachMeetings()
+        attachVaultNotices()
+    }
+
+    /// A Vault use that waits out its seconds shows as a card in the notice corner until it goes ahead or the user stops it.
+    fileprivate func attachVaultNotices() {
+        let store = vaultStore
+        let noticePanels = hudOverlayManager.noticePanels
+        vaultNoticesCancellable = store.$notices
+            .receive(on: DispatchQueue.main)
+            .sink { notices in
+                noticePanels.setVaultNotices(notices) { noticeID, action in store.resolveNotice(noticeID, action: action) }
+            }
     }
 
     /// Meeting recording shows inside the docks (a row, the New menu entry) and as a card beside them. A finished meeting's

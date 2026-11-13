@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { InboxAgentOperationSchema, type InboxAgentOperation, type InboxAgentResult } from "../domain/inbox.js";
+import { VaultAgentOperationSchema, VaultRequestError, type VaultAgentOperation, type VaultAgentResult } from "../domain/vault.js";
 import { GithubAgentOperationSchema, type GithubAgentOperation, type GithubAgentResult } from "../domain/github-follow.js";
 import { CronSessionDelegateInfoSchema, type CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import type { LogField } from "../local-log.js";
@@ -55,6 +56,11 @@ export interface CompletionLinksOptions {
    * request is refused.
    */
   inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>;
+  /**
+   * Answers an agent's Vault request (`vaultRequested`). Rejects with an error that may carry the Vault's `code`. Without it every
+   * request is refused. Nothing it returns holds a credential.
+   */
+  vault?: (sessionId: string, operation: VaultAgentOperation) => Promise<VaultAgentResult>;
   /** Answers a Pickle's pull request tool (`githubRequested`). Rejects with an error that may carry the Host's `code`. Without it every request is refused. */
   github?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult>;
   /** Decides the idle releases the children ask for. Without it every request is denied. */
@@ -177,7 +183,7 @@ export class CompletionLinks {
         resolvePort,
         ...(this.options.backoff ? { backoff: this.options.backoff } : {}),
         onReady: () => {
-          this.write(entry, { type: "registerAppCapabilities", capabilities: entry.child ? ["pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests"] : ["pickleCompletion", "inboxRequests", "githubRequests"], profile: "core" });
+          this.write(entry, { type: "registerAppCapabilities", capabilities: entry.child ? ["pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests", "vaultRequests"] : ["pickleCompletion", "inboxRequests", "githubRequests", "vaultRequests"], profile: "core" });
           for (const resolve of entry.readyWaiters.splice(0)) resolve();
         },
         onMessage: (text) => this.read(entry, text),
@@ -248,6 +254,7 @@ export class CompletionLinks {
     else if (text.includes('"type":"pickleIdleReleaseRequested"')) this.readIdleReleaseRequest(entry, text);
     else if (text.includes('"type":"inboxRequested"')) this.readInboxRequest(entry, text);
     else if (text.includes('"type":"githubRequested"')) this.readGithubRequest(entry, text);
+    else if (text.includes('"type":"vaultRequested"')) this.readVaultRequest(entry, text);
     else if (entry.pending.size > 0 && (text.includes('"type":"ack"') || text.includes('"type":"error"'))) this.readReply(entry, text);
   }
 
@@ -344,6 +351,34 @@ export class CompletionLinks {
     );
   }
 
+  /**
+   * An agent's Vault tool. Like the mailbox: a child may only speak for its own Pickle, and the answer carries the result or the Vault's
+   * error code. Only the Vault's own refusals (`VaultRequestError`) pass their text on; any other failure gets a fixed sentence.
+   */
+  private readVaultRequest(entry: LinkEntry, text: string): void {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return;
+    }
+    const requestId = typeof (raw as { requestId?: unknown }).requestId === "string" ? (raw as { requestId: string }).requestId : undefined;
+    if (!requestId) return;
+    const refuse = (errorCode: string, errorMessage: string) => { this.write(entry, { type: "completeVaultRequest", requestId, errorCode, errorMessage }); };
+    const parsed = VaultRequestedFrameSchema.safeParse(raw);
+    if (!parsed.success) return refuse("vaultInvalid", "The Vault request is not valid.");
+    const { sessionId, operation } = parsed.data;
+    if (entry.child && entry.child.sessionId !== sessionId) return refuse("vaultInvalid", "A Pickle's daemon can only use the Vault for its own Pickle.");
+    if (!this.options.vault) return refuse("vaultUnavailable", "The Vault is not available.");
+    void this.options.vault(sessionId, operation).then(
+      (result) => { this.write(entry, { type: "completeVaultRequest", requestId, result }); },
+      (error: unknown) => {
+        if (error instanceof VaultRequestError) refuse(error.code, error.message);
+        else refuse("vaultRequestFailed", "The Vault could not answer.");
+      },
+    );
+  }
+
   /** A Pickle's pull request tool. Like the mailbox: a child may only speak for its own Pickle, and the answer carries the result or the Host's error code. */
   private readGithubRequest(entry: LinkEntry, text: string): void {
     let raw: unknown;
@@ -392,6 +427,7 @@ export class CompletionLinks {
 
 /** Parsed here, not trusted: the daemon is the Host's own, but a frame that does not match is answered as refused, never applied. */
 const GithubRequestedFrameSchema = z.object({ type: z.literal("githubRequested"), requestId: z.string().min(1), sessionId: z.string().min(1), operation: GithubAgentOperationSchema });
+const VaultRequestedFrameSchema = z.object({ type: z.literal("vaultRequested"), requestId: z.string().min(1), sessionId: z.string().min(1), operation: VaultAgentOperationSchema });
 const InboxRequestedFrameSchema = z.object({ type: z.literal("inboxRequested"), requestId: z.string().min(1), sessionId: z.string().min(1), operation: InboxAgentOperationSchema });
 
 function cronSessionDelegateFrom(frame: Record<string, unknown>): CronSessionDelegateInfo | undefined {

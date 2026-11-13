@@ -1,0 +1,18 @@
+{
+  "id": "vault-link-cmd-001",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-1",
+  "result": {
+    "items": [
+      {
+        "name": "Sentry API",
+        "kind": "token",
+        "hosts": [
+          "sentry.io"
+        ],
+        "approval": "ask"
+      }
+    ]
+  }
+}

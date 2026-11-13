@@ -71,6 +71,9 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, requestId: command.requestId, errorCode: command.errorCode };
     case "completeGithubRequest":
       return { commandId: command.id, type: command.type, requestId: command.requestId, errorCode: command.errorCode };
+    case "completeVaultRequest":
+      // Never the result: it holds a response body, which an API may have filled with anything.
+      return { commandId: command.id, type: command.type, requestId: command.requestId, errorCode: command.errorCode };
     case "recordSystemNote":
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, textChars: command.text.length };
     case "completePickleIdleRelease":
@@ -280,7 +283,7 @@ function primaryModelAnswerLogFields(event: Extract<EventEnvelope, { type: "meet
 }
 
 /** What a daemon asks the Host for: a Pickle created in a child, a completion routed, an idle release decided. */
-function hostRequestEventLogFields(event: Extract<EventEnvelope, { type: "pickleCreationRequested" | "pickleCompletionRequested" | "pickleIdleReleaseRequested" | "inboxRequested" | "githubRequested" }>): Record<string, string | number | undefined> {
+function hostRequestEventLogFields(event: Extract<EventEnvelope, { type: "pickleCreationRequested" | "pickleCompletionRequested" | "pickleIdleReleaseRequested" | "inboxRequested" | "githubRequested" | "vaultRequested" }>): Record<string, string | number | undefined> {
   switch (event.type) {
     case "pickleCreationRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, contextId: event.context.id, titleChars: event.title?.length ?? 0, instructionChars: event.instructions?.length ?? 0, empty: event.empty === true ? 1 : 0, cwd: event.cwd };
@@ -292,6 +295,9 @@ function hostRequestEventLogFields(event: Extract<EventEnvelope, { type: "pickle
       return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, operation: event.operation.op };
     case "githubRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, operation: event.operation.op, number: event.operation.number };
+    case "vaultRequested":
+      // The operation's name only: the address, headers, and body are the agent's and may hold anything.
+      return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, operation: event.operation.op };
   }
 }
 
@@ -369,7 +375,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId };
     case "annotationOverlayRequested":
       return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId, mode: event.request.mode, annotations: event.request.annotations.length };
-    case "pickleCreationRequested": case "pickleCompletionRequested": case "pickleIdleReleaseRequested": case "inboxRequested": case "githubRequested": return hostRequestEventLogFields(event);
+    case "pickleCreationRequested": case "pickleCompletionRequested": case "pickleIdleReleaseRequested": case "inboxRequested": case "githubRequested": case "vaultRequested": return hostRequestEventLogFields(event);
     case "pickleCompletionNotice": return { eventId: event.id, type: event.type, sessionId: event.sessionId, completionId: event.completionId };
     case "externalEntryRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, kind: event.kind, textChars: event.text?.length, titleChars: event.title?.length, instructionChars: event.instructions?.length, cwd: event.cwd };

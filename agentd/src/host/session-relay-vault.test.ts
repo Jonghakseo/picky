@@ -1,0 +1,293 @@
+/**
+ * The Vault through the Host's session endpoint (docs/vault-implementation.md 7.1): a client that registers `vault` is kept up to
+ * date and may send the management commands, the most recent desktop that registers `vaultValues` is the one asked for credential
+ * values and the only one whose answer counts, and no daemon ever sees a Vault command, a Vault capability, or a value.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { FakeClient, FakeNetwork, FakeTopology, type FakeDaemon } from "./__tests__/session-testkit.js";
+import { PROTOCOL_VERSION } from "../protocol-base.js";
+import { PickyDatabase } from "./picky-db.js";
+import { SessionDirectory } from "./session-directory.js";
+import { SessionEndpoint } from "./session-endpoint.js";
+import { VaultService } from "./vault-service.js";
+import { VaultStore } from "./vault-store.js";
+
+const SECRET = "tok_live_9f8e7d6c5b4a";
+const FAKE = "a-fake-value-from-another-client";
+
+let database: PickyDatabase;
+let vault: VaultService;
+let topology: FakeTopology;
+let network: FakeNetwork;
+let primary: FakeDaemon;
+let endpoint: SessionEndpoint;
+let logged: string[];
+let requestsSent: Array<{ url: string; authorization: string | null }>;
+
+function open(withVault: boolean): void {
+  endpoint = new SessionEndpoint({
+    topology,
+    connector: network.connector,
+    directory: new SessionDirectory("host-test"),
+    ...(withVault ? { vault } : {}),
+    log: (event, fields) => { logged.push(JSON.stringify({ event, fields })); },
+    timing: { backoff: { initialMs: 1, maxMs: 4 } },
+  });
+}
+
+beforeEach(() => {
+  database = new PickyDatabase(":memory:");
+  logged = [];
+  requestsSent = [];
+  vault = new VaultService({
+    store: new VaultStore(database),
+    fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+      requestsSent.push({ url: String(url), authorization: (init?.headers as Headers).get("authorization") });
+      return new Response("{}");
+    }) as typeof fetch,
+  });
+  topology = new FakeTopology();
+  network = new FakeNetwork();
+  primary = network.addDaemon(1000);
+  topology.setPrimary(1000);
+  open(true);
+});
+afterEach(() => {
+  vault.stop();
+  database.close();
+});
+
+const command = (id: string, type: string, fields: object = {}) => ({ id, protocolVersion: PROTOCOL_VERSION, type, ...fields });
+const register = (id: string, capabilities: string[], profile: "desktop" | "core" = "desktop") => command(id, "registerAppCapabilities", { capabilities: ["sessionProjectionV2", ...capabilities], profile });
+const item = (overrides: object = {}) => ({ id: "item-1", name: "Sentry API", kind: "token", target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " }, approval: "direct", ...overrides });
+const begin = (sessionId = "session-42", requester: object = {}) =>
+  vault.begin(sessionId, { externalTurn: false, hasUI: true, ...requester }, { route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/" });
+
+function connect(): { client: FakeClient; send: (frame: object) => void; value: () => Record<string, unknown> | undefined } {
+  const client = new FakeClient();
+  const connection = endpoint.connect(client);
+  return { client, send: (frame) => connection.receive(JSON.stringify(frame)), value: () => client.framesOfType("vaultValueRequested").at(-1) };
+}
+
+describe("a client that registers vault", () => {
+  it("is sent the snapshot and then every change, and the daemons never see either capability", async () => {
+    const app = connect();
+    app.send(register("r1", ["vault", "vaultValues"]));
+    await network.quiesce();
+    expect(app.client.framesOfType("vaultSnapshot")).toMatchObject([{ revision: 0, items: [], grants: [], notices: [] }]);
+    const forwarded = primary.current.frames.find((frame) => frame.type === "registerAppCapabilities");
+    expect(forwarded?.capabilities).not.toContain("vault");
+    expect(forwarded?.capabilities).not.toContain("vaultValues");
+
+    app.send(command("c1", "createVaultItem", { item: item() }));
+    await network.quiesce();
+
+    expect(app.client.frames.map((frame) => frame.type).filter((type) => type === "vaultCommandResult" || type === "ack")).toEqual(["vaultCommandResult", "ack"]);
+    expect(app.client.framesOfType("vaultCommandResult")[0]).toMatchObject({ commandId: "c1", item: { id: "item-1", name: "Sentry API", enabled: true, approval: "direct" } });
+    expect(app.client.framesOfType("vaultSnapshot").at(-1)).toMatchObject({ revision: 1, items: [{ id: "item-1" }] });
+  });
+
+  it("answers the commands itself: no daemon is sent one", async () => {
+    const app = connect();
+    app.send(register("r1", ["vault"]));
+    await network.quiesce();
+    app.send(command("c1", "createVaultItem", { item: item() }));
+    app.send(command("c2", "updateVaultItem", { itemId: "item-1", patch: { enabled: false, askTimeoutSeconds: null } }));
+    app.send(command("c3", "listVaultUses", { itemId: "item-1" }));
+    app.send(command("c4", "revokeVaultGrant", { itemId: "item-1", sessionId: "none" }));
+    app.send(command("c5", "resolveVaultNotice", { noticeId: "none", action: "cancel" }));
+    app.send(command("c6", "removeVaultItem", { itemId: "item-1" }));
+    await network.quiesce();
+
+    const types = new Set(["createVaultItem", "updateVaultItem", "listVaultUses", "revokeVaultGrant", "resolveVaultNotice", "removeVaultItem"]);
+    expect(primary.current.frames.filter((frame) => types.has(frame.type as string))).toEqual([]);
+    expect(app.client.framesOfType("vaultCommandResult").map((frame) => frame.commandId)).toEqual(["c1", "c2", "c3", "c6"]);
+    expect(new Map(app.client.framesOfType("error").map((frame) => [frame.commandId, frame.code]))).toEqual(new Map([["c4", "vaultNotFound"], ["c5", "vaultNotFound"]]));
+  });
+
+  it("turns a bad request into an error the app can read: a taken name, an unknown item, a malformed host", async () => {
+    const app = connect();
+    app.send(register("r1", ["vault"]));
+    await network.quiesce();
+    app.send(command("c1", "createVaultItem", { item: item() }));
+    app.send(command("c2", "createVaultItem", { item: item({ id: "item-2", name: "SENTRY api" }) }));
+    app.send(command("c3", "updateVaultItem", { itemId: "missing", patch: { enabled: false } }));
+    app.send(command("c4", "createVaultItem", { item: item({ id: "item-3", name: "Bad", target: { hosts: ["https://sentry.io"] } }) }));
+    await network.quiesce();
+
+    expect(new Map(app.client.framesOfType("error").map((frame) => [frame.commandId, frame.code]))).toEqual(new Map([["c2", "vaultNameTaken"], ["c3", "vaultNotFound"], ["c4", "vaultInvalid"]]));
+  });
+
+  it("refuses the management commands from a client that did not register it", async () => {
+    const stranger = connect();
+    stranger.send(register("r1", ["inbox"]));
+    await network.quiesce();
+    stranger.send(command("c1", "createVaultItem", { item: item() }));
+    stranger.send(command("c2", "listVaultUses", {}));
+    await network.quiesce();
+
+    expect(stranger.client.framesOfType("error").map((frame) => frame.code)).toEqual(["vaultNotRegistered", "vaultNotRegistered"]);
+    expect(vault.snapshot().items).toEqual([]);
+  });
+
+  it("answers every Vault command with vaultUnavailable, and still takes the capability, when the Host has no Vault", async () => {
+    open(false);
+    const app = connect();
+    app.send(register("r1", ["vault", "vaultValues"]));
+    await network.quiesce();
+    app.send(command("c1", "createVaultItem", { item: item() }));
+    app.send(command("c2", "completeVaultValueRequest", { requestId: "x", value: SECRET }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("error").map((frame) => frame.code)).toEqual(["vaultUnavailable", "vaultUnavailable"]);
+    expect(app.client.framesOfType("vaultSnapshot")).toEqual([]);
+    expect(primary.current.frames.some((frame) => frame.type === "createVaultItem" || frame.type === "completeVaultValueRequest")).toBe(false);
+    expect(primary.current.frames.find((frame) => frame.type === "registerAppCapabilities")?.capabilities).not.toContain("vaultValues");
+  });
+});
+
+describe("the value provider", () => {
+  async function useItem(): Promise<void> {
+    vault.createItem({ id: "item-1", name: "Sentry API", kind: "token", target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " }, approval: "direct" });
+  }
+
+  it("is asked for the item's value by id, and its answer is used for the request and nowhere else", async () => {
+    await useItem();
+    const app = connect();
+    app.send(register("r1", ["vault", "vaultValues"]));
+    await network.quiesce();
+
+    const pending = begin();
+    await expect.poll(() => app.value()).toMatchObject({ itemId: "item-1", field: "token" });
+    app.send(command("v1", "completeVaultValueRequest", { requestId: app.value()!.requestId, value: SECRET }));
+
+    await expect(pending).resolves.toMatchObject({ status: "done" });
+    expect(requestsSent).toEqual([{ url: "https://sentry.io/api/0/", authorization: `Bearer ${SECRET}` }]);
+    expect(app.client.framesOfType("ack").map((frame) => frame.commandId)).toContain("v1");
+    // Nothing that went to a client or a log, and nothing a daemon saw, holds the value.
+    expect([...app.client.sent, ...logged, ...primary.current.frames.map((frame) => JSON.stringify(frame))].filter((text) => text.includes(SECRET))).toEqual([]);
+  });
+
+  it("ignores a value from any other client: the pending request keeps waiting for the one that was asked", async () => {
+    await useItem();
+    const app = connect();
+    app.send(register("r1", ["vault", "vaultValues"]));
+    const other = connect();
+    other.send(register("r2", ["vault"]));
+    await network.quiesce();
+
+    const pending = begin();
+    await expect.poll(() => app.value()).toBeDefined();
+    const { requestId } = app.value()!;
+    other.send(command("x1", "completeVaultValueRequest", { requestId, value: FAKE }));
+    await network.quiesce();
+
+    expect(other.client.framesOfType("error")[0]).toMatchObject({ commandId: "x1", code: "vaultInvalid" });
+    expect(requestsSent).toEqual([]);
+    app.send(command("v1", "completeVaultValueRequest", { requestId, value: SECRET }));
+    await expect(pending).resolves.toMatchObject({ status: "done" });
+    expect(requestsSent[0]?.authorization).toBe(`Bearer ${SECRET}`);
+    expect(logged.join("")).not.toContain(FAKE);
+  });
+
+  it("is the desktop that registered last, and a client that never registered vaultValues is not asked at all", async () => {
+    await useItem();
+    const first = connect();
+    first.send(register("r1", ["vault", "vaultValues"]));
+    const second = connect();
+    second.send(register("r2", ["vault", "vaultValues"]));
+    const bystander = connect();
+    bystander.send(register("r3", ["vault"]));
+    await network.quiesce();
+
+    const pending = begin();
+    await expect.poll(() => second.value()).toBeDefined();
+    expect(first.value()).toBeUndefined();
+    expect(bystander.value()).toBeUndefined();
+    second.send(command("v1", "completeVaultValueRequest", { requestId: second.value()!.requestId, errorCode: "vaultValueMissing" }));
+    await expect(pending).rejects.toMatchObject({ code: "vaultValueMissing" });
+  });
+
+  it("is never a phone: a core client's registration of vaultValues does not make it the one asked", async () => {
+    await useItem();
+    const phone = connect();
+    phone.send(register("r1", ["vault", "vaultValues"], "core"));
+    await network.quiesce();
+
+    await expect(begin()).rejects.toMatchObject({ code: "vaultAppUnavailable" });
+    expect(phone.value()).toBeUndefined();
+  });
+
+  it("stops being asked when its connection ends, and what it was asked fails", async () => {
+    await useItem();
+    const appClient = new FakeClient();
+    const connection = endpoint.connect(appClient);
+    connection.receive(JSON.stringify(register("r1", ["vault", "vaultValues"])));
+    await network.quiesce();
+
+    const pending = begin();
+    await expect.poll(() => appClient.framesOfType("vaultValueRequested").length).toBe(1);
+    connection.closed();
+    await expect(pending).rejects.toMatchObject({ code: "vaultAppUnavailable" });
+  });
+
+  it("does not repeat any part of a malformed value frame in its error or in the log", async () => {
+    const app = connect();
+    app.send(register("r1", ["vault", "vaultValues"]));
+    await network.quiesce();
+    app.send(command("v1", "completeVaultValueRequest", { requestId: "r", value: { leak: SECRET } }));
+    app.send(command("v2", "completeVaultValueRequest", { requestId: "r", value: SECRET, errorCode: "nope" }));
+    await network.quiesce();
+
+    const errors = app.client.framesOfType("error");
+    expect(errors.map((frame) => frame.code)).toEqual(["vaultInvalid", "vaultInvalid"]);
+    expect([...app.client.sent, ...logged].filter((text) => text.includes(SECRET))).toEqual([]);
+  });
+});
+
+describe("a phone's connection", () => {
+  it("is not a desktop for notices: a notify item cannot be used while only a phone has the Vault open", async () => {
+    vault.createItem({ id: "item-1", name: "Sentry API", kind: "token", target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " }, approval: "notify" });
+    const phone = connect();
+    phone.send(register("r1", ["vault"], "core"));
+    await network.quiesce();
+    await expect(begin()).rejects.toMatchObject({ code: "vaultNeedsUser" });
+
+    const desktop = connect();
+    desktop.send(register("r2", ["vault"]));
+    await network.quiesce();
+    const pending = begin();
+    await expect.poll(() => vault.snapshot().notices.length).toBe(1);
+    vault.resolveNotice(vault.snapshot().notices[0]!.id, "cancel");
+    await expect(pending).resolves.toEqual({ status: "denied", reason: "cancelled" });
+  });
+});
+
+describe("a session that is deleted", () => {
+  it("loses its grants and its waiting approvals when the daemon acknowledges the deletion", async () => {
+    vault.createItem({ id: "item-1", name: "Sentry API", kind: "token", target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " } });
+    const app = connect();
+    app.send(register("r1", ["vault"]));
+    await network.quiesce();
+    const reader = { requestVaultValue: (requestId: string) => { queueMicrotask(() => vault.completeValueRequest(reader, { requestId, value: SECRET })); } };
+    vault.attachValueProvider(reader);
+    const granted = await begin();
+    if (granted.status !== "needsApproval") throw new Error("expected a ticket");
+    await vault.resolve("session-42", granted.ticketId, "session");
+    const other = await begin("session-43");
+    if (other.status !== "needsApproval") throw new Error("expected a ticket");
+    const waiting = await begin("session-42", { externalTurn: true });
+    if (waiting.status !== "needsApproval") throw new Error("expected a ticket");
+    expect(vault.snapshot().grants).toHaveLength(1);
+
+    app.send(command("d1", "deleteSession", { sessionId: "session-42" }));
+    await network.quiesce();
+    expect(vault.snapshot().grants).toHaveLength(1);
+    primary.current.emit({ type: "ack", commandId: "d1" });
+    await network.quiesce();
+
+    expect(vault.snapshot().grants).toEqual([]);
+    await expect(vault.resolve("session-42", waiting.ticketId, "once")).rejects.toMatchObject({ code: "vaultApprovalExpired" });
+    await expect(vault.resolve("session-43", other.ticketId, "once")).resolves.toMatchObject({ status: "done" });
+  });
+});

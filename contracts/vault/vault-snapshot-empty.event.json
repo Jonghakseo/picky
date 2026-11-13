@@ -1,0 +1,10 @@
+{
+  "id": "vault-event-snapshot-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-13T02:00:01.000Z",
+  "type": "vaultSnapshot",
+  "revision": 0,
+  "items": [],
+  "grants": [],
+  "notices": []
+}

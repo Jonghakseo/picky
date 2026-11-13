@@ -1,0 +1,40 @@
+{
+  "id": "vault-event-result-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-13T02:00:01.000Z",
+  "type": "vaultCommandResult",
+  "commandId": "vault-cmd-uses-001",
+  "uses": [
+    {
+      "id": 7,
+      "itemId": "6f1d2c1e-8f0a-4c55-9a53-1b2f7a1c9e01",
+      "itemName": "Sentry API",
+      "requester": {
+        "kind": "pickle",
+        "sessionId": "session-42",
+        "label": "릴리즈 준비"
+      },
+      "route": "http",
+      "target": "GET sentry.io/api/0/projects/",
+      "approval": "asked",
+      "outcome": "used",
+      "at": "2026-11-13T02:00:00.000Z"
+    },
+    {
+      "id": 6,
+      "itemId": "6f1d2c1e-8f0a-4c55-9a53-1b2f7a1c9e01",
+      "itemName": "Sentry API",
+      "requester": {
+        "kind": "main",
+        "sessionId": "picky",
+        "label": "Picky"
+      },
+      "route": "http",
+      "target": "POST sentry.io/api/0/issues/",
+      "approval": "direct",
+      "outcome": "refused",
+      "detail": "vaultTargetNotAllowed",
+      "at": "2026-11-13T01:50:00.000Z"
+    }
+  ]
+}

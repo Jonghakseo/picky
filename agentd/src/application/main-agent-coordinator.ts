@@ -22,6 +22,9 @@ import { logAgentd } from "../local-log.js";
 import { DEFAULT_MAIN_AGENT_DISPLAY_NAME } from "../domain/main-agent-name.js";
 import { debugInputModality, recordDaemonTrace } from "../domain/debug-trace-ring.js";
 
+/** The context sources of text the user typed or said in Picky. Every other source started a turn from outside. */
+const USER_TURN_SOURCES: ReadonlySet<string> = new Set(["voice", "text", "voice-follow-up", "text-follow-up"]);
+
 export interface MainAgentCoordinatorDependencies {
   options: SessionSupervisorOptions;
   store: Pick<SessionStore, "loadMainAgentState" | "saveMainAgentState">;
@@ -195,6 +198,17 @@ export class MainAgentCoordinator {
 
   /** Whether the main turn in flight came from the phone. False between turns. */
   isMainTurnRemote(): boolean { return this.mainTurnRemote; }
+
+  /**
+   * Whether the main turn in flight began from text the user did not type or say in Picky: a Task or Pickle result that drives the turn
+   * (`mainTurnOrigin` "internal"), or a context whose source is not voice or text (`cli`: `picky submit`; `system`). The Vault asks about
+   * every use in such a turn, and offers "once" only (docs/vault-implementation.md 5.1). False between turns.
+   */
+  isMainTurnExternal(): boolean {
+    if (this.mainTurnOrigin !== "user") return true;
+    const source = this.mainContext?.source;
+    return source !== undefined && !USER_TURN_SOURCES.has(source);
+  }
 
   private beginTaskCompletionTurn(completion: MainTaskCompletion): void {
     this.mainTurnRemote = completion.origin?.remote === true;

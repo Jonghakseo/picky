@@ -497,6 +497,44 @@ const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS meeting_materials_meeting ON meeting_materials (meeting_id, created_at);
     `,
   },
+  {
+    // The Vault's API token items and their use records (docs/vault-implementation.md 4). Values are never stored here: the app keeps them
+    // in the Keychain. `name_key` is the item name lower-cased, so names are unique without regard to case. `target` is JSON. A use
+    // record names its item by id and by the name it had then, and is kept after the item is removed (it is the audit trail).
+    version: 24,
+    sql: `
+      CREATE TABLE IF NOT EXISTS vault_items (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL,
+        target TEXT NOT NULL,
+        enabled INTEGER NOT NULL,
+        subject TEXT NOT NULL,
+        approval TEXT NOT NULL,
+        notify_seconds INTEGER NOT NULL,
+        ask_timeout_seconds INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        last_used_at INTEGER
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS vault_uses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id TEXT NOT NULL,
+        item_name TEXT NOT NULL,
+        requester_kind TEXT NOT NULL,
+        requester_session_id TEXT NOT NULL,
+        requester_label TEXT,
+        route TEXT NOT NULL,
+        target TEXT NOT NULL,
+        approval TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        detail TEXT,
+        at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS vault_uses_item ON vault_uses (item_id, id);
+    `,
+  },
 ];
 
 export class PickyDatabase {

@@ -1,0 +1,7 @@
+{
+  "id": "vault-cmd-notice-001",
+  "protocolVersion": "2026-08-25",
+  "type": "resolveVaultNotice",
+  "noticeId": "notice-3",
+  "action": "cancel"
+}

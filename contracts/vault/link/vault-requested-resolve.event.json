@@ -1,0 +1,13 @@
+{
+  "id": "vault-link-003",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-13T02:00:01.000Z",
+  "type": "vaultRequested",
+  "requestId": "vault-3",
+  "sessionId": "session-42",
+  "operation": {
+    "op": "resolve",
+    "ticketId": "ticket-5",
+    "decision": "session"
+  }
+}

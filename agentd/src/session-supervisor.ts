@@ -389,9 +389,7 @@ export class SessionSupervisor extends EventEmitter {
     return this.sessionProjectionEpoch;
   }
   async withSessionProjectionBarrier(sessionId: string, work: (snapshot: { session: PickyAgentSession; epoch: string }) => Promise<void>): Promise<void> { await this.runSessionWrite(sessionId, async () => { await this.chainEmit(sessionId, async () => { await work({ session: this.mustGet(sessionId), epoch: this.sessionProjectionEpoch }); }); }); }
-  currentMainContext(): PickyContextPacket | undefined {
-    return this.mainAgent.currentContext;
-  }
+  currentMainContext(): PickyContextPacket | undefined { return this.mainAgent.currentContext; }
   async prewarmMainAgent(cwd = process.cwd()): Promise<void> { await this.mainAgent.prewarmMainAgent(cwd); }
   listMainMessages(): PickyMainAgentMessage[] { return this.mainAgent.listMainMessages(); }
   mainPendingExtensionUi(): PickyExtensionUiRequest | undefined { return this.mainAgent.mainPendingExtensionUi(); }
@@ -405,6 +403,7 @@ export class SessionSupervisor extends EventEmitter {
   setMainAgentDisplayName(name: string): void { this.mainAgent.setMainAgentDisplayName(name); }
   mainAgentDisplayName(): string { return this.mainAgent.mainAgentDisplayName(); }
   isMainTurnRemote(): boolean { return this.mainAgent.isMainTurnRemote(); }
+  isMainTurnExternal(): boolean { return this.mainAgent.isMainTurnExternal(); }
   askMainQuestion(request: PickyExtensionUiRequest): Promise<unknown> { return this.mainAgent.askMainQuestion(request); }
   withdrawMainQuestion(requestId: string): void { this.mainAgent.withdrawMainQuestion(requestId); }
   async listMainAgentModels(): Promise<PickyMainAgentModelOption[]> { return this.mainAgent.listMainAgentModels(); }

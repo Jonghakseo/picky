@@ -377,6 +377,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "completeInboxRequest",
   // The Host's client link to a daemon answers a Pickle's pull request tool (docs/github-connector-plan.md 11.3); the app has no part in it.
   "completeGithubRequest",
+  // The Host's client link to a daemon answers an agent's Vault tool (docs/vault-implementation.md 7.2); the app has no part in it.
+  "completeVaultRequest",
   // The Host leaves a system line in a Pickle's conversation after a popover action; only the Host's connection to the daemon sends it.
   "recordSystemNote",
   // Google tools in a Pickle's own daemon ask the primary for the granted services and a short-lived token, per call; the app never sends it.
@@ -419,6 +421,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "inboxRequested",
   // A Pickle's pull request tool request to the Host's client link (docs/github-connector-plan.md 11.3); only the Host's connection receives it.
   "githubRequested",
+  // An agent's Vault tool request to the Host's client link (docs/vault-implementation.md 7.2); only the Host's connection receives it.
+  "vaultRequested",
   // The primary's answer to `getConnectorAccess`, to the Google tool that asked. It carries an access token; the app never decodes it.
   "connectorAccess",
   // The primary's answer to `summarizeMeetingTranscript`, to the Host's client link that asked; the app never decodes it.
@@ -542,6 +546,9 @@ function hostHandledProtocolMessages() {
     ["agentd/src/host/inbox-protocol.ts", "InboxCommandSchema", "InboxCommandResultEventSchema"],
     ["agentd/src/host/inbox-protocol.ts", undefined, "InboxSnapshotEventSchema"],
     ["agentd/src/host/inbox-protocol.ts", undefined, "InboxItemArrivedEventSchema"],
+    ["agentd/src/host/vault-protocol.ts", "VaultCommandSchema", "VaultCommandResultEventSchema"],
+    ["agentd/src/host/vault-protocol.ts", undefined, "VaultSnapshotEventSchema"],
+    ["agentd/src/host/vault-protocol.ts", undefined, "VaultValueRequestedEventSchema"],
     ["agentd/src/host/meeting-protocol.ts", "MeetingCommandSchema", "MeetingCommandResultEventSchema"],
     ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingsSnapshotEventSchema"],
     ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingCaptureRequestedEventSchema"],

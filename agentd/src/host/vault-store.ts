@@ -1,0 +1,168 @@
+import type { PickyDatabase } from "./picky-db.js";
+import {
+  VaultTargetSchema,
+  vaultNameKey,
+  type VaultApprovalBasis,
+  type VaultItem,
+  type VaultRequester,
+  type VaultUse,
+  type VaultUseOutcome,
+} from "../domain/vault.js";
+
+/** How many use records are kept for one item and in all; the oldest go first when a new one is written. */
+export const VAULT_USE_LIMITS = { perItem: 200, total: 1_000 } as const;
+
+type SqlRow = Record<string, unknown>;
+
+const text = (row: SqlRow, column: string): string => {
+  const value = row[column];
+  if (typeof value !== "string") throw new Error(`vault row column ${column} is not text`);
+  return value;
+};
+const optionalText = (row: SqlRow, column: string): string | undefined => {
+  const value = row[column];
+  return typeof value === "string" ? value : undefined;
+};
+const integer = (row: SqlRow, column: string): number => {
+  const value = row[column];
+  if (typeof value !== "number") throw new Error(`vault row column ${column} is not a number`);
+  return value;
+};
+const optionalInteger = (row: SqlRow, column: string): number | undefined => {
+  const value = row[column];
+  return typeof value === "number" ? value : undefined;
+};
+const iso = (ms: number): string => new Date(ms).toISOString();
+
+/** Reads one row of `vault_items`. The table is the Host's own, so a column of the wrong shape is a bug, not input to tolerate. */
+function itemFromRow(row: SqlRow): VaultItem {
+  const askTimeoutSeconds = optionalInteger(row, "ask_timeout_seconds");
+  const lastUsedAt = optionalInteger(row, "last_used_at");
+  return {
+    id: text(row, "id"),
+    name: text(row, "name"),
+    kind: "token",
+    target: VaultTargetSchema.parse(JSON.parse(text(row, "target"))),
+    enabled: integer(row, "enabled") === 1,
+    subject: text(row, "subject") as VaultItem["subject"],
+    approval: text(row, "approval") as VaultItem["approval"],
+    notifySeconds: integer(row, "notify_seconds"),
+    ...(askTimeoutSeconds !== undefined ? { askTimeoutSeconds } : {}),
+    createdAt: iso(integer(row, "created_at")),
+    updatedAt: iso(integer(row, "updated_at")),
+    ...(lastUsedAt !== undefined ? { lastUsedAt: iso(lastUsedAt) } : {}),
+  };
+}
+
+function useFromRow(row: SqlRow): VaultUse {
+  const label = optionalText(row, "requester_label");
+  const detail = optionalText(row, "detail");
+  return {
+    id: integer(row, "id"),
+    itemId: text(row, "item_id"),
+    itemName: text(row, "item_name"),
+    requester: {
+      kind: text(row, "requester_kind") as VaultRequester["kind"],
+      sessionId: text(row, "requester_session_id"),
+      ...(label !== undefined ? { label } : {}),
+    },
+    route: "http",
+    target: text(row, "target"),
+    approval: text(row, "approval") as VaultApprovalBasis,
+    outcome: text(row, "outcome") as VaultUseOutcome,
+    ...(detail !== undefined ? { detail } : {}),
+    at: iso(integer(row, "at")),
+  };
+}
+
+/** What a use record is written from; the store gives it an id and the time. */
+export interface NewVaultUse {
+  itemId: string;
+  itemName: string;
+  requester: VaultRequester;
+  target: string;
+  approval: VaultApprovalBasis;
+  outcome: VaultUseOutcome;
+  detail?: string;
+}
+
+/** `picky.db`'s Vault tables: the items (no value) and their use records. The service is the only writer. */
+export class VaultStore {
+  constructor(private readonly database: PickyDatabase) {}
+
+  list(): VaultItem[] {
+    const rows = this.database.db.prepare("SELECT * FROM vault_items ORDER BY created_at, id").all() as SqlRow[];
+    return rows.map(itemFromRow);
+  }
+
+  get(id: string): VaultItem | undefined {
+    const row = this.database.db.prepare("SELECT * FROM vault_items WHERE id = ?").get(id) as SqlRow | undefined;
+    return row ? itemFromRow(row) : undefined;
+  }
+
+  getByName(name: string): VaultItem | undefined {
+    const row = this.database.db.prepare("SELECT * FROM vault_items WHERE name_key = ?").get(vaultNameKey(name)) as SqlRow | undefined;
+    return row ? itemFromRow(row) : undefined;
+  }
+
+  insert(item: VaultItem): void {
+    this.database.db.prepare(`INSERT INTO vault_items
+      (id, name, name_key, kind, target, enabled, subject, approval, notify_seconds, ask_timeout_seconds, created_at, updated_at, last_used_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      item.id, item.name, vaultNameKey(item.name), item.kind, JSON.stringify(item.target), item.enabled ? 1 : 0, item.subject, item.approval,
+      item.notifySeconds, item.askTimeoutSeconds ?? null, Date.parse(item.createdAt), Date.parse(item.updatedAt), item.lastUsedAt ? Date.parse(item.lastUsedAt) : null,
+    );
+  }
+
+  /** Writes the item's changeable fields. `lastUsedAt` has its own call (`touchUsed`). */
+  update(item: VaultItem): void {
+    this.database.db.prepare(`UPDATE vault_items SET name = ?, name_key = ?, target = ?, enabled = ?, subject = ?, approval = ?,
+      notify_seconds = ?, ask_timeout_seconds = ?, updated_at = ? WHERE id = ?`).run(
+      item.name, vaultNameKey(item.name), JSON.stringify(item.target), item.enabled ? 1 : 0, item.subject, item.approval,
+      item.notifySeconds, item.askTimeoutSeconds ?? null, Date.parse(item.updatedAt), item.id,
+    );
+  }
+
+  /** Removes the item. Its use records stay. */
+  remove(id: string): boolean {
+    return Number(this.database.db.prepare("DELETE FROM vault_items WHERE id = ?").run(id).changes) > 0;
+  }
+
+  touchUsed(id: string, atMs: number): void {
+    this.database.db.prepare("UPDATE vault_items SET last_used_at = ? WHERE id = ?").run(atMs, id);
+  }
+
+  /** Writes one use record, then drops the oldest ones past the limits. */
+  recordUse(use: NewVaultUse, atMs: number): VaultUse {
+    const { db } = this.database;
+    const result = db.prepare(`INSERT INTO vault_uses
+      (item_id, item_name, requester_kind, requester_session_id, requester_label, route, target, approval, outcome, detail, at)
+      VALUES (?, ?, ?, ?, ?, 'http', ?, ?, ?, ?, ?)`).run(
+      use.itemId, use.itemName, use.requester.kind, use.requester.sessionId, use.requester.label ?? null, use.target, use.approval, use.outcome, use.detail ?? null, atMs,
+    );
+    db.prepare("DELETE FROM vault_uses WHERE item_id = ? AND id NOT IN (SELECT id FROM vault_uses WHERE item_id = ? ORDER BY id DESC LIMIT ?)")
+      .run(use.itemId, use.itemId, VAULT_USE_LIMITS.perItem);
+    db.prepare("DELETE FROM vault_uses WHERE id NOT IN (SELECT id FROM vault_uses ORDER BY id DESC LIMIT ?)").run(VAULT_USE_LIMITS.total);
+    return {
+      id: Number(result.lastInsertRowid),
+      itemId: use.itemId,
+      itemName: use.itemName,
+      requester: use.requester,
+      route: "http",
+      target: use.target,
+      approval: use.approval,
+      outcome: use.outcome,
+      ...(use.detail !== undefined ? { detail: use.detail } : {}),
+      at: iso(atMs),
+    };
+  }
+
+  /** Newest first. */
+  listUses(query: { itemId?: string; limit: number }): VaultUse[] {
+    const { db } = this.database;
+    const rows = query.itemId !== undefined
+      ? db.prepare("SELECT * FROM vault_uses WHERE item_id = ? ORDER BY id DESC LIMIT ?").all(query.itemId, query.limit)
+      : db.prepare("SELECT * FROM vault_uses ORDER BY id DESC LIMIT ?").all(query.limit);
+    return (rows as SqlRow[]).map(useFromRow);
+  }
+}

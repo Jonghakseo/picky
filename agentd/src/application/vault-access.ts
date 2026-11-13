@@ -1,0 +1,106 @@
+import { HolderRequestBroker } from "./holder-request-broker.js";
+import {
+  VaultAgentErrorCodeSchema,
+  VaultRequestError,
+  type VaultAccess,
+  type VaultAgentOperation,
+  type VaultAgentResult,
+  type VaultBeginInput,
+  type VaultDecision,
+  type VaultListedItem,
+  type VaultOutcome,
+} from "../domain/vault.js";
+
+export const VAULT_UNAVAILABLE = "The Host that keeps the Vault is not connected";
+const VAULT_TIMEOUT = "The Vault did not answer in time";
+/**
+ * `begin` can wait for a notice (up to 60 s), for the app to read the value (20 s), and for the request itself (60 s), so the daemon waits
+ * longer than all three (docs/vault-implementation.md 7.2).
+ */
+const VAULT_REQUEST_TIMEOUT_MS = 150_000;
+
+/**
+ * The daemon's side of the `vaultRequests` link: sends an agent's request to the holder (the Host's link) and settles it with the
+ * holder's `completeVaultRequest`. Waits for the link while none is connected, at most `timeoutMs` in all. Never sent again when the
+ * link drops: a request the Host already carried out must not run twice.
+ */
+export class VaultRequestHolder<Socket> {
+  private readonly broker: HolderRequestBroker<Socket, VaultAgentResult>;
+
+  constructor(
+    findHolder: () => Socket | undefined,
+    private readonly send: (holder: Socket, event: { type: "vaultRequested"; requestId: string; sessionId: string; operation: VaultAgentOperation }) => void,
+  ) {
+    this.broker = new HolderRequestBroker({ findHolder, idPrefix: "vault", label: "vault", unavailable: VAULT_UNAVAILABLE, timeout: VAULT_TIMEOUT });
+  }
+
+  request(sessionId: string, operation: VaultAgentOperation, timeoutMs = VAULT_REQUEST_TIMEOUT_MS): Promise<VaultAgentResult> {
+    return this.broker.request(Date.now() + timeoutMs, (holder, requestId) => {
+      this.send(holder, { type: "vaultRequested", requestId, sessionId, operation });
+    });
+  }
+
+  complete(holder: Socket, command: { requestId: string; result?: VaultAgentResult; errorCode?: string; errorMessage?: string }): void {
+    if (command.errorMessage || command.errorCode) {
+      const code = VaultAgentErrorCodeSchema.safeParse(command.errorCode);
+      this.broker.settle(holder, command.requestId, {
+        error: new VaultRequestError(code.success ? code.data : "vaultRequestFailed", command.errorMessage ?? "The Vault refused the request."),
+      });
+      return;
+    }
+    this.broker.settle(holder, command.requestId, { result: command.result ?? {} });
+  }
+
+  holderRegistered(holder: Socket): void { this.broker.holderRegistered(holder); }
+  holderLeft(holder: Socket): void { this.broker.holderLeft(holder); }
+  stop(): void { this.broker.stop(); }
+}
+
+export interface DaemonVaultAccessDeps {
+  /** Sends the operation to the Host over its link (`AgentdServer.vaultRequests`). */
+  request(sessionId: string, operation: VaultAgentOperation): Promise<VaultAgentResult>;
+  /** The session's name for people: the main agent's display name or the Pickle's title. */
+  sessionLabel(sessionId: string): string | undefined;
+  /** Whether the main agent's turn in flight began from text that came in from outside (`SessionSupervisor.isMainTurnExternal`). Only asked for the main agent. */
+  isExternalTurn(sessionId: string): boolean;
+}
+
+/**
+ * The daemon's side of agents' Vault tools. The tool names the session it runs in, so the Host needs no proof of who asks: this object
+ * adds the session's name and whether the turn began outside, which only this daemon knows. Anything but the Host's own answer
+ * (a dropped link, a timeout) reaches the tool as `vaultUnavailable`.
+ */
+export class DaemonVaultAccess implements VaultAccess {
+  constructor(private readonly deps: DaemonVaultAccessDeps) {}
+
+  async list(sessionId: string): Promise<VaultListedItem[]> {
+    return (await this.ask(sessionId, { op: "list" })).items ?? [];
+  }
+
+  async begin(sessionId: string, input: VaultBeginInput): Promise<VaultOutcome> {
+    const label = this.deps.sessionLabel(sessionId);
+    return this.outcome(await this.ask(sessionId, {
+      op: "begin",
+      requester: { ...(label ? { label } : {}), externalTurn: this.deps.isExternalTurn(sessionId), hasUI: input.hasUI },
+      action: input.action,
+    }));
+  }
+
+  async resolve(sessionId: string, ticketId: string, decision: VaultDecision): Promise<VaultOutcome> {
+    return this.outcome(await this.ask(sessionId, { op: "resolve", ticketId, decision }));
+  }
+
+  private async ask(sessionId: string, operation: VaultAgentOperation): Promise<VaultAgentResult> {
+    try {
+      return await this.deps.request(sessionId, operation);
+    } catch (error) {
+      if (error instanceof VaultRequestError) throw error;
+      throw new VaultRequestError("vaultUnavailable", error instanceof Error ? error.message : VAULT_UNAVAILABLE);
+    }
+  }
+
+  private outcome(result: VaultAgentResult): VaultOutcome {
+    if (!result.outcome) throw new VaultRequestError("vaultRequestFailed", "The Vault answered without an outcome.");
+    return result.outcome;
+  }
+}

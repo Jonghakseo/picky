@@ -21,6 +21,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
     case statistics
     case plugins
     case integrations
+    case vault
     case memory
     case calendar
     case remote
@@ -41,6 +42,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .calendar: "hub.nav.calendar"
         case .plugins: "hub.nav.plugins"
         case .integrations: "hub.nav.integrations"
+        case .vault: "hub.nav.vault"
         case .memory: "hub.nav.memory"
         case .conversation: "hub.nav.conversation"
         case .inbox: "hub.nav.inbox"
@@ -59,6 +61,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .calendar: L10n.t("hub.nav.calendar")
         case .plugins: L10n.t("hub.nav.plugins")
         case .integrations: L10n.t("hub.nav.integrations")
+        case .vault: L10n.t("hub.nav.vault")
         case .memory: L10n.t("hub.nav.memory")
         case .conversation: L10n.t("hub.nav.conversation")
         case .inbox: L10n.t("hub.nav.inbox")
@@ -78,6 +81,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .calendar: "calendar"
         case .plugins: "powerplug"
         case .integrations: "point.3.connected.trianglepath.dotted"
+        case .vault: "key.horizontal"
         case .memory: "brain"
         case .conversation: "bubble.left"
         case .inbox: "envelope"
@@ -97,6 +101,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case "calendar", "cron": .calendar
         case "plugins", "extensions": .plugins
         case "integrations", "services", "mcp": .integrations
+        case "vault", "credentials": .vault
         case "memory", "memories": .memory
         case "conversation", "messages": .conversation
         case "inbox", "mail", "reminders", "reminder": .inbox

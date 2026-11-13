@@ -1,0 +1,206 @@
+# Vault 구현 문서
+
+- 기획: [vault-plan.md](vault-plan.md) (0.2)
+- 이 문서는 구현 단위, 프로세스 사이의 계약, 상태 전이를 적는다. 코드가 이 문서와 달라지면 같은 변경에서 문서를 고친다.
+
+## 1. 차수
+
+| 차수 | 범위 | 상태 |
+| --- | --- | --- |
+| 1차 | API 토큰 항목의 보관과 제어(기획 5절), 승인 창과 기억 범위, "알리고 N초 뒤 사용", 사용 기록, HTTP 대행(기획 6.1), Hub "인증 정보" 페이지 | 이 문서 |
+| 2차 | 웹 로그인 항목, 브라우저 채우기, OTP(자체 TOTP, 채우기, Picky에게 맡기기) | 시작 전 |
+| 3차 | 가져오기(1Password 연결, Chrome 바로 읽기와 파일) | 시작 전 |
+| 4차 | 명령 실행, MCP 서버 값, 일회성 요청 카드 | 시작 전 |
+
+1차에서 뺀 것과 이유:
+
+- **웹 로그인과 브라우저 채우기.** 채우기와 제출을 한 동작으로 묶고 그동안 탭의 스크립트와 스냅샷을 막는 일은 `picky chrome`의 기기 제어 레이어를 고친다. 그 레이어에 도구를 붙이는 설계는 구현 전에 사용자와 논의하기로 돼 있다. 쓸 길이 없는 로그인 항목을 먼저 내면 에이전트가 목록에서 보고도 못 쓰므로 항목 종류도 2차에 넣는다.
+- **OTP.** 에이전트가 OTP를 쓰는 길은 브라우저 채우기뿐이다.
+- **일회성 요청 카드.** 값이 갈 곳이 명령 실행(4차)이다.
+- **`picky vault` CLI.** CLI는 세션 endpoint 토큰을 가진 누구나 부른다. 설정을 바꾸는 CLI는 에이전트에게 승인을 푸는 길을 준다. 관리 화면은 Hub만 둔다.
+- **기획 0단계(선행).** 아래 3절.
+- **메인의 Task 워커.** 도구를 붙이지 않는다. Picky와 피클만 쓴다.
+
+## 2. 구조
+
+```text
+도구(vault_list, vault_http_request)            agentd/src/runtime/picky-vault-extension.ts
+  -> 그 세션의 데몬                              agentd/src/application/vault-access.ts
+  -> Host가 건 링크(vaultRequests)               agentd/src/host/completion-links.ts
+  -> Host: 규칙, 승인 표, 알림 대기, 사용 기록    agentd/src/host/vault-service.ts, vault-policy.ts, vault-store.ts
+       -> 값 요청(vaultValueRequested) -> 앱 Keychain   Picky/Vault/
+       -> HTTPS 요청, 응답에서 값 지우기                 agentd/src/host/vault-http.ts
+Hub "인증 정보" 페이지 <-> Host 세션 endpoint(vault capability)   agentd/src/host/vault-protocol.ts, session-relay-vault.ts
+```
+
+- 항목의 이름, 대상, 사용 설정, 사용 기록은 Host의 `picky.db`에 둔다. 값은 두지 않는다.
+- 값은 앱이 Keychain에 쓴다(service `com.jonghakseo.picky.vault`, account `<itemId>.token`). 값은 앱에서 Host로만 간다. Host가 어떤 클라이언트에게도 값을 보내지 않는다.
+- 값이 지나가는 프레임(`completeVaultValueRequest`)은 어떤 로그에도 본문을 남기지 않는다.
+
+## 3. 알려진 한계와 미룬 것
+
+- **세션 endpoint의 토큰은 하나다.** `PICKY_AGENTD_TOKEN`은 Host, 모든 데몬, 앱, CLI가 같이 쓰고 `agentd-connection.json`(0600)에 있다. 같은 사용자의 프로세스(피클의 bash 포함)는 이 토큰으로 `updateVaultItem`을 보내 승인을 바로 쓰기로 바꿀 수 있고, 데몬에 `answerExtensionUi`를 보내 승인 창에 대신 답할 수 있다. Vault 1차는 값이 모델의 맥락과 기록에 들어가지 않게 하고 쓰임을 승인에 묶지만, 토큰을 읽어 프레임을 직접 만드는 프로세스는 막지 못한다. 막으려면 연결마다 다른 비밀과 명령별 scope가 필요하다(기획 8절의 "세션 endpoint 명령에 scope를 붙인다"). 기획 0단계와 함께 한다.
+- **기획 0단계는 하지 않았다.** `getConnectorAccess`의 토큰 반환을 Host 링크로만 받게 하는 일도 같은 이유로 연결별 비밀이 있어야 닫힌다. primary의 포트에 직접 붙는 길이 남기 때문이다. Keychain 창 측정은 사용자 화면에 암호 창을 띄운다.
+- **가짜 값 제공자.** `vaultValues`를 등록한 다른 클라이언트는 값 요청(항목 id뿐)을 받고 가짜 값을 답할 수 있다. 진짜 값은 얻지 못한다.
+- **앱이 꺼져 있으면 쓰지 못한다.** Host는 `vaultAppUnavailable`로 거절한다.
+
+## 4. 항목
+
+```ts
+VaultItem {
+  id: string            // 앱이 만든 UUID
+  name: string          // 1~80자. 대소문자를 무시하고 유일하다
+  kind: "token"
+  target: {
+    hosts: string[]     // 1~10개. 소문자 호스트 이름. 와일드카드 없음
+    header: string      // 기본 "Authorization"
+    prefix: string      // 기본 "Bearer ". 빈 문자열 가능
+    methods?: string[]  // 없으면 GET, HEAD, POST, PUT, PATCH, DELETE 모두
+    pathPrefixes?: string[]  // 없으면 모든 경로. 접두사는 `/`로 시작하고, 경로가 접두사와 같거나 `/` 경계에서 이어질 때만 맞는다(`/api/0`은 `/api/0/x`에 맞고 `/api/0evil`에는 안 맞는다). 인코딩된 슬래시(`%2f`, `%5c`)가 든 경로는 거절한다
+  }
+  enabled: boolean      // 직접 추가한 항목의 기본값 true
+  subject: "main" | "pickle" | "both"     // 기본 "both"
+  approval: "ask" | "notify" | "direct"   // 기본 "ask"
+  notifySeconds: number        // 1~60, 기본 5. approval이 notify일 때 쓴다
+  askTimeoutSeconds?: number   // 10~600. 없으면 계속 기다린다. approval이 ask일 때 쓴다
+  createdAt, updatedAt: ISO
+  lastUsedAt?: ISO
+}
+```
+
+`picky.db` 24번 마이그레이션: `vault_items`(위 필드, `name_key`는 소문자 이름에 UNIQUE), `vault_uses`(사용 기록. 항목당 200개, 전체 1,000개까지 두고 오래된 것부터 지운다. 항목을 지워도 기록은 남는다). 기억한 허용(grant), 승인 표, 알림 대기는 Host의 메모리에만 둔다. Host가 다시 뜨면 사라지고 다시 묻는다.
+
+## 5. 상태 전이
+
+요청자는 `sessionId`로 정한다. `picky`면 Picky(`main`), 아니면 피클(`pickle`).
+
+### 5.1 `begin` (도구가 사용을 요청)
+
+순서대로 본다. 앞에서 걸리면 뒤는 보지 않는다.
+
+1. 항목이 없거나, 꺼져 있거나, `subject`가 요청자를 허용하지 않으면 `vaultItemUnavailable`. 셋을 구분해 알리지 않는다.
+2. URL이 `https`가 아니거나, 호스트가 `hosts`에 없거나, 포트가 443이 아니거나, 메서드나 경로가 허용 밖이면 `vaultTargetNotAllowed`.
+3. 적용할 방식을 정한다.
+   - 바깥에서 들어온 글로 시작한 Picky의 턴(`externalTurn`)이면 `ask`. 기억 범위는 "이번만"만 준다. 데몬이 정한다: 메인 턴의 출처가 `internal`(Task나 피클의 결과가 연 턴)이거나, 턴의 context 출처가 음성·글(`voice`, `text`, 그 후속)이 아니면(`cli`: `picky submit`, `system`) 바깥 글이다. 피클의 턴은 늘 `false`다.
+   - 아니면 항목의 `approval`. `ask`인데 이 세션의 grant가 있으면 `direct`(기록에는 `grant`).
+4. `direct`: 실행(5.4).
+5. `notify`: 세션에 화면이 없거나(`hasUI` 거짓) `vault`를 등록한 데스크톱 클라이언트가 없으면 `vaultNeedsUser`. 아니면 알림 대기(notice)를 만들고 `notifySeconds` 뒤에 발화한다. `begin`의 답은 발화나 취소 뒤에 간다.
+6. `ask`: 세션에 화면이 없으면 `vaultNeedsUser`. 아니면 승인 표(ticket)를 만들고 `needsApproval`을 답한다. `askTimeoutSeconds`가 있으면 표에 만료 시각을 적는다.
+
+### 5.2 `resolve` (승인 창의 답)
+
+1. 표가 없거나 다른 세션의 것이면 `vaultApprovalExpired`. 표는 한 번만 쓴다. 찾는 즉시 지운다.
+2. 만료 시각이 지났으면 `denied(timeout)`. 창이 닫혀서 온 답(`dismissed`)도 만료 시각이 지났으면 `timeout`, 아니면 `denied(user)`.
+3. `deny`면 `denied(user)`.
+4. 표가 주지 않은 범위(`session`, `always`)를 고르면 `vaultInvalid`.
+5. **지금의 항목으로 5.1의 1과 2를 다시 본다.** 그 사이 항목이 꺼지거나, 지워지거나, 사용 주체나 대상이 바뀌었으면 여기서 걸리고 `vaultChanged`로 거절한다.
+6. `session`이면 grant를 더한다. `always`면 항목의 `approval`을 `direct`로 바꾼다.
+7. 실행(5.4).
+
+### 5.3 알림 대기의 발화와 취소
+
+- 사용자가 취소하면 `denied(cancelled)`.
+- 발화(시간이 됨, 또는 사용자가 "지금 사용")할 때 지금의 항목으로 5.1의 1과 2를 다시 보고, 항목의 `approval`이 여전히 `notify`나 `direct`인지 본다. `ask`로 바뀌었으면 `vaultChanged`로 거절한다. 묻지 않고 쓰는 일은 발화 시점의 설정이 허락할 때만 일어난다. 발화할 때 `vault`를 등록한 데스크톱이 하나도 없으면 `vaultNeedsUser`로 거절한다(알림을 볼 사람이 없다).
+
+### 5.4 실행
+
+1. 앱에 값을 요청한다. 앱이 없으면 `vaultAppUnavailable`, 값이 없으면 `vaultValueMissing`.
+2. **값을 받은 뒤 요청을 보내기 직전에 5.1의 1과 2를 한 번 더 본다.** 값을 기다리는 동안 사용자가 항목을 껐을 수 있다. 묻지 않고 가는 사용(`direct`, `grant`, `notified`)은 그 허락의 근거도 본다: `direct`면 항목이 여전히 바로 쓰기, `notified`면 `ask`가 아님, `grant`면 grant가 그대로 있음. 세션이 그 사이 지워졌어도 걸린다. 걸리면 `vaultChanged`.
+3. HTTPS 요청을 보낸다(6절). 사용 기록을 남기고 `lastUsedAt`을 고친다.
+
+### 5.5 정리
+
+| 사건 | grant | 승인 표 | 알림 대기 |
+| --- | --- | --- | --- |
+| 항목을 끔, 지움 | 그 항목 것을 지움 | 답할 때 5.2의 5에서 걸림. 지운 항목의 표는 바로 지움 | `vaultChanged`로 끝냄 |
+| 대상, 사용 주체, 승인 방식, 시간 설정을 바꿈 | 그 항목 것을 지움 | 답할 때 다시 봄 | 발화할 때 다시 봄 |
+| 세션이 지워짐 | 그 세션 것을 지움 | 지움 | `vaultChanged`로 끝냄 |
+| Hub에서 grant를 거둠 | 그 하나를 지움 | 그대로 | 그대로 |
+| 만료 시각이 지난 표 | | 만료 시각에서 30초가 더 지나면 주기적으로 지우고 `timeout`(detail `expired`)로 기록. 30초는 대화상자 자신의 시간 초과(`dismissed`)가 표를 만나게 하는 여유다 | |
+
+### 5.6 사용 기록의 결과
+
+`used`, `denied`, `timeout`, `cancelled`, `refused`(규칙에 걸림, `detail`에 코드), `failed`(요청 실패, 값을 못 받은 경우 포함. `detail`에 코드나 값이 없는 짧은 이유). 항목이 아예 없는 이름은 기록하지 않는다. 승인 칸은 `direct`, `grant`, `asked`, `notified`.
+
+## 6. HTTP 대행
+
+- 메서드: GET, HEAD, POST, PUT, PATCH, DELETE. 본문은 문자열, 1MB까지.
+- 에이전트가 준 헤더 가운데 항목의 `header`와 같은 이름(대소문자 무시), `host`, `content-length`, `connection`, `proxy-`로 시작하는 것, 그리고 연결 단위 헤더(`keep-alive`, `transfer-encoding`, `upgrade`, `te`, `trailer`, `expect`)는 버린다. 그 뒤 `header: prefix + 값`을 붙인다.
+- `redirect: "manual"`. 3xx는 그대로 돌려준다. 따라가면 사용자 지정 헤더가 다른 호스트로 간다.
+- 제한 시간 60초. 응답 본문은 200KB까지 주고 넘으면 `truncated`.
+- 응답의 상태 문구, 헤더, 본문에서 값, 값의 base64, URL 인코딩한 값, `prefix + 값`의 base64를 `[redacted]`로 바꾼다.
+
+## 7. 계약
+
+메시지 예시는 `contracts/vault/`에 있다. TypeScript와 Swift 테스트가 같은 파일을 읽는다.
+
+### 7.1 앱과 Host (세션 endpoint, Host가 직접 답함)
+
+`registerAppCapabilities`에 `vault`를 넣으면 `vaultSnapshot`을 받는다. `vaultValues`를 넣으면 값 요청을 받는다. Host는 두 이름을 지우고 등록을 넘긴다.
+
+명령(답은 `vaultCommandResult`와 `ack`, 실패는 오류 이벤트):
+
+| 명령 | 필드 |
+| --- | --- |
+| `createVaultItem` | `item`: `id`, `name`, `kind`, `target`, 선택으로 `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds` |
+| `updateVaultItem` | `itemId`, `patch`: `name`, `target`, `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 준 것만 |
+| `removeVaultItem` | `itemId` |
+| `listVaultUses` | 선택으로 `itemId`, `limit`(기본 50, 최대 200) |
+| `revokeVaultGrant` | `itemId`, `sessionId` |
+| `resolveVaultNotice` | `noticeId`, `action`: `cancel` 또는 `useNow` |
+| `completeVaultValueRequest` | `requestId`, `value` 또는 `errorCode`(`vaultValueMissing`, `vaultKeychainFailed`) |
+
+이벤트:
+
+| 이벤트 | 필드 |
+| --- | --- |
+| `vaultSnapshot` | `revision`, `items`, `grants`(`itemId`, `sessionId`, `sessionLabel?`, `createdAt`), `notices`(`id`, `itemId`, `itemName`, `requester`, `target`, `startedAt`, `firesAt`) |
+| `vaultCommandResult` | `commandId`, 선택으로 `item`, `uses` |
+| `vaultValueRequested` | `requestId`, `itemId`, `field`(`token`). 값 제공자 하나에게만 보낸다 |
+
+`requester`는 `{ kind: "main" | "pickle", sessionId, label? }`. `target`은 사람이 읽는 문자열(`GET api.example.com/v1/issues`)이다.
+
+오류 코드: `vaultNotFound`, `vaultInvalid`, `vaultNameTaken`, `vaultWriteFailed`, `vaultNotRegistered`(`vault`를 등록하지 않은 클라이언트의 관리 명령), `vaultUnavailable`(Host가 `picky.db`를 못 열어 Vault가 없음).
+
+`completeVaultValueRequest`도 `vaultCommandResult`(내용 없음)와 ack로 답한다. 값을 물은 연결이 아닌 쪽의 답은 `vaultInvalid` 오류이고 대기 중인 요청은 그대로다. 이 프레임이 안 맞으면 오류에 필드 경로만 적고 값은 어디에도 옮기지 않는다.
+
+앱이 항목을 만드는 순서: UUID를 만든다, Keychain에 값을 쓴다, `createVaultItem`을 보낸다. 실패하면 Keychain 값을 지운다. 지울 때는 `removeVaultItem`이 성공한 뒤 Keychain 값을 지운다.
+
+### 7.2 데몬과 Host (Host가 건 링크, capability `vaultRequests`)
+
+데몬이 `vaultRequested { requestId, sessionId, operation }`을 보내고 Host가 `completeVaultRequest { requestId, result?, errorCode?, errorMessage? }`로 답한다. 자식 데몬은 자기 피클의 `sessionId`로만 말할 수 있다. 이 연결에는 값을 싣지 않는다.
+
+```ts
+operation =
+  | { op: "list" }
+  | { op: "begin", requester: { label?: string, externalTurn: boolean, hasUI: boolean },
+      action: { route: "http", item: string, method: string, url: string, headers?: Record<string, string>, body?: string } }
+  | { op: "resolve", ticketId: string, decision: "once" | "session" | "always" | "deny" | "dismissed" }
+
+result = {
+  items?: { name, kind, hosts, approval }[]
+  outcome?:
+    | { status: "done", response: { status: number, statusText: string, headers: Record<string, string>, body: string, truncated: boolean } }
+    | { status: "needsApproval", ticketId: string,
+        prompt: { itemName: string, requester: Requester, target: string, scopes: ("once" | "session" | "always")[], timeoutSeconds?: number } }
+    | { status: "denied", reason: "user" | "timeout" | "cancelled" }
+}
+```
+
+오류 코드: `vaultItemUnavailable`, `vaultTargetNotAllowed`, `vaultNeedsUser`, `vaultApprovalExpired`, `vaultChanged`, `vaultAppUnavailable`, `vaultValueMissing`, `vaultRequestFailed`, `vaultInvalid`, `vaultUnavailable`.
+
+`scopes`: 피클은 `once`, `session`, `always`. Picky는 `once`, `always`. `externalTurn`이면 `once`만.
+
+데몬의 요청 제한 시간은 `begin`이 알림 대기와 요청 시간을 포함하므로 150초로 둔다.
+
+### 7.3 승인 창
+
+도구가 `needsApproval`을 받으면 그 세션의 `askUserQuestion` 대화상자로 묻는다(Gmail 확인과 같은 경로라 HUD와 폰에서 답한다). `presentation`은 `{ code: "vaultUseApproval", params: { item, requesterKind, requesterLabel?, target, scopes, timeoutSeconds? } }`. 질문은 라디오 하나(`scope`)이고 선택지는 `scopes`다. 대화상자의 `timeout`은 `timeoutSeconds * 1000`. 취소나 시간 초과는 `dismissed`로 `resolve`한다. Mac 앱은 이 코드를 보면 건너뛰기/제출 대신 거절/허용 버튼과 "답이 없으면 N초 뒤 거절" 줄을 그린다.
+
+거절이면 도구 결과가 에이전트에게 "대화로 다시 묻지 말고 막힌 점을 알리라"고 말한다.
+
+## 8. 검증
+
+- TypeScript: `vault-policy`, `vault-service`(5절의 전이와 정리), `vault-http`(헤더 버리기, 리다이렉트, 값 지우기), relay와 링크의 계약 테스트.
+- Swift: `contracts/vault/` 디코드, 저장소와 화면 표시 값.
+- 상태 전이의 빈틈은 구현 뒤 TLA+ 모델로 본다(코드 기준).

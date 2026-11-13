@@ -125,6 +125,8 @@ struct PickyHubRootView: View {
             PickyHubPluginsPage(dependencies: dependencies)
         case .integrations:
             PickyHubIntegrationsPage(dependencies: dependencies)
+        case .vault:
+            PickyHubVaultPage(dependencies: dependencies)
         case .memory:
             PickyHubMemoryPage(dependencies: dependencies)
         case .conversation:

@@ -5969,19 +5969,36 @@
         }
       }
     },
-    "hub.meetings.section.earlier": {
+    "hub.meetings.section.thisWeek": {
       "comment": "List section",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Earlier"
+            "value": "This week"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이전"
+            "value": "이번 주"
+          }
+        }
+      }
+    },
+    "hub.meetings.section.lastWeek": {
+      "comment": "List section",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last week"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지난주"
           }
         }
       }

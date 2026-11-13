@@ -169,7 +169,7 @@ struct PickyMeetingHubPresentationTests {
         ])
         #expect(result[.today] == ["today-late", "today-early"])
         #expect(result[.yesterday] == ["imported-yesterday", "recorded-yesterday"])
-        #expect(result[.earlier] == ["old"])
+        #expect(result[.lastWeek] == ["old"])
         #expect(result[.upcoming] == nil)
     }
 
@@ -199,7 +199,40 @@ struct PickyMeetingHubPresentationTests {
 
     @Test func emptySectionsAreLeftOut() {
         #expect(PickyHubMeetingsPresentation.sections([], now: now, calendar: calendar).isEmpty)
-        #expect(PickyHubMeetingsPresentation.sections([meeting("a", startedAt: at(-9, 10))], now: now, calendar: calendar).map(\.kind) == [.earlier])
+        #expect(PickyHubMeetingsPresentation.sections([meeting("a", startedAt: at(-9, 10))], now: now, calendar: calendar).map(\.kind) == [.lastWeek])
+    }
+
+    /// `now` is Wednesday 2026-11-04 and the week starts on Sunday the 1st.
+    @Test func olderMeetingsAreSplitByWeekAndThenByMonthNewestFirst() {
+        let result = PickyHubMeetingsPresentation.sections([
+            meeting("september", startedAt: at(-40, 10)),
+            meeting("october-early", startedAt: at(-20, 10)),
+            meeting("last-week-saturday", startedAt: at(-4, 10)),
+            meeting("this-week-sunday", startedAt: at(-3, 10)),
+            meeting("this-week-monday", startedAt: at(-2, 10)),
+            meeting("last-week-sunday", startedAt: at(-10, 10)),
+            meeting("october-late", startedAt: at(-11, 10)),
+            meeting("last-year", startedAt: at(-330, 10)),
+        ], now: now, calendar: calendar)
+        #expect(result.map(\.kind) == [
+            .thisWeek, .lastWeek, .month(year: 2026, month: 10), .month(year: 2026, month: 9), .month(year: 2025, month: 12),
+        ])
+        #expect(result.map { $0.meetings.map(\.id) } == [
+            ["this-week-monday", "this-week-sunday"], ["last-week-saturday", "last-week-sunday"],
+            ["october-late", "october-early"], ["september"], ["last-year"],
+        ])
+    }
+
+    @Test func aRowOlderThanYesterdayShowsItsDateInsteadOfATimeOfDay() {
+        let locale = Locale(identifier: "en_US")
+        func rowTime(_ date: Date) -> String {
+            PickyHubMeetingsPresentation.rowTime(meeting("m", startedAt: date), now: now, calendar: calendar, locale: locale)
+        }
+        #expect(rowTime(at(0, 9, 30)) == PickyHubMeetingsPresentation.timeOfDay(at(0, 9, 30), calendar: calendar, locale: locale))
+        #expect(rowTime(at(-1, 9, 30)) == PickyHubMeetingsPresentation.timeOfDay(at(-1, 9, 30), calendar: calendar, locale: locale))
+        // Two meetings at the same time of day on different days no longer read the same.
+        #expect(rowTime(at(-2, 9, 30)) == "Nov 2")
+        #expect(rowTime(at(-20, 9, 30)) == "Oct 15")
     }
 
     // MARK: - Detail header, transcriber names, and the "..." menu

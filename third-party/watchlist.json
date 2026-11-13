@@ -82,6 +82,8 @@
       "usedFor": "Drives the user's Google Chrome over CDP through a Picky-owned daemon (`--autoConnect`, Picky session id); Picky allows a fixed list of its CLI commands.",
       "usedIn": [
         "agentd/src/features/chrome/engine.ts",
+        "agentd/src/features/chrome/engine-client.ts",
+        "agentd/src/host/vault-browser.ts",
         "agentd/src/cli/chrome-cli.ts",
         "agentd/src/cli/chrome-wait.ts",
         "pi-skills/picky-chrome/SKILL.md",
@@ -91,7 +93,9 @@
         "New CLI commands, which Picky must add to its allow list before agents can use them.",
         "`fill_form` or `wait_for` reaching the CLI (Picky omits the first and reimplements the second in chrome-wait.ts).",
         "A way to remember the remote-debugging permission (chrome-devtools-mcp#825), which would remove Picky's auto-allow click.",
-        "Changes to `--autoConnect`, session ids, snapshot uids, or the 60-second per-call limit."
+        "Changes to `--autoConnect`, session ids, snapshot uids, or the 60-second per-call limit.",
+        "The daemon's socket protocol (`daemon/client.js`: one NUL-ended JSON message, `invoke_tool`, `{success, result}`), the socket path rule in `daemon/utils.js`, and the `list_pages` answer (`structuredContent.pages[].id/url`, the `## Pages` text lines): the Vault talks to the daemon directly (engine-client.ts, pinned to this version by its test) to type logins without a value on a command line.",
+        "The argument names of `fill`, `click`, `press_key`, and `take_screenshot` (`pageId`, `uid`, `value`, `key`, `filePath`), which vault-browser.ts sends."
       ],
       "security": {
         "level": "high",

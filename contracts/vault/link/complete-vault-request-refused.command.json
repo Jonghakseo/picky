@@ -1,0 +1,8 @@
+{
+  "id": "vault-link-cmd-005",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-2",
+  "errorCode": "vaultTargetNotAllowed",
+  "errorMessage": "This credential cannot be sent to that address."
+}

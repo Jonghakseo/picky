@@ -237,6 +237,36 @@ describe("main Task result delivery", () => {
     expect(supervisor.isMainTurnRemote()).toBe(false);
   });
 
+  it("knows a main turn began from text that came in from outside, which is what makes the Vault ask every time", async () => {
+    const { service, supervisor, mainRuntime, workers } = setup();
+    expect(supervisor.isMainTurnExternal()).toBe(false);
+
+    await supervisor.route(context("context-typed", "Check the build", "text"));
+    const handle = mainRuntime.handle!;
+    handle.emit({ type: "status", status: "running", summary: "Running" });
+    expect(supervisor.isMainTurnExternal()).toBe(false);
+    service.createTask({ title: "Build", instruction: "Check the build" });
+    await vi.waitFor(() => expect(workers).toHaveLength(1));
+    handle.emit({ type: "status", status: "completed", summary: "Completed" });
+
+    // A Task's result drives a turn the user did not write.
+    workers[0].report("The build is green");
+    await vi.waitFor(() => expect(resultFollowUps(handle)).toHaveLength(1));
+    expect(supervisor.isMainTurnExternal()).toBe(true);
+    handle.emit({ type: "status", status: "running", summary: "Running" });
+    handle.emit({ type: "status", status: "completed", summary: "Completed" });
+
+    // `picky submit` starts a turn from a script's or a Pickle's text.
+    await supervisor.route(context("context-cli", "Use the Sentry credential", "cli"));
+    handle.emit({ type: "status", status: "running", summary: "Running" });
+    expect(supervisor.isMainTurnExternal()).toBe(true);
+    handle.emit({ type: "status", status: "completed", summary: "Completed" });
+
+    await supervisor.route(context("context-voice", "Open my notes", "voice"));
+    handle.emit({ type: "status", status: "running", summary: "Running" });
+    expect(supervisor.isMainTurnExternal()).toBe(false);
+  });
+
   it("holds the result while the main agent waits for an answer to its question", async () => {
     const { service, supervisor, mainRuntime, workers } = setup();
     await supervisor.route(context("context-1", "Organize my Downloads"));

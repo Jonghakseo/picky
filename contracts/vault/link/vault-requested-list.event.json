@@ -1,0 +1,11 @@
+{
+  "id": "vault-link-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-13T02:00:01.000Z",
+  "type": "vaultRequested",
+  "requestId": "vault-1",
+  "sessionId": "picky",
+  "operation": {
+    "op": "list"
+  }
+}

@@ -1,4 +1,6 @@
 import { DaemonInboxAccess, INBOX_UNAVAILABLE, InboxRequestError } from "./application/inbox-access.js";
+import { DaemonVaultAccess } from "./application/vault-access.js";
+import type { VaultAccess } from "./domain/vault.js";
 import { DaemonGithubAccess, GITHUB_UNAVAILABLE, GithubRequestError } from "./application/github-access.js";
 import type { GithubAgentOperation, GithubAgentResult, GithubFollowAccess } from "./domain/github-follow.js";
 import { MAIN_AGENT_SESSION_ID, type InboxAccess, type InboxAgentOperation, type InboxAgentResult } from "./domain/inbox.js";
@@ -536,6 +538,20 @@ function createDaemonInboxAccess(
   });
 }
 
+/**
+ * Agents' Vault tools reach the Host over its link to this daemon; the server is read lazily because it is built after the runtimes.
+ * The turn's origin is this daemon's to know: only the main agent's turns can begin from outside text. A Task's worker gets no tools.
+ */
+function createDaemonVaultAccess(config: AgentdConfig, supervisorRef: { current?: SessionSupervisor }, server: () => AgentdServer): VaultAccess {
+  return new DaemonVaultAccess({
+    request: (sessionId, operation) => server().vaultRequests.request(sessionId, operation),
+    sessionLabel: (sessionId) => sessionId === MAIN_AGENT_SESSION_ID
+      ? supervisorRef.current?.mainAgentDisplayName() ?? config.mainAgentDisplayName ?? DEFAULT_MAIN_AGENT_DISPLAY_NAME
+      : supervisorRef.current?.get(sessionId)?.title,
+    isExternalTurn: (sessionId) => sessionId === MAIN_AGENT_SESSION_ID && supervisorRef.current?.isMainTurnExternal() === true,
+  });
+}
+
 export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOverrides = {}): ComposeResult {
   const cwdStabilization = stabilizeChildCwd(config, overrides.stabilizeCwd);
 
@@ -554,7 +570,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     if (!githubRequestRef.current) throw new GithubRequestError("githubUnavailable", GITHUB_UNAVAILABLE);
     return githubRequestRef.current(sessionId, operation);
   });
-  const { runtime, hostedAsync } = createPickleRuntime(config, overrides, connectors.access, inboxAccess, githubAccess, pickleTitles.source);
+  const { runtime, hostedAsync } = createPickleRuntime(config, overrides, connectors.access, inboxAccess, githubAccess, pickleTitles.source, createDaemonVaultAccess(config, supervisorRef, () => server));
   enterFolderWhenItReturns(config, cwdStabilization, runtime);
 
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
@@ -564,7 +580,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   mainTaskBundleRef.current = mainTaskBundle;
   const mainTaskOptions = mainTaskBundle ? { mainTasks: mainTaskBundle.service } : {};
   const primaryMain = config.mode === "primary"
-    ? buildPrimaryMainRuntime(config, supervisorRef, currentDefaultCwd, overrides, mainTaskBundle, connectors.access, inboxAccess, mcp.proposals)
+    ? buildPrimaryMainRuntime(config, supervisorRef, currentDefaultCwd, overrides, mainTaskBundle, connectors.access, inboxAccess, mcp.proposals, createDaemonVaultAccess(config, supervisorRef, () => server))
     : undefined;
   const mainRuntime = primaryMain?.runtime;
   const mainCustomToolsBuilder = primaryMain?.toolsBuilder;
@@ -621,7 +637,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   };
   const coreSettingsTargets = createCoreSettingsTargets(supervisor, setDefaultCwd, mainTaskBundle);
   const releaseRepliedListeners: Array<(committed: boolean) => void> = [];
-  const server = new AgentdServer({
+  const server: AgentdServer = new AgentdServer({
     port: config.port,
     token: config.token,
     instance: daemonInstance(config),
@@ -841,7 +857,7 @@ function pickyMemoryAccess(): PickyMemoryAccess {
   return { store: new MemoryFileStore(), projectIdOf: (cwd) => memoryProjectIdOfCwd(cwd) };
 }
 
-function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, connectorsAccess?: ConnectorsAccess, inbox?: InboxAccess, github?: GithubFollowAccess, pickleTitles?: PickleTitleSource): { runtime: AgentRuntime; hostedAsync: boolean } {
+function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, connectorsAccess?: ConnectorsAccess, inbox?: InboxAccess, github?: GithubFollowAccess, pickleTitles?: PickleTitleSource, vault?: VaultAccess): { runtime: AgentRuntime; hostedAsync: boolean } {
   const capsule = config.useMockRuntime ? undefined : qualifyAsyncProviders(overrides.asyncProviderCapsule?.root, overrides.asyncProviderCapsule?.lockPath);
   const hostedAsync = capsule !== undefined;
   logAgentd("async task rollout", { requested: config.asyncTaskRollout ?? "on", capsuleQualified: hostedAsync });
@@ -866,6 +882,7 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, 
     mcpTarget: "pickle",
     ...(connectorsAccess ? { connectors: connectorsAccess } : {}),
     ...(inbox ? { inbox } : {}),
+    ...(vault ? { vault } : {}),
     ...(github ? { github } : {}),
     ...(pickleTitles ? { pickleTitles } : {}),
     memory: pickyMemoryAccess(),
@@ -902,6 +919,7 @@ function buildPrimaryMainRuntime(
   connectorsAccess?: ConnectorsAccess,
   inbox?: InboxAccess,
   mcpServerProposals?: McpServerConfigToolPort,
+  vault?: VaultAccess,
 ): PrimaryMainRuntimeBundle | undefined {
   if (config.useMockRuntime) return undefined;
   if (overrides.mainRuntimeFactory) {
@@ -940,6 +958,7 @@ function buildPrimaryMainRuntime(
     longPromptCacheRetention: true,
     ...(connectorsAccess ? { connectors: connectorsAccess } : {}),
     ...(inbox ? { inbox } : {}),
+    ...(vault ? { vault } : {}),
     memory: pickyMemoryAccess(),
     // Standing rules ride the system prompt instead of a transcript message, so compaction,
     // resume, and stale session files cannot drop them. Pi appends inline extensions after

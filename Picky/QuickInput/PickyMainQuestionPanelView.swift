@@ -33,6 +33,8 @@ final class PickyMainQuestionPanelViewModel: ObservableObject {
     /// (it carries a `presentation`, e.g. the Gmail permission) fails closed: cancelled means not
     /// allowed. Only the panel's own buttons can answer those.
     var acceptsVoiceAnswer: Bool { request?.presentation == nil }
+    /// Set when the question asks to use a Vault token: the buttons read Deny and Allow, and a limit shows when silence denies.
+    var vaultApproval: PickyVaultApprovalPresentation? { request?.vaultApproval }
 
     func configure(request: PickyExtensionUiRequest) {
         guard self.request?.id != request.id else { return }
@@ -242,13 +244,15 @@ struct PickyMainQuestionPanelView: View {
                         .font(PickyHUDTypography.meta)
                         .foregroundStyle(DS.Colors.destructiveText)
                         .lineLimit(1)
+                } else if let request, let deadline = viewModel.vaultApproval?.deadline(createdAt: request.createdAt) {
+                    PickyVaultApprovalDeadlineLine(deadline: deadline)
                 }
                 Spacer(minLength: 4)
 
                 if !viewModel.usesSteps || viewModel.isFirstStep {
                     Button { viewModel.cancel() } label: {
                         HStack(spacing: 4) {
-                            Text(L10n.t("hud.question.skip"))
+                            Text(L10n.t(viewModel.vaultApproval != nil ? "vault.approval.deny" : "hud.question.skip"))
                             PickyQuestionKeycap(text: "esc")
                         }
                     }
@@ -267,10 +271,10 @@ struct PickyMainQuestionPanelView: View {
                         .disabled(viewModel.isSending || !viewModel.isActionSubmittable)
                         .accessibilityLabel(L10n.t("hud.question.next.accessibility"))
                 } else {
-                    Button(L10n.t("hud.question.submit")) { viewModel.submit() }
+                    Button(L10n.t(viewModel.vaultApproval != nil ? "vault.approval.allow" : "hud.question.submit")) { viewModel.submit() }
                         .buttonStyle(PickyQuestionPrimaryButtonStyle(isBusy: viewModel.isSending))
                         .disabled(viewModel.isSending || !viewModel.isActionSubmittable)
-                        .accessibilityLabel(L10n.t("hud.question.submit.accessibility"))
+                        .accessibilityLabel(L10n.t(viewModel.vaultApproval != nil ? "vault.approval.allow" : "hud.question.submit.accessibility"))
                         .accessibilityValue(viewModel.isSending ? L10n.t("common.sending") : "")
                 }
             }

@@ -1,4 +1,5 @@
 import { InboxRequestHolder } from "./application/inbox-access.js";
+import { VaultRequestHolder } from "./application/vault-access.js";
 import { GithubRequestHolder } from "./application/github-access.js";
 import { ControlFailure, RuntimeReleaseCommitFailure } from "./application/async-control-coordinator.js";
 import { SessionQueueCommandError } from "./domain/session-queue-commands.js";
@@ -200,6 +201,8 @@ export class AgentdServer {
   private readonly pickleCompletions = new HolderRequestBroker<WebSocket, void>({ findHolder: () => this.firstClientWithCapability("pickleCompletion"), idPrefix: "completion", label: "Pickle completion", unavailable: PICKLE_COMPLETION_UNAVAILABLE, timeout: PICKLE_COMPLETION_TIMEOUT });
   /** Agents' mailbox tools: the Host's link holds `inboxRequests` and answers with the mailbox's result. */
   readonly inboxRequests = new InboxRequestHolder<WebSocket>(() => this.firstClientWithCapability("inboxRequests"), (holder, event) => this.send(holder, event));
+  /** Agents' Vault tools: the Host's link holds `vaultRequests` and answers with the Vault's result. No credential travels on it. */
+  readonly vaultRequests = new VaultRequestHolder<WebSocket>(() => this.firstClientWithCapability("vaultRequests"), (holder, event) => this.send(holder, event));
   readonly githubRequests = new GithubRequestHolder<WebSocket>(() => this.firstClientWithCapability("githubRequests"), (holder, event) => this.send(holder, event));
   /** Idle releases the Host decides: the socket that holds `pickleIdleRelease` answers them. */
   private readonly pickleIdleReleases = new HolderRequestBroker<WebSocket, boolean>({ findHolder: () => this.firstClientWithCapability("pickleIdleRelease"), idPrefix: "idle-release", label: "idle release", unavailable: PICKLE_IDLE_RELEASE_UNAVAILABLE, timeout: PICKLE_IDLE_RELEASE_TIMEOUT });
@@ -478,7 +481,7 @@ export class AgentdServer {
   async stop(): Promise<void> {
     this.pickleCreations.stop();
     this.pickleCompletions.stop();
-    this.inboxRequests.stop(); this.githubRequests.stop();
+    this.inboxRequests.stop(); this.githubRequests.stop(); this.vaultRequests.stop();
     this.pickleIdleReleases.stop();
     this.externalEntryStopping = true;
     for (const pending of this.pendingExternalEntries.values()) {
@@ -579,7 +582,7 @@ export class AgentdServer {
       // A request the lost holder was asked for cannot be answered: the Host's link starts over, and it does not know it.
       this.pickleCreations.holderLeft(ws);
       this.pickleCompletions.holderLeft(ws);
-      this.inboxRequests.holderLeft(ws); this.githubRequests.holderLeft(ws);
+      this.inboxRequests.holderLeft(ws); this.githubRequests.holderLeft(ws); this.vaultRequests.holderLeft(ws);
       if (lostCapabilities?.has("externalEntry")) {
         for (const [requestId, pending] of this.pendingExternalEntries) {
           clearTimeout(pending.timer);
@@ -865,6 +868,7 @@ export class AgentdServer {
       completePickleCompletion: (cmd) => this.completePendingPickleCompletion(ws, cmd),
       completeInboxRequest: (cmd) => this.inboxRequests.complete(ws, cmd),
       completeGithubRequest: (cmd) => this.githubRequests.complete(ws, cmd),
+      completeVaultRequest: (cmd) => this.vaultRequests.complete(ws, cmd),
       recordSystemNote: (cmd) => this.options.supervisor.get(cmd.sessionId) ? this.options.supervisor.messageBuilder.recordSystemMessage(cmd.sessionId, cmd.text, cmd.presentation ? { presentation: cmd.presentation } : {}) : Promise.reject(new Error(`Session not found: ${cmd.sessionId}`)),
       submitMainFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "submitMain", { text: cmd.text, captureContext: cmd.captureContext, cwd: cmd.cwd }),
       createPickleFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "createPickle", { title: cmd.title, instructions: cmd.instructions, captureContext: cmd.captureContext, cwd: cmd.cwd, group: cmd.group, notifyMainOnCompletion: cmd.notifyMainOnCompletion, notifyMacOSOnCompletion: cmd.notifyMacOSOnCompletion }),
@@ -1128,6 +1132,7 @@ export class AgentdServer {
     if (capabilities.includes("pickleCompletion")) this.pickleCompletions.holderRegistered(ws);
     if (capabilities.includes("inboxRequests")) this.inboxRequests.holderRegistered(ws);
     if (capabilities.includes("githubRequests")) this.githubRequests.holderRegistered(ws);
+    if (capabilities.includes("vaultRequests")) this.vaultRequests.holderRegistered(ws);
     if (!subscribes || wasSubscribed) return;
     this.projectionSubscribers.add(ws);
     await this.v2ProjectionBroadcaster.register(ws, this.options.supervisor, bootstrapId);

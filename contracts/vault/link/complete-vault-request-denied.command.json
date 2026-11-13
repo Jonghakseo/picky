@@ -1,0 +1,12 @@
+{
+  "id": "vault-link-cmd-004",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-3",
+  "result": {
+    "outcome": {
+      "status": "denied",
+      "reason": "timeout"
+    }
+  }
+}

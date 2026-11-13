@@ -1,0 +1,25 @@
+{
+  "id": "vault-link-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-13T02:00:01.000Z",
+  "type": "vaultRequested",
+  "requestId": "vault-2",
+  "sessionId": "session-42",
+  "operation": {
+    "op": "begin",
+    "requester": {
+      "label": "릴리즈 준비",
+      "externalTurn": false,
+      "hasUI": true
+    },
+    "action": {
+      "route": "http",
+      "item": "Sentry API",
+      "method": "GET",
+      "url": "https://sentry.io/api/0/projects/",
+      "headers": {
+        "Accept": "application/json"
+      }
+    }
+  }
+}

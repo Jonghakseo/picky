@@ -2592,6 +2592,27 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
+  it("sends an agent's Vault request to the holder of vaultRequests, and fails it with the Vault's code when refused", async () => {
+    const { ws } = await connectWithHello();
+    trackEvents(ws);
+    ws.send(JSON.stringify({ id: "cmd-register-vault", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["vaultRequests"], profile: "core" }));
+    await waitForRegisteredCapability("vaultRequests");
+
+    const listed = server.vaultRequests.request("child-pickle", { op: "list" });
+    const request = await waitForEvent(ws, "vaultRequested");
+    if (request.type !== "vaultRequested") throw new Error("expected a Vault request");
+    expect(request).toMatchObject({ sessionId: "child-pickle", operation: { op: "list" } });
+    ws.send(JSON.stringify({ id: "cmd-vault-answer", protocolVersion: PROTOCOL_VERSION, type: "completeVaultRequest", requestId: request.requestId, result: { items: [] } }));
+    await expect(listed).resolves.toEqual({ items: [] });
+
+    const refused = server.vaultRequests.request("child-pickle", { op: "resolve", ticketId: "ticket-1", decision: "once" });
+    const second = await waitForEvent(ws, "vaultRequested");
+    if (second.type !== "vaultRequested") throw new Error("expected a Vault request");
+    ws.send(JSON.stringify({ id: "cmd-vault-refuse", protocolVersion: PROTOCOL_VERSION, type: "completeVaultRequest", requestId: second.requestId, errorCode: "vaultApprovalExpired", errorMessage: "That approval is no longer open." }));
+    await expect(refused).rejects.toMatchObject({ code: "vaultApprovalExpired", message: "That approval is no longer open." });
+    ws.close();
+  });
+
   it("sends a Pickle's pull request request to the holder of githubRequests, and fails it with the Host's code when refused", async () => {
     const { ws } = await connectWithHello();
     trackEvents(ws);

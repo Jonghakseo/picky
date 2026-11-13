@@ -105,9 +105,10 @@ const APP_ASK_BACK_EXCEPTIONS = new Map([
 // The same link holds `pickleIdleRelease` on a child's connection: the child asks the Host whether it may release itself while its
 // Pickle is quiet, and the Host answers with `completePickleIdleRelease`. Every link also holds `inboxRequests`: an agent's mailbox
 // tool asks the Host, which keeps the mailbox (docs/inbox-plan.md), and the Host answers with `completeInboxRequest`.
+// An agent's Vault tool asks the Host the same way (`vaultRequests`, answered with `completeVaultRequest`, docs/vault-implementation.md 7.2).
 // A Pickle's pull request tool asks the Host the same way (`githubRequests`, answered with `completeGithubRequest`, docs/github-connector-plan.md 11.3).
-const HOST_HELD_CAPABILITIES = new Set(["pickleCreation", "pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests"]);
-const HOST_ANSWERED_COMMANDS = new Set(["completePickleCreation", "completePickleCompletion", "completePickleIdleRelease", "completeInboxRequest", "completeGithubRequest"]);
+const HOST_HELD_CAPABILITIES = new Set(["pickleCreation", "pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests", "vaultRequests"]);
+const HOST_ANSWERED_COMMANDS = new Set(["completePickleCreation", "completePickleCompletion", "completePickleIdleRelease", "completeInboxRequest", "completeGithubRequest", "completeVaultRequest"]);
 
 function zodEnumLiterals(body) {
   return new Set([...body.replace(/\/\/[^\n]*/g, "").matchAll(/"([A-Za-z0-9_]+)"/g)].map((match) => match[1]));

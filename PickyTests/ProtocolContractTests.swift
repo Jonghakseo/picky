@@ -847,7 +847,7 @@ struct ProtocolContractTests {
 
         #expect(decodedQuery.cursorCol == 2)
         #expect(decodedQuery.draftFingerprint == "draft-4")
-        #expect(decodedApply.item == PickyAutocompleteItem(value: ">worker", label: ">worker"))
+        #expect(decodedApply.item == .autocomplete(PickyAutocompleteItem(value: ">worker", label: ">worker")))
         #expect(decodedApply.prefix == ">w")
     }
 

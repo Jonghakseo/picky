@@ -214,7 +214,7 @@ struct PickyQuestionBubbleView: View {
     private var statusIcon: some View {
         let (symbol, color): (String, Color) = isCancelled
             ? ("minus.circle", DS.Colors.textTertiary)
-            : (isClosed ? ("checkmark.circle", DS.Colors.successText) : ("questionmark.circle", DS.Colors.accentText))
+            : (isClosed ? ("checkmark.circle", DS.Colors.successText) : (request.vaultApproval != nil ? "key.horizontal" : "questionmark.circle", DS.Colors.accentText))
         return Image(systemName: symbol)
             .pickyFont(size: 11, weight: .semibold)
             .foregroundColor(color)
@@ -400,12 +400,15 @@ struct PickyQuestionBubbleView: View {
     private var askUserQuestionFooter: some View {
         let isMidStep = usesSteps && !stepper.isLast(questions)
         let enabled = stepper.isPrimaryEnabled(formState, questions: questions)
+        // A Vault approval is answered Deny or Allow. Deny is the skip button, which answers the question as dismissed.
+        let vault = request.vaultApproval
         return footer(
-            primaryTitle: isMidStep ? L10n.t("hud.question.next") : L10n.t("hud.question.submit"),
+            primaryTitle: vault != nil ? L10n.t("vault.approval.allow") : isMidStep ? L10n.t("hud.question.next") : L10n.t("hud.question.submit"),
             primaryEnabled: enabled,
-            skipTitle: usesSteps ? nil : L10n.t("hud.question.skip"),
+            skipTitle: vault != nil ? L10n.t("vault.approval.deny") : usesSteps ? nil : L10n.t("hud.question.skip"),
             showsBack: usesSteps && !stepper.isFirst,
             showsRequiredHint: !enabled,
+            deadline: vault.flatMap { $0.deadline(createdAt: request.createdAt) },
             primary: { _ = performPrimary() }
         )
     }
@@ -431,9 +434,13 @@ struct PickyQuestionBubbleView: View {
         skipTitle: String?,
         showsBack: Bool = false,
         showsRequiredHint: Bool = false,
+        deadline: Date? = nil,
         primary: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 6) {
+            if let deadline, failedSubmission == nil {
+                PickyVaultApprovalDeadlineLine(deadline: deadline)
+            }
             if failedSubmission != nil, !isClosed {
                 failureRow
             } else if showsRequiredHint {

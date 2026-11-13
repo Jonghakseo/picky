@@ -9,6 +9,7 @@ import type { SessionTopology } from "./session-directory.js";
 import type { UpstreamSocketHandlers } from "./upstream-link.js";
 import type { InboxAgentOperation, InboxAgentResult } from "../domain/inbox.js";
 import type { GithubAgentOperation, GithubAgentResult } from "../domain/github-follow.js";
+import { VaultRequestError, type VaultAgentOperation, type VaultAgentResult } from "../domain/vault.js";
 
 type Sent = Record<string, unknown> & { type: string; id: string };
 
@@ -26,7 +27,7 @@ interface DaemonConnection {
   drop(): void;
 }
 
-function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number; inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>; github?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult> } = {}) {
+function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number; inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>; github?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult>; vault?: (sessionId: string, operation: VaultAgentOperation) => Promise<VaultAgentResult> } = {}) {
   const connections: DaemonConnection[] = [];
   const topology = {
     primary: 1000 as number | undefined,
@@ -61,7 +62,7 @@ function harness(route: (completion: PickleCompletion) => Promise<void> = async 
 afterEach(() => { vi.useRealTimers(); });
 
 describe("the links to the daemons", () => {
-  it("opens one to the primary and one to every live child, each registering as a core client: all for pickleCompletion, inboxRequests, and githubRequests, a child also for pickleIdleRelease", () => {
+  it("opens one to the primary and one to every live child, each registering as a core client: all for pickleCompletion, inboxRequests, githubRequests, and vaultRequests, a child also for pickleIdleRelease", () => {
     const { links, topology, connections } = harness();
     topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }, { sessionId: "s2", generation: 3, port: 2002 }];
 
@@ -70,7 +71,7 @@ describe("the links to the daemons", () => {
 
     expect(connections.map((connection) => connection.daemon).sort()).toEqual(["child:s1#1", "child:s2#3", "primary"]);
     for (const connection of connections) {
-      const capabilities = connection.daemon === "primary" ? ["pickleCompletion", "inboxRequests", "githubRequests"] : ["pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests"];
+      const capabilities = connection.daemon === "primary" ? ["pickleCompletion", "inboxRequests", "githubRequests", "vaultRequests"] : ["pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests", "vaultRequests"];
       expect(connection.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities, profile: "core" }]);
     }
     links.stop();
@@ -113,7 +114,7 @@ describe("the links to the daemons", () => {
     await vi.waitFor(() => expect(of("primary")).toHaveLength(2));
     of("primary")[1]?.hello();
 
-    expect(of("primary")[1]?.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities: ["pickleCompletion", "inboxRequests", "githubRequests"] }]);
+    expect(of("primary")[1]?.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities: ["pickleCompletion", "inboxRequests", "githubRequests", "vaultRequests"] }]);
     links.stop();
   });
 });
@@ -508,6 +509,93 @@ describe("a command the Host sends to a daemon", () => {
     const frame = primary.sent.find((entry) => entry.type === "recordSystemNote")!;
     primary.handlers.onMessage(JSON.stringify({ type: "error", commandId: frame.id, code: "sessionNotFound", message: "Session not found" }));
     await expect(sent).rejects.toThrow("Session not found");
+    links.stop();
+  });
+});
+
+describe("an agent's Vault request", () => {
+  const ask = (connection: DaemonConnection, requestId: string, sessionId: string, operation: object) =>
+    connection.handlers.onMessage(JSON.stringify({ type: "vaultRequested", requestId, sessionId, operation }));
+  const answers = (connection: DaemonConnection) => connection.sent.filter((frame) => frame.type === "completeVaultRequest");
+  const begin = { op: "begin", requester: { externalTurn: false, hasUI: true }, action: { route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/" } };
+
+  it("applies a child's request for its own Pickle and answers with the Vault's result", async () => {
+    const seen: Array<[string, VaultAgentOperation]> = [];
+    const { links, topology, of } = harness(undefined, { vault: async (sessionId, operation) => { seen.push([sessionId, operation]); return { items: [{ name: "Sentry API", kind: "token", hosts: ["sentry.io"], approval: "ask" }] }; } });
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    const child = of("child:s1#1")[0]!;
+    child.hello();
+
+    ask(child, "r1", "s1", { op: "list" });
+    await vi.waitFor(() => expect(answers(child)).toHaveLength(1));
+
+    expect(seen).toEqual([["s1", { op: "list" }]]);
+    expect(answers(child)[0]).toMatchObject({ requestId: "r1", result: { items: [{ name: "Sentry API", hosts: ["sentry.io"] }] } });
+    links.stop();
+  });
+
+  it("refuses a child that speaks for another session, and a malformed request, without touching the Vault", async () => {
+    const vault = vi.fn(async () => ({}));
+    const { links, topology, of } = harness(undefined, { vault });
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    const child = of("child:s1#1")[0]!;
+    child.hello();
+
+    ask(child, "r1", "someone-else", begin);
+    ask(child, "r2", "s1", { op: "reveal" });
+    ask(child, "r3", "s1", { ...begin, requester: { externalTurn: "no", hasUI: true } });
+
+    expect(answers(child)).toMatchObject([{ requestId: "r1", errorCode: "vaultInvalid" }, { requestId: "r2", errorCode: "vaultInvalid" }, { requestId: "r3", errorCode: "vaultInvalid" }]);
+    expect(vault).not.toHaveBeenCalled();
+    links.stop();
+  });
+
+  it("lets the primary speak for the main agent and for the Pickles it runs itself", async () => {
+    const seen: string[] = [];
+    const { links, of } = harness(undefined, { vault: async (sessionId) => { seen.push(sessionId); return {}; } });
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+
+    ask(primary, "r1", "picky", { op: "list" });
+    ask(primary, "r2", "a-pickle-the-primary-runs", { op: "list" });
+    await vi.waitFor(() => expect(answers(primary)).toHaveLength(2));
+    expect(seen).toEqual(["picky", "a-pickle-the-primary-runs"]);
+    links.stop();
+  });
+
+  it("passes the Vault's refusal back with its code and sentence, and says nothing of any other failure", async () => {
+    const { links, of } = harness(undefined, {
+      vault: async (_sessionId, operation) => {
+        if (operation.op === "list") throw new VaultRequestError("vaultTargetNotAllowed", "That credential cannot be used for that request.");
+        throw new Error("database is locked while writing tok_live_secret");
+      },
+    });
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+
+    ask(primary, "r1", "picky", { op: "list" });
+    ask(primary, "r2", "picky", begin);
+    await vi.waitFor(() => expect(answers(primary)).toHaveLength(2));
+
+    expect(answers(primary)).toMatchObject([
+      { requestId: "r1", errorCode: "vaultTargetNotAllowed", errorMessage: "That credential cannot be used for that request." },
+      { requestId: "r2", errorCode: "vaultRequestFailed", errorMessage: "The Vault could not answer." },
+    ]);
+    expect(JSON.stringify(answers(primary))).not.toContain("tok_live_secret");
+    links.stop();
+  });
+
+  it("refuses every request when the Host has no Vault", () => {
+    const { links, of } = harness();
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+    ask(primary, "r1", "picky", { op: "list" });
+    expect(answers(primary)).toMatchObject([{ requestId: "r1", errorCode: "vaultUnavailable" }]);
     links.stop();
   });
 });

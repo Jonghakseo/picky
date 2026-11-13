@@ -12,11 +12,15 @@ import { PickyDatabase, pickyDatabasePath } from "./picky-db.js";
 import { InboxStore } from "./inbox-store.js";
 import { InboxService, inboxAttachmentsDir } from "./inbox-service.js";
 import { answerAgentInboxRequest } from "./inbox-agent-requests.js";
+import { VaultStore } from "./vault-store.js";
+import { VaultService } from "./vault-service.js";
+import { answerAgentVaultRequest } from "./vault-agent-requests.js";
 import { MeetingStore } from "./meeting-store.js";
 import { MeetingService } from "./meeting-service.js";
 import { meetingsDir } from "./meeting-folders.js";
 import { createMeetingBriefer, createMeetingCalendar, createMeetingCandidateFinder, createMeetingMaterialReader, createMeetingSummarizer } from "./meeting-summary-link.js";
 import type { InboxAgentOperation } from "../domain/inbox.js";
+import type { VaultAgentOperation } from "../domain/vault.js";
 import { AlarmService } from "../features/alarms/alarm-service.js";
 import { SqliteAlarmStorage, legacyAlarmsPath } from "./alarm-storage.js";
 import { RepositoryWorkerHost } from "./repository/repository-worker-host.js";
@@ -209,6 +213,7 @@ let pickyDatabase: PickyDatabase | undefined;
 let inbox: InboxService | undefined;
 let alarms: AlarmService | undefined;
 let meetings: MeetingService | undefined;
+let vault: VaultService | undefined;
 try {
   pickyDatabase = new PickyDatabase(pickyDatabasePath(appSupportDir));
   inbox = new InboxService({ store: new InboxStore(pickyDatabase), attachmentsDir: inboxAttachmentsDir(appSupportDir), log: logHost });
@@ -245,11 +250,16 @@ try {
     log: logHost,
   });
   meetings.start();
+  // The Vault (docs/vault-implementation.md): API tokens' rules, approvals, and use records. The values stay in the app's Keychain.
+  vault = new VaultService({ store: new VaultStore(pickyDatabase), log: logHost });
+  vault.start();
 } catch (error) {
-  logHost("picky.db unavailable, starting without the mailbox, alarms, and meetings", { error: error instanceof Error ? error.message : String(error) });
+  logHost("picky.db unavailable, starting without the mailbox, alarms, meetings, and Vault", { error: error instanceof Error ? error.message : String(error) });
   inbox?.stop();
   alarms?.close();
   meetings?.stop();
+  vault?.stop();
+  vault = undefined;
   pickyDatabase?.close();
   inbox = undefined;
   alarms = undefined;
@@ -257,6 +267,7 @@ try {
   pickyDatabase = undefined;
 }
 const meetingService = meetings;
+const vaultService = vault;
 const mailbox = inbox;
 // The Hub's GitHub card (docs/github-connector-plan.md): `gh` lookup, install, login, the PR-follow switch. Without a `picky.db` the switch lives in memory.
 const githubWatchStore = pickyDatabase ? new SqliteGithubWatchStore(pickyDatabase) : new MemoryGithubWatchStore();
@@ -273,6 +284,8 @@ completionLinks = new CompletionLinks({
   onIdleReleaseApproved: (sessionId, cronSessionDelegate) => cronSessionDelegates.noteIdleRelease(sessionId, cronSessionDelegate),
   // Agents' mailbox tools: their daemon names the session, so the post needs no further proof.
   ...(mailbox ? { inbox: (sessionId: string, operation: InboxAgentOperation) => answerAgentInboxRequest(mailbox, sessionId, operation) } : {}),
+  // Agents' Vault tools: their daemon names the session; no credential travels on this link.
+  ...(vaultService ? { vault: (sessionId: string, operation: VaultAgentOperation) => answerAgentVaultRequest(vaultService, sessionId, operation) } : {}),
   // Pickles' pull request tools (`pr_follow`, `pr_unfollow`), answered by the Host's follow.
   github: (sessionId, operation) => (githubFollow ? answerAgentGithubRequest(githubFollow, sessionId, operation) : Promise.reject(new GithubConnectorError("githubUnavailable", "Watching pull requests is not available yet."))),
   log: logHost,
@@ -325,7 +338,7 @@ githubFollow.start();
 if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
 // A client's PR badge that finds an open pull request lets the follow service link that Pickle now, not on its next round.
 const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
 server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
 
@@ -429,6 +442,7 @@ async function shutdown(): Promise<void> {
   scheduledMessageWake.stop();
   inbox?.stop();
   meetingService?.stop();
+  vaultService?.stop();
   alarms?.close();
   // Before the children stop: their exits must not take leases again. Without the Host's leases the cron daemon resumes those Pickles itself.
   const cronLeasesReleased = cronSessionDelegates.stop();

@@ -1,0 +1,20 @@
+{
+  "id": "vault-link-cmd-003",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-3",
+  "result": {
+    "outcome": {
+      "status": "done",
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "[]",
+        "truncated": false
+      }
+    }
+  }
+}

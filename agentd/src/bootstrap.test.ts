@@ -286,6 +286,34 @@ describe("composeAgentdServices", () => {
     expect(result.mainRuntime).toBeDefined();
   });
 
+  it("gives the Vault tools to the main agent and to Pickles, a child's Pickle included, and has each ask the Host in its own name", async () => {
+    const begin = { hasUI: true, action: { route: "http" as const, item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/" } };
+    const denied = { outcome: { status: "denied" as const, reason: "user" as const } };
+
+    piSdkRuntimeOptions.length = 0;
+    const primary = composeAgentdServices(baseConfig({ useMockRuntime: false }), { stabilizeCwd: () => ({ ok: true, cwd: "/tmp" }) });
+    const [pickles, main] = piSdkRuntimeOptions;
+    expect(pickles?.vault).toBeDefined();
+    expect(main?.vault).toBeDefined();
+    const request = vi.spyOn(primary.server.vaultRequests, "request").mockResolvedValue(denied);
+    const external = vi.spyOn(primary.supervisor, "isMainTurnExternal").mockReturnValue(true);
+
+    await main!.vault!.begin("picky", begin);
+    await pickles!.vault!.begin("session-42", begin);
+
+    expect(request).toHaveBeenNthCalledWith(1, "picky", { op: "begin", requester: expect.objectContaining({ externalTurn: true, hasUI: true }), action: begin.action });
+    // Only the main agent's turn can begin from outside text; a Pickle's own never does.
+    expect(request).toHaveBeenNthCalledWith(2, "session-42", { op: "begin", requester: { externalTurn: false, hasUI: true }, action: begin.action });
+    expect(external).toHaveBeenCalledTimes(1);
+
+    piSdkRuntimeOptions.length = 0;
+    const child = composeAgentdServices(baseConfig({ mode: "child", sessionId: "child-pickle", sessionCwd: "/tmp", useMockRuntime: false }), { stabilizeCwd: () => ({ ok: true, cwd: "/tmp" }) });
+    expect(piSdkRuntimeOptions).toHaveLength(1);
+    const childRequest = vi.spyOn(child.server.vaultRequests, "request").mockResolvedValue(denied);
+    await piSdkRuntimeOptions[0]!.vault!.begin("child-pickle", begin);
+    expect(childRequest).toHaveBeenCalledWith("child-pickle", expect.objectContaining({ op: "begin" }));
+  });
+
   it("constructs a main runtime in primary mode (non-mock)", () => {
     const mainFactory = vi.fn(() => new MockRuntime());
     const result = composeAgentdServices(baseConfig({ useMockRuntime: false }), {

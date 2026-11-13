@@ -1,0 +1,790 @@
+/**
+ * The Vault's state machine (docs/vault-implementation.md 5), driven through its public methods with a manual clock, a fake app that
+ * answers value requests, and a fake `fetch`. The cases that matter most are the races: something changes while a request waits for
+ * the user, for a notice, or for the value, and the service has to look again before it goes on.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { VaultRequestError, type VaultHttpAction, type VaultItemDraft, type VaultOutcome } from "../domain/vault.js";
+import { PickyDatabase } from "./picky-db.js";
+import { VAULT_MAX_TICKETS, VAULT_TICKET_SWEEP_GRACE_MS, VaultError, VaultService, type VaultClient, type VaultSnapshot, type VaultValueProvider } from "./vault-service.js";
+import { VAULT_USE_LIMITS, VaultStore } from "./vault-store.js";
+
+const START = Date.parse("2026-11-13T02:00:00.000Z");
+const SECRET = "tok_live_9f8e7d6c5b4a";
+const PICKLE = "session-42";
+
+class ManualClock {
+  now = START;
+  private seq = 0;
+  private readonly timers = new Map<number, { at: number; callback: () => void }>();
+  schedule = (callback: () => void, ms: number): (() => void) => {
+    const id = (this.seq += 1);
+    this.timers.set(id, { at: this.now + ms, callback });
+    return () => { this.timers.delete(id); };
+  };
+  get pending(): number { return this.timers.size; }
+  advance(ms: number): void {
+    const target = this.now + ms;
+    for (;;) {
+      const next = [...this.timers.entries()].filter(([, timer]) => timer.at <= target).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next) break;
+      this.timers.delete(next[0]);
+      this.now = Math.max(this.now, next[1].at);
+      next[1].callback();
+    }
+    this.now = target;
+  }
+}
+
+class FakeApp implements VaultValueProvider {
+  requests: Array<{ requestId: string; itemId: string }> = [];
+  /** `answer`: replies at once with the value; `hold`: waits for the test. */
+  mode: "answer" | "hold" = "answer";
+  constructor(private readonly service: () => VaultService, readonly name = "app") {}
+  requestVaultValue(requestId: string, itemId: string): void {
+    this.requests.push({ requestId, itemId });
+    if (this.mode === "answer") queueMicrotask(() => this.reply({ requestId, value: SECRET }));
+  }
+  reply(answer: { requestId: string; value?: string; errorCode?: "vaultValueMissing" | "vaultKeychainFailed" }): boolean {
+    return this.service().completeValueRequest(this, answer);
+  }
+}
+
+class Screen implements VaultClient {
+  snapshots: VaultSnapshot[] = [];
+  sendVaultSnapshot(snapshot: VaultSnapshot): void { this.snapshots.push(snapshot); }
+  get latest(): VaultSnapshot { return this.snapshots.at(-1)!; }
+}
+
+let database: PickyDatabase;
+let store: VaultStore;
+let clock: ManualClock;
+let service: VaultService;
+let app: FakeApp;
+let screen: Screen;
+let fetchCalls: Array<{ url: string; headers: Headers; method: string | undefined }>;
+let fetchResponse: () => Response | Promise<Response>;
+let ids: number;
+
+const flush = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
+
+beforeEach(() => {
+  database = new PickyDatabase(":memory:");
+  store = new VaultStore(database);
+  clock = new ManualClock();
+  ids = 0;
+  fetchCalls = [];
+  fetchResponse = () => new Response('{"ok":true}', { status: 200, statusText: "OK" });
+  const fakeFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    fetchCalls.push({ url: String(url), headers: init?.headers as Headers, method: init?.method });
+    return fetchResponse();
+  }) as typeof fetch;
+  service = new VaultService({
+    store,
+    fetch: fakeFetch,
+    now: () => clock.now,
+    schedule: clock.schedule,
+    idFactory: (kind) => `${kind}-${(ids += 1)}`,
+  });
+  app = new FakeApp(() => service);
+  service.attachValueProvider(app);
+  screen = new Screen();
+  service.attach(screen, { desktop: true });
+});
+afterEach(() => {
+  service.stop();
+  database.close();
+});
+
+const draft = (overrides: Partial<VaultItemDraft> = {}): VaultItemDraft => ({
+  id: "item-1",
+  name: "Sentry API",
+  kind: "token",
+  target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " },
+  ...overrides,
+});
+const action = (overrides: Partial<VaultHttpAction> = {}): VaultHttpAction => ({ route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/projects/", ...overrides });
+const pickle = { externalTurn: false, hasUI: true, label: "릴리즈 준비" };
+const begin = (sessionId = PICKLE, overrides: Partial<VaultHttpAction> = {}, requester: { externalTurn?: boolean; hasUI?: boolean; label?: string } = {}) =>
+  service.begin(sessionId, { ...pickle, ...requester }, action(overrides));
+const uses = (itemId = "item-1") => service.listUses({ itemId });
+const refusal = async (promise: Promise<unknown>): Promise<string> => {
+  const error = await promise.then(() => undefined, (caught: unknown) => caught);
+  expect(error).toBeInstanceOf(VaultRequestError);
+  return (error as VaultRequestError).code;
+};
+const needsApproval = (outcome: VaultOutcome) => {
+  expect(outcome.status).toBe("needsApproval");
+  return outcome as Extract<VaultOutcome, { status: "needsApproval" }>;
+};
+
+describe("rules at the start (5.1 steps 1 and 2)", () => {
+  it("leaves no record for a name that no item has", async () => {
+    service.createItem(draft());
+    expect(await refusal(begin(PICKLE, { item: "Nothing" }))).toBe("vaultItemUnavailable");
+    expect(service.listUses({})).toEqual([]);
+  });
+
+  it("says the same for an item that is off or not for this requester, and records the refusal", async () => {
+    service.createItem(draft({ enabled: false }));
+    expect(await refusal(begin())).toBe("vaultItemUnavailable");
+    service.updateItem("item-1", { enabled: true, subject: "main" });
+    expect(await refusal(begin())).toBe("vaultItemUnavailable");
+    expect(uses().map((use) => [use.outcome, use.detail])).toEqual([["refused", "vaultItemUnavailable"], ["refused", "vaultItemUnavailable"]]);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("matches the item's name without regard to case", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    await expect(begin(PICKLE, { item: "sentry api" })).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("refuses a request outside the item's target and records it with the address, never the query", async () => {
+    service.createItem(draft({ approval: "direct", target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer ", methods: ["GET"] } }));
+    expect(await refusal(begin(PICKLE, { url: "https://evil.example/x?token=1" }))).toBe("vaultTargetNotAllowed");
+    expect(await refusal(begin(PICKLE, { url: "http://sentry.io/x" }))).toBe("vaultTargetNotAllowed");
+    expect(await refusal(begin(PICKLE, { url: "https://sentry.io:8443/x" }))).toBe("vaultTargetNotAllowed");
+    expect(await refusal(begin(PICKLE, { method: "POST" }))).toBe("vaultTargetNotAllowed");
+    expect(uses()[0]).toMatchObject({ outcome: "refused", detail: "vaultTargetNotAllowed", target: "POST sentry.io/api/0/projects/" });
+    expect(uses().map((use) => use.target)).toContain("GET evil.example/x");
+    expect(app.requests).toHaveLength(0);
+  });
+
+  it("refuses a request whose headers or body cannot be sent", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    expect(await refusal(begin(PICKLE, { body: "x" }))).toBe("vaultInvalid");
+    expect(await refusal(begin(PICKLE, { headers: { "Bad Name": "v" } }))).toBe("vaultInvalid");
+  });
+});
+
+describe("using an item without asking (5.1 step 4, 5.4)", () => {
+  it("asks the app for the value, sends the request, and records a use with no value anywhere in what the Host keeps", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    const outcome = await begin(PICKLE, { headers: { Accept: "application/json" } });
+
+    expect(outcome).toMatchObject({ status: "done", response: { status: 200, body: '{"ok":true}' } });
+    expect(fetchCalls[0]?.headers.get("authorization")).toBe(`Bearer ${SECRET}`);
+    expect(uses()[0]).toMatchObject({ outcome: "used", approval: "direct", requester: { kind: "pickle", sessionId: PICKLE, label: "릴리즈 준비" }, route: "http", target: "GET sentry.io/api/0/projects/" });
+    expect(store.get("item-1")?.lastUsedAt).toBe(new Date(START).toISOString());
+    expect(JSON.stringify([service.snapshot(), service.listUses({})])).not.toContain(SECRET);
+  });
+
+  it("lists to a session only the items it may use, with no value", () => {
+    service.createItem(draft({ id: "a", name: "A", subject: "main" }));
+    service.createItem(draft({ id: "b", name: "B", subject: "pickle" }));
+    service.createItem(draft({ id: "c", name: "C", enabled: false }));
+    service.createItem(draft({ id: "d", name: "D" }));
+    expect(service.list("picky").map((item) => item.name)).toEqual(["A", "D"]);
+    expect(service.list(PICKLE).map((item) => item.name)).toEqual(["B", "D"]);
+    expect(service.list(PICKLE)[0]).toEqual({ name: "B", kind: "token", hosts: ["sentry.io"], approval: "ask" });
+  });
+
+  it("works for a session with no screen when the item goes direct", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    await expect(begin(PICKLE, {}, { hasUI: false })).resolves.toMatchObject({ status: "done" });
+  });
+});
+
+describe("asking the user (5.1 step 6, 5.2)", () => {
+  beforeEach(() => { service.createItem(draft({ askTimeoutSeconds: 30 })); });
+
+  it("gives a ticket and what the dialog shows, and sends nothing yet", async () => {
+    const outcome = needsApproval(await begin());
+    expect(outcome.prompt).toEqual({
+      itemName: "Sentry API",
+      requester: { kind: "pickle", sessionId: PICKLE, label: "릴리즈 준비" },
+      target: "GET sentry.io/api/0/projects/",
+      scopes: ["once", "session", "always"],
+      timeoutSeconds: 30,
+    });
+    expect(fetchCalls).toHaveLength(0);
+    expect(app.requests).toHaveLength(0);
+  });
+
+  it("offers the main agent once and always, and a turn that began outside once only", async () => {
+    expect(needsApproval(await begin("picky")).prompt.scopes).toEqual(["once", "always"]);
+    expect(needsApproval(await begin(PICKLE, {}, { externalTurn: true })).prompt.scopes).toEqual(["once"]);
+  });
+
+  it("cannot ask a session that has no screen", async () => {
+    expect(await refusal(begin(PICKLE, {}, { hasUI: false }))).toBe("vaultNeedsUser");
+    expect(uses()[0]).toMatchObject({ outcome: "refused", detail: "vaultNeedsUser" });
+  });
+
+  it("sends the request when the user allows it once, and asks again next time", async () => {
+    const { ticketId } = needsApproval(await begin());
+    await expect(service.resolve(PICKLE, ticketId, "once")).resolves.toMatchObject({ status: "done" });
+    expect(uses()[0]).toMatchObject({ outcome: "used", approval: "asked" });
+    needsApproval(await begin());
+  });
+
+  it("uses a ticket one time: a second answer finds nothing", async () => {
+    const { ticketId } = needsApproval(await begin());
+    await service.resolve(PICKLE, ticketId, "once");
+    expect(await refusal(service.resolve(PICKLE, ticketId, "once"))).toBe("vaultApprovalExpired");
+    expect(fetchCalls).toHaveLength(1);
+  });
+
+  it("answers another session's ticket as expired and leaves the ticket for its own session", async () => {
+    const { ticketId } = needsApproval(await begin());
+    expect(await refusal(service.resolve("session-other", ticketId, "once"))).toBe("vaultApprovalExpired");
+    await expect(service.resolve(PICKLE, ticketId, "once")).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("denies, and records a denial, when the user says no or closes the dialog in time", async () => {
+    const first = needsApproval(await begin());
+    await expect(service.resolve(PICKLE, first.ticketId, "deny")).resolves.toEqual({ status: "denied", reason: "user" });
+    const second = needsApproval(await begin());
+    await expect(service.resolve(PICKLE, second.ticketId, "dismissed")).resolves.toEqual({ status: "denied", reason: "user" });
+    expect(uses().map((use) => use.outcome)).toEqual(["denied", "denied"]);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("denies as a timeout when the time limit has passed, whatever the answer, a closed dialog included", async () => {
+    const first = needsApproval(await begin());
+    clock.advance(30_001);
+    await expect(service.resolve(PICKLE, first.ticketId, "once")).resolves.toEqual({ status: "denied", reason: "timeout" });
+    const second = needsApproval(await begin());
+    clock.advance(31_000);
+    await expect(service.resolve(PICKLE, second.ticketId, "dismissed")).resolves.toEqual({ status: "denied", reason: "timeout" });
+    expect(uses().map((use) => use.outcome)).toEqual(["timeout", "timeout"]);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("still allows an answer that comes just before the limit", async () => {
+    const { ticketId } = needsApproval(await begin());
+    clock.advance(29_999);
+    await expect(service.resolve(PICKLE, ticketId, "once")).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("refuses a scope the ticket did not offer, and the ticket is spent", async () => {
+    const { ticketId } = needsApproval(await begin("picky"));
+    expect(await refusal(service.resolve("picky", ticketId, "session"))).toBe("vaultInvalid");
+    expect(await refusal(service.resolve("picky", ticketId, "once"))).toBe("vaultApprovalExpired");
+    const outside = needsApproval(await begin(PICKLE, {}, { externalTurn: true }));
+    expect(await refusal(service.resolve(PICKLE, outside.ticketId, "always"))).toBe("vaultInvalid");
+    expect(service.snapshot().items[0]?.approval).toBe("ask");
+  });
+
+  it("looks at the item again when the answer comes (5.2 step 5): off, removed from the requester, or no longer allowing the address", async () => {
+    const off = needsApproval(await begin());
+    service.updateItem("item-1", { enabled: false });
+    expect(await refusal(service.resolve(PICKLE, off.ticketId, "once"))).toBe("vaultChanged");
+
+    service.updateItem("item-1", { enabled: true });
+    const subject = needsApproval(await begin());
+    service.updateItem("item-1", { subject: "main" });
+    expect(await refusal(service.resolve(PICKLE, subject.ticketId, "once"))).toBe("vaultChanged");
+
+    service.updateItem("item-1", { subject: "both" });
+    const target = needsApproval(await begin());
+    service.updateItem("item-1", { target: { hosts: ["other.example"], header: "Authorization", prefix: "Bearer " } });
+    expect(await refusal(service.resolve(PICKLE, target.ticketId, "once"))).toBe("vaultChanged");
+
+    expect(fetchCalls).toHaveLength(0);
+    expect(app.requests).toHaveLength(0);
+    expect(uses().filter((use) => use.detail === "vaultChanged")).toHaveLength(3);
+  });
+
+  it("drops the tickets of an item that was removed, so a late answer finds nothing", async () => {
+    const { ticketId } = needsApproval(await begin());
+    service.removeItem("item-1");
+    expect(await refusal(service.resolve(PICKLE, ticketId, "once"))).toBe("vaultApprovalExpired");
+  });
+
+  it("drops a removed session's tickets", async () => {
+    const { ticketId } = needsApproval(await begin());
+    service.sessionRemoved(PICKLE);
+    expect(await refusal(service.resolve(PICKLE, ticketId, "once"))).toBe("vaultApprovalExpired");
+  });
+});
+
+describe("remembering an answer (5.2 step 6)", () => {
+  beforeEach(() => { service.createItem(draft()); });
+
+  it("lets 'until this Pickle ends' skip the question for that Pickle only, and shows the grant", async () => {
+    const { ticketId } = needsApproval(await begin());
+    await service.resolve(PICKLE, ticketId, "session");
+
+    expect(service.snapshot().grants).toEqual([{ itemId: "item-1", sessionId: PICKLE, sessionLabel: "릴리즈 준비", createdAt: new Date(START).toISOString() }]);
+    await expect(begin()).resolves.toMatchObject({ status: "done" });
+    expect(uses()[0]).toMatchObject({ outcome: "used", approval: "grant" });
+    needsApproval(await begin("session-other"));
+  });
+
+  it("turns the item to direct on 'always', for everybody", async () => {
+    const { ticketId } = needsApproval(await begin());
+    await service.resolve(PICKLE, ticketId, "always");
+    expect(service.snapshot().items[0]?.approval).toBe("direct");
+    await expect(begin("session-other")).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("keeps two waiting tickets of one Pickle apart: answering one with 'session' does not answer or spoil the other", async () => {
+    const first = needsApproval(await begin());
+    const second = needsApproval(await begin());
+    await service.resolve(PICKLE, first.ticketId, "session");
+    await expect(service.resolve(PICKLE, second.ticketId, "once")).resolves.toMatchObject({ status: "done" });
+    expect(uses().map((use) => [use.outcome, use.approval])).toEqual([["used", "asked"], ["used", "asked"]]);
+    expect(service.snapshot().grants).toHaveLength(1);
+  });
+
+  it("keeps two waiting tickets apart when one is answered 'always': the other can still be refused", async () => {
+    const first = needsApproval(await begin());
+    const second = needsApproval(await begin());
+    await service.resolve(PICKLE, first.ticketId, "always");
+    await expect(service.resolve(PICKLE, second.ticketId, "deny")).resolves.toEqual({ status: "denied", reason: "user" });
+  });
+
+  it("ignores a grant in a turn that began outside, and asks for once only", async () => {
+    const { ticketId } = needsApproval(await begin());
+    await service.resolve(PICKLE, ticketId, "session");
+    await expect(begin()).resolves.toMatchObject({ status: "done" });
+    const outside = needsApproval(await begin(PICKLE, {}, { externalTurn: true }));
+    expect(outside.prompt.scopes).toEqual(["once"]);
+  });
+
+  it("forgets a grant when the user takes it back, and asks again", async () => {
+    const { ticketId } = needsApproval(await begin());
+    await service.resolve(PICKLE, ticketId, "session");
+    service.revokeGrant("item-1", PICKLE);
+    expect(service.snapshot().grants).toEqual([]);
+    needsApproval(await begin());
+    expect(() => service.revokeGrant("item-1", PICKLE)).toThrow(VaultError);
+  });
+
+  it.each([
+    ["target", { target: { hosts: ["sentry.io", "us.sentry.io"], header: "Authorization", prefix: "Bearer " } }],
+    ["subject", { subject: "pickle" as const }],
+    ["approval", { approval: "notify" as const }],
+    ["notify seconds", { notifySeconds: 10 }],
+    ["ask timeout", { askTimeoutSeconds: 60 }],
+    ["off", { enabled: false }],
+  ])("drops the item's grants when its %s changes", async (_what, patch) => {
+    const { ticketId } = needsApproval(await begin());
+    await service.resolve(PICKLE, ticketId, "session");
+    service.updateItem("item-1", patch);
+    expect(service.snapshot().grants).toEqual([]);
+  });
+
+  it("keeps the grants when only the name changes", async () => {
+    const { ticketId } = needsApproval(await begin());
+    await service.resolve(PICKLE, ticketId, "session");
+    service.updateItem("item-1", { name: "Sentry" });
+    expect(service.snapshot().grants).toHaveLength(1);
+  });
+
+  it("drops a removed item's and a removed session's grants", async () => {
+    const { ticketId } = needsApproval(await begin());
+    await service.resolve(PICKLE, ticketId, "session");
+    service.sessionRemoved(PICKLE);
+    expect(service.snapshot().grants).toEqual([]);
+
+    const again = needsApproval(await begin());
+    await service.resolve(PICKLE, again.ticketId, "session");
+    service.removeItem("item-1");
+    expect(service.snapshot().grants).toEqual([]);
+  });
+});
+
+describe("notifying, then using (5.1 step 5, 5.3)", () => {
+  beforeEach(() => { service.createItem(draft({ approval: "notify", notifySeconds: 5 })); });
+
+  it("cannot notify without a desktop that registered the Vault, or for a session with no screen", async () => {
+    service.detach(screen);
+    expect(await refusal(begin())).toBe("vaultNeedsUser");
+    service.attach(screen, { desktop: false });
+    expect(await refusal(begin())).toBe("vaultNeedsUser");
+    service.attach(screen, { desktop: true });
+    expect(await refusal(begin(PICKLE, {}, { hasUI: false }))).toBe("vaultNeedsUser");
+  });
+
+  it("shows a notice, and uses the credential when its time comes, not before", async () => {
+    const pending = begin();
+    await flush();
+    expect(screen.latest.notices).toEqual([expect.objectContaining({
+      itemId: "item-1", itemName: "Sentry API", target: "GET sentry.io/api/0/projects/",
+      requester: { kind: "pickle", sessionId: PICKLE, label: "릴리즈 준비" },
+      startedAt: new Date(START).toISOString(), firesAt: new Date(START + 5_000).toISOString(),
+    })]);
+
+    clock.advance(4_999);
+    await flush();
+    expect(fetchCalls).toHaveLength(0);
+    clock.advance(1);
+    await expect(pending).resolves.toMatchObject({ status: "done" });
+    expect(uses()[0]).toMatchObject({ outcome: "used", approval: "notified" });
+    expect(screen.latest.notices).toEqual([]);
+  });
+
+  it("is stopped by the user's cancel, and records it", async () => {
+    const pending = begin();
+    await flush();
+    service.resolveNotice(screen.latest.notices[0]!.id, "cancel");
+    await expect(pending).resolves.toEqual({ status: "denied", reason: "cancelled" });
+    expect(uses()[0]).toMatchObject({ outcome: "cancelled", approval: "notified" });
+    clock.advance(10_000);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("goes at once on 'use now'", async () => {
+    const pending = begin();
+    await flush();
+    service.resolveNotice(screen.latest.notices[0]!.id, "useNow");
+    await expect(pending).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("answers a notice that is gone with an error", () => {
+    expect(() => service.resolveNotice("notice-99", "cancel")).toThrow(VaultError);
+  });
+
+  it("refuses to use the credential when the item turned to ask while the notice waited", async () => {
+    const pending = begin();
+    await flush();
+    service.updateItem("item-1", { approval: "ask" });
+    clock.advance(5_000);
+    expect(await refusal(pending)).toBe("vaultChanged");
+    expect(app.requests).toHaveLength(0);
+    expect(fetchCalls).toHaveLength(0);
+    expect(uses()[0]).toMatchObject({ outcome: "refused", detail: "vaultChanged" });
+  });
+
+  it("goes on when the item turned to direct while it waited", async () => {
+    const pending = begin();
+    await flush();
+    service.updateItem("item-1", { approval: "direct" });
+    clock.advance(5_000);
+    await expect(pending).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("ends the notice at once when the item is turned off, and when it is removed", async () => {
+    const off = begin();
+    await flush();
+    service.updateItem("item-1", { enabled: false });
+    expect(await refusal(off)).toBe("vaultChanged");
+    expect(screen.latest.notices).toEqual([]);
+
+    service.updateItem("item-1", { enabled: true });
+    const removed = begin();
+    await flush();
+    service.removeItem("item-1");
+    expect(await refusal(removed)).toBe("vaultChanged");
+    expect(clock.pending).toBe(0);
+  });
+
+  it("looks again at fire time when the target or the subject changed instead", async () => {
+    const target = begin();
+    await flush();
+    service.updateItem("item-1", { target: { hosts: ["other.example"], header: "Authorization", prefix: "Bearer " } });
+    clock.advance(5_000);
+    expect(await refusal(target)).toBe("vaultChanged");
+
+    service.updateItem("item-1", { target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " } });
+    const subject = begin();
+    await flush();
+    service.updateItem("item-1", { subject: "main" });
+    clock.advance(5_000);
+    expect(await refusal(subject)).toBe("vaultChanged");
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("does not use the credential when the last desktop left while the notice waited", async () => {
+    const pending = begin();
+    await flush();
+    service.detach(screen);
+    clock.advance(5_000);
+    expect(await refusal(pending)).toBe("vaultNeedsUser");
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("ends the notices of a session that was removed", async () => {
+    const pending = begin();
+    await flush();
+    service.sessionRemoved(PICKLE);
+    expect(await refusal(pending)).toBe("vaultChanged");
+    expect(screen.latest.notices).toEqual([]);
+  });
+});
+
+describe("a turn that began from outside text", () => {
+  it("is asked even for an item that goes direct, with once only", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    const outcome = needsApproval(await begin("picky", {}, { externalTurn: true }));
+    expect(outcome.prompt.scopes).toEqual(["once"]);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("cannot be asked with no screen, so a direct item is not used either", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    expect(await refusal(begin("picky", {}, { externalTurn: true, hasUI: false }))).toBe("vaultNeedsUser");
+  });
+});
+
+describe("getting the value (5.4 step 1 and 2)", () => {
+  beforeEach(() => { service.createItem(draft({ approval: "direct" })); });
+
+  it("fails when no app is there", async () => {
+    service.detachValueProvider(app);
+    expect(await refusal(begin())).toBe("vaultAppUnavailable");
+    expect(uses()[0]).toMatchObject({ outcome: "failed", detail: "vaultAppUnavailable" });
+  });
+
+  it("fails when the Keychain has no value or cannot be read, and when the value is empty", async () => {
+    app.mode = "hold";
+    const missing = begin();
+    await flush();
+    app.reply({ requestId: app.requests.at(-1)!.requestId, errorCode: "vaultValueMissing" });
+    expect(await refusal(missing)).toBe("vaultValueMissing");
+
+    const keychain = begin();
+    await flush();
+    app.reply({ requestId: app.requests.at(-1)!.requestId, errorCode: "vaultKeychainFailed" });
+    expect(await refusal(keychain)).toBe("vaultValueMissing");
+
+    const empty = begin();
+    await flush();
+    app.reply({ requestId: app.requests.at(-1)!.requestId, value: "" });
+    expect(await refusal(empty)).toBe("vaultValueMissing");
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("gives up after 20 seconds", async () => {
+    app.mode = "hold";
+    const pending = begin();
+    await flush();
+    clock.advance(19_999);
+    clock.advance(1);
+    expect(await refusal(pending)).toBe("vaultAppUnavailable");
+    expect(app.reply({ requestId: app.requests[0]!.requestId, value: SECRET })).toBe(false);
+  });
+
+  it("asks the desktop that attached last, and only its answer counts", async () => {
+    const other = new FakeApp(() => service, "other");
+    other.mode = "hold";
+    service.attachValueProvider(other);
+    app.mode = "hold";
+    const pending = begin();
+    await flush();
+
+    expect(other.requests).toHaveLength(1);
+    expect(app.requests).toHaveLength(0);
+    const { requestId } = other.requests[0]!;
+    expect(app.reply({ requestId, value: "a-fake-value" })).toBe(false);
+    expect(fetchCalls).toHaveLength(0);
+    expect(other.reply({ requestId, value: SECRET })).toBe(true);
+    await expect(pending).resolves.toMatchObject({ status: "done" });
+    expect(fetchCalls[0]?.headers.get("authorization")).toBe(`Bearer ${SECRET}`);
+  });
+
+  it("falls back to the earlier desktop when the later one leaves, and fails what the later one was asked", async () => {
+    const other = new FakeApp(() => service, "other");
+    other.mode = "hold";
+    service.attachValueProvider(other);
+    const pending = begin();
+    await flush();
+    service.detachValueProvider(other);
+    expect(await refusal(pending)).toBe("vaultAppUnavailable");
+    await expect(begin()).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("does not take the same value request answered twice", async () => {
+    app.mode = "hold";
+    const pending = begin();
+    await flush();
+    const { requestId } = app.requests[0]!;
+    expect(app.reply({ requestId, value: SECRET })).toBe(true);
+    expect(app.reply({ requestId, value: SECRET })).toBe(false);
+    await pending;
+  });
+
+  it("does not send when the item was turned off while the value was fetched", async () => {
+    app.mode = "hold";
+    const pending = begin();
+    await flush();
+    service.updateItem("item-1", { enabled: false });
+    app.reply({ requestId: app.requests[0]!.requestId, value: SECRET });
+    expect(await refusal(pending)).toBe("vaultChanged");
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("does not send when the item's target changed, or it no longer goes direct, or it was removed, while the value was fetched", async () => {
+    app.mode = "hold";
+    const retarget = begin();
+    await flush();
+    service.updateItem("item-1", { target: { hosts: ["other.example"], header: "Authorization", prefix: "Bearer " } });
+    app.reply({ requestId: app.requests.at(-1)!.requestId, value: SECRET });
+    expect(await refusal(retarget)).toBe("vaultChanged");
+
+    service.updateItem("item-1", { target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " } });
+    const asked = begin();
+    await flush();
+    service.updateItem("item-1", { approval: "ask" });
+    app.reply({ requestId: app.requests.at(-1)!.requestId, value: SECRET });
+    expect(await refusal(asked)).toBe("vaultChanged");
+
+    service.updateItem("item-1", { approval: "direct" });
+    const removed = begin();
+    await flush();
+    service.removeItem("item-1");
+    app.reply({ requestId: app.requests.at(-1)!.requestId, value: SECRET });
+    expect(await refusal(removed)).toBe("vaultChanged");
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("does not send for a session that was removed while the value was fetched", async () => {
+    app.mode = "hold";
+    const pending = begin();
+    await flush();
+    service.sessionRemoved(PICKLE);
+    app.reply({ requestId: app.requests[0]!.requestId, value: SECRET });
+    expect(await refusal(pending)).toBe("vaultChanged");
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("does not send a grant-backed use whose grant was taken back while the value was fetched", async () => {
+    service.updateItem("item-1", { approval: "ask" });
+    const { ticketId } = needsApproval(await begin());
+    await service.resolve(PICKLE, ticketId, "session");
+    fetchCalls.length = 0;
+
+    app.mode = "hold";
+    const pending = begin();
+    await flush();
+    service.revokeGrant("item-1", PICKLE);
+    app.reply({ requestId: app.requests.at(-1)!.requestId, value: SECRET });
+    expect(await refusal(pending)).toBe("vaultChanged");
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("records a request that did not complete as a failure, with no credential in what is recorded or thrown", async () => {
+    fetchResponse = () => { throw new TypeError(`connect failed with Bearer ${SECRET}`); };
+    const error = await begin().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(VaultRequestError);
+    expect((error as VaultRequestError).code).toBe("vaultRequestFailed");
+    expect(JSON.stringify([(error as Error).message, uses()])).not.toContain(SECRET);
+    expect(uses()[0]).toMatchObject({ outcome: "failed" });
+  });
+
+  it("returns the response with the credential taken out", async () => {
+    fetchResponse = () => new Response(`you sent Bearer ${SECRET}`);
+    const outcome = await begin();
+    expect(outcome).toMatchObject({ status: "done", response: { body: "you sent [redacted]" } });
+  });
+});
+
+describe("managing items", () => {
+  it("creates an item with the documented defaults and publishes it", () => {
+    const item = service.createItem(draft());
+    expect(item).toMatchObject({ enabled: true, subject: "both", approval: "ask", notifySeconds: 5 });
+    expect(item.askTimeoutSeconds).toBeUndefined();
+    expect(screen.latest.items.map((entry) => entry.id)).toEqual(["item-1"]);
+  });
+
+  it("refuses a name that is taken without regard to case, and an id that is taken", () => {
+    service.createItem(draft());
+    expect(() => service.createItem(draft({ id: "item-2", name: "sentry api" }))).toThrowError(expect.objectContaining({ code: "vaultNameTaken" }));
+    expect(() => service.createItem(draft({ name: "Other" }))).toThrowError(expect.objectContaining({ code: "vaultInvalid" }));
+  });
+
+  it("updates only what the patch names, and removes the time limit with null", () => {
+    service.createItem(draft({ askTimeoutSeconds: 30 }));
+    const changed = service.updateItem("item-1", { approval: "notify", notifySeconds: 10 });
+    expect(changed).toMatchObject({ approval: "notify", notifySeconds: 10, askTimeoutSeconds: 30, name: "Sentry API" });
+    expect(service.updateItem("item-1", { askTimeoutSeconds: null }).askTimeoutSeconds).toBeUndefined();
+    expect(store.get("item-1")?.askTimeoutSeconds).toBeUndefined();
+  });
+
+  it("refuses to rename onto another item's name, and to change what is not there", () => {
+    service.createItem(draft());
+    service.createItem(draft({ id: "item-2", name: "Linear" }));
+    expect(() => service.updateItem("item-2", { name: "SENTRY API" })).toThrowError(expect.objectContaining({ code: "vaultNameTaken" }));
+    expect(service.updateItem("item-2", { name: "LINEAR" }).name).toBe("LINEAR");
+    expect(() => service.updateItem("missing", { enabled: false })).toThrowError(expect.objectContaining({ code: "vaultNotFound" }));
+    expect(() => service.removeItem("missing")).toThrowError(expect.objectContaining({ code: "vaultNotFound" }));
+  });
+
+  it("keeps an item's use records after it is removed, newest first", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    await begin();
+    clock.advance(1_000);
+    await begin();
+    service.removeItem("item-1");
+    expect(service.listUses({}).map((use) => use.id)).toEqual([2, 1]);
+    expect(service.listUses({ itemId: "item-1", limit: 1 })).toHaveLength(1);
+  });
+
+  it("keeps the newest 200 records of an item and 1,000 in all", () => {
+    service.createItem(draft());
+    service.createItem(draft({ id: "item-2", name: "Linear" }));
+    const write = (itemId: string, count: number) => {
+      for (let index = 0; index < count; index += 1) store.recordUse({ itemId, itemName: itemId, requester: { kind: "main", sessionId: "picky" }, target: "GET a.example/", approval: "direct", outcome: "used" }, START + index);
+    };
+    write("item-1", VAULT_USE_LIMITS.perItem + 20);
+    expect(service.listUses({ itemId: "item-1", limit: 200 })).toHaveLength(VAULT_USE_LIMITS.perItem);
+    for (let index = 0; index < 6; index += 1) write(`bulk-${index}`, VAULT_USE_LIMITS.perItem);
+    expect(database.db.prepare("SELECT COUNT(*) AS n FROM vault_uses").get()).toEqual({ n: VAULT_USE_LIMITS.total });
+  });
+
+  it("sends every client a new snapshot with a higher revision after each change", () => {
+    const before = screen.latest.revision;
+    service.createItem(draft());
+    service.updateItem("item-1", { enabled: false });
+    expect(screen.latest.revision).toBe(before + 2);
+    service.detach(screen);
+    service.removeItem("item-1");
+    expect(screen.latest.revision).toBe(before + 2);
+  });
+});
+
+describe("clearing what ran out (5.5)", () => {
+  beforeEach(() => {
+    service.createItem(draft({ askTimeoutSeconds: 10 }));
+    service.start();
+  });
+
+  it("sweeps a ticket past its limit and a grace, records a timeout, and then finds nothing for it", async () => {
+    const { ticketId } = needsApproval(await begin());
+    clock.advance(10_000 + VAULT_TICKET_SWEEP_GRACE_MS - 1_000);
+    await expect(service.resolve(PICKLE, ticketId, "dismissed")).resolves.toEqual({ status: "denied", reason: "timeout" });
+
+    const swept = needsApproval(await begin());
+    clock.advance(10_000 + VAULT_TICKET_SWEEP_GRACE_MS + 5_000);
+    expect(uses()[0]).toMatchObject({ outcome: "timeout", detail: "expired" });
+    expect(await refusal(service.resolve(PICKLE, swept.ticketId, "dismissed"))).toBe("vaultApprovalExpired");
+  });
+
+  it("leaves a ticket with no time limit alone", async () => {
+    service.updateItem("item-1", { askTimeoutSeconds: null });
+    const { ticketId } = needsApproval(await begin());
+    clock.advance(24 * 3_600_000);
+    await expect(service.resolve(PICKLE, ticketId, "once")).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("keeps at most 200 tickets waiting, dropping the oldest as expired", async () => {
+    const first = needsApproval(await begin());
+    for (let index = 0; index < VAULT_MAX_TICKETS; index += 1) await begin();
+    expect(await refusal(service.resolve(PICKLE, first.ticketId, "once"))).toBe("vaultApprovalExpired");
+  });
+});
+
+describe("stopping", () => {
+  it("ends the waiting notices and value requests, and leaves no timer running", async () => {
+    service.createItem(draft({ approval: "notify" }));
+    service.start();
+    const notice = begin();
+    await flush();
+    service.stop();
+    expect(await refusal(notice)).toBe("vaultUnavailable");
+    expect(clock.pending).toBe(0);
+
+    service = new VaultService({ store, fetch: (async () => new Response("x")) as typeof fetch, now: () => clock.now, schedule: clock.schedule });
+    service.createItem(draft({ id: "item-2", name: "Direct", approval: "direct" }));
+    const held = new FakeApp(() => service);
+    held.mode = "hold";
+    service.attachValueProvider(held);
+    const value = service.begin(PICKLE, pickle, action({ item: "Direct" }));
+    await flush();
+    service.stop();
+    expect(await refusal(value)).toBe("vaultUnavailable");
+    expect(clock.pending).toBe(0);
+  });
+});

@@ -2127,6 +2127,7 @@ final class CompanionManager: ObservableObject {
                 || completedMainTurnCancellationCommandIDs.contains(commandID)
                 || PickyInboxCommandID.owns(commandID)
                 || PickyMeetingCommandID.owns(commandID)
+                || PickyVaultCommandID.owns(commandID)
                 || PickyGithubCommandID.owns(commandID) {
                 break
             }
@@ -2137,7 +2138,7 @@ final class CompanionManager: ObservableObject {
              .autocompleteCapabilitiesSnapshot, .autocompleteSuggestionsSnapshot, .autocompleteCompletionApplied,
              .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionRewound, .sessionRewindUndone, .ack, .commandFanout, .unknown,
              .sessionReplyWritingUpdated, .sessionToolCallPreparingUpdated, .sessionAutoRetryUpdated, .terminalSessionSyncOutcome,
-             .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .feedbackSubmissionRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlSignal, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .inbox, .meeting, .githubConnectorUpdated, .githubPullRequestsUpdated, .githubPullRequestDetail, .githubActionResult, .githubResponseStylesUpdated, .githubResponsePreview, .repositoryResult, .repositoryRemoteResult:
+             .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .feedbackSubmissionRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlSignal, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .inbox, .meeting, .vault, .githubConnectorUpdated, .githubPullRequestsUpdated, .githubPullRequestDetail, .githubActionResult, .githubResponseStylesUpdated, .githubResponsePreview, .repositoryResult, .repositoryRemoteResult:
             break
         }
     }

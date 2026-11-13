@@ -2,7 +2,7 @@
 //  PickyExtensionUiPresentationCopy.swift
 //  Picky
 //
-//  Draws the confirmations Picky's own tools ask for (today: Gmail) from the app's
+//  Draws the confirmations Picky's own tools ask for (Gmail, and using a Vault token) from the app's
 //  catalog. The daemon sends English text for the CLI, the phone PWA, and older apps,
 //  and tags it with a code; the user's own values (query, thread id, recipients,
 //  subject) travel in `params` and are placed into the sentence unchanged.
@@ -16,6 +16,8 @@ extension PickyExtensionUiRequest {
     /// daemon's own strings. Answer values and ids never change, so answering is unaffected.
     func localizedForDisplay() -> PickyExtensionUiRequest {
         guard let copy = presentation?.localizedConfirmation else { return self }
+        // A Vault approval asks which scope to allow; the app writes those rows itself from the scopes the daemon offered.
+        let vault = vaultApproval
         return PickyExtensionUiRequest(
             id: id,
             sessionId: sessionId,
@@ -24,7 +26,7 @@ extension PickyExtensionUiRequest {
             prompt: prompt,
             description: copy.detail,
             options: options,
-            questions: questions?.map { $0.localizedConfirmationQuestion(prompt: copy.title) },
+            questions: vault.map { [$0.question(replacing: questions?.first)] } ?? questions?.map { $0.localizedConfirmationQuestion(prompt: copy.title) },
             createdAt: createdAt,
             text: text,
             notifyType: notifyType,
@@ -36,6 +38,10 @@ extension PickyExtensionUiRequest {
 extension PickyExtensionUiPresentation {
     fileprivate var localizedConfirmation: (title: String, detail: String)? {
         guard let code, let params else { return nil }
+        if code == .vaultUseApproval {
+            guard let approval = PickyVaultApprovalPresentation(self) else { return nil }
+            return (approval.title, approval.detail)
+        }
         switch code {
         case .connectorGmailSearch:
             guard let query = params.query else { return nil }
@@ -46,6 +52,8 @@ extension PickyExtensionUiPresentation {
         case .connectorGmailCreateDraft:
             guard let to = params.to, let subject = params.subject else { return nil }
             return (L10n.t("hud.question.gmail.createDraft.title"), L10n.t("hud.question.gmail.createDraft.detail", to, subject))
+        case .vaultUseApproval:
+            return nil // handled above
         }
     }
 }

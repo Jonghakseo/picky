@@ -4,7 +4,7 @@
 //
 //  Owns the HUD's notice panels that are not tied to a single session card:
 //  the transient session-action error toast, the persistent daemon health
-//  panel, and the card of a ringing or missed alarm. The overlay manager
+//  panel, the card of a ringing or missed alarm, and the cards of waiting Vault uses. The overlay manager
 //  forwards visibility, screen, and teardown events; this type decides which
 //  display shows what.
 //
@@ -92,6 +92,9 @@ final class PickyHUDNoticePanelsController {
     /// The card for Chrome's allow dialog, on one display at a time.
     private var chromeAutoAllowPanel: (displayID: CGDirectDisplayID, panel: PickyHUDPanel)?
     private var chromeAutoAllowDialogFrame: CGRect?
+    /// The cards of Vault uses that wait out their seconds, stacked in one panel on one display.
+    private var vaultNoticePanel: (displayID: CGDirectDisplayID, panel: PickyHUDPanel)?
+    private var vaultNotices: [PickyVaultNotice] = []
 
     init(environment: Environment) {
         self.environment = environment
@@ -344,6 +347,55 @@ final class PickyHUDNoticePanelsController {
         panel.orderFrontRegardless()
     }
 
+    // MARK: - Vault notice cards
+
+    /// Shows a card for each Vault use that waits out its seconds, below the daemon notice, the alarm card, and the Chrome card in
+    /// that corner. Every waiting use has a card, so the user can stop any of them; an empty list takes the panel away.
+    func setVaultNotices(_ notices: [PickyVaultNotice], onAction: @escaping (String, PickyVaultNoticeAction) -> Void) {
+        guard !notices.isEmpty else {
+            vaultNotices = []
+            vaultNoticePanel?.panel.orderOut(nil)
+            vaultNoticePanel?.panel.contentView = nil
+            vaultNoticePanel = nil
+            return
+        }
+        guard let displayID = noticeDisplayIDs().first else { return }
+        if let current = vaultNoticePanel, current.displayID != displayID {
+            current.panel.orderOut(nil)
+            current.panel.contentView = nil
+            vaultNoticePanel = nil
+        }
+        if vaultNoticePanel != nil, notices == vaultNotices {
+            positionVaultNoticePanel()
+            return
+        }
+        vaultNotices = notices
+        let panel = vaultNoticePanel?.panel ?? PickyHUDArchiveUndoToastPanelFactory.makePanel()
+        let hostingView = environment.makeHostingView(AnyView(PickyHUDVaultNoticePanelRoot(notices: notices, onAction: onAction)))
+        let size = CGSize(width: PickyHUDVaultNoticePanelPolicy.panelWidth, height: ceil(hostingView.fittingSize.height))
+        hostingView.frame = NSRect(origin: .zero, size: size)
+        hostingView.autoresizingMask = [.width, .height]
+        panel.contentView = hostingView
+        vaultNoticePanel = (displayID, panel)
+        positionVaultNoticePanel()
+    }
+
+    private func positionVaultNoticePanel() {
+        guard let (displayID, panel) = vaultNoticePanel, let screen = environment.screen(displayID) else { return }
+        let above = [healthPanelsByDisplayID[displayID], alarmPanelsByDisplayID[displayID], chromeAutoAllowPanel.flatMap { $0.displayID == displayID ? $0.panel : nil }]
+            .compactMap { $0 }
+            .filter(\.isVisible)
+            .reduce(CGFloat(0)) { $0 + $1.frame.height - PickyHUDAlarmPanelPolicy.inset }
+        let frame = PickyHUDAlarmPanelLayout.panelFrame(
+            visibleFrame: screen.visibleFrame,
+            panelSize: panel.contentView?.frame.size ?? panel.frame.size,
+            cornerTopOffset: max(0, above)
+        )
+        if panel.frame.integral != frame.integral { panel.setFrame(frame, display: true) }
+        Self.claimOnlyVisibleChrome(of: panel, inset: PickyHUDVaultNoticePanelPolicy.inset)
+        panel.orderFrontRegardless()
+    }
+
     // MARK: - Overlay manager hooks
 
     /// Repositions panels and follows dock visibility. Drops panels for displays that went away.
@@ -380,6 +432,7 @@ final class PickyHUDNoticePanelsController {
         }
         positionAlarmPanels()
         positionChromeAutoAllowPanel()
+        positionVaultNoticePanel()
     }
 
     func tearDown() {
@@ -402,6 +455,10 @@ final class PickyHUDNoticePanelsController {
         chromeAutoAllowPanel?.panel.orderOut(nil)
         chromeAutoAllowPanel?.panel.contentView = nil
         chromeAutoAllowPanel = nil
+        vaultNoticePanel?.panel.orderOut(nil)
+        vaultNoticePanel?.panel.contentView = nil
+        vaultNoticePanel = nil
+        vaultNotices = []
     }
 
     /// Notice panels are sized to their visible chrome, so the window frame is the content bound.
@@ -410,6 +467,7 @@ final class PickyHUDNoticePanelsController {
             || healthPanelsByDisplayID.values.contains { $0.isVisible && $0.frame.contains(screenPoint) }
             || alarmPanelsByDisplayID.values.contains { $0.isVisible && $0.frame.contains(screenPoint) }
             || (chromeAutoAllowPanel.map { $0.panel.isVisible && $0.panel.frame.contains(screenPoint) } ?? false)
+            || (vaultNoticePanel.map { $0.panel.isVisible && $0.panel.frame.contains(screenPoint) } ?? false)
             || meetingCardContains(screenPoint)
     }
 

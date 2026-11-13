@@ -55,6 +55,8 @@ import type { PickleTitleSource } from "../domain/pickle-title.js";
 import { createPickyGithubExtension } from "./picky-github-extension.js";
 import type { GithubFollowAccess } from "../domain/github-follow.js";
 import type { InboxAccess } from "../domain/inbox.js";
+import type { VaultAccess } from "../domain/vault.js";
+import { createPickyVaultExtension } from "./picky-vault-extension.js";
 import type { ConnectorsAccess } from "../features/connectors/access.js";
 import { PickyFastModeSwitch } from "./picky-fast-mode-extension.js";
 import { createPickySystemPromptExtension } from "./picky-system-prompt-extension.js";
@@ -66,6 +68,10 @@ function connectorExtensions(access: ConnectorsAccess | undefined): InlineExtens
 
 function inboxExtensions(access: InboxAccess | undefined, sessionId: string): InlineExtension[] {
   return access ? [createPickyInboxExtension(access, sessionId)] : [];
+}
+
+function vaultExtensions(access: VaultAccess | undefined, sessionId: string): InlineExtension[] {
+  return access ? [createPickyVaultExtension(access, sessionId)] : [];
 }
 
 function githubExtensions(access: GithubFollowAccess | undefined, sessionId: string): InlineExtension[] {
@@ -109,6 +115,8 @@ export interface PiSdkRuntimeOptions {
   connectors?: ConnectorsAccess;
   /** The mailbox tools (`inbox_post`, `inbox`), bound to each handle's session. Absent: no mailbox tools. */
   inbox?: InboxAccess;
+  /** The Vault tools (`vault_list`, `vault_http_request`), bound to each handle's session. The main agent and Pickles only, never a Task's worker. Absent: no Vault tools. */
+  vault?: VaultAccess;
   /** The pull request tools (`pr_follow`, `pr_unfollow`), bound to each handle's session. Pickles only. Absent: no pull request tools. */
   github?: GithubFollowAccess;
   /** Names an unnamed Pickle from its first message (Settings > Pickle names). Pickles only. Absent: no naming. */
@@ -293,7 +301,7 @@ export class PiSdkRuntime implements AgentRuntime {
       // The rewrite observer must be the last `input` handler to see every transform. The composed
       // loader runs owned providers after ordinary extensions, so it ends whichever loader runs last.
       const loadsOwnedProviders = refresh !== undefined && settingsManager !== undefined;
-      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), ...githubExtensions(this.options.github, sessionId), ...autoNameExtensions(this.options.pickleTitles, sessionId), ...memoryExtensions(this.options.memory, sessionId), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
+      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), ...vaultExtensions(this.options.vault, sessionId), ...githubExtensions(this.options.github, sessionId), ...autoNameExtensions(this.options.pickleTitles, sessionId), ...memoryExtensions(this.options.memory, sessionId), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
       const normalOptions = {
         ...resourceLoaderOptions, ...providerOptions,
         eventBus: ordinaryBus,

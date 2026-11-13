@@ -128,3 +128,39 @@ private struct PickyHubVaultMethodChip: View {
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
 }
+
+/// The fields that say which sites a web login belongs to and who it is: the sites and the username. The Add dialog and the detail
+/// dialog's edit form share them, as they do `PickyHubVaultTargetFields` for a token.
+struct PickyHubVaultLoginFields: View {
+    @Binding var values: PickyVaultFormValues
+    /// The first thing the user has to fix, so the field it concerns is outlined.
+    var issue: PickyVaultFormIssue?
+
+    private var sitesInvalid: Bool {
+        switch issue {
+        case .hostsMissing, .hostsTooMany, .hostInvalid, .hostNeedsDot: true
+        default: false
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            PickyHubVaultField(title: L10n.t("vault.field.sites"), hint: L10n.t("vault.field.sites.hint")) {
+                PickyHubVaultLinesField(
+                    text: $values.hostsText,
+                    placeholder: "github.com",
+                    accessibilityLabel: L10n.t("vault.field.sites"),
+                    isInvalid: sitesInvalid
+                )
+            }
+            PickyHubVaultField(title: L10n.t("vault.field.username")) {
+                PickyHubVaultTextField(
+                    text: $values.username,
+                    placeholder: "me@example.com",
+                    accessibilityLabel: L10n.t("vault.field.username"),
+                    isInvalid: issue == .usernameTooLong
+                )
+            }
+        }
+    }
+}

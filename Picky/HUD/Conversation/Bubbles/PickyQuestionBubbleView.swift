@@ -270,13 +270,18 @@ struct PickyQuestionBubbleView: View {
     @ViewBuilder
     private func lockedContent(_ form: PickyAskUserQuestionFormState) -> some View {
         questionText
-        PickyAskUserQuestionLockedFormBody(
-            questions: questions,
-            form: form,
-            rowFill: DS.Colors.surface1,
-            hidesSinglePrompt: request.title == nil
-        )
+        if showsQuestionRows {
+            PickyAskUserQuestionLockedFormBody(
+                questions: questions,
+                form: form,
+                rowFill: DS.Colors.surface1,
+                hidesSinglePrompt: request.title == nil
+            )
+        }
     }
+
+    /// A Vault approval with "this time" as its only choice has no row to show: the buttons are the whole answer.
+    private var showsQuestionRows: Bool { request.vaultApproval?.showsScopeChoice ?? true }
 
     // MARK: Open
 
@@ -349,15 +354,17 @@ struct PickyQuestionBubbleView: View {
                 primary: { submitText() }
             )
         case "askUserQuestion":
-            PickyAskUserQuestionFormBody(
-                questions: questions,
-                form: $formState,
-                stepper: $stepper,
-                rowFill: DS.Colors.surface1,
-                hidesSinglePrompt: request.title == nil,
-                onSubmitText: { _ = performPrimary() },
-                onEditingTextChange: { isEditingQuestionText = $0 }
-            )
+            if showsQuestionRows {
+                PickyAskUserQuestionFormBody(
+                    questions: questions,
+                    form: $formState,
+                    stepper: $stepper,
+                    rowFill: DS.Colors.surface1,
+                    hidesSinglePrompt: request.title == nil,
+                    onSubmitText: { _ = performPrimary() },
+                    onEditingTextChange: { isEditingQuestionText = $0 }
+                )
+            }
             askUserQuestionFooter
         default:
             footer(primaryTitle: nil, primaryEnabled: false, skipTitle: L10n.t("common.dismiss"), primary: {})
@@ -403,7 +410,7 @@ struct PickyQuestionBubbleView: View {
         // A Vault approval is answered Deny or Allow. Deny is the skip button, which answers the question as dismissed.
         let vault = request.vaultApproval
         return footer(
-            primaryTitle: vault != nil ? L10n.t("vault.approval.allow") : isMidStep ? L10n.t("hud.question.next") : L10n.t("hud.question.submit"),
+            primaryTitle: vault != nil ? vault?.allowTitle : isMidStep ? L10n.t("hud.question.next") : L10n.t("hud.question.submit"),
             primaryEnabled: enabled,
             skipTitle: vault != nil ? L10n.t("vault.approval.deny") : usesSteps ? nil : L10n.t("hud.question.skip"),
             showsBack: usesSteps && !stepper.isFirst,

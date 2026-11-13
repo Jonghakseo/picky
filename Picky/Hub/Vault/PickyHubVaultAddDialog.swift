@@ -2,9 +2,10 @@
 //  PickyHubVaultAddDialog.swift
 //  Picky
 //
-//  Adds an API token to Vault: its name, the value, where it may go and how it is attached, and who may use it and how. The
-//  value goes to the Keychain first and the Host is told after (PickyVaultStore.createItem); if the Host does not take the item
-//  the value is deleted again, so a failed add leaves nothing behind.
+//  Adds a web login or an API token to Vault: its name, the value (a password, or the token), where it may go (the sites of a login,
+//  or where a token goes and how it is attached), and who may use it and how. The value goes to the Keychain first and the Host is
+//  told after (PickyVaultStore.createItem); if the Host does not take the item the value is deleted again, so a failed add leaves
+//  nothing behind. A login's OTP is added from its detail afterwards.
 //
 
 import SwiftUI
@@ -12,7 +13,7 @@ import SwiftUI
 struct PickyHubVaultAddDialog: View {
     @ObservedObject var store: PickyVaultStore
     let onClose: () -> Void
-    @State private var values = PickyVaultFormValues()
+    @State private var values: PickyVaultFormValues
     /// What to fix, set when "Add" is pressed on a form that does not pass; cleared as soon as the user edits.
     @State private var issue: PickyVaultFormIssue?
     /// Why the Host or the Keychain did not take the item.
@@ -21,9 +22,23 @@ struct PickyHubVaultAddDialog: View {
     /// The Host answered `vaultNameTaken`: the name field is outlined until the user changes something.
     @State private var nameTaken = false
 
+    /// `startsAs`: the kind the dialog opens on. A web login is the usual one.
+    init(store: PickyVaultStore, startsAs kind: PickyVaultKind = .login, onClose: @escaping () -> Void) {
+        self.store = store
+        self.onClose = onClose
+        var form = PickyVaultFormValues()
+        form.kind = kind
+        _values = State(initialValue: form)
+    }
+
+    private var isLogin: Bool { values.kind == .login }
+
     private var canSubmit: Bool {
-        !values.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !values.token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasValue = isLogin
+            ? !values.password.isEmpty
+            : !values.token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !values.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && hasValue
             && !values.hostsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -32,13 +47,31 @@ struct PickyHubVaultAddDialog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubModalHeader(title: L10n.t("vault.add.title"), onClose: onClose)
+            HStack {
+                PickyHubVaultSegmentedControl(
+                    options: [
+                        .init(value: PickyVaultKind.login, title: L10n.t("vault.kind.login")),
+                        .init(value: PickyVaultKind.token, title: L10n.t("vault.kind.token")),
+                    ],
+                    selection: $values.kind,
+                    accessibilityLabel: L10n.t("vault.kind.label")
+                )
+                Spacer(minLength: 0)
+            }
             PickyHubVaultField(title: L10n.t("vault.field.name")) {
-                PickyHubVaultTextField(text: $values.name, placeholder: "Linear API", accessibilityLabel: L10n.t("vault.field.name"), isInvalid: nameInvalid)
+                PickyHubVaultTextField(text: $values.name, placeholder: isLogin ? "GitHub" : "Linear API", accessibilityLabel: L10n.t("vault.field.name"), isInvalid: nameInvalid)
             }
-            PickyHubVaultField(title: L10n.t("vault.field.token")) {
-                PickyHubVaultSecretField(text: $values.token, placeholder: L10n.t("vault.field.token.placeholder"), accessibilityLabel: L10n.t("vault.field.token"))
+            if isLogin {
+                PickyHubVaultLoginFields(values: $values, issue: issue)
+                PickyHubVaultField(title: L10n.t("vault.field.password")) {
+                    PickyHubVaultSecretField(text: $values.password, placeholder: L10n.t("vault.field.password.placeholder"), accessibilityLabel: L10n.t("vault.field.password"))
+                }
+            } else {
+                PickyHubVaultField(title: L10n.t("vault.field.token")) {
+                    PickyHubVaultSecretField(text: $values.token, placeholder: L10n.t("vault.field.token.placeholder"), accessibilityLabel: L10n.t("vault.field.token"))
+                }
+                PickyHubVaultTargetFields(values: $values, issue: issue)
             }
-            PickyHubVaultTargetFields(values: $values, issue: issue)
             PickyHubSettingsRowDivider()
             agentUse
             if let message = issue?.message ?? failure {
@@ -100,11 +133,11 @@ struct PickyHubVaultAddDialog: View {
             issue = nil
             failure = nil
             isAdding = true
-            let token = values.token
+            let value = isLogin ? values.password : values.token
             Task { @MainActor in
                 defer { isAdding = false }
                 do {
-                    try await store.createItem(item, value: token)
+                    try await store.createItem(item, value: value)
                     onClose()
                 } catch {
                     failure = PickyVaultErrorText.message(for: error)

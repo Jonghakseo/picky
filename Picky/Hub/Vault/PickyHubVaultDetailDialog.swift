@@ -2,10 +2,11 @@
 //  PickyHubVaultDetailDialog.swift
 //  Picky
 //
-//  One Vault item opened: where its token goes, who may use it and how, the permissions Pickles were given until they end, the
-//  latest uses, and the way to replace the value, edit the settings, or delete it. Changes to who may use it and how take effect at
-//  once (the list does the same); the value and the settings have their own Save, because a half-typed token or host must not
-//  reach the Keychain or the Host.
+//  One Vault item opened: where its token goes (a login's sites, username, password, and OTP), who may use it and how, the
+//  permissions Pickles were given until they end, the latest uses, and the way to show, copy, or replace the value, add or remove an
+//  OTP, edit the settings, or delete it. Changes to who may use it and how take effect at once (the list does the same); the value
+//  and the settings have their own Save, because a half-typed token or host must not reach the Keychain or the Host. A value shown
+//  or an OTP seed read for its code lives in this dialog's state only, and is dropped when the dialog closes.
 //
 
 import SwiftUI
@@ -13,9 +14,11 @@ import SwiftUI
 struct PickyHubVaultDetailDialog: View {
     @ObservedObject var store: PickyVaultStore
     let itemID: String
+    /// What the OTP registration may hand to an agent; absent where the Hub is not wired to the app (tests, renders).
+    var actions: PickyHubVaultActions?
     let onClose: () -> Void
 
-    private enum Mode { case view, edit }
+    private enum Mode { case view, edit, addOtp }
 
     @State private var mode = Mode.view
     @State private var form = PickyVaultFormValues()
@@ -30,6 +33,12 @@ struct PickyHubVaultDetailDialog: View {
     @State private var showsAllUses = false
     @State private var confirmsDelete = false
     @State private var isDeleting = false
+    /// The value (the token or the password) while the user has it showing. Read when asked, dropped on close.
+    @State private var revealedValue: String?
+    /// The login's OTP seed, read to make the current code. Held while the dialog is open.
+    @State private var otpSetup: PickyTOTP?
+    @State private var confirmsRemoveOtp = false
+    @State private var isRemovingOtp = false
 
     /// A line under the sections: what the last change did.
     private struct Notice: Equatable {
@@ -41,11 +50,22 @@ struct PickyHubVaultDetailDialog: View {
     private static let recentUseCount = 5
 
     /// `preloadedUses`: uses to show before the Host's answer arrives (a render of the dialog with its log filled in).
-    init(store: PickyVaultStore, itemID: String, onClose: @escaping () -> Void, preloadedUses: [PickyVaultUse]? = nil) {
+    init(
+        store: PickyVaultStore,
+        itemID: String,
+        actions: PickyHubVaultActions? = nil,
+        onClose: @escaping () -> Void,
+        preloadedUses: [PickyVaultUse]? = nil,
+        preloadedOtp: PickyTOTP? = nil,
+        startsAddingOtp: Bool = false
+    ) {
         self.store = store
         self.itemID = itemID
+        self.actions = actions
         self.onClose = onClose
         _uses = State(initialValue: preloadedUses)
+        _otpSetup = State(initialValue: preloadedOtp)
+        _mode = State(initialValue: startsAddingOtp ? .addOtp : .view)
     }
 
     var body: some View {
@@ -54,6 +74,8 @@ struct PickyHubVaultDetailDialog: View {
                 switch mode {
                 case .view: content(item)
                 case .edit: editForm(item)
+                case .addOtp:
+                    PickyHubVaultOtpDialog(store: store, item: item, actions: actions) { mode = .view }
                 }
             } else {
                 gone
@@ -66,7 +88,7 @@ struct PickyHubVaultDetailDialog: View {
 
     private func content(_ item: PickyVaultItem) -> some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            PickyHubModalHeader(meta: L10n.t("vault.detail.meta"), title: item.name, onClose: onClose)
+            PickyHubModalHeader(meta: L10n.t(item.kind == .login ? "vault.detail.meta.login" : "vault.detail.meta"), title: item.name, onClose: onClose)
             summary(item)
             PickyHubSettingsRowDivider()
             agentUse(item)
@@ -83,31 +105,75 @@ struct PickyHubVaultDetailDialog: View {
             footer(item)
         }
         .task(id: item.lastUsedAt) { await loadUses() }
+        .task(id: "\(item.otp != nil)-\(store.itemsWithoutOtp.contains(itemID))") { await loadOtp(item) }
         .onAppear { store.refreshValuePresence() }
-    }
-
-    private func summary(_ item: PickyVaultItem) -> some View {
-        PickyHubVaultSummaryBox {
-            valueRow
-            PickyHubVaultSummaryRow(label: L10n.t("vault.detail.hosts"), value: item.target.hosts.joined(separator: ", ")) {
-                PickyHubTextLink(title: "vault.detail.edit") { startEditing(item) }
-            }
-            PickyHubVaultSummaryRow(label: L10n.t("vault.detail.attach"), value: PickyVaultListPresentation.attachText(item.target))
-            PickyHubVaultSummaryRow(label: L10n.t("vault.detail.requests"), value: PickyVaultListPresentation.allowedRequestsText(item.target), monospaced: false)
+        .onDisappear {
+            revealedValue = nil
+            otpSetup = nil
         }
     }
 
-    /// The token row: dots, and "Replace". Replacing opens a field in its place; the old value stays until the new one is saved.
-    /// An item whose value this Mac does not hold (added from another Mac, or lost from the Keychain) says so instead of the
-    /// dots, and offers to add the value: until then no agent can use it. Only the presence is known here, never the value.
-    @ViewBuilder
-    private var valueRow: some View {
-        if isReplacingValue {
-            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                Text(verbatim: L10n.t("vault.detail.token"))
+    /// Reads the OTP seed for the code on show, unless this Mac has none (then the row says so).
+    private func loadOtp(_ item: PickyVaultItem) async {
+        guard item.otp != nil, !store.itemsWithoutOtp.contains(itemID) else {
+            otpSetup = nil
+            return
+        }
+        otpSetup = await store.otpSetup(of: itemID)
+    }
+
+    private func summary(_ item: PickyVaultItem) -> some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            PickyHubVaultSummaryBox {
+                if item.kind == .login {
+                    PickyHubVaultSummaryRow(label: L10n.t("vault.detail.sites"), value: item.target.hosts.joined(separator: ", ")) {
+                        PickyHubTextLink(title: "vault.detail.edit") { startEditing(item) }
+                    }
+                    PickyHubVaultSummaryRow(
+                        label: L10n.t("vault.detail.username"),
+                        value: (item.target.username ?? "").isEmpty ? L10n.t("vault.detail.username.none") : item.target.username ?? "",
+                        monospaced: !(item.target.username ?? "").isEmpty
+                    )
+                    valueRow(item)
+                    otpRow(item)
+                } else {
+                    valueRow(item)
+                    PickyHubVaultSummaryRow(label: L10n.t("vault.detail.hosts"), value: item.target.hosts.joined(separator: ", ")) {
+                        PickyHubTextLink(title: "vault.detail.edit") { startEditing(item) }
+                    }
+                    PickyHubVaultSummaryRow(label: L10n.t("vault.detail.attach"), value: PickyVaultListPresentation.attachText(item.target))
+                    PickyHubVaultSummaryRow(label: L10n.t("vault.detail.requests"), value: PickyVaultListPresentation.allowedRequestsText(item.target), monospaced: false)
+                }
+            }
+            if item.kind == .login {
+                Text(verbatim: L10n.t("vault.detail.login.caption"))
                     .pickyFont(size: PickyHubTheme.Typography.caption)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                PickyHubVaultSecretField(text: $newValue, placeholder: L10n.t("vault.field.token.placeholder"), accessibilityLabel: L10n.t("vault.detail.token.new"))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func valueLabel(_ item: PickyVaultItem) -> String {
+        L10n.t(item.kind == .login ? "vault.detail.password" : "vault.detail.token")
+    }
+
+    /// The value row: dots, with an eye to show it, "Copy", and "Replace". Replacing opens a field in its place; the old value stays
+    /// until the new one is saved. An item whose value this Mac does not hold (added from another Mac, or lost from the Keychain)
+    /// says so instead of the dots, and offers to add the value: until then no agent can use it. Whether the value is there is known
+    /// without reading it; it is read only when the user shows or copies it.
+    @ViewBuilder
+    private func valueRow(_ item: PickyVaultItem) -> some View {
+        if isReplacingValue {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                Text(verbatim: valueLabel(item))
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                PickyHubVaultSecretField(
+                    text: $newValue,
+                    placeholder: L10n.t(item.kind == .login ? "vault.field.password.placeholder" : "vault.field.token.placeholder"),
+                    accessibilityLabel: L10n.t(item.kind == .login ? "vault.detail.password.new" : "vault.detail.token.new")
+                )
                 HStack(spacing: PickyHubTheme.Spacing.related) {
                     Spacer(minLength: 0)
                     PickyHubButton(title: "common.cancel", role: .secondary) { stopReplacingValue() }
@@ -116,7 +182,7 @@ struct PickyHubVaultDetailDialog: View {
             }
         } else if store.itemsWithoutValue.contains(itemID) {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                PickyHubVaultSummaryRow(label: L10n.t("vault.detail.token"), value: L10n.t("vault.detail.token.missing"), monospaced: false, valueColor: PickyHubTheme.Colors.warning) {
+                PickyHubVaultSummaryRow(label: valueLabel(item), value: L10n.t("vault.detail.token.missing"), monospaced: false, valueColor: PickyHubTheme.Colors.warning) {
                     PickyHubTextLink(title: "vault.detail.token.add") {
                         notice = nil
                         isReplacingValue = true
@@ -128,12 +194,55 @@ struct PickyHubVaultDetailDialog: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
-            PickyHubVaultSummaryRow(label: L10n.t("vault.detail.token"), value: String(repeating: "•", count: 24), monospaced: true) {
-                PickyHubTextLink(title: "vault.detail.token.replace") {
-                    notice = nil
-                    isReplacingValue = true
+            PickyHubVaultSummaryRow(label: valueLabel(item), value: revealedValue ?? String(repeating: "•", count: 24), monospaced: true) {
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    PickyHubVaultIconButton(
+                        systemImage: revealedValue == nil ? "eye" : "eye.slash",
+                        label: L10n.t(revealedValue == nil ? "vault.detail.value.show" : "vault.detail.value.hide"),
+                        action: toggleReveal
+                    )
+                    PickyHubVaultIconButton(systemImage: "doc.on.doc", label: L10n.t("vault.detail.value.copy"), action: copyValue)
+                    PickyHubTextLink(title: "vault.detail.token.replace") {
+                        notice = nil
+                        revealedValue = nil
+                        isReplacingValue = true
+                    }
                 }
             }
+        }
+    }
+
+    /// The OTP row of a login: the current code and the time it still holds (computed here from the seed, never asked of the Host),
+    /// or the way to add one, or the sign that this Mac lost the seed.
+    @ViewBuilder
+    private func otpRow(_ item: PickyVaultItem) -> some View {
+        if item.otp == nil {
+            PickyHubVaultSummaryRow(label: L10n.t("vault.detail.otp"), value: L10n.t("vault.detail.otp.none"), monospaced: false, valueColor: PickyHubTheme.Colors.textTertiary) {
+                PickyHubTextLink(title: "vault.detail.otp.add") {
+                    notice = nil
+                    mode = .addOtp
+                }
+            }
+        } else if store.itemsWithoutOtp.contains(itemID) {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                PickyHubVaultSummaryRow(label: L10n.t("vault.detail.otp"), value: L10n.t("vault.detail.otp.missing"), monospaced: false, valueColor: PickyHubTheme.Colors.warning) {
+                    PickyHubTextLink(title: "vault.detail.otp.readd") {
+                        notice = nil
+                        mode = .addOtp
+                    }
+                }
+                Text(verbatim: L10n.t("vault.detail.otp.missing.detail"))
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else if let otpSetup {
+            PickyHubVaultOtpCodeRow(label: L10n.t("vault.detail.otp"), totp: otpSetup) { code in
+                copyToClipboard(code)
+                notice = Notice(kind: .success, message: L10n.t("vault.detail.value.copied"))
+            }
+        } else {
+            PickyHubVaultSummaryRow(label: L10n.t("vault.detail.otp"), value: "••• •••", monospaced: true, valueColor: PickyHubTheme.Colors.textTertiary)
         }
     }
 
@@ -171,11 +280,34 @@ struct PickyHubVaultDetailDialog: View {
                         .padding(.top, 1) // design-token-exception: aligns the label with the first radio's title
                     approvalChoices(item)
                 }
+                if let otp = item.otp {
+                    otpApprovalRow(otp)
+                }
             } else {
                 Text(verbatim: L10n.t("vault.agentUse.off"))
                     .pickyFont(size: PickyHubTheme.Typography.caption)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
             }
+        }
+    }
+
+    /// How the OTP is approved before it is typed, set apart from the password's choice above.
+    private func otpApprovalRow(_ otp: PickyVaultOtpSettings) -> some View {
+        HStack(spacing: 12) { // design-token-exception: label column gap of the proposal's agent-use block
+            Text(verbatim: L10n.t("vault.otp.approval.label"))
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .frame(width: 96, alignment: .leading) // design-token-exception: label column of the proposal's agent-use block
+            PickyHubMenuPicker(
+                title: L10n.t("vault.otp.approval.label"),
+                selection: Binding(get: { PickyVaultApprovalChoice(otp: otp) }, set: { update($0.otpPatch) }),
+                options: PickyVaultApprovalChoice.menuOptions(forOtp: otp)
+            )
+            .fixedSize()
+            Text(verbatim: L10n.t("vault.otp.approval.hint"))
+                .pickyFont(size: PickyHubTheme.Typography.caption)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            Spacer(minLength: 0)
         }
     }
 
@@ -261,7 +393,7 @@ struct PickyHubVaultDetailDialog: View {
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(grants) { grant in
                 HStack(spacing: PickyHubTheme.Spacing.related) {
-                    Text(verbatim: PickyVaultRequesterText.name(PickyVaultRequester(kind: .pickle, sessionId: grant.sessionId, label: grant.sessionLabel)))
+                    Text(verbatim: grantTitle(grant))
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
                         .foregroundColor(PickyHubTheme.Colors.textPrimary)
                         .lineLimit(1)
@@ -270,6 +402,13 @@ struct PickyHubVaultDetailDialog: View {
                 }
             }
         }
+    }
+
+    /// The Pickle that was allowed, and for a login which of its secrets.
+    private func grantTitle(_ grant: PickyVaultGrant) -> String {
+        let name = PickyVaultRequesterText.name(PickyVaultRequester(kind: .pickle, sessionId: grant.sessionId, label: grant.sessionLabel))
+        guard let item = store.item(id: itemID), let secret = PickyVaultGrantText.secretLabel(grant, in: item) else { return name }
+        return "\(name) · \(secret)"
     }
 
     // MARK: Uses
@@ -321,7 +460,23 @@ struct PickyHubVaultDetailDialog: View {
 
     @ViewBuilder
     private func footer(_ item: PickyVaultItem) -> some View {
-        if confirmsDelete {
+        if confirmsRemoveOtp {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                Text(verbatim: L10n.t("vault.otp.remove.confirm.title", item.name))
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: L10n.t("vault.otp.remove.confirm.message"))
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    Spacer(minLength: 0)
+                    PickyHubButton(title: "common.cancel", role: .secondary, isEnabled: !isRemovingOtp) { confirmsRemoveOtp = false }
+                    PickyHubButton(title: "vault.otp.remove.confirm.action", role: .danger, isBusy: isRemovingOtp) { removeOtp() }
+                }
+            }
+        } else if confirmsDelete {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
                 Text(verbatim: L10n.t("vault.delete.confirm.title", item.name))
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
@@ -342,6 +497,12 @@ struct PickyHubVaultDetailDialog: View {
                 PickyHubButton(title: "vault.delete.action", role: .danger) {
                     notice = nil
                     confirmsDelete = true
+                }
+                if item.otp != nil {
+                    PickyHubButton(title: "vault.otp.remove.action", role: .secondary) {
+                        notice = nil
+                        confirmsRemoveOtp = true
+                    }
                 }
                 Spacer(minLength: 0)
                 PickyHubButton(title: "common.close", role: .secondary, action: onClose)
@@ -369,7 +530,11 @@ struct PickyHubVaultDetailDialog: View {
                     isInvalid: issue == .nameMissing || issue == .nameTooLong || nameTaken
                 )
             }
-            PickyHubVaultTargetFields(values: $form, issue: issue)
+            if form.kind == .login {
+                PickyHubVaultLoginFields(values: $form, issue: issue)
+            } else {
+                PickyHubVaultTargetFields(values: $form, issue: issue)
+            }
             if let message = issue?.message ?? notice?.message {
                 PickyHubInlineStatus(tone: .error, message: message)
             }
@@ -427,6 +592,58 @@ struct PickyHubVaultDetailDialog: View {
         }
     }
 
+    private func toggleReveal() {
+        if revealedValue != nil {
+            revealedValue = nil
+            return
+        }
+        notice = nil
+        Task { @MainActor in
+            do {
+                guard let value = try await store.readValue(of: itemID) else {
+                    notice = Notice(kind: .error, message: L10n.t("vault.detail.token.missing"))
+                    return
+                }
+                revealedValue = value
+            } catch {
+                notice = Notice(kind: .error, message: PickyVaultErrorText.message(for: error))
+            }
+        }
+    }
+
+    /// Copies the value to the clipboard. It is read for this one copy and kept nowhere.
+    private func copyValue() {
+        notice = nil
+        Task { @MainActor in
+            do {
+                guard let value = try await store.readValue(of: itemID) else {
+                    notice = Notice(kind: .error, message: L10n.t("vault.detail.token.missing"))
+                    return
+                }
+                copyToClipboard(value)
+                notice = Notice(kind: .success, message: L10n.t("vault.detail.value.copied"))
+            } catch {
+                notice = Notice(kind: .error, message: PickyVaultErrorText.message(for: error))
+            }
+        }
+    }
+
+    private func removeOtp() {
+        isRemovingOtp = true
+        Task { @MainActor in
+            defer { isRemovingOtp = false }
+            do {
+                try await store.removeOtp(itemID: itemID)
+                otpSetup = nil
+                confirmsRemoveOtp = false
+                notice = Notice(kind: .success, message: L10n.t("vault.otp.removed"))
+            } catch {
+                confirmsRemoveOtp = false
+                notice = Notice(kind: .error, message: PickyVaultErrorText.message(for: error))
+            }
+        }
+    }
+
     private func saveValue() {
         let wasMissing = store.itemsWithoutValue.contains(itemID)
         do {
@@ -447,7 +664,7 @@ struct PickyHubVaultDetailDialog: View {
         notice = nil
         Task { @MainActor in
             do {
-                try await store.revokeGrant(itemID: grant.itemId, sessionID: grant.sessionId)
+                try await store.revokeGrant(itemID: grant.itemId, sessionID: grant.sessionId, secret: grant.secret)
             } catch {
                 notice = Notice(kind: .error, message: PickyVaultErrorText.message(for: error))
             }

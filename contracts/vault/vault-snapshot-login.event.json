@@ -1,0 +1,48 @@
+{
+  "id": "vault-event-snapshot-101",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-14T02:00:01.000Z",
+  "type": "vaultSnapshot",
+  "revision": 20,
+  "items": [
+    {
+      "id": "3c2b1a90-7e6d-4f5c-8b4a-9d8e7f6a5b03",
+      "name": "GitHub",
+      "kind": "login",
+      "target": {
+        "hosts": [
+          "github.com"
+        ],
+        "username": "me@example.com"
+      },
+      "enabled": true,
+      "subject": "main",
+      "approval": "ask",
+      "notifySeconds": 5,
+      "otp": {
+        "approval": "ask",
+        "notifySeconds": 5,
+        "askTimeoutSeconds": 30
+      },
+      "createdAt": "2026-11-14T01:00:00.000Z",
+      "updatedAt": "2026-11-14T02:00:00.000Z"
+    }
+  ],
+  "grants": [
+    {
+      "itemId": "3c2b1a90-7e6d-4f5c-8b4a-9d8e7f6a5b03",
+      "sessionId": "session-42",
+      "sessionLabel": "릴리즈 준비",
+      "secret": "otp",
+      "createdAt": "2026-11-14T01:55:00.000Z"
+    },
+    {
+      "itemId": "3c2b1a90-7e6d-4f5c-8b4a-9d8e7f6a5b03",
+      "sessionId": "session-42",
+      "sessionLabel": "릴리즈 준비",
+      "secret": "primary",
+      "createdAt": "2026-11-14T01:55:00.000Z"
+    }
+  ],
+  "notices": []
+}

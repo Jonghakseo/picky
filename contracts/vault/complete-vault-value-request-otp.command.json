@@ -1,0 +1,8 @@
+{
+  "id": "vault-cmd-value-101",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultValueRequest",
+  "requestId": "vault-value-21",
+  "value": "000000",
+  "expiresInSeconds": 18
+}

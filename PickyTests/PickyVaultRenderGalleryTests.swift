@@ -3,7 +3,8 @@
 //  PickyTests
 //
 //  Offscreen renders of the production Vault (인증 정보) surfaces: the Hub page (list, empty, not connected), the Add and detail
-//  dialogs, the Pickle's and the main agent's approval question, and the corner card of a waiting use. They mount the production
+//  dialogs (a token, a web login with and without an OTP), the OTP dialog, the approval question for a request, a login typed into a
+//  page, and an OTP registration, and the corner card of a waiting use. They mount the production
 //  views with fixed fixtures. Writes PNGs only when `PICKY_VAULT_GALLERY_OUTPUT` names an output directory, e.g. by
 //  `TEST_RUNNER_PICKY_VAULT_GALLERY_OUTPUT=/private/tmp/vault xcodebuild test -only-testing:PickyTests/PickyVaultRenderGalleryTests`.
 //  A render shows the static appearance; it does not prove a menu, a switch, a countdown, or focus.
@@ -44,18 +45,26 @@ struct PickyVaultRenderGalleryTests {
             PickyVaultItem(id: "github", name: "GitHub 개인 토큰", target: target(["api.github.com", "uploads.github.com"]), subject: .main, approval: .ask, createdAt: created, lastUsedAt: Self.now.addingTimeInterval(-3 * 86_400)),
             PickyVaultItem(id: "datadog", name: "Datadog", target: target(["api.datadoghq.com"]), subject: .both, approval: .ask, askTimeoutSeconds: 30, createdAt: created),
             PickyVaultItem(id: "figma", name: "Figma API", target: target(["api.figma.com"]), enabled: false, subject: .both, approval: .ask, createdAt: created),
+            PickyVaultItem(id: "aws", name: "AWS 콘솔", kind: .login, target: PickyVaultTarget(hosts: ["signin.aws.amazon.com"], username: "ops@example.com"), subject: .both, approval: .ask, otp: PickyVaultOtpSettings(approval: .ask, notifySeconds: 5), createdAt: created, lastUsedAt: Self.now.addingTimeInterval(-40 * 60)),
+            PickyVaultItem(id: "admin", name: "사내 어드민", kind: .login, target: PickyVaultTarget(hosts: ["admin.example.com"], username: "me@example.com"), subject: .main, approval: .notify, createdAt: created),
         ]
     }
 
-    /// `withoutValue`: ids of items whose value this Mac lacks (every other item has one).
+    /// `withoutValue`: ids of items whose value this Mac lacks (every other item has one, and a login with an OTP has its seed).
     private func store(items: [PickyVaultItem], grants: [PickyVaultGrant] = [], notices: [PickyVaultNotice] = [], withoutValue: Set<String> = [], connected: Bool = true, snapshot: Bool = true) -> PickyVaultStore {
         let values = PickyVaultInMemoryValueStore()
-        for item in items where !withoutValue.contains(item.id) { try? values.write("value", itemID: item.id) }
+        for item in items where !withoutValue.contains(item.id) {
+            try? values.write("value", itemID: item.id, slot: item.kind == .login ? .password : .token)
+            if item.otp != nil { try? values.write(Self.otp.normalizedLink, itemID: item.id, slot: .otp) }
+        }
         let store = PickyVaultStore(environment: .init(send: { _ in }, log: { _ in }, values: values))
         if connected { store.connectionStarted() }
         if snapshot { store.apply(PickyVaultSnapshot(revision: 1, items: items, grants: grants, notices: notices)) }
         return store
     }
+
+    /// The seed behind the AWS login's OTP, and the QR the OTP dialog "reads".
+    private static let otp = PickyTOTP(secret: Data("12345678901234567890".utf8), issuer: "Amazon Web Services", account: "ops@example.com")
 
     private func uses() -> [PickyVaultUse] {
         func use(_ id: Int, _ minutesAgo: Double, _ requester: PickyVaultRequester, _ target: String, _ approval: PickyVaultUseApproval, _ outcome: PickyVaultUseOutcome, detail: String? = nil) -> PickyVaultUse {
@@ -87,19 +96,21 @@ struct PickyVaultRenderGalleryTests {
     }
 
     /// The question a Pickle or the main agent asks, in the shape the daemon sends it (docs/vault-implementation.md 7.3).
-    private func approvalRequest(main: Bool, timeout: Int?) throws -> PickyExtensionUiRequest {
+    private func approvalRequest(main: Bool, timeout: Int?, item: String = "Sentry API", target: String = "GET sentry.io/api/0/projects/", route: String? = nil, secrets: [String]? = nil, scopes: [String]? = nil) throws -> PickyExtensionUiRequest {
         var params: [String: Any] = [
-            "item": "Sentry API",
+            "item": item,
             "requesterKind": main ? "main" : "pickle",
-            "target": "GET sentry.io/api/0/projects/",
-            "scopes": main ? ["once", "always"] : ["once", "session", "always"],
+            "target": target,
+            "scopes": scopes ?? (main ? ["once", "always"] : ["once", "session", "always"]),
         ]
+        if let route { params["route"] = route }
+        if let secrets { params["secrets"] = secrets }
         if !main { params["requesterLabel"] = "에러 리포트 정리" }
         if main { params["requesterLabel"] = "Picky" }
         if let timeout { params["timeoutSeconds"] = timeout }
         let object: [String: Any] = [
             "id": "q-\(main ? "main" : "pickle")", "sessionId": main ? "picky" : "s1", "method": "askUserQuestion",
-            "title": "Use Sentry API?", "createdAt": ISO8601DateFormatter().string(from: Self.now.addingTimeInterval(-6)),
+            "title": "Use \(item)?", "createdAt": ISO8601DateFormatter().string(from: Self.now.addingTimeInterval(-6)),
             "questions": [["id": "scope", "type": "radio", "options": ["once", "session", "always"].map { ["value": $0, "label": $0] }]],
             "presentation": ["code": "vaultUseApproval", "params": params],
         ]
@@ -131,6 +142,13 @@ struct PickyVaultRenderGalleryTests {
         let detailStore = stores.detail
         let emptyStore = stores.empty
         let pickleCard = try approvalRequest(main: false, timeout: 30).localizedForDisplay()
+        let loginCard = try approvalRequest(main: false, timeout: 30, item: "GitHub", target: "github.com/login", route: "browser", secrets: ["password", "otp"], scopes: ["once", "session", "always"]).localizedForDisplay()
+        let enrollCard = try approvalRequest(main: true, timeout: nil, item: "AWS 콘솔", target: "signin.aws.amazon.com/mfa", route: "otpEnroll", scopes: ["once"]).localizedForDisplay()
+        let hubActions = PickyHubVaultActions(
+            delegateOtp: { _ in .main }, openConversation: {}, openPickle: { _ in },
+            findQROnScreen: { .failure(.noQR) }
+        )
+        let awsItem = detailStore.item(id: "aws")!
         let commands = PickySessionListViewModel(client: FakePickyAgentClient())
         let navigator = PickyHubNavigator()
         let modalHost = PickyHubModalHost()
@@ -164,6 +182,8 @@ struct PickyVaultRenderGalleryTests {
         let detailWithUses = PickyHubVaultDetailDialog(store: detailStore, itemID: "sentry", onClose: {}, preloadedUses: uses())
         let detailQuiet = PickyHubVaultDetailDialog(store: detailStore, itemID: "linear", onClose: {}, preloadedUses: [])
         let detailMissing = PickyHubVaultDetailDialog(store: detailStore, itemID: "datadog", onClose: {}, preloadedUses: [])
+        let detailLogin = PickyHubVaultDetailDialog(store: detailStore, itemID: "aws", onClose: {}, preloadedUses: [], preloadedOtp: Self.otp)
+        let detailLoginNoOtp = PickyHubVaultDetailDialog(store: detailStore, itemID: "admin", onClose: {}, preloadedUses: [])
 
         return [
             Scene(name: "page-list", width: 830) { page(populated) },
@@ -172,12 +192,28 @@ struct PickyVaultRenderGalleryTests {
             Scene(name: "page-empty", width: 830) { page(emptyStore) },
             Scene(name: "page-disconnected", width: 830) { page(self.store(items: [], connected: false, snapshot: false)) },
             Scene(name: "dialog-add", width: 560) { dialog(PickyHubVaultAddDialog(store: populated, onClose: {})) },
+            Scene(name: "dialog-add-token", width: 560) { dialog(PickyHubVaultAddDialog(store: populated, startsAs: .token, onClose: {})) },
             Scene(name: "dialog-detail", width: 560) { dialog(detailWithUses) },
             Scene(name: "dialog-detail-notify", width: 560) { dialog(detailQuiet) },
             Scene(name: "dialog-detail-missing-value", width: 560) { dialog(detailMissing) },
+            Scene(name: "dialog-detail-login", width: 560) { dialog(detailLogin) },
+            Scene(name: "dialog-detail-login-no-otp", width: 560) { dialog(detailLoginNoOtp) },
+            Scene(name: "dialog-otp-add", width: 560) { dialog(PickyHubVaultOtpDialog(store: populated, item: awsItem, actions: hubActions, onClose: {}).padding(PickyHubTheme.Spacing.cardInset)) },
+            Scene(name: "dialog-otp-read", width: 560) { dialog(PickyHubVaultOtpDialog(store: populated, item: awsItem, actions: hubActions, preloadedPreview: PickyVaultOtpPreview(totp: Self.otp), onClose: {}).padding(PickyHubTheme.Spacing.cardInset)) },
+            Scene(name: "dialog-otp-sent", width: 560) { dialog(PickyHubVaultOtpDialog(store: populated, item: awsItem, actions: hubActions, preloadedDelegation: .main, onClose: {}).padding(PickyHubTheme.Spacing.cardInset)) },
             Scene(name: "approval-pickle", width: PickyHUDDockLayout.detailWidth, backdrop: .hud) {
                 strip("지난 24시간 에러를 Sentry에서 가져올게요.") {
                     PickyQuestionBubbleView(request: pickleCard, cancelledAt: nil, isActiveRequest: true, commands: commands, draftStore: PickyQuestionDraftStore())
+                }
+            },
+            Scene(name: "approval-login", width: PickyHUDDockLayout.detailWidth, backdrop: .hud) {
+                strip("GitHub에 로그인해서 이슈를 확인할게요.") {
+                    PickyQuestionBubbleView(request: loginCard, cancelledAt: nil, isActiveRequest: true, commands: commands, draftStore: PickyQuestionDraftStore())
+                }
+            },
+            Scene(name: "approval-otp-enroll", width: PickyHUDDockLayout.detailWidth, backdrop: .hud) {
+                strip("AWS 콘솔에 OTP를 설정할게요.") {
+                    PickyQuestionBubbleView(request: enrollCard, cancelledAt: nil, isActiveRequest: true, commands: commands, draftStore: PickyQuestionDraftStore())
                 }
             },
             Scene(name: "approval-main", width: PickyMainQuestionPanelLayout.panelWidth, backdrop: .desktop) {

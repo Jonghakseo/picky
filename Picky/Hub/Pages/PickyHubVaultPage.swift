@@ -2,9 +2,9 @@
 //  PickyHubVaultPage.swift
 //  Picky
 //
-//  Vault (인증 정보): the API tokens the user keeps for Picky and Pickles to use, and the rules for each (docs/vault-plan.md,
-//  docs/vault-implementation.md). The Host keeps the items and the rules (`PickyVaultStore` draws its snapshot); the values stay
-//  in this Mac's Keychain. The page lists the items with the two choices that matter most on the row, who may use it and what
+//  Vault (인증 정보): the web logins and API tokens the user keeps for Picky and Pickles to use, and the rules for each
+//  (docs/vault-plan.md, docs/vault-implementation.md). The Host keeps the items and the rules (`PickyVaultStore` draws its
+//  snapshot); the values stay in this Mac's Keychain. The page lists the items with the two choices that matter most on the row, who may use it and what
 //  happens before it is used; the rest opens in a dialog. Layout and wording follow the proposal
 //  (.agents/skills/picky-swift-ui-mockup/references/vault/VaultMockup.swift).
 //
@@ -15,13 +15,47 @@ struct PickyHubVaultPage: View {
     let dependencies: PickyHubDependencies
 
     var body: some View {
-        PickyHubVaultContent(store: dependencies.vault, modalHost: dependencies.modalHost)
+        PickyHubVaultContent(store: dependencies.vault, modalHost: dependencies.modalHost, actions: actions)
+    }
+
+    /// What handing an OTP registration to an agent needs from the app: the main agent's conversation, a new Pickle in the default
+    /// folder (the way the Gmail setup starts one), and the screen capture the app already has.
+    private var actions: PickyHubVaultActions {
+        let dependencies = dependencies
+        let settings = dependencies.settingsStore
+        let opener = dependencies.pickleOpener
+        let navigator = dependencies.navigator
+        return PickyHubVaultActions(
+            delegateOtp: { item in
+                switch PickyVaultOtpDelegate(subject: item.subject) {
+                case .main:
+                    // Neutral context with the `text` source: the turn it starts is the user's own.
+                    _ = try await dependencies.companionManager.submitToMainAgent(
+                        PickyVaultOtpHandoff.mainSubmission(itemName: item.name, hosts: item.target.hosts, locale: LocaleManager.shared.effectiveLocale)
+                    )
+                    return .main
+                case .pickle:
+                    let launcher = PickyGmailSetupPickleLauncher(
+                        sessions: dependencies.sessionListViewModel,
+                        defaultCwd: { settings.load().normalizedPaths().defaultCwd },
+                        openPickle: { opener.open($0) },
+                        instruction: { PickyVaultOtpHandoff.instruction(itemName: item.name, hosts: item.target.hosts, locale: LocaleManager.shared.effectiveLocale) }
+                    )
+                    return .pickle(try await launcher.start())
+                }
+            },
+            openConversation: { navigator.showConversation() },
+            openPickle: { opener.open($0) },
+            findQROnScreen: { await PickyVaultScreenQRFinder.find() }
+        )
     }
 }
 
 struct PickyHubVaultContent: View {
     @ObservedObject var store: PickyVaultStore
     let modalHost: PickyHubModalHost
+    /// What the OTP dialog needs from the app to hand registration to an agent. Absent in tests and renders.
+    var actions: PickyHubVaultActions?
     @State private var tab = PickyVaultTab.all
     @State private var query = ""
     /// Why the last change from the list did not go through; cleared by the next change that does.
@@ -128,7 +162,7 @@ struct PickyHubVaultContent: View {
                         onToggle: { change(item.id, PickyVaultItemPatch(enabled: $0)) },
                         onSubject: { change(item.id, PickyVaultItemPatch(subject: $0.subject)) },
                         onApproval: { change(item.id, $0.patch) },
-                        isMissingValue: store.itemsWithoutValue.contains(item.id)
+                        isMissingValue: store.itemsWithoutValue.contains(item.id) || store.itemsWithoutOtp.contains(item.id)
                     )
                 }
             }
@@ -145,7 +179,7 @@ struct PickyHubVaultContent: View {
 
     // MARK: - Empty
 
-    /// Nothing is kept yet: the one way in. More ways (importing from another app) come later.
+    /// Nothing is kept yet: the one way in (a web login or an API token). More ways (importing from another app) come later.
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             Text(verbatim: L10n.t("vault.empty.title"))
@@ -203,8 +237,9 @@ struct PickyHubVaultContent: View {
     private func presentDetail(_ itemID: String) {
         failure = nil
         let name = store.item(id: itemID)?.name ?? L10n.t("hub.nav.vault")
+        let actions = actions
         modalHost.present(width: 560, accessibilityLabel: name) {
-            PickyHubVaultDetailDialog(store: store, itemID: itemID, onClose: { [weak modalHost] in modalHost?.dismiss() })
+            PickyHubVaultDetailDialog(store: store, itemID: itemID, actions: actions, onClose: { [weak modalHost] in modalHost?.dismiss() })
         }
     }
 }

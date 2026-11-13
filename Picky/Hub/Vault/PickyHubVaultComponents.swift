@@ -222,6 +222,42 @@ struct PickyHubVaultSectionTitle: View {
     }
 }
 
+// MARK: - Small controls
+
+/// "OTP" beside a login's name: the login has a one-time password registered.
+struct PickyHubVaultOtpBadge: View {
+    var body: some View {
+        Text(verbatim: L10n.t("vault.otp.badge"))
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+            .foregroundColor(PickyHubTheme.Colors.badgeText)
+            .padding(.horizontal, DS.Spacing.space2)
+            .frame(height: 18) // design-token-exception: badge height, a line taller than its caption text, one point under the result badge
+            .background(Capsule(style: .continuous).fill(PickyHubTheme.Colors.navHighlight))
+            .fixedSize()
+            .accessibilityLabel(Text(verbatim: L10n.t("vault.otp.badge.accessibility")))
+    }
+}
+
+/// A glyph-only button for a row of the summary box: show, hide, copy.
+struct PickyHubVaultIconButton: View {
+    let systemImage: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .pickyFont(size: 11)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .frame(width: 22, height: PickyHubTheme.Control.minimumHeight) // design-token-exception: hit target as wide as the glyph plus a margin
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(Text(verbatim: label))
+    }
+}
+
 // MARK: - Use log
 
 /// A small tinted label beside a use: what came of it.
@@ -333,7 +369,7 @@ struct PickyHubVaultRow: View {
     private var titleButton: some View {
         Button(action: onOpen) {
             HStack(alignment: .center, spacing: 12) { // design-token-exception: icon-to-text gap of the proposal's row
-                Image(systemName: "key.horizontal")
+                Image(systemName: item.kind == .login ? "person.badge.key" : "key.horizontal")
                     .pickyFont(size: 13, weight: .medium)
                     .foregroundColor(item.enabled ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textTertiary)
                     .frame(width: 30, height: 30) // design-token-exception: kind icon tile of the proposal's row
@@ -345,6 +381,7 @@ struct PickyHubVaultRow: View {
                             .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
                             .foregroundColor(item.enabled ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
                             .lineLimit(1)
+                        if item.otp != nil { PickyHubVaultOtpBadge() }
                         if isMissingValue {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .pickyFont(size: 11)

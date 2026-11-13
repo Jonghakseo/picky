@@ -717,6 +717,7 @@ private extension PickyEventEnvelope {
             case .snapshot(let snapshot): return "type=vaultSnapshot id=\(id) revision=\(snapshot.revision) items=\(snapshot.items.count) grants=\(snapshot.grants.count) notices=\(snapshot.notices.count)"
             case .commandResult(let result): return "type=vaultCommandResult id=\(id) command=\(result.commandId) item=\(result.item?.id ?? "none") uses=\(result.uses?.count ?? 0)"
             case .valueRequested(let request): return "type=vaultValueRequested id=\(id) request=\(request.requestId) item=\(request.itemId)"
+            case .otpEnrollRequested(let request): return "type=vaultOtpEnrollRequested id=\(id) request=\(request.requestId) item=\(request.itemId)"
             }
         case .githubConnectorUpdated(let update):
             // The one-time login code stays out of the log.

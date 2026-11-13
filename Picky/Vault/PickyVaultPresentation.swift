@@ -85,9 +85,36 @@ enum PickyVaultApprovalChoice: Hashable, Sendable {
         }
     }
 
+    /// A login's OTP is approved by its own three numbers, the same choices as the password's.
+    init(otp: PickyVaultOtpSettings) {
+        switch otp.approval {
+        case .direct: self = .direct
+        case .notify: self = .notify(seconds: otp.notifySeconds)
+        case .ask, .unknown: self = otp.askTimeoutSeconds.map { .askThenDeny(seconds: $0) } ?? .ask
+        }
+    }
+
+    /// The change that makes a login's OTP behave as this choice (the OTP's counterpart of `patch`).
+    var otpPatch: PickyVaultItemPatch {
+        switch self {
+        case .direct: PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(approval: .direct)))
+        case .notify(let seconds): PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(approval: .notify, notifySeconds: seconds)))
+        case .ask: PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(approval: .ask, askTimeout: .clear)))
+        case .askThenDeny(let seconds): PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(approval: .ask, askTimeout: .seconds(seconds))))
+        }
+    }
+
     /// The menu's entries for `item`: the standard ones, plus the item's own number when it set one the menu does not offer.
     static func options(for item: PickyVaultItem?) -> [PickyVaultApprovalChoice] {
-        let current = item.map(PickyVaultApprovalChoice.init(item:))
+        options(current: item.map(PickyVaultApprovalChoice.init(item:)))
+    }
+
+    /// The menu's entries for a login's OTP.
+    static func options(forOtp otp: PickyVaultOtpSettings?) -> [PickyVaultApprovalChoice] {
+        options(current: otp.map(PickyVaultApprovalChoice.init(otp:)))
+    }
+
+    private static func options(current: PickyVaultApprovalChoice?) -> [PickyVaultApprovalChoice] {
         var notify = notifySecondsOptions
         var deny = denySecondsOptions
         if case .notify(let seconds)? = current, !notify.contains(seconds) { notify = (notify + [seconds]).sorted() }
@@ -98,6 +125,11 @@ enum PickyVaultApprovalChoice: Hashable, Sendable {
     @MainActor
     static func menuOptions(for item: PickyVaultItem?) -> [PickyNativeMenuOption<PickyVaultApprovalChoice>] {
         options(for: item).map { PickyNativeMenuOption(value: $0, title: $0.title) }
+    }
+
+    @MainActor
+    static func menuOptions(forOtp otp: PickyVaultOtpSettings?) -> [PickyNativeMenuOption<PickyVaultApprovalChoice>] {
+        options(forOtp: otp).map { PickyNativeMenuOption(value: $0, title: $0.title) }
     }
 }
 
@@ -153,13 +185,15 @@ enum PickyVaultTab: Hashable, CaseIterable, Sendable {
 enum PickyVaultListPresentation {
     static func count(_ tab: PickyVaultTab, in items: [PickyVaultItem]) -> Int { items.filter(tab.contains).count }
 
-    /// The items in a tab that match the search. The search reads the name and the hosts, ignoring case.
+    /// The items in a tab that match the search. The search reads the name, the hosts, and a login's username, ignoring case.
     static func items(_ items: [PickyVaultItem], tab: PickyVaultTab, query: String) -> [PickyVaultItem] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return items.filter { item in
             guard tab.contains(item) else { return false }
             guard !needle.isEmpty else { return true }
-            return item.name.localizedCaseInsensitiveContains(needle) || item.target.hosts.contains { $0.localizedCaseInsensitiveContains(needle) }
+            return item.name.localizedCaseInsensitiveContains(needle)
+                || item.target.hosts.contains { $0.localizedCaseInsensitiveContains(needle) }
+                || (item.target.username?.localizedCaseInsensitiveContains(needle) ?? false)
         }
     }
 
@@ -170,11 +204,12 @@ enum PickyVaultListPresentation {
         return more > 0 ? L10n.t("vault.row.hosts.more", first, Int64(more)) : first
     }
 
-    /// The row's second line: where the token goes, and when it was last used.
+    /// The row's second line: where the token goes (a login's site and username), and when it was last used.
     static func subtitle(_ item: PickyVaultItem, now: Date = Date()) -> String {
-        let hosts = hostsText(item.target)
-        guard let lastUsed = item.lastUsedAt else { return hosts }
-        return "\(hosts) · \(L10n.t("vault.row.lastUsed", relative(lastUsed, now: now)))"
+        var parts = [hostsText(item.target)]
+        if item.kind == .login, let username = item.target.username, !username.isEmpty { parts.append(username) }
+        if let lastUsed = item.lastUsedAt { parts.append(L10n.t("vault.row.lastUsed", relative(lastUsed, now: now))) }
+        return parts.joined(separator: " · ")
     }
 
     static func relative(_ date: Date, now: Date) -> String {
@@ -210,6 +245,16 @@ enum PickyVaultRequesterText {
         case .pickle:
             return label.flatMap { $0.isEmpty ? nil : L10n.t("vault.requester.pickle.named", $0) } ?? L10n.t("vault.requester.pickle")
         }
+    }
+}
+
+// MARK: - Remembered permissions
+
+enum PickyVaultGrantText {
+    /// Which secret a remembered permission covers, when it is the OTP's ("OTP"); the password's and the token's are the item's own.
+    static func secretLabel(_ grant: PickyVaultGrant, in item: PickyVaultItem) -> String? {
+        guard item.kind == .login else { return nil }
+        return grant.secret == .otp ? L10n.t("vault.grants.secret.otp") : L10n.t("vault.grants.secret.password")
     }
 }
 
@@ -261,7 +306,7 @@ enum PickyVaultUsePresentation {
             result = L10n.t("vault.use.result.unknown")
             tone = .neutral
         }
-        let what = note.map { "\(use.target) · \($0)" } ?? use.target
+        let what = [routeLabel(use.route), use.target, note].compactMap { $0 }.joined(separator: " · ")
         return PickyVaultUseRowPresentation(id: use.id, who: PickyVaultRequesterText.name(use.requester), what: what, result: result, tone: tone, at: use.at)
     }
 
@@ -273,6 +318,15 @@ enum PickyVaultUsePresentation {
         formatter.dateStyle = .short
         formatter.timeStyle = .short
         return formatter.string(from: date)
+    }
+
+    /// What a use that is not a request did: "Typed a login", "Registered an OTP". A request needs no label.
+    private static func routeLabel(_ route: PickyVaultUseRoute) -> String? {
+        switch route {
+        case .http, .unknown: nil
+        case .browser: L10n.t("vault.use.route.browser")
+        case .otpEnroll: L10n.t("vault.use.route.otpEnroll")
+        }
     }
 
     private static func approvalNote(_ approval: PickyVaultUseApproval) -> String? {
@@ -297,6 +351,13 @@ enum PickyVaultUsePresentation {
         case "vaultAppUnavailable": return L10n.t("vault.use.refused.appUnavailable")
         case "vaultValueMissing": return L10n.t("vault.use.refused.valueMissing")
         case "vaultRequestFailed": return L10n.t("vault.use.refused.requestFailed")
+        case "vaultPageMismatch": return L10n.t("vault.use.refused.pageMismatch")
+        case "vaultBrowserUnavailable": return L10n.t("vault.use.refused.browserUnavailable")
+        case "vaultFillFailed": return L10n.t("vault.use.refused.fillFailed")
+        case "vaultOtpMissing": return L10n.t("vault.use.refused.otpMissing")
+        case "vaultOtpExists": return L10n.t("vault.use.refused.otpExists")
+        case "vaultOtpNoQr": return L10n.t("vault.use.refused.otpNoQr")
+        case "vaultOtpUnsupported": return L10n.t("vault.use.refused.otpUnsupported")
         default: return L10n.t("vault.use.refused.other")
         }
     }

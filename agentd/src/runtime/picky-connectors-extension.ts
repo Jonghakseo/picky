@@ -24,6 +24,8 @@ const GRANT_LOOKUP_TIMEOUT_MS = 5_000;
 
 export interface PickyConnectorsExtensionOptions {
   fetch?: typeof fetch;
+  /** Which of the allowed services' tools exist in this session. Default: all of them. */
+  allow?: (tool: GoogleToolSpec) => boolean;
 }
 
 export function createPickyConnectorsExtension(access: ConnectorsAccess, options: PickyConnectorsExtensionOptions = {}): InlineExtension {
@@ -44,7 +46,7 @@ export async function registerGoogleTools(pi: Pick<ExtensionAPI, "registerTool" 
   const sync = async (): Promise<void> => {
     const services = await withTimeout(access.grantedGoogleServices(), GRANT_LOOKUP_TIMEOUT_MS).catch((): GoogleService[] => []);
     for (const spec of googleToolsForServices(services)) {
-      if (registered.has(spec.name)) continue;
+      if (registered.has(spec.name) || options.allow?.(spec) === false) continue;
       registered.add(spec.name);
       pi.registerTool(toTool(spec, access, spec.service === "gmail" ? apis.gmail : apis.workspace));
     }

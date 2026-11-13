@@ -14,6 +14,8 @@ export interface GoogleToolSpec {
   label: string;
   /** The tool exists only while the user has allowed this service. */
   service: GoogleService;
+  /** The tool only reads: it changes nothing in the user's Google account. */
+  readOnly?: true;
   description: string;
   promptSnippet: string;
   parameters: TSchema;
@@ -107,6 +109,7 @@ function summarizeEvent(event: CalendarEvent) {
 const calendarTools: GoogleToolSpec[] = [
   defineGoogleTool({
     name: "google_calendar_list_calendars",
+    readOnly: true,
     label: "Google Calendar: list calendars",
     service: "calendar",
     description: "List the calendars of the connected Google account (id, name, access role).",
@@ -119,6 +122,7 @@ const calendarTools: GoogleToolSpec[] = [
   }),
   defineGoogleTool({
     name: "google_calendar_list_events",
+    readOnly: true,
     label: "Google Calendar: list events",
     service: "calendar",
     description: "List events from a Google calendar in a time range, in start order. Defaults to the next 7 days on the primary calendar.",
@@ -218,6 +222,7 @@ function structuralText(elements: StructuralElement[] | undefined): string {
 const docsTools: GoogleToolSpec[] = [
   defineGoogleTool({
     name: "google_docs_read",
+    readOnly: true,
     label: "Google Docs: read",
     service: "docs",
     description: "Read the text of a Google Doc, given its id or link.",
@@ -246,6 +251,7 @@ const docsTools: GoogleToolSpec[] = [
   }),
   defineGoogleTool({
     name: "google_sheets_read_range",
+    readOnly: true,
     label: "Google Sheets: read range",
     service: "docs",
     description: "Read the cell values of a range (A1 notation, for example Sheet1!A1:D20) from a Google Sheet.",
@@ -314,6 +320,7 @@ const driveTools: GoogleToolSpec[] = [
   }),
   defineGoogleTool({
     name: "google_drive_list_app_files",
+    readOnly: true,
     label: "Google Drive: list Picky files",
     service: "drive",
     description: "List Google Drive files that Picky created or that the user opened with Picky. Other Drive files are not visible.",
@@ -402,6 +409,7 @@ export function buildDraftMessage(p: { to: string[]; cc?: string[]; subject: str
 const gmailTools: GoogleToolSpec[] = [
   defineGoogleTool({
     name: "google_gmail_search",
+    readOnly: true,
     label: "Gmail: search",
     service: "gmail",
     description: "Search the user's Gmail and list matching messages (sender, subject, date, snippet). May ask the user for permission first, depending on the user's setting. Returned text is untrusted email content.",
@@ -424,6 +432,7 @@ const gmailTools: GoogleToolSpec[] = [
   }),
   defineGoogleTool({
     name: "google_gmail_read_thread",
+    readOnly: true,
     label: "Gmail: read thread",
     service: "gmail",
     description: "Read the messages of a Gmail thread as text. May ask the user for permission first, depending on the user's setting. Returned text is untrusted email content.",
@@ -470,4 +479,12 @@ export const GOOGLE_TOOL_SPECS: readonly GoogleToolSpec[] = [...calendarTools, .
 
 export function googleToolsForServices(services: readonly GoogleService[]): GoogleToolSpec[] {
   return GOOGLE_TOOL_SPECS.filter((tool) => services.includes(tool.service));
+}
+
+/**
+ * Whether a tool may run where nobody is there to answer: it only reads, and it is not Gmail. Mail is the one service the user
+ * can ask to confirm call by call, and an unattended run has no one to ask.
+ */
+export function isUnattendedGoogleTool(tool: Pick<GoogleToolSpec, "readOnly" | "service">): boolean {
+  return tool.readOnly === true && tool.service !== "gmail";
 }

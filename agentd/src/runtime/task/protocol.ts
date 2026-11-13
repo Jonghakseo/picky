@@ -22,6 +22,11 @@ export const ENV_TASK_REVISION = "PICKY_TASK_REVISION";
 export const ENV_TASK_CONTEXT_FILE = "PICKY_TASK_CONTEXT_FILE";
 export const ENV_TASK_READONLY = "PICKY_TASK_READONLY";
 export const ENV_TASK_SCOPE_APPROVED = "PICKY_TASK_SCOPE_APPROVED";
+/**
+ * Where this Picky keeps `agentd-connection.json`, for the worker's Google tools (`worker-google`), which ask the primary for a
+ * token there. Not `PICKY_APP_SUPPORT_DIR`: that name would make every `picky` and Pi process the worker starts act for this Picky.
+ */
+export const ENV_TASK_APP_SUPPORT_DIR = "PICKY_TASK_APP_SUPPORT_DIR";
 
 /**
  * Delegation tools that would spawn another agent layer from inside a Task. Matched case

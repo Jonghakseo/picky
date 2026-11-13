@@ -736,6 +736,50 @@ describe("auto-management", () => {
     expect(h.handOffs[1]!.reference).toMatchObject({ conflict: true });
   });
 
+  it("takes back a waiting conflict once a new head is pushed, before GitHub has worked out the new one", async () => {
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    await h.service.detail("s1", REF, true);
+    await h.after(0); // the summary read that opening queued behind the list
+    pr.mergeState = "DIRTY";
+    await h.after(6 * MIN);
+    expect(h.summary("s1")?.activity).toMatchObject({ kind: "conflict" });
+
+    // Inside the batch window the Pickle (or a person) pushes; GitHub has not computed the new head's merge state yet.
+    pr.headSha = "e".repeat(40);
+    pr.mergeState = "UNKNOWN";
+    await h.after(30_000);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(0);
+
+    // The new head conflicting is news of its own.
+    pr.mergeState = "DIRTY";
+    await h.after(30_000);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.reference).toMatchObject({ conflict: true });
+  });
+
+  it("hands over a conflict after the user closed one while auto-management was off and turned it on again", async () => {
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    pr.mergeState = "DIRTY";
+    await h.after(6 * MIN);
+    // Before its batch window ends the user turns auto-management off and opens the PR on GitHub, which closes the notice.
+    h.service.setAutoManage("s1", REF, false, {});
+    h.service.dismissActivity("s1", REF);
+    expect(h.summary("s1")?.activity).toBeNull();
+    // The base moves; the Host reads while GitHub still works it out, and auto-management is turned on again.
+    pr.mergeState = "UNKNOWN";
+    await h.after(6 * MIN);
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    pr.mergeState = "DIRTY";
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.reference).toMatchObject({ conflict: true });
+  });
+
   it("hands over a conflict that stands when auto-management is turned on", async () => {
     const pr = await h.linked();
     pr.mergeState = "DIRTY";

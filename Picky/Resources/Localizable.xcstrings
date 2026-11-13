@@ -50725,98 +50725,6 @@
         }
       }
     },
-    "hub.memory.install.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install memory"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메모리 기능을 설치하세요"
-          }
-        }
-      }
-    },
-    "hub.memory.install.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install Memory Layer to review, edit, and delete the rules and decisions you ask Picky to remember."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory Layer를 설치하면 기억해 달라고 한 규칙과 결정을 여기에서 확인·수정·삭제할 수 있어요."
-          }
-        }
-      }
-    },
-    "hub.memory.install.existing": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Your %lld saved memory carries over."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Your %lld saved memories carry over."
-                }
-              }
-            }
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이미 저장된 메모리 %lld개도 이어서 쓸 수 있어요."
-          }
-        }
-      }
-    },
-    "hub.memory.update.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Update Memory Layer"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory Layer를 업데이트하세요"
-          }
-        }
-      }
-    },
-    "hub.memory.update.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Version %@ can't safely share memory files with Picky. Updating keeps your saved memories."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설치된 %@ 버전은 Picky와 메모리 파일을 함께 쓰기에 안전하지 않아요. 업데이트해도 저장된 메모리는 그대로 남아요."
-          }
-        }
-      }
-    },
     "hub.memory.search": {
       "localizations": {
         "en": {
@@ -50989,6 +50897,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 프로젝트에서만 참고"
+          }
+        }
+      }
+    },
+    "hub.memory.unused.reason": {
+      "comment": "%1$lld: whole days without a read (30 or more). %2$lld: conversations that listed the memory in that time (5 or more)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its title was listed in %2$lld conversations over %1$lld days, and none read it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld일 동안 대화 %2$lld개에 제목이 보였지만 읽히지 않았어요."
+          }
+        }
+      }
+    },
+    "hub.memory.usage.saved": {
+      "comment": "%@ is a date",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 저장"
+          }
+        }
+      }
+    },
+    "hub.memory.usage.savedApprox": {
+      "comment": "The exact save date was not recorded; %@ is the latest it can be",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved %@ or earlier"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 또는 그 전에 저장"
+          }
+        }
+      }
+    },
+    "hub.memory.usage.recalled": {
+      "comment": "%1$lld: times a conversation read the whole memory. %2$@: date of the last read",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads: %1$lld, last %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽힌 횟수 %1$lld, 마지막 %2$@"
+          }
+        }
+      }
+    },
+    "hub.memory.usage.neverRecalled": {
+      "comment": "%@ is the date Picky started counting reads of this memory",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not read since %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@부터 읽힌 적 없음"
           }
         }
       }
@@ -51594,22 +51587,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "제목은 200자 이내의 한 줄로, 주제는 영문·숫자·한글로 적어 주세요. 주제 이름으로 memory는 쓸 수 없어요."
-          }
-        }
-      }
-    },
-    "hub.memory.install.retry": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retry installation"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설치 다시 시도"
           }
         }
       }

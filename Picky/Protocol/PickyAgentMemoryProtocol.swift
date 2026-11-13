@@ -2,8 +2,8 @@
 //  PickyAgentMemoryProtocol.swift
 //  Picky
 //
-//  Memory Layer payloads shared by the app and picky-agentd. agentd reads and
-//  edits the extension's `user` and `project` memory files; see
+//  Memory payloads shared by the app and picky-agentd. agentd owns the `user`
+//  and `project` memory files and the record of how each memory is used; see
 //  agentd/src/features/memory/PROVENANCE.md.
 //
 
@@ -16,7 +16,7 @@ enum PickyMemoryScope: String, Codable, Equatable, CaseIterable {
     case project
 }
 
-/// Recall priority. The extension consults `profile`, then `log`, then `note`.
+/// Recall priority. Agents consult `profile`, then `log`, then `note`.
 enum PickyMemoryTier: String, Codable, Equatable, CaseIterable, Identifiable {
     case profile
     case log
@@ -34,8 +34,36 @@ struct PickyMemoryEntry: Codable, Equatable, Identifiable {
     let title: String
     let content: String
     let tier: PickyMemoryTier
+    /// Absent from an older daemon and from entries inside a stored cleanup proposal made before usage existed.
+    var usage: PickyMemoryUsage? = nil
+    /// Set by the daemon when the memory went unread long enough that memory cleanup is told about it.
+    var cleanup: PickyMemoryCleanupSuggestion? = nil
 
     var id: String { memoryId }
+}
+
+/// How one memory has been used. Times are ISO 8601. Counting starts at `trackedSince`.
+struct PickyMemoryUsage: Codable, Equatable {
+    let savedAt: String?
+    /// `savedAt` is the latest the memory can have been saved; it may be older.
+    let savedAtApprox: Bool
+    /// Last time an agent read the whole memory.
+    let lastRecalledAt: String?
+    let recallCount: Int
+    let trackedSince: String?
+    let lastIndexedAt: String?
+    /// Conversations whose memory index listed it.
+    let indexedSessionCount: Int
+    let indexedSinceUseCount: Int
+    let usedAfterIndexCount: Int
+    let keptAt: String?
+}
+
+struct PickyMemoryCleanupSuggestion: Codable, Equatable {
+    /// Raw string so a newer daemon's reason still decodes.
+    let reason: String
+    let idleDays: Int
+    let indexedSessions: Int
 }
 
 struct PickyMemoryProject: Codable, Equatable, Identifiable {

@@ -2,44 +2,16 @@
 //  PickyHubMemorySection.swift
 //  Picky
 //
-//  Content of the Hub Memory page. Memory Layer must be installed (0.6.0
-//  or later) before memories can be edited here; until then the tab offers
-//  the install or update in place, like the Schedule page does for Cron.
+//  Content of the Hub Memory page: memory cleanup and the list. Memory is
+//  part of Picky, so the page needs no plugin.
 //
 
 import SwiftUI
 
-/// Installs older than this predate the memory/cron safety cutover
-/// (agentd/src/domain/curated-package-safety.ts) and do not share the file format safely.
-let pickyMemoryLayerMinimumVersion = "0.6.0"
-
-enum PickyMemoryLayerAvailability: Equatable {
-    case notInstalled
-    case outdated(installed: String)
-    case ready
-
-    static func of(_ item: PickyHubPluginItem) -> PickyMemoryLayerAvailability {
-        of(isInstalled: item.isInstalled, installedVersion: item.installedVersion)
-    }
-
-    /// An unknown version counts as current: the catalog blocks installing older releases.
-    static func of(isInstalled: Bool, installedVersion: String?) -> PickyMemoryLayerAvailability {
-        guard isInstalled else { return .notInstalled }
-        if let installedVersion,
-           installedVersion.compare(pickyMemoryLayerMinimumVersion, options: .numeric) == .orderedAscending {
-            return .outdated(installed: installedVersion)
-        }
-        return .ready
-    }
-}
-
 struct PickyHubMemorySection: View {
-    static let pluginID = "memory-layer"
-
     @ObservedObject var model: PickyHubMemoryViewModel
     /// Held, not observed: only the cleanup card and its dialog redraw when cleanup state changes.
     let dreaming: PickyHubMemoryDreamingViewModel
-    @ObservedObject var catalog: PickyHubPluginCatalogViewModel
     /// Held, not observed: observing the host re-rendered every memory row each time a dialog
     /// opened or closed, which made the dialogs lag with a long list.
     let modalHost: PickyHubModalHost
@@ -47,58 +19,15 @@ struct PickyHubMemorySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.group) {
-            if let plugin = catalog.item(id: Self.pluginID) {
-                switch PickyMemoryLayerAvailability.of(plugin) {
-                case .notInstalled:
-                    installation(plugin, outdatedVersion: nil)
-                case .outdated(let version):
-                    installation(plugin, outdatedVersion: version)
-                case .ready:
-                    installedContent
-                }
-            } else {
-                PickyHubLoadingRow(message: "hub.memory.loading")
-            }
+            content
         }
         // Agents write memories during their turns, so reload whenever the page appears.
         .task { await model.refresh() }
     }
 
-    // MARK: Install gate
+    // MARK: Content
 
-    /// One card: what the tab needs, why, and the button. The plugin name appears once.
-    private func installation(_ plugin: PickyHubPluginItem, outdatedVersion: String?) -> some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            PickyHubEmptyState(
-                systemImage: outdatedVersion == nil ? "brain" : "arrow.down.circle",
-                literalTitle: L10n.t(outdatedVersion == nil ? "hub.memory.install.title" : "hub.memory.update.title"),
-                literalMessage: installMessage(outdatedVersion: outdatedVersion),
-                literalActionTitle: L10n.t(buttonTitle(plugin: plugin, outdated: outdatedVersion != nil)),
-                actionIsBusy: plugin.isBusy,
-                actionIsEnabled: !plugin.isBusy && (outdatedVersion != nil || plugin.canInstall),
-                action: { if outdatedVersion != nil { catalog.update(plugin) } else { catalog.install(plugin) } }
-            )
-            if let error = plugin.errorMessage {
-                PickyHubInlineStatus(tone: .error, message: error)
-            }
-        }
-    }
-
-    private func installMessage(outdatedVersion: String?) -> String {
-        if let outdatedVersion { return L10n.t("hub.memory.update.message", outdatedVersion) }
-        let message = L10n.t("hub.memory.install.message")
-        guard let count = model.snapshot?.entries.count, count > 0 else { return message }
-        return message + "\n" + L10n.t("hub.memory.install.existing", count)
-    }
-
-    private func buttonTitle(plugin: PickyHubPluginItem, outdated: Bool) -> String {
-        if outdated { return "hub.plugins.card.update" }
-        return plugin.errorMessage == nil ? "hub.plugins.card.install" : "hub.memory.install.retry"
-    }
-
-    // MARK: Installed
-
-    @ViewBuilder private var installedContent: some View {
+    @ViewBuilder private var content: some View {
         PickyHubMemoryDreamingCard(model: dreaming, onReview: presentReview, onShowApplied: presentApplied)
             .task {
                 dreaming.onMemoriesChanged = { [weak model] in await model?.refresh() }
@@ -452,6 +381,12 @@ struct PickyHubMemoryDetailDialog: View {
             .frame(maxHeight: 320)
             .fixedSize(horizontal: false, vertical: true)
             .pickyHubCard(radius: PickyHubTheme.Radius.control)
+            if let usage = PickyMemoryUsagePresentation.usageLine(for: entry) {
+                Text(verbatim: usage)
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let filePath {
                 Text(verbatim: filePath)
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular, design: .monospaced)

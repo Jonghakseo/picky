@@ -20,7 +20,6 @@ let root: string;
 let memory: MemoryFileStore;
 let compactions: CompactionRecord[];
 let activity: { lastActivityAt: number; anyRunning: boolean };
-let installed: boolean;
 let now: Date;
 let globalDocs: string[];
 let workingFolders: string[];
@@ -61,7 +60,6 @@ function service(model: MemoryDreamingCompleter): MemoryDreamingService {
     projectIdOf: async (cwd) => PROJECTS[cwd] ?? "local-0000",
     globalDocFolders: globalDocs,
     repositoryRootOf: async (cwd) => cwd,
-    isMemoryLayerInstalled: () => installed,
     now: () => now,
     logger: () => {},
   });
@@ -82,7 +80,6 @@ beforeEach(async () => {
   compactions = [];
   globalDocs = [];
   workingFolders = [];
-  installed = true;
   now = NOW;
   activity = idle();
 });
@@ -161,6 +158,62 @@ describe("MemoryDreamingService", () => {
     const restored = (await memory.list()).entries.map((entry) => entry.content).sort();
     expect(restored).toEqual(["베타는 숫자만 올려요.", "설정 격리는 보류예요."]);
     expect((await dreaming.snapshot()).undo).toBeNull();
+  });
+
+  it("tells the model which memories went unread, takes its deletion advice to review only, and stops marking the ones the user keeps", async () => {
+    let clock = NOW.getTime() - 40 * 86_400_000;
+    memory = new MemoryFileStore({ baseDir: () => path.join(root, "memory"), now: () => clock });
+    const unread = await memory.save(draft("지난 실험 메모", "임시 플래그를 켰어요.", { tier: "note" }));
+    const rule = await memory.save(draft("커밋은 영어로", "커밋 메시지는 영어로 써요.", { tier: "note" }));
+    const read = await memory.save(draft("읽히는 메모", "배포는 화요일이에요.", { tier: "note" }));
+    for (let session = 0; session < 5; session += 1) await memory.recordIndexed(`session-${session}`, [unread, rule, read]);
+    clock = NOW.getTime();
+    await memory.recordRecall(read, true);
+    // The model deletes the finished experiment, leaves the unread rule alone, and wrongly calls a read memory unused.
+    const advice = (id: string, title: string) => ({ kind: "delete", principle: "unused", removeIds: [id], memory: null, title, reason: "끝난 실험 기록이고 40일 동안 대화 5개에서 읽히지 않았어요.", evidence: "" });
+    const model = new FakeModel(() => JSON.stringify({ changes: [advice(unread.memoryId, "지난 실험 메모 삭제"), advice(read.memoryId, "읽히는 메모 삭제")] }));
+    const dreaming = service(model);
+
+    await dreaming.runNow();
+    const state = await settled(dreaming);
+    const sent = model.prompts[0]!.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as { id: string; unused?: unknown });
+    expect(Object.fromEntries(sent.map((line) => [line.id, line.unused]))).toEqual({
+      [unread.memoryId]: { days: 40, shownInConversations: 5, savedDaysAgo: 40 },
+      [rule.memoryId]: { days: 40, shownInConversations: 5, savedDaysAgo: 40 },
+      [read.memoryId]: undefined,
+    });
+    expect(state.lastRun).toMatchObject({ outcome: "proposed", autoAppliedCount: 0, proposedCount: 1 });
+    expect(state.proposal?.changes.map(({ kind, principle, title, removes }) => ({ kind, principle, title, ids: removes.map((entry) => entry.memoryId) })))
+      .toEqual([{ kind: "delete", principle: "unused", title: "지난 실험 메모 삭제", ids: [unread.memoryId] }]);
+    expect((await memory.list()).entries).toHaveLength(3);
+
+    // Closing the review without deleting is a decision to keep it: the next cleanup no longer marks it.
+    await dreaming.discardProposal(state.proposal!.id);
+    expect((await memory.list()).entries).toHaveLength(3);
+    now = new Date(NOW.getTime() + 60_000);
+    model.reply = () => "{\"changes\": []}";
+    await dreaming.runNow();
+    for (let attempt = 0; attempt < 200 && (await dreaming.snapshot()).lastRun?.finishedAt !== now.toISOString(); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    const again = model.prompts.at(-1)!.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as { id: string; unused?: unknown });
+    expect(again.filter((line) => line.unused).map((line) => line.id)).toEqual([rule.memoryId]);
+  });
+
+  it("deletes an unused memory only when the user applies the advice, and can undo that", async () => {
+    let clock = NOW.getTime() - 40 * 86_400_000;
+    memory = new MemoryFileStore({ baseDir: () => path.join(root, "memory"), now: () => clock });
+    const unread = await memory.save(draft("지난 실험 메모", "임시 플래그를 켰어요.", { tier: "note" }));
+    for (let session = 0; session < 5; session += 1) await memory.recordIndexed(`session-${session}`, [unread]);
+    clock = NOW.getTime();
+    const dreaming = service(new FakeModel(() => JSON.stringify({ changes: [
+      { kind: "delete", principle: "unused", removeIds: [unread.memoryId], memory: null, title: "지난 실험 메모 삭제", reason: "끝난 실험이에요.", evidence: "" },
+    ] })));
+    await dreaming.runNow();
+    const proposal = (await settled(dreaming)).proposal!;
+
+    await dreaming.applyProposal(proposal.id, proposal.changes.map((change) => change.id));
+    expect((await memory.list()).entries).toEqual([]);
+    await dreaming.undo((await dreaming.snapshot()).undo!.backupId);
+    expect((await memory.list()).entries.map((entry) => entry.title)).toEqual(["지난 실험 메모"]);
   });
 
   it("keeps secrets removed and reports the failure when the model fails", async () => {

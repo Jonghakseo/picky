@@ -63,6 +63,8 @@ export function parseProposedChanges(response: string, snapshot: MemorySnapshot)
     const removes = removeIds.map((id) => byId.get(id)!);
     if (!shapeMatches(change.kind, removes.length, Boolean(change.memory))) continue;
     if (change.principle === "secret") continue; // Secrets are handled locally, never from the model's reply.
+    // The model may only call a memory unused when the access records do, and only to delete it.
+    if (change.principle === "unused" && (change.kind !== "delete" || removes.some((entry) => entry.cleanup?.reason !== "unused"))) continue;
 
     let adds: MemoryDraft[] = [];
     if (change.memory) {

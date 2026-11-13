@@ -23,6 +23,11 @@ struct PickyHubMemoryTests {
         #expect(snapshot.entries.first?.projectId == nil)
         #expect(snapshot.projects == [PickyMemoryProject(projectId: "github-com-jonghakseo-picky", displayName: "jonghakseo-picky")])
         #expect(snapshot.readErrors == ["projects/local-0a7e4b7f/general.md"])
+        // Usage is optional on the wire: the first entry has none, the second is offered for cleanup.
+        #expect(snapshot.entries[0].usage == nil)
+        #expect(snapshot.entries[1].usage?.savedAtApprox == true)
+        #expect(snapshot.entries[1].usage?.indexedSessionCount == 41)
+        #expect(snapshot.entries[1].cleanup == PickyMemoryCleanupSuggestion(reason: "unused", idleDays: 70, indexedSessions: 41))
 
         let failed = try decoder.decode(PickyEventEnvelope.self, from: fixture("memory-operation-failed.event.json"))
         guard case .memoryOperationCompleted(let failure) = failed.event else { Issue.record("failure did not decode"); return }
@@ -63,12 +68,27 @@ struct PickyHubMemoryTests {
         #expect(PickyMemoryPresentation.groups(snapshot: snapshot, query: "없는 단어", scope: .all, tier: nil).isEmpty)
     }
 
-    @Test func editingRequiresMemoryLayerZeroSixOrLater() {
-        #expect(PickyMemoryLayerAvailability.of(isInstalled: false, installedVersion: nil) == .notInstalled)
-        #expect(PickyMemoryLayerAvailability.of(isInstalled: true, installedVersion: "0.5.2") == .outdated(installed: "0.5.2"))
-        #expect(PickyMemoryLayerAvailability.of(isInstalled: true, installedVersion: "0.6.0") == .ready)
-        #expect(PickyMemoryLayerAvailability.of(isInstalled: true, installedVersion: "0.10.1") == .ready)
-        #expect(PickyMemoryLayerAvailability.of(isInstalled: true, installedVersion: nil) == .ready)
+    @Test func usageLineSaysWhatIsKnownAndMarksAnEstimatedSaveDate() {
+        func entry(_ usage: PickyMemoryUsage?) -> PickyMemoryEntry {
+            var entry = Self.entry("m", .user, nil, "메모리")
+            entry.usage = usage
+            return entry
+        }
+        func usage(savedAt: String?, approx: Bool = false, lastRecalledAt: String? = nil, recalls: Int = 0, trackedSince: String? = nil) -> PickyMemoryUsage {
+            PickyMemoryUsage(savedAt: savedAt, savedAtApprox: approx, lastRecalledAt: lastRecalledAt, recallCount: recalls, trackedSince: trackedSince,
+                             lastIndexedAt: nil, indexedSessionCount: 0, indexedSinceUseCount: 0, usedAfterIndexCount: 0, keptAt: nil)
+        }
+        let saved = "2026-08-01T02:00:00.000Z", read = "2026-10-18T09:00:00.000Z", tracked = "2026-08-10T02:00:00.000Z"
+        let day = PickyMemoryUsagePresentation.day
+
+        #expect(PickyMemoryUsagePresentation.usageLine(for: entry(nil)) == nil)
+        #expect(PickyMemoryUsagePresentation.usageLine(for: entry(usage(savedAt: nil))) == nil)
+        // Before Picky tracked the memory, whether it was read is unknown, so nothing is claimed.
+        #expect(PickyMemoryUsagePresentation.usageLine(for: entry(usage(savedAt: saved, approx: true))) == L10n.t("hub.memory.usage.savedApprox", day(saved)))
+        #expect(PickyMemoryUsagePresentation.usageLine(for: entry(usage(savedAt: saved, trackedSince: tracked)))
+            == L10n.t("hub.memory.usage.saved", day(saved)) + " · " + L10n.t("hub.memory.usage.neverRecalled", day(tracked)))
+        #expect(PickyMemoryUsagePresentation.usageLine(for: entry(usage(savedAt: saved, lastRecalledAt: read, recalls: 3, trackedSince: tracked)))
+            == L10n.t("hub.memory.usage.saved", day(saved)) + " · " + L10n.t("hub.memory.usage.recalled", 3, day(read)))
     }
 
     @Test func rejectedSaveKeepsTheEditorErrorAndDeleteRefreshesTheList() async throws {

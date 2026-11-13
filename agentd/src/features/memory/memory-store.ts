@@ -2,23 +2,25 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { unusedSuggestion } from "./cleanup-policy.js";
 import { MEMORY_TIERS } from "./types.js";
-import type { MemoryDraft, MemoryEntry, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier } from "./types.js";
+import type { MemoryDraft, MemoryEntry, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier, MemoryUsage } from "./types.js";
 
 /**
- * Reads and edits the persistent memories of the curated Memory Layer
- * extension (`@ryan_nookpi/pi-extension-memory-layer`). The on-disk contract is
- * ported from its 0.6.0 `storage.ts`; see PROVENANCE.md. Writers share one
- * per-scope lock file with the extension, keep topic Markdown in the 0.3.3
- * `@entry` format, store tiers in the versioned sidecar, and rebuild
- * `MEMORY.md`, so a running extension and this store can alternate safely.
+ * The persistent memories Picky's agents save and recall (`user` and `project` scopes). The on-disk contract is
+ * ported from `storage.ts` of `@ryan_nookpi/pi-extension-memory-layer` 0.7.0; see PROVENANCE.md. Writers share one
+ * per-scope lock file with that extension, keep topic Markdown in the 0.3.3 `@entry` format, store tiers and save
+ * times in the versioned sidecars, and rebuild `MEMORY.md`, so a Pi CLI that still runs the extension and this
+ * store can alternate safely.
  *
- * Session-scoped `agent` memories live in Pi session entries, not on disk, and
- * are out of scope here.
+ * Picky adds one file the extension does not know: `memory-layer-access.json` in each scope folder, which records
+ * how each entry is used (see `MemoryUsage`). The extension only lists `*.md`, so it leaves the file alone.
+ *
+ * Session-scoped `agent` memories live in Pi session entries, not on disk, and are out of scope here.
  */
 
 export { MEMORY_TIERS } from "./types.js";
-export type { MemoryDraft, MemoryEntry, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier } from "./types.js";
+export type { MemoryCleanupSuggestion, MemoryDraft, MemoryEntry, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier, MemoryUsage } from "./types.js";
 
 export type MemoryStoreErrorCode = "notFound" | "duplicateTitle" | "invalid" | "busy";
 
@@ -45,7 +47,8 @@ export function projectDisplayName(projectId: string): string {
   return stripped || projectId;
 }
 
-export function memoryEntryId(scope: MemoryScope, projectId: string | null, topic: string, title: string, content: string): string {
+/** `scope` is `agent` for a session memory, whose `projectId` is the Pi session that owns it. */
+export function memoryEntryId(scope: MemoryScope | "agent", projectId: string | null, topic: string, title: string, content: string): string {
   const key = `${scope}:${projectId ?? ""}:${topic}:${title}:${content}`;
   return crypto.createHash("sha256").update(key).digest("hex").slice(0, 12);
 }
@@ -74,7 +77,16 @@ const ENTRY_MARKER_PREFIX = "<!-- @entry: ";
 const ENTRY_MARKER_SUFFIX = " -->";
 const TIER_METADATA_SUFFIX = ".memory-layer-tiers.json";
 const TIER_METADATA_VERSION = 1;
+// Save times live in their own sidecar so the tier sidecar keeps its version-1 shape. A writer that does not know
+// the file leaves it stale; stale keys are harmless because entries are keyed by content.
+const TIME_METADATA_SUFFIX = ".memory-layer-times.json";
+const TIME_METADATA_VERSION = 1;
 const INDEX_FILE = "MEMORY.md";
+/** Picky's own file, one per scope folder. Not part of the extension's format. */
+const ACCESS_FILE = "memory-layer-access.json";
+const ACCESS_VERSION = 1;
+/** Sessions remembered per scope so one session counts once, however often its daemon sleeps and wakes. */
+const ACCESS_MAX_SESSIONS = 300;
 
 interface TopicEntry {
   title: string;
@@ -222,6 +234,145 @@ function parseTierMetadata(raw: string): TierMetadata | null {
   }
 }
 
+/**
+ * When an entry was saved. `approx` means the entry predates save-time records: `savedAt` is then the topic file's
+ * modification time from when it was first seen, so the entry is at least that old.
+ */
+export interface MemorySaveTime {
+  savedAt: number;
+  approx?: true;
+}
+
+function parseTimeMetadata(raw: string | null): Map<string, MemorySaveTime> {
+  const times = new Map<string, MemorySaveTime>();
+  if (raw === null) return times;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed.version !== TIME_METADATA_VERSION || !parsed.entries || typeof parsed.entries !== "object") return times;
+    for (const [key, value] of Object.entries(parsed.entries as Record<string, unknown>)) {
+      const record = value as Record<string, unknown> | null;
+      if (!record || typeof record.savedAt !== "number" || !Number.isFinite(record.savedAt)) continue;
+      times.set(key, record.approx === true ? { savedAt: record.savedAt, approx: true } : { savedAt: record.savedAt });
+    }
+  } catch {
+    // An unreadable sidecar is the same as none: entries fall back to the file's modification time.
+  }
+  return times;
+}
+
+/**
+ * Save times for the entries a write keeps. Known entries keep their time, entries this write stamped get that
+ * time, and entries with no record get the topic file's modification time from before the write as a lower bound
+ * on their age, so the rewrite does not make them look new.
+ */
+function buildTimeMetadata(
+  entries: TopicEntry[],
+  previous: ReadonlyMap<string, MemorySaveTime>,
+  previousFileModifiedAt: number | undefined,
+  stamps: ReadonlyMap<string, MemorySaveTime>,
+): { version: typeof TIME_METADATA_VERSION; entries: Record<string, MemorySaveTime> } {
+  const result: Record<string, MemorySaveTime> = {};
+  for (const entry of entries) {
+    const key = tierKey(entry);
+    if (result[key]) continue;
+    const time = previous.get(key) ?? stamps.get(key) ?? (previousFileModifiedAt !== undefined ? { savedAt: previousFileModifiedAt, approx: true as const } : undefined);
+    if (time) result[key] = time;
+  }
+  return { version: TIME_METADATA_VERSION, entries: result };
+}
+
+// ── Access records (Picky only) ──────────────────────────────────────────────
+
+/** Times are epoch milliseconds, like the save-time sidecar. */
+interface AccessRecord {
+  recalls: number;
+  lastRecalledAt?: number;
+  firstIndexedAt?: number;
+  lastIndexedAt?: number;
+  indexedSessions: number;
+  indexedSinceUse: number;
+  usedAfterIndex: number;
+  keptAt?: number;
+}
+
+/** Records are keyed by topic and title, so an edited body keeps its history. */
+interface AccessFile {
+  sessions: string[];
+  topics: Map<string, Map<string, AccessRecord>>;
+}
+
+function emptyAccessRecord(): AccessRecord {
+  return { recalls: 0, indexedSessions: 0, indexedSinceUse: 0, usedAfterIndex: 0 };
+}
+
+function count(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+function time(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function parseAccessFile(raw: string | null): AccessFile {
+  const file: AccessFile = { sessions: [], topics: new Map() };
+  if (raw === null) return file;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed.version !== ACCESS_VERSION) return file;
+    if (Array.isArray(parsed.sessions)) file.sessions = parsed.sessions.filter((id): id is string => typeof id === "string");
+    for (const [topic, titles] of Object.entries((parsed.topics ?? {}) as Record<string, unknown>)) {
+      if (!titles || typeof titles !== "object") continue;
+      const records = new Map<string, AccessRecord>();
+      for (const [title, value] of Object.entries(titles as Record<string, unknown>)) {
+        if (!value || typeof value !== "object") continue;
+        const record = value as Record<string, unknown>;
+        const parsedRecord: AccessRecord = {
+          recalls: count(record.recalls), indexedSessions: count(record.indexedSessions),
+          indexedSinceUse: count(record.indexedSinceUse), usedAfterIndex: count(record.usedAfterIndex),
+        };
+        // Absent times stay absent, so the file never carries nulls.
+        const lastRecalledAt = time(record.lastRecalledAt);
+        const firstIndexedAt = time(record.firstIndexedAt);
+        const lastIndexedAt = time(record.lastIndexedAt);
+        const keptAt = time(record.keptAt);
+        if (lastRecalledAt !== undefined) parsedRecord.lastRecalledAt = lastRecalledAt;
+        if (firstIndexedAt !== undefined) parsedRecord.firstIndexedAt = firstIndexedAt;
+        if (lastIndexedAt !== undefined) parsedRecord.lastIndexedAt = lastIndexedAt;
+        if (keptAt !== undefined) parsedRecord.keptAt = keptAt;
+        records.set(title, parsedRecord);
+      }
+      if (records.size > 0) file.topics.set(topic, records);
+    }
+  } catch {
+    // An unreadable access file starts over: it only holds counters.
+  }
+  return file;
+}
+
+function serializeAccessFile(file: AccessFile): string {
+  const topics = Object.fromEntries([...file.topics].filter(([, records]) => records.size > 0).map(([topic, records]) => [topic, Object.fromEntries(records)]));
+  return `${JSON.stringify({ version: ACCESS_VERSION, sessions: file.sessions.slice(-ACCESS_MAX_SESSIONS), topics })}\n`;
+}
+
+function iso(ms: number | undefined): string | null {
+  return ms === undefined ? null : new Date(ms).toISOString();
+}
+
+function usageOf(saved: MemorySaveTime | undefined, access: AccessRecord | undefined): MemoryUsage {
+  return {
+    savedAt: iso(saved?.savedAt),
+    savedAtApprox: saved?.approx === true,
+    lastRecalledAt: iso(access?.lastRecalledAt),
+    recallCount: access?.recalls ?? 0,
+    trackedSince: iso(access?.firstIndexedAt),
+    lastIndexedAt: iso(access?.lastIndexedAt),
+    indexedSessionCount: access?.indexedSessions ?? 0,
+    indexedSinceUseCount: access?.indexedSinceUse ?? 0,
+    usedAfterIndexCount: access?.usedAfterIndex ?? 0,
+    keptAt: iso(access?.keptAt),
+  };
+}
+
 function buildIndex(sections: Array<{ topic: string; titles: string[] }>): string {
   const lines = ["# Memory Index", ""];
   for (const section of sections) {
@@ -302,24 +453,36 @@ interface Location {
   projectId: string | null;
 }
 
+/** Enough of an entry to find its access record. */
+export type MemoryRef = Pick<MemoryEntry, "scope" | "projectId" | "topic" | "title">;
+
+type ReadErrorRecorder = (target: string, error: unknown) => void;
+
+const ignoreReadErrors: ReadErrorRecorder = () => {};
+
 export class MemoryFileStore {
-  constructor(private readonly options: { baseDir?: () => string } = {}) {}
+  constructor(private readonly options: { baseDir?: () => string; now?: () => number } = {}) {}
 
   get baseDir(): string {
     return (this.options.baseDir ?? defaultMemoryBaseDir)();
   }
 
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+
+  /** Every memory on this Mac with its usage, for the Hub and memory cleanup. */
   async list(): Promise<MemorySnapshot> {
     const baseDir = this.baseDir;
     const readErrors: string[] = [];
     const entries: MemoryEntry[] = [];
     const projects: MemoryProject[] = [];
-    const record = (target: string, error: unknown) => {
+    const record: ReadErrorRecorder = (target, error) => {
       if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return;
       readErrors.push(path.relative(baseDir, target) || ".");
     };
 
-    entries.push(...(await this.readScope({ scope: "user", projectId: null }, record)));
+    entries.push(...(await this.readScope({ scope: "user", projectId: null }, record, true)));
     const projectsDir = path.join(baseDir, "projects");
     let names: string[] = [];
     try {
@@ -329,7 +492,7 @@ export class MemoryFileStore {
       record(projectsDir, error);
     }
     for (const projectId of names) {
-      const projectEntries = await this.readScope({ scope: "project", projectId }, record);
+      const projectEntries = await this.readScope({ scope: "project", projectId }, record, true);
       if (projectEntries.length === 0) continue;
       projects.push({ projectId, displayName: projectDisplayName(projectId) });
       entries.push(...projectEntries);
@@ -337,15 +500,37 @@ export class MemoryFileStore {
     return { baseDir, entries, projects, readErrors };
   }
 
+  /**
+   * What one session can reach: the user memories, and one project's when it has a project. Read every turn for the
+   * memory index, so it skips usage and anything unreadable.
+   */
+  async listFor(projectId: string | null): Promise<MemoryEntry[]> {
+    const entries = await this.readScope({ scope: "user", projectId: null }, ignoreReadErrors, false);
+    if (projectId !== null && PROJECT_ID_PATTERN.test(projectId)) {
+      entries.push(...(await this.readScope({ scope: "project", projectId }, ignoreReadErrors, false)));
+    }
+    return entries;
+  }
+
+  /** When `entry` was saved, or the latest it can have been (`approx`). Undefined when its topic file is gone. */
+  async saveTimeOf(entry: Pick<MemoryEntry, "scope" | "projectId" | "topic" | "title" | "content">): Promise<MemorySaveTime | undefined> {
+    const dir = this.scopeDir(entry);
+    const known = parseTimeMetadata(await readIfPresent(path.join(dir, `${entry.topic}${TIME_METADATA_SUFFIX}`)).catch(() => null)).get(tierKey(entry));
+    if (known) return known;
+    const modifiedAt = await fileModifiedAt(path.join(dir, `${entry.topic}.md`));
+    return modifiedAt === undefined ? undefined : { savedAt: modifiedAt, approx: true };
+  }
+
   /** Creates a memory, or replaces `replacingMemoryId` with the draft (possibly in another scope or topic). */
   async save(draft: MemoryDraft, replacingMemoryId?: string): Promise<MemoryEntry> {
     const target = this.validate(draft);
+    const stamp = () => new Map([[tierKey(target.entry), { savedAt: this.now() }]]);
     if (!replacingMemoryId) {
       await this.withLocks([target.location], async () => {
         const file = await this.readTopic(target.location, target.topic);
         this.ensureUniqueTitle(file.entries, target.entry.title, null);
         file.entries.push(target.entry);
-        await this.writeTopic(target.location, target.topic, file);
+        await this.writeTopic(target.location, target.topic, file, stamp());
         await this.rebuildIndex(target.location);
       });
       return this.toEntry(target.location, target.topic, target.entry);
@@ -355,12 +540,15 @@ export class MemoryFileStore {
     await this.withLocks([source, target.location], async () => {
       const sourceFile = await this.readTopic(source, source.topic);
       const index = this.indexOf(sourceFile.entries, source, source.topic, replacingMemoryId);
+      const original = sourceFile.entries[index]!;
+      const rewritten = original.title !== target.entry.title || original.content !== target.entry.content;
       // Topic files are matched case-insensitively: on default macOS volumes `Tooling.md` and `tooling.md` are one file.
       const sameFile = sameLocation(source, target.location) && source.topic.toLowerCase() === target.topic;
       if (sameFile) {
         this.ensureUniqueTitle(sourceFile.entries, target.entry.title, index);
         sourceFile.entries[index] = target.entry;
-        await this.writeTopic(source, source.topic, sourceFile);
+        await this.writeTopic(source, source.topic, sourceFile, stamp());
+        await this.moveAccess({ ...source, title: original.title }, { ...source, title: target.entry.title }, rewritten);
         await this.rebuildIndex(source);
         return;
       }
@@ -368,11 +556,39 @@ export class MemoryFileStore {
       const targetFile = await this.readTopic(target.location, target.topic);
       this.ensureUniqueTitle(targetFile.entries, target.entry.title, null);
       targetFile.entries.push(target.entry);
-      await this.writeTopic(target.location, target.topic, targetFile);
+      // A plain move keeps the time it was saved; a rewrite is a new save.
+      const carried = rewritten ? undefined : await this.saveTimeOf(this.toEntry(source, source.topic, original));
+      await this.writeTopic(target.location, target.topic, targetFile, carried ? new Map([[tierKey(target.entry), carried]]) : stamp());
       sourceFile.entries.splice(index, 1);
       await this.writeTopic(source, source.topic, sourceFile);
+      await this.moveAccess({ ...source, title: original.title }, { ...target.location, topic: target.topic, title: target.entry.title }, rewritten);
       await this.rebuildIndex(target.location);
       if (!sameLocation(source, target.location)) await this.rebuildIndex(source);
+    });
+    return this.toEntry(target.location, target.topic, target.entry);
+  }
+
+  /**
+   * What `memory_remember` does: a memory with this title in the topic is replaced, otherwise the draft is added.
+   * Several entries already sharing the title (legacy files) are refused, as the extension refuses them.
+   */
+  async remember(draft: MemoryDraft): Promise<MemoryEntry> {
+    const target = this.validate(draft);
+    await this.withLocks([target.location], async () => {
+      const file = await this.readTopic(target.location, target.topic);
+      const matches = file.entries.flatMap((entry, index) => (entry.title === target.entry.title ? [index] : []));
+      if (matches.length > 1) {
+        throw new MemoryStoreError("duplicateTitle", `Duplicate memory title in ${draft.scope}/${target.topic}: "${target.entry.title}". Resolve by ID before updating.`);
+      }
+      const replaced = matches.length === 1 ? file.entries[matches[0]!] : undefined;
+      if (replaced) file.entries[matches[0]!] = target.entry;
+      else file.entries.push(target.entry);
+      await this.writeTopic(target.location, target.topic, file, new Map([[tierKey(target.entry), { savedAt: this.now() }]]));
+      if (replaced && replaced.content !== target.entry.content) {
+        const ref = { ...target.location, topic: target.topic, title: target.entry.title };
+        await this.moveAccess(ref, ref, true);
+      }
+      await this.rebuildIndex(target.location);
     });
     return this.toEntry(target.location, target.topic, target.entry);
   }
@@ -381,10 +597,90 @@ export class MemoryFileStore {
     const source = await this.find(memoryId);
     await this.withLocks([source], async () => {
       const file = await this.readTopic(source, source.topic);
-      file.entries.splice(this.indexOf(file.entries, source, source.topic, memoryId), 1);
+      const index = this.indexOf(file.entries, source, source.topic, memoryId);
+      const [removed] = file.entries.splice(index, 1);
       await this.writeTopic(source, source.topic, file);
+      if (removed && !file.entries.some((entry) => entry.title === removed.title)) {
+        await this.editAccess(source, (access) => { access.topics.get(source.topic)?.delete(removed.title); });
+      }
       await this.rebuildIndex(source);
     });
+  }
+
+  // ── Access records ──
+
+  /**
+   * A session's memory index listed these entries. Counted once per session and scope: a later call with the same
+   * `sessionKey` changes nothing, so entries saved mid-session are first counted by the next session.
+   */
+  async recordIndexed(sessionKey: string, entries: readonly MemoryRef[]): Promise<void> {
+    const at = this.now();
+    for (const [location, refs] of groupByLocation(entries)) {
+      await this.withLocks([location], () => this.editAccess(location, (access) => {
+        if (access.sessions.includes(sessionKey)) return false;
+        access.sessions.push(sessionKey);
+        for (const ref of refs) {
+          const record = recordFor(access, ref);
+          record.firstIndexedAt ??= at;
+          record.lastIndexedAt = at;
+          record.indexedSessions += 1;
+          record.indexedSinceUse += 1;
+        }
+        return true;
+      }));
+    }
+  }
+
+  /** An agent read the full entry. `indexed`: the session's index had listed it. */
+  async recordRecall(entry: MemoryRef, indexed: boolean): Promise<void> {
+    const at = this.now();
+    await this.withLocks([entry], () => this.editAccess(entry, (access) => {
+      const record = recordFor(access, entry);
+      record.recalls += 1;
+      record.lastRecalledAt = at;
+      record.indexedSinceUse = 0;
+      if (indexed) record.usedAfterIndex += 1;
+    }));
+  }
+
+  /** The user declined to delete these when cleanup recommended it: their idle time starts over. Returns how many exist. */
+  async keep(memoryIds: readonly string[]): Promise<number> {
+    const wanted = new Set(memoryIds);
+    const targets = (await this.list()).entries.filter((entry) => wanted.has(entry.memoryId));
+    const at = this.now();
+    for (const [location, refs] of groupByLocation(targets)) {
+      await this.withLocks([location], () => this.editAccess(location, (access) => {
+        for (const ref of refs) {
+          const record = recordFor(access, ref);
+          record.keptAt = at;
+          record.indexedSinceUse = 0;
+        }
+      }));
+    }
+    return targets.length;
+  }
+
+  /** Call inside the scope's lock. `edit` returns false to leave the file untouched. */
+  private async editAccess(location: Location, edit: (access: AccessFile) => boolean | void): Promise<void> {
+    const filePath = path.join(this.scopeDir(location), ACCESS_FILE);
+    const access = parseAccessFile(await readIfPresent(filePath).catch(() => null));
+    if (edit(access) === false) return;
+    await atomicWrite(filePath, serializeAccessFile(access));
+  }
+
+  /** Carries an entry's record to its new title, topic, or scope. A rewritten entry starts its unread count over. */
+  private async moveAccess(from: Location & { topic: string; title: string }, to: Location & { topic: string; title: string }, rewritten: boolean): Promise<void> {
+    let record: AccessRecord | undefined;
+    await this.editAccess(from, (access) => {
+      record = access.topics.get(from.topic)?.get(from.title);
+      if (!record) return false;
+      access.topics.get(from.topic)?.delete(from.title);
+      if (rewritten) record.indexedSinceUse = 0;
+      if (sameLocation(from, to)) recordsFor(access, to.topic).set(to.title, record);
+      return true;
+    });
+    const carried = record;
+    if (carried && !sameLocation(from, to)) await this.editAccess(to, (access) => { recordsFor(access, to.topic).set(to.title, carried); });
   }
 
   // ── internals ──
@@ -444,7 +740,7 @@ export class MemoryFileStore {
       : path.join(this.baseDir, "user");
   }
 
-  private async readScope(location: Location, record: (target: string, error: unknown) => void): Promise<MemoryEntry[]> {
+  private async readScope(location: Location, record: ReadErrorRecorder, withUsage: boolean): Promise<MemoryEntry[]> {
     const dir = this.scopeDir(location);
     let topics: string[];
     try {
@@ -453,11 +749,24 @@ export class MemoryFileStore {
       record(dir, error);
       return [];
     }
+    const access = withUsage ? parseAccessFile(await readIfPresent(path.join(dir, ACCESS_FILE)).catch(() => null)) : undefined;
+    const now = this.now();
     const entries: MemoryEntry[] = [];
     for (const topic of topics) {
       try {
         const file = await this.readTopic(location, topic);
-        entries.push(...file.entries.map((entry) => this.toEntry(location, topic, entry)));
+        if (!access) {
+          entries.push(...file.entries.map((entry) => this.toEntry(location, topic, entry)));
+          continue;
+        }
+        const times = parseTimeMetadata(await readIfPresent(path.join(dir, `${topic}${TIME_METADATA_SUFFIX}`)).catch(() => null));
+        const modifiedAt = await fileModifiedAt(path.join(dir, `${topic}.md`));
+        for (const entry of file.entries) {
+          const saved = times.get(tierKey(entry)) ?? (modifiedAt === undefined ? undefined : { savedAt: modifiedAt, approx: true as const });
+          const usage = usageOf(saved, access.topics.get(topic)?.get(entry.title));
+          const cleanup = unusedSuggestion(entry.tier, usage, now);
+          entries.push({ ...this.toEntry(location, topic, entry), usage, ...(cleanup ? { cleanup } : {}) });
+        }
       } catch (error) {
         record(path.join(dir, `${topic}.md`), error);
       }
@@ -477,17 +786,22 @@ export class MemoryFileStore {
     };
   }
 
-  private async writeTopic(location: Location, topic: string, file: TopicFile): Promise<void> {
+  /** `stamps`: save times for entries this write saved, by tier key. Entries with a recorded time keep it. */
+  private async writeTopic(location: Location, topic: string, file: TopicFile, stamps: ReadonlyMap<string, MemorySaveTime> = new Map()): Promise<void> {
     const dir = this.scopeDir(location);
     const topicPath = path.join(dir, `${topic}.md`);
     const metadataPath = path.join(dir, `${topic}${TIER_METADATA_SUFFIX}`);
+    const timesPath = path.join(dir, `${topic}${TIME_METADATA_SUFFIX}`);
     if (file.entries.length === 0) {
       await fs.unlink(topicPath).catch(() => {});
       await fs.unlink(metadataPath).catch(() => {});
+      await fs.unlink(timesPath).catch(() => {});
       return;
     }
+    const times = buildTimeMetadata(file.entries, parseTimeMetadata(await readIfPresent(timesPath).catch(() => null)), await fileModifiedAt(topicPath), stamps);
     await atomicWrite(topicPath, buildTopicFile(file.heading, file.entries));
     await atomicWrite(metadataPath, `${JSON.stringify(buildTierMetadata(file.entries))}\n`);
+    await atomicWrite(timesPath, `${JSON.stringify(times)}\n`);
   }
 
   private async rebuildIndex(location: Location): Promise<void> {
@@ -521,4 +835,42 @@ export class MemoryFileStore {
 
 function sameLocation(a: Location, b: Location): boolean {
   return a.scope === b.scope && a.projectId === b.projectId;
+}
+
+function groupByLocation<T extends MemoryRef>(refs: readonly T[]): Array<[Location, T[]]> {
+  const groups = new Map<string, [Location, T[]]>();
+  for (const ref of refs) {
+    const key = `${ref.scope}:${ref.projectId ?? ""}`;
+    const group = groups.get(key) ?? [{ scope: ref.scope, projectId: ref.projectId }, []];
+    group[1].push(ref);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+function recordsFor(access: AccessFile, topic: string): Map<string, AccessRecord> {
+  let records = access.topics.get(topic);
+  if (!records) {
+    records = new Map();
+    access.topics.set(topic, records);
+  }
+  return records;
+}
+
+function recordFor(access: AccessFile, ref: MemoryRef): AccessRecord {
+  const records = recordsFor(access, ref.topic);
+  let record = records.get(ref.title);
+  if (!record) {
+    record = emptyAccessRecord();
+    records.set(ref.title, record);
+  }
+  return record;
+}
+
+async function fileModifiedAt(filePath: string): Promise<number | undefined> {
+  try {
+    return (await fs.stat(filePath)).mtimeMs;
+  } catch {
+    return undefined;
+  }
 }

@@ -9,7 +9,8 @@
  */
 import type { MemoryDraft, MemoryEntry, MemoryTier } from "../memory/types.js";
 
-export const DREAM_PRINCIPLES = ["duplicate", "consolidate", "stale", "scope", "secret", "lowValue", "new", "documented"] as const;
+/** `unused` is only accepted for memories the access records mark (`cleanup` on the entry); see proposal.ts. */
+export const DREAM_PRINCIPLES = ["duplicate", "consolidate", "stale", "scope", "secret", "lowValue", "new", "documented", "unused"] as const;
 export type DreamPrinciple = (typeof DREAM_PRINCIPLES)[number];
 
 export const DREAM_CHANGE_KINDS = ["merge", "update", "add", "move", "delete", "redact"] as const;
@@ -33,6 +34,7 @@ export const DREAM_SYSTEM_PROMPT = [
   "- lowValue: a memory that records a one-time result, a finished task's state, or an unlikely edge case, with no reusable rule. Delete it, or rewrite it to the reusable rule. Keep user preferences, safety rules, and repeatable tool gotchas even when they look narrow.",
   "- new: a preference, rule, or decision the user stated or decided in a summary that no memory and no document covers. Add it. Do not add task progress, results, or anything only useful for that task.",
   "- documented: a memory that repeats what an AGENTS.md or SKILL.md in the readable folders already says. The assistant loads those files every turn, so delete the memory and name the file in `evidence`. A memory that only repeats another document (such as docs/) is fine to keep: it tells the assistant where to look.",
+  "- unused: a memory that carries an `unused` field. Its title was listed in `shownInConversations` conversations over `days` days and no conversation read it in full. This is a hint, not proof: a memory whose title already states the rule is followed without ever being read. Judge it by its content. Recommend deleting it when the content is also a finished task's state, a one-off result, superseded, or too narrow to matter again. Leave it alone when it is a user preference, a safety rule, a standing decision, or a tool gotcha that would still apply, however long it went unread. Never use `unused` for a memory without the field. In `reason`, say what in the content makes it safe to delete and include the days and conversations.",
   "- If you cannot tell what a memory refers to without outside context, leave it alone.",
   "",
   "Documents:",
@@ -106,7 +108,7 @@ export const MEMORY_CLEANUP_TOOL: MemoryCleanupTool = {
           required: ["kind", "principle", "removeIds", "memory", "title", "reason", "evidence"],
           properties: {
             kind: { type: "string", enum: ["merge", "update", "add", "move", "delete"] },
-            principle: { type: "string", enum: ["duplicate", "consolidate", "stale", "scope", "lowValue", "new"] },
+            principle: { type: "string", enum: ["duplicate", "consolidate", "stale", "scope", "lowValue", "new", "unused"] },
             removeIds: { type: "array", items: { type: "string" }, description: "Ids of the memories this change replaces or deletes." },
             memory: { anyOf: [MEMORY_SCHEMA, { type: "null" }], description: "The memory to write; null for a delete." },
             title: { type: "string" },
@@ -205,4 +207,20 @@ export function isVerifiedDuplicateMerge(removes: readonly MemoryEntry[], add: M
 
 export function draftOf(entry: MemoryEntry): MemoryDraft {
   return { scope: entry.scope, projectId: entry.projectId, topic: entry.topic, title: entry.title, content: entry.content, tier: entry.tier };
+}
+
+/**
+ * What the cleanup model is told about a memory nothing read for a long time (`cleanup` on the entry, decided by
+ * `features/memory/cleanup-policy.ts`). Undefined for every other memory, so the model cannot argue from read counts
+ * where the policy found nothing. `savedIsEstimate`: the save date is the latest it can be; the memory may be older.
+ */
+export function unusedContext(entry: MemoryEntry, now: number): { days: number; shownInConversations: number; savedDaysAgo?: number; savedIsEstimate?: true } | undefined {
+  if (entry.cleanup?.reason !== "unused") return undefined;
+  const savedAt = entry.usage?.savedAt ? Date.parse(entry.usage.savedAt) : Number.NaN;
+  return {
+    days: entry.cleanup.idleDays,
+    shownInConversations: entry.cleanup.indexedSessions,
+    ...(Number.isFinite(savedAt) ? { savedDaysAgo: Math.max(0, Math.floor((now - savedAt) / 86_400_000)) } : {}),
+    ...(entry.usage?.savedAtApprox ? { savedIsEstimate: true as const } : {}),
+  };
 }

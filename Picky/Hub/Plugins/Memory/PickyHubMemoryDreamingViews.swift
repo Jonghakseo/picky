@@ -77,7 +77,7 @@ struct PickyHubMemoryDreamingCard: View {
             row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: text, detail: appliedEarlier(state) ?? pendingText(state), links: undoLinks(state)) { runButton(state) }
         case .failed(let text):
             row(icon: "exclamationmark.triangle.fill", tint: DS.Colors.destructiveText, title: text, detail: state.paused == true ? L10n.t("hub.memory.dreaming.status.paused") : appliedEarlier(state), isError: true, links: state.paused == true ? [] : undoLinks(state)) {
-                PickyHubButton(title: "hub.memory.dreaming.retry", role: .secondary, isBusy: model.isSending, isEnabled: state.available) { Task { await model.runNow() } }
+                PickyHubButton(title: "hub.memory.dreaming.retry", role: .secondary, isBusy: model.isSending) { Task { await model.runNow() } }
                     .fixedSize()
             }
         }
@@ -106,7 +106,7 @@ struct PickyHubMemoryDreamingCard: View {
     }
 
     private func runButton(_ state: PickyMemoryDreamingState) -> some View {
-        PickyHubButton(title: "hub.memory.dreaming.runNow", role: .secondary, isBusy: model.isSending, isEnabled: state.available) { Task { await model.runNow() } }
+        PickyHubButton(title: "hub.memory.dreaming.runNow", role: .secondary, isBusy: model.isSending) { Task { await model.runNow() } }
             .fixedSize()
     }
 
@@ -412,6 +412,12 @@ private struct PickyHubMemoryDreamChangeRow: View {
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let unusedFacts {
+                    Text(verbatim: unusedFacts)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if isExpanded { details.padding(.top, PickyHubTheme.Spacing.related) }
             }
         }
@@ -424,6 +430,12 @@ private struct PickyHubMemoryDreamChangeRow: View {
     /// A masked secret has no model-written reason; before and after differ only where the value was.
     private var reason: String {
         change.reason.isEmpty && change.changeKind == .redact ? L10n.t("hub.memory.dreaming.redact.reason") : change.reason
+    }
+
+    /// For a deletion recommended because nothing read the memory: the measured days and conversations, whatever the model wrote.
+    private var unusedFacts: String? {
+        guard change.principle == "unused", !change.stale else { return nil }
+        return change.removes.first.flatMap(PickyMemoryUsagePresentation.unusedReason(for:))
     }
 
     private var details: some View {

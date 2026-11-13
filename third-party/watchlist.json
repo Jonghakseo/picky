@@ -837,7 +837,7 @@
     },
     {
       "id": "memory-layer-format",
-      "name": "Memory Layer file contract (port of pi-extension-memory-layer storage)",
+      "name": "Memory (port of pi-extension-memory-layer: storage, tools, index)",
       "kind": "port",
       "owner": "first-party",
       "surface": "app",
@@ -847,21 +847,25 @@
           "npm": "@ryan_nookpi/pi-extension-memory-layer"
         }
       ],
-      "version": "0.6.0",
+      "version": "0.7.0",
       "pins": [
         {
           "path": "agentd/src/features/memory/PROVENANCE.md",
-          "contains": "pi-extension-memory-layer` 0.6.0"
+          "contains": "pi-extension-memory-layer` 0.7.0"
         }
       ],
       "provenance": "agentd/src/features/memory/PROVENANCE.md",
-      "usedFor": "The Hub Memory page and memory cleanup read and edit the plugin's on-disk files without importing it.",
+      "usedFor": "Picky's own memory tools and per-turn memory index, the Hub Memory page, and memory cleanup. Nothing imports the extension; a Pi CLI that still runs it shares the files under ~/.pi/memory.",
       "usedIn": [
         "agentd/src/features/memory/memory-store.ts",
+        "agentd/src/features/memory/memory-tools.ts",
+        "agentd/src/runtime/picky-memory-extension.ts",
+        "agentd/src/runtime/replaced-extensions.ts",
         "agentd/src/domain/curated-package-safety.ts"
       ],
       "watchFor": [
-        "Any storage.ts change that alters the file format; the port and its fixtures must move in the same change."
+        "Any storage.ts change that alters the file format; the port and its fixtures must move in the same change.",
+        "Tool behavior fixes worth porting (search ranking, age note, session memories)."
       ],
       "security": {
         "level": "normal",

@@ -18,6 +18,7 @@ import {
   isVerifiedDuplicateMerge,
   redactSecrets,
   secretRedactions,
+  unusedContext,
   type LocalChange,
 } from "./principles.js";
 import { parseProposedChanges, type CandidateChange } from "./proposal.js";
@@ -40,6 +41,8 @@ export interface MemoryDreamingMemory {
   list(): Promise<MemorySnapshot>;
   save(draft: MemoryDraft, replacingMemoryId?: string): Promise<MemoryEntry>;
   delete(memoryId: string): Promise<void>;
+  /** The user declined to delete these unused memories: their idle time starts over. */
+  keep(memoryIds: readonly string[]): Promise<number>;
 }
 
 export interface MemoryDreamingCompleter {
@@ -66,8 +69,6 @@ export interface MemoryDreamingServiceOptions {
   globalDocFolders?: readonly string[];
   /** The checkout root of a working folder. Defaults to `git rev-parse --show-toplevel`. */
   repositoryRootOf?: (cwd: string) => Promise<string>;
-  /** Whether Memory Layer is installed. Read on every check, so an install or removal applies right away. */
-  isMemoryLayerInstalled: () => boolean;
   now?: () => Date;
   logger?: (message: string, fields?: Record<string, string | number | undefined>) => void;
 }
@@ -128,7 +129,6 @@ export class MemoryDreamingService {
 
   async snapshot(): Promise<MemoryDreamingState> {
     await this.ensureLoaded();
-    const available = this.isAvailable();
     let proposal: DreamProposal | null = null;
     if (this.state.proposal) {
       const present = new Set((await this.options.memory.list().catch(() => undefined))?.entries.map((entry) => entry.memoryId) ?? []);
@@ -138,8 +138,9 @@ export class MemoryDreamingService {
       };
     }
     return {
-      available,
-      enabled: this.state.enabledPreference ?? available,
+      // Memory is built into Picky, so cleanup is always available. The field stays for apps that read it.
+      available: true,
+      enabled: this.state.enabledPreference ?? true,
       running: this.running ? { startedAt: this.running.startedAt, sessionCount: this.running.sessionCount } : null,
       lastRun: this.state.lastRun,
       proposal,
@@ -164,7 +165,6 @@ export class MemoryDreamingService {
   /** Starts a cleanup now. Resolves once it has started; the result arrives as state changes. */
   async runNow(): Promise<void> {
     await this.ensureLoaded();
-    if (!this.isAvailable()) throw new MemoryDreamingError("Memory Layer is not installed.");
     if (this.running) throw new MemoryDreamingError("A memory cleanup is already running.");
     if (this.state.proposal) throw new MemoryDreamingError("Review the current cleanup proposal first.");
     await this.serial(() => this.scanSources());
@@ -182,6 +182,7 @@ export class MemoryDreamingService {
       if (!proposal || proposal.id !== proposalId) throw new MemoryDreamingError("This proposal is no longer current.");
       const selected = proposal.changes.filter((change) => changeIds.includes(change.id));
       const result = selected.length > 0 ? await this.applyBatch(selected, "review") : { applied: 0, skipped: 0, failed: 0 };
+      await this.keepDeclinedUnused(proposal.changes.filter((change) => !changeIds.includes(change.id)));
       this.state.proposal = null;
       await this.persist();
       return result;
@@ -193,6 +194,7 @@ export class MemoryDreamingService {
   async discardProposal(proposalId: string): Promise<void> {
     await this.serial(async () => {
       if (this.state.proposal?.id !== proposalId) return;
+      await this.keepDeclinedUnused(this.state.proposal.changes);
       this.state.proposal = null;
       await this.persist();
     });
@@ -241,7 +243,7 @@ export class MemoryDreamingService {
   async tick(): Promise<void> {
     try {
       await this.ensureLoaded();
-      if (!this.isAvailable() || !(this.state.enabledPreference ?? true)) return;
+      if (!(this.state.enabledPreference ?? true)) return;
       await this.serial(() => this.scanSources());
       if (this.running || this.state.proposal || this.queued().length === 0) return;
       if (this.state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) return;
@@ -463,15 +465,18 @@ export class MemoryDreamingService {
     return result;
   }
 
-  // MARK: Helpers
-
-  private isAvailable(): boolean {
-    try {
-      return this.options.isMemoryLayerInstalled();
-    } catch {
-      return false;
-    }
+  /**
+   * Deletions the model recommended for unused memories and the user did not apply were a decision to keep them.
+   * Recording it restarts their idle time, so the next cleanup does not tell the model they are unused again. A
+   * failure only means they are marked again.
+   */
+  private async keepDeclinedUnused(changes: readonly DreamChange[]): Promise<void> {
+    const ids = changes.filter((change) => change.principle === "unused").flatMap((change) => change.removes.map((entry) => entry.memoryId));
+    if (ids.length === 0) return;
+    await this.options.memory.keep(ids).catch((error: unknown) => { this.logger("memory dreaming kept memories not recorded", { error: messageOf(error) }); });
   }
+
+  // MARK: Helpers
 
   private ensureLoaded(): Promise<void> {
     this.loaded ??= this.options.store.load().then(async (state) => {
@@ -562,15 +567,20 @@ function toDreamChange(change: CandidateChange | LocalChange): DreamChange {
 }
 
 function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date, docFolders: readonly string[]): string {
-  const memories = snapshot.entries.map((entry) => JSON.stringify({
-    id: entry.memoryId,
-    scope: entry.scope,
-    projectId: entry.projectId,
-    topic: entry.topic,
-    tier: entry.tier,
-    title: redactSecrets(entry.title),
-    content: redactSecrets(entry.content.length > MEMORY_PROMPT_CONTENT_CHARS ? `${entry.content.slice(0, MEMORY_PROMPT_CONTENT_CHARS)}…` : entry.content),
-  }));
+  const memories = snapshot.entries.map((entry) => {
+    const unused = unusedContext(entry, now.getTime());
+    return JSON.stringify({
+      id: entry.memoryId,
+      scope: entry.scope,
+      projectId: entry.projectId,
+      topic: entry.topic,
+      tier: entry.tier,
+      title: redactSecrets(entry.title),
+      content: redactSecrets(entry.content.length > MEMORY_PROMPT_CONTENT_CHARS ? `${entry.content.slice(0, MEMORY_PROMPT_CONTENT_CHARS)}…` : entry.content),
+      // Only on memories the access records mark; see the `unused` principle.
+      ...(unused ? { unused } : {}),
+    });
+  });
   const summaries = group.compactions.map((record: CompactionRecord) => `## ${record.sessionTitle} (${record.at.slice(0, 16).replace("T", " ")} UTC${record.kind === "archive" ? ", archived conversation" : ""})\n${record.summary}`);
   const scope = group.projectId === null
     ? "This pass covers user memories only. Do not create project memories."

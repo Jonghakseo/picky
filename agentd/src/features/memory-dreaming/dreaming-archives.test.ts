@@ -35,7 +35,6 @@ function service(): MemoryDreamingService {
     archives: { pickles: async () => pickles, summarize: summarizeArchivedSession },
     projectIdOf: async (cwd) => projects[cwd] ?? "local-0000",
     repositoryRootOf: async (cwd) => cwd,
-    isMemoryLayerInstalled: () => true,
     now: () => new Date(now),
     logger: () => {},
   });

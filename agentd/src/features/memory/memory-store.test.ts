@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { UNUSED_IDLE_DAYS, UNUSED_MIN_INDEXED_SESSIONS } from "./cleanup-policy.js";
 import { MemoryFileStore, defaultMemoryBaseDir, type MemoryStoreError } from "./memory-store.js";
 
 // Files written by the real Memory Layer 0.6.0 `storage.ts` for three saves:
@@ -17,9 +18,17 @@ const EXTENSION_FILES: Record<string, string> = {
   "user/general.memory-layer-tiers.json": "{\"version\":1,\"entries\":{\"95618bee0012a7d223d259062a5efd14fa25e9aef2f08639f4d554ce846b1941\":[\"profile\"],\"c4e3d29ae8e8360498bf40191bb2c19d7d68a6355efe7652bcaa677978c39d46\":[\"log\"]}}\n",
 };
 const EXTENSION_IDS = { rule: "31c9b66736fa", log: "37762e946d83", project: "ab7b1e8e33cd" };
+// The save-time sidecars 0.7.0 adds next to them, for saves made at `SAVED_AT`.
+const SAVED_AT = Date.parse("2026-11-01T00:00:00.000Z");
+const EXTENSION_TIME_FILES: Record<string, string> = {
+  "projects/github-com-x-y/tooling.memory-layer-times.json": `{"version":1,"entries":{"4ee2fb95e425b83025ef0d2dcf7d31c9b5538c09399535ac21d86d428712e028":{"savedAt":${SAVED_AT}}}}\n`,
+  "user/general.memory-layer-times.json": `{"version":1,"entries":{"95618bee0012a7d223d259062a5efd14fa25e9aef2f08639f4d554ce846b1941":{"savedAt":${SAVED_AT}},"c4e3d29ae8e8360498bf40191bb2c19d7d68a6355efe7652bcaa677978c39d46":{"savedAt":${SAVED_AT}}}}\n`,
+};
+const DAY_MS = 86_400_000;
 
 let root: string;
 let store: MemoryFileStore;
+let clock: number;
 
 async function writeFiles(files: Record<string, string>): Promise<void> {
   for (const [relative, content] of Object.entries(files)) {
@@ -47,7 +56,8 @@ async function expectStoreError(promise: Promise<unknown>, code: MemoryStoreErro
 
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "picky-memory-store-"));
-  store = new MemoryFileStore({ baseDir: () => root });
+  clock = SAVED_AT;
+  store = new MemoryFileStore({ baseDir: () => root, now: () => clock });
 });
 
 afterEach(async () => {
@@ -71,7 +81,7 @@ describe("MemoryFileStore", () => {
     await store.save({ scope: "user", topic: "general", title: "규칙 하나", content: "본문 1\n둘째 줄", tier: "profile" });
     await store.save({ scope: "user", topic: "general", title: "기록 둘", content: "본문 2", tier: "log" });
     await store.save({ scope: "project", projectId: "github-com-x-y", topic: "tooling", title: "프로젝트 메모", content: "본문 3", tier: "note" });
-    expect(await readFiles()).toEqual(EXTENSION_FILES);
+    expect(await readFiles()).toEqual({ ...EXTENSION_FILES, ...EXTENSION_TIME_FILES });
   });
 
   it("reads the legacy heading format and 0.4.0 v2 markers", async () => {
@@ -110,6 +120,7 @@ describe("MemoryFileStore", () => {
     const files = await readFiles();
     expect(files["user/general.md"]).toBeUndefined();
     expect(files["user/general.memory-layer-tiers.json"]).toBeUndefined();
+    expect(files["user/general.memory-layer-times.json"]).toBeUndefined();
     expect(files["user/MEMORY.md"]).toBe("# Memory Index\n");
   });
 
@@ -179,6 +190,138 @@ describe("MemoryFileStore", () => {
     } finally {
       await fs.chmod(path.join(root, "user/broken.md"), 0o600);
     }
+  });
+
+  it("replaces the memory with the same title when an agent remembers it again, and refuses ambiguous titles", async () => {
+    await writeFiles(EXTENSION_FILES);
+    const saved = await store.remember({ scope: "user", topic: "general", title: "규칙 하나", content: "새 본문", tier: "log" });
+    const users = (await store.list()).entries.filter((entry) => entry.scope === "user");
+    expect(users.map(({ memoryId, title, content, tier }) => ({ memoryId, title, content, tier }))).toEqual([
+      { memoryId: saved.memoryId, title: "규칙 하나", content: "새 본문", tier: "log" },
+      { memoryId: EXTENSION_IDS.log, title: "기록 둘", content: "본문 2", tier: "log" },
+    ]);
+
+    const twice = Buffer.from("같은 제목").toString("base64");
+    await writeFiles({ "user/dup.md": `# Dup\n\n<!-- @entry: ${twice} -->\n하나\n\n<!-- @entry: ${twice} -->\n둘\n` });
+    await expectStoreError(store.remember({ scope: "user", topic: "dup", title: "같은 제목", content: "셋", tier: "profile" }), "duplicateTitle");
+  });
+
+  describe("save times", () => {
+    it("dates an entry saved before save times existed by its file, as a lower bound on its age", async () => {
+      await writeFiles(EXTENSION_FILES);
+      const fileTime = new Date(SAVED_AT - 40 * DAY_MS);
+      await fs.utimes(path.join(root, "user/general.md"), fileTime, fileTime);
+
+      const [rule] = (await store.list()).entries;
+      expect(rule.usage).toMatchObject({ savedAt: fileTime.toISOString(), savedAtApprox: true });
+      expect(await store.saveTimeOf(rule)).toEqual({ savedAt: fileTime.getTime(), approx: true });
+    });
+
+    it("keeps old entries old when another entry in their topic is saved", async () => {
+      await writeFiles(EXTENSION_FILES);
+      const fileTime = new Date(SAVED_AT - 40 * DAY_MS);
+      await fs.utimes(path.join(root, "user/general.md"), fileTime, fileTime);
+
+      await store.save({ scope: "user", topic: "general", title: "새 규칙", content: "본문", tier: "profile" });
+
+      const usage = Object.fromEntries((await store.list()).entries.filter((entry) => entry.scope === "user").map((entry) => [entry.title, entry.usage]));
+      expect(usage["규칙 하나"]).toMatchObject({ savedAt: fileTime.toISOString(), savedAtApprox: true });
+      expect(usage["새 규칙"]).toMatchObject({ savedAt: new Date(SAVED_AT).toISOString(), savedAtApprox: false });
+    });
+
+    it("keeps the save time of an entry that only moves, and renews it when the text changes", async () => {
+      await store.save({ scope: "user", topic: "general", title: "규칙", content: "본문", tier: "profile" });
+      clock += 10 * DAY_MS;
+      const [original] = (await store.list()).entries;
+      const moved = await store.save({ scope: "user", topic: "tooling", title: "규칙", content: "본문", tier: "profile" }, original.memoryId);
+      expect((await store.list()).entries[0].usage?.savedAt).toBe(new Date(SAVED_AT).toISOString());
+
+      await store.save({ scope: "user", topic: "tooling", title: "규칙", content: "고친 본문", tier: "profile" }, moved.memoryId);
+      expect((await store.list()).entries[0].usage).toMatchObject({ savedAt: new Date(clock).toISOString(), savedAtApprox: false });
+    });
+  });
+
+  describe("access records", () => {
+    const ruleRef = { scope: "user" as const, projectId: null, topic: "general", title: "규칙 하나" };
+    const usageOf = async (title: string) => (await store.list()).entries.find((entry) => entry.title === title)!;
+
+    it("counts each session's index once and each full read", async () => {
+      await writeFiles(EXTENSION_FILES);
+      const entries = (await store.list()).entries;
+      await store.recordIndexed("session-a", entries);
+      await store.recordIndexed("session-a", entries);
+      clock += DAY_MS;
+      await store.recordIndexed("session-b", entries);
+      clock += DAY_MS;
+      await store.recordRecall(ruleRef, true);
+
+      expect((await usageOf("규칙 하나")).usage).toMatchObject({
+        trackedSince: new Date(SAVED_AT).toISOString(), lastIndexedAt: new Date(SAVED_AT + DAY_MS).toISOString(),
+        indexedSessionCount: 2, indexedSinceUseCount: 0,
+        lastRecalledAt: new Date(clock).toISOString(), recallCount: 1, usedAfterIndexCount: 1,
+      });
+      expect((await usageOf("기록 둘")).usage).toMatchObject({ indexedSessionCount: 2, indexedSinceUseCount: 2, recallCount: 0, lastRecalledAt: null });
+      expect((await usageOf("프로젝트 메모")).usage).toMatchObject({ indexedSessionCount: 2 });
+      // The topic list the extension reads is unchanged by Picky's own file.
+      expect((await store.list()).entries).toHaveLength(3);
+    });
+
+    it("offers a memory for cleanup only after it went unread for its tier's time across enough sessions", async () => {
+      await writeFiles({ ...EXTENSION_FILES, ...EXTENSION_TIME_FILES });
+      const index = async (name: string) => store.recordIndexed(name, (await store.list()).entries);
+      for (let session = 0; session < UNUSED_MIN_INDEXED_SESSIONS; session += 1) await index(`s-${session}`);
+
+      clock = SAVED_AT + (UNUSED_IDLE_DAYS.log - 1) * DAY_MS;
+      expect((await usageOf("기록 둘")).cleanup).toBeUndefined();
+      // The note in the project is already past its shorter time.
+      expect((await usageOf("프로젝트 메모")).cleanup).toEqual({ reason: "unused", idleDays: UNUSED_IDLE_DAYS.log - 1, indexedSessions: UNUSED_MIN_INDEXED_SESSIONS });
+
+      clock = SAVED_AT + UNUSED_IDLE_DAYS.log * DAY_MS;
+      expect((await usageOf("기록 둘")).cleanup).toEqual({ reason: "unused", idleDays: UNUSED_IDLE_DAYS.log, indexedSessions: UNUSED_MIN_INDEXED_SESSIONS });
+      expect((await usageOf("규칙 하나")).cleanup).toBeUndefined();
+
+      // A read, or the user keeping it, starts the time over.
+      await store.recordRecall({ scope: "user", projectId: null, topic: "general", title: "기록 둘" }, true);
+      expect(await store.keep([EXTENSION_IDS.project, "missing"])).toBe(1);
+      expect((await usageOf("기록 둘")).cleanup).toBeUndefined();
+      const kept = await usageOf("프로젝트 메모");
+      expect(kept.cleanup).toBeUndefined();
+      expect(kept.usage?.keptAt).toBe(new Date(clock).toISOString());
+    });
+
+    it("does not count the time before tracking began, however old the entry is", async () => {
+      await writeFiles(EXTENSION_FILES);
+      const fileTime = new Date(SAVED_AT - 400 * DAY_MS);
+      await fs.utimes(path.join(root, "user/general.md"), fileTime, fileTime);
+      expect((await usageOf("기록 둘")).cleanup).toBeUndefined();
+
+      for (let session = 0; session < UNUSED_MIN_INDEXED_SESSIONS; session += 1) await store.recordIndexed(`s-${session}`, (await store.list()).entries);
+      clock = SAVED_AT + (UNUSED_IDLE_DAYS.log - 1) * DAY_MS;
+      expect((await usageOf("기록 둘")).cleanup).toBeUndefined();
+      clock += DAY_MS;
+      expect((await usageOf("기록 둘")).cleanup?.idleDays).toBe(UNUSED_IDLE_DAYS.log);
+    });
+
+    it("keeps an entry's history when it is renamed or moved, and drops it when it is deleted", async () => {
+      await writeFiles(EXTENSION_FILES);
+      await store.recordIndexed("session-a", (await store.list()).entries);
+      await store.recordRecall(ruleRef, true);
+
+      const renamed = await store.save({ scope: "user", topic: "general", title: "규칙 하나 (수정)", content: "본문 1\n둘째 줄", tier: "profile" }, EXTENSION_IDS.rule);
+      expect((await usageOf("규칙 하나 (수정)")).usage).toMatchObject({ recallCount: 1, indexedSessionCount: 1 });
+      const moved = await store.save({ scope: "project", projectId: "github-com-x-y", topic: "tooling", title: "규칙 하나 (수정)", content: "본문 1\n둘째 줄", tier: "profile" }, renamed.memoryId);
+      expect((await usageOf("규칙 하나 (수정)")).usage).toMatchObject({ recallCount: 1, indexedSessionCount: 1 });
+
+      await store.delete(moved.memoryId);
+      await store.save({ scope: "project", projectId: "github-com-x-y", topic: "tooling", title: "규칙 하나 (수정)", content: "다시 만든 것", tier: "profile" });
+      expect((await usageOf("규칙 하나 (수정)")).usage).toMatchObject({ recallCount: 0, indexedSessionCount: 0, trackedSince: null });
+    });
+
+    it("starts over from an access file it cannot read instead of failing", async () => {
+      await writeFiles({ ...EXTENSION_FILES, "user/memory-layer-access.json": "{ not json" });
+      await store.recordRecall(ruleRef, false);
+      expect((await usageOf("규칙 하나")).usage).toMatchObject({ recallCount: 1, usedAfterIndexCount: 0 });
+    });
   });
 
   it("uses the extension's directory rules", () => {

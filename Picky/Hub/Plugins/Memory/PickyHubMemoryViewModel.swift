@@ -2,9 +2,7 @@
 //  PickyHubMemoryViewModel.swift
 //  Picky
 //
-//  State for the Hub Memory page. Listing works whether or
-//  not Memory Layer is installed, so the install prompt can mention memories
-//  already on this Mac; the view only offers edits once it is installed.
+//  State for the Hub Memory page: the list, its filters, and edits.
 //
 
 import Combine

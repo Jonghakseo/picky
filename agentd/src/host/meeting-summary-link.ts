@@ -1,4 +1,5 @@
 import type { MeetingBriefer, MeetingCalendar, MeetingCandidateFinder, MeetingSummarizer } from "../domain/meeting.js";
+import type { MeetingMaterialReader } from "../domain/meeting-material.js";
 import type { PrimaryClientLink } from "./primary-client-link.js";
 
 /**
@@ -24,6 +25,11 @@ export function createMeetingCalendar(link: Pick<PrimaryClientLink, "listMeeting
 /** The briefing writer: the primary's meeting notes model, which may also read the user's memory there. */
 export function createMeetingBriefer(link: Pick<PrimaryClientLink, "composeMeetingBriefing">): MeetingBriefer {
   return { brief: (request, signal) => link.composeMeetingBriefing(request, signal) };
+}
+
+/** Reads a link of a meeting's materials: a Task worker in the primary opens it with the user's own tools. */
+export function createMeetingMaterialReader(link: Pick<PrimaryClientLink, "readMeetingMaterial">): MeetingMaterialReader {
+  return { read: (request, signal) => link.readMeetingMaterial(request, signal) };
 }
 
 /** The live candidate finder: a small call to the primary's meeting notes model. */

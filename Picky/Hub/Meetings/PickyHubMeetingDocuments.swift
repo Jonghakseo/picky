@@ -13,11 +13,15 @@ import SwiftUI
 enum PickyHubMeetingDocumentKind {
     case context
     case memo
+    /// The meeting's materials (`PickyHubMeetingMaterials.swift`). They have a section of their own; here they are only the third
+    /// thing whose change offers to write the notes again.
+    case materials
 
     var titleKey: PickyL10nKey {
         switch self {
         case .context: "hub.meetings.context.title"
         case .memo: "hub.meetings.memo.title"
+        case .materials: "hub.meetings.materials.title"
         }
     }
 
@@ -25,6 +29,7 @@ enum PickyHubMeetingDocumentKind {
         switch self {
         case .context: "hub.meetings.context.hint"
         case .memo: "hub.meetings.memo.hint"
+        case .materials: "hub.meetings.materials.hint"
         }
     }
 
@@ -32,6 +37,7 @@ enum PickyHubMeetingDocumentKind {
         switch self {
         case .context: "hub.meetings.context.write"
         case .memo: "hub.meetings.memo.write"
+        case .materials: "hub.meetings.materials.addFirst"
         }
     }
 
@@ -39,6 +45,7 @@ enum PickyHubMeetingDocumentKind {
         switch self {
         case .context: "hub.meetings.context.placeholder"
         case .memo: "hub.meetings.memo.placeholder"
+        case .materials: "hub.meetings.materials.placeholder"
         }
     }
 
@@ -47,16 +54,19 @@ enum PickyHubMeetingDocumentKind {
         switch self {
         case .context: "hub.meetings.context.changed"
         case .memo: "hub.meetings.memo.changed"
+        case .materials: "hub.meetings.materials.changed"
         }
     }
 }
 
-/// The one line that stands for 맥락 and 메모 on a meeting with notes: a chevron, the title, and the first words of what is written.
-/// Opening it shows the two documents; with them open it is only their heading.
+/// The one line that stands for 맥락, 메모, and 자료 on a meeting with notes: a chevron, the title, and the first words of what is
+/// written. Opening it shows them; with them open it is only their heading.
 struct PickyHubMeetingDocumentsToggleRow: View {
     let isExpanded: Bool
-    /// The collapsed row's preview (`PickyHubMeetingsPresentation.documentsPreview`); nil when both documents are empty.
+    /// The collapsed row's preview (`PickyHubMeetingMaterialsPresentation.documentsPreview`); nil when there is nothing.
     let preview: String?
+    /// Materials whose link could not be read: said while the row is folded, so a failure is not hidden under it.
+    var unreadMaterials = 0
     let onToggle: () -> Void
     @State private var isHovering = false
     @FocusState private var isFocused: Bool
@@ -79,6 +89,15 @@ struct PickyHubMeetingDocumentsToggleRow: View {
                         .truncationMode(.tail)
                 }
                 Spacer(minLength: 0)
+                if !isExpanded, unreadMaterials > 0 {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill").pickyFont(size: 10, weight: .semibold).accessibilityHidden(true)
+                        Text(verbatim: L10n.t("hub.meetings.materials.unread", Int64(unreadMaterials)))
+                    }
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.warning)
+                    .fixedSize()
+                }
             }
             .foregroundColor(PickyHubTheme.Colors.textTertiary)
             .padding(.horizontal, isExpanded ? 0 : 12)

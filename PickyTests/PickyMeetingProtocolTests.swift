@@ -12,6 +12,11 @@ import Testing
 @testable import Picky
 
 private let commandFixtures = [
+    "add-meeting-material.command.json",
+    "add-meeting-material-text.command.json",
+    "remove-meeting-material.command.json",
+    "reread-meeting-material.command.json",
+    "set-meeting-material-text.command.json",
     "write-meeting-briefing.command.json",
     "sync-meeting-calendar.command.json",
     "list-calendar-events.command.json",
@@ -171,6 +176,15 @@ struct PickyMeetingProtocolTests {
             "fail-meeting-transcript.command.json": .failMeetingTranscript(
                 "meeting-ready-1", generation: 2, runId: "run-groq-2", error: "groq budget used up", retryAt: try date("2026-11-05T05:00:00.000Z"), id: "meeting-cmd-fail-001"
             ),
+            "add-meeting-material.command.json": .addMeetingMaterial("meeting-planned-1", content: "https://www.notion.so/team/pricing-faq", id: "meeting-cmd-material-add-001"),
+            "add-meeting-material-text.command.json": .addMeetingMaterial(
+                "meeting-planned-1", content: "갱신일 2027-01-15, 3년 약정", title: "Altos 계약 조건 메일", id: "meeting-cmd-material-add-002"
+            ),
+            "remove-meeting-material.command.json": .removeMeetingMaterial("meeting-planned-1", materialId: "mat_found1", id: "meeting-cmd-material-remove-001"),
+            "reread-meeting-material.command.json": .rereadMeetingMaterial("meeting-planned-1", materialId: "mat_gdoc1", id: "meeting-cmd-material-reread-001"),
+            "set-meeting-material-text.command.json": .setMeetingMaterialText(
+                "meeting-planned-1", materialId: "mat_gdoc1", text: "1. 인상 대상: 연간 요금제 전체\n2. 적용일: 2027-01-01", id: "meeting-cmd-material-text-001"
+            ),
         ]
         #expect(Set(built.keys) == Set(commandFixtures))
         for (name, command) in built {
@@ -247,6 +261,26 @@ struct PickyMeetingProtocolTests {
         // The meeting's own list, which differs from the event's once the user edited it.
         #expect(meeting.summary.people.map(\.name) == ["서종학", "마야", "민지"])
         #expect(meeting.context == "마야(PM), 하르샤(디자이너), Altos(고객사)\n결제 연동 B안을 정하는 자리")
+        // The materials: a link Picky read, one being read, one it could not read, a text of the user's, and one the briefing found.
+        #expect(meeting.materials.map(\.id) == ["mat_notion1", "mat_slack1", "mat_gdoc1", "mat_text1", "mat_found1"])
+        #expect(meeting.materials.map(\.origin) == [.memo, .context, .added, .added, .briefing])
+        #expect(meeting.materials.map(\.state) == [.read, .reading, .failed, .read, .read])
+        #expect(meeting.materials[0].textBy == .picky && meeting.materials[0].text?.hasPrefix("- 연간 요금제 12% 인상") == true)
+        #expect(meeting.materials[0].readAt == (try date("2026-11-04T01:42:00.000Z")))
+        #expect(meeting.materials[1].text == nil && meeting.materials[1].readAt == nil)
+        #expect(meeting.materials[2].failure == .noTool)
+        #expect(meeting.materials[3].url == nil && meeting.materials[3].textBy == .user)
+    }
+
+    /// A Host from before the materials sends none, and a reason this build does not know still reads as a failure.
+    @Test func aDetailWithoutMaterialsHasNoneAndAnUnknownFailureIsStillAFailure() throws {
+        guard case .commandResult(let result) = try decodeEvent("meeting-command-result-text-only.event.json") else { Issue.record("not a result"); return }
+        #expect(result.meeting?.materials == [])
+        let material = try JSONDecoder.pickyAgentProtocolDecoder().decode(
+            PickyMeetingMaterial.self,
+            from: Data(#"{"id":"m","origin":"added","url":"https://example.com/a","title":"example.com/a","state":"failed","failure":"quotaExceeded"}"#.utf8)
+        )
+        #expect(material.failure == .failed)
     }
 
     @Test func aCommandResultCanCarryEveryKindOfAnswer() throws {

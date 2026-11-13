@@ -447,6 +447,52 @@ nonisolated struct PickyMeetingSegment: Codable, Equatable, Sendable {
     }
 }
 
+/// One material of a meeting (자료, `agentd/src/domain/meeting-material.ts`): a link Picky read and boiled down to a short text, or
+/// a text the user wrote. The briefing before the meeting and the notes after it read `text`; the document itself is never kept.
+/// Nothing here names a kind of source: the row is named from the link's host (`PickyHubMeetingMaterialsPresentation`).
+nonisolated struct PickyMeetingMaterial: Decodable, Equatable, Identifiable, Sendable {
+    /// `memo`, `context`: a link the user wrote there, which leaves when the link is deleted there. `briefing`: a document the
+    /// briefing's Task opened by itself. `added`: the user added it to the materials.
+    enum Origin: String, Decodable, Sendable { case memo, context, briefing, added }
+    enum State: String, Decodable, Sendable { case reading, read, failed }
+    enum TextAuthor: String, Decodable, Sendable { case picky, user }
+    /// Why a link could not be read. A reason this build does not know reads as `failed`.
+    enum Failure: String, Decodable, Sendable {
+        case noTool, noAccess, notFound, timedOut, failed
+
+        init(from decoder: Decoder) throws {
+            self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .failed
+        }
+    }
+
+    let id: String
+    let origin: Origin
+    /// Nil for a text that belongs to no link.
+    let url: String?
+    let title: String
+    let state: State
+    let text: String?
+    /// Who wrote `text`: Picky boiled the document down, or the user wrote it (also for a link whose content they pasted).
+    let textBy: TextAuthor?
+    let failure: Failure?
+    let readAt: Date?
+
+    init(
+        id: String, origin: Origin, url: String? = nil, title: String, state: State, text: String? = nil, textBy: TextAuthor? = nil,
+        failure: Failure? = nil, readAt: Date? = nil
+    ) {
+        self.id = id
+        self.origin = origin
+        self.url = url
+        self.title = title
+        self.state = state
+        self.text = text
+        self.textBy = textBy
+        self.failure = failure
+        self.readAt = readAt
+    }
+}
+
 /// A meeting in full, which only `getMeeting` and the commands that change one return. The summary fields are flat on the wire.
 nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Sendable {
     let summary: PickyMeetingSummary
@@ -460,12 +506,18 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
     let memo: String?
     /// What the user told about the meeting for its transcript and notes (`setMeetingContext`). Absent from older Hosts.
     let context: String?
+    /// The meeting's materials, oldest first. Empty from a Host that has none.
+    let materials: [PickyMeetingMaterial]
 
     var id: String { summary.id }
 
-    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs, memo, context }
+    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs, memo, context, materials }
 
-    init(summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile] = [], folder: String = "", notes: PickyMeetingNotes? = nil, actions: [PickyMeetingAction] = [], runs: [PickyMeetingTranscriptRun] = [], memo: String? = nil, context: String? = nil) {
+    init(
+        summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile] = [], folder: String = "", notes: PickyMeetingNotes? = nil,
+        actions: [PickyMeetingAction] = [], runs: [PickyMeetingTranscriptRun] = [], memo: String? = nil, context: String? = nil,
+        materials: [PickyMeetingMaterial] = []
+    ) {
         self.summary = summary
         self.audio = audio
         self.folder = folder
@@ -474,6 +526,7 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
         self.runs = runs
         self.memo = memo
         self.context = context
+        self.materials = materials
     }
 
     init(from decoder: Decoder) throws {
@@ -486,6 +539,7 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
         runs = try container.decode([PickyMeetingTranscriptRun].self, forKey: .runs)
         memo = try container.decodeIfPresent(String.self, forKey: .memo)
         context = try container.decodeIfPresent(String.self, forKey: .context)
+        materials = try container.decodeIfPresent([PickyMeetingMaterial].self, forKey: .materials) ?? []
     }
 }
 
@@ -1001,6 +1055,39 @@ extension PickyCommandEnvelope {
         command.runId = runId
         command.voice = voice
         if me { command.me = true } else { command.name = name ?? "" }
+        return command
+    }
+
+    // Materials (자료): links Picky reads and texts the user writes, for the briefing and the notes.
+
+    /// Adds a material. Content that is one link and nothing else is read by a Task (the answer comes at once, the material
+    /// `reading`); any other text is kept as written, named by `title` or its first line.
+    static func addMeetingMaterial(_ meetingId: String, content: String, title: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.addMeetingMaterial, meetingId: meetingId, id: id)
+        command.content = content
+        command.title = title
+        return command
+    }
+
+    /// Removes a material the user added or the briefing found. The Host refuses one that is a link in the memo or the context.
+    static func removeMeetingMaterial(_ meetingId: String, materialId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.removeMeetingMaterial, meetingId: meetingId, id: id)
+        command.materialId = materialId
+        return command
+    }
+
+    /// Reads a link material again, replacing what Picky kept of it.
+    static func rereadMeetingMaterial(_ meetingId: String, materialId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.rereadMeetingMaterial, meetingId: meetingId, id: id)
+        command.materialId = materialId
+        return command
+    }
+
+    /// The user's own text for a material: the content of a link Picky could not read, or an edit of a text they wrote.
+    static func setMeetingMaterialText(_ meetingId: String, materialId: String, text: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.setMeetingMaterialText, meetingId: meetingId, id: id)
+        command.materialId = materialId
+        command.text = text
         return command
     }
 

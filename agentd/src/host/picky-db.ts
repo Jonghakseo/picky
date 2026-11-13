@@ -475,6 +475,28 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE meeting_settings ADD COLUMN briefing_instructions TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    // A meeting's materials (2026-11): links Picky read and boiled down, and texts the user wrote, for its briefing and its notes.
+    // `text_by` says who wrote `text` (picky or user). Only the text is kept, never the document.
+    version: 23,
+    sql: `
+      CREATE TABLE IF NOT EXISTS meeting_materials (
+        id TEXT PRIMARY KEY,
+        meeting_id TEXT NOT NULL REFERENCES meetings (id) ON DELETE CASCADE,
+        origin TEXT NOT NULL,
+        url TEXT,
+        title TEXT NOT NULL,
+        state TEXT NOT NULL,
+        text TEXT,
+        text_by TEXT,
+        failure TEXT,
+        read_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS meeting_materials_meeting ON meeting_materials (meeting_id, created_at);
+    `,
+  },
 ];
 
 export class PickyDatabase {

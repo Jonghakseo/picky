@@ -1,0 +1,8 @@
+{
+  "id": "meeting-cmd-material-text-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setMeetingMaterialText",
+  "meetingId": "meeting-planned-1",
+  "materialId": "mat_gdoc1",
+  "text": "1. 인상 대상: 연간 요금제 전체\n2. 적용일: 2027-01-01"
+}

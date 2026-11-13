@@ -1985,13 +1985,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Before a meeting with attendees, puts earlier meetings and open actions into your inbox. It also reads what you wrote in the meeting's Context and Memo, links included."
+            "value": "Before a meeting with attendees, puts earlier meetings and open actions into your inbox. It also reads the meeting's Context, Memo, and Materials."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해서 수신함에 넣어요. 회의의 맥락과 메모에 적은 내용과 링크도 읽어요."
+            "value": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해서 수신함에 넣어요. 회의의 맥락, 메모, 자료도 읽어요."
           }
         }
       }
@@ -63552,35 +63552,557 @@
       }
     },
     "hub.meetings.docs.planned.hint": {
-      "comment": "Meeting notes tab of a planned meeting, above its context and memo: the briefing before the meeting reads them and opens their links; links it could not open are listed at the end of the briefing.",
+      "comment": "Meeting notes tab of a planned meeting, above its context, memo, and materials: the briefing before the meeting and the notes after it read them.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The briefing before this meeting reads what you write in Context and Memo. It opens links with your connected tools and lists the ones it could not open."
+            "value": "The briefing before this meeting and the notes after it read your Context, Memo, and Materials."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "맥락과 메모에 적은 내용은 회의 전 브리핑이 읽어요. 링크는 연결된 도구로 열어 보고, 열지 못한 것은 브리핑 끝에 알려요."
+            "value": "맥락, 메모, 자료는 회의 전 브리핑과 회의 후 정리가 읽어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.title": {
+      "comment": "Meeting notes tab, materials section: its heading. Materials are links Picky read and boiled down, and texts the user wrote, for the meeting's briefing and notes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자료"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.add": {
+      "comment": "Meeting notes tab, materials section: the small button beside the heading that opens the field to add one, and the button that adds what was typed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.addFirst": {
+      "comment": "Meeting notes tab, materials section: the button shown while the meeting has no materials.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Material"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자료 추가"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.hint": {
+      "comment": "Meeting notes tab, materials section: one line shown while the meeting has no materials. Says what they are for and that links written in the memo or the context appear here by themselves.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documents the briefing before the meeting and the notes after it draw on. Links you write in Memo or Context show up here by themselves."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 전 브리핑과 회의 후 정리가 참고할 문서예요. 메모나 맥락에 적은 링크는 자동으로 여기 들어와요."
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.placeholder": {
+      "comment": "Meeting notes tab, materials section: placeholder of the field that adds a material.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste a link or text"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크나 글을 붙여 넣으세요"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.addNote": {
+      "comment": "Meeting notes tab, materials section: note under the add field. A link is read with the user's connected tools and only its summary is kept on this Mac; a text is kept as written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky reads a link with your connected tools and keeps only its summary on this Mac. Text is kept as written."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크는 Picky가 연결된 도구로 읽고, 간추린 내용만 이 Mac에 저장해요. 글은 적은 그대로 저장해요."
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.tooLong": {
+      "comment": "Meeting notes tab, materials section: warning under a field whose text is longer than a material keeps (8,000 characters).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A material keeps up to 8,000 characters."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자료 하나에는 8,000자까지 넣을 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.textPlaceholder": {
+      "comment": "Meeting notes tab, materials section: placeholder of the field where the user writes or pastes a material's content.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the document's content"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문서 내용을 붙여 넣으세요"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.pasteNote": {
+      "comment": "Meeting notes tab, materials section: note under the field where the user pastes the content of a link. The pasted text is used in place of the link.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The briefing and the notes use this text in place of the link."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 링크 대신 붙여 넣은 글을 브리핑과 정리에 써요."
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.reading": {
+      "comment": "Meeting notes tab, materials section: status of a link that is being read, beside a spinner.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽는 중"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.summaryLabel": {
+      "comment": "Meeting notes tab, materials section: label above the text Picky kept of a document it read.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky's summary"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 간추린 내용"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.open": {
+      "comment": "Meeting notes tab, materials section: opens the material's link in the browser.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Original"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원문 열기"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.readAgain": {
+      "comment": "Meeting notes tab, materials section: reads the link again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read Again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 읽기"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.remove": {
+      "comment": "Meeting notes tab, materials section: removes the material from the meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빼기"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.paste": {
+      "comment": "Meeting notes tab, materials section: on a link that could not be read, opens a field to paste its content instead.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste Content"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용 붙여넣기"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.origin.memo": {
+      "comment": "Meeting notes tab, materials section: where a material came from: a link written in the meeting's memo.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link in Memo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모의 링크"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.origin.context": {
+      "comment": "Meeting notes tab, materials section: where a material came from: a link written in the meeting's context.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link in Context"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맥락의 링크"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.origin.briefing": {
+      "comment": "Meeting notes tab, materials section: where a material came from: a document the briefing opened by itself.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found by the briefing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑이 찾음"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.origin.added": {
+      "comment": "Meeting notes tab, materials section: where a material came from: the user added it here.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added by you"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 추가"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.source.text": {
+      "comment": "Meeting notes tab, materials section: what a material is when its text was written or pasted by the user.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your text"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "붙여 넣은 글"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.readAt": {
+      "comment": "Meeting notes tab, materials section: when Picky read the link. %@ is a time of day, with the day when it was not today.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 읽음"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.addedAt": {
+      "comment": "Meeting notes tab, materials section: when the user wrote the text. %@ is a time of day, with the day when it was not today.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 추가"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.failure.noTool": {
+      "comment": "Meeting notes tab, materials section: a link could not be read because no connected tool opens this kind of link.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read it. No connected tool opens this kind of link."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 못했어요. 이런 링크를 여는 도구가 연결되어 있지 않아요."
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.failure.noAccess": {
+      "comment": "Meeting notes tab, materials section: a link could not be read because it needs a sign-in or a permission.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read it. It needs a sign-in or a permission."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 못했어요. 로그인이나 권한이 필요해요."
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.failure.notFound": {
+      "comment": "Meeting notes tab, materials section: a link could not be read because nothing is there.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read it. Nothing is at this link."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 못했어요. 링크에 문서가 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.failure.timedOut": {
+      "comment": "Meeting notes tab, materials section: a link could not be read because reading took too long.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read it. It took too long."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 못했어요. 시간이 너무 오래 걸렸어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.failure.failed": {
+      "comment": "Meeting notes tab, materials section: a link could not be read and no reason is known.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.count": {
+      "comment": "Meeting notes tab: how many materials the meeting has, at the end of the folded row's preview. %lld is the count.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld material"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld materials"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자료 %lld개"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.unread": {
+      "comment": "Meeting notes tab: on the folded Context · Memo · Materials row, how many materials could not be read. %lld is the count.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld not read"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 읽지 못함"
+          }
+        }
+      }
+    },
+    "hub.meetings.materials.changed": {
+      "comment": "Meeting notes tab: one line right after the materials of a meeting that has notes changed; its button writes the notes again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The materials changed. Apply them to the notes?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자료가 바뀌었어요. 정리에 반영할까요?"
           }
         }
       }
     },
     "hub.meetings.docs.title": {
-      "comment": "Meeting notes tab: title of the row that folds the context and the memo of a meeting that has notes. Its preview (the first line of each) follows it while it is collapsed.",
+      "comment": "Meeting notes tab: title of the row that folds the context, the memo, and the materials of a meeting that has notes. Its preview (the first line of the first two, then how many materials) follows it while it is collapsed.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Context · Memo"
+            "value": "Context · Memo · Materials"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "맥락 · 메모"
+            "value": "맥락 · 메모 · 자료"
           }
         }
       }

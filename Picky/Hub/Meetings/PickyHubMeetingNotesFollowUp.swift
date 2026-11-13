@@ -3,7 +3,7 @@
 //  Picky
 //
 //  What the meetings page remembers about a meeting's notes while the page is open, and forgets after: whether the 맥락 · 메모 row
-//  is open, the one-line offer to write the notes again that follows an edit of the context or the memo, and the wait for the notes
+//  is open, the one-line offer to write the notes again that follows an edit of the context, the memo, or the materials, and the wait for the notes
 //  the Host writes again after the user named a speaker. None of it is persisted; the Host's notes stay the only truth, and each of
 //  these is dropped as soon as the notes it was about are replaced.
 //
@@ -63,6 +63,25 @@ struct PickyHubMeetingNotesFollowUp: Equatable {
     mutating func didSaveDocument(_ kind: PickyHubMeetingDocumentKind, of meeting: PickyMeetingSummary, notes: PickyMeetingNotes?) {
         guard notes != nil, PickyHubMeetingsPresentation.canSummarizeAgain(meeting) else { return }
         offers[meeting.id] = Offer(kind: kind, notes: NotesMark(notes))
+    }
+
+    /// What the notes read of a meeting's materials, as the page last saw it: which meeting, and the text of each material that has one.
+    struct MaterialsMark: Equatable {
+        let meetingID: String
+        let texts: [String: String]
+
+        init?(_ detail: PickyMeetingDetail?) {
+            guard let detail else { return nil }
+            meetingID = detail.id
+            texts = PickyHubMeetingMaterialsPresentation.readTexts(detail.materials)
+        }
+    }
+
+    /// Whether the materials of one meeting changed in what the notes read: a text was added, removed, written over, or a link
+    /// finished being read. Selecting another meeting, or a detail arriving for the first time, is not a change.
+    static func materialsChanged(from old: MaterialsMark?, to new: MaterialsMark?) -> Bool {
+        guard let old, let new, old.meetingID == new.meetingID else { return false }
+        return old.texts != new.texts
     }
 
     /// The document the offer is about, while the offer stands: the notes are the ones it was made for and can be written again.

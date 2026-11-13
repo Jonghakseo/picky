@@ -94,6 +94,10 @@ private struct PickyHubMeetingsContent: View {
         .onChange(of: store.selectedMeetingID) { _, _ in notesFollowUp.didSelectMeeting() }
         .onChange(of: store.selectedSummary) { _, _ in reconcileNotesFollowUp() }
         .onChange(of: store.selectedDetail?.notes) { _, _ in reconcileNotesFollowUp() }
+        // The materials of the shown meeting changed in what the notes read (a text added or removed, a link read): offer to write them again.
+        .onChange(of: PickyHubMeetingNotesFollowUp.MaterialsMark(store.selectedDetail)) { old, new in
+            if PickyHubMeetingNotesFollowUp.materialsChanged(from: old, to: new), let id = new?.meetingID { offerToSummarizeAgain(.materials, meetingID: id) }
+        }
         // Notes count as read once the user has the meeting open on a visible page, the way opening a mail item does.
         .onChange(of: unreadNotesInView, initial: true) { _, id in if let id { store.markNotesRead(id) } }
         .task(id: trimmedSearch) { await runSearch() }
@@ -438,6 +442,14 @@ private struct PickyHubMeetingsContent: View {
                 if saved, Self.isChanged(text, from: before) { offerToSummarizeAgain(.memo, meetingID: id) }
                 return saved
             },
+            materials: PickyHubMeetingMaterialsSection.Actions(
+                add: { content in await attempt(busyKey: PickyHubMeetingsBusy.materials) { _ = try await store.addMaterial(id, content: content) } },
+                remove: { materialID in run { _ = try await store.removeMaterial(id, materialID: materialID) } },
+                readAgain: { materialID in run { _ = try await store.rereadMaterial(id, materialID: materialID) } },
+                saveText: { materialID, text in
+                    await attempt(busyKey: PickyHubMeetingsBusy.materials) { _ = try await store.setMaterialText(id, materialID: materialID, text: text) }
+                }
+            ),
             summarizeAgain: {
                 notesFollowUp.didSummarizeAgain(id)
                 run(busyKey: PickyHubMeetingsBusy.retry) { _ = try await store.summarize(id) }

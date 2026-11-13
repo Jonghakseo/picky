@@ -5,7 +5,7 @@ import { MeetingSummaryResultSchema, type CalendarEvent, type MeetingSummaryRequ
 import type { EventPayload } from "../slice-contract.js";
 import { meetingNotesCommandHandlers, MEETING_NOTES_UNAVAILABLE } from "./handlers.js";
 import { mockMeetingNotesCompleter } from "./mock-completer.js";
-import { MeetingNotesService, type MeetingBriefingResearcher, type MeetingNotesCompleter } from "./summary-service.js";
+import { MeetingNotesService, type MeetingNotesCompleter, type MeetingWorkerTasks } from "./summary-service.js";
 
 const TRANSCRIPT = [
   "[00:05] me: Thanks for joining, everyone.",
@@ -185,6 +185,20 @@ describe("what the model is asked", () => {
     expect(seen[0]!.prompt).not.toContain("user's memory says");
   });
 
+  it("gets the meeting's materials with their text, apart from the transcript, and none when there are none", async () => {
+    const seen: Array<{ prompt: string }> = [];
+    const service = new MeetingNotesService({ completer: fixedCompleter(notes(), seen) });
+    await service.summarize({ ...REQUEST, materials: [{ title: "가격 인상안 v3", url: "https://www.notion.so/price-plan", text: "- 연간 12% 인상" }, { title: "계약 조건", text: "갱신일 2027-01-15" }] });
+    const prompt = seen[0]!.prompt;
+    expect(prompt).toContain("<materials>");
+    expect(prompt).toContain("1. 가격 인상안 v3 (https://www.notion.so/price-plan)\n   - 연간 12% 인상");
+    expect(prompt).toContain("2. 계약 조건\n   갱신일 2027-01-15");
+    expect(prompt.indexOf("<materials>")).toBeLessThan(prompt.indexOf("<transcript>"));
+
+    await service.summarize(REQUEST);
+    expect(seen[1]!.prompt).not.toContain("<materials>");
+  });
+
   it("has no memo section when there is no memo", async () => {
     const seen: Array<{ prompt: string }> = [];
     await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seen) }));
@@ -324,10 +338,12 @@ describe("composeMeetingBriefing", () => {
 
   describe("when the user gave it something to work from", () => {
     const MEMO = "- 가격 인상안 https://www.notion.so/price-plan";
-    type Research = Parameters<MeetingBriefingResearcher["research"]>[0];
-    function researcher(answer: string | Error, seen: Research[] = []): MeetingBriefingResearcher {
+    type Run = Parameters<MeetingWorkerTasks["run"]>[0];
+    type Outcome = Awaited<ReturnType<MeetingWorkerTasks["run"]>>;
+    const done = (summary: string, artifacts: string[] = []): Outcome => ({ status: "success", summary, artifacts, blockers: [] });
+    function tasks(answer: Outcome | Error, seen: Run[] = []): MeetingWorkerTasks {
       return {
-        research: async (request) => {
+        run: async (request) => {
           seen.push(request);
           if (answer instanceof Error) throw answer;
           return answer;
@@ -335,30 +351,47 @@ describe("composeMeetingBriefing", () => {
       };
     }
 
-    it("has a Task gather for it and answers with what the Task wrote, giving it the user's documents with the meeting's facts", async () => {
-      const seen: Research[] = [];
+    it("has a Task gather for it and answers with what the Task wrote, giving it the user's documents and materials with the meeting's facts", async () => {
+      const seen: Run[] = [];
       const calls: Array<{ prompt: string }> = [];
-      const service = new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" }), calls), researcher: researcher("  **읽은 자료에서**\n인상 폭 5% (가격 인상안)  ", seen) });
-      const [event] = await askStep2(service, { ...BRIEFING, memo: MEMO, context: "민지는 구매 담당", instructions: "주간 회의는 #growth를 훑어 줘", note: "더 짧게" });
+      const service = new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" }), calls), tasks: tasks(done("  **읽은 자료에서**\n인상 폭 5% (가격 인상안)  "), seen) });
+      const [event] = await askStep2(service, {
+        ...BRIEFING, memo: MEMO, context: "민지는 구매 담당", instructions: "주간 회의는 #growth를 훑어 줘", note: "더 짧게",
+        materials: [{ title: "가격 인상안 v3", url: "https://www.notion.so/price-plan", text: "- 연간 12% 인상" }, { title: "example.atlassian.net/browse/PAY-481", url: "https://example.atlassian.net/browse/PAY-481" }],
+      });
 
       expect(event).toEqual({ type: "meetingBriefingResult", commandId: "cmd-2", ok: true, result: { body: "**읽은 자료에서**\n인상 폭 5% (가격 인상안)" } });
       expect(calls).toEqual([]);
       expect(seen).toHaveLength(1);
-      expect(seen[0]).toMatchObject({ meetingId: "meeting-1", title: "가격 검토" });
+      // The meeting is the key, so its next briefing is a revision of the same Task.
+      expect(seen[0]).toMatchObject({ key: "meeting-1", title: "가격 검토" });
       const material = seen[0]!.material;
-      for (const part of ["Meeting title: 가격 검토", "- 민지가 금요일까지 가격표 공유", MEMO, "민지는 구매 담당", "주간 회의는 #growth를 훑어 줘", "더 짧게"]) expect(material).toContain(part);
+      for (const part of ["Meeting title: 가격 검토", "- 민지가 금요일까지 가격표 공유", MEMO, "민지는 구매 담당", "주간 회의는 #growth를 훑어 줘", "더 짧게", "- 연간 12% 인상"]) expect(material).toContain(part);
+      // A link that is not read yet is named as such, so the worker opens it itself.
+      expect(material).toMatch(/PAY-481\)\n\s+\(not read yet\)/);
       // A later run of the same meeting is told what the user asked just now.
       expect(seen[0]!.revisionInstruction).toContain("더 짧게");
     });
 
-    it("writes the plain briefing from the same material when the Task fails, so one still arrives", async () => {
+    it("answers with the documents the Task opened by itself, and passes over artifacts that are not one", async () => {
+      const artifacts = [
+        '{"url": "https://www.notion.so/team/pricing-faq", "title": "가격 정책 FAQ", "summary": "인상 공지는 30일 전에 메일로 보냄"}',
+        "https://example.com/just-a-link",
+        '{"url": "not a link", "title": "x", "summary": "y"}',
+        '{"url": "https://www.notion.so/team/pricing-faq", "title": "같은 문서", "summary": "다시"}',
+      ];
+      const service = new MeetingNotesService({ completer: fixedCompleter("{}"), tasks: tasks(done("브리핑", artifacts)) });
+      const [event] = await askStep2(service, { ...BRIEFING, memo: MEMO });
+      expect(event).toMatchObject({ ok: true, result: { body: "브리핑", sources: [{ url: "https://www.notion.so/team/pricing-faq", title: "가격 정책 FAQ", text: "인상 공지는 30일 전에 메일로 보냄" }] } });
+    });
+
+    it.each([
+      ["fails", new Error("The Task did not finish in time.")],
+      ["reports that it is blocked", { status: "blocked", summary: "막혔어요", artifacts: [], blockers: ["Nothing could be read."] } as Outcome],
+    ])("writes the plain briefing from the same material when the Task %s, so one still arrives", async (_name, answer) => {
       const calls: Array<{ prompt: string }> = [];
       const logs: string[] = [];
-      const service = new MeetingNotesService({
-        completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" }), calls),
-        researcher: researcher(new Error("The briefing's Task did not finish in time.")),
-        log: (event) => logs.push(event),
-      });
+      const service = new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" }), calls), tasks: tasks(answer), log: (event) => logs.push(event) });
       const [event] = await askStep2(service, { ...BRIEFING, memo: MEMO });
 
       expect(event).toMatchObject({ ok: true, result: { body: "모델이 쓴 브리핑" } });
@@ -372,22 +405,25 @@ describe("composeMeetingBriefing", () => {
       const socket = new FakeSocket();
       const service = new MeetingNotesService({
         completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" }), calls),
-        researcher: { research: (_request, signal) => new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(new Error("The briefing was cancelled.")))) },
+        tasks: { run: (_request, signal) => new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(new Error("The run was cancelled.")))) },
       });
       const asking = askStep2(service, { ...BRIEFING, memo: MEMO }, socket);
       await new Promise((resolve) => setTimeout(resolve, 0));
       socket.emit("close");
 
-      expect(await asking).toMatchObject([{ ok: false, error: "The briefing was cancelled." }]);
+      expect(await asking).toMatchObject([{ ok: false, error: "The run was cancelled." }]);
       expect(calls).toEqual([]);
     });
 
-    it("asks no Task for a meeting the user wrote nothing on", async () => {
-      const seen: Research[] = [];
-      const service = new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" })), researcher: researcher("unused", seen) });
-      const [event] = await askStep2(service, { ...BRIEFING, memo: "   " });
-      expect(event).toMatchObject({ ok: true, result: { body: "모델이 쓴 브리핑" } });
+    it("asks no Task for a meeting the user wrote nothing on, and a Task for one that has only materials", async () => {
+      const seen: Run[] = [];
+      const service = new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" })), tasks: tasks(done("Task가 쓴 브리핑"), seen) });
+      const [plain] = await askStep2(service, { ...BRIEFING, memo: "   " });
+      expect(plain).toMatchObject({ ok: true, result: { body: "모델이 쓴 브리핑" } });
       expect(seen).toEqual([]);
+
+      const [gathered] = await askStep2(service, { ...BRIEFING, materials: [{ title: "계약 조건", text: "갱신일 2027-01-15" }] });
+      expect(gathered).toMatchObject({ ok: true, result: { body: "Task가 쓴 브리핑" } });
     });
   });
 
@@ -396,6 +432,45 @@ describe("composeMeetingBriefing", () => {
     const [first] = await askStep2(service, BRIEFING);
     expect(await askStep2(service, BRIEFING)).toEqual([first]);
     expect(first).toMatchObject({ ok: true, result: { body: "Mock briefing for 가격 검토: 1 earlier meetings." } });
+  });
+});
+
+describe("readMeetingMaterial", () => {
+  const READ = { type: "readMeetingMaterial", meetingId: "meeting-1", url: "https://example.atlassian.net/browse/PAY-481", title: "가격 검토", attendees: ["Minji Kim"] };
+  type Run = Parameters<MeetingWorkerTasks["run"]>[0];
+  type Outcome = Awaited<ReturnType<MeetingWorkerTasks["run"]>>;
+  const service = (answer: Outcome | Error, seen: Run[] = []) => new MeetingNotesService({
+    completer: fixedCompleter("{}"),
+    tasks: { run: async (request) => { seen.push(request); if (answer instanceof Error) throw answer; return answer; } },
+  });
+
+  it("has a Task open the link, whatever its source, and answers with the page's title and the boiled-down text", async () => {
+    const seen: Run[] = [];
+    const [event] = await askStep2(service({ status: "success", summary: "# PAY-481 연간 결제 할인\n- 할인율 15%에서 10%로\n- 담당: 민지", artifacts: [], blockers: [] }, seen), READ);
+    expect(event).toEqual({ type: "meetingMaterialResult", commandId: "cmd-2", ok: true, result: { title: "PAY-481 연간 결제 할인", text: "- 할인율 15%에서 10%로\n- 담당: 민지" } });
+    // One Task per read, with no key, and nothing in the request that names a source.
+    expect(seen[0]).not.toHaveProperty("key");
+    expect(seen[0]!.material).toContain("Link: https://example.atlassian.net/browse/PAY-481");
+    expect(seen[0]!.material).toContain("The meeting it is for: 가격 검토");
+  });
+
+  it.each([
+    ["no_tool: nothing here opens Jira", "noTool"],
+    ["`no_access`: sign-in needed", "noAccess"],
+    ["not_found: 404", "notFound"],
+    ["other: the page was empty", "failed"],
+    ["I could not read it.", "failed"],
+  ])("answers a link the worker could not read (%s) with why, not with an error", async (blocker, failure) => {
+    const [event] = await askStep2(service({ status: "failed", summary: "읽지 못했어요", artifacts: [], blockers: [blocker] }), READ);
+    expect(event).toEqual({ type: "meetingMaterialResult", commandId: "cmd-2", ok: true, result: { failure } });
+  });
+
+  it("says a read that ran out of time timed out, a report with no text failed, and a daemon without workers has no tool", async () => {
+    const timeout = Object.assign(new Error("The Task did not finish in time."), { name: "MeetingTaskTimeoutError" });
+    expect(await askStep2(service(timeout), READ)).toMatchObject([{ ok: true, result: { failure: "timedOut" } }]);
+    expect(await askStep2(service(new Error("The worker exited.")), READ)).toMatchObject([{ ok: true, result: { failure: "failed" } }]);
+    expect(await askStep2(service({ status: "success", summary: "# Title only", artifacts: [], blockers: [] }), READ)).toMatchObject([{ ok: true, result: { failure: "failed" } }]);
+    expect(await askStep2(new MeetingNotesService({ completer: fixedCompleter("{}") }), READ)).toMatchObject([{ ok: true, result: { failure: "noTool" } }]);
   });
 });
 

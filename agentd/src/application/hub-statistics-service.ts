@@ -23,7 +23,7 @@ import {
   type PiUsageEntry,
 } from "../domain/pickle-statistics.js";
 import { logAgentd } from "../local-log.js";
-import { MEETING_BRIEFING_TASKS_DIRECTORY } from "../domain/task-record.js";
+import { MEETING_TASKS_DIRECTORY } from "../domain/task-record.js";
 import {
   clearHistoryClassifications,
   EMPTY_HUB_STATISTICS_HISTORY,
@@ -517,8 +517,8 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
   /** The private transcript of each Task worker that is still on disk. */
   private async taskSources(): Promise<UsageSource[]> {
     const sources: UsageSource[] = [];
-    // The main agent's Tasks, and the ones that gather for meeting briefings.
-    for (const directory of [join(this.appSupportDir, "main-tasks"), join(this.appSupportDir, MEETING_BRIEFING_TASKS_DIRECTORY)]) {
+    // The main agent's Tasks, and the ones that work for meetings.
+    for (const directory of [join(this.appSupportDir, "main-tasks"), join(this.appSupportDir, MEETING_TASKS_DIRECTORY)]) {
       for (const entry of await directoryEntries(directory)) {
         if (!entry.isDirectory()) continue;
         // A Task that never ran has no transcript yet.

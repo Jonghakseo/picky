@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-material-add-001",
+  "protocolVersion": "2026-08-25",
+  "type": "addMeetingMaterial",
+  "meetingId": "meeting-planned-1",
+  "content": "https://www.notion.so/team/pricing-faq"
+}

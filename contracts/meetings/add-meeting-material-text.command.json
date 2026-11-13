@@ -1,0 +1,8 @@
+{
+  "id": "meeting-cmd-material-add-002",
+  "protocolVersion": "2026-08-25",
+  "type": "addMeetingMaterial",
+  "meetingId": "meeting-planned-1",
+  "content": "갱신일 2027-01-15, 3년 약정",
+  "title": "Altos 계약 조건 메일"
+}

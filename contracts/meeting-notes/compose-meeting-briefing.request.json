@@ -5,13 +5,34 @@
   "meetingId": "meeting-1",
   "title": "Pricing review",
   "start": "2026-11-06T10:00:00+09:00",
-  "attendees": ["Minji Kim", "Jonghak Seo"],
+  "attendees": [
+    "Minji Kim",
+    "Jonghak Seo"
+  ],
   "description": "Walk through the new pricing sheet.",
   "pastMeetings": [
-    { "title": "Weekly sync", "date": "2026-10-30", "summary": "Pricing and the review room.", "openActions": ["Minji sends the pricing sheet by Friday"] }
+    {
+      "title": "Weekly sync",
+      "date": "2026-10-30",
+      "summary": "Pricing and the review room.",
+      "openActions": [
+        "Minji sends the pricing sheet by Friday"
+      ]
+    }
   ],
   "context": "Minji leads purchasing at the partner.",
   "memo": "- Price plan https://www.notion.so/price-plan\n- Last week's thread https://example.slack.com/archives/C1/p1",
   "instructions": "For the weekly sync, skim the last week of #growth.",
-  "note": "Shorter, please."
+  "note": "Shorter, please.",
+  "materials": [
+    {
+      "title": "2026 pricing v3",
+      "url": "https://www.notion.so/team/2026-pricing-v3-1a2b3c4d",
+      "text": "- Annual plans go up 12%, monthly plans stay."
+    },
+    {
+      "title": "docs.google.com/document/d/1Qx/edit",
+      "url": "https://docs.google.com/document/d/1Qx/edit"
+    }
+  ]
 }

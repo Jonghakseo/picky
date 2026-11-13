@@ -66,7 +66,9 @@ struct PickyHubMeetingDetailView: View {
         var saveContext: (String) async -> Bool = { _ in false }
         /// Saves the memo; the second value is the memo the editor started from, so lines the card added since are kept.
         var saveMemo: (String, String?) async -> Bool = { _, _ in false }
-        /// Writes the notes again from the transcript the meeting shows, with the context and the memo as they are now.
+        /// The meeting's materials: adding, removing, reading again, and writing a text (`PickyHubMeetingMaterialsSection`).
+        var materials = PickyHubMeetingMaterialsSection.Actions()
+        /// Writes the notes again from the transcript the meeting shows, with the context, the memo, and the materials as they are now.
         var summarizeAgain: () -> Void = {}
         /// Copies `picky://meeting/<id>`, with `?t=mm:ss` when a transcript line asked for its own moment.
         var copyLink: (Int?) -> Void = { _ in }
@@ -353,14 +355,15 @@ struct PickyHubMeetingDetailView: View {
         .pickyHubFocusRingClearanceOutset()
     }
 
-    /// 맥락 and 메모, on every meeting (a planned one too, to prepare: its briefing reads them and opens the links in them). A meeting with notes folds them into one row under the results;
+    /// 맥락, 메모, and 자료, on every meeting (a planned one too, to prepare: its briefing reads them). A meeting with notes folds them into one row under the results;
     /// one without notes yet keeps them open. Saving one on a meeting with notes offers to write the notes again.
     @ViewBuilder
     private func documents(_ detail: PickyMeetingDetail) -> some View {
         let isExpanded = documentsOpen.wrappedValue ?? PickyHubMeetingsPresentation.documentsStartExpanded(summary)
         PickyHubMeetingDocumentsToggleRow(
             isExpanded: isExpanded,
-            preview: PickyHubMeetingsPresentation.documentsPreview(context: detail.context, memo: detail.memo),
+            preview: PickyHubMeetingMaterialsPresentation.documentsPreview(context: detail.context, memo: detail.memo, materials: detail.materials),
+            unreadMaterials: PickyHubMeetingMaterialsPresentation.unreadCount(detail.materials),
             onToggle: { documentsOpen.wrappedValue = !isExpanded }
         )
         if isExpanded {
@@ -381,6 +384,7 @@ struct PickyHubMeetingDetailView: View {
                 currentTime: isCapturing ? { [summary] in PickyHubMeetingsPresentation.memoTimeNow(summary, now: Date()) } : nil,
                 onSave: actions.saveMemo
             )
+            PickyHubMeetingMaterialsSection(materials: detail.materials, actions: actions.materials, now: now)
         }
         if let documentOffer {
             PickyHubMeetingDocumentOffer(kind: documentOffer, isBusy: busy.contains(PickyHubMeetingsBusy.retry), onSummarizeAgain: actions.summarizeAgain)
@@ -707,6 +711,7 @@ enum PickyHubMeetingsBusy {
     static let start = "start"
     static let context = "context"
     static let memo = "memo"
+    static let materials = "materials"
     static let rename = "rename"
     static let voiceName = "voiceName"
 }

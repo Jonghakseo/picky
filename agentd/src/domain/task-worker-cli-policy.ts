@@ -22,6 +22,7 @@ const WORKER_ALLOWED_COMMANDS: ReadonlySet<string> = new Set([
   "meeting-search",
   "meeting-transcript",
   "meeting-actions",
+  "meeting-materials",
   // Existing Pickles: send input and tidy them. None of these starts a new agent. Stopping a Pickle
   // (`pickle-abort`), creating one, and changing dock groups stay with the main agent.
   "pickle-followup",

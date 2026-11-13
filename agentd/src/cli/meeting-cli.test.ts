@@ -24,6 +24,9 @@ import {
   parseMeetingAttendee,
   parseMeetingTranscriber,
   registerMeetingCommands,
+  buildMeetingMaterialAddCommand,
+  buildMeetingMaterialTextCommand,
+  describeMeetingMaterial,
 } from "./meeting-cli.js";
 import { MeetingCommandSchema } from "../host/meeting-protocol.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
@@ -401,6 +404,26 @@ describe("meeting planning commands", () => {
     expect(buildMeetingBriefCommand("m_1", {}, NOW)).toEqual({ type: "writeMeetingBriefing", meetingId: "m_1" });
     expect(buildMeetingBriefCommand("m_1", { at: "2026-11-04 16:00" }, NOW)).toEqual({ type: "writeMeetingBriefing", meetingId: "m_1", deliverAt: local(16, 0) });
     expect(() => buildMeetingBriefCommand("m_1", { at: "2026-11-04 10:00" }, NOW)).toThrow(MeetingCliInputError);
+  });
+
+  it("adds a material from a link or a text, and writes a material's text, within their length", () => {
+    expect(buildMeetingMaterialAddCommand("m_1", "  https://www.notion.so/team/faq  ", {})).toEqual({ type: "addMeetingMaterial", meetingId: "m_1", content: "https://www.notion.so/team/faq" });
+    expect(buildMeetingMaterialAddCommand("m_1", "갱신일 2027-01-15", { title: " 계약 조건 " })).toEqual({ type: "addMeetingMaterial", meetingId: "m_1", content: "갱신일 2027-01-15", title: "계약 조건" });
+    expect(buildMeetingMaterialTextCommand("m_1", "mat_1", "할인율 10%", {})).toEqual({ type: "setMeetingMaterialText", meetingId: "m_1", materialId: "mat_1", text: "할인율 10%" });
+    for (const bad of [() => buildMeetingMaterialAddCommand("m_1", "   ", {}), () => buildMeetingMaterialAddCommand("m_1", "가".repeat(8001), {}),
+      () => buildMeetingMaterialAddCommand("m_1", "글", { title: "가".repeat(201) }), () => buildMeetingMaterialTextCommand("m_1", "mat_1", " ", {})]) {
+      expect(bad).toThrow(MeetingCliInputError);
+    }
+  });
+
+  it("prints a material with where it stands and where it came from, and its text only when asked", () => {
+    const base = { createdAt: "2026-11-04T01:40:00.000Z", updatedAt: "2026-11-04T01:40:00.000Z" };
+    const read = { ...base, id: "mat_1", origin: "memo" as const, url: "https://www.notion.so/team/faq", title: "FAQ", state: "read" as const, text: "- 30일 전 공지\n- 메일로", textBy: "picky" as const };
+    expect(describeMeetingMaterial(read, { text: true })).toBe("mat_1  read  memo  FAQ  https://www.notion.so/team/faq\n    - 30일 전 공지\n    - 메일로");
+    expect(describeMeetingMaterial(read, { text: false })).toBe("mat_1  read  memo  FAQ  https://www.notion.so/team/faq");
+    expect(describeMeetingMaterial({ ...base, id: "mat_2", origin: "added", url: "https://docs.google.com/document/d/1Qx/edit", title: "docs.google.com/document/d/1Qx/edit", state: "failed", failure: "noAccess" }, { text: true }))
+      .toBe("mat_2  failed (noAccess)  added  docs.google.com/document/d/1Qx/edit  https://docs.google.com/document/d/1Qx/edit");
+    expect(describeMeetingMaterial({ ...base, id: "mat_3", origin: "added", title: "계약 조건", state: "read", text: "갱신일", textBy: "user" }, { text: false })).toBe("mat_3  read  added, text by the user  계약 조건");
   });
 
   it("carries what the user asks of a briefing, and the standing briefing instructions, within their length", () => {

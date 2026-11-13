@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isoTimestamp } from "../protocol-base.js";
+import { MeetingBriefingSourceSchema, MeetingMaterialSchema, type MeetingPromptMaterial } from "./meeting-material.js";
 
 /**
  * Meeting records as every side reads them (docs/meeting-mode-plan.md, docs/meeting-mode-implementation.md). The Host keeps them in
@@ -256,6 +257,8 @@ export const MeetingDetailSchema = MeetingSummarySchema.extend({
   memo: z.string().optional(),
   /** What the user told about the meeting (names, roles, products, its purpose): it joins the transcriber's vocabulary and the summary. */
   context: z.string().optional(),
+  /** The meeting's materials (자료), oldest first: links Picky read and texts the user wrote, for its briefing and its notes (`meeting-material.ts`). */
+  materials: z.array(MeetingMaterialSchema).default([]),
 });
 export type MeetingDetail = z.infer<typeof MeetingDetailSchema>;
 
@@ -304,6 +307,8 @@ export interface MeetingSummaryRequest {
   memo?: string;
   /** What the user told about the meeting (`setMeetingContext`). */
   context?: string;
+  /** The meeting's materials that have a text: background the notes may connect to what was said. */
+  materials?: MeetingPromptMaterial[];
 }
 
 export const MeetingSummaryActionSchema = z.object({
@@ -367,16 +372,22 @@ export interface MeetingBriefingRequest {
   instructions?: string;
   /** What the user asked of this briefing just now (`meeting-brief --note`). */
   note?: string;
+  /** The meeting's materials: read ones with their text, and links that could not be read yet without one. */
+  materials?: MeetingPromptMaterial[];
 }
 
 /**
- * The user gave this briefing something to work from (a memo, context, standing instructions, or a note), so the primary gathers
+ * The user gave this briefing something to work from (a memo, context, materials, standing instructions, or a note), so the primary gathers
  * for it with a Task before it writes. Without any, the briefing is the one short model call it always was.
  */
-export function briefingHasUserMaterial(request: Pick<MeetingBriefingRequest, "context" | "memo" | "instructions" | "note">): boolean {
-  return [request.context, request.memo, request.instructions, request.note].some((text) => (text?.trim() ?? "") !== "");
+export function briefingHasUserMaterial(request: Pick<MeetingBriefingRequest, "context" | "memo" | "instructions" | "note" | "materials">): boolean {
+  return (request.materials?.length ?? 0) > 0 || [request.context, request.memo, request.instructions, request.note].some((text) => (text?.trim() ?? "") !== "");
 }
-export const MeetingBriefingResultSchema = z.object({ body: z.string().min(1).max(8000) });
+export const MeetingBriefingResultSchema = z.object({
+  body: z.string().min(1).max(8000),
+  /** Documents the briefing's Task opened by itself: the Host keeps them as the meeting's materials, so the notes read them too. */
+  sources: z.array(MeetingBriefingSourceSchema).max(8).optional(),
+});
 export type MeetingBriefingResult = z.infer<typeof MeetingBriefingResultSchema>;
 /** Writes the briefing markdown in the primary (it may also read the user's memory there). */
 export interface MeetingBriefer {

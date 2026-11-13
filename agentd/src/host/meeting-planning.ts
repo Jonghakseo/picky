@@ -1,5 +1,6 @@
 import type { CalendarEvent, MeetingAttendee, MeetingBriefer, MeetingCalendar, MeetingCandidateFinder, MeetingEvent } from "../domain/meeting.js";
 import { briefingHasUserMaterial, meetingAttendees, otherAttendees } from "../domain/meeting.js";
+import { promptMaterials, type MeetingBriefingSource, type MeetingPromptMaterial } from "../domain/meeting-material.js";
 import type { LogField } from "../local-log.js";
 import type { InboxItem, InboxSource } from "./inbox-protocol.js";
 import type { InboxPostRequest, InboxPostResult } from "./inbox-service.js";
@@ -79,6 +80,8 @@ export interface MeetingPlannerOptions {
   calendar?: MeetingCalendar | undefined;
   briefer?: MeetingBriefer | undefined;
   candidateFinder?: MeetingCandidateFinder | undefined;
+  /** Documents a briefing's Task opened by itself, to keep as the meeting's materials. Called inside the line of changes. */
+  foundSources?: ((record: MeetingRecord, sources: readonly MeetingBriefingSource[]) => void) | undefined;
   now: () => number;
   /** Longest wait between clock checks (wall clock each time, so a sleeping Mac does not delay them). */
   checkIntervalMs: number;
@@ -422,18 +425,20 @@ export class MeetingPlanner {
     return now >= start - leadMs - headStart;
   }
 
-  /** What the user gave a meeting's briefing to work from: the meeting's own context and memo, and the standing instructions. */
-  private userMaterial(record: MeetingRecord): { context?: string; memo?: string; instructions?: string } {
+  /** What the user gave a meeting's briefing to work from: the meeting's own context, memo, and materials, and the standing instructions. */
+  private userMaterial(record: MeetingRecord): { context?: string; memo?: string; instructions?: string; materials?: MeetingPromptMaterial[] } {
     const instructions = this.store.settings().briefingInstructions.trim();
+    const materials = promptMaterials(this.store.materialsFor(record.id));
     return {
       ...(record.context ? { context: record.context } : {}),
       ...(record.memo ? { memo: record.memo } : {}),
       ...(instructions ? { instructions } : {}),
+      ...(materials.length > 0 ? { materials } : {}),
     };
   }
 
   /**
-   * A planned meeting's memo or context changed (called inside the line of changes). A briefing that is written already, or being
+   * A planned meeting's memo, context, or materials changed (called inside the line of changes). A briefing that is written already, or being
    * written now, read the old text: it is written again once the documents have been left alone for a moment. One not written yet
    * reads them when its time comes.
    */
@@ -482,7 +487,7 @@ export class MeetingPlanner {
     });
     try {
       if (!briefer) throw new MeetingError("meetingWriteFailed", "The briefing writer is not available.");
-      const { body } = await briefer.brief(prepared.request, controller.signal);
+      const { body, sources } = await briefer.brief(prepared.request, controller.signal);
       await this.port.line(async () => {
         const record = this.store.getMeeting(meetingId);
         const event = this.store.getEvent(meetingId);
@@ -506,6 +511,7 @@ export class MeetingPlanner {
           throw new MeetingError("meetingWriteFailed", `The briefing could not be posted: ${errorText(error)}`);
         }
         this.briefingRetryAt.delete(record.id);
+        if (sources && sources.length > 0) this.options.foundSources?.(record, sources);
         if (prepared.stale && this.briefingStale.get(record.id) === prepared.stale) this.briefingStale.delete(record.id);
       });
     } catch (error) {

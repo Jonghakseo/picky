@@ -5,6 +5,7 @@ import {
   type CalendarEvent, type MeetingBriefingRequest, type MeetingBriefingResult, type MeetingCandidateRequest, type MeetingCandidateResult,
   type MeetingSummaryRequest, type MeetingSummaryResult,
 } from "../domain/meeting.js";
+import { MeetingMaterialReadResultSchema, type MeetingMaterialReadRequest, type MeetingMaterialReadResult } from "../domain/meeting-material.js";
 import type { PickleCreationRequest, PickleCreationResult } from "../application/pickle-completion-bridge.js";
 import type { PickyAgentSession } from "../protocol.js";
 import { PRIMARY_DAEMON } from "./session-directory.js";
@@ -68,10 +69,12 @@ export const DEFAULT_MEETING_CALENDAR_TIMEOUT_MS = 30_000;
 /** A short model call, possibly with the user's memory read first. */
 export const DEFAULT_MEETING_BRIEFING_TIMEOUT_MS = 120_000;
 /**
- * A briefing the user gave material for: the primary gathers with a Task first (bounded there, `BRIEFING_TASK_TIMEOUT_MS`) and falls
+ * A briefing the user gave material for: the primary gathers with a Task first (bounded there, `BRIEFING_TASK_TIMEOUT_MS` in the briefing prompt) and falls
  * back to the short model call when that fails, so this covers both.
  */
 export const DEFAULT_MEETING_BRIEFING_RESEARCH_TIMEOUT_MS = 11 * 60_000;
+/** One link read by a Task in the primary (bounded there, `MATERIAL_READ_TIMEOUT_MS`), with room for its turn among the primary's workers. */
+export const DEFAULT_MEETING_MATERIAL_TIMEOUT_MS = 7 * 60_000;
 /** A small model call that repeats during a meeting; a slow answer is worth less than the next one. */
 export const DEFAULT_MEETING_CANDIDATES_TIMEOUT_MS = 45_000;
 
@@ -99,7 +102,7 @@ interface MeetingRequestSpec<T> {
   signal?: AbortSignal | undefined;
 }
 
-const MEETING_REPLY_TYPES = ["meetingSummaryResult", "meetingCalendarEventsResult", "meetingBriefingResult", "meetingCandidatesResult"] as const;
+const MEETING_REPLY_TYPES = ["meetingSummaryResult", "meetingCalendarEventsResult", "meetingBriefingResult", "meetingMaterialResult", "meetingCandidatesResult"] as const;
 
 export interface PrimaryClientLinkOptions {
   connector: UpstreamConnector;
@@ -120,6 +123,8 @@ export interface PrimaryClientLinkOptions {
   /** How long `composeMeetingBriefing` waits for a briefing the primary gathers for with a Task. */
   meetingBriefingResearchTimeoutMs?: number;
   meetingCandidatesTimeoutMs?: number;
+  /** How long `readMeetingMaterial` waits. */
+  meetingMaterialTimeoutMs?: number;
   backoff?: BackoffOptions;
 }
 
@@ -129,7 +134,7 @@ export interface PrimaryClientLinkOptions {
  * answer back as `completePickleCreation`), and it keeps the core settings that decide how a new Pickle's child starts: it asks for
  * the current snapshot and then keeps the newest broadcast, so a change made after the Host started reaches the next child. It
  * ignores every other frame the primary broadcasts. The link reconnects by itself while the primary is alive; a primary that
- * restarts is asked again on its new connection. It also carries the meeting requests (`summarizeMeeting`, `listMeetingCalendar`, `composeMeetingBriefing`, `findMeetingCandidates`). The write-lease commands travel on `PrimaryLeaseClient`, which stays separate.
+ * restarts is asked again on its new connection. It also carries the meeting requests (`summarizeMeeting`, `listMeetingCalendar`, `composeMeetingBriefing`, `readMeetingMaterial`, `findMeetingCandidates`). The write-lease commands travel on `PrimaryLeaseClient`, which stays separate.
  */
 export class PrimaryClientLink implements PickleAgentSettingsSource {
   private readonly link: UpstreamLink;
@@ -213,6 +218,20 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
         ? this.options.meetingBriefingResearchTimeoutMs ?? DEFAULT_MEETING_BRIEFING_RESEARCH_TIMEOUT_MS
         : this.options.meetingBriefingTimeoutMs ?? DEFAULT_MEETING_BRIEFING_TIMEOUT_MS,
       parse: (frame) => MeetingBriefingResultSchema.safeParse(frame.result).data,
+      signal,
+    });
+  }
+
+  /** Rejects when the primary could not be asked or did not answer; a link that could not be read resolves with `failure`. */
+  readMeetingMaterial(request: MeetingMaterialReadRequest, signal?: AbortSignal): Promise<MeetingMaterialReadResult> {
+    return this.askMeeting({
+      command: { type: "readMeetingMaterial", ...request },
+      reply: "meetingMaterialResult",
+      noun: "meeting material",
+      unreachable: "The primary is not reachable, so the link cannot be read now.",
+      failed: "The primary could not read the link.",
+      timeoutMs: this.options.meetingMaterialTimeoutMs ?? DEFAULT_MEETING_MATERIAL_TIMEOUT_MS,
+      parse: (frame) => MeetingMaterialReadResultSchema.safeParse(frame.result).data,
       signal,
     });
   }

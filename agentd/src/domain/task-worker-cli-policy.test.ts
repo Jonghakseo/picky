@@ -11,7 +11,7 @@ describe("taskWorkerCliRefusal", () => {
       "submit", "ptt", "press", "release", "status",
       "settings-set", "mcp-add", "alarm-add", "alarm-cancel", "alarm-snooze",
       // Meetings can be read, never recorded, edited, briefed, handed off, or deleted from a worker.
-      "meeting-record-start", "meeting-memo", "meeting-memo-set", "meeting-context", "meeting-brief", "meeting-settings", "meeting-handoff", "meeting-delete",
+      "meeting-record-start", "meeting-memo", "meeting-memo-set", "meeting-context", "meeting-brief", "meeting-settings", "meeting-handoff", "meeting-delete", "meeting-material-add", "meeting-material-text", "meeting-material-reread", "meeting-material-remove",
     ]) {
       expect(taskWorkerCliRefusal(command, worker), command).toMatch(/not available inside a Picky Task/);
     }
@@ -21,7 +21,7 @@ describe("taskWorkerCliRefusal", () => {
     for (const command of [
       "whoami", "pickle-list", "pickle-group-list", "settings-list", "settings-get", "mcp-list", "alarm-list",
       "pickle-followup", "pickle-steer", "pickle-rename", "pickle-notify", "pickle-archive", "pickle-unarchive",
-      "meeting-list", "meeting-show", "meeting-search", "meeting-transcript", "meeting-actions",
+      "meeting-list", "meeting-show", "meeting-search", "meeting-transcript", "meeting-actions", "meeting-materials",
     ]) {
       expect(taskWorkerCliRefusal(command, worker), command).toBeUndefined();
     }

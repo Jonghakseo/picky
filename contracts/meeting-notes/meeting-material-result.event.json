@@ -1,0 +1,12 @@
+{
+  "id": "event-meeting-material-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T09:00:00.000Z",
+  "type": "meetingMaterialResult",
+  "commandId": "cmd-read-meeting-material",
+  "ok": true,
+  "result": {
+    "title": "2026 pricing v3",
+    "text": "- Annual plans go up 12%, monthly plans stay.\n- Open: the exception for large customers."
+  }
+}

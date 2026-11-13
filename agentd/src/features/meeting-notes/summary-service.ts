@@ -4,10 +4,14 @@ import {
   type MeetingCandidateResult, type MeetingSummaryRequest, type MeetingSummaryResult,
 } from "../../domain/meeting.js";
 import type { MemorySnapshot } from "../memory/types.js";
+import type { MeetingMaterialReadRequest, MeetingMaterialReadResult } from "../../domain/meeting-material.js";
 import {
-  buildMeetingBriefingPrompt, buildMeetingBriefingRevisionInstruction, MEETING_BRIEFING_RESEARCH_INSTRUCTION, MEETING_BRIEFING_SYSTEM_PROMPT, MEETING_BRIEFING_TOOL,
-  type BriefingMemory,
+  BRIEFING_TASK_TIMEOUT_MS, buildMeetingBriefingPrompt, buildMeetingBriefingRevisionInstruction, MEETING_BRIEFING_RESEARCH_INSTRUCTION,
+  MEETING_BRIEFING_SYSTEM_PROMPT, MEETING_BRIEFING_TOOL, type BriefingMemory,
 } from "./briefing-prompt.js";
+import {
+  buildMaterialReadMaterial, MATERIAL_READ_TIMEOUT_MS, MEETING_MATERIAL_READ_INSTRUCTION, parseBriefingSources, readMaterialOutcome,
+} from "./material-prompt.js";
 import {
   buildMeetingCandidatesPrompt, CANDIDATE_MAX_TOKENS, MAX_CANDIDATES, MEETING_CANDIDATES_SYSTEM_PROMPT, MEETING_CANDIDATES_TOOL,
 } from "./candidates-prompt.js";
@@ -21,20 +25,21 @@ export interface MeetingNotesCompleter {
 }
 
 /**
- * Gathers for a briefing with a Task worker and resolves to the briefing's markdown (`application/meeting-briefing-tasks.ts`).
- * Rejects when the run failed, ran too long, or was cancelled.
+ * Runs a Task worker for a meeting and resolves with what it reported, whatever its status (`application/meeting-tasks.ts`). Runs
+ * that share a `key` are revisions of one Task. Rejects when the run ran too long (an error named `MeetingTaskTimeoutError`) or
+ * was cancelled.
  */
-export interface MeetingBriefingResearcher {
-  research(
-    request: { meetingId: string; title: string; material: string; instruction: string; revisionInstruction: string },
+export interface MeetingWorkerTasks {
+  run(
+    request: { key?: string; title: string; material: string; instruction: string; revisionInstruction?: string; timeoutMs?: number },
     signal?: AbortSignal,
-  ): Promise<string>;
+  ): Promise<{ status: "success" | "failed" | "blocked"; summary: string; artifacts: string[]; blockers: string[] }>;
 }
 
 export interface MeetingNotesServiceOptions {
   completer: MeetingNotesCompleter;
-  /** Absent where no Task worker runs (mock runtime): every briefing is then the one model call. */
-  researcher?: MeetingBriefingResearcher;
+  /** Absent where no Task worker runs (mock runtime): every briefing is then the one model call, and no link can be read. */
+  tasks?: MeetingWorkerTasks;
   /** A cheaper completer for the live candidate finder (short replies, called often). Defaults to `completer`. */
   candidateCompleter?: MeetingNotesCompleter;
   /** The user's primary calendar. Absent when no connector runs here (mock runtime). */
@@ -88,16 +93,19 @@ export class MeetingNotesService {
   async writeBriefing(request: MeetingBriefingRequest, signal?: AbortSignal): Promise<MeetingBriefingResult> {
     const memories = await this.relevantMemories(request);
     const material = buildMeetingBriefingPrompt(request, memories);
-    if (this.options.researcher && briefingHasUserMaterial(request)) {
+    if (this.options.tasks && briefingHasUserMaterial(request)) {
       try {
-        const body = await this.options.researcher.research({
-          meetingId: request.meetingId,
+        const outcome = await this.options.tasks.run({
+          key: request.meetingId,
           title: request.title.trim() || "Meeting briefing",
           material,
           instruction: MEETING_BRIEFING_RESEARCH_INSTRUCTION,
           revisionInstruction: buildMeetingBriefingRevisionInstruction(request.note),
+          timeoutMs: BRIEFING_TASK_TIMEOUT_MS,
         }, signal);
-        return readBriefing(JSON.stringify({ body }));
+        if (outcome.status !== "success") throw new Error(outcome.blockers[0] ?? `The briefing's Task ended as ${outcome.status}.`);
+        const sources = parseBriefingSources(outcome.artifacts);
+        return { ...readBriefing(JSON.stringify({ body: outcome.summary })), ...(sources.length > 0 ? { sources } : {}) };
       } catch (error) {
         if (signal?.aborted) throw error;
         this.options.log?.("meeting briefing task failed, writing without it", { error: error instanceof Error ? error.message : String(error) });
@@ -111,6 +119,28 @@ export class MeetingNotesService {
       tool: MEETING_BRIEFING_TOOL,
     });
     return readBriefing(reply);
+  }
+
+  /**
+   * Reads one link of a meeting's materials with a Task worker. A link that could not be read is an answer with `failure`, not a
+   * rejection; only a cancelled request rejects.
+   */
+  async readMaterial(request: MeetingMaterialReadRequest, signal?: AbortSignal): Promise<MeetingMaterialReadResult> {
+    if (!this.options.tasks) return { failure: "noTool" };
+    try {
+      const outcome = await this.options.tasks.run({
+        title: `Read ${request.url}`.slice(0, 120),
+        material: buildMaterialReadMaterial(request),
+        instruction: MEETING_MATERIAL_READ_INSTRUCTION,
+        timeoutMs: MATERIAL_READ_TIMEOUT_MS,
+      }, signal);
+      return readMaterialOutcome(outcome);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      const timedOut = error instanceof Error && error.name === "MeetingTaskTimeoutError";
+      this.options.log?.("meeting material read failed", { timedOut, error: error instanceof Error ? error.message : String(error) });
+      return { failure: timedOut ? "timedOut" : "failed" };
+    }
   }
 
   async findCandidates(request: MeetingCandidateRequest, signal?: AbortSignal): Promise<MeetingCandidateResult> {

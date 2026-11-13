@@ -410,6 +410,30 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireMeeting(try await perform(.setMeetingContext(meetingID, text: text)))
     }
 
+    /// Adds a material: a link Picky reads (the answer comes at once, with the material reading), or a text kept as written.
+    @discardableResult
+    func addMaterial(_ meetingID: String, content: String) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.addMeetingMaterial(meetingID, content: content)))
+    }
+
+    /// Removes a material the user added or the briefing found.
+    @discardableResult
+    func removeMaterial(_ meetingID: String, materialID: String) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.removeMeetingMaterial(meetingID, materialId: materialID)))
+    }
+
+    /// Reads a link material again.
+    @discardableResult
+    func rereadMaterial(_ meetingID: String, materialID: String) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.rereadMeetingMaterial(meetingID, materialId: materialID)))
+    }
+
+    /// Saves the user's own text for a material.
+    @discardableResult
+    func setMaterialText(_ meetingID: String, materialID: String, text: String) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.setMeetingMaterialText(meetingID, materialId: materialID, text: text)))
+    }
+
     /// Saves the memo the user edited; `base` is the memo the editor started from (lines the card added since are kept).
     @discardableResult
     func setMemo(_ meetingID: String, text: String, base: String?) async throws -> PickyMeetingDetail {

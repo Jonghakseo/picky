@@ -1,0 +1,11 @@
+{
+  "id": "event-meeting-material-result-unread",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T09:00:00.000Z",
+  "type": "meetingMaterialResult",
+  "commandId": "cmd-read-meeting-material",
+  "ok": true,
+  "result": {
+    "failure": "noAccess"
+  }
+}

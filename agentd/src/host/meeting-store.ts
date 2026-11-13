@@ -11,6 +11,7 @@ import type {
   MeetingVoiceName,
 } from "../domain/meeting.js";
 import { MeetingVoiceNameSchema } from "../domain/meeting.js";
+import type { MeetingMaterial, MeetingMaterialFailure, MeetingMaterialOrigin } from "../domain/meeting-material.js";
 import { z } from "zod";
 import type { PickyDatabase } from "./picky-db.js";
 import { parseMeetingReference } from "../domain/meeting-reference.js";
@@ -193,6 +194,22 @@ export interface SearchRow {
   segment: MeetingSegment;
 }
 
+/** A material as stored: the wire shape (`MeetingMaterial`) with its meeting and times as milliseconds. */
+export interface MeetingMaterialRecord {
+  id: string;
+  meetingId: string;
+  origin: MeetingMaterialOrigin;
+  url?: string;
+  title: string;
+  state: MeetingMaterial["state"];
+  text?: string;
+  textBy?: "picky" | "user";
+  failure?: MeetingMaterialFailure;
+  readAt?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 type SqlRow = Record<string, unknown>;
 
 const text = (row: SqlRow, column: string): string => {
@@ -338,6 +355,28 @@ function segmentFromRow(row: SqlRow): MeetingSegment {
     ...(voice !== undefined ? { voice } : {}),
     text: text(row, "text"),
     ...(integer(row, "suspect") === 1 ? { suspect: true } : {}),
+  };
+}
+
+function materialFromRow(row: SqlRow): MeetingMaterialRecord {
+  const url = optionalText(row, "url");
+  const body = optionalText(row, "text");
+  const textBy = optionalText(row, "text_by");
+  const failure = optionalText(row, "failure");
+  const readAt = optionalInteger(row, "read_at");
+  return {
+    id: text(row, "id"),
+    meetingId: text(row, "meeting_id"),
+    origin: text(row, "origin") as MeetingMaterialOrigin,
+    ...(url !== undefined ? { url } : {}),
+    title: text(row, "title"),
+    state: text(row, "state") as MeetingMaterial["state"],
+    ...(body !== undefined ? { text: body } : {}),
+    ...(textBy !== undefined ? { textBy: textBy as "picky" | "user" } : {}),
+    ...(failure !== undefined ? { failure: failure as MeetingMaterialFailure } : {}),
+    ...(readAt !== undefined ? { readAt } : {}),
+    createdAt: integer(row, "created_at"),
+    updatedAt: integer(row, "updated_at"),
   };
 }
 
@@ -694,6 +733,36 @@ export class MeetingStore {
       counts.set(id, entry);
     }
     return counts;
+  }
+
+  // MARK: Materials
+
+  /** A meeting's materials, oldest first. */
+  materialsFor(meetingId: string): MeetingMaterialRecord[] {
+    return (this.db.prepare("SELECT * FROM meeting_materials WHERE meeting_id = ? ORDER BY created_at, rowid").all(meetingId) as SqlRow[]).map(materialFromRow);
+  }
+
+  getMaterial(id: string): MeetingMaterialRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM meeting_materials WHERE id = ?").get(id) as SqlRow | undefined;
+    return row ? materialFromRow(row) : undefined;
+  }
+
+  /** Links still being read, of every meeting: a Host that stopped in between reads them again. */
+  readingMaterials(): MeetingMaterialRecord[] {
+    return (this.db.prepare("SELECT * FROM meeting_materials WHERE state = 'reading' ORDER BY created_at, rowid").all() as SqlRow[]).map(materialFromRow);
+  }
+
+  saveMaterial(material: MeetingMaterialRecord): void {
+    this.db.prepare(`INSERT INTO meeting_materials (id, meeting_id, origin, url, title, state, text, text_by, failure, read_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET origin = excluded.origin, url = excluded.url, title = excluded.title, state = excluded.state, text = excluded.text,
+      text_by = excluded.text_by, failure = excluded.failure, read_at = excluded.read_at, updated_at = excluded.updated_at`)
+      .run(material.id, material.meetingId, material.origin, material.url ?? null, material.title, material.state, material.text ?? null,
+        material.textBy ?? null, material.failure ?? null, material.readAt ?? null, material.createdAt, material.updatedAt);
+  }
+
+  deleteMaterial(id: string): void {
+    this.db.prepare("DELETE FROM meeting_materials WHERE id = ?").run(id);
   }
 
   // MARK: Settings

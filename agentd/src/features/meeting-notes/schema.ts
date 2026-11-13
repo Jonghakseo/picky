@@ -1,8 +1,17 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp } from "../../protocol-base.js";
 import {
+  MEETING_MATERIAL_TEXT_MAX_CHARS, MEETING_MATERIAL_TITLE_MAX_CHARS, MEETING_MATERIALS_MAX, MeetingMaterialReadResultSchema,
+} from "../../domain/meeting-material.js";
+import {
   CalendarEventSchema, MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingIdSchema, MeetingSummaryResultSchema, MeetingVoiceNameSchema,
 } from "../../domain/meeting.js";
+
+const PromptMaterialSchema = z.object({
+  title: z.string().max(MEETING_MATERIAL_TITLE_MAX_CHARS),
+  url: z.string().max(2000).optional(),
+  text: z.string().max(MEETING_MATERIAL_TEXT_MAX_CHARS).optional(),
+});
 
 /**
  * The Host asks the primary to turn a meeting transcript into notes (docs/meeting-mode-implementation.md, unit T3).
@@ -24,6 +33,8 @@ export const meetingNotesCommandSchemas = [
     memo: z.string().max(20_000).optional(),
     /** What the user told about the meeting (who is who, names, products, its purpose). */
     context: z.string().max(4000).optional(),
+    /** The meeting's materials that have a text. */
+    materials: z.array(PromptMaterialSchema).max(MEETING_MATERIALS_MAX).optional(),
   }),
   /** Meeting mode step 2: the Host asks for the user's primary calendar between two instants (the Google connector, not a model tool). */
   CommandBaseSchema.extend({
@@ -52,6 +63,16 @@ export const meetingNotesCommandSchemas = [
     memo: z.string().max(20_000).optional(),
     instructions: z.string().max(MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS).optional(),
     note: z.string().max(MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS).optional(),
+    /** The meeting's materials: read ones with their text, links not read yet without one. */
+    materials: z.array(PromptMaterialSchema).max(MEETING_MATERIALS_MAX).optional(),
+  }),
+  /** The Host asks for one link of a meeting's materials to be read and boiled down (a Task worker opens it with the user's tools). */
+  CommandBaseSchema.extend({
+    type: z.literal("readMeetingMaterial"),
+    meetingId: MeetingIdSchema,
+    url: z.string().min(1).max(2000),
+    title: z.string(),
+    attendees: z.array(z.string()).max(200),
   }),
   /** The Host asks for promises in a stretch of live transcript. */
   CommandBaseSchema.extend({
@@ -87,6 +108,14 @@ export const meetingNotesEventSchemas = [
     commandId: z.string().min(1),
     ok: z.boolean(),
     result: MeetingBriefingResultSchema.optional(),
+    error: z.string().optional(),
+  }),
+  /** `ok: true` also for a link that could not be read: `result.failure` says why. `ok: false` when the request itself failed. */
+  EventBaseSchema.extend({
+    type: z.literal("meetingMaterialResult"),
+    commandId: z.string().min(1),
+    ok: z.boolean(),
+    result: MeetingMaterialReadResultSchema.optional(),
     error: z.string().optional(),
   }),
   EventBaseSchema.extend({

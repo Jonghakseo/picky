@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MeetingSummaryRequest } from "../domain/meeting.js";
-import { createMeetingBriefer, createMeetingCalendar, createMeetingCandidateFinder, createMeetingSummarizer } from "./meeting-summary-link.js";
+import { createMeetingBriefer, createMeetingMaterialReader, createMeetingCalendar, createMeetingCandidateFinder, createMeetingSummarizer } from "./meeting-summary-link.js";
 import {
   DEFAULT_MEETING_BRIEFING_TIMEOUT_MS, DEFAULT_MEETING_CALENDAR_TIMEOUT_MS, DEFAULT_MEETING_CANDIDATES_TIMEOUT_MS, DEFAULT_MEETING_SUMMARY_TIMEOUT_MS, PrimaryClientLink, type PickleCreationHandler,
 } from "./primary-client-link.js";
@@ -432,6 +432,25 @@ describe("the step 2 meeting links over the primary link", () => {
     answer("meetingBriefingResult", lastId("composeMeetingBriefing"), { ok: true, result: { body: "**Who and when**" } });
     expect(await find).toEqual({ candidates: [{ atMs: 12_000, title: "Send it" }] });
     expect(await brief).toEqual({ body: "**Who and when**" });
+  });
+
+  it("reads a material's link: a page that was read and one that could not be are both answers, and ok: false rejects", async () => {
+    const { link, connection, lastId, answer } = setupLinks();
+    const reader = createMeetingMaterialReader(link);
+    const request = { meetingId: "m1", url: "https://example.atlassian.net/browse/PAY-481", title: "Sync", attendees: ["Minji Kim"] };
+
+    const read = reader.read(request);
+    expect(connection.sent.at(-1)).toMatchObject({ type: "readMeetingMaterial", ...request });
+    answer("meetingMaterialResult", lastId("readMeetingMaterial"), { ok: true, result: { title: "PAY-481", text: "- 15% to 10%" } });
+    expect(await read).toEqual({ title: "PAY-481", text: "- 15% to 10%" });
+
+    const unread = reader.read(request);
+    answer("meetingMaterialResult", lastId("readMeetingMaterial"), { ok: true, result: { failure: "noTool" } });
+    expect(await unread).toEqual({ failure: "noTool" });
+
+    const failed = reader.read(request);
+    answer("meetingMaterialResult", lastId("readMeetingMaterial"), { ok: false, error: "Meeting notes are not available on this daemon" });
+    await expect(failed).rejects.toThrow("not available");
   });
 
   it("rejects with the primary's reason on ok: false, and on an empty briefing or too many candidates", async () => {

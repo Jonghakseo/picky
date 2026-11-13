@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MEETING_MATERIAL_TEXT_MAX_CHARS, MEETING_MATERIAL_TITLE_MAX_CHARS } from "../domain/meeting-material.js";
 import { MEETING_MEMO_MAX_CHARS } from "../domain/meeting-memo.js";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema } from "../protocol-base.js";
 import {
@@ -130,6 +131,28 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
    * except that a planned meeting's briefing, once written, is written again about a minute after its memo or context changes.
    */
   CommandBaseSchema.extend({ type: z.literal("setMeetingMemo"), meetingId: MeetingIdSchema, text: z.string().max(MEETING_MEMO_MAX_CHARS), base: z.string().max(MEETING_MEMO_MAX_CHARS).optional() }),
+  /**
+   * Adds a material to the meeting (자료). `content` that is one link and nothing else becomes a link material a Task in the primary
+   * reads (the answer comes at once, with the material `reading`); any other text is kept as written, named by `title` or its first line.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("addMeetingMaterial"),
+    meetingId: MeetingIdSchema,
+    content: z.string().min(1).max(MEETING_MATERIAL_TEXT_MAX_CHARS),
+    title: z.string().min(1).max(MEETING_MATERIAL_TITLE_MAX_CHARS).optional(),
+  }),
+  /** Removes a material the user added or the briefing found. One that is a link in the memo or the context leaves when the link is deleted there. */
+  CommandBaseSchema.extend({ type: z.literal("removeMeetingMaterial"), meetingId: MeetingIdSchema, materialId: z.string().min(1).max(64) }),
+  /** Reads a link material again, replacing what Picky kept of it. Refused for one whose text the user wrote. */
+  CommandBaseSchema.extend({ type: z.literal("rereadMeetingMaterial"), meetingId: MeetingIdSchema, materialId: z.string().min(1).max(64) }),
+  /** The user writes a material's text themselves: an edit of their own text, or the content of a link Picky could not read. */
+  CommandBaseSchema.extend({
+    type: z.literal("setMeetingMaterialText"),
+    meetingId: MeetingIdSchema,
+    materialId: z.string().min(1).max(64),
+    text: z.string().min(1).max(MEETING_MATERIAL_TEXT_MAX_CHARS),
+    title: z.string().min(1).max(MEETING_MATERIAL_TITLE_MAX_CHARS).optional(),
+  }),
   /**
    * The Groq run waits for the next share (`wait.groqBudget`): finish it now, keeping what Groq already transcribed and doing the
    * rest with Apple. The Host asks the worker again for the same run with `remainder: "apple"`.

@@ -45,7 +45,8 @@ import { MeetingError } from "./meeting-error.js";
 import { MeetingImporter, TEXT_TRANSCRIBER } from "./meeting-import.js";
 import { longestDuration, toAction, toEvent, toRun } from "./meeting-mappers.js";
 import { contextTerms, meetingContext } from "../domain/meeting-context.js";
-import { appendMemoLine, MEETING_MEMO_MAX_CHARS, meetingMemo, memoLine, mergeMemo } from "../domain/meeting-memo.js";
+import type { MeetingMaterialReader } from "../domain/meeting-material.js";
+import { MeetingDocuments } from "./meeting-documents.js";
 import { MeetingPlanner, meetingSource, type CalendarListing, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
 import type { MeetingCommand } from "./meeting-protocol.js";
 import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
@@ -132,6 +133,10 @@ export interface MeetingServiceOptions {
   calendar?: MeetingCalendar;
   briefer?: MeetingBriefer;
   candidateFinder?: MeetingCandidateFinder;
+  /** Reads a link a meeting's materials name, with a Task in the primary. Without it a link material says it could not be read. */
+  materialReader?: MeetingMaterialReader;
+  /** How long after `start` the links a stopped Host left unread are read again. */
+  materialResumeDelayMs?: number;
   /** How often the calendar is read while the Host runs. */
   syncIntervalMs?: number;
   now?: () => number;
@@ -211,6 +216,8 @@ export class MeetingService {
   /** The calendar sync, briefings, automatic recording, and live candidates (plan 4.1, 4.2). */
   private readonly planner: MeetingPlanner;
   private readonly importer: MeetingImporter;
+  /** The memo, the context, and the materials of a meeting (`meeting-documents.ts`). */
+  private readonly documents: MeetingDocuments;
 
   constructor(private readonly options: MeetingServiceOptions) {
     this.now = options.now ?? Date.now;
@@ -227,6 +234,7 @@ export class MeetingService {
       checkIntervalMs: this.checkIntervalMs,
       syncIntervalMs: options.syncIntervalMs,
       log: options.log,
+      foundSources: (record, sources) => this.documents.addFound(record, sources),
       port: {
         line: (work) => this.serialize(work),
         patch: (record, patch) => this.patch(record, patch),
@@ -235,6 +243,15 @@ export class MeetingService {
         removeMeeting: (record, removal) => this.remove(record, removal),
         hasWorker: () => this.worker !== undefined,
         startRecording: async (record, switchRecording) => { await this.startRecording({ meetingId: record.id, switchRecording }, {}); },
+      },
+    });
+    this.documents = new MeetingDocuments({
+      store: options.store, reader: options.materialReader, now: this.now, log: options.log, resumeDelayMs: options.materialResumeDelayMs,
+      port: {
+        line: (work) => this.serialize(work),
+        patch: (record, patch) => this.patch(record, patch),
+        detail: (record) => this.detail(record),
+        briefingMaterialChanged: (record) => this.planner.materialChanged(record),
       },
     });
     this.importer = new MeetingImporter({
@@ -274,6 +291,7 @@ export class MeetingService {
       this.scheduleCheck();
     });
     this.planner.start();
+    this.documents.start();
   }
 
   /** What the unclear-text policy compares a transcript with: the names its prompt carried and the titles the meeting has. */
@@ -327,6 +345,7 @@ export class MeetingService {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     this.planner.stop();
+    this.documents.stop();
     for (const pending of this.summaries.values()) pending.controller.abort();
     this.summaries.clear();
     this.scheduledSummaries.clear();
@@ -432,10 +451,14 @@ export class MeetingService {
     useMeetingTranscript: (command) => ({ meeting: this.useTranscript(this.resolve(command.meetingId), command.runId) }),
     summarizeMeeting: (command) => ({ meeting: command.scheduledOnly ? this.runScheduledSummary(this.resolve(command.meetingId)) : this.summarizeAgain(this.resolve(command.meetingId)) }),
     setMeetingVoiceName: (command) => ({ meeting: this.setVoiceName(this.resolve(command.meetingId), command) }),
-    addMeetingMemo: (command) => ({ meeting: this.addMemo(this.resolve(command.meetingId), command) }),
-    setMeetingContext: (command) => ({ meeting: this.setContext(this.resolve(command.meetingId), meetingContext(command.text)) }),
+    addMeetingMemo: (command) => ({ meeting: this.documents.addMemo(this.resolve(command.meetingId), command) }),
+    setMeetingContext: (command) => ({ meeting: this.documents.setContext(this.resolve(command.meetingId), meetingContext(command.text)) }),
+    addMeetingMaterial: (command) => ({ meeting: this.documents.addMaterial(this.resolve(command.meetingId), command) }),
+    removeMeetingMaterial: (command) => ({ meeting: this.documents.removeMaterial(this.resolve(command.meetingId), command) }),
+    rereadMeetingMaterial: (command) => ({ meeting: this.documents.rereadMaterial(this.resolve(command.meetingId), command) }),
+    setMeetingMaterialText: (command) => ({ meeting: this.documents.setMaterialText(this.resolve(command.meetingId), command) }),
     markMeetingNotesRead: (command) => ({ meeting: this.markNotesRead(this.resolve(command.meetingId)) }),
-    setMeetingMemo: (command) => ({ meeting: this.setMemo(this.resolve(command.meetingId), command) }),
+    setMeetingMemo: (command) => ({ meeting: this.documents.setMemo(this.resolve(command.meetingId), command) }),
     finishMeetingTranscriptWithApple: (command) => ({ meeting: this.finishWithApple(this.resolve(command.meetingId)) }),
 
     listMeetingActions: (command) => ({ actions: this.actions(this.resolve(command.meetingId).id) }),
@@ -649,6 +672,7 @@ export class MeetingService {
       runs: this.store.runsFor(record.id).map(toRun),
       ...(record.memo ? { memo: record.memo } : {}),
       ...(record.context ? { context: record.context } : {}),
+      materials: this.documents.materials(record.id),
     };
   }
 
@@ -1050,6 +1074,7 @@ export class MeetingService {
       keptActions: this.store.actionsFor(record.id).filter((action) => action.status !== "open").map((action) => action.title),
       ...(record.memo ? { memo: record.memo } : {}),
       ...(record.context ? { context: record.context } : {}),
+      ...this.documents.promptMaterials(record.id, { readOnly: true }),
     };
     this.abortSummary(record.id);
     const pending: PendingSummary = { token: (this.summaryCounter += 1), controller: new AbortController() };
@@ -1133,36 +1158,6 @@ export class MeetingService {
       next += 1;
     }
     this.store.updateMeeting(record.id, { nextActionNumber: next });
-  }
-
-  // MARK: Memos
-
-  /** Adds one line to the memo. `atMs` is the elapsed recording time while the meeting records (or is paused), unless the caller names one; after the meeting there is none. */
-  private addMemo(record: MeetingRecord, command: Extract<MeetingCommand, { type: "addMeetingMemo" }>): MeetingDetail {
-    if (command.text.trim() === "") throw new MeetingError("meetingInvalid", "A memo needs some text.");
-    const recording = (record.status === "recording" || record.status === "paused") && record.startedAt !== undefined;
-    const atMs = command.atMs ?? (recording ? Math.max(0, this.now() - record.startedAt!) : undefined);
-    return this.saveMemo(record, appendMemoLine(record.memo, memoLine(command.text, atMs)));
-  }
-
-  /** Replaces the memo. With a `base` (the memo the editor opened) lines added since stay; any other change since is a conflict. */
-  private setMemo(record: MeetingRecord, command: Extract<MeetingCommand, { type: "setMeetingMemo" }>): MeetingDetail {
-    const merged = command.base === undefined ? { memo: command.text } : mergeMemo(record.memo, command.base, command.text);
-    if ("conflict" in merged) throw new MeetingError("meetingMemoChanged", "The memo changed elsewhere while it was being edited. Load it again.");
-    return this.saveMemo(record, merged.memo);
-  }
-
-  private saveMemo(record: MeetingRecord, text: string): MeetingDetail {
-    const memo = meetingMemo(text);
-    if (memo !== null && [...memo].length > MEETING_MEMO_MAX_CHARS) throw new MeetingError("meetingInvalid", `A meeting's memo keeps at most ${MEETING_MEMO_MAX_CHARS} characters.`);
-    if (memo !== (record.memo ?? null)) this.planner.materialChanged(record);
-    return this.patchedDetail(record, { memo });
-  }
-
-  /** Like the memo, a context that really changed tells the planner: a planned meeting's briefing read the old text. */
-  private setContext(record: MeetingRecord, context: string | null): MeetingDetail {
-    if (context !== (record.context ?? null)) this.planner.materialChanged(record);
-    return this.patchedDetail(record, { context });
   }
 
   // MARK: Events, planned meetings, edits
@@ -1414,6 +1409,7 @@ export class MeetingService {
   private async remove(record: MeetingRecord, removal: { dismiss: boolean } = { dismiss: true }): Promise<void> {
     this.abortSummary(record.id);
     this.planner.forget(record.id);
+    this.documents.forget(record.id);
     // A briefing that has not arrived is taken back with its meeting; a Google event the user removed is not planned again by the next sync.
     await this.planner.withdrawBriefing(record);
     const event = this.store.getEvent(record.id);

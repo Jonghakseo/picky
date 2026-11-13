@@ -2,15 +2,17 @@ import type { WebSocket } from "ws";
 import type {
   CalendarEvent, MeetingBriefingRequest, MeetingBriefingResult, MeetingCandidateRequest, MeetingCandidateResult, MeetingSummaryRequest, MeetingSummaryResult,
 } from "../../domain/meeting.js";
+import type { MeetingMaterialReadRequest, MeetingMaterialReadResult, MeetingPromptMaterial } from "../../domain/meeting-material.js";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
 
-export type MeetingNotesCommandType = "summarizeMeetingTranscript" | "listMeetingCalendarEvents" | "composeMeetingBriefing" | "findMeetingActionCandidates";
+export type MeetingNotesCommandType = "summarizeMeetingTranscript" | "listMeetingCalendarEvents" | "composeMeetingBriefing" | "readMeetingMaterial" | "findMeetingActionCandidates";
 
 /** Implemented by `MeetingNotesService`. Absent on child daemons. */
 export interface MeetingNotesPort {
   summarize(request: MeetingSummaryRequest, signal?: AbortSignal): Promise<MeetingSummaryResult>;
   listCalendarEvents(input: { from: string; to: string }, signal?: AbortSignal): Promise<{ connected: boolean; events: CalendarEvent[] }>;
   writeBriefing(request: MeetingBriefingRequest, signal?: AbortSignal): Promise<MeetingBriefingResult>;
+  readMaterial(request: MeetingMaterialReadRequest, signal?: AbortSignal): Promise<MeetingMaterialReadResult>;
   findCandidates(request: MeetingCandidateRequest, signal?: AbortSignal): Promise<MeetingCandidateResult>;
 }
 
@@ -18,6 +20,11 @@ export interface MeetingNotesFeatureContext {
   socket: WebSocket;
   meetingNotes?: MeetingNotesPort;
   send: (socket: WebSocket, event: EventPayload) => void;
+}
+
+/** The wire's optional fields are `T | undefined`; the request's are absent. */
+function promptMaterial(material: { title: string; url?: string | undefined; text?: string | undefined }): MeetingPromptMaterial {
+  return { title: material.title, ...(material.url ? { url: material.url } : {}), ...(material.text ? { text: material.text } : {}) };
 }
 
 export const MEETING_NOTES_UNAVAILABLE = "Meeting notes are not available on this daemon";
@@ -58,6 +65,7 @@ export function meetingNotesCommandHandlers(ctx: MeetingNotesFeatureContext): Co
         keptActions: command.keptActions,
         ...(command.memo ? { memo: command.memo } : {}),
         ...(command.context ? { context: command.context } : {}),
+        ...(command.materials && command.materials.length > 0 ? { materials: command.materials.map(promptMaterial) } : {}),
       }, signal),
       (result) => ({ type: "meetingSummaryResult", commandId: command.id, ok: true, result }),
       (error) => ({ type: "meetingSummaryResult", commandId: command.id, ok: false, error }),
@@ -81,9 +89,15 @@ export function meetingNotesCommandHandlers(ctx: MeetingNotesFeatureContext): Co
         ...(command.memo ? { memo: command.memo } : {}),
         ...(command.instructions ? { instructions: command.instructions } : {}),
         ...(command.note ? { note: command.note } : {}),
+        ...(command.materials && command.materials.length > 0 ? { materials: command.materials.map(promptMaterial) } : {}),
       }, signal),
       (result) => ({ type: "meetingBriefingResult", commandId: command.id, ok: true, result }),
       (error) => ({ type: "meetingBriefingResult", commandId: command.id, ok: false, error }),
+    ),
+    readMeetingMaterial: (command) => serve(
+      (port, signal) => port.readMaterial({ meetingId: command.meetingId, url: command.url, title: command.title, attendees: command.attendees }, signal),
+      (result) => ({ type: "meetingMaterialResult", commandId: command.id, ok: true, result }),
+      (error) => ({ type: "meetingMaterialResult", commandId: command.id, ok: false, error }),
     ),
     findMeetingActionCandidates: (command) => serve(
       (port, signal) => port.findCandidates({

@@ -66,8 +66,8 @@ import { fileArchiveSources } from "./features/memory-dreaming/archive-sources.j
 import { fileCompactionSources } from "./features/memory-dreaming/compaction-sources.js";
 import { memoryProjectIdOfCwd } from "./features/memory-dreaming/project-of-cwd.js";
 import { MainTaskService } from "./application/main-task-service.js";
-import { MeetingBriefingTasks } from "./application/meeting-briefing-tasks.js";
-import { MEETING_BRIEFING_TASKS_DIRECTORY } from "./domain/task-record.js";
+import { MeetingTaskRunner } from "./application/meeting-tasks.js";
+import { MEETING_TASKS_DIRECTORY } from "./domain/task-record.js";
 import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
 import { createPickyTaskWorkerFactory, MainTaskEvaluationContext } from "./runtime/task/picky-task-runtime.js";
 import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-task-tools.js";
@@ -165,8 +165,8 @@ interface ComposeResult {
   pickleClassifier?: PickleClassifier;
   /** Primary daemon with a real main runtime only. Closed on shutdown so workers stop with the daemon. */
   mainTasks?: MainTaskService;
-  /** Primary daemon with a real main runtime only: the Tasks that gather for meeting briefings. Closed on shutdown like `mainTasks`. */
-  meetingBriefingTasks?: MeetingBriefingTasks | undefined;
+  /** Primary daemon with a real main runtime only: the Tasks that work for meetings. Closed on shutdown like `mainTasks`. */
+  meetingTasks?: MeetingTaskRunner | undefined;
   /** Primary daemon only: the settings it owns. */
   coreSettings?: CoreSettingsStore;
   /** Primary daemon with a real runtime only: memory cleanup. `main.ts` starts it once the daemon serves and stops it at shutdown. */
@@ -432,7 +432,7 @@ function createMeetingNotes(
     candidateCompleter: completer(CANDIDATE_MAX_TOKENS),
     ...(connectors ? { calendar: createMeetingCalendarReader(connectors) } : {}),
     memory,
-    ...(mainTasks ? { researcher: mainTasks.briefings } : {}),
+    ...(mainTasks ? { tasks: mainTasks.meetings } : {}),
     log,
   });
 }
@@ -669,7 +669,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     currentDefaultCwd,
     sessionIdFactory,
     pickleClassifier,
-    ...mainTaskOptions, meetingBriefingTasks: mainTaskBundle?.briefings,
+    ...mainTaskOptions, meetingTasks: mainTaskBundle?.meetings,
   };
 }
 
@@ -732,10 +732,10 @@ interface MainTaskBundle {
   service: MainTaskService;
   evaluation: MainTaskEvaluationContext;
   /**
-   * The Tasks that gather for meeting briefings: the same worker setup and fast model as the main agent's Tasks, with a store of
-   * their own so they stay out of the main conversation.
+   * The Tasks that work for meetings (a briefing's gathering, a material's link): the same worker setup and fast model as the main
+   * agent's Tasks, with a store of their own so they stay out of the main conversation.
    */
-  briefings: MeetingBriefingTasks;
+  meetings: MeetingTaskRunner;
 }
 
 /** What the wire needs from the Task bundle: the service, and the per-level model settings. */
@@ -783,14 +783,14 @@ function createMainTaskBundle(
     defaultCwd: () => homedir(),
     log: (message, fields) => logAgentd(message, fields ?? {}),
   });
-  const briefings = new MeetingBriefingTasks({
-    directory: join(config.appSupportDir, MEETING_BRIEFING_TASKS_DIRECTORY),
+  const meetings = new MeetingTaskRunner({
+    directory: join(config.appSupportDir, MEETING_TASKS_DIRECTORY),
     createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin") }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),
     log: (message, fields) => logAgentd(message, fields ?? {}),
   });
-  return { service, evaluation, briefings };
+  return { service, evaluation, meetings };
 }
 
 function neutralHandoffContext(cwd: string): PickyContextPacket {

@@ -4,7 +4,19 @@
   "type": "summarizeMeetingTranscript",
   "meetingId": "meeting-1",
   "title": "Weekly sync",
-  "attendees": ["Minji Kim", "Jonghak Seo"],
+  "attendees": [
+    "Minji Kim",
+    "Jonghak Seo"
+  ],
   "transcript": "[00:05] me: Hi everyone.\n[00:12] them: I will send the pricing sheet by Friday.",
-  "keptActions": ["Book the next review"]
+  "keptActions": [
+    "Book the next review"
+  ],
+  "materials": [
+    {
+      "title": "2026 pricing v3",
+      "url": "https://www.notion.so/team/2026-pricing-v3-1a2b3c4d",
+      "text": "- Annual plans go up 12%, monthly plans stay."
+    }
+  ]
 }

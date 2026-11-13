@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-material-reread-001",
+  "protocolVersion": "2026-08-25",
+  "type": "rereadMeetingMaterial",
+  "meetingId": "meeting-planned-1",
+  "materialId": "mat_gdoc1"
+}

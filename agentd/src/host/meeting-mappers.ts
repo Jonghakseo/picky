@@ -1,5 +1,6 @@
 import type { MeetingAction, MeetingActionKind, MeetingEvent, MeetingTranscriptRun } from "../domain/meeting.js";
-import type { MeetingActionRecord, MeetingEventRecord, TranscriptRunRecord } from "./meeting-store.js";
+import type { MeetingMaterial } from "../domain/meeting-material.js";
+import type { MeetingActionRecord, MeetingEventRecord, MeetingMaterialRecord, TranscriptRunRecord } from "./meeting-store.js";
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -45,5 +46,21 @@ export function toRun(run: TranscriptRunRecord): MeetingTranscriptRun {
     ...(run.sentSeconds !== undefined ? { sentSeconds: run.sentSeconds } : {}),
     ...(run.error !== undefined ? { error: run.error } : {}),
     ...(run.voiceNames !== undefined && run.voiceNames.length > 0 ? { voiceNames: run.voiceNames } : {}),
+  };
+}
+
+export function toMaterial(record: MeetingMaterialRecord): MeetingMaterial {
+  return {
+    id: record.id,
+    origin: record.origin,
+    ...(record.url !== undefined ? { url: record.url } : {}),
+    title: record.title,
+    state: record.state,
+    ...(record.text !== undefined ? { text: record.text } : {}),
+    ...(record.textBy !== undefined ? { textBy: record.textBy } : {}),
+    ...(record.failure !== undefined ? { failure: record.failure } : {}),
+    ...(record.readAt !== undefined ? { readAt: iso(record.readAt) } : {}),
+    createdAt: iso(record.createdAt),
+    updatedAt: iso(record.updatedAt),
   };
 }

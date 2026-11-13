@@ -5,6 +5,7 @@ import { readOptionalCliCallerContext } from "./caller-context.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt } from "./alarm-time.js";
 import { MeetingCommandResultEventSchema } from "../host/meeting-protocol.js";
 import { MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS } from "../domain/meeting.js";
+import { MEETING_MATERIAL_TEXT_MAX_CHARS, MEETING_MATERIAL_TITLE_MAX_CHARS, type MeetingMaterial } from "../domain/meeting-material.js";
 import { MEETING_MEMO_MAX_CHARS } from "../domain/meeting-memo.js";
 import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
 import { parseMeetingOffset, parseMeetingReference } from "../domain/meeting-reference.js";
@@ -308,6 +309,41 @@ export function buildMeetingContextCommand(meetingId: string, text: string | und
   return { type: "setMeetingContext", meetingId, text: context };
 }
 
+/** `meeting-material-add`: a link Picky reads, or a text kept as written. `--title` names a text. */
+export function buildMeetingMaterialAddCommand(meetingId: string, content: string, options: { title?: string }): MeetingFrame {
+  const text = requireText(content, "<link or text>");
+  if ([...text].length > MEETING_MATERIAL_TEXT_MAX_CHARS) throw new MeetingCliInputError(`A material's text is at most ${MEETING_MATERIAL_TEXT_MAX_CHARS} characters`);
+  return { type: "addMeetingMaterial", meetingId, content: text, ...materialTitle(options.title) };
+}
+
+/** `meeting-material-text`: the user's own text for a material, such as the content of a link Picky could not read. */
+export function buildMeetingMaterialTextCommand(meetingId: string, materialId: string, text: string, options: { title?: string }): MeetingFrame {
+  const body = requireText(text, "<text>");
+  if ([...body].length > MEETING_MATERIAL_TEXT_MAX_CHARS) throw new MeetingCliInputError(`A material's text is at most ${MEETING_MATERIAL_TEXT_MAX_CHARS} characters`);
+  return { type: "setMeetingMaterialText", meetingId, materialId: requireText(materialId, "<material>"), text: body, ...materialTitle(options.title) };
+}
+
+function materialTitle(title: string | undefined): { title?: string } {
+  if (title === undefined) return {};
+  const name = requireText(title, "--title");
+  if ([...name].length > MEETING_MATERIAL_TITLE_MAX_CHARS) throw new MeetingCliInputError(`--title is at most ${MEETING_MATERIAL_TITLE_MAX_CHARS} characters`);
+  return { title: name };
+}
+
+/** One material: its id, where it stands, where it came from, its title and link, then its text indented. */
+export function describeMeetingMaterial(material: MeetingMaterial, options: { text: boolean }): string {
+  const state = material.state === "failed" ? `failed (${material.failure ?? "failed"})` : material.state;
+  const by = material.state === "read" && material.textBy === "user" ? ", text by the user" : "";
+  const head = `${material.id}  ${state}  ${material.origin}${by}  ${material.title}${material.url ? `  ${material.url}` : ""}`;
+  if (!options.text || !material.text) return head;
+  return [head, ...material.text.split("\n").map((line) => `    ${line}`)].join("\n");
+}
+
+function formatMaterials(meeting: MeetingDetail | undefined): string {
+  if (!meeting) return "No meeting";
+  return meeting.materials.length === 0 ? `No materials (${meeting.id})` : meeting.materials.map((material) => describeMeetingMaterial(material, { text: true })).join("\n\n");
+}
+
 /** `meeting-speaker`: who `speaker-N` of the shown transcript (or `--run`) is: a name, `--me` for the user, or `--clear`. */
 export function buildMeetingSpeakerCommand(meetingId: string, voice: string, name: string | undefined, options: { me?: boolean; clear?: boolean; run?: string }): MeetingFrame {
   const number = /^(?:speaker-)?(\d{1,2})$/.exec(voice.trim())?.[1];
@@ -541,6 +577,7 @@ export function formatMeetingDetail(meeting: MeetingDetail): string {
   if (meeting.actions.length > 0) lines.push("", "actions:", ...meeting.actions.map(describeMeetingAction));
   if (meeting.memo) lines.push("", "memo:", meeting.memo);
   if (meeting.context) lines.push("", "context:", meeting.context);
+  if (meeting.materials.length > 0) lines.push("", "materials (meeting-materials prints their text):", ...meeting.materials.map((material) => describeMeetingMaterial(material, { text: false })));
   return lines.join("\n");
 }
 
@@ -620,6 +657,57 @@ export function registerMeetingCommands(program: Command, deps: MeetingCliDeps):
   registerPlanningCommands(kit);
   registerTranscriptCommands(kit);
   registerActionCommands(kit);
+  registerMaterialCommands(kit);
+}
+
+function registerMaterialCommands({ program, exec }: MeetingCliKit): void {
+  const json = "Emit { schemaVersion: 1, meeting } to stdout";
+  program
+    .command("meeting-materials <meeting>")
+    .description("List a meeting's materials with their text: the links Picky read and boiled down, and the texts the user wrote, which the briefing before the meeting and the notes after it read. Each starts with its id, its state (reading, read, failed with the reason), and where it came from (memo and context: a link written there, which leaves when the link is deleted there; briefing: a document the briefing found; added).")
+    .option("--json", json)
+    .action(async (meetingId: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "getMeeting", meetingId }), (result) => formatMaterials(result.meeting));
+    });
+
+  program
+    .command("meeting-material-add <meeting> <content>")
+    .description("Add a material to a meeting. A link (one http or https address and nothing else) is read by a Task with the user's own tools and kept as a short text, which takes a few minutes: the answer comes at once and meeting-materials shows when it is read. Any link works that a tool, skill, or MCP server of the user's can open. Any other text is kept as written (at most 8000 characters). A link written in the meeting's memo or context becomes a material by itself, so this is for a link that belongs in neither.")
+    .option("--title <name>", "A name for a text (default: its first line)")
+    .option("--json", json)
+    .addHelpText("after", `
+Examples:
+  $ picky meeting-material-add m_1a2b https://www.notion.so/team/pricing-faq
+  $ picky meeting-material-add latest "Renewal on 2027-01-15, three-year term" --title "Contract terms"
+`)
+    .action(async (meetingId: string, content: string, options: { title?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingMaterialAddCommand(meetingId, content, options), (result) => `Material added (${meetingRef(result, meetingId)})\n${formatMaterials(result.meeting)}`);
+    });
+
+  program
+    .command("meeting-material-text <meeting> <material> <text>")
+    .description("Write a material's text yourself: the content of a link Picky could not read, or an edit of a text the user wrote. It replaces the text that is there and is kept as written. <material> is the id meeting-materials prints.")
+    .option("--title <name>", "Rename the material")
+    .option("--json", json)
+    .action(async (meetingId: string, materialId: string, text: string, options: { title?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingMaterialTextCommand(meetingId, materialId, text, options), (result) => `Material text saved (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-material-reread <meeting> <material>")
+    .description("Read a link material again, replacing what Picky kept of it. Refused for a material whose text the user wrote.")
+    .option("--json", json)
+    .action(async (meetingId: string, materialId: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "rereadMeetingMaterial", meetingId, materialId }), (result) => `Reading again (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-material-remove <meeting> <material>")
+    .description("Remove a material the user added or the briefing found. One that is a link in the memo or the context is refused: delete the link there (meeting-memo-set, meeting-context) and it leaves.")
+    .option("--json", json)
+    .action(async (meetingId: string, materialId: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "removeMeetingMaterial", meetingId, materialId }), (result) => `Material removed (${meetingRef(result, meetingId)})`);
+    });
 }
 
 function eventOptions(command: Command): Command {

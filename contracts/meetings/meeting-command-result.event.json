@@ -159,6 +159,62 @@
       }
     ],
     "context": "마야(PM), 하르샤(디자이너), Altos(고객사)\n결제 연동 B안을 정하는 자리",
-    "memo": "- 02:05 마야 님이 예산 결정권자예요\n- [x] 가격표 확정"
+    "memo": "- 02:05 마야 님이 예산 결정권자예요\n- [x] 가격표 확정",
+    "materials": [
+      {
+        "id": "mat_notion1",
+        "origin": "memo",
+        "url": "https://www.notion.so/team/2026-pricing-v3-1a2b3c4d",
+        "title": "2026 가격 인상안 v3",
+        "state": "read",
+        "text": "- 연간 요금제 12% 인상, 월간 요금제는 동결\n- 정해지지 않은 것: 대형 고객의 예외 범위",
+        "textBy": "picky",
+        "readAt": "2026-11-04T01:42:00.000Z",
+        "createdAt": "2026-11-04T01:40:00.000Z",
+        "updatedAt": "2026-11-04T01:42:00.000Z"
+      },
+      {
+        "id": "mat_slack1",
+        "origin": "context",
+        "url": "https://example.slack.com/archives/C04PRICING/p1794300000123456",
+        "title": "example.slack.com/archives/C04PRICING/p1794300000123456",
+        "state": "reading",
+        "createdAt": "2026-11-04T01:40:01.000Z",
+        "updatedAt": "2026-11-04T01:40:01.000Z"
+      },
+      {
+        "id": "mat_gdoc1",
+        "origin": "added",
+        "url": "https://docs.google.com/document/d/1Qx/edit",
+        "title": "docs.google.com/document/d/1Qx/edit",
+        "state": "failed",
+        "failure": "noTool",
+        "createdAt": "2026-11-04T01:41:00.000Z",
+        "updatedAt": "2026-11-04T01:43:00.000Z"
+      },
+      {
+        "id": "mat_text1",
+        "origin": "added",
+        "title": "Altos 계약 조건 메일",
+        "state": "read",
+        "text": "갱신일 2027-01-15, 3년 약정",
+        "textBy": "user",
+        "readAt": "2026-11-04T01:50:00.000Z",
+        "createdAt": "2026-11-04T01:50:00.000Z",
+        "updatedAt": "2026-11-04T01:50:00.000Z"
+      },
+      {
+        "id": "mat_found1",
+        "origin": "briefing",
+        "url": "https://www.notion.so/team/pricing-faq",
+        "title": "가격 정책 FAQ",
+        "state": "read",
+        "text": "인상 공지는 적용 30일 전에 메일로 보냄",
+        "textBy": "picky",
+        "readAt": "2026-11-04T01:44:00.000Z",
+        "createdAt": "2026-11-04T01:44:00.000Z",
+        "updatedAt": "2026-11-04T01:44:00.000Z"
+      }
+    ]
   }
 }

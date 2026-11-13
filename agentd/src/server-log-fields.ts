@@ -200,7 +200,9 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "listMeetingCalendarEvents":
       return { commandId: command.id, type: command.type, from: command.from, to: command.to };
     case "composeMeetingBriefing":
-      return { commandId: command.id, type: command.type, meetingId: command.meetingId, attendees: command.attendees.length, pastMeetings: command.pastMeetings.length };
+      return { commandId: command.id, type: command.type, meetingId: command.meetingId, attendees: command.attendees.length, pastMeetings: command.pastMeetings.length, materials: command.materials?.length };
+    case "readMeetingMaterial":
+      return { commandId: command.id, type: command.type, meetingId: command.meetingId, urlChars: command.url.length };
     case "findMeetingActionCandidates":
       return { commandId: command.id, type: command.type, meetingId: command.meetingId, recentChars: command.recent.length, known: command.known.length };
     case "listConnectors": return { commandId: command.id, type: command.type };
@@ -273,7 +275,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
 }
 
 /** The primary's answers to a model request another process made: meeting notes for the Host, a Pickle's name for its daemon. */
-function primaryModelAnswerLogFields(event: Extract<EventEnvelope, { type: "meetingSummaryResult" | "meetingCalendarEventsResult" | "meetingBriefingResult" | "meetingCandidatesResult" | "pickleTitleResult" }>): Record<string, string | number | undefined> {
+function primaryModelAnswerLogFields(event: Extract<EventEnvelope, { type: "meetingSummaryResult" | "meetingCalendarEventsResult" | "meetingBriefingResult" | "meetingMaterialResult" | "meetingCandidatesResult" | "pickleTitleResult" }>): Record<string, string | number | undefined> {
   return event.type === "pickleTitleResult" ? pickleTitlesEventLogFields(event) : meetingNotesEventLogFields(event);
 }
 
@@ -342,7 +344,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, records: event.snapshot?.records.length, samples: event.snapshot?.usageSamples.length, errorChars: event.errorMessage?.length };
     case "usageLimitsResult":
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, providers: event.snapshot?.providers.length, errorChars: event.errorMessage?.length ?? undefined };
-    case "meetingSummaryResult": case "meetingCalendarEventsResult": case "meetingBriefingResult": case "meetingCandidatesResult": case "pickleTitleResult": return primaryModelAnswerLogFields(event);
+    case "meetingSummaryResult": case "meetingCalendarEventsResult": case "meetingBriefingResult": case "meetingMaterialResult": case "meetingCandidatesResult": case "pickleTitleResult": return primaryModelAnswerLogFields(event);
     case "mainTasksUpdated": return { eventId: event.id, type: event.type, tasks: event.tasks.length, decisions: event.decisions.length };
     case "mainTaskModelPresets": return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };
     case "alarmsUpdated": case "alarmCommandResult": return { eventId: event.id, type: event.type, commandId: event.type === "alarmCommandResult" ? event.commandId : undefined, alarms: event.alarms.length };

@@ -30,11 +30,13 @@ nonisolated struct PickyGithubActivityReference: Codable, Equatable, Sendable {
     var approvedBy: [String]? = nil
     /// Every CI job of the head passed (auto-management only).
     var ciPassed: Bool? = nil
+    /// The head conflicts with the base branch (auto-management only).
+    var conflict: Bool? = nil
 }
 
 extension PickyGithubActivityReference {
     private enum CodingKeys: String, CodingKey {
-        case repo, number, url, trigger, reviews, comments, ciFailed, approvedBy, ciPassed
+        case repo, number, url, trigger, reviews, comments, ciFailed, approvedBy, ciPassed, conflict
     }
 
     /// A trigger a newer Host adds reads as a hand-off by the user; the line still names the PR and the counts.
@@ -49,5 +51,6 @@ extension PickyGithubActivityReference {
         ciFailed = try container.decodeIfPresent(CIFailure.self, forKey: .ciFailed)
         approvedBy = try container.decodeIfPresent([String].self, forKey: .approvedBy)
         ciPassed = try container.decodeIfPresent(Bool.self, forKey: .ciPassed)
+        conflict = try container.decodeIfPresent(Bool.self, forKey: .conflict)
     }
 }

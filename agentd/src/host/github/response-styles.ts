@@ -72,21 +72,21 @@ export const BUILT_IN_DEFAULTS: Record<BuiltInStyleId, Record<StyleLanguage, { n
   act: {
     ko: {
       name: "알아서 대응",
-      instruction: `이 PR의 리뷰와 CI 범위 안에서 처리하세요. 요청받은 내용을 고치고, 커밋하고, push하고, 고친 대화에는 답글을 남기고, 변경을 요청했거나 코멘트를 남긴 리뷰어에게만 리뷰를 다시 요청하세요. 이미 승인한 리뷰어에게는 다시 요청하지 마세요. ${BOUNDARY.ko}`,
+      instruction: `이 PR의 리뷰, CI, 병합 충돌 범위 안에서 처리하세요. 요청받은 내용을 고치고, 커밋하고, push하고, 고친 대화에는 답글을 남기고, 변경을 요청했거나 코멘트를 남긴 리뷰어에게만 리뷰를 다시 요청하세요. 이미 승인한 리뷰어에게는 다시 요청하지 마세요. 기준 브랜치와 충돌하면 기준 브랜치를 이 브랜치에 merge해서 충돌을 풀고 push하세요. ${BOUNDARY.ko}`,
     },
     en: {
       name: "Act on its own",
-      instruction: `Handle it inside this pull request's review and CI scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review only from reviewers who requested changes or left comments. Never re-request review from a reviewer who already approved. ${BOUNDARY.en}`,
+      instruction: `Handle it inside this pull request's review, CI, and merge-conflict scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review only from reviewers who requested changes or left comments. Never re-request review from a reviewer who already approved. If it conflicts with the base branch, merge the base branch into this branch, resolve the conflicts, and push. ${BOUNDARY.en}`,
     },
   },
   actAndMerge: {
     ko: {
       name: "알아서 대응하고 병합",
-      instruction: `이 PR의 리뷰와 CI 범위 안에서 처리하세요. 요청받은 내용을 고치고, 커밋하고, push하고, 고친 대화에는 답글을 남기고, 변경을 요청했거나 코멘트를 남긴 리뷰어에게만 리뷰를 다시 요청하세요. 이미 승인한 리뷰어에게는 다시 요청하지 마세요. ${MERGE_RULE.ko} ${BOUNDARY_BUT_MERGE.ko}`,
+      instruction: `이 PR의 리뷰, CI, 병합 충돌 범위 안에서 처리하세요. 요청받은 내용을 고치고, 커밋하고, push하고, 고친 대화에는 답글을 남기고, 변경을 요청했거나 코멘트를 남긴 리뷰어에게만 리뷰를 다시 요청하세요. 이미 승인한 리뷰어에게는 다시 요청하지 마세요. 기준 브랜치와 충돌하면 기준 브랜치를 이 브랜치에 merge해서 충돌을 풀고 push하세요. ${MERGE_RULE.ko} ${BOUNDARY_BUT_MERGE.ko}`,
     },
     en: {
       name: "Act and merge",
-      instruction: `Handle it inside this pull request's review and CI scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review only from reviewers who requested changes or left comments. Never re-request review from a reviewer who already approved. ${MERGE_RULE.en} ${BOUNDARY_BUT_MERGE.en}`,
+      instruction: `Handle it inside this pull request's review, CI, and merge-conflict scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review only from reviewers who requested changes or left comments. Never re-request review from a reviewer who already approved. If it conflicts with the base branch, merge the base branch into this branch, resolve the conflicts, and push. ${MERGE_RULE.en} ${BOUNDARY_BUT_MERGE.en}`,
     },
   },
 };

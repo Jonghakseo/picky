@@ -23,9 +23,11 @@ export interface ActivityCounts {
   approvals: number;
   /** Heads whose CI finished with every job passing. Raised only while auto-management runs. */
   ciPasses: number;
+  /** Heads found in conflict with the base branch (`mergeStateStatus` DIRTY). Raised only while auto-management runs. */
+  conflicts: number;
 }
 
-export const ACTIVITY_COUNT_KEYS = ["reviews", "comments", "ciFailures", "approvals", "ciPasses"] as const satisfies readonly (keyof ActivityCounts)[];
+export const ACTIVITY_COUNT_KEYS = ["reviews", "comments", "ciFailures", "approvals", "ciPasses", "conflicts"] as const satisfies readonly (keyof ActivityCounts)[];
 
 /** What is new on a PR since the user last looked or handed it over (the blue dot and the box at the top of the popover). */
 export interface StoredActivity {
@@ -70,6 +72,8 @@ export interface FollowedPrRecord extends PrRef {
   handedCiHead?: string;
   /** The head commit whose CI was last seen passing in full: a pass is raised once per head, and never for a head passed before auto-management was on. */
   passedCiHead?: string;
+  /** The head commit whose conflict with the base branch was last raised: a conflict is raised once per head, until a read shows it gone. */
+  conflictedHead?: string;
   sameJobName?: string;
   sameJobFailCount: number;
   autoManagePaused: boolean;
@@ -205,6 +209,7 @@ interface FollowedRow {
   handoffs_24h: string;
   handed_ci_head: string | null;
   passed_ci_head: string | null;
+  conflicted_head: string | null;
   same_job_name: string | null;
   same_job_fail_count: number;
   auto_manage_paused: number;
@@ -232,8 +237,8 @@ export class SqliteGithubFollowStore implements GithubFollowStore {
       .prepare(
         `INSERT OR REPLACE INTO github_followed_pr
           (repo, number, session_id, origin, branch, auto_manage, response_style_id, note, state, follow_until, last_seen_at, last_wake_at,
-           handoffs_24h, handed_ci_head, passed_ci_head, same_job_name, same_job_fail_count, auto_manage_paused, activity, cursor_at, followed_at, last_title, last_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           handoffs_24h, handed_ci_head, passed_ci_head, conflicted_head, same_job_name, same_job_fail_count, auto_manage_paused, activity, cursor_at, followed_at, last_title, last_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         record.repo,
@@ -251,6 +256,7 @@ export class SqliteGithubFollowStore implements GithubFollowStore {
         JSON.stringify(record.handoffTimesMs),
         record.handedCiHead ?? null,
         record.passedCiHead ?? null,
+        record.conflictedHead ?? null,
         record.sameJobName ?? null,
         record.sameJobFailCount,
         record.autoManagePaused ? 1 : 0,
@@ -348,6 +354,7 @@ function fromRow(row: FollowedRow): FollowedPrRecord {
     handoffTimesMs: parseTimes(row.handoffs_24h),
     ...(row.handed_ci_head === null ? {} : { handedCiHead: row.handed_ci_head }),
     ...(row.passed_ci_head === null || row.passed_ci_head === undefined ? {} : { passedCiHead: row.passed_ci_head }),
+    ...(row.conflicted_head === null || row.conflicted_head === undefined ? {} : { conflictedHead: row.conflicted_head }),
     ...(row.same_job_name === null ? {} : { sameJobName: row.same_job_name }),
     sameJobFailCount: row.same_job_fail_count,
     autoManagePaused: row.auto_manage_paused !== 0,
@@ -369,7 +376,7 @@ function parseTimes(text: string): number[] {
 }
 
 function countsOf(value: Partial<ActivityCounts>): ActivityCounts {
-  const counts = { reviews: 0, comments: 0, ciFailures: 0, approvals: 0, ciPasses: 0 };
+  const counts = { reviews: 0, comments: 0, ciFailures: 0, approvals: 0, ciPasses: 0, conflicts: 0 };
   for (const key of ACTIVITY_COUNT_KEYS) {
     const count = value[key];
     if (typeof count === "number" && Number.isFinite(count)) counts[key] = count;
@@ -383,7 +390,7 @@ function parseActivity(text: string | null): { activity?: StoredActivity } {
   try {
     const value = JSON.parse(text) as Partial<StoredActivity> | null;
     if (value && typeof value === "object" && value.counts && value.sent && Array.isArray(value.actors) && typeof value.firstAtMs === "number") {
-      // An activity stored before approvals and CI passes were counted has no such counts: they are zero.
+      // An activity stored before approvals, CI passes, and conflicts were counted has no such counts: they are zero.
       return { activity: { ...(value as StoredActivity), counts: countsOf(value.counts), sent: countsOf(value.sent) } };
     }
   } catch {

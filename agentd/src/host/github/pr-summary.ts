@@ -50,8 +50,21 @@ export function buildSummary(record: FollowedPrRecord, style: SummaryStyle, stat
 
 function activityOf(activity: StoredActivity): GithubActivity {
   const { counts } = activity;
-  // A review matters most, then a CI failure, then a comment, then an approval, then a full CI pass.
-  const kind = counts.reviews > 0 ? "review" : counts.ciFailures > 0 ? "ci" : counts.comments > 0 ? "comment" : counts.approvals > 0 ? "approval" : counts.ciPasses > 0 ? "ciPassed" : "comment";
+  // A review matters most, then a CI failure, then a conflict, then a comment, then an approval, then a full CI pass.
+  const kind =
+    counts.reviews > 0
+      ? "review"
+      : counts.ciFailures > 0
+        ? "ci"
+        : counts.conflicts > 0
+          ? "conflict"
+          : counts.comments > 0
+            ? "comment"
+            : counts.approvals > 0
+              ? "approval"
+              : counts.ciPasses > 0
+                ? "ciPassed"
+                : "comment";
   const actor = kind === "approval" ? activity.approvers?.at(-1) : activity.actors.at(-1);
   return {
     kind,

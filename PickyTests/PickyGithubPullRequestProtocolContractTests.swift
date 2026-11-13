@@ -99,7 +99,7 @@ struct PickyGithubPullRequestProtocolContractTests {
 
     @Test func everyPullRequestEventFixtureDecodes() throws {
         let events = try pullRequestFixtures().events
-        #expect(events.count == 7)
+        #expect(events.count == 8)
         for name in events {
             switch try decode(name) {
             case .githubPullRequestsUpdated, .githubPullRequestDetail, .githubActionResult: break
@@ -157,6 +157,13 @@ struct PickyGithubPullRequestProtocolContractTests {
         let activity = try #require(update.sessions.first?.pullRequests.first?.activity)
         #expect(activity.kind == .approval && activity.actor == "reviewer-two" && activity.approvers == ["reviewer-two"])
         #expect(activity.counts == .init(reviews: 0, comments: 0, ciFailures: 0, approvals: 1, ciPasses: 1))
+    }
+
+    @Test func aConflictWithTheBaseBranchComesAsItsOwnKind() throws {
+        let update = try decodeUpdate("github-pull-requests-updated-conflict.event.json")
+        let pullRequest = try #require(update.sessions.first?.pullRequests.first)
+        #expect(pullRequest.mergeStateStatus == .dirty)
+        #expect(pullRequest.activity?.kind == .conflict && pullRequest.activity?.counts == .init(reviews: 0, comments: 0, ciFailures: 0, conflicts: 1))
     }
 
     @Test func theTwoBuiltInStylesKeepTheirAskingAndActingMarks() throws {

@@ -96,7 +96,7 @@ nonisolated struct PickyGithubReviewer: Decodable, Equatable, Sendable {
 
 nonisolated struct PickyGithubActivity: Decodable, Equatable, Sendable {
     enum Kind: String, PickyGithubLossyEnum, Equatable, Sendable {
-        case review, comment, ci, approval, ciPassed
+        case review, comment, ci, conflict, approval, ciPassed
         static var fallback: Self { .comment }
     }
 
@@ -111,21 +111,23 @@ nonisolated struct PickyGithubActivity: Decodable, Equatable, Sendable {
         let reviews: Int
         let comments: Int
         let ciFailures: Int
-        /// Human approvals and full CI passes come only while auto-management runs.
+        /// Human approvals, full CI passes, and conflicts with the base branch come only while auto-management runs.
         var approvals: Int = 0
         var ciPasses: Int = 0
+        var conflicts: Int = 0
 
-        private enum CodingKeys: String, CodingKey { case reviews, comments, ciFailures, approvals, ciPasses }
+        private enum CodingKeys: String, CodingKey { case reviews, comments, ciFailures, approvals, ciPasses, conflicts }
 
-        init(reviews: Int, comments: Int, ciFailures: Int, approvals: Int = 0, ciPasses: Int = 0) {
+        init(reviews: Int, comments: Int, ciFailures: Int, approvals: Int = 0, ciPasses: Int = 0, conflicts: Int = 0) {
             self.reviews = reviews
             self.comments = comments
             self.ciFailures = ciFailures
             self.approvals = approvals
             self.ciPasses = ciPasses
+            self.conflicts = conflicts
         }
 
-        /// A Host from before approvals and passes were counted sends neither.
+        /// A Host from before approvals, passes, and conflicts were counted sends none of them.
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             reviews = try container.decode(Int.self, forKey: .reviews)
@@ -133,10 +135,11 @@ nonisolated struct PickyGithubActivity: Decodable, Equatable, Sendable {
             ciFailures = try container.decode(Int.self, forKey: .ciFailures)
             approvals = try container.decodeIfPresent(Int.self, forKey: .approvals) ?? 0
             ciPasses = try container.decodeIfPresent(Int.self, forKey: .ciPasses) ?? 0
+            conflicts = try container.decodeIfPresent(Int.self, forKey: .conflicts) ?? 0
         }
     }
 
-    /// The most important thing that came: a review, then a CI failure, then a comment, then an approval, then a full CI pass.
+    /// The most important thing that came: a review, then a CI failure, then a conflict, then a comment, then an approval, then a full CI pass.
     let kind: Kind
     /// Who wrote the latest human review or comment, or, for `approval`, who approved last.
     let actor: String?

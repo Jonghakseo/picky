@@ -23,6 +23,7 @@ enum PickyGithubActivityReferencePresentation {
             parts.append(L10n.t("hud.githubActivity.approvedBy", approvers.map { "@\($0)" }.joined(separator: ", ")))
         }
         if reference.ciPassed == true { parts.append(L10n.t("hud.githubActivity.ciPassed")) }
+        if reference.conflict == true { parts.append(L10n.t("hud.githubActivity.conflict")) }
         return parts.joined(separator: " · ")
     }
 

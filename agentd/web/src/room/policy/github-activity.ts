@@ -34,6 +34,7 @@ export function githubActivitySentence(reference: PickyGithubActivityReference):
     parts.push(t("hud.githubActivity.approvedBy", reference.approvedBy.map((login) => `@${login}`).join(", ")));
   }
   if (reference.ciPassed === true) parts.push(t("hud.githubActivity.ciPassed"));
+  if (reference.conflict === true) parts.push(t("hud.githubActivity.conflict"));
   return parts.join(" · ");
 }
 

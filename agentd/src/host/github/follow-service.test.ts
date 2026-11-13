@@ -699,6 +699,56 @@ describe("auto-management", () => {
     expect(h.handOffs).toHaveLength(2);
   });
 
+  it("hands over a conflict with the base branch once per head, and again when a later head conflicts", async () => {
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    // Without auto-management a conflict is only the popover's merge line.
+    pr.mergeState = "DIRTY";
+    await h.after(6 * MIN);
+    expect(h.summary("s1")?.activity).toBeNull();
+    pr.mergeState = "CLEAN";
+    await h.after(6 * MIN);
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(0);
+
+    pr.mergeState = "DIRTY";
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.text).toContain("Came in: a merge conflict with the base branch (main).");
+    expect(h.handOffs[0]!.text).toContain("merge the base branch into this branch");
+    expect(h.handOffs[0]!.reference).toMatchObject({ trigger: "autoManage", conflict: true });
+    expect(h.summary("s1")?.activity).toMatchObject({ kind: "conflict", counts: { conflicts: 1 }, handling: "acting" });
+
+    // The same head still in conflict is not news again: the Pickle already heard of it.
+    await h.after(6 * MIN);
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+
+    // The Pickle merged the base in; later the base moved and the new head conflicts again.
+    pr.headSha = "d".repeat(40);
+    pr.mergeState = "CLEAN";
+    await h.after(6 * MIN);
+    pr.mergeState = "DIRTY";
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(2);
+    expect(h.handOffs[1]!.reference).toMatchObject({ conflict: true });
+  });
+
+  it("hands over a conflict that stands when auto-management is turned on", async () => {
+    const pr = await h.linked();
+    pr.mergeState = "DIRTY";
+    await h.after(6 * MIN);
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    await h.after(1_000);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.text).toContain("a merge conflict with the base branch (main)");
+    await h.after(6 * MIN);
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+  });
+
   it("hands over what already stands on the PR when it is turned on: the approval and the finished CI pass, with no batch window", async () => {
     const pr = await h.linked();
     pr.reviews.push({ id: 1, state: "APPROVED", author: "carol", atMs: h.nowMs + 1_000 });

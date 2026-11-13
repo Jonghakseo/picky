@@ -82,6 +82,19 @@ struct PickyGithubActivityReferenceTests {
         }
     }
 
+    @Test func theLineSaysTheHeadConflictsWithTheBaseBranch() {
+        let reference = PickyGithubActivityReference(
+            repo: "creatrip/product", number: 6743, url: "https://github.com/creatrip/product/pull/6743",
+            trigger: .autoManage, conflict: true
+        )
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            #expect(PickyGithubActivityReferencePresentation.sentence(for: reference) == "자동관리로 PR #6743 새 활동을 맡겼어요 · 병합 충돌")
+        }
+        LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            #expect(PickyGithubActivityReferencePresentation.sentence(for: reference) == "Auto-manage handed new activity on PR #6743 to the Pickle · Merge conflict")
+        }
+    }
+
     @Test func onlyAnHTTPSGitHubPageOpens() {
         func reference(_ url: String) -> PickyGithubActivityReference {
             PickyGithubActivityReference(repo: "creatrip/picky", number: 1, url: url, trigger: .user)

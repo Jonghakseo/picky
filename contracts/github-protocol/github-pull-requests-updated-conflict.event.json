@@ -1,0 +1,87 @@
+{
+  "id": "github-event-031",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-03T05:20:00.000Z",
+  "type": "githubPullRequestsUpdated",
+  "revision": 4,
+  "full": false,
+  "watching": true,
+  "sessions": [
+    {
+      "sessionId": "pickle-3f9a",
+      "pullRequests": [
+        {
+          "repo": "creatrip/picky",
+          "number": 812,
+          "title": "Follow pull requests from the HUD",
+          "url": "https://github.com/creatrip/picky/pull/812",
+          "state": "open",
+          "isDraft": false,
+          "headRef": "feature/follow-prs",
+          "baseRef": "main",
+          "headSha": "9fceb02d0ae598e95dc970b74767f19372d61af8",
+          "reviewDecision": "approved",
+          "reviewers": [
+            {
+              "login": "reviewer-two",
+              "verdict": "approved",
+              "reviewedBeforeHead": false,
+              "isBot": false
+            }
+          ],
+          "requestedReviewers": [],
+          "threads": {
+            "unresolved": 0,
+            "total": 7
+          },
+          "ci": {
+            "state": "passing",
+            "total": 12,
+            "passed": 12,
+            "failing": 0,
+            "running": 0
+          },
+          "mergeStateStatus": "DIRTY",
+          "autoMerge": null,
+          "repository": {
+            "mergeMethods": [
+              "merge",
+              "squash"
+            ],
+            "defaultMergeMethod": "squash",
+            "deleteBranchOnMerge": true,
+            "autoMergeAllowed": true
+          },
+          "viewerCanWrite": true,
+          "origin": "auto",
+          "autoManage": true,
+          "responseStyleId": "act",
+          "responseStyleName": "알아서 대응",
+          "autoManagePaused": false,
+          "activity": {
+            "kind": "conflict",
+            "counts": {
+              "reviews": 0,
+              "comments": 0,
+              "ciFailures": 0,
+              "approvals": 0,
+              "ciPasses": 0,
+              "conflicts": 1
+            },
+            "at": "2026-11-03T05:18:30.000Z",
+            "handling": "none"
+          },
+          "checkedAt": "2026-11-03T05:19:50.000Z"
+        }
+      ],
+      "unlinked": [
+        {
+          "repo": "someone/else",
+          "number": 44,
+          "url": "https://github.com/someone/else/pull/44",
+          "title": "Unrelated PR on the same branch name"
+        }
+      ]
+    }
+  ]
+}

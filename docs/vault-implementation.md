@@ -7,7 +7,7 @@
 
 | 차수 | 범위 | 상태 |
 | --- | --- | --- |
-| 1차 | API 토큰 항목의 보관과 제어(기획 5절), 승인 창과 기억 범위, "알리고 N초 뒤 사용", 사용 기록, HTTP 대행(기획 6.1), Hub "인증 정보" 페이지 | 이 문서 |
+| 1차 | API 토큰 항목의 보관과 제어(기획 5절), 승인 창과 기억 범위, "알리고 N초 뒤 사용", 사용 기록, HTTP 대행(기획 6.1), Hub "인증 정보" 페이지 | 구현함(2026-11-13). 출시 전에 볼 것은 8절 |
 | 2차 | 웹 로그인 항목, 브라우저 채우기, OTP(자체 TOTP, 채우기, Picky에게 맡기기) | 시작 전 |
 | 3차 | 가져오기(1Password 연결, Chrome 바로 읽기와 파일) | 시작 전 |
 | 4차 | 명령 실행, MCP 서버 값, 일회성 요청 카드 | 시작 전 |
@@ -42,6 +42,10 @@ Hub "인증 정보" 페이지 <-> Host 세션 endpoint(vault capability)   agent
 - **세션 endpoint의 토큰은 하나다.** `PICKY_AGENTD_TOKEN`은 Host, 모든 데몬, 앱, CLI가 같이 쓰고 `agentd-connection.json`(0600)에 있다. 같은 사용자의 프로세스(피클의 bash 포함)는 이 토큰으로 `updateVaultItem`을 보내 승인을 바로 쓰기로 바꿀 수 있고, 데몬에 `answerExtensionUi`를 보내 승인 창에 대신 답할 수 있다. Vault 1차는 값이 모델의 맥락과 기록에 들어가지 않게 하고 쓰임을 승인에 묶지만, 토큰을 읽어 프레임을 직접 만드는 프로세스는 막지 못한다. 막으려면 연결마다 다른 비밀과 명령별 scope가 필요하다(기획 8절의 "세션 endpoint 명령에 scope를 붙인다"). 기획 0단계와 함께 한다.
 - **기획 0단계는 하지 않았다.** `getConnectorAccess`의 토큰 반환을 Host 링크로만 받게 하는 일도 같은 이유로 연결별 비밀이 있어야 닫힌다. primary의 포트에 직접 붙는 길이 남기 때문이다. Keychain 창 측정은 사용자 화면에 암호 창을 띄운다.
 - **가짜 값 제공자.** `vaultValues`를 등록한 다른 클라이언트는 값 요청(항목 id뿐)을 받고 가짜 값을 답할 수 있다. 진짜 값은 얻지 못한다.
+- **primary 데몬의 링크는 어떤 `sessionId`로도 말할 수 있다.** 자식 데몬만 자기 피클의 세션으로 제한된다. 수신함과 같은 구조다.
+- **값 제공자는 나중에 등록한 쪽이 쓰인다.** 가짜 제공자가 진짜 앱을 밀어낼 수 있다. 값은 얻지 못하고, 값 요청에는 항목 id만 들어 있다.
+- **응답 가리기는 연속으로 일치하는 변형만 지운다.** 부분 반향, HTML 엔티티, 줄바꿈이나 공백이 끼어든 base64, UTF-8이 아닌 본문은 놓친다.
+- **"이 피클에서 계속 허용"은 피클이 지워지거나 Host가 다시 뜰 때까지다.** 작업 하나가 끝날 때 풀리지 않는다.
 - **앱이 꺼져 있으면 쓰지 못한다.** Host는 `vaultAppUnavailable`로 거절한다.
 
 ## 4. 항목
@@ -137,10 +141,10 @@ VaultItem {
 ## 6. HTTP 대행
 
 - 메서드: GET, HEAD, POST, PUT, PATCH, DELETE. 본문은 문자열, 1MB까지.
-- 에이전트가 준 헤더 가운데 항목의 `header`와 같은 이름(대소문자 무시), `host`, `content-length`, `connection`, `proxy-`로 시작하는 것, 그리고 연결 단위 헤더(`keep-alive`, `transfer-encoding`, `upgrade`, `te`, `trailer`, `expect`)는 버린다. 그 뒤 `header: prefix + 값`을 붙인다.
+- 에이전트가 준 헤더 가운데 항목의 `header`와 같은 이름(대소문자 무시), `host`, `content-length`, `connection`, `proxy-`로 시작하는 것, 연결 단위 헤더(`keep-alive`, `transfer-encoding`, `upgrade`, `te`, `trailer`, `expect`), 서버가 다른 메서드로 처리하게 만드는 헤더(`x-http-method-override`, `x-method-override`, `x-http-method`), 그리고 `accept-encoding`(Host가 풀지 못한 인코딩으로 값이 돌아오는 길을 막는다)은 항목 설정과 무관하게 늘 버린다. 그 뒤 `header: prefix + 값`을 붙인다.
 - `redirect: "manual"`. 3xx는 그대로 돌려준다. 따라가면 사용자 지정 헤더가 다른 호스트로 간다.
 - 제한 시간 60초. 응답 본문은 200KB까지 주고 넘으면 `truncated`.
-- 응답의 상태 문구, 헤더, 본문에서 값, 값의 base64, URL 인코딩한 값, `prefix + 값`의 base64를 `[redacted]`로 바꾼다.
+- 응답의 상태 문구, 헤더, 본문에서 값과 `prefix + 값`, 그 base64(패딩 있음·없음, URL 안전 알파벳), hex(소문자·대문자), URL 인코딩, JSON 이스케이프를 `[redacted]`로 바꾼다. 줄바꿈이나 공백이 끼어든 base64는 지우지 못한다(3절). 응답 헤더 `set-cookie`는 모델에 주지 않는다. 같은 자격 증명이 쿠키로 돌아올 수 있기 때문이다.
 
 ## 7. 계약
 
@@ -170,7 +174,7 @@ VaultItem {
 | `vaultCommandResult` | `commandId`, 선택으로 `item`, `uses` |
 | `vaultValueRequested` | `requestId`, `itemId`, `field`(`token`). 값 제공자 하나에게만 보낸다 |
 
-`requester`는 `{ kind: "main" | "pickle", sessionId, label? }`. `target`은 사람이 읽는 문자열(`GET api.example.com/v1/issues`)이다.
+`requester`는 `{ kind: "main" | "pickle", sessionId, label? }`. `target`은 사람이 읽는 문자열(`GET api.example.com/v1/issues?state=open`)이다. 메서드, 호스트, 경로, 그리고 에이전트가 쓴 쿼리를 그대로 담는다(`?_method=DELETE` 같은 것을 사용자가 봐야 한다). 쿼리에는 에이전트가 쓴 요청 값만 있고 자격 증명은 없다. 전체 300자를 넘으면 `…`로 자른다. 승인 창, 알림, 사용 기록이 같은 문자열을 쓴다.
 
 오류 코드: `vaultNotFound`, `vaultInvalid`, `vaultNameTaken`, `vaultWriteFailed`, `vaultNotRegistered`(`vault`를 등록하지 않은 클라이언트의 관리 명령), `vaultUnavailable`(Host가 `picky.db`를 못 열어 Vault가 없음).
 
@@ -218,4 +222,27 @@ result = {
 
 - TypeScript: `vault-policy`, `vault-service`(5절의 전이와 정리), `vault-http`(헤더 버리기, 리다이렉트, 값 지우기), relay와 링크의 계약 테스트.
 - Swift: `contracts/vault/` 디코드, 저장소와 화면 표시 값.
-- 상태 전이의 빈틈은 구현 뒤 TLA+ 모델로 본다(코드 기준).
+- 상태 전이: 9절의 TLA+ 모델.
+- 돌려 보지 않은 것: 실제 Keychain(테스트는 메모리 저장소를 쓴다), 앱이 붙은 실제 Host에서 도구 호출부터 HTTPS 요청까지 이어지는 경로, 메뉴와 스위치 같은 화면 조작(화면은 오프스크린 렌더로만 봤다).
+
+## 9. 모델 검증
+
+5절의 상태 전이를 TLA+ 모델로 옮겨 TLC로 전수 검사했다. 모델과 실행 방법, 불변식별 결과 표는 [`tools/vault/tla/`](../tools/vault/tla/README.md)에 있다. 모델은 `vault-service.ts`와 `vault-policy.ts`를 읽고 만들었고, 수정 뒤의 코드와 다시 대조했다. 전이를 고칠 때는 모델도 같이 고치고 `run.sh`를 돌린다.
+
+요청 2개가 동시에 도는 범위에서 첫 구현(`489d6d468`)은 서로 다른 상태 5,511,616개, 지금 코드는 1,015,456개를 돈다. 지금 코드가 더 적은 것은 턴 중단과 링크 끊김이 대기 중인 요청을 바로 끝내기 때문이다.
+
+첫 구현에서 깨진 것은 넷이고 원인은 셋이다.
+
+| 깨진 것 | 경로 | 고친 방법 |
+| --- | --- | --- |
+| 사용자가 턴을 멈췄는데 자격 증명이 나간다 | 카운트다운 중에, 또는 허용한 뒤 Host가 값을 기다리는 사이에 턴을 멈춘다. 도구가 Host에 알리지 않아 그대로 나간다 | `begin`에 `callId`를 싣고 `cancel`을 더했다(5.7) |
+| 요청한 데몬이 사라졌는데 나간다. 카운트다운에 주인이 없다 | 카운트다운 중에 그 세션의 데몬 링크가 끊긴다. 시간이 되면 발화한다 | 링크가 닫히면 그 링크의 알림 대기와 값 대기를 끝낸다(5.5) |
+| 막을 설정이 없는데 `vaultChanged`로 거절한다 | 기억한 허용으로 시작한 요청이 값을 기다리는 사이 사용자가 바로 쓰기로 바꾼다 | 근거별 표 대신 등급 규칙 하나로 본다(5.4) |
+
+이 문서의 5.4를 처음 쓴 대로 구현했다면 하나가 더 깨진다. 처음 문장은 값을 받은 뒤 "항목이 켜져 있는지와 대상"만 다시 보라고 했다. 그러면 바로 쓰기로 시작한 요청이 값을 기다리는 사이 사용자가 물어보고 쓰기로 바꿔도 요청이 나간다. 첫 구현이 설정까지 다시 봐서 코드에는 이 문제가 없었고, 문장은 지금 규칙으로 고쳤다.
+
+처음부터 지켜진 것은 다음과 같다. 꺼지거나 지워진 항목과 같은 이름으로 새로 만든 항목의 값은 나가지 않는다. 사용 주체가 막은 요청자, 허용하지 않는 호스트로는 나가지 않는다. 바깥 글로 시작한 Picky의 턴은 항상 묻고 그 답은 설정을 넓히지 않는다. 지워진 세션의 요청은 나가지 않는다. 기억한 허용은 항목이 꺼지거나 세션이 지워지면 남지 않는다.
+
+각 반례는 `vault-service.test.ts`에 모델의 값 그대로 테스트로 있다. 수정을 하나씩 되돌려 그 테스트가 실패하는 것을 확인했다.
+
+모델이 보지 않는 것은 모델의 README에 있다. 여러 항목, 초 단위 시간, URL 파싱, 요청이 나간 뒤, 가짜 값 제공자, Host 재시작이다.

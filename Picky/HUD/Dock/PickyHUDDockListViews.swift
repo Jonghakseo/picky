@@ -848,7 +848,13 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
                     )
                 } label: {
                     headerContent
-                        .padding(.leading, compactLayout.labelLeadingPadding(outer: headerOuterPadding))
+                        // A dense header has no swatch before the name, so the name takes
+                        // the 2pt inset Pickle titles use and lines up with them.
+                        // design-token-exception: approved 2pt inset for compact row titles.
+                        .padding(
+                            .leading,
+                            compactLayout.labelLeadingPadding(outer: headerOuterPadding) + (isDense ? 2 : 0)
+                        )
                         .padding(.trailing, compactLayout.labelTrailingPadding(outer: headerOuterPadding))
                         .accessibilityHidden(!compactLayout.showsLabels)
                 }

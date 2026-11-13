@@ -782,7 +782,7 @@ Examples:
 
   program
     .command("meeting-speaker <meeting> <speaker> [name]")
-    .description("Say who a speaker-N voice of the shown transcript is: a name, --me for the user, or --clear to forget it. meeting-transcript prints the names first. When the notes come from this transcript, they are written again with the names a minute after the last naming (meeting-summarize writes them now); handed-off and finished actions stay.")
+    .description("Say who a speaker-N voice of the shown transcript is: a name, --me for the user, or --clear to forget it. meeting-transcript prints the names first. The notes are not written again by this: once every voice is named, run meeting-summarize to write them with the names (handed-off and finished actions stay). In the app, leaving the transcript does that.")
     .option("--me", "The voice is the user")
     .option("--clear", "Forget who the voice is")
     .option("--run <runId>", "A transcript run other than the shown one (see meeting-show)")

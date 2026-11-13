@@ -82,7 +82,7 @@ struct PickyHubMeetingNotesFollowUpTests {
         var followUp = PickyHubMeetingNotesFollowUp()
         let scheduled = followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created)
         #expect(scheduled)
-        // Scheduled for a minute later, then under way: both count.
+        // Waiting for the user to leave the transcript, then under way: both count.
         #expect(followUp.isRewritingNotes(for: meeting(), notes: notes()))
         #expect(followUp.isRewritingNotes(for: meeting(status: .summarizing), notes: notes()))
         // The new notes end it, whatever the meeting's status says.
@@ -115,21 +115,24 @@ struct PickyHubMeetingNotesFollowUpTests {
         #expect(!followUp.isRewritingNotes(for: meeting(), notes: notes()))
     }
 
-    @Test func aRewriteTheHostDidNotStartExpiresUnlessItIsUnderWay() {
+    @Test func leavingTheTranscriptKeepsTheProgressOnlyWhenTheHostStartedWriting() {
         var followUp = PickyHubMeetingNotesFollowUp()
         followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created)
-        followUp.expireRewrite(of: meeting(status: .summarizing), id: "m1", since: created)
+        followUp.didLeaveTranscript(of: "m1", status: .summarizing)
         #expect(followUp.isRewritingNotes(for: meeting(status: .summarizing), notes: notes()))
-        followUp.expireRewrite(of: meeting(), id: "m1", since: created)
+        // The Host had nothing waiting (it restarted since), or the request failed: no rewrite is coming.
+        followUp.didLeaveTranscript(of: "m1", status: .ready)
+        #expect(!followUp.isRewritingNotes(for: meeting(), notes: notes()))
+        followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created)
+        followUp.didLeaveTranscript(of: "m1", status: nil)
         #expect(!followUp.isRewritingNotes(for: meeting(), notes: notes()))
     }
 
-    @Test func aLaterNamingKeepsTheWaitAgainstAnEarlierTimeout() {
+    @Test func aLaterNamingKeepsTheWaitWhenAnEarlierOneFailed() {
         var followUp = PickyHubMeetingNotesFollowUp()
         followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created)
         followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created.addingTimeInterval(100))
-        // The first naming's timeout fires while the second naming's wait runs.
-        followUp.expireRewrite(of: meeting(), id: "m1", since: created)
+        followUp.cancelRewrite(of: "m1", since: created)
         #expect(followUp.isRewritingNotes(for: meeting(), notes: notes()))
     }
 

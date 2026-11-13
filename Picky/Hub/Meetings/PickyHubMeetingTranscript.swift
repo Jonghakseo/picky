@@ -37,10 +37,13 @@ struct PickyHubMeetingTranscriptView: View {
     var onCopyLink: (Int) -> Void = { _ in }
     /// Says who a voice of a run is: (run, voice, name, is the user). A name and false with an empty name forgets it.
     var onNameVoice: (String, Int, String?, Bool) -> Void = { _, _, _, _ in }
-    /// The user leaves the transcript after naming a voice here: the Host writes the notes now instead of a minute after the last naming.
+    /// The user leaves the transcript after naming a voice here: the Host writes the notes again with the names now.
     var onLeaveAfterNaming: () -> Void = {}
-    /// The Host is writing the notes again because a voice was named: said above the lines in place of the hint to name them.
+    /// A voice was named and the notes do not have the name yet: they wait for the user to leave the transcript (the meeting is
+    /// `ready`) or are being written (`summarizing`). Said above the lines in place of the hint to name the voices.
     var isRewritingNotes = false
+    /// 다시 정리 under the lines: writes the notes again now, from the transcript the meeting shows.
+    var onSummarizeAgain: () -> Void = {}
 
     private enum LoadState: Equatable {
         case loading
@@ -94,24 +97,31 @@ struct PickyHubMeetingTranscriptView: View {
         shownRun.flatMap { run in run.state == .done && run.id == loadedRunID ? run : nil }
     }
 
-    /// What the lines say about their speakers: the notes are being written again with the names, or some voice has no name yet.
+    /// What the lines say about their speakers: the notes are being written again with the names, wait for the user to leave the
+    /// transcript, or some voice has no name yet.
     @ViewBuilder private var speakerNotice: some View {
-        if isRewritingNotes {
+        if isRewritingNotes, summary.status == .summarizing {
             PickyHubMeetingRewritingLine().padding(.bottom, 8)
+        } else if isRewritingNotes {
+            speakerNoticeRow("hub.meetings.speaker.pending")
         } else if let namingRun, case .loaded(let segments) = loadState,
                   PickyHubMeetingsPresentation.hasUnnamedVoice(segments, names: { namingRun.voiceName($0) }) {
-            HStack(spacing: 8) {
-                Image(systemName: "info.circle")
-                    .pickyFont(size: 11, weight: .medium)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .accessibilityHidden(true)
-                Text(l10n: "hub.meetings.speaker.hint")
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.bottom, 8)
+            speakerNoticeRow("hub.meetings.speaker.hint")
         }
+    }
+
+    private func speakerNoticeRow(_ key: PickyL10nKey) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "info.circle")
+                .pickyFont(size: 11, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .accessibilityHidden(true)
+            Text(l10n: key)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.bottom, 8)
     }
 
     private var isShowingVisibleRun: Bool {
@@ -302,6 +312,16 @@ struct PickyHubMeetingTranscriptView: View {
                         systemImage: "checkmark",
                         isBusy: busy.contains(PickyHubMeetingsBusy.useTranscript)
                     ) { onUseTranscript(shownRun.id) }
+                    .fixedSize()
+                } else if PickyHubMeetingsPresentation.canSummarizeAgain(summary) || summary.status == .summarizing {
+                    // The notes are written from the transcript the meeting shows, so the button is offered only on that one.
+                    PickyHubButton(
+                        title: "hub.meetings.context.resummarize",
+                        role: .secondary,
+                        systemImage: "text.badge.checkmark",
+                        isBusy: busy.contains(PickyHubMeetingsBusy.retry) || summary.status == .summarizing,
+                        action: onSummarizeAgain
+                    )
                     .fixedSize()
                 }
                 Spacer(minLength: 0)

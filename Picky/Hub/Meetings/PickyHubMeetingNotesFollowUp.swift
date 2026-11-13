@@ -3,8 +3,8 @@
 //  Picky
 //
 //  What the meetings page remembers about a meeting's notes while the page is open, and forgets after: whether the 맥락 · 메모 row
-//  is open, the one-line offer to write the notes again that follows an edit of the context, the memo, or the materials, and the wait for the notes
-//  the Host writes again after the user named a speaker. None of it is persisted; the Host's notes stay the only truth, and each of
+//  is open, the one-line offer to write the notes again that follows an edit of the context, the memo, or the materials, and the notes
+//  that wait to be written again after the user named a speaker (the Host writes them when the user leaves the transcript). None of it is persisted; the Host's notes stay the only truth, and each of
 //  these is dropped as soon as the notes it was about are replaced.
 //
 
@@ -36,10 +36,6 @@ struct PickyHubMeetingNotesFollowUp: Equatable {
         let notes: NotesMark
         let since: Date
     }
-
-    /// How long after a naming the page waits for the Host to start writing the notes again. The Host starts a minute after the last
-    /// naming (or when the user leaves the transcript), so a rewrite that has not begun by then is not coming.
-    static let rewriteStartsWithin: TimeInterval = 180
 
     // MARK: Context and memo row
 
@@ -111,8 +107,8 @@ struct PickyHubMeetingNotesFollowUp: Equatable {
         return current?.isMe == true || currentName != trimmed
     }
 
-    /// The user named a voice of `runID` at `now`. Returns whether the Host is now going to write the notes again, which the page
-    /// shows as progress until the notes change.
+    /// The user named a voice of `runID` at `now`. Returns whether the notes now wait to be written again with the name: the Host
+    /// writes them when the user leaves the transcript or asks for the notes again, and the page says so until the notes change.
     @discardableResult
     mutating func didNameVoice(of meeting: PickyMeetingSummary, runID: String, notes: PickyMeetingNotes?, now: Date) -> Bool {
         guard PickyHubMeetingsPresentation.namingRewritesNotes(meeting, runID: runID) else { return false }
@@ -120,8 +116,9 @@ struct PickyHubMeetingNotesFollowUp: Equatable {
         return true
     }
 
-    /// Whether the notes are being, or are about to be, written again because of a naming: the notes are still the ones the naming
-    /// was made against, and the meeting waits for the Host's rewrite or is in it. A failed rewrite ends it.
+    /// Whether the notes are being written again because of a naming, or wait to be: the notes are still the ones the naming was
+    /// made against. While the meeting is `ready` they wait for the user to leave the transcript; `summarizing` is the rewrite itself.
+    /// A failed rewrite ends it.
     func isRewritingNotes(for meeting: PickyMeetingSummary, notes: PickyMeetingNotes?) -> Bool {
         guard let rewrite = rewrites[meeting.id], rewrite.notes == NotesMark(notes) else { return false }
         return meeting.status == .ready || meeting.status == .summarizing
@@ -132,10 +129,10 @@ struct PickyHubMeetingNotesFollowUp: Equatable {
         if rewrites[meetingID]?.since == since { rewrites[meetingID] = nil }
     }
 
-    /// The Host did not start writing the notes within the wait. One that is under way is left to finish.
-    mutating func expireRewrite(of meeting: PickyMeetingSummary?, id meetingID: String, since: Date) {
-        guard rewrites[meetingID]?.since == since, meeting?.status != .summarizing else { return }
-        rewrites[meetingID] = nil
+    /// The user left the transcript and the Host answered (`status`; nil when the request failed). A Host that is not writing the
+    /// notes now is not going to: nothing waited there, as after a Host restart. One that is under way is left to finish.
+    mutating func didLeaveTranscript(of meetingID: String, status: PickyMeetingStatus?) {
+        if status != .summarizing { rewrites[meetingID] = nil }
     }
 
     /// Drops what the meeting's current state has outdated: a failed rewrite, or notes that are not the ones a naming was made against.

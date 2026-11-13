@@ -460,28 +460,27 @@ private struct PickyHubMeetingsContent: View {
                 NSPasteboard.general.setString(url.absoluteString, forType: .string)
             },
             nameVoice: { runID, voice, name, isMe in nameVoice(meetingID: id, runID: runID, voice: voice, name: name, isMe: isMe) },
-            // Not `run`: leaving the tab must not clear a notice, and a failure here only leaves the Host's own minute to write the notes.
-            summarizeScheduled: { Task { @MainActor in _ = try? await store.summarizeScheduled(id) } },
+            // Not `run`: leaving the tab must not clear a notice. A failure leaves the notes with the old names until the user asks
+            // for them again (다시 정리).
+            summarizeScheduled: {
+                Task { @MainActor in
+                    let status = try? await store.summarizeScheduled(id).summary.status
+                    notesFollowUp.didLeaveTranscript(of: id, status: status)
+                }
+            },
             rename: { title in await attempt(busyKey: PickyHubMeetingsBusy.rename) { _ = try await store.edit(id, title: title) } }
         )
     }
 
-    /// Says who a voice is. A name that changes the voice makes the Host write the notes again a minute later (at once when the user
-    /// leaves the transcript); until the notes arrive the page shows that as progress, and drops it when the command fails or the Host
-    /// does not start in time.
+    /// Says who a voice is. A name that changes the voice makes the Host write the notes again when the user leaves the transcript;
+    /// until the notes arrive the page says so, and drops it when the command fails or the Host had nothing to write.
     private func nameVoice(meetingID id: String, runID: String, voice: Int, name: String?, isMe: Bool) {
         let detail = store.selectedDetail?.id == id ? store.selectedDetail : nil
         let current = detail?.runs.first { $0.id == runID }?.voiceName(voice)
         var waitingSince: Date?
         if PickyHubMeetingNotesFollowUp.namingChangesVoice(current: current, name: name, isMe: isMe), let meeting = store.meeting(id: id) {
             let now = Date()
-            if notesFollowUp.didNameVoice(of: meeting, runID: runID, notes: detail?.notes, now: now) {
-                waitingSince = now
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(PickyHubMeetingNotesFollowUp.rewriteStartsWithin))
-                    notesFollowUp.expireRewrite(of: store.meeting(id: id), id: id, since: now)
-                }
-            }
+            if notesFollowUp.didNameVoice(of: meeting, runID: runID, notes: detail?.notes, now: now) { waitingSince = now }
         }
         Task { @MainActor in
             let named = await attempt(busyKey: PickyHubMeetingsBusy.voiceName) {

@@ -5001,18 +5001,18 @@
       }
     },
     "hub.meetings.speaker.name.note": {
-      "comment": "Footnote of the speaker menu: picking a name writes the meeting notes again with it",
+      "comment": "Footnote of the speaker menu: the meeting notes are written again with the names when the user leaves the transcript",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notes are rewritten once you've named everyone."
+            "value": "Notes are rewritten when you leave the transcript."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이름을 다 정하면 정리를 다시 써요."
+            "value": "받아쓰기를 벗어나면 정리를 다시 써요."
           }
         }
       }
@@ -64318,8 +64318,25 @@
         }
       }
     },
+    "hub.meetings.speaker.pending": {
+      "comment": "Transcript tab: one line above the lines after the user named a speaker, until the notes are written again. The Rewrite notes button is under the lines.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names saved. They go into the notes when you leave the transcript or click Write Notes Again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름을 저장했어요. 받아쓰기를 벗어나거나 다시 정리를 누르면 정리에 들어가요."
+          }
+        }
+      }
+    },
     "hub.meetings.speaker.rewriting": {
-      "comment": "Progress line above the transcript and above the notes while the Host writes the notes again after the user named a speaker (scheduled or running).",
+      "comment": "Progress line above the transcript and above the notes while the Host writes the notes again after the user named a speaker.",
       "localizations": {
         "en": {
           "stringUnit": {

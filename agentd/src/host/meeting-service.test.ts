@@ -603,14 +603,12 @@ describe("the summary", () => {
     expect(named.runs.find((run) => run.id === named.visibleRunId)?.voiceNames).toEqual([{ voice: 1, me: true }, { voice: 2, name: "김현기" }]);
     expect((await call("getMeetingTranscript", { meetingId: meeting.id })).voiceNames).toEqual([{ voice: 1, me: true }, { voice: 2, name: "김현기" }]);
 
-    // The namings in a row asked for nothing yet: the notes are written once, a minute after the last one, with every name.
+    // Naming writes nothing by itself, however long the user stays: the notes are written once, with every name, when asked for.
     expect(named.status).toBe("ready");
-    expect(summarizer.requests).toHaveLength(1);
-    nowMs += 59_000;
+    nowMs += 10 * 60_000;
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(summarizer.requests).toHaveLength(1);
-    nowMs += 1_000;
-    await untilStatus(meeting.id, "summarizing");
+    expect((await meetingOf(call("summarizeMeeting", { meetingId: meeting.id }))).status).toBe("summarizing");
     expect(summarizer.requests).toHaveLength(2);
     expect(summarizer.requests[1]!.voiceNames).toEqual([{ voice: 1, me: true }, { voice: 2, name: "김현기" }]);
     summarizer.answer(NOTES);
@@ -647,9 +645,8 @@ describe("the summary", () => {
     summarizer.answer(NOTES);
     await untilStatus(meeting.id, "ready");
 
-    // The scheduled summary ran early, so its minute passing asks for nothing more.
-    nowMs += 120_000;
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // The notes the naming waited for are written: leaving again asks for nothing more.
+    expect((await meetingOf(call("summarizeMeeting", { meetingId: meeting.id, scheduledOnly: true }))).status).toBe("ready");
     expect(summarizer.requests).toHaveLength(2);
   });
 
@@ -685,6 +682,13 @@ describe("the summary", () => {
     expect(read.notesUnread).toBe(false);
     expect(read.updatedAt).toBe(ready.updatedAt);
     expect((await call("listMeetings")).meetings!.find((meeting) => meeting.id === ready.id)?.notesUnread).toBe(false);
+
+    // Notes written again are not news: the meeting the user already read stays read.
+    await call("summarizeMeeting", { meetingId: ready.id });
+    summarizer.answer({ ...NOTES, summary: "다시 쓴 정리" });
+    const rewritten = await untilStatus(ready.id, "ready");
+    expect(rewritten.notes?.summary).toBe("다시 쓴 정리");
+    expect(rewritten.notesUnread).toBe(false);
   });
 
   it("uses the summarizer's title only for a meeting nobody named", async () => {

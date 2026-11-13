@@ -72,9 +72,9 @@ struct PickyHubMeetingDetailView: View {
         var summarizeAgain: () -> Void = {}
         /// Copies `picky://meeting/<id>`, with `?t=mm:ss` when a transcript line asked for its own moment.
         var copyLink: (Int?) -> Void = { _ in }
-        /// Says who a voice of a transcript run is: (run, voice, name, is the user); the Host writes the notes again with it a minute later.
+        /// Says who a voice of a transcript run is: (run, voice, name, is the user); the Host writes the notes again with it once the user leaves the transcript.
         var nameVoice: (String, Int, String?, Bool) -> Void = { _, _, _, _ in }
-        /// The user left the transcript after naming a voice: the notes the namings scheduled are written now.
+        /// The user left the transcript after naming a voice: the notes that waited for the names are written now.
         var summarizeScheduled: () -> Void = {}
         /// Gives the meeting a new title. Answers whether the Host took it, so the header can go back to the old one when not.
         var rename: (String) async -> Bool = { _ in false }
@@ -272,7 +272,8 @@ struct PickyHubMeetingDetailView: View {
                 onCopyLink: { actions.copyLink($0) },
                 onNameVoice: actions.nameVoice,
                 onLeaveAfterNaming: actions.summarizeScheduled,
-                isRewritingNotes: isRewritingNotes
+                isRewritingNotes: isRewritingNotes,
+                onSummarizeAgain: actions.summarizeAgain
             )
         case .info: infoTab
         }

@@ -141,10 +141,8 @@ export interface MeetingServiceOptions {
   syncIntervalMs?: number;
   now?: () => number;
   idFactory?: () => string;
-  /** Longest wait between checks for a Groq wait or a scheduled summary that came due. Short checks against the wall clock survive the Mac sleeping, as the mailbox's do. */
+  /** Longest wait between checks for a Groq wait that came due. Short checks against the wall clock survive the Mac sleeping, as the mailbox's do. */
   checkIntervalMs?: number;
-  /** How long a summary asked for by naming a voice waits for the next naming (`setMeetingVoiceName`). */
-  voiceNameSummaryDelayMs?: number;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
 
@@ -152,13 +150,6 @@ const SEARCH_LIMIT = 200;
 const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "calendarSync", "briefings", "briefingLeadMinutes", "briefingInstructions", "detectCalls", "liveCandidates"];
 /** The `host_meta` key of the one-time pass that marks unclear lines in transcripts stored before the policy existed. */
 const UNCLEAR_TEXT_PASS_KEY = "meeting-unclear-text-pass-v1";
-/**
- * Naming the voices of a meeting is usually several namings in a row, and the primary cannot cancel a summary it started, so each
- * naming would cost a whole summary. The notes are written again once the namings stop for this long, or sooner when the app says
- * the user left the transcript (`summarizeMeeting` with `scheduledOnly`).
- */
-const VOICE_NAME_SUMMARY_DELAY_MS = 60_000;
-
 const iso = (ms: number): string => new Date(ms).toISOString();
 
 /** A meeting whose notes can be written again from its transcript: it has notes or failed writing them, or is writing them now. */
@@ -196,10 +187,12 @@ export class MeetingService {
   private summaryCounter = 0;
   private readonly summaries = new Map<string, PendingSummary>();
   /**
-   * Summaries a voice naming asked for, by meeting, with the time they run (`VOICE_NAME_SUMMARY_DELAY_MS`). Kept in memory: after a
-   * Host restart the notes keep the names they had until the user names a voice again or asks for a summary.
+   * Meetings whose notes wait to be written again with the names of their voices. Naming the voices of a meeting is usually several
+   * namings in a row, and the primary cannot cancel a summary it started, so a naming writes nothing by itself: the notes are written
+   * when the app says the user left the transcript (`summarizeMeeting` with `scheduledOnly`) or when a summary is asked for. Kept in
+   * memory: after a Host restart the notes keep the names they had until a summary is asked for.
    */
-  private readonly scheduledSummaries = new Map<string, number>();
+  private readonly scheduledSummaries = new Set<string>();
   /** Where each Picky session's current turn began (the phone or the Mac), as far as the Host saw its input (`remote-turn-origins.ts`). */
   readonly remoteTurns = new RemoteTurnOrigins();
   /**
@@ -212,7 +205,6 @@ export class MeetingService {
   private readonly now: () => number;
   private readonly idFactory: () => string;
   private readonly checkIntervalMs: number;
-  private readonly voiceNameSummaryDelayMs: number;
   /** The calendar sync, briefings, automatic recording, and live candidates (plan 4.1, 4.2). */
   private readonly planner: MeetingPlanner;
   private readonly importer: MeetingImporter;
@@ -223,7 +215,6 @@ export class MeetingService {
     this.now = options.now ?? Date.now;
     this.idFactory = options.idFactory ?? (() => `m_${randomUUID().replace(/-/g, "").slice(0, 10)}`);
     this.checkIntervalMs = options.checkIntervalMs ?? 15_000;
-    this.voiceNameSummaryDelayMs = options.voiceNameSummaryDelayMs ?? VOICE_NAME_SUMMARY_DELAY_MS;
     this.planner = new MeetingPlanner({
       store: options.store,
       mailbox: options.mailbox,
@@ -573,7 +564,7 @@ export class MeetingService {
     return run;
   }
 
-  /** `setMeetingVoiceName`: records who the voice is, then schedules the notes to be written again when they come from this run. */
+  /** `setMeetingVoiceName`: records who the voice is, then marks the notes to be written again when they come from this run. */
   private setVoiceName(record: MeetingRecord, command: Extract<MeetingCommand, { type: "setMeetingVoiceName" }>): MeetingDetail {
     const runId = command.runId ?? record.visibleRunId;
     if (runId === undefined) throw new MeetingError("meetingWrongState", "The meeting has no transcript yet.");
@@ -589,7 +580,7 @@ export class MeetingService {
     this.patch(record, {});
     const updated = this.store.getMeeting(record.id)!;
     // A summary already under way finishes with the old names; the scheduled one carries the new ones.
-    if (run.id === updated.visibleRunId && canSummarizeAgain(updated)) this.scheduleSummary(updated.id);
+    if (run.id === updated.visibleRunId && canSummarizeAgain(updated)) this.scheduledSummaries.add(updated.id);
     return this.detail(this.store.getMeeting(record.id)!);
   }
 
@@ -952,17 +943,6 @@ export class MeetingService {
     this.patch(record, { status: "waitingApp", waitReason: "needsApp", waitResumeAt: null });
   }
 
-  /** Writes the notes again for the meetings whose scheduled summary came due. */
-  private releaseDueSummaries(): void {
-    const now = this.now();
-    for (const [meetingId, dueAt] of [...this.scheduledSummaries]) {
-      if (dueAt > now) continue;
-      this.scheduledSummaries.delete(meetingId);
-      const record = this.store.getMeeting(meetingId);
-      if (record && canSummarizeAgain(record)) this.startSummary(record);
-    }
-  }
-
   /** Asks again for the meetings whose Groq wait ran out. */
   private releaseDueWaits(): void {
     const now = this.now();
@@ -978,15 +958,13 @@ export class MeetingService {
     if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
-    const dues = [this.store.groqWaits()[0]?.waitResumeAt, ...this.scheduledSummaries.values()].filter((at): at is number => at !== undefined);
-    if (dues.length === 0) return;
-    const next = Math.min(...dues);
+    const next = this.store.groqWaits()[0]?.waitResumeAt;
+    if (next === undefined) return;
     const wait = Math.min(this.checkIntervalMs, Math.max(0, next - this.now()));
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.serialize(async () => {
         this.releaseDueWaits();
-        this.releaseDueSummaries();
         this.scheduleCheck();
       });
     }, wait);
@@ -1040,13 +1018,7 @@ export class MeetingService {
     return this.detail(this.store.getMeeting(record.id)!);
   }
 
-  /** Puts off writing the notes again until the namings stop (`VOICE_NAME_SUMMARY_DELAY_MS`); each naming starts the wait over. */
-  private scheduleSummary(meetingId: string): void {
-    this.scheduledSummaries.set(meetingId, this.now() + this.voiceNameSummaryDelayMs);
-    this.scheduleCheck();
-  }
-
-  /** `summarizeMeeting` with `scheduledOnly`: the summary a naming scheduled runs now; with none scheduled, nothing runs. */
+  /** `summarizeMeeting` with `scheduledOnly`: the summary a naming asked for runs now; with none waiting, nothing runs. */
   private runScheduledSummary(record: MeetingRecord): MeetingDetail {
     if (!this.scheduledSummaries.delete(record.id)) return this.detail(record);
     if (canSummarizeAgain(record)) this.startSummary(record);
@@ -1109,6 +1081,8 @@ export class MeetingService {
     if (!record) return;
     this.summaries.delete(meetingId);
     const now = this.now();
+    // Only a meeting's first notes are news. Notes written again (names, a new summary, a new transcript) keep the mark they had.
+    const isRewrite = this.store.getNotes(meetingId) !== undefined;
     try {
       this.store.transaction(() => {
         this.mergeActions(record, result);
@@ -1116,7 +1090,7 @@ export class MeetingService {
         const title = result.suggestedTitle?.replace(/\s+/g, " ").trim();
         this.store.saveNotes({ meetingId, summary: result.summary, decisions: result.decisions, runId, createdAt: now });
         this.store.updateMeeting(meetingId, {
-          status: "ready", failure: null, updatedAt: now, liveCandidates: [], notesUnread: true,
+          status: "ready", failure: null, updatedAt: now, liveCandidates: [], notesUnread: isRewrite ? record.notesUnread : true,
           ...(title && !record.titleSet && !event ? { title: title.slice(0, 300) } : {}),
         });
       });

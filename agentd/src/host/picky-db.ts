@@ -468,6 +468,13 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE github_followed_pr ADD COLUMN conflicted_head TEXT;
     `,
   },
+  {
+    // What the user wants every meeting briefing to look into, in their own words (2026-11): a briefing with it is gathered by a Task.
+    version: 22,
+    sql: `
+      ALTER TABLE meeting_settings ADD COLUMN briefing_instructions TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export class PickyDatabase {

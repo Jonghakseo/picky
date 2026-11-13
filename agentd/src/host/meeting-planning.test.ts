@@ -559,6 +559,86 @@ describe("briefings", () => {
     expect((await mailbox("new")).map((item) => item.title)).toEqual(["Event soon 브리핑"]);
   });
 
+  it("gives the briefing what the user wrote on the meeting and asked of briefings, and starts it 30 minutes before the arrival time instead of 15", async () => {
+    calendar.events = [
+      event("prepared", { start: at(HOUR), end: at(2 * HOUR) }),
+      event("plain", { start: at(HOUR), end: at(2 * HOUR), attendees: [{ name: "나", self: true }, { name: "박서준" }] }),
+    ];
+    await sync();
+    const prepared = (await upcoming()).find((meeting) => meeting.title === "Event prepared")!;
+    await call("setMeetingMemo", { meetingId: prepared.id, text: "- 가격 인상안 https://www.notion.so/price-plan" });
+    await call("setMeetingContext", { meetingId: prepared.id, text: "김지원은 파트너사 구매 담당" });
+
+    // 20 minutes in, the arrival time is 30 minutes away: the prepared meeting's gathering starts, the plain one waits for its 15.
+    nowMs = NOW + 20 * MINUTE;
+    await sync();
+    expect(briefer.requests.map((request) => request.title)).toEqual(["Event prepared"]);
+    expect(briefer.requests[0]).toMatchObject({ memo: "- 가격 인상안 https://www.notion.so/price-plan", context: "김지원은 파트너사 구매 담당" });
+    expect(briefer.requests[0]).not.toHaveProperty("instructions");
+    expect(await mailbox("scheduled")).toMatchObject([{ title: "Event prepared 브리핑", deliverAt: at(50 * MINUTE) }]);
+
+    // Standing instructions are material for every briefing, so the plain meeting's time has come as well.
+    await call("setMeetingSettings", { briefingInstructions: "주간 회의는 #growth 채널을 훑어 줘" });
+    await sync();
+    expect(briefer.requests.map((request) => request.title)).toEqual(["Event prepared", "Event plain"]);
+    expect(briefer.requests[1]).toMatchObject({ instructions: "주간 회의는 #growth 채널을 훑어 줘" });
+    expect(briefer.requests[1]).not.toHaveProperty("memo");
+
+    // What the user asks of one briefing travels with that request only.
+    await call("writeMeetingBriefing", { meetingId: prepared.id, note: "더 짧게" });
+    expect(briefer.requests[2]).toMatchObject({ title: "Event prepared", note: "더 짧게", memo: expect.stringContaining("notion.so") });
+  });
+
+  it("is written again about a minute after the memo or context of a meeting changes, once it has been written, and replaces the one that has not arrived", async () => {
+    calendar.events = [event("soon", { start: at(40 * MINUTE), end: at(70 * MINUTE) })];
+    nowMs = NOW + 16 * MINUTE;
+    await sync();
+    expect(briefer.requests).toHaveLength(1);
+    const planned = (await upcoming())[0]!;
+
+    await call("setMeetingMemo", { meetingId: planned.id, text: "- 지난주 스레드 https://example.slack.com/archives/C1/p1" });
+    // The user may still be writing: nothing is written again right away.
+    await sync();
+    expect(briefer.requests).toHaveLength(1);
+
+    nowMs += 61_000;
+    await sync();
+    expect(briefer.requests).toHaveLength(2);
+    expect(briefer.requests[1]).toMatchObject({ memo: "- 지난주 스레드 https://example.slack.com/archives/C1/p1" });
+    const scheduled = await mailbox("scheduled");
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0]).toMatchObject({ id: (await detail(planned.id)).briefingItemId, deliverAt: at(30 * MINUTE), updates: 1 });
+
+    // One change is answered once, and saving the same text again is no change.
+    await call("setMeetingMemo", { meetingId: planned.id, text: "- 지난주 스레드 https://example.slack.com/archives/C1/p1" });
+    nowMs += 61_000;
+    await sync();
+    expect(briefer.requests).toHaveLength(2);
+
+    await call("setMeetingContext", { meetingId: planned.id, text: "가격 협의 후속" });
+    nowMs += 61_000;
+    await sync();
+    expect(briefer.requests).toHaveLength(3);
+    expect(briefer.requests[2]).toMatchObject({ context: "가격 협의 후속" });
+  });
+
+  it("writes the briefings that are due side by side, so one that takes minutes does not hold another", async () => {
+    calendar.events = [event("slow", { start: at(20 * MINUTE), end: at(50 * MINUTE) }), event("quick", { start: at(21 * MINUTE), end: at(50 * MINUTE) })];
+    let releaseSlow!: () => void;
+    const held = new Promise<void>((resolve) => { releaseSlow = resolve; });
+    const brief = briefer.brief.bind(briefer);
+    briefer.brief = async (request) => {
+      if (request.title === "Event slow") await held;
+      return brief(request);
+    };
+
+    const syncing = sync();
+    await expect.poll(async () => (await mailbox("scheduled")).map((item) => item.title)).toEqual(["Event quick 브리핑"]);
+    releaseSlow();
+    await syncing;
+    expect((await mailbox("scheduled")).map((item) => item.title).sort()).toEqual(["Event quick 브리핑", "Event slow 브리핑"]);
+  });
+
   describe("when the mailbox misbehaves", () => {
     /** The real mailbox, with reads and removals that can be made to fail. */
     function unreliableMailbox() {
@@ -852,11 +932,15 @@ describe("meeting settings", () => {
     const snapshots: Array<{ settings: unknown }> = [];
     service.attach({ sendMeetingsSnapshot: (snapshot) => snapshots.push(snapshot) });
     expect((await call("getMeetingSettings")).settings).toEqual({
-      transcriber: "apple", calendarSync: true, briefings: true, briefingLeadMinutes: 10, detectCalls: true, liveCandidates: true,
+      transcriber: "apple", calendarSync: true, briefings: true, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true,
     });
 
-    const changed = (await call("setMeetingSettings", { calendarSync: false, briefings: false, briefingLeadMinutes: 30, detectCalls: false, liveCandidates: false })).settings;
-    expect(changed).toEqual({ transcriber: "apple", calendarSync: false, briefings: false, briefingLeadMinutes: 30, detectCalls: false, liveCandidates: false });
+    const changed = (await call("setMeetingSettings", {
+      calendarSync: false, briefings: false, briefingLeadMinutes: 30, briefingInstructions: "  주간 회의는 #growth 채널을 훑어 줘  ", detectCalls: false, liveCandidates: false,
+    })).settings;
+    expect(changed).toEqual({
+      transcriber: "apple", calendarSync: false, briefings: false, briefingLeadMinutes: 30, briefingInstructions: "주간 회의는 #growth 채널을 훑어 줘", detectCalls: false, liveCandidates: false,
+    });
     expect(snapshots.at(-1)?.settings).toEqual(changed);
 
     service.stop();
@@ -870,7 +954,7 @@ describe("meeting settings", () => {
     const withExtras = (fields: object): MeetingCommand => ({ ...command("setMeetingSettings", fields), callerContext: { kind: "pickle", sessionId: "s1" }, note: "x" }) as unknown as MeetingCommand;
 
     const changed = (await service.handle(withExtras({ briefings: false }), {})).settings;
-    expect(changed).toEqual({ transcriber: "apple", calendarSync: true, briefings: false, briefingLeadMinutes: 10, detectCalls: true, liveCandidates: true });
+    expect(changed).toEqual({ transcriber: "apple", calendarSync: true, briefings: false, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true });
     expect(new MeetingStore(database).settings()).toEqual(changed);
 
     const sent = snapshots.length;
@@ -897,14 +981,16 @@ describe("meeting settings", () => {
       ALTER TABLE meeting_settings DROP COLUMN detect_calls; ALTER TABLE meeting_settings DROP COLUMN live_candidates; ALTER TABLE meeting_events DROP COLUMN user_edited;
       ALTER TABLE meeting_events DROP COLUMN description; ALTER TABLE meetings DROP COLUMN live_candidates; ALTER TABLE meetings DROP COLUMN context; ALTER TABLE meetings DROP COLUMN notes_unread; ALTER TABLE meetings DROP COLUMN memo; DROP TABLE meeting_dismissed_events;
       CREATE TABLE meeting_memos (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, text TEXT NOT NULL, at_ms INTEGER, created_at INTEGER NOT NULL) STRICT;
-      ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; ALTER TABLE transcript_segments DROP COLUMN voice; ALTER TABLE transcript_runs DROP COLUMN voice_names; ALTER TABLE meetings DROP COLUMN attendees; ALTER TABLE github_followed_pr DROP COLUMN passed_ci_head; ALTER TABLE meetings DROP COLUMN speaker_count; ALTER TABLE github_followed_pr DROP COLUMN conflicted_head; DELETE FROM schema_migrations WHERE version >= 11;
+      ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; ALTER TABLE transcript_segments DROP COLUMN voice; ALTER TABLE transcript_runs DROP COLUMN voice_names; ALTER TABLE meetings DROP COLUMN attendees; ALTER TABLE github_followed_pr DROP COLUMN passed_ci_head; ALTER TABLE meetings DROP COLUMN speaker_count; ALTER TABLE github_followed_pr DROP COLUMN conflicted_head; ALTER TABLE meeting_settings DROP COLUMN briefing_instructions; DELETE FROM schema_migrations WHERE version >= 11;
     `);
     expect(before.version()).toBe(10);
     before.close();
 
     const after = new PickyDatabase(file);
     const migrated = new MeetingStore(after);
-    expect(migrated.settings()).toEqual({ transcriber: "groq:whisper-large-v3-turbo", calendarSync: true, briefings: true, briefingLeadMinutes: 10, detectCalls: true, liveCandidates: true });
+    expect(migrated.settings()).toEqual({
+      transcriber: "groq:whisper-large-v3-turbo", calendarSync: true, briefings: true, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true,
+    });
     expect(migrated.getMeeting("m_old")).toMatchObject({ title: "Old", autoRecord: false, notesUnread: false });
     expect(migrated.getEvent("m_old")).toMatchObject({ ref: "google:old", userEdited: false });
     expect(migrated.isEventDismissed("google:old")).toBe(false);

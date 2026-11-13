@@ -1,10 +1,13 @@
 import {
-  MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingSummaryResultSchema,
+  briefingHasUserMaterial, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingSummaryResultSchema,
   type CalendarEvent, type MeetingBriefingRequest, type MeetingBriefingResult, type MeetingCalendar, type MeetingCandidateRequest,
   type MeetingCandidateResult, type MeetingSummaryRequest, type MeetingSummaryResult,
 } from "../../domain/meeting.js";
 import type { MemorySnapshot } from "../memory/types.js";
-import { buildMeetingBriefingPrompt, MEETING_BRIEFING_SYSTEM_PROMPT, MEETING_BRIEFING_TOOL, type BriefingMemory } from "./briefing-prompt.js";
+import {
+  buildMeetingBriefingPrompt, buildMeetingBriefingRevisionInstruction, MEETING_BRIEFING_RESEARCH_INSTRUCTION, MEETING_BRIEFING_SYSTEM_PROMPT, MEETING_BRIEFING_TOOL,
+  type BriefingMemory,
+} from "./briefing-prompt.js";
 import {
   buildMeetingCandidatesPrompt, CANDIDATE_MAX_TOKENS, MAX_CANDIDATES, MEETING_CANDIDATES_SYSTEM_PROMPT, MEETING_CANDIDATES_TOOL,
 } from "./candidates-prompt.js";
@@ -17,8 +20,21 @@ export interface MeetingNotesCompleter {
   complete(input: { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal; tool?: MeetingSummaryTool }): Promise<string>;
 }
 
+/**
+ * Gathers for a briefing with a Task worker and resolves to the briefing's markdown (`application/meeting-briefing-tasks.ts`).
+ * Rejects when the run failed, ran too long, or was cancelled.
+ */
+export interface MeetingBriefingResearcher {
+  research(
+    request: { meetingId: string; title: string; material: string; instruction: string; revisionInstruction: string },
+    signal?: AbortSignal,
+  ): Promise<string>;
+}
+
 export interface MeetingNotesServiceOptions {
   completer: MeetingNotesCompleter;
+  /** Absent where no Task worker runs (mock runtime): every briefing is then the one model call. */
+  researcher?: MeetingBriefingResearcher;
   /** A cheaper completer for the live candidate finder (short replies, called often). Defaults to `completer`. */
   candidateCompleter?: MeetingNotesCompleter;
   /** The user's primary calendar. Absent when no connector runs here (mock runtime). */
@@ -64,11 +80,32 @@ export class MeetingNotesService {
     return await this.options.calendar.listEvents(input, signal);
   }
 
+  /**
+   * A briefing the user gave something to work from (a memo, context, instructions, or a note) is gathered by a Task worker, which can
+   * open what the user linked. Any other briefing, and one whose Task failed or ran too long, is the one model call from what the Host
+   * sent, so a briefing still arrives.
+   */
   async writeBriefing(request: MeetingBriefingRequest, signal?: AbortSignal): Promise<MeetingBriefingResult> {
     const memories = await this.relevantMemories(request);
+    const material = buildMeetingBriefingPrompt(request, memories);
+    if (this.options.researcher && briefingHasUserMaterial(request)) {
+      try {
+        const body = await this.options.researcher.research({
+          meetingId: request.meetingId,
+          title: request.title.trim() || "Meeting briefing",
+          material,
+          instruction: MEETING_BRIEFING_RESEARCH_INSTRUCTION,
+          revisionInstruction: buildMeetingBriefingRevisionInstruction(request.note),
+        }, signal);
+        return readBriefing(JSON.stringify({ body }));
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        this.options.log?.("meeting briefing task failed, writing without it", { error: error instanceof Error ? error.message : String(error) });
+      }
+    }
     const reply = await this.options.completer.complete({
       system: MEETING_BRIEFING_SYSTEM_PROMPT,
-      prompt: buildMeetingBriefingPrompt(request, memories),
+      prompt: material,
       maxTokens: 2000,
       ...(signal ? { signal } : {}),
       tool: MEETING_BRIEFING_TOOL,

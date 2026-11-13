@@ -1928,19 +1928,70 @@
         }
       }
     },
+    "settings.meetings.briefingInstructions": {
+      "comment": "Settings row title: the user's standing instructions for every meeting briefing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Briefing instructions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 지침"
+          }
+        }
+      }
+    },
+    "settings.meetings.briefingInstructions.detail": {
+      "comment": "Settings row note under the briefing instructions title. Says what to write, and that with it every briefing is gathered first, which takes minutes and uses the fast Task model.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where every briefing should look, or how it should read. With this set, Picky gathers material before each briefing, which takes a few minutes and uses the Fast Task model."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑마다 살펴볼 곳이나 원하는 형식을 적어 두세요. 적어 두면 Picky가 브리핑을 쓰기 전에 자료를 찾아 읽어서, 회의마다 몇 분이 걸리고 작업 모델의 빠름 단계를 써요."
+          }
+        }
+      }
+    },
+    "settings.meetings.briefingInstructions.placeholder": {
+      "comment": "Placeholder of the briefing instructions field: one example instruction.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. For the weekly sync, skim the last week of #growth in Slack"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: 주간 회의는 Slack #growth 채널의 최근 일주일을 훑어 줘"
+          }
+        }
+      }
+    },
     "settings.meetings.briefings.detail": {
       "comment": "Settings row note.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Before a meeting with attendees, puts earlier meetings and open actions into your inbox."
+            "value": "Before a meeting with attendees, puts earlier meetings and open actions into your inbox. It also reads what you wrote in the meeting's Context and Memo, links included."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해서 수신함에 넣어요."
+            "value": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해서 수신함에 넣어요. 회의의 맥락과 메모에 적은 내용과 링크도 읽어요."
           }
         }
       }
@@ -63496,6 +63547,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "회의 설정"
+          }
+        }
+      }
+    },
+    "hub.meetings.docs.planned.hint": {
+      "comment": "Meeting notes tab of a planned meeting, above its context and memo: the briefing before the meeting reads them and opens their links; links it could not open are listed at the end of the briefing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The briefing before this meeting reads what you write in Context and Memo. It opens links with your connected tools and lists the ones it could not open."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맥락과 메모에 적은 내용은 회의 전 브리핑이 읽어요. 링크는 연결된 도구로 열어 보고, 열지 못한 것은 브리핑 끝에 알려요."
           }
         }
       }

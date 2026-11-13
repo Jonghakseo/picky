@@ -10,15 +10,18 @@ describe("taskWorkerCliRefusal", () => {
       "pickle-group-create", "pickle-group-add", "pickle-group-remove", "pickle-group-remove-members", "pickle-group-delete",
       "submit", "ptt", "press", "release", "status",
       "settings-set", "mcp-add", "alarm-add", "alarm-cancel", "alarm-snooze",
+      // Meetings can be read, never recorded, edited, briefed, handed off, or deleted from a worker.
+      "meeting-record-start", "meeting-memo", "meeting-memo-set", "meeting-context", "meeting-brief", "meeting-settings", "meeting-handoff", "meeting-delete",
     ]) {
       expect(taskWorkerCliRefusal(command, worker), command).toMatch(/not available inside a Picky Task/);
     }
   });
 
-  it("lets the worker inspect Picky and handle Pickles that already exist", () => {
+  it("lets the worker inspect Picky, read meetings, and handle Pickles that already exist", () => {
     for (const command of [
       "whoami", "pickle-list", "pickle-group-list", "settings-list", "settings-get", "mcp-list", "alarm-list",
       "pickle-followup", "pickle-steer", "pickle-rename", "pickle-notify", "pickle-archive", "pickle-unarchive",
+      "meeting-list", "meeting-show", "meeting-search", "meeting-transcript", "meeting-actions",
     ]) {
       expect(taskWorkerCliRefusal(command, worker), command).toBeUndefined();
     }

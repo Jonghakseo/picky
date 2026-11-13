@@ -403,6 +403,19 @@ describe("meeting planning commands", () => {
     expect(() => buildMeetingBriefCommand("m_1", { at: "2026-11-04 10:00" }, NOW)).toThrow(MeetingCliInputError);
   });
 
+  it("carries what the user asks of a briefing, and the standing briefing instructions, within their length", () => {
+    expect(buildMeetingBriefCommand("m_1", { note: "  이 스레드도 봐 줘 https://example.slack.com/archives/C1/p1  " }, NOW)).toEqual({
+      type: "writeMeetingBriefing", meetingId: "m_1", note: "이 스레드도 봐 줘 https://example.slack.com/archives/C1/p1",
+    });
+    expect(() => buildMeetingBriefCommand("m_1", { note: "   " }, NOW)).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingBriefCommand("m_1", { note: "가".repeat(2001) }, NOW)).toThrow(MeetingCliInputError);
+
+    expect(buildMeetingSettingsCommand({ briefInstructions: "주간 회의는 #growth 채널을 훑어 줘" })).toEqual({ type: "setMeetingSettings", briefingInstructions: "주간 회의는 #growth 채널을 훑어 줘" });
+    // An empty text clears them: it is still a change to send.
+    expect(buildMeetingSettingsCommand({ briefInstructions: "" })).toEqual({ type: "setMeetingSettings", briefingInstructions: "" });
+    expect(() => buildMeetingSettingsCommand({ briefInstructions: "가".repeat(2001) })).toThrow(MeetingCliInputError);
+  });
+
   it("names the caller on auto-record so the Host can refuse it from the phone, and takes on or off only", () => {
     expect(buildMeetingAutoRecordCommand("m_1", "on", { ...context, callerContext: CALLER })).toEqual({ type: "setMeetingAutoRecord", meetingId: "m_1", on: true, callerContext: CALLER });
     expect(buildMeetingAutoRecordCommand("m_1", "off", context)).toEqual({ type: "setMeetingAutoRecord", meetingId: "m_1", on: false });
@@ -457,8 +470,9 @@ describe("meeting planning commands", () => {
     it("prints every setting, and the briefing it wrote", async () => {
       const settings = { transcriber: "apple", calendarSync: true, briefings: false, briefingLeadMinutes: 15, detectCalls: true, liveCandidates: false };
       expect(await run(["meeting-settings"], { settings })).toBe(
-        "transcriber: apple\ncalendar-sync: on\nbriefings: off\nbrief-lead: 15m\ndetect-calls: on\nlive-candidates: off\n",
+        "transcriber: apple\ncalendar-sync: on\nbriefings: off\nbrief-lead: 15m\nbrief-instructions: (none)\ndetect-calls: on\nlive-candidates: off\n",
       );
+      expect(await run(["meeting-settings"], { settings: { ...settings, briefingInstructions: "주간 회의는 #growth 채널을 훑어 줘" } })).toContain("brief-instructions: 주간 회의는 #growth 채널을 훑어 줘\n");
       expect(await run(["meeting-brief", "m_9"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [] } })).toBe("Briefing written (m_9, inbox item inbox-1)\n");
       expect(await run(["meeting-auto-record", "m_9", "on"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [] } })).toBe("Will record on its own when it starts (m_9)\n");
     });

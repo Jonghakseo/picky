@@ -508,18 +508,24 @@ nonisolated struct PickyMeetingSettings: Codable, Equatable, Sendable {
     let briefings: Bool
     /// How long before the start the briefing arrives, and the upcoming row shows.
     let briefingLeadMinutes: Int
+    /// What the user wants every briefing to look into or look like, in their own words. Empty when they wrote nothing. With it,
+    /// every briefing is gathered by a Task in the primary, as one for a meeting with a memo or context is.
+    let briefingInstructions: String
     /// The app asks "기록할까요?" when a call app starts using the microphone. Kept by the Host, acted on by the app.
     let detectCalls: Bool
     /// While recording, look for promises in the live transcript about every two minutes.
     let liveCandidates: Bool
 
     static let defaultBriefingLeadMinutes = 10
+    /// The Host's limit (`MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS`); a longer text is refused there.
+    static let briefingInstructionsMaxLength = 2000
 
     init(
         transcriber: String,
         calendarSync: Bool = true,
         briefings: Bool = true,
         briefingLeadMinutes: Int = PickyMeetingSettings.defaultBriefingLeadMinutes,
+        briefingInstructions: String = "",
         detectCalls: Bool = true,
         liveCandidates: Bool = true
     ) {
@@ -527,11 +533,12 @@ nonisolated struct PickyMeetingSettings: Codable, Equatable, Sendable {
         self.calendarSync = calendarSync
         self.briefings = briefings
         self.briefingLeadMinutes = briefingLeadMinutes
+        self.briefingInstructions = briefingInstructions
         self.detectCalls = detectCalls
         self.liveCandidates = liveCandidates
     }
 
-    private enum CodingKeys: String, CodingKey { case transcriber, calendarSync, briefings, briefingLeadMinutes, detectCalls, liveCandidates }
+    private enum CodingKeys: String, CodingKey { case transcriber, calendarSync, briefings, briefingLeadMinutes, briefingInstructions, detectCalls, liveCandidates }
 
     /// A Host from before step 2 sends only the transcriber; the rest read as the Host's defaults.
     init(from decoder: Decoder) throws {
@@ -540,6 +547,8 @@ nonisolated struct PickyMeetingSettings: Codable, Equatable, Sendable {
         calendarSync = try container.decodeIfPresent(Bool.self, forKey: .calendarSync) ?? true
         briefings = try container.decodeIfPresent(Bool.self, forKey: .briefings) ?? true
         briefingLeadMinutes = try container.decodeIfPresent(Int.self, forKey: .briefingLeadMinutes) ?? Self.defaultBriefingLeadMinutes
+        // Absent from a Host that has no briefing instructions yet.
+        briefingInstructions = try container.decodeIfPresent(String.self, forKey: .briefingInstructions) ?? ""
         detectCalls = try container.decodeIfPresent(Bool.self, forKey: .detectCalls) ?? true
         liveCandidates = try container.decodeIfPresent(Bool.self, forKey: .liveCandidates) ?? true
     }
@@ -551,14 +560,20 @@ nonisolated struct PickyMeetingSettingsChange: Equatable, Sendable {
     var calendarSync: Bool?
     var briefings: Bool?
     var briefingLeadMinutes: Int?
+    /// Replaces the standing briefing instructions; an empty text clears them.
+    var briefingInstructions: String?
     var detectCalls: Bool?
     var liveCandidates: Bool?
 
-    init(transcriber: String? = nil, calendarSync: Bool? = nil, briefings: Bool? = nil, briefingLeadMinutes: Int? = nil, detectCalls: Bool? = nil, liveCandidates: Bool? = nil) {
+    init(
+        transcriber: String? = nil, calendarSync: Bool? = nil, briefings: Bool? = nil, briefingLeadMinutes: Int? = nil, briefingInstructions: String? = nil,
+        detectCalls: Bool? = nil, liveCandidates: Bool? = nil
+    ) {
         self.transcriber = transcriber
         self.calendarSync = calendarSync
         self.briefings = briefings
         self.briefingLeadMinutes = briefingLeadMinutes
+        self.briefingInstructions = briefingInstructions
         self.detectCalls = detectCalls
         self.liveCandidates = liveCandidates
     }
@@ -570,6 +585,7 @@ nonisolated struct PickyMeetingSettingsChange: Equatable, Sendable {
             calendarSync: calendarSync ?? settings.calendarSync,
             briefings: briefings ?? settings.briefings,
             briefingLeadMinutes: briefingLeadMinutes ?? settings.briefingLeadMinutes,
+            briefingInstructions: briefingInstructions ?? settings.briefingInstructions,
             detectCalls: detectCalls ?? settings.detectCalls,
             liveCandidates: liveCandidates ?? settings.liveCandidates
         )
@@ -1075,6 +1091,7 @@ extension PickyCommandEnvelope {
         command.calendarSync = change.calendarSync
         command.briefings = change.briefings
         command.briefingLeadMinutes = change.briefingLeadMinutes
+        command.briefingInstructions = change.briefingInstructions
         command.detectCalls = change.detectCalls
         command.liveCandidates = change.liveCandidates
         return command

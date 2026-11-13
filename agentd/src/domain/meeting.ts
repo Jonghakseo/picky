@@ -10,6 +10,9 @@ import { isoTimestamp } from "../protocol-base.js";
 
 export const MeetingIdSchema = z.string().min(1).max(128);
 
+/** The longest standing briefing instructions (the `briefingInstructions` setting) and the longest note to one briefing (`meeting-brief --note`). */
+export const MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS = 2000;
+
 /**
  * `planned`: an upcoming meeting with no audio yet. `recording`/`paused`: the app is capturing it. `transcribing`: the app is turning
  * its audio into text. `waitingApp`: transcription needs the app, which is not connected. `summarizing`: the primary is writing the
@@ -274,6 +277,8 @@ export const MeetingSettingsSchema = z.object({
   briefings: z.boolean().default(true),
   /** How long before the start the briefing arrives. */
   briefingLeadMinutes: z.number().int().min(1).max(120).default(10),
+  /** What the user wants every briefing to look into or look like, in their own words. Empty: nothing more than the default. */
+  briefingInstructions: z.string().max(MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS).default(""),
   /** The app asks "기록할까요?" when a call app starts using the microphone. App-side behavior; the Host only keeps the value. */
   detectCalls: z.boolean().default(true),
   /** While recording, look for promises in the live transcript about every two minutes (uses the meeting notes model). */
@@ -355,6 +360,21 @@ export interface MeetingBriefingRequest {
   conferenceUrl?: string;
   /** Earlier meetings with the same attendees or title, newest first: title, date, summary, actions still open. */
   pastMeetings: Array<{ title: string; date: string; summary: string; openActions: string[] }>;
+  /** The user's own documents on the meeting, as written (맥락 and 메모). A link in them is the user asking for it to be read. */
+  context?: string;
+  memo?: string;
+  /** The user's standing instructions for every briefing (the `briefingInstructions` setting). */
+  instructions?: string;
+  /** What the user asked of this briefing just now (`meeting-brief --note`). */
+  note?: string;
+}
+
+/**
+ * The user gave this briefing something to work from (a memo, context, standing instructions, or a note), so the primary gathers
+ * for it with a Task before it writes. Without any, the briefing is the one short model call it always was.
+ */
+export function briefingHasUserMaterial(request: Pick<MeetingBriefingRequest, "context" | "memo" | "instructions" | "note">): boolean {
+  return [request.context, request.memo, request.instructions, request.note].some((text) => (text?.trim() ?? "") !== "");
 }
 export const MeetingBriefingResultSchema = z.object({ body: z.string().min(1).max(8000) });
 export type MeetingBriefingResult = z.infer<typeof MeetingBriefingResultSchema>;

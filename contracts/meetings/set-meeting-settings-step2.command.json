@@ -5,6 +5,7 @@
   "calendarSync": false,
   "briefings": true,
   "briefingLeadMinutes": 20,
+  "briefingInstructions": "주간 회의는 #growth 채널의 최근 일주일을 훑어 줘",
   "detectCalls": false,
   "liveCandidates": true
 }

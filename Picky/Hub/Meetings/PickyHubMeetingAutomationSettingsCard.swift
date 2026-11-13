@@ -2,8 +2,8 @@
 //  PickyHubMeetingAutomationSettingsCard.swift
 //  Picky
 //
-//  The "회의 도우미" card, under the meeting transcriber card: reading meetings from the calendar, the briefing before them and
-//  how early it comes, asking about calls, and looking for promises while a meeting records. The Host keeps the values
+//  The "회의 도우미" card, under the meeting transcriber card: reading meetings from the calendar, the briefing before them, how
+//  early it comes and what the user wants of every one, asking about calls, and looking for promises while a meeting records. The Host keeps the values
 //  (`setMeetingSettings`), so the card and `picky meeting-settings` change the same ones. Asking about calls is the app's own
 //  behavior (the Host only keeps the switch); the rest the Host acts on.
 //
@@ -53,6 +53,9 @@ struct PickyHubMeetingAutomationSettingsCard: View {
                     .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.pairedControlWidth)
                 }
                 .disabled(!isLoaded)
+                PickyHubMeetingBriefingInstructionsRow(saved: current.briefingInstructions) {
+                    store.changeSettings(PickyMeetingSettingsChange(briefingInstructions: $0))
+                }
             }
             switchRow("settings.meetings.detectCalls", detail: "settings.meetings.detectCalls.detail", isOn: current.detectCalls) {
                 store.changeSettings(PickyMeetingSettingsChange(detectCalls: $0))
@@ -82,5 +85,54 @@ struct PickyHubMeetingAutomationSettingsCard: View {
                 .toggleStyle(.switch)
                 .tint(PickyHubTheme.Colors.action)
         }
+    }
+}
+
+/// What the user wants of every briefing, in their own words. The text is the user's draft until they leave the field or press
+/// Return; only then does it go to the Host, so typing sends nothing. With any text the Host has every briefing gathered by a Task.
+struct PickyHubMeetingBriefingInstructionsRow: View {
+    /// The Host's value.
+    let saved: String
+    let onSave: (String) -> Void
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    /// What a save sends: trimmed, and within the Host's limit so a long paste is not refused whole.
+    static func normalized(_ text: String) -> String {
+        String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(PickyMeetingSettings.briefingInstructionsMaxLength))
+    }
+
+    var body: some View {
+        PickyHubSettingsRowContent {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                Text(l10n: "settings.meetings.briefingInstructions")
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                Text(l10n: "settings.meetings.briefingInstructions.detail")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
+            }
+            TextField(L10n.t("settings.meetings.briefingInstructions.placeholder"), text: $draft, axis: .vertical)
+                .lineLimit(2...6)
+                .textFieldStyle(.plain)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .focused($isFocused)
+                .pickyHubInputChrome(isFocused: isFocused, isMultiline: true)
+                .accessibilityLabel(Text(l10n: "settings.meetings.briefingInstructions"))
+                .onSubmit(commit)
+        }
+        .onAppear { draft = saved }
+        // The Host's value changed elsewhere (the command line, the main agent): show it unless the user is writing.
+        .onChange(of: saved) { _, value in if !isFocused { draft = value } }
+        .onChange(of: isFocused) { _, focused in if !focused { commit() } }
+    }
+
+    private func commit() {
+        let text = Self.normalized(draft)
+        if text != draft { draft = text }
+        if text != saved { onSave(text) }
     }
 }

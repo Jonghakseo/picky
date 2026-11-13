@@ -153,7 +153,10 @@ struct PickyMeetingProtocolTests {
             "write-meeting-briefing.command.json": .writeMeetingBriefing("meeting-planned-1", deliverAt: try date("2026-11-06T06:15:00.000Z"), id: "meeting-cmd-brief-001"),
             "set-meeting-auto-record.command.json": .setMeetingAutoRecord("meeting-planned-1", on: true, id: "meeting-cmd-autorecord-001"),
             "set-meeting-settings-step2.command.json": .setMeetingSettings(
-                PickyMeetingSettingsChange(calendarSync: false, briefings: true, briefingLeadMinutes: 20, detectCalls: false, liveCandidates: true),
+                PickyMeetingSettingsChange(
+                    calendarSync: false, briefings: true, briefingLeadMinutes: 20, briefingInstructions: "주간 회의는 #growth 채널의 최근 일주일을 훑어 줘",
+                    detectCalls: false, liveCandidates: true
+                ),
                 id: "meeting-cmd-settings-002"
             ),
             "report-meeting-live-text.command.json": .reportMeetingLiveText(
@@ -190,7 +193,9 @@ struct PickyMeetingProtocolTests {
     @Test func aSnapshotCarriesTheFixtureValues() throws {
         guard case .snapshot(let snapshot) = try decodeEvent("meetings-snapshot.event.json") else { Issue.record("not a snapshot"); return }
         #expect(snapshot.revision == 12)
-        #expect(snapshot.settings == PickyMeetingSettings(transcriber: PickyMeetingTranscriber.groqTurbo, briefingLeadMinutes: 15, detectCalls: false))
+        #expect(snapshot.settings == PickyMeetingSettings(
+            transcriber: PickyMeetingTranscriber.groqTurbo, briefingLeadMinutes: 15, briefingInstructions: "주간 회의는 #growth 채널의 최근 일주일을 훑어 줘", detectCalls: false
+        ))
         #expect(snapshot.meetings.map(\.id) == ["meeting-recording-1", "meeting-ready-1", "meeting-imported-1", "meeting-planned-1", "meeting-failed-1"])
         #expect(snapshot.meetings.map(\.status) == [.recording, .ready, .waitingApp, .planned, .failed])
 

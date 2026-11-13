@@ -1,7 +1,7 @@
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { z } from "zod";
 import {
-  CalendarEventSchema, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingSummaryResultSchema,
+  briefingHasUserMaterial, CalendarEventSchema, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingSummaryResultSchema,
   type CalendarEvent, type MeetingBriefingRequest, type MeetingBriefingResult, type MeetingCandidateRequest, type MeetingCandidateResult,
   type MeetingSummaryRequest, type MeetingSummaryResult,
 } from "../domain/meeting.js";
@@ -67,6 +67,11 @@ export const DEFAULT_MEETING_SUMMARY_TIMEOUT_MS = 180_000;
 export const DEFAULT_MEETING_CALENDAR_TIMEOUT_MS = 30_000;
 /** A short model call, possibly with the user's memory read first. */
 export const DEFAULT_MEETING_BRIEFING_TIMEOUT_MS = 120_000;
+/**
+ * A briefing the user gave material for: the primary gathers with a Task first (bounded there, `BRIEFING_TASK_TIMEOUT_MS`) and falls
+ * back to the short model call when that fails, so this covers both.
+ */
+export const DEFAULT_MEETING_BRIEFING_RESEARCH_TIMEOUT_MS = 11 * 60_000;
 /** A small model call that repeats during a meeting; a slow answer is worth less than the next one. */
 export const DEFAULT_MEETING_CANDIDATES_TIMEOUT_MS = 45_000;
 
@@ -112,6 +117,8 @@ export interface PrimaryClientLinkOptions {
   /** How long `listMeetingCalendar`, `composeMeetingBriefing`, and `findMeetingCandidates` wait. */
   meetingCalendarTimeoutMs?: number;
   meetingBriefingTimeoutMs?: number;
+  /** How long `composeMeetingBriefing` waits for a briefing the primary gathers for with a Task. */
+  meetingBriefingResearchTimeoutMs?: number;
   meetingCandidatesTimeoutMs?: number;
   backoff?: BackoffOptions;
 }
@@ -202,7 +209,9 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
       noun: "meeting briefing",
       unreachable: "The primary is not reachable, so the briefing cannot be written now.",
       failed: "The primary could not write the briefing.",
-      timeoutMs: this.options.meetingBriefingTimeoutMs ?? DEFAULT_MEETING_BRIEFING_TIMEOUT_MS,
+      timeoutMs: briefingHasUserMaterial(request)
+        ? this.options.meetingBriefingResearchTimeoutMs ?? DEFAULT_MEETING_BRIEFING_RESEARCH_TIMEOUT_MS
+        : this.options.meetingBriefingTimeoutMs ?? DEFAULT_MEETING_BRIEFING_TIMEOUT_MS,
       parse: (frame) => MeetingBriefingResultSchema.safeParse(frame.result).data,
       signal,
     });

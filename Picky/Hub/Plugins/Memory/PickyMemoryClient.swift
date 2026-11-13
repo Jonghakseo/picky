@@ -2,9 +2,8 @@
 //  PickyMemoryClient.swift
 //  Picky
 //
-//  Asks picky-agentd for the Memory Layer extension's persistent memories and
-//  edits them. agentd shares the extension's lock and file format, so a
-//  running Pi session sees the change on its next turn.
+//  Asks picky-agentd for the persistent memories and edits them. Every
+//  conversation reads the same files, so it sees a change on its next turn.
 //
 
 import Foundation

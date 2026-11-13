@@ -97,15 +97,16 @@ describe("Picky's own Pickle naming", () => {
 describe("Pi packages Picky replaced", () => {
   const extension = (path: string) => ({ path, resolvedPath: path }) as never;
 
-  it("leaves the user's auto-name package out of Picky's sessions and keeps every other extension", () => {
+  it("leaves the user's auto-name and memory-layer packages out of Picky's sessions and keeps every other extension", () => {
     const autoName = "/Users/me/.pi/agent/npm/node_modules/@ryan_nookpi/pi-extension-auto-name/index.ts";
     const memory = "/Users/me/.pi/agent/npm/node_modules/@ryan_nookpi/pi-extension-memory-layer/index.ts";
+    const webAccess = "/Users/me/.pi/agent/npm/node_modules/@ryan_nookpi/pi-extension-web-access/index.ts";
     const earlier = vi.fn((base: { extensions: unknown[]; errors: unknown[] }) => ({ ...base, extensions: [...base.extensions, extension("/tmp/added.ts")] }));
     const options = withoutReplacedExtensions({ extensionsOverride: earlier as never });
 
-    const result = options.extensionsOverride!({ extensions: [extension(autoName), extension(memory)], errors: [] } as never);
+    const result = options.extensionsOverride!({ extensions: [extension(autoName), extension(memory), extension(webAccess)], errors: [] } as never);
 
-    expect(result.extensions.map((entry) => entry.path)).toEqual([memory, "/tmp/added.ts"]);
+    expect(result.extensions.map((entry) => entry.path)).toEqual([webAccess, "/tmp/added.ts"]);
     expect(isReplacedExtensionPath("/src/my-pi-extension-auto-name-fork/index.ts")).toBe(false);
   });
 });

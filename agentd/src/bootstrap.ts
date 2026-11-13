@@ -19,6 +19,7 @@ import { SessionSupervisor } from "./session-supervisor.js";
 import { summarizeArchivedSession } from "./runtime/vcc/archive-summary.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import { PiSdkRuntime, type PiSdkRuntimeOptions } from "./runtime/pi-sdk-runtime.js";
+import type { PickyMemoryAccess } from "./runtime/picky-memory-extension.js";
 import { qualifyAsyncProviders } from "./runtime/qualified-async-providers.js";
 import { ConservativeMockTaskRouter } from "./task-router.js";
 import { createPickyAskUserQuestionTool } from "./runtime/ask-user-question-tool.js";
@@ -64,7 +65,6 @@ import { MemoryDreamingStore } from "./features/memory-dreaming/dreaming-store.j
 import { fileArchiveSources } from "./features/memory-dreaming/archive-sources.js";
 import { fileCompactionSources } from "./features/memory-dreaming/compaction-sources.js";
 import { memoryProjectIdOfCwd } from "./features/memory-dreaming/project-of-cwd.js";
-import { isPiNpmPackageInstalled } from "./runtime/pi-installed-packages.js";
 import { MainTaskService } from "./application/main-task-service.js";
 import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
 import { createPickyTaskWorkerFactory, MainTaskEvaluationContext } from "./runtime/task/picky-task-runtime.js";
@@ -373,9 +373,6 @@ function createCoreSettingsStore(config: AgentdConfig): CoreSettingsStore | unde
     : undefined;
 }
 
-/** The Memory Layer package; cleanup only runs while it is installed. */
-const MEMORY_LAYER_PACKAGE = "@ryan_nookpi/pi-extension-memory-layer";
-
 /**
  * Primary daemon only, and never with the mock runtime: the memory files are the user's real `~/.pi/memory`, which a
  * mock smoke test must not edit. It reads conversations through the statistics loader the primary already has.
@@ -402,7 +399,6 @@ function createMemoryDreaming(
     archives: fileArchiveSources(() => hubStatistics.loadSessions(), summarizeArchivedSession),
     projectIdOf: (cwd) => memoryProjectIdOfCwd(cwd),
     globalDocFolders: [getAgentDir()],
-    isMemoryLayerInstalled: () => isPiNpmPackageInstalled(MEMORY_LAYER_PACKAGE, { cwd: config.mainAgentCwd }),
   });
 }
 
@@ -820,6 +816,14 @@ function asyncAdmissionDraining(config: AgentdConfig): boolean {
   }
 }
 
+/**
+ * The memory tools and the memory index of every real Pi session, main agent and Pickles alike. Each daemon writes the
+ * files itself under the store's lock. The mock runtime gets none: the files are the user's real `~/.pi/memory`.
+ */
+function pickyMemoryAccess(): PickyMemoryAccess {
+  return { store: new MemoryFileStore(), projectIdOf: (cwd) => memoryProjectIdOfCwd(cwd) };
+}
+
 function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, connectorsAccess?: ConnectorsAccess, inbox?: InboxAccess, github?: GithubFollowAccess, pickleTitles?: PickleTitleSource): { runtime: AgentRuntime; hostedAsync: boolean } {
   const capsule = config.useMockRuntime ? undefined : qualifyAsyncProviders(overrides.asyncProviderCapsule?.root, overrides.asyncProviderCapsule?.lockPath);
   const hostedAsync = capsule !== undefined;
@@ -847,6 +851,7 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, 
     ...(inbox ? { inbox } : {}),
     ...(github ? { github } : {}),
     ...(pickleTitles ? { pickleTitles } : {}),
+    memory: pickyMemoryAccess(),
   }), hostedAsync };
 }
 
@@ -918,6 +923,7 @@ function buildPrimaryMainRuntime(
     longPromptCacheRetention: true,
     ...(connectorsAccess ? { connectors: connectorsAccess } : {}),
     ...(inbox ? { inbox } : {}),
+    memory: pickyMemoryAccess(),
     // Standing rules ride the system prompt instead of a transcript message, so compaction,
     // resume, and stale session files cannot drop them. Pi appends inline extensions after
     // discovered user extensions, so this runs as a late `before_agent_start` modifier.

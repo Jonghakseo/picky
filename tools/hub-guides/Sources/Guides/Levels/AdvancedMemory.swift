@@ -132,7 +132,7 @@ extension AdvancedGuides {
             lastUndo: nil)
     }
 
-    static var memoryModels: (memory: PickyHubMemoryViewModel, dreaming: PickyHubMemoryDreamingViewModel, catalog: PickyHubPluginCatalogViewModel)?
+    static var memoryModels: (memory: PickyHubMemoryViewModel, dreaming: PickyHubMemoryDreamingViewModel)?
 
     static func prepareMemory() async throws {
         let client = AdvMemoryClient(snapshot: memorySnapshot, state: memoryState)
@@ -140,14 +140,7 @@ extension AdvancedGuides {
         await memory.refresh()
         guard memory.snapshot == memorySnapshot else { throw StageError.bitmap("memory list did not load") }
         let dreaming = PickyHubMemoryDreamingViewModel(client: client, state: memoryState)
-        let curated = PickyCuratedPluginsViewModel(
-            plugins: [.memoryLayer],
-            statusForSource: { _ in .installed(isPinned: false) },
-            installedVersionForSource: { _ in "0.6.3" })
-        let catalog = PickyHubPluginCatalogViewModel(curated: curated, pluginReloadController: PickyPluginReloadController(client: client))
-        catalog.refresh()
-        try await GuideStores.wait("memory plugin") { catalog.item(id: PickyHubMemorySection.pluginID)?.isInstalled == true }
-        memoryModels = (memory, dreaming, catalog)
+        memoryModels = (memory, dreaming)
     }
 
     static func renderMemoryPage(_ name: String, hub: StageHubFixture) async throws {
@@ -157,7 +150,7 @@ extension AdvancedGuides {
             PickyHubPageScroll(page: .memory) {
                 VStack(alignment: .leading, spacing: 0) {
                     PickyHubPageHeader(title: PickyHubPage.memory.titleKey, subtitle: PickyL10nKey("hub.memory.intro", argument: "Picky"))
-                    PickyHubMemorySection(model: models.memory, dreaming: models.dreaming, catalog: models.catalog, modalHost: hub.dependencies.modalHost)
+                    PickyHubMemorySection(model: models.memory, dreaming: models.dreaming, modalHost: hub.dependencies.modalHost)
                 }
             }
         }

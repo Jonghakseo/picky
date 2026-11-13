@@ -93,7 +93,7 @@ Picky가 두 패키지를 붙이려고 쓴 코드는 agentd 1,078줄(테스트 �
 
 | 무엇 | 지금 | 근거 |
 | --- | --- | --- |
-| Memory Layer | 사용자가 설치하는 선택 패키지 `@ryan_nookpi/pi-extension-memory-layer` 0.6.0(2,688줄). 도구는 `memory_remember`, `memory_recall`, `memory_forget`, `memory_list`. 파일은 `~/.pi/memory/user/<topic>.md`, `projects/<projectId>/<topic>.md` | 패키지, `features/memory/memory-store.ts` |
+| Memory Layer | (2026-11-13 내장됨: `docs/memory-dreaming.md` "내장 메모리". 아래는 계획을 쓸 때의 상태다.) 사용자가 설치하는 선택 패키지 `@ryan_nookpi/pi-extension-memory-layer` 0.6.0(2,688줄). 도구는 `memory_remember`, `memory_recall`, `memory_forget`, `memory_list`. 파일은 `~/.pi/memory/user/<topic>.md`, `projects/<projectId>/<topic>.md` | 패키지, `features/memory/memory-store.ts` |
 | 주입 | 매 턴 시스템 프롬프트 끝에 제목 인덱스를 최대 200줄 붙인다. 본문은 `memory_recall`로 읽는다 | 패키지 `inject.ts` |
 | 항목 ID | 범위, 프로젝트, 주제, 제목, 본문을 이은 문자열의 해시 앞 12자. 본문을 고치면 ID가 바뀐다 | `features/memory/memory-store.ts` `memoryEntryId` |
 | 공유 범위 | user·project 메모리는 메인, Pickle, Task worker가 같은 파일을 읽고 쓴다. 세션 사이에 무언가를 넘길 수 있는 범용 저장소는 이것뿐이다 | `runtime/task/rpc-worker.ts`, 패키지 `storage.ts` |

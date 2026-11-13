@@ -4,6 +4,26 @@ import { CommandBaseSchema, EventBaseSchema } from "../../protocol-base.js";
 const MemoryScopeSchema = z.enum(["user", "project"]);
 const MemoryTierSchema = z.enum(["profile", "log", "note"]);
 
+/** How one memory has been used; see `MemoryUsage` in types.ts. */
+export const MemoryUsageSchema = z.object({
+  savedAt: z.string().nullable(),
+  savedAtApprox: z.boolean(),
+  lastRecalledAt: z.string().nullable(),
+  recallCount: z.number().int().nonnegative(),
+  trackedSince: z.string().nullable(),
+  lastIndexedAt: z.string().nullable(),
+  indexedSessionCount: z.number().int().nonnegative(),
+  indexedSinceUseCount: z.number().int().nonnegative(),
+  usedAfterIndexCount: z.number().int().nonnegative(),
+  keptAt: z.string().nullable(),
+});
+
+export const MemoryCleanupSuggestionSchema = z.object({
+  reason: z.enum(["unused"]),
+  idleDays: z.number().int().nonnegative(),
+  indexedSessions: z.number().int().nonnegative(),
+});
+
 export const MemoryEntrySchema = z.object({
   memoryId: z.string().min(1),
   scope: MemoryScopeSchema,
@@ -12,6 +32,9 @@ export const MemoryEntrySchema = z.object({
   title: z.string(),
   content: z.string(),
   tier: MemoryTierSchema,
+  usage: MemoryUsageSchema.optional(),
+  /** Present when the entry went unread long enough that memory cleanup is told about it. */
+  cleanup: MemoryCleanupSuggestionSchema.optional(),
 });
 
 export const MemorySnapshotSchema = z.object({
@@ -31,9 +54,8 @@ export const MemoryDraftSchema = z.object({
 });
 
 /**
- * Persistent memories of the curated Memory Layer extension (`user` and
- * `project` scopes) for the Hub Memory page. `saveMemory` with `memoryId`
- * replaces that entry; without it, it adds one.
+ * Persistent memories (`user` and `project` scopes) for the Hub Memory page. `saveMemory` with `memoryId` replaces
+ * that entry; without it, it adds one.
  */
 export const memoryCommandSchemas = [
   CommandBaseSchema.extend({ type: z.literal("listMemories") }),

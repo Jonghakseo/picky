@@ -18,6 +18,41 @@ export interface MemoryEntry {
   title: string;
   content: string;
   tier: MemoryTier;
+  /** When it was saved and how it has been used since. Present in lists read with usage. */
+  usage?: MemoryUsage;
+  /** Set when the entry went unread long enough that memory cleanup is told about it. Nothing is deleted without the user. */
+  cleanup?: MemoryCleanupSuggestion;
+}
+
+/**
+ * How one memory has been used. Times are ISO strings. Counting starts when Picky first listed the entry in a
+ * session's memory index (`trackedSince`); nothing before that is known.
+ */
+export interface MemoryUsage {
+  savedAt: string | null;
+  /** The entry predates save-time records: `savedAt` is the latest it can have been saved, so it is at least that old. */
+  savedAtApprox: boolean;
+  /** Last time an agent read the full entry with `memory_recall({ id })`. */
+  lastRecalledAt: string | null;
+  recallCount: number;
+  trackedSince: string | null;
+  lastIndexedAt: string | null;
+  /** Sessions whose memory index listed the entry. */
+  indexedSessionCount: number;
+  /** Of those, the ones since it was last read, kept, or saved. */
+  indexedSinceUseCount: number;
+  /** Times it was read in a session whose index listed it. */
+  usedAfterIndexCount: number;
+  /** Last time the user declined a recommendation to delete it. */
+  keptAt: string | null;
+}
+
+export interface MemoryCleanupSuggestion {
+  reason: "unused";
+  /** Whole days since it was last read, kept, saved, or first tracked, whichever is latest. */
+  idleDays: number;
+  /** Sessions that listed it in that time without reading it. */
+  indexedSessions: number;
 }
 
 export interface MemoryProject {

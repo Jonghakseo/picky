@@ -49,6 +49,7 @@ import { pickyMcpExtensions, type PickyMcpRuntimeTarget } from "./picky-mcp.js";
 import { createPickyConnectorsExtension } from "./picky-connectors-extension.js";
 import { createPickyInboxExtension } from "./picky-inbox-extension.js";
 import { createPickyAutoNameExtension } from "./picky-auto-name-extension.js";
+import { createPickyMemoryExtension, type PickyMemoryAccess } from "./picky-memory-extension.js";
 import { withoutReplacedExtensions } from "./replaced-extensions.js";
 import type { PickleTitleSource } from "../domain/pickle-title.js";
 import { createPickyGithubExtension } from "./picky-github-extension.js";
@@ -73,6 +74,10 @@ function githubExtensions(access: GithubFollowAccess | undefined, sessionId: str
 
 function autoNameExtensions(source: PickleTitleSource | undefined, sessionId: string): InlineExtension[] {
   return source ? [createPickyAutoNameExtension(source, sessionId)] : [];
+}
+
+function memoryExtensions(access: PickyMemoryAccess | undefined, sessionId: string): InlineExtension[] {
+  return access ? [createPickyMemoryExtension(access, sessionId)] : [];
 }
 
 // Re-exported so existing importers keep working.
@@ -108,6 +113,8 @@ export interface PiSdkRuntimeOptions {
   github?: GithubFollowAccess;
   /** Names an unnamed Pickle from its first message (Settings > Pickle names). Pickles only. Absent: no naming. */
   pickleTitles?: PickleTitleSource;
+  /** The memory tools and the memory index of every turn (`picky-memory-extension.ts`). Absent: no memory. */
+  memory?: PickyMemoryAccess;
   /** Shortens the stream idle timeout and retry backoff for a conversation the user is watching. */
   mainAgentNetworkPolicy?: boolean;
   /** Asks providers for their long prompt-cache lifetime so a pause between turns does not rewrite the prefix. */
@@ -286,7 +293,7 @@ export class PiSdkRuntime implements AgentRuntime {
       // The rewrite observer must be the last `input` handler to see every transform. The composed
       // loader runs owned providers after ordinary extensions, so it ends whichever loader runs last.
       const loadsOwnedProviders = refresh !== undefined && settingsManager !== undefined;
-      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), ...githubExtensions(this.options.github, sessionId), ...autoNameExtensions(this.options.pickleTitles, sessionId), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
+      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), ...githubExtensions(this.options.github, sessionId), ...autoNameExtensions(this.options.pickleTitles, sessionId), ...memoryExtensions(this.options.memory, sessionId), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
       const normalOptions = {
         ...resourceLoaderOptions, ...providerOptions,
         eventBus: ordinaryBus,

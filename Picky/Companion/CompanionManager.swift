@@ -2043,7 +2043,7 @@ final class CompanionManager: ObservableObject {
     /// re-runs the current pill presentation and ordinary disconnect cleanup
     /// resumes for subsequent lifecycle events.
     func handleAgentClientDisconnected() {
-        mainConversation.failLoadingModelOptions(message: L10n.t("onboarding.model.disconnected"))
+        mainConversation.awaitReconnect()
         mainAgentIdentity.connectionChanged(isConnected: false)
         guard pendingMainTurnCancellationCommandIDs.isEmpty else { return }
         finishAwaitingAgentResponse(visibleText: "picky-agentd disconnected", spokenText: nil)

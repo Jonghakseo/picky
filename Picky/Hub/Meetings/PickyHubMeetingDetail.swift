@@ -353,7 +353,7 @@ struct PickyHubMeetingDetailView: View {
         .pickyHubFocusRingClearanceOutset()
     }
 
-    /// 맥락 and 메모, on every meeting (a planned one too, to prepare). A meeting with notes folds them into one row under the results;
+    /// 맥락 and 메모, on every meeting (a planned one too, to prepare: its briefing reads them and opens the links in them). A meeting with notes folds them into one row under the results;
     /// one without notes yet keeps them open. Saving one on a meeting with notes offers to write the notes again.
     @ViewBuilder
     private func documents(_ detail: PickyMeetingDetail) -> some View {
@@ -364,6 +364,14 @@ struct PickyHubMeetingDetailView: View {
             onToggle: { documentsOpen.wrappedValue = !isExpanded }
         )
         if isExpanded {
+            // Before the meeting, the two documents are what its briefing works from.
+            if summary.status == .planned {
+                Text(l10n: "hub.meetings.docs.planned.hint")
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
+            }
             PickyHubMeetingDocumentSection(
                 kind: .context, text: detail.context, isSaving: busy.contains(PickyHubMeetingsBusy.context),
                 onSave: { text, _ in await actions.saveContext(text) }

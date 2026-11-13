@@ -5,7 +5,7 @@ import { MeetingSummaryResultSchema, type CalendarEvent, type MeetingSummaryRequ
 import type { EventPayload } from "../slice-contract.js";
 import { meetingNotesCommandHandlers, MEETING_NOTES_UNAVAILABLE } from "./handlers.js";
 import { mockMeetingNotesCompleter } from "./mock-completer.js";
-import { MeetingNotesService, type MeetingNotesCompleter } from "./summary-service.js";
+import { MeetingNotesService, type MeetingBriefingResearcher, type MeetingNotesCompleter } from "./summary-service.js";
 
 const TRANSCRIPT = [
   "[00:05] me: Thanks for joining, everyone.",
@@ -320,6 +320,75 @@ describe("composeMeetingBriefing", () => {
     const [event] = await askStep2(new MeetingNotesService({ completer: fixedCompleter(reply) }), BRIEFING);
     expect(event).toMatchObject({ type: "meetingBriefingResult", commandId: "cmd-2", ok: false });
     expect(event).not.toHaveProperty("result");
+  });
+
+  describe("when the user gave it something to work from", () => {
+    const MEMO = "- 가격 인상안 https://www.notion.so/price-plan";
+    type Research = Parameters<MeetingBriefingResearcher["research"]>[0];
+    function researcher(answer: string | Error, seen: Research[] = []): MeetingBriefingResearcher {
+      return {
+        research: async (request) => {
+          seen.push(request);
+          if (answer instanceof Error) throw answer;
+          return answer;
+        },
+      };
+    }
+
+    it("has a Task gather for it and answers with what the Task wrote, giving it the user's documents with the meeting's facts", async () => {
+      const seen: Research[] = [];
+      const calls: Array<{ prompt: string }> = [];
+      const service = new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" }), calls), researcher: researcher("  **읽은 자료에서**\n인상 폭 5% (가격 인상안)  ", seen) });
+      const [event] = await askStep2(service, { ...BRIEFING, memo: MEMO, context: "민지는 구매 담당", instructions: "주간 회의는 #growth를 훑어 줘", note: "더 짧게" });
+
+      expect(event).toEqual({ type: "meetingBriefingResult", commandId: "cmd-2", ok: true, result: { body: "**읽은 자료에서**\n인상 폭 5% (가격 인상안)" } });
+      expect(calls).toEqual([]);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({ meetingId: "meeting-1", title: "가격 검토" });
+      const material = seen[0]!.material;
+      for (const part of ["Meeting title: 가격 검토", "- 민지가 금요일까지 가격표 공유", MEMO, "민지는 구매 담당", "주간 회의는 #growth를 훑어 줘", "더 짧게"]) expect(material).toContain(part);
+      // A later run of the same meeting is told what the user asked just now.
+      expect(seen[0]!.revisionInstruction).toContain("더 짧게");
+    });
+
+    it("writes the plain briefing from the same material when the Task fails, so one still arrives", async () => {
+      const calls: Array<{ prompt: string }> = [];
+      const logs: string[] = [];
+      const service = new MeetingNotesService({
+        completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" }), calls),
+        researcher: researcher(new Error("The briefing's Task did not finish in time.")),
+        log: (event) => logs.push(event),
+      });
+      const [event] = await askStep2(service, { ...BRIEFING, memo: MEMO });
+
+      expect(event).toMatchObject({ ok: true, result: { body: "모델이 쓴 브리핑" } });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]!.prompt).toContain(MEMO);
+      expect(logs).toContain("meeting briefing task failed, writing without it");
+    });
+
+    it("stops instead of writing the plain briefing when the asking socket closed", async () => {
+      const calls: Array<{ prompt: string }> = [];
+      const socket = new FakeSocket();
+      const service = new MeetingNotesService({
+        completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" }), calls),
+        researcher: { research: (_request, signal) => new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(new Error("The briefing was cancelled.")))) },
+      });
+      const asking = askStep2(service, { ...BRIEFING, memo: MEMO }, socket);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      socket.emit("close");
+
+      expect(await asking).toMatchObject([{ ok: false, error: "The briefing was cancelled." }]);
+      expect(calls).toEqual([]);
+    });
+
+    it("asks no Task for a meeting the user wrote nothing on", async () => {
+      const seen: Research[] = [];
+      const service = new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "모델이 쓴 브리핑" })), researcher: researcher("unused", seen) });
+      const [event] = await askStep2(service, { ...BRIEFING, memo: "   " });
+      expect(event).toMatchObject({ ok: true, result: { body: "모델이 쓴 브리핑" } });
+      expect(seen).toEqual([]);
+    });
   });
 
   it("is deterministic with the mock runtime", async () => {

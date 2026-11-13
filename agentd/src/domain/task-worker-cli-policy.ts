@@ -16,6 +16,12 @@ const WORKER_ALLOWED_COMMANDS: ReadonlySet<string> = new Set([
   "settings-get",
   "mcp-list",
   "alarm-list",
+  // Meetings, read only: a Task that gathers for a briefing looks up earlier meetings. Nothing here records, edits, or hands off.
+  "meeting-list",
+  "meeting-show",
+  "meeting-search",
+  "meeting-transcript",
+  "meeting-actions",
   // Existing Pickles: send input and tidy them. None of these starts a new agent. Stopping a Pickle
   // (`pickle-abort`), creating one, and changing dock groups stay with the main agent.
   "pickle-followup",

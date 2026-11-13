@@ -179,7 +179,10 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
   // Unfinished Tasks are recorded as interrupted before their workers are asked to exit; the
   // bound keeps a stuck worker from holding shutdown (its stdin closes with this process anyway).
   await Promise.race([
-    services.mainTasks?.close().catch((error) => logAgentd("main task shutdown failed", { error: error instanceof Error ? error.message : String(error) })),
+    Promise.all([
+      services.mainTasks?.close().catch((error) => logAgentd("main task shutdown failed", { error: error instanceof Error ? error.message : String(error) })),
+      services.meetingBriefingTasks?.close().catch((error) => logAgentd("meeting briefing task shutdown failed", { error: error instanceof Error ? error.message : String(error) })),
+    ]),
     new Promise((resolve) => setTimeout(resolve, 5_000).unref()),
   ]);
   services.memoryDreaming?.stop();

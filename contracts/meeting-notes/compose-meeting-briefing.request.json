@@ -9,5 +9,9 @@
   "description": "Walk through the new pricing sheet.",
   "pastMeetings": [
     { "title": "Weekly sync", "date": "2026-10-30", "summary": "Pricing and the review room.", "openActions": ["Minji sends the pricing sheet by Friday"] }
-  ]
+  ],
+  "context": "Minji leads purchasing at the partner.",
+  "memo": "- Price plan https://www.notion.so/price-plan\n- Last week's thread https://example.slack.com/archives/C1/p1",
+  "instructions": "For the weekly sync, skim the last week of #growth.",
+  "note": "Shorter, please."
 }

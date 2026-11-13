@@ -144,7 +144,7 @@ export interface MeetingServiceOptions {
 }
 
 const SEARCH_LIMIT = 200;
-const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "calendarSync", "briefings", "briefingLeadMinutes", "detectCalls", "liveCandidates"];
+const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "calendarSync", "briefings", "briefingLeadMinutes", "briefingInstructions", "detectCalls", "liveCandidates"];
 /** The `host_meta` key of the one-time pass that marks unclear lines in transcripts stored before the policy existed. */
 const UNCLEAR_TEXT_PASS_KEY = "meeting-unclear-text-pass-v1";
 /**
@@ -433,7 +433,7 @@ export class MeetingService {
     summarizeMeeting: (command) => ({ meeting: command.scheduledOnly ? this.runScheduledSummary(this.resolve(command.meetingId)) : this.summarizeAgain(this.resolve(command.meetingId)) }),
     setMeetingVoiceName: (command) => ({ meeting: this.setVoiceName(this.resolve(command.meetingId), command) }),
     addMeetingMemo: (command) => ({ meeting: this.addMemo(this.resolve(command.meetingId), command) }),
-    setMeetingContext: (command) => ({ meeting: this.patchedDetail(this.resolve(command.meetingId), { context: meetingContext(command.text) }) }),
+    setMeetingContext: (command) => ({ meeting: this.setContext(this.resolve(command.meetingId), meetingContext(command.text)) }),
     markMeetingNotesRead: (command) => ({ meeting: this.markNotesRead(this.resolve(command.meetingId)) }),
     setMeetingMemo: (command) => ({ meeting: this.setMemo(this.resolve(command.meetingId), command) }),
     finishMeetingTranscriptWithApple: (command) => ({ meeting: this.finishWithApple(this.resolve(command.meetingId)) }),
@@ -469,6 +469,7 @@ export class MeetingService {
       calendarSync: command.calendarSync ?? before.calendarSync,
       briefings: command.briefings ?? before.briefings,
       briefingLeadMinutes: command.briefingLeadMinutes ?? before.briefingLeadMinutes,
+      briefingInstructions: command.briefingInstructions?.trim() ?? before.briefingInstructions,
       detectCalls: command.detectCalls ?? before.detectCalls,
       liveCandidates: command.liveCandidates ?? before.liveCandidates,
     };
@@ -489,7 +490,7 @@ export class MeetingService {
   /** Writes the briefing outside the line (the primary takes seconds); the answer is the meeting as it is afterwards. */
   private async writeBriefing(command: Extract<MeetingCommand, { type: "writeMeetingBriefing" }>): Promise<MeetingCommandResult> {
     const meetingId = await this.serialize(() => this.resolve(command.meetingId).id);
-    await this.planner.writeBriefing(meetingId, { automatic: false, deliverAt: command.deliverAt !== undefined ? Date.parse(command.deliverAt) : undefined });
+    await this.planner.writeBriefing(meetingId, { automatic: false, deliverAt: command.deliverAt !== undefined ? Date.parse(command.deliverAt) : undefined, note: command.note });
     return this.serialize(() => ({ meeting: this.detail(this.resolve(meetingId)) }));
   }
 
@@ -1154,7 +1155,14 @@ export class MeetingService {
   private saveMemo(record: MeetingRecord, text: string): MeetingDetail {
     const memo = meetingMemo(text);
     if (memo !== null && [...memo].length > MEETING_MEMO_MAX_CHARS) throw new MeetingError("meetingInvalid", `A meeting's memo keeps at most ${MEETING_MEMO_MAX_CHARS} characters.`);
+    if (memo !== (record.memo ?? null)) this.planner.materialChanged(record);
     return this.patchedDetail(record, { memo });
+  }
+
+  /** Like the memo, a context that really changed tells the planner: a planned meeting's briefing read the old text. */
+  private setContext(record: MeetingRecord, context: string | null): MeetingDetail {
+    if (context !== (record.context ?? null)) this.planner.materialChanged(record);
+    return this.patchedDetail(record, { context });
   }
 
   // MARK: Events, planned meetings, edits

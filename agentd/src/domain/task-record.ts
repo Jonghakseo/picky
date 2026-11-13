@@ -3,6 +3,8 @@
  * See `runtime/task/PROVENANCE.md` for where the engine came from.
  */
 export type TaskTier = "fast" | "balanced" | "powerful";
+/** Under the app support directory: the Tasks that gather for meeting briefings, apart from the main agent's `main-tasks`. */
+export const MEETING_BRIEFING_TASKS_DIRECTORY = "meeting-briefing-tasks";
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export interface ModelSelection {
   provider: string;

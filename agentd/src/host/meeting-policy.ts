@@ -117,6 +117,13 @@ export const CALENDAR_SYNC_WINDOW_MS = 36 * 60 * 60_000;
 export const CALENDAR_SYNC_INTERVAL_MS = 15 * 60_000;
 /** A briefing is written this long before it arrives, so the primary has time and a late tick still lands before the meeting. */
 export const BRIEFING_HEAD_START_MS = 15 * 60_000;
+/**
+ * A briefing the user gave something to work from (a memo, context, or standing instructions) is gathered by a Task in the primary,
+ * which opens the user's links and takes minutes: it starts this long before it arrives.
+ */
+export const BRIEFING_RESEARCH_HEAD_START_MS = 30 * 60_000;
+/** A memo or context changed after its briefing was written: the briefing is written again once they have been left alone this long. */
+export const BRIEFING_REWRITE_QUIET_MS = 60_000;
 /** Only meetings starting within this window are briefed. */
 export const BRIEFING_WINDOW_MS = 24 * 60 * 60_000;
 export const BRIEFING_PAST_MEETINGS = 5;

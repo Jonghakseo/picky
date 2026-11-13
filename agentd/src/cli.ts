@@ -14,7 +14,7 @@ import { taskWorkerCliRefusal } from "./domain/task-worker-cli-policy.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt, parseAlarmDuration } from "./cli/alarm-time.js";
 import { registerInboxCommands } from "./cli/inbox-cli.js";
 import { registerGmailCommands } from "./cli/gmail-cli.js";
-import { registerMeetingCommands } from "./cli/meeting-cli.js";
+import { MEETING_BRIEF_CLI_TIMEOUT_MS, registerMeetingCommands } from "./cli/meeting-cli.js";
 import {
   decodePickleListCursor,
   formatPickleListFooter,
@@ -733,8 +733,8 @@ registerGmailCommands(program, {
 });
 
 registerMeetingCommands(program, {
-  // A briefing waits for the primary to write it (up to 120 s on the Host's link); everything else answers at once.
-  send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: command.type === "writeMeetingBriefing" ? 150_000 : 60_000 }),
+  // A briefing waits for the primary to write it (up to 11 minutes on the Host's link when a Task gathers for it); everything else answers at once.
+  send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: command.type === "writeMeetingBriefing" ? MEETING_BRIEF_CLI_TIMEOUT_MS : 60_000 }),
   run: runWithErrorHandling,
   fail,
 });

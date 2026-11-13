@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp } from "../../protocol-base.js";
 import {
-  CalendarEventSchema, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingIdSchema, MeetingSummaryResultSchema, MeetingVoiceNameSchema,
+  CalendarEventSchema, MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingIdSchema, MeetingSummaryResultSchema, MeetingVoiceNameSchema,
 } from "../../domain/meeting.js";
 
 /**
@@ -47,6 +47,11 @@ export const meetingNotesCommandSchemas = [
       summary: z.string(),
       openActions: z.array(z.string()),
     })).max(20),
+    /** The user's own documents on the meeting, and what they asked of briefings: with any of them the primary gathers before it writes. */
+    context: z.string().max(4000).optional(),
+    memo: z.string().max(20_000).optional(),
+    instructions: z.string().max(MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS).optional(),
+    note: z.string().max(MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS).optional(),
   }),
   /** The Host asks for promises in a stretch of live transcript. */
   CommandBaseSchema.extend({

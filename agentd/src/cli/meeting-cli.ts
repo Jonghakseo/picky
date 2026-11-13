@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { readOptionalCliCallerContext } from "./caller-context.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt } from "./alarm-time.js";
 import { MeetingCommandResultEventSchema } from "../host/meeting-protocol.js";
+import { MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS } from "../domain/meeting.js";
 import { MEETING_MEMO_MAX_CHARS } from "../domain/meeting-memo.js";
 import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
 import { parseMeetingOffset, parseMeetingReference } from "../domain/meeting-reference.js";
@@ -392,11 +393,22 @@ export function parseBriefLead(value: string): number {
   return minutes;
 }
 
+/** `meeting-brief` outlasts the Host's wait for the primary (`DEFAULT_MEETING_BRIEFING_RESEARCH_TIMEOUT_MS`, 11 minutes), so the Host's own error is the one printed. */
+export const MEETING_BRIEF_CLI_TIMEOUT_MS = 12 * 60_000;
+
+/** Standing briefing instructions or a note to one briefing: at most `MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS` characters. */
+function parseBriefText(value: string, flag: string): string {
+  const text = value.trim();
+  if ([...text].length > MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS) throw new MeetingCliInputError(`${flag} is at most ${MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS} characters`);
+  return text;
+}
+
 export interface MeetingSettingsOptions {
   transcriber?: string;
   calendarSync?: string;
   briefings?: string;
   briefLead?: string;
+  briefInstructions?: string;
   detectCalls?: string;
   liveCandidates?: string;
 }
@@ -408,18 +420,25 @@ export function buildMeetingSettingsCommand(options: MeetingSettingsOptions): Me
     ...(options.calendarSync !== undefined ? { calendarSync: parseOnOff(options.calendarSync, "--calendar-sync") } : {}),
     ...(options.briefings !== undefined ? { briefings: parseOnOff(options.briefings, "--briefings") } : {}),
     ...(options.briefLead !== undefined ? { briefingLeadMinutes: parseBriefLead(options.briefLead) } : {}),
+    ...(options.briefInstructions !== undefined ? { briefingInstructions: parseBriefText(options.briefInstructions, "--brief-instructions") } : {}),
     ...(options.detectCalls !== undefined ? { detectCalls: parseOnOff(options.detectCalls, "--detect-calls") } : {}),
     ...(options.liveCandidates !== undefined ? { liveCandidates: parseOnOff(options.liveCandidates, "--live-candidates") } : {}),
   };
   return Object.keys(changes).length > 0 ? { type: "setMeetingSettings", ...changes } : { type: "getMeetingSettings" };
 }
 
-/** `meeting-brief`: write the briefing of a planned meeting now. `--at` is when it arrives (default: the briefing lead before the start). */
-export function buildMeetingBriefCommand(meetingId: string, options: { at?: string }, now: Date): MeetingFrame {
+/**
+ * `meeting-brief`: write the briefing of a planned meeting now. `--at` is when it arrives (default: the briefing lead before the start);
+ * `--note` is what the user asks of this briefing.
+ */
+export function buildMeetingBriefCommand(meetingId: string, options: { at?: string; note?: string }, now: Date): MeetingFrame {
+  const note = options.note !== undefined ? parseBriefText(options.note, "--note") : "";
+  if (options.note !== undefined && note === "") throw new MeetingCliInputError("--note needs some text");
   return {
     type: "writeMeetingBriefing",
     meetingId,
     ...(options.at !== undefined ? { deliverAt: parseMeetingTime(options.at, now, "--at", { allowPast: false }).toISOString() } : {}),
+    ...(note ? { note } : {}),
   };
 }
 
@@ -883,6 +902,7 @@ Examples:
     .option("--calendar-sync <on|off>", "Read upcoming events from the connected Google Calendar into planned meetings")
     .option("--briefings <on|off>", "Write a briefing before planned meetings that have attendees")
     .option("--brief-lead <duration>", "How long before the start a briefing arrives, 1 to 120 minutes, such as 10m or 1h")
+    .option("--brief-instructions <text>", "What every briefing should look into or look like, in the user's words (an empty text \"\" clears it). With it, every briefing is gathered by a Task")
     .option("--detect-calls <on|off>", "The app asks whether to record when a call app starts using the microphone")
     .option("--live-candidates <on|off>", "While recording, look for promises in the live transcript about every two minutes")
     .option("--json", "Emit { schemaVersion: 1, settings } to stdout")
@@ -900,6 +920,7 @@ export function describeSettings(settings: MeetingSettings | undefined): string 
     `calendar-sync: ${onOff(settings.calendarSync)}`,
     `briefings: ${onOff(settings.briefings)}`,
     `brief-lead: ${settings.briefingLeadMinutes}m`,
+    `brief-instructions: ${settings.briefingInstructions.trim() === "" ? "(none)" : settings.briefingInstructions.trim()}`,
     `detect-calls: ${onOff(settings.detectCalls)}`,
     `live-candidates: ${onOff(settings.liveCandidates)}`,
   ].join("\n");
@@ -975,10 +996,11 @@ function registerPlanningCommands({ program, exec, caller }: MeetingCliKit): voi
 
   program
     .command("meeting-brief <meeting>")
-    .description("Write the briefing of a planned meeting now (the primary reads the earlier meetings with the same people or title). It arrives in the inbox before the meeting; writing again replaces one that has not arrived yet. It can take a minute.")
+    .description("Write the briefing of a planned meeting now, from the earlier meetings with the same people or title. When the meeting has a memo or context, the settings hold briefing instructions, or --note is given, a Task gathers for it first: it opens the links the user left there (a Notion page, a Slack thread) with the user's own tools, which takes a few minutes. It arrives in the inbox before the meeting; writing again replaces one that has not arrived yet.")
     .option("--at <time>", `When it arrives (default: the briefing lead before the start; now if that has passed): ${EVENT_TIME_HELP}`)
+    .option("--note <text>", "What the user asks of this briefing, such as another thread to read or a shorter form. It goes to the Task that gathered for this meeting before, which still has what it read")
     .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
-    .action(async (meetingId: string, options: { at?: string; json?: boolean }) => {
+    .action(async (meetingId: string, options: { at?: string; note?: string; json?: boolean }) => {
       await exec(options.json, () => buildMeetingBriefCommand(meetingId, options, new Date()), (result) =>
         result.meeting?.briefingItemId ? `Briefing written (${meetingRef(result, meetingId)}, inbox item ${result.meeting.briefingItemId})` : `No briefing was posted (${meetingRef(result, meetingId)}): the meeting changed while it was written`);
     });

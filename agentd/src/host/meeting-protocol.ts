@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MEETING_MEMO_MAX_CHARS } from "../domain/meeting-memo.js";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema } from "../protocol-base.js";
 import {
+  MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS,
   MEETING_SPEAKER_COUNT_MAX,
   CalendarEventSchema,
   GoogleMeetingEventSchema,
@@ -125,7 +126,8 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   /**
    * Replaces the meeting's memo (Markdown; empty text clears it). The Hub sends the memo it opened as `base`: if only lines were added
    * since (the card, while recording), they stay after the saved text; if anything else changed it, the command fails with
-   * `meetingMemoChanged` and the editor loads the memo again. Without `base` (CLI, main agent) it just replaces. Nothing reruns.
+   * `meetingMemoChanged` and the editor loads the memo again. Without `base` (CLI, main agent) it just replaces. Nothing reruns,
+   * except that a planned meeting's briefing, once written, is written again about a minute after its memo or context changes.
    */
   CommandBaseSchema.extend({ type: z.literal("setMeetingMemo"), meetingId: MeetingIdSchema, text: z.string().max(MEETING_MEMO_MAX_CHARS), base: z.string().max(MEETING_MEMO_MAX_CHARS).optional() }),
   /**
@@ -197,6 +199,8 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     calendarSync: z.boolean().optional(),
     briefings: z.boolean().optional(),
     briefingLeadMinutes: z.number().int().min(1).max(120).optional(),
+    /** Replaces the standing briefing instructions; empty text clears them. */
+    briefingInstructions: z.string().max(MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS).optional(),
     detectCalls: z.boolean().optional(),
     liveCandidates: z.boolean().optional(),
   }),
@@ -209,8 +213,16 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
    * cancelled or declined ones. Nothing is stored; planned meetings stay what `syncMeetingCalendar` makes.
    */
   CommandBaseSchema.extend({ type: z.literal("listCalendarEvents"), from: isoTimestamp, to: isoTimestamp }),
-  /** Write (or rewrite) the briefing of a planned meeting. Without `deliverAt` it arrives `briefingLeadMinutes` before the start. */
-  CommandBaseSchema.extend({ type: z.literal("writeMeetingBriefing"), meetingId: MeetingIdSchema, deliverAt: isoTimestamp.optional() }),
+  /**
+   * Write (or rewrite) the briefing of a planned meeting. Without `deliverAt` it arrives `briefingLeadMinutes` before the start. `note`
+   * is what the user asks of this briefing ("also read this thread", "shorter"); it goes to the same Task that gathered for it before.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("writeMeetingBriefing"),
+    meetingId: MeetingIdSchema,
+    deliverAt: isoTimestamp.optional(),
+    note: z.string().min(1).max(MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS).optional(),
+  }),
   /** Record a planned meeting on its own when it starts. Refused for remote callers like `startMeetingRecording`. */
   CommandBaseSchema.extend({ type: z.literal("setMeetingAutoRecord"), meetingId: MeetingIdSchema, on: z.boolean(), callerContext: PickyCliCallerContextSchema.optional() }),
 

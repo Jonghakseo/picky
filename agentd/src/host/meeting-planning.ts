@@ -1,5 +1,5 @@
 import type { CalendarEvent, MeetingAttendee, MeetingBriefer, MeetingCalendar, MeetingCandidateFinder, MeetingEvent } from "../domain/meeting.js";
-import { meetingAttendees, otherAttendees } from "../domain/meeting.js";
+import { briefingHasUserMaterial, meetingAttendees, otherAttendees } from "../domain/meeting.js";
 import type { LogField } from "../local-log.js";
 import type { InboxItem, InboxSource } from "./inbox-protocol.js";
 import type { InboxPostRequest, InboxPostResult } from "./inbox-service.js";
@@ -9,6 +9,8 @@ import {
   AUTO_RECORD_OPEN_MS,
   BRIEFING_HEAD_START_MS,
   BRIEFING_PAST_MEETINGS,
+  BRIEFING_RESEARCH_HEAD_START_MS,
+  BRIEFING_REWRITE_QUIET_MS,
   BRIEFING_WINDOW_MS,
   briefingMailTitle,
   CALENDAR_SYNC_INTERVAL_MS,
@@ -117,6 +119,10 @@ export class MeetingPlanner {
   private readonly listings = new Map<string, { at: number; value: Promise<CalendarListing> }>();
   private readonly briefings = new Map<string, AbortController>();
   private readonly briefingRetryAt = new Map<string, number>();
+  /** Meetings a briefing check has taken and not finished: an overlapping check leaves them alone. */
+  private readonly briefingClaims = new Set<string>();
+  /** Meetings whose memo or context changed after their briefing was written (or while it was), and when. The entry itself marks one change. */
+  private readonly briefingStale = new Map<string, { at: number }>();
   /** Planned meetings whose automatic recording was left to the user because another meeting, started by hand, was recording. */
   private readonly autoRecordLeft = new Set<string>();
   private readonly live = new Map<string, LiveState>();
@@ -157,6 +163,7 @@ export class MeetingPlanner {
     this.timer = undefined;
     for (const controller of [...this.briefings.values(), ...this.finders.values()]) controller.abort();
     this.briefings.clear();
+    this.briefingStale.clear();
     this.finders.clear();
     this.live.clear();
   }
@@ -187,7 +194,9 @@ export class MeetingPlanner {
     if (this.options.calendar && this.now() >= this.nextSyncAt) {
       await this.syncCalendar(false).catch((error: unknown) => this.log("meeting calendar sync failed", { error: errorText(error) }));
     }
-    await this.writeDueBriefings().catch((error: unknown) => this.log("meeting briefing check failed", { error: errorText(error) }));
+    // Not awaited: a briefing gathered by a Task takes minutes, and the next calendar read must not wait for it. A meeting being
+    // written is claimed, so the next check passes over it.
+    void this.writeDueBriefings().catch((error: unknown) => this.log("meeting briefing check failed", { error: errorText(error) }));
   }
 
   /** Reads the calendar at the next clock check, for a setting that was just turned on. */
@@ -363,41 +372,83 @@ export class MeetingPlanner {
 
   // MARK: Briefings
 
-  /** Writes the briefing of every planned meeting that has attendees, starts within a day, has none yet, and whose time to write has come. */
+  /**
+   * Writes the briefing of every planned meeting that has attendees, starts within a day, and whose time to write has come: one that has
+   * none yet, and one whose memo or context changed since it was written. The due ones are written side by side.
+   */
   private async writeDueBriefings(): Promise<void> {
     const due = await this.port.line(() => {
       const settings = this.store.settings();
       if (this.stopped || !settings.briefings || !this.options.briefer) return [];
       const now = this.now();
       const ids: string[] = [];
+      const planned = new Set<string>();
       for (const record of this.store.meetingsWithStatus("planned")) {
-        if (record.briefingItemId !== undefined || this.briefings.has(record.id) || (this.briefingRetryAt.get(record.id) ?? 0) > now) continue;
-        const event = this.store.getEvent(record.id);
-        if (!event || otherAttendees(meetingAttendees(record.attendees, event)).length === 0) continue;
-        const start = Date.parse(event.start);
-        if (start <= now || start - now > BRIEFING_WINDOW_MS) continue;
-        if (now < start - settings.briefingLeadMinutes * 60_000 - BRIEFING_HEAD_START_MS) continue;
+        planned.add(record.id);
+        if (!this.briefingIsDue(record, settings.briefingLeadMinutes * 60_000, now)) continue;
         ids.push(record.id);
+        this.briefingClaims.add(record.id);
       }
+      // A meeting that started, ended, or was deleted has no briefing left to write again.
+      for (const id of [...this.briefingStale.keys()]) if (!planned.has(id)) this.briefingStale.delete(id);
       return ids;
     });
-    for (const meetingId of due) {
-      if (this.stopped) return;
+    await Promise.all(due.map(async (meetingId) => {
       try {
-        await this.writeBriefing(meetingId, { automatic: true });
+        if (!this.stopped) await this.writeBriefing(meetingId, { automatic: true });
       } catch (error) {
         // The next sync tries again; between, the meeting is left alone so a primary that is down is not asked every clock check.
         this.briefingRetryAt.set(meetingId, this.now() + this.syncIntervalMs);
         this.log("meeting briefing failed", { meetingId, error: errorText(error) });
+      } finally {
+        this.briefingClaims.delete(meetingId);
       }
+    }));
+  }
+
+  /** Whether a planned meeting's briefing should be written at this clock check: it is not being written, has guests, and its time has come. */
+  private briefingIsDue(record: MeetingRecord, leadMs: number, now: number): boolean {
+    if (this.briefings.has(record.id) || this.briefingClaims.has(record.id) || (this.briefingRetryAt.get(record.id) ?? 0) > now) return false;
+    const event = this.store.getEvent(record.id);
+    if (!event || otherAttendees(meetingAttendees(record.attendees, event)).length === 0) return false;
+    const start = Date.parse(event.start);
+    if (start <= now || start - now > BRIEFING_WINDOW_MS) return false;
+    if (record.briefingItemId !== undefined) {
+      // Written already: again only when the user's memo or context changed since, and has been left alone for a moment.
+      const stale = this.briefingStale.get(record.id);
+      return stale !== undefined && now - stale.at >= BRIEFING_REWRITE_QUIET_MS;
     }
+    const headStart = briefingHasUserMaterial(this.userMaterial(record)) ? BRIEFING_RESEARCH_HEAD_START_MS : BRIEFING_HEAD_START_MS;
+    return now >= start - leadMs - headStart;
+  }
+
+  /** What the user gave a meeting's briefing to work from: the meeting's own context and memo, and the standing instructions. */
+  private userMaterial(record: MeetingRecord): { context?: string; memo?: string; instructions?: string } {
+    const instructions = this.store.settings().briefingInstructions.trim();
+    return {
+      ...(record.context ? { context: record.context } : {}),
+      ...(record.memo ? { memo: record.memo } : {}),
+      ...(instructions ? { instructions } : {}),
+    };
+  }
+
+  /**
+   * A planned meeting's memo or context changed (called inside the line of changes). A briefing that is written already, or being
+   * written now, read the old text: it is written again once the documents have been left alone for a moment. One not written yet
+   * reads them when its time comes.
+   */
+  materialChanged(record: MeetingRecord): void {
+    if (record.status !== "planned") return;
+    if (record.briefingItemId === undefined && !this.briefings.has(record.id) && !this.briefingClaims.has(record.id)) return;
+    this.briefingStale.set(record.id, { at: this.now() });
   }
 
   /**
    * `writeMeetingBriefing`, and the automatic briefing: asks the primary outside the line, then posts the result to arrive `briefingLeadMinutes`
    * before the start (or at `deliverAt`; now when that time has passed). Writing again replaces the one that has not arrived yet, through the same key.
+   * With the user's context, memo, standing instructions, or `note`, the primary gathers for it with a Task, which takes minutes.
    */
-  async writeBriefing(meetingId: string, options: { automatic: boolean; deliverAt?: number | undefined }): Promise<void> {
+  async writeBriefing(meetingId: string, options: { automatic: boolean; deliverAt?: number | undefined; note?: string | undefined }): Promise<void> {
     const briefer = this.options.briefer;
     const controller = new AbortController();
     const prepared = await this.port.line(() => {
@@ -413,6 +464,8 @@ export class MeetingPlanner {
       const attendees = meetingAttendees(record.attendees, event);
       return {
         title: event.title,
+        // This run reads the documents as they are now: a change marked before it is answered by it, one marked during it is not.
+        stale: this.briefingStale.get(record.id),
         request: {
           meetingId: record.id,
           title: event.title,
@@ -422,6 +475,8 @@ export class MeetingPlanner {
           ...(event.location ? { location: event.location } : {}),
           ...(event.conferenceUrl ? { conferenceUrl: event.conferenceUrl } : {}),
           pastMeetings: this.pastMeetings(record, { title: event.title, attendees }),
+          ...this.userMaterial(record),
+          ...(options.note?.trim() ? { note: options.note.trim() } : {}),
         },
       };
     });
@@ -451,6 +506,7 @@ export class MeetingPlanner {
           throw new MeetingError("meetingWriteFailed", `The briefing could not be posted: ${errorText(error)}`);
         }
         this.briefingRetryAt.delete(record.id);
+        if (prepared.stale && this.briefingStale.get(record.id) === prepared.stale) this.briefingStale.delete(record.id);
       });
     } catch (error) {
       if (error instanceof MeetingError) throw error;
@@ -694,6 +750,7 @@ export class MeetingPlanner {
   forget(meetingId: string): void {
     this.forgetLive(meetingId);
     this.briefingRetryAt.delete(meetingId);
+    this.briefingStale.delete(meetingId);
     this.autoRecordLeft.delete(meetingId);
   }
 }

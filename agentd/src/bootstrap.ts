@@ -544,7 +544,7 @@ function createDaemonInboxAccess(
  */
 function createDaemonVaultAccess(config: AgentdConfig, supervisorRef: { current?: SessionSupervisor }, server: () => AgentdServer): VaultAccess {
   return new DaemonVaultAccess({
-    request: (sessionId, operation) => server().vaultRequests.request(sessionId, operation),
+    request: (sessionId, operation, timeoutMs) => (timeoutMs === undefined ? server().vaultRequests.request(sessionId, operation) : server().vaultRequests.request(sessionId, operation, timeoutMs)),
     sessionLabel: (sessionId) => sessionId === MAIN_AGENT_SESSION_ID
       ? supervisorRef.current?.mainAgentDisplayName() ?? config.mainAgentDisplayName ?? DEFAULT_MAIN_AGENT_DISPLAY_NAME
       : supervisorRef.current?.get(sessionId)?.title,

@@ -120,6 +120,8 @@ export const VAULT_MAX_TICKETS = 200;
 export const VAULT_OTP_MIN_REMAINING_SECONDS = 3;
 /** Past the end of a code the app is asked again after this long, so the next window has surely begun. */
 export const VAULT_OTP_WAIT_MARGIN_MS = 1_000;
+/** However long the code lives, the wait for the next one ends after this: the daemon's limit for a browser route has to hold (docs 10.4). */
+export const VAULT_OTP_MAX_WAIT_MS = 35_000;
 /** The code's life when the app does not say (the usual time-based step). */
 const OTP_DEFAULT_LIFETIME_SECONDS = 30;
 
@@ -912,7 +914,8 @@ export class VaultService {
         this.record(call, "failed", "vaultFillFailed");
         throw this.requestError("vaultFillFailed", "The one-time code did not change after waiting, so the site would refuse it.");
       }
-      await this.waitUntil(execution, (reused && last ? last.expiresAt : this.now() + lifetime * 1000) + VAULT_OTP_WAIT_MARGIN_MS);
+      const nextWindow = (reused && last ? last.expiresAt : this.now() + lifetime * 1000) + VAULT_OTP_WAIT_MARGIN_MS;
+      await this.waitUntil(execution, Math.min(nextWindow, this.now() + VAULT_OTP_MAX_WAIT_MS));
       if (execution.stop !== undefined) throw this.stoppedError(call, execution);
     }
   }
@@ -945,16 +948,19 @@ export class VaultService {
       }
       if (execution.stop !== undefined) throw this.stoppedError(call, execution);
       const answer = await this.requestEnroll(call, file);
+      // The app has kept the key by now; the site's side may not be done. Nothing is attached to the item for a use that was stopped,
+      // or an item that is off, gone, no longer for this requester, or that has a code of its own now: the app removes its key by itself.
+      if (execution.stop !== undefined) throw this.stoppedError(call, execution);
       const latest = this.options.store.get(call.item.id);
-      if (!latest || latest.kind !== "login") throw this.refuse(latest, call.who, call.target, call.basis, "vaultChanged", undefined, "otpEnroll");
-      if (!latest.otp) {
-        try {
-          this.options.store.update({ ...latest, otp: VAULT_OTP_DEFAULTS, updatedAt: new Date(this.now()).toISOString() });
-        } catch (error) {
-          throw new VaultError("vaultWriteFailed", error instanceof Error ? error.message : String(error));
-        }
-        this.lastCodes.delete(latest.id);
+      const look = lookAtVaultUse(latest, call.who.kind, specOf(use));
+      if (!look.ok || !latest || latest.kind !== "login") throw this.refuse(latest, call.who, call.target, call.basis, look.ok ? "vaultChanged" : look.code, undefined, "otpEnroll");
+      try {
+        this.options.store.update({ ...latest, otp: VAULT_OTP_DEFAULTS, updatedAt: new Date(this.now()).toISOString() });
+      } catch (error) {
+        this.record(call, "failed", "vaultRequestFailed");
+        throw this.requestError("vaultRequestFailed", `The one-time code could not be saved in Picky (${error instanceof Error ? error.message : String(error)}).`);
       }
+      this.lastCodes.delete(latest.id);
       this.finishUse({ ...call, item: latest });
       return { status: "done", enroll: { ...(answer.issuer ? { issuer: answer.issuer } : {}), ...(answer.account ? { account: answer.account } : {}) } };
     } finally {

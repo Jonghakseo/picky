@@ -36,11 +36,48 @@ export interface EngineVaultBrowserOptions {
   invoke?: (tool: string, args: Record<string, unknown>) => Promise<EngineToolReply>;
 }
 
+/** A value this short (one digit of a code typed field by field) cannot be taken out of a sentence without ruining it, so the sentence is not used. */
+const SHORT_VALUE_LENGTH = 2;
+
 /** The engine's text for a failed command: its first line, cut, with the value (if any) taken out. */
 function failureText(reply: EngineToolReply, value?: string): string {
+  if (value !== undefined && value.length <= SHORT_VALUE_LENGTH) return "The command did not work.";
   const firstLine = reply.text.split("\n").find((line) => line.trim() !== "") ?? "The command did not work.";
   const clean = value ? redactVaultValue(firstLine, value, "") : firstLine;
   return clean.length > 200 ? `${clean.slice(0, 199)}…` : clean;
+}
+
+const TAB_LINE = /^(\d+): /;
+const TAB_MARKS = / \[selected\](?: isolatedContext=\S+)?$/;
+
+/** The text of a line's last parenthesis group, with its own parentheses balanced (an address can hold some). */
+function lastParenthesized(line: string): string | undefined {
+  if (!line.endsWith(")")) return undefined;
+  let depth = 0;
+  for (let at = line.length - 1; at >= 0; at -= 1) {
+    if (line[at] === ")") depth += 1;
+    else if (line[at] === "(") {
+      depth -= 1;
+      if (depth === 0) return line.slice(at + 1, -1);
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The tab's address from the engine's own text, for when its structured answer has no list: the `## Pages` section, one tab to a line
+ * (`id: title (address)`, the selected one marked). A title is page text, so a line that claims an id twice is not trusted: no address.
+ */
+function tabUrlFromText(text: string, pageId: string): string | undefined {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => /^## (?:Extension )?Pages\s*$/.test(line));
+  if (start < 0) return undefined;
+  const found: Array<string | undefined> = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^#{1,2} /.test(line)) break;
+    if (TAB_LINE.exec(line)?.[1] === pageId) found.push(lastParenthesized(line.replace(TAB_MARKS, "")));
+  }
+  return found.length === 1 ? found[0] : undefined;
 }
 
 export function createEngineVaultBrowser(options: EngineVaultBrowserOptions = {}): VaultBrowserPort {
@@ -72,9 +109,15 @@ export function createEngineVaultBrowser(options: EngineVaultBrowserOptions = {}
       if (!up) throw new VaultBrowserError("unavailable", "Picky's Chrome connection is not running.");
       const reply = await call("list_pages", {});
       const pages = (reply.structured as { pages?: unknown } | undefined)?.pages;
-      const tab = Array.isArray(pages) ? pages.find((entry: unknown) => typeof entry === "object" && entry !== null && String((entry as { id?: unknown }).id) === pageId) : undefined;
-      const url = (tab as { url?: unknown } | undefined)?.url;
-      if (typeof url !== "string") throw new VaultBrowserError("unavailable", "That tab is not open.");
+      if (Array.isArray(pages)) {
+        const tab = pages.find((entry: unknown) => typeof entry === "object" && entry !== null && String((entry as { id?: unknown }).id) === pageId);
+        const url = (tab as { url?: unknown } | undefined)?.url;
+        if (typeof url !== "string") throw new VaultBrowserError("unavailable", "That tab is not open.");
+        return url;
+      }
+      // The engine's structured answer has no tab list (an engine that changed it): the text of the answer still has one.
+      const url = tabUrlFromText(reply.text, pageId);
+      if (url === undefined) throw new VaultBrowserError("unavailable", "Picky could not read the list of open tabs.");
       return url;
     },
     async fill(pageId, uid, value) { await call("fill", { pageId: page(pageId), uid, value }, value); },

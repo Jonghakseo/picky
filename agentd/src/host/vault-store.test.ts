@@ -52,4 +52,22 @@ describe("the Vault's tables", () => {
     expect(store.listUses({ itemId: "l1", limit: 5 })).toMatchObject([{ route: "browser", approval: "grant" }]);
     database.close();
   });
+
+  it("skips an item whose stored settings cannot be read, keeps the rest, and logs only its id", () => {
+    const database = new PickyDatabase(":memory:");
+    const logged: Array<Record<string, unknown> | undefined> = [];
+    const store = new VaultStore(database, (_event, fields) => { logged.push(fields); });
+    const now = new Date(AT).toISOString();
+    const login = { kind: "login" as const, target: { hosts: ["github.com"], username: "me" }, enabled: true, subject: "both" as const, approval: "ask" as const, notifySeconds: 5, createdAt: now, updatedAt: now };
+    store.insert({ ...login, id: "good", name: "Good" });
+    store.insert({ ...login, id: "bad", name: "Bad", otp: { approval: "ask", notifySeconds: 5 } });
+    database.db.prepare("UPDATE vault_items SET otp = '{not json' WHERE id = 'bad'").run();
+
+    expect(store.list().map((item) => item.id)).toEqual(["good"]);
+    expect(store.get("bad")).toBeUndefined();
+    expect(store.getByName("Bad")).toBeUndefined();
+    expect(store.get("good")).toMatchObject({ name: "Good" });
+    expect(logged).toEqual([{ itemId: "bad" }]);
+    database.close();
+  });
 });

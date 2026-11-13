@@ -7,7 +7,7 @@
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VaultRequestError, type VaultAction, type VaultOutcome } from "../domain/vault.js";
 import { PickyDatabase } from "./picky-db.js";
 import { VaultBrowserError, type VaultBrowserPort } from "./vault-browser.js";
@@ -544,6 +544,21 @@ describe("the one-time code (10.1, 10.4 step 6)", () => {
     expect(tab.clicks).toEqual([]);
   });
 
+  it("waits at most 35 seconds for the next code, whatever life the app says the last one has", async () => {
+    login({ otp: "direct" });
+    app.codes = [{ value: "111111", expiresInSeconds: 300 }];
+    await begin(fill({ fields: withOtp, submit: undefined }));
+
+    let settled = false;
+    const second = refusal(begin(fill({ fields: withOtp, callId: "call-2" }))).finally(() => { settled = true; });
+    await flush();
+    clock.advance(34_000);
+    await flush();
+    expect(settled).toBe(false);
+    clock.advance(1_000);
+    expect((await second).code).toBe("vaultFillFailed");
+  });
+
   it("waits for the next code when the one it got has under three seconds left", async () => {
     login({ otp: "direct" });
     app.codes = [{ value: "111111", expiresInSeconds: 2 }, { value: "222222", expiresInSeconds: 30 }];
@@ -795,6 +810,89 @@ describe("setting up a one-time code through Picky (10.5)", () => {
     expect(service.completeOtpEnroll(new FakeApp(() => service), { requestId: askedId, issuer: "X" })).toBe(false);
     expect(service.completeOtpEnroll(app, { requestId: askedId, issuer: "GitHub" })).toBe(true);
     await expect(pending).resolves.toMatchObject({ status: "done" });
+  });
+});
+
+describe("setting up a one-time code: what happens while the app reads the picture (10.5)", () => {
+  const enroll = (): VaultAction => ({ route: "otpEnroll", callId: "call-9", item: "GitHub", pageId: "3", qr: "4_2" });
+
+  /** The app reads the picture and keeps the key, but answers only when the test says so. Returns the function that answers. */
+  async function holdTheApp(linkId?: string) {
+    login();
+    tab.url = "https://github.com/settings/two_factor_authentication/setup";
+    let askedId = "";
+    app.requestVaultOtpEnroll = (requestId) => { askedId = requestId; };
+    const { ticketId } = needsApproval(await begin(enroll(), PICKLE, {}, linkId));
+    const pending = service.resolve(PICKLE, ticketId, "once", linkId);
+    const outcome = pending.then((value) => ({ value }), (error: unknown) => ({ error }));
+    await flush();
+    expect(askedId).not.toBe("");
+    return {
+      answer: async () => {
+        service.completeOtpEnroll(app, { requestId: askedId, issuer: "GitHub", account: "me@example.com" });
+        return outcome;
+      },
+    };
+  }
+  const finishedWith = (result: { value?: VaultOutcome; error?: unknown }, code: string): void => {
+    expect(result.error).toBeInstanceOf(VaultRequestError);
+    expect((result.error as VaultRequestError).code).toBe(code);
+  };
+
+  it("attaches the code once the app has answered when nothing changed meanwhile", async () => {
+    const held = await holdTheApp();
+    expect(await held.answer()).toMatchObject({ value: { status: "done" } });
+    expect(store.get(ITEM_ID)).toMatchObject({ otp: { approval: "ask" } });
+  });
+
+  it("does not attach it when the turn was stopped while the app read the picture", async () => {
+    const held = await holdTheApp();
+    service.cancel(PICKLE, "call-9");
+    finishedWith(await held.answer(), "vaultChanged");
+    expect(store.get(ITEM_ID)).not.toHaveProperty("otp");
+    expect(uses()[0]).toMatchObject({ route: "otpEnroll", outcome: "cancelled" });
+  });
+
+  it("does not attach it when the Pickle was deleted meanwhile", async () => {
+    const held = await holdTheApp();
+    service.sessionRemoved(PICKLE);
+    finishedWith(await held.answer(), "vaultChanged");
+    expect(store.get(ITEM_ID)).not.toHaveProperty("otp");
+  });
+
+  it("does not attach it when the daemon's link closed meanwhile", async () => {
+    const held = await holdTheApp("link-1");
+    service.linkClosed("link-1");
+    finishedWith(await held.answer(), "vaultChanged");
+    expect(store.get(ITEM_ID)).not.toHaveProperty("otp");
+  });
+
+  it("does not attach it when the login was turned off meanwhile", async () => {
+    const held = await holdTheApp();
+    service.updateItem(ITEM_ID, { enabled: false });
+    finishedWith(await held.answer(), "vaultChanged");
+    expect(store.get(ITEM_ID)).not.toHaveProperty("otp");
+  });
+
+  it("does not attach it when the login stopped being usable by the one who asked", async () => {
+    const held = await holdTheApp();
+    service.updateItem(ITEM_ID, { subject: "main" });
+    finishedWith(await held.answer(), "vaultChanged");
+    expect(store.get(ITEM_ID)).not.toHaveProperty("otp");
+  });
+
+  it("tells the agent, and records it, when the item cannot be saved", async () => {
+    const held = await holdTheApp();
+    vi.spyOn(store, "update").mockImplementation(() => { throw new Error("disk is full"); });
+    finishedWith(await held.answer(), "vaultRequestFailed");
+    expect(uses()[0]).toMatchObject({ route: "otpEnroll", outcome: "failed", detail: "vaultRequestFailed" });
+  });
+
+  it("leaves a code the user registered meanwhile as it is", async () => {
+    const held = await holdTheApp();
+    service.updateItem(ITEM_ID, { otp: { approval: "notify", notifySeconds: 9 } });
+    finishedWith(await held.answer(), "vaultOtpExists");
+    expect(store.get(ITEM_ID)).toMatchObject({ otp: { approval: "notify", notifySeconds: 9 } });
   });
 });
 

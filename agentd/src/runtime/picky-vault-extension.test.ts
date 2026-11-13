@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
+  VAULT_BROWSER_TIMED_OUT,
   VaultRequestError,
   type VaultAccess,
   type VaultAgentErrorCode,
@@ -263,6 +264,15 @@ describe("vault_http_request", () => {
     await expect(run(tools(vault).request, input)).rejects.toThrow(pattern);
   });
 
+  it("tells the agent to look at the page first, not to try again, when a browser route timed out", async () => {
+    const vault = new FakeVault();
+    vault.beginOutcome = new VaultRequestError("vaultUnavailable", VAULT_BROWSER_TIMED_OUT);
+    const message = await run(tools(vault).request, input).catch((error: Error) => error.message);
+    expect(message).toMatch(/take_snapshot/);
+    expect(message).toMatch(/Do not try again/);
+    expect(message).not.toMatch(/Try again in a moment/);
+  });
+
   it("does not tell a missing credential from an off one", async () => {
     const vault = new FakeVault();
     vault.beginOutcome = new VaultRequestError("vaultItemUnavailable", "That credential is not available to you.");
@@ -292,6 +302,15 @@ describe("the approval dialog", () => {
     const ask = vi.fn(async (_request: unknown) => ({ scope: "once" }));
     await askVaultScope(context(ask), { ...PROMPT, requester: { kind: "main", sessionId: "picky", label: "Picky" }, scopes: ["once", "always"] });
     expect((ask.mock.calls[0]![0] as { title: string }).title).toBe('Let Picky use "Sentry API"?');
+  });
+});
+
+describe("the approval dialog for a user name", () => {
+  it("does not say the agent cannot see it typed in: a user name is not a secret", async () => {
+    const ask = vi.fn(async (_request: unknown) => ({ scope: "once" }));
+    await askVaultScope(context(ask), { itemName: "GitHub", requester: PROMPT.requester, target: "github.com/login", route: "browser", secrets: [], scopes: ["once"] });
+    const { description } = ask.mock.calls[0]![0] as { description: string };
+    expect(description).toBe("Picky will type the stored user name on github.com/login.");
   });
 });
 

@@ -1,3 +1,4 @@
+import type { LogField } from "../local-log.js";
 import type { PickyDatabase } from "./picky-db.js";
 import {
   VaultLoginTargetSchema,
@@ -97,21 +98,44 @@ export interface NewVaultUse {
 
 /** `picky.db`'s Vault tables: the items (no value) and their use records. The service is the only writer. */
 export class VaultStore {
-  constructor(private readonly database: PickyDatabase) {}
+  constructor(private readonly database: PickyDatabase, private readonly log?: (event: string, fields?: Record<string, LogField>) => void) {}
 
+  private readonly reported = new Set<string>();
+
+  /** A row that cannot be read (a column's JSON that no longer parses) is skipped, so one bad row does not take the whole list down. Only its id is logged. */
   list(): VaultItem[] {
     const rows = this.database.db.prepare("SELECT * FROM vault_items ORDER BY created_at, id").all() as SqlRow[];
-    return rows.map(itemFromRow);
+    const items: VaultItem[] = [];
+    for (const row of rows) {
+      const item = this.readRow(row);
+      if (item) items.push(item);
+    }
+    return items;
   }
 
+  /** An item that cannot be read is as good as none. */
   get(id: string): VaultItem | undefined {
     const row = this.database.db.prepare("SELECT * FROM vault_items WHERE id = ?").get(id) as SqlRow | undefined;
-    return row ? itemFromRow(row) : undefined;
+    return row ? this.readRow(row) : undefined;
   }
 
   getByName(name: string): VaultItem | undefined {
     const row = this.database.db.prepare("SELECT * FROM vault_items WHERE name_key = ?").get(vaultNameKey(name)) as SqlRow | undefined;
-    return row ? itemFromRow(row) : undefined;
+    return row ? this.readRow(row) : undefined;
+  }
+
+  private readRow(row: SqlRow): VaultItem | undefined {
+    try {
+      return itemFromRow(row);
+    } catch {
+      // Lists are read on every change, so one bad row is logged once.
+      const id = typeof row.id === "string" ? row.id : "";
+      if (!this.reported.has(id)) {
+        this.reported.add(id);
+        this.log?.("vault item unreadable, skipped", { itemId: id });
+      }
+      return undefined;
+    }
   }
 
   insert(item: VaultItem): void {

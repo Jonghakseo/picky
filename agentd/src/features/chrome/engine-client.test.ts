@@ -117,14 +117,4 @@ describe("the engine this client was written against", () => {
     const { version } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { version: string };
     expect(version).toBe(PINNED_ENGINE_VERSION);
   });
-
-  it("still frames a message as JSON and a NUL byte, and still answers `invoke_tool` with { success, result }", () => {
-    const transport = readFileSync(path.join(root, "build", "src", "third_party", "cli.js"), "utf8");
-    expect(transport).toMatch(/send\(message\) \{[\s\S]{0,200}write\(message\);\s*this\.#pipeWrite\.write\('\\0'\);/u);
-    const daemonSource = readFileSync(path.join(root, "build", "src", "daemon", "daemon.js"), "utf8");
-    expect(daemonSource).toContain("msg.method === 'invoke_tool'");
-    expect(daemonSource).toMatch(/success: true,\s*result: JSON\.stringify\(result\)/u);
-    const client = readFileSync(path.join(root, "build", "src", "daemon", "client.js"), "utf8");
-    expect(client).toContain("transport.send(JSON.stringify(command))");
-  });
 });

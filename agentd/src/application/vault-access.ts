@@ -2,6 +2,7 @@ import { HolderRequestBroker } from "./holder-request-broker.js";
 import {
   VaultAgentErrorCodeSchema,
   VaultRequestError,
+  VAULT_BROWSER_TIMED_OUT,
   type VaultAccess,
   type VaultAgentOperation,
   type VaultAgentResult,
@@ -9,6 +10,8 @@ import {
   type VaultDecision,
   type VaultListedItem,
   type VaultOutcome,
+  type VaultResolveCall,
+  type VaultRoute,
 } from "../domain/vault.js";
 
 export const VAULT_UNAVAILABLE = "The Host that keeps the Vault is not connected";
@@ -18,6 +21,11 @@ const VAULT_TIMEOUT = "The Vault did not answer in time";
  * longer than all three (docs/vault-implementation.md 7.2).
  */
 const VAULT_REQUEST_TIMEOUT_MS = 150_000;
+/**
+ * A browser route is longer: a notice (60 s), the password (20 s), the first code (20 s), a wait for the next code (35 s), the second code
+ * (20 s), and the engine's round trips between them (10.4). The Host bounds each step, so this is only the outer limit.
+ */
+export const VAULT_BROWSER_REQUEST_TIMEOUT_MS = 300_000;
 
 /**
  * The daemon's side of the `vaultRequests` link: sends an agent's request to the holder (the Host's link) and settles it with the
@@ -57,8 +65,8 @@ export class VaultRequestHolder<Socket> {
 }
 
 export interface DaemonVaultAccessDeps {
-  /** Sends the operation to the Host over its link (`AgentdServer.vaultRequests`). */
-  request(sessionId: string, operation: VaultAgentOperation): Promise<VaultAgentResult>;
+  /** Sends the operation to the Host over its link (`AgentdServer.vaultRequests`), waiting at most `timeoutMs` (its own default when absent). */
+  request(sessionId: string, operation: VaultAgentOperation, timeoutMs?: number): Promise<VaultAgentResult>;
   /** The session's name for people: the main agent's display name or the Pickle's title. */
   sessionLabel(sessionId: string): string | undefined;
   /** Whether the main agent's turn in flight began from text that came in from outside (`SessionSupervisor.isMainTurnExternal`). Only asked for the main agent. */
@@ -79,27 +87,38 @@ export class DaemonVaultAccess implements VaultAccess {
 
   async begin(sessionId: string, input: VaultBeginInput): Promise<VaultOutcome> {
     const label = this.deps.sessionLabel(sessionId);
+    const call = { route: input.action.route, callId: input.action.callId };
     return this.outcome(await this.ask(sessionId, {
       op: "begin",
       requester: { ...(label ? { label } : {}), externalTurn: this.deps.isExternalTurn(sessionId), hasUI: input.hasUI },
       action: input.action,
-    }));
+    }, call));
   }
 
-  async resolve(sessionId: string, ticketId: string, decision: VaultDecision): Promise<VaultOutcome> {
-    return this.outcome(await this.ask(sessionId, { op: "resolve", ticketId, decision }));
+  async resolve(sessionId: string, ticketId: string, decision: VaultDecision, call?: VaultResolveCall): Promise<VaultOutcome> {
+    return this.outcome(await this.ask(sessionId, { op: "resolve", ticketId, decision }, call));
   }
 
   async cancel(sessionId: string, callId: string): Promise<void> {
     await this.ask(sessionId, { op: "cancel", callId });
   }
 
-  private async ask(sessionId: string, operation: VaultAgentOperation): Promise<VaultAgentResult> {
+  /**
+   * A browser route waits longer than a request. When the daemon gives up on one, the Host is told to stop once (the answer is lost, but
+   * a value not yet typed must not be), and the agent is told the page may already have been touched.
+   */
+  private async ask(sessionId: string, operation: VaultAgentOperation, call?: { route: VaultRoute; callId: string }): Promise<VaultAgentResult> {
+    const browser = call !== undefined && call.route !== "http";
     try {
-      return await this.deps.request(sessionId, operation);
+      return await this.deps.request(sessionId, operation, ...(browser ? [VAULT_BROWSER_REQUEST_TIMEOUT_MS] as const : []));
     } catch (error) {
       if (error instanceof VaultRequestError) throw error;
-      throw new VaultRequestError("vaultUnavailable", error instanceof Error ? error.message : VAULT_UNAVAILABLE);
+      const message = error instanceof Error ? error.message : VAULT_UNAVAILABLE;
+      if (browser && message === VAULT_TIMEOUT) {
+        void this.cancel(sessionId, call.callId).catch(() => undefined);
+        throw new VaultRequestError("vaultUnavailable", VAULT_BROWSER_TIMED_OUT);
+      }
+      throw new VaultRequestError("vaultUnavailable", message);
     }
   }
 

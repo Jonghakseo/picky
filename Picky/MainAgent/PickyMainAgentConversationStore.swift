@@ -99,6 +99,18 @@ final class PickyMainAgentConversationStore: ObservableObject {
         }
     }
 
+    /// The daemon connection dropped, which says nothing about the user's
+    /// accounts. The `.connected` handler asks for the list again, so a lookup
+    /// that has no answer yet keeps waiting with no timeout, and a request whose
+    /// send fails with the drop reports nothing. An answered list stays as it is.
+    func awaitReconnect() {
+        modelRefreshGeneration &+= 1
+        modelTimeoutTask?.cancel()
+        modelTimeoutTask = nil
+        modelOptionsError = nil
+        isLoadingModelOptions = !hasLoadedModelOptions
+    }
+
     func applyModelOptions(_ options: [PickyMainAgentModelOption]) {
         modelTimeoutTask?.cancel()
         modelTimeoutTask = nil

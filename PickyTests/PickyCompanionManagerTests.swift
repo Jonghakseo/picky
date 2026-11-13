@@ -449,6 +449,10 @@ struct PickyCompanionManagerTests {
             store: store, companion: manager, settingsStore: settings, navigator: PickyHubNavigator()
         )
         #expect(store.readiness.modelState == .checking)
+        // At launch the Host refuses the first connections until its primary is
+        // ready. That drop says nothing about the account.
+        manager.handleAgentClientDisconnected()
+        #expect(store.readiness.modelState == .checking)
         #expect(await manager.sendDirectMessage("startup request") == completed)
         #expect(store.isPresented == !completed)
         #expect(client.submissions.count == (completed ? 1 : 0))
@@ -696,7 +700,7 @@ struct PickyCompanionManagerTests {
         manager.mainConversation.beginLoadingModelOptions()
         coordinator.refreshReadiness()
         #expect(store.readiness.modelState == .ready)
-        manager.mainConversation.failLoadingModelOptions(message: L10n.t("onboarding.model.disconnected"))
+        manager.handleAgentClientDisconnected()
         coordinator.refreshReadiness()
         #expect(store.readiness.modelState == .ready, "A daemon disconnect does not mean the account was disconnected")
 

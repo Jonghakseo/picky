@@ -205,9 +205,7 @@ final class PickyHUDNoticePanelsController {
             )
             let hostingView = environment.makeHostingView(AnyView(content))
             let size = CGSize(width: PickyHUDDaemonHealthPanelPolicy.panelWidth, height: ceil(hostingView.fittingSize.height))
-            hostingView.frame = NSRect(origin: .zero, size: size)
-            hostingView.autoresizingMask = [.width, .height]
-            panel.contentView = hostingView
+            Self.install(hostingView, sized: size, in: panel)
             healthPanelsByDisplayID[displayID] = panel
         }
         sync()
@@ -243,6 +241,9 @@ final class PickyHUDNoticePanelsController {
             }
         }
         rebuildAlarmPanels()
+        // The cards stacked below the alarm follow its height.
+        positionChromeAutoAllowPanel()
+        positionVaultNoticePanel()
     }
 
     /// The panel stands in for the dock: it shows only while no display shows one.
@@ -269,9 +270,7 @@ final class PickyHUDNoticePanelsController {
             )
             let hostingView = environment.makeHostingView(AnyView(content))
             let size = CGSize(width: PickyHUDAlarmPanelPolicy.panelWidth, height: ceil(hostingView.fittingSize.height))
-            hostingView.frame = NSRect(origin: .zero, size: size)
-            hostingView.autoresizingMask = [.width, .height]
-            panel.contentView = hostingView
+            Self.install(hostingView, sized: size, in: panel)
             alarmPanelsByDisplayID[displayID] = panel
         }
         positionAlarmPanels()
@@ -318,11 +317,10 @@ final class PickyHUDNoticePanelsController {
         let panel = chromeAutoAllowPanel?.panel ?? PickyHUDArchiveUndoToastPanelFactory.makePanel()
         let hostingView = environment.makeHostingView(AnyView(PickyHUDChromeAutoAllowPanelRoot(presentation: presentation, onAction: onAction)))
         let size = CGSize(width: PickyHUDChromeAutoAllowPanelPolicy.panelWidth, height: ceil(hostingView.fittingSize.height))
-        hostingView.frame = NSRect(origin: .zero, size: size)
-        hostingView.autoresizingMask = [.width, .height]
-        panel.contentView = hostingView
+        Self.install(hostingView, sized: size, in: panel)
         chromeAutoAllowPanel = (displayID, panel)
         positionChromeAutoAllowPanel()
+        positionVaultNoticePanel()
     }
 
     /// The display showing Chrome's dialog when a HUD display does; the dialog's frame is in global top-left coordinates.
@@ -386,9 +384,7 @@ final class PickyHUDNoticePanelsController {
         let panel = vaultNoticePanel?.panel ?? PickyHUDArchiveUndoToastPanelFactory.makePanel()
         let hostingView = environment.makeHostingView(AnyView(PickyHUDVaultNoticePanelRoot(notices: notices, resolutions: resolutions, onAction: onAction)))
         let size = CGSize(width: PickyHUDVaultNoticePanelPolicy.panelWidth, height: ceil(hostingView.fittingSize.height))
-        hostingView.frame = NSRect(origin: .zero, size: size)
-        hostingView.autoresizingMask = [.width, .height]
-        panel.contentView = hostingView
+        Self.install(hostingView, sized: size, in: panel)
         vaultNoticePanel = (displayID, panel)
         positionVaultNoticePanel()
     }
@@ -501,14 +497,24 @@ final class PickyHUDNoticePanelsController {
         )
     }
 
+    /// Puts a measured card into a panel and gives the panel that size. Assigning `contentView` resets the view to the window's
+    /// current size (the factory's 78 points), and AppKit grows the window to the card only after its next layout pass; the
+    /// panel is placed in between, so without this it was placed, and its chrome claimed, at the wrong height.
+    static func install(_ hostingView: NSView, sized size: CGSize, in panel: PickyHUDPanel) {
+        hostingView.frame = NSRect(origin: .zero, size: size)
+        hostingView.autoresizingMask = [.width, .height]
+        panel.contentView = hostingView
+        panel.setContentSize(size)
+    }
+
     /// Notice panels pad their chrome with transparent space for the shadow. Only
     /// the chrome takes clicks; the padding passes them through to the app below.
+    /// The chrome is the panel's frame less the inset *at the time of each pointer
+    /// decision*: the window grows after it is shown, and a rectangle measured at
+    /// claim time left the buttons of a taller card outside it.
     static func claimOnlyVisibleChrome(of panel: PickyHUDPanel, inset: CGFloat) {
         panel.ownsEntireFrameForPointer = false
-        let size = panel.frame.size
-        panel.visibleChromeFrames = [CGRect(
-            x: inset, y: inset,
-            width: max(0, size.width - inset * 2), height: max(0, size.height - inset * 2)
-        )]
+        panel.visibleChromeFrames = []
+        panel.visibleChromeInset = inset
     }
 }

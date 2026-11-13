@@ -34,6 +34,22 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
             if visibleChromeFrames != oldValue { NotificationCenter.default.post(name: Self.chromeDidChange, object: self) }
         }
     }
+    /// A notice card is opaque chrome with a transparent margin for its shadow, and its window grows and shrinks with its content
+    /// (AppKit sizes it after it is shown). Its visible chrome is therefore the window's current frame less this margin on every
+    /// side, read at the moment of each pointer decision instead of measured once: a rectangle measured at an earlier height
+    /// leaves the buttons of a taller card outside it, and clicks fall through to the app below. Nil for the dock, which reports
+    /// its own `visibleChromeFrames`.
+    var visibleChromeInset: CGFloat? {
+        didSet { updateDockPointer(NSEvent.mouseLocation) }
+    }
+    /// The frames, in the panel's top-left space, that take the pointer right now.
+    var pointerChromeFrames: [CGRect] {
+        guard let inset = visibleChromeInset else { return visibleChromeFrames }
+        return [CGRect(
+            x: inset, y: inset,
+            width: max(0, frame.width - inset * 2), height: max(0, frame.height - inset * 2)
+        )]
+    }
     /// `visibleChromeFrames` without hover-only chrome (the resize tab): what a surface beside the dock attaches to.
     private(set) var anchorChromeFrames: [CGRect] = []
     /// Posted when the dock's visible chrome changed, so a surface attached to it (the meeting card) can follow.
@@ -93,7 +109,7 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
             && !hasExpandedPointerCapture
             && !hasMinimizedPointerCapture
             && !PickyHUDInkPassThroughPolicy.contains(
-                point, swiftUIFrames: visibleChromeFrames, panelFrame: frame
+                point, swiftUIFrames: pointerChromeFrames, panelFrame: frame
             )
     }
 

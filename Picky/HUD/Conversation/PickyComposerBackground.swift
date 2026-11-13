@@ -45,6 +45,7 @@ struct PickyComposerBackground: View {
 
     private var fill: Color {
         if isFileDropTargeted { return DS.Colors.accentSubtle.opacity(0.28) }
-        return ownsKeyboard ? DS.Colors.surface3 : DS.Colors.surface2.opacity(0.55)
+        // Typing lifts the field: white in light mode, where surface3 would sink it into a disabled-looking grey.
+        return ownsKeyboard ? Color(light: DS.Colors.surface1, dark: DS.Colors.surface3) : DS.Colors.surface2.opacity(0.55)
     }
 }

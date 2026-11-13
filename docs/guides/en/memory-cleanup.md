@@ -12,7 +12,7 @@ Picky finds duplicate and outdated memories and tidies them up. You choose what 
 
 ## 1
 
-With the Memory Layer plugin installed, Memory in Hub lists the rules and decisions Picky and Pickles remember, and you can edit them. With Automatic memory cleanup on, Picky rereads the related memories while you're away and tidies them. Cleanup sends conversation summaries and memories to the cleanup model, which uses model quota.
+Memory in Hub lists the rules and decisions Picky and Pickles remember, and you can edit them. With Automatic memory cleanup on, Picky rereads the related memories while you're away and tidies them. Cleanup sends conversation summaries and memories to the cleanup model, which uses model quota.
 
 ![Let Picky tidy memories (1)](../../../Picky/Resources/HubGuides/guide-memory-cleanup-1-en.png)
 

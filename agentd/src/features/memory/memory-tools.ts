@@ -92,6 +92,8 @@ export class MemoryToolbox {
   private readonly projects = new Map<string, Promise<string>>();
   /** Persistent entries the last index listed, by ID. */
   private indexed = new Set<string>();
+  /** The session whose index listing is already recorded, so later turns do not take the memory lock again. */
+  private recordedSession: string | undefined;
   private readonly pending = new Set<Promise<void>>();
   private readonly now: () => number;
 
@@ -115,8 +117,11 @@ export class MemoryToolbox {
     const persistent = listed.filter(isPersistent);
     this.indexed = new Set(persistent.map(toolMemoryId));
     const sessionKey = ctx.agent.sessionId();
-    // The turn does not wait for a counter.
-    if (sessionKey && persistent.length > 0) this.background("memory index not recorded", this.options.store.recordIndexed(sessionKey, persistent));
+    // The turn does not wait for a counter. A session is counted once, at its first turn with something listed; a
+    // failed write (the lock was busy) is tried again on the next turn.
+    if (sessionKey && persistent.length > 0 && this.recordedSession !== sessionKey) {
+      this.background("memory index not recorded", this.options.store.recordIndexed(sessionKey, persistent).then(() => { this.recordedSession = sessionKey; }));
+    }
 
     return [
       "",

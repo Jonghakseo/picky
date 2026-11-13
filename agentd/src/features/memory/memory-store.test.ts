@@ -229,6 +229,30 @@ describe("MemoryFileStore", () => {
       expect(usage["새 규칙"]).toMatchObject({ savedAt: new Date(SAVED_AT).toISOString(), savedAtApprox: false });
     });
 
+    it("dates a memory saved again after an older writer deleted it as new, without the deleted one's history", async () => {
+      const saved = await store.save({ scope: "user", topic: "general", title: "규칙", content: "본문", tier: "note" });
+      await store.recordIndexed("session-a", [saved]);
+      await store.recordRecall(saved, true);
+      // Memory Layer 0.6.0 removes the topic and tier files and knows neither the save-time sidecar nor the access file.
+      await fs.rm(path.join(root, "user/general.md"));
+      await fs.rm(path.join(root, "user/general.memory-layer-tiers.json"));
+      expect(Object.keys(await readFiles())).toEqual(expect.arrayContaining(["user/general.memory-layer-times.json", "user/memory-layer-access.json"]));
+
+      clock += 50 * DAY_MS;
+      await store.remember({ scope: "user", topic: "general", title: "규칙", content: "본문", tier: "note" });
+      expect((await store.list()).entries[0].usage).toMatchObject({ savedAt: new Date(clock).toISOString(), savedAtApprox: false, recallCount: 0, indexedSessionCount: 0, trackedSince: null });
+    });
+
+    it("keeps the save time when only the importance changes", async () => {
+      const saved = await store.save({ scope: "user", topic: "general", title: "규칙", content: "본문", tier: "note" });
+      clock += 10 * DAY_MS;
+      const viaHub = await store.save({ scope: "user", topic: "general", title: "규칙", content: "본문", tier: "log" }, saved.memoryId);
+      await store.remember({ scope: "user", topic: "general", title: "규칙", content: "본문", tier: "profile" });
+      const [entry] = (await store.list()).entries;
+      expect(entry).toMatchObject({ memoryId: viaHub.memoryId, tier: "profile" });
+      expect(entry.usage?.savedAt).toBe(new Date(SAVED_AT).toISOString());
+    });
+
     it("keeps the save time of an entry that only moves, and renews it when the text changes", async () => {
       await store.save({ scope: "user", topic: "general", title: "규칙", content: "본문", tier: "profile" });
       clock += 10 * DAY_MS;

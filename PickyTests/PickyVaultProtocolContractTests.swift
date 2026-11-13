@@ -12,22 +12,35 @@ import Testing
 @testable import Picky
 
 private let commandFixtures = [
+    "complete-vault-otp-enroll-failed.command.json",
+    "complete-vault-otp-enroll.command.json",
     "complete-vault-value-request-missing.command.json",
+    "complete-vault-value-request-otp.command.json",
     "complete-vault-value-request.command.json",
     "create-vault-item-defaults.command.json",
+    "create-vault-item-login.command.json",
     "create-vault-item.command.json",
     "list-vault-uses.command.json",
     "remove-vault-item.command.json",
     "resolve-vault-notice.command.json",
+    "revoke-vault-grant-otp.command.json",
     "revoke-vault-grant.command.json",
+    "update-vault-item-otp-removed.command.json",
+    "update-vault-item-otp-settings.command.json",
+    "update-vault-item-otp.command.json",
     "update-vault-item-target.command.json",
     "update-vault-item.command.json",
 ]
 private let eventFixtures = [
     "vault-command-result-item.event.json",
+    "vault-command-result-login.event.json",
     "vault-command-result-uses.event.json",
+    "vault-otp-enroll-requested.event.json",
     "vault-snapshot-empty.event.json",
+    "vault-snapshot-login.event.json",
     "vault-snapshot.event.json",
+    "vault-value-requested-otp.event.json",
+    "vault-value-requested-password.event.json",
     "vault-value-requested.event.json",
 ]
 
@@ -62,6 +75,7 @@ struct PickyVaultProtocolContractTests {
 
     @Test func commandsTheAppBuildsMatchTheirFixtures() throws {
         let sentry = "6f1d2c1e-8f0a-4c55-9a53-1b2f7a1c9e01"
+        let github = "3c2b1a90-7e6d-4f5c-8b4a-9d8e7f6a5b03"
         let built: [String: PickyCommandEnvelope] = [
             "create-vault-item.command.json": .createVaultItem(
                 PickyVaultItemDraft(
@@ -98,6 +112,27 @@ struct PickyVaultProtocolContractTests {
             "resolve-vault-notice.command.json": .resolveVaultNotice("notice-3", action: .cancel, id: "vault-cmd-notice-001"),
             "complete-vault-value-request.command.json": .completeVaultValueRequest("vault-value-9", value: "fixture-not-a-real-token", id: "vault-cmd-value-001"),
             "complete-vault-value-request-missing.command.json": .failVaultValueRequest("vault-value-10", errorCode: "vaultValueMissing", id: "vault-cmd-value-002"),
+            "create-vault-item-login.command.json": .createVaultItem(
+                PickyVaultItemDraft(
+                    id: github, name: "GitHub", kind: .login,
+                    target: PickyVaultTarget(hosts: ["github.com"], username: "me@example.com"),
+                    subject: .main
+                ),
+                id: "vault-cmd-create-101"
+            ),
+            "update-vault-item-otp.command.json": .updateVaultItem(
+                github, patch: PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(approval: .ask, notifySeconds: 5))), id: "vault-cmd-update-101"
+            ),
+            "update-vault-item-otp-settings.command.json": .updateVaultItem(
+                github,
+                patch: PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(approval: .notify, notifySeconds: 10, askTimeout: .clear))),
+                id: "vault-cmd-update-102"
+            ),
+            "update-vault-item-otp-removed.command.json": .updateVaultItem(github, patch: PickyVaultItemPatch(otp: .remove), id: "vault-cmd-update-103"),
+            "revoke-vault-grant-otp.command.json": .revokeVaultGrant(itemId: github, sessionId: "session-42", secret: .otp, id: "vault-cmd-revoke-101"),
+            "complete-vault-value-request-otp.command.json": .completeVaultValueRequest("vault-value-21", value: "000000", expiresInSeconds: 18, id: "vault-cmd-value-101"),
+            "complete-vault-otp-enroll.command.json": .completeVaultOtpEnroll("vault-enroll-3", issuer: "GitHub", account: "me@example.com", id: "vault-cmd-enroll-101"),
+            "complete-vault-otp-enroll-failed.command.json": .failVaultOtpEnroll("vault-enroll-4", errorCode: PickyVaultOtpEnrollErrorCode.noQR, id: "vault-cmd-enroll-102"),
         ]
         #expect(Set(built.keys) == Set(commandFixtures))
         for (name, command) in built {
@@ -162,13 +197,54 @@ struct PickyVaultProtocolContractTests {
         #expect(request == PickyVaultValueRequest(requestId: "vault-value-9", itemId: "6f1d2c1e-8f0a-4c55-9a53-1b2f7a1c9e01", field: "token"))
     }
 
+    @Test func aLoginSnapshotCarriesTheUsernameTheOtpAndWhichSecretEachPermissionCovers() throws {
+        guard case .snapshot(let snapshot) = try decodeEvent("vault-snapshot-login.event.json") else { Issue.record("not a snapshot"); return }
+        let github = try #require(snapshot.items.first)
+        #expect(github.kind == .login && github.target == PickyVaultTarget(hosts: ["github.com"], username: "me@example.com"))
+        #expect(github.otp == PickyVaultOtpSettings(approval: .ask, notifySeconds: 5, askTimeoutSeconds: 30))
+        #expect(snapshot.grants.map(\.secret) == [.otp, .primary])
+        // The two permissions of one Pickle for one item are two rows.
+        #expect(Set(snapshot.grants.map(\.id)).count == 2)
+
+        guard case .commandResult(let created) = try decodeEvent("vault-command-result-login.event.json") else { Issue.record("not a result"); return }
+        #expect(created.item?.kind == .login && created.item?.otp == nil)
+    }
+
+    @Test func aValueRequestNamesWhichValueIsWanted() throws {
+        guard case .valueRequested(let password) = try decodeEvent("vault-value-requested-password.event.json") else { Issue.record("not a value request"); return }
+        #expect(password.field == PickyVaultValueField.password)
+        guard case .valueRequested(let code) = try decodeEvent("vault-value-requested-otp.event.json") else { Issue.record("not a value request"); return }
+        #expect(code.field == PickyVaultValueField.otpCode)
+    }
+
+    @Test func anOtpRegistrationRequestNamesTheImageTheHostTookAndNothingMore() throws {
+        guard case .otpEnrollRequested(let request) = try decodeEvent("vault-otp-enroll-requested.event.json") else { Issue.record("not an enroll request"); return }
+        #expect(request.requestId == "vault-enroll-3" && request.itemId == "3c2b1a90-7e6d-4f5c-8b4a-9d8e7f6a5b03")
+        #expect(request.imagePath.hasSuffix("/vault-tmp/enroll-3.png"))
+    }
+
+    /// An update names the OTP's settings as an object, or removes it with `null`; both survive a round trip and an update that
+    /// leaves the OTP alone says nothing about it.
+    @Test func anOtpPatchKeepsTheDifferenceBetweenSettingRemovingAndLeavingAlone() throws {
+        let roundTripped = try [
+            PickyVaultItemPatch(otp: .remove),
+            PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(approval: .direct))),
+            PickyVaultItemPatch(enabled: false),
+        ].map { patch in
+            try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyVaultItemPatch.self, from: JSONEncoder.pickyAgentProtocolEncoder().encode(patch))
+        }
+        #expect(roundTripped[0].otp == .remove)
+        #expect(roundTripped[1].otp == .set(PickyVaultOtpPatch(approval: .direct)))
+        #expect(roundTripped[2].otp == nil)
+    }
+
     /// A newer Host may add a kind of item or a way of approving; the list the user sees must still load.
     @Test func valuesThisAppDoesNotKnowDoNotBreakTheSnapshot() throws {
         let json = """
         {"id":"e","protocolVersion":"2026-08-25","timestamp":"2026-11-13T02:00:01.000Z","type":"vaultSnapshot","revision":1,
          "items":[
            {"id":"a","name":"Known","kind":"token","target":{"hosts":["a.example"],"header":"Authorization","prefix":""},"enabled":true,"subject":"both","approval":"ask","notifySeconds":5,"createdAt":"2026-11-13T01:00:00.000Z","updatedAt":"2026-11-13T01:00:00.000Z"},
-           {"id":"b","name":"Newer","kind":"login","target":{"hosts":["b.example"],"header":"Authorization","prefix":""},"enabled":true,"subject":"agents","approval":"biometric","notifySeconds":5,"createdAt":"2026-11-13T01:00:00.000Z","updatedAt":"2026-11-13T01:00:00.000Z"}
+           {"id":"b","name":"Newer","kind":"passkey","target":{"hosts":["b.example"],"header":"Authorization","prefix":""},"enabled":true,"subject":"agents","approval":"biometric","notifySeconds":5,"createdAt":"2026-11-13T01:00:00.000Z","updatedAt":"2026-11-13T01:00:00.000Z"}
          ],
          "grants":[],
          "notices":[{"id":"n","itemId":"a","itemName":"Known","requester":{"kind":"scheduler","sessionId":"s"},"target":"GET a.example/","startedAt":"2026-11-13T02:00:00.000Z","firesAt":"2026-11-13T02:00:05.000Z"}]}

@@ -74,17 +74,21 @@ final class PickyGmailSetupPickleLauncher {
     private let defaultCwd: () -> String
     private let openPickle: (String) -> Void
     private let projectionTimeoutNanoseconds: UInt64
+    /// The first message. The Gmail setup's by default; Vault's OTP registration starts a Pickle the same way with its own.
+    private let instruction: () -> String
 
     init(
         sessions: PickySessionListViewModel,
         defaultCwd: @escaping () -> String,
         openPickle: @escaping (String) -> Void,
-        projectionTimeoutNanoseconds: UInt64 = 20_000_000_000
+        projectionTimeoutNanoseconds: UInt64 = 20_000_000_000,
+        instruction: (() -> String)? = nil
     ) {
         self.sessions = sessions
         self.defaultCwd = defaultCwd
         self.openPickle = openPickle
         self.projectionTimeoutNanoseconds = projectionTimeoutNanoseconds
+        self.instruction = instruction ?? { PickyGmailSetup.pickleInstruction(locale: LocaleManager.shared.effectiveLocale) }
     }
 
     /// The new Pickle's id. Throws when it could not be created or the first message was refused.
@@ -96,7 +100,7 @@ final class PickyGmailSetupPickleLauncher {
             try await Task.sleep(nanoseconds: 120_000_000)
         }
         try await sessions.followUp(
-            text: PickyGmailSetup.pickleInstruction(locale: LocaleManager.shared.effectiveLocale),
+            text: instruction(),
             sessionID: sessionID,
             requireAcknowledgement: true
         )

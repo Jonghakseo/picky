@@ -4,8 +4,9 @@
 //
 //  The app's side of Vault (인증 정보). The Host keeps the items, the rules, the remembered permissions, and the use log
 //  (docs/vault-implementation.md): the app draws the snapshot the Host sends and sends the user's changes as commands. The values
-//  of the tokens are the app's alone. They live in the Keychain, and the Host asks for one (`vaultValueRequested`) each time it
-//  uses a token, which this store answers from the Keychain. A value is never cached, logged, or kept in an event.
+//  (a token, a login's password, an OTP seed) are the app's alone. They live in the Keychain, and the Host asks for one
+//  (`vaultValueRequested`) each time it uses it, which this store answers from the Keychain (for an OTP seed, with the code it
+//  makes now, never the seed). A value is never cached, logged, or kept in an event.
 //
 //  Like the inbox and the meetings, the store reads the Vault events from the agent client itself, and the app owns one
 //  instance for the Hub page and the corner card of a waiting use.
@@ -57,8 +58,11 @@ final class PickyVaultStore: ObservableObject {
     @Published private(set) var isConnected = false
     /// What the corner card of a waiting use shows: absent while the user has not answered it.
     @Published private(set) var noticeResolutions: [String: PickyVaultNoticeResolution] = [:]
-    /// The items of the Host's list whose value this Mac does not hold (the item was added from another Mac, or the Keychain lost it).
+    /// The items of the Host's list whose value (the token, or a login's password) this Mac does not hold (the item was added from
+    /// another Mac, or the Keychain lost it).
     @Published private(set) var itemsWithoutValue: Set<String> = []
+    /// The logins that have an OTP on the Host's list whose seed this Mac does not hold.
+    @Published private(set) var itemsWithoutOtp: Set<String> = []
 
     private let environment: Environment
     private var lastRevision = -1
@@ -67,6 +71,9 @@ final class PickyVaultStore: ObservableObject {
     /// Where an add stands from the moment its value is written until the Host's list shows it. The value of such an item has no
     /// item in the list yet, so the cleanup of values the Host does not know must leave it alone.
     private var unconfirmedAdds: [String: AddState] = [:]
+    /// The same for an OTP seed written before the Host's list shows the item's `otp` (a registration from the Hub, or one an agent
+    /// asked for): the cleanup of seeds whose item has no OTP must leave it alone.
+    private var unconfirmedOtps: [String: AddState] = [:]
     private var maintenanceTail: Task<Void, Never> = Task {}
     private var valueCheckSequence = 0
     private var answers: [String: Task<Void, Never>] = [:]
@@ -147,10 +154,12 @@ final class PickyVaultStore: ObservableObject {
         notices = []
         noticeResolutions = [:]
         itemsWithoutValue = []
+        itemsWithoutOtp = []
         hasSnapshot = false
         lastRevision = -1
         // An item the Host took stays in its list; the first list of the next connection is the one to trust.
         unconfirmedAdds = unconfirmedAdds.filter { $0.value != .succeeded }
+        unconfirmedOtps = unconfirmedOtps.filter { $0.value != .succeeded }
     }
 
     func apply(_ event: PickyVaultEvent) {
@@ -158,6 +167,7 @@ final class PickyVaultStore: ObservableObject {
         case .snapshot(let snapshot): apply(snapshot)
         case .commandResult(let result): resolve(result.commandId, with: .success(result))
         case .valueRequested(let request): answer(request)
+        case .otpEnrollRequested(let request): enroll(request)
         }
     }
 
@@ -174,6 +184,7 @@ final class PickyVaultStore: ObservableObject {
         }
         hasSnapshot = true
         settleUnconfirmedAdds()
+        settleUnconfirmedOtps()
         // Values the Host has no item for are left over from a removal that did not finish; the first list of a connection
         // is when to look for them.
         scheduleValueCheck(deletesUnknown: isFirstOfConnection)
@@ -189,18 +200,19 @@ final class PickyVaultStore: ObservableObject {
 
     // MARK: - Items
 
-    /// Adds a token. The value goes to the Keychain first, because the Host asks for it the moment it can use the item. The value
+    /// Adds a token or a login (`input.kind`; the value is the token, or the password). The value goes to the Keychain first, because the Host asks for it the moment it can use the item. The value
     /// is deleted again only when the Host did not take the item: when the Host refused, or never got the command. With no answer
     /// at all (no reply in time, the connection ended) the Host may have the item, so the value stays until the Host's list says
     /// which it is.
     func createItem(_ input: PickyVaultNewItem, value: String) async throws {
-        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A token is pasted, so stray space and line breaks around it are dropped; a password is kept as typed.
+        let value = input.kind == .login ? value : value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { throw PickyVaultStoreError.emptyValue }
         let itemID = UUID().uuidString.lowercased()
         let generation = connectionGeneration
         unconfirmedAdds[itemID] = .inFlight
         do {
-            try environment.values.write(value, itemID: itemID)
+            try environment.values.write(value, itemID: itemID, slot: input.primarySlot)
         } catch {
             unconfirmedAdds[itemID] = nil
             environment.log("vault value not saved item=\(itemID) error=\(Self.describe(error))")
@@ -245,17 +257,20 @@ final class PickyVaultStore: ObservableObject {
         items.removeAll { $0.id == itemID }
         grants.removeAll { $0.itemId == itemID }
         itemsWithoutValue.remove(itemID)
+        itemsWithoutOtp.remove(itemID)
         await deleteValues([itemID], because: "the item was removed")
         // A value that could not be deleted now is no longer an item's: the same pass that runs on a new connection takes it.
         scheduleValueCheck(deletesUnknown: true)
     }
 
-    /// Replaces an item's value. Only the Keychain changes: the Host asks for the value again at the next use.
+    /// Replaces an item's value (the token, or a login's password). Only the Keychain changes: the Host asks for the value again at
+    /// the next use. A password is kept as typed: a space at its end may be part of it.
     func replaceValue(of itemID: String, with value: String) throws {
-        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let slot = primarySlot(of: itemID)
+        let value = slot == .token ? value.trimmingCharacters(in: .whitespacesAndNewlines) : value
         guard !value.isEmpty else { throw PickyVaultStoreError.emptyValue }
         do {
-            try environment.values.write(value, itemID: itemID)
+            try environment.values.write(value, itemID: itemID, slot: slot)
         } catch {
             environment.log("vault value not replaced item=\(itemID) error=\(Self.describe(error))")
             throw PickyVaultStoreError.keychain
@@ -272,10 +287,11 @@ final class PickyVaultStore: ObservableObject {
         try await perform(.listVaultUses(itemId: itemID, limit: limit)).uses ?? []
     }
 
-    /// Takes back "this Pickle may use the item until it ends"; the Pickle is asked again at its next use.
-    func revokeGrant(itemID: String, sessionID: String) async throws {
-        _ = try await perform(.revokeVaultGrant(itemId: itemID, sessionId: sessionID))
-        grants.removeAll { $0.itemId == itemID && $0.sessionId == sessionID }
+    /// Takes back "this Pickle may use the item until it ends"; the Pickle is asked again at its next use. `secret` names the one
+    /// permission to take back (the password's or the OTP's); without it both of the session's go.
+    func revokeGrant(itemID: String, sessionID: String, secret: PickyVaultSecret? = nil) async throws {
+        _ = try await perform(.revokeVaultGrant(itemId: itemID, sessionId: sessionID, secret: secret))
+        grants.removeAll { $0.itemId == itemID && $0.sessionId == sessionID && (secret == nil || $0.secret == secret) }
     }
 
     /// Answers a waiting use. The card stays until the Host's snapshot no longer lists the use: a command that did not go
@@ -292,21 +308,154 @@ final class PickyVaultStore: ObservableObject {
         }
     }
 
+    // MARK: - OTP
+
+    /// Registers the OTP of a login from the Hub: the seed goes to the Keychain, then the Host is told the login has an OTP. The
+    /// seed is deleted again only when the Host did not take it (refused, or never got the command); with no answer at all it stays
+    /// until the Host's list says which it is, like an add. `settings` are the approval the Host applies (its default on a first
+    /// registration); an item that already has an OTP whose seed this Mac lost keeps the settings it has.
+    func registerOtp(itemID: String, totp: PickyTOTP, settings: PickyVaultOtpSettings? = nil) async throws {
+        let generation = connectionGeneration
+        unconfirmedOtps[itemID] = .inFlight
+        do {
+            try environment.values.write(totp.normalizedLink, itemID: itemID, slot: .otp)
+        } catch {
+            unconfirmedOtps[itemID] = nil
+            environment.log("vault otp seed not saved item=\(itemID) error=\(Self.describe(error))")
+            throw PickyVaultStoreError.keychain
+        }
+        // A first registration names the Host's defaults only (no time limit to clear); a kept item sends all three of its numbers.
+        let defaults = PickyVaultOtpSettings.registrationDefault
+        let patch = PickyVaultItemPatch(otp: .set(settings.map(PickyVaultOtpPatch.init) ?? PickyVaultOtpPatch(approval: defaults.approval, notifySeconds: defaults.notifySeconds)))
+        do {
+            _ = try await perform(.updateVaultItem(itemID, patch: patch))
+        } catch {
+            switch error as? PickyVaultStoreError {
+            case .refused?, .notSent?:
+                unconfirmedOtps[itemID] = nil
+                await deleteValues([PickyVaultStoredValue(itemID, .otp)], because: "the OTP was not taken")
+            default:
+                environment.log("vault otp registration has no answer item=\(itemID)")
+                unconfirmedOtps[itemID] = .unknown(generation: generation)
+                settleUnconfirmedOtps()
+            }
+            throw error
+        }
+        // The Host took it; its list has not shown the OTP yet unless it already did.
+        let alreadyListed = items.first { $0.id == itemID }?.otp != nil
+        if let index = items.firstIndex(where: { $0.id == itemID }) { items[index] = items[index].applying(patch) }
+        itemsWithoutOtp.remove(itemID)
+        unconfirmedOtps[itemID] = alreadyListed ? nil : .succeeded
+    }
+
+    /// Removes a login's OTP on the Host, then its seed from the Keychain. A refused removal keeps the seed.
+    func removeOtp(itemID: String) async throws {
+        // While the removal is on its way the item shows no OTP, and a cleanup that looked now would take the seed for a leftover
+        // even if the Host then refuses.
+        unconfirmedOtps[itemID] = .inFlight
+        defer { if unconfirmedOtps[itemID] == .inFlight { unconfirmedOtps[itemID] = nil } }
+        try await update(itemID, patch: PickyVaultItemPatch(otp: .remove))
+        itemsWithoutOtp.remove(itemID)
+        await deleteValues([PickyVaultStoredValue(itemID, .otp)], because: "the OTP was removed")
+        scheduleValueCheck(deletesUnknown: true)
+    }
+
+    /// Reads the setup a login's OTP seed holds, off the main actor. Nil when this Mac holds none (or what it holds is no key).
+    func otpSetup(of itemID: String) async -> PickyTOTP? {
+        let values = environment.values
+        let link = await Task.detached { try? values.read(itemID: itemID, slot: .otp) }.value
+        guard let link, case .success(let totp) = PickyTOTP.parse(link) else { return nil }
+        return totp
+    }
+
+    /// An agent asked for an OTP to be registered from a screenshot of the page that shows its QR. The app reads the QR, keeps the
+    /// seed, and tells the Host only who it is for. The image is the Host's file: it is read, never deleted or moved.
+    private func enroll(_ request: PickyVaultOtpEnrollRequest) {
+        let values = environment.values
+        let requestID = request.requestId
+        let itemID = request.itemId
+        let imagePath = request.imagePath
+        let generation = connectionGeneration
+        answers[requestID] = Task { @MainActor [weak self] in
+            // Reading the image and the Keychain can take a moment, so both leave the main actor.
+            let outcome = await Task.detached { () -> Result<PickyTOTP, PickyVaultOtpEnrollFailure> in
+                switch PickyQRReader.totp(inFileAt: URL(fileURLWithPath: imagePath)) {
+                case .failure(.noQR): return .failure(.noQR)
+                case .failure(.notAKey): return .failure(.unsupported)
+                case .success(let totp):
+                    do {
+                        try values.write(totp.normalizedLink, itemID: itemID, slot: .otp)
+                        return .success(totp)
+                    } catch {
+                        return .failure(.keychain(Self.describe(error)))
+                    }
+                }
+            }.value
+            guard let self else { return }
+            defer { self.answers[requestID] = nil }
+            let command: PickyCommandEnvelope
+            switch outcome {
+            case .success(let totp):
+                // The seed is the item's from now on, though the Host's list shows the OTP only after its answer to this.
+                self.unconfirmedOtps[itemID] = .succeeded
+                command = .completeVaultOtpEnroll(requestID, issuer: totp.issuer, account: totp.account)
+            case .failure(.noQR):
+                command = .failVaultOtpEnroll(requestID, errorCode: PickyVaultOtpEnrollErrorCode.noQR)
+            case .failure(.unsupported):
+                command = .failVaultOtpEnroll(requestID, errorCode: PickyVaultOtpEnrollErrorCode.unsupported)
+            case .failure(.keychain(let description)):
+                self.environment.log("vault otp seed not saved item=\(itemID) error=\(description)")
+                command = .failVaultOtpEnroll(requestID, errorCode: PickyVaultOtpEnrollErrorCode.keychainFailed)
+            }
+            // A request belongs to the connection it came on; the Host that asked is gone.
+            guard self.connectionGeneration == generation else {
+                self.environment.log("vault otp enroll answer dropped, the connection changed request=\(requestID)")
+                return
+            }
+            do {
+                try await self.environment.send(command)
+            } catch {
+                self.environment.log("vault otp enroll answer not sent request=\(requestID)")
+            }
+        }
+    }
+
+    // MARK: - Reading values for the user
+
+    /// An item's token, or a login's password, for the detail dialog's "show" and "copy". Read when the user asks, from the Keychain
+    /// off the main actor; the caller keeps it only while it is on screen. Nil when this Mac holds none.
+    func readValue(of itemID: String) async throws -> String? {
+        let values = environment.values
+        let slot = primarySlot(of: itemID)
+        let read = await Task.detached { Result { try values.read(itemID: itemID, slot: slot) } }.value
+        do { return try read.get() } catch {
+            environment.log("vault value not read for the user item=\(itemID) error=\(Self.describe(error))")
+            throw PickyVaultStoreError.keychain
+        }
+    }
+
+    private func primarySlot(of itemID: String) -> PickyVaultValueSlot {
+        item(id: itemID)?.kind == .login ? .password : .token
+    }
+
     // MARK: - The value holder
 
     /// Answers the Host's request for a value from the Keychain. A missing value and a Keychain failure are different answers:
-    /// the Host tells the agent the first is "not set up" and the second is a failure.
+    /// the Host tells the agent the first is "not set up" and the second is a failure. For `otpCode` the seed stays here and the
+    /// answer is the code it makes now with the seconds it still holds.
     private func answer(_ request: PickyVaultValueRequest) {
         let values = environment.values
         let requestID = request.requestId
         let itemID = request.itemId
-        let isToken = request.field == "token"
+        let field = request.field
         let generation = connectionGeneration
         answers[requestID] = Task { @MainActor [weak self] in
             let command: PickyCommandEnvelope
-            if isToken {
+            switch field {
+            case PickyVaultValueField.token, PickyVaultValueField.password:
+                let slot: PickyVaultValueSlot = field == PickyVaultValueField.token ? .token : .password
                 // The Keychain call can wait on a system prompt, so it leaves the main actor.
-                let read = await Task.detached { Result { try values.read(itemID: itemID) } }.value
+                let read = await Task.detached { Result { try values.read(itemID: itemID, slot: slot) } }.value
                 switch read {
                 case .success(let value?): command = .completeVaultValueRequest(requestID, value: value)
                 case .success(nil): command = .failVaultValueRequest(requestID, errorCode: PickyVaultValueErrorCode.missing)
@@ -314,7 +463,22 @@ final class PickyVaultStore: ObservableObject {
                     self?.environment.log("vault value not read item=\(itemID) error=\(Self.describe(error))")
                     command = .failVaultValueRequest(requestID, errorCode: PickyVaultValueErrorCode.keychainFailed)
                 }
-            } else {
+            case PickyVaultValueField.otpCode:
+                let read = await Task.detached { Result { try values.read(itemID: itemID, slot: .otp) } }.value
+                switch read {
+                case .success(let link?):
+                    if case .success(let totp) = PickyTOTP.parse(link) {
+                        let now = Date()
+                        command = .completeVaultValueRequest(requestID, value: totp.code(at: now), expiresInSeconds: totp.secondsRemaining(at: now))
+                    } else {
+                        command = .failVaultValueRequest(requestID, errorCode: PickyVaultValueErrorCode.missing)
+                    }
+                case .success(nil): command = .failVaultValueRequest(requestID, errorCode: PickyVaultValueErrorCode.missing)
+                case .failure(let error):
+                    self?.environment.log("vault value not read item=\(itemID) error=\(Self.describe(error))")
+                    command = .failVaultValueRequest(requestID, errorCode: PickyVaultValueErrorCode.keychainFailed)
+                }
+            default:
                 command = .failVaultValueRequest(requestID, errorCode: PickyVaultValueErrorCode.missing)
             }
             guard let self else { return }
@@ -341,13 +505,18 @@ final class PickyVaultStore: ObservableObject {
         scheduleValueCheck(deletesUnknown: false)
     }
 
-    /// Deletes the values of items off the main actor, and logs the ones the Keychain would not give up.
+    /// Deletes every secret of items off the main actor, and logs the ones the Keychain would not give up.
     private func deleteValues(_ itemIDs: Set<String>, because reason: String) async {
-        guard !itemIDs.isEmpty else { return }
+        await deleteValues(Set(itemIDs.flatMap { PickyVaultStoredValue.all(of: $0) }), because: reason)
+    }
+
+    /// Deletes these secrets off the main actor, and logs the ones the Keychain would not give up.
+    private func deleteValues(_ stored: Set<PickyVaultStoredValue>, because reason: String) async {
+        guard !stored.isEmpty else { return }
         let values = environment.values
         let failures = await Task.detached {
-            itemIDs.compactMap { itemID -> (String, String)? in
-                do { try values.delete(itemID: itemID); return nil } catch { return (itemID, Self.describe(error)) }
+            stored.compactMap { value -> (String, String)? in
+                do { try values.delete(itemID: value.itemID, slot: value.slot); return nil } catch { return (value.itemID, Self.describe(error)) }
             }
         }.value
         for (itemID, error) in failures {
@@ -355,25 +524,32 @@ final class PickyVaultStore: ObservableObject {
         }
     }
 
-    /// Looks at which values this Mac holds, off the main actor, against the Host's list: items without a value are flagged, and
-    /// when `deletesUnknown` the values of items the Host does not list are deleted. An add that has not shown in the list yet
-    /// is not unknown.
+    /// Looks at which secrets this Mac holds, off the main actor, against the Host's list: items without a value (and logins
+    /// without their OTP seed) are flagged, and when `deletesUnknown` the secrets of items the Host does not list are deleted, and
+    /// so are the seeds of items the Host lists without an OTP. An add or a registration that has not shown in the list yet is not
+    /// unknown.
     private func scheduleValueCheck(deletesUnknown: Bool) {
         let values = environment.values
         let generation = connectionGeneration
         valueCheckSequence += 1
         let sequence = valueCheckSequence
         enqueueMaintenance { [weak self] in
-            let stored = await Task.detached { try? values.storedItemIDs() }.value
+            let stored = await Task.detached { try? values.storedValues() }.value
             guard let self, let stored, self.connectionGeneration == generation, self.hasSnapshot else { return }
             if sequence == self.valueCheckSequence {
-                let missing = Set(self.visibleItems.map(\.id)).subtracting(stored)
+                let missing = Set(self.visibleItems.filter { !stored.contains(PickyVaultStoredValue($0.id, $0.kind == .login ? .password : .token)) }.map(\.id))
                 if missing != self.itemsWithoutValue { self.itemsWithoutValue = missing }
+                let missingOtp = Set(self.visibleItems.filter { $0.otp != nil && !stored.contains(PickyVaultStoredValue($0.id, .otp)) }.map(\.id))
+                if missingOtp != self.itemsWithoutOtp { self.itemsWithoutOtp = missingOtp }
             }
             guard deletesUnknown else { return }
             // Decided now, after the wait: the list and the adds under way are what they are at this moment.
-            let unknown = stored.subtracting(self.items.map(\.id)).subtracting(self.unconfirmedAdds.keys)
-            await self.deleteValues(unknown, because: "the Host has no such item")
+            let listed = Dictionary(self.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let unknown = stored.filter { value in
+                guard let item = listed[value.itemID] else { return self.unconfirmedAdds[value.itemID] == nil }
+                return value.slot == .otp && item.otp == nil && self.unconfirmedOtps[value.itemID] == nil
+            }
+            await self.deleteValues(unknown, because: "the Host has no such item or OTP")
         }
     }
 
@@ -402,6 +578,36 @@ final class PickyVaultStore: ObservableObject {
             guard let self else { return }
             let stillUnlisted = abandoned.subtracting(self.items.map(\.id)).subtracting(self.unconfirmedAdds.keys)
             await self.deleteValues(stillUnlisted, because: "the Host never took the add")
+        }
+    }
+
+    /// Settles the OTP seeds that had no answer, as `settleUnconfirmedAdds` does for an item's value: the Host's list shows the OTP
+    /// (the seed is the item's), or a later connection's list does not (it never was, and the seed is nobody's).
+    private func settleUnconfirmedOtps() {
+        guard hasSnapshot else { return }
+        let withOtp = Set(items.filter { $0.otp != nil }.map(\.id))
+        var abandoned: Set<PickyVaultStoredValue> = []
+        for (itemID, state) in unconfirmedOtps {
+            switch state {
+            case .inFlight: continue
+            case .succeeded:
+                if withOtp.contains(itemID) { unconfirmedOtps[itemID] = nil }
+            case .unknown(let generation):
+                if withOtp.contains(itemID) {
+                    unconfirmedOtps[itemID] = nil
+                } else if connectionGeneration > generation {
+                    unconfirmedOtps[itemID] = nil
+                    abandoned.insert(PickyVaultStoredValue(itemID, .otp))
+                }
+            }
+        }
+        guard !abandoned.isEmpty else { return }
+        enqueueMaintenance { [weak self] in
+            guard let self else { return }
+            let stillWithout = abandoned.filter { value in
+                !self.items.contains { $0.id == value.itemID && $0.otp != nil } && self.unconfirmedOtps[value.itemID] == nil
+            }
+            await self.deleteValues(stillWithout, because: "the Host never took the OTP")
         }
     }
 
@@ -471,6 +677,13 @@ final class PickyVaultStore: ObservableObject {
     }
 }
 
+/// Why an OTP registration from a screenshot did not finish.
+private nonisolated enum PickyVaultOtpEnrollFailure: Error, Sendable {
+    case noQR
+    case unsupported
+    case keychain(String)
+}
+
 /// What a waiting use's card shows besides the countdown: nothing until the user answers it.
 nonisolated enum PickyVaultNoticeResolution: Equatable, Sendable {
     /// The answer is on its way to the Host; the buttons wait.
@@ -482,6 +695,9 @@ nonisolated enum PickyVaultNoticeResolution: Equatable, Sendable {
 /// What the Add dialog collects. The Host fills in what is left out (every method and path, "ask" before use, both kinds of requester).
 nonisolated struct PickyVaultNewItem: Equatable, Sendable {
     var name: String
+    var kind: PickyVaultKind = .token
+    /// A login's username (empty when it has none). Nil for a token.
+    var username: String?
     var hosts: [String]
     var header: String = PickyVaultTarget.defaultHeader
     var prefix: String = PickyVaultTarget.defaultPrefix
@@ -493,11 +709,17 @@ nonisolated struct PickyVaultNewItem: Equatable, Sendable {
     var askTimeoutSeconds: Int?
     var enabled: Bool?
 
+    /// Where the item's value is kept: the token, or a login's password.
+    var primarySlot: PickyVaultValueSlot { kind == .login ? .password : .token }
+
     func draft(id: String) -> PickyVaultItemDraft {
         PickyVaultItemDraft(
             id: id,
             name: name,
-            target: PickyVaultTarget(hosts: hosts, header: header, prefix: prefix, methods: methods, pathPrefixes: pathPrefixes),
+            kind: kind,
+            target: kind == .login
+                ? PickyVaultTarget(hosts: hosts, username: username ?? "")
+                : PickyVaultTarget(hosts: hosts, header: header, prefix: prefix, methods: methods, pathPrefixes: pathPrefixes),
             enabled: enabled,
             subject: subject,
             approval: approval,

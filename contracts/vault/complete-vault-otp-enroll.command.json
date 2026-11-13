@@ -1,0 +1,8 @@
+{
+  "id": "vault-cmd-enroll-101",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultOtpEnroll",
+  "requestId": "vault-enroll-3",
+  "issuer": "GitHub",
+  "account": "me@example.com"
+}

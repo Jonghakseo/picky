@@ -2,10 +2,11 @@
 //  PickyVaultApprovalPresentation.swift
 //  Picky
 //
-//  The question a Pickle or the main agent asks before it uses a Vault token (docs/vault-implementation.md 7.3). It travels as an
-//  `askUserQuestion` whose `presentation` is `vaultUseApproval`, so the HUD and the phone both answer it. This turns that request
-//  into what the Mac shows: the title, the sentence under it, the choices of how long the answer lasts, the Deny / Allow
-//  buttons, and the line that says when silence denies. The daemon's English text stays the fallback for older apps.
+//  The question a Pickle or the main agent asks before it uses a Vault item (docs/vault-implementation.md 7.3, 10): a token on a
+//  request, a login typed into a page, or an OTP registered from a page's QR. It travels as an `askUserQuestion` whose
+//  `presentation` is `vaultUseApproval`, so the HUD and the phone both answer it. This turns that request into what the Mac
+//  shows: the title, the sentence under it, the choices of how long the answer lasts (none when "this time" is the only one), the
+//  Deny / Allow buttons, and the line that says when silence denies. The daemon's English text stays the fallback for older apps.
 //
 
 import Foundation
@@ -16,7 +17,20 @@ struct PickyVaultApprovalPresentation: Equatable {
         case once, session, always
     }
 
+    /// What the agent does with the item: sends a request with a token, types a login into a page, or registers an OTP.
+    enum Route: String {
+        case http, browser, otpEnroll
+    }
+
+    /// A secret of a login the use types in. A page that takes only the username uses none.
+    enum Secret: String {
+        case password, otp
+    }
+
     let itemName: String
+    let route: Route
+    /// The secrets a browser use types, in the order the Host listed them.
+    let secrets: [Secret]
     let requesterKind: PickyVaultRequesterKind
     let requesterLabel: String?
     let target: String
@@ -29,6 +43,14 @@ struct PickyVaultApprovalPresentation: Equatable {
         guard presentation?.code == .vaultUseApproval, let params = presentation?.params,
               let item = params.item, let target = params.target, let kind = params.requesterKind else { return nil }
         itemName = item
+        // A route this build does not know keeps the daemon's own text.
+        if let raw = params.route {
+            guard let known = Route(rawValue: raw) else { return nil }
+            route = known
+        } else {
+            route = .http
+        }
+        secrets = (params.secrets ?? []).compactMap(Secret.init(rawValue:))
         requesterKind = PickyVaultRequesterKind(rawValue: kind) ?? .unknown
         requesterLabel = params.requesterLabel
         self.target = target
@@ -40,11 +62,33 @@ struct PickyVaultApprovalPresentation: Equatable {
     // MARK: Copy
 
     /// "Use the 'Sentry API' token?" The item's name is the user's own text, shown as written.
-    var title: String { L10n.t("vault.approval.card.title", Self.escapeMarkdown(itemName)) }
+    var title: String {
+        let name = Self.escapeMarkdown(itemName)
+        switch route {
+        case .http: return L10n.t("vault.approval.card.title", name)
+        case .browser: return L10n.t("vault.approval.browser.title", name)
+        case .otpEnroll: return L10n.t("vault.approval.enroll.title", name)
+        }
+    }
 
-    /// Who asks and for what, and that the value stays out of reach: Picky attaches it to the request.
+    /// The Allow button: registering an OTP is "Register", the others "Allow".
+    var allowTitle: String { L10n.t(route == .otpEnroll ? "vault.approval.enroll.allow" : "vault.approval.allow") }
+
+    /// Whether the card has a row to choose how long the answer lasts. It has none when "this time" is the only choice.
+    var showsScopeChoice: Bool { scopes != [.once] }
+
+    /// Who asks and for what, and that the value stays out of reach of the conversation: Picky attaches it. An OTP registration
+    /// adds the warning about an authenticator the user already uses.
     var detail: String {
         let target = Self.escapeMarkdown(target)
+        switch route {
+        case .http: return httpDetail(target)
+        case .browser: return browserDetail(target)
+        case .otpEnroll: return "\(enrollDetail(target))\n\n\(L10n.t("vault.approval.enroll.warning"))"
+        }
+    }
+
+    private func httpDetail(_ target: String) -> String {
         switch requesterKind {
         case .pickle:
             if let label = requesterLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
@@ -57,13 +101,57 @@ struct PickyVaultApprovalPresentation: Equatable {
         }
     }
 
+    /// What a login use types, as the sentence names it: "the password and OTP". Only a username when no secret is listed.
+    private var typedText: String {
+        switch (secrets.contains(.password), secrets.contains(.otp)) {
+        case (true, true): L10n.t("vault.approval.browser.what.passwordAndOtp")
+        case (true, false): L10n.t("vault.approval.browser.what.password")
+        case (false, true): L10n.t("vault.approval.browser.what.otp")
+        case (false, false): L10n.t("vault.approval.browser.what.username")
+        }
+    }
+
+    private func browserDetail(_ target: String) -> String {
+        switch requesterKind {
+        case .pickle:
+            if let label = requesterLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
+                return L10n.t("vault.approval.browser.detail.pickle", Self.escapeMarkdown(label), target, typedText)
+            }
+            return L10n.t("vault.approval.browser.detail.pickleUnnamed", target, typedText)
+        case .main, .unknown:
+            return L10n.t("vault.approval.browser.detail.main", target, typedText)
+        }
+    }
+
+    private func enrollDetail(_ target: String) -> String {
+        switch requesterKind {
+        case .pickle:
+            if let label = requesterLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
+                return L10n.t("vault.approval.enroll.detail.pickle", Self.escapeMarkdown(label), target)
+            }
+            return L10n.t("vault.approval.enroll.detail.pickleUnnamed", target)
+        case .main, .unknown:
+            return L10n.t("vault.approval.enroll.detail.main", target)
+        }
+    }
+
+    /// What "always" changes for this use: every secret it types, or the token, is used without asking from then on.
+    private var alwaysDetail: String {
+        guard route == .browser else { return L10n.t("vault.approval.scope.always.detail") }
+        switch (secrets.contains(.password), secrets.contains(.otp)) {
+        case (true, true): return L10n.t("vault.approval.scope.always.detail.passwordAndOtp")
+        case (false, true): return L10n.t("vault.approval.scope.always.detail.otp")
+        default: return L10n.t("vault.approval.scope.always.detail.password")
+        }
+    }
+
     /// The rows under the sentence, one per offered scope.
     var options: [PickyExtensionUiQuestionOption] {
         scopes.map { scope in
             switch scope {
             case .once: PickyExtensionUiQuestionOption(value: scope.rawValue, label: L10n.t("vault.approval.scope.once"))
             case .session: PickyExtensionUiQuestionOption(value: scope.rawValue, label: L10n.t("vault.approval.scope.session"), description: L10n.t("vault.approval.scope.session.detail"))
-            case .always: PickyExtensionUiQuestionOption(value: scope.rawValue, label: L10n.t("vault.approval.scope.always"), description: L10n.t("vault.approval.scope.always.detail"))
+            case .always: PickyExtensionUiQuestionOption(value: scope.rawValue, label: L10n.t("vault.approval.scope.always"), description: alwaysDetail)
             }
         }
     }

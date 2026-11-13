@@ -1,0 +1,7 @@
+{
+  "id": "vault-cmd-enroll-102",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultOtpEnroll",
+  "requestId": "vault-enroll-4",
+  "errorCode": "vaultOtpNoQr"
+}

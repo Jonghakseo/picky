@@ -66019,13 +66019,666 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep your API tokens here and choose which ones the main agent and Pickles may use. The value never enters the conversation, because Picky attaches it to the request."
+            "value": "Keep your web logins and API tokens here and choose which ones the main agent and Pickles may use. The value never enters the conversation, because Picky types it in or attaches it to the request for them."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "API 토큰을 보관하고 메인 에이전트와 피클이 쓸 항목을 정해요. 값은 대화에 넣지 않고 Picky가 요청에 대신 붙여요."
+            "value": "웹 로그인과 API 토큰을 보관하고 메인 에이전트와 피클이 쓸 항목을 정해요. 값은 대화에 넣지 않고 Picky가 대신 입력하거나 요청에 붙여요."
+          }
+        }
+      }
+    },
+    "vault.approval.browser.detail.main": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The main agent wants to enter %2$@ on a page at %1$@. The value never enters the conversation, because Picky fills it in."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트가 %1$@ 페이지에 %2$@ 입력하려고 해요. 값은 대화에 넣지 않고 Picky가 채워요."
+          }
+        }
+      },
+      "comment": "Vault approval sentence, main agent. %1$@: page (host and path). %2$@: what is typed."
+    },
+    "vault.approval.browser.detail.pickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The “%1$@” Pickle wants to enter %3$@ on a page at %2$@. The value never enters the conversation, because Picky fills it in."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%1$@’ 피클이 %2$@ 페이지에 %3$@ 입력하려고 해요. 값은 대화에 넣지 않고 Picky가 채워요."
+          }
+        }
+      },
+      "comment": "Vault approval sentence, a named Pickle. %1$@: Pickle title. %2$@: page. %3$@: what is typed."
+    },
+    "vault.approval.browser.detail.pickleUnnamed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Pickle wants to enter %2$@ on a page at %1$@. The value never enters the conversation, because Picky fills it in."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이 %1$@ 페이지에 %2$@ 입력하려고 해요. 값은 대화에 넣지 않고 Picky가 채워요."
+          }
+        }
+      },
+      "comment": "Vault approval sentence, a Pickle without a title. %1$@: page. %2$@: what is typed."
+    },
+    "vault.approval.browser.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the “%@” login?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 로그인을 써도 될까요?"
+          }
+        }
+      },
+      "comment": "Vault approval title when an agent types a web login into a page. %@: the item's name."
+    },
+    "vault.approval.browser.what.otp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the OTP code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP를"
+          }
+        }
+      },
+      "comment": "What a login use types, as a sentence part. Korean includes the object particle."
+    },
+    "vault.approval.browser.what.password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the password"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호를"
+          }
+        }
+      },
+      "comment": "What a login use types, as a sentence part. Korean includes the object particle."
+    },
+    "vault.approval.browser.what.passwordAndOtp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the password and OTP code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호와 OTP를"
+          }
+        }
+      },
+      "comment": "What a login use types, as a sentence part. Korean includes the object particle."
+    },
+    "vault.approval.browser.what.username": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the username"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아이디를"
+          }
+        }
+      },
+      "comment": "What a login use types, as a sentence part. Korean includes the object particle."
+    },
+    "vault.approval.enroll.allow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Register"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "등록"
+          }
+        }
+      },
+      "comment": "Allow button of the OTP registration approval."
+    },
+    "vault.approval.enroll.detail.main": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The main agent wants to read the QR code on the page at %1$@ and register an OTP. Picky keeps the setup key in this Mac's Keychain."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트가 %1$@ 페이지의 QR을 읽어 OTP를 등록하려고 해요. 설정 키는 Picky가 이 Mac의 키체인에 보관해요."
+          }
+        }
+      },
+      "comment": "OTP registration sentence, main agent. %1$@: page."
+    },
+    "vault.approval.enroll.detail.pickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The “%1$@” Pickle wants to read the QR code on the page at %2$@ and register an OTP. Picky keeps the setup key in this Mac's Keychain."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%1$@’ 피클이 %2$@ 페이지의 QR을 읽어 OTP를 등록하려고 해요. 설정 키는 Picky가 이 Mac의 키체인에 보관해요."
+          }
+        }
+      },
+      "comment": "OTP registration sentence, a named Pickle. %1$@: Pickle title. %2$@: page."
+    },
+    "vault.approval.enroll.detail.pickleUnnamed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Pickle wants to read the QR code on the page at %1$@ and register an OTP. Picky keeps the setup key in this Mac's Keychain."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이 %1$@ 페이지의 QR을 읽어 OTP를 등록하려고 해요. 설정 키는 Picky가 이 Mac의 키체인에 보관해요."
+          }
+        }
+      },
+      "comment": "OTP registration sentence, a Pickle without a title. %1$@: page."
+    },
+    "vault.approval.enroll.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Register an OTP for “%@”?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’에 OTP를 등록할까요?"
+          }
+        }
+      },
+      "comment": "Vault approval title when an agent registers an OTP from a page's QR code. %@: the item's name."
+    },
+    "vault.approval.enroll.warning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you already use an authenticator app, the site may issue a new QR code and that app's codes can stop working."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 인증 앱을 쓰고 있다면 사이트가 새 QR을 만들면서 그 앱의 코드가 멈출 수 있어요."
+          }
+        }
+      }
+    },
+    "vault.approval.scope.always.detail.otp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops asking before using this item's OTP. Applies to the main agent and every Pickle that can use this item"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 항목의 OTP를 앞으로 묻지 않고 써요. 이 항목을 쓸 수 있는 메인 에이전트와 모든 피클에 적용돼요"
+          }
+        }
+      }
+    },
+    "vault.approval.scope.always.detail.password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops asking before using this item's password. Applies to the main agent and every Pickle that can use this item"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 항목의 비밀번호를 앞으로 묻지 않고 써요. 이 항목을 쓸 수 있는 메인 에이전트와 모든 피클에 적용돼요"
+          }
+        }
+      }
+    },
+    "vault.approval.scope.always.detail.passwordAndOtp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops asking before using this item's password and OTP. Applies to the main agent and every Pickle that can use this item"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 항목의 비밀번호와 OTP를 앞으로 묻지 않고 써요. 이 항목을 쓸 수 있는 메인 에이전트와 모든 피클에 적용돼요"
+          }
+        }
+      }
+    },
+    "vault.detail.login.caption": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only entered on pages of these sites and their subdomains."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 사이트와 하위 도메인의 페이지에만 입력해요."
+          }
+        }
+      }
+    },
+    "vault.detail.meta.login": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web login · Stored in this Mac's Keychain"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹 로그인 · 이 Mac의 키체인에 저장"
+          }
+        }
+      }
+    },
+    "vault.detail.otp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP"
+          }
+        }
+      }
+    },
+    "vault.detail.otp.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add OTP"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP 추가"
+          }
+        }
+      }
+    },
+    "vault.detail.otp.copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복사"
+          }
+        }
+      }
+    },
+    "vault.detail.otp.missing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No OTP key on this Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 OTP 키가 없어요"
+          }
+        }
+      }
+    },
+    "vault.detail.otp.missing.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents can't enter the OTP until you add the key again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP 키를 다시 넣기 전에는 에이전트가 OTP를 입력하지 못해요."
+          }
+        }
+      }
+    },
+    "vault.detail.otp.none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not set up"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "등록 안 함"
+          }
+        }
+      }
+    },
+    "vault.detail.otp.readd": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 추가"
+          }
+        }
+      }
+    },
+    "vault.detail.password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호"
+          }
+        }
+      }
+    },
+    "vault.detail.password.new": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New password"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 비밀번호"
+          }
+        }
+      }
+    },
+    "vault.detail.sites": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sites"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이트"
+          }
+        }
+      }
+    },
+    "vault.detail.username": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아이디"
+          }
+        }
+      }
+    },
+    "vault.detail.username.none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "없음"
+          }
+        }
+      }
+    },
+    "vault.detail.value.copied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복사했어요."
+          }
+        }
+      }
+    },
+    "vault.detail.value.copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy value"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "값 복사"
+          }
+        }
+      }
+    },
+    "vault.detail.value.hide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide value"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "값 가리기"
+          }
+        }
+      }
+    },
+    "vault.detail.value.show": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show value"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "값 보기"
+          }
+        }
+      }
+    },
+    "vault.field.password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호"
+          }
+        }
+      }
+    },
+    "vault.field.password.placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the password"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호를 넣어요"
+          }
+        }
+      }
+    },
+    "vault.field.sites": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sites"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이트"
+          }
+        }
+      }
+    },
+    "vault.field.sites.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One per line. A pasted address keeps just the host. It also works on subdomains (google.com also covers accounts.google.com)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한 줄에 하나씩 적어요. 주소를 붙여 넣으면 호스트만 남아요. 하위 도메인에서도 써요(google.com을 적으면 accounts.google.com에서도)."
+          }
+        }
+      }
+    },
+    "vault.field.username": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아이디"
           }
         }
       }
@@ -66042,6 +66695,1049 @@
           "stringUnit": {
             "state": "translated",
             "value": "값은 이 Mac의 키체인에 보관해요. 꺼 둔 항목은 에이전트의 목록에 나오지 않아요."
+          }
+        }
+      }
+    },
+    "vault.form.error.hostNeedsDot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a site with a dot, like google.com: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이트는 google.com처럼 점이 있는 주소로 적어 주세요: %@"
+          }
+        }
+      }
+    },
+    "vault.form.error.passwordMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the password."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호를 넣어 주세요."
+          }
+        }
+      }
+    },
+    "vault.form.error.usernameTooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usernames can be up to %lld characters."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아이디는 %lld자까지 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "vault.grants.secret.otp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP"
+          }
+        }
+      }
+    },
+    "vault.grants.secret.password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호"
+          }
+        }
+      }
+    },
+    "vault.kind.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "종류"
+          }
+        }
+      }
+    },
+    "vault.kind.login": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web login"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹 로그인"
+          }
+        }
+      }
+    },
+    "vault.kind.token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API token"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 토큰"
+          }
+        }
+      }
+    },
+    "vault.otp.account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정"
+          }
+        }
+      }
+    },
+    "vault.otp.add.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가"
+          }
+        }
+      }
+    },
+    "vault.otp.add.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add OTP"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP 추가"
+          }
+        }
+      }
+    },
+    "vault.otp.approval.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set apart from the password."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호와 따로 정해요."
+          }
+        }
+      }
+    },
+    "vault.otp.approval.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before entering OTP"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP 입력 전에"
+          }
+        }
+      }
+    },
+    "vault.otp.badge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP"
+          }
+        }
+      }
+    },
+    "vault.otp.badge.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP set up"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP 등록됨"
+          }
+        }
+      }
+    },
+    "vault.otp.caution": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't delete the authenticator app you use now. If you lose this Mac, the OTP stored here is lost too."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 쓰는 인증 앱은 지우지 마세요. 이 Mac을 잃으면 여기 보관한 OTP도 같이 사라져요."
+          }
+        }
+      }
+    },
+    "vault.otp.confirm.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the site asks for a confirmation code, enter the current code above."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이트가 확인 코드를 요구하면 위의 현재 코드를 입력해요."
+          }
+        }
+      }
+    },
+    "vault.otp.current": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 코드"
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.action.main": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand to the main agent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트에게 맡기기"
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.action.pickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand to a Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에게 맡기기"
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the site's 2-step verification settings in Chrome, reads the QR code to register it, and enters the confirmation code. You can also just ask in the conversation."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome에서 이 사이트의 2단계 인증 설정을 열고, QR을 읽어 등록하고, 확인 코드까지 입력해요. 대화에서 말로 시켜도 돼요."
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.bubble": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand over OTP setup for “%@”"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ OTP 등록 맡기기"
+          }
+        }
+      },
+      "comment": "The conversation's line for the message that hands OTP registration to the main agent. %@: the item's name."
+    },
+    "vault.otp.delegate.caution": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent can see the QR code and key on the setup page while it works."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 화면에 나오는 QR과 키는 그동안 에이전트도 보게 돼요."
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't hand it over. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡기지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on agent use for this item to hand it over."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에이전트가 쓰기를 켜면 맡길 수 있어요."
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.openConversation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open conversation"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화 열기"
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.openPickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 열기"
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handed over. You can follow along in the conversation."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡겼어요. 대화에서 진행을 볼 수 있어요."
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.sent.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the site needs something from you (a CAPTCHA, saving recovery codes), the agent tells you."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이트에서 직접 해야 할 일(캡차, 복구 코드 저장 등)이 나오면 에이전트가 알려요."
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.title.main": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand to the main agent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트에게 맡기기"
+          }
+        }
+      }
+    },
+    "vault.otp.delegate.title.pickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand to a Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에게 맡기기"
+          }
+        }
+      }
+    },
+    "vault.otp.error.clipboardEmpty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The clipboard has no image or setup key."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클립보드에 이미지나 설정 키가 없어요."
+          }
+        }
+      }
+    },
+    "vault.otp.error.invalidSecret": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the setup key. Check that it's correct."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 키를 읽지 못했어요. 키가 맞는지 확인해 주세요."
+          }
+        }
+      }
+    },
+    "vault.otp.error.migrationExport": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This QR code exports several accounts. Use the QR code or setup key of a single account."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 QR은 여러 계정을 내보낸 것이에요. 계정 하나의 QR이나 설정 키를 써 주세요."
+          }
+        }
+      }
+    },
+    "vault.otp.error.noQR": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find a QR code in the image."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미지에서 QR을 찾지 못했어요."
+          }
+        }
+      }
+    },
+    "vault.otp.error.notAKey": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That's not an OTP setup key or an otpauth link."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP 설정 키나 otpauth 링크가 아니에요."
+          }
+        }
+      }
+    },
+    "vault.otp.error.notTimeBased": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only time-based OTPs work, and this isn't one."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시간 기반 OTP가 아니라서 쓸 수 없어요."
+          }
+        }
+      }
+    },
+    "vault.otp.error.screen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the screen. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "vault.otp.error.unsupported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky can't make codes for this kind of OTP yet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 방식의 OTP는 아직 만들 수 없어요."
+          }
+        }
+      }
+    },
+    "vault.otp.image.choose": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 고르기"
+          }
+        }
+      }
+    },
+    "vault.otp.image.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The QR code on the site's 2-step verification setup page. You can also paste a screenshot copied to the clipboard."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이트의 2단계 인증 설정 화면에 나오는 QR이에요. 화면 캡처를 클립보드에 복사한 뒤 붙여넣어도 돼요."
+          }
+        }
+      }
+    },
+    "vault.otp.image.paste": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "붙여넣기"
+          }
+        }
+      }
+    },
+    "vault.otp.image.screen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find QR on screen"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면에서 QR 찾기"
+          }
+        }
+      }
+    },
+    "vault.otp.image.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop a QR image here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR 이미지를 여기에 놓아요"
+          }
+        }
+      }
+    },
+    "vault.otp.issuer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issuer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "발급자"
+          }
+        }
+      }
+    },
+    "vault.otp.key.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the setup key the site shows, or an otpauth:// link."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사이트가 보여 주는 설정 키나 otpauth:// 링크를 붙여 넣어요."
+          }
+        }
+      }
+    },
+    "vault.otp.key.read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽기"
+          }
+        }
+      }
+    },
+    "vault.otp.key.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup key"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 키"
+          }
+        }
+      }
+    },
+    "vault.otp.manual.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add it yourself"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 넣기"
+          }
+        }
+      }
+    },
+    "vault.otp.method": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time-based · %1$lld digits · every %2$lld s"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시간 기반 · %1$lld자리 · %2$lld초"
+          }
+        }
+      },
+      "comment": "How a code is made: number of digits and seconds a code holds."
+    },
+    "vault.otp.method.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방식"
+          }
+        }
+      }
+    },
+    "vault.otp.read.another.image": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use another image"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 이미지로 바꾸기"
+          }
+        }
+      }
+    },
+    "vault.otp.read.another.key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use another key"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 키로 바꾸기"
+          }
+        }
+      }
+    },
+    "vault.otp.read.image": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR code read."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR을 읽었어요."
+          }
+        }
+      }
+    },
+    "vault.otp.read.key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup key read."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 키를 읽었어요."
+          }
+        }
+      }
+    },
+    "vault.otp.remove.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove OTP"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP 해제"
+          }
+        }
+      }
+    },
+    "vault.otp.remove.confirm.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해제"
+          }
+        }
+      }
+    },
+    "vault.otp.remove.confirm.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The OTP key in this Mac's Keychain is deleted. The site's 2-step verification stays on, so turn it off there too if you need to."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac의 키체인에 보관한 OTP 키를 지워요. 사이트의 2단계 인증은 그대로이니, 필요하면 사이트에서도 꺼 주세요."
+          }
+        }
+      }
+    },
+    "vault.otp.remove.confirm.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the OTP of “%@”?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’의 OTP를 해제할까요?"
+          }
+        }
+      }
+    },
+    "vault.otp.removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP removed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP를 해제했어요."
+          }
+        }
+      }
+    },
+    "vault.otp.seconds": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%llds"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld초"
+          }
+        }
+      },
+      "comment": "Seconds a one-time code still holds."
+    },
+    "vault.otp.source.image": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR image"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR 이미지"
+          }
+        }
+      }
+    },
+    "vault.otp.source.key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup key"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 키"
+          }
+        }
+      }
+    },
+    "vault.otp.source.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to add"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "넣는 방법"
+          }
+        }
+      }
+    },
+    "vault.otp.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알 수 없음"
           }
         }
       }
@@ -66230,13 +67926,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add API tokens one at a time."
+            "value": "Add web logins or API tokens one at a time."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "API 토큰을 하나씩 넣어요."
+            "value": "웹 로그인이나 API 토큰을 하나씩 넣어요."
           }
         }
       }
@@ -66629,7 +68325,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A card appears in the corner and the token is used when the time is up. You can cancel in between. Scheduled jobs, which have no screen, can't use it."
+            "value": "A card appears in the corner and it is used when the time is up. You can cancel in between. Scheduled jobs, which have no screen, can't use it."
           }
         },
         "ko": {
@@ -66855,13 +68551,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show token"
+            "value": "Show value"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "토큰 보기"
+            "value": "값 보기"
           }
         }
       }
@@ -66871,13 +68567,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide token"
+            "value": "Hide value"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "토큰 가리기"
+            "value": "값 가리기"
           }
         }
       }
@@ -67390,13 +69086,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Token replaced. The new value is used from the next use."
+            "value": "Value replaced. The new value is used from the next use."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "토큰 값을 바꿨어요. 다음 사용부터 새 값을 써요."
+            "value": "값을 바꿨어요. 다음 사용부터 새 값을 써요."
           }
         }
       }
@@ -67406,13 +69102,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Token added. Agents can use it from the next use."
+            "value": "Value added. Agents can use it from the next use."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "토큰 값을 넣었어요. 다음 사용부터 쓸 수 있어요."
+            "value": "값을 넣었어요. 다음 사용부터 쓸 수 있어요."
           }
         }
       }
@@ -67609,6 +69305,150 @@
         }
       }
     },
+    "vault.use.refused.browserUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not entered: Picky couldn't reach Chrome"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome에 연결하지 못해 입력하지 못했어요"
+          }
+        }
+      }
+    },
+    "vault.use.refused.fillFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't fill in the page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "페이지에 입력하지 못했어요"
+          }
+        }
+      }
+    },
+    "vault.use.refused.otpExists": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked: this login already has an OTP"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 OTP가 등록돼 있어 막았어요"
+          }
+        }
+      }
+    },
+    "vault.use.refused.otpMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked: this login has no OTP"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 로그인에 OTP가 없어 쓰지 못했어요"
+          }
+        }
+      }
+    },
+    "vault.use.refused.otpNoQr": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find a QR code on the page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면에서 QR을 찾지 못했어요"
+          }
+        }
+      }
+    },
+    "vault.use.refused.otpUnsupported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't register: this kind of OTP isn't supported"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지원하지 않는 방식의 OTP라 등록하지 못했어요"
+          }
+        }
+      }
+    },
+    "vault.use.refused.pageMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked: the open page isn't one of the item's sites"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "열려 있는 페이지가 항목의 사이트가 아니라서 막았어요"
+          }
+        }
+      }
+    },
+    "vault.use.route.browser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed a login into a page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "페이지에 로그인 입력"
+          }
+        }
+      }
+    },
+    "vault.use.route.otpEnroll": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP registration"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP 등록"
+          }
+        }
+      }
+    },
     "vault.uses.title": {
       "localizations": {
         "en": {
@@ -67743,13 +69583,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The token value in this Mac's Keychain is deleted too. This can't be undone."
+            "value": "The values in this Mac's Keychain are deleted too. This can't be undone."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac의 키체인에 보관한 토큰 값도 지워요. 되돌릴 수 없어요."
+            "value": "이 Mac의 키체인에 보관한 값도 지워요. 되돌릴 수 없어요."
           }
         }
       }
@@ -68095,13 +69935,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blocked: this Mac has no token value for the item"
+            "value": "Blocked: this Mac has no value for the item"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac에 토큰 값이 없어 쓰지 못했어요"
+            "value": "이 Mac에 값이 없어 쓰지 못했어요"
           }
         }
       }
@@ -68223,7 +70063,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No response. If the item shows up in the list, it was saved along with its token. If not, add it again in a moment."
+            "value": "No response. If the item shows up in the list, it was saved along with its value. If not, add it again in a moment."
           }
         },
         "ko": {
@@ -68255,13 +70095,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter the token."
+            "value": "Enter the value."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "토큰 값을 넣어 주세요."
+            "value": "값을 넣어 주세요."
           }
         }
       }
@@ -68320,13 +70160,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” token waiting to be used"
+            "value": "“%@” waiting to be used"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "‘%@’ 토큰 사용 대기"
+            "value": "‘%@’ 사용 대기"
           }
         }
       },

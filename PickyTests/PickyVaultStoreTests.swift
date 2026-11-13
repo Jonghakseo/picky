@@ -2,9 +2,10 @@
 //  PickyVaultStoreTests.swift
 //  PickyTests
 //
-//  What the app does for Vault: it keeps a token's value in the Keychain and tells the Host only its settings, takes the value
-//  back out when the Host does not accept the item, hands the value to the Host in one frame when the Host asks for it, and
-//  draws the snapshot the Host sends. The Host is played by a closure that answers each command the way the real one does.
+//  What the app does for Vault: it keeps a token's value, a login's password, and an OTP seed in the Keychain and tells the Host
+//  only the settings, takes a value back out when the Host does not accept what it was for, hands a value to the Host in one frame
+//  when the Host asks for it (an OTP seed only as the code it makes now), and draws the snapshot the Host sends. The Host is
+//  played by a closure that answers each command the way the real one does.
 //
 
 import Foundation
@@ -16,42 +17,50 @@ struct PickyVaultStoreTests {
     /// A Keychain stand-in that can be told to fail.
     private nonisolated final class Values: PickyVaultValueStoring, @unchecked Sendable {
         private let lock = NSLock()
-        private var stored: [String: String] = [:]
+        private var stored: [PickyVaultStoredValue: String] = [:]
         var failsWrites = false
         var failsReads = false
         /// The next delete fails, the ones after it succeed.
         var failsNextDelete = false
 
-        func read(itemID: String) throws -> String? {
+        func read(itemID: String, slot: PickyVaultValueSlot) throws -> String? {
             lock.lock(); defer { lock.unlock() }
             if failsReads { throw PickyVaultValueStoreError.keychain(-25308) }
-            return stored[itemID]
+            return stored[PickyVaultStoredValue(itemID, slot)]
         }
 
-        func write(_ value: String, itemID: String) throws {
+        func write(_ value: String, itemID: String, slot: PickyVaultValueSlot) throws {
             lock.lock(); defer { lock.unlock() }
             if failsWrites { throw PickyVaultValueStoreError.keychain(-25308) }
-            stored[itemID] = value
+            stored[PickyVaultStoredValue(itemID, slot)] = value
         }
 
-        func delete(itemID: String) throws {
+        func delete(itemID: String, slot: PickyVaultValueSlot) throws {
             lock.lock(); defer { lock.unlock() }
             if failsNextDelete {
                 failsNextDelete = false
                 throw PickyVaultValueStoreError.keychain(-25308)
             }
-            stored[itemID] = nil
+            stored[PickyVaultStoredValue(itemID, slot)] = nil
         }
 
-        func storedItemIDs() throws -> Set<String> {
+        func storedValues() throws -> Set<PickyVaultStoredValue> {
             lock.lock(); defer { lock.unlock() }
             return Set(stored.keys)
         }
 
-        var itemIDs: Set<String> {
+        // The token's slot, for the tests that only have tokens.
+        func read(itemID: String) throws -> String? { try read(itemID: itemID, slot: .token) }
+        func write(_ value: String, itemID: String) throws { try write(value, itemID: itemID, slot: .token) }
+
+        /// Every secret held, by item and slot.
+        var all: Set<PickyVaultStoredValue> {
             lock.lock(); defer { lock.unlock() }
             return Set(stored.keys)
         }
+
+        /// The items that hold any secret.
+        var itemIDs: Set<String> { Set(all.map(\.itemID)) }
     }
 
     /// The Host's side of the connection: records what the app sends and answers it.
@@ -538,6 +547,373 @@ struct PickyVaultStoreTests {
 
         await store.resolveNotice("n1", action: .cancel)
         #expect(store.notices.isEmpty && store.noticeResolutions.isEmpty)
+    }
+
+    // MARK: - Logins and OTP
+
+    private let loginDraft = PickyVaultNewItem(name: "GitHub", kind: .login, username: "me@example.com", hosts: ["github.com"])
+    private let seedKey = Data("12345678901234567890".utf8)
+    private var seedBase32: String { PickyBase32.encode(seedKey) }
+    private var totp: PickyTOTP { PickyTOTP(secret: seedKey, issuer: "GitHub", account: "me@example.com") }
+
+    private func login(_ id: String, otp: PickyVaultOtpSettings? = nil) -> PickyVaultItem {
+        PickyVaultItem(
+            id: id, name: "GitHub", kind: .login, target: PickyVaultTarget(hosts: ["github.com"], username: "me@example.com"),
+            otp: otp, createdAt: Date(timeIntervalSince1970: 0)
+        )
+    }
+
+    private func wire(_ commands: [PickyCommandEnvelope]) throws -> String {
+        try commands.map { String(decoding: try JSONEncoder.pickyAgentProtocolEncoder().encode($0), as: UTF8.self) }.joined()
+    }
+
+    @Test func addingALoginKeepsThePasswordAsTypedInItsOwnSlotAndTellsTheHostOnlyTheSiteAndUsername() async throws {
+        let (store, host, values) = makeStore()
+        try await store.createItem(loginDraft, value: " p@ss word ")
+
+        guard case .vault(let draft)? = host.sent(.createVaultItem).first?.item else { Issue.record("no item sent"); return }
+        #expect(draft.kind == .login)
+        #expect(draft.target == PickyVaultTarget(hosts: ["github.com"], username: "me@example.com"))
+        #expect(try values.read(itemID: draft.id, slot: .password) == " p@ss word ")
+        #expect(try values.read(itemID: draft.id, slot: .token) == nil)
+        #expect(!(try wire(host.commands)).contains("p@ss word"))
+    }
+
+    @Test func aLoginTheHostRefusesLeavesNothingBehindAndOneWithoutAPasswordIsNotSent() async {
+        let (store, host, values) = makeStore()
+        host.refusals[.createVaultItem] = PickyVaultErrorCode.nameTaken
+        await #expect(throws: PickyVaultStoreError.self) { try await store.createItem(loginDraft, value: "pw") }
+        #expect(values.all.isEmpty)
+
+        await #expect(throws: PickyVaultStoreError.emptyValue) { try await store.createItem(loginDraft, value: "") }
+        #expect(host.sent(.createVaultItem).count == 1)
+    }
+
+    @Test func registeringAnOtpKeepsTheSeedBeforeTheHostHearsOfItAndSendsTheHostOnlyItsDefaults() async throws {
+        let (store, host, values) = makeStore()
+        try values.write("pw", itemID: "g", slot: .password)
+        store.apply(snapshot(1, items: [login("g")]))
+        var heldWhenTheHostAnswered: Set<PickyVaultStoredValue> = []
+        host.onAnswer = { _ in heldWhenTheHostAnswered = values.all }
+
+        try await store.registerOtp(itemID: "g", totp: totp)
+
+        #expect(heldWhenTheHostAnswered.contains(PickyVaultStoredValue("g", .otp)))
+        #expect(try values.read(itemID: "g", slot: .otp) == totp.normalizedLink)
+        let update = try #require(host.sent(.updateVaultItem).first)
+        #expect(update.patch == PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(approval: .ask, notifySeconds: 5))))
+        // The seed never reaches the Host.
+        #expect(!(try wire(host.commands)).contains(seedBase32))
+        #expect(store.item(id: "g")?.otp == .registrationDefault)
+    }
+
+    @Test func anOtpTheHostRefusesTakesBackTheSeedAndLeavesThePassword() async throws {
+        let (store, host, values) = makeStore()
+        try values.write("pw", itemID: "g", slot: .password)
+        store.apply(snapshot(1, items: [login("g")]))
+        host.refusals[.updateVaultItem] = PickyVaultErrorCode.notFound
+
+        await #expect(throws: PickyVaultStoreError.self) { try await store.registerOtp(itemID: "g", totp: totp) }
+        #expect(values.all == [PickyVaultStoredValue("g", .password)])
+        #expect(store.item(id: "g")?.otp == nil)
+    }
+
+    @Test func aKeychainThatCannotSaveTheSeedStopsTheRegistrationBeforeTheHostIsAsked() async {
+        let values = Values()
+        values.failsWrites = true
+        let (store, host, _) = makeStore(values: values)
+        store.apply(snapshot(1, items: [login("g")]))
+        await #expect(throws: PickyVaultStoreError.keychain) { try await store.registerOtp(itemID: "g", totp: totp) }
+        #expect(host.commands.isEmpty)
+    }
+
+    @Test func anOtpWithNoAnswerKeepsTheSeedUntilTheListShowsItOrALaterConnectionDoesNot() async throws {
+        let (store, host, values) = makeStore(commandTimeout: .milliseconds(50))
+        host.unanswered = [.updateVaultItem]
+        try values.write("pw", itemID: "g", slot: .password)
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [login("g")]))
+
+        await #expect(throws: PickyVaultStoreError.timedOut) { try await store.registerOtp(itemID: "g", totp: totp) }
+        // A list of the same connection may only be older than the registration.
+        store.apply(snapshot(2, items: [login("g")]))
+        await store.settleForTesting()
+        #expect(try values.read(itemID: "g", slot: .otp) != nil)
+
+        // After a reconnect the Host's list says everything it did: no OTP on the login, so the seed is nobody's.
+        store.connectionLost()
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [login("g")]))
+        await store.settleForTesting()
+        #expect(values.all == [PickyVaultStoredValue("g", .password)])
+    }
+
+    @Test func anOtpTheListShowsKeepsItsSeedAndAnOtpTheHostAcceptedLaterIsConfirmedByTheList() async throws {
+        let (store, host, values) = makeStore(commandTimeout: .milliseconds(50))
+        host.unanswered = [.updateVaultItem]
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [login("g")]))
+        await #expect(throws: PickyVaultStoreError.timedOut) { try await store.registerOtp(itemID: "g", totp: totp) }
+
+        // The Host had taken it after all.
+        store.apply(snapshot(2, items: [login("g", otp: .registrationDefault)]))
+        store.connectionLost()
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [login("g", otp: .registrationDefault)]))
+        await store.settleForTesting()
+        #expect(try values.read(itemID: "g", slot: .otp) != nil)
+    }
+
+    @Test func aSeedWrittenForARegistrationStillWaitingIsNotTakenForALeftOverWhenAListWithoutItArrives() async throws {
+        let (store, host, values) = makeStore()
+        store.connectionStarted()
+        // The Host's first list reaches the app while its answer to the registration has not.
+        host.onAnswer = { _ in store.apply(self.snapshot(1, items: [self.login("g")])) }
+
+        try await store.registerOtp(itemID: "g", totp: totp)
+        await store.settleForTesting()
+        #expect(try values.read(itemID: "g", slot: .otp) != nil)
+
+        store.apply(snapshot(2, items: [login("g", otp: .registrationDefault)]))
+        await store.settleForTesting()
+        #expect(try values.read(itemID: "g", slot: .otp) != nil)
+    }
+
+    @Test func theFirstListOfAConnectionClearsWhatNobodyOwnsAndKeepsWhatTheListNames() async throws {
+        let (store, _, values) = makeStore()
+        try values.write("pw", itemID: "g", slot: .password)
+        try values.write(totp.normalizedLink, itemID: "g", slot: .otp) // the login has no OTP on the Host: a leftover
+        try values.write("pw", itemID: "h", slot: .password)
+        try values.write(totp.normalizedLink, itemID: "h", slot: .otp)
+        try values.write("t", itemID: "ghost", slot: .token)
+        try values.write("pw", itemID: "ghost", slot: .password)
+        try values.write(totp.normalizedLink, itemID: "ghost", slot: .otp)
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [login("g"), login("h", otp: .registrationDefault)]))
+        await store.settleForTesting()
+
+        #expect(values.all == [
+            PickyVaultStoredValue("g", .password), PickyVaultStoredValue("h", .password), PickyVaultStoredValue("h", .otp),
+        ])
+    }
+
+    @Test func removingTheOtpDeletesTheSeedOnlyAfterTheHostTookTheRemovalAndARefusalKeepsIt() async throws {
+        let (store, host, values) = makeStore()
+        try values.write("pw", itemID: "g", slot: .password)
+        try values.write(totp.normalizedLink, itemID: "g", slot: .otp)
+        store.apply(snapshot(1, items: [login("g", otp: .registrationDefault)]))
+        var heldWhenTheHostAnswered: Set<PickyVaultStoredValue> = []
+        host.onAnswer = { _ in heldWhenTheHostAnswered = values.all }
+
+        host.refusals[.updateVaultItem] = PickyVaultErrorCode.writeFailed
+        await #expect(throws: PickyVaultStoreError.self) { try await store.removeOtp(itemID: "g") }
+        #expect(values.all.contains(PickyVaultStoredValue("g", .otp)))
+        #expect(store.item(id: "g")?.otp != nil)
+
+        host.refusals[.updateVaultItem] = nil
+        try await store.removeOtp(itemID: "g")
+        #expect(heldWhenTheHostAnswered.contains(PickyVaultStoredValue("g", .otp)))
+        #expect(values.all == [PickyVaultStoredValue("g", .password)])
+        let removal = try #require(host.sent(.updateVaultItem).last)
+        #expect(removal.patch == PickyVaultItemPatch(otp: .remove))
+    }
+
+    @Test func removingAnItemDeletesEverySecretItHeld() async throws {
+        let (store, _, values) = makeStore()
+        try values.write("pw", itemID: "g", slot: .password)
+        try values.write(totp.normalizedLink, itemID: "g", slot: .otp)
+        try values.write("other", itemID: "a", slot: .token)
+        store.apply(snapshot(1, items: [login("g", otp: .registrationDefault), item("a")]))
+
+        try await store.removeItem("g")
+        #expect(values.all == [PickyVaultStoredValue("a", .token)])
+    }
+
+    @Test func aLoginWhoseSeedThisMacLacksIsFlaggedAndAddingItAgainKeepsTheApprovalItHad() async throws {
+        let (store, host, values) = makeStore()
+        try values.write("pw", itemID: "g", slot: .password)
+        let kept = PickyVaultOtpSettings(approval: .notify, notifySeconds: 10)
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [login("g", otp: kept)]))
+        await store.settleForTesting()
+        #expect(store.itemsWithoutOtp == ["g"] && store.itemsWithoutValue.isEmpty)
+
+        try await store.registerOtp(itemID: "g", totp: totp, settings: kept)
+        await store.settleForTesting()
+        #expect(store.itemsWithoutOtp.isEmpty)
+        let update = try #require(host.sent(.updateVaultItem).first)
+        #expect(update.patch == PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(kept))))
+    }
+
+    // MARK: - An OTP an agent asked to register
+
+    private func waitForAnswer(_ store: PickyVaultStore, _ host: Host, _ type: PickyCommandType) async {
+        for _ in 0..<300 {
+            await store.settleForTesting()
+            if !host.sent(type).isEmpty { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test func anOtpAnAgentAskedForIsReadFromTheImageKeptAndAnsweredWithOnlyWhoItIsFor() async throws {
+        let (store, host, values) = makeStore()
+        let file = try PickyVaultTestQR.writeFile(for: totp.normalizedLink)
+        defer { try? FileManager.default.removeItem(at: file) }
+        store.connectionStarted()
+
+        store.apply(.otpEnrollRequested(PickyVaultOtpEnrollRequest(requestId: "e1", itemId: "g", imagePath: file.path)))
+        await waitForAnswer(store, host, .completeVaultOtpEnroll)
+
+        let answer = try #require(host.sent(.completeVaultOtpEnroll).first)
+        #expect(answer.requestId == "e1" && answer.issuer == "GitHub" && answer.account == "me@example.com" && answer.errorCode == nil)
+        #expect(!(try wire(host.commands)).contains(seedBase32))
+        #expect(try values.read(itemID: "g", slot: .otp) == totp.normalizedLink)
+        // The image is the Host's: the app only reads it.
+        #expect(FileManager.default.fileExists(atPath: file.path))
+
+        // The Host's list arrives before the login shows its OTP: the seed is the item's, not a leftover.
+        store.apply(snapshot(1, items: [login("g")]))
+        await store.settleForTesting()
+        #expect(try values.read(itemID: "g", slot: .otp) != nil)
+    }
+
+    @Test func aPageWithoutAQrCodeAndAQrThatIsNotAnOtpKeyAreAnsweredAsSuchAndStoreNothing() async throws {
+        let (store, host, values) = makeStore()
+        let blank = try PickyVaultTestQR.blankFile()
+        let web = try PickyVaultTestQR.writeFile(for: "https://example.com/setup")
+        let hotp = try PickyVaultTestQR.writeFile(for: "otpauth://hotp/x?secret=JBSWY3DP&counter=1")
+        defer { for url in [blank, web, hotp] { try? FileManager.default.removeItem(at: url) } }
+
+        for (index, file) in [blank, web, hotp].enumerated() {
+            store.apply(.otpEnrollRequested(PickyVaultOtpEnrollRequest(requestId: "e\(index)", itemId: "g", imagePath: file.path)))
+        }
+        for _ in 0..<300 where host.sent(.completeVaultOtpEnroll).count < 3 {
+            await store.settleForTesting()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let codes = Dictionary(uniqueKeysWithValues: host.sent(.completeVaultOtpEnroll).compactMap { command in command.requestId.map { ($0, command.errorCode) } })
+        #expect(codes["e0"] == PickyVaultOtpEnrollErrorCode.noQR)
+        #expect(codes["e1"] == PickyVaultOtpEnrollErrorCode.unsupported)
+        #expect(codes["e2"] == PickyVaultOtpEnrollErrorCode.unsupported)
+        #expect(values.all.isEmpty)
+    }
+
+    @Test func aMissingImageIsAnsweredAsNoQrAndAKeychainThatCannotSaveIsAnsweredAsAKeychainFailure() async throws {
+        let values = Values()
+        let (store, host, _) = makeStore(values: values)
+        store.apply(.otpEnrollRequested(PickyVaultOtpEnrollRequest(requestId: "gone", itemId: "g", imagePath: "/nonexistent/enroll.png")))
+        await waitForAnswer(store, host, .completeVaultOtpEnroll)
+        #expect(host.sent(.completeVaultOtpEnroll).first?.errorCode == PickyVaultOtpEnrollErrorCode.noQR)
+
+        values.failsWrites = true
+        let file = try PickyVaultTestQR.writeFile(for: totp.normalizedLink)
+        defer { try? FileManager.default.removeItem(at: file) }
+        store.apply(.otpEnrollRequested(PickyVaultOtpEnrollRequest(requestId: "locked", itemId: "g", imagePath: file.path)))
+        for _ in 0..<300 where host.sent(.completeVaultOtpEnroll).count < 2 {
+            await store.settleForTesting()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(host.sent(.completeVaultOtpEnroll).last?.errorCode == PickyVaultOtpEnrollErrorCode.keychainFailed)
+    }
+
+    @Test func aRegistrationRequestFromAnEarlierConnectionIsNotAnsweredOnTheNextOne() async throws {
+        let (store, host, _) = makeStore()
+        let file = try PickyVaultTestQR.writeFile(for: totp.normalizedLink)
+        defer { try? FileManager.default.removeItem(at: file) }
+        store.connectionStarted()
+        store.apply(.otpEnrollRequested(PickyVaultOtpEnrollRequest(requestId: "e1", itemId: "g", imagePath: file.path)))
+        store.connectionLost()
+        store.connectionStarted()
+        await store.settleForTesting()
+        #expect(host.sent(.completeVaultOtpEnroll).isEmpty)
+    }
+
+    // MARK: - The Host asks for a password or a code
+
+    @Test func aLoginsPasswordIsAnsweredFromItsOwnSlot() async throws {
+        let (store, host, values) = makeStore()
+        try values.write("the-token", itemID: "g", slot: .token)
+        try values.write("the-password", itemID: "g", slot: .password)
+        store.apply(.valueRequested(PickyVaultValueRequest(requestId: "r1", itemId: "g", field: PickyVaultValueField.password)))
+        await settle(store, host, expecting: 1)
+
+        let answer = try #require(host.sent(.completeVaultValueRequest).first)
+        #expect(answer.value == .string("the-password") && answer.errorCode == nil && answer.expiresInSeconds == nil)
+    }
+
+    @Test func anOtpCodeIsAnsweredAsTheCodeTheSeedMakesNowWithTheSecondsItHoldsAndNeverTheSeed() async throws {
+        let (store, host, values) = makeStore()
+        try values.write(totp.normalizedLink, itemID: "g", slot: .otp)
+
+        let before = Date()
+        store.apply(.valueRequested(PickyVaultValueRequest(requestId: "r1", itemId: "g", field: PickyVaultValueField.otpCode)))
+        await settle(store, host, expecting: 1)
+        let after = Date()
+
+        let answer = try #require(host.sent(.completeVaultValueRequest).first)
+        guard case .string(let code)? = answer.value else { Issue.record("no code"); return }
+        #expect(code.count == 6 && code.allSatisfy(\.isNumber))
+        #expect([totp.code(at: before), totp.code(at: after)].contains(code))
+        #expect((1...30).contains(try #require(answer.expiresInSeconds)))
+        let frame = String(decoding: try JSONEncoder.pickyAgentProtocolEncoder().encode(answer), as: UTF8.self)
+        #expect(!frame.contains(seedBase32) && !frame.contains("otpauth"))
+    }
+
+    @Test func anOtpWithoutASeedOrWithOneThatIsNoKeyIsAnsweredAsMissingAndAnUnreadableKeychainAsAFailure() async throws {
+        let values = Values()
+        let (store, host, _) = makeStore(values: values)
+        store.apply(.valueRequested(PickyVaultValueRequest(requestId: "none", itemId: "g", field: PickyVaultValueField.otpCode)))
+        try values.write("otpauth://hotp/x?secret=JBSWY3DP&counter=1", itemID: "broken", slot: .otp)
+        store.apply(.valueRequested(PickyVaultValueRequest(requestId: "broken", itemId: "broken", field: PickyVaultValueField.otpCode)))
+        await settle(store, host, expecting: 2)
+        let answers = Dictionary(uniqueKeysWithValues: host.sent(.completeVaultValueRequest).compactMap { command in command.requestId.map { ($0, command.errorCode) } })
+        #expect(answers["none"] == PickyVaultValueErrorCode.missing && answers["broken"] == PickyVaultValueErrorCode.missing)
+
+        values.failsReads = true
+        store.apply(.valueRequested(PickyVaultValueRequest(requestId: "locked", itemId: "g", field: PickyVaultValueField.otpCode)))
+        await settle(store, host, expecting: 3)
+        #expect(host.sent(.completeVaultValueRequest).last?.errorCode == PickyVaultValueErrorCode.keychainFailed)
+    }
+
+    // MARK: - The user reads their own value
+
+    @Test func theUserCanReadTheirOwnTokenOrPasswordAndAnItemWithoutOneReadsAsNone() async throws {
+        let (store, _, values) = makeStore()
+        try values.write("the-password", itemID: "g", slot: .password)
+        try values.write("the-token", itemID: "a", slot: .token)
+        store.apply(snapshot(1, items: [login("g"), item("a"), item("b")]))
+
+        #expect(try await store.readValue(of: "g") == "the-password")
+        #expect(try await store.readValue(of: "a") == "the-token")
+        #expect(try await store.readValue(of: "b") == nil)
+        values.failsReads = true
+        await #expect(throws: PickyVaultStoreError.keychain) { try await store.readValue(of: "a") }
+    }
+
+    @Test func theOtpSetupOfALoginIsReadForItsCodeAndNoSeedMeansNone() async throws {
+        let (store, _, values) = makeStore()
+        try values.write(totp.normalizedLink, itemID: "g", slot: .otp)
+        #expect(await store.otpSetup(of: "g") == totp)
+        #expect(await store.otpSetup(of: "none") == nil)
+    }
+
+    // MARK: - Remembered permissions of a login
+
+    @Test func takingBackOnePermissionLeavesTheOtherOfTheSameSession() async throws {
+        let (store, host, _) = makeStore()
+        let when = Date(timeIntervalSince1970: 0)
+        store.apply(PickyVaultSnapshot(revision: 1, items: [login("g", otp: .registrationDefault)], grants: [
+            PickyVaultGrant(itemId: "g", sessionId: "s", secret: .primary, createdAt: when),
+            PickyVaultGrant(itemId: "g", sessionId: "s", secret: .otp, createdAt: when),
+        ], notices: []))
+
+        try await store.revokeGrant(itemID: "g", sessionID: "s", secret: .otp)
+        #expect(host.sent(.revokeVaultGrant).first?.secret == .otp)
+        #expect(store.grants.map(\.secret) == [.primary])
+
+        try await store.revokeGrant(itemID: "g", sessionID: "s")
+        #expect(host.sent(.revokeVaultGrant).last?.secret == nil)
+        #expect(store.grants.isEmpty)
     }
 }
 

@@ -2,11 +2,11 @@
 //  PickyVaultProtocol.swift
 //  Picky
 //
-//  Wire models for Vault (인증 정보), the API tokens Picky and Pickles may use (docs/vault-implementation.md 7.1). The Host keeps the
-//  items, the rules, and the use log, and answers the vault commands itself. The token values never reach the Host's database: the
-//  app keeps them in the Keychain and hands one over only when the Host asks for it (`vaultValueRequested`, answered by
-//  `completeVaultValueRequest`). A client opts in by naming `vault` in `registerAppCapabilities`, and `vaultValues` to be the one
-//  that holds the values.
+//  Wire models for Vault (인증 정보), the API tokens and web logins Picky and Pickles may use (docs/vault-implementation.md 7.1 and
+//  10.6). The Host keeps the items, the rules, and the use log, and answers the vault commands itself. The values (a token, a
+//  password, an OTP seed) never reach the Host's database: the app keeps them in the Keychain and hands one over only when the Host
+//  asks for it (`vaultValueRequested`, answered by `completeVaultValueRequest`; an OTP seed is never handed over, only the code it
+//  makes now). A client opts in by naming `vault` in `registerAppCapabilities`, and `vaultValues` to be the one that holds the values.
 //
 //  The TypeScript side is agentd/src/host/vault-protocol.ts. Fixtures: contracts/vault/*.json.
 //
@@ -17,6 +17,8 @@ import Foundation
 
 nonisolated enum PickyVaultKind: String, Codable, Equatable, Sendable {
     case token
+    /// A web login: a username, a password, and optionally an OTP seed.
+    case login
     /// A kind this app does not know (a newer Host). It must not fail the whole snapshot; the page leaves the item out.
     case unknown
 
@@ -47,7 +49,8 @@ nonisolated enum PickyVaultApproval: String, Codable, Equatable, Sendable {
     }
 }
 
-/// Where a token may go and how it is attached.
+/// Where a value may go. A token's target also says how it is attached (header, prefix) and may limit methods and paths; a web login's
+/// target is the sites it belongs to and its username (`username` is set exactly for a login, and empty when the login has none).
 nonisolated struct PickyVaultTarget: Codable, Equatable, Sendable {
     /// Lowercase host names, one to ten, no wildcards.
     var hosts: [String]
@@ -58,9 +61,75 @@ nonisolated struct PickyVaultTarget: Codable, Equatable, Sendable {
     var methods: [String]?
     /// Absent: every path.
     var pathPrefixes: [String]?
+    /// A login's username, not a secret. Nil for a token.
+    var username: String?
 
     static let defaultHeader = "Authorization"
     static let defaultPrefix = "Bearer "
+
+    init(hosts: [String], header: String, prefix: String, methods: [String]? = nil, pathPrefixes: [String]? = nil) {
+        self.hosts = hosts
+        self.header = header
+        self.prefix = prefix
+        self.methods = methods
+        self.pathPrefixes = pathPrefixes
+        self.username = nil
+    }
+
+    /// A web login's target.
+    init(hosts: [String], username: String) {
+        self.hosts = hosts
+        self.header = ""
+        self.prefix = ""
+        self.methods = nil
+        self.pathPrefixes = nil
+        self.username = username
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case hosts, header, prefix, methods, pathPrefixes, username
+    }
+
+    /// Lenient: an item of a kind this build does not know has a target of its own shape, and it must not fail the snapshot.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        hosts = try container.decodeIfPresent([String].self, forKey: .hosts) ?? []
+        header = try container.decodeIfPresent(String.self, forKey: .header) ?? ""
+        prefix = try container.decodeIfPresent(String.self, forKey: .prefix) ?? ""
+        methods = try container.decodeIfPresent([String].self, forKey: .methods)
+        pathPrefixes = try container.decodeIfPresent([String].self, forKey: .pathPrefixes)
+        username = try container.decodeIfPresent(String.self, forKey: .username)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(hosts, forKey: .hosts)
+        if let username {
+            try container.encode(username, forKey: .username)
+        } else {
+            try container.encode(header, forKey: .header)
+            try container.encode(prefix, forKey: .prefix)
+            try container.encodeIfPresent(methods, forKey: .methods)
+            try container.encodeIfPresent(pathPrefixes, forKey: .pathPrefixes)
+        }
+    }
+}
+
+/// How the OTP of a login is approved before use: the same three numbers an item has for its password, kept apart so the two are
+/// decided separately (docs/vault-implementation.md 10.3). A login that has this holds an OTP seed on a Mac.
+nonisolated struct PickyVaultOtpSettings: Codable, Equatable, Sendable {
+    var approval: PickyVaultApproval
+    var notifySeconds: Int
+    var askTimeoutSeconds: Int?
+
+    /// What the Host gives an OTP on registration.
+    static let registrationDefault = PickyVaultOtpSettings(approval: .ask, notifySeconds: 5, askTimeoutSeconds: nil)
+
+    init(approval: PickyVaultApproval, notifySeconds: Int, askTimeoutSeconds: Int? = nil) {
+        self.approval = approval
+        self.notifySeconds = notifySeconds
+        self.askTimeoutSeconds = askTimeoutSeconds
+    }
 }
 
 nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable {
@@ -74,6 +143,8 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
     var notifySeconds: Int
     /// Absent: an ask waits for an answer without a limit.
     var askTimeoutSeconds: Int?
+    /// A login with an OTP seed registered: how the OTP is approved. Nil for a token and for a login without OTP.
+    var otp: PickyVaultOtpSettings?
     let createdAt: Date
     var updatedAt: Date
     var lastUsedAt: Date?
@@ -88,6 +159,7 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
         approval: PickyVaultApproval = .ask,
         notifySeconds: Int = 5,
         askTimeoutSeconds: Int? = nil,
+        otp: PickyVaultOtpSettings? = nil,
         createdAt: Date,
         updatedAt: Date? = nil,
         lastUsedAt: Date? = nil
@@ -101,6 +173,7 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
         self.approval = approval
         self.notifySeconds = notifySeconds
         self.askTimeoutSeconds = askTimeoutSeconds
+        self.otp = otp
         self.createdAt = createdAt
         self.updatedAt = updatedAt ?? createdAt
         self.lastUsedAt = lastUsedAt
@@ -126,6 +199,59 @@ nonisolated enum PickyVaultAskTimeoutChange: Equatable, Sendable {
     case seconds(Int)
 }
 
+/// The settings of a login's OTP an update sets. Only what is set is sent; the app always sends all three so the Host's reading of an
+/// absent field (leave it, or fall back to the default) cannot change what the user chose.
+nonisolated struct PickyVaultOtpPatch: Codable, Equatable, Sendable {
+    var approval: PickyVaultApproval?
+    var notifySeconds: Int?
+    var askTimeout: PickyVaultAskTimeoutChange?
+
+    init(approval: PickyVaultApproval? = nil, notifySeconds: Int? = nil, askTimeout: PickyVaultAskTimeoutChange? = nil) {
+        self.approval = approval
+        self.notifySeconds = notifySeconds
+        self.askTimeout = askTimeout
+    }
+
+    /// All three settings, from `settings`.
+    init(_ settings: PickyVaultOtpSettings) {
+        approval = settings.approval
+        notifySeconds = settings.notifySeconds
+        askTimeout = settings.askTimeoutSeconds.map { .seconds($0) } ?? .clear
+    }
+
+    private enum CodingKeys: String, CodingKey { case approval, notifySeconds, askTimeoutSeconds }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        approval = try container.decodeIfPresent(PickyVaultApproval.self, forKey: .approval)
+        notifySeconds = try container.decodeIfPresent(Int.self, forKey: .notifySeconds)
+        if container.contains(.askTimeoutSeconds) {
+            askTimeout = try container.decodeNil(forKey: .askTimeoutSeconds)
+                ? .clear
+                : .seconds(try container.decode(Int.self, forKey: .askTimeoutSeconds))
+        } else {
+            askTimeout = nil
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(approval, forKey: .approval)
+        try container.encodeIfPresent(notifySeconds, forKey: .notifySeconds)
+        switch askTimeout {
+        case .none: break
+        case .clear: try container.encodeNil(forKey: .askTimeoutSeconds)
+        case .seconds(let seconds): try container.encode(seconds, forKey: .askTimeoutSeconds)
+        }
+    }
+}
+
+/// What an update does to a login's OTP: register it or change how it is approved, or remove it (the wire's `null`).
+nonisolated enum PickyVaultOtpChange: Equatable, Sendable {
+    case set(PickyVaultOtpPatch)
+    case remove
+}
+
 /// The fields of an item the user changed. Only the ones set are sent.
 nonisolated struct PickyVaultItemPatch: Codable, Equatable, Sendable {
     var name: String?
@@ -135,6 +261,7 @@ nonisolated struct PickyVaultItemPatch: Codable, Equatable, Sendable {
     var approval: PickyVaultApproval?
     var notifySeconds: Int?
     var askTimeout: PickyVaultAskTimeoutChange?
+    var otp: PickyVaultOtpChange?
 
     init(
         name: String? = nil,
@@ -143,7 +270,8 @@ nonisolated struct PickyVaultItemPatch: Codable, Equatable, Sendable {
         subject: PickyVaultSubject? = nil,
         approval: PickyVaultApproval? = nil,
         notifySeconds: Int? = nil,
-        askTimeout: PickyVaultAskTimeoutChange? = nil
+        askTimeout: PickyVaultAskTimeoutChange? = nil,
+        otp: PickyVaultOtpChange? = nil
     ) {
         self.name = name
         self.target = target
@@ -152,10 +280,11 @@ nonisolated struct PickyVaultItemPatch: Codable, Equatable, Sendable {
         self.approval = approval
         self.notifySeconds = notifySeconds
         self.askTimeout = askTimeout
+        self.otp = otp
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, target, enabled, subject, approval, notifySeconds
+        case name, target, enabled, subject, approval, notifySeconds, otp
         case askTimeoutSeconds
     }
 
@@ -174,6 +303,11 @@ nonisolated struct PickyVaultItemPatch: Codable, Equatable, Sendable {
         } else {
             askTimeout = nil
         }
+        if container.contains(.otp) {
+            otp = try container.decodeNil(forKey: .otp) ? .remove : .set(try container.decode(PickyVaultOtpPatch.self, forKey: .otp))
+        } else {
+            otp = nil
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -188,6 +322,11 @@ nonisolated struct PickyVaultItemPatch: Codable, Equatable, Sendable {
         case .none: break
         case .clear: try container.encodeNil(forKey: .askTimeoutSeconds)
         case .seconds(let seconds): try container.encode(seconds, forKey: .askTimeoutSeconds)
+        }
+        switch otp {
+        case .none: break
+        case .remove: try container.encodeNil(forKey: .otp)
+        case .set(let patch): try container.encode(patch, forKey: .otp)
         }
     }
 }
@@ -206,6 +345,20 @@ extension PickyVaultItem {
         case .none: break
         case .clear: next.askTimeoutSeconds = nil
         case .seconds(let seconds): next.askTimeoutSeconds = seconds
+        }
+        switch patch.otp {
+        case .none: break
+        case .remove: next.otp = nil
+        case .set(let change):
+            var settings = next.otp ?? .registrationDefault
+            if let approval = change.approval { settings.approval = approval }
+            if let notifySeconds = change.notifySeconds { settings.notifySeconds = notifySeconds }
+            switch change.askTimeout {
+            case .none: break
+            case .clear: settings.askTimeoutSeconds = nil
+            case .seconds(let seconds): settings.askTimeoutSeconds = seconds
+            }
+            next.otp = settings
         }
         return next
     }
@@ -236,14 +389,48 @@ nonisolated struct PickyVaultRequester: Decodable, Equatable, Sendable {
     }
 }
 
+/// Which of a login's two secrets a remembered permission covers (docs/vault-implementation.md 10.3). A token has only the first.
+nonisolated enum PickyVaultSecret: String, Codable, Equatable, Sendable {
+    /// The token, or a login's password.
+    case primary
+    case otp
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: value) ?? .unknown
+    }
+}
+
 /// "This Pickle may use this item without asking until it ends", kept in the Host's memory.
 nonisolated struct PickyVaultGrant: Decodable, Equatable, Sendable, Identifiable {
     let itemId: String
     let sessionId: String
     let sessionLabel: String?
+    /// Absent on a Host that only knows tokens: the permission is for the token.
+    let secret: PickyVaultSecret
     let createdAt: Date
 
-    var id: String { "\(itemId)|\(sessionId)" }
+    var id: String { "\(itemId)|\(sessionId)|\(secret.rawValue)" }
+
+    init(itemId: String, sessionId: String, sessionLabel: String? = nil, secret: PickyVaultSecret = .primary, createdAt: Date) {
+        self.itemId = itemId
+        self.sessionId = sessionId
+        self.sessionLabel = sessionLabel
+        self.secret = secret
+        self.createdAt = createdAt
+    }
+
+    private enum CodingKeys: String, CodingKey { case itemId, sessionId, sessionLabel, secret, createdAt }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        itemId = try container.decode(String.self, forKey: .itemId)
+        sessionId = try container.decode(String.self, forKey: .sessionId)
+        sessionLabel = try container.decodeIfPresent(String.self, forKey: .sessionLabel)
+        secret = try container.decodeIfPresent(PickyVaultSecret.self, forKey: .secret) ?? .primary
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+    }
 }
 
 /// A use that waits out its "notify, then use" seconds. The user may cancel it or let it go now until `firesAt`.
@@ -269,6 +456,10 @@ nonisolated struct PickyVaultSnapshot: Decodable, Equatable, Sendable {
 
 nonisolated enum PickyVaultUseRoute: String, Decodable, Equatable, Sendable {
     case http
+    /// An agent had Picky type a login into a page (docs/vault-implementation.md 10.4).
+    case browser
+    /// An agent had Picky register an OTP from the QR on a page (10.5).
+    case otpEnroll
     case unknown
 
     init(from decoder: Decoder) throws {
@@ -328,24 +519,42 @@ nonisolated struct PickyVaultCommandResult: Decodable, Equatable, Sendable {
 nonisolated struct PickyVaultValueRequest: Decodable, Equatable, Sendable {
     let requestId: String
     let itemId: String
-    /// "token" today.
+    /// `token`, `password`, or `otpCode` (`PickyVaultValueField`).
     let field: String
+}
+
+/// The fields a value request names.
+nonisolated enum PickyVaultValueField {
+    static let token = "token"
+    static let password = "password"
+    /// The code the OTP seed makes now, not the seed.
+    static let otpCode = "otpCode"
+}
+
+/// The Host asks the value holder to read the QR in a screenshot of a page and keep the seed it carries (`vaultOtpEnrollRequested`).
+/// The image is the Host's file: the app only reads it.
+nonisolated struct PickyVaultOtpEnrollRequest: Decodable, Equatable, Sendable {
+    let requestId: String
+    let itemId: String
+    let imagePath: String
 }
 
 nonisolated enum PickyVaultEvent: Equatable, Sendable {
     case snapshot(PickyVaultSnapshot)
     case commandResult(PickyVaultCommandResult)
     case valueRequested(PickyVaultValueRequest)
+    case otpEnrollRequested(PickyVaultOtpEnrollRequest)
 }
 
 /// Decodes the vault events of the wire (`PickyEvent` calls this for each of their type names).
 nonisolated enum PickyVaultEventDecoding {
-    /// The vault event named `type`, or nil when `type` is not one of the three.
+    /// The vault event named `type`, or nil when `type` is not one of the four.
     static func decodeIfVault(type: String, from decoder: Decoder) throws -> PickyEvent? {
         switch type {
         case "vaultSnapshot": return .vault(.snapshot(try PickyVaultSnapshot(from: decoder)))
         case "vaultCommandResult": return .vault(.commandResult(try PickyVaultCommandResult(from: decoder)))
         case "vaultValueRequested": return .vault(.valueRequested(try PickyVaultValueRequest(from: decoder)))
+        case "vaultOtpEnrollRequested": return .vault(.otpEnrollRequested(try PickyVaultOtpEnrollRequest(from: decoder)))
         default: return nil
         }
     }
@@ -372,6 +581,15 @@ nonisolated enum PickyVaultErrorCode {
 /// What the app tells the Host when it cannot give a value (`completeVaultValueRequest.errorCode`).
 nonisolated enum PickyVaultValueErrorCode {
     static let missing = "vaultValueMissing"
+    static let keychainFailed = "vaultKeychainFailed"
+}
+
+/// What the app tells the Host when it cannot register an OTP from a screenshot (`completeVaultOtpEnroll.errorCode`).
+nonisolated enum PickyVaultOtpEnrollErrorCode {
+    /// The image has no QR code.
+    static let noQR = "vaultOtpNoQr"
+    /// The QR is not a time-based key, or one with an algorithm, digits, or period this build does not make.
+    static let unsupported = "vaultOtpUnsupported"
     static let keychainFailed = "vaultKeychainFailed"
 }
 
@@ -422,8 +640,11 @@ extension PickyCommandEnvelope {
         return command
     }
 
-    static func revokeVaultGrant(itemId: String, sessionId: String, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
-        PickyCommandEnvelope(id: id, type: .revokeVaultGrant, sessionId: sessionId, itemId: itemId)
+    /// Takes back a remembered permission. `secret` nil takes back both of the session's (the password's and the OTP's).
+    static func revokeVaultGrant(itemId: String, sessionId: String, secret: PickyVaultSecret? = nil, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
+        var command = PickyCommandEnvelope(id: id, type: .revokeVaultGrant, sessionId: sessionId, itemId: itemId)
+        command.secret = secret
+        return command
     }
 
     static func resolveVaultNotice(_ noticeId: String, action: PickyVaultNoticeAction, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
@@ -438,8 +659,27 @@ extension PickyCommandEnvelope {
         PickyCommandEnvelope(id: id, type: .completeVaultValueRequest, requestId: requestId, value: .string(value))
     }
 
+    /// The answer to an `otpCode` request: the code the seed makes now and how many whole seconds it still holds. The seed is not sent.
+    static func completeVaultValueRequest(_ requestId: String, value: String, expiresInSeconds: Int, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
+        var command = PickyCommandEnvelope(id: id, type: .completeVaultValueRequest, requestId: requestId, value: .string(value))
+        command.expiresInSeconds = expiresInSeconds
+        return command
+    }
+
     static func failVaultValueRequest(_ requestId: String, errorCode: String, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
         PickyCommandEnvelope(id: id, type: .completeVaultValueRequest, requestId: requestId, errorCode: errorCode)
+    }
+
+    /// The seed is kept; the Host learns only who it is for (`issuer`, `account`, both optional), never the seed.
+    static func completeVaultOtpEnroll(_ requestId: String, issuer: String?, account: String?, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
+        var command = PickyCommandEnvelope(id: id, type: .completeVaultOtpEnroll, requestId: requestId)
+        command.issuer = issuer
+        command.account = account
+        return command
+    }
+
+    static func failVaultOtpEnroll(_ requestId: String, errorCode: String, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
+        PickyCommandEnvelope(id: id, type: .completeVaultOtpEnroll, requestId: requestId, errorCode: errorCode)
     }
 }
 

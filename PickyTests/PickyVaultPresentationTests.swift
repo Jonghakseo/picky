@@ -288,9 +288,15 @@ struct PickyVaultPresentationTests {
         requesterKind: String = "pickle",
         requesterLabel: String? = "릴리즈 준비",
         timeoutSeconds: Int? = 30,
-        omitting omitted: String? = nil
+        omitting omitted: String? = nil,
+        item: String = "Sentry API",
+        target: String = "GET sentry.io/api/0/projects/",
+        route: String? = nil,
+        secrets: [String]? = nil
     ) throws -> PickyExtensionUiRequest {
-        var params: [String: Any] = ["item": "Sentry API", "requesterKind": requesterKind, "target": "GET sentry.io/api/0/projects/", "scopes": scopes]
+        var params: [String: Any] = ["item": item, "requesterKind": requesterKind, "target": target, "scopes": scopes]
+        if let route { params["route"] = route }
+        if let secrets { params["secrets"] = secrets }
         if let requesterLabel { params["requesterLabel"] = requesterLabel }
         if let timeoutSeconds { params["timeoutSeconds"] = timeoutSeconds }
         if let omitted { params[omitted] = nil }
@@ -387,6 +393,176 @@ struct PickyVaultPresentationTests {
         #expect(PickyVaultApprovalPresentation.remainingSeconds(until: deadline, now: Date(timeIntervalSince1970: 1_006.2)) == 24)
         #expect(PickyVaultApprovalPresentation.remainingSeconds(until: deadline, now: Date(timeIntervalSince1970: 1_031)) == 0)
         #expect(try #require(try request(timeoutSeconds: nil).vaultApproval).deadline(createdAt: created) == nil)
+    }
+
+    // MARK: - The question to type a login or register an OTP
+
+    @Test func aLoginTypedIntoAPageOffersAlwaysEvenWhenItTypesAnOtp() throws {
+        let card = try request(item: "GitHub", target: "github.com/login", route: "browser", secrets: ["password", "otp"]).localizedForDisplay()
+        let options = try #require(card.questions?.first?.options)
+        #expect(options.map(\.value) == ["once", "session", "always"])
+        // "Always" says it covers every secret the use types.
+        let always = try #require(options.last?.description)
+        let passwordOnly = try #require(try request(route: "browser", secrets: ["password"]).localizedForDisplay().questions?.first?.options?.last?.description)
+        let otpOnly = try #require(try request(route: "browser", secrets: ["otp"]).localizedForDisplay().questions?.first?.options?.last?.description)
+        #expect(Set([always, passwordOnly, otpOnly]).count == 3)
+    }
+
+    @Test func theSentenceNamesTheSiteAndWhichSecretsAreTyped() throws {
+        let both = try request(item: "GitHub", target: "github.com/login", route: "browser", secrets: ["password", "otp"]).localizedForDisplay()
+        let passwordOnly = try request(item: "GitHub", target: "github.com/login", route: "browser", secrets: ["password"]).localizedForDisplay()
+        let usernameOnly = try request(item: "GitHub", target: "github.com/login", route: "browser", secrets: []).localizedForDisplay()
+        for card in [both, passwordOnly, usernameOnly] {
+            #expect(card.title?.contains("GitHub") == true)
+            #expect(card.description?.contains("github.com/login") == true && card.description?.contains("릴리즈 준비") == true)
+        }
+        #expect(Set([both.description, passwordOnly.description, usernameOnly.description]).count == 3)
+        // The login is not a token: the title does not ask about a token.
+        let token = try request(item: "GitHub").localizedForDisplay()
+        #expect(token.title != both.title)
+    }
+
+    @Test func anOtpRegistrationWarnsAboutTheAuthenticatorTheUserAlreadyHasAndIsAllowedByRegistering() throws {
+        let enroll = try #require(try request(scopes: ["once"], requesterKind: "main", requesterLabel: nil, item: "AWS 콘솔", target: "signin.aws.amazon.com/mfa", route: "otpEnroll").vaultApproval)
+        let card = try request(scopes: ["once"], requesterKind: "main", requesterLabel: nil, item: "AWS 콘솔", target: "signin.aws.amazon.com/mfa", route: "otpEnroll").localizedForDisplay()
+        #expect(card.title?.contains("AWS 콘솔") == true)
+        #expect(card.description?.contains("signin.aws.amazon.com/mfa") == true)
+        // The warning is a paragraph of its own under the sentence.
+        #expect(card.description?.components(separatedBy: "\n\n").count == 2)
+        let token = try #require(try request().vaultApproval)
+        #expect(enroll.allowTitle != token.allowTitle)
+        #expect(try #require(try request(route: "browser", secrets: ["password"]).vaultApproval).allowTitle == token.allowTitle)
+    }
+
+    @Test func aCardWithOnlyThisTimeHasNoRowToChooseFromButStillAnswersOnce() throws {
+        let once = try #require(try request(scopes: ["once"]).vaultApproval)
+        #expect(!once.showsScopeChoice)
+        let question = try #require(try request(scopes: ["once"]).localizedForDisplay().questions?.first)
+        var form = PickyAskUserQuestionFormState()
+        form.seedDefaults(for: [question])
+        #expect(form.isSubmittable(questions: [question]))
+        #expect(try #require(try request(scopes: ["once", "always"]).vaultApproval).showsScopeChoice)
+    }
+
+    @Test func aRouteThisAppDoesNotKnowKeepsTheDaemonsOwnText() throws {
+        let future = try request(route: "wire-transfer")
+        #expect(future.vaultApproval == nil)
+        #expect(future.localizedForDisplay().title == "Use Sentry API?")
+        // A request from a Host that predates routes is a request.
+        #expect(try #require(try request().vaultApproval).route == .http)
+    }
+
+    // MARK: - Logins in the list, the form, and the log
+
+    private func login(otp: PickyVaultOtpSettings? = nil) -> PickyVaultItem {
+        PickyVaultItem(
+            id: "g", name: "GitHub", kind: .login, target: PickyVaultTarget(hosts: ["github.com"], username: "me@example.com"),
+            otp: otp, createdAt: Date(timeIntervalSince1970: 0)
+        )
+    }
+
+    @Test func aLoginRowNamesTheSiteAndTheUsernameAndTheSearchFindsBoth() {
+        #expect(PickyVaultListPresentation.subtitle(login()) == "github.com · me@example.com")
+        #expect(PickyVaultListPresentation.items([login()], tab: .all, query: "ME@EXAMPLE").count == 1)
+        #expect(PickyVaultListPresentation.items([login()], tab: .all, query: "github").count == 1)
+    }
+
+    @Test func aLoginFormBecomesALoginTheHostIsToldAbout() throws {
+        var form = PickyVaultFormValues()
+        form.kind = .login
+        form.name = " GitHub "
+        form.hostsText = "https://github.com/login\nGITHUB.com"
+        form.username = " me@example.com "
+        form.password = "  p@ss word "
+        form.subject = .main
+
+        let item = try form.newItem().get()
+        #expect(item.kind == .login && item.name == "GitHub" && item.username == "me@example.com")
+        // The pasted address is cut down to its host, once.
+        #expect(item.hosts == ["github.com"])
+        let draft = item.draft(id: "x")
+        #expect(draft.kind == .login && draft.target == PickyVaultTarget(hosts: ["github.com"], username: "me@example.com"))
+        #expect(item.primarySlot == .password)
+    }
+
+    @Test func aLoginNeedsAPasswordAndSitesWithADotButNotAnyToken() {
+        var form = PickyVaultFormValues()
+        form.kind = .login
+        form.name = "N"
+        form.hostsText = "github.com"
+        #expect(form.newItem() == .failure(.passwordMissing))
+        form.password = "x"
+        form.token = ""
+        #expect(throws: Never.self) { try form.newItem().get() }
+        // `com` alone would cover every site under it.
+        form.hostsText = "com"
+        #expect(form.newItem() == .failure(.hostNeedsDot("com")))
+        form.hostsText = "github.com\nlocalhost"
+        #expect(form.newItem() == .failure(.hostNeedsDot("localhost")))
+        form.hostsText = "github.com"
+        form.username = String(repeating: "u", count: 201)
+        #expect(form.newItem() == .failure(.usernameTooLong))
+    }
+
+    @Test func aTokenKeepsItsOwnRulesAndStillAcceptsABareHost() {
+        // The dot rule is for logins: a token goes to exact hosts, so an internal name is fine.
+        #expect(PickyVaultFormPolicy.hosts("localhost") == .success(["localhost"]))
+        #expect(PickyVaultFormPolicy.loginHosts("localhost") == .failure(.hostNeedsDot("localhost")))
+    }
+
+    @Test func editingALoginSendsItsSitesAndUsernameAsOneTarget() throws {
+        let original = login()
+        var form = PickyVaultFormValues(item: original)
+        #expect(form.kind == .login && form.username == "me@example.com" && form.hostsText == "github.com")
+        #expect(try form.patch(from: original).get().isEmpty)
+
+        form.username = "other@example.com"
+        form.hostsText = "github.com\ngithub.io"
+        let patch = try form.patch(from: original).get()
+        #expect(patch.target == PickyVaultTarget(hosts: ["github.com", "github.io"], username: "other@example.com"))
+    }
+
+    @Test func theOtpIsApprovedByItsOwnThreeNumbersWithTheSameChoices() {
+        let otp = PickyVaultOtpSettings(approval: .ask, notifySeconds: 5, askTimeoutSeconds: 60)
+        #expect(PickyVaultApprovalChoice(otp: otp) == .askThenDeny(seconds: 60))
+        #expect(PickyVaultApprovalChoice(otp: PickyVaultOtpSettings(approval: .notify, notifySeconds: 7)) == .notify(seconds: 7))
+        #expect(PickyVaultApprovalChoice(otp: PickyVaultOtpSettings(approval: .unknown, notifySeconds: 5)) == .ask)
+        // The choice changes the OTP's numbers and leaves the password's alone.
+        let patch = PickyVaultApprovalChoice.notify(seconds: 10).otpPatch
+        #expect(patch.approval == nil && patch.notifySeconds == nil)
+        #expect(patch.otp == .set(PickyVaultOtpPatch(approval: .notify, notifySeconds: 10)))
+        // The menu offers an OTP's own unusual number too.
+        let odd = PickyVaultApprovalChoice.options(forOtp: PickyVaultOtpSettings(approval: .notify, notifySeconds: 7))
+        #expect(odd.contains(.notify(seconds: 7)))
+        // What the list shows while the Host's answer is on its way.
+        let applied = login(otp: otp).applying(PickyVaultApprovalChoice.direct.otpPatch)
+        #expect(applied.otp?.approval == .direct && applied.approval == .ask)
+        #expect(login(otp: otp).applying(PickyVaultItemPatch(otp: .remove)).otp == nil)
+    }
+
+    @Test func aUseThatTypedALoginOrRegisteredAnOtpSaysSoAndASiteMismatchIsExplained() {
+        func row(_ route: PickyVaultUseRoute, outcome: PickyVaultUseOutcome = .used, detail: String? = nil) -> PickyVaultUseRowPresentation {
+            PickyVaultUsePresentation.row(PickyVaultUse(
+                id: 1, itemId: "g", itemName: "GitHub", requester: PickyVaultRequester(kind: .main, sessionId: "picky"),
+                route: route, target: "github.com/login", approval: .asked, outcome: outcome, detail: detail, at: Date(timeIntervalSince1970: 0)
+            ))
+        }
+        #expect(row(.browser).what.contains("github.com/login"))
+        #expect(row(.browser).what != row(.http).what)
+        #expect(row(.otpEnroll).what != row(.browser).what)
+        // A request needs no label of its own: only the target and how it was allowed.
+        #expect(row(.http).what.hasPrefix("github.com/login"))
+        let codes = ["vaultPageMismatch", "vaultBrowserUnavailable", "vaultFillFailed", "vaultOtpMissing", "vaultOtpExists", "vaultOtpNoQr", "vaultOtpUnsupported"]
+        let notes = Set(codes.map { row(.browser, outcome: .refused, detail: $0).what })
+        #expect(notes.count == codes.count)
+        #expect(!notes.contains(row(.browser, outcome: .refused, detail: "vaultSomethingNew").what))
+    }
+
+    @Test func aRememberedPermissionOfALoginSaysWhichSecretItCovers() {
+        let password = PickyVaultGrant(itemId: "g", sessionId: "s", secret: .primary, createdAt: Date(timeIntervalSince1970: 0))
+        let otp = PickyVaultGrant(itemId: "g", sessionId: "s", secret: .otp, createdAt: Date(timeIntervalSince1970: 0))
+        #expect(PickyVaultGrantText.secretLabel(password, in: login()) != PickyVaultGrantText.secretLabel(otp, in: login()))
+        #expect(PickyVaultGrantText.secretLabel(password, in: item()) == nil)
     }
 
     // MARK: - The corner card of a waiting use

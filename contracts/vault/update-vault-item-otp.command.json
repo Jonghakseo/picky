@@ -1,0 +1,12 @@
+{
+  "id": "vault-cmd-update-101",
+  "protocolVersion": "2026-08-25",
+  "type": "updateVaultItem",
+  "itemId": "3c2b1a90-7e6d-4f5c-8b4a-9d8e7f6a5b03",
+  "patch": {
+    "otp": {
+      "approval": "ask",
+      "notifySeconds": 5
+    }
+  }
+}

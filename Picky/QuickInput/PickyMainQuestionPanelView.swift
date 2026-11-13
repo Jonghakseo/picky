@@ -113,16 +113,19 @@ struct PickyMainQuestionPanelView: View {
                 ScrollView(.vertical, showsIndicators: true) {
                     VStack(alignment: .leading, spacing: 10) {
                         titleBlock(for: request)
-                        PickyAskUserQuestionFormBody(
-                            questions: questions,
-                            form: $viewModel.formState,
-                            stepper: $viewModel.stepper,
-                            rowFill: DS.Colors.surface2.opacity(0.8),
-                            hidesSinglePrompt: request.title == nil,
-                            onSubmitText: { viewModel.performPrimary() }
-                        )
-                        .disabled(viewModel.isSending)
-                        .opacity(viewModel.isSending ? 0.55 : 1)
+                        // A Vault approval with "this time" as its only choice has no row to show.
+                        if viewModel.vaultApproval?.showsScopeChoice ?? true {
+                            PickyAskUserQuestionFormBody(
+                                questions: questions,
+                                form: $viewModel.formState,
+                                stepper: $viewModel.stepper,
+                                rowFill: DS.Colors.surface2.opacity(0.8),
+                                hidesSinglePrompt: request.title == nil,
+                                onSubmitText: { viewModel.performPrimary() }
+                            )
+                            .disabled(viewModel.isSending)
+                            .opacity(viewModel.isSending ? 0.55 : 1)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(PickyMainQuestionHeightReader(height: $scrollContentHeight))
@@ -271,10 +274,10 @@ struct PickyMainQuestionPanelView: View {
                         .disabled(viewModel.isSending || !viewModel.isActionSubmittable)
                         .accessibilityLabel(L10n.t("hud.question.next.accessibility"))
                 } else {
-                    Button(L10n.t(viewModel.vaultApproval != nil ? "vault.approval.allow" : "hud.question.submit")) { viewModel.submit() }
+                    Button(viewModel.vaultApproval?.allowTitle ?? L10n.t("hud.question.submit")) { viewModel.submit() }
                         .buttonStyle(PickyQuestionPrimaryButtonStyle(isBusy: viewModel.isSending))
                         .disabled(viewModel.isSending || !viewModel.isActionSubmittable)
-                        .accessibilityLabel(L10n.t(viewModel.vaultApproval != nil ? "vault.approval.allow" : "hud.question.submit.accessibility"))
+                        .accessibilityLabel(viewModel.vaultApproval?.allowTitle ?? L10n.t("hud.question.submit.accessibility"))
                         .accessibilityValue(viewModel.isSending ? L10n.t("common.sending") : "")
                 }
             }

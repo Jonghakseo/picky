@@ -603,6 +603,7 @@ struct PickyGithubPopoverPresentation: Equatable {
             }
         }
         if activity.counts.ciPasses > 0 { parts.append(L10n.t("hud.githubActivity.ciPassed")) }
+        if activity.counts.conflicts > 0 { parts.append(L10n.t("hud.githubActivity.conflict")) }
         return parts
     }
 
@@ -625,6 +626,8 @@ struct PickyGithubPopoverPresentation: Equatable {
             return L10n.t("hud.github.pr.event.title.approval", actor)
         case .ciPassed:
             return L10n.t("hud.github.pr.event.title.ciPassed")
+        case .conflict:
+            return L10n.t("hud.github.pr.event.title.conflict")
         }
     }
 

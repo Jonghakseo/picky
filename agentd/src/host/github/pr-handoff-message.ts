@@ -27,6 +27,8 @@ export interface HandOffInput {
   actors: readonly string[];
   /** Who approved, in the order they did. */
   approvers?: readonly string[];
+  /** The branch the PR merges into, named beside a conflict. */
+  baseRef?: string;
   failingJob: string | undefined;
   unresolvedThreads: number | undefined;
   trigger: HandOffTrigger;
@@ -83,6 +85,7 @@ export function buildHandOffReference(input: HandOffInput): PickyGithubActivityR
     ...(counts.ciFailures > 0 ? { ciFailed: input.failingJob ? { job: singleLine(input.failingJob) } : {} } : {}),
     ...(counts.approvals > 0 && (input.approvers?.length ?? 0) > 0 ? { approvedBy: (input.approvers ?? []).slice(0, 20).map(singleLine) } : {}),
     ...(counts.ciPasses > 0 ? { ciPassed: true as const } : {}),
+    ...(counts.conflicts > 0 ? { conflict: true as const } : {}),
   };
 }
 
@@ -122,6 +125,7 @@ function koreanFacts(input: HandOffInput): string[] {
   if (counts.ciFailures > 0) facts.push(job ? `CI 실패 (job "${job}")` : "CI 실패");
   if (counts.approvals > 0) facts.push(approvers === "" ? "승인" : `승인 (${approvers})`);
   if (counts.ciPasses > 0) facts.push("CI 전부 통과");
+  if (counts.conflicts > 0) facts.push(input.baseRef ? `기준 브랜치(${singleLine(input.baseRef)})와 병합 충돌` : "기준 브랜치와 병합 충돌");
   return facts;
 }
 
@@ -136,6 +140,7 @@ function englishFacts(input: HandOffInput): string[] {
   if (counts.ciFailures > 0) facts.push(job ? `CI failed (job "${job}")` : "CI failed");
   if (counts.approvals > 0) facts.push(approvers === "" ? "approved" : `approved by ${approvers}`);
   if (counts.ciPasses > 0) facts.push("every CI check passed");
+  if (counts.conflicts > 0) facts.push(input.baseRef ? `a merge conflict with the base branch (${singleLine(input.baseRef)})` : "a merge conflict with the base branch");
   return facts;
 }
 

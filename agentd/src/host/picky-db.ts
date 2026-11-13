@@ -461,6 +461,13 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE meetings ADD COLUMN speaker_count INTEGER;
     `,
   },
+  {
+    // The head commit whose conflict with the base branch was last raised (2026-11): auto-management hands a conflict over once per head.
+    version: 21,
+    sql: `
+      ALTER TABLE github_followed_pr ADD COLUMN conflicted_head TEXT;
+    `,
+  },
 ];
 
 export class PickyDatabase {

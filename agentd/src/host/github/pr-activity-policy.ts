@@ -1,5 +1,5 @@
 import { ACTIVITY_COUNT_KEYS, type ActivityCounts, type FollowedPrRecord, type HandlingState, type StoredActivity } from "./follow-store.js";
-import type { PullRequestStatus, RecentEvent } from "./pr-types.js";
+import type { MergeStateStatus, PullRequestStatus, RecentEvent } from "./pr-types.js";
 
 /**
  * What counts as new on a followed PR, when it is handed to a Pickle, and when the guards stop it (docs/github-connector-plan.md
@@ -15,7 +15,13 @@ const DAY_MS = 24 * 3_600_000;
 /** After a merge or a close, human comments are still taken for this long. */
 export const CLOSED_FOLLOW_MS = 14 * DAY_MS;
 
-export const NO_COUNTS: ActivityCounts = { reviews: 0, comments: 0, ciFailures: 0, approvals: 0, ciPasses: 0 };
+export const NO_COUNTS: ActivityCounts = { reviews: 0, comments: 0, ciFailures: 0, approvals: 0, ciPasses: 0, conflicts: 0 };
+
+/**
+ * Merge states that say the head does not conflict with the base branch. `UNKNOWN` (GitHub has not worked it out yet) and `DRAFT`
+ * (which hides the conflict) say nothing either way.
+ */
+const NOT_CONFLICTING: ReadonlySet<MergeStateStatus> = new Set(["BEHIND", "BLOCKED", "CLEAN", "HAS_HOOKS", "UNSTABLE"]);
 
 /** What the clients are told a Pickle's run looks like; `lastTurnEndedAtMs` is the end of its latest turn, when known. */
 export interface PickleRunInfo {
@@ -60,7 +66,7 @@ function isAnotherPerson(actor: { login: string; isBot: boolean }, context: Acti
   return true;
 }
 
-/** Auto-management runs on this PR: approvals and full CI passes are news only then (docs/github-connector-plan.md 5.3). */
+/** Auto-management runs on this PR: approvals, full CI passes, and conflicts are news only then (docs/github-connector-plan.md 5.3). */
 function autoManaging(record: FollowedPrRecord, context: ActivityContext): boolean {
   return context.watching && record.autoManage && !record.autoManagePaused && record.state === "open";
 }
@@ -74,8 +80,9 @@ export interface Observation {
 /**
  * Folds a fresh read of the PR into its record: the state (a merge ends auto-management and starts the 14 days), new human
  * reviews and comments after the cursor, a CI failure of a head not raised yet, and the loop guards' counters. While
- * auto-management runs, human approvals and a full CI pass of a head not raised yet are news too. A CI result that waits to be
- * handed over and is no longer true (a pass after a new commit, a failure after a pass) is taken back.
+ * auto-management runs, human approvals, a full CI pass of a head not raised yet, and a head that conflicts with the base branch are
+ * news too. A CI result that waits to be handed over and is no longer true (a pass after a new commit, a failure after a pass) is
+ * taken back, and so is a conflict a read shows gone.
  */
 export function observe(record: FollowedPrRecord, status: PullRequestStatus, context: ActivityContext): Observation {
   let next: FollowedPrRecord = { ...record };
@@ -133,7 +140,40 @@ export function observe(record: FollowedPrRecord, status: PullRequestStatus, con
       changed = true;
     }
   }
+
+  const conflict = raiseConflict(next, status, context);
+  if (conflict !== next) {
+    next = conflict;
+    changed = true;
+  }
   return { record: next, changed };
+}
+
+/**
+ * The head conflicts with the base branch (2026-11: with a conflict GitHub runs no new CI, so nothing else would ever wake the
+ * Pickle). Raised once per head while auto-management runs. A read that shows no conflict forgets the head and takes back a conflict
+ * not handed over yet, so the same head conflicting again later (the base moved) is news again.
+ */
+function raiseConflict(record: FollowedPrRecord, status: PullRequestStatus, context: ActivityContext): FollowedPrRecord {
+  if (status.mergeStateStatus !== "DIRTY") return NOT_CONFLICTING.has(status.mergeStateStatus) ? withoutConflict(record) : record;
+  if (status.state !== "open" || !autoManaging(record, context) || record.conflictedHead === status.headSha) return record;
+  return addConflict(record, status, context.nowMs);
+}
+
+function addConflict(record: FollowedPrRecord, status: PullRequestStatus, nowMs: number): FollowedPrRecord {
+  const activity = record.activity ?? emptyActivity(nowMs);
+  const counts = { ...activity.counts, conflicts: activity.counts.conflicts + 1 };
+  const firstAtMs = isFullySent(activity) ? nowMs : activity.firstAtMs;
+  return { ...record, conflictedHead: status.headSha, activity: { ...activity, counts, firstAtMs, atMs: Math.max(activity.atMs, nowMs) } };
+}
+
+function withoutConflict(record: FollowedPrRecord): FollowedPrRecord {
+  const unsent = record.activity ? record.activity.counts.conflicts - record.activity.sent.conflicts : 0;
+  if (record.conflictedHead === undefined && unsent === 0) return record;
+  const next = { ...record };
+  delete next.conflictedHead;
+  if (!record.activity || unsent === 0) return next;
+  return withActivityUnlessEmpty(next, { ...record.activity, counts: { ...record.activity.counts, conflicts: record.activity.sent.conflicts } });
 }
 
 /**
@@ -363,13 +403,14 @@ export function turnsAutoManageOn(record: FollowedPrRecord, on: boolean | undefi
 /**
  * Auto-management was just turned on (docs/github-connector-plan.md 5.3, 2026-11-12): what stands on the pull request now goes to
  * the Pickle once, so a PR that was approved and green before the switch does not sit there untouched. `status` is the Host's last
- * read. Raised: the approvals of other people that stand, and the finished CI result of the head (a pass, or a failure unless that
- * job is held back as stuck). They are facts of before now, so they wait for no batch window; a review that is still inside its own
- * window keeps it. While CI still runs, or with nothing read, the head's memories go instead, and the result is news when it is in.
+ * read. Raised: the approvals of other people that stand, a conflict with the base branch, and the finished CI result of the head
+ * (a pass, or a failure unless that job is held back as stuck). They are facts of before now, so they wait for no batch window; a
+ * review that is still inside its own window keeps it. While CI still runs, or with nothing read, the head's CI memories go instead,
+ * and the result is news when it is in.
  */
 export function raiseStanding(record: FollowedPrRecord, status: PullRequestStatus | undefined, context: ActivityContext): FollowedPrRecord {
   if (!status) return seenByPickle(record, undefined);
-  const next = raiseStandingApprovals(record, status, context);
+  const next = raiseStandingConflict(raiseStandingApprovals(record, status, context), status, context.nowMs);
   const finished = status.ci.running === 0 && status.ci.total > 0;
   if (finished && status.ci.state === "passing") return raiseStandingPass(next, status, context.nowMs);
   if (finished && status.ci.state === "failing") return raiseStandingFailure(next, status, context.nowMs);
@@ -384,6 +425,12 @@ function raiseStandingApprovals(record: FollowedPrRecord, status: PullRequestSta
   for (const login of approvers) if (!names.includes(login)) names.push(login);
   const activity = standingActivity(record, context.nowMs);
   return { ...record, activity: { ...activity, counts: { ...activity.counts, approvals: activity.counts.approvals + approvers.length }, approvers: names } };
+}
+
+function raiseStandingConflict(record: FollowedPrRecord, status: PullRequestStatus, nowMs: number): FollowedPrRecord {
+  if (status.state !== "open" || status.mergeStateStatus !== "DIRTY" || unsentCounts(record).conflicts > 0) return record;
+  const activity = standingActivity(record, nowMs);
+  return { ...record, conflictedHead: status.headSha, activity: { ...activity, counts: { ...activity.counts, conflicts: activity.counts.conflicts + 1 } } };
 }
 
 function raiseStandingPass(record: FollowedPrRecord, status: PullRequestStatus, nowMs: number): FollowedPrRecord {

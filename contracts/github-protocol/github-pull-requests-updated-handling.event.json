@@ -74,7 +74,8 @@
               "comments": 5,
               "ciFailures": 1,
               "approvals": 0,
-              "ciPasses": 0
+              "ciPasses": 0,
+              "conflicts": 0
             },
             "failingJob": "lint",
             "at": "2026-11-03T05:18:30.000Z",
@@ -152,7 +153,8 @@
               "comments": 5,
               "ciFailures": 1,
               "approvals": 0,
-              "ciPasses": 0
+              "ciPasses": 0,
+              "conflicts": 0
             },
             "failingJob": "lint",
             "at": "2026-11-03T05:18:30.000Z",

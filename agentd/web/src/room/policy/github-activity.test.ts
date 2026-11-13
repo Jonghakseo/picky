@@ -37,6 +37,7 @@ describe("pull request hand-off line", () => {
       "hud.githubActivity.ciFailed",
       "hud.githubActivity.ciPassed",
       "hud.githubActivity.approvedBy",
+      "hud.githubActivity.conflict",
     ]);
   });
 
@@ -48,6 +49,10 @@ describe("pull request hand-off line", () => {
     expect(githubActivitySentence({ ...reference, trigger: "autoManage", approvedBy: ["alice", "bob"], ciPassed: true })).toBe(
       "자동관리로 PR #6296 새 활동을 맡겼어요 · 승인 @alice, @bob · CI 통과",
     );
+  });
+
+  it("says the PR conflicts with its base branch", () => {
+    expect(githubActivitySentence({ ...reference, trigger: "autoManage", conflict: true })).toBe("자동관리로 PR #6296 새 활동을 맡겼어요 · 병합 충돌");
   });
 
   it("opens only an https github.com page", () => {

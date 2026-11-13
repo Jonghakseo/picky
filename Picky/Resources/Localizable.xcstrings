@@ -60359,6 +60359,22 @@
         }
       }
     },
+    "hud.github.pr.event.title.conflict": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflicts with the base branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기준 브랜치와 충돌이 생겼어요"
+          }
+        }
+      }
+    },
     "hud.github.pr.event.title.ciPassed": {
       "localizations": {
         "en": {
@@ -61905,6 +61921,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "CI 통과"
+          }
+        }
+      }
+    },
+    "hud.githubActivity.conflict": {
+      "comment": "Part of the pull request activity line: the latest commit conflicts with the base branch.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge conflict"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "병합 충돌"
           }
         }
       }

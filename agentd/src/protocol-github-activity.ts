@@ -19,5 +19,7 @@ export const PickyGithubActivityReferenceSchema = z.object({
   approvedBy: z.array(z.string().max(100)).max(20).optional(),
   /** Every CI job of the head passed (auto-management only). */
   ciPassed: z.literal(true).optional(),
+  /** The head conflicts with the base branch (auto-management only). */
+  conflict: z.literal(true).optional(),
 });
 export type PickyGithubActivityReference = z.infer<typeof PickyGithubActivityReferenceSchema>;

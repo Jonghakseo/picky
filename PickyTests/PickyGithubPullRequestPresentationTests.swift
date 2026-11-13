@@ -198,6 +198,18 @@ struct PickyGithubPullRequestPresentationTests {
         }
     }
 
+    @Test func aConflictWithTheBaseBranchIsSaidAsSuch() {
+        let conflict = PickyGithubActivity(
+            kind: .conflict, actor: nil, counts: .init(reviews: 0, comments: 0, ciFailures: 0, conflicts: 1),
+            failingJob: nil, ciAttempts: nil, at: PickyGithubFixtures.now.addingTimeInterval(-120), handling: .acting
+        )
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            let event = popover(F.summary(autoManage: true, activity: conflict)).event
+            #expect(event?.title == "기준 브랜치와 충돌이 생겼어요")
+            #expect(event?.detail.hasPrefix("병합 충돌 · ") == true)
+        }
+    }
+
     @Test func afterFiveFailedFixesTheHostStopsAndTheUserDecides() {
         let stopped = F.summary(autoManage: true, activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "lint", ciAttempts: 5))
         let trying = F.summary(autoManage: true, activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "lint", ciAttempts: 3))

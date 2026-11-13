@@ -283,10 +283,11 @@ export const GithubReviewerSchema = z.object({
 
 export const GithubActivitySchema = z.object({
   /**
-   * The most important thing that came: a review, then a CI failure, then a comment, then an approval, then a full CI pass. Approvals
-   * and passes come only while auto-management runs. A client that does not know a kind reads it as `comment`.
+   * The most important thing that came: a review, then a CI failure, then a conflict with the base branch, then a comment, then an
+   * approval, then a full CI pass. Conflicts, approvals, and passes come only while auto-management runs. A client that does not know
+   * a kind reads it as `comment`.
    */
-  kind: z.enum(["review", "comment", "ci", "approval", "ciPassed"]),
+  kind: z.enum(["review", "comment", "ci", "conflict", "approval", "ciPassed"]),
   /** Who wrote the latest human review or comment, or, for `approval`, who approved last. */
   actor: z.string().optional(),
   counts: z.object({
@@ -295,6 +296,7 @@ export const GithubActivitySchema = z.object({
     ciFailures: z.number().int().nonnegative(),
     approvals: z.number().int().nonnegative(),
     ciPasses: z.number().int().nonnegative(),
+    conflicts: z.number().int().nonnegative(),
   }),
   /** Who approved, oldest first. Present only when someone did. */
   approvers: z.array(z.string()).optional(),

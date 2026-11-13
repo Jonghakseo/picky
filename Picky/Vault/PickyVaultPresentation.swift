@@ -268,6 +268,19 @@ enum PickyVaultGrantText {
 
 // MARK: - Use log
 
+enum PickyVaultSecretText {
+    /// What a login use types, as the Host listed it: "password", "password and OTP code", "OTP code", or "username" when the page
+    /// takes no secret.
+    static func typed(_ secrets: [String]) -> String {
+        switch (secrets.contains("password"), secrets.contains("otp")) {
+        case (true, true): L10n.t("vault.use.secret.passwordAndOtp")
+        case (true, false): L10n.t("vault.use.secret.password")
+        case (false, true): L10n.t("vault.use.secret.otp")
+        case (false, false): L10n.t("vault.use.secret.username")
+        }
+    }
+}
+
 struct PickyVaultUseRowPresentation: Equatable, Sendable {
     enum Tone: Equatable, Sendable { case success, neutral, warning }
 
@@ -314,7 +327,9 @@ enum PickyVaultUsePresentation {
             result = L10n.t("vault.use.result.unknown")
             tone = .neutral
         }
-        let what = [routeLabel(use.route), use.target, note].compactMap { $0 }.joined(separator: " · ")
+        // A login names what it typed after the page; a row from before the Host recorded it keeps its target as written.
+        let typed = use.route == .browser ? use.secrets.map(PickyVaultSecretText.typed) : nil
+        let what = [routeLabel(use.route), use.target, typed, note].compactMap { $0 }.joined(separator: " · ")
         return PickyVaultUseRowPresentation(id: use.id, who: PickyVaultRequesterText.name(use.requester), what: what, result: result, tone: tone, at: use.at)
     }
 

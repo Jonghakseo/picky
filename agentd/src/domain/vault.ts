@@ -254,13 +254,22 @@ export const VaultGrantSchema = z.object({
 });
 export type VaultGrant = z.infer<typeof VaultGrantSchema>;
 
+export const VaultRouteSchema = z.enum(["http", "browser", "otpEnroll"]);
+export type VaultRoute = z.infer<typeof VaultRouteSchema>;
+
+/** The secrets a browser fill puts in, as people name them (the stored `primary` of a login is its `password`). */
+export const VaultPromptSecretsSchema = z.array(z.enum(["password", "otp"]));
+
 export const VaultNoticeSchema = z.object({
   id: z.string(),
   itemId: z.string(),
   itemName: z.string(),
   requester: VaultRequesterSchema,
-  /** `GET api.example.com/v1/issues`, or `fill github.com/login (password, OTP)`: what it does, where, and for the browser which secrets go in. */
+  route: VaultRouteSchema,
+  /** Where, with no verb: `GET api.example.com/v1/issues` for a request, the tab's host and path (`github.com/login`) for the browser routes. */
   target: z.string(),
+  /** The secrets a browser fill puts in; absent for the other routes. The app words the notice from the route, the target, and these. */
+  secrets: VaultPromptSecretsSchema.optional(),
   startedAt: isoTimestamp,
   firesAt: isoTimestamp,
 });
@@ -271,16 +280,16 @@ export type VaultApprovalBasis = z.infer<typeof VaultApprovalBasisSchema>;
 export const VaultUseOutcomeSchema = z.enum(["used", "denied", "timeout", "cancelled", "refused", "failed"]);
 export type VaultUseOutcome = z.infer<typeof VaultUseOutcomeSchema>;
 
-export const VaultRouteSchema = z.enum(["http", "browser", "otpEnroll"]);
-export type VaultRoute = z.infer<typeof VaultRouteSchema>;
-
 export const VaultUseSchema = z.object({
   id: z.number().int().nonnegative(),
   itemId: z.string(),
   itemName: z.string(),
   requester: VaultRequesterSchema,
   route: VaultRouteSchema,
+  /** `GET api.example.com/v1/issues?state=open` for a request, the tab's host and path (`github.com/login`) for the browser routes. */
   target: z.string(),
+  /** The secrets a browser fill put in. Absent for the other routes, and in a record written before it was kept (whose `target` may then read `fill github.com/login (password)`: show it as it is). */
+  secrets: VaultPromptSecretsSchema.optional(),
   approval: VaultApprovalBasisSchema,
   outcome: VaultUseOutcomeSchema,
   /** `refused`: the error code. `failed`: a short reason with no value in it. */
@@ -403,7 +412,7 @@ export const VaultApprovalPromptSchema = z.object({
   /** Absent in a prompt from a build that only had requests: read as `http`. */
   route: VaultRouteSchema.optional(),
   /** The secrets a browser fill puts in (`password`, `otp`); absent for a request. */
-  secrets: z.array(z.enum(["password", "otp"])).optional(),
+  secrets: VaultPromptSecretsSchema.optional(),
   scopes: z.array(VaultScopeSchema).min(1),
   timeoutSeconds: z.number().int().positive().optional(),
 });

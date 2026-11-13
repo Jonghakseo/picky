@@ -406,17 +406,6 @@ export function vaultSecretsOfFill(fields: VaultFillFields): VaultSecret[] {
 /** The prompt's names for the secrets of a fill. */
 export const vaultPromptSecrets = (secrets: readonly VaultSecret[]): Array<"password" | "otp"> => secrets.map((secret) => (secret === "otp" ? "otp" : "password"));
 
-/** `fill github.com/login (password, OTP)`: what a use record and a notice say. Never a value, never a query. */
-export function describeVaultFill(page: string, fields: VaultFillFields): string {
-  const secrets = vaultSecretsOfFill(fields);
-  const names = secrets.length > 0 ? vaultPromptSecrets(secrets).map((name) => (name === "otp" ? "OTP" : "password")) : ["username"];
-  return `fill ${page} (${names.join(", ")})`;
-}
-
-export function describeVaultEnroll(page: string): string {
-  return `enroll one-time code at ${page}`;
-}
-
 /** A fill that puts in nothing is not a request. */
 export function vaultFillShapeProblem(fields: VaultFillFields): string | undefined {
   return vaultFilledFields(fields).length === 0 ? "Give at least one of username, password, or otp." : undefined;

@@ -38,8 +38,6 @@ import {
   checkVaultUse,
   decideVaultEnrollApplication,
   decideVaultSecretsApplication,
-  describeVaultEnroll,
-  describeVaultFill,
   describeVaultPage,
   describeVaultTarget,
   itemUsableBy,
@@ -142,12 +140,22 @@ const specOf = (use: UseKind): VaultUseSpec =>
     : use.route === "browser" ? { route: "browser", secrets: vaultSecretsOfFill(use.fields) }
       : { route: "otpEnroll" };
 
+/** How a use is told apart in a record, a notice, and a prompt: the route and, for a fill, which secrets go in (never a value). */
+interface UseVia {
+  route: VaultRoute;
+  secrets?: Array<"password" | "otp">;
+}
+
+const HTTP_VIA: UseVia = { route: "http" };
+const ENROLL_VIA: UseVia = { route: "otpEnroll" };
+const viaOf = (use: UseKind): UseVia => (use.route === "browser" ? { route: "browser", secrets: vaultPromptSecrets(vaultSecretsOfFill(use.fields)) } : use.route === "http" ? HTTP_VIA : ENROLL_VIA);
+
 interface Ticket {
   id: string;
   itemId: string;
   who: VaultRequester;
   use: UseKind;
-  /** What a use record and a notice say about it (`describeVaultTarget`, `describeVaultFill`). */
+  /** Where, for a prompt, a notice, and a use record: a request's `describeVaultTarget`, or the tab's host and path for the browser routes. */
   target: string;
   scopes: VaultScope[];
   /** The tool call that asked (`callId` of the action); `cancel` finds the ticket by it. */
@@ -523,7 +531,8 @@ export class VaultService {
    * then. A turn that is stopped meanwhile leaves nothing behind.
    */
   private async beginBrowser(first: VaultItem, who: VaultRequester, requester: { externalTurn: boolean; hasUI: boolean }, action: Extract<VaultAction, { route: "browser" }>, linkId?: string): Promise<VaultOutcome> {
-    const early = `fill (tab ${action.pageId})`;
+    const early = `tab ${action.pageId}`;
+    const via: UseVia = { route: "browser", secrets: vaultPromptSecrets(vaultSecretsOfFill(action.fields)) };
     const entry = (item: VaultItem | undefined): VaultAgentErrorCode | undefined => {
       if (!itemUsableBy(item, who.kind) || item.kind !== "login") return "vaultItemUnavailable";
       if (action.fields.otp !== undefined && !item.otp) return "vaultOtpMissing";
@@ -532,35 +541,35 @@ export class VaultService {
       return undefined;
     };
     const firstCode = entry(first);
-    if (firstCode) throw this.refuse(first, who, early, basisOf(first), firstCode, firstCode === "vaultInvalid" ? vaultFillShapeProblem(action.fields) ?? "The login has no user name stored." : undefined, "browser");
-    const url = await this.readTab(first, who, early, action.pageId, action.callId, linkId, "browser");
+    if (firstCode) throw this.refuse(first, who, early, basisOf(first), firstCode, firstCode === "vaultInvalid" ? vaultFillShapeProblem(action.fields) ?? "The login has no user name stored." : undefined, via);
+    const url = await this.readTab(first, who, early, action.pageId, action.callId, linkId, via);
     const item = this.options.store.get(first.id);
     const code = entry(item);
-    if (code || !item) throw this.refuse(item, who, early, basisOf(first), code ?? "vaultItemUnavailable", undefined, "browser");
+    if (code || !item) throw this.refuse(item, who, early, basisOf(first), code ?? "vaultItemUnavailable", undefined, via);
     const tab = checkVaultLoginPage(item, url);
-    if (!tab.ok) throw this.refuse(item, who, describeVaultFill(describeVaultPage(url) ?? `tab ${action.pageId}`, action.fields), basisOf(item), tab.code, undefined, "browser");
+    if (!tab.ok) throw this.refuse(item, who, describeVaultPage(url) ?? early, basisOf(item), tab.code, undefined, via);
     const use: UseKind = { route: "browser", pageId: action.pageId, fields: action.fields, submit: action.submit, page: tab.page };
-    return this.dispatch({ item, who, use, target: describeVaultFill(tab.page, action.fields), externalTurn: requester.externalTurn, callId: action.callId, linkId }, requester.hasUI);
+    return this.dispatch({ item, who, use, target: tab.page, externalTurn: requester.externalTurn, callId: action.callId, linkId }, requester.hasUI);
   }
 
   /** 10.5: the same reading of the tab, and then an answer that is always asked for. */
   private async beginEnroll(first: VaultItem, who: VaultRequester, requester: { externalTurn: boolean; hasUI: boolean }, action: Extract<VaultAction, { route: "otpEnroll" }>, linkId?: string): Promise<VaultOutcome> {
-    const early = `enroll (tab ${action.pageId})`;
+    const early = `tab ${action.pageId}`;
     const entry = (item: VaultItem | undefined): VaultAgentErrorCode | undefined => {
       if (!itemUsableBy(item, who.kind) || item.kind !== "login") return "vaultItemUnavailable";
       return item.otp ? "vaultOtpExists" : undefined;
     };
     const firstCode = entry(first);
-    if (firstCode) throw this.refuse(first, who, early, basisOf(first), firstCode, undefined, "otpEnroll");
-    const url = await this.readTab(first, who, early, action.pageId, action.callId, linkId, "otpEnroll");
+    if (firstCode) throw this.refuse(first, who, early, basisOf(first), firstCode, undefined, ENROLL_VIA);
+    const url = await this.readTab(first, who, early, action.pageId, action.callId, linkId, ENROLL_VIA);
     const item = this.options.store.get(first.id);
     const code = entry(item);
-    if (code || !item) throw this.refuse(item, who, early, basisOf(first), code ?? "vaultItemUnavailable", undefined, "otpEnroll");
+    if (code || !item) throw this.refuse(item, who, early, basisOf(first), code ?? "vaultItemUnavailable", undefined, ENROLL_VIA);
     const tab = checkVaultLoginPage(item, url);
-    if (!tab.ok) throw this.refuse(item, who, describeVaultEnroll(describeVaultPage(url) ?? `tab ${action.pageId}`), "asked", tab.code, undefined, "otpEnroll");
+    if (!tab.ok) throw this.refuse(item, who, describeVaultPage(url) ?? early, "asked", tab.code, undefined, ENROLL_VIA);
     const application = decideVaultEnrollApplication(item);
-    const target = describeVaultEnroll(tab.page);
-    if (applicationNeedsUser(application, { hasUI: requester.hasUI, desktopClients: this.desktopClients })) throw this.refuse(item, who, target, "asked", "vaultNeedsUser", undefined, "otpEnroll");
+    const target = tab.page;
+    if (applicationNeedsUser(application, { hasUI: requester.hasUI, desktopClients: this.desktopClients })) throw this.refuse(item, who, target, "asked", "vaultNeedsUser", undefined, ENROLL_VIA);
     const use: UseKind = { route: "otpEnroll", pageId: action.pageId, qr: action.qr, page: tab.page };
     return this.openTicket({ item, who, use, target, externalTurn: requester.externalTurn, callId: action.callId, linkId }, application.scopes, application.timeoutSeconds);
   }
@@ -569,16 +578,16 @@ export class VaultService {
    * The tab's address, read while the call is watched: a stop that comes meanwhile (the turn, the link, the session) ends the begin
    * before it opens a ticket nobody will answer.
    */
-  private async readTab(item: VaultItem, who: VaultRequester, target: string, pageId: string, callId: string, linkId: string | undefined, route: VaultRoute): Promise<string> {
+  private async readTab(item: VaultItem, who: VaultRequester, target: string, pageId: string, callId: string, linkId: string | undefined, via: UseVia): Promise<string> {
     const watch = this.watch(who.sessionId, callId, linkId);
     try {
       let url: string;
       try {
         url = await this.browser().pageUrl(pageId);
       } catch (error) {
-        throw this.refuse(this.options.store.get(item.id), who, target, basisOf(item), "vaultBrowserUnavailable", error instanceof VaultBrowserError ? error.message : undefined, route);
+        throw this.refuse(this.options.store.get(item.id), who, target, basisOf(item), "vaultBrowserUnavailable", error instanceof VaultBrowserError ? error.message : undefined, via);
       }
-      if (watch.stop !== undefined) throw this.refuse(this.options.store.get(item.id), who, target, basisOf(item), "vaultChanged", undefined, route);
+      if (watch.stop !== undefined) throw this.refuse(this.options.store.get(item.id), who, target, basisOf(item), "vaultChanged", undefined, via);
       return url;
     } finally {
       this.executions.delete(watch);
@@ -595,7 +604,7 @@ export class VaultService {
     const { item, who } = call;
     const secrets = secretsOfSpec(specOf(call.use));
     const application = decideVaultSecretsApplication({ item, kind: who.kind, externalTurn: call.externalTurn, grants: this.grantsOf(item.id, who.sessionId), secrets });
-    if (applicationNeedsUser(application, { hasUI, desktopClients: this.desktopClients })) throw this.refuse(item, who, call.target, basisOf(item), "vaultNeedsUser", undefined, call.use.route);
+    if (applicationNeedsUser(application, { hasUI, desktopClients: this.desktopClients })) throw this.refuse(item, who, call.target, basisOf(item), "vaultNeedsUser", undefined, viaOf(call.use));
     switch (application.mode) {
       case "direct": return this.execute({ ...call, basis: application.basis });
       case "ask": return this.openTicket(call, application.scopes, application.timeoutSeconds);
@@ -611,9 +620,9 @@ export class VaultService {
     this.tickets.delete(ticketId);
     if (ticket.expiresAt !== undefined && this.now() >= ticket.expiresAt) return this.deny(ticket, "timeout");
     if (decision === "deny" || decision === "dismissed") return this.deny(ticket, "user");
-    const route = ticket.use.route;
+    const via = viaOf(ticket.use);
     const item = this.options.store.get(ticket.itemId);
-    if (!ticket.scopes.includes(decision)) throw this.refuse(item, ticket.who, ticket.target, "asked", "vaultInvalid", "That answer was not offered.", route);
+    if (!ticket.scopes.includes(decision)) throw this.refuse(item, ticket.who, ticket.target, "asked", "vaultInvalid", "That answer was not offered.", via);
     // The browser routes read the tab once more before anything is granted or done; the call is watched from here, before that await.
     const watch = this.watch(sessionId, ticket.callId, linkId);
     try {
@@ -622,10 +631,10 @@ export class VaultService {
       const latest = this.options.store.get(ticket.itemId);
       const secrets = secretsOfSpec(specOf(ticket.use));
       const still = checkVaultStillAllowed({ item: latest, kind: ticket.who.kind, spec: specOf(ticket.use), basis: "asked", externalTurn: ticket.externalTurn, grants: this.grantsOf(ticket.itemId, sessionId) });
-      if (!still.ok || !latest || watch.stop === "sessionRemoved") throw this.refuse(latest, ticket.who, ticket.target, "asked", still.ok ? "vaultChanged" : still.code, undefined, route);
+      if (!still.ok || !latest || watch.stop === "sessionRemoved") throw this.refuse(latest, ticket.who, ticket.target, "asked", still.ok ? "vaultChanged" : still.code, undefined, via);
       if (url !== undefined) {
         const tab = checkVaultLoginPage(latest, url);
-        if (!tab.ok) throw this.refuse(latest, ticket.who, ticket.target, "asked", tab.code, undefined, route);
+        if (!tab.ok) throw this.refuse(latest, ticket.who, ticket.target, "asked", tab.code, undefined, via);
       }
       if (decision === "session") this.addGrants(latest, ticket.who, secrets);
       else if (decision === "always") this.applyAlways(latest, secrets);
@@ -641,7 +650,7 @@ export class VaultService {
     try {
       url = await this.browser().pageUrl(pageId);
     } catch (error) {
-      throw this.refuse(this.options.store.get(ticket.itemId), ticket.who, ticket.target, "asked", "vaultBrowserUnavailable", error instanceof VaultBrowserError ? error.message : undefined, ticket.use.route);
+      throw this.refuse(this.options.store.get(ticket.itemId), ticket.who, ticket.target, "asked", "vaultBrowserUnavailable", error instanceof VaultBrowserError ? error.message : undefined, viaOf(ticket.use));
     }
     if (watch.stop === "turnStopped" || watch.stop === "linkClosed") {
       this.recordTicket(ticket, "cancelled", watch.stop);
@@ -670,14 +679,14 @@ export class VaultService {
       ...(timeoutSeconds !== undefined ? { expiresAt: this.now() + timeoutSeconds * 1000 } : {}),
     };
     this.tickets.set(ticket.id, ticket);
-    const secrets = call.use.route === "browser" ? vaultPromptSecrets(vaultSecretsOfFill(call.use.fields)) : undefined;
+    const { secrets } = viaOf(call.use);
     return {
       status: "needsApproval",
       ticketId: ticket.id,
       prompt: {
         itemName: call.item.name,
         requester: call.who,
-        target: call.use.route === "http" ? call.target : call.use.page,
+        target: call.target,
         ...(call.use.route !== "http" ? { route: call.use.route } : {}),
         ...(secrets ? { secrets } : {}),
         scopes,
@@ -693,6 +702,7 @@ export class VaultService {
 
   private async awaitNotice(call: Omit<UseCall, "basis">, seconds: number): Promise<VaultOutcome> {
     const startedAt = this.now();
+    const { secrets } = viaOf(call.use);
     const end = await new Promise<NoticeEnd>((settle) => {
       const id = this.idFactory("notice");
       const firesAt = startedAt + seconds * 1000;
@@ -702,6 +712,8 @@ export class VaultService {
           itemId: call.item.id,
           itemName: call.item.name,
           requester: call.who,
+          route: call.use.route,
+          ...(secrets ? { secrets } : {}),
           target: call.target,
           startedAt: new Date(startedAt).toISOString(),
           firesAt: new Date(firesAt).toISOString(),
@@ -723,7 +735,7 @@ export class VaultService {
         this.record(useCall, "cancelled", end.detail);
         return { status: "denied", reason: "cancelled" };
       case "refused":
-        throw this.refuse(this.options.store.get(call.item.id), call.who, call.target, "notified", end.code, undefined, call.use.route);
+        throw this.refuse(this.options.store.get(call.item.id), call.who, call.target, "notified", end.code, undefined, viaOf(call.use));
       case "stopped":
         throw this.requestError("vaultUnavailable");
       case "fired":
@@ -788,7 +800,7 @@ export class VaultService {
 
   /** A use that was stopped before it put anything anywhere: recorded as cancelled, and nothing of it is carried on. */
   private stoppedError(call: UseCall, execution: Execution): VaultRequestError {
-    if (execution.stop === "sessionRemoved") return this.refuse(this.options.store.get(call.item.id), call.who, call.target, call.basis, "vaultChanged", undefined, call.use.route);
+    if (execution.stop === "sessionRemoved") return this.refuse(this.options.store.get(call.item.id), call.who, call.target, call.basis, "vaultChanged", undefined, viaOf(call.use));
     this.record(call, "cancelled", execution.stop);
     return this.requestError("vaultChanged");
   }
@@ -887,9 +899,9 @@ export class VaultService {
     if (execution.stop !== undefined) throw this.stoppedError(call, execution);
     const item = this.options.store.get(call.item.id);
     const still = checkVaultStillAllowed({ item, kind: call.who.kind, spec: specOf(call.use), basis: call.basis, externalTurn: call.externalTurn, grants: this.grantsOf(call.item.id, call.who.sessionId) });
-    if (!still.ok || !item) throw this.refuse(item, call.who, call.target, call.basis, still.ok ? "vaultChanged" : still.code, undefined, call.use.route);
+    if (!still.ok || !item) throw this.refuse(item, call.who, call.target, call.basis, still.ok ? "vaultChanged" : still.code, undefined, viaOf(call.use));
     const tab = checkVaultLoginPage(item, url);
-    if (!tab.ok) throw this.refuse(item, call.who, call.target, call.basis, tab.code, undefined, call.use.route);
+    if (!tab.ok) throw this.refuse(item, call.who, call.target, call.basis, tab.code, undefined, viaOf(call.use));
     return item;
   }
 
@@ -935,7 +947,7 @@ export class VaultService {
   private async executeEnroll(call: UseCall & { use: Extract<UseKind, { route: "otpEnroll" }> }, execution: Execution): Promise<VaultOutcome> {
     const { use } = call;
     const { tmpDir } = this.options;
-    if (!tmpDir) throw this.refuse(this.options.store.get(call.item.id), call.who, call.target, call.basis, "vaultBrowserUnavailable", undefined, "otpEnroll");
+    if (!tmpDir) throw this.refuse(this.options.store.get(call.item.id), call.who, call.target, call.basis, "vaultBrowserUnavailable", undefined, ENROLL_VIA);
     await this.lookBeforeFilling(call, execution);
     const file = path.join(tmpDir, `enroll-${this.idFactory("value")}.png`);
     try {
@@ -953,7 +965,7 @@ export class VaultService {
       if (execution.stop !== undefined) throw this.stoppedError(call, execution);
       const latest = this.options.store.get(call.item.id);
       const look = lookAtVaultUse(latest, call.who.kind, specOf(use));
-      if (!look.ok || !latest || latest.kind !== "login") throw this.refuse(latest, call.who, call.target, call.basis, look.ok ? "vaultChanged" : look.code, undefined, "otpEnroll");
+      if (!look.ok || !latest || latest.kind !== "login") throw this.refuse(latest, call.who, call.target, call.basis, look.ok ? "vaultChanged" : look.code, undefined, ENROLL_VIA);
       try {
         this.options.store.update({ ...latest, otp: VAULT_OTP_DEFAULTS, updatedAt: new Date(this.now()).toISOString() });
       } catch (error) {
@@ -1101,13 +1113,13 @@ export class VaultService {
   }
 
   /** Records a refusal (when the item exists) and returns the error to throw. */
-  private refuse(item: VaultItem | undefined, who: VaultRequester, target: string, basis: VaultApprovalBasis, code: VaultAgentErrorCode, message?: string, route: VaultRoute = "http"): VaultRequestError {
-    if (item) this.writeUse({ itemId: item.id, itemName: item.name, who, route, target, basis, outcome: "refused", detail: code });
+  private refuse(item: VaultItem | undefined, who: VaultRequester, target: string, basis: VaultApprovalBasis, code: VaultAgentErrorCode, message?: string, via: UseVia = HTTP_VIA): VaultRequestError {
+    if (item) this.writeUse({ itemId: item.id, itemName: item.name, who, via, target, basis, outcome: "refused", detail: code });
     return this.requestError(code, message);
   }
 
   private record(call: UseCall, outcome: VaultUseOutcome, detail?: string): void {
-    this.writeUse({ itemId: call.item.id, itemName: call.item.name, who: call.who, route: call.use.route, target: call.target, basis: call.basis, outcome, ...(detail !== undefined ? { detail } : {}) });
+    this.writeUse({ itemId: call.item.id, itemName: call.item.name, who: call.who, via: viaOf(call.use), target: call.target, basis: call.basis, outcome, ...(detail !== undefined ? { detail } : {}) });
   }
 
   private recordTicket(ticket: Ticket, outcome: VaultUseOutcome, detail?: string): void {
@@ -1116,7 +1128,7 @@ export class VaultService {
       itemId: ticket.itemId,
       itemName: item?.name ?? "",
       who: ticket.who,
-      route: ticket.use.route,
+      via: viaOf(ticket.use),
       target: ticket.target,
       basis: "asked",
       outcome,
@@ -1125,10 +1137,10 @@ export class VaultService {
   }
 
   /** A use record that cannot be written is logged and skipped: the request it describes has already been decided. */
-  private writeUse(use: { itemId: string; itemName: string; who: VaultRequester; route: VaultRoute; target: string; basis: VaultApprovalBasis; outcome: VaultUseOutcome; detail?: string }): void {
+  private writeUse(use: { itemId: string; itemName: string; who: VaultRequester; via: UseVia; target: string; basis: VaultApprovalBasis; outcome: VaultUseOutcome; detail?: string }): void {
     try {
       this.options.store.recordUse(
-        { itemId: use.itemId, itemName: use.itemName, requester: use.who, route: use.route, target: use.target, approval: use.basis, outcome: use.outcome, ...(use.detail !== undefined ? { detail: use.detail } : {}) },
+        { itemId: use.itemId, itemName: use.itemName, requester: use.who, route: use.via.route, ...(use.via.secrets ? { secrets: use.via.secrets } : {}), target: use.target, approval: use.basis, outcome: use.outcome, ...(use.detail !== undefined ? { detail: use.detail } : {}) },
         this.now(),
       );
     } catch (error) {

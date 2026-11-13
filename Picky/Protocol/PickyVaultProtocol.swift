@@ -440,8 +440,13 @@ nonisolated struct PickyVaultNotice: Decodable, Equatable, Sendable, Identifiabl
     let itemId: String
     let itemName: String
     let requester: PickyVaultRequester
-    /// What the request does, as people read it (`GET api.example.com/v1/issues`).
+    /// What the use goes through. Absent from a Host that predates the field; read as a request then.
+    var route: PickyVaultUseRoute? = nil
+    /// What a request does as people read it (`GET api.example.com/v1/issues`); for a login or an OTP registration only the page
+    /// (`login.example.com/login`), and the card words the rest from `route` and `secrets`.
     let target: String
+    /// The secrets a browser use types (`password`, `otp`); empty for a page that takes only the username. Browser route only.
+    var secrets: [String]? = nil
     let startedAt: Date
     let firesAt: Date
 }
@@ -500,7 +505,11 @@ nonisolated struct PickyVaultUse: Decodable, Equatable, Sendable, Identifiable {
     let itemName: String
     let requester: PickyVaultRequester
     let route: PickyVaultUseRoute
+    /// A request's `GET host/path`; for a login or an OTP registration the page only. Rows from before the split can still read
+    /// `fill host/path (password)`: they have no `secrets`, and the row shows their target as it is.
     let target: String
+    /// The secrets a browser use typed; absent on rows from before the Host recorded them.
+    var secrets: [String]? = nil
     let approval: PickyVaultUseApproval
     let outcome: PickyVaultUseOutcome
     let detail: String?

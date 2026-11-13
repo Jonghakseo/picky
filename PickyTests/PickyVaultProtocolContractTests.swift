@@ -172,6 +172,7 @@ struct PickyVaultProtocolContractTests {
         #expect(notice.id == "notice-3" && notice.itemName == "Linear API" && notice.target == "POST api.linear.app/graphql")
         #expect(notice.requester == PickyVaultRequester(kind: .pickle, sessionId: "session-42", label: "릴리즈 준비"))
         #expect(notice.firesAt.timeIntervalSince(notice.startedAt) == 5)
+        #expect(notice.route == .http && notice.secrets == nil)
     }
 
     @Test func anEmptySnapshotDecodes() throws {
@@ -187,9 +188,14 @@ struct PickyVaultProtocolContractTests {
         guard case .commandResult(let listed) = try decodeEvent("vault-command-result-uses.event.json") else { Issue.record("not a result"); return }
         #expect(listed.item == nil)
         let uses = try #require(listed.uses)
-        #expect(uses.map(\.id) == [7, 6])
-        #expect(uses[0].requester.kind == .pickle && uses[0].approval == .asked && uses[0].outcome == .used && uses[0].detail == nil)
-        #expect(uses[1].requester.kind == .main && uses[1].outcome == .refused && uses[1].detail == "vaultTargetNotAllowed")
+        #expect(uses.map(\.id) == [9, 8, 7, 6, 5])
+        #expect(uses[2].requester.kind == .pickle && uses[2].approval == .asked && uses[2].outcome == .used && uses[2].detail == nil)
+        #expect(uses[3].requester.kind == .main && uses[3].outcome == .refused && uses[3].detail == "vaultTargetNotAllowed")
+        #expect(uses[0].route == .browser && uses[0].target == "github.com/login" && uses[0].secrets == ["password", "otp"])
+        #expect(uses[1].route == .otpEnroll && uses[1].secrets == nil)
+        #expect(uses[2].route == .http && uses[2].secrets == nil)
+        // A row from before the Host recorded the secrets keeps its old English target and has none.
+        #expect(uses[4].route == .browser && uses[4].secrets == nil && uses[4].target.hasPrefix("fill "))
     }
 
     @Test func aValueRequestNamesTheItemAndTheField() throws {
@@ -199,6 +205,8 @@ struct PickyVaultProtocolContractTests {
 
     @Test func aLoginSnapshotCarriesTheUsernameTheOtpAndWhichSecretEachPermissionCovers() throws {
         guard case .snapshot(let snapshot) = try decodeEvent("vault-snapshot-login.event.json") else { Issue.record("not a snapshot"); return }
+        let notice = try #require(snapshot.notices.first)
+        #expect(notice.route == .browser && notice.target == "github.com/login" && notice.secrets == ["password", "otp"])
         let github = try #require(snapshot.items.first)
         #expect(github.kind == .login && github.target == PickyVaultTarget(hosts: ["github.com"], username: "me@example.com"))
         #expect(github.otp == PickyVaultOtpSettings(approval: .ask, notifySeconds: 5, askTimeoutSeconds: 30))

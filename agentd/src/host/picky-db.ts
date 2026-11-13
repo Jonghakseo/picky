@@ -546,6 +546,16 @@ const MIGRATIONS: readonly Migration[] = [
       if (!columns.some((column) => column.name === "otp")) db.exec("ALTER TABLE vault_items ADD COLUMN otp TEXT");
     },
   },
+  {
+    // A browser fill's use record keeps which secrets it put in (JSON array of `password` and `otp`), so the app can word it without parsing
+    // `target`, which now holds only the page. NULL for a record written earlier and for the other routes.
+    version: 26,
+    sql: "",
+    then: (db) => {
+      const columns = db.prepare("PRAGMA table_info(vault_uses)").all() as Array<{ name: string }>;
+      if (!columns.some((column) => column.name === "secrets")) db.exec("ALTER TABLE vault_uses ADD COLUMN secrets TEXT");
+    },
+  },
 ];
 
 export class PickyDatabase {

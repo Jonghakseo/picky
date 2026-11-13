@@ -108,7 +108,7 @@ export function createPickyVaultTools(access: VaultAccess, sessionId: string): T
     name: "vault_http_request",
     label: "Send request with a credential",
     description: REQUEST_DESCRIPTION,
-    promptSnippet: "vault_http_request: call an HTTPS API with a credential from the user's Vault, without ever seeing the credential. The user may be asked first.",
+    promptSnippet: "vault_http_request: call an HTTPS API with a credential from the user's Vault, without ever seeing the credential. The user may be asked first, or told and able to cancel.",
     parameters: RequestParams,
     execute: async (toolCallId, params, signal, _onUpdate, ctx) => {
       const input = params as { item: string; method: string; url: string; headers?: Record<string, string>; body?: string };

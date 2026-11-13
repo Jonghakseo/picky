@@ -123,7 +123,7 @@ nonisolated struct PickyVaultOtpSettings: Codable, Equatable, Sendable {
     var askTimeoutSeconds: Int?
 
     /// What the Host gives an OTP on registration.
-    static let registrationDefault = PickyVaultOtpSettings(approval: .ask, notifySeconds: 5, askTimeoutSeconds: nil)
+    static let registrationDefault = PickyVaultOtpSettings(approval: .notify, notifySeconds: 5, askTimeoutSeconds: nil)
 
     init(approval: PickyVaultApproval, notifySeconds: Int, askTimeoutSeconds: Int? = nil) {
         self.approval = approval
@@ -156,7 +156,7 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
         target: PickyVaultTarget,
         enabled: Bool = true,
         subject: PickyVaultSubject = .both,
-        approval: PickyVaultApproval = .ask,
+        approval: PickyVaultApproval = .notify,
         notifySeconds: Int = 5,
         askTimeoutSeconds: Int? = nil,
         otp: PickyVaultOtpSettings? = nil,

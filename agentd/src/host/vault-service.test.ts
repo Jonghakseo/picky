@@ -101,6 +101,7 @@ const draft = (overrides: Partial<Extract<VaultItemDraft, { kind: "token" }>> = 
   name: "Sentry API",
   kind: "token",
   target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " },
+  approval: "ask",
   ...overrides,
 });
 const action = (overrides: Partial<VaultHttpAction> = {}): VaultHttpAction => ({ route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/projects/", callId: "call-1", ...overrides });
@@ -673,8 +674,9 @@ describe("getting the value (5.4 step 1 and 2)", () => {
 
 describe("managing items", () => {
   it("creates an item with the documented defaults and publishes it", () => {
-    const item = service.createItem(draft());
-    expect(item).toMatchObject({ enabled: true, subject: "both", approval: "ask", notifySeconds: 5 });
+    const { approval: _explicit, ...bare } = draft();
+    const item = service.createItem(bare);
+    expect(item).toMatchObject({ enabled: true, subject: "both", approval: "notify", notifySeconds: 5 });
     expect(item.askTimeoutSeconds).toBeUndefined();
     expect(screen.latest.items.map((entry) => entry.id)).toEqual(["item-1"]);
   });

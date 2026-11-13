@@ -747,7 +747,7 @@ nonisolated enum PickyVaultNoticeResolution: Equatable, Sendable {
     case failed(PickyVaultNoticeAction)
 }
 
-/// What the Add dialog collects. The Host fills in what is left out (every method and path, "ask" before use, both kinds of requester).
+/// What the Add dialog collects. The Host fills in what is left out (every method and path, "notify, use after 5 seconds", both kinds of requester).
 nonisolated struct PickyVaultNewItem: Equatable, Sendable {
     var name: String
     var kind: PickyVaultKind = .token

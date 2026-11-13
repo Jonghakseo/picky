@@ -136,7 +136,7 @@ export const VaultOtpSettingsSchema = z.object({
   askTimeoutSeconds: askTimeoutSecondsSchema.optional(),
 });
 export type VaultOtpSettings = z.infer<typeof VaultOtpSettingsSchema>;
-export const VAULT_OTP_DEFAULTS: VaultOtpSettings = { approval: "ask", notifySeconds: VAULT_LIMITS.notifySeconds.default };
+export const VAULT_OTP_DEFAULTS: VaultOtpSettings = { approval: "notify", notifySeconds: VAULT_LIMITS.notifySeconds.default };
 
 /** What a use puts into the page or the request: the item's own secret (a token, a password) or the one-time code. */
 export const VaultSecretSchema = z.enum(["primary", "otp"]);
@@ -207,14 +207,14 @@ export const VaultItemPatchSchema = z.object({
 });
 export type VaultItemPatch = z.infer<typeof VaultItemPatchSchema>;
 
-/** A new item as the Host stores it: direct additions are on, usable by both, and ask first. */
+/** A new item as the Host stores it: direct additions are on, usable by both, and told to the user with a short wait to cancel (notify). */
 export function applyVaultDraftDefaults(draft: VaultItemDraft, nowIso: string): VaultItem {
   const common = {
     id: draft.id,
     name: draft.name,
     enabled: draft.enabled ?? true,
     subject: draft.subject ?? "both",
-    approval: draft.approval ?? "ask",
+    approval: draft.approval ?? "notify",
     notifySeconds: draft.notifySeconds ?? VAULT_LIMITS.notifySeconds.default,
     ...(draft.askTimeoutSeconds !== undefined ? { askTimeoutSeconds: draft.askTimeoutSeconds } : {}),
     createdAt: nowIso,

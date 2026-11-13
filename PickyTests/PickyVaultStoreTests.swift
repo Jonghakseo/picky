@@ -601,7 +601,7 @@ struct PickyVaultStoreTests {
         #expect(heldWhenTheHostAnswered.contains(PickyVaultStoredValue("g", .otp)))
         #expect(try values.read(itemID: "g", slot: .otp) == totp.normalizedLink)
         let update = try #require(host.sent(.updateVaultItem).first)
-        #expect(update.patch == PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(approval: .ask, notifySeconds: 5))))
+        #expect(update.patch == PickyVaultItemPatch(otp: .set(PickyVaultOtpPatch(approval: .notify, notifySeconds: 5))))
         // The seed never reaches the Host.
         #expect(!(try wire(host.commands)).contains(seedBase32))
         #expect(store.item(id: "g")?.otp == .registrationDefault)

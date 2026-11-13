@@ -268,7 +268,7 @@ describe("a phone's connection", () => {
 
 describe("a session that is deleted", () => {
   it("loses its grants and its waiting approvals when the daemon acknowledges the deletion", async () => {
-    vault.createItem({ id: "item-1", name: "Sentry API", kind: "token", target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " } });
+    vault.createItem({ id: "item-1", name: "Sentry API", kind: "token", target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " }, approval: "ask" });
     const app = connect();
     app.send(register("r1", ["vault"]));
     await network.quiesce();
@@ -371,7 +371,7 @@ describe("a web login through the endpoint (10.6)", () => {
     app.send(command("e1", "completeVaultOtpEnroll", { requestId: asked.requestId, issuer: "GitHub", account: "me@example.com" }));
 
     await expect(pending).resolves.toEqual({ status: "done", enroll: { issuer: "GitHub", account: "me@example.com" } });
-    expect(vault.snapshot().items[0]).toMatchObject({ otp: { approval: "ask" } });
+    expect(vault.snapshot().items[0]).toMatchObject({ otp: { approval: "notify", notifySeconds: 5 } });
     rmSync(tmp, { recursive: true, force: true });
   });
 

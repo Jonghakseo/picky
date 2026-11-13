@@ -64,7 +64,7 @@ VaultItem {
   }
   enabled: boolean      // 직접 추가한 항목의 기본값 true
   subject: "main" | "pickle" | "both"     // 기본 "both"
-  approval: "ask" | "notify" | "direct"   // 기본 "ask"
+  approval: "ask" | "notify" | "direct"   // 기본 "notify"(알리고 5초 뒤 사용. 2026-11-14 사용자 결정, 처음 구현은 "ask"였다). 이미 저장된 항목은 그대로 둔다
   notifySeconds: number        // 1~60, 기본 5. approval이 notify일 때 쓴다
   askTimeoutSeconds?: number   // 10~600. 없으면 계속 기다린다. approval이 ask일 때 쓴다
   createdAt, updatedAt: ISO
@@ -296,7 +296,7 @@ VaultItem {
     | { hosts, header, prefix, methods?, pathPrefixes? }     // token
     | { hosts: string[], username: string }                  // login. username은 0~200자, 비밀이 아니다
   otp?: { approval: "ask" | "notify" | "direct", notifySeconds: number, askTimeoutSeconds?: number }
-        // login만. 있으면 이 Mac에 OTP 시드가 등록돼 있다. 기본 { approval: "ask", notifySeconds: 5 }
+        // login만. 있으면 이 Mac에 OTP 시드가 등록돼 있다. 기본 { approval: "notify", notifySeconds: 5 }(2026-11-14 사용자 결정. 비밀번호만 notify이고 OTP가 ask면 로그인마다 묻게 되어서 같이 바꿨다)
 }
 ```
 
@@ -330,7 +330,7 @@ VaultItem {
 3. 항목 설정과 무관하게 늘 묻는다. `scopes`는 `once`뿐이다. 화면이 없으면 `vaultNeedsUser`.
 4. 허용되면 Host가 엔진으로 그 탭(또는 `qr` uid의 요소)의 스크린샷을 `<appSupportDir>/Host/vault-tmp/`에 0600으로 찍고, 앱에 `vaultOtpEnrollRequested`를 보낸다. 앱이 QR을 읽어 시드를 Keychain에 넣고 발급자와 계정만 답한다. Host가 항목에 `otp` 기본값을 붙인다. 스크린샷은 성공과 실패 모두에서 지운다.
    - **앱이 답한 뒤 다시 본다.** 앱이 읽는 동안(await) 상태가 바뀔 수 있다. 답이 오면 (1) 턴 중단, 링크 닫힘, 세션 삭제 중 무엇이든 있었으면 붙이지 않고 취소로 끝낸다(세션 삭제는 `vaultChanged`로 기록). (2) 항목을 다시 읽어 지금도 요청자가 쓸 수 있는 `login`인지 본다(꺼짐, 삭제, 사용 주체 변경이면 `vaultChanged`). (3) 그 사이 사용자가 OTP를 직접 등록했으면 붙이지 않고 `vaultOtpExists`. 이 셋을 지나야 항목에 `otp`를 붙이고 사용을 기록한다. 붙이지 못하고 끝나면 앱이 써 둔 키는 앱이 스스로 지운다(답을 보낸 뒤 10초 안에 스냅샷에 `otp`가 안 보이면 지운다). 그래서 붙일 때는 바로 발행한다. 저장이 실패하면 `vaultRequestFailed`로 알리고 기록한다.
-5. 확인 코드 입력은 에이전트가 이어서 채우기(`otp` 칸)로 한다. 등록 직후의 OTP 승인은 기본값(물어보기)이다.
+5. 확인 코드 입력은 에이전트가 이어서 채우기(`otp` 칸)로 한다. 등록 직후의 OTP 승인은 기본값(알리고 5초 뒤 사용)이다. 처음 구현은 물어보기였고 2026-11-14 사용자 결정으로 바뀌었다. 바깥 글로 시작한 턴은 설정과 무관하게 계속 묻고, 화면이 없는 세션이나 Mac 앱이 붙어 있지 않을 때는 notify도 `vaultNeedsUser`로 거절된다.
 
 ### 10.6 계약의 변화
 

@@ -22,10 +22,13 @@ nonisolated protocol PickyVaultValueStoring: Sendable {
     func write(_ value: String, itemID: String) throws
     /// Deleting a value that is not there succeeds.
     func delete(itemID: String) throws
+    /// The ids of every item this Mac holds a value for. Never reads a value, so it asks nothing of the user.
+    func storedItemIDs() throws -> Set<String>
 }
 
 enum PickyVaultValueStore {
-    /// Tests and UI-test hosts never touch the user's Keychain.
+    /// A unit-test process keeps the values in memory and never touches the user's Keychain (`allowsUserEnvironmentEffects`);
+    /// the app, UI-test runs of it included, uses the Keychain.
     static let shared: PickyVaultValueStoring = PickyRuntimeEnvironment.allowsUserEnvironmentEffects
         ? PickyVaultKeychain()
         : PickyVaultInMemoryValueStore()
@@ -48,6 +51,11 @@ nonisolated final class PickyVaultInMemoryValueStore: PickyVaultValueStoring, @u
     func delete(itemID: String) throws {
         lock.lock(); defer { lock.unlock() }
         values[itemID] = nil
+    }
+
+    func storedItemIDs() throws -> Set<String> {
+        lock.lock(); defer { lock.unlock() }
+        return Set(values.keys)
     }
 }
 
@@ -80,6 +88,13 @@ nonisolated struct PickyVaultKeychain: PickyVaultValueStoring {
     }
 
     func write(_ value: String, itemID: String) throws {
+        try save(value, itemID: itemID)
+        // Read the item back: a write that reports success must leave this value in the Keychain, because the Host
+        // only learns of the item after this and a missing or different value would fail its first use.
+        guard try read(itemID: itemID) == value else { throw PickyVaultValueStoreError.keychain(errSecInternalError) }
+    }
+
+    private func save(_ value: String, itemID: String) throws {
         let data = Data(value.utf8)
         let update = SecItemUpdate(baseQuery(itemID) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if update == errSecSuccess { return }
@@ -96,5 +111,25 @@ nonisolated struct PickyVaultKeychain: PickyVaultValueStoring {
     func delete(itemID: String) throws {
         let status = SecItemDelete(baseQuery(itemID) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw PickyVaultValueStoreError.keychain(status) }
+    }
+
+    func storedItemIDs() throws -> Set<String> {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var found: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess else { throw PickyVaultValueStoreError.keychain(status) }
+        let suffix = ".token"
+        var ids: Set<String> = []
+        for attributes in found as? [[String: Any]] ?? [] {
+            guard let account = attributes[kSecAttrAccount as String] as? String, account.hasSuffix(suffix) else { continue }
+            ids.insert(String(account.dropLast(suffix.count)))
+        }
+        return ids
     }
 }

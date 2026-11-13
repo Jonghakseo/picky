@@ -187,12 +187,13 @@ type VaultScope = VaultApprovalParams["scopes"][number];
 function vaultApprovalCopy(params: VaultApprovalParams): ConfirmationCopy {
   const target = escapeInlineMarkdown(params.target);
   const label = params.requesterLabel?.trim() ?? "";
+  // The main agent is named by its fixed role, not the name the user gave it: the Korean sentence needs a particle that fits.
   const detail =
     params.requesterKind === "pickle"
       ? label.length > 0
         ? t("vault.approval.card.detail.pickle", escapeInlineMarkdown(label), target)
         : t("vault.approval.card.detail.pickleUnnamed", target)
-      : t("vault.approval.card.detail.main", escapeInlineMarkdown(label.length > 0 ? label : "Picky"), target);
+      : t("vault.approval.card.detail.main", target);
   return { title: t("vault.approval.card.title", escapeInlineMarkdown(params.item)), detail };
 }
 

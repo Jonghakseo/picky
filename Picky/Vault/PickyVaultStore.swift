@@ -55,13 +55,35 @@ final class PickyVaultStore: ObservableObject {
     @Published private(set) var hasSnapshot = false
     /// True while the app is connected to the Host.
     @Published private(set) var isConnected = false
+    /// What the corner card of a waiting use shows: absent while the user has not answered it.
+    @Published private(set) var noticeResolutions: [String: PickyVaultNoticeResolution] = [:]
+    /// The items of the Host's list whose value this Mac does not hold (the item was added from another Mac, or the Keychain lost it).
+    @Published private(set) var itemsWithoutValue: Set<String> = []
 
     private let environment: Environment
     private var lastRevision = -1
+    /// Counts connections: an answer or a verdict that belongs to an earlier one is not acted on.
+    private var connectionGeneration = 0
+    /// Where an add stands from the moment its value is written until the Host's list shows it. The value of such an item has no
+    /// item in the list yet, so the cleanup of values the Host does not know must leave it alone.
+    private var unconfirmedAdds: [String: AddState] = [:]
+    private var maintenanceTail: Task<Void, Never> = Task {}
+    private var valueCheckSequence = 0
+    private var answers: [String: Task<Void, Never>] = [:]
     private var pending: [String: PendingCommand] = [:]
     /// The last command handed to the connection: commands go out one after the other, in the order they were made.
     private var sendTail: Task<Void, Never> = Task {}
     private var observation: Task<Void, Never>?
+
+    private enum AddState: Equatable {
+        /// The Host has been (or is about to be) asked and has not answered.
+        case inFlight
+        /// The Host took the item; its list has not shown it yet.
+        case succeeded
+        /// No answer came (no reply in time, or the connection ended). `generation` is the connection the add was sent on: the
+        /// first list of a later connection settles it, because everything the Host did is in that list.
+        case unknown(generation: Int)
+    }
 
     private struct PendingCommand {
         let continuation: CheckedContinuation<PickyVaultCommandResult, Error>
@@ -118,12 +140,17 @@ final class PickyVaultStore: ObservableObject {
 
     /// Nothing the Host said before the connection ended is still true, and no command sent on it will be answered.
     private func reset() {
+        connectionGeneration += 1
         failAllPending(.disconnected)
         items = []
         grants = []
         notices = []
+        noticeResolutions = [:]
+        itemsWithoutValue = []
         hasSnapshot = false
         lastRevision = -1
+        // An item the Host took stays in its list; the first list of the next connection is the one to trust.
+        unconfirmedAdds = unconfirmedAdds.filter { $0.value != .succeeded }
     }
 
     func apply(_ event: PickyVaultEvent) {
@@ -137,10 +164,19 @@ final class PickyVaultStore: ObservableObject {
     func apply(_ snapshot: PickyVaultSnapshot) {
         guard snapshot.revision >= lastRevision else { return }
         lastRevision = snapshot.revision
+        let isFirstOfConnection = !hasSnapshot
         items = snapshot.items
         grants = snapshot.grants
         notices = snapshot.notices.sorted { $0.firesAt < $1.firesAt }
+        let waiting = Set(notices.map(\.id))
+        if noticeResolutions.keys.contains(where: { !waiting.contains($0) }) {
+            noticeResolutions = noticeResolutions.filter { waiting.contains($0.key) }
+        }
         hasSnapshot = true
+        settleUnconfirmedAdds()
+        // Values the Host has no item for are left over from a removal that did not finish; the first list of a connection
+        // is when to look for them.
+        scheduleValueCheck(deletesUnknown: isFirstOfConnection)
     }
 
     /// An `error` answered one of the Vault commands. Returns true when it was one of ours, so nothing else reacts to it.
@@ -153,26 +189,38 @@ final class PickyVaultStore: ObservableObject {
 
     // MARK: - Items
 
-    /// Adds a token. The value goes to the Keychain first, because the Host asks for it the moment it can use the item;
-    /// when the Host does not take the item, the value is deleted again.
+    /// Adds a token. The value goes to the Keychain first, because the Host asks for it the moment it can use the item. The value
+    /// is deleted again only when the Host did not take the item: when the Host refused, or never got the command. With no answer
+    /// at all (no reply in time, the connection ended) the Host may have the item, so the value stays until the Host's list says
+    /// which it is.
     func createItem(_ input: PickyVaultNewItem, value: String) async throws {
         let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { throw PickyVaultStoreError.emptyValue }
         let itemID = UUID().uuidString.lowercased()
+        let generation = connectionGeneration
+        unconfirmedAdds[itemID] = .inFlight
         do {
             try environment.values.write(value, itemID: itemID)
         } catch {
+            unconfirmedAdds[itemID] = nil
             environment.log("vault value not saved item=\(itemID) error=\(Self.describe(error))")
             throw PickyVaultStoreError.keychain
         }
         do {
             _ = try await perform(.createVaultItem(input.draft(id: itemID)))
         } catch {
-            do { try environment.values.delete(itemID: itemID) } catch {
-                environment.log("vault value not deleted after a refused add item=\(itemID) error=\(Self.describe(error))")
+            switch error as? PickyVaultStoreError {
+            case .refused?, .notSent?:
+                unconfirmedAdds[itemID] = nil
+                await deleteValues([itemID], because: "the add was not taken")
+            default:
+                environment.log("vault add has no answer item=\(itemID)")
+                unconfirmedAdds[itemID] = .unknown(generation: generation)
+                settleUnconfirmedAdds()
             }
             throw error
         }
+        unconfirmedAdds[itemID] = items.contains { $0.id == itemID } ? nil : .succeeded
     }
 
     /// Changes an item. The list shows the change at once; the Host's answer, or its next snapshot, settles it, and a
@@ -196,9 +244,10 @@ final class PickyVaultStore: ObservableObject {
         _ = try await perform(.removeVaultItem(itemID))
         items.removeAll { $0.id == itemID }
         grants.removeAll { $0.itemId == itemID }
-        do { try environment.values.delete(itemID: itemID) } catch {
-            environment.log("vault value not deleted item=\(itemID) error=\(Self.describe(error))")
-        }
+        itemsWithoutValue.remove(itemID)
+        await deleteValues([itemID], because: "the item was removed")
+        // A value that could not be deleted now is no longer an item's: the same pass that runs on a new connection takes it.
+        scheduleValueCheck(deletesUnknown: true)
     }
 
     /// Replaces an item's value. Only the Keychain changes: the Host asks for the value again at the next use.
@@ -211,6 +260,9 @@ final class PickyVaultStore: ObservableObject {
             environment.log("vault value not replaced item=\(itemID) error=\(Self.describe(error))")
             throw PickyVaultStoreError.keychain
         }
+        itemsWithoutValue.remove(itemID)
+        // A check that was reading the Keychain before this write must not put the item back.
+        scheduleValueCheck(deletesUnknown: false)
     }
 
     // MARK: - Uses, remembered permissions, waiting uses
@@ -226,16 +278,17 @@ final class PickyVaultStore: ObservableObject {
         grants.removeAll { $0.itemId == itemID && $0.sessionId == sessionID }
     }
 
-    /// Answers a waiting use. The card goes away at once; the Host's next snapshot confirms it.
-    func resolveNotice(_ noticeID: String, action: PickyVaultNoticeAction) {
-        notices.removeAll { $0.id == noticeID }
-        Task { @MainActor [weak self] in
-            do {
-                _ = try await self?.perform(.resolveVaultNotice(noticeID, action: action))
-            } catch {
-                // The use may have gone ahead already (its time came); the next snapshot says what is still waiting.
-                self?.environment.log("vault notice not resolved notice=\(noticeID) error=\(Self.describe(error))")
-            }
+    /// Answers a waiting use. The card stays until the Host's snapshot no longer lists the use: a command that did not go
+    /// through leaves the use going ahead at its time, and the card has to say so.
+    func resolveNotice(_ noticeID: String, action: PickyVaultNoticeAction) async {
+        guard noticeResolutions[noticeID] != .resolving else { return }
+        noticeResolutions[noticeID] = .resolving
+        do {
+            _ = try await perform(.resolveVaultNotice(noticeID, action: action))
+        } catch {
+            environment.log("vault notice not resolved notice=\(noticeID) error=\(Self.describe(error))")
+            // The use may have gone ahead already (its time came); then the card is gone and there is nothing to say.
+            noticeResolutions[noticeID] = notices.contains { $0.id == noticeID } ? .failed(action) : nil
         }
     }
 
@@ -248,7 +301,8 @@ final class PickyVaultStore: ObservableObject {
         let requestID = request.requestId
         let itemID = request.itemId
         let isToken = request.field == "token"
-        Task { @MainActor [weak self] in
+        let generation = connectionGeneration
+        answers[requestID] = Task { @MainActor [weak self] in
             let command: PickyCommandEnvelope
             if isToken {
                 // The Keychain call can wait on a system prompt, so it leaves the main actor.
@@ -263,11 +317,99 @@ final class PickyVaultStore: ObservableObject {
             } else {
                 command = .failVaultValueRequest(requestID, errorCode: PickyVaultValueErrorCode.missing)
             }
-            do {
-                try await self?.enqueue(command).value
-            } catch {
-                self?.environment.log("vault value answer not sent request=\(requestID)")
+            guard let self else { return }
+            defer { self.answers[requestID] = nil }
+            // A request belongs to the connection it came on; the Host that asked is gone, and the next one asks again.
+            guard self.connectionGeneration == generation else {
+                self.environment.log("vault value answer dropped, the connection changed request=\(requestID)")
+                return
             }
+            do {
+                // Not behind the management commands: the Host waits a bounded time for this answer.
+                try await self.environment.send(command)
+            } catch {
+                self.environment.log("vault value answer not sent request=\(requestID)")
+            }
+        }
+    }
+
+    // MARK: - Values and the Host's list
+
+    /// Looks again at whether this Mac holds the value of each item (the detail dialog opens on it). Reads no value.
+    func refreshValuePresence() {
+        guard hasSnapshot else { return }
+        scheduleValueCheck(deletesUnknown: false)
+    }
+
+    /// Deletes the values of items off the main actor, and logs the ones the Keychain would not give up.
+    private func deleteValues(_ itemIDs: Set<String>, because reason: String) async {
+        guard !itemIDs.isEmpty else { return }
+        let values = environment.values
+        let failures = await Task.detached {
+            itemIDs.compactMap { itemID -> (String, String)? in
+                do { try values.delete(itemID: itemID); return nil } catch { return (itemID, Self.describe(error)) }
+            }
+        }.value
+        for (itemID, error) in failures {
+            environment.log("vault value not deleted (\(reason)) item=\(itemID) error=\(error)")
+        }
+    }
+
+    /// Looks at which values this Mac holds, off the main actor, against the Host's list: items without a value are flagged, and
+    /// when `deletesUnknown` the values of items the Host does not list are deleted. An add that has not shown in the list yet
+    /// is not unknown.
+    private func scheduleValueCheck(deletesUnknown: Bool) {
+        let values = environment.values
+        let generation = connectionGeneration
+        valueCheckSequence += 1
+        let sequence = valueCheckSequence
+        enqueueMaintenance { [weak self] in
+            let stored = await Task.detached { try? values.storedItemIDs() }.value
+            guard let self, let stored, self.connectionGeneration == generation, self.hasSnapshot else { return }
+            if sequence == self.valueCheckSequence {
+                let missing = Set(self.visibleItems.map(\.id)).subtracting(stored)
+                if missing != self.itemsWithoutValue { self.itemsWithoutValue = missing }
+            }
+            guard deletesUnknown else { return }
+            // Decided now, after the wait: the list and the adds under way are what they are at this moment.
+            let unknown = stored.subtracting(self.items.map(\.id)).subtracting(self.unconfirmedAdds.keys)
+            await self.deleteValues(unknown, because: "the Host has no such item")
+        }
+    }
+
+    /// Settles the adds that had no answer: the Host's list shows the item (it was saved), or a later connection's list does
+    /// not (it never was, and its value is nobody's).
+    private func settleUnconfirmedAdds() {
+        guard hasSnapshot else { return }
+        let listed = Set(items.map(\.id))
+        var abandoned: Set<String> = []
+        for (itemID, state) in unconfirmedAdds {
+            switch state {
+            case .inFlight: continue
+            case .succeeded:
+                if listed.contains(itemID) { unconfirmedAdds[itemID] = nil }
+            case .unknown(let generation):
+                if listed.contains(itemID) {
+                    unconfirmedAdds[itemID] = nil
+                } else if connectionGeneration > generation {
+                    unconfirmedAdds[itemID] = nil
+                    abandoned.insert(itemID)
+                }
+            }
+        }
+        guard !abandoned.isEmpty else { return }
+        enqueueMaintenance { [weak self] in
+            guard let self else { return }
+            let stillUnlisted = abandoned.subtracting(self.items.map(\.id)).subtracting(self.unconfirmedAdds.keys)
+            await self.deleteValues(stillUnlisted, because: "the Host never took the add")
+        }
+    }
+
+    private func enqueueMaintenance(_ work: @escaping @MainActor () async -> Void) {
+        let previous = maintenanceTail
+        maintenanceTail = Task { @MainActor in
+            await previous.value
+            await work()
         }
     }
 
@@ -316,13 +458,25 @@ final class PickyVaultStore: ObservableObject {
     }
 
     /// An error as the log may carry it: its type and, for the Keychain, its status. Never a value.
-    private static func describe(_ error: Error) -> String {
+    private nonisolated static func describe(_ error: Error) -> String {
         if let error = error as? PickyVaultValueStoreError, case .keychain(let status) = error { return "keychain status=\(status)" }
         return String(describing: type(of: error))
     }
 
-    /// Waits until every command handed to the connection so far was sent.
-    func settleForTesting() async { await sendTail.value }
+    /// Waits until every command handed to the connection so far was sent, and the value answers and checks under way are done.
+    func settleForTesting() async {
+        await sendTail.value
+        await maintenanceTail.value
+        for task in Array(answers.values) { await task.value }
+    }
+}
+
+/// What a waiting use's card shows besides the countdown: nothing until the user answers it.
+nonisolated enum PickyVaultNoticeResolution: Equatable, Sendable {
+    /// The answer is on its way to the Host; the buttons wait.
+    case resolving
+    /// The Host did not take the answer, so the use still goes ahead at its time. The buttons work again.
+    case failed(PickyVaultNoticeAction)
 }
 
 /// What the Add dialog collects. The Host fills in what is left out (every method and path, "ask" before use, both kinds of requester).

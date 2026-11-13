@@ -66306,6 +66306,23 @@
         }
       }
     },
+    "vault.row.missingValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No value on this Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 값이 없어요"
+          }
+        }
+      },
+      "comment": "Warning glyph beside an item's name in the list."
+    },
     "vault.row.enabled": {
       "localizations": {
         "en": {
@@ -67269,6 +67286,56 @@
         }
       }
     },
+    "vault.detail.token.missing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No value on this Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 값이 없어요"
+          }
+        }
+      },
+      "comment": "The detail's token row when this Mac's Keychain holds no value for the item."
+    },
+    "vault.detail.token.missing.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents can't use this item until you add the value."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "값을 넣기 전에는 에이전트가 이 항목을 쓰지 못해요."
+          }
+        }
+      }
+    },
+    "vault.detail.token.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add value"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "값 넣기"
+          }
+        }
+      },
+      "comment": "The link beside 'No value on this Mac'."
+    },
     "vault.detail.token.new": {
       "localizations": {
         "en": {
@@ -67313,6 +67380,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "토큰 값을 바꿨어요. 다음 사용부터 새 값을 써요."
+          }
+        }
+      }
+    },
+    "vault.detail.token.added": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token added. Agents can use it from the next use."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "토큰 값을 넣었어요. 다음 사용부터 쓸 수 있어요."
           }
         }
       }
@@ -67482,13 +67565,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickles you allowed until they end. Taking it back makes them ask again at the next use."
+            "value": "Pickles you chose to keep allowing. This is forgotten when the Pickle is deleted or Picky restarts. Taking it back makes them ask again at the next use."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "끝날 때까지 다시 묻지 않도록 허용한 피클이에요. 거두면 다음 사용 때 다시 물어봐요."
+            "value": "계속 허용하기로 한 피클이에요. 피클을 지우거나 Picky를 다시 시작하면 사라져요. 거두면 다음 사용 때 다시 물어봐요."
           }
         }
       }
@@ -68123,13 +68206,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No response. Check the list to see whether the item was saved, then try again."
+            "value": "No response. If the item shows up in the list, it was saved along with its token. If not, add it again in a moment."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "응답이 없어요. 목록에서 항목이 저장됐는지 확인한 뒤 다시 시도해 주세요."
+            "value": "응답이 없어요. 목록에 항목이 보이면 값까지 저장된 거예요. 보이지 않으면 잠시 뒤 다시 추가해 주세요."
           }
         }
       }
@@ -68249,6 +68332,23 @@
       },
       "comment": "%1$@: who asked (Picky or a Pickle). %2$@: what the request does, such as 'GET api.example.com/v1'."
     },
+    "vault.notice.requester.main": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main agent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트"
+          }
+        }
+      },
+      "comment": "Who asked, on a waiting use's card, when the main agent did."
+    },
     "vault.notice.countdown": {
       "localizations": {
         "en": {
@@ -68310,6 +68410,40 @@
           }
         }
       }
+    },
+    "vault.notice.cancelFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't cancel. It will still be used when the time is up."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소하지 못했어요. 시간이 되면 그대로 사용돼요."
+          }
+        }
+      },
+      "comment": "Under a waiting use's card after Cancel use did not go through."
+    },
+    "vault.notice.useNowFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't use it now. It will be used when the time is up."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 사용하지 못했어요. 시간이 되면 사용돼요."
+          }
+        }
+      },
+      "comment": "Under a waiting use's card after Use now did not go through."
     },
     "vault.notice.useNow": {
       "localizations": {
@@ -68399,17 +68533,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ wants to use it for a %2$@ request. The value never enters the conversation, because Picky attaches it to the request."
+            "value": "The main agent wants to use it for a %1$@ request. The value never enters the conversation, because Picky attaches it to the request."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$@ 요청에 쓰려고 해요. 값은 대화에 넣지 않고 Picky가 요청에 붙여요."
+            "value": "메인 에이전트가 %1$@ 요청에 쓰려고 해요. 값은 대화에 넣지 않고 Picky가 요청에 붙여요."
           }
         }
       },
-      "comment": "%1$@: the main agent's name. %2$@: what the request does. The Korean sentence leaves out the subject: the card already names the asker."
+      "comment": "%1$@: what the request does. The main agent is named by its role: its own name is the user's text, which Korean cannot attach a particle to."
     },
     "vault.approval.scope.once": {
       "localizations": {
@@ -68432,13 +68566,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Until this Pickle ends"
+            "value": "Keep allowing this Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 피클이 끝날 때까지"
+            "value": "이 피클에서는 계속 허용"
           }
         }
       }
@@ -68448,13 +68582,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It won't ask again for this item"
+            "value": "Won't ask again for this item until the Pickle is deleted or Picky restarts"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 항목은 다시 묻지 않아요"
+            "value": "이 항목은 피클을 지우거나 Picky를 다시 시작할 때까지 다시 묻지 않아요"
           }
         }
       }
@@ -68464,13 +68598,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Always"
+            "value": "Always allow (stop asking for this item)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항상"
+            "value": "항상 허용(묻지 않고 쓰기로 변경)"
           }
         }
       }
@@ -68480,13 +68614,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switches this item to “Use without asking”"
+            "value": "Applies to the main agent and every Pickle that can use this item"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 항목을 ‘바로 쓰기’로 바꿔요"
+            "value": "이 항목을 쓸 수 있는 메인 에이전트와 모든 피클에 적용돼요"
           }
         }
       }

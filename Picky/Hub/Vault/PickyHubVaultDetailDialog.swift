@@ -83,6 +83,7 @@ struct PickyHubVaultDetailDialog: View {
             footer(item)
         }
         .task(id: item.lastUsedAt) { await loadUses() }
+        .onAppear { store.refreshValuePresence() }
     }
 
     private func summary(_ item: PickyVaultItem) -> some View {
@@ -97,6 +98,8 @@ struct PickyHubVaultDetailDialog: View {
     }
 
     /// The token row: dots, and "Replace". Replacing opens a field in its place; the old value stays until the new one is saved.
+    /// An item whose value this Mac does not hold (added from another Mac, or lost from the Keychain) says so instead of the
+    /// dots, and offers to add the value: until then no agent can use it. Only the presence is known here, never the value.
     @ViewBuilder
     private var valueRow: some View {
         if isReplacingValue {
@@ -110,6 +113,19 @@ struct PickyHubVaultDetailDialog: View {
                     PickyHubButton(title: "common.cancel", role: .secondary) { stopReplacingValue() }
                     PickyHubButton(title: "vault.detail.token.save", role: .primary, isEnabled: !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: saveValue)
                 }
+            }
+        } else if store.itemsWithoutValue.contains(itemID) {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                PickyHubVaultSummaryRow(label: L10n.t("vault.detail.token"), value: L10n.t("vault.detail.token.missing"), monospaced: false, valueColor: PickyHubTheme.Colors.warning) {
+                    PickyHubTextLink(title: "vault.detail.token.add") {
+                        notice = nil
+                        isReplacingValue = true
+                    }
+                }
+                Text(verbatim: L10n.t("vault.detail.token.missing.detail"))
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         } else {
             PickyHubVaultSummaryRow(label: L10n.t("vault.detail.token"), value: String(repeating: "•", count: 24), monospaced: true) {
@@ -412,10 +428,11 @@ struct PickyHubVaultDetailDialog: View {
     }
 
     private func saveValue() {
+        let wasMissing = store.itemsWithoutValue.contains(itemID)
         do {
             try store.replaceValue(of: itemID, with: newValue)
             stopReplacingValue()
-            notice = Notice(kind: .success, message: L10n.t("vault.detail.token.replaced"))
+            notice = Notice(kind: .success, message: L10n.t(wasMissing ? "vault.detail.token.added" : "vault.detail.token.replaced"))
         } catch {
             notice = Notice(kind: .error, message: PickyVaultErrorText.message(for: error))
         }

@@ -95,6 +95,11 @@ final class PickyHUDNoticePanelsController {
     /// The cards of Vault uses that wait out their seconds, stacked in one panel on one display.
     private var vaultNoticePanel: (displayID: CGDirectDisplayID, panel: PickyHUDPanel)?
     private var vaultNotices: [PickyVaultNotice] = []
+    private var vaultNoticeResolutions: [String: PickyVaultNoticeResolution] = [:]
+    /// What the panel on screen was built from, so an unchanged update only repositions it.
+    private var vaultNoticesShown: [PickyVaultNotice] = []
+    private var vaultNoticeResolutionsShown: [String: PickyVaultNoticeResolution] = [:]
+    private var vaultNoticeAction: ((String, PickyVaultNoticeAction) -> Void)?
 
     init(environment: Environment) {
         self.environment = environment
@@ -351,9 +356,16 @@ final class PickyHUDNoticePanelsController {
 
     /// Shows a card for each Vault use that waits out its seconds, below the daemon notice, the alarm card, and the Chrome card in
     /// that corner. Every waiting use has a card, so the user can stop any of them; an empty list takes the panel away.
-    func setVaultNotices(_ notices: [PickyVaultNotice], onAction: @escaping (String, PickyVaultNoticeAction) -> Void) {
+    func setVaultNotices(
+        _ notices: [PickyVaultNotice],
+        resolutions: [String: PickyVaultNoticeResolution] = [:],
+        onAction: @escaping (String, PickyVaultNoticeAction) -> Void
+    ) {
+        // Kept before anything can return: with no display to show them on, the next layout change (`sync`) shows the cards.
+        vaultNotices = notices
+        vaultNoticeResolutions = resolutions
+        vaultNoticeAction = onAction
         guard !notices.isEmpty else {
-            vaultNotices = []
             vaultNoticePanel?.panel.orderOut(nil)
             vaultNoticePanel?.panel.contentView = nil
             vaultNoticePanel = nil
@@ -365,13 +377,14 @@ final class PickyHUDNoticePanelsController {
             current.panel.contentView = nil
             vaultNoticePanel = nil
         }
-        if vaultNoticePanel != nil, notices == vaultNotices {
+        if vaultNoticePanel != nil, notices == vaultNoticesShown, resolutions == vaultNoticeResolutionsShown {
             positionVaultNoticePanel()
             return
         }
-        vaultNotices = notices
+        vaultNoticesShown = notices
+        vaultNoticeResolutionsShown = resolutions
         let panel = vaultNoticePanel?.panel ?? PickyHUDArchiveUndoToastPanelFactory.makePanel()
-        let hostingView = environment.makeHostingView(AnyView(PickyHUDVaultNoticePanelRoot(notices: notices, onAction: onAction)))
+        let hostingView = environment.makeHostingView(AnyView(PickyHUDVaultNoticePanelRoot(notices: notices, resolutions: resolutions, onAction: onAction)))
         let size = CGSize(width: PickyHUDVaultNoticePanelPolicy.panelWidth, height: ceil(hostingView.fittingSize.height))
         hostingView.frame = NSRect(origin: .zero, size: size)
         hostingView.autoresizingMask = [.width, .height]
@@ -432,7 +445,12 @@ final class PickyHUDNoticePanelsController {
         }
         positionAlarmPanels()
         positionChromeAutoAllowPanel()
-        positionVaultNoticePanel()
+        if vaultNoticePanel == nil, !vaultNotices.isEmpty, let onAction = vaultNoticeAction {
+            // Cards that had no display when they arrived.
+            setVaultNotices(vaultNotices, resolutions: vaultNoticeResolutions, onAction: onAction)
+        } else {
+            positionVaultNoticePanel()
+        }
     }
 
     func tearDown() {
@@ -459,6 +477,10 @@ final class PickyHUDNoticePanelsController {
         vaultNoticePanel?.panel.contentView = nil
         vaultNoticePanel = nil
         vaultNotices = []
+        vaultNoticesShown = []
+        vaultNoticeResolutions = [:]
+        vaultNoticeResolutionsShown = [:]
+        vaultNoticeAction = nil
     }
 
     /// Notice panels are sized to their visible chrome, so the window frame is the content bound.

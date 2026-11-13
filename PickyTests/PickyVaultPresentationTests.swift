@@ -331,6 +331,14 @@ struct PickyVaultPresentationTests {
         #expect(form.isSubmittable(questions: [question]))
     }
 
+    @Test func theCardStartsOnTheFirstScopeOfferedWhenThisTimeIsNotOffered() throws {
+        let question = try #require(try request(scopes: ["always", "session"]).localizedForDisplay().questions?.first)
+        #expect(question.defaultValue == .string("session"))
+        var form = PickyAskUserQuestionFormState()
+        form.seedDefaults(for: [question])
+        #expect(form.isOptionSelected(question: question, index: 0, value: "session"))
+    }
+
     @Test func aScopeTheAppDoesNotKnowIsNotOfferedAndNoScopeFallsBackToThisTimeOnly() throws {
         let odd = try request(scopes: ["forever", "session"]).vaultApproval
         #expect(odd?.scopes == [.session])
@@ -344,8 +352,10 @@ struct PickyVaultPresentationTests {
         let detail = try #require(card.description)
         #expect(title.contains("Sentry API"))
         #expect(detail.contains("릴리즈 준비") && detail.contains("GET sentry.io/api/0/projects/"))
-        let main = try request(requesterKind: "main", requesterLabel: "Picky").localizedForDisplay().description ?? ""
+        // The main agent's own name is the user's text: the sentence names its role, whatever the name is.
+        let main = try request(requesterKind: "main", requesterLabel: "Jarvis").localizedForDisplay().description ?? ""
         #expect(main.contains("GET sentry.io/api/0/projects/"))
+        #expect(!main.contains("Jarvis"))
     }
 
     @Test func aNameWithMarkdownCharactersIsShownAsTyped() {
@@ -396,5 +406,7 @@ struct PickyVaultPresentationTests {
         #expect(late.remainingSeconds == 0 && late.fractionLeft == 0)
         #expect(start.title.contains("Linear API"))
         #expect(start.detail.contains("이슈 정리") && start.detail.contains("POST api.linear.app/graphql"))
+        // The seconds show once, in the badge: the sentence under the title does not repeat them.
+        #expect(!start.detail.contains("5"))
     }
 }

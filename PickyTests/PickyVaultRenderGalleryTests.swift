@@ -47,8 +47,11 @@ struct PickyVaultRenderGalleryTests {
         ]
     }
 
-    private func store(items: [PickyVaultItem], grants: [PickyVaultGrant] = [], notices: [PickyVaultNotice] = [], connected: Bool = true, snapshot: Bool = true) -> PickyVaultStore {
-        let store = PickyVaultStore(environment: .inert)
+    /// `withoutValue`: ids of items whose value this Mac lacks (every other item has one).
+    private func store(items: [PickyVaultItem], grants: [PickyVaultGrant] = [], notices: [PickyVaultNotice] = [], withoutValue: Set<String> = [], connected: Bool = true, snapshot: Bool = true) -> PickyVaultStore {
+        let values = PickyVaultInMemoryValueStore()
+        for item in items where !withoutValue.contains(item.id) { try? values.write("value", itemID: item.id) }
+        let store = PickyVaultStore(environment: .init(send: { _ in }, log: { _ in }, values: values))
         if connected { store.connectionStarted() }
         if snapshot { store.apply(PickyVaultSnapshot(revision: 1, items: items, grants: grants, notices: notices)) }
         return store
@@ -105,8 +108,28 @@ struct PickyVaultRenderGalleryTests {
 
     // MARK: Scenes
 
-    private func scenes() throws -> [Scene] {
-        let populated = store(items: items(), grants: grants())
+    private struct Stores {
+        let populated: PickyVaultStore
+        let detail: PickyVaultStore
+        let empty: PickyVaultStore
+    }
+
+    /// The stores the scenes draw from. The Keychain check that flags an item without a value runs off the main actor, so the
+    /// renders wait for it.
+    private func makeStores() async -> Stores {
+        let stores = Stores(
+            populated: store(items: items(), grants: grants(), withoutValue: ["datadog"]),
+            detail: store(items: items(), grants: grants(), withoutValue: ["datadog"]),
+            empty: store(items: [])
+        )
+        for store in [stores.populated, stores.detail, stores.empty] { await store.settleForTesting() }
+        return stores
+    }
+
+    private func scenes(_ stores: Stores) throws -> [Scene] {
+        let populated = stores.populated
+        let detailStore = stores.detail
+        let emptyStore = stores.empty
         let pickleCard = try approvalRequest(main: false, timeout: 30).localizedForDisplay()
         let commands = PickySessionListViewModel(client: FakePickyAgentClient())
         let navigator = PickyHubNavigator()
@@ -138,19 +161,20 @@ struct PickyVaultRenderGalleryTests {
             .frame(width: PickyHUDDockLayout.detailWidth, alignment: .leading)
             .background(DS.Colors.surface1))
         }
-        let detailStore = store(items: items(), grants: grants())
         let detailWithUses = PickyHubVaultDetailDialog(store: detailStore, itemID: "sentry", onClose: {}, preloadedUses: uses())
         let detailQuiet = PickyHubVaultDetailDialog(store: detailStore, itemID: "linear", onClose: {}, preloadedUses: [])
+        let detailMissing = PickyHubVaultDetailDialog(store: detailStore, itemID: "datadog", onClose: {}, preloadedUses: [])
 
         return [
             Scene(name: "page-list", width: 830) { page(populated) },
             Scene(name: "page-list-narrow-130", width: 710, fontScale: 1.3) { page(populated, width: 710, height: 760) },
             Scene(name: "page-list-minimum", width: 570) { page(populated, width: 570, height: 640) },
-            Scene(name: "page-empty", width: 830) { page(self.store(items: [])) },
+            Scene(name: "page-empty", width: 830) { page(emptyStore) },
             Scene(name: "page-disconnected", width: 830) { page(self.store(items: [], connected: false, snapshot: false)) },
             Scene(name: "dialog-add", width: 560) { dialog(PickyHubVaultAddDialog(store: populated, onClose: {})) },
             Scene(name: "dialog-detail", width: 560) { dialog(detailWithUses) },
             Scene(name: "dialog-detail-notify", width: 560) { dialog(detailQuiet) },
+            Scene(name: "dialog-detail-missing-value", width: 560) { dialog(detailMissing) },
             Scene(name: "approval-pickle", width: PickyHUDDockLayout.detailWidth, backdrop: .hud) {
                 strip("지난 24시간 에러를 Sentry에서 가져올게요.") {
                     PickyQuestionBubbleView(request: pickleCard, cancelledAt: nil, isActiveRequest: true, commands: commands, draftStore: PickyQuestionDraftStore())
@@ -164,18 +188,22 @@ struct PickyVaultRenderGalleryTests {
             Scene(name: "notice-cards", width: PickyHUDVaultNoticePanelPolicy.panelWidth, backdrop: .desktop) {
                 AnyView(PickyHUDVaultNoticePanelRoot(notices: self.notices(), onAction: { _, _ in }))
             },
+            Scene(name: "notice-cards-answer-states", width: PickyHUDVaultNoticePanelPolicy.panelWidth, backdrop: .desktop) {
+                AnyView(PickyHUDVaultNoticePanelRoot(notices: self.notices(), resolutions: ["n1": .resolving, "n2": .failed(.cancel)], onAction: { _, _ in }))
+            },
         ]
     }
 
     // MARK: Writing
 
-    @Test func writesVaultGalleryWhenOutputDirectoryIsRequested() throws {
+    @Test func writesVaultGalleryWhenOutputDirectoryIsRequested() async throws {
         guard let raw = ProcessInfo.processInfo.environment["PICKY_VAULT_GALLERY_OUTPUT"], !raw.isEmpty else { return }
         let output = URL(fileURLWithPath: raw, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let stores = await makeStores()
         for (language, code) in [(PickyLanguage.korean, "ko"), (.english, "en")] {
             try LocaleManager.shared.withTemporaryChoiceForTesting(language) {
-                for scene in try scenes() {
+                for scene in try scenes(stores) {
                     // The English pass covers the pages and dialogs, where the longest labels are.
                     if code == "en", scene.name.hasPrefix("page-list-narrow") || scene.name == "page-list-minimum" { continue }
                     for dark in [true, false] {

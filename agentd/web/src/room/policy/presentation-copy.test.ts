@@ -202,11 +202,11 @@ describe("Vault approval", () => {
     const options = shown.questions?.[0]?.options;
     expect(options?.map((option) => [option.value, option.label])).toEqual([
       ["once", "이번만"],
-      ["session", "이 피클이 끝날 때까지"],
-      ["always", "항상"],
+      ["session", "이 피클에서는 계속 허용"],
+      ["always", "항상 허용(묻지 않고 쓰기로 변경)"],
     ]);
-    expect(options?.[1]?.description).toBe("이 항목은 다시 묻지 않아요");
-    expect(options?.[2]?.description).toBe("이 항목을 ‘바로 쓰기’로 바꿔요");
+    expect(options?.[1]?.description).toBe("이 항목은 피클을 지우거나 Picky를 다시 시작할 때까지 다시 묻지 않아요");
+    expect(options?.[2]?.description).toBe("이 항목을 쓸 수 있는 메인 에이전트와 모든 피클에 적용돼요");
   });
 
   it("words a Pickle without a name and the main agent, and escapes the user's own text", () => {
@@ -215,6 +215,6 @@ describe("Vault approval", () => {
     );
     const main = localizedForDisplay(request({ requesterKind: "main", requesterLabel: undefined, scopes: ["once", "always"], item: "my_token*" }));
     expect(main.title).toBe("‘my\\_token\\*’ 토큰을 써도 될까요?");
-    expect(main.description).toBe("GET sentry.io/api/0/projects/ 요청에 쓰려고 해요. 값은 대화에 넣지 않고 Picky가 요청에 붙여요.");
+    expect(main.description).toBe("메인 에이전트가 GET sentry.io/api/0/projects/ 요청에 쓰려고 해요. 값은 대화에 넣지 않고 Picky가 요청에 붙여요.");
   });
 });

@@ -116,7 +116,7 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
     typealias CandidateElementsProvider = @Sendable (pid_t) -> [AXUIElement]
     typealias SelectedTextFinder = @Sendable ([AXUIElement], String?) -> AccessibilitySelectedTextMatch?
 
-    var frontmostApplicationProvider: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
+    var frontmostApplicationProvider: () -> NSRunningApplication? = { PickyHUDKeyboardLease.applicationForContext() }
     var axTrustChecker: () -> Bool = {
         PickyRuntimeEnvironment.allowsUserEnvironmentEffects && AXIsProcessTrusted()
     }
@@ -264,7 +264,7 @@ struct AppleScriptBrowserContextProvider: PickyAdvancedBrowserContextProviding {
         let scriptBody: String
     }
 
-    var frontmostBundleIdProvider: () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+    var frontmostBundleIdProvider: () -> String? = { PickyHUDKeyboardLease.applicationForContext()?.bundleIdentifier }
     var instanceCountProvider: (String) -> Int = AppleScriptBrowserContextProvider.visibleBrowserInstanceCount
     var frontmostWindowTitleProvider: () -> String? = {
         CGWindowPickyWindowContextProvider().activeWindowContext()?.title
@@ -599,7 +599,7 @@ struct ClipboardSelectedTextProvider: PickySelectedTextProviding {
 }
 
 struct CGWindowPickyWindowContextProvider: PickyWindowContextProviding {
-    var frontmostApplicationProvider: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
+    var frontmostApplicationProvider: () -> NSRunningApplication? = { PickyHUDKeyboardLease.applicationForContext() }
 
     func activeWindowContext() -> PickyWindowContext? {
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return nil }

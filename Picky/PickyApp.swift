@@ -1346,6 +1346,7 @@ extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
             return
         }
         Task { @MainActor [weak self] in
+            self?.hudOverlayManager.armFocusDiagnostics(reason: "notification response")
             self?.appActivationRouter.handleNotificationResponse(notificationResponse) { [weak self] sessionID in
                 self?.hudOverlayManager.focusSession(id: sessionID)
             }

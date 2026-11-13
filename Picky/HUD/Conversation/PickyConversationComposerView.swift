@@ -59,6 +59,8 @@ struct PickyConversationComposerView: View {
     @State private var keyDownMonitor: Any?
     @State private var measuredEditorContentHeight: CGFloat = PickyComposerEditorHeightPolicy.minimumHeight
     @State private var isFocused: Bool = false
+    /// The editor is first responder of the key panel: typing lands in this composer right now.
+    @State private var ownsKeyboard: Bool = false
     @State private var historyPosition: PickyComposerHistoryPosition?
     @State private var isRestoringQueue = false
     @StateObject private var scheduled = PickyComposerScheduledModel()
@@ -564,7 +566,8 @@ struct PickyConversationComposerView: View {
                     { controller.toggle(sessionID: session.id) }
                 },
                 pasteFallback: pasteFallback,
-                activatesAppOnInput: true
+                activatesAppOnInput: true,
+                ownsKeyboard: $ownsKeyboard
             )
             .frame(height: editorHeight)
             .onChange(of: draft) { _, newValue in
@@ -1070,8 +1073,9 @@ struct PickyConversationComposerView: View {
                 isDropTargeted: isFileDropTargeted,
                 bashMode: effectiveBashMode,
                 isRunning: session.status == .running,
-                isFocused: isFocused
+                isFocused: ownsKeyboard
             ),
+            ownsKeyboard: ownsKeyboard,
             isFileDropTargeted: isFileDropTargeted,
             bashAccentColor: bashAccentColor
         )

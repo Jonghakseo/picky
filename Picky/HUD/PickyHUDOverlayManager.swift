@@ -308,10 +308,18 @@ final class PickyHUDOverlayManager {
     /// Opens the given session in the HUD dock. Used when the user taps a macOS
     /// notification banner; selection alone is not enough because each HUD view keeps
     /// its open card in local `heldSession` state.
+    /// Starts the focus recording window (`PickyHUDFocusDiagnostics`) for an open that came from outside the HUD.
+    func armFocusDiagnostics(reason: String) {
+        PickyHUDFocusDiagnostics.arm(reason: reason) { [weak self] in
+            self?.panelsByDisplayID.values.map(\.panel) ?? []
+        }
+    }
+
     func focusSession(id: String) {
         // macOS notifications don't expose their display. Snapshot the cursor
         // display before routing so visibility restoration and card open agree.
         focusSession(id: id, targetDisplayID: displayID(at: NSEvent.mouseLocation))
+        PickyHUDFocusDiagnostics.record("presented", panels: panelsByDisplayID.values.map(\.panel))
     }
 
     func focusUnreadOrRecentSession(mouseLocation: CGPoint) {
@@ -628,7 +636,8 @@ final class PickyHUDOverlayManager {
             onSetDockExpansionPinned: { [weak self] pinned in
                 self?.setDockExpansionPinned(pinned, displayID: displayID)
             },
-            onOpenedSessionChange: { [weak self] openedSessionID in
+            onOpenedSessionChange: { [weak self, weak hudPanel] openedSessionID in
+                if openedSessionID == nil, let hudPanel { PickyHUDKeyboardLease.yield(from: hudPanel) }
                 self?.actualPanelVisibilityStore.setOpenedSession(openedSessionID, for: displayID)
                 self?.reportSidePanel.refreshPlacement()
             }

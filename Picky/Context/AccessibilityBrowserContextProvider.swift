@@ -39,7 +39,7 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
         "com.microsoft.edgemac"
     ]
 
-    var frontmostApplicationProvider: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
+    var frontmostApplicationProvider: () -> NSRunningApplication? = { PickyHUDKeyboardLease.applicationForContext() }
     var axTrustChecker: () -> Bool = {
         PickyRuntimeEnvironment.allowsUserEnvironmentEffects && AXIsProcessTrusted()
     }

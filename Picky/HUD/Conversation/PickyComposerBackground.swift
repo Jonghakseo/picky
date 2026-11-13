@@ -11,6 +11,8 @@ import SwiftUI
 
 struct PickyComposerBackground: View {
     let borderState: PickyComposerBorderState
+    /// Typing lands in this composer now. Drawn as a fill so it shows under every border, the running one included.
+    var ownsKeyboard = false
     let isFileDropTargeted: Bool
     let bashAccentColor: Color
 
@@ -42,6 +44,7 @@ struct PickyComposerBackground: View {
     }
 
     private var fill: Color {
-        return isFileDropTargeted ? DS.Colors.accentSubtle.opacity(0.28) : DS.Colors.surface2.opacity(0.55)
+        if isFileDropTargeted { return DS.Colors.accentSubtle.opacity(0.28) }
+        return ownsKeyboard ? DS.Colors.surface3 : DS.Colors.surface2.opacity(0.55)
     }
 }

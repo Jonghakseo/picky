@@ -76,6 +76,7 @@ struct PickyVaultRenderGalleryTests {
         return [
             use(7, 12, pickle, "GET sentry.io/api/0/projects/…/issues/", .grant, .used),
             use(6, 95, main, "GET sentry.io/api/0/organizations/…/stats/", .direct, .used),
+            PickyVaultUse(id: 8, itemId: "sentry", itemName: "Sentry API", requester: main, route: .browser, target: "login.vaultlab.test/login", secrets: ["password"], approval: .notified, outcome: .cancelled, detail: nil, at: Self.now.addingTimeInterval(-30 * 60)),
             use(5, 190, release, "POST sentry.io/api/0/issues/", .direct, .refused, detail: "vaultTargetNotAllowed"),
             use(4, 600, main, "GET sentry.io/api/0/projects/", .asked, .timeout),
             use(3, 1_500, release, "GET sentry.io/api/0/projects/", .asked, .denied),
@@ -91,6 +92,7 @@ struct PickyVaultRenderGalleryTests {
         let now = Date()
         return [
             PickyVaultNotice(id: "n1", itemId: "linear", itemName: "Linear API", requester: PickyVaultRequester(kind: .pickle, sessionId: "s1", label: "이슈 정리"), target: "POST api.linear.app/graphql", startedAt: now.addingTimeInterval(-1), firesAt: now.addingTimeInterval(4)),
+            PickyVaultNotice(id: "n3", itemId: "admin", itemName: "사내 어드민", requester: PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky"), route: .browser, target: "admin.example.com/login", secrets: ["password"], startedAt: now.addingTimeInterval(-2), firesAt: now.addingTimeInterval(3)),
             PickyVaultNotice(id: "n2", itemId: "sentry", itemName: "Sentry API", requester: PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky"), target: "GET sentry.io/api/0/projects/", startedAt: now.addingTimeInterval(-6), firesAt: now.addingTimeInterval(4)),
         ]
     }

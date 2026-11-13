@@ -3,6 +3,7 @@ import type { PickyDatabase } from "./picky-db.js";
 import {
   VaultLoginTargetSchema,
   VaultOtpSettingsSchema,
+  VaultPromptSecretsSchema,
   VaultTargetSchema,
   vaultNameKey,
   type VaultApprovalBasis,
@@ -62,7 +63,20 @@ function itemFromRow(row: SqlRow): VaultItem {
   return { ...common, kind: "token", target: VaultTargetSchema.parse(target) };
 }
 
+/** The secrets a use put in. A record from before they were kept has none, and one that no longer parses is read as having none. */
+function secretsFromRow(row: SqlRow): VaultUse["secrets"] {
+  const stored = optionalText(row, "secrets");
+  if (stored === undefined) return undefined;
+  try {
+    const parsed = VaultPromptSecretsSchema.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function useFromRow(row: SqlRow): VaultUse {
+  const secrets = secretsFromRow(row);
   const label = optionalText(row, "requester_label");
   const detail = optionalText(row, "detail");
   return {
@@ -76,6 +90,7 @@ function useFromRow(row: SqlRow): VaultUse {
     },
     route: text(row, "route") as VaultRoute,
     target: text(row, "target"),
+    ...(secrets !== undefined ? { secrets } : {}),
     approval: text(row, "approval") as VaultApprovalBasis,
     outcome: text(row, "outcome") as VaultUseOutcome,
     ...(detail !== undefined ? { detail } : {}),
@@ -91,6 +106,8 @@ export interface NewVaultUse {
   itemName: string;
   requester: VaultRequester;
   target: string;
+  /** A browser fill's secrets (`password`, `otp`; none for a user name alone). Absent for the other routes. */
+  secrets?: VaultUse["secrets"];
   approval: VaultApprovalBasis;
   outcome: VaultUseOutcome;
   detail?: string;
@@ -170,9 +187,9 @@ export class VaultStore {
   recordUse(use: NewVaultUse, atMs: number): VaultUse {
     const { db } = this.database;
     const result = db.prepare(`INSERT INTO vault_uses
-      (item_id, item_name, requester_kind, requester_session_id, requester_label, route, target, approval, outcome, detail, at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-      use.itemId, use.itemName, use.requester.kind, use.requester.sessionId, use.requester.label ?? null, use.route ?? "http", use.target, use.approval, use.outcome, use.detail ?? null, atMs,
+      (item_id, item_name, requester_kind, requester_session_id, requester_label, route, target, secrets, approval, outcome, detail, at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      use.itemId, use.itemName, use.requester.kind, use.requester.sessionId, use.requester.label ?? null, use.route ?? "http", use.target, use.secrets ? JSON.stringify(use.secrets) : null, use.approval, use.outcome, use.detail ?? null, atMs,
     );
     db.prepare("DELETE FROM vault_uses WHERE item_id = ? AND id NOT IN (SELECT id FROM vault_uses WHERE item_id = ? ORDER BY id DESC LIMIT ?)")
       .run(use.itemId, use.itemId, VAULT_USE_LIMITS.perItem);
@@ -184,6 +201,7 @@ export class VaultStore {
       requester: use.requester,
       route: use.route ?? "http",
       target: use.target,
+      ...(use.secrets ? { secrets: use.secrets } : {}),
       approval: use.approval,
       outcome: use.outcome,
       ...(use.detail !== undefined ? { detail: use.detail } : {}),

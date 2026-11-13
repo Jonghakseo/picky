@@ -209,7 +209,7 @@ describe("filling a login (10.4)", () => {
     expect(tab.fills).toEqual([{ uid: "1_4", value: "me@example.com" }, { uid: "1_6", value: PASSWORD }]);
     expect(tab.clicks).toEqual(["1_8"]);
     expect(app.requests.map((request) => request.field)).toEqual(["password"]);
-    expect(uses()[0]).toMatchObject({ route: "browser", outcome: "used", approval: "direct", target: "fill github.com/login (password)" });
+    expect(uses()[0]).toMatchObject({ route: "browser", outcome: "used", approval: "direct", target: "github.com/login", secrets: ["password"] });
     expectNoSecretsIn(outcome);
   });
 
@@ -236,7 +236,7 @@ describe("filling a login (10.4)", () => {
 
     expect(outcome).toMatchObject({ status: "done", fill: { filled: ["username"] } });
     expect(app.requests).toEqual([]);
-    expect(uses()[0]).toMatchObject({ target: "fill github.com/login (username)", approval: "direct" });
+    expect(uses()[0]).toMatchObject({ target: "github.com/login", secrets: [], approval: "direct" });
   });
 
   it("lists a login with its user name and one-time code settings, and never a value", () => {
@@ -454,7 +454,7 @@ describe("how a fill is approved (10.4 steps 4 and 5)", () => {
 
     expect(screen.latest.notices).toHaveLength(1);
     expect(Date.parse(screen.latest.notices[0]!.firesAt) - Date.parse(screen.latest.notices[0]!.startedAt)).toBe(9_000);
-    expect(screen.latest.notices[0]!.target).toBe("fill github.com/login (password, OTP)");
+    expect(screen.latest.notices[0]).toMatchObject({ route: "browser", target: "github.com/login", secrets: ["password", "otp"] });
     clock.advance(9_000);
     await expect(pending).resolves.toMatchObject({ status: "done", fill: { filled: ["password", "otp"] } });
   });
@@ -494,7 +494,7 @@ describe("the one-time code (10.1, 10.4 step 6)", () => {
     expect(app.requests.map((request) => request.field)).toEqual(["password", "otpCode"]);
     expect(tab.fills.map((entry) => entry.uid)).toEqual(["1_4", "1_6", "2_1"]);
     expect(tab.fills.at(-1)?.value).toBe("111111");
-    expect(uses()[0]).toMatchObject({ target: "fill github.com/login (password, OTP)" });
+    expect(uses()[0]).toMatchObject({ route: "browser", target: "github.com/login", secrets: ["password", "otp"] });
     expectNoSecretsIn(outcome);
   });
 
@@ -714,7 +714,8 @@ describe("setting up a one-time code through Picky (10.5)", () => {
     expect(app.enrollRequests[0]).toMatchObject({ itemId: ITEM_ID, imagePath: tab.shots[0]!.filePath, existedThen: true });
     expect(existsSync(tab.shots[0]!.filePath)).toBe(false);
     expect(store.get(ITEM_ID)).toMatchObject({ otp: { approval: "notify", notifySeconds: 5 } });
-    expect(uses()[0]).toMatchObject({ route: "otpEnroll", outcome: "used", approval: "asked" });
+    expect(uses()[0]).toMatchObject({ route: "otpEnroll", target: "github.com/settings/two_factor_authentication/setup", outcome: "used", approval: "asked" });
+    expect(uses()[0]).not.toHaveProperty("secrets");
   });
 
   it("keeps the picture where only the user can read it while it exists", async () => {

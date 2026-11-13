@@ -23,7 +23,7 @@ describe("the Vault's tables", () => {
       VALUES ('t1', 'Sentry API', 'sentry api', 'token', ?, 1, 'both', 'ask', 5, ?, ?)`).run(JSON.stringify({ hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " }), AT, AT);
     new VaultStore(first).recordUse({ itemId: "t1", itemName: "Sentry API", requester: { kind: "main", sessionId: "picky" }, target: "GET sentry.io/", approval: "direct", outcome: "used" }, AT);
     // The state of a file the first round wrote: no `otp` column, and the migration that adds it not yet recorded.
-    first.db.exec("ALTER TABLE vault_items DROP COLUMN otp; DELETE FROM schema_migrations WHERE version = 25;");
+    first.db.exec("ALTER TABLE vault_items DROP COLUMN otp; ALTER TABLE vault_uses DROP COLUMN secrets; DELETE FROM schema_migrations WHERE version >= 25;");
     first.close();
 
     const reopened = new PickyDatabase(file);
@@ -51,6 +51,27 @@ describe("the Vault's tables", () => {
     store.recordUse({ route: "browser", itemId: "l1", itemName: "GitHub", requester: { kind: "main", sessionId: "picky" }, target: "fill github.com/login (password)", approval: "grant", outcome: "used" }, AT);
     expect(store.listUses({ itemId: "l1", limit: 5 })).toMatchObject([{ route: "browser", approval: "grant" }]);
     database.close();
+  });
+
+  it("reads a browser use written before its secrets were kept as it is, and keeps the secrets of a new one", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "vault-store-"));
+    dirs.push(dir);
+    const file = path.join(dir, "picky.db");
+    const first = new PickyDatabase(file);
+    const user = { kind: "main" as const, sessionId: "picky" };
+    const store = new VaultStore(first);
+    // A record as the Host wrote it before the column: the page and the secrets in one English line, and no secrets.
+    store.recordUse({ route: "browser", itemId: "l1", itemName: "GitHub", requester: user, target: "fill github.com/login (password)", approval: "direct", outcome: "used" }, AT);
+    first.db.exec("ALTER TABLE vault_uses DROP COLUMN secrets; DELETE FROM schema_migrations WHERE version >= 26;");
+    first.close();
+
+    const reopened = new VaultStore(new PickyDatabase(file));
+    reopened.recordUse({ route: "browser", itemId: "l1", itemName: "GitHub", requester: user, target: "github.com/login", secrets: ["password", "otp"], approval: "asked", outcome: "used" }, AT + 1);
+    reopened.recordUse({ route: "browser", itemId: "l1", itemName: "GitHub", requester: user, target: "github.com/login", secrets: [], approval: "direct", outcome: "used" }, AT + 2);
+    const uses = reopened.listUses({ itemId: "l1", limit: 5 });
+    expect(uses.map((use) => use.secrets)).toEqual([[], ["password", "otp"], undefined]);
+    expect(uses[2]).toMatchObject({ target: "fill github.com/login (password)" });
+    expect(uses[2]).not.toHaveProperty("secrets");
   });
 
   it("skips an item whose stored settings cannot be read, keeps the rest, and logs only its id", () => {

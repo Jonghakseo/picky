@@ -576,6 +576,23 @@ struct PickyVaultPresentationTests {
         #expect(!notes.contains(row(.browser, outcome: .refused, detail: "vaultSomethingNew").what))
     }
 
+    /// Regression (VM check, 2026-11-14): the log showed the Host's English record `fill login.example.com/login (password)`.
+    @Test func aLoginRowNamesThePageAndWhatWasTypedAndAnOldRowKeepsItsTarget() {
+        func row(secrets: [String]?, target: String = "login.example.com/login") -> String {
+            PickyVaultUsePresentation.row(PickyVaultUse(
+                id: 1, itemId: "g", itemName: "Login", requester: PickyVaultRequester(kind: .main, sessionId: "picky"),
+                route: .browser, target: target, secrets: secrets, approval: .notified, outcome: .used, detail: nil, at: Date(timeIntervalSince1970: 0)
+            )).what
+        }
+        let password = row(secrets: ["password"])
+        #expect(password.contains("login.example.com/login") && !password.contains("fill") && !password.contains("(password)"))
+        // What was typed tells the rows apart, including a page that took only the username.
+        #expect(Set([row(secrets: ["password"]), row(secrets: ["otp"]), row(secrets: ["password", "otp"]), row(secrets: [])]).count == 4)
+        #expect(row(secrets: nil).contains("login.example.com/login"))
+        let old = row(secrets: nil, target: "fill login.example.com/login (password)")
+        #expect(old.contains("fill login.example.com/login (password)"))
+    }
+
     @Test func aRememberedPermissionOfALoginSaysWhichSecretItCovers() {
         let password = PickyVaultGrant(itemId: "g", sessionId: "s", secret: .primary, createdAt: Date(timeIntervalSince1970: 0))
         let otp = PickyVaultGrant(itemId: "g", sessionId: "s", secret: .otp, createdAt: Date(timeIntervalSince1970: 0))
@@ -630,5 +647,28 @@ struct PickyVaultPresentationTests {
         #expect(start.detail.contains("이슈 정리") && start.detail.contains("POST api.linear.app/graphql"))
         // The seconds show once, in the badge: the sentence under the title does not repeat them.
         #expect(!start.detail.contains("5"))
+    }
+
+    /// Regression (VM check, 2026-11-14): the card showed the Host's English record `fill login.example.com/login (password)`.
+    @Test func theCardWordsALoginAndAnOtpRegistrationFromTheRouteAndNeverShowsTheHostsEnglishRecord() {
+        func detail(_ route: PickyVaultUseRoute?, secrets: [String]?, target: String = "login.example.com/login") -> String {
+            let notice = PickyVaultNotice(
+                id: "n", itemId: "a", itemName: "Login", requester: PickyVaultRequester(kind: .main, sessionId: "picky"),
+                route: route, target: target, secrets: secrets,
+                startedAt: Date(timeIntervalSince1970: 100), firesAt: Date(timeIntervalSince1970: 105)
+            )
+            return PickyVaultNoticePresentation(notice, now: Date(timeIntervalSince1970: 100)).detail
+        }
+        let variants = [
+            detail(.browser, secrets: ["password"]), detail(.browser, secrets: ["otp"]),
+            detail(.browser, secrets: ["password", "otp"]), detail(.browser, secrets: []), detail(.otpEnroll, secrets: nil),
+        ]
+        #expect(Set(variants).count == variants.count)
+        for text in variants {
+            #expect(text.contains("login.example.com/login") && !text.contains("fill ") && !text.contains("(password)"))
+        }
+        // A request keeps its `GET host/path`; a Host that sent no route reads as a request.
+        #expect(detail(.http, secrets: nil, target: "GET api.example.com/v1").hasSuffix("GET api.example.com/v1"))
+        #expect(detail(nil, secrets: nil, target: "GET api.example.com/v1").hasSuffix("GET api.example.com/v1"))
     }
 }

@@ -29,7 +29,22 @@ struct PickyVaultNoticePresentation: Equatable, Sendable {
         title = L10n.t("vault.notice.title", notice.itemName)
         // The main agent is named by its role: its own name is the user's text, and the sentence reads the same either way.
         let who = notice.requester.kind == .pickle ? PickyVaultRequesterText.name(notice.requester) : L10n.t("vault.notice.requester.main")
-        detail = L10n.t("vault.notice.detail", who, notice.target)
+        detail = Self.detail(who: who, notice: notice)
         countdownSpoken = L10n.t("vault.notice.countdown", Int64(remainingSeconds))
+    }
+
+    /// Who asked and what for: a request keeps its `GET host/path`; a login and an OTP registration name the page and the act in
+    /// words, because the Host gives only the page. A login the Host sent without its secrets keeps the page as it is.
+    private static func detail(who: String, notice: PickyVaultNotice) -> String {
+        switch notice.route {
+        case .browser?:
+            guard let secrets = notice.secrets else { break }
+            return L10n.t("vault.notice.detail.browser", who, notice.target, PickyVaultSecretText.typed(secrets))
+        case .otpEnroll?:
+            return L10n.t("vault.notice.detail.otpEnroll", who, notice.target)
+        default:
+            break
+        }
+        return L10n.t("vault.notice.detail", who, notice.target)
     }
 }

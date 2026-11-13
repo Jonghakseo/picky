@@ -47,6 +47,7 @@ Hub "인증 정보" 페이지 <-> Host 세션 endpoint(vault capability)   agent
 - **응답 가리기는 연속으로 일치하는 변형만 지운다.** 부분 반향, HTML 엔티티, 줄바꿈이나 공백이 끼어든 base64, UTF-8이 아닌 본문은 놓친다.
 - **"이 피클에서 계속 허용"은 피클이 지워지거나 Host가 다시 뜰 때까지다.** 작업 하나가 끝날 때 풀리지 않는다.
 - **앱이 꺼져 있으면 쓰지 못한다.** Host는 `vaultAppUnavailable`로 거절한다.
+- **사설 CA로 서명한 사이트에는 토큰 요청을 보내지 못한다.** 번들 Node는 macOS 키체인이 신뢰하는 CA를 쓰지 않아, 회사가 직접 만든 인증서를 쓰는 사내 API는 `UNABLE_TO_VERIFY_LEAF_SIGNATURE`로 실패한다(2026-11-14 VM 검증에서 확인). 웹 로그인 채우기와 OTP는 Chrome 안에서 일어나므로 해당 없다. Host를 `--use-system-ca`로 띄우면 풀리지만 Vault만이 아니라 Host의 모든 요청에 적용되므로, 실제로 막히는 사내 API가 나올 때 넣기로 했다(사용자 결정, 2026-11-14).
 
 ## 4. 항목
 
@@ -170,11 +171,13 @@ VaultItem {
 
 | 이벤트 | 필드 |
 | --- | --- |
-| `vaultSnapshot` | `revision`, `items`, `grants`(`itemId`, `sessionId`, `sessionLabel?`, `createdAt`), `notices`(`id`, `itemId`, `itemName`, `requester`, `target`, `startedAt`, `firesAt`) |
+| `vaultSnapshot` | `revision`, `items`, `grants`(`itemId`, `sessionId`, `sessionLabel?`, `createdAt`), `notices`(`id`, `itemId`, `itemName`, `requester`, `route`, `target`, `secrets?`, `startedAt`, `firesAt`) |
 | `vaultCommandResult` | `commandId`, 선택으로 `item`, `uses` |
 | `vaultValueRequested` | `requestId`, `itemId`, `field`(`token`). 값 제공자 하나에게만 보낸다 |
 
 `requester`는 `{ kind: "main" | "pickle", sessionId, label? }`. `target`은 사람이 읽는 문자열(`GET api.example.com/v1/issues?state=open`)이다. 메서드, 호스트, 경로, 그리고 에이전트가 쓴 쿼리를 그대로 담는다(`?_method=DELETE` 같은 것을 사용자가 봐야 한다). 쿼리에는 에이전트가 쓴 요청 값만 있고 자격 증명은 없다. 전체 300자를 넘으면 `…`로 자른다. 승인 창, 알림, 사용 기록이 같은 문자열을 쓴다.
+
+`route`(`http`, `browser`, `otpEnroll`)는 알림과 사용 기록(`listVaultUses`의 `uses`)에 모두 있다. 브라우저 경로(`browser`, `otpEnroll`)의 `target`은 탭의 호스트와 경로뿐이다(`github.com/login`). `fill ... (password)` 같은 영어 조립은 담지 않는다. 앱은 `route`, `target`, 그리고 채우기라면 `secrets`(`password`, `otp`. 사용자 이름만 채우면 빈 배열, 다른 경로에는 없음)로 알림 카드와 사용 기록의 문장을 만든다(승인 창이 `route`와 `secrets`로 만드는 것과 같다). `secrets`가 없는 브라우저 사용 기록은 이 열이 생기기 전(26번 마이그레이션 전)에 쓴 행이다. 이때 `target`이 `fill github.com/login (password)` 꼴일 수 있으니 앱은 그 문자열을 그대로 보여 준다. 에이전트가 받는 영어 결과 문장은 이 문자열과 무관하다.
 
 오류 코드: `vaultNotFound`, `vaultInvalid`, `vaultNameTaken`, `vaultWriteFailed`, `vaultNotRegistered`(`vault`를 등록하지 않은 클라이언트의 관리 명령), `vaultUnavailable`(Host가 `picky.db`를 못 열어 Vault가 없음).
 
@@ -300,7 +303,7 @@ VaultItem {
 }
 ```
 
-`picky.db`의 다음 마이그레이션이 `vault_items`에 `otp` 열(JSON, NULL 가능)을 더한다. Keychain account는 `<itemId>.password`, `<itemId>.otp`(otpauth URI)다.
+`picky.db`의 다음 마이그레이션이 `vault_items`에 `otp` 열(JSON, NULL 가능)을 더한다. 그 다음(26번)은 `vault_uses`에 `secrets` 열(JSON 배열, NULL 가능)을 더한다. 이전 행은 그대로 두고 값을 채우지 않는다. Keychain account는 `<itemId>.password`, `<itemId>.otp`(otpauth URI)다.
 
 기억한 허용은 `(itemId, sessionId, secret)`에 묶인다. `secret`은 `primary`(토큰, 비밀번호) 또는 `otp`다.
 
@@ -341,7 +344,8 @@ VaultItem {
 | `createVaultItem` | `item.kind`가 `login`이면 `target`은 `{ hosts, username }` |
 | `updateVaultItem` | `patch.otp`: 객체면 등록 또는 설정 변경, `null`이면 해제 |
 | `revokeVaultGrant` | 선택 `secret`. 없으면 그 세션의 둘 다 |
-| `vaultSnapshot` | 항목에 `otp`, 허용에 `secret` |
+| `vaultSnapshot` | 항목에 `otp`, 허용에 `secret`, 알림에 `route`와 `secrets?` |
+| `vaultCommandResult` (`uses`) | 사용 기록에 `secrets?`. 브라우저 경로의 `target`은 페이지만이다 |
 | `vaultValueRequested` | `field`: `token`, `password`, `otpCode` |
 | `completeVaultValueRequest` | `otpCode`의 답에 `expiresInSeconds` |
 | `vaultOtpEnrollRequested` (새로) | `requestId`, `itemId`, `imagePath`. 값 제공자에게만 |

@@ -17,7 +17,6 @@ import {
   decideVaultApplication,
   decideVaultEnrollApplication,
   decideVaultSecretsApplication,
-  describeVaultFill,
   describeVaultPage,
   lookAtVaultUse,
   vaultFillShapeProblem,
@@ -424,11 +423,8 @@ describe("how a fill that puts in several secrets is applied (10.4 step 4)", () 
   });
 });
 
-describe("what a fill is called", () => {
-  it("names the fields it fills, never a value or a query", () => {
-    expect(describeVaultFill("github.com/login", { username: "1_4", password: "1_6", otp: "2_1" })).toBe("fill github.com/login (password, OTP)");
-    expect(describeVaultFill("github.com/login", { otp: ["2_1", "2_2"] })).toBe("fill github.com/login (OTP)");
-    expect(describeVaultFill("github.com/login", { username: "1_4" })).toBe("fill github.com/login (username)");
+describe("what a fill is", () => {
+  it("needs at least one field", () => {
     expect(vaultFillShapeProblem({})).toBeDefined();
     expect(vaultFillShapeProblem({ username: "1_4" })).toBeUndefined();
   });

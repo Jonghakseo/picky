@@ -70254,6 +70254,108 @@
       },
       "comment": "%1$@: who asked (Picky or a Pickle). %2$@: what the request does, such as 'GET api.example.com/v1'."
     },
+    "vault.notice.detail.browser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · typing the %3$@ on %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@에 %3$@ 입력"
+          }
+        }
+      },
+      "comment": "Corner card of a login typed into a page. %1$@: who asked. %2$@: the page, such as 'login.example.com/login'. %3$@: what is typed (vault.use.secret.*)."
+    },
+    "vault.notice.detail.otpEnroll": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · registering an OTP from %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@에서 OTP 등록"
+          }
+        }
+      },
+      "comment": "Corner card of an OTP registered from a page's QR code. %1$@: who asked. %2$@: the page."
+    },
+    "vault.use.secret.password": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "password"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호"
+          }
+        }
+      },
+      "comment": "What a login use typed, after the page in a use-log row and inside the corner card sentence."
+    },
+    "vault.use.secret.passwordAndOtp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "password and OTP code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호와 OTP"
+          }
+        }
+      },
+      "comment": "What a login use typed, after the page in a use-log row and inside the corner card sentence."
+    },
+    "vault.use.secret.otp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP"
+          }
+        }
+      },
+      "comment": "What a login use typed, after the page in a use-log row and inside the corner card sentence."
+    },
+    "vault.use.secret.username": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "username"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아이디"
+          }
+        }
+      },
+      "comment": "What a login use typed when the page takes only the username."
+    },
     "vault.notice.requester.main": {
       "localizations": {
         "en": {

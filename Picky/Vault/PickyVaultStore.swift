@@ -288,6 +288,163 @@ final class PickyVaultStore: ObservableObject {
         scheduleValueCheck(deletesUnknown: false)
     }
 
+    // MARK: - Import (docs/vault-implementation.md 11)
+
+    /// How many items one `createVaultItems` carries: the Host's limit.
+    nonisolated static let importBatchSize = 500
+
+    /// Sorts the logins a source gave against the Host's list: new, to update, unchanged, or not keepable. Whether a kept login has the
+    /// same password is asked of the Keychain, one read each, so the work leaves the main actor; nothing it reads is returned.
+    func importPlan(for candidates: [PickyVaultImportCandidate]) async -> PickyVaultImportPlan {
+        let existing = visibleItems
+        let values = environment.values
+        return await Task.detached {
+            PickyVaultImportPlan.make(candidates: candidates, existing: existing) { item, password in
+                (try? values.read(itemID: item.id, slot: .password)) == password
+            }
+        }.value
+    }
+
+    /// Carries out a plan: new logins in batches of 500, then the updates.
+    ///
+    /// A new login's password goes to the Keychain first (a batch at a time, off the main actor), then the Host is sent the batch in
+    /// one `createVaultItems`; what the Host rejects, and a whole batch the Host refused, loses its Keychain value again. Every new
+    /// id is marked as an add in flight before the first write, so the cleanup of values the Host has no item for (which runs on a
+    /// connection's first list) cannot take one while the import is under way. A batch with no answer (the connection ended) keeps
+    /// its values until a later list settles it, as a single add does. An update changes only the Keychain value of an item that is
+    /// still listed; the Host is not told, because the settings stay as they are.
+    ///
+    /// Cancelling the task (the dialog closed) stops before the next batch: what the Host made stays, and a value written for a
+    /// batch that was never sent is deleted by the next cleanup. `progress` gets the number of logins done and the total.
+    func importLogins(_ plan: PickyVaultImportPlan, progress: @MainActor (Int, Int) -> Void = { _, _ in }) async -> PickyVaultImportOutcome {
+        var outcome = PickyVaultImportOutcome()
+        let total = plan.new.count + plan.updates.count
+        var done = 0
+        let values = environment.values
+        let generation = connectionGeneration
+        progress(0, total)
+
+        let ids = plan.new.map { _ in UUID().uuidString.lowercased() }
+        for id in ids { unconfirmedAdds[id] = .inFlight }
+        var start = 0
+        while start < plan.new.count {
+            let end = min(start + Self.importBatchSize, plan.new.count)
+            if Task.isCancelled || connectionGeneration != generation {
+                // Nothing of the rest was written; the marks only have to go.
+                for id in ids[start...] { unconfirmedAdds[id] = nil }
+                outcome.failed += plan.new.count - start
+                done += plan.new.count - start
+                break
+            }
+            let batch = (start..<end).map { (id: ids[$0], login: plan.new[$0]) }
+            start = end
+            let written = await Task.detached { () -> [Bool] in
+                batch.map { entry in
+                    do { try values.write(entry.login.password, itemID: entry.id, slot: .password); return true } catch { return false }
+                }
+            }.value
+            let kept = zip(batch, written).filter(\.1).map(\.0)
+            for (entry, wasWritten) in zip(batch, written) where !wasWritten {
+                unconfirmedAdds[entry.id] = nil
+                outcome.failed += 1
+                environment.log("vault import value not saved item=\(entry.id)")
+            }
+            if !kept.isEmpty {
+                let drafts = kept.map { entry in
+                    PickyVaultItemDraft(
+                        id: entry.id, name: entry.login.name, kind: .login,
+                        target: PickyVaultTarget(hosts: [entry.login.host], username: entry.login.username),
+                        // Imported logins start off: the user turns on the ones agents may use (docs/vault-plan.md 5).
+                        enabled: false
+                    )
+                }
+                let stop = await sendImportBatch(drafts, generation: generation, outcome: &outcome)
+                if stop {
+                    // The Host refused or did not answer: the batches after it would meet the same.
+                    for id in ids[start...] { unconfirmedAdds[id] = nil }
+                    outcome.failed += plan.new.count - start
+                    done += plan.new.count - start
+                    start = plan.new.count
+                }
+            }
+            done += batch.count
+            progress(done, total)
+        }
+        settleUnconfirmedAdds()
+
+        var updateStart = 0
+        while updateStart < plan.updates.count {
+            let end = min(updateStart + Self.importBatchSize, plan.updates.count)
+            let batch = plan.updates[updateStart..<end].map { (id: $0.itemID, password: $0.password) }
+            updateStart = end
+            if Task.isCancelled {
+                outcome.failed += plan.updates.count - (updateStart - batch.count)
+                break
+            }
+            // An item removed since the plan was made has nothing to update; writing would leave a value nobody owns.
+            let live = batch.filter { item(id: $0.id) != nil }
+            outcome.failed += batch.count - live.count
+            let results = await Task.detached { () -> [String: Bool] in
+                var results: [String: Bool] = [:]
+                for entry in live {
+                    do { try values.write(entry.password, itemID: entry.id, slot: .password); results[entry.id] = true } catch { results[entry.id] = false }
+                }
+                return results
+            }.value
+            for (id, ok) in results {
+                if ok {
+                    outcome.updated += 1
+                    itemsWithoutValue.remove(id)
+                } else {
+                    outcome.failed += 1
+                    environment.log("vault import value not replaced item=\(id)")
+                }
+            }
+            done += batch.count
+            progress(done, total)
+        }
+        if !plan.updates.isEmpty { scheduleValueCheck(deletesUnknown: false) }
+        return outcome
+    }
+
+    /// Sends one batch and settles each of its items. Returns true when the batches after it should not be sent.
+    private func sendImportBatch(_ drafts: [PickyVaultItemDraft], generation: Int, outcome: inout PickyVaultImportOutcome) async -> Bool {
+        do {
+            let result = try await perform(.createVaultItems(drafts))
+            guard let created = result.created else { throw PickyVaultStoreError.malformedResult }
+            let createdIDs = Set(created)
+            let rejected = Set((result.rejected ?? []).map(\.index))
+            var discarded: Set<PickyVaultStoredValue> = []
+            for (position, draft) in drafts.enumerated() {
+                if rejected.contains(position) {
+                    unconfirmedAdds[draft.id] = nil
+                    discarded.insert(PickyVaultStoredValue(draft.id, .password))
+                    outcome.failed += 1
+                } else if createdIDs.contains(draft.id) {
+                    outcome.created += 1
+                    unconfirmedAdds[draft.id] = items.contains { $0.id == draft.id } ? nil : .succeeded
+                } else {
+                    // Neither made nor rejected: the Host's list decides.
+                    unconfirmedAdds[draft.id] = .unknown(generation: generation)
+                    outcome.failed += 1
+                }
+            }
+            await deleteValues(discarded, because: "the Host rejected the login")
+            return false
+        } catch {
+            switch error as? PickyVaultStoreError {
+            case .refused?, .notSent?:
+                for draft in drafts { unconfirmedAdds[draft.id] = nil }
+                await deleteValues(Set(drafts.map { PickyVaultStoredValue($0.id, .password) }), because: "the import batch was not taken")
+            default:
+                environment.log("vault import batch has no answer items=\(drafts.count)")
+                for draft in drafts { unconfirmedAdds[draft.id] = .unknown(generation: generation) }
+            }
+            outcome.failed += drafts.count
+            return true
+        }
+    }
+
     // MARK: - Uses, remembered permissions, waiting uses
 
     /// The most recent uses, newest first.
@@ -737,6 +894,13 @@ private nonisolated enum PickyVaultOtpEnrollFailure: Error, Sendable {
     /// The login has an OTP already, or one is being added or removed.
     case alreadyHasOtp
     case keychain(String)
+}
+
+/// What an import did: how many items it made and updated, and how many logins it could not.
+nonisolated struct PickyVaultImportOutcome: Equatable, Sendable {
+    var created = 0
+    var updated = 0
+    var failed = 0
 }
 
 /// What a waiting use's card shows besides the countdown: nothing until the user answers it.

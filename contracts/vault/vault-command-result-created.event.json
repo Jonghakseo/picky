@@ -1,0 +1,17 @@
+{
+  "id": "vault-event-result-201",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-14T03:00:01.000Z",
+  "type": "vaultCommandResult",
+  "commandId": "vault-cmd-import-201",
+  "created": [
+    "a1000000-0000-4000-8000-000000000001",
+    "a1000000-0000-4000-8000-000000000002"
+  ],
+  "rejected": [
+    {
+      "index": 2,
+      "code": "vaultInvalid"
+    }
+  ]
+}

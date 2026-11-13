@@ -56,12 +56,23 @@ struct PickyHubVaultContent: View {
     let modalHost: PickyHubModalHost
     /// What the OTP dialog needs from the app to hand registration to an agent. Absent in tests and renders.
     var actions: PickyHubVaultActions?
-    @State private var tab = PickyVaultTab.all
+    @State private var tab: PickyVaultTab
     @State private var query = ""
+    /// What the last import did, until the user closes the note.
+    @State private var importResult: PickyVaultImportOutcome?
     /// Why the last change from the list did not go through; cleared by the next change that does.
     @State private var failure: String?
     @FocusState private var isSearchFocused: Bool
     @Environment(\.pickyAppFontScale) private var fontScale
+
+    /// `startsOn` and `importResult`: where the page opens and the note it opens with (a render of the page after an import).
+    init(store: PickyVaultStore, modalHost: PickyHubModalHost, actions: PickyHubVaultActions? = nil, startsOn tab: PickyVaultTab = .all, importResult: PickyVaultImportOutcome? = nil) {
+        self.store = store
+        self.modalHost = modalHost
+        self.actions = actions
+        _tab = State(initialValue: tab)
+        _importResult = State(initialValue: importResult)
+    }
 
     var body: some View {
         PickyHubPageScroll(page: .vault) {
@@ -70,6 +81,10 @@ struct PickyHubVaultContent: View {
                 if let failure {
                     PickyHubInlineStatus(tone: .error, message: failure)
                         .padding(.bottom, PickyHubTheme.Spacing.related)
+                }
+                if let importResult {
+                    importBanner(importResult)
+                        .padding(.bottom, PickyHubTheme.Spacing.field)
                 }
                 if !store.hasSnapshot {
                     unavailable
@@ -127,6 +142,7 @@ struct PickyHubVaultContent: View {
             }
             .pickyHubInputChrome(isFocused: isSearchFocused)
             .frame(width: 200 * fontScale) // design-token-exception: search field width of the proposal's toolbar
+            PickyHubButton(title: "vault.import", role: .secondary, systemImage: "square.and.arrow.down", action: presentImport)
             PickyHubButton(title: "vault.add", role: .primary, systemImage: "plus", action: presentAdd)
         }
     }
@@ -153,7 +169,8 @@ struct PickyHubVaultContent: View {
                 .padding(PickyHubTheme.Spacing.cardInset)
                 .pickyHubCard(radius: PickyHubTheme.Radius.card)
         } else {
-            VStack(spacing: 0) {
+            // Lazy: an import can bring in hundreds of logins, and a row holds a switch and two menus.
+            LazyVStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     PickyHubVaultRow(
                         item: item,
@@ -180,7 +197,7 @@ struct PickyHubVaultContent: View {
 
     // MARK: - Empty
 
-    /// Nothing is kept yet: the one way in (a web login or an API token). More ways (importing from another app) come later.
+    /// Nothing is kept yet: add one by hand, or bring in what Chrome saved. (Connecting another password manager is a later step.)
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             Text(verbatim: L10n.t("vault.empty.title"))
@@ -188,29 +205,67 @@ struct PickyHubVaultContent: View {
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
-                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                    Image(systemName: "plus.circle")
-                        .pickyFont(size: 18)
-                        .foregroundColor(PickyHubTheme.Colors.action)
-                        .frame(height: 24) // design-token-exception: glyph row of the proposal's empty-state card
-                        .accessibilityHidden(true)
-                    Text(verbatim: L10n.t("vault.empty.add.title"))
-                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
-                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    Text(verbatim: L10n.t("vault.empty.add.detail"))
-                        .pickyFont(size: PickyHubTheme.Typography.caption)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4) // design-token-exception: keeps the button at the card's foot, as in the proposal
-                    PickyHubButton(title: "vault.add", role: .primary, action: presentAdd)
-                }
-                .padding(PickyHubTheme.Spacing.cardInset)
-                .frame(maxWidth: 250, minHeight: 176, alignment: .topLeading) // design-token-exception: one card at the width of one column of the proposal's three
-                .pickyHubCard(radius: PickyHubTheme.Radius.card)
+                emptyEntry(
+                    symbol: "plus.circle", title: "vault.empty.add.title", detail: "vault.empty.add.detail",
+                    button: "vault.add", role: .primary, action: presentAdd
+                )
+                emptyEntry(
+                    symbol: "square.and.arrow.down", title: "vault.empty.import.title", detail: "vault.empty.import.detail",
+                    button: "vault.import", role: .secondary, action: presentImport
+                )
                 Spacer(minLength: 0)
             }
             footnote
         }
+    }
+
+    private func emptyEntry(symbol: String, title: String, detail: String, button: String, role: PickyHubButtonRole, action: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            Image(systemName: symbol)
+                .pickyFont(size: 18)
+                .foregroundColor(PickyHubTheme.Colors.action)
+                .frame(height: 24) // design-token-exception: glyph row of the proposal's empty-state card
+                .accessibilityHidden(true)
+            Text(verbatim: L10n.t(title))
+                .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+            Text(verbatim: L10n.t(detail))
+                .pickyFont(size: PickyHubTheme.Typography.caption)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4) // design-token-exception: keeps the button at the card's foot, as in the proposal
+            PickyHubButton(title: button, role: role, action: action)
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+        .frame(maxWidth: 250, minHeight: 176, alignment: .topLeading) // design-token-exception: one card at the width of one column of the proposal's three
+        .pickyHubCard(radius: PickyHubTheme.Radius.card)
+    }
+
+    // MARK: - After an import
+
+    /// What the import did, above the toolbar. The imported logins are off, so the list shows the "Off" tab.
+    private func importBanner(_ result: PickyVaultImportOutcome) -> some View {
+        HStack(alignment: .top, spacing: 10) { // design-token-exception: glyph-to-text gap of the proposal's import note
+            Image(systemName: "checkmark.circle.fill")
+                .pickyFont(size: 14)
+                .foregroundColor(PickyHubTheme.Colors.success)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) { // design-token-exception: title-to-detail gap of the proposal's import note
+                Text(verbatim: PickyVaultImportPresentation.finishedTitle(result))
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                if result.created > 0 {
+                    Text(verbatim: L10n.t("vault.import.done.off"))
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            PickyHubVaultIconButton(systemImage: "xmark", label: L10n.t("common.dismiss")) { importResult = nil }
+        }
+        .padding(PickyHubTheme.Spacing.rowHorizontal)
+        .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.successBackground.opacity(0.45), border: PickyHubTheme.Colors.success.opacity(0.35))
     }
 
     // MARK: - Actions
@@ -232,6 +287,20 @@ struct PickyHubVaultContent: View {
         failure = nil
         modalHost.present(width: 560, accessibilityLabel: L10n.t("vault.add.title")) {
             PickyHubVaultAddDialog(store: store, onClose: { [weak modalHost] in modalHost?.dismiss() })
+        }
+    }
+
+    private func presentImport() {
+        failure = nil
+        // Made once, here: the dialog's content is built again whenever it is redrawn, and the model holds what was read.
+        let model = PickyVaultImportModel(store: store) { outcome, _ in
+            guard outcome.created + outcome.updated > 0 else { return }
+            importResult = outcome
+            query = ""
+            if outcome.created > 0 { tab = .disabled }
+        }
+        modalHost.present(width: 560, accessibilityLabel: L10n.t("vault.import.title")) {
+            PickyHubVaultImportDialog(model: model, onClose: { [weak modalHost] in modalHost?.dismiss() })
         }
     }
 

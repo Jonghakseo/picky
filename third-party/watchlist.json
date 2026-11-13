@@ -1520,6 +1520,43 @@
       "detectedBy": [
         "manual"
       ]
+    },
+    {
+      "id": "ref-chromium-login-data",
+      "name": "Chromium saved-password store (the `Login Data` format the Vault import reads)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "chromium/chromium"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "docs/vault-implementation.md",
+          "contains": "Chrome 157"
+        }
+      ],
+      "usedFor": "The Vault's Chrome import reads a profile's `Login Data` SQLite file and decrypts `password_value` the way Chrome on macOS encrypts it: the Keychain's `Chrome Safe Storage` secret, PBKDF2-HMAC-SHA1 (salt `saltysalt`, 1003 rounds, 16 bytes), AES-128-CBC with an IV of 16 spaces, a `v10` prefix. Nothing is copied from Chromium; the format is undocumented and was checked against Chrome 157 in a VM.",
+      "usedIn": [
+        "Picky/Vault/Import/PickyChromeSafeStorage.swift",
+        "Picky/Vault/Import/PickyChromeSource.swift",
+        "docs/vault-implementation.md"
+      ],
+      "watchFor": [
+        "A new storage version on macOS (a prefix other than `v10`, app-bound encryption as on Windows, a key that leaves the Keychain): the import ends in `formatChanged` and only the CSV route is left.",
+        "Renamed or dropped columns in the `logins` table (`origin_url`, `signon_realm`, `username_value`, `password_value`, `blacklisted_by_user`, `date_last_used`, `date_created`).",
+        "A change to the CSV that Google Password Manager exports (`name,url,username,password,note`)."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Reads every password the user saved in Chrome; a silent format change must fail closed, not import garbage."
+      },
+      "detectedBy": [
+        "manual"
+      ]
     }
   ],
   "ignored": [

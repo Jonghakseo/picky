@@ -165,6 +165,13 @@ export class VaultStore {
     );
   }
 
+  /** Inserts every item in one transaction: if one write fails, none stays. */
+  insertAll(items: readonly VaultItem[]): void {
+    this.database.transaction(() => {
+      for (const item of items) this.insert(item);
+    });
+  }
+
   /** Writes the item's changeable fields. `lastUsedAt` has its own call (`touchUsed`). */
   update(item: VaultItem): void {
     this.database.db.prepare(`UPDATE vault_items SET name = ?, name_key = ?, target = ?, enabled = ?, subject = ?, approval = ?,

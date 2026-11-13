@@ -4,7 +4,10 @@ import path from "node:path";
 import type { LogField } from "../local-log.js";
 import {
   applyVaultDraftDefaults,
+  VAULT_LIMITS,
   VAULT_OTP_DEFAULTS,
+  VaultItemDraftSchema,
+  vaultNameKey,
   VaultRequestError,
   type VaultAction,
   type VaultAgentErrorCode,
@@ -376,6 +379,52 @@ export class VaultService {
     }
     this.publish();
     return item;
+  }
+
+  /**
+   * Creates the items that can be created and says why each of the others cannot (11.4). Each element is checked on its own, in the order
+   * sent: one that does not parse, or whose id is in the store or among the earlier elements, is `vaultInvalid`; one whose name is in the
+   * store or already taken by an element accepted before it is `vaultNameTaken`. The accepted ones are written in one transaction and
+   * the snapshot goes out once, and not at all when nothing was created.
+   */
+  createItems(elements: readonly unknown[]): { created: string[]; rejected: Array<{ index: number; code: "vaultInvalid" | "vaultNameTaken" }> } {
+    if (elements.length === 0 || elements.length > VAULT_LIMITS.createItemsMax) throw new VaultError("vaultInvalid", `Give between 1 and ${VAULT_LIMITS.createItemsMax} items.`);
+    const { store } = this.options;
+    const nowIso = new Date(this.now()).toISOString();
+    const seenIds = new Set<string>();
+    const takenNames = new Set<string>();
+    const accepted: VaultItem[] = [];
+    const rejected: Array<{ index: number; code: "vaultInvalid" | "vaultNameTaken" }> = [];
+    elements.forEach((element, index) => {
+      const parsed = VaultItemDraftSchema.safeParse(element);
+      if (!parsed.success) {
+        rejected.push({ index, code: "vaultInvalid" });
+        return;
+      }
+      const draft = parsed.data;
+      const repeatedId = seenIds.has(draft.id) || store.get(draft.id) !== undefined;
+      seenIds.add(draft.id);
+      if (repeatedId) {
+        rejected.push({ index, code: "vaultInvalid" });
+        return;
+      }
+      const nameKey = vaultNameKey(draft.name);
+      if (takenNames.has(nameKey) || store.getByName(draft.name)) {
+        rejected.push({ index, code: "vaultNameTaken" });
+        return;
+      }
+      takenNames.add(nameKey);
+      accepted.push(applyVaultDraftDefaults(draft, nowIso));
+    });
+    if (accepted.length > 0) {
+      try {
+        store.insertAll(accepted);
+      } catch (error) {
+        throw new VaultError("vaultWriteFailed", error instanceof Error ? error.message : String(error));
+      }
+      this.publish();
+    }
+    return { created: accepted.map((item) => item.id), rejected };
   }
 
   updateItem(itemId: string, patch: VaultItemPatch): VaultItem {

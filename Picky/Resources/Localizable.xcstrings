@@ -67920,6 +67920,1349 @@
         }
       }
     },
+    "vault.import": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오기"
+          }
+        }
+      },
+      "comment": "Vault page: opens the import window (Chrome or an exported file)."
+    },
+    "vault.empty.import.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from Chrome"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome에서 가져오기"
+          }
+        }
+      },
+      "comment": "Vault empty state: second card, title."
+    },
+    "vault.empty.import.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring in the passwords saved in Chrome, or an exported file."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome에 저장한 비밀번호나 내보낸 파일에서 가져와요."
+          }
+        }
+      },
+      "comment": "Vault empty state: second card, detail."
+    },
+    "vault.import.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from Chrome"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome에서 가져오기"
+          }
+        }
+      },
+      "comment": "Import window title."
+    },
+    "vault.import.tabs.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to import"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오는 방법"
+          }
+        }
+      },
+      "comment": "Accessibility label of the import window tabs."
+    },
+    "vault.import.tab.chrome": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read from Chrome"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome에서 바로 읽기"
+          }
+        }
+      },
+      "comment": "Import window tab: read Chrome directly."
+    },
+    "vault.import.tab.file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From an exported file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내보낸 파일로"
+          }
+        }
+      },
+      "comment": "Import window tab: a CSV file."
+    },
+    "vault.import.profile.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome profile"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome 프로필"
+          }
+        }
+      },
+      "comment": "Label of the Chrome profile row."
+    },
+    "vault.import.profile.loading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for Chrome profiles"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome 프로필을 찾는 중이에요"
+          }
+        }
+      },
+      "comment": "Shown while the profile list loads."
+    },
+    "vault.import.chrome.guide1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you click “Read from Chrome”, macOS asks whether Picky may use “Chrome Safe Storage” in your Keychain."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘Chrome에서 읽기’를 누르면 macOS가 키체인의 ‘Chrome Safe Storage’를 써도 되는지 물어봐요."
+          }
+        }
+      },
+      "comment": "Note before the Keychain window. Names the Keychain item."
+    },
+    "vault.import.chrome.guide2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window can appear twice in a row. Each time, enter your Mac password and click “Allow”. With “Always Allow”, macOS does not ask again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창이 연달아 두 번 뜰 수 있어요. 뜰 때마다 Mac 암호를 넣고 ‘허용’을 누르세요. ‘항상 허용’을 누르면 다음부터는 묻지 않아요."
+          }
+        }
+      },
+      "comment": "Note before the Keychain window: what to press."
+    },
+    "vault.import.chrome.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky uses this key to decrypt the passwords Chrome saved. It does not keep the key after the import."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 키로 Chrome에 저장한 비밀번호를 풀어요. 가져온 뒤에는 키를 보관하지 않아요."
+          }
+        }
+      },
+      "comment": "Note before reading Chrome."
+    },
+    "vault.import.chrome.limits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys and OTP codes are not imported."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "패스키와 OTP는 가져오지 않아요."
+          }
+        }
+      },
+      "comment": "Limit of the import."
+    },
+    "vault.import.chrome.read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read from Chrome"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome에서 읽기"
+          }
+        }
+      },
+      "comment": "Button that reads the chosen Chrome profile."
+    },
+    "vault.import.step.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading Chrome"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome 읽는 중"
+          }
+        }
+      },
+      "comment": "Accessibility label of the steps list."
+    },
+    "vault.import.step.find": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding the profile's saved passwords"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로필의 비밀번호 저장소 찾기"
+          }
+        }
+      },
+      "comment": "Step 1 of reading Chrome."
+    },
+    "vault.import.step.keychain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the Keychain"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키체인 허용 기다리는 중"
+          }
+        }
+      },
+      "comment": "Step 2 of reading Chrome."
+    },
+    "vault.import.step.keychain.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS can ask twice in a row. Each time, enter your Mac password and click “Allow”."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 창이 연달아 두 번 뜰 수 있어요. 뜰 때마다 Mac 암호를 넣고 ‘허용’을 누르세요."
+          }
+        }
+      },
+      "comment": "Detail of the step that waits for the macOS Keychain window."
+    },
+    "vault.import.step.decrypt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the passwords"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 읽기"
+          }
+        }
+      },
+      "comment": "Step 3 of reading Chrome."
+    },
+    "vault.import.file.guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Chrome, open Google Password Manager > Settings and choose “Export passwords” to get the file. A CSV file from another password manager also works if it has url, username and password columns."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome의 Google 비밀번호 관리자 > 설정에서 ‘비밀번호 내보내기’로 파일을 받으세요. 다른 비밀번호 관리자의 CSV 파일도 url, username, password 열이 있으면 읽어요."
+          }
+        }
+      },
+      "comment": "How to get the file to import."
+    },
+    "vault.import.file.drop.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop the exported CSV file here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내보낸 CSV 파일을 여기에 놓으세요"
+          }
+        }
+      },
+      "comment": "Drop zone title."
+    },
+    "vault.import.file.drop.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys and OTP codes are not in this file."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "패스키와 OTP는 이 파일에 들어 있지 않아요."
+          }
+        }
+      },
+      "comment": "Drop zone detail."
+    },
+    "vault.import.file.choose": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 고르기"
+          }
+        }
+      },
+      "comment": "Button that opens the file chooser."
+    },
+    "vault.import.file.reading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 읽는 중이에요"
+          }
+        }
+      },
+      "comment": "Shown while the file is read."
+    },
+    "vault.import.file.panel.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a file to import"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져올 파일 고르기"
+          }
+        }
+      },
+      "comment": "File chooser title."
+    },
+    "vault.import.file.panel.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a CSV file exported from a password manager."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 관리자가 내보낸 CSV 파일을 고르세요."
+          }
+        }
+      },
+      "comment": "File chooser message."
+    },
+    "vault.import.file.panel.prompt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고르기"
+          }
+        }
+      },
+      "comment": "File chooser button."
+    },
+    "vault.import.failure.chromeNotFound": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky could not find Chrome's saved passwords on this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에서 Chrome의 비밀번호를 찾지 못했어요."
+          }
+        }
+      },
+      "comment": "Failure: no Chrome data folder."
+    },
+    "vault.import.failure.chromeNotFound.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was imported. You can import from a file Chrome exported."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져온 것은 없어요. Chrome이 내보낸 파일로 가져올 수 있어요."
+          }
+        }
+      },
+      "comment": "Failure detail."
+    },
+    "vault.import.failure.keychainDenied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome's key was not allowed, so nothing was read."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키체인 접근을 허용하지 않아 읽지 못했어요."
+          }
+        }
+      },
+      "comment": "Failure: the Keychain window was refused."
+    },
+    "vault.import.failure.keychainDenied.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was imported. Try again, or import from a file Chrome exported."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져온 것은 없어요. 다시 시도하거나, Chrome이 내보낸 파일로 가져올 수 있어요."
+          }
+        }
+      },
+      "comment": "Failure detail."
+    },
+    "vault.import.failure.keychainKeyMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Keychain has no key for Chrome."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키체인에서 Chrome의 키를 찾지 못했어요."
+          }
+        }
+      },
+      "comment": "Failure: no Chrome Safe Storage item."
+    },
+    "vault.import.failure.keychainKeyMissing.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was imported. Chrome may not have saved passwords on this Mac, or may keep them another way. You can import from a file Chrome exported."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져온 것은 없어요. Chrome이 이 Mac에 비밀번호를 저장한 적이 없거나 다른 방식으로 보관하고 있을 수 있어요. Chrome이 내보낸 파일로 가져올 수 있어요."
+          }
+        }
+      },
+      "comment": "Failure detail."
+    },
+    "vault.import.failure.databaseUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky could not open Chrome's password file."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome의 비밀번호 파일을 열지 못했어요."
+          }
+        }
+      },
+      "comment": "Failure: Login Data could not be copied or opened."
+    },
+    "vault.import.failure.databaseUnreadable.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was imported. Try again, or import from a file Chrome exported."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져온 것은 없어요. 다시 시도하거나, Chrome이 내보낸 파일로 가져올 수 있어요."
+          }
+        }
+      },
+      "comment": "Failure detail."
+    },
+    "vault.import.failure.formatChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky could not read the passwords. Chrome may have changed how it stores them."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호를 읽지 못했어요. Chrome이 저장 방식을 바꿨을 수 있어요."
+          }
+        }
+      },
+      "comment": "Failure: nothing could be decrypted."
+    },
+    "vault.import.failure.formatChanged.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was imported. You can import from a file Chrome exported."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져온 것은 없어요. Chrome이 내보낸 파일로 가져올 수 있어요."
+          }
+        }
+      },
+      "comment": "Failure detail."
+    },
+    "vault.import.failure.fileNotReadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky can't read this file."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일은 읽을 수 없어요."
+          }
+        }
+      },
+      "comment": "Failure: the chosen file is not a readable CSV."
+    },
+    "vault.import.failure.fileNotReadable.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a CSV file exported from Chrome or another password manager, with a url column and a password column."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome이나 다른 비밀번호 관리자가 내보낸 CSV 파일을 고르세요. url 열과 password 열이 있어야 해요."
+          }
+        }
+      },
+      "comment": "Failure detail."
+    },
+    "vault.import.failure.useFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from a file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내보낸 파일로 가져오기"
+          }
+        }
+      },
+      "comment": "Failure action: switch to the file tab."
+    },
+    "vault.import.failure.retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도"
+          }
+        }
+      },
+      "comment": "Failure action: read Chrome again."
+    },
+    "vault.import.failure.anotherFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose another file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 파일 고르기"
+          }
+        }
+      },
+      "comment": "Failure action: back to the drop zone."
+    },
+    "vault.import.review.file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일"
+          }
+        }
+      },
+      "comment": "Review summary label."
+    },
+    "vault.import.review.profile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로필"
+          }
+        }
+      },
+      "comment": "Review summary label."
+    },
+    "vault.import.review.read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽은 항목"
+          }
+        }
+      },
+      "comment": "Review summary label: how many logins the source gave."
+    },
+    "vault.import.review.count": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개"
+          }
+        }
+      },
+      "comment": "A count in the review summary. Korean adds the counter 개."
+    },
+    "vault.import.review.new": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로 가져오기"
+          }
+        }
+      },
+      "comment": "Review summary: logins that become new items."
+    },
+    "vault.import.review.updates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password updates"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 갱신"
+          }
+        }
+      },
+      "comment": "Review summary: logins already kept whose password differs."
+    },
+    "vault.import.review.unchanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already the same"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 같은 항목"
+          }
+        }
+      },
+      "comment": "Review summary: logins already kept with the same password."
+    },
+    "vault.import.review.skipped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't import"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져올 수 없음"
+          }
+        }
+      },
+      "comment": "Review summary: logins Vault cannot keep."
+    },
+    "vault.import.review.unreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwords not read"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 못한 비밀번호"
+          }
+        }
+      },
+      "comment": "Review summary: Chrome passwords that did not decrypt."
+    },
+    "vault.import.review.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld more"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그 밖에 %lld개"
+          }
+        }
+      },
+      "comment": "End of an unfolded list that was cut."
+    },
+    "vault.import.review.nothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing new to import."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져올 새 항목이 없어요."
+          }
+        }
+      },
+      "comment": "Review: nothing to do."
+    },
+    "vault.import.review.off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New logins come in switched off. After the import, turn on only the ones Picky and Pickles may use."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 항목은 꺼진 채로 들어와요. 가져온 뒤 Picky와 피클이 쓸 항목만 켜세요."
+          }
+        }
+      },
+      "comment": "Review note about the off state."
+    },
+    "vault.import.review.updatesNote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated logins only get the new password. Their settings and on/off state stay as they are."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "갱신할 항목은 비밀번호만 바뀌어요. 설정과 켜짐 상태는 그대로예요."
+          }
+        }
+      },
+      "comment": "Review note about updates."
+    },
+    "vault.import.review.again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To bring in a password you change in Chrome later, import again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chrome에서 비밀번호를 바꾼 뒤에는 다시 가져오면 갱신돼요."
+          }
+        }
+      },
+      "comment": "Review note about changes made later."
+    },
+    "vault.import.review.trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move this file to the Trash after importing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져온 뒤 이 파일을 휴지통으로 옮기기"
+          }
+        }
+      },
+      "comment": "Checkbox for the exported file."
+    },
+    "vault.import.review.trash.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file holds every password as plain text. Empty the Trash too."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일에는 비밀번호가 그대로 적혀 있어요. 휴지통도 비워 주세요."
+          }
+        }
+      },
+      "comment": "Hint under the checkbox."
+    },
+    "vault.import.skip.emptyPassword": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password is empty"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호가 비어 있어요"
+          }
+        }
+      },
+      "comment": "Why a login cannot be imported."
+    },
+    "vault.import.skip.passwordTooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password is too long"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호가 너무 길어요"
+          }
+        }
+      },
+      "comment": "Why a login cannot be imported."
+    },
+    "vault.import.skip.notHTTPS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not an https site"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https 사이트가 아니에요"
+          }
+        }
+      },
+      "comment": "Why a login cannot be imported."
+    },
+    "vault.import.skip.invalidHost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address has an IP, a port, or no domain"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주소가 IP, 포트이거나 도메인이 없어요"
+          }
+        }
+      },
+      "comment": "Why a login cannot be imported."
+    },
+    "vault.import.skip.usernameTooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username is over %lld characters"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아이디가 %lld자를 넘어요"
+          }
+        }
+      },
+      "comment": "Why a login cannot be imported. %lld: the limit."
+    },
+    "vault.import.skip.usernameInvalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username has characters that can't be used"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아이디에 쓸 수 없는 글자가 있어요"
+          }
+        }
+      },
+      "comment": "Why a login cannot be imported."
+    },
+    "vault.import.confirm.new": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import (%lld)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 가져오기"
+          }
+        }
+      },
+      "comment": "Review button when there are new logins. %lld: how many."
+    },
+    "vault.import.confirm.updates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update passwords (%lld)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 %lld개 갱신"
+          }
+        }
+      },
+      "comment": "Review button when there are only updates."
+    },
+    "vault.import.confirm.newAndUpdates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import %1$lld, update %2$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld개 가져오고 %2$lld개 갱신"
+          }
+        }
+      },
+      "comment": "Review button when the import both adds new logins and updates passwords of existing ones."
+    },
+    "vault.import.confirm.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오기"
+          }
+        }
+      },
+      "comment": "Review button when there is nothing to do (disabled)."
+    },
+    "vault.import.importing.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오는 중이에요"
+          }
+        }
+      },
+      "comment": "Shown while logins are written."
+    },
+    "vault.import.importing.count": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld / %2$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld / %2$lld"
+          }
+        }
+      },
+      "comment": "Progress of the import: done / total."
+    },
+    "vault.import.importing.close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closing this window stops the import here. Logins already imported stay."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창을 닫으면 여기서 멈춰요. 이미 가져온 항목은 남아요."
+          }
+        }
+      },
+      "comment": "Note while importing."
+    },
+    "vault.import.done.created": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported: %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개를 가져왔어요"
+          }
+        }
+      },
+      "comment": "Result headline."
+    },
+    "vault.import.done.updated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwords updated: %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 %lld개를 갱신했어요"
+          }
+        }
+      },
+      "comment": "Result headline when only updates, and a line when both."
+    },
+    "vault.import.done.none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was imported"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져온 항목이 없어요"
+          }
+        }
+      },
+      "comment": "Result headline when nothing was done."
+    },
+    "vault.import.done.off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All of them are switched off. Turn on only the ones Picky and Pickles may use."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모두 꺼진 채로 들어왔어요. Picky와 피클이 쓸 항목만 켜세요."
+          }
+        }
+      },
+      "comment": "Result note about the off state."
+    },
+    "vault.import.done.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not imported: %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오지 못한 항목: %lld개"
+          }
+        }
+      },
+      "comment": "Result line: logins that failed."
+    },
+    "vault.import.done.trashed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is in the Trash. Empty the Trash too."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 휴지통으로 옮겼어요. 휴지통도 비워 주세요."
+          }
+        }
+      },
+      "comment": "Result line about the exported file."
+    },
+    "vault.import.done.trashFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be moved to the Trash. Delete it yourself."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 휴지통으로 옮기지 못했어요. 직접 지워 주세요."
+          }
+        }
+      },
+      "comment": "Result line about the exported file."
+    },
+    "vault.import.done.button": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료"
+          }
+        }
+      },
+      "comment": "Closes the import window."
+    },
     "vault.empty.title": {
       "localizations": {
         "en": {

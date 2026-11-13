@@ -399,3 +399,113 @@ describe("a web login through the endpoint (10.6)", () => {
     expect(app.client.framesOfType("error")[1]).toMatchObject({ commandId: "g2", code: "vaultInvalid" });
   });
 });
+
+describe("an import through the endpoint (11.4)", () => {
+  const login = (n: number, overrides: object = {}) => ({
+    id: `import-${n}`,
+    name: `site${n}.example.com`,
+    kind: "login",
+    target: { hosts: [`site${n}.example.com`], username: "me@example.com" },
+    enabled: false,
+    ...overrides,
+  });
+
+  async function openApp(): Promise<ReturnType<typeof connect>> {
+    const app = connect();
+    app.send(register("r1", ["vault"]));
+    await network.quiesce();
+    return app;
+  }
+
+  it("creates the good ones in order, rejects the others by place, and sends one snapshot", async () => {
+    vault.createItem({ id: "old", name: "Stored.example.com", kind: "login", target: { hosts: ["stored.example.com"], username: "me" } });
+    const app = await openApp();
+    const before = app.client.framesOfType("vaultSnapshot").length;
+    app.send(command("i1", "createVaultItems", {
+      items: [
+        login(1),
+        login(2, { name: " SITE1.example.com " }), // same name key as the item accepted before it
+        login(3, { name: "stored.EXAMPLE.com" }), // the stored item's name
+        login(4, { id: "old" }), // an id the store has
+        login(5, { id: "import-1" }), // an id of an earlier element
+        { id: "import-6", name: "bad", kind: "login", target: { hosts: ["https://bad.example.com"] } },
+        "not an object",
+        login(8),
+      ],
+    }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("vaultCommandResult").at(-1)).toMatchObject({
+      commandId: "i1",
+      created: ["import-1", "import-8"],
+      rejected: [
+        { index: 1, code: "vaultNameTaken" },
+        { index: 2, code: "vaultNameTaken" },
+        { index: 3, code: "vaultInvalid" },
+        { index: 4, code: "vaultInvalid" },
+        { index: 5, code: "vaultInvalid" },
+        { index: 6, code: "vaultInvalid" },
+      ],
+    });
+    expect(app.client.frames.filter((frame) => frame.type === "ack" && frame.commandId === "i1")).toHaveLength(1);
+    const snapshots = app.client.framesOfType("vaultSnapshot");
+    expect(snapshots.length - before).toBe(1);
+    expect(new Map((snapshots.at(-1)?.items as Array<{ id: string; enabled: boolean }>).map((each) => [each.id, each.enabled]))).toEqual(new Map([["old", true], ["import-1", false], ["import-8", false]]));
+    expect(app.client.framesOfType("error")).toEqual([]);
+  });
+
+  it("does not send a snapshot when nothing could be created, and still answers", async () => {
+    vault.createItem({ id: "old", name: "Stored.example.com", kind: "login", target: { hosts: ["stored.example.com"], username: "me" } });
+    const app = await openApp();
+    const before = app.client.framesOfType("vaultSnapshot").length;
+    app.send(command("i1", "createVaultItems", { items: [login(1, { name: "stored.example.com" }), { nope: true }] }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("vaultCommandResult").at(-1)).toMatchObject({ commandId: "i1", created: [], rejected: [{ index: 0, code: "vaultNameTaken" }, { index: 1, code: "vaultInvalid" }] });
+    expect(app.client.framesOfType("vaultSnapshot")).toHaveLength(before);
+  });
+
+  it("creates none of them and says vaultWriteFailed when a write fails", async () => {
+    // A trigger makes the third insert fail after two were written, so only the transaction can leave the table empty.
+    database.db.exec("CREATE TRIGGER fail_import BEFORE INSERT ON vault_items WHEN NEW.id = 'import-3' BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    const app = await openApp();
+    const before = app.client.framesOfType("vaultSnapshot").length;
+    app.send(command("i1", "createVaultItems", { items: [login(1), login(2), login(3)] }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("error")).toMatchObject([{ commandId: "i1", code: "vaultWriteFailed" }]);
+    expect(app.client.framesOfType("vaultCommandResult")).toEqual([]);
+    expect(app.client.framesOfType("vaultSnapshot")).toHaveLength(before);
+    expect(vault.snapshot().items).toEqual([]);
+  });
+
+  it("refuses the whole command for no items, more than 500, or a non-list", async () => {
+    const app = await openApp();
+    app.send(command("i0", "createVaultItems", { items: [] }));
+    app.send(command("i1", "createVaultItems", { items: Array.from({ length: 501 }, (_, n) => login(n)) }));
+    app.send(command("i2", "createVaultItems", { items: "nope" }));
+    app.send(command("i3", "createVaultItems", {}));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("error").map((frame) => [frame.commandId, frame.code])).toEqual([["i0", "vaultInvalid"], ["i1", "vaultInvalid"], ["i2", "vaultInvalid"], ["i3", "vaultInvalid"]]);
+    expect(vault.snapshot().items).toEqual([]);
+  });
+
+  it("takes exactly 500 items", async () => {
+    const app = await openApp();
+    app.send(command("i1", "createVaultItems", { items: Array.from({ length: 500 }, (_, n) => login(n)) }));
+    await network.quiesce();
+
+    expect((app.client.framesOfType("vaultCommandResult").at(-1)?.created as string[]).length).toBe(500);
+    expect(vault.snapshot().items).toHaveLength(500);
+  });
+
+  it("is refused from a client that did not register vault", async () => {
+    const stranger = connect();
+    stranger.send(command("i1", "createVaultItems", { items: [login(1)] }));
+    await network.quiesce();
+
+    expect(stranger.client.framesOfType("error")).toMatchObject([{ commandId: "i1", code: "vaultNotRegistered" }]);
+    expect(vault.snapshot().items).toEqual([]);
+  });
+});

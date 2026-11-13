@@ -118,7 +118,7 @@ flowchart LR
 
 알려진 한계:
 
-- **Picky의 Google 도구로는 읽지 못한다.** Task 워커에는 Picky의 Google 도구가 붙지 않는다(`docs/connectors.md` "알려진 제약"). 사용자에게 Google 문서를 여는 다른 스킬이나 MCP가 있으면 그것으로 읽고, 없으면 자료가 "읽지 못했어요"로 남아 내용을 붙여 넣게 한다.
+- **Google은 Docs, Sheets, 캘린더 읽기까지다.** Task 워커에 Picky의 Google 읽기 도구가 붙는다(2026-11-13, `docs/connectors.md` "알려진 한계"). Hub에서 Google을 연결해 두면 Docs와 Sheets 링크를 읽는다. Gmail, Slides, Picky가 만들지 않은 Drive 파일은 읽지 못하고, 그런 자료는 "읽지 못했어요"로 남아 내용을 붙여 넣게 한다.
 - **읽기 전용은 지시일 뿐이다.** 워커는 Notion 수정이나 Slack 전송 같은 MCP 쓰기 도구도 쥐고 있고, 남이 쓴 일정 설명과 문서를 읽는다. 지시로 "읽기만"을 걸고 `picky` CLI는 조회로 막았지만 샌드박스가 아니다.
 - **Slack은 사용자 환경에 달려 있다.** Picky에는 Slack 연결이 없다. 사용자의 스킬이나 MCP로 읽을 수 있을 때만 읽는다.
 - **반복 회의별 지침은 없다.** 지침은 전체에 하나다. 특정 회의에만 해당하는 부탁은 지침 안에 "주간 회의는…"처럼 적거나 그 회의의 메모에 적는다.

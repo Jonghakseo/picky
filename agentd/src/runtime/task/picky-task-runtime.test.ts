@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MainTaskEvaluationContext, taskWorkerEnvironment } from "./picky-task-runtime.js";
+import { MainTaskEvaluationContext, taskWorkerEnvironment, taskWorkerProcessEnvironment } from "./picky-task-runtime.js";
 import type { TaskRecord } from "./types.js";
 
 describe("taskWorkerEnvironment", () => {
@@ -26,6 +26,19 @@ describe("taskWorkerEnvironment", () => {
     const bin = "/Users/me/Library/Application Support/Picky/bin";
     expect(taskWorkerEnvironment({ PATH: "/usr/bin" }, bin).PATH).toBe([bin, "/usr/bin"].join(path.delimiter));
     expect(taskWorkerEnvironment({}, bin).PATH).toBe(bin);
+  });
+});
+
+describe("taskWorkerProcessEnvironment", () => {
+  it("tells the worker's Google tools where this Picky is under a name of its own, and still drops the daemon's pointer", () => {
+    const support = "/Users/me/Library/Application Support/Picky";
+    const parent = { HOME: "/Users/me", PICKY_APP_SUPPORT_DIR: support, PICKY_AGENTD_TOKEN: "secret-token", PATH: "/usr/bin" };
+    expect(taskWorkerProcessEnvironment(parent, { internalBinDir: `${support}/bin`, appSupportDir: support })).toEqual({
+      HOME: "/Users/me",
+      PATH: [`${support}/bin`, "/usr/bin"].join(path.delimiter),
+      PICKY_TASK_APP_SUPPORT_DIR: support,
+    });
+    expect(taskWorkerProcessEnvironment(parent, { internalBinDir: `${support}/bin` })).not.toHaveProperty("PICKY_TASK_APP_SUPPORT_DIR");
   });
 });
 

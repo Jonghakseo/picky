@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
+import { ENV_TASK_APP_SUPPORT_DIR } from "./protocol.js";
 import { createRpcWorker, resolveWorkerExtensionPath } from "./rpc-worker.js";
 import { buildTaskConfig, DEFAULT_TASK_TIER, resolveDefaultPresets, type TaskPresetOverrides } from "./routing/config.js";
 import type { EvaluationContext, EvaluationResult, ModelSelection, TaskConfig, TaskContextSnapshot, TaskRecord, TaskTier, WorkerFactory } from "./types.js";
@@ -33,6 +34,8 @@ export function taskWorkerEnvironment(env: NodeJS.ProcessEnv, internalBinDir: st
 export interface PickyTaskWorkerOptions {
   /** `<app support>/bin`, where agentd installs the internal `picky` wrapper. */
   internalBinDir: string;
+  /** This Picky's app support directory, where the worker's Google tools find the daemon. Without it they look in the default place. */
+  appSupportDir?: string;
   env?: NodeJS.ProcessEnv;
   nodePath?: string;
 }
@@ -62,9 +65,22 @@ export function taskWorkerMemoryArgs(): string[] {
   return ["--extension", resolveWorkerExtensionPath("worker-memory", "memory")];
 }
 
+/** The worker's Google tools: the ones that only read, with tokens asked of the primary per call (`worker-google`). */
+export function taskWorkerGoogleArgs(): string[] {
+  return ["--extension", resolveWorkerExtensionPath("worker-google", "Google")];
+}
+
 /** Every private extension a worker is started with, besides the bridge. */
 export function taskWorkerExtensionArgs(): string[] {
-  return [...taskWorkerMcpArgs(), ...taskWorkerMemoryArgs()];
+  return [...taskWorkerMcpArgs(), ...taskWorkerMemoryArgs(), ...taskWorkerGoogleArgs()];
+}
+
+/** What a worker process starts with: `taskWorkerEnvironment`, plus where its Google tools find this Picky. */
+export function taskWorkerProcessEnvironment(env: NodeJS.ProcessEnv, options: Pick<PickyTaskWorkerOptions, "internalBinDir" | "appSupportDir">): NodeJS.ProcessEnv {
+  return {
+    ...taskWorkerEnvironment(env, options.internalBinDir),
+    ...(options.appSupportDir ? { [ENV_TASK_APP_SUPPORT_DIR]: options.appSupportDir } : {}),
+  };
 }
 
 /**
@@ -74,7 +90,7 @@ export function taskWorkerExtensionArgs(): string[] {
 export function createPickyTaskWorkerFactory(options: PickyTaskWorkerOptions): WorkerFactory {
   return (workerOptions, events) => createRpcWorker({
     ...workerOptions,
-    env: taskWorkerEnvironment(options.env ?? process.env, options.internalBinDir),
+    env: taskWorkerProcessEnvironment(options.env ?? process.env, options),
     ...(options.nodePath ? { nodePath: options.nodePath } : {}),
     excludeTools: [...WORKER_UNATTENDED_EXCLUDED_TOOLS],
     extraArgs: taskWorkerExtensionArgs(),

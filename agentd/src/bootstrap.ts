@@ -778,7 +778,7 @@ function createMainTaskBundle(
     purgeSettledTasks: config.purgeStaleArchivedSessions !== false,
     // The Hub counts Task usage; a purged Task's transcript must reach its history before the folder goes.
     ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),
-    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin") }),
+    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     createPickle: async (request) => {
       if (!pickleCreationRef.current) throw new PickleNotCreatedError(PICKLE_CREATION_UNAVAILABLE);
@@ -801,7 +801,7 @@ function createMainTaskBundle(
   });
   const meetings = new MeetingTaskRunner({
     directory: join(config.appSupportDir, MEETING_TASKS_DIRECTORY),
-    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin") }),
+    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),
     log: (message, fields) => logAgentd(message, fields ?? {}),

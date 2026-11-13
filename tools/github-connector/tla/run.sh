@@ -7,9 +7,11 @@ cd "$(dirname "$0")"
 JAR="${TLA_JAR:-$HOME/.cache/tla/tla2tools-1.7.4.jar}"
 OUT="${TLA_OUT:-/private/tmp/github-connector-tla}"
 mkdir -p "$OUT"
+# check <module> <mode> <invariant> [cfg]. PrAutoConflict.cfg is PrAutoPolicy with merge conflicts on and fewer events, because
+# the merge state multiplies the states (the full bounds with conflicts pass 87 million states per invariant).
 check() {
-  local spec=$1 mode=$2 inv=$3 name="$1-$2-$3"
-  { cat "$spec.cfg"; echo "CONSTANT MODE = \"$mode\""; echo "INVARIANT $inv"; } > "$OUT/$name.cfg"
+  local spec=$1 mode=$2 inv=$3 cfg=${4:-$1} name="${4:-$1}-$2-$3"
+  { cat "$cfg.cfg"; echo "CONSTANT MODE = \"$mode\""; echo "INVARIANT $inv"; } > "$OUT/$name.cfg"
   rm -rf "$OUT/states-$name"
   java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -workers 4 -deadlock -metadir "$OUT/states-$name" \
     -config "$OUT/$name.cfg" "$spec" > "$OUT/$name.out" 2>&1
@@ -22,4 +24,7 @@ check() {
 for mode in old fixed; do
   for inv in InvNoStall InvNoStallEvents InvNoBadMsg InvBatchWindow; do check PrAutoPolicy "$mode" "$inv"; done
   for inv in InvNoResurrect InvNoLostToggle InvNoSendAfterOff InvNoResend InvCursorForward InvNoLostEvent; do check PrAutoRaces "$mode" "$inv"; done
+done
+for mode in old conflict1 fixed; do
+  for inv in InvNoStall InvNoBadMsg InvBatchWindow InvNoStallConflict InvNoStaleConflict; do check PrAutoPolicy "$mode" "$inv" PrAutoConflict; done
 done

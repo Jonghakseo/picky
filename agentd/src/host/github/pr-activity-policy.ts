@@ -152,12 +152,14 @@ export function observe(record: FollowedPrRecord, status: PullRequestStatus, con
 /**
  * The head conflicts with the base branch (2026-11: with a conflict GitHub runs no new CI, so nothing else would ever wake the
  * Pickle). Raised once per head while auto-management runs. A read that shows no conflict forgets the head and takes back a conflict
- * not handed over yet, so the same head conflicting again later (the base moved) is news again.
+ * not handed over yet, so the same head conflicting again later (the base moved) is news again. So does a new head, even before
+ * GitHub has worked out whether it conflicts: what waits is about a commit that is gone (TLA+ `InvNoStaleConflict`, 11.11).
  */
 function raiseConflict(record: FollowedPrRecord, status: PullRequestStatus, context: ActivityContext): FollowedPrRecord {
-  if (status.mergeStateStatus !== "DIRTY") return NOT_CONFLICTING.has(status.mergeStateStatus) ? withoutConflict(record) : record;
-  if (status.state !== "open" || !autoManaging(record, context) || record.conflictedHead === status.headSha) return record;
-  return addConflict(record, status, context.nowMs);
+  const current = record.conflictedHead !== undefined && record.conflictedHead !== status.headSha ? withoutConflict(record) : record;
+  if (status.mergeStateStatus !== "DIRTY") return NOT_CONFLICTING.has(status.mergeStateStatus) ? withoutConflict(current) : current;
+  if (status.state !== "open" || !autoManaging(current, context) || current.conflictedHead === status.headSha) return current;
+  return addConflict(current, status, context.nowMs);
 }
 
 function addConflict(record: FollowedPrRecord, status: PullRequestStatus, nowMs: number): FollowedPrRecord {
@@ -409,7 +411,7 @@ export function turnsAutoManageOn(record: FollowedPrRecord, on: boolean | undefi
  * and the result is news when it is in.
  */
 export function raiseStanding(record: FollowedPrRecord, status: PullRequestStatus | undefined, context: ActivityContext): FollowedPrRecord {
-  if (!status) return seenByPickle(record, undefined);
+  if (!status) return seenByPickle(unsentCounts(record).conflicts > 0 ? record : forgetConflict(record), undefined);
   const next = raiseStandingConflict(raiseStandingApprovals(record, status, context), status, context.nowMs);
   const finished = status.ci.running === 0 && status.ci.total > 0;
   if (finished && status.ci.state === "passing") return raiseStandingPass(next, status, context.nowMs);
@@ -427,10 +429,26 @@ function raiseStandingApprovals(record: FollowedPrRecord, status: PullRequestSta
   return { ...record, activity: { ...activity, counts: { ...activity.counts, approvals: activity.counts.approvals + approvers.length }, approvers: names } };
 }
 
+/**
+ * A conflict that stands is raised. One that is not standing in the last read leaves no memory: a conflict the user closed while
+ * auto-management was off would otherwise make the next conflicted read look handed over already, and the Pickle never heard of it
+ * (TLA+ `InvNoStallConflict`, 11.11). A read that shows no conflict takes back a waiting one as well. While GitHub still works it
+ * out, a waiting conflict keeps its head: without it a later read could not tell that it is about a commit that is gone
+ * (`InvNoStaleConflict`).
+ */
 function raiseStandingConflict(record: FollowedPrRecord, status: PullRequestStatus, nowMs: number): FollowedPrRecord {
-  if (status.state !== "open" || status.mergeStateStatus !== "DIRTY" || unsentCounts(record).conflicts > 0) return record;
+  if (status.state !== "open" || NOT_CONFLICTING.has(status.mergeStateStatus)) return withoutConflict(record);
+  if (status.mergeStateStatus !== "DIRTY") return unsentCounts(record).conflicts > 0 ? record : forgetConflict(record);
+  if (unsentCounts(record).conflicts > 0) return record;
   const activity = standingActivity(record, nowMs);
   return { ...record, conflictedHead: status.headSha, activity: { ...activity, counts: { ...activity.counts, conflicts: activity.counts.conflicts + 1 } } };
+}
+
+function forgetConflict(record: FollowedPrRecord): FollowedPrRecord {
+  if (record.conflictedHead === undefined) return record;
+  const next = { ...record };
+  delete next.conflictedHead;
+  return next;
 }
 
 function raiseStandingPass(record: FollowedPrRecord, status: PullRequestStatus, nowMs: number): FollowedPrRecord {

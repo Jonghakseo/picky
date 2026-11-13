@@ -367,24 +367,27 @@ struct PickyHubMeetingDetailView: View {
             onToggle: { documentsOpen.wrappedValue = !isExpanded }
         )
         if isExpanded {
-            // Before the meeting, the two documents are what its briefing works from.
-            if summary.status == .planned {
-                Text(l10n: "hub.meetings.docs.planned.hint")
-                    .pickyFont(size: PickyHubTheme.Typography.caption)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pickyHubSelectableText()
+            Group {
+                // Before the meeting, the two documents are what its briefing works from.
+                if summary.status == .planned {
+                    Text(l10n: "hub.meetings.docs.planned.hint")
+                        .pickyFont(size: PickyHubTheme.Typography.caption)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .pickyHubSelectableText()
+                }
+                PickyHubMeetingDocumentSection(
+                    kind: .context, text: detail.context, isSaving: busy.contains(PickyHubMeetingsBusy.context),
+                    onSave: { text, _ in await actions.saveContext(text) }
+                )
+                PickyHubMeetingDocumentSection(
+                    kind: .memo, text: detail.memo, isSaving: busy.contains(PickyHubMeetingsBusy.memo),
+                    currentTime: isCapturing ? { [summary] in PickyHubMeetingsPresentation.memoTimeNow(summary, now: Date()) } : nil,
+                    onSave: actions.saveMemo
+                )
+                PickyHubMeetingMaterialsSection(materials: detail.materials, actions: actions.materials, now: now)
             }
-            PickyHubMeetingDocumentSection(
-                kind: .context, text: detail.context, isSaving: busy.contains(PickyHubMeetingsBusy.context),
-                onSave: { text, _ in await actions.saveContext(text) }
-            )
-            PickyHubMeetingDocumentSection(
-                kind: .memo, text: detail.memo, isSaving: busy.contains(PickyHubMeetingsBusy.memo),
-                currentTime: isCapturing ? { [summary] in PickyHubMeetingsPresentation.memoTimeNow(summary, now: Date()) } : nil,
-                onSave: actions.saveMemo
-            )
-            PickyHubMeetingMaterialsSection(materials: detail.materials, actions: actions.materials, now: now)
+            .padding(.leading, PickyHubMeetingDocumentsToggleRow.horizontalInset)
         }
         if let documentOffer {
             PickyHubMeetingDocumentOffer(kind: documentOffer, isBusy: busy.contains(PickyHubMeetingsBusy.retry), onSummarizeAgain: actions.summarizeAgain)

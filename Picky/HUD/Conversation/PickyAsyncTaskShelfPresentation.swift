@@ -162,7 +162,8 @@ enum PickyAsyncTaskShelfPresentation {
               [.rejected, .blocked_cleanup, .blocked_delivery, .unsupported, .stale].contains(latest.outcome) else {
             return nil
         }
-        return latest.reason
+        // The daemon's reason is internal English; the line says what failed and what to do next.
+        return L10n.t(PickyAsyncControlFailureCopy.messageKey(for: latest.outcome, action: .stop))
     }
 
     static func hasUnresolvedControl(summary: PickyAsyncWorkSummary,

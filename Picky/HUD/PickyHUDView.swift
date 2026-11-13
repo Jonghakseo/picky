@@ -190,7 +190,14 @@ struct PickyHUDView: View {
             .alert(Text(L10n.t(archiveActions.errorTitleKey)), isPresented: Binding(
                 get: { archiveActions.error != nil }, set: { if !$0 { archiveActions.dismissError() } }
             )) {
-                Button("hud.asyncTasks.archiveChoice.cancel") { archiveActions.dismissError() }
+                Button("common.ok") { archiveActions.dismissError() }
+                if let details = archiveActions.errorDetails {
+                    Button("hud.asyncTasks.error.copyDetails") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(details, forType: .string)
+                        archiveActions.dismissError()
+                    }
+                }
             } message: {
                 Text(archiveActions.error ?? "")
             }

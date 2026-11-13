@@ -428,7 +428,7 @@ struct PickyAsyncTaskShelfRenderGalleryTests {
                             == "Could not complete the background work request.")
                         #expect(PickyAsyncTaskShelfPresentation.unresolvedControlReason(summary: summary,
                             detail: detail, control: store.asyncTaskStore.controlState)
-                            == "Cleanup confirmation timed out")
+                            == "Picky could not confirm that the work stopped. Check its status and try again.")
                     }
                 } else {
                     Issue.record("Mounted detail was not projected for \(state)")
@@ -438,7 +438,7 @@ struct PickyAsyncTaskShelfRenderGalleryTests {
                     for compact in [false, true] {
                         let view = PickyMountedAsyncTaskShelfView(store: store, commands: commands,
                             maxListHeight: 200, compact: compact,
-                            stopError: state == "unresolved" ? "Cleanup confirmation timed out" : nil)
+                            stopError: state == "unresolved" ? L10n.t("hud.asyncTasks.failure.cleanup") : nil)
                             .environment(\.colorScheme, light ? .light : .dark)
                             .frame(width: 420).padding(DS.Spacing.space3).background(DS.Colors.background)
                         let host = NSHostingView(rootView: view)

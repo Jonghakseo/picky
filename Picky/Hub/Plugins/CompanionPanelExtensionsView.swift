@@ -271,6 +271,8 @@ struct PickyCuratedPlugin: Identifiable {
         .autoName,
         .delayedAction,
         .cron,
+        // Retained for existing installations and the advice to remove it; memory is part of Picky.
+        // The Hub hides this entry when it is not installed.
         .memoryLayer,
         .todoWriteOverlay,
         // Retained for existing installations; Pickles bundle subagents.

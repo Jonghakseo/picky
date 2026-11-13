@@ -60,8 +60,15 @@ struct PickyPluginRecommendation: Equatable, Identifiable {
         pluginID: "auto-name",
         reasonKey: "hub.plugins.recommendation.builtIn.autoName.reason"
     )
+    /// Picky has memory itself in the main agent, Pickles, and Tasks, on the same files. Its sessions leave an
+    /// installed copy out; only a Pi CLI still gets its memory tools from the package.
+    static let memoryLayer = PickyPluginRecommendation(
+        id: "memory-layer-builtin-v1",
+        pluginID: "memory-layer",
+        reasonKey: "hub.plugins.recommendation.builtIn.memoryLayer.reason"
+    )
     static let current: [PickyPluginRecommendation] = [
-        .generativeUI, .chromeCDP, .askUserQuestion, .enhancedBash, .bashAsync, .subagent, .autoName
+        .generativeUI, .chromeCDP, .askUserQuestion, .enhancedBash, .bashAsync, .subagent, .autoName, .memoryLayer
     ]
 }
 

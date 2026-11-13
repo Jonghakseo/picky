@@ -272,7 +272,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     }
     /// Dashboard recommendation pool, in priority order. Plugins Picky already ships stay out of it.
     static let recommendedIDs = [
-        "memory-layer", "web-access", "excalidraw", "vcc-ko", "clipboard",
+        "web-access", "excalidraw", "vcc-ko", "clipboard",
     ]
 
     init(curated: PickyCuratedPluginsViewModel, pluginReloadController: PickyPluginReloadController,

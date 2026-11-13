@@ -65196,6 +65196,23 @@
       },
       "comment": "Pickle names model menu title when no model is chosen; %@ is the Fast level's model"
     },
+    "hub.plugins.recommendation.builtIn.memoryLayer.reason": {
+      "comment": "Hub plugin advice for an installed Memory Layer extension, which Picky replaced with its own memory. Removing the package leaves the memory files in place.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory is built into Picky, which no longer uses this plugin. You can remove it and keep your memories. Keep it if you also use the Pi CLI, which gets its memory tools from it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리는 Picky에 기본으로 들어 있어서 이 플러그인은 더 쓰이지 않아요. 삭제해도 저장한 메모리는 그대로 남아요. Pi CLI도 함께 쓴다면 거기서는 이 플러그인이 메모리 도구를 제공하니 그대로 두세요."
+          }
+        }
+      }
+    },
     "hub.plugins.recommendation.builtIn.autoName.reason": {
       "localizations": {
         "en": {

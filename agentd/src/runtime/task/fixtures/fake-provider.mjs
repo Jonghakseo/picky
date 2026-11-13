@@ -49,6 +49,12 @@ function isCompletion(message) {
   return COMPLETION.test(text) && /exit \d/.test(text) && !text.includes(REMINDER);
 }
 
+/** How many memory index blocks the system prompt of this call carries. */
+function memoryIndexBlocks(context) {
+  const system = (context.messages ?? []).filter((message) => message?.role === "system").map((message) => JSON.stringify(message)).join("\n");
+  return `${JSON.stringify(context.systemPrompt ?? "")}\n${system}`.split("[Memory Layer]").length - 1;
+}
+
 function parseDirective(text) {
   const match = /CMD:([A-Z_]+)([^\n]*)/.exec(text);
   if (!match) return undefined;
@@ -125,6 +131,7 @@ export default function fakeProvider(pi) {
             verb: parsed.verb,
             args: parsed.args,
             model: model.id,
+            memoryIndexBlocks: memoryIndexBlocks(context),
             toolResult: toolResult
               ? {
                   name: toolResult.toolName,
@@ -180,6 +187,10 @@ export default function fakeProvider(pi) {
                 code: `const out = []; for (const name of ${names}) { try { out.push(JSON.stringify(await tools[name]({}))); } catch (error) { out.push("ERR " + name + ": " + error.message); } } return out.join(" | ");`,
               },
             });
+          } else if (parsed.verb === "TOOL") {
+            // `CMD:TOOL <name> <json arguments without spaces>` calls one tool directly.
+            const [name, json] = parsed.args;
+            emitToolCall({ id: `tool-${Date.now()}`, name, arguments: json ? JSON.parse(json) : {} });
           } else if (parsed.verb === "DELEGATE") {
             emitToolCall({ id: `delegate-${Date.now()}`, name: "subagent", arguments: { command: "subagent run" } });
           } else if (parsed.verb === "FAIL") {

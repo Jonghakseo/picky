@@ -27,6 +27,8 @@ const DONE: VaultOutcome = { status: "done", response: { status: 200, statusText
 class FakeVault implements VaultAccess {
   begins: Array<[string, VaultBeginInput]> = [];
   resolves: Array<[string, string, VaultDecision]> = [];
+  cancels: Array<[string, string]> = [];
+  cancelFails = false;
   listed: VaultListedItem[] = [{ name: "Sentry API", kind: "token", hosts: ["sentry.io"], approval: "ask" }];
   beginOutcome: VaultOutcome | VaultRequestError = DONE;
   resolveOutcome: VaultOutcome | VaultRequestError = DONE;
@@ -35,6 +37,10 @@ class FakeVault implements VaultAccess {
     this.begins.push([sessionId, input]);
     if (this.beginOutcome instanceof VaultRequestError) throw this.beginOutcome;
     return this.beginOutcome;
+  }
+  async cancel(sessionId: string, callId: string) {
+    this.cancels.push([sessionId, callId]);
+    if (this.cancelFails) throw new VaultRequestError("vaultUnavailable", "down");
   }
   async resolve(sessionId: string, ticketId: string, decision: VaultDecision) {
     this.resolves.push([sessionId, ticketId, decision]);
@@ -88,7 +94,7 @@ describe("vault_http_request", () => {
     const vault = new FakeVault();
     const text = await run(tools(vault, "picky").request, input, context(undefined, false));
 
-    expect(vault.begins).toEqual([["picky", { hasUI: false, action: { route: "http", ...input } }]]);
+    expect(vault.begins).toEqual([["picky", { hasUI: false, action: { route: "http", ...input, callId: "call-1" } }]]);
     expect(text).toContain("HTTP 200 OK");
     expect(text).toContain("content-type: application/json");
     expect(text).toContain('[{"slug":"web"}]');
@@ -162,6 +168,52 @@ describe("vault_http_request", () => {
     await pending;
 
     expect(vault.resolves).toEqual([["session-42", "ticket-5", "dismissed"]]);
+  });
+
+  it("tells the Host once to cancel the call when the turn is stopped while the request waits, and does not wait for the answer", async () => {
+    const vault = new FakeVault();
+    let finish: (outcome: VaultOutcome) => void = () => undefined;
+    vault.begin = async (sessionId, beginInput) => {
+      vault.begins.push([sessionId, beginInput]);
+      return new Promise<VaultOutcome>((resolve) => { finish = resolve; });
+    };
+    const controller = new AbortController();
+
+    const pending = run(tools(vault).request, input, context(), controller.signal);
+    await Promise.resolve();
+    controller.abort();
+    controller.abort();
+    await Promise.resolve();
+
+    expect(vault.cancels).toEqual([["session-42", "call-1"]]);
+    expect(vault.begins[0]![1].action.callId).toBe("call-1");
+    finish({ status: "denied", reason: "cancelled" });
+    expect(await pending).toContain("cancelled it");
+  });
+
+  it("does not let a failed cancel surface, and sends none once the call is over", async () => {
+    const vault = new FakeVault();
+    vault.cancelFails = true;
+    const controller = new AbortController();
+    const text = await run(tools(vault).request, input, context(), controller.signal);
+    expect(text).toContain("HTTP 200");
+    controller.abort();
+    expect(vault.cancels).toEqual([]);
+
+    const stopped = new AbortController();
+    vault.begin = async () => { stopped.abort(); await Promise.resolve(); return DONE; };
+    await run(tools(vault).request, input, context(), stopped.signal);
+    await new Promise((resolve) => { setImmediate(resolve); });
+    expect(vault.cancels).toEqual([["session-42", "call-1"]]);
+  });
+
+  it("sends nothing when the signal is already aborted", async () => {
+    const vault = new FakeVault();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(run(tools(vault).request, input, context(), controller.signal)).rejects.toThrow(/stopped/);
+    expect(vault.begins).toEqual([]);
+    expect(vault.cancels).toEqual([]);
   });
 
   it("reports a timeout as the agent's cue that the user did not answer", async () => {

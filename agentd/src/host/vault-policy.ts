@@ -164,15 +164,30 @@ export function applicationNeedsUser(application: VaultApplication, surface: { h
   return application.mode === "notify" && surface.desktopClients === 0;
 }
 
-// MARK: 5.3, 5.4: using without asking only while the setting still allows it
+// MARK: 5.3, 5.4: a use goes on only while the setting does not ask for more than it went through
 
-/** Whether the item's setting still lets a use that was not asked for go on. A use the user answered (`asked`) is not subject to it. */
-export function permitsUnasked(item: VaultItem, basis: VaultApprovalBasis): boolean {
+/**
+ * How much the user has to have said before a use goes ahead: 0 nothing (use at once), 1 a countdown they may cancel, 2 an answer.
+ * A request went through some rank (`vaultBasisRank`), and the setting asks for some rank now (`currentVaultRank`).
+ */
+export type VaultRank = 0 | 1 | 2;
+
+/** The rank a request went through: `asked` (the user answered) is 2, `notified` (the countdown ran) is 1, `direct` and `grant` are 0. */
+export function vaultBasisRank(basis: VaultApprovalBasis): VaultRank {
   switch (basis) {
-    case "asked": return true;
-    case "notified": return item.approval !== "ask";
-    case "direct": return item.approval === "direct";
-    case "grant": return item.approval === "ask";
+    case "asked": return 2;
+    case "notified": return 1;
+    case "direct":
+    case "grant": return 0;
+  }
+}
+
+/** The rank the setting asks for now: what `decideVaultApplication` would do with this request if it came in at this moment. */
+export function currentVaultRank(input: { item: VaultItem; kind: VaultRequesterKind; externalTurn: boolean; hasGrant: boolean }): VaultRank {
+  switch (decideVaultApplication(input).mode) {
+    case "direct": return 0;
+    case "notify": return 1;
+    case "ask": return 2;
   }
 }
 
@@ -180,28 +195,39 @@ export type VaultFireVerdict =
   | { ok: true; method: VaultMethod; url: URL }
   | { ok: false; code: VaultAgentErrorCode };
 
+/** What a look at an item that is already known needs: who asks, the request, whether the turn began outside, and the session's grant now. */
+interface VaultLookInput {
+  item: VaultItem | undefined;
+  kind: VaultRequesterKind;
+  method: string;
+  url: string;
+  externalTurn: boolean;
+  hasGrant: boolean;
+}
+
 /**
  * 5.3: a notice that fires (its time came, or the user chose "use now") looks at the item as it is then. The use is refused when the
- * item is gone, off, or no longer fit for this request, when the setting became `ask`, or when no desktop is left to show the notice.
+ * item is gone, off, or no longer fit for this request, when the setting now asks for an answer (rank 2), or when no desktop is left
+ * to show the notice.
  */
-export function checkNoticeFire(input: { item: VaultItem | undefined; kind: VaultRequesterKind; method: string; url: string; desktopClients: number }): VaultFireVerdict {
+export function checkNoticeFire(input: VaultLookInput & { desktopClients: number }): VaultFireVerdict {
   const { item } = input;
   if (!itemUsableBy(item, input.kind)) return { ok: false, code: "vaultChanged" };
   const target = checkVaultTarget(item, input.method, input.url);
-  if (!target.ok || !permitsUnasked(item, "notified")) return { ok: false, code: "vaultChanged" };
+  if (!target.ok || currentVaultRank({ item, kind: input.kind, externalTurn: input.externalTurn, hasGrant: input.hasGrant }) > 1) return { ok: false, code: "vaultChanged" };
   if (input.desktopClients === 0) return { ok: false, code: "vaultNeedsUser" };
   return target;
 }
 
 /**
  * The look at the item after the user answered (5.2 step 5) and after the value came back (5.4 step 2): the same item checks as at the
- * start, plus the setting that let a use go without asking, plus the grant a `grant` use stands on. Anything that changed is `vaultChanged`.
+ * start, plus one rule for the setting: what it asks for now may not be more than the request went through. A request the user
+ * answered passes it always. Anything that changed is `vaultChanged`.
  */
-export function checkStillAllowed(input: { item: VaultItem | undefined; kind: VaultRequesterKind; method: string; url: string; basis: VaultApprovalBasis; grantStillHeld: boolean }): VaultFireVerdict {
+export function checkStillAllowed(input: VaultLookInput & { basis: VaultApprovalBasis }): VaultFireVerdict {
   const { item } = input;
   if (!itemUsableBy(item, input.kind)) return { ok: false, code: "vaultChanged" };
   const target = checkVaultTarget(item, input.method, input.url);
-  if (!target.ok || !permitsUnasked(item, input.basis)) return { ok: false, code: "vaultChanged" };
-  if (input.basis === "grant" && !input.grantStillHeld) return { ok: false, code: "vaultChanged" };
+  if (!target.ok || currentVaultRank({ item, kind: input.kind, externalTurn: input.externalTurn, hasGrant: input.hasGrant }) > vaultBasisRank(input.basis)) return { ok: false, code: "vaultChanged" };
   return target;
 }

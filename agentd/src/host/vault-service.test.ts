@@ -3,7 +3,7 @@
  * answers value requests, and a fake `fetch`. The cases that matter most are the races: something changes while a request waits for
  * the user, for a notice, or for the value, and the service has to look again before it goes on.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VaultRequestError, type VaultHttpAction, type VaultItemDraft, type VaultOutcome } from "../domain/vault.js";
 import { PickyDatabase } from "./picky-db.js";
 import { VAULT_MAX_TICKETS, VAULT_TICKET_SWEEP_GRACE_MS, VaultError, VaultService, type VaultClient, type VaultSnapshot, type VaultValueProvider } from "./vault-service.js";
@@ -103,10 +103,10 @@ const draft = (overrides: Partial<VaultItemDraft> = {}): VaultItemDraft => ({
   target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " },
   ...overrides,
 });
-const action = (overrides: Partial<VaultHttpAction> = {}): VaultHttpAction => ({ route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/projects/", ...overrides });
+const action = (overrides: Partial<VaultHttpAction> = {}): VaultHttpAction => ({ route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/projects/", callId: "call-1", ...overrides });
 const pickle = { externalTurn: false, hasUI: true, label: "릴리즈 준비" };
-const begin = (sessionId = PICKLE, overrides: Partial<VaultHttpAction> = {}, requester: { externalTurn?: boolean; hasUI?: boolean; label?: string } = {}) =>
-  service.begin(sessionId, { ...pickle, ...requester }, action(overrides));
+const begin = (sessionId = PICKLE, overrides: Partial<VaultHttpAction> = {}, requester: { externalTurn?: boolean; hasUI?: boolean; label?: string } = {}, linkId?: string) =>
+  service.begin(sessionId, { ...pickle, ...requester }, action(overrides), linkId);
 const uses = (itemId = "item-1") => service.listUses({ itemId });
 const refusal = async (promise: Promise<unknown>): Promise<string> => {
   const error = await promise.then(() => undefined, (caught: unknown) => caught);
@@ -763,6 +763,202 @@ describe("clearing what ran out (5.5)", () => {
     const first = needsApproval(await begin());
     for (let index = 0; index < VAULT_MAX_TICKETS; index += 1) await begin();
     expect(await refusal(service.resolve(PICKLE, first.ticketId, "once"))).toBe("vaultApprovalExpired");
+  });
+});
+
+describe("a turn that was stopped (5.7)", () => {
+  /** Lets the request in flight finish when the test says so. */
+  const holdFetch = () => {
+    let release: () => void = () => undefined;
+    fetchResponse = () => new Promise<Response>((resolve) => { release = () => resolve(new Response('{"ok":true}', { status: 200, statusText: "OK" })); });
+    return () => release();
+  };
+
+  it("ends a waiting notice when its turn is stopped, so the countdown never sends the request", async () => {
+    service.createItem(draft({ approval: "notify", notifySeconds: 5 }));
+    const pending = begin(PICKLE, { callId: "call-7" });
+    await flush();
+    expect(screen.latest.notices).toHaveLength(1);
+
+    service.cancel(PICKLE, "call-7");
+
+    await expect(pending).resolves.toEqual({ status: "denied", reason: "cancelled" });
+    expect(screen.latest.notices).toEqual([]);
+    expect(uses()[0]).toMatchObject({ outcome: "cancelled", approval: "notified", detail: "turnStopped" });
+    clock.advance(10_000);
+    await flush();
+    expect(app.requests).toHaveLength(0);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("takes back an open ticket, and a later answer finds nothing to use", async () => {
+    service.createItem(draft());
+    const { ticketId } = needsApproval(await begin(PICKLE, { callId: "call-7" }));
+
+    service.cancel(PICKLE, "call-7");
+
+    expect(await refusal(service.resolve(PICKLE, ticketId, "once"))).toBe("vaultApprovalExpired");
+    expect(uses()[0]).toMatchObject({ outcome: "cancelled", approval: "asked", detail: "turnStopped" });
+    expect(app.requests).toHaveLength(0);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("does not send an allowed request when the turn is stopped while the value is fetched", async () => {
+    service.createItem(draft());
+    const { ticketId } = needsApproval(await begin(PICKLE, { callId: "call-7" }));
+    app.mode = "hold";
+    const answered = service.resolve(PICKLE, ticketId, "once");
+    await flush();
+    expect(app.requests).toHaveLength(1);
+
+    service.cancel(PICKLE, "call-7");
+    app.reply({ requestId: app.requests[0]!.requestId, value: SECRET });
+
+    expect(await refusal(answered)).toBe("vaultChanged");
+    expect(fetchCalls).toHaveLength(0);
+    expect(uses()[0]).toMatchObject({ outcome: "cancelled", detail: "turnStopped" });
+    expect(JSON.stringify(uses())).not.toContain(SECRET);
+  });
+
+  it("stops only the call it names, in the session it names, and an unknown call is no error", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    app.mode = "hold";
+    const other = begin(PICKLE, { callId: "call-8" });
+    const sameIdOtherSession = begin("session-other", { callId: "call-7" });
+    await flush();
+
+    service.cancel(PICKLE, "call-7");
+    service.cancel(PICKLE, "never-heard-of");
+    for (const request of app.requests) app.reply({ requestId: request.requestId, value: SECRET });
+
+    await expect(other).resolves.toMatchObject({ status: "done" });
+    await expect(sameIdOtherSession).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("does not take back a request that is already on its way", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    const release = holdFetch();
+    const pending = begin(PICKLE, { callId: "call-7" });
+    await vi.waitFor(() => expect(fetchCalls).toHaveLength(1));
+
+    service.cancel(PICKLE, "call-7");
+    release();
+
+    await expect(pending).resolves.toMatchObject({ status: "done" });
+    expect(uses()[0]).toMatchObject({ outcome: "used" });
+  });
+});
+
+describe("a daemon link that closed (5.5)", () => {
+  it("ends the notices that came in on it and leaves the others", async () => {
+    service.createItem(draft({ approval: "notify", notifySeconds: 5 }));
+    const lost = begin(PICKLE, { callId: "c1" }, {}, "link-1");
+    const kept = begin("session-other", { callId: "c2" }, {}, "link-2");
+    await flush();
+
+    service.linkClosed("link-1");
+
+    await expect(lost).resolves.toEqual({ status: "denied", reason: "cancelled" });
+    expect(uses()[0]).toMatchObject({ outcome: "cancelled", approval: "notified", detail: "linkClosed" });
+    expect(screen.latest.notices).toHaveLength(1);
+    clock.advance(5_000);
+    await expect(kept).resolves.toMatchObject({ status: "done" });
+    expect(fetchCalls).toHaveLength(1);
+  });
+
+  it("does not send a use that was waiting for the value when its link closed", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    app.mode = "hold";
+    const pending = begin(PICKLE, { callId: "c1" }, {}, "link-1");
+    await flush();
+
+    service.linkClosed("link-1");
+    app.reply({ requestId: app.requests[0]!.requestId, value: SECRET });
+
+    expect(await refusal(pending)).toBe("vaultChanged");
+    expect(fetchCalls).toHaveLength(0);
+    expect(uses()[0]).toMatchObject({ outcome: "cancelled", detail: "linkClosed" });
+  });
+
+  it("does not send an allowed request whose answer came in on a link that closed while the value was fetched", async () => {
+    service.createItem(draft());
+    const { ticketId } = needsApproval(await begin(PICKLE, { callId: "c1" }, {}, "link-1"));
+    app.mode = "hold";
+    const answered = service.resolve(PICKLE, ticketId, "once", "link-2");
+    await flush();
+
+    service.linkClosed("link-2");
+    app.reply({ requestId: app.requests[0]!.requestId, value: SECRET });
+
+    expect(await refusal(answered)).toBe("vaultChanged");
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("keeps an open ticket, so the same dialog can still answer it when the link is back", async () => {
+    service.createItem(draft());
+    const { ticketId } = needsApproval(await begin(PICKLE, { callId: "c1" }, {}, "link-1"));
+
+    service.linkClosed("link-1");
+
+    await expect(service.resolve(PICKLE, ticketId, "once", "link-3")).resolves.toMatchObject({ status: "done" });
+  });
+});
+
+describe("a setting that changed while a use waited for its value (5.4 step 2)", () => {
+  it("still sends a use that went through a grant when the item was switched to 'use without asking', which clears the grant", async () => {
+    service.createItem(draft());
+    const first = needsApproval(await begin());
+    await service.resolve(PICKLE, first.ticketId, "session");
+    fetchCalls.length = 0;
+    app.mode = "hold";
+    const pending = begin();
+    await flush();
+
+    service.updateItem("item-1", { approval: "direct" });
+    app.reply({ requestId: app.requests.at(-1)!.requestId, value: SECRET });
+
+    await expect(pending).resolves.toMatchObject({ status: "done" });
+    expect(fetchCalls).toHaveLength(1);
+  });
+
+  it("still sends a use that went through a grant when another request's 'always' switched the item", async () => {
+    service.createItem(draft());
+    const first = needsApproval(await begin());
+    await service.resolve(PICKLE, first.ticketId, "session");
+    fetchCalls.length = 0;
+    app.mode = "hold";
+    const pending = begin();
+    await flush();
+    const held = app.requests.at(-1)!.requestId;
+    app.mode = "answer";
+    const other = needsApproval(await begin("session-other", { callId: "call-other" }));
+    await service.resolve("session-other", other.ticketId, "always");
+    app.reply({ requestId: held, value: SECRET });
+
+    await expect(pending).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("sends a notified use once the item went direct, and refuses it once the item turned to ask", async () => {
+    service.createItem(draft({ approval: "notify", notifySeconds: 5 }));
+    app.mode = "hold";
+    const toDirect = begin(PICKLE, { callId: "c1" });
+    await flush();
+    clock.advance(5_000);
+    await flush();
+    expect(app.requests).toHaveLength(1);
+    service.updateItem("item-1", { approval: "direct" });
+    app.reply({ requestId: app.requests[0]!.requestId, value: SECRET });
+    await expect(toDirect).resolves.toMatchObject({ status: "done" });
+
+    service.updateItem("item-1", { approval: "notify" });
+    const toAsk = begin(PICKLE, { callId: "c2" });
+    await flush();
+    clock.advance(5_000);
+    await flush();
+    service.updateItem("item-1", { approval: "ask" });
+    app.reply({ requestId: app.requests[1]!.requestId, value: SECRET });
+    expect(await refusal(toAsk)).toBe("vaultChanged");
+    expect(fetchCalls).toHaveLength(1);
   });
 });
 

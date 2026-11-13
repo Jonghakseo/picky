@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { InboxAgentOperationSchema, type InboxAgentOperation, type InboxAgentResult } from "../domain/inbox.js";
 import { VaultAgentOperationSchema, VaultRequestError, type VaultAgentOperation, type VaultAgentResult } from "../domain/vault.js";
@@ -58,9 +59,14 @@ export interface CompletionLinksOptions {
   inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>;
   /**
    * Answers an agent's Vault request (`vaultRequested`). Rejects with an error that may carry the Vault's `code`. Without it every
-   * request is refused. Nothing it returns holds a credential.
+   * request is refused. Nothing it returns holds a credential. `linkId` names the link the request came in on (unique per link entry).
    */
-  vault?: (sessionId: string, operation: VaultAgentOperation) => Promise<VaultAgentResult>;
+  vault?: (sessionId: string, operation: VaultAgentOperation, linkId: string) => Promise<VaultAgentResult>;
+  /**
+   * A link that carried Vault requests closed (its socket closed, before any reconnect; or the link was removed or the Host stopped):
+   * whoever asked on it can no longer be answered. May be called more than once for the same link.
+   */
+  vaultLinkClosed?: (linkId: string) => void;
   /** Answers a Pickle's pull request tool (`githubRequested`). Rejects with an error that may carry the Host's `code`. Without it every request is refused. */
   github?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult>;
   /** Decides the idle releases the children ask for. Without it every request is denied. */
@@ -79,6 +85,8 @@ interface PendingCommand {
 }
 
 interface LinkEntry {
+  /** Opaque and unique to this entry; the Vault tells the requests of a link apart by it. */
+  id: string;
   link: UpstreamLink;
   /** Set on a child's link: the child this link is for. */
   child?: { sessionId: string; generation: number };
@@ -176,6 +184,7 @@ export class CompletionLinks {
 
   private open(daemon: DaemonId, resolvePort: () => number | undefined, child?: { sessionId: string; generation: number }): void {
     const entry: LinkEntry = {
+      id: `link-${randomUUID()}`,
       ...(child ? { child } : {}),
       link: new UpstreamLink({
         daemon,
@@ -187,7 +196,10 @@ export class CompletionLinks {
           for (const resolve of entry.readyWaiters.splice(0)) resolve();
         },
         onMessage: (text) => this.read(entry, text),
-        onDown: () => this.failPending(entry, "The Host's connection to the daemon closed."),
+        onDown: () => {
+          this.options.vaultLinkClosed?.(entry.id);
+          this.failPending(entry, "The Host's connection to the daemon closed.");
+        },
       }),
       pending: new Map(),
       readyWaiters: [],
@@ -199,6 +211,8 @@ export class CompletionLinks {
 
   private close(entry: LinkEntry): void {
     entry.link.stop();
+    // `stop` closes the socket without telling `onDown`, so this is the other way a link ends.
+    this.options.vaultLinkClosed?.(entry.id);
     this.failPending(entry, "The daemon exited.");
     for (const resolve of entry.readyWaiters.splice(0)) resolve();
   }
@@ -370,7 +384,7 @@ export class CompletionLinks {
     const { sessionId, operation } = parsed.data;
     if (entry.child && entry.child.sessionId !== sessionId) return refuse("vaultInvalid", "A Pickle's daemon can only use the Vault for its own Pickle.");
     if (!this.options.vault) return refuse("vaultUnavailable", "The Vault is not available.");
-    void this.options.vault(sessionId, operation).then(
+    void this.options.vault(sessionId, operation, entry.id).then(
       (result) => { this.write(entry, { type: "completeVaultRequest", requestId, result }); },
       (error: unknown) => {
         if (error instanceof VaultRequestError) refuse(error.code, error.message);

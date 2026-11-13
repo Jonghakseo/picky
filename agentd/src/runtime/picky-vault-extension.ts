@@ -76,19 +76,45 @@ export function createPickyVaultTools(access: VaultAccess, sessionId: string): T
     description: REQUEST_DESCRIPTION,
     promptSnippet: "vault_http_request: call an HTTPS API with a credential from the user's Vault, without ever seeing the credential. The user may be asked first.",
     parameters: RequestParams,
-    execute: async (_toolCallId, params, signal, _onUpdate, ctx) => {
+    execute: async (toolCallId, params, signal, _onUpdate, ctx) => {
       const input = params as { item: string; method: string; url: string; headers?: Record<string, string>; body?: string };
-      const outcome = await run(() => useCredential(access, sessionId, input, ctx, signal));
+      const outcome = await run(() => useCredential(access, sessionId, toolCallId, input, ctx, signal));
       return resultOf(outcome, input.item);
     },
   });
   return [list, request];
 }
 
-/** begin, then the user's answer when one is needed. The ticket is always answered, so none is left open. */
+/**
+ * begin, then the user's answer when one is needed. The ticket is always answered, so none is left open. When the turn is stopped
+ * meanwhile, the Host is told once (`cancel`) so that a countdown, a ticket, or a use waiting for the value does not go on to send
+ * the request; the tool does not wait for that. A stop that comes before `begin` sends nothing at all.
+ */
 async function useCredential(
   access: VaultAccess,
   sessionId: string,
+  callId: string,
+  input: { item: string; method: string; url: string; headers?: Record<string, string>; body?: string },
+  ctx: Pick<ExtensionContext, "hasUI" | "ui">,
+  signal: AbortSignal | undefined,
+): Promise<VaultOutcome> {
+  if (signal?.aborted) throw new Error("The turn was stopped before the request was sent, so it was not sent.");
+  const onAbort = (): void => {
+    // A failed cancel is not the tool's to report: the turn is already over.
+    void access.cancel(sessionId, callId).catch(() => undefined);
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await beginAndAnswer(access, sessionId, callId, input, ctx, signal);
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+async function beginAndAnswer(
+  access: VaultAccess,
+  sessionId: string,
+  callId: string,
   input: { item: string; method: string; url: string; headers?: Record<string, string>; body?: string },
   ctx: Pick<ExtensionContext, "hasUI" | "ui">,
   signal: AbortSignal | undefined,
@@ -100,6 +126,7 @@ async function useCredential(
       item: input.item,
       method: input.method,
       url: input.url,
+      callId,
       ...(input.headers ? { headers: input.headers } : {}),
       ...(input.body !== undefined ? { body: input.body } : {}),
     },

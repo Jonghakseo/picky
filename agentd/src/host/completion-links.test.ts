@@ -27,7 +27,7 @@ interface DaemonConnection {
   drop(): void;
 }
 
-function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number; inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>; github?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult>; vault?: (sessionId: string, operation: VaultAgentOperation) => Promise<VaultAgentResult> } = {}) {
+function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number; inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>; github?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult>; vault?: (sessionId: string, operation: VaultAgentOperation, linkId: string) => Promise<VaultAgentResult>; vaultLinkClosed?: (linkId: string) => void } = {}) {
   const connections: DaemonConnection[] = [];
   const topology = {
     primary: 1000 as number | undefined,
@@ -517,7 +517,7 @@ describe("an agent's Vault request", () => {
   const ask = (connection: DaemonConnection, requestId: string, sessionId: string, operation: object) =>
     connection.handlers.onMessage(JSON.stringify({ type: "vaultRequested", requestId, sessionId, operation }));
   const answers = (connection: DaemonConnection) => connection.sent.filter((frame) => frame.type === "completeVaultRequest");
-  const begin = { op: "begin", requester: { externalTurn: false, hasUI: true }, action: { route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/" } };
+  const begin = { op: "begin", requester: { externalTurn: false, hasUI: true }, action: { route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/", callId: "call-1" } };
 
   it("applies a child's request for its own Pickle and answers with the Vault's result", async () => {
     const seen: Array<[string, VaultAgentOperation]> = [];
@@ -597,5 +597,74 @@ describe("an agent's Vault request", () => {
     ask(primary, "r1", "picky", { op: "list" });
     expect(answers(primary)).toMatchObject([{ requestId: "r1", errorCode: "vaultUnavailable" }]);
     links.stop();
+  });
+
+  describe("the link it came in on", () => {
+    function linkIds(vaultLinkClosed: (linkId: string) => void = () => undefined) {
+      const asked: Array<{ sessionId: string; linkId: string }> = [];
+      const built = harness(undefined, { vault: async (sessionId, _operation, linkId) => { asked.push({ sessionId, linkId }); return {}; }, vaultLinkClosed });
+      return { ...built, asked };
+    }
+
+    it("names the link by an id that differs from one link to another, and tells the Vault when that link's socket closes", async () => {
+      const closed: string[] = [];
+      const { links, topology, of, asked } = linkIds((id) => closed.push(id));
+      topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+      links.sync();
+      const primary = of("primary")[0]!;
+      const child = of("child:s1#1")[0]!;
+      primary.hello();
+      child.hello();
+      ask(primary, "r1", "picky", { op: "list" });
+      ask(child, "r2", "s1", { op: "list" });
+      await vi.waitFor(() => expect(asked).toHaveLength(2));
+      const [primaryId, childId] = [asked[0]!.linkId, asked[1]!.linkId];
+      expect(primaryId).not.toBe(childId);
+
+      child.drop();
+
+      expect(closed).toEqual([childId]);
+      links.stop();
+    });
+
+    it("tells the Vault when the daemon is gone and its link is removed, and when the Host stops", async () => {
+      const closed: string[] = [];
+      const { links, topology, of, asked } = linkIds((id) => closed.push(id));
+      topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+      links.sync();
+      of("child:s1#1")[0]!.hello();
+      of("primary")[0]!.hello();
+      ask(of("child:s1#1")[0]!, "r1", "s1", { op: "list" });
+      ask(of("primary")[0]!, "r2", "picky", { op: "list" });
+      await vi.waitFor(() => expect(asked).toHaveLength(2));
+      const [childId, primaryId] = [asked[0]!.linkId, asked[1]!.linkId];
+
+      topology.children = [];
+      links.sync();
+      expect(closed).toContain(childId);
+      expect(closed).not.toContain(primaryId);
+
+      links.stop();
+      expect(closed).toContain(primaryId);
+    });
+
+    it("hands the same link id to every request of one link, across a reconnect it closed in between", async () => {
+      const closed: string[] = [];
+      const { links, of, asked } = linkIds((id) => closed.push(id));
+      links.sync();
+      of("primary")[0]!.hello();
+      ask(of("primary")[0]!, "r1", "picky", { op: "list" });
+      await vi.waitFor(() => expect(asked).toHaveLength(1));
+
+      of("primary")[0]!.drop();
+      expect(closed).toEqual([asked[0]!.linkId]);
+      await vi.waitFor(() => expect(of("primary")).toHaveLength(2));
+      of("primary")[1]!.hello();
+      ask(of("primary")[1]!, "r2", "picky", { op: "list" });
+      await vi.waitFor(() => expect(asked).toHaveLength(2));
+      // The close came before the second request, so what the first asked is over and the second starts clean.
+      expect(closed).toHaveLength(1);
+      links.stop();
+    });
   });
 });

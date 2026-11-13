@@ -61,7 +61,7 @@ const command = (id: string, type: string, fields: object = {}) => ({ id, protoc
 const register = (id: string, capabilities: string[], profile: "desktop" | "core" = "desktop") => command(id, "registerAppCapabilities", { capabilities: ["sessionProjectionV2", ...capabilities], profile });
 const item = (overrides: object = {}) => ({ id: "item-1", name: "Sentry API", kind: "token", target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " }, approval: "direct", ...overrides });
 const begin = (sessionId = "session-42", requester: object = {}) =>
-  vault.begin(sessionId, { externalTurn: false, hasUI: true, ...requester }, { route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/" });
+  vault.begin(sessionId, { externalTurn: false, hasUI: true, ...requester }, { route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/", callId: "call-1" });
 
 function connect(): { client: FakeClient; send: (frame: object) => void; value: () => Record<string, unknown> | undefined } {
   const client = new FakeClient();

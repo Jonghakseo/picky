@@ -5023,13 +5023,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Action %1$lld · %2$@"
+            "value": "Action · %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "할 일 %1$lld · %2$@"
+            "value": "할 일 · %@"
           }
         }
       }

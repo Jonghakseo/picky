@@ -88,13 +88,15 @@ struct PickyHUDDockGroupFolderGlyph: View {
     /// Corner for the running badge, diagonal to the unread badge so both
     /// can show at once.
     var runningBadgeAlignment: Alignment = .bottomTrailing
+    /// How far the running badge sits outside the folder's corner.
+    var runningBadgeOutset: CGFloat = PickyHUDDockGroupRunningBadgeLayout.outset
 
     private var showsUnreadBadge: Bool { group.isCollapsed && unreadCount > 0 }
     private var showsRunningBadge: Bool { group.isCollapsed && runningCount > 0 }
 
     /// Pushes the running badge out of the folder's corner, away from center.
     private var runningBadgeOffset: CGSize {
-        let outset = PickyHUDDockGroupRunningBadgeLayout.outset
+        let outset = runningBadgeOutset
         let x: CGFloat = runningBadgeAlignment.horizontal == .leading ? -outset : outset
         let y: CGFloat = runningBadgeAlignment.vertical == .top ? -outset : outset
         return CGSize(width: x, height: y)

@@ -33,7 +33,7 @@ struct PickyHUDDockChrome<Content: View, Utilities: View, Handle: View>: View, @
 
     /// The handle and collapse notch stay over the icon column at the
     /// display-facing edge, whether the shell is expanded or a HUD is open.
-    private var laneWidth: CGFloat { PickyHUDDockCompactLayout.iconColumnWidth }
+    private var laneWidth: CGFloat { metrics.iconColumnWidth }
 
     private func compactChrome(width: CGFloat) -> some View {
         let alignment: Alignment = dockSide == .left ? .leading : .trailing
@@ -395,6 +395,6 @@ struct PickyHUDDockCompactUtilityLabel: View {
     private var icon: some View {
         Image(systemName: symbol)
             .font(.system(size: metrics.plusFontSize, weight: .medium)) // design-token-exception: dock utility glyph.
-            .frame(width: PickyHUDDockCompactLayout.iconColumnWidth, height: height)
+            .frame(width: metrics.iconColumnWidth, height: height)
     }
 }

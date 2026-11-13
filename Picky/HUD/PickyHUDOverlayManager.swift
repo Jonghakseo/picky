@@ -1210,7 +1210,7 @@ final class PickyHUDOverlayManager {
                 panelWidth: startPanelWidth,
                 dockSide: startPos.side,
                 xOffset: startPos.xOffset,
-                dockRailWidth: PickyHUDDockCompactLayout.iconColumnWidth
+                dockRailWidth: dockMetrics.iconColumnWidth
             ) + delta.x
             pos.side = PickyHUDDockLayout.dockSide(
                 forDockRailCenterX: draggedDockCenterX,
@@ -1222,8 +1222,8 @@ final class PickyHUDOverlayManager {
                 visibleFrame: visibleFrame,
                 panelWidth: panelWidth(for: displayID, dockSide: pos.side),
                 dockSide: pos.side,
-                dockRailWidth: PickyHUDDockCompactLayout.iconColumnWidth,
-                keepVisible: PickyHUDDockCompactLayout.iconColumnWidth
+                dockRailWidth: dockMetrics.iconColumnWidth,
+                keepVisible: dockMetrics.iconColumnWidth
             )
         }
 

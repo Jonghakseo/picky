@@ -255,7 +255,7 @@ struct PickyHUDDockRailView: View {
         }
         .environment(\.pickyDockHorizontalLayout, orientation == .horizontal)
         .environment(\.pickyDockCompactLayout, orientation == .vertical
-            ? PickyHUDDockCompactLayout(isExpanded: expansion.isExpanded, iconOnLeadingEdge: dockSide == .left) : nil)
+            ? metrics.compactLayout(isExpanded: expansion.isExpanded, dockSide: dockSide) : nil)
     }
 
     @ViewBuilder
@@ -279,7 +279,7 @@ struct PickyHUDDockRailView: View {
             PickyHUDDockChrome(
                 dockSide: dockSide, metrics: metrics, railLength: overflowLayout.railLength,
                 crossSize: railCrossSize, onMinimize: onMinimize,
-                compactWidth: expansion.isExpanded ? railCrossSize : PickyHUDDockCompactLayout.iconColumnWidth,
+                compactWidth: expansion.isExpanded ? railCrossSize : metrics.iconColumnWidth,
                 labelEdgeAccessory: expansion.isExpanded ? AnyView(PickyHUDDockPinRibbon(
                     isPinned: isExpansionPinned,
                     onToggle: { onSetExpansionPinned(!isExpansionPinned) }
@@ -1268,7 +1268,7 @@ struct PickyHUDDockRailView: View {
         let isActive = isHandleHovered || isHandleDragging
         let notchWidth = orientation == .horizontal
             ? horizontalCellSide
-            : PickyHUDDockCompactLayout.iconColumnWidth
+            : metrics.iconColumnWidth
         return PickyHUDDockAnchorHandleHost(
             onHoverChanged: { hovering in isHandleHovered = hovering },
             onDragChanged: { delta in

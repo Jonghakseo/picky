@@ -67,9 +67,12 @@ final class PickyHUDPlacement: ObservableObject {
         switch dockSide.orientation {
         case .vertical:
             let iconCenter = dockSide == .left
-                ? PickyHUDDockCompactLayout.iconColumnWidth / 2
-                : railSize.width - PickyHUDDockCompactLayout.iconColumnWidth / 2
-            return CGPoint(x: iconCenter - halfButton, y: halfHandle - halfButton)
+                ? metrics.iconColumnWidth / 2
+                : railSize.width - metrics.iconColumnWidth / 2
+            // The S lane is narrower than the button, which then stays flush
+            // with the rail's edge instead of hanging over it.
+            let x = min(max(iconCenter - halfButton, 0), max(0, railSize.width - halfButton * 2))
+            return CGPoint(x: x, y: halfHandle - halfButton)
         case .horizontal:
             let halfCell = metrics.horizontalCompactCellSide(fontScale: fontScale) / 2
             let iconCenter = dockSide == .top ? halfCell : railSize.height - halfCell

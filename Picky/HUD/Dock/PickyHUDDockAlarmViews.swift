@@ -309,7 +309,7 @@ struct PickyHUDDockAlarmSeparator: View {
             HStack(spacing: 0) {
                 if !layout.iconOnLeadingEdge { Spacer(minLength: 0) }
                 rule.padding(.horizontal, DS.Spacing.space2)
-                    .frame(width: PickyHUDDockCompactLayout.iconColumnWidth)
+                    .frame(width: layout.iconColumnWidth)
                 if layout.iconOnLeadingEdge { Spacer(minLength: 0) }
             }
         } else {

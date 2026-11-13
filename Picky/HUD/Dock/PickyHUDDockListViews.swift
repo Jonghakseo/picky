@@ -279,6 +279,10 @@ struct PickyHUDDockSessionRow: View {
         orientation == .vertical ? environmentCompactLayout : nil
     }
 
+    /// S vertical list: the title keeps the whole label lane, and what used
+    /// to sit beside it rides on the icon lane (`usesDenseRows`).
+    private var isDense: Bool { compactLayout != nil && metrics.usesDenseRows }
+
     /// Bounded horizontal rail: one fixed square cell, no inline title. The
     /// name is read from the rail's shared preview instead.
     private var isHorizontalCompact: Bool {
@@ -449,20 +453,35 @@ struct PickyHUDDockSessionRow: View {
     /// the glyph so they stay readable while the labels are clipped away.
     private func compactContent(_ layout: PickyHUDDockCompactLayout) -> some View {
         PickyHUDDockCompactLanes(layout: layout) {
-            glyph
-                .overlay(alignment: layout.badgeAlignment) {
-                    compactIconBadge
-                        .offset(
-                            x: layout.badgeOffset(2).width,
-                            y: layout.badgeOffset(2).height
-                        )
-                }
+            // A dense row has no room beside its title, so the ⌘ number
+            // replaces the glyph the way it does in a bounded horizontal cell.
+            if isDense, showsShortcut, let shortcutNumber {
+                PickyShortcutKeyBadge(label: "\(shortcutNumber)")
+                    .transition(.opacity)
+            } else {
+                glyph
+                    .overlay(alignment: layout.badgeAlignment) {
+                        compactIconBadge
+                            .offset(
+                                x: layout.badgeOffset(2).width,
+                                y: layout.badgeOffset(2).height
+                            )
+                    }
+                    .overlay(alignment: layout.edgeMarkAlignment) {
+                        if isDense, isScreenContextSticky {
+                            stickyMark
+                                .offset(layout.edgeMarkOffset(2))
+                        }
+                    }
+            }
         } label: {
             HStack(spacing: metrics.rowContentSpacing) {
                 titleBlock
-                Spacer(minLength: 2)
-                compactLabelAccessory
-                    .opacity(showsArchiveAction ? 0 : 1)
+                if !isDense {
+                    Spacer(minLength: 2)
+                    compactLabelAccessory
+                        .opacity(showsArchiveAction ? 0 : 1)
+                }
             }
             // design-token-exception: approved 2pt inset for compact row titles.
             .padding(.leading, layout.labelLeadingPadding(outer: metrics.rowHorizontalPadding) + 2)
@@ -516,14 +535,21 @@ struct PickyHUDDockSessionRow: View {
 
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(PickyHUDDockRowStatusPresentation.title(for: session))
-                .pickyFont(size: metrics.pickleTitleFontSize, weight: .medium)
+            let title = Text(PickyHUDDockRowStatusPresentation.title(for: session))
+                .pickyFont(
+                    size: metrics.pickleTitleFontSize - (isDense ? metrics.denseLabelFontTrim : 0),
+                    weight: .medium
+                )
                 .foregroundStyle(
                     session.status == .completed && !isSelected && !isUnread
                         ? DS.Colors.textBody : DS.Colors.textPrimary
                 )
                 .lineLimit(1)
-                .truncationMode(.tail)
+            if isDense {
+                PickyHUDDockFadingLine { title }
+            } else {
+                title.truncationMode(.tail)
+            }
             if showsDetailLine {
                 detailLine
             }
@@ -722,8 +748,19 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
         showsActions && !isHorizontalCompact && (compactLayout?.showsLabels ?? true)
     }
 
+    /// S vertical list: the name keeps the label lane (`usesDenseRows`).
+    private var isDense: Bool { compactLayout != nil && metrics.usesDenseRows }
+
+    /// A dense header leaves the color to its folder; the color menu stays in
+    /// the header's context menu.
     private var showsColorSwatch: Bool {
-        !isHorizontalCompact && (compactLayout?.showsLabels ?? true)
+        !isHorizontalCompact && !isDense && (compactLayout?.showsLabels ?? true)
+    }
+
+    /// A dense header counts only what it hides: an expanded group shows its
+    /// rows, and the hover `+` takes the count's place.
+    private var showsCount: Bool {
+        !isDense || (group.isCollapsed && !showsLabelActions)
     }
 
     /// A compact list has no padding of its own, so the classic 1pt leading
@@ -806,7 +843,8 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
                         badgeAlignment: compactLayout.badgeAlignment,
                         badgeOffset: compactLayout.badgeOffset(3),
                         // Diagonal to the unread dot, which faces the labels.
-                        runningBadgeAlignment: compactLayout.iconOnLeadingEdge ? .bottomLeading : .bottomTrailing
+                        runningBadgeAlignment: compactLayout.iconOnLeadingEdge ? .bottomLeading : .bottomTrailing,
+                        runningBadgeOutset: metrics.groupRunningBadgeOutset
                     )
                 } label: {
                     headerContent
@@ -875,7 +913,8 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
     private func folderIcon(
         badgeAlignment: Alignment,
         badgeOffset: CGSize,
-        runningBadgeAlignment: Alignment
+        runningBadgeAlignment: Alignment,
+        runningBadgeOutset: CGFloat = PickyHUDDockGroupRunningBadgeLayout.outset
     ) -> some View {
         PickyHUDDockGroupFolderGlyph(
             group: group,
@@ -885,7 +924,8 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
             badgeAlignment: badgeAlignment,
             badgeOffset: badgeOffset,
             runningCount: runningCount,
-            runningBadgeAlignment: runningBadgeAlignment
+            runningBadgeAlignment: runningBadgeAlignment,
+            runningBadgeOutset: runningBadgeOutset
         )
     }
 
@@ -894,27 +934,43 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
             if showsColorSwatch {
                 colorMenu
             }
-            Text(group.displayName)
-                .font(PickyHUDTypography.supportingSemibold)
-                .foregroundStyle(showsActions || isDropTargeted ? DS.Colors.textPrimary : DS.Colors.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(
-                    width: orientation == .horizontal
-                        ? PickyHUDDockGroupHeaderLayout.horizontalNameWidth(
-                            name: group.displayName, metrics: metrics, fontScale: fontScale)
-                        : nil,
-                    alignment: .leading
-                )
+            if isDense {
+                PickyHUDDockFadingLine {
+                    Text(group.displayName)
+                        .pickyFont(
+                            size: metrics.groupHeaderNameFontSize - metrics.denseLabelFontTrim,
+                            weight: .semibold
+                        )
+                        .foregroundStyle(nameColor)
+                        .lineLimit(1)
+                }
                 .allowsHitTesting(false)
-            Text("\(members.count)")
-                .font(PickyHUDTypography.supporting)
-                .foregroundStyle(DS.Colors.textTertiary)
-                .layoutPriority(1)
-                .fixedSize()
-                .allowsHitTesting(false)
+            } else {
+                Text(group.displayName)
+                    .font(PickyHUDTypography.supportingSemibold)
+                    .foregroundStyle(nameColor)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(
+                        width: orientation == .horizontal
+                            ? PickyHUDDockGroupHeaderLayout.horizontalNameWidth(
+                                name: group.displayName, metrics: metrics, fontScale: fontScale)
+                            : nil,
+                        alignment: .leading
+                    )
+                    .allowsHitTesting(false)
+            }
+            if showsCount {
+                Text("\(members.count)")
+                    .font(isDense ? PickyHUDTypography.meta : PickyHUDTypography.supporting)
+                    .foregroundStyle(DS.Colors.textTertiary)
+                    .layoutPriority(1)
+                    .fixedSize()
+                    .allowsHitTesting(false)
+            }
             if orientation == .vertical {
-                Spacer(minLength: 2)
+                // A dense name already takes the rest of the lane.
+                if !isDense { Spacer(minLength: 2) }
                 // An empty summary still costs a stack gap, which would
                 // truncate a collapsed name earlier than the expanded one.
                 if hasTrailingSummary {
@@ -931,6 +987,10 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
             }
             if compactLayout == nil { chevron }
         }
+    }
+
+    private var nameColor: Color {
+        showsActions || isDropTargeted ? DS.Colors.textPrimary : DS.Colors.textSecondary
     }
 
     /// A plain button that opens a native color menu. SwiftUI `Menu` labels

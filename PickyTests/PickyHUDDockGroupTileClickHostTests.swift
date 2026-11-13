@@ -42,7 +42,8 @@ struct PickyHUDDockGroupTileClickHostTests {
         withContextMenu: Bool = false,
         isAddPresented: Bool = false,
         orientation: PickyHUDDockOrientation = .vertical,
-        compactLayout: PickyHUDDockCompactLayout? = nil
+        compactLayout: PickyHUDDockCompactLayout? = nil,
+        metrics: PickyHUDDockMetrics = PickyHUDDockMetrics(preset: .large)
     ) throws -> (host: PickyHUDDockGroupTileClickNSView, hosting: NSHostingView<AnyView>) {
         let group = PickyDockGroup(id: "group", name: "Research", color: .teal, memberSessionIDs: [])
         let header = PickyHUDDockGroupHeaderRow(
@@ -50,7 +51,7 @@ struct PickyHUDDockGroupTileClickHostTests {
             orientation: orientation,
             members: [],
             unreadCount: 0,
-            metrics: PickyHUDDockMetrics(preset: .large),
+            metrics: metrics,
             isSelected: false,
             isDropTargeted: false,
             isAddPresented: isAddPresented,
@@ -71,7 +72,8 @@ struct PickyHUDDockGroupTileClickHostTests {
             ))
             : AnyView(header)
         let hosting = NSHostingView(rootView: AnyView(root.environment(\.pickyDockCompactLayout, compactLayout)))
-        let size = orientation == .horizontal ? hosting.fittingSize : CGSize(width: 196, height: 24)
+        let size = orientation == .horizontal ? hosting.fittingSize
+            : CGSize(width: metrics.listWidth - metrics.horizontalPadding * 2, height: 24)
         hosting.frame = NSRect(origin: .zero, size: size)
         hosting.layoutSubtreeIfNeeded()
         return (try #require(findTileHost(in: hosting)), hosting)
@@ -163,6 +165,31 @@ struct PickyHUDDockGroupTileClickHostTests {
         host.mouseDown(with: try mouseEvent(.leftMouseDown, at: iconPoint))
         host.mouseUp(with: try mouseEvent(.leftMouseUp, at: iconPoint))
         #expect(toggles == 1)
+    }
+
+    /// The S header has no color swatch and a 28pt icon lane: the leading
+    /// edge toggles the group, and the `+` sits right beside the narrower lane.
+    @Test(arguments: [false, true])
+    func denseHeaderDeclinesOnlyTheNewPickleButton(iconsLeading: Bool) throws {
+        let metrics = PickyHUDDockMetrics(preset: .small)
+        let rendered = try renderedHeaderHost(
+            onToggle: {}, isAddPresented: true,
+            compactLayout: .init(isExpanded: true, iconOnLeadingEdge: iconsLeading,
+                                 iconColumnWidth: metrics.iconColumnWidth),
+            metrics: metrics
+        )
+        let host = rendered.host
+        func owner(_ x: CGFloat) -> NSView? {
+            host.hitTest(host.convert(CGPoint(x: x, y: host.bounds.midY), to: host.superview))
+        }
+        let labelLeading = host.bounds.minX + (iconsLeading ? metrics.iconColumnWidth : 0)
+        let addTrailingInset = iconsLeading
+            ? metrics.rowHorizontalPadding
+            : metrics.iconColumnWidth + PickyHUDDockCompactLayout.labelLaneGap
+
+        #expect(owner(labelLeading + 10) === host)
+        #expect(owner(host.bounds.maxX - addTrailingInset - metrics.rowActionSide / 2) == nil)
+        #expect(owner(host.bounds.maxX - addTrailingInset - metrics.rowActionSide - 4) === host)
     }
 
     @Test func headerHostKeepsItsTrailingSlotWhileTheActionsAreHidden() throws {

@@ -239,7 +239,8 @@ describe("main Task result delivery", () => {
 
   it("knows a main turn began from text that came in from outside, which is what makes the Vault ask every time", async () => {
     const { service, supervisor, mainRuntime, workers } = setup();
-    expect(supervisor.isMainTurnExternal()).toBe(false);
+    // No turn and no context: the Vault cannot tell where the text came from, so it counts as outside.
+    expect(supervisor.isMainTurnExternal()).toBe(true);
 
     await supervisor.route(context("context-typed", "Check the build", "text"));
     const handle = mainRuntime.handle!;
@@ -265,6 +266,10 @@ describe("main Task result delivery", () => {
     await supervisor.route(context("context-voice", "Open my notes", "voice"));
     handle.emit({ type: "status", status: "running", summary: "Running" });
     expect(supervisor.isMainTurnExternal()).toBe(false);
+
+    // An abort clears the turn's context; a call that still arrives from that turn is not known to be the user's.
+    await supervisor.abortMainAgent();
+    expect(supervisor.isMainTurnExternal()).toBe(true);
   });
 
   it("holds the result while the main agent waits for an answer to its question", async () => {

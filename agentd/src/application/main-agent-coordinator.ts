@@ -202,12 +202,13 @@ export class MainAgentCoordinator {
   /**
    * Whether the main turn in flight began from text the user did not type or say in Picky: a Task or Pickle result that drives the turn
    * (`mainTurnOrigin` "internal"), or a context whose source is not voice or text (`cli`: `picky submit`; `system`). The Vault asks about
-   * every use in such a turn, and offers "once" only (docs/vault-implementation.md 5.1). False between turns.
+   * every use in such a turn, and offers "once" only (docs/vault-implementation.md 5.1). Fails closed: with no context (before the
+   * first turn, or after an abort cleared it) the turn counts as external, which costs one question at most.
    */
   isMainTurnExternal(): boolean {
     if (this.mainTurnOrigin !== "user") return true;
     const source = this.mainContext?.source;
-    return source !== undefined && !USER_TURN_SOURCES.has(source);
+    return source === undefined || !USER_TURN_SOURCES.has(source);
   }
 
   private beginTaskCompletionTurn(completion: MainTaskCompletion): void {

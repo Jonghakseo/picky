@@ -139,14 +139,14 @@ describe("rules at the start (5.1 steps 1 and 2)", () => {
     await expect(begin(PICKLE, { item: "sentry api" })).resolves.toMatchObject({ status: "done" });
   });
 
-  it("refuses a request outside the item's target and records it with the address, never the query", async () => {
+  it("refuses a request outside the item's target and records it with the address and the query the agent wrote", async () => {
     service.createItem(draft({ approval: "direct", target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer ", methods: ["GET"] } }));
     expect(await refusal(begin(PICKLE, { url: "https://evil.example/x?token=1" }))).toBe("vaultTargetNotAllowed");
     expect(await refusal(begin(PICKLE, { url: "http://sentry.io/x" }))).toBe("vaultTargetNotAllowed");
     expect(await refusal(begin(PICKLE, { url: "https://sentry.io:8443/x" }))).toBe("vaultTargetNotAllowed");
     expect(await refusal(begin(PICKLE, { method: "POST" }))).toBe("vaultTargetNotAllowed");
     expect(uses()[0]).toMatchObject({ outcome: "refused", detail: "vaultTargetNotAllowed", target: "POST sentry.io/api/0/projects/" });
-    expect(uses().map((use) => use.target)).toContain("GET evil.example/x");
+    expect(uses().map((use) => use.target)).toContain("GET evil.example/x?token=1");
     expect(app.requests).toHaveLength(0);
   });
 

@@ -50,6 +50,17 @@ describe("the request that is sent", () => {
     expect(sent.get("x-keep")).toBe("1");
   });
 
+  it("drops the headers that make a server act on another method than the one approved, and accept-encoding", async () => {
+    const { fetch, calls } = fakeFetch(() => new Response("ok"));
+    await sendVaultHttpRequest(call({
+      headers: { "X-HTTP-Method-Override": "DELETE", "x-method-override": "DELETE", "X-Http-Method": "DELETE", "Accept-Encoding": "br", "X-Keep": "1" },
+    }), { fetch });
+
+    const sent = calls[0]!.init.headers;
+    for (const name of ["x-http-method-override", "x-method-override", "x-http-method", "accept-encoding"]) expect(sent.has(name), name).toBe(false);
+    expect(sent.get("x-keep")).toBe("1");
+  });
+
   it("uses the item's own header name and an empty prefix when the item says so", async () => {
     const { fetch, calls } = fakeFetch(() => new Response("ok"));
     await sendVaultHttpRequest(call({ target: { header: "X-Api-Key", prefix: "" }, headers: { "x-api-key": "agent", Authorization: "Bearer own" } }), { fetch });
@@ -115,6 +126,27 @@ describe("the answer the agent gets", () => {
     expect(response.body).toContain("kept");
     expect(response.headers["content-type"]).toBe("application/json");
     expect(response.statusText).toBe("OK [redacted]");
+  });
+
+  it("has the value taken out in hex, lower and upper case", async () => {
+    const lower = Buffer.from(SECRET).toString("hex");
+    const { fetch } = fakeFetch(() => new Response(JSON.stringify({ lower, upper: lower.toUpperCase(), safe: "kept" })));
+    const response = await sendVaultHttpRequest(call(), { fetch });
+
+    expect(response.body).not.toContain(lower);
+    expect(response.body).not.toContain(lower.toUpperCase());
+    expect(response.body).toContain("kept");
+  });
+
+  it("does not pass the cookies the service sets, which can carry the same credential", async () => {
+    const headers = new Headers({ "content-type": "text/plain" });
+    headers.append("set-cookie", `session=${SECRET}; HttpOnly`);
+    headers.append("set-cookie", "theme=dark");
+    const { fetch } = fakeFetch(() => new Response("ok", { headers }));
+    const response = await sendVaultHttpRequest(call(), { fetch });
+
+    expect(Object.keys(response.headers).map((name) => name.toLowerCase())).not.toContain("set-cookie");
+    expect(response.headers["content-type"]).toBe("text/plain");
   });
 
   it("is cut at 200 KB and says so", async () => {

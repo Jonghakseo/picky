@@ -144,8 +144,8 @@ async function beginAndAnswer(
 
 const SCOPE_LABELS: Record<VaultScope, string> = {
   once: "Allow once",
-  session: "Allow until this Pickle ends",
-  always: "Always allow",
+  session: "Keep allowing this Pickle",
+  always: "Always allow (stop asking for this item)",
 };
 
 /**

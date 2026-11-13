@@ -1,0 +1,24 @@
+{
+  "id": "vault-link-cmd-103",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-13",
+  "result": {
+    "outcome": {
+      "status": "needsApproval",
+      "ticketId": "ticket-10",
+      "prompt": {
+        "itemName": "GitHub",
+        "requester": {
+          "kind": "main",
+          "sessionId": "picky"
+        },
+        "target": "github.com/settings/two_factor_authentication/setup",
+        "route": "otpEnroll",
+        "scopes": [
+          "once"
+        ]
+      }
+    }
+  }
+}

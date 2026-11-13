@@ -8,7 +8,7 @@
 | 차수 | 범위 | 상태 |
 | --- | --- | --- |
 | 1차 | API 토큰 항목의 보관과 제어(기획 5절), 승인 창과 기억 범위, "알리고 N초 뒤 사용", 사용 기록, HTTP 대행(기획 6.1), Hub "인증 정보" 페이지 | 구현함(2026-11-13). 출시 전에 볼 것은 8절 |
-| 2차 | 웹 로그인 항목, 브라우저 채우기, OTP(자체 TOTP, 채우기, Picky에게 맡기기) | 시작 전 |
+| 2차 | 웹 로그인 항목, 브라우저 채우기, OTP(자체 TOTP, 채우기, Picky에게 맡기기) | 10절 |
 | 3차 | 가져오기(1Password 연결, Chrome 바로 읽기와 파일) | 시작 전 |
 | 4차 | 명령 실행, MCP 서버 값, 일회성 요청 카드 | 시작 전 |
 
@@ -144,7 +144,7 @@ VaultItem {
 - 에이전트가 준 헤더 가운데 항목의 `header`와 같은 이름(대소문자 무시), `host`, `content-length`, `connection`, `proxy-`로 시작하는 것, 연결 단위 헤더(`keep-alive`, `transfer-encoding`, `upgrade`, `te`, `trailer`, `expect`), 서버가 다른 메서드로 처리하게 만드는 헤더(`x-http-method-override`, `x-method-override`, `x-http-method`), 그리고 `accept-encoding`(Host가 풀지 못한 인코딩으로 값이 돌아오는 길을 막는다)은 항목 설정과 무관하게 늘 버린다. 그 뒤 `header: prefix + 값`을 붙인다.
 - `redirect: "manual"`. 3xx는 그대로 돌려준다. 따라가면 사용자 지정 헤더가 다른 호스트로 간다.
 - 제한 시간 60초. 응답 본문은 200KB까지 주고 넘으면 `truncated`.
-- 응답의 상태 문구, 헤더, 본문에서 값과 `prefix + 값`, 그 base64(패딩 있음·없음, URL 안전 알파벳), hex(소문자·대문자), URL 인코딩, JSON 이스케이프를 `[redacted]`로 바꾼다. 줄바꿈이나 공백이 끼어든 base64는 지우지 못한다(3절). 응답 헤더 `set-cookie`는 모델에 주지 않는다. 같은 자격 증명이 쿠키로 돌아올 수 있기 때문이다.
+- 응답의 상태 문구, 헤더, 본문에서 값과 `prefix + 값`, 그 base64(패딩 있음·없음, URL 안전 알파벳), hex(소문자·대문자), URL 인코딩, JSON 이스케이프를 `[redacted]`로 바꾼다. 줄바꿈이나 공백이 끼어든 base64는 지우지 못한다(3절).
 
 ## 7. 계약
 
@@ -246,3 +246,109 @@ result = {
 각 반례는 `vault-service.test.ts`에 모델의 값 그대로 테스트로 있다. 수정을 하나씩 되돌려 그 테스트가 실패하는 것을 확인했다.
 
 모델이 보지 않는 것은 모델의 README에 있다. 여러 항목, 초 단위 시간, URL 파싱, 요청이 나간 뒤, 가짜 값 제공자, Host 재시작이다.
+
+## 10. 2차: 웹 로그인, 브라우저 채우기, OTP
+
+1차의 구조(Host가 규칙과 승인, 앱이 값)를 그대로 쓴다. 이 절은 1차와 달라지는 것만 적는다. 5절의 전이(표, 알림 대기, 등급 규칙, 턴 중단, 링크 닫힘)는 경로와 무관하게 같다.
+
+### 10.1 정한 것과 이유
+
+**기준(2026-11-14 사용자 결정): 사용자 편의가 일부 비밀번호나 인증 정보가 평문으로 드러날 가능성보다 앞선다.** 값을 에이전트에게 돌려주는 명령과 도구를 두지 않는다는 원칙은 그대로다. 그 밖에 "드러날 수 있으니 막는다"는 이유로 동작을 좁히거나 단계를 더하지 않는다. 처음에 넣었다가 이 기준으로 뺀 것: 제출 없이는 비밀번호를 채우지 않는 규칙, 제출 뒤 칸 비우기, OTP가 낀 승인에서 "항상"을 빼는 규칙, 호스트의 정확한 일치, 응답의 `set-cookie` 숨기기, 자기 값을 Hub에서 보지 못하게 한 것.
+
+- **`picky chrome`은 고치지 않는다.** Host가 엔진(chrome-devtools-mcp) 데몬의 소켓에 직접 `invoke_tool`을 보낸다. 엔진 CLI를 거치면 값이 프로세스 인자에 실려 같은 사용자의 `ps`에 보인다. Host는 Picky의 데몬이 돌고 있을 때만 쓰고 스스로 띄우지 않는다. 에이전트가 `picky chrome`으로 탭을 열고 스냅샷을 찍은 뒤에 채우기를 부르므로 데몬은 이미 돌고 있다.
+- **에이전트는 칸을 가리키고 Host가 값을 넣는다.** 에이전트가 `picky chrome take_snapshot`의 uid로 아이디, 비밀번호, OTP 칸과 제출 방법을 준다. Host가 칸을 스스로 찾는 방식(페이지를 새로 열고 휴리스틱으로 찾기)은 여러 단계 로그인(아이디 다음 화면에 비밀번호)에서 깨져서 쓰지 않는다.
+- **제출은 선택이다.** 제출(버튼 uid 또는 Enter)을 주면 채운 뒤 바로 제출한다. 주지 않으면 채우기만 한다. 가입, 비밀번호 변경, 캡차나 체크박스가 끼는 화면에서 에이전트가 나머지를 이어서 할 수 있다. 채운 칸은 비우지 않는다.
+- **탭의 주소를 항목과 대조한다.** `https`이고, 호스트가 항목의 `hosts` 가운데 하나와 같거나 그 하위 도메인이어야 한다(`google.com`을 적으면 `accounts.google.com`에서도 된다). 엉뚱한 사이트에 넣는 일을 막는 장치다. 승인을 묻기 전과 값을 넣기 직전에 두 번 본다. API 토큰의 HTTP 대행은 1차 그대로 정확한 일치다.
+- **자기 값은 Hub에서 보고 복사할 수 있다.** 항목 상세에서 비밀번호와 토큰을 보이게 하고 복사한다.
+- **OTP 시드는 앱 밖으로 나가지 않는다.** 앱이 코드를 계산해 코드만 Host에 준다. Hub의 현재 코드 표시도 앱이 계산한다.
+- **OTP가 든 승인에도 "항상"이 있다.** 고르면 그 승인이 쓴 비밀(비밀번호, OTP)의 설정이 모두 바로 쓰기로 바뀐다.
+- **같은 OTP 코드는 한 번만 쓴다.** 앱이 준 코드가 그 항목에 마지막으로 쓴 코드와 같으면 Host가 만료까지 기다렸다가 다시 받는다.
+
+### 10.2 알려진 한계 (2차)
+
+- **작정한 에이전트는 채운 값을 읽을 수 있다.** `picky chrome evaluate_script`로 채우기 전에 입력 이벤트를 듣는 스크립트를 심으면 값이 그 스크립트로 간다. 제출하지 않고 채운 값, 로그인이 실패해 칸에 남은 값도 스크립트로 읽힌다. 채우기는 값이 대화와 기록에 들어가지 않게 하고 엉뚱한 사이트에 넣는 일을 막지만, 페이지를 조작하는 에이전트에게서 값을 숨기지는 못한다. 10.1의 기준에 따라 받아들인 한계다. 기획 6.2의 "에이전트가 못 본다"는 성립하지 않는다.
+- **다른 origin의 iframe 안 로그인 칸.** 탭의 주소만 본다. 칸이 다른 origin의 iframe에 있어도 채운다.
+- **주소 확인과 입력 사이의 이동.** 그 사이 탭이 다른 곳으로 가면 uid가 무효라 엔진이 실패하지만, 같은 uid가 우연히 살아 있는 경우는 막지 못한다.
+- **칸이 여러 개인 OTP 입력.** 에이전트가 칸마다 uid를 주면 한 자리씩 넣는다. 그 밖의 특이한 입력은 실패할 수 있다.
+- **Picky에게 맡긴 OTP 등록.** 설정 화면의 QR과 키는 에이전트가 볼 수 있다(기획 7.4). 실제 사이트에서 돌려 보지 않았다.
+- **TOTP만.** HOTP, Steam, 8자리 초과는 등록을 거절한다.
+
+### 10.3 항목
+
+```ts
+VaultItem {
+  ...                                  // 1차의 필드
+  kind: "token" | "login"
+  target:                              // kind에 따라
+    | { hosts, header, prefix, methods?, pathPrefixes? }     // token
+    | { hosts: string[], username: string }                  // login. username은 0~200자, 비밀이 아니다
+  otp?: { approval: "ask" | "notify" | "direct", notifySeconds: number, askTimeoutSeconds?: number }
+        // login만. 있으면 이 Mac에 OTP 시드가 등록돼 있다. 기본 { approval: "ask", notifySeconds: 5 }
+}
+```
+
+`picky.db`의 다음 마이그레이션이 `vault_items`에 `otp` 열(JSON, NULL 가능)을 더한다. Keychain account는 `<itemId>.password`, `<itemId>.otp`(otpauth URI)다.
+
+기억한 허용은 `(itemId, sessionId, secret)`에 묶인다. `secret`은 `primary`(토큰, 비밀번호) 또는 `otp`다.
+
+### 10.4 채우기의 전이
+
+`begin`의 `action.route`가 `browser`다. 5.1과 다른 곳만 적는다.
+
+1. 항목이 `login`이 아니면 `vaultItemUnavailable`. `otp` 칸을 줬는데 항목에 `otp`가 없으면 `vaultOtpMissing`.
+2. 모양: 칸이 하나 이상이다. 아니면 `vaultInvalid`. `submit`은 없어도 된다.
+3. 엔진에서 탭의 주소를 읽는다(await). Picky의 데몬이 없거나 탭이 없으면 `vaultBrowserUnavailable`. 주소가 항목과 안 맞으면 `vaultPageMismatch`. **읽은 뒤 항목을 다시 읽고 1부터 다시 본다.**
+4. 쓰는 비밀은 `password` 칸이 있으면 `primary`, `otp` 칸이 있으면 `otp`다. 적용 방식은 쓰는 비밀마다 5.1의 3을 계산해 가장 엄한 것을 쓴다(등급의 최댓값). 아이디만 채우면 등급 0이다. 물어보는 경우 제한 시간은 둘 중 짧은 쪽, 알림 대기는 긴 쪽이다. `scopes`는 5.1의 규칙 그대로다.
+5. 답이 `session`이면 쓰는 비밀마다 허용을 기억한다. `always`면 쓰는 비밀마다 설정을 `direct`로 바꾼다(비밀번호는 `approval`, OTP는 `otp.approval`).
+6. 실행: 비밀번호를 앱에 요청한다. 탭 주소를 다시 읽는다. 5.4의 2를 본다(등급은 4와 같은 계산). 아이디, 비밀번호를 넣는다. OTP가 있으면 이때 코드를 요청하고(10.1의 재사용 규칙) 넣는다. `submit`이 있으면 제출한다. 값을 넣기 시작한 뒤에는 취소로 되돌리지 않는다.
+   - 코드 요청은 다른 칸을 다 넣은 뒤 마지막이다. 앱의 답은 코드와 남은 초다. 마지막으로 쓴 코드와 같거나 남은 시간이 3초 미만이면 그 코드가 끝날 때까지(최대 약 30초, 여유 1초) 기다렸다가 한 번 더 요청한다. 두 번째도 같은 코드면 `vaultFillFailed`다. 두 번째가 3초 미만이어도 쓴다.
+   - 코드를 넣기 직전에 탭 주소와 항목을 다시 본다. 코드 칸이 여러 개이면 uid 수가 코드 길이와 같을 때만 한 자리씩 넣고, 아니면 `vaultFillFailed`다.
+   - **코드를 기다리는 동안(또는 코드가 온 뒤) 턴 중단, 링크 닫힘, 세션 삭제, 설정 변경(OTP가 `ask`로 바뀜, 해제됨), 탭 이동이 일어나면 코드를 넣지 않고 제출하지 않고 끝낸다.** 이미 넣은 아이디와 비밀번호는 되돌리지도 비우지도 않는다(10.1의 기준). 기다리는 중의 중단은 기다림을 바로 깨운다.
+7. 엔진의 답은 에이전트에게 넘기지 않는다. 결과는 채운 칸 이름, 제출 여부, 제출 뒤 탭의 호스트와 경로뿐이다. 엔진 오류는 `vaultFillFailed`로 바꾸고 문구에서 값을 지운다.
+
+### 10.5 OTP 등록 맡기기의 전이
+
+`action.route`가 `otpEnroll`이다.
+
+1. 항목이 `login`이 아니면 `vaultItemUnavailable`. 이미 `otp`가 있으면 `vaultOtpExists`(사용자가 Hub에서 지운 뒤 다시 한다).
+2. 탭 주소 확인은 10.4의 3과 같다.
+3. 항목 설정과 무관하게 늘 묻는다. `scopes`는 `once`뿐이다. 화면이 없으면 `vaultNeedsUser`.
+4. 허용되면 Host가 엔진으로 그 탭(또는 `qr` uid의 요소)의 스크린샷을 `<appSupportDir>/Host/vault-tmp/`에 0600으로 찍고, 앱에 `vaultOtpEnrollRequested`를 보낸다. 앱이 QR을 읽어 시드를 Keychain에 넣고 발급자와 계정만 답한다. Host가 항목에 `otp` 기본값을 붙인다. 스크린샷은 성공과 실패 모두에서 지운다.
+5. 확인 코드 입력은 에이전트가 이어서 채우기(`otp` 칸)로 한다. 등록 직후의 OTP 승인은 기본값(물어보기)이다.
+
+### 10.6 계약의 변화
+
+앱과 Host:
+
+| 메시지 | 달라진 것 |
+| --- | --- |
+| `createVaultItem` | `item.kind`가 `login`이면 `target`은 `{ hosts, username }` |
+| `updateVaultItem` | `patch.otp`: 객체면 등록 또는 설정 변경, `null`이면 해제 |
+| `revokeVaultGrant` | 선택 `secret`. 없으면 그 세션의 둘 다 |
+| `vaultSnapshot` | 항목에 `otp`, 허용에 `secret` |
+| `vaultValueRequested` | `field`: `token`, `password`, `otpCode` |
+| `completeVaultValueRequest` | `otpCode`의 답에 `expiresInSeconds` |
+| `vaultOtpEnrollRequested` (새로) | `requestId`, `itemId`, `imagePath`. 값 제공자에게만 |
+| `completeVaultOtpEnroll` (새로) | `requestId`, 성공이면 `issuer?`, `account?`, 실패면 `errorCode`(`vaultOtpNoQr`, `vaultOtpUnsupported`, `vaultKeychainFailed`) |
+
+앱의 순서. OTP 직접 등록: 시드를 Keychain에 쓴다, `updateVaultItem { otp }`, 실패하면 시드를 지운다. 해제: `updateVaultItem { otp: null }` 성공 뒤 시드를 지운다. 맡긴 등록: 시드를 쓴 뒤 답하고, 다음 스냅샷에 그 항목의 `otp`가 보일 때까지 고아 정리에서 뺀다.
+
+데몬과 Host:
+
+```ts
+action =
+  | { route: "http", ... }                                             // 1차
+  | { route: "browser", callId, item, pageId: string,
+      fields: { username?: string, password?: string, otp?: string | string[] },   // 값은 스냅샷의 uid
+      submit?: { click: string } | { key: "Enter" } }
+  | { route: "otpEnroll", callId, item, pageId: string, qr?: string }
+
+outcome.done = { status: "done", response? , fill?: { filled: ("username" | "password" | "otp")[], submitted: boolean, page?: string }, enroll?: { issuer?: string, account?: string } }
+prompt += { route: "http" | "browser" | "otpEnroll", secrets?: ("password" | "otp")[] }
+list item += { username?: string, hasOtp?: boolean, otpApproval?: ... }
+```
+
+새 오류 코드: `vaultPageMismatch`, `vaultBrowserUnavailable`, `vaultFillFailed`, `vaultOtpMissing`, `vaultOtpExists`, `vaultOtpNoQr`, `vaultOtpUnsupported`.
+
+승인 창의 `presentation.params`에 `route`와 `secrets`가 더해진다. 도구는 `vault_browser_fill`과 `vault_otp_enroll`이다.
+

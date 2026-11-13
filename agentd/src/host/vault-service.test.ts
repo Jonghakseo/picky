@@ -96,7 +96,7 @@ afterEach(() => {
   database.close();
 });
 
-const draft = (overrides: Partial<VaultItemDraft> = {}): VaultItemDraft => ({
+const draft = (overrides: Partial<Extract<VaultItemDraft, { kind: "token" }>> = {}): VaultItemDraft => ({
   id: "item-1",
   name: "Sentry API",
   kind: "token",
@@ -306,7 +306,7 @@ describe("remembering an answer (5.2 step 6)", () => {
     const { ticketId } = needsApproval(await begin());
     await service.resolve(PICKLE, ticketId, "session");
 
-    expect(service.snapshot().grants).toEqual([{ itemId: "item-1", sessionId: PICKLE, sessionLabel: "릴리즈 준비", createdAt: new Date(START).toISOString() }]);
+    expect(service.snapshot().grants).toEqual([{ itemId: "item-1", sessionId: PICKLE, sessionLabel: "릴리즈 준비", secret: "primary", createdAt: new Date(START).toISOString() }]);
     await expect(begin()).resolves.toMatchObject({ status: "done" });
     expect(uses()[0]).toMatchObject({ outcome: "used", approval: "grant" });
     needsApproval(await begin("session-other"));

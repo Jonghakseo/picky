@@ -209,6 +209,11 @@ describe("Vault approval", () => {
     expect(options?.[2]?.description).toBe("이 항목을 쓸 수 있는 메인 에이전트와 모든 피클에 적용돼요");
   });
 
+  it("leaves a login fill or a one-time code setup as the daemon wrote it, since the catalog has no sentence for it yet", () => {
+    const browser = request({ route: "browser", secrets: ["password", "otp"], target: "github.com/login" });
+    expect(localizedForDisplay(browser)).toBe(browser);
+  });
+
   it("words a Pickle without a name and the main agent, and escapes the user's own text", () => {
     expect(localizedForDisplay(request({ requesterLabel: undefined })).description).toBe(
       "피클이 GET sentry.io/api/0/projects/ 요청에 쓰려고 해요. 값은 피클에게 넘기지 않고 Picky가 요청에 붙여요.",

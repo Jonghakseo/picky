@@ -1,0 +1,55 @@
+/**
+ * What `picky.db` keeps of the Vault across a Host's versions (docs/vault-implementation.md 10.3): a database from the first round gains
+ * the login columns without losing an item or a use record, and a login's one-time code settings survive a reopen.
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { PickyDatabase } from "./picky-db.js";
+import { VaultStore } from "./vault-store.js";
+
+const AT = Date.parse("2026-11-14T02:00:00.000Z");
+const dirs: string[] = [];
+afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+
+describe("the Vault's tables", () => {
+  it("take a database from the first round as it is: its token and its use records stay, and a login can be added", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "vault-store-"));
+    dirs.push(dir);
+    const file = path.join(dir, "picky.db");
+    const first = new PickyDatabase(file);
+    first.db.prepare(`INSERT INTO vault_items (id, name, name_key, kind, target, enabled, subject, approval, notify_seconds, created_at, updated_at)
+      VALUES ('t1', 'Sentry API', 'sentry api', 'token', ?, 1, 'both', 'ask', 5, ?, ?)`).run(JSON.stringify({ hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " }), AT, AT);
+    new VaultStore(first).recordUse({ itemId: "t1", itemName: "Sentry API", requester: { kind: "main", sessionId: "picky" }, target: "GET sentry.io/", approval: "direct", outcome: "used" }, AT);
+    // The state of a file the first round wrote: no `otp` column, and the migration that adds it not yet recorded.
+    first.db.exec("ALTER TABLE vault_items DROP COLUMN otp; DELETE FROM schema_migrations WHERE version = 25;");
+    first.close();
+
+    const reopened = new PickyDatabase(file);
+    const store = new VaultStore(reopened);
+    expect(store.get("t1")).toMatchObject({ kind: "token", name: "Sentry API", target: { hosts: ["sentry.io"] } });
+    expect(store.listUses({ limit: 10 })).toMatchObject([{ route: "http", outcome: "used" }]);
+    store.insert({ id: "l1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me" }, enabled: true, subject: "both", approval: "ask", notifySeconds: 5, createdAt: new Date(AT).toISOString(), updatedAt: new Date(AT).toISOString() });
+    reopened.close();
+
+    const again = new VaultStore(new PickyDatabase(file));
+    expect(again.get("l1")).toMatchObject({ kind: "login", target: { hosts: ["github.com"], username: "me" } });
+    expect(again.get("l1")).not.toHaveProperty("otp");
+  });
+
+  it("keep a login's one-time code settings, and its browser uses with their route", () => {
+    const database = new PickyDatabase(":memory:");
+    const store = new VaultStore(database);
+    const now = new Date(AT).toISOString();
+    store.insert({ id: "l1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me" }, enabled: true, subject: "both", approval: "ask", notifySeconds: 5, createdAt: now, updatedAt: now, otp: { approval: "notify", notifySeconds: 9, askTimeoutSeconds: 30 } });
+    expect(store.get("l1")).toMatchObject({ otp: { approval: "notify", notifySeconds: 9, askTimeoutSeconds: 30 } });
+    const stored = store.get("l1")!;
+    store.update({ ...stored, ...(stored.kind === "login" ? { otp: undefined } : {}) } as never);
+    expect(store.get("l1")).not.toHaveProperty("otp");
+
+    store.recordUse({ route: "browser", itemId: "l1", itemName: "GitHub", requester: { kind: "main", sessionId: "picky" }, target: "fill github.com/login (password)", approval: "grant", outcome: "used" }, AT);
+    expect(store.listUses({ itemId: "l1", limit: 5 })).toMatchObject([{ route: "browser", approval: "grant" }]);
+    database.close();
+  });
+});

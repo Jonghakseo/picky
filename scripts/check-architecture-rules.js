@@ -549,6 +549,7 @@ function hostHandledProtocolMessages() {
     ["agentd/src/host/vault-protocol.ts", "VaultCommandSchema", "VaultCommandResultEventSchema"],
     ["agentd/src/host/vault-protocol.ts", undefined, "VaultSnapshotEventSchema"],
     ["agentd/src/host/vault-protocol.ts", undefined, "VaultValueRequestedEventSchema"],
+    ["agentd/src/host/vault-protocol.ts", undefined, "VaultOtpEnrollRequestedEventSchema"],
     ["agentd/src/host/meeting-protocol.ts", "MeetingCommandSchema", "MeetingCommandResultEventSchema"],
     ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingsSnapshotEventSchema"],
     ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingCaptureRequestedEventSchema"],

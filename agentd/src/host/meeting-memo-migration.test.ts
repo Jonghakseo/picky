@@ -38,7 +38,7 @@ it("folds a file's memo rows into one memo text per meeting, oldest first, with 
   before.close();
 
   const after = new PickyDatabase(file);
-  expect(after.version()).toBe(24);
+  expect(after.version()).toBe(25);
   const migrated = new MeetingStore(after);
   expect(migrated.getMeeting("m_a")?.memo).toBe("- 02:05 마야가 예산 결정권자\n- 62:05 두 줄 짜리  메모\n- 회의 끝나고 떠오른 것");
   expect(migrated.getMeeting("m_b")?.memo).toBe("- 00:05 다른 회의 메모");

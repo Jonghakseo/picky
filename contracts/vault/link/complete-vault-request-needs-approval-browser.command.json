@@ -1,0 +1,32 @@
+{
+  "id": "vault-link-cmd-102",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-11",
+  "result": {
+    "outcome": {
+      "status": "needsApproval",
+      "ticketId": "ticket-9",
+      "prompt": {
+        "itemName": "GitHub",
+        "requester": {
+          "kind": "pickle",
+          "sessionId": "session-42",
+          "label": "릴리즈 준비"
+        },
+        "target": "github.com/login",
+        "route": "browser",
+        "secrets": [
+          "password",
+          "otp"
+        ],
+        "scopes": [
+          "once",
+          "session",
+          "always"
+        ],
+        "timeoutSeconds": 30
+      }
+    }
+  }
+}

@@ -27,3 +27,24 @@ export const vaultRequestsEventSchemas = [
     operation: VaultAgentOperationSchema,
   }),
 ] as const;
+
+/**
+ * The confirmation Picky's own Vault tools ask for (docs/vault-implementation.md 7.3, 10.6), as a member of the extension UI
+ * presentation union (`PickyExtensionUiPresentationSchema` in protocol.ts). The question has one radio, `scope`, whose option values are
+ * `scopes`; the app shows Allow / Don't allow buttons and, when `timeoutSeconds` is set, "no answer in N seconds denies it".
+ */
+export const VaultUseApprovalPresentationSchema = z.object({
+  code: z.literal("vaultUseApproval"),
+  params: z.object({
+    item: z.string(),
+    requesterKind: z.enum(["main", "pickle"]),
+    requesterLabel: z.string().optional(),
+    target: z.string(),
+    scopes: z.array(z.enum(["once", "session", "always"])),
+    // Absent: a request with a token. `browser`: the login is filled into a page, and `secrets` says which of its password and one-time
+    // code go in; `otpEnroll`: Picky reads a QR code and keeps its key. `target` is then the tab's host and path.
+    route: z.enum(["browser", "otpEnroll"]).optional(),
+    secrets: z.array(z.enum(["password", "otp"])).optional(),
+    timeoutSeconds: z.number().int().positive().optional(),
+  }),
+});

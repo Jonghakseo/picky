@@ -24,13 +24,19 @@ export const VAULT_LIMITS = {
   requestBodyBytes: 1_000_000,
   requestHeadersMax: 50,
   urlMax: 4_000,
+  usernameMax: 200,
+  /** A field of the page as the engine's snapshot names it (`1_4`). */
+  uidMax: 128,
+  /** Fields of a code typed one digit at a time. */
+  otpFieldsMax: 12,
 } as const;
 
 export const VAULT_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const;
 export const VaultMethodSchema = z.enum(VAULT_METHODS);
 export type VaultMethod = z.infer<typeof VaultMethodSchema>;
 
-export const VaultKindSchema = z.literal("token");
+export const VaultKindSchema = z.enum(["token", "login"]);
+export type VaultKind = z.infer<typeof VaultKindSchema>;
 export const VaultSubjectSchema = z.enum(["main", "pickle", "both"]);
 export type VaultSubject = z.infer<typeof VaultSubjectSchema>;
 export const VaultApprovalSchema = z.enum(["ask", "notify", "direct"]);
@@ -109,17 +115,36 @@ export const VaultTargetSchema = z.object({
 });
 export type VaultTarget = z.infer<typeof VaultTargetSchema>;
 
+/** A web login's target (docs/vault-implementation.md 10.3): the sites it belongs to (each also covers its subdomains) and the user name, which is not a secret. */
+export const VaultLoginTargetSchema = z.object({
+  // The page's host may be a subdomain of one of these (`google.com` covers `accounts.google.com`), so a bare label such as `com` is refused.
+  hosts: z.array(hostSchema.refine((host) => host.includes("."), "A login's site needs a domain such as example.com.")).min(1).max(VAULT_LIMITS.hostsMax).transform(uniqueStrings),
+  username: z.string().max(VAULT_LIMITS.usernameMax).refine((value) => !CONTROL_CHARACTERS.test(value), "A user name holds no control characters."),
+});
+export type VaultLoginTarget = z.infer<typeof VaultLoginTargetSchema>;
+
 const nameSchema = z.string().transform(normalizeVaultName).pipe(
   z.string().min(1).max(VAULT_LIMITS.nameMax).refine((value) => !CONTROL_CHARACTERS.test(value), "Names hold no control characters."),
 );
 const notifySecondsSchema = z.number().int().min(VAULT_LIMITS.notifySeconds.min).max(VAULT_LIMITS.notifySeconds.max);
 const askTimeoutSecondsSchema = z.number().int().min(VAULT_LIMITS.askTimeoutSeconds.min).max(VAULT_LIMITS.askTimeoutSeconds.max);
 
-export const VaultItemSchema = z.object({
+/** How a login's one-time code is approved. Its presence means the app holds the seed on this Mac. */
+export const VaultOtpSettingsSchema = z.object({
+  approval: VaultApprovalSchema,
+  notifySeconds: notifySecondsSchema,
+  askTimeoutSeconds: askTimeoutSecondsSchema.optional(),
+});
+export type VaultOtpSettings = z.infer<typeof VaultOtpSettingsSchema>;
+export const VAULT_OTP_DEFAULTS: VaultOtpSettings = { approval: "ask", notifySeconds: VAULT_LIMITS.notifySeconds.default };
+
+/** What a use puts into the page or the request: the item's own secret (a token, a password) or the one-time code. */
+export const VaultSecretSchema = z.enum(["primary", "otp"]);
+export type VaultSecret = z.infer<typeof VaultSecretSchema>;
+
+const itemShape = {
   id: z.string().min(1).max(64),
   name: nameSchema,
-  kind: VaultKindSchema,
-  target: VaultTargetSchema,
   enabled: z.boolean(),
   subject: VaultSubjectSchema,
   approval: VaultApprovalSchema,
@@ -128,42 +153,65 @@ export const VaultItemSchema = z.object({
   createdAt: isoTimestamp,
   updatedAt: isoTimestamp,
   lastUsedAt: isoTimestamp.optional(),
-});
+};
+
+export const VaultTokenItemSchema = z.object({ ...itemShape, kind: z.literal("token"), target: VaultTargetSchema });
+export const VaultLoginItemSchema = z.object({ ...itemShape, kind: z.literal("login"), target: VaultLoginTargetSchema, otp: VaultOtpSettingsSchema.optional() });
+export type VaultTokenItem = z.infer<typeof VaultTokenItemSchema>;
+export type VaultLoginItem = z.infer<typeof VaultLoginItemSchema>;
+export const VaultItemSchema = z.discriminatedUnion("kind", [VaultTokenItemSchema, VaultLoginItemSchema]);
 export type VaultItem = z.infer<typeof VaultItemSchema>;
 
-/** What the app sends to create an item: the id and name are its own, everything else has a default (`applyVaultDraftDefaults`). */
-export const VaultItemDraftSchema = z.object({
+const draftShape = {
   id: z.string().min(1).max(64),
   name: nameSchema,
-  kind: VaultKindSchema,
-  target: VaultTargetSchema,
   enabled: z.boolean().optional(),
   subject: VaultSubjectSchema.optional(),
   approval: VaultApprovalSchema.optional(),
   notifySeconds: notifySecondsSchema.optional(),
   askTimeoutSeconds: askTimeoutSecondsSchema.optional(),
-});
+};
+
+/**
+ * What the app sends to create an item: the id and name are its own, everything else has a default (`applyVaultDraftDefaults`).
+ * A login is created without its one-time code settings: the app registers the seed and then sends `patch.otp`.
+ */
+export const VaultItemDraftSchema = z.discriminatedUnion("kind", [
+  z.object({ ...draftShape, kind: z.literal("token"), target: VaultTargetSchema }),
+  z.object({ ...draftShape, kind: z.literal("login"), target: VaultLoginTargetSchema }),
+]);
 export type VaultItemDraft = z.infer<typeof VaultItemDraftSchema>;
 
-/** The fields of an item the user may change. `askTimeoutSeconds: null` removes the limit. */
+/** A change of the one-time code settings: what is given replaces what was there (or the defaults, when the item had none). `askTimeoutSeconds: null` removes the limit. */
+export const VaultOtpPatchSchema = z.object({
+  approval: VaultApprovalSchema.optional(),
+  notifySeconds: notifySecondsSchema.optional(),
+  askTimeoutSeconds: askTimeoutSecondsSchema.nullable().optional(),
+});
+export type VaultOtpPatch = z.infer<typeof VaultOtpPatchSchema>;
+
+/**
+ * The fields of an item the user may change. `askTimeoutSeconds: null` removes the limit. `target` must be the item's kind (the login
+ * form, which has `username`, is tried first; a token target never has one). `otp`: an object registers or changes the one-time code
+ * settings (login only), `null` removes them.
+ */
 export const VaultItemPatchSchema = z.object({
   name: nameSchema.optional(),
-  target: VaultTargetSchema.optional(),
+  target: z.union([VaultLoginTargetSchema, VaultTargetSchema]).optional(),
   enabled: z.boolean().optional(),
   subject: VaultSubjectSchema.optional(),
   approval: VaultApprovalSchema.optional(),
   notifySeconds: notifySecondsSchema.optional(),
   askTimeoutSeconds: askTimeoutSecondsSchema.nullable().optional(),
+  otp: VaultOtpPatchSchema.nullable().optional(),
 });
 export type VaultItemPatch = z.infer<typeof VaultItemPatchSchema>;
 
 /** A new item as the Host stores it: direct additions are on, usable by both, and ask first. */
 export function applyVaultDraftDefaults(draft: VaultItemDraft, nowIso: string): VaultItem {
-  return {
+  const common = {
     id: draft.id,
     name: draft.name,
-    kind: draft.kind,
-    target: draft.target,
     enabled: draft.enabled ?? true,
     subject: draft.subject ?? "both",
     approval: draft.approval ?? "ask",
@@ -172,6 +220,15 @@ export function applyVaultDraftDefaults(draft: VaultItemDraft, nowIso: string): 
     createdAt: nowIso,
     updatedAt: nowIso,
   };
+  return draft.kind === "token" ? { ...common, kind: "token", target: draft.target } : { ...common, kind: "login", target: draft.target };
+}
+
+/** The settings that govern one secret of an item: the token or password follows the item's own, the one-time code its own. Undefined when the item has no such secret. */
+export function vaultSecretSettings(item: VaultItem, secret: VaultSecret): { approval: VaultApproval; notifySeconds: number; askTimeoutSeconds?: number } | undefined {
+  if (secret === "primary") {
+    return { approval: item.approval, notifySeconds: item.notifySeconds, ...(item.askTimeoutSeconds !== undefined ? { askTimeoutSeconds: item.askTimeoutSeconds } : {}) };
+  }
+  return item.kind === "login" ? item.otp : undefined;
 }
 
 // MARK: Who, grants, notices, uses
@@ -191,6 +248,8 @@ export const VaultGrantSchema = z.object({
   itemId: z.string(),
   sessionId: z.string(),
   sessionLabel: z.string().optional(),
+  /** What the grant covers: the token or password, or the one-time code. Absent in a message from a build that only had tokens. */
+  secret: VaultSecretSchema.default("primary"),
   createdAt: isoTimestamp,
 });
 export type VaultGrant = z.infer<typeof VaultGrantSchema>;
@@ -200,7 +259,7 @@ export const VaultNoticeSchema = z.object({
   itemId: z.string(),
   itemName: z.string(),
   requester: VaultRequesterSchema,
-  /** `GET api.example.com/v1/issues`: method, host, and path. Never the query, which may carry a secret. */
+  /** `GET api.example.com/v1/issues`, or `fill github.com/login (password, OTP)`: what it does, where, and for the browser which secrets go in. */
   target: z.string(),
   startedAt: isoTimestamp,
   firesAt: isoTimestamp,
@@ -212,12 +271,15 @@ export type VaultApprovalBasis = z.infer<typeof VaultApprovalBasisSchema>;
 export const VaultUseOutcomeSchema = z.enum(["used", "denied", "timeout", "cancelled", "refused", "failed"]);
 export type VaultUseOutcome = z.infer<typeof VaultUseOutcomeSchema>;
 
+export const VaultRouteSchema = z.enum(["http", "browser", "otpEnroll"]);
+export type VaultRoute = z.infer<typeof VaultRouteSchema>;
+
 export const VaultUseSchema = z.object({
   id: z.number().int().nonnegative(),
   itemId: z.string(),
   itemName: z.string(),
   requester: VaultRequesterSchema,
-  route: z.literal("http"),
+  route: VaultRouteSchema,
   target: z.string(),
   approval: VaultApprovalBasisSchema,
   outcome: VaultUseOutcomeSchema,
@@ -240,6 +302,13 @@ export const VaultAgentErrorCodeSchema = z.enum([
   "vaultRequestFailed",
   "vaultInvalid",
   "vaultUnavailable",
+  "vaultPageMismatch",
+  "vaultBrowserUnavailable",
+  "vaultFillFailed",
+  "vaultOtpMissing",
+  "vaultOtpExists",
+  "vaultOtpNoQr",
+  "vaultOtpUnsupported",
 ]);
 export type VaultAgentErrorCode = z.infer<typeof VaultAgentErrorCodeSchema>;
 
@@ -256,6 +325,45 @@ export const VaultHttpActionSchema = z.object({
 });
 export type VaultHttpAction = z.infer<typeof VaultHttpActionSchema>;
 
+const uidSchema = z.string().min(1).max(VAULT_LIMITS.uidMax);
+const pageIdSchema = z.string().regex(/^[0-9]{1,9}$/u);
+
+/** Where the login's values go, as uids of the page's `picky chrome take_snapshot`. No value travels here: the Host holds the user name, the app the password and the seed. */
+export const VaultBrowserFieldsSchema = z.object({
+  username: uidSchema.optional(),
+  password: uidSchema.optional(),
+  /** One uid takes the whole code; a list takes it one digit per field. */
+  otp: z.union([uidSchema, z.array(uidSchema).min(1).max(VAULT_LIMITS.otpFieldsMax)]).optional(),
+});
+export type VaultBrowserFields = z.infer<typeof VaultBrowserFieldsSchema>;
+
+export const VaultBrowserSubmitSchema = z.union([z.object({ click: uidSchema }), z.object({ key: z.literal("Enter") })]);
+export type VaultBrowserSubmit = z.infer<typeof VaultBrowserSubmitSchema>;
+
+export const VaultBrowserActionSchema = z.object({
+  route: z.literal("browser"),
+  callId: z.string().min(1).max(128),
+  item: z.string().min(1).max(200),
+  /** The engine's id of the tab, from `picky chrome list_pages`. */
+  pageId: pageIdSchema,
+  fields: VaultBrowserFieldsSchema,
+  submit: VaultBrowserSubmitSchema.optional(),
+});
+export type VaultBrowserAction = z.infer<typeof VaultBrowserActionSchema>;
+
+export const VaultOtpEnrollActionSchema = z.object({
+  route: z.literal("otpEnroll"),
+  callId: z.string().min(1).max(128),
+  item: z.string().min(1).max(200),
+  pageId: pageIdSchema,
+  /** The uid of the QR code's element; without it the tab's whole viewport is read. */
+  qr: uidSchema.optional(),
+});
+export type VaultOtpEnrollAction = z.infer<typeof VaultOtpEnrollActionSchema>;
+
+export const VaultActionSchema = z.discriminatedUnion("route", [VaultHttpActionSchema, VaultBrowserActionSchema, VaultOtpEnrollActionSchema]);
+export type VaultAction = z.infer<typeof VaultActionSchema>;
+
 export const VaultDecisionSchema = z.enum(["once", "session", "always", "deny", "dismissed"]);
 export type VaultDecision = z.infer<typeof VaultDecisionSchema>;
 
@@ -270,7 +378,7 @@ export const VaultAgentOperationSchema = z.discriminatedUnion("op", [
       /** The session has a dialog surface to ask on. */
       hasUI: z.boolean(),
     }),
-    action: VaultHttpActionSchema,
+    action: VaultActionSchema,
   }),
   z.object({ op: z.literal("resolve"), ticketId: z.string().min(1), decision: VaultDecisionSchema }),
   // The user stopped the turn of the tool call `callId`: whatever that call still waits on ends, and nothing of it is sent. The answer is empty.
@@ -290,14 +398,27 @@ export type VaultHttpResponse = z.infer<typeof VaultHttpResponseSchema>;
 export const VaultApprovalPromptSchema = z.object({
   itemName: z.string(),
   requester: VaultRequesterSchema,
+  /** An address (`GET api.example.com/v1/issues?state=open`) for a request, or the tab's host and path (`github.com/login`) for the browser. */
   target: z.string(),
+  /** Absent in a prompt from a build that only had requests: read as `http`. */
+  route: VaultRouteSchema.optional(),
+  /** The secrets a browser fill puts in (`password`, `otp`); absent for a request. */
+  secrets: z.array(z.enum(["password", "otp"])).optional(),
   scopes: z.array(VaultScopeSchema).min(1),
   timeoutSeconds: z.number().int().positive().optional(),
 });
 export type VaultApprovalPrompt = z.infer<typeof VaultApprovalPromptSchema>;
 
 export const VaultOutcomeSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("done"), response: VaultHttpResponseSchema }),
+  z.object({
+    status: z.literal("done"),
+    /** An HTTP request's answer. */
+    response: VaultHttpResponseSchema.optional(),
+    /** A browser fill: what went in and where the tab is now (host and path). The page's own content is never in it. */
+    fill: z.object({ filled: z.array(z.enum(["username", "password", "otp"])), submitted: z.boolean(), page: z.string().optional() }).optional(),
+    /** An OTP enrollment: what the authenticator key says it is for. The key is not here. */
+    enroll: z.object({ issuer: z.string().optional(), account: z.string().optional() }).optional(),
+  }),
   z.object({ status: z.literal("needsApproval"), ticketId: z.string(), prompt: VaultApprovalPromptSchema }),
   z.object({ status: z.literal("denied"), reason: z.enum(["user", "timeout", "cancelled"]) }),
 ]);
@@ -308,6 +429,10 @@ export const VaultListedItemSchema = z.object({
   kind: VaultKindSchema,
   hosts: z.array(z.string()),
   approval: VaultApprovalSchema,
+  /** A login's user name (not a secret), whether it has a one-time code, and how that code is approved. */
+  username: z.string().optional(),
+  hasOtp: z.boolean().optional(),
+  otpApproval: VaultApprovalSchema.optional(),
 });
 export type VaultListedItem = z.infer<typeof VaultListedItemSchema>;
 
@@ -327,7 +452,7 @@ export class VaultRequestError extends Error {
 /** What an agent's `begin` carries before the daemon adds the session's name and the turn's origin. */
 export interface VaultBeginInput {
   hasUI: boolean;
-  action: VaultHttpAction;
+  action: VaultAction;
 }
 
 /** The Vault as an agent's tools see it. The daemon implements it over its link to the Host; tests fake it. */

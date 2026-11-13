@@ -1,0 +1,21 @@
+{
+  "id": "vault-link-cmd-101",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-10",
+  "result": {
+    "items": [
+      {
+        "name": "GitHub",
+        "kind": "login",
+        "hosts": [
+          "github.com"
+        ],
+        "approval": "ask",
+        "username": "me@example.com",
+        "hasOtp": true,
+        "otpApproval": "ask"
+      }
+    ]
+  }
+}

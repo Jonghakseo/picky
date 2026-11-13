@@ -535,6 +535,17 @@ const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS vault_uses_item ON vault_uses (item_id, id);
     `,
   },
+  {
+    // The Vault's web logins (docs/vault-implementation.md 10.3): a login's one-time code settings. NULL means no seed is registered on this
+    // Mac for the item. `target` now holds a token's or a login's shape, told apart by `kind`. Use records already have a `route` column.
+    version: 25,
+    sql: "",
+    // `ADD COLUMN` has no `IF NOT EXISTS`, and a file that is migrated again from an older version number (the tests do it) already has the column.
+    then: (db) => {
+      const columns = db.prepare("PRAGMA table_info(vault_items)").all() as Array<{ name: string }>;
+      if (!columns.some((column) => column.name === "otp")) db.exec("ALTER TABLE vault_items ADD COLUMN otp TEXT");
+    },
+  },
 ];
 
 export class PickyDatabase {

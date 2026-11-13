@@ -1,0 +1,8 @@
+{
+  "id": "vault-link-cmd-106",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-11",
+  "errorCode": "vaultPageMismatch",
+  "errorMessage": "This tab is not on a site the login belongs to."
+}

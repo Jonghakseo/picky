@@ -46,6 +46,10 @@ Extension and web app (PWA) tools are not offered: Chrome allows them only for a
 - Page ids restart when Picky's Chrome connection restarts. `picky chrome start` prints which ids changed (`13 -> 8`); for any it could not match, or if a command says the ids are gone, run `list_pages --query` and use the new ids.
 - If a command times out ("did not answer within 60 seconds"), a tab is likely showing a dialog: `take_snapshot <pageId>` on the tab you were working in shows it. Run `picky chrome start` only if nothing answers.
 
+## Signing in with a stored login
+
+When the user keeps the site's login in Picky's Vault (`vault_list` shows each login's name, sites, user name, and whether it has a one-time code), do not `fill` the password or the code yourself and never ask the user to paste them. Open the login page, `take_snapshot <pageId>`, and call `vault_browser_fill` with the item's name, the `pageId`, and the uid of each field to fill: `username`, `password`, `otp` (one uid, or a list with one uid per digit). Picky types the stored values; you never see them. With `submit` (`{ "click": "<uid>" }` or `"enter"`) it submits after filling; without it only the fields are filled, so you can go on with `picky chrome` (a captcha, a checkbox). For a login in several steps, call it once per step with a new snapshot between steps. The result holds no page content: take a snapshot afterwards. The user may be asked first; if they say no, tell them what is blocked and do not try another way. A site's two-step setup page that shows a QR code can be handed to Picky with `vault_otp_enroll`, only when the user asked.
+
 ## Korean finance and government sites
 
 - Many (WebSquare and similar) answer a typed address after sign-in with an alert like "잘못된 접근입니다" and sign you out. After signing in, move by clicking the site's menus, not with `navigate_page` or `new_page`.

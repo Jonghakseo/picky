@@ -1,0 +1,15 @@
+{
+  "id": "vault-link-cmd-105",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-13",
+  "result": {
+    "outcome": {
+      "status": "done",
+      "enroll": {
+        "issuer": "GitHub",
+        "account": "me@example.com"
+      }
+    }
+  }
+}

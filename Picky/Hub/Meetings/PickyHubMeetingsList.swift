@@ -75,7 +75,7 @@ struct PickyHubMeetingsList: View {
     @ViewBuilder private var sections: some View {
         let now = Date()
         ForEach(PickyHubMeetingsPresentation.sections(meetings, now: now)) { section in
-            Text(l10n: section.kind.titleKey)
+            Text(verbatim: PickyHubMeetingsPresentation.sectionTitle(section.kind, now: now))
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .padding(.horizontal, 10)

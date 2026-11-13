@@ -25,23 +25,32 @@ enum PickyHubMeetingsPresentation {
 
     // MARK: - Sections
 
-    enum SectionKind: String, CaseIterable, Equatable {
-        case upcoming, today, yesterday, earlier
-
-        var titleKey: PickyL10nKey {
-            switch self {
-            case .upcoming: "hub.meetings.section.upcoming"
-            case .today: "hub.meetings.section.today"
-            case .yesterday: "hub.meetings.section.yesterday"
-            case .earlier: "hub.meetings.section.earlier"
-            }
-        }
+    /// Where a meeting sits in the list. Past meetings get finer the closer they are: the day for today and yesterday, the week
+    /// for this week and last week, and the month before that, so "the one last week" can be found without reading every row.
+    enum SectionKind: Hashable {
+        case upcoming, today, yesterday, thisWeek, lastWeek
+        case month(year: Int, month: Int)
     }
 
     struct Section: Equatable, Identifiable {
         let kind: SectionKind
         let meetings: [PickyMeetingSummary]
         var id: SectionKind { kind }
+    }
+
+    /// A section's heading. A month reads "October", with its year when that is not this year.
+    static func sectionTitle(_ kind: SectionKind, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        switch kind {
+        case .upcoming: return L10n.t("hub.meetings.section.upcoming")
+        case .today: return L10n.t("hub.meetings.section.today")
+        case .yesterday: return L10n.t("hub.meetings.section.yesterday")
+        case .thisWeek: return L10n.t("hub.meetings.section.thisWeek")
+        case .lastWeek: return L10n.t("hub.meetings.section.lastWeek")
+        case .month(let year, let month):
+            guard let date = calendar.date(from: DateComponents(year: year, month: month, day: 1)) else { return "" }
+            let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            return date.formatted(year == calendar.component(.year, from: now) ? style.month(.wide) : style.year().month(.wide))
+        }
     }
 
     /// The time a meeting is placed by: when capture started (or the recording was made), else its event's start, else when
@@ -58,34 +67,44 @@ enum PickyHubMeetingsPresentation {
         return end > now
     }
 
-    /// Upcoming meetings soonest first, then today, yesterday, and earlier, each newest first. Recorded and imported meetings
-    /// share the lists, placed by their start time. Empty sections are left out.
+    /// The section of a meeting that is not upcoming. The week is the calendar's own (it starts on the locale's first weekday).
+    static func pastSectionKind(for date: Date, now: Date, calendar: Calendar) -> SectionKind {
+        let today = calendar.startOfDay(for: now)
+        if date >= today { return .today }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: today), date >= yesterday { return .yesterday }
+        if let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start {
+            if date >= weekStart { return .thisWeek }
+            if let lastWeekStart = calendar.date(byAdding: .weekOfYear, value: -1, to: weekStart), date >= lastWeekStart { return .lastWeek }
+        }
+        let parts = calendar.dateComponents([.year, .month], from: date)
+        return .month(year: parts.year ?? 0, month: parts.month ?? 0)
+    }
+
+    /// Upcoming meetings soonest first, then today, yesterday, this week, last week, and each earlier month, all newest first.
+    /// Recorded and imported meetings share the lists, placed by their start time. Empty sections are left out.
     static func sections(_ meetings: [PickyMeetingSummary], now: Date = Date(), calendar: Calendar = .current) -> [Section] {
-        var buckets: [SectionKind: [PickyMeetingSummary]] = [:]
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: now)
+        var upcoming: [PickyMeetingSummary] = []
+        var past: [PickyMeetingSummary] = []
         for meeting in meetings {
-            let kind: SectionKind
-            if isUpcoming(meeting, now: now) {
-                kind = .upcoming
+            if isUpcoming(meeting, now: now) { upcoming.append(meeting) } else { past.append(meeting) }
+        }
+        var result: [Section] = []
+        if !upcoming.isEmpty {
+            result.append(Section(kind: .upcoming, meetings: upcoming.sorted { referenceDate($0) < referenceDate($1) }))
+        }
+        // Newest first, so the sections come out in order and each one's meetings are already sorted.
+        var current: (kind: SectionKind, meetings: [PickyMeetingSummary])?
+        for meeting in past.sorted(by: { referenceDate($0) > referenceDate($1) }) {
+            let kind = pastSectionKind(for: referenceDate(meeting), now: now, calendar: calendar)
+            if current?.kind == kind {
+                current?.meetings.append(meeting)
             } else {
-                let date = referenceDate(meeting)
-                if calendar.isDate(date, inSameDayAs: now) || date > now {
-                    kind = .today
-                } else if let yesterday, calendar.isDate(date, inSameDayAs: yesterday) {
-                    kind = .yesterday
-                } else {
-                    kind = .earlier
-                }
+                if let current { result.append(Section(kind: current.kind, meetings: current.meetings)) }
+                current = (kind, [meeting])
             }
-            buckets[kind, default: []].append(meeting)
         }
-        return SectionKind.allCases.compactMap { kind in
-            guard let items = buckets[kind], !items.isEmpty else { return nil }
-            let sorted = kind == .upcoming
-                ? items.sorted { referenceDate($0) < referenceDate($1) }
-                : items.sorted { referenceDate($0) > referenceDate($1) }
-            return Section(kind: kind, meetings: sorted)
-        }
+        if let current { result.append(Section(kind: current.kind, meetings: current.meetings)) }
+        return result
     }
 
     // MARK: - Row
@@ -163,11 +182,16 @@ enum PickyHubMeetingsPresentation {
         return parts.joined(separator: " · ")
     }
 
-    /// The right edge of a row: the start time of day, or for an upcoming meeting the day.
+    /// The right edge of a row: the day for an upcoming meeting, the start time of day for today's and yesterday's, and the date
+    /// for an older one (its section spans several days, so a time alone would not say which).
     static func rowTime(_ meeting: PickyMeetingSummary, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
         let date = referenceDate(meeting)
         if isUpcoming(meeting, now: now) { return dayLabel(date, now: now, calendar: calendar, locale: locale) }
-        return timeOfDay(date, calendar: calendar, locale: locale)
+        switch pastSectionKind(for: date, now: now, calendar: calendar) {
+        case .upcoming, .today, .yesterday: return timeOfDay(date, calendar: calendar, locale: locale)
+        case .thisWeek, .lastWeek, .month:
+            return date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month().day())
+        }
     }
 
     /// "Today", "Tomorrow", or the date.

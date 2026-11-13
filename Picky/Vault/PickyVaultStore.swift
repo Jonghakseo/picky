@@ -42,6 +42,10 @@ final class PickyVaultStore: ObservableObject {
         var values: any PickyVaultValueStoring
         /// How long a command waits for the Host's answer.
         var commandTimeout: Duration = .seconds(20)
+        /// How long after the app answered an agent's OTP registration its seed waits for the Host's list to show the OTP. The Host
+        /// publishes the list the moment it attaches the OTP, so a list this long after the answer without one means the Host did
+        /// not attach it (the turn stopped, the Pickle was deleted), and the seed is nobody's.
+        var otpEnrollGrace: Duration = .seconds(10)
 
         /// Sends nothing and keeps values in memory: for a Hub that has no connection (unit tests, renders).
         static let inert = Environment(send: { _ in }, log: { _ in }, values: PickyVaultInMemoryValueStore())
@@ -74,6 +78,9 @@ final class PickyVaultStore: ObservableObject {
     /// The same for an OTP seed written before the Host's list shows the item's `otp` (a registration from the Hub, or one an agent
     /// asked for): the cleanup of seeds whose item has no OTP must leave it alone.
     private var unconfirmedOtps: [String: AddState] = [:]
+    /// When a seed an agent's registration wrote (state `.succeeded`) stops being given the benefit of the doubt: the Host's answer
+    /// to the app's reply is a list that shows the OTP, and one that does not, after this, settles the seed as nobody's.
+    private var otpAnswerDeadlines: [String: ContinuousClock.Instant] = [:]
     private var maintenanceTail: Task<Void, Never> = Task {}
     private var valueCheckSequence = 0
     private var answers: [String: Task<Void, Never>] = [:]
@@ -160,6 +167,7 @@ final class PickyVaultStore: ObservableObject {
         // An item the Host took stays in its list; the first list of the next connection is the one to trust.
         unconfirmedAdds = unconfirmedAdds.filter { $0.value != .succeeded }
         unconfirmedOtps = unconfirmedOtps.filter { $0.value != .succeeded }
+        otpAnswerDeadlines = [:]
     }
 
     func apply(_ event: PickyVaultEvent) {
@@ -369,39 +377,38 @@ final class PickyVaultStore: ObservableObject {
     }
 
     /// An agent asked for an OTP to be registered from a screenshot of the page that shows its QR. The app reads the QR, keeps the
-    /// seed, and tells the Host only who it is for. The image is the Host's file: it is read, never deleted or moved.
+    /// seed, and tells the Host only who it is for. The image is the Host's file: it is read, never deleted or moved. A login that
+    /// already has an OTP (or one being added or removed) keeps its seed: the request is refused before anything is written.
     private func enroll(_ request: PickyVaultOtpEnrollRequest) {
-        let values = environment.values
         let requestID = request.requestId
         let itemID = request.itemId
         let imagePath = request.imagePath
         let generation = connectionGeneration
         answers[requestID] = Task { @MainActor [weak self] in
-            // Reading the image and the Keychain can take a moment, so both leave the main actor.
-            let outcome = await Task.detached { () -> Result<PickyTOTP, PickyVaultOtpEnrollFailure> in
+            // Reading the image can take a moment, so it leaves the main actor.
+            let read = await Task.detached { () -> Result<PickyTOTP, PickyVaultOtpEnrollFailure> in
                 switch PickyQRReader.totp(inFileAt: URL(fileURLWithPath: imagePath)) {
-                case .failure(.noQR): return .failure(.noQR)
+                case .failure(.noQR), .failure(.unreadable): return .failure(.noQR)
                 case .failure(.notAKey): return .failure(.unsupported)
-                case .success(let totp):
-                    do {
-                        try values.write(totp.normalizedLink, itemID: itemID, slot: .otp)
-                        return .success(totp)
-                    } catch {
-                        return .failure(.keychain(Self.describe(error)))
-                    }
+                case .success(let totp): return .success(totp)
                 }
             }.value
             guard let self else { return }
             defer { self.answers[requestID] = nil }
+            var outcome = read
+            if case .success(let totp) = read { outcome = await self.keepEnrolledSeed(totp, itemID: itemID, generation: generation) }
             let command: PickyCommandEnvelope
             switch outcome {
             case .success(let totp):
-                // The seed is the item's from now on, though the Host's list shows the OTP only after its answer to this.
-                self.unconfirmedOtps[itemID] = .succeeded
                 command = .completeVaultOtpEnroll(requestID, issuer: totp.issuer, account: totp.account)
             case .failure(.noQR):
                 command = .failVaultOtpEnroll(requestID, errorCode: PickyVaultOtpEnrollErrorCode.noQR)
             case .failure(.unsupported):
+                command = .failVaultOtpEnroll(requestID, errorCode: PickyVaultOtpEnrollErrorCode.unsupported)
+            case .failure(.alreadyHasOtp):
+                // The contract has no code for "already has one"; the Host refuses that before asking, so this is a race, and the
+                // nearest answer is that the app does not take this registration.
+                self.environment.log("vault otp enroll refused, the item has an OTP item=\(itemID)")
                 command = .failVaultOtpEnroll(requestID, errorCode: PickyVaultOtpEnrollErrorCode.unsupported)
             case .failure(.keychain(let description)):
                 self.environment.log("vault otp seed not saved item=\(itemID) error=\(description)")
@@ -417,6 +424,44 @@ final class PickyVaultStore: ObservableObject {
             } catch {
                 self.environment.log("vault otp enroll answer not sent request=\(requestID)")
             }
+            if case .success = outcome { self.awaitOtpAttached(itemID: itemID) }
+        }
+    }
+
+    /// Writes the seed an agent's registration read, unless the login has an OTP already (or one is being added or removed), which
+    /// the write would overwrite. Until the Host's list shows the OTP the seed is the item's (`.succeeded`).
+    private func keepEnrolledSeed(_ totp: PickyTOTP, itemID: String, generation: Int) async -> Result<PickyTOTP, PickyVaultOtpEnrollFailure> {
+        guard connectionGeneration == generation else { return .failure(.noQR) } // no one is waiting for the answer
+        guard item(id: itemID)?.otp == nil, unconfirmedOtps[itemID] == nil else { return .failure(.alreadyHasOtp) }
+        // Held while the Keychain is written, so a second registration or a Hub one for the item meets it as under way.
+        unconfirmedOtps[itemID] = .inFlight
+        let values = environment.values
+        let link = totp.normalizedLink
+        let write = await Task.detached { Result { try values.write(link, itemID: itemID, slot: .otp) } }.value
+        if case .failure(let error) = write {
+            if unconfirmedOtps[itemID] == .inFlight { unconfirmedOtps[itemID] = nil }
+            return .failure(.keychain(Self.describe(error)))
+        }
+        guard connectionGeneration == generation else {
+            // The Host that asked is gone and will not attach it; the next list (or this check, when it came already) settles it.
+            if unconfirmedOtps[itemID] == .inFlight { unconfirmedOtps[itemID] = nil }
+            scheduleValueCheck(deletesUnknown: true)
+            return .success(totp)
+        }
+        unconfirmedOtps[itemID] = .succeeded
+        return .success(totp)
+    }
+
+    /// After the app answered an agent's registration: the Host attaches the OTP and publishes the list at once. If a list seen
+    /// once the grace is over still shows none, the seed is nobody's and is deleted. Checked on every list, and on a timer so that
+    /// a quiet Host does not leave it behind until the next connection.
+    private func awaitOtpAttached(itemID: String) {
+        guard unconfirmedOtps[itemID] == .succeeded else { return }
+        let deadline = ContinuousClock.now + environment.otpEnrollGrace
+        otpAnswerDeadlines[itemID] = deadline
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            self?.settleUnconfirmedOtps()
         }
     }
 
@@ -591,7 +636,15 @@ final class PickyVaultStore: ObservableObject {
             switch state {
             case .inFlight: continue
             case .succeeded:
-                if withOtp.contains(itemID) { unconfirmedOtps[itemID] = nil }
+                if withOtp.contains(itemID) {
+                    unconfirmedOtps[itemID] = nil
+                    otpAnswerDeadlines[itemID] = nil
+                } else if let deadline = otpAnswerDeadlines[itemID], ContinuousClock.now >= deadline {
+                    // The Host answered long enough ago to have shown the OTP, and has not: it did not attach it.
+                    unconfirmedOtps[itemID] = nil
+                    otpAnswerDeadlines[itemID] = nil
+                    abandoned.insert(PickyVaultStoredValue(itemID, .otp))
+                }
             case .unknown(let generation):
                 if withOtp.contains(itemID) {
                     unconfirmedOtps[itemID] = nil
@@ -681,6 +734,8 @@ final class PickyVaultStore: ObservableObject {
 private nonisolated enum PickyVaultOtpEnrollFailure: Error, Sendable {
     case noQR
     case unsupported
+    /// The login has an OTP already, or one is being added or removed.
+    case alreadyHasOtp
     case keychain(String)
 }
 

@@ -149,6 +149,8 @@ struct PickyVaultRenderGalleryTests {
             findQROnScreen: { .failure(.noQR) }
         )
         let awsItem = detailStore.item(id: "aws")!
+        var awsPickleItem = awsItem
+        awsPickleItem.subject = .pickle
         let commands = PickySessionListViewModel(client: FakePickyAgentClient())
         let navigator = PickyHubNavigator()
         let modalHost = PickyHubModalHost()
@@ -201,6 +203,7 @@ struct PickyVaultRenderGalleryTests {
             Scene(name: "dialog-otp-add", width: 560) { dialog(PickyHubVaultOtpDialog(store: populated, item: awsItem, actions: hubActions, onClose: {}).padding(PickyHubTheme.Spacing.cardInset)) },
             Scene(name: "dialog-otp-read", width: 560) { dialog(PickyHubVaultOtpDialog(store: populated, item: awsItem, actions: hubActions, preloadedPreview: PickyVaultOtpPreview(totp: Self.otp), onClose: {}).padding(PickyHubTheme.Spacing.cardInset)) },
             Scene(name: "dialog-otp-sent", width: 560) { dialog(PickyHubVaultOtpDialog(store: populated, item: awsItem, actions: hubActions, preloadedDelegation: .main, onClose: {}).padding(PickyHubTheme.Spacing.cardInset)) },
+            Scene(name: "dialog-otp-sent-pickle", width: 560) { dialog(PickyHubVaultOtpDialog(store: populated, item: awsPickleItem, actions: hubActions, preloadedDelegation: .pickle("s9"), onClose: {}).padding(PickyHubTheme.Spacing.cardInset)) },
             Scene(name: "approval-pickle", width: PickyHUDDockLayout.detailWidth, backdrop: .hud) {
                 strip("지난 24시간 에러를 Sentry에서 가져올게요.") {
                     PickyQuestionBubbleView(request: pickleCard, cancelledAt: nil, isActiveRequest: true, commands: commands, draftStore: PickyQuestionDraftStore())

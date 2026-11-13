@@ -325,6 +325,8 @@ struct PickyHubVaultRow: View {
     let onApproval: (PickyVaultApprovalChoice) -> Void
     /// This Mac holds no value for the item, so no agent can use it until one is added.
     var isMissingValue = false
+    /// The login has an OTP on the Host's list, but this Mac holds no key for it.
+    var isMissingOtp = false
     @Environment(\.pickyAppFontScale) private var fontScale
     @Environment(\.pickyHubContentWidth) private var contentWidth
 
@@ -382,12 +384,12 @@ struct PickyHubVaultRow: View {
                             .foregroundColor(item.enabled ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
                             .lineLimit(1)
                         if item.otp != nil { PickyHubVaultOtpBadge() }
-                        if isMissingValue {
+                        if let missingNote = PickyVaultListPresentation.missingNote(valueMissing: isMissingValue, otpMissing: isMissingOtp) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .pickyFont(size: 11)
                                 .foregroundColor(PickyHubTheme.Colors.warning)
-                                .help(L10n.t("vault.row.missingValue"))
-                                .accessibilityLabel(Text(verbatim: L10n.t("vault.row.missingValue")))
+                                .help(missingNote)
+                                .accessibilityLabel(Text(verbatim: missingNote))
                         }
                     }
                     Text(verbatim: PickyVaultListPresentation.subtitle(item))

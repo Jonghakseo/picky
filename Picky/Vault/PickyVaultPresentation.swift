@@ -204,6 +204,14 @@ enum PickyVaultListPresentation {
         return more > 0 ? L10n.t("vault.row.hosts.more", first, Int64(more)) : first
     }
 
+    /// What the warning glyph beside an item's name says when this Mac lacks part of it: the value first (without it nothing works),
+    /// otherwise only the OTP key. Nil when the Mac holds everything.
+    static func missingNote(valueMissing: Bool, otpMissing: Bool) -> String? {
+        if valueMissing { return L10n.t("vault.row.missingValue") }
+        if otpMissing { return L10n.t("vault.row.missingOtp") }
+        return nil
+    }
+
     /// The row's second line: where the token goes (a login's site and username), and when it was last used.
     static func subtitle(_ item: PickyVaultItem, now: Date = Date()) -> String {
         var parts = [hostsText(item.target)]

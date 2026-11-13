@@ -18,15 +18,15 @@ nonisolated enum PickyBase32 {
     private static let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
     private static let values: [Character: UInt8] = Dictionary(uniqueKeysWithValues: alphabet.enumerated().map { ($0.element, UInt8($0.offset)) })
 
-    /// RFC 4648 Base32, any case. Spaces, hyphens, and `=` padding (which setup keys are grouped with) are ignored; any other
-    /// character, or an empty key, is not a key.
+    /// RFC 4648 Base32, any case. Whitespace of any kind (a line break, a no-break space), hyphens, and `=` padding (which setup keys
+    /// are grouped with) are ignored; any other character, or an empty key, is not a key.
     static func decode(_ text: String) -> Data? {
         var bytes: [UInt8] = []
         var buffer: UInt32 = 0
         var bits = 0
         var sawCharacter = false
         for character in text.uppercased() {
-            if character == " " || character == "-" || character == "=" || character == "\t" || character == "\n" { continue }
+            if character.isWhitespace || character == "-" || character == "=" { continue }
             guard let value = values[character] else { return nil }
             sawCharacter = true
             buffer = (buffer << 5) | UInt32(value)
@@ -186,10 +186,10 @@ nonisolated struct PickyTOTP: Equatable, Sendable {
             period = value
         }
 
-        // The label is `Issuer:account` or `account`; the `issuer` parameter wins over the label's prefix.
+        // The label is `Issuer:account` or `account`; the `issuer` parameter wins over the label's prefix. `path` is already decoded
+        // once; decoding it again would turn a literal `%3A` in an account into a colon.
         var label = components.path
         if label.hasPrefix("/") { label.removeFirst() }
-        label = label.removingPercentEncoding ?? label
         var labelIssuer: String?
         var account = label
         if let colon = label.firstIndex(of: ":") {
@@ -231,24 +231,27 @@ nonisolated enum PickyQRReader {
         return detector.features(in: image).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
     }
 
-    static func messages(inFileAt url: URL) -> [String] {
-        guard let image = CIImage(contentsOf: url) else { return [] }
+    /// Nil when the file is not an image this build can open (as opposed to an image with no QR code, which is an empty list).
+    static func messages(inFileAt url: URL) -> [String]? {
+        guard let image = CIImage(contentsOf: url) else { return nil }
         return messages(in: image)
     }
 
-    static func messages(in image: NSImage) -> [String] {
-        guard let tiff = image.tiffRepresentation, let ciImage = CIImage(data: tiff) else { return [] }
+    static func messages(in image: NSImage) -> [String]? {
+        guard let tiff = image.tiffRepresentation, let ciImage = CIImage(data: tiff) else { return nil }
         return messages(in: ciImage)
     }
 
     /// The setup the first QR code of the image carries. A QR that is not a time-based key (a web address, an export of several
     /// accounts) says why it is not one.
     static func totp(inFileAt url: URL) -> Result<PickyTOTP, PickyQRReadError> {
-        result(for: messages(inFileAt: url))
+        guard let found = messages(inFileAt: url) else { return .failure(.unreadable) }
+        return result(for: found)
     }
 
     static func totp(in image: NSImage) -> Result<PickyTOTP, PickyQRReadError> {
-        result(for: messages(in: image))
+        guard let found = messages(in: image) else { return .failure(.unreadable) }
+        return result(for: found)
     }
 
     /// The setup the first usable text among `messages` (what QR codes carried) holds.
@@ -272,6 +275,8 @@ nonisolated enum PickyQRReader {
 }
 
 nonisolated enum PickyQRReadError: Error, Equatable, Sendable {
+    /// The file or picture could not be opened as an image.
+    case unreadable
     /// The image has no QR code.
     case noQR
     /// A QR code was found, but it is not a time-based key.

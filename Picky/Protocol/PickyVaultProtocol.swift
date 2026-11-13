@@ -199,8 +199,9 @@ nonisolated enum PickyVaultAskTimeoutChange: Equatable, Sendable {
     case seconds(Int)
 }
 
-/// The settings of a login's OTP an update sets. Only what is set is sent; the app always sends all three so the Host's reading of an
-/// absent field (leave it, or fall back to the default) cannot change what the user chose.
+/// The settings of a login's OTP an update sets. Only what is set is sent. The Host leaves an absent field as the login has it
+/// (the Host's defaults when the login has no OTP yet), so a patch can change one number alone. The app sends all three when it
+/// re-adds a seed for an OTP the login already has, and only the approval and the notice time on a first registration.
 nonisolated struct PickyVaultOtpPatch: Codable, Equatable, Sendable {
     var approval: PickyVaultApproval?
     var notifySeconds: Int?

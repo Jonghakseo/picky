@@ -19,6 +19,10 @@ import ScreenCaptureKit
 enum PickyVaultOtpIssue: Error, Equatable, Sendable {
     /// The image has no QR code.
     case noQR
+    /// The file or picture could not be opened as an image.
+    case imageUnreadable
+    /// What was dropped on the zone could not be loaded at all.
+    case dropUnreadable
     /// Something was read, but it is not a time-based key Vault makes codes from.
     case key(PickyTOTPError)
     /// The clipboard has neither an image nor text.
@@ -29,6 +33,8 @@ enum PickyVaultOtpIssue: Error, Equatable, Sendable {
     var message: String {
         switch self {
         case .noQR: L10n.t("vault.otp.error.noQR")
+        case .imageUnreadable: L10n.t("vault.otp.error.imageUnreadable")
+        case .dropUnreadable: L10n.t("vault.otp.error.dropUnreadable")
         case .clipboardEmpty: L10n.t("vault.otp.error.clipboardEmpty")
         case .screen(let message): message
         case .key(let error):
@@ -58,15 +64,22 @@ enum PickyVaultOtpInput {
         PickyQRReader.totp(inFileAt: url).mapError(issue)
     }
 
+    /// What the clipboard was read as, so the dialog can say "QR code read" or "Setup key read" for what it did.
+    enum PasteboardOrigin: Equatable, Sendable {
+        case image
+        case text
+    }
+
     /// What the clipboard holds: a screenshot's QR first (a capture to the clipboard can be pasted right away), otherwise text.
-    static func totp(fromPasteboard pasteboard: NSPasteboard) -> Result<PickyTOTP, PickyVaultOtpIssue> {
+    /// `origin` is what was read, whether or not it made a key; absent when the clipboard held nothing to read.
+    static func read(fromPasteboard pasteboard: NSPasteboard) -> (result: Result<PickyTOTP, PickyVaultOtpIssue>, origin: PasteboardOrigin?) {
         if let image = NSImage(pasteboard: pasteboard), image.isValid {
-            return totp(fromImage: image)
+            return (totp(fromImage: image), .image)
         }
         if let text = pasteboard.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return totp(fromText: text)
+            return (totp(fromText: text), .text)
         }
-        return .failure(.clipboardEmpty)
+        return (.failure(.clipboardEmpty), nil)
     }
 
     /// True when the clipboard has something to read, so "Paste" can say there is nothing before it is pressed.
@@ -78,6 +91,7 @@ enum PickyVaultOtpInput {
     private nonisolated static func issue(_ error: PickyQRReadError) -> PickyVaultOtpIssue {
         switch error {
         case .noQR: .noQR
+        case .unreadable: .imageUnreadable
         case .notAKey(let reason): .key(reason)
         }
     }
@@ -131,6 +145,7 @@ enum PickyVaultScreenQRFinder {
             return PickyQRReader.totp(fromMessages: messages).mapError { error in
                 switch error {
                 case .noQR: .noQR
+                case .unreadable: .imageUnreadable
                 case .notAKey(let reason): .key(reason)
                 }
             }

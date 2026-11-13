@@ -162,7 +162,8 @@ struct PickyHubVaultContent: View {
                         onToggle: { change(item.id, PickyVaultItemPatch(enabled: $0)) },
                         onSubject: { change(item.id, PickyVaultItemPatch(subject: $0.subject)) },
                         onApproval: { change(item.id, $0.patch) },
-                        isMissingValue: store.itemsWithoutValue.contains(item.id) || store.itemsWithoutOtp.contains(item.id)
+                        isMissingValue: store.itemsWithoutValue.contains(item.id),
+                        isMissingOtp: store.itemsWithoutOtp.contains(item.id)
                     )
                 }
             }

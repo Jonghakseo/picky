@@ -67148,6 +67148,22 @@
         }
       }
     },
+    "vault.otp.delegate.sent.pickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handed over. You can follow along in the Pickle."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡겼어요. 피클에서 진행을 볼 수 있어요."
+          }
+        }
+      }
+    },
     "vault.otp.delegate.sent.hint": {
       "localizations": {
         "en": {
@@ -67208,6 +67224,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "클립보드에 이미지나 설정 키가 없어요."
+          }
+        }
+      }
+    },
+    "vault.otp.error.dropUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open what you dropped."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "놓은 항목을 열지 못했어요."
+          }
+        }
+      }
+    },
+    "vault.otp.error.imageUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the image."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미지를 열지 못했어요."
           }
         }
       }
@@ -68018,6 +68066,23 @@
           }
         }
       }
+    },
+    "vault.row.missingOtp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No OTP key on this Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 OTP 키가 없어요"
+          }
+        }
+      },
+      "comment": "Warning glyph beside a login's name in the list when only its OTP key is missing on this Mac."
     },
     "vault.row.missingValue": {
       "localizations": {

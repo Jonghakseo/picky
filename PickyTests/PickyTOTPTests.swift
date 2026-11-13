@@ -72,6 +72,11 @@ struct PickyTOTPTests {
         #expect(PickyBase32.encode(sha1Key) == key)
     }
 
+    @Test func aKeyPastedWithLineBreaksAndNoBreakSpacesIsStillTheKey() {
+        // Copied from a web page or a PDF: carriage returns, tabs, and the no-break space (U+00A0) come along.
+        #expect(PickyBase32.decode("GEZDGNBV\r\nGY3TQOJQ\u{00A0}GEZDGNBV\tGY3TQOJQ\r\n") == sha1Key)
+    }
+
     @Test func textThatIsNotBase32IsNotAKey() {
         #expect(PickyBase32.decode("") == nil)
         #expect(PickyBase32.decode("   ") == nil)
@@ -114,6 +119,13 @@ struct PickyTOTPTests {
         #expect(PickyTOTP.parse("otpauth://totp/x?secret=not-base32!") == .failure(.invalidSecret))
     }
 
+    @Test func aLabelIsDecodedOnceSoALiteralPercentSequenceInAnAccountSurvives() throws {
+        let totp = try PickyTOTP.parse("otpauth://totp/Acme:a%253Ab?secret=JBSWY3DP").get()
+        #expect(totp.issuer == "Acme" && totp.account == "a%3Ab")
+        // And it is stored and read back as the same account, not one with a colon in it.
+        #expect(try PickyTOTP.parse(totp.normalizedLink).get().account == "a%3Ab")
+    }
+
     @Test func theSameKeyInAnySpellingIsStoredAsTheSameLink() throws {
         let spellings = [
             "otpauth://totp/GitHub:me@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=GitHub",
@@ -154,6 +166,15 @@ struct PickyTOTPTests {
         #expect(PickyQRReader.totp(inFileAt: hotp) == .failure(.notAKey(.notTimeBased)))
     }
 
+    @Test func aFileThatIsNotAnImageIsToldApartFromAnImageWithoutAQrCode() throws {
+        let notAnImage = FileManager.default.temporaryDirectory.appendingPathComponent("picky-vault-test-\(UUID().uuidString).txt")
+        try Data("not an image".utf8).write(to: notAnImage)
+        defer { try? FileManager.default.removeItem(at: notAnImage) }
+        #expect(PickyQRReader.totp(inFileAt: notAnImage) == .failure(.unreadable))
+        #expect(PickyVaultOtpInput.totp(fromFileAt: notAnImage) == .failure(.imageUnreadable))
+        #expect(PickyVaultOtpIssue.imageUnreadable.message != PickyVaultOtpIssue.noQR.message)
+    }
+
     @Test func aMigrationExportIsRefusedWithItsOwnReason() throws {
         let export = try PickyVaultTestQR.writeFile(for: "otpauth-migration://offline?data=CjEKCkhlbGxvId6tvu8SGAoGZ2l0aHViEgZnaXRodWIgASgBMAIQARgBIAA%3D")
         defer { try? FileManager.default.removeItem(at: export) }
@@ -167,7 +188,7 @@ struct PickyTOTPTests {
         let notAKey = PickyVaultOtpInput.totp(fromText: "hello, there!")
         #expect(notAKey == .failure(.key(.notAKey)))
         // Every reason has a sentence of its own.
-        let reasons: [PickyVaultOtpIssue] = [.noQR, .clipboardEmpty, .key(.notAKey), .key(.notTimeBased), .key(.migrationExport), .key(.unsupported), .key(.invalidSecret)]
+        let reasons: [PickyVaultOtpIssue] = [.noQR, .imageUnreadable, .dropUnreadable, .clipboardEmpty, .key(.notAKey), .key(.notTimeBased), .key(.migrationExport), .key(.unsupported), .key(.invalidSecret)]
         #expect(Set(reasons.map(\.message)).count == reasons.count)
     }
 }

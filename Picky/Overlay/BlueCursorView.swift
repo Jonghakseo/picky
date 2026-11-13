@@ -720,7 +720,8 @@ struct BlueCursorView: View {
             if isCursorOnThisScreen,
                PickyMainActivityOverlayPolicy.shouldShow(
                     hasActivities: !mainActivityChipPresentationCache.presentation.models.isEmpty,
-                    hasPendingQuestion: mainActivityChipPresentationCache.presentation.isQuestionPending
+                    hasPendingQuestion: mainActivityChipPresentationCache.presentation.isQuestionPending,
+                    questionPanelIsOnThisScreen: companionManager.mainQuestionPanelScreenFrame == screenFrame
                ) {
                 PickyCursorBubblePlacementLayout(
                     cursorPosition: compactCursorChromePlacementIsPreferred ? systemCursorPosition : cursorPosition,

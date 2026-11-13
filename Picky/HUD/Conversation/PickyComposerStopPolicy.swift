@@ -20,7 +20,7 @@ enum PickyComposerStopPolicy {
     }
 
     static func message(for error: Error, at status: PickySessionStatus) -> String? {
-        stopErrorExpires(at: status) ? nil : error.localizedDescription
+        stopErrorExpires(at: status) ? nil : PickyAsyncControlFailureCopy(error, action: .stop).message
     }
 
     /// Whether a stop needs the user to decide what happens to running background tasks.

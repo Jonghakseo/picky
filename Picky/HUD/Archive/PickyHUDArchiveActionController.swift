@@ -7,6 +7,8 @@ import Foundation
 final class PickyHUDArchiveActionController: ObservableObject {
     @Published private(set) var choiceSessionID: String?
     @Published private(set) var error: String?
+    /// The original error text behind `error`, for "Copy Error Details".
+    @Published private(set) var errorDetails: String?
     @Published private(set) var errorTitleKey = "hud.asyncTasks.archiveError.title"
 
     private struct Request {
@@ -38,7 +40,7 @@ final class PickyHUDArchiveActionController: ObservableObject {
             } catch PickyAsyncControlError.archiveChoiceRequired {
                 choiceSessionID = request.sessionID
             } catch {
-                presentArchiveError(error)
+                presentArchiveError(error, mode: nil)
                 finish(request)
             }
         }
@@ -53,7 +55,7 @@ final class PickyHUDArchiveActionController: ObservableObject {
                 request.onConfirmed(request.sessionID)
             } catch {
                 // A changed owner/revision is an error, never a new implicit approval.
-                presentArchiveError(error)
+                presentArchiveError(error, mode: mode)
             }
             finish(request)
         }
@@ -67,6 +69,7 @@ final class PickyHUDArchiveActionController: ObservableObject {
 
     func dismissError() {
         error = nil
+        errorDetails = nil
         startNext()
     }
 
@@ -79,12 +82,16 @@ final class PickyHUDArchiveActionController: ObservableObject {
 
     func presentStopError(_ error: Error) {
         errorTitleKey = "hud.asyncTasks.stopError.title"
-        self.error = L10n.t("hud.asyncTasks.stopError", error.localizedDescription)
+        present(PickyAsyncControlFailureCopy(error, action: .stop))
     }
 
-    private func presentArchiveError(_ error: Error) {
+    private func presentArchiveError(_ error: Error, mode: PickyAsyncTaskCommand.ArchiveMode?) {
         errorTitleKey = "hud.asyncTasks.archiveError.title"
-        self.error = (error as? PickyAsyncControlError) == .unsupported
-            ? L10n.t("hud.asyncTasks.archiveError.coverage") : error.localizedDescription
+        present(PickyAsyncControlFailureCopy(error, action: .archive(stoppedFirst: mode == .stopThenArchive)))
+    }
+
+    private func present(_ copy: PickyAsyncControlFailureCopy) {
+        errorDetails = copy.details
+        error = copy.message
     }
 }

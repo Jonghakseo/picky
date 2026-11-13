@@ -860,12 +860,14 @@
         "agentd/src/features/memory/memory-store.ts",
         "agentd/src/features/memory/memory-tools.ts",
         "agentd/src/runtime/picky-memory-extension.ts",
+        "agentd/src/runtime/task/worker-memory.ts",
         "agentd/src/runtime/replaced-extensions.ts",
         "agentd/src/domain/curated-package-safety.ts"
       ],
       "watchFor": [
         "Any storage.ts change that alters the file format; the port and its fixtures must move in the same change.",
-        "Tool behavior fixes worth porting (search ranking, age note, session memories)."
+        "Tool behavior fixes worth porting (search ranking, age note, session memories).",
+        "How the package registers its commands and tools and appends its index: a Task worker runs beside an installed copy and recognizes it by its commands."
       ],
       "security": {
         "level": "normal",

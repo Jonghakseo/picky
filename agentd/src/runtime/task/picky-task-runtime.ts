@@ -57,6 +57,16 @@ export function taskWorkerMcpArgs(): string[] {
   ];
 }
 
+/** The worker's memory: Picky's own tools and index, on the same files as its other sessions (`worker-memory`). */
+export function taskWorkerMemoryArgs(): string[] {
+  return ["--extension", resolveWorkerExtensionPath("worker-memory", "memory")];
+}
+
+/** Every private extension a worker is started with, besides the bridge. */
+export function taskWorkerExtensionArgs(): string[] {
+  return [...taskWorkerMcpArgs(), ...taskWorkerMemoryArgs()];
+}
+
 /**
  * Workers run agentd's bundled Pi CLI with the same agent directory, credentials, resources, and
  * MCP servers as the main Picky agent.
@@ -67,7 +77,7 @@ export function createPickyTaskWorkerFactory(options: PickyTaskWorkerOptions): W
     env: taskWorkerEnvironment(options.env ?? process.env, options.internalBinDir),
     ...(options.nodePath ? { nodePath: options.nodePath } : {}),
     excludeTools: [...WORKER_UNATTENDED_EXCLUDED_TOOLS],
-    extraArgs: taskWorkerMcpArgs(),
+    extraArgs: taskWorkerExtensionArgs(),
   }, events);
 }
 

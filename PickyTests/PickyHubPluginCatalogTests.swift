@@ -47,11 +47,11 @@ struct PickyHubPluginCatalogTests {
             plugins: [
                 PickyCuratedPlugin.clipboard,
                 PickyCuratedPlugin.diffReview,
-                PickyCuratedPlugin.memoryLayer,
                 PickyCuratedPlugin.webAccess,
                 PickyCuratedPlugin.excalidraw,
                 PickyCuratedPlugin.vccKo,
                 // Picky already ships these, so they never take a recommendation slot.
+                PickyCuratedPlugin.memoryLayer,
                 PickyCuratedPlugin.autoName,
                 PickyCuratedPlugin.askUserQuestion,
                 PickyCuratedPlugin.enhancedBash,
@@ -66,7 +66,7 @@ struct PickyHubPluginCatalogTests {
         )
 
         // Not-installed pool items in declared order, then installed ones; diff-review is outside the pool.
-        #expect(catalog.recommended.map(\.id) == ["web-access", "excalidraw", "vcc-ko", "memory-layer"])
+        #expect(catalog.recommended.map(\.id) == ["web-access", "excalidraw", "vcc-ko", "clipboard"])
     }
 
     @Test func recommendedFillsWithInstalledWhenFewAreLeft() {
@@ -74,7 +74,7 @@ struct PickyHubPluginCatalogTests {
             plugins: [
                 PickyCuratedPlugin.webAccess,
                 PickyCuratedPlugin.excalidraw,
-                PickyCuratedPlugin.memoryLayer
+                PickyCuratedPlugin.vccKo
             ],
             statusForSource: { $0 == PickyCuratedPlugin.excalidraw.source ? .notInstalled : .installed(isPinned: false) }
         )
@@ -83,7 +83,7 @@ struct PickyHubPluginCatalogTests {
             pluginReloadController: PickyPluginReloadController(client: HubPluginFanoutClient())
         )
 
-        #expect(catalog.recommended.map(\.id) == ["excalidraw", "memory-layer", "web-access"])
+        #expect(catalog.recommended.map(\.id) == ["excalidraw", "web-access", "vcc-ko"])
     }
 
     @Test func installPublishesLocalizedSuccessFeedback() async throws {
@@ -734,7 +734,7 @@ struct PickyHubPluginCatalogTests {
         #expect(fixture.packageCommands.isEmpty)
     }
 
-    @Test(arguments: ["ask-user-question", "enhanced-bash", "subagent", "bash-async", "auto-name"])
+    @Test(arguments: ["ask-user-question", "enhanced-bash", "subagent", "bash-async", "auto-name", "memory-layer"])
     func installedPluginPickyAlreadyShipsCanBeRemovedWithoutInstallingAnything(id: String) async throws {
         let plugin = try #require(Self.builtInPlugins.first { $0.id == id })
         let fixture = try RecommendationCatalogFixture(installed: [plugin.source], plugins: Self.builtInPlugins)
@@ -818,7 +818,7 @@ struct PickyHubPluginCatalogTests {
         #expect(catalog.item(id: "generative-ui")?.isInstalled == true)
     }
 
-    private static let builtInPlugins: [PickyCuratedPlugin] = [.askUserQuestion, .enhancedBash, .subagent, .bashAsync, .autoName]
+    private static let builtInPlugins: [PickyCuratedPlugin] = [.askUserQuestion, .enhancedBash, .subagent, .bashAsync, .autoName, .memoryLayer]
 
     /// Whatever the feedback line says, the installed Cron card keeps its common actions.
     private func expectCommonCronActions(_ item: PickyHubPluginItem) {

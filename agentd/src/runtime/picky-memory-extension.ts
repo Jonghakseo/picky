@@ -1,14 +1,19 @@
-import { defineTool, type ExtensionAPI, type ExtensionContext, type InlineExtension } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ExtensionAPI, type ExtensionContext, type InlineExtension, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { logAgentd } from "../local-log.js";
 import { MemoryToolbox, toolMemoryId, type AgentMemorySession, type MemoryToolContext, type MemoryToolResult, type MemoryToolStore, type ToolMemory } from "../features/memory/memory-tools.js";
 import type { MemoryTier } from "../features/memory/types.js";
+import { isExtensionOfPackage, MEMORY_LAYER_PACKAGE_FOLDER } from "./replaced-extensions.js";
 
 /**
- * Long-term memory for every Picky session: the `memory_remember`, `memory_recall`, `memory_forget`, and `memory_list`
- * tools and the `[Memory Layer]` title index appended to the system prompt each turn. It replaces the user-installed
- * `@ryan_nookpi/pi-extension-memory-layer` inside Picky (`replaced-extensions.ts` leaves that package out), with the
- * same tool names, replies, and files under `~/.pi/memory`, so memories saved before and by a Pi CLI keep working.
+ * Long-term memory for every Pi session Picky runs (the main agent, Pickles, and Task workers): the `memory_remember`,
+ * `memory_recall`, `memory_forget`, and `memory_list` tools and the `[Memory Layer]` title index appended to the system
+ * prompt each turn. It replaces the user-installed `@ryan_nookpi/pi-extension-memory-layer` inside Picky, with the same
+ * tool names, replies, and files under `~/.pi/memory`, so memories saved before and by a Pi CLI keep working.
+ *
+ * The main agent and Pickles get it as an inline extension, and `replaced-extensions.ts` leaves the package out of
+ * those sessions. A Task worker is the bundled Pi CLI in its own process, which loads the user's packages itself and
+ * offers no way to leave one out, so `task/worker-memory.ts` installs it beside them (`besideUserExtensions`).
  *
  * Left out on purpose: the `/remember` and `/memory` commands. They open terminal dialogs Picky has no surface for;
  * the Hub Memory page lists, edits, and deletes memories instead. The one-time `user.json` migration of releases
@@ -20,6 +25,21 @@ export const PICKY_MEMORY_EXTENSION_NAME = "picky-memory";
 export interface PickyMemoryAccess {
   store: MemoryToolStore;
   projectIdOf: (cwd: string) => Promise<string>;
+  /** Where a failure that must not fail the turn is noted. Defaults to agentd's log. */
+  log?: (message: string, fields: Record<string, string | number>) => void;
+}
+
+export interface PickyMemoryInstallOptions {
+  /**
+   * Set in a process that also loads the user's own extensions, where the Memory Layer package may be one of them.
+   *
+   * - The tools are registered when the session starts, not while extensions load. The CLI exits when two
+   *   extensions register one tool name during loading; a later registration is not checked, and the first extension
+   *   in load order then answers the name. Extensions given on the command line load first, so that is this one.
+   * - While the package is loaded it appends the same index after this handler, so this one does not append a second
+   *   copy. It still records which memories the index listed.
+   */
+  besideUserExtensions?: boolean;
 }
 
 const ScopeSchema = Type.Union([Type.Literal("agent"), Type.Literal("user"), Type.Literal("project")], {
@@ -58,77 +78,91 @@ export function createPickyMemoryExtension(access: PickyMemoryAccess, sessionId:
   return {
     name: PICKY_MEMORY_EXTENSION_NAME,
     hidden: true,
-    factory: (pi) => {
-      const toolbox = new MemoryToolbox({
-        store: access.store,
-        projectIdOf: access.projectIdOf,
-        log: (message, fields) => logAgentd(message, { sessionId, ...fields }),
-      });
-      const context = (ctx: ExtensionContext): MemoryToolContext => ({ cwd: ctx.cwd, agent: agentMemorySession(pi, ctx) });
-      const reply = (result: MemoryToolResult) => ({ content: [{ type: "text" as const, text: result.text }], details: result.details });
-      const failing = async (label: string, work: () => Promise<MemoryToolResult>) => {
-        try {
-          return reply(await work());
-        } catch (error) {
-          throw new Error(`${label} failed: ${error instanceof Error ? error.message : "unknown"}`);
-        }
-      };
-
-      pi.registerTool(defineTool({
-        name: "memory_remember",
-        label: "Memory Remember",
-        description:
-          "Save a fact, rule, or lesson to the user's long-term memory. " +
-          "Call this when the user asks you to remember something, or states a rule or preference to apply from now on. " +
-          "Choose a scope: 'agent' for the current session only, 'user' for cross-project preferences, " +
-          "or 'project' for repo-specific decisions. Choose a tier: profile (highest priority), log, or note; it defaults to profile. " +
-          "Saving a title that already exists in the same scope and topic replaces that memory.",
-        parameters: RememberParams,
-        execute: (_toolCallId, params, _signal, _onUpdate, ctx) => failing("Remember", () => toolbox.remember(params, context(ctx))),
-      }));
-
-      pi.registerTool(defineTool({
-        name: "memory_recall",
-        label: "Memory Recall",
-        description:
-          "Search explicitly saved facts, preferences, and rules across user, project, and current-session memory scopes, not conversation history. " +
-          "memory_recall({ query }) returns matching summaries ordered profile, log, note. " +
-          "memory_recall({ id }) returns one entry, while scope and tier filters apply to every mode.",
-        parameters: RecallParams,
-        execute: (_toolCallId, params, _signal, _onUpdate, ctx) => failing("Recall", () => toolbox.recall(params, context(ctx))),
-      }));
-
-      pi.registerTool(defineTool({
-        name: "memory_forget",
-        label: "Memory Forget",
-        description:
-          "Remove a memory from active recall by its ID from memory_recall({ query }). " +
-          "User/project entries are deleted from storage; agent entries are logically deleted and remain in session history. " +
-          "Use when the user asks you to forget something, or a stored rule is no longer valid.",
-        parameters: ForgetParams,
-        execute: (_toolCallId, params, _signal, _onUpdate, ctx) => failing("Forget", () => toolbox.forget(params, context(ctx))),
-      }));
-
-      pi.registerTool(defineTool({
-        name: "memory_list",
-        label: "Memory List",
-        description: "List accessible memories. Optionally filter by scope (agent, user, project) and tier (profile, log, note).",
-        parameters: ListParams,
-        execute: (_toolCallId, params, _signal, _onUpdate, ctx) => failing("List", () => toolbox.list(params, context(ctx))),
-      }));
-
-      pi.on("before_agent_start", async (event, ctx) => {
-        try {
-          const index = await toolbox.indexPrompt(context(ctx));
-          return index ? { systemPrompt: event.systemPrompt + index } : undefined;
-        } catch (error) {
-          // A turn runs without the index rather than failing on it.
-          logAgentd("memory index not built", { sessionId, error: error instanceof Error ? error.message : String(error) });
-          return undefined;
-        }
-      });
-    },
+    factory: (pi) => installPickyMemory(pi, access, sessionId),
   };
+}
+
+/** Whether the Memory Layer package is loaded in this process. It registers its commands while extensions load. */
+function memoryLayerPackageLoaded(pi: Pick<ExtensionAPI, "getCommands">): boolean {
+  return pi.getCommands().some((command) => command.source === "extension" && isExtensionOfPackage(command.sourceInfo.path, MEMORY_LAYER_PACKAGE_FOLDER));
+}
+
+export function installPickyMemory(pi: ExtensionAPI, access: PickyMemoryAccess, sessionId: string, options: PickyMemoryInstallOptions = {}): void {
+  const log = access.log ?? logAgentd;
+  const toolbox = new MemoryToolbox({
+    store: access.store,
+    projectIdOf: access.projectIdOf,
+    log: (message, fields) => log(message, { sessionId, ...fields }),
+  });
+  const context = (ctx: ExtensionContext): MemoryToolContext => ({ cwd: ctx.cwd, agent: agentMemorySession(pi, ctx) });
+  const reply = (result: MemoryToolResult) => ({ content: [{ type: "text" as const, text: result.text }], details: result.details });
+  const failing = async (label: string, work: () => Promise<MemoryToolResult>) => {
+    try {
+      return reply(await work());
+    } catch (error) {
+      throw new Error(`${label} failed: ${error instanceof Error ? error.message : "unknown"}`);
+    }
+  };
+
+  const tools: ToolDefinition[] = [defineTool({
+    name: "memory_remember",
+    label: "Memory Remember",
+    description:
+      "Save a fact, rule, or lesson to the user's long-term memory. " +
+      "Call this when the user asks you to remember something, or states a rule or preference to apply from now on. " +
+      "Choose a scope: 'agent' for the current session only, 'user' for cross-project preferences, " +
+      "or 'project' for repo-specific decisions. Choose a tier: profile (highest priority), log, or note; it defaults to profile. " +
+      "Saving a title that already exists in the same scope and topic replaces that memory.",
+    parameters: RememberParams,
+    execute: (_toolCallId, params, _signal, _onUpdate, ctx) => failing("Remember", () => toolbox.remember(params, context(ctx))),
+  }), defineTool({
+    name: "memory_recall",
+    label: "Memory Recall",
+    description:
+      "Search explicitly saved facts, preferences, and rules across user, project, and current-session memory scopes, not conversation history. " +
+      "memory_recall({ query }) returns matching summaries ordered profile, log, note. " +
+      "memory_recall({ id }) returns one entry, while scope and tier filters apply to every mode.",
+    parameters: RecallParams,
+    execute: (_toolCallId, params, _signal, _onUpdate, ctx) => failing("Recall", () => toolbox.recall(params, context(ctx))),
+  }), defineTool({
+    name: "memory_forget",
+    label: "Memory Forget",
+    description:
+      "Remove a memory from active recall by its ID from memory_recall({ query }). " +
+      "User/project entries are deleted from storage; agent entries are logically deleted and remain in session history. " +
+      "Use when the user asks you to forget something, or a stored rule is no longer valid.",
+    parameters: ForgetParams,
+    execute: (_toolCallId, params, _signal, _onUpdate, ctx) => failing("Forget", () => toolbox.forget(params, context(ctx))),
+  }), defineTool({
+    name: "memory_list",
+    label: "Memory List",
+    description: "List accessible memories. Optionally filter by scope (agent, user, project) and tier (profile, log, note).",
+    parameters: ListParams,
+    execute: (_toolCallId, params, _signal, _onUpdate, ctx) => failing("List", () => toolbox.list(params, context(ctx))),
+  })] as ToolDefinition[];
+
+  if (options.besideUserExtensions) {
+    let registered = false;
+    pi.on("session_start", () => {
+      if (registered) return;
+      registered = true;
+      for (const tool of tools) pi.registerTool(tool);
+    });
+  } else {
+    for (const tool of tools) pi.registerTool(tool);
+  }
+
+  pi.on("before_agent_start", async (event, ctx) => {
+    try {
+      const index = await toolbox.indexPrompt(context(ctx));
+      if (!index || (options.besideUserExtensions && memoryLayerPackageLoaded(pi))) return undefined;
+      return { systemPrompt: event.systemPrompt + index };
+    } catch (error) {
+      // A turn runs without the index rather than failing on it.
+      log("memory index not built", { sessionId, error: error instanceof Error ? error.message : String(error) });
+      return undefined;
+    }
+  });
 }
 
 // ── Session memories ─────────────────────────────────────────────────────────

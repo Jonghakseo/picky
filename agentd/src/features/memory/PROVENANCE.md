@@ -9,7 +9,7 @@ Picky's memory is a port of `@ryan_nookpi/pi-extension-memory-layer` 0.7.0 (MIT,
 | `../../runtime/picky-memory-extension.ts` | `index.ts`, `types.ts`, `agent-store.ts` | Tool registration and parameters, the `before_agent_start` hook, and session (`agent`) memories in `memory-layer-agent` / `memory-layer-agent-delete` session entries |
 | `../memory-dreaming/project-of-cwd.ts` | `project-id.ts` | The project ID of a working folder |
 
-Nothing imports the extension. `../../runtime/replaced-extensions.ts` leaves an installed copy out of Picky's sessions.
+Nothing imports the extension. `../../runtime/replaced-extensions.ts` leaves an installed copy out of the main agent's and Pickles' sessions. A Task worker is a separate Pi CLI process that cannot leave a package out, so `../../runtime/task/worker-memory.ts` runs beside an installed copy: it answers the tools and lets the copy append the index (`docs/memory-dreaming.md`, "내장 메모리").
 
 Not ported: the `/remember` and `/memory` commands and their terminal UI (`ui.ts`, `tool-render.ts`), and the one-time `user.json` migration of releases before 0.3.
 

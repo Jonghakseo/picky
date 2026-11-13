@@ -11,11 +11,16 @@ type ExtensionsOverride = NonNullable<ResourceLoaderOptions["extensionsOverride"
  * - `pi-extension-memory-layer`: Picky has the memory tools and the memory index itself (`picky-memory-extension.ts`), on
  *   the same files. Loading both would register every memory tool twice and append the index twice.
  */
-const REPLACED_PACKAGE_FOLDERS = ["pi-extension-auto-name", "pi-extension-memory-layer"] as const;
+export const MEMORY_LAYER_PACKAGE_FOLDER = "pi-extension-memory-layer";
+const REPLACED_PACKAGE_FOLDERS = ["pi-extension-auto-name", MEMORY_LAYER_PACKAGE_FOLDER] as const;
 
 export function isReplacedExtensionPath(path: string): boolean {
-  const segments = path.split(/[\\/]/);
-  return REPLACED_PACKAGE_FOLDERS.some((folder) => segments.includes(folder));
+  return REPLACED_PACKAGE_FOLDERS.some((folder) => isExtensionOfPackage(path, folder));
+}
+
+/** Whether an extension file belongs to the package installed in a folder of this name. */
+export function isExtensionOfPackage(path: string, packageFolder: string): boolean {
+  return path.split(/[\\/]/).includes(packageFolder);
 }
 
 /** `options` with the replaced packages filtered out after any override it already had. */

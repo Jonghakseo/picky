@@ -1241,13 +1241,12 @@ final class PickyHubRenderGalleryFixture {
             try packageSettings.write(to: directory.appendingPathComponent("settings.json"))
         }
         let curated = PickyCuratedPluginsViewModel(
-            plugins: packageSettings == nil ? [.diffReview, .delayedAction, .cron, .memoryLayer] : PickyCuratedPlugin.curatedDefaults,
+            plugins: packageSettings == nil ? [.diffReview, .delayedAction, .cron] : PickyCuratedPlugin.curatedDefaults,
             statusForSource: { source in
                 if packageSettings != nil {
                     return PickyCuratedPluginInstaller.status(source: source, homeURL: packageHome)
                 }
-                // Memory Layer installed so the Memory page shows its list.
-                return [PickyCuratedPlugin.diffReview.source, PickyCuratedPlugin.memoryLayer.source].contains(source) ? .installed(isPinned: false) : .notInstalled
+                return source == PickyCuratedPlugin.diffReview.source ? .installed(isPinned: false) : .notInstalled
             },
             installedVersionForSource: { _ in packageSettings == nil ? "1.2.3" : nil }
         )

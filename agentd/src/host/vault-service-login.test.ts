@@ -713,7 +713,7 @@ describe("setting up a one-time code through Picky (10.5)", () => {
     expect(path.dirname(tab.shots[0]!.filePath)).toBe(tmpDir);
     expect(app.enrollRequests[0]).toMatchObject({ itemId: ITEM_ID, imagePath: tab.shots[0]!.filePath, existedThen: true });
     expect(existsSync(tab.shots[0]!.filePath)).toBe(false);
-    expect(store.get(ITEM_ID)).toMatchObject({ otp: { approval: "ask", notifySeconds: 5 } });
+    expect(store.get(ITEM_ID)).toMatchObject({ otp: { approval: "notify", notifySeconds: 5 } });
     expect(uses()[0]).toMatchObject({ route: "otpEnroll", outcome: "used", approval: "asked" });
   });
 
@@ -842,7 +842,7 @@ describe("setting up a one-time code: what happens while the app reads the pictu
   it("attaches the code once the app has answered when nothing changed meanwhile", async () => {
     const held = await holdTheApp();
     expect(await held.answer()).toMatchObject({ value: { status: "done" } });
-    expect(store.get(ITEM_ID)).toMatchObject({ otp: { approval: "ask" } });
+    expect(store.get(ITEM_ID)).toMatchObject({ otp: { approval: "notify" } });
   });
 
   it("does not attach it when the turn was stopped while the app read the picture", async () => {
@@ -899,9 +899,9 @@ describe("setting up a one-time code: what happens while the app reads the pictu
 describe("a login's items (10.3)", () => {
   it("keeps the one-time code settings: registered with defaults, changed, and removed", () => {
     login();
-    expect(service.updateItem(ITEM_ID, { otp: { notifySeconds: 8 } })).toMatchObject({ otp: { approval: "ask", notifySeconds: 8 } });
-    expect(store.get(ITEM_ID)).toMatchObject({ otp: { approval: "ask", notifySeconds: 8 } });
-    expect(service.updateItem(ITEM_ID, { otp: { approval: "notify", askTimeoutSeconds: 30 } })).toMatchObject({ otp: { approval: "notify", notifySeconds: 8, askTimeoutSeconds: 30 } });
+    expect(service.updateItem(ITEM_ID, { otp: { notifySeconds: 8 } })).toMatchObject({ otp: { approval: "notify", notifySeconds: 8 } });
+    expect(store.get(ITEM_ID)).toMatchObject({ otp: { approval: "notify", notifySeconds: 8 } });
+    expect(service.updateItem(ITEM_ID, { otp: { approval: "ask", askTimeoutSeconds: 30 } })).toMatchObject({ otp: { approval: "ask", notifySeconds: 8, askTimeoutSeconds: 30 } });
     expect(service.updateItem(ITEM_ID, { otp: { askTimeoutSeconds: null } }).kind === "login" && store.get(ITEM_ID)).not.toHaveProperty("otp.askTimeoutSeconds");
     const removed = service.updateItem(ITEM_ID, { otp: null });
     expect(removed).not.toHaveProperty("otp");

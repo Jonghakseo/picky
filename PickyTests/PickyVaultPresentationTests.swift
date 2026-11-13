@@ -239,6 +239,24 @@ struct PickyVaultPresentationTests {
         #expect(item.subject == .pickle && item.approval == .ask && item.askTimeoutSeconds == 30 && item.enabled == false)
     }
 
+    @Test func aNewItemStartsAtNotifyThenUseAfterFiveSeconds() throws {
+        var token = PickyVaultFormValues()
+        token.name = "Linear API"
+        token.token = "lin_api_x"
+        token.hostsText = "api.linear.app"
+        var login = PickyVaultFormValues()
+        login.kind = .login
+        login.name = "GitHub"
+        login.password = "pw"
+        login.hostsText = "github.com"
+
+        for form in [token, login] {
+            #expect(form.approval == .notify(seconds: 5))
+            let item = try form.newItem().get()
+            #expect(item.approval == .notify && item.notifySeconds == 5 && item.askTimeoutSeconds == nil)
+        }
+    }
+
     @Test func theFirstThingToFixIsTheNameThenTheTokenThenTheTarget() {
         var form = PickyVaultFormValues()
         #expect(form.newItem() == .failure(.nameMissing))
@@ -536,7 +554,7 @@ struct PickyVaultPresentationTests {
         #expect(odd.contains(.notify(seconds: 7)))
         // What the list shows while the Host's answer is on its way.
         let applied = login(otp: otp).applying(PickyVaultApprovalChoice.direct.otpPatch)
-        #expect(applied.otp?.approval == .direct && applied.approval == .ask)
+        #expect(applied.otp?.approval == .direct && applied.approval == login(otp: otp).approval)
         #expect(login(otp: otp).applying(PickyVaultItemPatch(otp: .remove)).otp == nil)
     }
 

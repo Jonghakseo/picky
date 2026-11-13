@@ -184,7 +184,8 @@ struct PickyVaultFormValues: Equatable, Sendable {
     var methods: Set<String> = []
     var pathsText = ""
     var subject: PickyVaultSubjectChoice = .both
-    var approval: PickyVaultApprovalChoice = .ask
+    /// A new item starts at "notify, use after 5 seconds" (the Host's default too; docs/vault-implementation.md 4).
+    var approval: PickyVaultApprovalChoice = .notify(seconds: 5)
     var enabled = true
 
     init() {}

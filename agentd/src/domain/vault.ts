@@ -455,12 +455,24 @@ export interface VaultBeginInput {
   action: VaultAction;
 }
 
+/**
+ * What a browser route's request says when the daemon gave up waiting for the Host (the Host may still have been typing). The tool
+ * tells the agent to look at the page before anything is sent again; a request's own timeout is told apart by this text.
+ */
+export const VAULT_BROWSER_TIMED_OUT = "The Vault did not finish in time";
+
+/** The tool call a `resolve` answers: which route it was and its id, so a daemon that gives up can tell the Host to stop. */
+export interface VaultResolveCall {
+  route: VaultRoute;
+  callId: string;
+}
+
 /** The Vault as an agent's tools see it. The daemon implements it over its link to the Host; tests fake it. */
 export interface VaultAccess {
   /** The items this session may use: no value. */
   list(sessionId: string): Promise<VaultListedItem[]>;
   begin(sessionId: string, input: VaultBeginInput): Promise<VaultOutcome>;
-  resolve(sessionId: string, ticketId: string, decision: VaultDecision): Promise<VaultOutcome>;
+  resolve(sessionId: string, ticketId: string, decision: VaultDecision, call?: VaultResolveCall): Promise<VaultOutcome>;
   /** The turn of tool call `callId` was stopped. Does not wait on, and does not undo, a request that was already sent. */
   cancel(sessionId: string, callId: string): Promise<void>;
 }

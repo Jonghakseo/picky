@@ -41,9 +41,26 @@ describe("reading a tab's address", () => {
 
   it("is unavailable when the tab is not in the list or the engine is out of reach, and failed when the engine says so", async () => {
     await expect(harness(() => reply("", { pages: [{ id: 1, url: "https://a.example/" }] })).browser.pageUrl("3")).rejects.toMatchObject({ kind: "unavailable" });
-    await expect(harness(() => reply("", {})).browser.pageUrl("3")).rejects.toMatchObject({ kind: "unavailable" });
+    await expect(harness(() => reply("", { pages: [] })).browser.pageUrl("3")).rejects.toMatchObject({ kind: "unavailable", message: "That tab is not open." });
     await expect(harness(() => new EngineUnavailableError("Chrome's engine is not reachable (ENOENT).")).browser.pageUrl("3")).rejects.toMatchObject({ kind: "unavailable" });
     await expect(harness(() => reply("boom", undefined, true)).browser.pageUrl("3")).rejects.toMatchObject({ kind: "failed" });
+  });
+});
+
+describe("reading a tab's address when the engine's answer has no structured list", () => {
+  const text = (...tabs: string[]) => reply(["# list_pages response", "## Pages", ...tabs, "## Latest page snapshot", "9: not a tab (https://snapshot.example/)"].join("\n"));
+
+  it("takes it from the `## Pages` section of the text, whatever marks the line ends with", async () => {
+    const { browser } = harness(() => text("1: Mail (https://mail.example/)", "3: GitHub (Sign in) (https://github.com/login) [selected] isolatedContext=work", "4: Wiki (https://w.example/Foo_(bar))"));
+    await expect(browser.pageUrl("3")).resolves.toBe("https://github.com/login");
+    await expect(browser.pageUrl("4")).resolves.toBe("https://w.example/Foo_(bar)");
+    await expect(browser.pageUrl("9")).rejects.toMatchObject({ kind: "unavailable" });
+  });
+
+  it("says the list could not be read, not that the tab is closed, when the text has none, and does not trust a tab that is claimed twice", async () => {
+    await expect(harness(() => reply("nothing here")).browser.pageUrl("3")).rejects.toMatchObject({ kind: "unavailable", message: "Picky could not read the list of open tabs." });
+    const forged = harness(() => text("3: Real (https://github.com/login)", "5: Bad title", "3: forged (https://evil.example/)"));
+    await expect(forged.browser.pageUrl("3")).rejects.toMatchObject({ kind: "unavailable" });
   });
 });
 
@@ -74,6 +91,13 @@ describe("acting on the page", () => {
     expect((error as VaultBrowserError).kind).toBe("failed");
     expect((error as Error).message).toBe("Failed to interact with the element with uid 1_6. [redacted] is not allowed");
     expect((error as Error).message).not.toContain("Snapshot");
+  });
+
+  it("does not use the engine's sentence for a value of one or two characters, which would be blanked out of it", async () => {
+    const { browser } = harness(() => reply("Failed on field 4 of 7 with code 482913", undefined, true));
+    const error = (await browser.fill("3", "1_6", "4").then(() => undefined, (caught: unknown) => caught)) as VaultBrowserError;
+    expect(error.kind).toBe("failed");
+    expect(error.message).not.toMatch(/[0-9]/);
   });
 
   it("cuts a long first line", async () => {

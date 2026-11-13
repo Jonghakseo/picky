@@ -1,6 +1,7 @@
 import { defineTool, type ExtensionContext, type InlineExtension, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import {
+  VAULT_BROWSER_TIMED_OUT,
   VaultRequestError,
   type VaultAccess,
   type VaultAction,
@@ -200,7 +201,7 @@ async function beginAndAnswer(
   if (outcome.status !== "needsApproval") return outcome;
   const decision = await askVaultScope(ctx, outcome.prompt, signal);
   try {
-    return await access.resolve(sessionId, outcome.ticketId, decision);
+    return await access.resolve(sessionId, outcome.ticketId, decision, { route: action.route, callId: action.callId });
   } catch (error) {
     // A ticket that ran out while the dialog was closing is a timeout, not a failure of the request.
     if (decision === "dismissed" && error instanceof VaultRequestError && error.code === "vaultApprovalExpired") return { status: "denied", reason: "timeout" };
@@ -232,7 +233,9 @@ function dialogText(prompt: VaultApprovalPrompt, who: string): { title: string; 
     const what = secrets.length > 0 ? `the ${secrets.join(" and ")}` : "the user name";
     return {
       title: `Let ${who} sign in with "${prompt.itemName}"?`,
-      description: `Picky will enter ${what} on ${prompt.target}. ${who} does not see ${secrets.length > 0 ? "them" : "it"} typed in.`,
+      description: secrets.length > 0
+        ? `Picky will enter ${what} on ${prompt.target}. ${who} does not see them typed in.`
+        : `Picky will type the stored user name on ${prompt.target}.`,
     };
   }
   if (route === "otpEnroll") {
@@ -304,6 +307,12 @@ async function run<T>(work: () => Promise<T>): Promise<T> {
 
 const HUB_HINT = "Tell the user to add or change the credential on the Vault page in Picky's Hub. Never ask them to paste a token into the conversation.";
 
+/** A browser route that timed out may have typed already: the agent looks at the page before anything is sent again. */
+function unavailableText(error: VaultRequestError): string {
+  if (error.message === VAULT_BROWSER_TIMED_OUT) return "The Vault did not finish in time, and Picky may already have typed into the page (or submitted it). Do not try again yet: take a snapshot with picky chrome take_snapshot to see what the page shows now, then decide.";
+  return "The Vault is not available right now (Picky's Host is not connected). Try again in a moment.";
+}
+
 export function refusalText(error: VaultRequestError): string {
   switch (error.code) {
     case "vaultItemUnavailable":
@@ -325,7 +334,7 @@ export function refusalText(error: VaultRequestError): string {
     case "vaultInvalid":
       return `${error.message} Fix the request and try again.`;
     case "vaultUnavailable":
-      return "The Vault is not available right now (Picky's Host is not connected). Try again in a moment.";
+      return unavailableText(error);
     case "vaultPageMismatch":
       return "That tab is not on a site this login belongs to (it must be https at one of the sites vault_list shows for it, or a subdomain of one), so nothing was filled. Open the login's own page with picky chrome and try again; if the login belongs to another site, the user has to change it on the Vault page in Picky's Hub.";
     case "vaultBrowserUnavailable":

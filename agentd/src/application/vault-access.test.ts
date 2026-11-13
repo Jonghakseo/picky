@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { VaultRequestError, type VaultAgentOperation, type VaultAgentResult, type VaultHttpAction } from "../domain/vault.js";
-import { DaemonVaultAccess, VaultRequestHolder } from "./vault-access.js";
+import { VAULT_BROWSER_TIMED_OUT, VaultRequestError, type VaultAgentOperation, type VaultAgentResult, type VaultHttpAction } from "../domain/vault.js";
+import { DaemonVaultAccess, VAULT_BROWSER_REQUEST_TIMEOUT_MS, VaultRequestHolder } from "./vault-access.js";
 
 const ACTION: VaultHttpAction = { route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/", callId: "call-1" };
 
@@ -46,6 +46,53 @@ describe("DaemonVaultAccess", () => {
   it("lets the Host's refusal through, and turns a dropped link or a timeout into vaultUnavailable", async () => {
     await expect(access({ fail: new VaultRequestError("vaultChanged", "x") }).vault.list("picky")).rejects.toMatchObject({ code: "vaultChanged" });
     await expect(access({ fail: new Error("The Vault did not answer in time") }).vault.list("picky")).rejects.toMatchObject({ code: "vaultUnavailable", message: "The Vault did not answer in time" });
+  });
+
+  describe("a browser route", () => {
+    const BROWSER = { route: "browser", callId: "call-7", item: "GitHub", pageId: "3", fields: { password: "1_6" } } as const;
+    const ENROLL = { route: "otpEnroll", callId: "call-8", item: "GitHub", pageId: "3" } as const;
+
+    function timing(failBegin: Error | undefined) {
+      const asked: Array<{ operation: VaultAgentOperation; timeoutMs: number | undefined }> = [];
+      const vault = new DaemonVaultAccess({
+        request: async (_sessionId, operation, timeoutMs): Promise<VaultAgentResult> => {
+          asked.push({ operation, timeoutMs });
+          if (failBegin && operation.op !== "cancel") throw failBegin;
+          return { outcome: { status: "denied", reason: "user" } };
+        },
+        sessionLabel: () => undefined,
+        isExternalTurn: () => false,
+      });
+      return { vault, asked };
+    }
+
+    it("waits longer than a request does, for begin and for the answer to a ticket, and a request keeps its own limit", async () => {
+      const { vault, asked } = timing(undefined);
+      await vault.begin("picky", { hasUI: true, action: BROWSER });
+      await vault.begin("picky", { hasUI: true, action: ENROLL });
+      await vault.resolve("picky", "t-1", "once", { route: "browser", callId: "call-7" });
+      await vault.begin("picky", { hasUI: true, action: ACTION });
+      await vault.resolve("picky", "t-2", "once", { route: "http", callId: "call-1" });
+
+      expect(asked.map((entry) => entry.timeoutMs)).toEqual([VAULT_BROWSER_REQUEST_TIMEOUT_MS, VAULT_BROWSER_REQUEST_TIMEOUT_MS, VAULT_BROWSER_REQUEST_TIMEOUT_MS, undefined, undefined]);
+    });
+
+    it("tells the Host to stop, once, when it gives up, and tells the agent the Host may have been typing", async () => {
+      const { vault, asked } = timing(new Error("The Vault did not answer in time"));
+      await expect(vault.begin("picky", { hasUI: true, action: BROWSER })).rejects.toMatchObject({ code: "vaultUnavailable", message: VAULT_BROWSER_TIMED_OUT });
+      await vi.waitFor(() => expect(asked.filter((entry) => entry.operation.op === "cancel")).toHaveLength(1));
+      expect(asked.find((entry) => entry.operation.op === "cancel")?.operation).toEqual({ op: "cancel", callId: "call-7" });
+    });
+
+    it("does not send a cancel when the link was simply not there, and a request that times out is the plain unavailable", async () => {
+      const gone = timing(new Error("The Host that keeps the Vault is not connected"));
+      await expect(gone.vault.begin("picky", { hasUI: true, action: BROWSER })).rejects.toMatchObject({ code: "vaultUnavailable", message: "The Host that keeps the Vault is not connected" });
+      expect(gone.asked.map((entry) => entry.operation.op)).toEqual(["begin"]);
+
+      const http = timing(new Error("The Vault did not answer in time"));
+      await expect(http.vault.begin("picky", { hasUI: true, action: ACTION })).rejects.toMatchObject({ message: "The Vault did not answer in time" });
+      expect(http.asked.map((entry) => entry.operation.op)).toEqual(["begin"]);
+    });
   });
 
   it("refuses an answer without an outcome", async () => {

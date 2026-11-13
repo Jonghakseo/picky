@@ -254,9 +254,15 @@ try {
   // The Vault (docs/vault-implementation.md): API tokens' and web logins' rules, approvals, and use records. The values stay in the app's Keychain.
   // A web login is filled into the user's Chrome through Picky's chrome-devtools-mcp daemon (its socket, not a command line); the folder
   // holds the picture of a tab for as long as one enrollment lasts, and what an earlier run left in it is removed now.
-  const vaultTmp = vaultTmpDir(appSupportDir);
-  prepareVaultTmp(vaultTmp);
-  vault = new VaultService({ store: new VaultStore(pickyDatabase), browser: createEngineVaultBrowser(), tmpDir: vaultTmp, log: logHost });
+  // The folder is its own failure: without it only the one-time code's setup is unavailable, and the mailbox, alarms, and meetings stay.
+  let vaultTmp: string | undefined = vaultTmpDir(appSupportDir);
+  try {
+    prepareVaultTmp(vaultTmp);
+  } catch (error) {
+    logHost("vault picture folder unavailable, one-time code setup is off", { error: error instanceof Error ? error.message : String(error) });
+    vaultTmp = undefined;
+  }
+  vault = new VaultService({ store: new VaultStore(pickyDatabase, logHost), browser: createEngineVaultBrowser(), ...(vaultTmp !== undefined ? { tmpDir: vaultTmp } : {}), log: logHost });
   vault.start();
 } catch (error) {
   logHost("picky.db unavailable, starting without the mailbox, alarms, meetings, and Vault", { error: error instanceof Error ? error.message : String(error) });

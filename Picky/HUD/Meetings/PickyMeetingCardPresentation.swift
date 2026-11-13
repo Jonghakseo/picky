@@ -114,6 +114,14 @@ enum PickyMeetingActionRowPolicy {
         }
     }
 
+    /// Whether the row offers 할 일 삭제. One a Pickle has, or is about to get, stays in the list until that ends (the Host refuses it).
+    static func canRemove(_ row: PickyMeetingActionRow) -> Bool {
+        switch row.state {
+        case .handing, .running: false
+        case .open, .done, .doneWithoutPickle, .failed, .pickleDeleted: true
+        }
+    }
+
     static func isFinished(_ row: PickyMeetingActionRow) -> Bool {
         switch row.state {
         case .done, .doneWithoutPickle: true
@@ -346,6 +354,8 @@ struct PickyMeetingCardCallbacks {
     var onRetryAction: (Int) -> Void = { _ in }
     /// The done circle: sets the action done (true) or open again (false), whatever its kind.
     var onSetActionDone: (Int, Bool) -> Void = { _, _ in }
+    /// The row's delete button: the action leaves the list for good.
+    var onRemoveAction: (Int) -> Void = { _ in }
     var onOpenPickle: (Int) -> Void = { _ in }
     /// "기록 시작" on a planned meeting's card or a detected call's: the card becomes the live card.
     var onStartRecording: () -> Void = {}

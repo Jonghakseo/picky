@@ -5,8 +5,8 @@
 //  One action of a meeting, drawn the same way on the meeting card and in the Hub (rule 0-7 of design/proposals/meeting-ux-2026-11.md).
 //  On the left the done circle (a progress ring while a Pickle works, a caution mark when the hand-off failed). In the middle the
 //  title, where in the recording the promise was made, and a line that says why it went back to open. On the right only where
-//  the action stands: a quiet tag, a link to its Pickle, or "다시 맡기기". Handing work off is not a row's business: the list's header
-//  has one button for it. `PickyMeetingActionRowPolicy` decides what each state shows; the style only says how big and in which colors,
+//  the action stands: a quiet tag, a link to its Pickle, or "다시 맡기기", and at the edge a delete mark that shows under the
+//  pointer (the row's context menu has it too). Handing work off is not a row's business: the list's header has one button for it. `PickyMeetingActionRowPolicy` decides what each state shows; the style only says how big and in which colors,
 //  so each surface keeps its own typography.
 //
 
@@ -66,11 +66,15 @@ struct PickyMeetingActionRowView: View {
     let canOpenPickle: Bool
     /// The new state: true sets the action done, false open again.
     let onSetDone: (Bool) -> Void
+    /// 할 일 삭제: the action leaves the list for good.
+    var onRemove: () -> Void = {}
     let onOpenPickle: () -> Void
     let onRetry: () -> Void
+    @State private var isHovering = false
 
     var body: some View {
         let trailing = PickyMeetingActionRowPolicy.trailing(row)
+        let canRemove = PickyMeetingActionRowPolicy.canRemove(row)
         HStack(alignment: .top, spacing: style.columnSpacing) {
             leading.padding(.top, 1) // design-token-exception: lines the leading glyph up with the title's first line
             VStack(alignment: .leading, spacing: 3) {
@@ -81,9 +85,29 @@ struct PickyMeetingActionRowView: View {
             }
             Spacer(minLength: 6)
             if !isStacked { trailingView(trailing) }
+            // Always laid out, so the row does not shift when the pointer comes in; a row that cannot be removed keeps the same edge.
+            removeButton.opacity(canRemove && isHovering ? 1 : 0).disabled(!canRemove)
         }
         .padding(.vertical, style.verticalPadding)
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .contextMenu {
+            if canRemove { Button(L10n.t("meeting.action.remove"), systemImage: "trash", role: .destructive, action: onRemove) }
+        }
         .accessibilityElement(children: .contain)
+    }
+
+    private var removeButton: some View {
+        Button(action: onRemove) {
+            Image(systemName: "xmark")
+                .font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph sized like the ones beside the row's tags.
+                .foregroundStyle(style.textTertiary)
+                .frame(width: 16, height: style.chipHeight) // design-token-exception: a 16pt hit column at the row's edge, as tall as its tags.
+                .contentShape(Rectangle())
+        }
+        .modifier(PickyMeetingActionButtonStyle(feedback: style.feedback))
+        .help(L10n.t("meeting.action.remove"))
+        .accessibilityLabel(L10n.t("meeting.action.remove"))
     }
 
     private var title: some View {
@@ -222,6 +246,7 @@ struct PickyMeetingActionListView: View {
     var isStacked = false
     let canOpenPickle: (PickyMeetingActionRow) -> Bool
     let onSetDone: (Int, Bool) -> Void
+    var onRemove: (Int) -> Void = { _ in }
     let onOpenPickle: (Int) -> Void
     let onRetry: (Int) -> Void
 
@@ -232,6 +257,7 @@ struct PickyMeetingActionListView: View {
                     row: row, style: style, isStacked: isStacked,
                     canOpenPickle: canOpenPickle(row),
                     onSetDone: { onSetDone(row.number, $0) },
+                    onRemove: { onRemove(row.number) },
                     onOpenPickle: { onOpenPickle(row.number) },
                     onRetry: { onRetry(row.number) })
                 if row.number != rows.last?.number {

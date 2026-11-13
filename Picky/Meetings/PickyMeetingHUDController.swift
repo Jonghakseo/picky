@@ -432,6 +432,10 @@ final class PickyMeetingHUDController {
             guard let id = self?.openCardMeetingID else { return }
             self?.run { _ = try await $0.setActionDone(id, number: number, done: done) }
         }
+        callbacks.onRemoveAction = { [weak self] number in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.run { _ = try await $0.removeAction(id, number: number) }
+        }
         callbacks.onOpenPickle = { [weak self] number in self?.openPickle(actionNumber: number) }
         callbacks.onStartRecording = { [weak self] in self?.startFromCard() }
         callbacks.onDeclineRecording = { [weak self] in self?.declineFromCard() }

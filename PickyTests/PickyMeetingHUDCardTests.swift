@@ -57,6 +57,14 @@ struct PickyMeetingHUDCardTests {
         #expect(PickyMeetingActionRowPolicy.leading(row) == .attention)
     }
 
+    @Test func anActionCanBeDeletedUnlessAPickleHasItOrIsAboutTo() {
+        let removable: [PickyMeetingActionState] = [.open, .failed(reason: "x"), .pickleDeleted, .doneWithoutPickle, .done(pickleTitle: "p")]
+        for state in removable { #expect(PickyMeetingActionRowPolicy.canRemove(action(1, state: state))) }
+        // The Host refuses these two, so the row does not offer it.
+        #expect(!PickyMeetingActionRowPolicy.canRemove(action(1, state: .handing)))
+        #expect(!PickyMeetingActionRowPolicy.canRemove(action(1, state: .running(pickleTitle: "p"))))
+    }
+
     @Test func aRestartHasItsOwnSentenceAndAnUnknownFailureKeepsTheHostsTextOutOfTheLine() {
         let restarted = action(2, state: .failed(reason: "Picky restarted before the Pickle could be created."))
         #expect(PickyMeetingActionRowPolicy.reason(restarted)?.copy == PickyMeetingCopy("meeting.action.reason.restarted"))

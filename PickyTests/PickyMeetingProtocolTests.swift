@@ -42,6 +42,7 @@ private let commandFixtures = [
     "retranscribe-meeting.command.json",
     "search-meetings.command.json",
     "set-meeting-action-done.command.json",
+    "remove-meeting-action.command.json",
     "set-meeting-settings.command.json",
     "start-meeting-recording.command.json",
     "submit-meeting-transcript.command.json",
@@ -123,6 +124,7 @@ struct PickyMeetingProtocolTests {
             "retranscribe-meeting.command.json": .retranscribeMeeting("meeting-ready-1", transcriber: PickyMeetingTranscriber.groqTurbo, id: "meeting-cmd-retranscribe-001"),
             "add-meeting-action.command.json": .addMeetingAction("meeting-ready-1", title: "견적서 다시 보내기", kind: .draft, evidenceMs: 252_000, id: "meeting-cmd-add-action-001"),
             "set-meeting-action-done.command.json": .setMeetingActionDone("meeting-ready-1", number: 3, done: true, id: "meeting-cmd-done-001"),
+            "remove-meeting-action.command.json": .removeMeetingAction("meeting-ready-1", number: 3, id: "meeting-cmd-remove-action-001"),
             "hand-off-meeting-actions.command.json": .handOffMeetingActions("meeting-ready-1", numbers: [2, 3], mode: .group, cwd: "/Users/me/work/billing", id: "meeting-cmd-handoff-001"),
             "set-meeting-settings.command.json": .setMeetingSettings(transcriber: PickyMeetingTranscriber.groqTurbo, id: "meeting-cmd-settings-001"),
             "report-meeting-capture.command.json": .reportMeetingCapture(

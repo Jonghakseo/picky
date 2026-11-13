@@ -27,6 +27,8 @@ struct PickyHubMeetingDetailView: View {
     struct Actions {
         var retry: (PickyHubMeetingsPresentation.Retry) -> Void
         var setActionDone: (Int, Bool) -> Void
+        /// 할 일 삭제 on a row: the action with this number leaves the list for good.
+        var removeAction: (Int) -> Void = { _ in }
         /// Opens the hand-off confirmation. A number is the action a "다시 맡기기" asked for: the sheet then starts with only that one
         /// checked; nil starts it with every action that can be handed off.
         var beginHandOff: (Int?) -> Void
@@ -420,6 +422,7 @@ struct PickyHubMeetingDetailView: View {
                 isCompact: isCompact,
                 canOpenPickle: actions.canOpenPickle,
                 onToggleDone: actions.setActionDone,
+                onRemove: actions.removeAction,
                 onRetry: { actions.beginHandOff($0) },
                 onOpenPickle: actions.openPickle
             )
@@ -959,6 +962,7 @@ struct PickyHubMeetingActionList: View {
     let isCompact: Bool
     let canOpenPickle: (String) -> Bool
     let onToggleDone: (Int, Bool) -> Void
+    var onRemove: (Int) -> Void = { _ in }
     /// "다시 맡기기" on the action with this number.
     let onRetry: (Int) -> Void
     let onOpenPickle: (String) -> Void
@@ -970,6 +974,7 @@ struct PickyHubMeetingActionList: View {
             isStacked: isCompact,
             canOpenPickle: { row in sessionID(of: row).map(canOpenPickle) ?? false },
             onSetDone: onToggleDone,
+            onRemove: onRemove,
             onOpenPickle: { number in
                 if let id = actions.first(where: { $0.number == number })?.pickleSessionId { onOpenPickle(id) }
             },

@@ -456,6 +456,7 @@ export class MeetingService {
     addMeetingAction: (command) => ({ actions: this.addAction(this.resolve(command.meetingId), command) }),
     editMeetingAction: (command) => ({ actions: this.editAction(this.resolve(command.meetingId), command) }),
     setMeetingActionDone: (command) => ({ actions: this.setActionDone(this.resolve(command.meetingId), command.number, command.done) }),
+    removeMeetingAction: (command) => ({ actions: this.removeAction(this.resolve(command.meetingId), command.number) }),
 
     deleteMeeting: async (command) => this.deleteMeeting(this.resolve(command.meetingId)),
     deleteMeetingAudio: async (command) => ({ meeting: await this.deleteAudio(this.resolve(command.meetingId)) }),
@@ -1043,7 +1044,8 @@ export class MeetingService {
       ...(user ? { user: user.email && user.email !== user.name ? `${user.name} <${user.email}>` : user.name } : {}),
       ...(voiceNames.length > 0 ? { voiceNames } : {}),
       transcript: transcriptText(readableSegments(this.store.segments(runId))),
-      keptActions: this.store.actionsFor(record.id).filter((action) => action.status !== "open").map((action) => action.title),
+      // What the summary must not write as an action again: the ones handed off or finished, and the ones the user removed.
+      keptActions: [...this.store.actionsFor(record.id).filter((action) => action.status !== "open").map((action) => action.title), ...this.store.removedActionTitles(record.id)],
       ...(record.memo ? { memo: record.memo } : {}),
       ...(record.context ? { context: record.context } : {}),
       ...this.documents.promptMaterials(record.id, { readOnly: true }),
@@ -1116,7 +1118,7 @@ export class MeetingService {
    */
   private mergeActions(record: MeetingRecord, result: MeetingSummaryResult): void {
     const kept = this.store.actionsFor(record.id).filter((action) => action.status !== "open");
-    const seen = new Set(kept.map((action) => normalizeTitle(action.title)));
+    const seen = new Set([...kept.map((action) => action.title), ...this.store.removedActionTitles(record.id)].map(normalizeTitle));
     this.store.deleteOpenActions(record.id);
     let next = record.nextActionNumber;
     const now = this.now();
@@ -1236,6 +1238,16 @@ export class MeetingService {
       const { pickleSessionId: _pickle, reason: _reason, ...rest } = action;
       this.store.saveAction({ ...rest, status: "open", updatedAt: this.now() });
     }
+    this.patch(record, {});
+    return this.actions(record.id);
+  }
+
+  /** `removeMeetingAction`: the action leaves the list for good. One a Pickle has, or is about to get, stays until that ends. */
+  private removeAction(record: MeetingRecord, number: number): MeetingAction[] {
+    const action = this.requireAction(record.id, number);
+    if (action.status === "handing") throw new MeetingError("meetingActionBusy", `Action ${action.number} is being handed off.`);
+    if (action.status === "running") throw new MeetingError("meetingActionBusy", `A Pickle is working on action ${action.number}. Mark it done, or remove it once the Pickle has finished.`);
+    this.store.removeAction(record.id, number, this.now());
     this.patch(record, {});
     return this.actions(record.id);
   }

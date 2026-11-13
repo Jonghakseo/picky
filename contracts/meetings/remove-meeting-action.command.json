@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-remove-action-001",
+  "protocolVersion": "2026-08-25",
+  "type": "removeMeetingAction",
+  "meetingId": "meeting-ready-1",
+  "number": 3
+}

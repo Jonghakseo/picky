@@ -68702,6 +68702,23 @@
         }
       },
       "comment": "Under a Vault question that denies itself. %lld: seconds left."
+    },
+    "meeting.action.remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Action"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 삭제"
+          }
+        }
+      },
+      "comment": "Tooltip and accessibility label of the x mark at the edge of an action row, and the row's context menu item, on the meeting card and in the Hub. The action leaves the list for good; writing the notes again does not bring it back."
     }
   },
   "version": "1.0"

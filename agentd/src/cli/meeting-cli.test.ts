@@ -370,6 +370,7 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
       [["meeting-action-add", "m_1", "Call back"], "addMeetingAction"],
       [["meeting-action-edit", "m_1", "2", "--kind", "mine"], "editMeetingAction"],
       [["meeting-action-done", "m_1", "2", "--undo"], "setMeetingActionDone"],
+      [["meeting-action-remove", "m_1", "2"], "removeMeetingAction"],
       [["meeting-handoff", "m_1", "1", "2", "--group"], "handOffMeetingActions"],
       [["meeting-delete", "m_1", "--yes"], "deleteMeeting"],
       [["meeting-audio-delete", "m_1", "--yes"], "deleteMeetingAudio"],

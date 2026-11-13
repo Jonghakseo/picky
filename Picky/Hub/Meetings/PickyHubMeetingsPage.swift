@@ -394,6 +394,7 @@ private struct PickyHubMeetingsContent: View {
             setActionDone: { number, done in
                 run { _ = try await store.setActionDone(id, number: number, done: done) }
             },
+            removeAction: { number in run { _ = try await store.removeAction(id, number: number) } },
             beginHandOff: { only in presentHandOff(summary, only: only) },
             openPickle: { pickles.open($0) },
             canOpenPickle: { pickles.canOpen($0) },

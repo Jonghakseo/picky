@@ -459,6 +459,12 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireActions(try await perform(.setMeetingActionDone(meetingID, number: number, done: done)))
     }
 
+    /// Removes the action from the meeting's list for good. The Host refuses one a Pickle works on.
+    @discardableResult
+    func removeAction(_ meetingID: String, number: Int) async throws -> [PickyMeetingAction] {
+        try Self.requireActions(try await perform(.removeMeetingAction(meetingID, number: number)))
+    }
+
     /// Hands open actions to Pickles: one each, or one for the group. The Host claims them at once and refuses with
     /// `meetingActionBusy` any that is not open.
     @discardableResult

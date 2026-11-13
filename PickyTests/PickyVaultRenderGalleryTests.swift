@@ -83,6 +83,21 @@ struct PickyVaultRenderGalleryTests {
         ]
     }
 
+    private func importedItems() -> [PickyVaultItem] {
+        let created = Self.now.addingTimeInterval(-60)
+        func login(_ id: String, _ name: String, _ host: String, _ username: String) -> PickyVaultItem {
+            PickyVaultItem(id: id, name: name, kind: .login, target: PickyVaultTarget(hosts: [host], username: username), enabled: false, createdAt: created)
+        }
+        return [
+            login("i1", "accounts.google.com", "accounts.google.com", "me@example.com"),
+            login("i2", "figma.com", "www.figma.com", "me@example.com"),
+            login("i3", "id.atlassian.com", "id.atlassian.com", "me@example.com"),
+            login("i4", "nid.naver.com", "nid.naver.com", "me_personal"),
+            login("i5", "slack.com", "example.slack.com", "me@example.com"),
+            login("i6", "vercel.com", "vercel.com", "me@example.com"),
+        ]
+    }
+
     private func grants() -> [PickyVaultGrant] {
         [PickyVaultGrant(itemId: "sentry", sessionId: "s1", sessionLabel: "에러 리포트 정리", createdAt: Self.now.addingTimeInterval(-600))]
     }
@@ -119,12 +134,53 @@ struct PickyVaultRenderGalleryTests {
         return try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyExtensionUiRequest.self, from: try JSONSerialization.data(withJSONObject: object))
     }
 
+    // MARK: Import fixtures
+
+    private static let chromeProfiles = [
+        PickyChromeProfile(folder: "Default", name: "개인", email: "me@example.com"),
+        PickyChromeProfile(folder: "Profile 1", name: "회사", email: "me@work.example"),
+    ]
+
+    /// Never reads Chrome or a file: a render only draws the window's states.
+    private struct NoKey: PickyChromeSafeStorageKeyProviding {
+        func safeStorageSecret() throws -> Data { throw PickyVaultImportFailure.keychainDenied }
+    }
+
+    private static let importEnvironment = PickyVaultImportModel.Environment(
+        chrome: PickyChromeSource(root: URL(fileURLWithPath: "/nonexistent/picky-render-chrome"), keyProvider: NoKey()),
+        readFile: { _ in nil },
+        trash: { _ in false }
+    )
+
+    /// A review with something in each group. `onlyKnown`: nothing to import.
+    private static func importPlan(onlyKnown: Bool = false) -> PickyVaultImportPlan {
+        var plan = PickyVaultImportPlan()
+        plan.read = 312
+        plan.unchanged = (0..<4).map { PickyVaultImportPlan.Unchanged(name: "Known \($0)", host: "known\($0).example", username: "me@example.com") }
+        if onlyKnown { return plan }
+        plan.new = (0..<308).map { PickyVaultImportPlan.NewLogin(name: "site\($0).example", host: "site\($0).example", username: "me@example.com", password: "render-fixture") }
+        plan.updates = [
+            PickyVaultImportPlan.Update(itemID: "1", name: "GitHub", host: "github.com", username: "me@example.com", password: "render-fixture"),
+            PickyVaultImportPlan.Update(itemID: "2", name: "Figma", host: "www.figma.com", username: "me@example.com", password: "render-fixture"),
+            PickyVaultImportPlan.Update(itemID: "3", name: "사내 어드민", host: "admin.example.com", username: "me", password: "render-fixture"),
+        ]
+        plan.skipped = [
+            PickyVaultImportPlan.Skipped(site: "http://old.example/", username: "me", reason: .notHTTPS),
+            PickyVaultImportPlan.Skipped(site: "https://192.168.0.1/admin", username: "admin", reason: .invalidHost),
+            PickyVaultImportPlan.Skipped(site: "https://blank.example/", username: "me", reason: .emptyPassword),
+            PickyVaultImportPlan.Skipped(site: "android://hash@com.example.app/", username: "me@example.com", reason: .notHTTPS),
+        ]
+        return plan
+    }
+
     // MARK: Scenes
 
     private struct Stores {
         let populated: PickyVaultStore
         let detail: PickyVaultStore
         let empty: PickyVaultStore
+        /// What the list looks like right after an import: a few of the logins brought in, all off.
+        let imported: PickyVaultStore
     }
 
     /// The stores the scenes draw from. The Keychain check that flags an item without a value runs off the main actor, so the
@@ -133,9 +189,10 @@ struct PickyVaultRenderGalleryTests {
         let stores = Stores(
             populated: store(items: items(), grants: grants(), withoutValue: ["datadog"]),
             detail: store(items: items(), grants: grants(), withoutValue: ["datadog"]),
-            empty: store(items: [])
+            empty: store(items: []),
+            imported: store(items: importedItems())
         )
-        for store in [stores.populated, stores.detail, stores.empty] { await store.settleForTesting() }
+        for store in [stores.populated, stores.detail, stores.empty, stores.imported] { await store.settleForTesting() }
         return stores
     }
 
@@ -143,6 +200,7 @@ struct PickyVaultRenderGalleryTests {
         let populated = stores.populated
         let detailStore = stores.detail
         let emptyStore = stores.empty
+        let importedStore = stores.imported
         let pickleCard = try approvalRequest(main: false, timeout: 30).localizedForDisplay()
         let loginCard = try approvalRequest(main: false, timeout: 30, item: "GitHub", target: "github.com/login", route: "browser", secrets: ["password", "otp"], scopes: ["once", "session", "always"]).localizedForDisplay()
         let enrollCard = try approvalRequest(main: true, timeout: nil, item: "AWS 콘솔", target: "signin.aws.amazon.com/mfa", route: "otpEnroll", scopes: ["once"]).localizedForDisplay()
@@ -164,6 +222,12 @@ struct PickyVaultRenderGalleryTests {
                 .environment(\.pickyHubTypographyEnabled, true)
                 .environment(\.pickyHubContentWidth, PickyHubGridPolicy.contentWidth(forViewportWidth: width))
                 .frame(width: width, height: height, alignment: .top))
+        }
+        func importDialog(_ phase: PickyVaultImportModel.Phase, source: PickyVaultImportModel.Source = .chrome, plan: PickyVaultImportPlan? = nil, unreadable: Int = 0, stage: PickyChromeReadStage? = nil, file: URL? = nil, fileTrashed: Bool? = nil, expanded: PickyHubVaultImportReview.Section? = nil, profiles: [PickyChromeProfile]? = nil) -> AnyView {
+            let model = PickyVaultImportModel(store: populated, environment: Self.importEnvironment)
+            model.source = source
+            model.showForTesting(phase, plan: plan, profiles: profiles ?? [Self.chromeProfiles[0]], unreadable: unreadable, stage: stage, fileURL: file, fileTrashed: fileTrashed)
+            return dialog(PickyHubVaultImportDialog(model: model, onClose: {}, reviewExpanded: expanded))
         }
         func dialog<Content: View>(_ content: Content) -> AnyView {
             AnyView(content
@@ -195,6 +259,30 @@ struct PickyVaultRenderGalleryTests {
             Scene(name: "page-list-minimum", width: 570) { page(populated, width: 570, height: 640) },
             Scene(name: "page-empty", width: 830) { page(emptyStore) },
             Scene(name: "page-disconnected", width: 830) { page(self.store(items: [], connected: false, snapshot: false)) },
+            Scene(name: "page-empty-narrow-130", width: 710, fontScale: 1.3) { page(emptyStore, width: 710, height: 460) },
+            Scene(name: "page-imported", width: 830) {
+                AnyView(PickyHubVaultContent(store: importedStore, modalHost: modalHost, startsOn: .disabled, importResult: PickyVaultImportOutcome(created: 3, updated: 0, failed: 0))
+                    .environmentObject(navigator)
+                    .environmentObject(modalHost)
+                    .environment(\.pickyHubTypographyEnabled, true)
+                    .environment(\.pickyHubContentWidth, PickyHubGridPolicy.contentWidth(forViewportWidth: 830))
+                    .frame(width: 830, height: 640, alignment: .top))
+            },
+            Scene(name: "import-chrome-start", width: 560) { importDialog(.start) },
+            Scene(name: "import-chrome-start-profiles", width: 560) { importDialog(.start, profiles: Self.chromeProfiles) },
+            Scene(name: "import-chrome-keychain", width: 560) { importDialog(.reading, stage: .waitingForKeychain) },
+            Scene(name: "import-chrome-denied", width: 560) { importDialog(.failed(.keychainDenied)) },
+            Scene(name: "import-chrome-changed", width: 560) { importDialog(.failed(.formatChanged)) },
+            Scene(name: "import-chrome-review", width: 560) { importDialog(.review, plan: Self.importPlan(), unreadable: 2) },
+            Scene(name: "import-chrome-review-skipped", width: 560) { importDialog(.review, plan: Self.importPlan(), unreadable: 2, expanded: .skipped) },
+            Scene(name: "import-chrome-review-updates", width: 560) { importDialog(.review, plan: Self.importPlan(), expanded: .updates) },
+            Scene(name: "import-chrome-review-nothing-new", width: 560) { importDialog(.review, plan: Self.importPlan(onlyKnown: true)) },
+            Scene(name: "import-file-start", width: 560) { importDialog(.start, source: .file) },
+            Scene(name: "import-file-failed", width: 560) { importDialog(.failed(.fileNotReadable), source: .file) },
+            Scene(name: "import-file-review", width: 560) { importDialog(.review, source: .file, plan: Self.importPlan(), file: URL(fileURLWithPath: "/Users/me/Downloads/Chrome 비밀번호.csv")) },
+            Scene(name: "import-importing", width: 560) { importDialog(.importing(done: 500, total: 1_203)) },
+            Scene(name: "import-finished", width: 560) { importDialog(.finished(PickyVaultImportOutcome(created: 308, updated: 3, failed: 0))) },
+            Scene(name: "import-finished-file", width: 560) { importDialog(.finished(PickyVaultImportOutcome(created: 308, updated: 0, failed: 2)), source: .file, fileTrashed: true) },
             Scene(name: "dialog-add", width: 560) { dialog(PickyHubVaultAddDialog(store: populated, onClose: {})) },
             Scene(name: "dialog-add-token", width: 560) { dialog(PickyHubVaultAddDialog(store: populated, startsAs: .token, onClose: {})) },
             Scene(name: "dialog-detail", width: 560) { dialog(detailWithUses) },

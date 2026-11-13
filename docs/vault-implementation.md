@@ -9,8 +9,8 @@
 | --- | --- | --- |
 | 1차 | API 토큰 항목의 보관과 제어(기획 5절), 승인 창과 기억 범위, "알리고 N초 뒤 사용", 사용 기록, HTTP 대행(기획 6.1), Hub "인증 정보" 페이지 | 구현함(2026-11-13). 출시 전에 볼 것은 8절 |
 | 2차 | 웹 로그인 항목, 브라우저 채우기, OTP(자체 TOTP, 채우기, Picky에게 맡기기) | 구현함(2026-11-14). 10절. 출시 전에 볼 것은 10.7 |
-| 3차 | 가져오기(1Password 연결, Chrome 바로 읽기와 파일) | 시작 전 |
-| 4차 | 명령 실행, MCP 서버 값, 일회성 요청 카드 | 시작 전 |
+| 3차 | 가져오기: Chrome 바로 읽기와 내보낸 파일 | 구현함(2026-11-14). 11절. 확인한 것과 못 한 것은 11.6 |
+| 4차 | 명령 실행, MCP 서버 값, 일회성 요청 카드, 1Password 연결 | 시작 전 |
 
 1차에서 뺀 것과 이유:
 
@@ -160,6 +160,7 @@ VaultItem {
 | 명령 | 필드 |
 | --- | --- |
 | `createVaultItem` | `item`: `id`, `name`, `kind`, `target`, 선택으로 `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds` |
+| `createVaultItems` | `items`: 1~500개. 각각 `createVaultItem`의 `item`과 같다. 답은 `created`, `rejected`(11.4) |
 | `updateVaultItem` | `itemId`, `patch`: `name`, `target`, `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 준 것만 |
 | `removeVaultItem` | `itemId` |
 | `listVaultUses` | 선택으로 `itemId`, `limit`(기본 50, 최대 200) |
@@ -172,7 +173,7 @@ VaultItem {
 | 이벤트 | 필드 |
 | --- | --- |
 | `vaultSnapshot` | `revision`, `items`, `grants`(`itemId`, `sessionId`, `sessionLabel?`, `createdAt`), `notices`(`id`, `itemId`, `itemName`, `requester`, `route`, `target`, `secrets?`, `startedAt`, `firesAt`) |
-| `vaultCommandResult` | `commandId`, 선택으로 `item`, `uses` |
+| `vaultCommandResult` | `commandId`, 선택으로 `item`, `uses`, `created`(만든 id, 보낸 순서), `rejected`(`index`, `code`: `vaultInvalid` 또는 `vaultNameTaken`). 뒤의 둘은 `createVaultItems`의 답에만 있다 |
 | `vaultValueRequested` | `requestId`, `itemId`, `field`(`token`). 값 제공자 하나에게만 보낸다 |
 
 `requester`는 `{ kind: "main" | "pickle", sessionId, label? }`. `target`은 사람이 읽는 문자열(`GET api.example.com/v1/issues?state=open`)이다. 메서드, 호스트, 경로, 그리고 에이전트가 쓴 쿼리를 그대로 담는다(`?_method=DELETE` 같은 것을 사용자가 봐야 한다). 쿼리에는 에이전트가 쓴 요청 값만 있고 자격 증명은 없다. 전체 300자를 넘으면 `…`로 자른다. 승인 창, 알림, 사용 기록이 같은 문자열을 쓴다.
@@ -383,3 +384,93 @@ list item += { username?: string, hasOtp?: boolean, otpApproval?: ... }
   - 맡긴 등록이 실제 사이트의 2단계 인증 설정에서 되는지. 사이트마다 화면이 다르다.
   - 여러 단계 로그인(아이디 다음 화면에 비밀번호)과 실제 사이트의 여섯 칸 OTP 입력.
 
+## 11. 3차: 가져오기 (Chrome 바로 읽기, 내보낸 파일)
+
+기획 7.3. 1Password 연결은 4차로 미뤘다(2026-11-14 사용자 결정: Chrome 바로 읽기와 CSV 먼저). Chrome의 키체인 키에 "항상 허용"을 눌러도 되는지는 위험으로 보지 않기로 했다(같은 날 사용자 결정). 화면은 그 창이 뜬다는 것만 미리 알린다.
+
+### 11.1 정한 것과 이유
+
+- **읽기와 풀기는 앱이 한다.** `Login Data`를 읽고, 키체인의 `Chrome Safe Storage`를 읽고, 비밀번호를 푸는 일은 모두 앱이다. 값은 앱에서 Host로만 가고(2절), 키체인 허용이 번들 node가 아니라 Picky.app에 붙는다. CSV도 값이 든 파일이라 앱이 읽는다.
+- **항목 만들기는 Host의 묶음 명령 하나다.** 수백 개를 `createVaultItem`으로 하나씩 보내면 스냅샷이 수백 번 나간다. `createVaultItems`가 한 트랜잭션으로 넣고 스냅샷을 한 번 낸다. 이름 규칙(유일)은 Host가 본다.
+- **가져온 항목은 꺼진 채 들어온다**(기획 5절). 앱이 `enabled: false`를 실어 보낸다. 나머지 설정은 기본값이다.
+- **고르지 않고 모두 가져온다.** 검토 화면은 수만 보여 준다. 꺼진 항목은 에이전트에게 보이지 않으므로, 고르는 일은 가져온 뒤 켜는 것으로 한다.
+- **다시 가져오면 바뀐 비밀번호를 갱신한다.** 같은 사이트와 아이디의 로그인이 이미 있으면 새 항목을 만들지 않는다. 비밀번호가 다르면 그 항목의 Keychain 값만 바꾸고(설정과 켬 상태는 그대로), 같으면 건너뛴다. 값을 복사해 오는 방식이라 Chrome에서 비밀번호를 바꾼 뒤 다시 가져오는 것이 반영하는 길이다.
+- **Google Chrome만 읽는다.** 다른 Chromium 브라우저는 다루지 않는다. CSV는 열 이름으로 읽으므로 다른 비밀번호 관리자가 내보낸 파일도 열이 맞으면 들어온다.
+- **패스키, OTP, 메모는 가져오지 않는다.**
+
+### 11.2 출처
+
+가져올 항목 하나는 `{ url 또는 호스트, username, password, name? }`이다.
+
+**Chrome 바로 읽기** (`~/Library/Application Support/Google/Chrome`)
+
+- 프로필 목록: `Local State`의 `profile.info_cache`(폴더 이름, 표시 이름, 계정 메일). 한 번에 한 프로필.
+- 그 프로필의 `Login Data`와, 있으면 `Login Data For Account`. Chrome이 켜져 있으면 파일이 잠겨 있으므로 임시 폴더에 복사해(`-wal`, `-journal` 포함) 읽기 전용으로 열고, 끝나면 사본을 지운다. 사본의 비밀번호는 암호화된 채다.
+- `logins` 표에서 `origin_url`, `signon_realm`, `username_value`, `password_value`, `blacklisted_by_user`, `date_last_used`(없으면 `date_created`)를 읽는다. `blacklisted_by_user = 1`(저장 안 함으로 표시한 사이트)과 빈 `password_value`는 뺀다.
+- 키: Keychain generic password, service `Chrome Safe Storage`, account `Chrome`. 값은 base64 꼴 문자열이고 그 UTF-8 바이트를 그대로 PBKDF2의 password로 쓴다. 이 읽기에서 macOS가 사용자에게 묻는다. **창은 연달아 두 번 뜬다**("…에 저장된 비밀 정보를 사용하려고 합니다", 이어서 "… 키 접근을 허용하고자 합니다"). 둘 다 로그인 암호를 넣고 허용해야 값이 나오고, 둘 다 "항상 허용"을 누르면 다음부터는 묻지 않는다. 화면의 안내와 기다리는 상태가 두 번 뜰 수 있다고 말한다. 메인 스레드 밖에서 읽는다. PBKDF2-HMAC-SHA1(salt `saltysalt`, 1003회, 16바이트)로 AES 키를 만든다.
+- 값: 앞 3바이트 `v10`을 떼고 AES-128-CBC(IV는 공백 16개, PKCS7)로 푼다. `v10`이 아닌 값은 풀지 않고 "읽지 못한 것"으로 센다. 키와 푼 값은 가져오기가 끝나거나 창을 닫으면 버린다.
+- 실패: Chrome 자료 폴더 없음, 사용자가 키체인 창에서 거절, 키체인에 키 없음, 파일을 못 엶, 형식이 달라짐(값이 있는데 하나도 풀리지 않음). 실패하면 아무것도 가져오지 않고 다시 시도와 파일로 가져오는 길을 보여 준다.
+
+**내보낸 파일** (CSV)
+
+- RFC 4180대로 읽는다(따옴표, 따옴표 안의 쉼표와 줄바꿈, `""`, BOM, CRLF).
+- 첫 줄의 열 이름으로 찾는다(대소문자 무시): 주소는 `url`, 아이디는 `username`, 비밀번호는 `password`, 이름은 `name` 또는 `title`(없어도 된다). Google 비밀번호 관리자의 내보내기는 `name,url,username,password,note`다. 주소나 비밀번호 열이 없으면 "이 파일은 읽을 수 없어요"로 끝낸다.
+- 가져온 뒤 파일을 휴지통으로 옮기는 선택을 준다.
+
+### 11.3 가져오기 계획 (앱의 순수 함수)
+
+출처가 준 항목들과 지금의 스냅샷으로 넷으로 나눈다.
+
+| 분류 | 조건 | 하는 일 |
+| --- | --- | --- |
+| 새로 | 아래 어디에도 안 맞음 | Keychain에 쓰고 `createVaultItems` |
+| 갱신 | 같은 호스트와 아이디의 로그인 항목이 있고 비밀번호가 다름 | 그 항목의 Keychain 값을 바꿈 |
+| 그대로 | 같은 호스트와 아이디의 로그인 항목이 있고 비밀번호가 같음 | 없음 |
+| 못 가져옴 | 비밀번호가 비었거나 16,384자 초과, 주소가 `https`가 아님(`http`, `android://` 등), 호스트가 4절의 규칙에 안 맞음(점 없는 이름, IP, 포트), 아이디가 200자 초과 | 없음. 수와 이유를 보여 줌 |
+
+- 호스트는 주소의 호스트 전체를 소문자로 쓴다(`accounts.google.com`). 채우기는 그 호스트와 하위 도메인에서만 된다(10.4).
+- "같은 호스트와 아이디"는 기존 항목의 `target.hosts`에 그 호스트가 있고 `target.username`이 글자 그대로 같은 것이다.
+- 한 번에 들어온 것 가운데 호스트와 아이디가 같은 것이 여럿이면 가장 최근에 쓴 것(Chrome) 또는 파일에서 뒤에 있는 것을 쓴다.
+- 이름: 파일의 이름 열이 있으면 그것, 없으면 호스트. 이미 있는 이름이거나 같은 묶음 안에서 겹치면 `호스트 (아이디)`, 그래도 겹치거나 아이디가 없으면 뒤에 ` 2`, ` 3`을 붙인다. 80자를 넘으면 자른다. 비교는 4절의 이름 키(NFC, 앞뒤 공백 제거, 소문자)로 한다.
+
+### 11.4 계약
+
+앱과 Host(7.1에 더한다):
+
+| 명령 | 필드 |
+| --- | --- |
+| `createVaultItems` | `items`: 1~500개. 각각 `createVaultItem`의 `item`과 같다 |
+
+답은 `vaultCommandResult { commandId, created: string[], rejected: { index, code }[] }`와 ack다. `created`는 만든 항목의 id(보낸 순서), `rejected`의 `index`는 `items`에서의 자리, `code`는 `vaultInvalid`(모양이 안 맞거나 id가 이미 있음) 또는 `vaultNameTaken`(저장된 이름이나 같은 묶음의 앞선 이름과 겹침)이다.
+
+- 항목 하나가 거절돼도 나머지는 들어간다. Host는 `items`의 원소를 하나씩 검사한다(원소 하나가 틀렸다고 명령 전체를 거절하지 않는다). 순서대로 검사하며, id는 앞선 원소(모양이 맞았다면 거절된 것도)와 같아도 `vaultInvalid`이고, 이름은 받아들인 앞선 원소와만 겹침을 본다.
+- 한 트랜잭션이다. 쓰기가 실패하면 하나도 만들지 않고 `vaultWriteFailed` 오류로 답한다.
+- 스냅샷은 끝난 뒤 한 번 나간다. 하나도 만들지 못했으면 나가지 않는다.
+- `items`가 배열이 아니거나 비었거나 500개를 넘으면 명령 전체가 `vaultInvalid` 오류다.
+
+앱의 순서. 새 항목: id를 만든다, Keychain에 비밀번호를 쓴다(`<itemId>.password`), 500개씩 `createVaultItems`를 보낸다, `rejected`에 든 것과 명령이 실패한 묶음의 Keychain 값을 지운다. 갱신: 그 항목의 Keychain 값만 바꾼다(Host 명령 없음. 상세의 "바꾸기"와 같다). 2차의 고아 정리(스냅샷에 없는 id의 Keychain 값을 지움)가 가져오는 도중의 값을 지우지 않게 한다.
+
+### 11.5 알려진 한계 (3차)
+
+- **문서화된 형식이 아니다.** Chrome이 `Login Data`의 형식이나 키 보관을 바꾸면 바로 읽기가 막히고 파일 가져오기만 남는다.
+- **Chrome에서 바꾼 비밀번호는 다시 가져와야 반영된다.**
+- **Picky에서 직접 바꾼 비밀번호도 다시 가져오면 Chrome의 값으로 바뀐다.** 검토 화면이 갱신할 수를 보여 주고 사용자가 확인한다.
+- **`http` 사이트와 IP 주소의 로그인은 가져오지 않는다.** 채우기가 `https`의 호스트 이름에서만 되기 때문이다.
+- **스냅샷은 항목 전체를 싣는다.** 수백 개를 가져오면 변경마다 그만큼의 스냅샷이 간다.
+- **Google 계정에만 저장된 비밀번호**(`Login Data For Account`)는 파일이 있으면 같이 읽지만, 값이 든 실제 자료로는 확인하지 못했다(VM의 파일은 비어 있었다).
+- **이미 있는 항목의 하위 도메인은 같은 것으로 보지 않는다.** `vaultlab.test`로 직접 추가한 로그인이 있어도 Chrome의 `login.vaultlab.test`는 새 항목으로 들어온다. 꺼진 채 들어오므로 해가 없고, 호스트를 넓혀 맞추면 다른 계정을 덮어쓸 수 있어 글자 그대로만 견준다.
+- **한글 등 비ASCII 호스트는 가져오지 않는다.** 앱은 punycode로 바꾸지 않는다. Chrome은 이미 punycode로 저장하므로 CSV를 손으로 고친 경우에만 해당한다.
+- **20MB를 넘는 CSV는 읽지 않는다.**
+
+### 11.6 검증
+
+- 테스트: Host의 `session-relay-vault.test.ts`(일부 거절, 이름 겹침, 스냅샷 한 번, 쓰기 실패 때 하나도 남지 않음, 500개와 501개), 앱의 `PickyVaultCSVReaderTests`, `PickyChromeSourceTests`(openssl로 만든 기준값의 임시 SQLite), `PickyVaultImportPlanTests`, `PickyVaultImportStoreTests`(거절된 값 지우기, 갱신, 가져오는 도중의 고아 정리), 계약 fixture의 양쪽 테스트. Host에 500개를 넣는 데 메모리 DB로 23ms였다.
+- 실제 Chrome(2026-11-14, VM, macOS 27.0, Chrome 157, 실제 모델): Chrome의 비밀번호 관리자에 가짜 로그인 6개를 넣고 확인했다.
+  - 형식. `password_value`는 모두 `v10`이고 길이가 3 + 16의 배수다. 실제 키체인 키와 위 방식으로 6개가 모두 풀렸다(한글, 따옴표와 쉼표가 든 값 포함). "저장 안 함" 행은 `blacklisted_by_user = 1`에 값이 비어 있다. 가져온 행의 `date_last_used`는 0이라 `date_created`로 견준다.
+  - 바로 읽기. 키체인 창 두 번을 허용하자 6개를 읽어 4개를 새로 넣고 `http` 2개를 이유와 함께 뺐다. Host에는 꺼진 항목 4개가 생겼고 같은 사이트의 둘째 계정은 `호스트 (아이디)` 이름을 받았다. 임시 폴더에 사본이 남지 않았다.
+  - 거절. 키체인 창에서 거부하자 아무것도 가져오지 않고 다시 시도와 파일로 가는 길이 나왔다.
+  - 파일. BOM, CRLF, 다른 열 순서(`Title,URL,Username,Password,Notes,OTPAuth`), 따옴표 안의 쉼표가 든 파일에서 새로 1, 갱신 1, 그대로 1, 못 가져옴 1로 나뉘었고 파일이 휴지통으로 갔다.
+  - 갱신. 파일로 비밀번호를 바꾼 뒤 Chrome에서 다시 읽자 그 항목만 갱신 대상으로, 나머지 3개는 그대로로 나왔다.
+  - 끝까지. 가져온 로그인을 켜고 에이전트에게 로그인을 시키자 사이트가 받은 비밀번호가 Chrome에 넣은 값과 같았다.
+  - "항상 허용"을 두 번 누른 뒤에는 창 없이 읽혔다.
+- 확인하지 못한 것: 수백 개를 가져왔을 때 목록의 스크롤 속도(목록은 `LazyVStack`으로 바꿨다), 프로필이 여럿인 Chrome, 끌어다 놓기, 가져오는 도중 앱이 꺼지는 실제 경우(새 프로세스로 흉내 낸 테스트만 있다).

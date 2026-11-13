@@ -20,6 +20,7 @@ private let commandFixtures = [
     "create-vault-item-defaults.command.json",
     "create-vault-item-login.command.json",
     "create-vault-item.command.json",
+    "create-vault-items.command.json",
     "list-vault-uses.command.json",
     "remove-vault-item.command.json",
     "resolve-vault-notice.command.json",
@@ -32,6 +33,7 @@ private let commandFixtures = [
     "update-vault-item.command.json",
 ]
 private let eventFixtures = [
+    "vault-command-result-created.event.json",
     "vault-command-result-item.event.json",
     "vault-command-result-login.event.json",
     "vault-command-result-uses.event.json",
@@ -92,6 +94,14 @@ struct PickyVaultProtocolContractTests {
                 ),
                 id: "vault-cmd-create-002"
             ),
+            "create-vault-items.command.json": .createVaultItems(
+                [
+                    PickyVaultItemDraft(id: "a1000000-0000-4000-8000-000000000001", name: "github.com", kind: .login, target: PickyVaultTarget(hosts: ["github.com"], username: "me@example.com"), enabled: false),
+                    PickyVaultItemDraft(id: "a1000000-0000-4000-8000-000000000002", name: "github.com (work@example.com)", kind: .login, target: PickyVaultTarget(hosts: ["github.com"], username: "work@example.com"), enabled: false),
+                    PickyVaultItemDraft(id: "a1000000-0000-4000-8000-000000000003", name: "intranet", kind: .login, target: PickyVaultTarget(hosts: ["intranet"], username: "me"), enabled: false),
+                ],
+                id: "vault-cmd-import-201"
+            ),
             "update-vault-item.command.json": .updateVaultItem(
                 sentry,
                 patch: PickyVaultItemPatch(enabled: false, approval: .notify, notifySeconds: 10, askTimeout: .clear),
@@ -139,6 +149,15 @@ struct PickyVaultProtocolContractTests {
             let encoded = try JSONEncoder.pickyAgentProtocolEncoder().encode(command)
             #expect(try object(encoded) == object(fixtureData(name)), "\(name) differs from what the app sends")
         }
+    }
+
+    /// The answer to a batch says which items the Host made, in the order they were sent, and which it left out by their place.
+    @Test func aBatchAnswerNamesTheItemsMadeAndTheOnesRejected() throws {
+        guard case .commandResult(let result) = try decodeEvent("vault-command-result-created.event.json") else { Issue.record("not a result"); return }
+        #expect(result.commandId == "vault-cmd-import-201")
+        #expect(result.created == ["a1000000-0000-4000-8000-000000000001", "a1000000-0000-4000-8000-000000000002"])
+        #expect(result.rejected == [PickyVaultRejectedItem(index: 2, code: "vaultInvalid")])
+        #expect(result.item == nil && result.uses == nil)
     }
 
     @Test func theUseNowAnswerIsTheOtherNoticeAction() throws {

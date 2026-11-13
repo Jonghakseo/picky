@@ -8,6 +8,7 @@ import {
   VaultNoticeSchema,
   VaultSecretSchema,
   VaultUseSchema,
+  VAULT_LIMITS,
 } from "../domain/vault.js";
 
 /**
@@ -29,6 +30,12 @@ const ItemIdSchema = z.string().min(1).max(64);
 export const VaultCommandSchema = z.discriminatedUnion("type", [
   /** The app wrote the value into the Keychain under this id first, and removes it again when this fails. */
   CommandBaseSchema.extend({ type: z.literal("createVaultItem"), item: VaultItemDraftSchema }),
+  /**
+   * An import (docs/vault-implementation.md 11.4). The elements are checked one by one against `VaultItemDraftSchema` by the service, so a
+   * wrong one is rejected alone instead of taking the whole command down; only the count is checked here. The app wrote each value into
+   * the Keychain first and removes those of the rejected ones.
+   */
+  CommandBaseSchema.extend({ type: z.literal("createVaultItems"), items: z.array(z.unknown()).min(1).max(VAULT_LIMITS.createItemsMax) }),
   CommandBaseSchema.extend({ type: z.literal("updateVaultItem"), itemId: ItemIdSchema, patch: VaultItemPatchSchema }),
   /** The app removes the Keychain value after this succeeds. */
   CommandBaseSchema.extend({ type: z.literal("removeVaultItem"), itemId: ItemIdSchema }),
@@ -71,6 +78,10 @@ export const VaultCommandResultEventSchema = EventBaseSchema.extend({
   item: VaultItemSchema.optional(),
   /** `listVaultUses`: newest first. */
   uses: z.array(VaultUseSchema).optional(),
+  /** `createVaultItems`: the ids that were created, in the order sent. */
+  created: z.array(z.string()).optional(),
+  /** `createVaultItems`: the elements that were not created, by their place in `items`. */
+  rejected: z.array(z.object({ index: z.number().int().nonnegative(), code: z.enum(["vaultInvalid", "vaultNameTaken"]) })).optional(),
 });
 export type VaultCommandResultEvent = z.infer<typeof VaultCommandResultEventSchema>;
 

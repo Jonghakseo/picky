@@ -25,6 +25,8 @@ export const VAULT_LIMITS = {
   requestHeadersMax: 50,
   urlMax: 4_000,
   usernameMax: 200,
+  /** How many items one `createVaultItems` (an import) may carry. */
+  createItemsMax: 500,
   /** A field of the page as the engine's snapshot names it (`1_4`). */
   uidMax: 128,
   /** Fields of a code typed one digit at a time. */

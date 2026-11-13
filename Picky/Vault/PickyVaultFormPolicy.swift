@@ -73,7 +73,8 @@ enum PickyVaultFormIssue: Error, Equatable, Sendable {
     }
 }
 
-enum PickyVaultFormPolicy {
+/// Pure checks with no UI state, so the import (which runs off the main actor) applies the same rules.
+nonisolated enum PickyVaultFormPolicy {
     static let maxNameLength = 80
     static let maxHosts = 10
     static let maxUsernameLength = 200

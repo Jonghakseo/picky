@@ -523,6 +523,17 @@ nonisolated struct PickyVaultCommandResult: Decodable, Equatable, Sendable {
     let commandId: String
     let item: PickyVaultItem?
     let uses: [PickyVaultUse]?
+    /// `createVaultItems`: the ids of the items the Host made, in the order they were sent.
+    var created: [String]? = nil
+    /// `createVaultItems`: the ones it did not make, by their place in the `items` that were sent.
+    var rejected: [PickyVaultRejectedItem]? = nil
+}
+
+/// One element of a `createVaultItems` the Host did not take. The rest of the batch went in (docs/vault-implementation.md 11.4).
+nonisolated struct PickyVaultRejectedItem: Decodable, Equatable, Sendable {
+    let index: Int
+    /// `vaultInvalid` or `vaultNameTaken` (`PickyVaultErrorCode`); another code is read as a refusal all the same.
+    let code: String
 }
 
 /// The Host asks the value holder for one item's value. Sent to one client only.
@@ -630,6 +641,13 @@ extension PickyCommandEnvelope {
     static func createVaultItem(_ draft: PickyVaultItemDraft, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
         var command = PickyCommandEnvelope(id: id, type: .createVaultItem)
         command.item = .vault(draft)
+        return command
+    }
+
+    /// Up to 500 items in one command and one transaction; the Host answers `created` and `rejected` and publishes one snapshot.
+    static func createVaultItems(_ drafts: [PickyVaultItemDraft], id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
+        var command = PickyCommandEnvelope(id: id, type: .createVaultItems)
+        command.items = drafts
         return command
     }
 

@@ -1,0 +1,43 @@
+{
+  "id": "vault-cmd-import-201",
+  "protocolVersion": "2026-08-25",
+  "type": "createVaultItems",
+  "items": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "github.com",
+      "kind": "login",
+      "target": {
+        "hosts": [
+          "github.com"
+        ],
+        "username": "me@example.com"
+      },
+      "enabled": false
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "github.com (work@example.com)",
+      "kind": "login",
+      "target": {
+        "hosts": [
+          "github.com"
+        ],
+        "username": "work@example.com"
+      },
+      "enabled": false
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "intranet",
+      "kind": "login",
+      "target": {
+        "hosts": [
+          "intranet"
+        ],
+        "username": "me"
+      },
+      "enabled": false
+    }
+  ]
+}

@@ -146,11 +146,11 @@ struct PickyMeetingHUDDockTests {
         func buttons(hasBriefing: Bool, canRecordNow: Bool) -> [PickyHUDDockMeetingButtonRole] {
             content(.upcoming(minutes: 12, startsAt: start, hasBriefing: hasBriefing, canRecordNow: canRecordNow)).buttons.map(\.role)
         }
-        #expect(buttons(hasBriefing: true, canRecordNow: true) == [.briefing, .start])
+        #expect(buttons(hasBriefing: true, canRecordNow: true) == [.briefing, .decline, .start])
         #expect(buttons(hasBriefing: false, canRecordNow: true) == [.decline, .start])
-        // Before the window "기록 시작" would attach the recording to a meeting that has not begun.
-        #expect(buttons(hasBriefing: true, canRecordNow: false) == [.briefing])
-        #expect(buttons(hasBriefing: false, canRecordNow: false).isEmpty)
+        // Before the window "기록 시작" would attach the recording to a meeting that has not begun; the row can still be closed.
+        #expect(buttons(hasBriefing: true, canRecordNow: false) == [.briefing, .decline])
+        #expect(buttons(hasBriefing: false, canRecordNow: false) == [.decline])
         let plain = content(.upcoming(minutes: 3, startsAt: start, hasBriefing: false, canRecordNow: true))
         #expect(plain.buttons.map(\.title.key) == ["meeting.dock.decline", "meeting.dock.startRecording"])
         #expect(plain.buttons.map(\.isProminent) == [false, true])

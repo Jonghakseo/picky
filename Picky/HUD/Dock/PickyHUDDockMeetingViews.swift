@@ -251,10 +251,10 @@ enum PickyHUDDockMeetingPolicy {
         case .upcoming(let minutes, _, let hasBriefing, let canRecordNow):
             let detail = Self.upcomingDetail(minutes: minutes, hasBriefing: hasBriefing)
             // "기록 시작" only inside the record window: earlier it would attach whatever is recorded now to a meeting that has not
-            // begun. Before it the row has the briefing, or nothing to press.
+            // begun. "기록 안 함" is always there, so the row can be closed from the dock whether or not a briefing came.
             var buttons: [PickyHUDDockMeetingButton] = []
             if hasBriefing { buttons.append(button(.briefing, "meeting.dock.briefing", symbol: "doc.text", prominent: false)) }
-            else if canRecordNow { buttons.append(decline) }
+            buttons.append(decline)
             if canRecordNow { buttons.append(start) }
             return PickyHUDDockMeetingContent(
                 tone: .accent, glyph: .upcoming, title: title, detail: .text(detail), compactTimer: nil, buttons: buttons,
@@ -489,8 +489,9 @@ struct PickyHUDDockMeetingGlyph: View {
     }
 }
 
-/// The buttons of a row that needs an answer, in three steps like the alarm's: every button as text; then the secondary one as an icon
-/// (it keeps its own width and the primary one takes the rest); then every button as an icon. No step drops a button, since the row
+/// The buttons of a row that needs an answer, in steps like the alarm's: every button as text; then the secondary ones as icons
+/// (they keep their own width and the primary one takes the rest); then every button as an icon; then icons with tighter padding, so
+/// the three of a meeting about to start with a briefing still fit S's lane. No step drops a button, since the row
 /// has no other place for the answer, and no step changes the text size. An icon carries the button's full name as its help text and
 /// its VoiceOver name.
 struct PickyHUDDockMeetingButtons: View {
@@ -500,13 +501,14 @@ struct PickyHUDDockMeetingButtons: View {
     /// Fill the label lane instead of sizing to the content.
     var fills = false
 
-    private enum Step { case text, secondaryAsIcon, icons }
+    private enum Step { case text, secondaryAsIcon, icons, tightIcons }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             row(.text)
             row(.secondaryAsIcon)
             row(.icons)
+            row(.tightIcons)
         }
     }
 
@@ -514,8 +516,8 @@ struct PickyHUDDockMeetingButtons: View {
         HStack(spacing: DS.Spacing.space1) {
             ForEach(Array(content.buttons.enumerated()), id: \.element.role) { index, spec in
                 let isPrimary = index == content.buttons.count - 1
-                if step == .icons || (step == .secondaryAsIcon && !isPrimary) {
-                    iconButton(spec).fixedSize(horizontal: step == .secondaryAsIcon, vertical: false)
+                if step == .icons || step == .tightIcons || (step == .secondaryAsIcon && !isPrimary) {
+                    iconButton(spec, tight: step == .tightIcons).fixedSize(horizontal: step == .secondaryAsIcon, vertical: false)
                 } else {
                     textButton(spec)
                 }
@@ -552,13 +554,13 @@ struct PickyHUDDockMeetingButtons: View {
         .accessibilityLabel(title)
     }
 
-    private func iconButton(_ spec: PickyHUDDockMeetingButton) -> some View {
+    private func iconButton(_ spec: PickyHUDDockMeetingButton, tight: Bool = false) -> some View {
         let title = spec.title.text
         return Button { presentation.perform(spec.role) } label: {
             Image(systemName: spec.symbol)
                 .pickyFont(size: 11, weight: .semibold, design: .rounded)
                 .foregroundStyle(foreground(spec))
-                .padding(.horizontal, DS.Spacing.space2)
+                .padding(.horizontal, tight ? DS.Spacing.space1 : DS.Spacing.space2)
                 .frame(minHeight: height, maxHeight: height)
                 .frame(maxWidth: fills ? .infinity : nil)
                 .background(shape().fill(fill(spec)))

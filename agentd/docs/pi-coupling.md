@@ -768,6 +768,22 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
 - lockfile 변화는 Pi 계열 패키지와 새 Mermaid 렌더러 `lovely-mermaid` 0.3.3이다.
 - async task 특성 테스트의 SDK 버전 가드를 `1.5.1`로 바꾼다. 기대 동작은 그대로다.
 
+### 1.5.1 -> 1.5.2
+
+공식 근거: [Pi CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md).
+`pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다. 공개 API 변경은 없다.
+
+- "Fixed Anthropic OAuth requests reporting an outdated Claude Code version": `pi-ai`의
+  `claudeCodeVersion`이 `2.1.322`가 되어 `patches/pi-ai@1.5.1.patch`(`2.1.321`)보다 높다. watchlist 조건대로
+  pi-ai 패치를 지우고 `usage-limits-service.ts`의 `CLAUDE_USER_AGENT`를 `claude-cli/2.1.322`로 맞춘다.
+- `dist/core/tools/bash.js`, `dist/core/auth-storage.js`, 번들 청크 `chunk-4KSTFUIK.js`가 1.5.1과 바이트 단위로
+  같다. cwd 검사 뒤 abort를 다시 확인하지 않는 문제도 그대로라 패치를 내용과 hash 그대로
+  `patches/pi-coding-agent@1.5.2.patch`로 옮긴다.
+- 작업 폴더가 사라진 세션에서 `Continue`/`Fork`/`Cancel`을 묻는 변경(#11975)은 interactive mode와
+  `ctx.switchSession()` 경로다. Picky는 `ctx.switchSession()`을 쓰지 않고 SDK 세션을 직접 열므로 영향이 없다.
+- lockfile 변화는 Pi 계열 패키지 8개뿐이다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.5.2`로 바꾼다. 기대 동작은 그대로다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

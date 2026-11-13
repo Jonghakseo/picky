@@ -800,7 +800,7 @@ it("keeps admission closed after restart while async work from the previous owne
   expect(disk?.asyncTasks?.find((task) => task.taskId === "left-running")).toMatchObject({ presence: "unknown" });
 }, 20_000);
 
-it.each(["followUp", "stop"] as const)("settles async work a previous owner lost once the user's %s continues past it", async action => {
+it.each(["followUp", "stop", "stopThenArchive"] as const)("settles async work a previous owner lost once the user's %s continues past it", async action => {
   const f = await fixture({ readyOnDiscovery: true });
   await f.completion("left-running", { execution: "running", presence: "active" });
   await f.drainEvents();
@@ -816,10 +816,14 @@ it.each(["followUp", "stop"] as const)("settles async work a previous owner lost
     await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.finalAnswer).toBe("Finite reply"));
     expect(JSON.stringify(f.requests.at(-1))).toContain("Continue after restart");
     await vi.waitFor(() => expect(restarted.get("session-sdk")?.status).toBe("completed"));
-  } else {
+  } else if (action === "stop") {
     // No live provider can control the lost work, so the stop must not fail on it.
     const stopped = await restarted.abort("session-sdk");
     expect(stopped.asyncControl?.operations.at(-1)?.outcome).toBe("settled");
+  } else {
+    // Stopping as part of archiving is the same user stop.
+    const archived = await restarted.setSessionArchived("session-sdk", true, "stopThenArchive", "lost-work-archive");
+    expect(archived.archived).toBe(true);
   }
   await restarted.withSessionProjectionBarrier("session-sdk", async () => {});
   const disk = await f.store.loadReadOnly("session-sdk");

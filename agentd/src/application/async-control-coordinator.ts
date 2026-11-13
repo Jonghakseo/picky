@@ -868,11 +868,13 @@ function runtimeBusy(handle: RuntimeSessionHandle, session: PickyAgentSession): 
     || handle.getSteeringMessages().length > 0 || handle.getFollowUpMessages().length > 0;
 }
 /**
- * Explicit user input and the user's stop may continue past work a previous runtime left
- * unknown: no live provider can control it. Release, archive and startup reopen stay fenced.
+ * Explicit user input and the user's stop (alone, or as the stop of "stop then archive") may
+ * continue past work a previous runtime left unknown: no live provider can control it.
+ * Release, archive without a stop, and startup reopen stay fenced.
  */
 function acknowledgesPreviousOwner(command: Command): boolean {
-  return command.type === "stopAsyncTasks" || command.type === "reconcileAsyncControl" && command.inputLease === true;
+  return command.type === "stopAsyncTasks" || command.type === "reconcileAsyncControl" && command.inputLease === true
+    || command.type === "executeSessionArchive" && command.mode === "stopThenArchive";
 }
 function outstandingState(session: PickyAgentSession, requestId: string, recovering = false, acknowledgedRuntimeInstanceId?: string, ignoreCurrentAsyncWork = false): boolean {
   const current = <T extends { runtimeInstanceId: string }>(entry: T) => acknowledgedRuntimeInstanceId === undefined || entry.runtimeInstanceId === acknowledgedRuntimeInstanceId;

@@ -1,10 +1,16 @@
 import { randomUUID } from "node:crypto";
+import { chmodSync, mkdirSync, rmSync } from "node:fs";
+import path from "node:path";
 import type { LogField } from "../local-log.js";
 import {
   applyVaultDraftDefaults,
+  VAULT_OTP_DEFAULTS,
   VaultRequestError,
+  type VaultAction,
   type VaultAgentErrorCode,
   type VaultApprovalBasis,
+  type VaultBrowserFields,
+  type VaultBrowserSubmit,
   type VaultDecision,
   type VaultGrant,
   type VaultHttpAction,
@@ -15,22 +21,40 @@ import {
   type VaultNotice,
   type VaultOutcome,
   type VaultRequester,
+  type VaultRoute,
   type VaultScope,
+  type VaultSecret,
   type VaultUse,
   type VaultUseOutcome,
 } from "../domain/vault.js";
+import { VaultBrowserError, type VaultBrowserPort } from "./vault-browser.js";
 import { sendVaultHttpRequest, VaultHttpError, type VaultHttpOptions } from "./vault-http.js";
 import {
   applicationNeedsUser,
-  checkNoticeFire,
-  checkStillAllowed,
+  applyVaultItemPatch,
+  checkVaultLoginPage,
+  checkVaultNoticeFire,
+  checkVaultStillAllowed,
   checkVaultUse,
-  decideVaultApplication,
+  decideVaultEnrollApplication,
+  decideVaultSecretsApplication,
+  describeVaultEnroll,
+  describeVaultFill,
+  describeVaultPage,
   describeVaultTarget,
   itemUsableBy,
+  lookAtVaultUse,
   requesterKindOf,
+  secretsOfSpec,
   vaultErrorMessage,
+  vaultFillShapeProblem,
+  vaultFilledFields,
+  vaultItemChangeEffects,
+  vaultPromptSecrets,
   vaultRequestShapeProblem,
+  vaultSecretsOfFill,
+  type VaultApplication,
+  type VaultUseSpec,
 } from "./vault-policy.js";
 import type { VaultErrorCode } from "./vault-protocol.js";
 import type { VaultStore } from "./vault-store.js";
@@ -54,15 +78,24 @@ export interface VaultClient {
   sendVaultSnapshot(snapshot: VaultSnapshot): void;
 }
 
+/** What the app is asked to read from the Keychain: a token, a login's password, or the current one-time code of its seed. */
+export type VaultValueField = "token" | "password" | "otpCode";
+
 /** The connection that registered `vaultValues`: the app, which reads values from the Keychain. */
 export interface VaultValueProvider {
-  requestVaultValue(requestId: string, itemId: string): void;
+  requestVaultValue(requestId: string, itemId: string, field: VaultValueField): void;
+  /** Read the QR code in the picture at `imagePath`, keep its seed in the Keychain, and answer with `completeVaultOtpEnroll`. A provider without it cannot enroll. */
+  requestVaultOtpEnroll?(requestId: string, itemId: string, imagePath: string): void;
 }
 
 export interface VaultServiceOptions {
   store: VaultStore;
   fetch?: typeof fetch;
   http?: Pick<VaultHttpOptions, "timeoutMs" | "maxBodyBytes">;
+  /** The page the browser routes read and fill (`vault-browser.ts`). Without it they answer `vaultBrowserUnavailable`. */
+  browser?: VaultBrowserPort;
+  /** Where an enrollment's picture of the tab is written (0700); removed again when the use ends. Without it enrolling is unavailable. */
+  tmpDir?: string;
   now?: () => number;
   /** Runs `callback` once after `ms` and returns what cancels it. Tests drive it by hand. */
   schedule?: (callback: () => void, ms: number) => () => void;
@@ -83,6 +116,12 @@ export const VAULT_SWEEP_INTERVAL_MS = 5_000;
 export const VAULT_TICKET_SWEEP_GRACE_MS = 30_000;
 /** Tickets waiting for an answer at once; past it the oldest is dropped as expired. A tool that never answers must not grow the table without end. */
 export const VAULT_MAX_TICKETS = 200;
+/** A one-time code with less than this left is not typed: it may run out before the site reads it, so the next one is waited for. */
+export const VAULT_OTP_MIN_REMAINING_SECONDS = 3;
+/** Past the end of a code the app is asked again after this long, so the next window has surely begun. */
+export const VAULT_OTP_WAIT_MARGIN_MS = 1_000;
+/** The code's life when the app does not say (the usual time-based step). */
+const OTP_DEFAULT_LIFETIME_SECONDS = 30;
 
 const defaultSchedule = (callback: () => void, ms: number): (() => void) => {
   const timer = setTimeout(callback, ms);
@@ -90,16 +129,26 @@ const defaultSchedule = (callback: () => void, ms: number): (() => void) => {
   return () => clearTimeout(timer);
 };
 
+/** What a use does: a request, a fill of the login's fields, or an enrollment of its one-time code. */
+type UseKind =
+  | { route: "http"; method: string; url: string; headers?: Record<string, string> | undefined; body?: string | undefined }
+  | { route: "browser"; pageId: string; fields: VaultBrowserFields; submit?: VaultBrowserSubmit | undefined; /** The tab's host and path when it was read. */ page: string }
+  | { route: "otpEnroll"; pageId: string; qr?: string | undefined; page: string };
+
+const specOf = (use: UseKind): VaultUseSpec =>
+  use.route === "http" ? { route: "http", method: use.method, url: use.url }
+    : use.route === "browser" ? { route: "browser", secrets: vaultSecretsOfFill(use.fields) }
+      : { route: "otpEnroll" };
+
 interface Ticket {
   id: string;
   itemId: string;
   who: VaultRequester;
-  method: string;
-  url: string;
-  headers?: Record<string, string> | undefined;
-  body?: string | undefined;
+  use: UseKind;
+  /** What a use record and a notice say about it (`describeVaultTarget`, `describeVaultFill`). */
+  target: string;
   scopes: VaultScope[];
-  /** The tool call that asked (`VaultHttpAction.callId`); `cancel` finds the ticket by it. */
+  /** The tool call that asked (`callId` of the action); `cancel` finds the ticket by it. */
   callId: string;
   /** The turn began from text that came in from outside: the answer is the only way through, whatever the item says. */
   externalTurn: boolean;
@@ -115,8 +164,7 @@ type NoticeEnd = { kind: "fired" } | { kind: "cancelled"; detail?: StopReason } 
 interface PendingNotice {
   notice: VaultNotice;
   who: VaultRequester;
-  method: string;
-  url: string;
+  use: UseKind;
   externalTurn: boolean;
   callId: string;
   linkId: string | undefined;
@@ -124,17 +172,26 @@ interface PendingNotice {
   settle: (end: NoticeEnd) => void;
 }
 
-/** A use past its value request and not yet sent. `stop` is set by whatever ends it meanwhile. */
+/** A use that is past the user's say and not yet over, or watched while it reads a tab. `stop` is set by whatever ends it meanwhile. */
 interface Execution {
   sessionId: string;
   callId: string;
   linkId: string | undefined;
   stop?: StopReason | "sessionRemoved";
+  /** Set while the use waits (for the next one-time code): ends the wait at once when `stop` is set. */
+  wake?: () => void;
 }
 
 interface PendingValue {
   provider: VaultValueProvider;
-  resolve: (value: string) => void;
+  resolve: (answer: { value: string; expiresInSeconds?: number | undefined }) => void;
+  reject: (error: VaultRequestError) => void;
+  cancelTimer: () => void;
+}
+
+interface PendingEnroll {
+  provider: VaultValueProvider;
+  resolve: (answer: { issuer?: string | undefined; account?: string | undefined }) => void;
   reject: (error: VaultRequestError) => void;
   cancelTimer: () => void;
 }
@@ -143,10 +200,7 @@ interface PendingValue {
 interface UseCall {
   item: VaultItem;
   who: VaultRequester;
-  method: string;
-  url: string;
-  headers?: Record<string, string> | undefined;
-  body?: string | undefined;
+  use: UseKind;
   basis: VaultApprovalBasis;
   target: string;
   externalTurn: boolean;
@@ -155,14 +209,14 @@ interface UseCall {
   linkId?: string | undefined;
 }
 
-const grantKey = (itemId: string, sessionId: string): string => `${itemId}\u0000${sessionId}`;
+const grantKey = (itemId: string, sessionId: string, secret: VaultSecret): string => `${itemId}\u0000${sessionId}\u0000${secret}`;
 const basisOf = (item: VaultItem): VaultApprovalBasis => (item.approval === "direct" ? "direct" : item.approval === "notify" ? "notified" : "asked");
 
 /**
- * The Vault's state machine (docs/vault-implementation.md 5): the Host's one keeper of the items, the approval tickets, the waiting
+ * The Vault's state machine (docs/vault-implementation.md 5, 10): the Host's one keeper of the items, the approval tickets, the waiting
  * notices, and the "until this Pickle ends" grants. It decides nothing itself. Every judgment is a pure function in `vault-policy.ts`;
  * this class orders the calls and applies their effects. Each public method looks and changes state in one synchronous stretch, and
- * after every `await` it looks again (the item, the grant, the session) before it goes on.
+ * after every `await` it looks again (the item, the grant, the session, the tab) before it goes on.
  *
  * Grants, tickets, and notices live in memory only. A Host that restarts forgets them and asks again.
  */
@@ -173,8 +227,11 @@ export class VaultService {
   private readonly notices = new Map<string, PendingNotice>();
   private readonly grants = new Map<string, VaultGrant>();
   private readonly valueRequests = new Map<string, PendingValue>();
-  /** Uses past their value request and not yet sent; a session that is removed, a stopped turn, or a closed link marks its own. */
+  private readonly enrollRequests = new Map<string, PendingEnroll>();
+  /** Uses past their value request and not yet sent, or reading a tab; a session that is removed, a stopped turn, or a closed link marks its own. */
   private readonly executions = new Set<Execution>();
+  /** The last one-time code typed for each login and when it ends: the same code is never typed twice (10.1). Memory only. */
+  private readonly lastCodes = new Map<string, { code: string; expiresAt: number }>();
   private revision = 0;
   private cancelSweep: (() => void) | undefined;
   private stopped = false;
@@ -205,6 +262,12 @@ export class VaultService {
       pending.cancelTimer();
       pending.reject(new VaultRequestError("vaultUnavailable", vaultErrorMessage("vaultUnavailable")));
     }
+    for (const [requestId, pending] of [...this.enrollRequests]) {
+      this.enrollRequests.delete(requestId);
+      pending.cancelTimer();
+      pending.reject(new VaultRequestError("vaultUnavailable", vaultErrorMessage("vaultUnavailable")));
+    }
+    for (const execution of this.executions) this.stopExecution(execution, "linkClosed");
     this.tickets.clear();
     this.clients.clear();
     this.providers = [];
@@ -235,23 +298,48 @@ export class VaultService {
 
   detachValueProvider(provider: VaultValueProvider): void {
     this.providers = this.providers.filter((existing) => existing !== provider);
+    const gone = (): VaultRequestError => new VaultRequestError("vaultAppUnavailable", vaultErrorMessage("vaultAppUnavailable"));
     for (const [requestId, pending] of [...this.valueRequests]) {
       if (pending.provider !== provider) continue;
       this.valueRequests.delete(requestId);
       pending.cancelTimer();
-      pending.reject(new VaultRequestError("vaultAppUnavailable", vaultErrorMessage("vaultAppUnavailable")));
+      pending.reject(gone());
+    }
+    for (const [requestId, pending] of [...this.enrollRequests]) {
+      if (pending.provider !== provider) continue;
+      this.enrollRequests.delete(requestId);
+      pending.cancelTimer();
+      pending.reject(gone());
     }
   }
 
   /** The answer of the app to `vaultValueRequested`. Only the provider that was asked counts; anything else changes nothing and returns false. */
-  completeValueRequest(provider: VaultValueProvider, answer: { requestId: string; value?: string | undefined; errorCode?: "vaultValueMissing" | "vaultKeychainFailed" | undefined }): boolean {
+  completeValueRequest(
+    provider: VaultValueProvider,
+    answer: { requestId: string; value?: string | undefined; expiresInSeconds?: number | undefined; errorCode?: "vaultValueMissing" | "vaultKeychainFailed" | undefined },
+  ): boolean {
     const pending = this.valueRequests.get(answer.requestId);
     if (!pending || pending.provider !== provider) return false;
     this.valueRequests.delete(answer.requestId);
     pending.cancelTimer();
     if (answer.errorCode === "vaultKeychainFailed") pending.reject(new VaultRequestError("vaultValueMissing", "The credential could not be read from the Mac's Keychain."));
     else if (answer.errorCode !== undefined || answer.value === undefined || answer.value === "") pending.reject(new VaultRequestError("vaultValueMissing", vaultErrorMessage("vaultValueMissing")));
-    else pending.resolve(answer.value);
+    else pending.resolve({ value: answer.value, expiresInSeconds: answer.expiresInSeconds });
+    return true;
+  }
+
+  /** The answer of the app to `vaultOtpEnrollRequested`: what the QR code says it is for, or why the app could not keep it. Same rule as for a value. */
+  completeOtpEnroll(
+    provider: VaultValueProvider,
+    answer: { requestId: string; issuer?: string | undefined; account?: string | undefined; errorCode?: "vaultOtpNoQr" | "vaultOtpUnsupported" | "vaultKeychainFailed" | undefined },
+  ): boolean {
+    const pending = this.enrollRequests.get(answer.requestId);
+    if (!pending || pending.provider !== provider) return false;
+    this.enrollRequests.delete(answer.requestId);
+    pending.cancelTimer();
+    if (answer.errorCode === "vaultOtpNoQr" || answer.errorCode === "vaultOtpUnsupported") pending.reject(new VaultRequestError(answer.errorCode, vaultErrorMessage(answer.errorCode)));
+    else if (answer.errorCode !== undefined) pending.reject(new VaultRequestError("vaultRequestFailed", "Picky could not keep the one-time code's key in the Mac's Keychain."));
+    else pending.resolve({ issuer: answer.issuer, account: answer.account });
     return true;
   }
 
@@ -288,19 +376,9 @@ export class VaultService {
       const owner = store.getByName(patch.name);
       if (owner && owner.id !== itemId) throw new VaultError("vaultNameTaken", "An item with that name already exists.");
     }
-    const next: VaultItem = {
-      ...current,
-      ...(patch.name !== undefined ? { name: patch.name } : {}),
-      ...(patch.target !== undefined ? { target: patch.target } : {}),
-      ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
-      ...(patch.subject !== undefined ? { subject: patch.subject } : {}),
-      ...(patch.approval !== undefined ? { approval: patch.approval } : {}),
-      ...(patch.notifySeconds !== undefined ? { notifySeconds: patch.notifySeconds } : {}),
-      updatedAt: new Date(this.now()).toISOString(),
-    };
-    // `null` removes the limit; absent keeps it.
-    if (patch.askTimeoutSeconds === null) delete next.askTimeoutSeconds;
-    else if (patch.askTimeoutSeconds !== undefined) next.askTimeoutSeconds = patch.askTimeoutSeconds;
+    const patched = applyVaultItemPatch(current, patch, new Date(this.now()).toISOString());
+    if (!patched.ok) throw new VaultError("vaultInvalid", patched.message);
+    const next = patched.item;
     try {
       store.update(next);
     } catch (error) {
@@ -319,9 +397,10 @@ export class VaultService {
     } catch (error) {
       throw new VaultError("vaultWriteFailed", error instanceof Error ? error.message : String(error));
     }
-    this.dropGrantsOf(itemId);
+    this.dropGrantsOf(itemId, "all");
+    this.lastCodes.delete(itemId);
     for (const [ticketId, ticket] of [...this.tickets]) if (ticket.itemId === itemId) this.tickets.delete(ticketId);
-    this.endNoticesOf(itemId);
+    this.endNoticesOf(itemId, "all");
     this.publish();
   }
 
@@ -329,8 +408,11 @@ export class VaultService {
     return this.options.store.listUses({ ...(query.itemId !== undefined ? { itemId: query.itemId } : {}), limit: query.limit ?? 50 });
   }
 
-  revokeGrant(itemId: string, sessionId: string): void {
-    if (!this.grants.delete(grantKey(itemId, sessionId))) throw new VaultError("vaultNotFound", "There is no such grant.");
+  /** Takes back "until this Pickle ends" for one Pickle: for one secret, or (no `secret`) for both the password and the code. */
+  revokeGrant(itemId: string, sessionId: string, secret?: VaultSecret): void {
+    let removed = false;
+    for (const each of secret ? [secret] : (["primary", "otp"] as const)) removed = this.grants.delete(grantKey(itemId, sessionId, each)) || removed;
+    if (!removed) throw new VaultError("vaultNotFound", "There is no such grant.");
     this.publish();
   }
 
@@ -356,13 +438,14 @@ export class VaultService {
       this.endNotice(pending, { kind: "refused", code: "vaultChanged" }, false);
       changed = true;
     }
-    for (const execution of this.executions) if (execution.sessionId === sessionId) execution.stop = "sessionRemoved";
+    for (const execution of this.executions) if (execution.sessionId === sessionId) this.stopExecution(execution, "sessionRemoved");
     if (changed) this.publish();
   }
 
   /**
    * The user stopped the turn of tool call `callId` (5.7). Its ticket goes, its waiting notice ends, and a use that is only waiting for
-   * the value is not sent when the value comes. A request that was already sent is not undone. An unknown call is not an error.
+   * the value, or for a tab, is not carried on when it comes. A request that was already sent, or a field already filled, is not undone.
+   * An unknown call is not an error.
    */
   cancel(sessionId: string, callId: string): void {
     for (const [ticketId, ticket] of [...this.tickets]) {
@@ -373,7 +456,7 @@ export class VaultService {
     for (const pending of [...this.notices.values()]) {
       if (pending.who.sessionId === sessionId && pending.callId === callId) this.endNotice(pending, { kind: "cancelled", detail: "turnStopped" });
     }
-    for (const execution of this.executions) if (execution.sessionId === sessionId && execution.callId === callId) execution.stop ??= "turnStopped";
+    for (const execution of this.executions) if (execution.sessionId === sessionId && execution.callId === callId) this.stopExecution(execution, "turnStopped");
   }
 
   /**
@@ -383,7 +466,7 @@ export class VaultService {
    */
   linkClosed(linkId: string): void {
     for (const pending of [...this.notices.values()]) if (pending.linkId === linkId) this.endNotice(pending, { kind: "cancelled", detail: "linkClosed" });
-    for (const execution of this.executions) if (execution.linkId === linkId) execution.stop ??= "linkClosed";
+    for (const execution of this.executions) if (execution.linkId === linkId) this.stopExecution(execution, "linkClosed");
   }
 
   /** Drops the tickets that ran out (past their limit and the grace), recording each as a timeout. */
@@ -400,28 +483,121 @@ export class VaultService {
 
   list(sessionId: string): VaultListedItem[] {
     const kind = requesterKindOf(sessionId);
-    return this.options.store.list().filter((item) => itemUsableBy(item, kind)).map((item) => ({ name: item.name, kind: item.kind, hosts: item.target.hosts, approval: item.approval }));
+    return this.options.store.list().filter((item) => itemUsableBy(item, kind)).map((item): VaultListedItem => ({
+      name: item.name,
+      kind: item.kind,
+      hosts: item.target.hosts,
+      approval: item.approval,
+      ...(item.kind === "login" ? { username: item.target.username, hasOtp: item.otp !== undefined, ...(item.otp ? { otpApproval: item.otp.approval } : {}) } : {}),
+    }));
   }
 
-  /** 5.1: the rules, then direct use, a waiting notice, or an approval ticket. */
-  async begin(sessionId: string, requester: { label?: string | undefined; externalTurn: boolean; hasUI: boolean }, action: VaultHttpAction, linkId?: string): Promise<VaultOutcome> {
+  /** 5.1 and 10.4: the rules, then direct use, a waiting notice, or an approval ticket. */
+  async begin(sessionId: string, requester: { label?: string | undefined; externalTurn: boolean; hasUI: boolean }, action: VaultAction, linkId?: string): Promise<VaultOutcome> {
     const kind = requesterKindOf(sessionId);
     const who: VaultRequester = { kind, sessionId, ...(requester.label ? { label: requester.label } : {}) };
     const item = this.options.store.getByName(action.item);
     // A name that no item has leaves no record: there is nothing to attach it to.
     if (!item) throw this.requestError("vaultItemUnavailable");
+    switch (action.route) {
+      case "http": return this.beginHttp(item, who, requester, action, linkId);
+      case "browser": return this.beginBrowser(item, who, requester, action, linkId);
+      case "otpEnroll": return this.beginEnroll(item, who, requester, action, linkId);
+    }
+  }
+
+  private async beginHttp(item: VaultItem, who: VaultRequester, requester: { externalTurn: boolean; hasUI: boolean }, action: VaultHttpAction, linkId?: string): Promise<VaultOutcome> {
     const target = describeVaultTarget(action.method, action.url);
-    const verdict = checkVaultUse(item, kind, action.method, action.url);
+    const verdict = checkVaultUse(item, who.kind, action.method, action.url);
     if (!verdict.ok) throw this.refuse(item, who, target, basisOf(item), verdict.code);
     const problem = vaultRequestShapeProblem(verdict.method, action.headers, action.body);
     if (problem) throw this.refuse(item, who, target, basisOf(item), "vaultInvalid", problem);
-    const application = decideVaultApplication({ item, kind, externalTurn: requester.externalTurn, hasGrant: this.grants.has(grantKey(item.id, sessionId)) });
-    if (applicationNeedsUser(application, { hasUI: requester.hasUI, desktopClients: this.desktopClients })) throw this.refuse(item, who, target, basisOf(item), "vaultNeedsUser");
-    const call = { item, who, method: verdict.method, url: verdict.url.href, headers: action.headers, body: action.body, target, externalTurn: requester.externalTurn, callId: action.callId, linkId };
+    const use: UseKind = { route: "http", method: verdict.method, url: verdict.url.href, headers: action.headers, body: action.body };
+    return this.dispatch({ item, who, use, target, externalTurn: requester.externalTurn, callId: action.callId, linkId }, requester.hasUI);
+  }
+
+  /**
+   * 10.4: the login's tab is read first (an await), so the item is read again afterwards and every check made again against what it is
+   * then. A turn that is stopped meanwhile leaves nothing behind.
+   */
+  private async beginBrowser(first: VaultItem, who: VaultRequester, requester: { externalTurn: boolean; hasUI: boolean }, action: Extract<VaultAction, { route: "browser" }>, linkId?: string): Promise<VaultOutcome> {
+    const early = `fill (tab ${action.pageId})`;
+    const entry = (item: VaultItem | undefined): VaultAgentErrorCode | undefined => {
+      if (!itemUsableBy(item, who.kind) || item.kind !== "login") return "vaultItemUnavailable";
+      if (action.fields.otp !== undefined && !item.otp) return "vaultOtpMissing";
+      if (vaultFillShapeProblem(action.fields) !== undefined) return "vaultInvalid";
+      if (action.fields.username !== undefined && item.target.username === "") return "vaultInvalid";
+      return undefined;
+    };
+    const firstCode = entry(first);
+    if (firstCode) throw this.refuse(first, who, early, basisOf(first), firstCode, firstCode === "vaultInvalid" ? vaultFillShapeProblem(action.fields) ?? "The login has no user name stored." : undefined, "browser");
+    const url = await this.readTab(first, who, early, action.pageId, action.callId, linkId, "browser");
+    const item = this.options.store.get(first.id);
+    const code = entry(item);
+    if (code || !item) throw this.refuse(item, who, early, basisOf(first), code ?? "vaultItemUnavailable", undefined, "browser");
+    const tab = checkVaultLoginPage(item, url);
+    if (!tab.ok) throw this.refuse(item, who, describeVaultFill(describeVaultPage(url) ?? `tab ${action.pageId}`, action.fields), basisOf(item), tab.code, undefined, "browser");
+    const use: UseKind = { route: "browser", pageId: action.pageId, fields: action.fields, submit: action.submit, page: tab.page };
+    return this.dispatch({ item, who, use, target: describeVaultFill(tab.page, action.fields), externalTurn: requester.externalTurn, callId: action.callId, linkId }, requester.hasUI);
+  }
+
+  /** 10.5: the same reading of the tab, and then an answer that is always asked for. */
+  private async beginEnroll(first: VaultItem, who: VaultRequester, requester: { externalTurn: boolean; hasUI: boolean }, action: Extract<VaultAction, { route: "otpEnroll" }>, linkId?: string): Promise<VaultOutcome> {
+    const early = `enroll (tab ${action.pageId})`;
+    const entry = (item: VaultItem | undefined): VaultAgentErrorCode | undefined => {
+      if (!itemUsableBy(item, who.kind) || item.kind !== "login") return "vaultItemUnavailable";
+      return item.otp ? "vaultOtpExists" : undefined;
+    };
+    const firstCode = entry(first);
+    if (firstCode) throw this.refuse(first, who, early, basisOf(first), firstCode, undefined, "otpEnroll");
+    const url = await this.readTab(first, who, early, action.pageId, action.callId, linkId, "otpEnroll");
+    const item = this.options.store.get(first.id);
+    const code = entry(item);
+    if (code || !item) throw this.refuse(item, who, early, basisOf(first), code ?? "vaultItemUnavailable", undefined, "otpEnroll");
+    const tab = checkVaultLoginPage(item, url);
+    if (!tab.ok) throw this.refuse(item, who, describeVaultEnroll(describeVaultPage(url) ?? `tab ${action.pageId}`), "asked", tab.code, undefined, "otpEnroll");
+    const application = decideVaultEnrollApplication(item);
+    const target = describeVaultEnroll(tab.page);
+    if (applicationNeedsUser(application, { hasUI: requester.hasUI, desktopClients: this.desktopClients })) throw this.refuse(item, who, target, "asked", "vaultNeedsUser", undefined, "otpEnroll");
+    const use: UseKind = { route: "otpEnroll", pageId: action.pageId, qr: action.qr, page: tab.page };
+    return this.openTicket({ item, who, use, target, externalTurn: requester.externalTurn, callId: action.callId, linkId }, application.scopes, application.timeoutSeconds);
+  }
+
+  /**
+   * The tab's address, read while the call is watched: a stop that comes meanwhile (the turn, the link, the session) ends the begin
+   * before it opens a ticket nobody will answer.
+   */
+  private async readTab(item: VaultItem, who: VaultRequester, target: string, pageId: string, callId: string, linkId: string | undefined, route: VaultRoute): Promise<string> {
+    const watch = this.watch(who.sessionId, callId, linkId);
+    try {
+      let url: string;
+      try {
+        url = await this.browser().pageUrl(pageId);
+      } catch (error) {
+        throw this.refuse(this.options.store.get(item.id), who, target, basisOf(item), "vaultBrowserUnavailable", error instanceof VaultBrowserError ? error.message : undefined, route);
+      }
+      if (watch.stop !== undefined) throw this.refuse(this.options.store.get(item.id), who, target, basisOf(item), "vaultChanged", undefined, route);
+      return url;
+    } finally {
+      this.executions.delete(watch);
+    }
+  }
+
+  private browser(): VaultBrowserPort {
+    if (!this.options.browser) throw new VaultBrowserError("unavailable", "Picky's Chrome connection is not available.");
+    return this.options.browser;
+  }
+
+  /** What follows the rules (5.1 steps 3 to 5): the application of the use, then direct use, a waiting notice, or a ticket. */
+  private dispatch(call: Omit<UseCall, "basis">, hasUI: boolean): Promise<VaultOutcome> | VaultOutcome {
+    const { item, who } = call;
+    const secrets = secretsOfSpec(specOf(call.use));
+    const application = decideVaultSecretsApplication({ item, kind: who.kind, externalTurn: call.externalTurn, grants: this.grantsOf(item.id, who.sessionId), secrets });
+    if (applicationNeedsUser(application, { hasUI, desktopClients: this.desktopClients })) throw this.refuse(item, who, call.target, basisOf(item), "vaultNeedsUser", undefined, call.use.route);
     switch (application.mode) {
       case "direct": return this.execute({ ...call, basis: application.basis });
       case "ask": return this.openTicket(call, application.scopes, application.timeoutSeconds);
-      case "notify": return this.awaitNotice(call);
+      case "notify": return this.awaitNotice(call, application.seconds ?? item.notifySeconds);
     }
   }
 
@@ -433,22 +609,43 @@ export class VaultService {
     this.tickets.delete(ticketId);
     if (ticket.expiresAt !== undefined && this.now() >= ticket.expiresAt) return this.deny(ticket, "timeout");
     if (decision === "deny" || decision === "dismissed") return this.deny(ticket, "user");
+    const route = ticket.use.route;
     const item = this.options.store.get(ticket.itemId);
-    const target = describeVaultTarget(ticket.method, ticket.url);
-    if (!ticket.scopes.includes(decision)) throw this.refuse(item, ticket.who, target, "asked", "vaultInvalid", "That answer was not offered.");
-    const still = checkStillAllowed({
-      item,
-      kind: ticket.who.kind,
-      method: ticket.method,
-      url: ticket.url,
-      basis: "asked",
-      externalTurn: ticket.externalTurn,
-      hasGrant: this.grants.has(grantKey(ticket.itemId, sessionId)),
-    });
-    if (!still.ok || !item) throw this.refuse(item, ticket.who, target, "asked", still.ok ? "vaultChanged" : still.code);
-    if (decision === "session") this.addGrant(item, ticket.who);
-    else if (decision === "always") this.updateItem(item.id, { approval: "direct" });
-    return this.execute({ item, who: ticket.who, method: ticket.method, url: ticket.url, headers: ticket.headers, body: ticket.body, basis: "asked", target, externalTurn: ticket.externalTurn, callId: ticket.callId, linkId });
+    if (!ticket.scopes.includes(decision)) throw this.refuse(item, ticket.who, ticket.target, "asked", "vaultInvalid", "That answer was not offered.", route);
+    // The browser routes read the tab once more before anything is granted or done; the call is watched from here, before that await.
+    const watch = this.watch(sessionId, ticket.callId, linkId);
+    try {
+      const url = ticket.use.route === "http" ? undefined : await this.readTicketTab(ticket, ticket.use.pageId, watch);
+      // From here on nothing is awaited until the grant is written: what was looked at is what is acted on.
+      const latest = this.options.store.get(ticket.itemId);
+      const secrets = secretsOfSpec(specOf(ticket.use));
+      const still = checkVaultStillAllowed({ item: latest, kind: ticket.who.kind, spec: specOf(ticket.use), basis: "asked", externalTurn: ticket.externalTurn, grants: this.grantsOf(ticket.itemId, sessionId) });
+      if (!still.ok || !latest || watch.stop === "sessionRemoved") throw this.refuse(latest, ticket.who, ticket.target, "asked", still.ok ? "vaultChanged" : still.code, undefined, route);
+      if (url !== undefined) {
+        const tab = checkVaultLoginPage(latest, url);
+        if (!tab.ok) throw this.refuse(latest, ticket.who, ticket.target, "asked", tab.code, undefined, route);
+      }
+      if (decision === "session") this.addGrants(latest, ticket.who, secrets);
+      else if (decision === "always") this.applyAlways(latest, secrets);
+      return await this.execute({ item: latest, who: ticket.who, use: ticket.use, basis: "asked", target: ticket.target, externalTurn: ticket.externalTurn, callId: ticket.callId, linkId }, watch);
+    } finally {
+      this.executions.delete(watch);
+    }
+  }
+
+  /** The tab's address for a ticket that was answered; a stop that came while it was read ends the use as cancelled. */
+  private async readTicketTab(ticket: Ticket, pageId: string, watch: Execution): Promise<string> {
+    let url: string;
+    try {
+      url = await this.browser().pageUrl(pageId);
+    } catch (error) {
+      throw this.refuse(this.options.store.get(ticket.itemId), ticket.who, ticket.target, "asked", "vaultBrowserUnavailable", error instanceof VaultBrowserError ? error.message : undefined, ticket.use.route);
+    }
+    if (watch.stop === "turnStopped" || watch.stop === "linkClosed") {
+      this.recordTicket(ticket, "cancelled", watch.stop);
+      throw this.requestError("vaultChanged");
+    }
+    return url;
   }
 
   // MARK: Tickets and notices
@@ -463,20 +660,27 @@ export class VaultService {
       id: this.idFactory("ticket"),
       itemId: call.item.id,
       who: call.who,
-      method: call.method,
-      url: call.url,
-      headers: call.headers,
-      body: call.body,
+      use: call.use,
+      target: call.target,
       scopes,
       callId: call.callId,
       externalTurn: call.externalTurn,
       ...(timeoutSeconds !== undefined ? { expiresAt: this.now() + timeoutSeconds * 1000 } : {}),
     };
     this.tickets.set(ticket.id, ticket);
+    const secrets = call.use.route === "browser" ? vaultPromptSecrets(vaultSecretsOfFill(call.use.fields)) : undefined;
     return {
       status: "needsApproval",
       ticketId: ticket.id,
-      prompt: { itemName: call.item.name, requester: call.who, target: call.target, scopes, ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}) },
+      prompt: {
+        itemName: call.item.name,
+        requester: call.who,
+        target: call.use.route === "http" ? call.target : call.use.page,
+        ...(call.use.route !== "http" ? { route: call.use.route } : {}),
+        ...(secrets ? { secrets } : {}),
+        scopes,
+        ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
+      },
     };
   }
 
@@ -485,11 +689,11 @@ export class VaultService {
     return { status: "denied", reason };
   }
 
-  private async awaitNotice(call: Omit<UseCall, "basis">): Promise<VaultOutcome> {
+  private async awaitNotice(call: Omit<UseCall, "basis">, seconds: number): Promise<VaultOutcome> {
     const startedAt = this.now();
     const end = await new Promise<NoticeEnd>((settle) => {
       const id = this.idFactory("notice");
-      const firesAt = startedAt + call.item.notifySeconds * 1000;
+      const firesAt = startedAt + seconds * 1000;
       const pending: PendingNotice = {
         notice: {
           id,
@@ -501,12 +705,11 @@ export class VaultService {
           firesAt: new Date(firesAt).toISOString(),
         },
         who: call.who,
-        method: call.method,
-        url: call.url,
+        use: call.use,
         externalTurn: call.externalTurn,
         callId: call.callId,
         linkId: call.linkId,
-        cancelTimer: this.schedule(() => this.fireNotice(pending), call.item.notifySeconds * 1000),
+        cancelTimer: this.schedule(() => this.fireNotice(pending), seconds * 1000),
         settle,
       };
       this.notices.set(id, pending);
@@ -518,7 +721,7 @@ export class VaultService {
         this.record(useCall, "cancelled", end.detail);
         return { status: "denied", reason: "cancelled" };
       case "refused":
-        throw this.refuse(this.options.store.get(call.item.id), call.who, call.target, "notified", end.code);
+        throw this.refuse(this.options.store.get(call.item.id), call.who, call.target, "notified", end.code, undefined, call.use.route);
       case "stopped":
         throw this.requestError("vaultUnavailable");
       case "fired":
@@ -526,16 +729,15 @@ export class VaultService {
     }
   }
 
-  /** 5.3: the time came, or the user chose "use now". Looks at the item as it is now. */
+  /** 5.3: the time came, or the user chose "use now". Looks at the item as it is now; a browser fill reads the tab again when it runs. */
   private fireNotice(pending: PendingNotice): void {
     if (!this.notices.has(pending.notice.id)) return;
-    const verdict = checkNoticeFire({
+    const verdict = checkVaultNoticeFire({
       item: this.options.store.get(pending.notice.itemId),
       kind: pending.who.kind,
-      method: pending.method,
-      url: pending.url,
+      spec: specOf(pending.use),
       externalTurn: pending.externalTurn,
-      hasGrant: this.grants.has(grantKey(pending.notice.itemId, pending.who.sessionId)),
+      grants: this.grantsOf(pending.notice.itemId, pending.who.sessionId),
       desktopClients: this.desktopClients,
     });
     this.endNotice(pending, verdict.ok ? { kind: "fired" } : { kind: "refused", code: verdict.code });
@@ -548,46 +750,65 @@ export class VaultService {
     pending.settle(end);
   }
 
-  private endNoticesOf(itemId: string): void {
-    for (const pending of [...this.notices.values()]) if (pending.notice.itemId === itemId) this.endNotice(pending, { kind: "refused", code: "vaultChanged" }, false);
-  }
-
-  // MARK: Execution (5.4)
-
-  private async execute(call: UseCall): Promise<VaultOutcome> {
-    const execution: Execution = { sessionId: call.who.sessionId, callId: call.callId, linkId: call.linkId };
-    this.executions.add(execution);
-    try {
-      const value = await this.requestValue(call);
-      const item = this.options.store.get(call.item.id);
-      // A turn that was stopped or a daemon that is gone has nobody to use the answer: nothing is sent.
-      if (execution.stop === "turnStopped" || execution.stop === "linkClosed") {
-        this.record(call, "cancelled", execution.stop);
-        throw this.requestError("vaultChanged");
-      }
-      const still = checkStillAllowed({
-        item,
-        kind: call.who.kind,
-        method: call.method,
-        url: call.url,
-        basis: call.basis,
-        externalTurn: call.externalTurn,
-        hasGrant: this.grants.has(grantKey(call.item.id, call.who.sessionId)),
-      });
-      if (!still.ok || !item || execution.stop === "sessionRemoved") throw this.refuse(item, call.who, call.target, call.basis, "vaultChanged");
-      // From here the request is on its way and is not taken back.
-      this.executions.delete(execution);
-      return await this.send(call, item, value);
-    } finally {
-      this.executions.delete(execution);
+  private endNoticesOf(itemId: string, which: "all" | "otp"): void {
+    for (const pending of [...this.notices.values()]) {
+      if (pending.notice.itemId !== itemId) continue;
+      if (which === "otp" && !secretsOfSpec(specOf(pending.use)).includes("otp")) continue;
+      this.endNotice(pending, { kind: "refused", code: "vaultChanged" }, false);
     }
   }
 
-  private async send(call: UseCall, item: VaultItem, value: string): Promise<VaultOutcome> {
+  // MARK: Execution (5.4, 10.4, 10.5)
+
+  /** Marks a use as one that a stop can reach, from now until it is over. */
+  private watch(sessionId: string, callId: string, linkId: string | undefined): Execution {
+    const execution: Execution = { sessionId, callId, linkId };
+    this.executions.add(execution);
+    return execution;
+  }
+
+  private stopExecution(execution: Execution, reason: StopReason | "sessionRemoved"): void {
+    execution.stop ??= reason;
+    execution.wake?.();
+  }
+
+  private async execute(call: UseCall, watched?: Execution): Promise<VaultOutcome> {
+    const execution = watched ?? this.watch(call.who.sessionId, call.callId, call.linkId);
+    try {
+      const { use } = call;
+      if (use.route === "http") return await this.executeHttp({ ...call, use }, execution);
+      if (use.route === "browser") return await this.executeBrowser({ ...call, use }, execution);
+      return await this.executeEnroll({ ...call, use }, execution);
+    } finally {
+      if (!watched) this.executions.delete(execution);
+    }
+  }
+
+  /** A use that was stopped before it put anything anywhere: recorded as cancelled, and nothing of it is carried on. */
+  private stoppedError(call: UseCall, execution: Execution): VaultRequestError {
+    if (execution.stop === "sessionRemoved") return this.refuse(this.options.store.get(call.item.id), call.who, call.target, call.basis, "vaultChanged", undefined, call.use.route);
+    this.record(call, "cancelled", execution.stop);
+    return this.requestError("vaultChanged");
+  }
+
+  private async executeHttp(call: UseCall & { use: Extract<UseKind, { route: "http" }> }, execution: Execution): Promise<VaultOutcome> {
+    const { use } = call;
+    const { value } = await this.requestValue(call, "token");
+    const item = this.options.store.get(call.item.id);
+    // A turn that was stopped or a daemon that is gone has nobody to use the answer: nothing is sent.
+    if (execution.stop === "turnStopped" || execution.stop === "linkClosed") throw this.stoppedError(call, execution);
+    const still = checkVaultStillAllowed({ item, kind: call.who.kind, spec: specOf(use), basis: call.basis, externalTurn: call.externalTurn, grants: this.grantsOf(call.item.id, call.who.sessionId) });
+    if (!still.ok || !item || execution.stop === "sessionRemoved" || item.kind !== "token") throw this.refuse(item, call.who, call.target, call.basis, "vaultChanged");
+    // From here the request is on its way and is not taken back.
+    this.executions.delete(execution);
+    return await this.sendHttp(call, item, use, value);
+  }
+
+  private async sendHttp(call: UseCall, item: Extract<VaultItem, { kind: "token" }>, use: Extract<UseKind, { route: "http" }>, value: string): Promise<VaultOutcome> {
     let response;
     try {
       response = await sendVaultHttpRequest(
-        { method: call.method, url: new URL(call.url), headers: call.headers, body: call.body, target: item.target, value },
+        { method: use.method, url: new URL(use.url), headers: use.headers, body: use.body, target: item.target, value },
         { fetch: this.options.fetch ?? fetch, ...this.options.http },
       );
     } catch (error) {
@@ -596,25 +817,181 @@ export class VaultService {
       this.record({ ...call, item }, "failed", code === "vaultValueMissing" ? code : message);
       throw new VaultRequestError(code, message);
     }
-    this.record({ ...call, item }, "used");
+    this.finishUse({ ...call, item });
+    return { status: "done", response };
+  }
+
+  /**
+   * 10.4 step 6. The password is asked for first, then the tab is read again and the item looked at again; from there the user name
+   * and the password go in and are not taken back. The code is asked for last, once the other fields are in, so it is as fresh as it can
+   * be, and the tab and the item are looked at once more before it goes in.
+   */
+  private async executeBrowser(call: UseCall & { use: Extract<UseKind, { route: "browser" }> }, execution: Execution): Promise<VaultOutcome> {
+    const { use } = call;
+    const { fields, submit, pageId } = use;
+    const port = this.browser();
+    const password = fields.password !== undefined ? (await this.requestValue(call, "password")).value : undefined;
+    let item = await this.lookBeforeFilling(call, execution);
+    const filled: Array<"username" | "password" | "otp"> = [];
     try {
-      this.options.store.touchUsed(item.id, this.now());
+      if (fields.username !== undefined) {
+        await port.fill(pageId, fields.username, item.kind === "login" ? item.target.username : "");
+        filled.push("username");
+      }
+      if (password !== undefined && fields.password !== undefined) {
+        await port.fill(pageId, fields.password, password);
+        filled.push("password");
+      }
+      if (fields.otp !== undefined) {
+        const code = await this.nextOtpCode(call, execution);
+        item = await this.lookBeforeFilling(call, execution);
+        const uids = typeof fields.otp === "string" ? [fields.otp] : fields.otp;
+        if (uids.length > 1 && uids.length !== code.length) throw new VaultBrowserError("failed", `The code has ${code.length} digits but ${uids.length} fields were given.`);
+        if (uids.length === 1) await port.fill(pageId, uids[0]!, code);
+        else for (const [index, uid] of uids.entries()) await port.fill(pageId, uid, code[index]!);
+        filled.push("otp");
+      }
+      if (submit) {
+        if ("click" in submit) await port.click(pageId, submit.click);
+        else await port.pressEnter(pageId);
+      }
+    } catch (error) {
+      throw this.failedFill(call, error);
+    }
+    let page: string | undefined;
+    try {
+      page = describeVaultPage(await port.pageUrl(pageId));
+    } catch {
+      page = undefined;
+    }
+    this.finishUse({ ...call, item });
+    return { status: "done", fill: { filled, submitted: submit !== undefined, ...(page !== undefined ? { page } : {}) } };
+  }
+
+  /**
+   * The look before a value goes into the tab (10.4 step 6): the tab's address is read again, then the item is read again and looked at
+   * again, with the setting's rank compared to what the use went through, then the tab is checked against the item. A stop that came
+   * meanwhile ends the use here. Returns the item as it is now.
+   */
+  private async lookBeforeFilling(call: UseCall & { use: Extract<UseKind, { route: "browser" | "otpEnroll" }> }, execution: Execution): Promise<VaultItem> {
+    if (execution.stop === "turnStopped" || execution.stop === "linkClosed") throw this.stoppedError(call, execution);
+    let url: string;
+    try {
+      url = await this.browser().pageUrl(call.use.pageId);
+    } catch (error) {
+      this.record(call, "failed", "vaultBrowserUnavailable");
+      throw this.requestError("vaultBrowserUnavailable", error instanceof VaultBrowserError ? error.message : undefined);
+    }
+    if (execution.stop !== undefined) throw this.stoppedError(call, execution);
+    const item = this.options.store.get(call.item.id);
+    const still = checkVaultStillAllowed({ item, kind: call.who.kind, spec: specOf(call.use), basis: call.basis, externalTurn: call.externalTurn, grants: this.grantsOf(call.item.id, call.who.sessionId) });
+    if (!still.ok || !item) throw this.refuse(item, call.who, call.target, call.basis, still.ok ? "vaultChanged" : still.code, undefined, call.use.route);
+    const tab = checkVaultLoginPage(item, url);
+    if (!tab.ok) throw this.refuse(item, call.who, call.target, call.basis, tab.code, undefined, call.use.route);
+    return item;
+  }
+
+  /**
+   * 10.1: the app gives the current code and how long it lives; the same code as the last one typed for this login is never typed
+   * again (a site refuses a code it has seen), and a code about to end is not typed either. Either is waited out, then the app is asked
+   * again, once. The wait ends at once when the use is stopped.
+   */
+  private async nextOtpCode(call: UseCall, execution: Execution): Promise<string> {
+    for (let attempt = 0; ; attempt += 1) {
+      const { value, expiresInSeconds } = await this.requestValue(call, "otpCode");
+      if (execution.stop !== undefined) throw this.stoppedError(call, execution);
+      const lifetime = expiresInSeconds ?? OTP_DEFAULT_LIFETIME_SECONDS;
+      const last = this.lastCodes.get(call.item.id);
+      const reused = last !== undefined && last.code === value;
+      const ending = lifetime < VAULT_OTP_MIN_REMAINING_SECONDS;
+      if (!reused && (!ending || attempt > 0)) {
+        this.lastCodes.set(call.item.id, { code: value, expiresAt: this.now() + lifetime * 1000 });
+        return value;
+      }
+      if (attempt > 0) {
+        this.record(call, "failed", "vaultFillFailed");
+        throw this.requestError("vaultFillFailed", "The one-time code did not change after waiting, so the site would refuse it.");
+      }
+      await this.waitUntil(execution, (reused && last ? last.expiresAt : this.now() + lifetime * 1000) + VAULT_OTP_WAIT_MARGIN_MS);
+      if (execution.stop !== undefined) throw this.stoppedError(call, execution);
+    }
+  }
+
+  private waitUntil(execution: Execution, atMs: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const cancel = this.schedule(() => { execution.wake = undefined; resolve(); }, Math.max(0, atMs - this.now()));
+      execution.wake = () => {
+        cancel();
+        execution.wake = undefined;
+        resolve();
+      };
+    });
+  }
+
+  /** 10.5 step 4: the picture of the tab, the app reading the QR code from it, and the item taking the code's settings. The picture is always removed. */
+  private async executeEnroll(call: UseCall & { use: Extract<UseKind, { route: "otpEnroll" }> }, execution: Execution): Promise<VaultOutcome> {
+    const { use } = call;
+    const { tmpDir } = this.options;
+    if (!tmpDir) throw this.refuse(this.options.store.get(call.item.id), call.who, call.target, call.basis, "vaultBrowserUnavailable", undefined, "otpEnroll");
+    await this.lookBeforeFilling(call, execution);
+    const file = path.join(tmpDir, `enroll-${this.idFactory("value")}.png`);
+    try {
+      try {
+        mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
+        await this.browser().screenshot(use.pageId, use.qr, file);
+        chmodSync(file, 0o600);
+      } catch (error) {
+        throw this.failedFill(call, error);
+      }
+      if (execution.stop !== undefined) throw this.stoppedError(call, execution);
+      const answer = await this.requestEnroll(call, file);
+      const latest = this.options.store.get(call.item.id);
+      if (!latest || latest.kind !== "login") throw this.refuse(latest, call.who, call.target, call.basis, "vaultChanged", undefined, "otpEnroll");
+      if (!latest.otp) {
+        try {
+          this.options.store.update({ ...latest, otp: VAULT_OTP_DEFAULTS, updatedAt: new Date(this.now()).toISOString() });
+        } catch (error) {
+          throw new VaultError("vaultWriteFailed", error instanceof Error ? error.message : String(error));
+        }
+        this.lastCodes.delete(latest.id);
+      }
+      this.finishUse({ ...call, item: latest });
+      return { status: "done", enroll: { ...(answer.issuer ? { issuer: answer.issuer } : {}), ...(answer.account ? { account: answer.account } : {}) } };
+    } finally {
+      rmSync(file, { force: true });
+    }
+  }
+
+  /** A browser command that failed, as the error the agent sees (no page content, no value) and the record that says so. */
+  private failedFill(call: UseCall, error: unknown): VaultRequestError {
+    if (error instanceof VaultRequestError) return error;
+    const unavailable = error instanceof VaultBrowserError && error.kind === "unavailable";
+    const code: VaultAgentErrorCode = unavailable ? "vaultBrowserUnavailable" : "vaultFillFailed";
+    this.record(call, "failed", code);
+    const detail = error instanceof VaultBrowserError ? ` ${error.message}` : "";
+    return this.requestError(code, `${vaultErrorMessage(code)}${detail}`.trim());
+  }
+
+  /** The use went through: its record, the item's last-use time, and the snapshot. */
+  private finishUse(call: UseCall): void {
+    this.record(call, "used");
+    try {
+      this.options.store.touchUsed(call.item.id, this.now());
     } catch (error) {
       this.options.log?.("vault last-use time not written", { error: error instanceof Error ? error.message : String(error) });
     }
     this.publish();
-    return { status: "done", response };
   }
 
   /** Asks the app for the value. It reaches this call only, and is not kept anywhere else. */
-  private requestValue(call: UseCall): Promise<string> {
+  private requestValue(call: UseCall, field: "token" | "password" | "otpCode"): Promise<{ value: string; expiresInSeconds?: number | undefined }> {
     const provider = this.providers.at(-1);
     if (!provider) {
       this.record(call, "failed", "vaultAppUnavailable");
       return Promise.reject(this.requestError("vaultAppUnavailable"));
     }
     const requestId = this.idFactory("value");
-    return new Promise<string>((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       const fail = (error: VaultRequestError): void => {
         this.record(call, "failed", error.code);
         reject(error);
@@ -630,7 +1007,7 @@ export class VaultService {
       };
       this.valueRequests.set(requestId, pending);
       try {
-        provider.requestVaultValue(requestId, call.item.id);
+        provider.requestVaultValue(requestId, call.item.id, field);
       } catch {
         this.valueRequests.delete(requestId);
         pending.cancelTimer();
@@ -639,29 +1016,76 @@ export class VaultService {
     });
   }
 
-  // MARK: Changes of an item (5.5)
-
-  /** What an item's change does to what waits on it. A ticket looks again when answered and a notice when it fires, so only grants and notices of an item turned off are touched here. */
-  private applyItemChange(before: VaultItem, after: VaultItem): void {
-    const settingsChanged = JSON.stringify(before.target) !== JSON.stringify(after.target)
-      || before.subject !== after.subject || before.approval !== after.approval
-      || before.notifySeconds !== after.notifySeconds || before.askTimeoutSeconds !== after.askTimeoutSeconds;
-    if (settingsChanged || (before.enabled && !after.enabled)) this.dropGrantsOf(after.id);
-    if (before.enabled && !after.enabled) this.endNoticesOf(after.id);
-  }
-
-  private dropGrantsOf(itemId: string): void {
-    for (const [key, grant] of [...this.grants]) if (grant.itemId === itemId) this.grants.delete(key);
-  }
-
-  private addGrant(item: VaultItem, who: VaultRequester): void {
-    this.grants.set(grantKey(item.id, who.sessionId), {
-      itemId: item.id,
-      sessionId: who.sessionId,
-      ...(who.label ? { sessionLabel: who.label } : {}),
-      createdAt: new Date(this.now()).toISOString(),
+  private requestEnroll(call: UseCall, imagePath: string): Promise<{ issuer?: string | undefined; account?: string | undefined }> {
+    const provider = this.providers.at(-1);
+    if (!provider?.requestVaultOtpEnroll) {
+      this.record(call, "failed", "vaultAppUnavailable");
+      return Promise.reject(this.requestError("vaultAppUnavailable"));
+    }
+    const requestId = this.idFactory("value");
+    return new Promise((resolve, reject) => {
+      const fail = (error: VaultRequestError): void => {
+        this.record(call, "failed", error.code);
+        reject(error);
+      };
+      const pending: PendingEnroll = {
+        provider,
+        resolve,
+        reject: fail,
+        cancelTimer: this.schedule(() => {
+          this.enrollRequests.delete(requestId);
+          fail(this.requestError("vaultAppUnavailable"));
+        }, this.options.valueTimeoutMs ?? VAULT_VALUE_TIMEOUT_MS),
+      };
+      this.enrollRequests.set(requestId, pending);
+      try {
+        provider.requestVaultOtpEnroll?.(requestId, call.item.id, imagePath);
+      } catch {
+        this.enrollRequests.delete(requestId);
+        pending.cancelTimer();
+        fail(this.requestError("vaultAppUnavailable"));
+      }
     });
+  }
+
+  // MARK: Changes of an item (5.5) and grants
+
+  /** What an item's change does to what waits on it (`vaultItemChangeEffects`). */
+  private applyItemChange(before: VaultItem, after: VaultItem): void {
+    const effects = vaultItemChangeEffects(before, after);
+    if (effects.dropGrants === "all") this.dropGrantsOf(after.id, "all");
+    else for (const secret of effects.dropGrants) this.dropGrantsOf(after.id, secret);
+    if (effects.endNotices !== "none") this.endNoticesOf(after.id, effects.endNotices);
+    if (effects.forgetCode) this.lastCodes.delete(after.id);
+  }
+
+  private dropGrantsOf(itemId: string, which: "all" | VaultSecret): void {
+    for (const [key, grant] of [...this.grants]) if (grant.itemId === itemId && (which === "all" || grant.secret === which)) this.grants.delete(key);
+  }
+
+  private grantsOf(itemId: string, sessionId: string): ReadonlySet<VaultSecret> {
+    return new Set((["primary", "otp"] as const).filter((secret) => this.grants.has(grantKey(itemId, sessionId, secret))));
+  }
+
+  /** "Until this Pickle ends": the answer covers each secret the use put in. A use with none has nothing to remember. */
+  private addGrants(item: VaultItem, who: VaultRequester, secrets: readonly VaultSecret[]): void {
+    if (secrets.length === 0) return;
+    for (const secret of secrets) {
+      this.grants.set(grantKey(item.id, who.sessionId, secret), {
+        itemId: item.id,
+        sessionId: who.sessionId,
+        ...(who.label ? { sessionLabel: who.label } : {}),
+        secret,
+        createdAt: new Date(this.now()).toISOString(),
+      });
+    }
     this.publish();
+  }
+
+  /** "Always": the setting of each secret the use put in becomes direct (the password follows the item's, the code its own). */
+  private applyAlways(item: VaultItem, secrets: readonly VaultSecret[]): void {
+    if (secrets.length === 0) return;
+    this.updateItem(item.id, { ...(secrets.includes("primary") ? { approval: "direct" as const } : {}), ...(secrets.includes("otp") ? { otp: { approval: "direct" as const } } : {}) });
   }
 
   // MARK: Records, errors, snapshots
@@ -671,13 +1095,13 @@ export class VaultService {
   }
 
   /** Records a refusal (when the item exists) and returns the error to throw. */
-  private refuse(item: VaultItem | undefined, who: VaultRequester, target: string, basis: VaultApprovalBasis, code: VaultAgentErrorCode, message?: string): VaultRequestError {
-    if (item) this.writeUse({ itemId: item.id, itemName: item.name, who, target, basis, outcome: "refused", detail: code });
+  private refuse(item: VaultItem | undefined, who: VaultRequester, target: string, basis: VaultApprovalBasis, code: VaultAgentErrorCode, message?: string, route: VaultRoute = "http"): VaultRequestError {
+    if (item) this.writeUse({ itemId: item.id, itemName: item.name, who, route, target, basis, outcome: "refused", detail: code });
     return this.requestError(code, message);
   }
 
   private record(call: UseCall, outcome: VaultUseOutcome, detail?: string): void {
-    this.writeUse({ itemId: call.item.id, itemName: call.item.name, who: call.who, target: call.target, basis: call.basis, outcome, ...(detail !== undefined ? { detail } : {}) });
+    this.writeUse({ itemId: call.item.id, itemName: call.item.name, who: call.who, route: call.use.route, target: call.target, basis: call.basis, outcome, ...(detail !== undefined ? { detail } : {}) });
   }
 
   private recordTicket(ticket: Ticket, outcome: VaultUseOutcome, detail?: string): void {
@@ -686,7 +1110,8 @@ export class VaultService {
       itemId: ticket.itemId,
       itemName: item?.name ?? "",
       who: ticket.who,
-      target: describeVaultTarget(ticket.method, ticket.url),
+      route: ticket.use.route,
+      target: ticket.target,
       basis: "asked",
       outcome,
       ...(detail !== undefined ? { detail } : {}),
@@ -694,10 +1119,10 @@ export class VaultService {
   }
 
   /** A use record that cannot be written is logged and skipped: the request it describes has already been decided. */
-  private writeUse(use: { itemId: string; itemName: string; who: VaultRequester; target: string; basis: VaultApprovalBasis; outcome: VaultUseOutcome; detail?: string }): void {
+  private writeUse(use: { itemId: string; itemName: string; who: VaultRequester; route: VaultRoute; target: string; basis: VaultApprovalBasis; outcome: VaultUseOutcome; detail?: string }): void {
     try {
       this.options.store.recordUse(
-        { itemId: use.itemId, itemName: use.itemName, requester: use.who, target: use.target, approval: use.basis, outcome: use.outcome, ...(use.detail !== undefined ? { detail: use.detail } : {}) },
+        { itemId: use.itemId, itemName: use.itemName, requester: use.who, route: use.route, target: use.target, approval: use.basis, outcome: use.outcome, ...(use.detail !== undefined ? { detail: use.detail } : {}) },
         this.now(),
       );
     } catch (error) {

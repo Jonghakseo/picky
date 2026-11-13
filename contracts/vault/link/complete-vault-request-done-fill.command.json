@@ -1,0 +1,20 @@
+{
+  "id": "vault-link-cmd-104",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-11",
+  "result": {
+    "outcome": {
+      "status": "done",
+      "fill": {
+        "filled": [
+          "username",
+          "password",
+          "otp"
+        ],
+        "submitted": true,
+        "page": "github.com/"
+      }
+    }
+  }
+}

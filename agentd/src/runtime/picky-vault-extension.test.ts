@@ -294,3 +294,132 @@ describe("the approval dialog", () => {
     expect((ask.mock.calls[0]![0] as { title: string }).title).toBe('Let Picky use "Sentry API"?');
   });
 });
+
+describe("vault_browser_fill", () => {
+  const fillTool = (vault: FakeVault) => createPickyVaultTools(vault, "session-42").find((tool) => tool.name === "vault_browser_fill")!;
+  const FILLED: VaultOutcome = { status: "done", fill: { filled: ["username", "password"], submitted: true, page: "github.com/session" } };
+  const params = { item: "GitHub", pageId: 3, username: "1_4", password: "1_6", submit: { click: "1_8" } };
+
+  it("is named without mcp_ and tells the agent how to use it: snapshot uids, submit is optional, one call per step, no values from the user", () => {
+    const tool = fillTool(new FakeVault());
+    expect(tool.name.startsWith("mcp_")).toBe(false);
+    expect(tool.description).toMatch(/take_snapshot/);
+    expect(tool.description).toMatch(/Without submit it only fills/);
+    expect(tool.description).toMatch(/once per step/);
+    expect(tool.description).toMatch(/never ask the user to paste/);
+    expect(tool.description).not.toMatch(/evaluate_script/);
+    expect(tool.description).not.toMatch(/only with submit|together with submit/i);
+  });
+
+  it("sends the uids, the tab and the submit to the Host as a browser action, and carries no value", async () => {
+    const vault = new FakeVault();
+    vault.beginOutcome = FILLED;
+    const text = await run(fillTool(vault), params);
+
+    expect(vault.begins[0]![1].action).toEqual({ route: "browser", callId: "call-1", item: "GitHub", pageId: "3", fields: { username: "1_4", password: "1_6" }, submit: { click: "1_8" } });
+    expect(text).toContain("Filled username, password of \"GitHub\"");
+    expect(text).toContain("The login was submitted");
+    expect(text).toContain("github.com/session");
+    expect(text).toMatch(/take a snapshot/);
+  });
+
+  it("turns `enter` into the Enter key, keeps a list of code fields, and says nothing was submitted when it was not", async () => {
+    const vault = new FakeVault();
+    vault.beginOutcome = { status: "done", fill: { filled: ["otp"], submitted: false } };
+    const text = await run(fillTool(vault), { item: "GitHub", pageId: "3", otp: ["2_1", "2_2"], submit: "enter" });
+
+    expect(vault.begins[0]![1].action).toMatchObject({ fields: { otp: ["2_1", "2_2"] }, submit: { key: "Enter" } });
+    expect(text).toContain("Nothing was submitted");
+    const without = new FakeVault();
+    without.beginOutcome = { status: "done", fill: { filled: ["password"], submitted: false } };
+    await run(fillTool(without), { item: "GitHub", pageId: 3, password: "1_6" });
+    expect(without.begins[0]![1].action).not.toHaveProperty("submit");
+  });
+
+  it("asks the user in words that say what goes in, and what `always` will change", async () => {
+    const vault = new FakeVault();
+    vault.beginOutcome = { status: "needsApproval", ticketId: "ticket-7", prompt: { itemName: "GitHub", requester: PROMPT.requester, target: "github.com/login", route: "browser", secrets: ["password", "otp"], scopes: ["once", "session", "always"] } };
+    vault.resolveOutcome = FILLED;
+    const ask = vi.fn(async (_request: unknown) => ({ scope: "always" }));
+    await run(fillTool(vault), params, context(ask));
+
+    const request = ask.mock.calls[0]![0] as { title: string; description: string; presentation: { params: Record<string, unknown> }; questions: Array<{ options: Array<{ value: string; label: string }> }> };
+    expect(request.title).toBe('Let the Pickle "릴리즈 준비" sign in with "GitHub"?');
+    expect(request.description).toContain("the password and one-time code on github.com/login");
+    expect(request.presentation.params).toMatchObject({ route: "browser", secrets: ["password", "otp"], target: "github.com/login", scopes: ["once", "session", "always"] });
+    expect(request.questions[0]!.options.find((option) => option.value === "always")?.label).toBe("Always allow (stop asking for the password and one-time code)");
+    expect(vault.resolves).toEqual([["session-42", "ticket-7", "always"]]);
+  });
+
+  it("explains each new refusal in words the agent can act on", async () => {
+    const say = async (code: VaultAgentErrorCode, message = "x") => {
+      const vault = new FakeVault();
+      vault.beginOutcome = new VaultRequestError(code, message);
+      return run(fillTool(vault), params).then(() => "", (error: Error) => error.message);
+    };
+    expect(await say("vaultPageMismatch")).toMatch(/not on a site this login belongs to/);
+    expect(await say("vaultBrowserUnavailable", "Picky's Chrome connection is not running.")).toMatch(/list_pages/);
+    expect(await say("vaultFillFailed", "The login could not be filled in on the page.")).toMatch(/fresh snapshot/);
+    expect(await say("vaultOtpMissing")).toMatch(/vault_otp_enroll/);
+    expect(await say("vaultOtpExists")).toMatch(/remove the old code/);
+  });
+
+  it("tells the Host to stop when the turn is stopped, as a request does", async () => {
+    const vault = new FakeVault();
+    const controller = new AbortController();
+    let release!: (outcome: VaultOutcome) => void;
+    vault.begin = async (sessionId, beginInput) => {
+      vault.begins.push([sessionId, beginInput]);
+      return new Promise<VaultOutcome>((resolve) => { release = resolve; });
+    };
+    const pending = run(fillTool(vault), params, context(), controller.signal);
+    await Promise.resolve();
+    controller.abort();
+    expect(vault.cancels).toEqual([["session-42", "call-1"]]);
+    release(FILLED);
+    await pending;
+  });
+});
+
+describe("vault_otp_enroll", () => {
+  const enrollTool = (vault: FakeVault) => createPickyVaultTools(vault, "picky").find((tool) => tool.name === "vault_otp_enroll")!;
+
+  it("says when to use it: only when asked, after warning about an authenticator app already in use, never writing the key", () => {
+    const { description } = enrollTool(new FakeVault());
+    expect(description).toMatch(/only when the user asked/i);
+    expect(description).toMatch(/can stop that app from working/);
+    expect(description).toMatch(/vault_browser_fill \(otp\)/);
+    expect(description).toMatch(/Do not read the setup key/);
+  });
+
+  it("sends the tab and the QR element, warns the user in the dialog, and reports what the key is for", async () => {
+    const vault = new FakeVault();
+    vault.beginOutcome = { status: "needsApproval", ticketId: "ticket-9", prompt: { itemName: "GitHub", requester: { kind: "main", sessionId: "picky", label: "Picky" }, target: "github.com/settings/two_factor_authentication/setup", route: "otpEnroll", scopes: ["once"] } };
+    vault.resolveOutcome = { status: "done", enroll: { issuer: "GitHub", account: "me@example.com" } };
+    const ask = vi.fn(async (_request: unknown) => ({ scope: "once" }));
+    const text = await run(enrollTool(vault), { item: "GitHub", pageId: 3, qr: "4_2" }, context(ask));
+
+    expect(vault.begins[0]![1].action).toEqual({ route: "otpEnroll", callId: "call-1", item: "GitHub", pageId: "3", qr: "4_2" });
+    const request = ask.mock.calls[0]![0] as { title: string; description: string; presentation: { params: Record<string, unknown> } };
+    expect(request.title).toBe('Let Picky set up a one-time code for "GitHub"?');
+    expect(request.description).toMatch(/can stop that app from working/);
+    expect(request.presentation.params).toMatchObject({ route: "otpEnroll" });
+    expect(request.presentation.params).not.toHaveProperty("secrets");
+    expect(text).toContain("is set up (the key says: GitHub, me@example.com)");
+    expect(text).toMatch(/vault_browser_fill \(otp\)/);
+  });
+});
+
+describe("vault_list for a login", () => {
+  it("shows the stored user name, whether it has a one-time code, and how that code is approved", async () => {
+    const vault = new FakeVault();
+    vault.listed = [
+      { name: "GitHub", kind: "login", hosts: ["github.com"], approval: "ask", username: "me@example.com", hasOtp: true, otpApproval: "notify" },
+      { name: "Bare", kind: "login", hosts: ["example.com"], approval: "direct", username: "", hasOtp: false },
+    ];
+    expect((await run(tools(vault).list, {})).split("\n")).toEqual([
+      '- GitHub (login): hosts github.com; approval ask; user name "me@example.com"; one-time code set up, approval notify',
+      "- Bare (login): hosts example.com; approval direct; user name (none stored); no one-time code",
+    ]);
+  });
+});

@@ -138,15 +138,16 @@ describe("the answer the agent gets", () => {
     expect(response.body).toContain("kept");
   });
 
-  it("does not pass the cookies the service sets, which can carry the same credential", async () => {
+  it("passes the cookies the service sets, so a login API's session reaches the agent, with the credential itself taken out", async () => {
     const headers = new Headers({ "content-type": "text/plain" });
-    headers.append("set-cookie", `session=${SECRET}; HttpOnly`);
-    headers.append("set-cookie", "theme=dark");
+    headers.append("set-cookie", "session=abc123; HttpOnly");
+    headers.append("set-cookie", `echo=${SECRET}`);
     const { fetch } = fakeFetch(() => new Response("ok", { headers }));
     const response = await sendVaultHttpRequest(call(), { fetch });
 
-    expect(Object.keys(response.headers).map((name) => name.toLowerCase())).not.toContain("set-cookie");
-    expect(response.headers["content-type"]).toBe("text/plain");
+    expect(response.headers["set-cookie"]).toContain("session=abc123");
+    expect(response.headers["set-cookie"]).toContain("echo=[redacted]");
+    expect(JSON.stringify(response.headers)).not.toContain(SECRET);
   });
 
   it("is cut at 200 KB and says so", async () => {

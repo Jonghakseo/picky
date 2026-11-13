@@ -1,5 +1,5 @@
 import { inboxRequestsCommandSchemas, inboxRequestsEventSchemas } from "./features/inbox-requests/schema.js";
-import { vaultRequestsCommandSchemas, vaultRequestsEventSchemas } from "./features/vault-requests/schema.js";
+import { VaultUseApprovalPresentationSchema, vaultRequestsCommandSchemas, vaultRequestsEventSchemas } from "./features/vault-requests/schema.js";
 import { z } from "zod";
 import { AgentCycleSchema, AsyncWorkSummarySchema, AsyncTaskSchema, CompletionTicketSchema, AsyncTaskDetailSchema, AsyncControlStateSchema, AsyncTaskCommandSchema, AsyncTaskCommandResultSchema, ReleaseApprovalSchema } from "./domain/async-task-contract.js";
 import { ANNOTATION_STEP_PATTERN, ANNOTATION_TEXT_MAX_LENGTH } from "./domain/annotation-validation.js";
@@ -334,19 +334,7 @@ export const PickyExtensionUiPresentationSchema = z.discriminatedUnion("code", [
   z.object({ code: z.literal("connectorGmailReadThread"), params: z.object({ threadId: z.string() }) }),
   // `to` is the recipients joined with ", ".
   z.object({ code: z.literal("connectorGmailCreateDraft"), params: z.object({ to: z.string(), subject: z.string() }) }),
-  // A Vault credential is about to be used (docs/vault-implementation.md 7.3). The question has one radio, `scope`, whose option values are
-  // `scopes`; the app shows Allow / Don't allow buttons and, when `timeoutSeconds` is set, "no answer in N seconds denies it".
-  z.object({
-    code: z.literal("vaultUseApproval"),
-    params: z.object({
-      item: z.string(),
-      requesterKind: z.enum(["main", "pickle"]),
-      requesterLabel: z.string().optional(),
-      target: z.string(),
-      scopes: z.array(z.enum(["once", "session", "always"])),
-      timeoutSeconds: z.number().int().positive().optional(),
-    }),
-  }),
+  VaultUseApprovalPresentationSchema,
 ]);
 export type PickyExtensionUiPresentation = z.infer<typeof PickyExtensionUiPresentationSchema>;
 export const PickyExtensionNotifyTypeSchema = z.enum(["info", "warning", "error"]);

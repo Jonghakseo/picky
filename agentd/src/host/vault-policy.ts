@@ -1,14 +1,19 @@
 import {
+  vaultSecretSettings,
   VAULT_LIMITS,
+  VAULT_OTP_DEFAULTS,
   VAULT_MAIN_SESSION_ID,
   VAULT_METHODS,
   vaultUrlHost,
   type VaultAgentErrorCode,
   type VaultApprovalBasis,
   type VaultItem,
+  type VaultItemPatch,
+  type VaultLoginItem,
   type VaultMethod,
   type VaultRequesterKind,
   type VaultScope,
+  type VaultSecret,
 } from "../domain/vault.js";
 
 /**
@@ -34,6 +39,13 @@ export function vaultErrorMessage(code: VaultAgentErrorCode): string {
     case "vaultRequestFailed": return "The request could not be completed.";
     case "vaultInvalid": return "The request is not valid.";
     case "vaultUnavailable": return "The Vault is not available.";
+    case "vaultPageMismatch": return "This tab is not on a site the login belongs to.";
+    case "vaultBrowserUnavailable": return "Picky's Chrome connection is not running, or that tab does not exist.";
+    case "vaultFillFailed": return "The login could not be filled in on the page.";
+    case "vaultOtpMissing": return "That login has no one-time code set up in Picky.";
+    case "vaultOtpExists": return "That login already has a one-time code set up in Picky.";
+    case "vaultOtpNoQr": return "No QR code could be read from the picture of the page.";
+    case "vaultOtpUnsupported": return "That QR code is not a time-based code Picky can generate.";
   }
 }
 
@@ -49,7 +61,7 @@ export function normalizeVaultMethod(method: string): string {
 }
 
 export function allowedMethods(item: VaultItem): readonly VaultMethod[] {
-  return item.target.methods ?? VAULT_METHODS;
+  return item.kind === "token" ? item.target.methods ?? VAULT_METHODS : [];
 }
 
 function isVaultMethod(method: string): method is VaultMethod {
@@ -72,6 +84,8 @@ export type VaultTargetVerdict = { ok: true; method: VaultMethod; url: URL } | {
  * folding), and the method and path are allowed. The returned URL is the one to send, not the text the agent wrote.
  */
 export function checkVaultTarget(item: VaultItem, rawMethod: string, rawUrl: string): VaultTargetVerdict {
+  // A login is used through the browser only: its target has no header to put a value in.
+  if (item.kind !== "token") return { ok: false };
   const method = normalizeVaultMethod(rawMethod);
   if (!isVaultMethod(method) || !allowedMethods(item).includes(method)) return { ok: false };
   let url: URL;
@@ -99,7 +113,7 @@ export type VaultUseVerdict =
 
 /** Steps 1 and 2 together, in that order. Each later look at the item (5.2 step 5, 5.3, 5.4 step 2) is this call again. */
 export function checkVaultUse(item: VaultItem | undefined, kind: VaultRequesterKind, method: string, rawUrl: string): VaultUseVerdict {
-  if (!itemUsableBy(item, kind)) return { ok: false, code: "vaultItemUnavailable" };
+  if (!itemUsableBy(item, kind) || item.kind !== "token") return { ok: false, code: "vaultItemUnavailable" };
   const target = checkVaultTarget(item, method, rawUrl);
   return target.ok ? target : { ok: false, code: "vaultTargetNotAllowed" };
 }
@@ -144,22 +158,60 @@ export function approvalScopes(kind: VaultRequesterKind, externalTurn: boolean):
 
 export type VaultApplication =
   | { mode: "direct"; basis: Extract<VaultApprovalBasis, "direct" | "grant"> }
-  | { mode: "notify" }
+  | { mode: "notify"; seconds?: number }
   | { mode: "ask"; scopes: VaultScope[]; timeoutSeconds?: number };
 
-export function decideVaultApplication(input: { item: VaultItem; kind: VaultRequesterKind; externalTurn: boolean; hasGrant: boolean }): VaultApplication {
-  const { item, kind, externalTurn, hasGrant } = input;
+/** What a use puts into the page or the request, and what the session already holds a grant for. A request puts in `primary` only. */
+export interface VaultSecretsInput {
+  item: VaultItem;
+  kind: VaultRequesterKind;
+  externalTurn: boolean;
+  grants: ReadonlySet<VaultSecret>;
+  secrets: readonly VaultSecret[];
+}
+
+/** One secret on its own: the setting that governs it (the item's for a token or a password, the `otp` block's for the code). */
+function applicationForSecret(item: VaultItem, secret: VaultSecret, kind: VaultRequesterKind, externalTurn: boolean, hasGrant: boolean): VaultApplication {
+  const settings = vaultSecretSettings(item, secret);
   const ask = (): VaultApplication => ({
     mode: "ask",
     scopes: approvalScopes(kind, externalTurn),
-    ...(item.askTimeoutSeconds !== undefined ? { timeoutSeconds: item.askTimeoutSeconds } : {}),
+    ...(settings?.askTimeoutSeconds !== undefined ? { timeoutSeconds: settings.askTimeoutSeconds } : {}),
   });
-  if (externalTurn) return ask();
-  switch (item.approval) {
+  // A secret the item does not have is not something to wave through: the caller refuses it, and asking is the safe reading.
+  if (externalTurn || !settings) return ask();
+  switch (settings.approval) {
     case "direct": return { mode: "direct", basis: "direct" };
-    case "notify": return { mode: "notify" };
+    case "notify": return { mode: "notify", seconds: settings.notifySeconds };
     case "ask": return hasGrant ? { mode: "direct", basis: "grant" } : ask();
   }
+}
+
+/**
+ * 10.4 step 4: a use that puts in several secrets is applied at the strictest of their settings. Asking beats a countdown beats
+ * going direct. When it asks, the time limit is the shortest of the asking secrets'; when it counts down, the countdown is the longest
+ * of the counting secrets'. A use that puts in no secret (a user name only) goes direct, except in a turn that began outside.
+ */
+export function decideVaultSecretsApplication(input: VaultSecretsInput): VaultApplication {
+  const { item, kind, externalTurn, grants, secrets } = input;
+  if (secrets.length === 0) return externalTurn ? applicationForSecret(item, "primary", kind, true, false) : { mode: "direct", basis: "direct" };
+  const applications = secrets.map((secret) => applicationForSecret(item, secret, kind, externalTurn, grants.has(secret)));
+  const asking = applications.filter((application): application is Extract<VaultApplication, { mode: "ask" }> => application.mode === "ask");
+  if (asking.length > 0) {
+    const limits = asking.flatMap((application) => (application.timeoutSeconds !== undefined ? [application.timeoutSeconds] : []));
+    return { mode: "ask", scopes: asking[0]!.scopes, ...(limits.length > 0 ? { timeoutSeconds: Math.min(...limits) } : {}) };
+  }
+  const counting = applications.filter((application): application is Extract<VaultApplication, { mode: "notify" }> => application.mode === "notify");
+  if (counting.length > 0) return { mode: "notify", seconds: Math.max(...counting.map((application) => application.seconds ?? item.notifySeconds)) };
+  return { mode: "direct", basis: applications.some((application) => application.mode === "direct" && application.basis === "grant") ? "grant" : "direct" };
+}
+
+const grantsFor = (hasGrant: boolean): ReadonlySet<VaultSecret> => new Set<VaultSecret>(hasGrant ? ["primary"] : []);
+
+/** A request with a token: the one secret is the item's own. */
+export function decideVaultApplication(input: { item: VaultItem; kind: VaultRequesterKind; externalTurn: boolean; hasGrant: boolean }): VaultApplication {
+  const application = decideVaultSecretsApplication({ ...input, grants: grantsFor(input.hasGrant), secrets: ["primary"] });
+  return application.mode === "notify" ? { mode: "notify" } : application;
 }
 
 /** Whether an application can run: `ask` and `notify` need a dialog surface, and `notify` also a desktop that can show the notice. */
@@ -187,12 +239,48 @@ export function vaultBasisRank(basis: VaultApprovalBasis): VaultRank {
   }
 }
 
+const rankOf = (application: VaultApplication): VaultRank => (application.mode === "direct" ? 0 : application.mode === "notify" ? 1 : 2);
+
+/** The rank the settings ask for now: what `decideVaultSecretsApplication` would do with this use if it came in at this moment. */
+export function currentVaultSecretsRank(input: VaultSecretsInput): VaultRank {
+  return rankOf(decideVaultSecretsApplication(input));
+}
+
 /** The rank the setting asks for now: what `decideVaultApplication` would do with this request if it came in at this moment. */
 export function currentVaultRank(input: { item: VaultItem; kind: VaultRequesterKind; externalTurn: boolean; hasGrant: boolean }): VaultRank {
-  switch (decideVaultApplication(input).mode) {
-    case "direct": return 0;
-    case "notify": return 1;
-    case "ask": return 2;
+  return rankOf(decideVaultApplication(input));
+}
+
+/** What a use is, as far as a later look at the item needs it: a request's target, the secrets a fill puts in, or an enrollment. */
+export type VaultUseSpec =
+  | { route: "http"; method: string; url: string }
+  | { route: "browser"; secrets: readonly VaultSecret[] }
+  | { route: "otpEnroll" };
+
+export const secretsOfSpec = (spec: VaultUseSpec): readonly VaultSecret[] => (spec.route === "http" ? ["primary"] : spec.route === "browser" ? spec.secrets : []);
+
+export type VaultLookVerdict =
+  | { ok: true; /** Only for a request: the method and URL to send. */ http?: { method: VaultMethod; url: URL } }
+  | { ok: false; code: VaultAgentErrorCode };
+
+/**
+ * The item checks every later look makes (5.2 step 5, 5.3, 5.4 step 2): the item is usable by the requester and still fits the use. A
+ * request still has an allowed target; a fill needs a login (and its one-time code when it puts one in); an enrollment needs a login
+ * without one. Anything that changed is `vaultChanged`, except a one-time code that appeared meanwhile (`vaultOtpExists`).
+ */
+export function lookAtVaultUse(item: VaultItem | undefined, kind: VaultRequesterKind, spec: VaultUseSpec): VaultLookVerdict {
+  if (!itemUsableBy(item, kind)) return { ok: false, code: "vaultChanged" };
+  switch (spec.route) {
+    case "http": {
+      const target = checkVaultTarget(item, spec.method, spec.url);
+      return target.ok ? { ok: true, http: { method: target.method, url: target.url } } : { ok: false, code: "vaultChanged" };
+    }
+    case "browser":
+      if (item.kind !== "login" || (spec.secrets.includes("otp") && !item.otp)) return { ok: false, code: "vaultChanged" };
+      return { ok: true };
+    case "otpEnroll":
+      if (item.kind !== "login") return { ok: false, code: "vaultChanged" };
+      return item.otp ? { ok: false, code: "vaultOtpExists" } : { ok: true };
   }
 }
 
@@ -200,8 +288,45 @@ export type VaultFireVerdict =
   | { ok: true; method: VaultMethod; url: URL }
   | { ok: false; code: VaultAgentErrorCode };
 
-/** What a look at an item that is already known needs: who asks, the request, whether the turn began outside, and the session's grant now. */
+/** What a look at an item that is already known needs: who asks, the use, whether the turn began outside, and the session's grants now. */
 interface VaultLookInput {
+  item: VaultItem | undefined;
+  kind: VaultRequesterKind;
+  spec: VaultUseSpec;
+  externalTurn: boolean;
+  grants: ReadonlySet<VaultSecret>;
+}
+
+const currentRankOf = (input: VaultLookInput & { item: VaultItem }): VaultRank =>
+  currentVaultSecretsRank({ item: input.item, kind: input.kind, externalTurn: input.externalTurn, grants: input.grants, secrets: secretsOfSpec(input.spec) });
+
+/**
+ * 5.3: a notice that fires (its time came, or the user chose "use now") looks at the item as it is then. The use is refused when the
+ * item is gone, off, or no longer fit for this use, when the setting now asks for an answer (rank 2), or when no desktop is left
+ * to show the notice.
+ */
+export function checkVaultNoticeFire(input: VaultLookInput & { desktopClients: number }): VaultLookVerdict {
+  const look = lookAtVaultUse(input.item, input.kind, input.spec);
+  if (!look.ok || !input.item) return look.ok ? { ok: false, code: "vaultChanged" } : look;
+  if (currentRankOf({ ...input, item: input.item }) > 1) return { ok: false, code: "vaultChanged" };
+  if (input.desktopClients === 0) return { ok: false, code: "vaultNeedsUser" };
+  return look;
+}
+
+/**
+ * The look at the item after the user answered (5.2 step 5) and after the value came back (5.4 step 2): the same item checks as at the
+ * start, plus one rule for the setting: what it asks for now may not be more than the use went through. A use the user
+ * answered passes it always.
+ */
+export function checkVaultStillAllowed(input: VaultLookInput & { basis: VaultApprovalBasis }): VaultLookVerdict {
+  const look = lookAtVaultUse(input.item, input.kind, input.spec);
+  if (!look.ok || !input.item) return look.ok ? { ok: false, code: "vaultChanged" } : look;
+  if (currentRankOf({ ...input, item: input.item }) > vaultBasisRank(input.basis)) return { ok: false, code: "vaultChanged" };
+  return look;
+}
+
+/** The request-only forms of the two looks above, for a request with a token and the grant of one session. */
+interface VaultRequestLookInput {
   item: VaultItem | undefined;
   kind: VaultRequesterKind;
   method: string;
@@ -210,29 +335,173 @@ interface VaultLookInput {
   hasGrant: boolean;
 }
 
+function requestVerdict(look: VaultLookVerdict): VaultFireVerdict {
+  if (!look.ok) return look;
+  return look.http ? { ok: true, ...look.http } : { ok: false, code: "vaultChanged" };
+}
+
+export function checkNoticeFire(input: VaultRequestLookInput & { desktopClients: number }): VaultFireVerdict {
+  const { method, url, hasGrant, ...rest } = input;
+  return requestVerdict(checkVaultNoticeFire({ ...rest, spec: { route: "http", method, url }, grants: grantsFor(hasGrant) }));
+}
+
+export function checkStillAllowed(input: VaultRequestLookInput & { basis: VaultApprovalBasis }): VaultFireVerdict {
+  const { method, url, hasGrant, ...rest } = input;
+  return requestVerdict(checkVaultStillAllowed({ ...rest, spec: { route: "http", method, url }, grants: grantsFor(hasGrant) }));
+}
+
+// MARK: 10.4, 10.5: the browser
+
 /**
- * 5.3: a notice that fires (its time came, or the user chose "use now") looks at the item as it is then. The use is refused when the
- * item is gone, off, or no longer fit for this request, when the setting now asks for an answer (rank 2), or when no desktop is left
- * to show the notice.
+ * 10.1: the tab is on the login's site: `https`, no user info, port 443, and a host that is one of the item's `hosts` or a subdomain of
+ * one (a dot boundary: `evilgithub.com` is not under `github.com`). `page` is the tab's host and path without the query, which is what
+ * prompts, notices, and use records show.
  */
-export function checkNoticeFire(input: VaultLookInput & { desktopClients: number }): VaultFireVerdict {
-  const { item } = input;
-  if (!itemUsableBy(item, input.kind)) return { ok: false, code: "vaultChanged" };
-  const target = checkVaultTarget(item, input.method, input.url);
-  if (!target.ok || currentVaultRank({ item, kind: input.kind, externalTurn: input.externalTurn, hasGrant: input.hasGrant }) > 1) return { ok: false, code: "vaultChanged" };
-  if (input.desktopClients === 0) return { ok: false, code: "vaultNeedsUser" };
-  return target;
+export type VaultPageVerdict = { ok: true; page: string } | { ok: false; code: "vaultPageMismatch" };
+
+export function checkVaultLoginPage(item: VaultItem, rawUrl: string): VaultPageVerdict {
+  const mismatch: VaultPageVerdict = { ok: false, code: "vaultPageMismatch" };
+  if (item.kind !== "login") return mismatch;
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return mismatch;
+  }
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "") return mismatch;
+  const host = vaultUrlHost(url);
+  if (!item.target.hosts.some((site) => host === site || host.endsWith(`.${site}`))) return mismatch;
+  const page = `${host}${url.pathname}`;
+  return { ok: true, page: page.length > 200 ? `${page.slice(0, 199)}…` : page };
+}
+
+/** The same tab address as `checkVaultLoginPage` shows it, for a tab after the fill (no check: it is only reported). */
+export function describeVaultPage(rawUrl: string): string | undefined {
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+    const page = `${vaultUrlHost(url)}${url.pathname}`;
+    return page.length > 200 ? `${page.slice(0, 199)}…` : page;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface VaultFillFields {
+  username?: string | undefined;
+  password?: string | undefined;
+  otp?: string | readonly string[] | undefined;
+}
+
+/** The fields a fill puts in, in the order it puts them in. */
+export function vaultFilledFields(fields: VaultFillFields): Array<"username" | "password" | "otp"> {
+  return [...(fields.username !== undefined ? ["username" as const] : []), ...(fields.password !== undefined ? ["password" as const] : []), ...(fields.otp !== undefined ? ["otp" as const] : [])];
+}
+
+/** The secrets a fill puts in: the password is the item's own, the code is the `otp` block's. A user name is not a secret. */
+export function vaultSecretsOfFill(fields: VaultFillFields): VaultSecret[] {
+  return [...(fields.password !== undefined ? ["primary" as const] : []), ...(fields.otp !== undefined ? ["otp" as const] : [])];
+}
+
+/** The prompt's names for the secrets of a fill. */
+export const vaultPromptSecrets = (secrets: readonly VaultSecret[]): Array<"password" | "otp"> => secrets.map((secret) => (secret === "otp" ? "otp" : "password"));
+
+/** `fill github.com/login (password, OTP)`: what a use record and a notice say. Never a value, never a query. */
+export function describeVaultFill(page: string, fields: VaultFillFields): string {
+  const secrets = vaultSecretsOfFill(fields);
+  const names = secrets.length > 0 ? vaultPromptSecrets(secrets).map((name) => (name === "otp" ? "OTP" : "password")) : ["username"];
+  return `fill ${page} (${names.join(", ")})`;
+}
+
+export function describeVaultEnroll(page: string): string {
+  return `enroll one-time code at ${page}`;
+}
+
+/** A fill that puts in nothing is not a request. */
+export function vaultFillShapeProblem(fields: VaultFillFields): string | undefined {
+  return vaultFilledFields(fields).length === 0 ? "Give at least one of username, password, or otp." : undefined;
+}
+
+/** Enrolling a one-time code through Picky is asked every time, whatever the item says (10.5 step 3): a new QR can stop the user's authenticator app. */
+export function decideVaultEnrollApplication(item: VaultItem): Extract<VaultApplication, { mode: "ask" }> {
+  return { mode: "ask", scopes: ["once"], ...(item.askTimeoutSeconds !== undefined ? { timeoutSeconds: item.askTimeoutSeconds } : {}) };
+}
+
+// MARK: 5.5: what a change of an item does to what waits on it
+
+export interface VaultItemChangeEffects {
+  /** Which grants of the item go: all of them, or the ones for these secrets. */
+  dropGrants: "all" | readonly VaultSecret[];
+  /** Which waiting notices of the item end: none, all of them, or the ones that put in a one-time code. */
+  endNotices: "none" | "all" | "otp";
+  /** The item's last used one-time code is forgotten (the seed is gone or new). */
+  forgetCode: boolean;
 }
 
 /**
- * The look at the item after the user answered (5.2 step 5) and after the value came back (5.4 step 2): the same item checks as at the
- * start, plus one rule for the setting: what it asks for now may not be more than the request went through. A request the user
- * answered passes it always. Anything that changed is `vaultChanged`.
+ * Where the item goes, who may use it, and whether it is on are what every grant stood on, so a change of them drops every grant. A change of
+ * the item's own approval settings drops the grants for its token or password; a change of the `otp` block drops the grants for the code.
+ * A ticket looks again when it is answered and a notice when it fires, so nothing else is touched here.
  */
-export function checkStillAllowed(input: VaultLookInput & { basis: VaultApprovalBasis }): VaultFireVerdict {
-  const { item } = input;
-  if (!itemUsableBy(item, input.kind)) return { ok: false, code: "vaultChanged" };
-  const target = checkVaultTarget(item, input.method, input.url);
-  if (!target.ok || currentVaultRank({ item, kind: input.kind, externalTurn: input.externalTurn, hasGrant: input.hasGrant }) > vaultBasisRank(input.basis)) return { ok: false, code: "vaultChanged" };
-  return target;
+export function vaultItemChangeEffects(before: VaultItem, after: VaultItem): VaultItemChangeEffects {
+  const turnedOff = before.enabled && !after.enabled;
+  const otpBefore = before.kind === "login" ? before.otp : undefined;
+  const otpAfter = after.kind === "login" ? after.otp : undefined;
+  const everything = turnedOff || JSON.stringify(before.target) !== JSON.stringify(after.target) || before.subject !== after.subject;
+  const primary = before.approval !== after.approval || before.notifySeconds !== after.notifySeconds || before.askTimeoutSeconds !== after.askTimeoutSeconds;
+  const otp = JSON.stringify(otpBefore) !== JSON.stringify(otpAfter);
+  const removedOtp = otpBefore !== undefined && otpAfter === undefined;
+  return {
+    dropGrants: everything ? "all" : [...(primary ? ["primary" as const] : []), ...(otp ? ["otp" as const] : [])],
+    endNotices: turnedOff ? "all" : removedOtp ? "otp" : "none",
+    forgetCode: removedOtp || (otpBefore === undefined && otpAfter !== undefined),
+  };
+}
+
+// MARK: 10.3: a change the user makes to an item
+
+const isLoginTarget = (target: VaultItem["target"]): target is VaultLoginItem["target"] => "username" in target;
+
+/** The one-time code settings after a patch: an object registers (from the defaults) or changes what is there, `null` removes. */
+function patchedOtp(current: VaultLoginItem, otp: NonNullable<VaultItemPatch["otp"]> | null | undefined): VaultLoginItem["otp"] {
+  if (otp === undefined) return current.otp;
+  if (otp === null) return undefined;
+  const base = current.otp ?? VAULT_OTP_DEFAULTS;
+  const timeout = otp.askTimeoutSeconds === undefined ? base.askTimeoutSeconds : otp.askTimeoutSeconds ?? undefined;
+  return { approval: otp.approval ?? base.approval, notifySeconds: otp.notifySeconds ?? base.notifySeconds, ...(timeout !== undefined ? { askTimeoutSeconds: timeout } : {}) };
+}
+
+/** What is wrong with a patch for this item, if anything: a target or a one-time code must fit the item's kind. */
+function vaultPatchProblem(current: VaultItem, patch: VaultItemPatch): string | undefined {
+  if (patch.target !== undefined && isLoginTarget(patch.target) !== (current.kind === "login")) return "That target does not fit the item's kind.";
+  if (patch.otp !== undefined && current.kind !== "login") return "Only a login has a one-time code.";
+  return undefined;
+}
+
+/** The fields every kind of item shares, after the patch. `askTimeoutSeconds: null` removes the limit. */
+function patchedCommon(current: VaultItem, patch: VaultItemPatch, updatedAt: string) {
+  const askTimeoutSeconds = patch.askTimeoutSeconds === null ? undefined : patch.askTimeoutSeconds ?? current.askTimeoutSeconds;
+  return {
+    id: current.id,
+    name: patch.name ?? current.name,
+    enabled: patch.enabled ?? current.enabled,
+    subject: patch.subject ?? current.subject,
+    approval: patch.approval ?? current.approval,
+    notifySeconds: patch.notifySeconds ?? current.notifySeconds,
+    createdAt: current.createdAt,
+    updatedAt,
+    ...(current.lastUsedAt !== undefined ? { lastUsedAt: current.lastUsedAt } : {}),
+    ...(askTimeoutSeconds !== undefined ? { askTimeoutSeconds } : {}),
+  };
+}
+
+/** The item after the user's patch: what is given replaces what was there. */
+export function applyVaultItemPatch(current: VaultItem, patch: VaultItemPatch, updatedAt: string): { ok: true; item: VaultItem } | { ok: false; message: string } {
+  const problem = vaultPatchProblem(current, patch);
+  if (problem) return { ok: false, message: problem };
+  const common = patchedCommon(current, patch, updatedAt);
+  if (current.kind === "token") return { ok: true, item: { ...common, kind: "token", target: patch.target !== undefined && !isLoginTarget(patch.target) ? patch.target : current.target } };
+  const otp = patchedOtp(current, patch.otp);
+  const target = patch.target !== undefined && isLoginTarget(patch.target) ? patch.target : current.target;
+  return { ok: true, item: { ...common, kind: "login", target, ...(otp ? { otp } : {}) } };
 }

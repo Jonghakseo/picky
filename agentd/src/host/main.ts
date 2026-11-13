@@ -14,6 +14,7 @@ import { InboxService, inboxAttachmentsDir } from "./inbox-service.js";
 import { answerAgentInboxRequest } from "./inbox-agent-requests.js";
 import { VaultStore } from "./vault-store.js";
 import { VaultService } from "./vault-service.js";
+import { createEngineVaultBrowser, prepareVaultTmp, vaultTmpDir } from "./vault-browser.js";
 import { answerAgentVaultRequest } from "./vault-agent-requests.js";
 import { MeetingStore } from "./meeting-store.js";
 import { MeetingService } from "./meeting-service.js";
@@ -250,8 +251,12 @@ try {
     log: logHost,
   });
   meetings.start();
-  // The Vault (docs/vault-implementation.md): API tokens' rules, approvals, and use records. The values stay in the app's Keychain.
-  vault = new VaultService({ store: new VaultStore(pickyDatabase), log: logHost });
+  // The Vault (docs/vault-implementation.md): API tokens' and web logins' rules, approvals, and use records. The values stay in the app's Keychain.
+  // A web login is filled into the user's Chrome through Picky's chrome-devtools-mcp daemon (its socket, not a command line); the folder
+  // holds the picture of a tab for as long as one enrollment lasts, and what an earlier run left in it is removed now.
+  const vaultTmp = vaultTmpDir(appSupportDir);
+  prepareVaultTmp(vaultTmp);
+  vault = new VaultService({ store: new VaultStore(pickyDatabase), browser: createEngineVaultBrowser(), tmpDir: vaultTmp, log: logHost });
   vault.start();
 } catch (error) {
   logHost("picky.db unavailable, starting without the mailbox, alarms, meetings, and Vault", { error: error instanceof Error ? error.message : String(error) });

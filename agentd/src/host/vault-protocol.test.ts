@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CommandEnvelopeSchema, EventEnvelopeVariantSchema } from "../protocol.js";
-import { VAULT_COMMAND_TYPES, VaultCommandResultEventSchema, VaultCommandSchema, VaultSnapshotEventSchema, VaultValueRequestedEventSchema } from "./vault-protocol.js";
+import { VAULT_COMMAND_TYPES, VaultCommandResultEventSchema, VaultCommandSchema, VaultOtpEnrollRequestedEventSchema, VaultSnapshotEventSchema, VaultValueRequestedEventSchema } from "./vault-protocol.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../contracts/vault");
 const read = (directory: string): Array<{ name: string; data: { type: string } }> =>
@@ -18,6 +18,7 @@ const HOST_EVENTS = {
   vaultSnapshot: VaultSnapshotEventSchema,
   vaultCommandResult: VaultCommandResultEventSchema,
   vaultValueRequested: VaultValueRequestedEventSchema,
+  vaultOtpEnrollRequested: VaultOtpEnrollRequestedEventSchema,
 } as const;
 
 describe("contracts/vault (the app and the Host)", () => {
@@ -57,9 +58,14 @@ describe("contracts/vault/link (the daemon and the Host)", () => {
     expect(parsed.data, name).toMatchObject(data);
   });
 
-  it("covers the four operations and every kind of outcome", () => {
+  it("covers the four operations, the three routes of a begin, and every kind of outcome", () => {
     const operations = new Set(files.filter(({ data }) => data.type === "vaultRequested").map(({ data }) => (data as unknown as { operation: { op: string } }).operation.op));
     expect(operations).toEqual(new Set(["list", "begin", "resolve", "cancel"]));
+    const routes = new Set(files.filter(({ data }) => data.type === "vaultRequested").flatMap(({ data }) => {
+      const operation = (data as unknown as { operation: { op: string; action?: { route: string } } }).operation;
+      return operation.op === "begin" && operation.action ? [operation.action.route] : [];
+    }));
+    expect(routes).toEqual(new Set(["http", "browser", "otpEnroll"]));
     const outcomes = new Set(files.filter(({ data }) => data.type === "completeVaultRequest").map(({ data }) => (data as unknown as { result?: { outcome?: { status: string } } }).result?.outcome?.status ?? "other"));
     expect(outcomes).toEqual(new Set(["other", "needsApproval", "done", "denied"]));
   });

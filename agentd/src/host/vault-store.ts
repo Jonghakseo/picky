@@ -1,10 +1,13 @@
 import type { PickyDatabase } from "./picky-db.js";
 import {
+  VaultLoginTargetSchema,
+  VaultOtpSettingsSchema,
   VaultTargetSchema,
   vaultNameKey,
   type VaultApprovalBasis,
   type VaultItem,
   type VaultRequester,
+  type VaultRoute,
   type VaultUse,
   type VaultUseOutcome,
 } from "../domain/vault.js";
@@ -38,11 +41,9 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 function itemFromRow(row: SqlRow): VaultItem {
   const askTimeoutSeconds = optionalInteger(row, "ask_timeout_seconds");
   const lastUsedAt = optionalInteger(row, "last_used_at");
-  return {
+  const common = {
     id: text(row, "id"),
     name: text(row, "name"),
-    kind: "token",
-    target: VaultTargetSchema.parse(JSON.parse(text(row, "target"))),
     enabled: integer(row, "enabled") === 1,
     subject: text(row, "subject") as VaultItem["subject"],
     approval: text(row, "approval") as VaultItem["approval"],
@@ -52,6 +53,12 @@ function itemFromRow(row: SqlRow): VaultItem {
     updatedAt: iso(integer(row, "updated_at")),
     ...(lastUsedAt !== undefined ? { lastUsedAt: iso(lastUsedAt) } : {}),
   };
+  const target: unknown = JSON.parse(text(row, "target"));
+  if (text(row, "kind") === "login") {
+    const otp = optionalText(row, "otp");
+    return { ...common, kind: "login", target: VaultLoginTargetSchema.parse(target), ...(otp !== undefined ? { otp: VaultOtpSettingsSchema.parse(JSON.parse(otp)) } : {}) };
+  }
+  return { ...common, kind: "token", target: VaultTargetSchema.parse(target) };
 }
 
 function useFromRow(row: SqlRow): VaultUse {
@@ -66,7 +73,7 @@ function useFromRow(row: SqlRow): VaultUse {
       sessionId: text(row, "requester_session_id"),
       ...(label !== undefined ? { label } : {}),
     },
-    route: "http",
+    route: text(row, "route") as VaultRoute,
     target: text(row, "target"),
     approval: text(row, "approval") as VaultApprovalBasis,
     outcome: text(row, "outcome") as VaultUseOutcome,
@@ -77,6 +84,8 @@ function useFromRow(row: SqlRow): VaultUse {
 
 /** What a use record is written from; the store gives it an id and the time. */
 export interface NewVaultUse {
+  /** Absent: a request (`http`). */
+  route?: VaultRoute;
   itemId: string;
   itemName: string;
   requester: VaultRequester;
@@ -107,19 +116,20 @@ export class VaultStore {
 
   insert(item: VaultItem): void {
     this.database.db.prepare(`INSERT INTO vault_items
-      (id, name, name_key, kind, target, enabled, subject, approval, notify_seconds, ask_timeout_seconds, created_at, updated_at, last_used_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      (id, name, name_key, kind, target, enabled, subject, approval, notify_seconds, ask_timeout_seconds, created_at, updated_at, last_used_at, otp)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       item.id, item.name, vaultNameKey(item.name), item.kind, JSON.stringify(item.target), item.enabled ? 1 : 0, item.subject, item.approval,
       item.notifySeconds, item.askTimeoutSeconds ?? null, Date.parse(item.createdAt), Date.parse(item.updatedAt), item.lastUsedAt ? Date.parse(item.lastUsedAt) : null,
+      item.kind === "login" && item.otp ? JSON.stringify(item.otp) : null,
     );
   }
 
   /** Writes the item's changeable fields. `lastUsedAt` has its own call (`touchUsed`). */
   update(item: VaultItem): void {
     this.database.db.prepare(`UPDATE vault_items SET name = ?, name_key = ?, target = ?, enabled = ?, subject = ?, approval = ?,
-      notify_seconds = ?, ask_timeout_seconds = ?, updated_at = ? WHERE id = ?`).run(
+      notify_seconds = ?, ask_timeout_seconds = ?, updated_at = ?, otp = ? WHERE id = ?`).run(
       item.name, vaultNameKey(item.name), JSON.stringify(item.target), item.enabled ? 1 : 0, item.subject, item.approval,
-      item.notifySeconds, item.askTimeoutSeconds ?? null, Date.parse(item.updatedAt), item.id,
+      item.notifySeconds, item.askTimeoutSeconds ?? null, Date.parse(item.updatedAt), item.kind === "login" && item.otp ? JSON.stringify(item.otp) : null, item.id,
     );
   }
 
@@ -137,8 +147,8 @@ export class VaultStore {
     const { db } = this.database;
     const result = db.prepare(`INSERT INTO vault_uses
       (item_id, item_name, requester_kind, requester_session_id, requester_label, route, target, approval, outcome, detail, at)
-      VALUES (?, ?, ?, ?, ?, 'http', ?, ?, ?, ?, ?)`).run(
-      use.itemId, use.itemName, use.requester.kind, use.requester.sessionId, use.requester.label ?? null, use.target, use.approval, use.outcome, use.detail ?? null, atMs,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      use.itemId, use.itemName, use.requester.kind, use.requester.sessionId, use.requester.label ?? null, use.route ?? "http", use.target, use.approval, use.outcome, use.detail ?? null, atMs,
     );
     db.prepare("DELETE FROM vault_uses WHERE item_id = ? AND id NOT IN (SELECT id FROM vault_uses WHERE item_id = ? ORDER BY id DESC LIMIT ?)")
       .run(use.itemId, use.itemId, VAULT_USE_LIMITS.perItem);
@@ -148,7 +158,7 @@ export class VaultStore {
       itemId: use.itemId,
       itemName: use.itemName,
       requester: use.requester,
-      route: "http",
+      route: use.route ?? "http",
       target: use.target,
       approval: use.approval,
       outcome: use.outcome,

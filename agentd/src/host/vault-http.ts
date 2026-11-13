@@ -20,9 +20,6 @@ const FORBIDDEN_HEADERS = new Set([
   "x-http-method-override", "x-method-override", "x-http-method", "accept-encoding",
 ]);
 
-/** Response headers that never go to the agent: a cookie the service sets can carry the same credential. */
-const WITHHELD_RESPONSE_HEADERS = new Set(["set-cookie", "set-cookie2"]);
-
 export class VaultHttpError extends Error {
   constructor(readonly code: Extract<VaultAgentErrorCode, "vaultValueMissing" | "vaultRequestFailed">, message: string) {
     super(message);
@@ -146,8 +143,10 @@ async function readRedactedBody(response: Response, call: VaultHttpCall, maxByte
 function redactedHeaders(response: Response, value: string, prefix: string): Record<string, string> {
   const headers: Record<string, string> = {};
   response.headers.forEach((headerValue, name) => {
-    if (WITHHELD_RESPONSE_HEADERS.has(name.toLowerCase())) return;
-    headers[redactVaultValue(name, value, prefix)] = redactVaultValue(headerValue, value, prefix);
+    const key = redactVaultValue(name, value, prefix);
+    const text = redactVaultValue(headerValue, value, prefix);
+    // The runtime lists a repeated header once per value (several `set-cookie`): keep them all, cookies on lines of their own.
+    headers[key] = key in headers ? `${headers[key]}${name.toLowerCase() === "set-cookie" ? "\n" : ", "}${text}` : text;
   });
   return headers;
 }

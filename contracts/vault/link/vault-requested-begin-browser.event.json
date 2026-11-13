@@ -1,0 +1,37 @@
+{
+  "id": "vault-link-101",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-14T02:00:01.000Z",
+  "type": "vaultRequested",
+  "requestId": "vault-11",
+  "sessionId": "session-42",
+  "operation": {
+    "op": "begin",
+    "requester": {
+      "label": "릴리즈 준비",
+      "externalTurn": false,
+      "hasUI": true
+    },
+    "action": {
+      "route": "browser",
+      "callId": "call-7",
+      "item": "GitHub",
+      "pageId": "3",
+      "fields": {
+        "username": "1_4",
+        "password": "1_6",
+        "otp": [
+          "2_1",
+          "2_2",
+          "2_3",
+          "2_4",
+          "2_5",
+          "2_6"
+        ]
+      },
+      "submit": {
+        "click": "1_8"
+      }
+    }
+  }
+}

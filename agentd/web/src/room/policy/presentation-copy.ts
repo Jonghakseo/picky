@@ -174,7 +174,8 @@ function localizedConfirmation(presentation: PickyExtensionUiRequest["presentati
         detail: t("hud.question.gmail.createDraft.detail", presentation.params.to, presentation.params.subject),
       };
     case "vaultUseApproval":
-      return vaultApprovalCopy(presentation.params);
+      // A login fill or a one-time code setup has no sentence in this catalog yet: the daemon's English stands (docs/vault-implementation.md 10.6).
+      return presentation.params.route === undefined ? vaultApprovalCopy(presentation.params) : null;
     default:
       return null;
   }

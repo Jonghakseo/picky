@@ -21,8 +21,9 @@ export interface RelayVaultPort {
  * desktop attached before it, and is the only one whose `completeVaultValueRequest` counts. A phone's gateway connection (a core
  * client) is neither a desktop for notices nor a value provider.
  *
- * `completeVaultValueRequest` carries a credential. Nothing here puts any part of a frame in a log or an error message: a frame that
- * does not parse is refused with a fixed text, and the value is handed to the service and dropped.
+ * `completeVaultValueRequest` carries a credential (a token, a password, or a one-time code). Nothing here puts any part of a frame in a
+ * log or an error message: a frame that does not parse is refused with a fixed text, and the value is handed to the service and dropped.
+ * `completeVaultOtpEnroll` carries no value but is answered by the same rule (only the connection that was asked).
  */
 export class RelayVault {
   readonly hostProtocols: readonly HostProtocol[];
@@ -31,7 +32,10 @@ export class RelayVault {
 
   constructor(private readonly vault: VaultService, private readonly port: RelayVaultPort) {
     this.client = { sendVaultSnapshot: (snapshot) => port.send({ type: "vaultSnapshot", ...snapshot }) };
-    this.provider = { requestVaultValue: (requestId, itemId) => port.send({ type: "vaultValueRequested", requestId, itemId, field: "token" }) };
+    this.provider = {
+      requestVaultValue: (requestId, itemId, field) => port.send({ type: "vaultValueRequested", requestId, itemId, field }),
+      requestVaultOtpEnroll: (requestId, itemId, imagePath) => port.send({ type: "vaultOtpEnrollRequested", requestId, itemId, imagePath }),
+    };
     this.hostProtocols = [
       {
         capability: VAULT_CAPABILITY,
@@ -73,7 +77,7 @@ export class RelayVault {
       return;
     }
     const command = parsed.data;
-    if (command.type !== "completeVaultValueRequest" && !this.port.registered()) {
+    if (command.type !== "completeVaultValueRequest" && command.type !== "completeVaultOtpEnroll" && !this.port.registered()) {
       this.port.sendError(command.id, "vaultNotRegistered", `${command.type} needs a registration with the ${VAULT_CAPABILITY} capability.`);
       return;
     }
@@ -99,15 +103,20 @@ export class RelayVault {
         return {};
       case "listVaultUses": return { uses: vault.listUses({ itemId: command.itemId, limit: command.limit }) };
       case "revokeVaultGrant":
-        vault.revokeGrant(command.itemId, command.sessionId);
+        vault.revokeGrant(command.itemId, command.sessionId, command.secret);
         return {};
       case "resolveVaultNotice":
         vault.resolveNotice(command.noticeId, command.action);
         return {};
       case "completeVaultValueRequest": {
         // Only the connection that was asked counts. Any other client's answer changes nothing.
-        const taken = vault.completeValueRequest(this.provider, { requestId: command.requestId, value: command.value, errorCode: command.errorCode });
+        const taken = vault.completeValueRequest(this.provider, { requestId: command.requestId, value: command.value, expiresInSeconds: command.expiresInSeconds, errorCode: command.errorCode });
         if (!taken) throw new VaultError("vaultInvalid", "That value request is not open for this connection.");
+        return {};
+      }
+      case "completeVaultOtpEnroll": {
+        const taken = vault.completeOtpEnroll(this.provider, { requestId: command.requestId, issuer: command.issuer, account: command.account, errorCode: command.errorCode });
+        if (!taken) throw new VaultError("vaultInvalid", "That enrollment request is not open for this connection.");
         return {};
       }
     }

@@ -6,6 +6,7 @@ import {
   VaultItemPatchSchema,
   VaultItemSchema,
   VaultNoticeSchema,
+  VaultSecretSchema,
   VaultUseSchema,
 } from "../domain/vault.js";
 
@@ -32,16 +33,29 @@ export const VaultCommandSchema = z.discriminatedUnion("type", [
   /** The app removes the Keychain value after this succeeds. */
   CommandBaseSchema.extend({ type: z.literal("removeVaultItem"), itemId: ItemIdSchema }),
   CommandBaseSchema.extend({ type: z.literal("listVaultUses"), itemId: ItemIdSchema.optional(), limit: z.number().int().min(1).max(200).optional() }),
-  /** The user takes back "until this Pickle ends" for one Pickle. */
-  CommandBaseSchema.extend({ type: z.literal("revokeVaultGrant"), itemId: ItemIdSchema, sessionId: z.string().min(1).max(256) }),
+  /** The user takes back "until this Pickle ends" for one Pickle: for one `secret`, or (absent) for both the password and the code. */
+  CommandBaseSchema.extend({ type: z.literal("revokeVaultGrant"), itemId: ItemIdSchema, sessionId: z.string().min(1).max(256), secret: VaultSecretSchema.optional() }),
   CommandBaseSchema.extend({ type: z.literal("resolveVaultNotice"), noticeId: z.string().min(1).max(128), action: z.enum(["cancel", "useNow"]) }),
   /** The answer to `vaultValueRequested`: the value, or why there is none. Only the client that was asked can answer. */
   CommandBaseSchema.extend({
     type: z.literal("completeVaultValueRequest"),
     requestId: z.string().min(1).max(128),
     value: z.string().max(16_384).optional(),
+    /** For the answer to `field: "otpCode"`: how long the code is still good for. */
+    expiresInSeconds: z.number().int().min(0).max(300).optional(),
     errorCode: z.enum(["vaultValueMissing", "vaultKeychainFailed"]).optional(),
   }).refine((command) => (command.value !== undefined) !== (command.errorCode !== undefined), "Give a value or an error code."),
+  /**
+   * The answer to `vaultOtpEnrollRequested` (10.5): the app read the QR code in the picture and kept its seed in the Keychain, and says
+   * only what the code is for; or why it could not. Only the client that was asked can answer, and nothing of the picture is in it.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("completeVaultOtpEnroll"),
+    requestId: z.string().min(1).max(128),
+    issuer: z.string().max(200).optional(),
+    account: z.string().max(200).optional(),
+    errorCode: z.enum(["vaultOtpNoQr", "vaultOtpUnsupported", "vaultKeychainFailed"]).optional(),
+  }).refine((command) => command.errorCode === undefined || (command.issuer === undefined && command.account === undefined), "An error carries no issuer or account."),
 ]);
 export type VaultCommand = z.infer<typeof VaultCommandSchema>;
 
@@ -75,9 +89,22 @@ export const VaultValueRequestedEventSchema = EventBaseSchema.extend({
   type: z.literal("vaultValueRequested"),
   requestId: z.string(),
   itemId: z.string(),
-  field: z.literal("token"),
+  /** A token (an API token item), a login's password, or the current one-time code of its seed. */
+  field: z.enum(["token", "password", "otpCode"]),
 });
 export type VaultValueRequestedEvent = z.infer<typeof VaultValueRequestedEventSchema>;
+
+/**
+ * To the one client that holds `vaultValues`: the picture of a tab at `imagePath` (a file the Host wrote, 0600, removed when the use
+ * ends) shows a QR code for a one-time code; read it, keep its seed in the Keychain for `itemId`, and answer with `completeVaultOtpEnroll`.
+ */
+export const VaultOtpEnrollRequestedEventSchema = EventBaseSchema.extend({
+  type: z.literal("vaultOtpEnrollRequested"),
+  requestId: z.string(),
+  itemId: z.string(),
+  imagePath: z.string(),
+});
+export type VaultOtpEnrollRequestedEvent = z.infer<typeof VaultOtpEnrollRequestedEventSchema>;
 
 export const VaultErrorCodeSchema = z.enum(["vaultNotFound", "vaultInvalid", "vaultNameTaken", "vaultWriteFailed"]);
 export type VaultErrorCode = z.infer<typeof VaultErrorCodeSchema>;

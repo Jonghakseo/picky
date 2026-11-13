@@ -3,6 +3,9 @@
  * date and may send the management commands, the most recent desktop that registers `vaultValues` is the one asked for credential
  * values and the only one whose answer counts, and no daemon ever sees a Vault command, a Vault capability, or a value.
  */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeClient, FakeNetwork, FakeTopology, type FakeDaemon } from "./__tests__/session-testkit.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
@@ -289,5 +292,110 @@ describe("a session that is deleted", () => {
     expect(vault.snapshot().grants).toEqual([]);
     await expect(vault.resolve("session-42", waiting.ticketId, "once")).rejects.toMatchObject({ code: "vaultApprovalExpired" });
     await expect(vault.resolve("session-43", other.ticketId, "once")).resolves.toMatchObject({ status: "done" });
+  });
+});
+
+describe("a web login through the endpoint (10.6)", () => {
+  const OTP = "481516";
+  const loginDraft = { id: "login-1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me@example.com" }, approval: "direct" };
+
+  it("creates a login, registers and removes its one-time code settings, and shows each grant's secret", async () => {
+    const app = connect();
+    app.send(register("r1", ["vault"]));
+    await network.quiesce();
+    app.send(command("c1", "createVaultItem", { item: loginDraft }));
+    app.send(command("c2", "updateVaultItem", { itemId: "login-1", patch: { otp: { approval: "ask", notifySeconds: 5 } } }));
+    await network.quiesce();
+    expect(app.client.framesOfType("vaultSnapshot").at(-1)).toMatchObject({ items: [{ kind: "login", target: { username: "me@example.com" }, otp: { approval: "ask", notifySeconds: 5 } }] });
+
+    app.send(command("c3", "updateVaultItem", { itemId: "login-1", patch: { otp: null } }));
+    app.send(command("c4", "createVaultItem", { item: { ...loginDraft, id: "login-2", name: "Bare", target: { hosts: ["com"], username: "x" } } }));
+    await network.quiesce();
+    expect(app.client.framesOfType("vaultSnapshot").at(-1)?.items).toEqual([expect.not.objectContaining({ otp: expect.anything() })]);
+    expect(app.client.framesOfType("error").map((frame) => [frame.commandId, frame.code])).toEqual([["c4", "vaultInvalid"]]);
+  });
+
+  it("asks the app for the password and then the code by field, and reads the code's life from the answer", async () => {
+    vault.createItem({ id: "login-1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me@example.com" }, approval: "direct" });
+    vault.updateItem("login-1", { otp: { approval: "direct" } });
+    const fills: string[] = [];
+    vault.stop();
+    vault = new VaultService({
+      store: new VaultStore(database),
+      browser: { pageUrl: async () => "https://github.com/login", fill: async (_page, _uid, value) => { fills.push(value); }, click: async () => undefined, pressEnter: async () => undefined, screenshot: async () => undefined },
+    });
+    open(true);
+    const app = connect();
+    app.send(register("r1", ["vault", "vaultValues"]));
+    await network.quiesce();
+
+    const pending = vault.begin("session-42", { externalTurn: false, hasUI: true }, { route: "browser", callId: "c", item: "GitHub", pageId: "3", fields: { password: "1_6", otp: "2_1" } });
+    await expect.poll(() => app.value()).toMatchObject({ field: "password" });
+    app.send(command("v1", "completeVaultValueRequest", { requestId: app.value()!.requestId, value: SECRET }));
+    await expect.poll(() => app.client.framesOfType("vaultValueRequested").length).toBe(2);
+    expect(app.value()).toMatchObject({ field: "otpCode", itemId: "login-1" });
+    app.send(command("v2", "completeVaultValueRequest", { requestId: app.value()!.requestId, value: OTP, expiresInSeconds: 18 }));
+
+    await expect(pending).resolves.toMatchObject({ status: "done", fill: { filled: ["password", "otp"] } });
+    expect(fills).toEqual([SECRET, OTP]);
+    expect([...app.client.sent, ...logged, ...primary.current.frames.map((frame) => JSON.stringify(frame))].filter((text) => text.includes(SECRET) || text.includes(OTP))).toEqual([]);
+  });
+
+  it("sends the enrollment to the value provider only, takes the answer from that connection only, and keeps nothing in the log", async () => {
+    vault.createItem({ id: "login-1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me@example.com" }, approval: "direct" });
+    vault.stop();
+    const tmp = mkdtempSync(path.join(tmpdir(), "relay-vault-"));
+    vault = new VaultService({
+      store: new VaultStore(database),
+      tmpDir: tmp,
+      browser: { pageUrl: async () => "https://github.com/settings/two_factor_authentication/setup", fill: async () => undefined, click: async () => undefined, pressEnter: async () => undefined, screenshot: async (_page, _uid, file) => { writeFileSync(file, "png"); } },
+    });
+    open(true);
+    const app = connect();
+    app.send(register("r1", ["vault", "vaultValues"]));
+    const other = connect();
+    other.send(register("r2", ["vault"]));
+    await network.quiesce();
+
+    const started = await vault.begin("picky", { externalTurn: false, hasUI: true }, { route: "otpEnroll", callId: "c", item: "GitHub", pageId: "3" });
+    if (started.status !== "needsApproval") throw new Error("expected a ticket");
+    const pending = vault.resolve("picky", started.ticketId, "once");
+    await expect.poll(() => app.client.framesOfType("vaultOtpEnrollRequested").length).toBe(1);
+    const asked = app.client.framesOfType("vaultOtpEnrollRequested")[0]!;
+    expect(asked).toMatchObject({ itemId: "login-1", imagePath: expect.stringContaining(tmp) });
+    expect(other.client.framesOfType("vaultOtpEnrollRequested")).toEqual([]);
+
+    other.send(command("x1", "completeVaultOtpEnroll", { requestId: asked.requestId, issuer: "Fake" }));
+    await network.quiesce();
+    expect(other.client.framesOfType("error")[0]).toMatchObject({ commandId: "x1", code: "vaultInvalid" });
+    app.send(command("e1", "completeVaultOtpEnroll", { requestId: asked.requestId, issuer: "GitHub", account: "me@example.com" }));
+
+    await expect(pending).resolves.toEqual({ status: "done", enroll: { issuer: "GitHub", account: "me@example.com" } });
+    expect(vault.snapshot().items[0]).toMatchObject({ otp: { approval: "ask" } });
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it("refuses an enrollment answer that carries an error and a name, or no way to tell what it is", async () => {
+    const app = connect();
+    app.send(register("r1", ["vault", "vaultValues"]));
+    await network.quiesce();
+    app.send(command("e1", "completeVaultOtpEnroll", { requestId: "r", errorCode: "vaultOtpNoQr", issuer: "GitHub" }));
+    app.send(command("e2", "completeVaultOtpEnroll", { requestId: "r", errorCode: "somethingElse" }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("error").map((frame) => frame.code)).toEqual(["vaultInvalid", "vaultInvalid"]);
+  });
+
+  it("takes back one secret's grant with revokeVaultGrant", async () => {
+    vault.createItem({ id: "login-1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me@example.com" }, approval: "ask" });
+    const app = connect();
+    app.send(register("r1", ["vault"]));
+    await network.quiesce();
+    app.send(command("g1", "revokeVaultGrant", { itemId: "login-1", sessionId: "session-42", secret: "otp" }));
+    await network.quiesce();
+    expect(app.client.framesOfType("error")[0]).toMatchObject({ commandId: "g1", code: "vaultNotFound" });
+    app.send(command("g2", "revokeVaultGrant", { itemId: "login-1", sessionId: "session-42", secret: "bad" }));
+    await network.quiesce();
+    expect(app.client.framesOfType("error")[1]).toMatchObject({ commandId: "g2", code: "vaultInvalid" });
   });
 });

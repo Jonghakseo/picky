@@ -71,6 +71,9 @@ struct PickyHubMeetingDocumentsToggleRow: View {
     @State private var isHovering = false
     @FocusState private var isFocused: Bool
 
+    /// The row's inner inset, the same open or folded so the chevron does not move; the open sections are indented by it too.
+    static let horizontalInset: CGFloat = 12
+
     var body: some View {
         Button(action: onToggle) {
             HStack(spacing: 8) {
@@ -100,7 +103,7 @@ struct PickyHubMeetingDocumentsToggleRow: View {
                 }
             }
             .foregroundColor(PickyHubTheme.Colors.textTertiary)
-            .padding(.horizontal, isExpanded ? 0 : 12)
+            .padding(.horizontal, Self.horizontalInset)
             .frame(maxWidth: .infinity, minHeight: PickyHubTheme.Control.minimumHeight, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)

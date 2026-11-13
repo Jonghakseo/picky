@@ -1221,10 +1221,13 @@ extension CompanionAppDelegate {
     fileprivate func attachVaultNotices() {
         let store = vaultStore
         let noticePanels = hudOverlayManager.noticePanels
-        vaultNoticesCancellable = store.$notices
+        // The cards follow the Host's list of waiting uses and what became of the user's answers to them.
+        vaultNoticesCancellable = Publishers.CombineLatest(store.$notices, store.$noticeResolutions)
             .receive(on: DispatchQueue.main)
-            .sink { notices in
-                noticePanels.setVaultNotices(notices) { noticeID, action in store.resolveNotice(noticeID, action: action) }
+            .sink { notices, resolutions in
+                noticePanels.setVaultNotices(notices, resolutions: resolutions) { noticeID, action in
+                    Task { @MainActor in await store.resolveNotice(noticeID, action: action) }
+                }
             }
     }
 

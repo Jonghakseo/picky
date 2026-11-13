@@ -19,6 +19,8 @@ struct PickyVaultStoreTests {
         private var stored: [String: String] = [:]
         var failsWrites = false
         var failsReads = false
+        /// The next delete fails, the ones after it succeed.
+        var failsNextDelete = false
 
         func read(itemID: String) throws -> String? {
             lock.lock(); defer { lock.unlock() }
@@ -34,7 +36,16 @@ struct PickyVaultStoreTests {
 
         func delete(itemID: String) throws {
             lock.lock(); defer { lock.unlock() }
+            if failsNextDelete {
+                failsNextDelete = false
+                throw PickyVaultValueStoreError.keychain(-25308)
+            }
             stored[itemID] = nil
+        }
+
+        func storedItemIDs() throws -> Set<String> {
+            lock.lock(); defer { lock.unlock() }
+            return Set(stored.keys)
         }
 
         var itemIDs: Set<String> {
@@ -48,6 +59,8 @@ struct PickyVaultStoreTests {
         var commands: [PickyCommandEnvelope] = []
         /// What to answer a command of a type with: `nil` answers with a result, a code answers with a refusal.
         var refusals: [PickyCommandType: String] = [:]
+        /// Commands of these types are never answered, as when the Host is slow or the connection drops.
+        var unanswered: Set<PickyCommandType> = []
         /// Looks at the Keychain at the moment the Host answers, so a test can see what the app still held then.
         var onAnswer: (PickyCommandEnvelope) -> Void = { _ in }
         weak var store: PickyVaultStore?
@@ -56,6 +69,7 @@ struct PickyVaultStoreTests {
             commands.append(command)
             guard PickyVaultCommandID.owns(command.id), command.type != .completeVaultValueRequest else { return }
             onAnswer(command)
+            guard !unanswered.contains(command.type) else { return }
             Task { @MainActor [weak self] in
                 guard let self, let store = self.store else { return }
                 if let code = self.refusals[command.type] {
@@ -69,11 +83,19 @@ struct PickyVaultStoreTests {
         func sent(_ type: PickyCommandType) -> [PickyCommandEnvelope] { commands.filter { $0.type == type } }
     }
 
-    private func makeStore(values: Values = Values()) -> (PickyVaultStore, Host, Values) {
+    private func makeStore(values: Values = Values(), commandTimeout: Duration = .seconds(5)) -> (PickyVaultStore, Host, Values) {
         let host = Host()
-        let store = PickyVaultStore(environment: .init(send: { host.receive($0) }, log: { _ in }, values: values, commandTimeout: .seconds(5)))
+        let store = PickyVaultStore(environment: .init(send: { host.receive($0) }, log: { _ in }, values: values, commandTimeout: commandTimeout))
         host.store = store
         return (store, host, values)
+    }
+
+    /// Waits until the Host has been sent a command of `type`.
+    private func waitForHost(_ host: Host, toReceive type: PickyCommandType, in store: PickyVaultStore) async {
+        for _ in 0..<200 where host.sent(type).isEmpty {
+            await store.settleForTesting()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     private func item(_ id: String, name: String = "Sentry API", enabled: Bool = true, approval: PickyVaultApproval = .ask) -> PickyVaultItem {
@@ -144,6 +166,130 @@ struct PickyVaultStoreTests {
             try await store.createItem(draft, value: "  \n ")
         }
         #expect(host.commands.isEmpty && values.itemIDs.isEmpty)
+    }
+
+    // MARK: - An add the Host never answered
+
+    @Test func anAddWithNoAnswerKeepsTheValueAndAListedItemConfirmsIt() async throws {
+        let (store, host, values) = makeStore(commandTimeout: .milliseconds(50))
+        host.unanswered = [.createVaultItem]
+        store.connectionStarted()
+        store.apply(snapshot(1))
+
+        await #expect(throws: PickyVaultStoreError.timedOut) { try await store.createItem(draft, value: "token-1") }
+        let id = try #require(host.sent(.createVaultItem).first?.itemDraftID)
+        #expect(try values.read(itemID: id) == "token-1")
+
+        // The Host had taken the item after all: its list shows it, and the value stays for good.
+        store.apply(snapshot(2, items: [item(id)]))
+        store.connectionLost()
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [item(id)]))
+        await store.settleForTesting()
+        #expect(try values.read(itemID: id) == "token-1")
+    }
+
+    @Test func anAddWithNoAnswerKeepsTheValueUntilANewConnectionsListLeavesTheItemOut() async throws {
+        let (store, host, values) = makeStore(commandTimeout: .milliseconds(50))
+        host.unanswered = [.createVaultItem]
+        store.connectionStarted()
+        store.apply(snapshot(1))
+
+        await #expect(throws: PickyVaultStoreError.timedOut) { try await store.createItem(draft, value: "token-1") }
+        let id = try #require(host.sent(.createVaultItem).first?.itemDraftID)
+
+        // A list from the same connection may only be older than the add.
+        store.apply(snapshot(2))
+        await store.settleForTesting()
+        #expect(try values.read(itemID: id) == "token-1")
+
+        // After a reconnect the Host's list says everything it did, and the item is not in it.
+        store.connectionLost()
+        store.connectionStarted()
+        store.apply(snapshot(1))
+        await store.settleForTesting()
+        #expect(try values.read(itemID: id) == nil)
+    }
+
+    @Test func aConnectionThatEndsDuringAnAddKeepsTheValueUntilTheNextList() async throws {
+        let (store, host, values) = makeStore()
+        host.unanswered = [.createVaultItem]
+        store.connectionStarted()
+        store.apply(snapshot(1))
+
+        let adding = Task { @MainActor in try await store.createItem(draft, value: "token-1") }
+        await waitForHost(host, toReceive: .createVaultItem, in: store)
+        store.connectionLost()
+        await #expect(throws: PickyVaultStoreError.disconnected) { try await adding.value }
+        let id = try #require(host.sent(.createVaultItem).first?.itemDraftID)
+        #expect(try values.read(itemID: id) == "token-1")
+
+        store.connectionStarted()
+        store.apply(snapshot(1))
+        await store.settleForTesting()
+        #expect(try values.read(itemID: id) == nil)
+    }
+
+    @Test func anAddThatNeverReachedTheHostLeavesNoValueBehind() async {
+        let values = Values()
+        let store = PickyVaultStore(environment: .init(send: { _ in throw CancellationError() }, log: { _ in }, values: values, commandTimeout: .seconds(5)))
+        await #expect(throws: PickyVaultStoreError.self) { try await store.createItem(draft, value: "token-1") }
+        #expect(values.itemIDs.isEmpty)
+    }
+
+    // MARK: - Values the Host has no item for
+
+    @Test func theFirstListOfAConnectionClearsValuesOfItemsTheHostDoesNotKnow() async throws {
+        let (store, _, values) = makeStore()
+        try values.write("kept", itemID: "a")
+        try values.write("left-over", itemID: "ghost")
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [item("a")]))
+        await store.settleForTesting()
+        #expect(values.itemIDs == ["a"])
+    }
+
+    @Test func aValueWrittenForAnAddStillWaitingIsNotTakenForALeftOverWhenAListWithoutTheItemArrives() async throws {
+        let (store, host, values) = makeStore()
+        store.connectionStarted()
+        // The Host's first list reaches the app while its answer to the add has not.
+        host.onAnswer = { _ in store.apply(self.snapshot(1)) }
+
+        try await store.createItem(draft, value: "token-1")
+        await store.settleForTesting()
+        let id = try #require(host.sent(.createVaultItem).first?.itemDraftID)
+        #expect(try values.read(itemID: id) == "token-1")
+
+        // The item reaches the list, and the value is its own from then on.
+        store.apply(snapshot(2, items: [item(id)]))
+        await store.settleForTesting()
+        #expect(try values.read(itemID: id) == "token-1")
+    }
+
+    @Test func aValueTheKeychainWouldNotDeleteWithTheItemIsDeletedAfterwards() async throws {
+        let (store, _, values) = makeStore()
+        try values.write("token-1", itemID: "a")
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [item("a")]))
+        values.failsNextDelete = true
+
+        try await store.removeItem("a")
+        await store.settleForTesting()
+        #expect(values.itemIDs.isEmpty)
+    }
+
+    @Test func anItemWhoseValueThisMacLacksIsFlaggedUntilTheValueIsAdded() async throws {
+        let (store, _, values) = makeStore()
+        try values.write("token-1", itemID: "a")
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [item("a"), item("b", name: "Other")]))
+        await store.settleForTesting()
+        #expect(store.itemsWithoutValue == ["b"])
+
+        try store.replaceValue(of: "b", with: "token-2")
+        await store.settleForTesting()
+        #expect(store.itemsWithoutValue.isEmpty)
+        #expect(try values.read(itemID: "b") == "token-2")
     }
 
     // MARK: - Removing and replacing
@@ -226,6 +372,41 @@ struct PickyVaultStoreTests {
         let answer = try #require(host.sent(.completeVaultValueRequest).first)
         #expect(answer.errorCode == PickyVaultValueErrorCode.missing)
         #expect(answer.value == nil)
+    }
+
+    @Test func aValueAnswerIsNotHeldBehindACommandThatIsStillBeingSent() async throws {
+        // The Host waits a bounded time for a value; a management command stuck in the connection must not use that time up.
+        final class Connection { var released = false; var types: [PickyCommandType] = [] }
+        let connection = Connection()
+        let values = Values()
+        try values.write("the-token", itemID: "a")
+        let store = PickyVaultStore(environment: .init(send: { command in
+            if command.type == .createVaultItem { while !connection.released { try await Task.sleep(for: .milliseconds(5)) } }
+            connection.types.append(command.type)
+        }, log: { _ in }, values: values, commandTimeout: .seconds(30)))
+
+        let adding = Task { @MainActor in try? await store.createItem(draft, value: "token-1") }
+        await Task.yield()
+        store.apply(.valueRequested(PickyVaultValueRequest(requestId: "r1", itemId: "a", field: "token")))
+        for _ in 0..<200 where !connection.types.contains(.completeVaultValueRequest) { try await Task.sleep(for: .milliseconds(10)) }
+
+        #expect(connection.types == [.completeVaultValueRequest])
+        connection.released = true
+        store.connectionLost()
+        await adding.value
+    }
+
+    @Test func aRequestFromAnEarlierConnectionIsNotAnsweredOnTheNextOne() async throws {
+        let (store, host, values) = makeStore()
+        try values.write("the-token", itemID: "a")
+        store.connectionStarted()
+
+        store.apply(.valueRequested(PickyVaultValueRequest(requestId: "r1", itemId: "a", field: "token")))
+        store.connectionLost()
+        store.connectionStarted()
+        await store.settleForTesting()
+
+        #expect(host.sent(.completeVaultValueRequest).isEmpty)
     }
 
     /// The answer is sent from a task of its own; wait until the Host has it.
@@ -314,21 +495,49 @@ struct PickyVaultStoreTests {
         #expect(!store.handleError(commandID: nil, code: "other", message: "x"))
     }
 
-    @Test func aWaitingUseIsAnsweredWithTheChosenAction() async throws {
+    private func waitingUse(_ id: String = "n1") -> PickyVaultNotice {
+        PickyVaultNotice(id: id, itemId: "a", itemName: "Sentry API", requester: PickyVaultRequester(kind: .main, sessionId: "picky"), target: "GET sentry.io/", startedAt: Date(timeIntervalSince1970: 0), firesAt: Date(timeIntervalSince1970: 5))
+    }
+
+    @Test func aWaitingUseIsAnsweredWithTheChosenActionAndItsCardLeavesWithTheHostsSnapshot() async throws {
         let (store, host, _) = makeStore()
-        let requester = PickyVaultRequester(kind: .main, sessionId: "picky")
-        store.apply(snapshot(1, notices: [PickyVaultNotice(id: "n1", itemId: "a", itemName: "Sentry API", requester: requester, target: "GET sentry.io/", startedAt: Date(timeIntervalSince1970: 0), firesAt: Date(timeIntervalSince1970: 5))]))
+        store.apply(snapshot(1, notices: [waitingUse()]))
 
-        store.resolveNotice("n1", action: .useNow)
-        // The answer goes out from a task of its own.
-        for _ in 0..<200 where host.sent(.resolveVaultNotice).isEmpty {
-            await store.settleForTesting()
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await store.resolveNotice("n1", action: .useNow)
 
-        #expect(store.notices.isEmpty)
         let command = try #require(host.sent(.resolveVaultNotice).first)
         #expect(command.noticeId == "n1" && command.action == .useNow)
+        // The Host has the answer; the card waits for its snapshot to say the use is settled.
+        #expect(store.notices.map(\.id) == ["n1"])
+        #expect(store.noticeResolutions["n1"] == .resolving)
+        store.apply(snapshot(2))
+        #expect(store.notices.isEmpty && store.noticeResolutions.isEmpty)
+    }
+
+    @Test func aWaitingUseTheHostDidNotStopKeepsItsCardAndSaysSo() async {
+        let (store, host, _) = makeStore()
+        store.apply(snapshot(1, notices: [waitingUse()]))
+        host.refusals[.resolveVaultNotice] = PickyVaultErrorCode.writeFailed
+
+        await store.resolveNotice("n1", action: .cancel)
+
+        #expect(store.notices.map(\.id) == ["n1"])
+        #expect(store.noticeResolutions["n1"] == .failed(.cancel))
+
+        // The user can try again.
+        host.refusals[.resolveVaultNotice] = nil
+        await store.resolveNotice("n1", action: .cancel)
+        #expect(store.noticeResolutions["n1"] == .resolving)
+    }
+
+    @Test func aWaitingUseThatWentAheadWhileTheAnswerFailedLeavesNoMessageBehind() async {
+        let (store, host, _) = makeStore()
+        store.apply(snapshot(1, notices: [waitingUse()]))
+        host.refusals[.resolveVaultNotice] = PickyVaultErrorCode.notFound
+        host.onAnswer = { _ in store.apply(self.snapshot(2)) }
+
+        await store.resolveNotice("n1", action: .cancel)
+        #expect(store.notices.isEmpty && store.noticeResolutions.isEmpty)
     }
 }
 

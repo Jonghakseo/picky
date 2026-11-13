@@ -44,7 +44,6 @@ struct PickyVaultApprovalPresentation: Equatable {
 
     /// Who asks and for what, and that the value stays out of reach: Picky attaches it to the request.
     var detail: String {
-        let requester = PickyVaultRequester(kind: requesterKind, sessionId: "", label: requesterLabel)
         let target = Self.escapeMarkdown(target)
         switch requesterKind {
         case .pickle:
@@ -53,7 +52,8 @@ struct PickyVaultApprovalPresentation: Equatable {
             }
             return L10n.t("vault.approval.card.detail.pickleUnnamed", target)
         case .main, .unknown:
-            return L10n.t("vault.approval.card.detail.main", Self.escapeMarkdown(PickyVaultRequesterText.name(requester)), target)
+            // The main agent is named by its role: its own name is the user's text, and Korean cannot pick the particle for it.
+            return L10n.t("vault.approval.card.detail.main", target)
         }
     }
 
@@ -68,8 +68,8 @@ struct PickyVaultApprovalPresentation: Equatable {
         }
     }
 
-    /// The card's one question: which scope to allow. It has no prompt of its own (the title above it asks), "once" is
-    /// chosen at the start, and there is no free-text row.
+    /// The card's one question: which scope to allow. It has no prompt of its own (the title above it asks), the first
+    /// scope offered (the shortest-lived, "once" when it is offered) is chosen at the start, and there is no free-text row.
     func question(replacing original: PickyExtensionUiQuestion?) -> PickyExtensionUiQuestion {
         PickyExtensionUiQuestion(
             id: original?.id ?? "scope",
@@ -80,7 +80,7 @@ struct PickyVaultApprovalPresentation: Equatable {
             allowOther: false,
             required: true,
             placeholder: nil,
-            defaultValue: .string(Scope.once.rawValue)
+            defaultValue: .string(scopes[0].rawValue)
         )
     }
 

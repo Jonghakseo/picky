@@ -184,6 +184,7 @@ struct PickyHubVaultSummaryRow<Trailing: View>: View {
     let label: String
     let value: String
     var monospaced = true
+    var valueColor = PickyHubTheme.Colors.textPrimary
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
@@ -194,7 +195,7 @@ struct PickyHubVaultSummaryRow<Trailing: View>: View {
                 .frame(width: 72, alignment: .leading) // design-token-exception: label column wide enough for the longest label in both languages
             Text(verbatim: value)
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, design: monospaced ? .monospaced : .default)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .foregroundColor(valueColor)
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
             Spacer(minLength: 0)
@@ -205,8 +206,8 @@ struct PickyHubVaultSummaryRow<Trailing: View>: View {
 }
 
 extension PickyHubVaultSummaryRow where Trailing == EmptyView {
-    init(label: String, value: String, monospaced: Bool = true) {
-        self.init(label: label, value: value, monospaced: monospaced) { EmptyView() }
+    init(label: String, value: String, monospaced: Bool = true, valueColor: Color = PickyHubTheme.Colors.textPrimary) {
+        self.init(label: label, value: value, monospaced: monospaced, valueColor: valueColor) { EmptyView() }
     }
 }
 
@@ -286,6 +287,8 @@ struct PickyHubVaultRow: View {
     let onToggle: (Bool) -> Void
     let onSubject: (PickyVaultSubjectChoice) -> Void
     let onApproval: (PickyVaultApprovalChoice) -> Void
+    /// This Mac holds no value for the item, so no agent can use it until one is added.
+    var isMissingValue = false
     @Environment(\.pickyAppFontScale) private var fontScale
     @Environment(\.pickyHubContentWidth) private var contentWidth
 
@@ -337,10 +340,19 @@ struct PickyHubVaultRow: View {
                     .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.navHighlight))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) { // design-token-exception: name-to-subtitle gap of the proposal's row
-                    Text(verbatim: item.name)
-                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
-                        .foregroundColor(item.enabled ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
-                        .lineLimit(1)
+                    HStack(spacing: 6) { // design-token-exception: glyph-to-name gap, tighter than the icon tile's gap
+                        Text(verbatim: item.name)
+                            .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
+                            .foregroundColor(item.enabled ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+                            .lineLimit(1)
+                        if isMissingValue {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .pickyFont(size: 11)
+                                .foregroundColor(PickyHubTheme.Colors.warning)
+                                .help(L10n.t("vault.row.missingValue"))
+                                .accessibilityLabel(Text(verbatim: L10n.t("vault.row.missingValue")))
+                        }
+                    }
                     Text(verbatim: PickyVaultListPresentation.subtitle(item))
                         .pickyFont(size: PickyHubTheme.Typography.caption)
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)

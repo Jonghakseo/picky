@@ -161,13 +161,16 @@ struct PickyHUDNoticeButton: Identifiable {
     let title: String
     var prominent = false
     var help: String?
+    /// False while the action it stands for is under way: the button stays, dimmed, and does nothing.
+    var isEnabled = true
     let perform: () -> Void
 
-    init(_ title: String, prominent: Bool = false, help: String? = nil, perform: @escaping () -> Void) {
+    init(_ title: String, prominent: Bool = false, help: String? = nil, isEnabled: Bool = true, perform: @escaping () -> Void) {
         self.id = title
         self.title = title
         self.prominent = prominent
         self.help = help
+        self.isEnabled = isEnabled
         self.perform = perform
     }
 }
@@ -187,6 +190,8 @@ private struct PickyHUDNoticeButtonView: View {
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .disabled(!button.isEnabled)
+        .opacity(button.isEnabled ? 1 : 0.5)
         .hoverAffordance()
         .help(button.help ?? "")
     }

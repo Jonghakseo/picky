@@ -90,6 +90,10 @@ export class DaemonVaultAccess implements VaultAccess {
     return this.outcome(await this.ask(sessionId, { op: "resolve", ticketId, decision }));
   }
 
+  async cancel(sessionId: string, callId: string): Promise<void> {
+    await this.ask(sessionId, { op: "cancel", callId });
+  }
+
   private async ask(sessionId: string, operation: VaultAgentOperation): Promise<VaultAgentResult> {
     try {
       return await this.deps.request(sessionId, operation);

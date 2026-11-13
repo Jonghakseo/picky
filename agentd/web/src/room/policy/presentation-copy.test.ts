@@ -153,3 +153,68 @@ describe("Gmail confirmations", () => {
     expect(localizedForDisplay(plain)).toBe(plain);
   });
 });
+
+describe("Vault approval", () => {
+  const request = (params: Partial<Extract<NonNullable<PickyExtensionUiRequest["presentation"]>, { code: "vaultUseApproval" }>["params"]> = {}): PickyExtensionUiRequest => ({
+    id: "q2",
+    sessionId: "s1",
+    method: "askUserQuestion",
+    title: 'Let the Pickle "릴리즈 준비" use "Sentry API"?',
+    description: "GET sentry.io/api/0/projects/\nThe credential is sent with the request; the Pickle never sees it.",
+    createdAt: "2026-11-13T01:00:00.000Z",
+    presentation: {
+      code: "vaultUseApproval",
+      params: { item: "Sentry API", requesterKind: "pickle", requesterLabel: "릴리즈 준비", target: "GET sentry.io/api/0/projects/", scopes: ["once", "session", "always"], ...params },
+    },
+    questions: [
+      {
+        id: "scope",
+        type: "radio",
+        prompt: "Let the Pickle?",
+        required: true,
+        options: [
+          { value: "once", label: "Allow once" },
+          { value: "session", label: "Allow until this Pickle ends" },
+          { value: "always", label: "Always allow" },
+        ],
+      },
+    ],
+  });
+
+  beforeAll(() => {
+    installCatalogStrings([
+      "vault.approval.card.title",
+      "vault.approval.card.detail.pickle",
+      "vault.approval.card.detail.pickleUnnamed",
+      "vault.approval.card.detail.main",
+      "vault.approval.scope.once",
+      "vault.approval.scope.session",
+      "vault.approval.scope.session.detail",
+      "vault.approval.scope.always",
+      "vault.approval.scope.always.detail",
+    ]);
+  });
+
+  it("draws the title, who asks, and the scope rows from the catalog, and keeps the answer values", () => {
+    const shown = localizedForDisplay(request());
+    expect(shown.title).toBe("‘Sentry API’ 토큰을 써도 될까요?");
+    expect(shown.description).toBe("‘릴리즈 준비’ 피클이 GET sentry.io/api/0/projects/ 요청에 쓰려고 해요. 값은 피클에게 넘기지 않고 Picky가 요청에 붙여요.");
+    const options = shown.questions?.[0]?.options;
+    expect(options?.map((option) => [option.value, option.label])).toEqual([
+      ["once", "이번만"],
+      ["session", "이 피클이 끝날 때까지"],
+      ["always", "항상"],
+    ]);
+    expect(options?.[1]?.description).toBe("이 항목은 다시 묻지 않아요");
+    expect(options?.[2]?.description).toBe("이 항목을 ‘바로 쓰기’로 바꿔요");
+  });
+
+  it("words a Pickle without a name and the main agent, and escapes the user's own text", () => {
+    expect(localizedForDisplay(request({ requesterLabel: undefined })).description).toBe(
+      "피클이 GET sentry.io/api/0/projects/ 요청에 쓰려고 해요. 값은 피클에게 넘기지 않고 Picky가 요청에 붙여요.",
+    );
+    const main = localizedForDisplay(request({ requesterKind: "main", requesterLabel: undefined, scopes: ["once", "always"], item: "my_token*" }));
+    expect(main.title).toBe("‘my\\_token\\*’ 토큰을 써도 될까요?");
+    expect(main.description).toBe("GET sentry.io/api/0/projects/ 요청에 쓰려고 해요. 값은 대화에 넣지 않고 Picky가 요청에 붙여요.");
+  });
+});

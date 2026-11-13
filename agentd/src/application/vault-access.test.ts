@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { VaultRequestError, type VaultAgentOperation, type VaultAgentResult, type VaultHttpAction } from "../domain/vault.js";
 import { DaemonVaultAccess, VaultRequestHolder } from "./vault-access.js";
 
-const ACTION: VaultHttpAction = { route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/" };
+const ACTION: VaultHttpAction = { route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/", callId: "call-1" };
 
 function access(options: { external?: boolean; fail?: Error } = {}) {
   const sent: Array<[string, VaultAgentOperation]> = [];
@@ -35,6 +35,12 @@ describe("DaemonVaultAccess", () => {
     await vault.resolve("session-42", "ticket-5", "session");
     await expect(vault.list("session-42")).resolves.toEqual([]);
     expect(sent).toEqual([["session-42", { op: "resolve", ticketId: "ticket-5", decision: "session" }], ["session-42", { op: "list" }]]);
+  });
+
+  it("sends a cancel for a call, and the Host's empty answer is not an error", async () => {
+    const { vault, sent } = access();
+    await expect(vault.cancel("session-42", "call-1")).resolves.toBeUndefined();
+    expect(sent).toEqual([["session-42", { op: "cancel", callId: "call-1" }]]);
   });
 
   it("lets the Host's refusal through, and turns a dropped link or a timeout into vaultUnavailable", async () => {

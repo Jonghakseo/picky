@@ -212,7 +212,7 @@ describe("how a use is applied (5.1 step 3)", () => {
 
 describe("a notice that fires (5.3)", () => {
   const fire = (overrides: Partial<VaultItem>, desktopClients = 1) =>
-    checkNoticeFire({ item: item(overrides), kind: "pickle", method: "GET", url: "https://sentry.io/", desktopClients });
+    checkNoticeFire({ item: item(overrides), kind: "pickle", method: "GET", url: "https://sentry.io/", externalTurn: false, hasGrant: false, desktopClients });
 
   it("goes on while the item still notifies or goes direct", () => {
     expect(fire({ approval: "notify" }).ok).toBe(true);
@@ -223,11 +223,15 @@ describe("a notice that fires (5.3)", () => {
     expect(fire({ approval: "ask" })).toEqual({ ok: false, code: "vaultChanged" });
   });
 
+  it("goes on when the item is ask but the session holds a grant, which is what a grant stands for", () => {
+    expect(checkNoticeFire({ item: item({ approval: "ask" }), kind: "pickle", method: "GET", url: "https://sentry.io/", externalTurn: false, hasGrant: true, desktopClients: 1 }).ok).toBe(true);
+  });
+
   it("is refused when the item went off, lost the requester, or no longer allows the target", () => {
     expect(fire({ approval: "notify", enabled: false })).toEqual({ ok: false, code: "vaultChanged" });
     expect(fire({ approval: "notify", subject: "main" })).toEqual({ ok: false, code: "vaultChanged" });
-    expect(checkNoticeFire({ item: item({ approval: "notify" }, { hosts: ["other.example"] }), kind: "pickle", method: "GET", url: "https://sentry.io/", desktopClients: 1 })).toEqual({ ok: false, code: "vaultChanged" });
-    expect(checkNoticeFire({ item: undefined, kind: "pickle", method: "GET", url: "https://sentry.io/", desktopClients: 1 })).toEqual({ ok: false, code: "vaultChanged" });
+    expect(checkNoticeFire({ item: item({ approval: "notify" }, { hosts: ["other.example"] }), kind: "pickle", method: "GET", url: "https://sentry.io/", externalTurn: false, hasGrant: false, desktopClients: 1 })).toEqual({ ok: false, code: "vaultChanged" });
+    expect(checkNoticeFire({ item: undefined, kind: "pickle", method: "GET", url: "https://sentry.io/", externalTurn: false, hasGrant: false, desktopClients: 1 })).toEqual({ ok: false, code: "vaultChanged" });
   });
 
   it("is refused when no desktop is left to show the notice", () => {
@@ -236,8 +240,8 @@ describe("a notice that fires (5.3)", () => {
 });
 
 describe("the look after an answer or a value (5.2 step 5, 5.4 step 2)", () => {
-  const still = (basis: "direct" | "grant" | "asked" | "notified", overrides: Partial<VaultItem>, grantStillHeld = true) =>
-    checkStillAllowed({ item: item(overrides), kind: "pickle", method: "GET", url: "https://sentry.io/", basis, grantStillHeld });
+  const still = (basis: "direct" | "grant" | "asked" | "notified", overrides: Partial<VaultItem>, extra: { hasGrant?: boolean; externalTurn?: boolean } = {}) =>
+    checkStillAllowed({ item: item(overrides), kind: "pickle", method: "GET", url: "https://sentry.io/", basis, externalTurn: extra.externalTurn ?? false, hasGrant: extra.hasGrant ?? false });
 
   it("lets an answered use go on whatever the approval became, as long as the item and target still fit", () => {
     expect(still("asked", { approval: "direct" }).ok).toBe(true);
@@ -245,14 +249,23 @@ describe("the look after an answer or a value (5.2 step 5, 5.4 step 2)", () => {
     expect(still("asked", { enabled: false })).toEqual({ ok: false, code: "vaultChanged" });
   });
 
-  it("stops a direct use whose item no longer goes direct, and a grant use whose grant was taken back", () => {
+  it("stops a use whose setting now asks for more than the use went through", () => {
     expect(still("direct", { approval: "ask" })).toEqual({ ok: false, code: "vaultChanged" });
-    expect(still("grant", { approval: "ask" }, false)).toEqual({ ok: false, code: "vaultChanged" });
-    expect(still("grant", { approval: "ask" }, true).ok).toBe(true);
+    expect(still("direct", { approval: "notify" })).toEqual({ ok: false, code: "vaultChanged" });
+    expect(still("notified", { approval: "ask" })).toEqual({ ok: false, code: "vaultChanged" });
+    expect(still("grant", { approval: "ask" })).toEqual({ ok: false, code: "vaultChanged" });
   });
 
-  it("stops a notified use whose item turned to ask", () => {
-    expect(still("notified", { approval: "ask" })).toEqual({ ok: false, code: "vaultChanged" });
+  it("lets a use go on when the setting asks for no more than it went through", () => {
     expect(still("notified", { approval: "direct" }).ok).toBe(true);
+    expect(still("notified", { approval: "notify" }).ok).toBe(true);
+    // A grant use whose item was switched to "use without asking" has no grant left, and it needs none.
+    expect(still("grant", { approval: "direct" }).ok).toBe(true);
+    expect(still("grant", { approval: "ask" }, { hasGrant: true }).ok).toBe(true);
+  });
+
+  it("holds a text that came in from outside to an answer: nothing but `asked` passes", () => {
+    expect(still("direct", { approval: "direct" }, { externalTurn: true })).toEqual({ ok: false, code: "vaultChanged" });
+    expect(still("asked", { approval: "direct" }, { externalTurn: true }).ok).toBe(true);
   });
 });

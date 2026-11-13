@@ -287,7 +287,7 @@ describe("composeAgentdServices", () => {
   });
 
   it("gives the Vault tools to the main agent and to Pickles, a child's Pickle included, and has each ask the Host in its own name", async () => {
-    const begin = { hasUI: true, action: { route: "http" as const, item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/" } };
+    const begin = { hasUI: true, action: { route: "http" as const, item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/", callId: "call-1" } };
     const denied = { outcome: { status: "denied" as const, reason: "user" as const } };
 
     piSdkRuntimeOptions.length = 0;

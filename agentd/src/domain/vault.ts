@@ -251,6 +251,8 @@ export const VaultHttpActionSchema = z.object({
   url: z.string().min(1).max(VAULT_LIMITS.urlMax),
   headers: z.record(z.string(), z.string()).optional(),
   body: z.string().optional(),
+  /** The tool call this request belongs to, unique per call (the tool's `toolCallId`). `cancel` names it when the turn is stopped. */
+  callId: z.string().min(1).max(128),
 });
 export type VaultHttpAction = z.infer<typeof VaultHttpActionSchema>;
 
@@ -271,6 +273,8 @@ export const VaultAgentOperationSchema = z.discriminatedUnion("op", [
     action: VaultHttpActionSchema,
   }),
   z.object({ op: z.literal("resolve"), ticketId: z.string().min(1), decision: VaultDecisionSchema }),
+  // The user stopped the turn of the tool call `callId`: whatever that call still waits on ends, and nothing of it is sent. The answer is empty.
+  z.object({ op: z.literal("cancel"), callId: z.string().min(1).max(128) }),
 ]);
 export type VaultAgentOperation = z.infer<typeof VaultAgentOperationSchema>;
 
@@ -332,4 +336,6 @@ export interface VaultAccess {
   list(sessionId: string): Promise<VaultListedItem[]>;
   begin(sessionId: string, input: VaultBeginInput): Promise<VaultOutcome>;
   resolve(sessionId: string, ticketId: string, decision: VaultDecision): Promise<VaultOutcome>;
+  /** The turn of tool call `callId` was stopped. Does not wait on, and does not undo, a request that was already sent. */
+  cancel(sessionId: string, callId: string): Promise<void>;
 }

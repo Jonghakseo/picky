@@ -83,6 +83,7 @@ VaultItem {
 3. 적용할 방식을 정한다.
    - 바깥에서 들어온 글로 시작한 Picky의 턴(`externalTurn`)이면 `ask`. 기억 범위는 "이번만"만 준다. 데몬이 정한다: 메인 턴의 출처가 `internal`(Task나 피클의 결과가 연 턴)이거나, 턴의 context 출처가 음성·글(`voice`, `text`, 그 후속)이 아니면(`cli`: `picky submit`, `system`) 바깥 글이다. 피클의 턴은 늘 `false`다.
    - 아니면 항목의 `approval`. `ask`인데 이 세션의 grant가 있으면 `direct`(기록에는 `grant`).
+   - 이 결정은 등급(rank)으로도 읽힌다: `direct`(grant 포함)는 0, `notify`는 1, `ask`는 2. 아래 5.3과 5.4가 "지금 설정이 요구하는 등급"으로 같은 계산을 다시 한다.
 4. `direct`: 실행(5.4).
 5. `notify`: 세션에 화면이 없거나(`hasUI` 거짓) `vault`를 등록한 데스크톱 클라이언트가 없으면 `vaultNeedsUser`. 아니면 알림 대기(notice)를 만들고 `notifySeconds` 뒤에 발화한다. `begin`의 답은 발화나 취소 뒤에 간다.
 6. `ask`: 세션에 화면이 없으면 `vaultNeedsUser`. 아니면 승인 표(ticket)를 만들고 `needsApproval`을 답한다. `askTimeoutSeconds`가 있으면 표에 만료 시각을 적는다.
@@ -93,19 +94,24 @@ VaultItem {
 2. 만료 시각이 지났으면 `denied(timeout)`. 창이 닫혀서 온 답(`dismissed`)도 만료 시각이 지났으면 `timeout`, 아니면 `denied(user)`.
 3. `deny`면 `denied(user)`.
 4. 표가 주지 않은 범위(`session`, `always`)를 고르면 `vaultInvalid`.
-5. **지금의 항목으로 5.1의 1과 2를 다시 본다.** 그 사이 항목이 꺼지거나, 지워지거나, 사용 주체나 대상이 바뀌었으면 여기서 걸리고 `vaultChanged`로 거절한다.
+5. **지금의 항목으로 5.1의 1과 2를 다시 본다.** 그 사이 항목이 꺼지거나, 지워지거나, 사용 주체나 대상이 바뀌었으면 여기서 걸리고 `vaultChanged`로 거절한다. 사용자가 답한 요청은 5.4의 2의 등급 규칙을 늘 통과하므로 설정이 바뀌었다는 이유로는 걸리지 않는다.
 6. `session`이면 grant를 더한다. `always`면 항목의 `approval`을 `direct`로 바꾼다.
 7. 실행(5.4).
 
 ### 5.3 알림 대기의 발화와 취소
 
-- 사용자가 취소하면 `denied(cancelled)`.
-- 발화(시간이 됨, 또는 사용자가 "지금 사용")할 때 지금의 항목으로 5.1의 1과 2를 다시 보고, 항목의 `approval`이 여전히 `notify`나 `direct`인지 본다. `ask`로 바뀌었으면 `vaultChanged`로 거절한다. 묻지 않고 쓰는 일은 발화 시점의 설정이 허락할 때만 일어난다. 발화할 때 `vault`를 등록한 데스크톱이 하나도 없으면 `vaultNeedsUser`로 거절한다(알림을 볼 사람이 없다).
+- 사용자가 취소하면 `denied(cancelled)`. 턴이 중단되거나(5.7) 요청한 데몬의 링크가 닫혀도(5.5) 끝나며, 기록의 `detail`이 `turnStopped`나 `linkClosed`로 구분한다.
+- 발화(시간이 됨, 또는 사용자가 "지금 사용")할 때 지금의 항목으로 5.1의 1과 2를 다시 보고, 지금 설정이 요구하는 등급이 1 이하인지 본다. 2(묻기)로 바뀌었으면 `vaultChanged`로 거절한다. 묻지 않고 쓰는 일은 발화 시점의 설정이 허락할 때만 일어난다. 발화할 때 `vault`를 등록한 데스크톱이 하나도 없으면 `vaultNeedsUser`로 거절한다(알림을 볼 사람이 없다).
 
 ### 5.4 실행
 
 1. 앱에 값을 요청한다. 앱이 없으면 `vaultAppUnavailable`, 값이 없으면 `vaultValueMissing`.
-2. **값을 받은 뒤 요청을 보내기 직전에 5.1의 1과 2를 한 번 더 본다.** 값을 기다리는 동안 사용자가 항목을 껐을 수 있다. 묻지 않고 가는 사용(`direct`, `grant`, `notified`)은 그 허락의 근거도 본다: `direct`면 항목이 여전히 바로 쓰기, `notified`면 `ask`가 아님, `grant`면 grant가 그대로 있음. 세션이 그 사이 지워졌어도 걸린다. 걸리면 `vaultChanged`.
+2. **값을 받은 뒤 요청을 보내기 직전에 한 번 더 본다.** 값을 기다리는 동안 사용자가 항목이나 설정을 바꿨을 수 있다.
+   - 이 실행이 취소 표시(5.5의 링크 닫힘, 5.7의 턴 중단)를 받았으면 보내지 않는다. 기록은 `cancelled`(`detail` `turnStopped`, `linkClosed`), 호출한 쪽에는 `vaultChanged`.
+   - 지금의 항목으로 5.1의 1과 2를 다시 본다.
+   - 설정은 한 규칙으로 본다. **지금 설정이 요구하는 등급(5.1의 3과 같은 계산, 이 세션의 grant는 지금 있는 것)이 이 요청이 거친 등급 이하여야 한다.** 거친 등급은 `asked` 2, `notified` 1, `direct`와 `grant` 0이다. 사용자가 답한 요청(`asked`)은 늘 통과한다. 바깥 글로 시작한 턴은 늘 `asked`로만 거치므로 다른 근거로는 통과하지 못한다.
+   - 세션이 그 사이 지워졌어도 걸린다. 걸리면 `vaultChanged`.
+   - 등급 규칙 때문에 막을 이유가 없는 요청을 막는 일도 없다. 예: grant로 값을 기다리는데 항목이 `direct`로 바뀌면(grant는 지워진다) 지금 요구 등급 0이 거친 등급 0 이하이므로 간다. 반대로 `direct`로 값을 기다리는데 `ask`로 바뀌면(요구 2 > 0) 막힌다.
 3. HTTPS 요청을 보낸다(6절). 사용 기록을 남기고 `lastUsedAt`을 고친다.
 
 ### 5.5 정리
@@ -115,12 +121,18 @@ VaultItem {
 | 항목을 끔, 지움 | 그 항목 것을 지움 | 답할 때 5.2의 5에서 걸림. 지운 항목의 표는 바로 지움 | `vaultChanged`로 끝냄 |
 | 대상, 사용 주체, 승인 방식, 시간 설정을 바꿈 | 그 항목 것을 지움 | 답할 때 다시 봄 | 발화할 때 다시 봄 |
 | 세션이 지워짐 | 그 세션 것을 지움 | 지움 | `vaultChanged`로 끝냄 |
+| 요청한 데몬의 링크가 닫힘(크래시, 재시작, idle 잠, Host 종료) | 그대로 | 그대로. 새 답이 없으면 아무 일도 일어나지 않고, 링크가 돌아오면 같은 대화상자가 답할 수 있다 | 그 링크로 들어온 것을 `cancelled`(`detail` `linkClosed`)로 끝냄. 값을 기다리는 실행도 같은 링크 것은 취소 표시 |
+| 도구 호출의 턴이 중단됨(5.7) | 그대로 | 그 호출의 표를 지움 | 그 호출의 것을 `cancelled`(`detail` `turnStopped`)로 끝냄. 값을 기다리는 실행은 취소 표시 |
 | Hub에서 grant를 거둠 | 그 하나를 지움 | 그대로 | 그대로 |
 | 만료 시각이 지난 표 | | 만료 시각에서 30초가 더 지나면 주기적으로 지우고 `timeout`(detail `expired`)로 기록. 30초는 대화상자 자신의 시간 초과(`dismissed`)가 표를 만나게 하는 여유다 | |
 
 ### 5.6 사용 기록의 결과
 
-`used`, `denied`, `timeout`, `cancelled`, `refused`(규칙에 걸림, `detail`에 코드), `failed`(요청 실패, 값을 못 받은 경우 포함. `detail`에 코드나 값이 없는 짧은 이유). 항목이 아예 없는 이름은 기록하지 않는다. 승인 칸은 `direct`, `grant`, `asked`, `notified`.
+`used`, `denied`, `timeout`, `cancelled`(사용자의 취소, 또는 턴 중단과 링크 닫힘으로 끝남. 뒤의 둘은 `detail`이 `turnStopped`, `linkClosed`), `refused`(규칙에 걸림, `detail`에 코드), `failed`(요청 실패, 값을 못 받은 경우 포함. `detail`에 코드나 값이 없는 짧은 이유). 항목이 아예 없는 이름은 기록하지 않는다. 승인 칸은 `direct`, `grant`, `asked`, `notified`.
+
+### 5.7 턴 중단 (`cancel`)
+
+사용자가 턴을 멈추면 도구는 `cancel { callId }`를 한 번 보낸다. Host는 `(sessionId, callId)`가 같은 것을 찾아 그 호출의 승인 표를 지우고(기록 `cancelled`, `detail` `turnStopped`), 알림 대기를 끝내고(`begin`은 `denied(cancelled)`로 답한다), 값을 기다리는 실행에 취소 표시를 한다(5.4의 2). 이미 요청을 보내기 시작한 호출은 되돌리지 않는다. 모르는 `callId`는 조용히 성공하고 아무것도 바꾸지 않는다. 도구는 `cancel`의 답이나 대기 중인 `begin`/`resolve`의 답을 기다리지 않고, 이미 중단된 신호로 불리면 `begin`을 보내지 않는다. 대화상자 단계의 `dismissed` 처리는 그대로다.
 
 ## 6. HTTP 대행
 
@@ -174,8 +186,9 @@ VaultItem {
 operation =
   | { op: "list" }
   | { op: "begin", requester: { label?: string, externalTurn: boolean, hasUI: boolean },
-      action: { route: "http", item: string, method: string, url: string, headers?: Record<string, string>, body?: string } }
+      action: { route: "http", item: string, method: string, url: string, headers?: Record<string, string>, body?: string, callId: string } }
   | { op: "resolve", ticketId: string, decision: "once" | "session" | "always" | "deny" | "dismissed" }
+  | { op: "cancel", callId: string }
 
 result = {
   items?: { name, kind, hosts, approval }[]
@@ -190,6 +203,8 @@ result = {
 오류 코드: `vaultItemUnavailable`, `vaultTargetNotAllowed`, `vaultNeedsUser`, `vaultApprovalExpired`, `vaultChanged`, `vaultAppUnavailable`, `vaultValueMissing`, `vaultRequestFailed`, `vaultInvalid`, `vaultUnavailable`.
 
 `scopes`: 피클은 `once`, `session`, `always`. Picky는 `once`, `always`. `externalTurn`이면 `once`만.
+
+`callId`는 1~128자이고 도구 호출마다 유일하다(도구의 `toolCallId`). `cancel`은 5.7에서 다루고 결과는 빈 객체다. Host는 이 연결의 `begin`과 `resolve`를 받을 때 그 링크의 식별자(엔트리마다 유일한 불투명 문자열)를 함께 Vault에 넘기고, 엔트리의 연결이 닫히면(소켓 닫힘이나 오류, 엔트리 제거, Host 종료) `vaultLinkClosed`로 알린다(5.5). 식별자는 선 위로 나가지 않는다.
 
 데몬의 요청 제한 시간은 `begin`이 알림 대기와 요청 시간을 포함하므로 150초로 둔다.
 

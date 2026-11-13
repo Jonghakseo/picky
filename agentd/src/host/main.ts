@@ -285,7 +285,10 @@ completionLinks = new CompletionLinks({
   // Agents' mailbox tools: their daemon names the session, so the post needs no further proof.
   ...(mailbox ? { inbox: (sessionId: string, operation: InboxAgentOperation) => answerAgentInboxRequest(mailbox, sessionId, operation) } : {}),
   // Agents' Vault tools: their daemon names the session; no credential travels on this link.
-  ...(vaultService ? { vault: (sessionId: string, operation: VaultAgentOperation) => answerAgentVaultRequest(vaultService, sessionId, operation) } : {}),
+  ...(vaultService ? {
+    vault: (sessionId: string, operation: VaultAgentOperation, linkId: string) => answerAgentVaultRequest(vaultService, sessionId, operation, linkId),
+    vaultLinkClosed: (linkId: string) => vaultService.linkClosed(linkId),
+  } : {}),
   // Pickles' pull request tools (`pr_follow`, `pr_unfollow`), answered by the Host's follow.
   github: (sessionId, operation) => (githubFollow ? answerAgentGithubRequest(githubFollow, sessionId, operation) : Promise.reject(new GithubConnectorError("githubUnavailable", "Watching pull requests is not available yet."))),
   log: logHost,

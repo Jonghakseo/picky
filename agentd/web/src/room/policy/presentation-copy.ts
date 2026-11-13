@@ -2,7 +2,7 @@
  * Picky's own sentences, drawn from the catalog instead of the daemon's English text.
  *
  * Ports of Picky/HUD/Conversation/PickyMessagePresentationCopy.swift (journal entries Picky
- * authored) and PickyExtensionUiPresentationCopy.swift (Gmail confirmations). The daemon keeps
+ * authored) and PickyExtensionUiPresentationCopy.swift (Gmail and Vault confirmations). The daemon keeps
  * writing English into `text`/`errorMessage` for the CLI and for readers that predate a code;
  * whenever a code is present and understood, the phone shows this instead. An unknown code or
  * missing parameters return `null`, so the daemon's wording stands.
@@ -173,9 +173,46 @@ function localizedConfirmation(presentation: PickyExtensionUiRequest["presentati
         title: t("hud.question.gmail.createDraft.title"),
         detail: t("hud.question.gmail.createDraft.detail", presentation.params.to, presentation.params.subject),
       };
+    case "vaultUseApproval":
+      return vaultApprovalCopy(presentation.params);
     default:
       return null;
   }
+}
+
+type VaultApprovalParams = Extract<NonNullable<PickyExtensionUiRequest["presentation"]>, { code: "vaultUseApproval" }>["params"];
+type VaultScope = VaultApprovalParams["scopes"][number];
+
+/** Port of PickyVaultApprovalPresentation: who asks to use which token, and that Picky attaches the value so the agent never sees it. */
+function vaultApprovalCopy(params: VaultApprovalParams): ConfirmationCopy {
+  const target = escapeInlineMarkdown(params.target);
+  const label = params.requesterLabel?.trim() ?? "";
+  const detail =
+    params.requesterKind === "pickle"
+      ? label.length > 0
+        ? t("vault.approval.card.detail.pickle", escapeInlineMarkdown(label), target)
+        : t("vault.approval.card.detail.pickleUnnamed", target)
+      : t("vault.approval.card.detail.main", escapeInlineMarkdown(label.length > 0 ? label : "Picky"), target);
+  return { title: t("vault.approval.card.title", escapeInlineMarkdown(params.item)), detail };
+}
+
+/** The scope rows, in the words of the Mac's approval card. An unknown scope keeps the daemon's label. */
+function vaultScopeOption<Option extends { value: string; label: string; description?: string | undefined }>(option: Option): Option {
+  switch (option.value as VaultScope) {
+    case "once":
+      return { ...option, label: t("vault.approval.scope.once") };
+    case "session":
+      return { ...option, label: t("vault.approval.scope.session"), description: t("vault.approval.scope.session.detail") };
+    case "always":
+      return { ...option, label: t("vault.approval.scope.always"), description: t("vault.approval.scope.always.detail") };
+    default:
+      return option;
+  }
+}
+
+/** The question and its title render inline markdown, so a name or an address with `*` or `_` in it must stay as typed. */
+function escapeInlineMarkdown(text: string): string {
+  return text.replace(/[\\`*_{}[\]()#+!<>~|]/g, "\\$&");
 }
 
 /**
@@ -186,17 +223,20 @@ function localizedConfirmation(presentation: PickyExtensionUiRequest["presentati
 export function localizedForDisplay(request: PickyExtensionUiRequest): PickyExtensionUiRequest {
   const copy = localizedConfirmation(request.presentation);
   if (!copy) return request;
+  const vault = request.presentation?.code === "vaultUseApproval";
   const questions = request.questions?.map((question) => ({
     ...question,
     prompt: copy.title,
     ...(question.options
       ? {
           options: question.options.map((option) =>
-            option.value === "allow"
-              ? { ...option, label: t("hud.question.allow") }
-              : option.value === "deny"
-                ? { ...option, label: t("hud.question.deny") }
-                : option,
+            vault
+              ? vaultScopeOption(option)
+              : option.value === "allow"
+                ? { ...option, label: t("hud.question.allow") }
+                : option.value === "deny"
+                  ? { ...option, label: t("hud.question.deny") }
+                  : option,
           ),
         }
       : {}),

@@ -99,19 +99,37 @@ interface Ticket {
   headers?: Record<string, string> | undefined;
   body?: string | undefined;
   scopes: VaultScope[];
+  /** The tool call that asked (`VaultHttpAction.callId`); `cancel` finds the ticket by it. */
+  callId: string;
+  /** The turn began from text that came in from outside: the answer is the only way through, whatever the item says. */
+  externalTurn: boolean;
   /** Epoch ms. Absent: the ticket waits for as long as the dialog does. */
   expiresAt?: number;
 }
 
-type NoticeEnd = { kind: "fired" } | { kind: "cancelled" } | { kind: "refused"; code: VaultAgentErrorCode } | { kind: "stopped" };
+/** Why a request that was waiting ended without the user deciding: its turn was stopped, or the daemon link it came in on closed. */
+type StopReason = "turnStopped" | "linkClosed";
+
+type NoticeEnd = { kind: "fired" } | { kind: "cancelled"; detail?: StopReason } | { kind: "refused"; code: VaultAgentErrorCode } | { kind: "stopped" };
 
 interface PendingNotice {
   notice: VaultNotice;
   who: VaultRequester;
   method: string;
   url: string;
+  externalTurn: boolean;
+  callId: string;
+  linkId: string | undefined;
   cancelTimer: () => void;
   settle: (end: NoticeEnd) => void;
+}
+
+/** A use past its value request and not yet sent. `stop` is set by whatever ends it meanwhile. */
+interface Execution {
+  sessionId: string;
+  callId: string;
+  linkId: string | undefined;
+  stop?: StopReason | "sessionRemoved";
 }
 
 interface PendingValue {
@@ -131,6 +149,10 @@ interface UseCall {
   body?: string | undefined;
   basis: VaultApprovalBasis;
   target: string;
+  externalTurn: boolean;
+  callId: string;
+  /** The daemon link the request came in on; absent when the caller does not track links. */
+  linkId?: string | undefined;
 }
 
 const grantKey = (itemId: string, sessionId: string): string => `${itemId}\u0000${sessionId}`;
@@ -151,8 +173,8 @@ export class VaultService {
   private readonly notices = new Map<string, PendingNotice>();
   private readonly grants = new Map<string, VaultGrant>();
   private readonly valueRequests = new Map<string, PendingValue>();
-  /** Uses past their value request and not yet sent; a session that is removed meanwhile marks its own. */
-  private readonly executions = new Set<{ sessionId: string; cancelled: boolean }>();
+  /** Uses past their value request and not yet sent; a session that is removed, a stopped turn, or a closed link marks its own. */
+  private readonly executions = new Set<Execution>();
   private revision = 0;
   private cancelSweep: (() => void) | undefined;
   private stopped = false;
@@ -334,8 +356,34 @@ export class VaultService {
       this.endNotice(pending, { kind: "refused", code: "vaultChanged" }, false);
       changed = true;
     }
-    for (const execution of this.executions) if (execution.sessionId === sessionId) execution.cancelled = true;
+    for (const execution of this.executions) if (execution.sessionId === sessionId) execution.stop = "sessionRemoved";
     if (changed) this.publish();
+  }
+
+  /**
+   * The user stopped the turn of tool call `callId` (5.7). Its ticket goes, its waiting notice ends, and a use that is only waiting for
+   * the value is not sent when the value comes. A request that was already sent is not undone. An unknown call is not an error.
+   */
+  cancel(sessionId: string, callId: string): void {
+    for (const [ticketId, ticket] of [...this.tickets]) {
+      if (ticket.who.sessionId !== sessionId || ticket.callId !== callId) continue;
+      this.tickets.delete(ticketId);
+      this.recordTicket(ticket, "cancelled", "turnStopped");
+    }
+    for (const pending of [...this.notices.values()]) {
+      if (pending.who.sessionId === sessionId && pending.callId === callId) this.endNotice(pending, { kind: "cancelled", detail: "turnStopped" });
+    }
+    for (const execution of this.executions) if (execution.sessionId === sessionId && execution.callId === callId) execution.stop ??= "turnStopped";
+  }
+
+  /**
+   * The daemon link that carried requests closed (a crash, a restart, an idle sleep): nobody is left to receive the answer. Notices and
+   * uses waiting for a value that came in on it end. An approval ticket stays: nothing comes of it without a new answer, and the same
+   * dialog can answer it once the link is back.
+   */
+  linkClosed(linkId: string): void {
+    for (const pending of [...this.notices.values()]) if (pending.linkId === linkId) this.endNotice(pending, { kind: "cancelled", detail: "linkClosed" });
+    for (const execution of this.executions) if (execution.linkId === linkId) execution.stop ??= "linkClosed";
   }
 
   /** Drops the tickets that ran out (past their limit and the grace), recording each as a timeout. */
@@ -356,7 +404,7 @@ export class VaultService {
   }
 
   /** 5.1: the rules, then direct use, a waiting notice, or an approval ticket. */
-  async begin(sessionId: string, requester: { label?: string | undefined; externalTurn: boolean; hasUI: boolean }, action: VaultHttpAction): Promise<VaultOutcome> {
+  async begin(sessionId: string, requester: { label?: string | undefined; externalTurn: boolean; hasUI: boolean }, action: VaultHttpAction, linkId?: string): Promise<VaultOutcome> {
     const kind = requesterKindOf(sessionId);
     const who: VaultRequester = { kind, sessionId, ...(requester.label ? { label: requester.label } : {}) };
     const item = this.options.store.getByName(action.item);
@@ -369,7 +417,7 @@ export class VaultService {
     if (problem) throw this.refuse(item, who, target, basisOf(item), "vaultInvalid", problem);
     const application = decideVaultApplication({ item, kind, externalTurn: requester.externalTurn, hasGrant: this.grants.has(grantKey(item.id, sessionId)) });
     if (applicationNeedsUser(application, { hasUI: requester.hasUI, desktopClients: this.desktopClients })) throw this.refuse(item, who, target, basisOf(item), "vaultNeedsUser");
-    const call = { item, who, method: verdict.method, url: verdict.url.href, headers: action.headers, body: action.body, target };
+    const call = { item, who, method: verdict.method, url: verdict.url.href, headers: action.headers, body: action.body, target, externalTurn: requester.externalTurn, callId: action.callId, linkId };
     switch (application.mode) {
       case "direct": return this.execute({ ...call, basis: application.basis });
       case "ask": return this.openTicket(call, application.scopes, application.timeoutSeconds);
@@ -378,7 +426,7 @@ export class VaultService {
   }
 
   /** 5.2: the user's answer on a ticket. */
-  async resolve(sessionId: string, ticketId: string, decision: VaultDecision): Promise<VaultOutcome> {
+  async resolve(sessionId: string, ticketId: string, decision: VaultDecision, linkId?: string): Promise<VaultOutcome> {
     const ticket = this.tickets.get(ticketId);
     // Another session's ticket is not touched: asking about it must not use it up.
     if (!ticket || ticket.who.sessionId !== sessionId) throw this.requestError("vaultApprovalExpired");
@@ -388,11 +436,19 @@ export class VaultService {
     const item = this.options.store.get(ticket.itemId);
     const target = describeVaultTarget(ticket.method, ticket.url);
     if (!ticket.scopes.includes(decision)) throw this.refuse(item, ticket.who, target, "asked", "vaultInvalid", "That answer was not offered.");
-    const still = checkStillAllowed({ item, kind: ticket.who.kind, method: ticket.method, url: ticket.url, basis: "asked", grantStillHeld: true });
+    const still = checkStillAllowed({
+      item,
+      kind: ticket.who.kind,
+      method: ticket.method,
+      url: ticket.url,
+      basis: "asked",
+      externalTurn: ticket.externalTurn,
+      hasGrant: this.grants.has(grantKey(ticket.itemId, sessionId)),
+    });
     if (!still.ok || !item) throw this.refuse(item, ticket.who, target, "asked", still.ok ? "vaultChanged" : still.code);
     if (decision === "session") this.addGrant(item, ticket.who);
     else if (decision === "always") this.updateItem(item.id, { approval: "direct" });
-    return this.execute({ item, who: ticket.who, method: ticket.method, url: ticket.url, headers: ticket.headers, body: ticket.body, basis: "asked", target });
+    return this.execute({ item, who: ticket.who, method: ticket.method, url: ticket.url, headers: ticket.headers, body: ticket.body, basis: "asked", target, externalTurn: ticket.externalTurn, callId: ticket.callId, linkId });
   }
 
   // MARK: Tickets and notices
@@ -412,6 +468,8 @@ export class VaultService {
       headers: call.headers,
       body: call.body,
       scopes,
+      callId: call.callId,
+      externalTurn: call.externalTurn,
       ...(timeoutSeconds !== undefined ? { expiresAt: this.now() + timeoutSeconds * 1000 } : {}),
     };
     this.tickets.set(ticket.id, ticket);
@@ -445,6 +503,9 @@ export class VaultService {
         who: call.who,
         method: call.method,
         url: call.url,
+        externalTurn: call.externalTurn,
+        callId: call.callId,
+        linkId: call.linkId,
         cancelTimer: this.schedule(() => this.fireNotice(pending), call.item.notifySeconds * 1000),
         settle,
       };
@@ -454,7 +515,7 @@ export class VaultService {
     const useCall: UseCall = { ...call, basis: "notified" };
     switch (end.kind) {
       case "cancelled":
-        this.record(useCall, "cancelled");
+        this.record(useCall, "cancelled", end.detail);
         return { status: "denied", reason: "cancelled" };
       case "refused":
         throw this.refuse(this.options.store.get(call.item.id), call.who, call.target, "notified", end.code);
@@ -473,6 +534,8 @@ export class VaultService {
       kind: pending.who.kind,
       method: pending.method,
       url: pending.url,
+      externalTurn: pending.externalTurn,
+      hasGrant: this.grants.has(grantKey(pending.notice.itemId, pending.who.sessionId)),
       desktopClients: this.desktopClients,
     });
     this.endNotice(pending, verdict.ok ? { kind: "fired" } : { kind: "refused", code: verdict.code });
@@ -492,20 +555,28 @@ export class VaultService {
   // MARK: Execution (5.4)
 
   private async execute(call: UseCall): Promise<VaultOutcome> {
-    const execution = { sessionId: call.who.sessionId, cancelled: false };
+    const execution: Execution = { sessionId: call.who.sessionId, callId: call.callId, linkId: call.linkId };
     this.executions.add(execution);
     try {
       const value = await this.requestValue(call);
       const item = this.options.store.get(call.item.id);
+      // A turn that was stopped or a daemon that is gone has nobody to use the answer: nothing is sent.
+      if (execution.stop === "turnStopped" || execution.stop === "linkClosed") {
+        this.record(call, "cancelled", execution.stop);
+        throw this.requestError("vaultChanged");
+      }
       const still = checkStillAllowed({
         item,
         kind: call.who.kind,
         method: call.method,
         url: call.url,
         basis: call.basis,
-        grantStillHeld: this.grants.has(grantKey(call.item.id, call.who.sessionId)),
+        externalTurn: call.externalTurn,
+        hasGrant: this.grants.has(grantKey(call.item.id, call.who.sessionId)),
       });
-      if (!still.ok || !item || execution.cancelled) throw this.refuse(item, call.who, call.target, call.basis, "vaultChanged");
+      if (!still.ok || !item || execution.stop === "sessionRemoved") throw this.refuse(item, call.who, call.target, call.basis, "vaultChanged");
+      // From here the request is on its way and is not taken back.
+      this.executions.delete(execution);
       return await this.send(call, item, value);
     } finally {
       this.executions.delete(execution);

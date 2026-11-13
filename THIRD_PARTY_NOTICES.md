@@ -97,7 +97,7 @@ npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/np
 ## 4. Pi runtime and Picky-owned ports
 
 - The Pi SDK and CLI (`@earendil-works/pi-ai`, `pi-coding-agent`, `pi-tui` and their `@earendil-works` dependencies) are MIT, copyright (c) 2025 Mario Zechner (<https://github.com/earendil-works/pi>). The published packages carry no license file, so the text in `licenses/npm-packages.txt` is the upstream repository's `LICENSE`.
-- Picky applies `patches/pi-coding-agent@1.5.1.patch` to `@earendil-works/pi-coding-agent` 1.5.1. It makes an abort that arrives while the working-directory check is pending stop the bash tool instead of running the command.
+- Picky applies `patches/pi-coding-agent@1.5.2.patch` to `@earendil-works/pi-coding-agent` 1.5.2. It makes an abort that arrives while the working-directory check is pending stop the bash tool instead of running the command.
 - `@ryan_nookpi/pi-extension-enhanced-bash` 0.1.0 and `@ryan_nookpi/pi-extension-subagent` 0.6.1 are vendored under `agentd/vendor/async-task-providers/` with a local timing patch (see `PROVENANCE.txt` there). Both are MIT, copyright (c) 2026 Jonghak Seo.
 - The built-in Task engine under `agentd/src/runtime/task/` is a port of `@ryan_nookpi/pi-extension-task` 0.0.1, MIT, copyright (c) 2026 Jonghak Seo. The license text is in `agentd/src/runtime/task/PROVENANCE.md`.
 
@@ -143,14 +143,14 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @aws-sdk/xml-builder | 3.972.40 | Apache-2.0 | agentd runtime |
 | @aws/lambda-invoke-store | 0.3.0 | Apache-2.0 | agentd runtime |
 | @babel/runtime | 7.29.7 | MIT | agentd runtime |
-| @earendil-works/pi-agent-core | 1.5.1 | MIT | agentd runtime |
-| @earendil-works/pi-ai | 1.5.1 | MIT | agentd runtime |
-| @earendil-works/pi-codemode | 1.5.1 | MIT | agentd runtime |
-| @earendil-works/pi-coding-agent | 1.5.1 | MIT | agentd runtime |
-| @earendil-works/pi-mcp | 1.5.1 | MIT | agentd runtime |
-| @earendil-works/pi-schema | 1.5.1 | MIT | agentd runtime |
-| @earendil-works/pi-telemetry | 1.5.1 | MIT | agentd runtime |
-| @earendil-works/pi-tui | 1.5.1 | MIT | agentd runtime |
+| @earendil-works/pi-agent-core | 1.5.2 | MIT | agentd runtime |
+| @earendil-works/pi-ai | 1.5.2 | MIT | agentd runtime |
+| @earendil-works/pi-codemode | 1.5.2 | MIT | agentd runtime |
+| @earendil-works/pi-coding-agent | 1.5.2 | MIT | agentd runtime |
+| @earendil-works/pi-mcp | 1.5.2 | MIT | agentd runtime |
+| @earendil-works/pi-schema | 1.5.2 | MIT | agentd runtime |
+| @earendil-works/pi-telemetry | 1.5.2 | MIT | agentd runtime |
+| @earendil-works/pi-tui | 1.5.2 | MIT | agentd runtime |
 | @google/genai | 2.21.0 | Apache-2.0 | agentd runtime |
 | @isaacs/nonrecursive-glob-match | 1.0.3 | BlueOak-1.0.0 | agentd runtime |
 | @preact/signals-core | 1.14.4 | MIT | phone web app bundle |

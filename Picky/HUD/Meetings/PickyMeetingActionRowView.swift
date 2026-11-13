@@ -71,6 +71,7 @@ struct PickyMeetingActionRowView: View {
     let onOpenPickle: () -> Void
     let onRetry: () -> Void
     @State private var isHovering = false
+    @Environment(\.pickyMeetingActionRowRenderHover) private var renderHoverNumber
 
     var body: some View {
         let trailing = PickyMeetingActionRowPolicy.trailing(row)
@@ -86,7 +87,7 @@ struct PickyMeetingActionRowView: View {
             Spacer(minLength: 6)
             if !isStacked { trailingView(trailing) }
             // Always laid out, so the row does not shift when the pointer comes in; a row that cannot be removed keeps the same edge.
-            removeButton.opacity(canRemove && isHovering ? 1 : 0).disabled(!canRemove)
+            removeButton.opacity(canRemove && (isHovering || renderHoverNumber == row.number) ? 1 : 0).disabled(!canRemove)
         }
         .padding(.vertical, style.verticalPadding)
         .contentShape(Rectangle())
@@ -208,6 +209,11 @@ struct PickyMeetingActionRowView: View {
         .fixedSize()
         .contentShape(Rectangle())
     }
+}
+
+extension EnvironmentValues {
+    /// Static renders only: the number of the action whose row is drawn as if the pointer were over it.
+    @Entry var pickyMeetingActionRowRenderHover: Int?
 }
 
 private struct PickyMeetingActionButtonStyle: ViewModifier {

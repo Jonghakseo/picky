@@ -132,6 +132,14 @@ final class PickyMainQuestionPanelManager {
     /// open and logs the transport failure for diagnosis.
     var onAnswer: (String, JSONValue) async -> Error? = { _, _ in nil }
 
+    /// The frame of the screen whose question the panel holds, or nil while it holds none. Pointer-side chrome
+    /// (the activity chips) leaves that screen to the panel: it is drawn one window level above the panel, so
+    /// beside the pointer it covered the options and buttons the user was aiming at. The value stays while an
+    /// answer is being sent, when the panel is ordered out but the question is not settled yet, so the
+    /// "waiting for your answer" chip does not flash back for that moment.
+    var onPresentedScreenFrameChange: ((CGRect?) -> Void)?
+    private var presentedScreenFrame: CGRect?
+
     /// The agent's pending question, kept while an app-local question (below) is in front of it.
     private var agentRequest: PickyExtensionUiRequest?
     /// App-local questions: asked by the app itself (device control approval), answered by a closure,
@@ -203,11 +211,20 @@ final class PickyMainQuestionPanelManager {
         }
         panel?.makeKeyAndOrderFront(nil)
         panel?.orderFrontRegardless()
+        reportPresentedScreen()
     }
 
     func dismiss() {
         viewModel.clear()
         panel?.orderOut(nil)
+        reportPresentedScreen()
+    }
+
+    private func reportPresentedScreen() {
+        let frame = viewModel.request == nil ? nil : panel?.screen?.frame
+        guard frame != presentedScreenFrame else { return }
+        presentedScreenFrame = frame
+        onPresentedScreenFrameChange?(frame)
     }
 
     private func sendAnswer(requestID: String, value: JSONValue) {
@@ -288,7 +305,10 @@ final class PickyMainQuestionPanelManager {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.isProgrammaticMove else { return }
+                guard let self else { return }
+                // A drag, or a centering on another display, can put the panel on a different screen.
+                self.reportPresentedScreen()
+                guard !self.isProgrammaticMove else { return }
                 self.hasUserMovedPanel = true
             }
         }

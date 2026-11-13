@@ -457,6 +457,9 @@ final class CompanionManager: ObservableObject {
     private(set) var voiceFollowUpSessionIDForCurrentUtterance: String?
 
     @Published private(set) var isQuickInputPanelVisible: Bool = false
+    /// The frame of the screen that shows the main question panel, nil while no question is up. See
+    /// `PickyMainQuestionPanelManager.onPresentedScreenFrameChange`.
+    @Published private(set) var mainQuestionPanelScreenFrame: CGRect?
     @Published private(set) var isWaitingForCursorResponse: Bool = false {
         didSet { updateMainCancelPillPresentation() }
     }
@@ -1055,6 +1058,9 @@ final class CompanionManager: ObservableObject {
             } catch {
                 return error
             }
+        }
+        mainQuestionPanelManager.onPresentedScreenFrameChange = { [weak self] frame in
+            self?.mainQuestionPanelScreenFrame = frame
         }
         mainQuestionPanelCancellable = mainActivity.$pendingQuestion
             .removeDuplicates()

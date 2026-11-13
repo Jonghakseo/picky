@@ -17,15 +17,36 @@ struct PickyMainQuestionPanelPolicyTests {
         // (they linger beside the response bubble, then fade via a deferred clear).
         #expect(PickyMainActivityOverlayPolicy.shouldShow(
             hasActivities: true,
-            hasPendingQuestion: false
+            hasPendingQuestion: false,
+            questionPanelIsOnThisScreen: false
         ))
         #expect(PickyMainActivityOverlayPolicy.shouldShow(
             hasActivities: false,
-            hasPendingQuestion: true
+            hasPendingQuestion: true,
+            questionPanelIsOnThisScreen: false
         ))
         #expect(!PickyMainActivityOverlayPolicy.shouldShow(
             hasActivities: false,
-            hasPendingQuestion: false
+            hasPendingQuestion: false,
+            questionPanelIsOnThisScreen: false
+        ))
+    }
+
+    /// Regression (VM check, 2026-11-14): beside the pointer, the "waiting for your answer" chip covered the
+    /// question panel's options and its Skip and Submit buttons. The chips leave the panel's screen and stay
+    /// on the others, where they are the only sign that a question is waiting.
+    @Test
+    func activityOverlayLeavesTheScreenThatShowsTheQuestionPanel() {
+        #expect(!PickyMainActivityOverlayPolicy.shouldShow(
+            hasActivities: false,
+            hasPendingQuestion: true,
+            questionPanelIsOnThisScreen: true
+        ))
+        // An app-local question (device control approval) uses the same panel while tool chips are live.
+        #expect(!PickyMainActivityOverlayPolicy.shouldShow(
+            hasActivities: true,
+            hasPendingQuestion: false,
+            questionPanelIsOnThisScreen: true
         ))
     }
 

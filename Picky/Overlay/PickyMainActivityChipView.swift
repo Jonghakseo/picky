@@ -41,15 +41,21 @@ final class PickyMainActivityChipPresentationCache: ObservableObject {
 enum PickyMainActivityOverlayPolicy {
     static func shouldShow(
         hasActivities: Bool,
-        hasPendingQuestion: Bool
+        hasPendingQuestion: Bool,
+        questionPanelIsOnThisScreen: Bool
     ) -> Bool {
+        // The chips are drawn one window level above the main question panel and follow the
+        // pointer, so on the panel's own screen they covered the options and buttons beside it
+        // (VM check, 2026-11-14). There the panel already says a question is waiting. On another
+        // display the chip stays: it is what tells the user a question is up elsewhere.
+        guard !questionPanelIsOnThisScreen else { return false }
         // Purely presence-based, independent of voiceState. Main turns launched from
         // typed input keep the cursor `.idle`, so gating on `.processing` hid the
         // chips for those. Chips are also intentionally kept through `.responding`
         // (they briefly linger beside the response bubble — which anchors bottom
         // while chips anchor top — then fade). CompanionManager bounds staleness by
         // deferring the clear a short beat instead of wiping on response start.
-        hasActivities || hasPendingQuestion
+        return hasActivities || hasPendingQuestion
     }
 }
 

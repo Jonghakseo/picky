@@ -118,12 +118,17 @@ export function vaultRequestShapeProblem(method: string, headers: Record<string,
   return undefined;
 }
 
-/** `GET api.example.com/v1/issues`: method, host, and path, never the query. Used in prompts, notices, and use records. */
+/**
+ * `GET api.example.com/v1/issues?state=open`: method, host, path, and the query as the agent wrote it, so the user sees a
+ * `?_method=DELETE` too. The query holds only what the agent asked for, never the credential (that goes in a header). Cut with an
+ * ellipsis past 300 characters. Used in prompts, notices, and use records.
+ */
 export function describeVaultTarget(method: string, rawUrl: string): string {
   const verb = normalizeVaultMethod(method).slice(0, 16);
   try {
     const url = new URL(rawUrl);
-    return `${verb} ${vaultUrlHost(url)}${url.pathname}`.slice(0, 300);
+    const text = `${verb} ${vaultUrlHost(url)}${url.pathname}${url.search}`;
+    return text.length > 300 ? `${text.slice(0, 299)}…` : text;
   } catch {
     return `${verb} (not a web address)`;
   }

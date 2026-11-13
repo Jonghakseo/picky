@@ -10,10 +10,18 @@ export const VAULT_HTTP_TIMEOUT_MS = 60_000;
 export const VAULT_HTTP_MAX_BODY_BYTES = 200 * 1024;
 const REDACTED = "[redacted]";
 
-/** Headers an agent may not set: the credential's own header (named by the item), and the ones that belong to the connection. */
+/**
+ * Headers an agent may not set: the credential's own header (named by the item), the ones that belong to the connection, the ones
+ * that make a server act on another method than the one the user approved (`X-HTTP-Method-Override: DELETE` on a GET), and
+ * `accept-encoding` (an encoding the Host cannot undo would bring the value back where the redaction cannot see it).
+ */
 const FORBIDDEN_HEADERS = new Set([
   "host", "content-length", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "expect",
+  "x-http-method-override", "x-method-override", "x-http-method", "accept-encoding",
 ]);
+
+/** Response headers that never go to the agent: a cookie the service sets can carry the same credential. */
+const WITHHELD_RESPONSE_HEADERS = new Set(["set-cookie", "set-cookie2"]);
 
 export class VaultHttpError extends Error {
   constructor(readonly code: Extract<VaultAgentErrorCode, "vaultValueMissing" | "vaultRequestFailed">, message: string) {
@@ -53,10 +61,11 @@ export function buildVaultRequestHeaders(agentHeaders: Record<string, string> | 
 
 const base64 = (text: string): string => Buffer.from(text, "utf8").toString("base64");
 const base64url = (text: string): string => Buffer.from(text, "utf8").toString("base64url");
+const hex = (text: string): string => Buffer.from(text, "utf8").toString("hex");
 
 /**
  * Every form the credential could come back in: as it is, with its header prefix, base64 (with and without padding, and the URL-safe
- * alphabet), URL-encoded, and JSON-escaped. Longest first, so `Bearer <value>` goes before `<value>`.
+ * alphabet), hex (lower and upper case), URL-encoded, and JSON-escaped. Longest first, so `Bearer <value>` goes before `<value>`.
  */
 export function vaultRedactionVariants(value: string, prefix: string): string[] {
   const secret = value.trim();
@@ -68,6 +77,8 @@ export function vaultRedactionVariants(value: string, prefix: string): string[] 
     variants.add(base64(form));
     variants.add(base64(form).replace(/=+$/u, ""));
     variants.add(base64url(form));
+    variants.add(hex(form));
+    variants.add(hex(form).toUpperCase());
     variants.add(encodeURIComponent(form));
     variants.add(JSON.stringify(form).slice(1, -1));
   }
@@ -135,6 +146,7 @@ async function readRedactedBody(response: Response, call: VaultHttpCall, maxByte
 function redactedHeaders(response: Response, value: string, prefix: string): Record<string, string> {
   const headers: Record<string, string> = {};
   response.headers.forEach((headerValue, name) => {
+    if (WITHHELD_RESPONSE_HEADERS.has(name.toLowerCase())) return;
     headers[redactVaultValue(name, value, prefix)] = redactVaultValue(headerValue, value, prefix);
   });
   return headers;

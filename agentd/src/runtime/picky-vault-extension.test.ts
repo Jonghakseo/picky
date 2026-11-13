@@ -125,8 +125,8 @@ describe("vault_http_request", () => {
     expect(request.questions[0]).toMatchObject({ id: "scope", type: "radio" });
     expect(request.questions[0]!.options).toEqual([
       { value: "once", label: "Allow once" },
-      { value: "session", label: "Allow until this Pickle ends" },
-      { value: "always", label: "Always allow" },
+      { value: "session", label: "Keep allowing this Pickle" },
+      { value: "always", label: "Always allow (stop asking for this item)" },
     ]);
     expect(options.timeout).toBe(30_000);
   });

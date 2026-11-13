@@ -163,8 +163,12 @@ describe("what else about the request is checked", () => {
     expect(vaultRequestShapeProblem("POST", { Accept: "application/json" }, "{}")).toBeUndefined();
   });
 
-  it("describes a target without its query, which may hold a secret", () => {
-    expect(describeVaultTarget("get", "https://sentry.io/api/0/projects/?token=abc")).toBe("GET sentry.io/api/0/projects/");
+  it("describes a target with its query, so the user sees what the agent asked for, and cuts a long one", () => {
+    expect(describeVaultTarget("get", "https://sentry.io/api/0/projects/?_method=DELETE")).toBe("GET sentry.io/api/0/projects/?_method=DELETE");
+    expect(describeVaultTarget("get", "https://sentry.io/api/0/projects/")).toBe("GET sentry.io/api/0/projects/");
+    const long = describeVaultTarget("get", `https://sentry.io/a?q=${"x".repeat(500)}`);
+    expect(long).toHaveLength(300);
+    expect(long.endsWith("…")).toBe(true);
     expect(describeVaultTarget("get", "nonsense")).toBe("GET (not a web address)");
   });
 });

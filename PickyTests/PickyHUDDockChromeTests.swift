@@ -212,8 +212,9 @@ struct PickyHUDDockChromeTests {
                     #expect(PickyRenderGalleryRasterizer.rasterize(view, logicalSize: size,
                         scale: 2, appearance: .aqua) != nil)
                     let shell = try #require(frames.values.count == 1 ? frames.values.first : nil)
-                    #expect(shell.width == (expanded ? metrics.listWidth : 36))
-                    let expectedX: CGFloat = side == .right && !expanded ? 20 + metrics.listWidth - 36 : 20
+                    #expect(shell.width == (expanded ? metrics.listWidth : metrics.iconColumnWidth))
+                    let expectedX: CGFloat = side == .right && !expanded
+                        ? 20 + metrics.listWidth - metrics.iconColumnWidth : 20
                     #expect(shell.minX == expectedX)
                     let panel = CGRect(origin: .zero, size: size)
                     let namePoint = CGPoint(x: side == .right ? 21 : metrics.listWidth + 19,

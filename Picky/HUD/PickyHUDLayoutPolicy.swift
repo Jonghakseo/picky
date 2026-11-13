@@ -190,6 +190,27 @@ struct PickyHUDDockMetrics: Equatable {
         }
     }
 
+    /// Icon lane of the vertical list, and the width the dock rests at.
+    var iconColumnWidth: CGFloat {
+        preset == .small ? 28 : PickyHUDDockCompactLayout.defaultIconColumnWidth
+    }
+
+    /// The S list has about 70pt for a name. Its rows give the whole label
+    /// lane to the name: the ⌘ number and the pin move onto the glyph, a group
+    /// header drops the color swatch its folder repeats and shows the count
+    /// only while collapsed, and a name that does not fit fades out instead of
+    /// spending a character on "…".
+    var usesDenseRows: Bool { preset == .small }
+    /// Points a dense row takes off the Pickle title and the group name.
+    var denseLabelFontTrim: CGFloat { 1 }
+    /// Group name size before font scaling, matching `PickyHUDTypography.Size.supporting`.
+    var groupHeaderNameFontSize: CGFloat { 12 }
+    /// How far a collapsed folder's running badge sits outside the folder's
+    /// corner. The narrow S lane keeps it closer so it stays inside the lane.
+    var groupRunningBadgeOutset: CGFloat {
+        preset == .small ? 2 : PickyHUDDockGroupRunningBadgeLayout.outset
+    }
+
     /// Large rows add a second status · time line under the title.
     var showsRowDetailLine: Bool { preset == .large }
     func rowHeight(fontScale: CGFloat) -> CGFloat {

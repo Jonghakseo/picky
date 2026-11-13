@@ -23,9 +23,9 @@ import SwiftUI
 /// frame before the shell starts moving: the only thing it changes inside a row
 /// is whether label-lane *controls* exist, never the row's geometry.
 struct PickyHUDDockCompactLayout: Equatable {
-    /// Lane that stays visible while the dock rests. Sized for the row glyph
-    /// plus its badge, and matched by the shell's resting clip width.
-    static let iconColumnWidth: CGFloat = 36
+    /// Icon lane width of the M and L lists. S narrows it; the dock reads the
+    /// width of its size from `PickyHUDDockMetrics.iconColumnWidth`.
+    static let defaultIconColumnWidth: CGFloat = 36
 
     /// Gap between the icon lane and the nearest label-lane content. The icon
     /// lane owns its full width, so this is the only breathing room between a
@@ -38,6 +38,10 @@ struct PickyHUDDockCompactLayout: Equatable {
     /// True when the dock hugs the left screen edge: the icon lane is the row's
     /// leading edge and labels extend trailing. Mirrored for a right-edge dock.
     var iconOnLeadingEdge: Bool
+
+    /// Lane that stays visible while the dock rests. Sized for the row glyph
+    /// plus its badge, and matched by the shell's resting clip width.
+    var iconColumnWidth: CGFloat = PickyHUDDockCompactLayout.defaultIconColumnWidth
 
     /// Label-lane content is only reachable once the shell actually shows it.
     /// Controls gated on this never become stray hover, click, keyboard, or
@@ -58,12 +62,12 @@ struct PickyHUDDockCompactLayout: Equatable {
     /// Click-host holes are measured from the row's bounds, so they have to add
     /// the icon lane back in when it sits on that side.
     func rowLeadingInset(outer: CGFloat) -> CGFloat {
-        iconOnLeadingEdge ? Self.iconColumnWidth + Self.labelLaneGap : outer
+        iconOnLeadingEdge ? iconColumnWidth + Self.labelLaneGap : outer
     }
 
     /// Distance from the row's trailing edge to the last label-lane control.
     func rowTrailingInset(outer: CGFloat) -> CGFloat {
-        iconOnLeadingEdge ? outer : Self.iconColumnWidth + Self.labelLaneGap
+        iconOnLeadingEdge ? outer : iconColumnWidth + Self.labelLaneGap
     }
 
     /// Corner an icon-lane badge hugs. Always the side facing the labels, so a
@@ -71,9 +75,27 @@ struct PickyHUDDockCompactLayout: Equatable {
     /// the screen-edge border.
     var badgeAlignment: Alignment { iconOnLeadingEdge ? .topTrailing : .topLeading }
 
+    /// Bottom corner at the screen edge. The clock takes the bottom corner that
+    /// faces the labels, so a mark here never meets it.
+    var edgeMarkAlignment: Alignment { iconOnLeadingEdge ? .bottomLeading : .bottomTrailing }
+
+    /// Pushes an edge mark out of the glyph's corner, toward the screen edge.
+    func edgeMarkOffset(_ distance: CGFloat) -> CGSize {
+        CGSize(width: iconOnLeadingEdge ? -distance : distance, height: distance)
+    }
+
     /// Pushes the badge further away from the clip edge, in the same direction.
     func badgeOffset(_ distance: CGFloat) -> CGSize {
         CGSize(width: iconOnLeadingEdge ? distance : -distance, height: -1)
+    }
+}
+
+extension PickyHUDDockMetrics {
+    /// Row placement of a vertical dock of this size on `dockSide`.
+    func compactLayout(isExpanded: Bool, dockSide: PickyHUDDockSide) -> PickyHUDDockCompactLayout {
+        PickyHUDDockCompactLayout(
+            isExpanded: isExpanded, iconOnLeadingEdge: dockSide == .left, iconColumnWidth: iconColumnWidth
+        )
     }
 }
 
@@ -115,7 +137,7 @@ struct PickyHUDDockCompactLanes<Icon: View, Label: View>: View {
     }
 
     private var iconLane: some View {
-        icon().frame(width: PickyHUDDockCompactLayout.iconColumnWidth)
+        icon().frame(width: layout.iconColumnWidth)
     }
 
     private var labelLane: some View {

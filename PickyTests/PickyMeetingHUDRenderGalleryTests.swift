@@ -273,7 +273,7 @@ struct PickyMeetingHUDRenderGalleryTests {
                         ForEach([PickyHUDDockSizePreset.small, .medium, .large], id: \.self) { preset in
                             let metrics = PickyHUDDockMetrics(preset: preset)
                             let layout = PickyHUDDockCompactLayout(isExpanded: true, iconOnLeadingEdge: false)
-                            let lane = metrics.listWidth - PickyHUDDockCompactLayout.iconColumnWidth
+                            let lane = metrics.listWidth - layout.iconColumnWidth
                                 - layout.labelLeadingPadding(outer: metrics.rowHorizontalPadding) - layout.labelTrailingPadding(outer: metrics.rowHorizontalPadding)
                             HStack(spacing: 8) {
                                 Text(verbatim: "\(preset.rawValue) \(Int(lane))pt").pickyFont(size: 11).foregroundStyle(DS.Colors.textSecondary)

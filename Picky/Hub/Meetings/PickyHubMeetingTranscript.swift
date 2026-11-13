@@ -440,7 +440,7 @@ private struct PickyHubMeetingSegmentRow: View {
             ForEach(tags) { action in
                 HStack(spacing: 4) {
                     Image(systemName: "checklist").font(.system(size: 9.5, weight: .semibold)).accessibilityHidden(true)
-                    Text(verbatim: L10n.t("hub.meetings.transcript.actionTag", action.number, action.title)).lineLimit(1).truncationMode(.tail)
+                    Text(verbatim: L10n.t("hub.meetings.transcript.actionTag", action.title)).lineLimit(1).truncationMode(.tail)
                 }
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.action)

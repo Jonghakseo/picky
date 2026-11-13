@@ -92,9 +92,9 @@ struct PickyVaultStoreTests {
         func sent(_ type: PickyCommandType) -> [PickyCommandEnvelope] { commands.filter { $0.type == type } }
     }
 
-    private func makeStore(values: Values = Values(), commandTimeout: Duration = .seconds(5)) -> (PickyVaultStore, Host, Values) {
+    private func makeStore(values: Values = Values(), commandTimeout: Duration = .seconds(5), otpEnrollGrace: Duration = .seconds(10)) -> (PickyVaultStore, Host, Values) {
         let host = Host()
-        let store = PickyVaultStore(environment: .init(send: { host.receive($0) }, log: { _ in }, values: values, commandTimeout: commandTimeout))
+        let store = PickyVaultStore(environment: .init(send: { host.receive($0) }, log: { _ in }, values: values, commandTimeout: commandTimeout, otpEnrollGrace: otpEnrollGrace))
         host.store = store
         return (store, host, values)
     }
@@ -826,6 +826,77 @@ struct PickyVaultStoreTests {
         store.connectionStarted()
         await store.settleForTesting()
         #expect(host.sent(.completeVaultOtpEnroll).isEmpty)
+    }
+
+    @Test func aRegistrationForALoginThatHasAnOtpOrJustGotOneKeepsTheSeedItHasAndIsRefused() async throws {
+        let (store, host, values) = makeStore()
+        let first = try PickyVaultTestQR.writeFile(for: totp.normalizedLink)
+        let other = try PickyVaultTestQR.writeFile(for: "otpauth://totp/Other:x?secret=JBSWY3DPEHPK3PXP&issuer=Other")
+        defer { for url in [first, other] { try? FileManager.default.removeItem(at: url) } }
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [login("g", otp: .registrationDefault), login("h")]))
+        try values.write("existing-link", itemID: "g", slot: .otp)
+
+        // The list already shows an OTP for g: the seed it has is not overwritten.
+        store.apply(.otpEnrollRequested(PickyVaultOtpEnrollRequest(requestId: "e1", itemId: "g", imagePath: first.path)))
+        await waitForAnswer(store, host, .completeVaultOtpEnroll)
+        #expect(host.sent(.completeVaultOtpEnroll).first?.errorCode == PickyVaultOtpEnrollErrorCode.unsupported)
+        #expect(try values.read(itemID: "g", slot: .otp) == "existing-link")
+
+        // h takes the first registration; a second one before the list shows the OTP does not replace its seed.
+        store.apply(.otpEnrollRequested(PickyVaultOtpEnrollRequest(requestId: "e2", itemId: "h", imagePath: first.path)))
+        for _ in 0..<300 where host.sent(.completeVaultOtpEnroll).count < 2 {
+            await store.settleForTesting()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        store.apply(.otpEnrollRequested(PickyVaultOtpEnrollRequest(requestId: "e3", itemId: "h", imagePath: other.path)))
+        for _ in 0..<300 where host.sent(.completeVaultOtpEnroll).count < 3 {
+            await store.settleForTesting()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let answers = host.sent(.completeVaultOtpEnroll)
+        #expect(answers.first { $0.requestId == "e2" }?.issuer == "GitHub")
+        #expect(answers.first { $0.requestId == "e3" }?.errorCode == PickyVaultOtpEnrollErrorCode.unsupported)
+        #expect(try values.read(itemID: "h", slot: .otp) == totp.normalizedLink)
+    }
+
+    @Test func aSeedWrittenForAnAgentsRegistrationTheHostNeverAttachedIsDeletedWithoutAReconnect() async throws {
+        let (store, host, values) = makeStore(otpEnrollGrace: .milliseconds(300))
+        let file = try PickyVaultTestQR.writeFile(for: totp.normalizedLink)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try values.write("pw", itemID: "g", slot: .password)
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [login("g")]))
+
+        store.apply(.otpEnrollRequested(PickyVaultOtpEnrollRequest(requestId: "e1", itemId: "g", imagePath: file.path)))
+        await waitForAnswer(store, host, .completeVaultOtpEnroll)
+        // The Host publishes the list when it attaches the OTP; one without it right after the answer is not yet the verdict.
+        store.apply(snapshot(2, items: [login("g")]))
+        await store.settleForTesting()
+        #expect(values.all.contains(PickyVaultStoredValue("g", .otp)))
+
+        // The turn stopped, so the OTP never came: once the wait is over the seed goes, with no new connection and no new list.
+        for _ in 0..<300 where values.all.contains(PickyVaultStoredValue("g", .otp)) {
+            await store.settleForTesting()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(values.all == [PickyVaultStoredValue("g", .password)])
+    }
+
+    @Test func aSeedWrittenForAnAgentsRegistrationTheHostAttachedIsKeptAfterTheWait() async throws {
+        let (store, host, values) = makeStore(otpEnrollGrace: .milliseconds(150))
+        let file = try PickyVaultTestQR.writeFile(for: totp.normalizedLink)
+        defer { try? FileManager.default.removeItem(at: file) }
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [login("g")]))
+
+        store.apply(.otpEnrollRequested(PickyVaultOtpEnrollRequest(requestId: "e1", itemId: "g", imagePath: file.path)))
+        await waitForAnswer(store, host, .completeVaultOtpEnroll)
+        store.apply(snapshot(2, items: [login("g", otp: .registrationDefault)]))
+        try await Task.sleep(for: .milliseconds(500))
+        await store.settleForTesting()
+
+        #expect(try values.read(itemID: "g", slot: .otp) == totp.normalizedLink)
     }
 
     // MARK: - The Host asks for a password or a code

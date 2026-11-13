@@ -192,6 +192,15 @@ describe("Vault approval", () => {
       "vault.approval.scope.session.detail",
       "vault.approval.scope.always",
       "vault.approval.scope.always.detail",
+      "vault.approval.scope.always.detail.passwordAndOtp",
+      "vault.approval.browser.title",
+      "vault.approval.browser.detail.pickle",
+      "vault.approval.browser.detail.main",
+      "vault.approval.browser.what.passwordAndOtp",
+      "vault.approval.browser.what.username",
+      "vault.approval.enroll.title",
+      "vault.approval.enroll.detail.main",
+      "vault.approval.enroll.warning",
     ]);
   });
 
@@ -209,9 +218,23 @@ describe("Vault approval", () => {
     expect(options?.[2]?.description).toBe("이 항목을 쓸 수 있는 메인 에이전트와 모든 피클에 적용돼요");
   });
 
-  it("leaves a login fill or a one-time code setup as the daemon wrote it, since the catalog has no sentence for it yet", () => {
-    const browser = request({ route: "browser", secrets: ["password", "otp"], target: "github.com/login" });
-    expect(localizedForDisplay(browser)).toBe(browser);
+  it("words a login typed into a page: what is typed, where, and what always changes for it", () => {
+    const shown = localizedForDisplay(request({ route: "browser", secrets: ["password", "otp"], target: "github.com/login" }));
+    expect(shown.title).toBe("‘Sentry API’ 로그인을 써도 될까요?");
+    expect(shown.description).toBe("‘릴리즈 준비’ 피클이 github.com/login 페이지에 비밀번호와 OTP를 입력하려고 해요. 값은 대화에 넣지 않고 Picky가 채워요.");
+    expect(shown.questions?.[0]?.options?.[2]?.description).toBe(
+      "이 항목의 비밀번호와 OTP를 앞으로 묻지 않고 써요. 이 항목을 쓸 수 있는 메인 에이전트와 모든 피클에 적용돼요",
+    );
+    const usernameOnly = localizedForDisplay(request({ route: "browser", secrets: [], requesterKind: "main", requesterLabel: undefined, target: "github.com/login" }));
+    expect(usernameOnly.description).toBe("메인 에이전트가 github.com/login 페이지에 아이디를 입력하려고 해요. 값은 대화에 넣지 않고 Picky가 채워요.");
+  });
+
+  it("words an OTP registration with the warning about an authenticator app already in use", () => {
+    const shown = localizedForDisplay(request({ route: "otpEnroll", requesterKind: "main", requesterLabel: undefined, scopes: ["once"], target: "github.com/settings/security" }));
+    expect(shown.title).toBe("‘Sentry API’에 OTP를 등록할까요?");
+    expect(shown.description).toBe(
+      "메인 에이전트가 github.com/settings/security 페이지의 QR을 읽어 OTP를 등록하려고 해요. 설정 키는 Picky가 이 Mac의 키체인에 보관해요.\n\n이미 인증 앱을 쓰고 있다면 사이트가 새 QR을 만들면서 그 앱의 코드가 멈출 수 있어요.",
+    );
   });
 
   it("words a Pickle without a name and the main agent, and escapes the user's own text", () => {

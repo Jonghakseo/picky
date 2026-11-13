@@ -565,6 +565,34 @@ struct PickyVaultPresentationTests {
         #expect(PickyVaultGrantText.secretLabel(password, in: item()) == nil)
     }
 
+    // MARK: - Handing OTP registration to an agent
+
+    @Test func registrationGoesToAPickleOnlyForAnItemOnlyPicklesMayUse() {
+        #expect(PickyVaultOtpDelegate(subject: .pickle) == .pickle)
+        #expect(PickyVaultOtpDelegate(subject: .main) == .main)
+        #expect(PickyVaultOtpDelegate(subject: .both) == .main)
+    }
+
+    @Test func theMessageToTheMainAgentCountsAsTheUsersOwnAndTheConversationShowsOneLineNotTheInstruction() {
+        let submission = PickyVaultOtpHandoff.mainSubmission(itemName: "GitHub", hosts: ["github.com"], locale: Locale(identifier: "en"))
+        #expect(submission.context.source == "text")
+        // The agent gets the full instruction; the bubble shows a single line that names the login.
+        #expect(submission.transcript == submission.context.transcript)
+        #expect(submission.transcript.contains("vault_otp_enroll") && submission.transcript.contains("github.com"))
+        let shown = submission.context.displayTranscript
+        #expect(shown != nil && shown != submission.transcript)
+        #expect(shown?.contains("GitHub") == true && shown?.contains("\n") == false)
+        #expect(shown?.contains("vault_otp_enroll") == false)
+    }
+
+    @Test func theRowSaysWhatThisMacLacksTheValueFirstAndOtherwiseOnlyTheOtpKey() {
+        #expect(PickyVaultListPresentation.missingNote(valueMissing: false, otpMissing: false) == nil)
+        let value = PickyVaultListPresentation.missingNote(valueMissing: true, otpMissing: false)
+        let otp = PickyVaultListPresentation.missingNote(valueMissing: false, otpMissing: true)
+        #expect(value != nil && otp != nil && value != otp)
+        #expect(PickyVaultListPresentation.missingNote(valueMissing: true, otpMissing: true) == value)
+    }
+
     // MARK: - The corner card of a waiting use
 
     @Test func theCardCountsDownToTheHostsFiringTime() {

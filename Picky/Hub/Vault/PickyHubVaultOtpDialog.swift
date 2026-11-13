@@ -29,8 +29,12 @@ struct PickyHubVaultOtpCodeRow: View {
     let totp: PickyTOTP
     let onCopy: (String) -> Void
 
+    /// The clock ticks on whole seconds, which is where every period (a whole number of seconds from the Unix epoch) turns over, so
+    /// the code on screen changes within a moment of its second and a past code is not shown for most of one.
+    private static var wholeSecond: Date { Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)) }
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: Self.wholeSecond, by: 1)) { context in
             let preview = PickyVaultOtpPreview(totp: totp)
             let seconds = preview.secondsRemaining(at: context.date)
             PickyHubVaultSummaryRow(label: label, value: preview.code(at: context.date)) {
@@ -45,7 +49,8 @@ struct PickyHubVaultOtpCodeRow: View {
                     }
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .accessibilityElement(children: .combine)
-                    PickyHubTextLink(title: "vault.detail.otp.copy") { onCopy(totp.code(at: context.date)) }
+                    // The code of the moment of the press, not of the last tick: a tick can be a second old, and a period may have turned since.
+                    PickyHubTextLink(title: "vault.detail.otp.copy") { onCopy(totp.code(at: Date())) }
                 }
             }
         }
@@ -166,7 +171,7 @@ struct PickyHubVaultOtpDialog: View {
             }
             switch delegation {
             case .sent(let who):
-                Text(verbatim: L10n.t("vault.otp.delegate.sent"))
+                Text(verbatim: L10n.t(who == .main ? "vault.otp.delegate.sent" : "vault.otp.delegate.sent.pickle"))
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -315,6 +320,7 @@ struct PickyHubVaultOtpDialog: View {
             Spacer(minLength: 0)
             PickyHubTextLink(title: readFrom == .image ? "vault.otp.read.another.image" : "vault.otp.read.another.key") {
                 self.preview = nil
+                source = readFrom
                 failure = nil
                 issue = nil
             }
@@ -361,24 +367,23 @@ struct PickyHubVaultOtpDialog: View {
     }
 
     private func pasteFromClipboard() {
-        let result = PickyVaultOtpInput.totp(fromPasteboard: .general)
-        show(result, from: .image)
+        // A setup key pasted into the picture tab is read as a key, and the dialog says so.
+        let read = PickyVaultOtpInput.read(fromPasteboard: .general)
+        show(read.result, from: read.origin == .text ? .key : .image)
     }
 
     private func drop(_ providers: [NSItemProvider]) -> Bool {
         guard let provider = providers.first else { return false }
         if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                let result = PickyVaultOtpInput.totp(fromFileAt: url)
+                let result = url.map { PickyVaultOtpInput.totp(fromFileAt: $0) } ?? .failure(.dropUnreadable)
                 Task { @MainActor in show(result, from: .image) }
             }
             return true
         }
         if provider.canLoadObject(ofClass: NSImage.self) {
             _ = provider.loadObject(ofClass: NSImage.self) { object, _ in
-                guard let image = object as? NSImage else { return }
-                let result = PickyVaultOtpInput.totp(fromImage: image)
+                let result = (object as? NSImage).map { PickyVaultOtpInput.totp(fromImage: $0) } ?? .failure(.dropUnreadable)
                 Task { @MainActor in show(result, from: .image) }
             }
             return true

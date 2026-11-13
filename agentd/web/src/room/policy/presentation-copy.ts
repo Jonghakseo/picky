@@ -174,8 +174,7 @@ function localizedConfirmation(presentation: PickyExtensionUiRequest["presentati
         detail: t("hud.question.gmail.createDraft.detail", presentation.params.to, presentation.params.subject),
       };
     case "vaultUseApproval":
-      // A login fill or a one-time code setup has no sentence in this catalog yet: the daemon's English stands (docs/vault-implementation.md 10.6).
-      return presentation.params.route === undefined ? vaultApprovalCopy(presentation.params) : null;
+      return vaultApprovalCopy(presentation.params);
     default:
       return null;
   }
@@ -184,29 +183,71 @@ function localizedConfirmation(presentation: PickyExtensionUiRequest["presentati
 type VaultApprovalParams = Extract<NonNullable<PickyExtensionUiRequest["presentation"]>, { code: "vaultUseApproval" }>["params"];
 type VaultScope = VaultApprovalParams["scopes"][number];
 
-/** Port of PickyVaultApprovalPresentation: who asks to use which token, and that Picky attaches the value so the agent never sees it. */
+/**
+ * Port of PickyVaultApprovalPresentation: who asks to use which item for what (a token on a request, a login typed into a page, an
+ * OTP registered from a page's QR), and that Picky puts the value in so it stays out of the conversation. The main agent is named by
+ * its fixed role, not the name the user gave it: the Korean sentence needs a particle that fits.
+ */
 function vaultApprovalCopy(params: VaultApprovalParams): ConfirmationCopy {
   const target = escapeInlineMarkdown(params.target);
-  const label = params.requesterLabel?.trim() ?? "";
-  // The main agent is named by its fixed role, not the name the user gave it: the Korean sentence needs a particle that fits.
-  const detail =
-    params.requesterKind === "pickle"
-      ? label.length > 0
-        ? t("vault.approval.card.detail.pickle", escapeInlineMarkdown(label), target)
-        : t("vault.approval.card.detail.pickleUnnamed", target)
-      : t("vault.approval.card.detail.main", target);
-  return { title: t("vault.approval.card.title", escapeInlineMarkdown(params.item)), detail };
+  const item = escapeInlineMarkdown(params.item);
+  const label = escapeInlineMarkdown(params.requesterLabel?.trim() ?? "");
+  const pickle = params.requesterKind === "pickle";
+  switch (params.route) {
+    case "browser": {
+      const what = vaultTypedText(params.secrets ?? []);
+      const detail = !pickle
+        ? t("vault.approval.browser.detail.main", target, what)
+        : label.length > 0
+          ? t("vault.approval.browser.detail.pickle", label, target, what)
+          : t("vault.approval.browser.detail.pickleUnnamed", target, what);
+      return { title: t("vault.approval.browser.title", item), detail };
+    }
+    case "otpEnroll": {
+      const detail = !pickle
+        ? t("vault.approval.enroll.detail.main", target)
+        : label.length > 0
+          ? t("vault.approval.enroll.detail.pickle", label, target)
+          : t("vault.approval.enroll.detail.pickleUnnamed", target);
+      return { title: t("vault.approval.enroll.title", item), detail: `${detail}\n\n${t("vault.approval.enroll.warning")}` };
+    }
+    default: {
+      const detail = !pickle
+        ? t("vault.approval.card.detail.main", target)
+        : label.length > 0
+          ? t("vault.approval.card.detail.pickle", label, target)
+          : t("vault.approval.card.detail.pickleUnnamed", target);
+      return { title: t("vault.approval.card.title", item), detail };
+    }
+  }
+}
+
+/** What a login use types, as the sentence names it. Only the username when no secret is listed. */
+function vaultTypedText(secrets: readonly string[]): string {
+  const password = secrets.includes("password");
+  const otp = secrets.includes("otp");
+  if (password && otp) return t("vault.approval.browser.what.passwordAndOtp");
+  if (password) return t("vault.approval.browser.what.password");
+  return otp ? t("vault.approval.browser.what.otp") : t("vault.approval.browser.what.username");
+}
+
+/** What "always" changes for this use: every secret a login use types, or the token, is used without asking from then on. */
+function vaultAlwaysDetail(params: VaultApprovalParams): string {
+  if (params.route !== "browser") return t("vault.approval.scope.always.detail");
+  const secrets: readonly string[] = params.secrets ?? [];
+  if (secrets.includes("otp")) return secrets.includes("password") ? t("vault.approval.scope.always.detail.passwordAndOtp") : t("vault.approval.scope.always.detail.otp");
+  return t("vault.approval.scope.always.detail.password");
 }
 
 /** The scope rows, in the words of the Mac's approval card. An unknown scope keeps the daemon's label. */
-function vaultScopeOption<Option extends { value: string; label: string; description?: string | undefined }>(option: Option): Option {
+function vaultScopeOption<Option extends { value: string; label: string; description?: string | undefined }>(option: Option, params: VaultApprovalParams): Option {
   switch (option.value as VaultScope) {
     case "once":
       return { ...option, label: t("vault.approval.scope.once") };
     case "session":
       return { ...option, label: t("vault.approval.scope.session"), description: t("vault.approval.scope.session.detail") };
     case "always":
-      return { ...option, label: t("vault.approval.scope.always"), description: t("vault.approval.scope.always.detail") };
+      return { ...option, label: t("vault.approval.scope.always"), description: vaultAlwaysDetail(params) };
     default:
       return option;
   }
@@ -225,7 +266,7 @@ function escapeInlineMarkdown(text: string): string {
 export function localizedForDisplay(request: PickyExtensionUiRequest): PickyExtensionUiRequest {
   const copy = localizedConfirmation(request.presentation);
   if (!copy) return request;
-  const vault = request.presentation?.code === "vaultUseApproval";
+  const vault = request.presentation?.code === "vaultUseApproval" ? request.presentation.params : undefined;
   const questions = request.questions?.map((question) => ({
     ...question,
     prompt: copy.title,
@@ -233,7 +274,7 @@ export function localizedForDisplay(request: PickyExtensionUiRequest): PickyExte
       ? {
           options: question.options.map((option) =>
             vault
-              ? vaultScopeOption(option)
+              ? vaultScopeOption(option, vault)
               : option.value === "allow"
                 ? { ...option, label: t("hud.question.allow") }
                 : option.value === "deny"

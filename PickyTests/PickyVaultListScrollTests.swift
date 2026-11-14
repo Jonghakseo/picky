@@ -28,6 +28,8 @@ struct PickyVaultListScrollTests {
     /// `opened`: an opened group of 300 turned-off logins. Otherwise 300 logins in use, each row with its two menus.
     @Test(arguments: [true, false])
     func aListOfThreeHundredLoginsBuildsOnlyTheRowsNearTheViewport(opened: Bool) async throws {
+        PickyVaultRowDiagnostics.isEnabled = true
+        defer { PickyVaultRowDiagnostics.isEnabled = false }
         let items = opened
             ? (0..<6).map { login($0, enabled: $0 < 3, source: nil) } + (10..<310).map { login($0, enabled: false, source: Self.chrome) }
             : (0..<300).map { login($0, enabled: true, source: Self.chrome) }
@@ -60,22 +62,25 @@ struct PickyVaultListScrollTests {
             window.close()
         }
 
-        // Every row holds one switch, so the switches in the view tree are the rows that were built.
-        try #require(try await waitFor(host) { self.switches(in: host) > 0 })
+        // Measure the rows themselves, independent of whether a toggle style creates native controls.
+        let lastID = try #require(items.last?.id)
+        try #require(try await waitFor(host) { !self.builtRows(in: host).isEmpty })
         let scroll = try #require(scrollViews(in: host).max { ($0.documentView?.bounds.height ?? 0) < ($1.documentView?.bounds.height ?? 0) })
         #expect((scroll.documentView?.bounds.height ?? 0) > size.height * 10, "The page holds every login")
-        #expect(switches(in: host) < 60, "Rows far below the viewport must not be built")
+        #expect(builtRows(in: host).count < 60, "Rows far below the viewport must not be built")
 
         // Lazy content refines its estimated height as the end comes into view.
         var builtWhileScrolling = 0
-        try #require(try await waitFor(host) {
+        let reachedTheEnd = try await waitFor(host) {
             let clip = scroll.contentView
             let maximumY = max(0, (scroll.documentView?.bounds.height ?? 0) - clip.bounds.height)
             clip.scroll(to: CGPoint(x: 0, y: maximumY))
             scroll.reflectScrolledClipView(clip)
-            builtWhileScrolling = max(builtWhileScrolling, self.switches(in: host))
-            return maximumY > 0 && abs(clip.bounds.origin.y - maximumY) < 1 && self.switches(in: host) > 0
-        })
+            let built = self.builtRows(in: host)
+            builtWhileScrolling = max(builtWhileScrolling, built.count)
+            return maximumY > 0 && abs(clip.bounds.origin.y - maximumY) < 1 && built.contains { $0.itemID == lastID && self.isVisible($0, in: host) }
+        }
+        try #require(reachedTheEnd, "The last login must be reached")
         #expect(builtWhileScrolling < 60, "Rows that scrolled out of view must be released")
     }
 
@@ -94,7 +99,17 @@ struct PickyVaultListScrollTests {
         ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
     }
 
-    private func switches(in view: NSView) -> Int {
-        (view is NSSwitch ? 1 : 0) + view.subviews.reduce(0) { $0 + switches(in: $1) }
+    private func builtRows(in view: NSView) -> [PickyVaultRowDiagnostics.RowView] {
+        ((view as? PickyVaultRowDiagnostics.RowView).map { [$0] } ?? []) + view.subviews.flatMap(builtRows)
+    }
+
+    private func isVisible(_ row: NSView, in host: NSView) -> Bool {
+        guard row.convert(row.bounds, to: host).intersects(host.bounds) else { return false }
+        var ancestor = row.superview
+        while let view = ancestor {
+            if view is NSClipView, !row.convert(row.bounds, to: view).intersects(view.bounds) { return false }
+            ancestor = view.superview
+        }
+        return true
     }
 }

@@ -391,6 +391,13 @@ struct PickyHubVaultRow: View {
         .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
         .background(isInGroup ? PickyHubTheme.Colors.surface.opacity(0.5) : Color.clear)
         .overlay(alignment: .bottom) { if showsDivider { PickyHubSettingsRowDivider() } }
+        #if DEBUG
+        .background {
+            if PickyVaultRowDiagnostics.isEnabled {
+                PickyVaultRowDiagnostics.Marker(itemID: item.id).allowsHitTesting(false)
+            }
+        }
+        #endif
     }
 
     /// How far an opened group's rows start in, so they read as the group's own.

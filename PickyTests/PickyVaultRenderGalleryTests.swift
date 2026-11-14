@@ -45,7 +45,7 @@ struct PickyVaultRenderGalleryTests {
             PickyVaultItem(id: "github", name: "GitHub 개인 토큰", target: target(["api.github.com", "uploads.github.com"]), subject: .main, approval: .ask, createdAt: created, lastUsedAt: Self.now.addingTimeInterval(-3 * 86_400)),
             PickyVaultItem(id: "datadog", name: "Datadog", target: target(["api.datadoghq.com"]), subject: .both, approval: .ask, askTimeoutSeconds: 30, createdAt: created),
             PickyVaultItem(id: "figma", name: "Figma API", target: target(["api.figma.com"]), enabled: false, subject: .both, approval: .ask, createdAt: created),
-            PickyVaultItem(id: "eleven", name: "ElevenLabs", target: target([], prefix: ""), subject: .both, approval: .notify, notifySeconds: 5, createdAt: created, lastUsedAt: Self.now.addingTimeInterval(-2 * 3600)),
+            PickyVaultItem(id: "eleven", name: "ElevenLabs", target: target([], prefix: ""), subject: .both, approval: .notify, notifySeconds: 5, createdAt: created, lastUsedAt: Self.now.addingTimeInterval(-2 * 3600), note: "영상 나레이션 음성을 만들 때. 목소리는 Rachel을 써요."),
             PickyVaultItem(id: "aws", name: "AWS 콘솔", kind: .login, target: PickyVaultTarget(hosts: ["signin.aws.amazon.com"], username: "ops@example.com"), subject: .both, approval: .ask, otp: PickyVaultOtpSettings(approval: .ask, notifySeconds: 5), createdAt: created, lastUsedAt: Self.now.addingTimeInterval(-40 * 60)),
             PickyVaultItem(id: "admin", name: "사내 어드민", kind: .login, target: PickyVaultTarget(hosts: ["admin.example.com"], username: "me@example.com"), subject: .main, approval: .notify, createdAt: created),
         ]

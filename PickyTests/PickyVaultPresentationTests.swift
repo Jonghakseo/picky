@@ -379,6 +379,73 @@ struct PickyVaultPresentationTests {
         #expect(patch.target?.header == "Authorization" && patch.target?.prefix == "Bearer ")
     }
 
+    // MARK: - The note on when to use an item (docs/vault-implementation.md 16)
+
+    @Test func aNewItemCarriesItsNoteWithoutTheSpaceAroundItAndNoneWhenTheBoxIsEmpty() throws {
+        var form = PickyVaultFormValues()
+        form.name = "ElevenLabs"
+        form.token = "sk_live_0123456789"
+        #expect(try form.newItem().get().note == nil)
+        #expect(try form.newItem().get().draft(id: "x").note == nil)
+
+        form.noteText = "  영상 나레이션 음성을\n만들 때 \n"
+        #expect(try form.newItem().get().draft(id: "x").note == "영상 나레이션 음성을\n만들 때")
+    }
+
+    @Test func aNoteLongerThanTheHostTakesIsRefusedBeforeItIsSent() {
+        var form = PickyVaultFormValues()
+        form.name = "ElevenLabs"
+        form.token = "sk_live_0123456789"
+        form.noteText = String(repeating: "가", count: 200)
+        #expect((try? form.newItem().get()) != nil)
+        form.noteText += "나"
+        #expect(form.newItem() == .failure(.noteTooLong))
+        // The Host counts code points, so an emoji of several is counted the same way here.
+        form.noteText = String(repeating: "👨‍👩‍👧", count: 41)
+        #expect(form.newItem() == .failure(.noteTooLong))
+    }
+
+    @Test func aNoteThatHoldsTheValueBeingAddedIsRefusedBecauseAgentsReadTheNote() {
+        var token = PickyVaultFormValues()
+        token.name = "ElevenLabs"
+        token.token = " sk_live_0123456789\n"
+        token.noteText = "나레이션을 만들 때. 키는 sk_live_0123456789"
+        #expect(token.newItem() == .failure(.noteHoldsValue))
+        token.noteText = "나레이션을 만들 때"
+        #expect((try? token.newItem().get()) != nil)
+
+        var login = PickyVaultFormValues()
+        login.kind = .login
+        login.name = "GitHub"
+        login.hostsText = "github.com"
+        login.password = "correct horse"
+        login.noteText = "비밀번호는 correct horse"
+        #expect(login.newItem() == .failure(.noteHoldsValue))
+        // A few characters turn up in ordinary words, so a short value is not looked for.
+        login.password = "pr"
+        login.noteText = "PR을 확인할 때 (pr review)"
+        #expect((try? login.newItem().get()) != nil)
+    }
+
+    @Test func editingTheNoteSendsTheNewTextAndAnEmptyOneToRemoveIt() throws {
+        let plain = item(name: "Sentry API", hosts: ["sentry.io"])
+        var form = PickyVaultFormValues(item: plain)
+        form.noteText = " 장애를 조사할 때 "
+        #expect(try form.patch(from: plain).get() == PickyVaultItemPatch(note: "장애를 조사할 때"))
+
+        var noted = plain
+        noted.note = "장애를 조사할 때"
+        form = PickyVaultFormValues(item: noted)
+        #expect(form.noteText == "장애를 조사할 때")
+        #expect(try form.patch(from: noted).get().isEmpty)
+        form.noteText = "   "
+        #expect(try form.patch(from: noted).get() == PickyVaultItemPatch(note: ""))
+        // The list shows the change before the Host answers.
+        #expect(noted.applying(PickyVaultItemPatch(note: "")).note == nil)
+        #expect(plain.applying(PickyVaultItemPatch(note: "배포할 때")).note == "배포할 때")
+        #expect(noted.applying(PickyVaultItemPatch(enabled: false)).note == "장애를 조사할 때")
+    }
+
     @Test func anExistingItemOpensTheFormOnTheSameValues() {
         let original = PickyVaultItem(
             id: "a", name: "X", target: PickyVaultTarget(hosts: ["a.example", "b.example"], header: "X-Key", prefix: "Token ", methods: ["GET"], pathPrefixes: ["/v1/"]),

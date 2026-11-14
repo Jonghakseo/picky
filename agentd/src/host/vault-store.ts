@@ -57,6 +57,7 @@ function itemFromRow(row: SqlRow): VaultItem {
   const askTimeoutSeconds = optionalInteger(row, "ask_timeout_seconds");
   const lastUsedAt = optionalInteger(row, "last_used_at");
   const source = sourceFromRow(row);
+  const note = optionalText(row, "note");
   const common = {
     id: text(row, "id"),
     name: text(row, "name"),
@@ -69,6 +70,7 @@ function itemFromRow(row: SqlRow): VaultItem {
     updatedAt: iso(integer(row, "updated_at")),
     ...(lastUsedAt !== undefined ? { lastUsedAt: iso(lastUsedAt) } : {}),
     ...(source !== undefined ? { source } : {}),
+    ...(note ? { note } : {}),
   };
   const target: unknown = JSON.parse(text(row, "target"));
   if (text(row, "kind") === "login") {
@@ -175,11 +177,11 @@ export class VaultStore {
 
   insert(item: VaultItem): void {
     this.database.db.prepare(`INSERT INTO vault_items
-      (id, name, name_key, kind, target, enabled, subject, approval, notify_seconds, ask_timeout_seconds, created_at, updated_at, last_used_at, otp, source)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      (id, name, name_key, kind, target, enabled, subject, approval, notify_seconds, ask_timeout_seconds, created_at, updated_at, last_used_at, otp, source, note)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       item.id, item.name, vaultNameKey(item.name), item.kind, JSON.stringify(item.target), item.enabled ? 1 : 0, item.subject, item.approval,
       item.notifySeconds, item.askTimeoutSeconds ?? null, Date.parse(item.createdAt), Date.parse(item.updatedAt), item.lastUsedAt ? Date.parse(item.lastUsedAt) : null,
-      item.kind === "login" && item.otp ? JSON.stringify(item.otp) : null, item.source ? JSON.stringify(item.source) : null,
+      item.kind === "login" && item.otp ? JSON.stringify(item.otp) : null, item.source ? JSON.stringify(item.source) : null, item.note ?? null,
     );
   }
 
@@ -193,9 +195,9 @@ export class VaultStore {
   /** Writes the item's changeable fields. `lastUsedAt` has its own call (`touchUsed`). */
   update(item: VaultItem): void {
     this.database.db.prepare(`UPDATE vault_items SET name = ?, name_key = ?, target = ?, enabled = ?, subject = ?, approval = ?,
-      notify_seconds = ?, ask_timeout_seconds = ?, updated_at = ?, otp = ? WHERE id = ?`).run(
+      notify_seconds = ?, ask_timeout_seconds = ?, updated_at = ?, otp = ?, note = ? WHERE id = ?`).run(
       item.name, vaultNameKey(item.name), JSON.stringify(item.target), item.enabled ? 1 : 0, item.subject, item.approval,
-      item.notifySeconds, item.askTimeoutSeconds ?? null, Date.parse(item.updatedAt), item.kind === "login" && item.otp ? JSON.stringify(item.otp) : null, item.id,
+      item.notifySeconds, item.askTimeoutSeconds ?? null, Date.parse(item.updatedAt), item.kind === "login" && item.otp ? JSON.stringify(item.otp) : null, item.note ?? null, item.id,
     );
   }
 

@@ -14,7 +14,7 @@ import {
   type VaultListedItem,
   type VaultOutcome,
 } from "../domain/vault.js";
-import { askVaultScope, createPickyVaultTools } from "./picky-vault-extension.js";
+import { askVaultScope, createPickyVaultExtension, createPickyVaultTools, createVaultIndexSource } from "./picky-vault-extension.js";
 
 const PROMPT = {
   itemName: "Sentry API",
@@ -70,6 +70,20 @@ describe("vault_list", () => {
   it("lists names, hosts, and approval, and has nothing to say about a value", async () => {
     const text = await run(tools(new FakeVault()).list, {});
     expect(text).toBe("- Sentry API (token): hosts sentry.io; approval ask");
+  });
+
+  it("shows the user's note on when to use an item, on one line under it", async () => {
+    const vault = new FakeVault();
+    vault.listed = [
+      { name: "ElevenLabs", kind: "token", hosts: [], approval: "notify", note: "영상 나레이션 음성을\n만들 때" },
+      { name: "GitHub", kind: "login", hosts: ["github.com"], approval: "ask", username: "me", hasOtp: false, note: "회사 저장소" },
+    ];
+    expect((await run(tools(vault).list, {})).split("\n")).toEqual([
+      "- ElevenLabs (token): hosts any (tied to no destination; vault_run_command can give it to a command); approval notify",
+      "  when to use (the user's note): 영상 나레이션 음성을 만들 때",
+      '- GitHub (login): hosts github.com; approval ask; user name "me"; no one-time code',
+      "  when to use (the user's note): 회사 저장소",
+    ]);
   });
 
   it("tells an agent with nothing to use to send the user to the Vault page, never to ask for the token", async () => {
@@ -509,3 +523,57 @@ describe("vault_list for a login", () => {
     ]);
   });
 });
+
+describe("the Vault index of a turn (16)", () => {
+  const noted: VaultListedItem[] = [{ name: "ElevenLabs", kind: "token", hosts: [], approval: "notify", note: "나레이션을 만들 때" }];
+
+  function startTurn(vault: VaultAccess) {
+    const handlers = new Map<string, (event: { systemPrompt: string }) => Promise<{ systemPrompt?: string } | undefined>>();
+    const extension = createPickyVaultExtension(vault, "session-42");
+    if (typeof extension === "function") throw new Error("The Vault extension is a named one.");
+    void extension.factory({ registerTool: () => undefined, on: (event: string, handler: never) => { handlers.set(event, handler); } } as never);
+    return (systemPrompt = "BASE") => handlers.get("before_agent_start")!({ systemPrompt });
+  }
+
+  it("adds the items that carry a note after the prompt, and nothing when none does", async () => {
+    const vault = new FakeVault();
+    const turn = startTurn(vault);
+    expect(await turn()).toBeUndefined();
+
+    vault.listed = noted;
+    const prompt = (await turn())!.systemPrompt!;
+    expect(prompt.startsWith("BASE\n\n[Vault]\n")).toBe(true);
+    expect(prompt.endsWith('- "ElevenLabs" (token, any host or a command): 나레이션을 만들 때')).toBe(true);
+  });
+
+  it("picks up a note the user changed by the next turn, and drops it when the note is removed", async () => {
+    const vault = new FakeVault();
+    const turn = startTurn(vault);
+    vault.listed = noted;
+    expect((await turn())!.systemPrompt).toContain("나레이션을 만들 때");
+    vault.listed = [{ ...noted[0]!, note: "TTS가 필요할 때" }];
+    expect((await turn())!.systemPrompt).toContain("TTS가 필요할 때");
+    vault.listed = [{ name: "ElevenLabs", kind: "token", hosts: [], approval: "notify" }];
+    expect(await turn()).toBeUndefined();
+  });
+
+  it("starts the turn with the index it had when the Host fails or does not answer in time, and with none before the first answer", async () => {
+    const vault = new FakeVault();
+    let mode: "ok" | "fail" | "hang" = "fail";
+    vault.list = async () => {
+      if (mode === "fail") throw new VaultRequestError("vaultUnavailable", "down");
+      if (mode === "hang") return new Promise<VaultListedItem[]>(() => undefined);
+      return noted;
+    };
+    const index = createVaultIndexSource(vault, "session-42", 20);
+    expect(await index()).toBeUndefined();
+    mode = "ok";
+    const built = await index();
+    expect(built).toContain("나레이션을 만들 때");
+    mode = "fail";
+    expect(await index()).toBe(built);
+    mode = "hang";
+    expect(await index()).toBe(built);
+  });
+});
+

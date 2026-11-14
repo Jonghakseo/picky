@@ -138,25 +138,26 @@ struct PickyHubVaultSecretField: View {
     }
 }
 
-/// A box of several lines, one entry per line (the hosts and the paths).
+/// A box of several lines: one entry per line (the hosts and the paths, monospaced), or a sentence or two of plain text (the note).
 struct PickyHubVaultLinesField: View {
     @Binding var text: String
     let placeholder: String
     let accessibilityLabel: String
     var isInvalid = false
+    var monospaced = true
     @FocusState private var isFocused: Bool
 
     var body: some View {
         TextEditor(text: $text)
             .scrollContentBackground(.hidden)
-            .pickyFont(size: PickyHubTheme.Typography.bodySmall, design: .monospaced)
+            .pickyFont(size: PickyHubTheme.Typography.bodySmall, design: monospaced ? .monospaced : .default)
             .foregroundColor(PickyHubTheme.Colors.textPrimary)
             .focused($isFocused)
             .frame(minHeight: 56, maxHeight: 96) // design-token-exception: two to four lines of entries before the box scrolls
             .overlay(alignment: .topLeading) {
                 if text.isEmpty {
                     Text(verbatim: placeholder)
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, design: .monospaced)
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, design: monospaced ? .monospaced : .default)
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .padding(.leading, 5) // design-token-exception: TextEditor's own text inset, so the placeholder lines up with typed text
                         .allowsHitTesting(false)
@@ -164,6 +165,26 @@ struct PickyHubVaultLinesField: View {
             }
             .accessibilityLabel(Text(verbatim: accessibilityLabel))
             .pickyHubInputChrome(isFocused: isFocused, isInvalid: isInvalid, isMultiline: true)
+    }
+}
+
+/// The note on when to use an item (docs/vault-implementation.md 16), which agents read at every turn. The Add dialog and the detail
+/// dialog's edit form share it.
+struct PickyHubVaultNoteField: View {
+    @Binding var values: PickyVaultFormValues
+    /// The first thing the user has to fix, so the box is outlined when it is the note.
+    var issue: PickyVaultFormIssue?
+
+    var body: some View {
+        PickyHubVaultField(title: L10n.t("vault.field.note"), hint: L10n.t("vault.field.note.hint")) {
+            PickyHubVaultLinesField(
+                text: $values.noteText,
+                placeholder: L10n.t(values.kind == .login ? "vault.field.note.placeholder.login" : "vault.field.note.placeholder.token"),
+                accessibilityLabel: L10n.t("vault.field.note"),
+                isInvalid: issue == .noteTooLong || issue == .noteHoldsValue,
+                monospaced: false
+            )
+        }
     }
 }
 

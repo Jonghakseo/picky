@@ -180,6 +180,37 @@ describe("using an item without asking (5.1 step 4, 5.4)", () => {
     expect(service.list(PICKLE)[0]).toEqual({ name: "B", kind: "token", hosts: ["sentry.io"], approval: "ask" });
   });
 
+  it("keeps the user's note on when to use an item, shows it to the sessions that may use the item, and removes it on an empty text", () => {
+    service.createItem(draft({ id: "a", name: "ElevenLabs", target: { hosts: [], header: "xi-api-key", prefix: "" }, note: "영상 나레이션 음성을 만들 때" }));
+    service.createItem(draft({ id: "b", name: "Main only", subject: "main", note: "배포할 때" }));
+    service.createItem(draft({ id: "c", name: "Plain", note: "" }));
+    expect(screen.latest.items.map((item) => item.note)).toEqual(["영상 나레이션 음성을 만들 때", "배포할 때", undefined]);
+    expect(service.list(PICKLE)).toEqual([
+      { name: "ElevenLabs", kind: "token", hosts: [], approval: "ask", note: "영상 나레이션 음성을 만들 때" },
+      { name: "Plain", kind: "token", hosts: ["sentry.io"], approval: "ask" },
+    ]);
+
+    expect(service.updateItem("c", { note: "장애를 조사할 때" }).note).toBe("장애를 조사할 때");
+    // Another change leaves the note alone.
+    expect(service.updateItem("c", { enabled: false }).note).toBe("장애를 조사할 때");
+    expect(service.updateItem("c", { note: "" })).not.toHaveProperty("note");
+    expect(service.updateItem("a", { note: null })).not.toHaveProperty("note");
+    expect(new VaultStore(database).list().map((item) => item.note)).toEqual([undefined, "배포할 때", undefined]);
+  });
+
+  it("takes a note as the one change `picky vault-set` sends, and writes an item whose note alone changed", () => {
+    service.createItem(draft({ id: "a", name: "A" }));
+    const before = screen.snapshots.length;
+    expect(service.updateItems(["a"], { note: "배포할 때" })).toEqual(["a"]);
+    expect(store.get("a")?.note).toBe("배포할 때");
+    expect(screen.snapshots.length).toBe(before + 1);
+    // The same note again changes nothing, so nobody is told.
+    service.updateItems(["a"], { note: "배포할 때" });
+    expect(screen.snapshots.length).toBe(before + 1);
+    service.updateItems(["a"], { note: "" });
+    expect(store.get("a")).not.toHaveProperty("note");
+  });
+
   it("works for a session with no screen when the item goes direct", async () => {
     service.createItem(draft({ approval: "direct" }));
     await expect(begin(PICKLE, {}, { hasUI: false })).resolves.toMatchObject({ status: "done" });

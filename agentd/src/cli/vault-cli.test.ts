@@ -16,6 +16,13 @@ describe("picky vault-set: the change it sends", () => {
     expect(buildVaultSetPatch({ before: "direct" })).toEqual({ approval: "direct" });
   });
 
+  it("sets the note on when to use an item, removes it with an empty text, and refuses one the Host would refuse", () => {
+    expect(buildVaultSetPatch({ note: "영상 나레이션을 만들 때" })).toEqual({ note: "영상 나레이션을 만들 때" });
+    expect(buildVaultSetPatch({ note: "", off: true })).toEqual({ note: "", enabled: false });
+    expect(() => buildVaultSetPatch({ note: "가".repeat(201) })).toThrow(VaultCliInputError);
+    expect(buildVaultSetPatch({ note: "가".repeat(200) })).toEqual({ note: "가".repeat(200) });
+  });
+
   it("reads who may use an item, with picky as another word for the main agent", () => {
     expect(["main", "Picky", " pickle ", "both"].map((who) => buildVaultSetPatch({ for: who }).subject)).toEqual(["main", "main", "pickle", "both"]);
     expect(() => buildVaultSetPatch({ for: "everyone" })).toThrow(VaultCliInputError);
@@ -88,6 +95,12 @@ describe("picky vault-add: the item it creates", () => {
     expect(ask).not.toHaveProperty("askTimeoutSeconds");
   });
 
+  it("carries the note on when to use it, and none for an empty one", () => {
+    expect(buildVaultAddDraft("ElevenLabs", { kind: "token", note: " 영상 나레이션을 만들 때 " }, "id")).toMatchObject({ note: "영상 나레이션을 만들 때" });
+    expect(buildVaultAddDraft("ElevenLabs", { kind: "token", note: "  " }, "id")).not.toHaveProperty("note");
+    expect(() => buildVaultAddDraft("ElevenLabs", { kind: "token", note: "가".repeat(201) }, "id")).toThrow(VaultCliInputError);
+  });
+
   it("refuses what the Host would refuse, and options of the other kind, before any value is read", () => {
     const refused: Array<Parameters<typeof buildVaultAddDraft>[1]> = [
       { host: ["github.com"] },
@@ -147,6 +160,7 @@ describe("picky vault-list", () => {
     expect(filterVaultItems(items, { search: "me@example" }).map((item) => item.id)).toEqual(["id-github"]);
     expect(filterVaultItems(items, { on: true, search: "example" }).map((item) => item.id)).toEqual(["id-github"]);
     expect(() => filterVaultItems(items, { on: true, off: true })).toThrow(VaultCliInputError);
+    expect(filterVaultItems([{ ...sentry, note: "장애를 조사할 때" }, github], { search: "장애" }).map((item) => item.id)).toEqual(["id-sentry"]);
   });
 
   it("prints each item's settings and its id on one line", () => {
@@ -154,5 +168,6 @@ describe("picky vault-list", () => {
     expect(describeVaultItem(sentry)).toBe("Sentry API  on  token  sentry.io,us.sentry.io  for: both  before: ask, deny after 30s  (id-sentry)");
     expect(describeVaultItem(shop)).toBe("shop.example.net  off  login  shop.example.net  for: main  before: direct  (id-shop)");
     expect(describeVaultItem({ ...sentry, target: { ...sentry.target, hosts: [] } })).toBe("Sentry API  on  token  any host or command  for: both  before: ask, deny after 30s  (id-sentry)");
+    expect(describeVaultItem({ ...shop, note: "주문을\n확인할 때" })).toBe("shop.example.net  off  login  shop.example.net  for: main  before: direct  (id-shop)  note: 주문을 확인할 때");
   });
 });

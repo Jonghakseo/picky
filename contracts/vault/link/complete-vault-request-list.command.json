@@ -11,7 +11,8 @@
         "hosts": [
           "sentry.io"
         ],
-        "approval": "ask"
+        "approval": "ask",
+        "note": "장애를 조사할 때 프로젝트와 이슈를 읽어요"
       }
     ]
   }

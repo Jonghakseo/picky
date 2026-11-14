@@ -21,6 +21,7 @@ private let commandFixtures = [
     "complete-vault-value-store.command.json",
     "create-vault-item-defaults.command.json",
     "create-vault-item-login.command.json",
+    "create-vault-item-note.command.json",
     "create-vault-item.command.json",
     "create-vault-items.command.json",
     "list-vault-uses.command.json",
@@ -29,6 +30,8 @@ private let commandFixtures = [
     "resolve-vault-notice.command.json",
     "revoke-vault-grant-otp.command.json",
     "revoke-vault-grant.command.json",
+    "update-vault-item-note-removed.command.json",
+    "update-vault-item-note.command.json",
     "update-vault-item-otp-removed.command.json",
     "update-vault-item-otp-settings.command.json",
     "update-vault-item-otp.command.json",
@@ -115,6 +118,17 @@ struct PickyVaultProtocolContractTests {
                 patch: PickyVaultItemPatch(enabled: false, approval: .notify, notifySeconds: 10, askTimeout: .clear),
                 id: "vault-cmd-update-001"
             ),
+            "create-vault-item-note.command.json": .createVaultItem(
+                PickyVaultItemDraft(
+                    id: "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b04", name: "ElevenLabs",
+                    target: PickyVaultTarget(hosts: [], header: "xi-api-key", prefix: ""),
+                    note: "영상 나레이션 음성을 만들 때"
+                ),
+                id: "vault-cmd-create-003"
+            ),
+            "update-vault-item-note.command.json": .updateVaultItem(sentry, patch: PickyVaultItemPatch(note: "장애를 조사할 때 프로젝트와 이슈를 읽어요"), id: "vault-cmd-update-006"),
+            // An empty text is how the app removes a note.
+            "update-vault-item-note-removed.command.json": .updateVaultItem(sentry, patch: PickyVaultItemPatch(note: ""), id: "vault-cmd-update-007"),
             "update-vault-item-target.command.json": .updateVaultItem(
                 sentry,
                 patch: PickyVaultItemPatch(
@@ -248,11 +262,12 @@ struct PickyVaultProtocolContractTests {
         #expect(sentry.enabled && sentry.subject == .both && sentry.approval == .ask)
         #expect(sentry.notifySeconds == 5 && sentry.askTimeoutSeconds == 30)
         #expect(sentry.lastUsedAt != nil)
+        #expect(sentry.note == "장애를 조사할 때 프로젝트와 이슈를 읽어요")
 
         let linear = snapshot.items[1]
         #expect(!linear.enabled && linear.subject == .pickle && linear.approval == .notify)
         #expect(linear.target.prefix == "" && linear.target.methods == nil && linear.target.pathPrefixes == nil)
-        #expect(linear.askTimeoutSeconds == nil && linear.lastUsedAt == nil)
+        #expect(linear.askTimeoutSeconds == nil && linear.lastUsedAt == nil && linear.note == nil)
 
         let grant = try #require(snapshot.grants.first)
         #expect(grant.itemId == sentry.id && grant.sessionId == "session-42" && grant.sessionLabel == "릴리즈 준비")

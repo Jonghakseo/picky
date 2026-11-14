@@ -694,6 +694,7 @@ export class VaultService {
       hosts: item.target.hosts,
       approval: item.approval,
       ...(item.kind === "login" ? { username: item.target.username, hasOtp: item.otp !== undefined, ...(item.otp ? { otpApproval: item.otp.approval } : {}) } : {}),
+      ...(item.note !== undefined ? { note: item.note } : {}),
     }));
   }
 

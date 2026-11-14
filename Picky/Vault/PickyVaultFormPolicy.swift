@@ -46,6 +46,9 @@ enum PickyVaultFormIssue: Error, Equatable, Sendable {
     case tokenMissing
     case passwordMissing
     case usernameTooLong
+    case noteTooLong
+    /// The note holds the token or the password that is being added. Agents read the note, so the value must not be in it.
+    case noteHoldsValue
     case hostsMissing
     case hostsTooMany
     case hostInvalid(String)
@@ -62,6 +65,8 @@ enum PickyVaultFormIssue: Error, Equatable, Sendable {
         case .tokenMissing: L10n.t("vault.form.error.tokenMissing")
         case .passwordMissing: L10n.t("vault.form.error.passwordMissing")
         case .usernameTooLong: L10n.t("vault.form.error.usernameTooLong", Int64(PickyVaultFormPolicy.maxUsernameLength))
+        case .noteTooLong: L10n.t("vault.form.error.noteTooLong", Int64(PickyVaultFormPolicy.maxNoteLength))
+        case .noteHoldsValue: L10n.t("vault.form.error.noteHoldsValue")
         case .hostsMissing: L10n.t("vault.form.error.hostsMissing")
         case .hostsTooMany: L10n.t("vault.form.error.hostsTooMany", Int64(PickyVaultFormPolicy.maxHosts))
         case .hostInvalid(let host): L10n.t("vault.form.error.hostInvalid", host)
@@ -78,6 +83,10 @@ nonisolated enum PickyVaultFormPolicy {
     static let maxNameLength = 80
     static let maxHosts = 10
     static let maxUsernameLength = 200
+    /// The Host's limit (`VAULT_LIMITS.noteMax`), counted as it counts: Unicode scalars of the composed text.
+    static let maxNoteLength = 200
+    /// A value shorter than this is not looked for in the note: a few characters turn up in ordinary words.
+    static let minValueLengthSearchedInNote = 6
     /// The methods the Host proxies (docs/vault-implementation.md 6), in the order the form lists them.
     static let allMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]
 
@@ -120,6 +129,18 @@ nonisolated enum PickyVaultFormPolicy {
             if let bare = hosts.first(where: { !$0.contains(".") }) { return .failure(.hostNeedsDot(bare)) }
             return .success(hosts)
         }
+    }
+
+    /// The note box (when to use the item): kept as typed, apart from the space around it. Empty means no note.
+    static func note(_ text: String) -> Result<String, PickyVaultFormIssue> {
+        let trimmed = text.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.unicodeScalars.count > maxNoteLength ? .failure(.noteTooLong) : .success(trimmed)
+    }
+
+    /// Whether the note carries the value being added. The note goes into agents' context, the one place a value must never be.
+    static func note(_ note: String, holds value: String) -> Bool {
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.count >= minValueLengthSearchedInNote && note.contains(value)
     }
 
     /// The username box: kept as typed, apart from the space around it.
@@ -197,6 +218,8 @@ struct PickyVaultFormValues: Equatable, Sendable {
     /// A new item starts at "notify, use after 5 seconds" (the Host's default too; docs/vault-implementation.md 4).
     var approval: PickyVaultApprovalChoice = .notify(seconds: 5)
     var enabled = true
+    /// When to use the item, for agents to read.
+    var noteText = ""
 
     init() {}
 
@@ -214,6 +237,7 @@ struct PickyVaultFormValues: Equatable, Sendable {
         subject = PickyVaultSubjectChoice(subject: item.subject)
         approval = PickyVaultApprovalChoice(item: item)
         enabled = item.enabled
+        noteText = item.note ?? ""
     }
 
     /// The header and prefix the form describes.
@@ -270,14 +294,21 @@ struct PickyVaultFormValues: Equatable, Sendable {
         case .failure(let issue): return .failure(issue)
         case .success(let value): target = value
         }
+        let note: String
+        switch PickyVaultFormPolicy.note(noteText) {
+        case .failure(let issue): return .failure(issue)
+        case .success(let value): note = value
+        }
+        if PickyVaultFormPolicy.note(note, holds: kind == .login ? password : token) { return .failure(.noteHoldsValue) }
         var item = PickyVaultNewItem(name: name, kind: kind, username: target.username, hosts: target.hosts, header: target.header, prefix: target.prefix, methods: target.methods, pathPrefixes: target.pathPrefixes)
+        item.note = note.isEmpty ? nil : note
         item.subject = subject.subject
         item.enabled = enabled
         approval.applying(to: &item)
         return .success(item)
     }
 
-    /// What changed in an existing item's name and target, or the first thing to fix. Nothing changed is an empty patch.
+    /// What changed in an existing item's name, target, and note, or the first thing to fix. Nothing changed is an empty patch.
     func patch(from item: PickyVaultItem) -> Result<PickyVaultItemPatch, PickyVaultFormIssue> {
         let name: String
         switch PickyVaultFormPolicy.name(self.name) {
@@ -289,9 +320,16 @@ struct PickyVaultFormValues: Equatable, Sendable {
         case .failure(let issue): return .failure(issue)
         case .success(let value): target = value
         }
+        let note: String
+        switch PickyVaultFormPolicy.note(noteText) {
+        case .failure(let issue): return .failure(issue)
+        case .success(let value): note = value
+        }
         var patch = PickyVaultItemPatch()
         if name != item.name { patch.name = name }
         if target != item.target { patch.target = target }
+        // An empty text removes the note.
+        if note != (item.note ?? "") { patch.note = note }
         return .success(patch)
     }
 }

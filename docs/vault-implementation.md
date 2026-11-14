@@ -555,18 +555,20 @@ VaultItem {
 - 대상 계산은 순수 함수다(`PickyVaultBulkTarget.make`): 탭과 찾기에 맞는 항목을 목록의 차례(보통 줄, 그다음 묶음마다 이름순)로 모으고, 접힌 묶음에 든 수를 센다. 창이 열릴 때 한 번 정하고 그 뒤로 바꾸지 않는다. 창이 말한 수가 바뀌는 수다. 그사이 지워진 항목은 Host가 건너뛴다.
 - 바꿀 내용(`PickyVaultBulkChange`)은 세 값 모두 "바꾸지 않음"에서 시작하고, 고른 것만 patch 하나에 담는다. "물어보고 쓰기"는 `askTimeoutSeconds: null`을 보내 있던 제한을 지운다(줄의 메뉴와 같다).
 - 스토어(`PickyVaultStore.updateItems`)는 500개씩 보낸다. 거절되거나 답이 없는 묶음에서 멈추고, 앞 묶음이 바꾼 것은 그대로 둔다. 페이지는 일부만 바뀌었으면 바뀐 수와 못 바꾼 수를, 하나도 못 바꿨으면 실패를 목록 위에 알린다.
+- 일괄 변경이 Host의 답을 기다리는 동안 창은 닫히지 않는다(Esc, 바깥 클릭, 닫기, 취소 모두. 모달 호스트의 `canDismiss`가 `PickyHubVaultBulkGate`에 묻는다). 창 아래 페이지에서 묶음의 "꺼진 N개 지우기"를 시작할 수 있고, 그 지우기는 목록에 꺼진 것으로 보이는 항목을 고르는데, 답이 오기 전의 "켜기" 대상은 아직 꺼진 것으로 보이기 때문이다. 반대 순서도 같은 이유로 막는다. 묶음을 지우는 동안에는 일괄 변경 버튼이 꺼져 있다.
 - 도구 막대에 버튼이 하나 늘어 좁은 창에서 버튼 글자가 세로로 쪼개졌다(버튼 둘일 때도 최소 폭에서는 이미 그랬다). 도구 막대는 `ViewThatFits`로 한 줄, 찾기를 아래로 내린 두 줄, 버튼까지 내린 세 줄 가운데 들어가는 것을 고른다.
 
 ### 12.4 알려진 한계
 
 - **고른 설정을 기억하지 않는다.** 가져올 때마다 검토 화면에서 다시 고른다.
 - **되돌리기가 없다.** 일괄 변경 전의 항목별 설정은 남지 않는다.
+- **Host가 답하지 않으면 창이 명령 제한 시간(20초)까지 닫히지 않는다.** 그 뒤 실패를 알리고 닫힌다.
 - **OTP의 승인 설정은 일괄로 못 바꾼다.**
 - **500개가 넘으면 묶음마다 따로 적용된다.** 둘째 묶음이 실패하면 첫 묶음은 바뀐 채 남고, 페이지가 수를 알린다.
 
 ### 12.5 검증
 
-- 테스트: Host의 `vault-service.test.ts`(있는 것만 바꿈, 이미 같으면 쓰지 않고 스냅샷도 없음, 쓰기 실패 때 하나도 안 바뀜, 바뀐 항목마다 허용과 알림 대기 정리, 1~500개), `session-relay-vault.test.ts`(답과 스냅샷 한 번, 빈 patch와 `name`·`otp`가 든 patch 거절, 등록 안 한 클라이언트 거절), `vault-protocol.test.ts`(fixture `update-vault-items.command.json`, `vault-command-result-updated.event.json`). 앱의 `PickyVaultBulkChangeTests`(탭과 찾기로 정해지는 대상, 접힌 수, 고른 것만 담는 patch, 켜지는 수, 500개씩 보내기와 중간 실패), `PickyVaultProtocolContractTests`(앱이 만든 명령이 fixture와 같음), `PickyVaultImportStoreTests`(고른 설정이 새 항목에 실리고 꺼진 채 들어감).
+- 테스트: Host의 `vault-service.test.ts`(있는 것만 바꿈, 이미 같으면 쓰지 않고 스냅샷도 없음, 쓰기 실패 때 하나도 안 바뀜, 바뀐 항목마다 허용과 알림 대기 정리, 1~500개), `session-relay-vault.test.ts`(답과 스냅샷 한 번, 빈 patch와 `name`·`otp`가 든 patch 거절, 등록 안 한 클라이언트 거절), `vault-protocol.test.ts`(fixture `update-vault-items.command.json`, `vault-command-result-updated.event.json`). 앱의 `PickyVaultBulkChangeTests`(탭과 찾기로 정해지는 대상, 접힌 수, 고른 것만 담는 patch, 켜지는 수와 그 가운데 묻지 않고 쓰이는 수, 500개씩 보내기와 중간 실패, 답이 오기 전에는 실제 모달 호스트가 창을 닫지 않음), `PickyVaultProtocolContractTests`(앱이 만든 명령이 fixture와 같음), `PickyVaultImportStoreTests`(고른 설정이 새 항목에 실리고 꺼진 채 들어감).
 - 화면: `PickyVaultRenderGalleryTests`에 `dialog-bulk*` 세 장면과 `page-list-minimum-130`을 더했다. 570pt와 710pt(글자 1.3배)에서 버튼 글자가 쪼개지지 않는 것을 렌더로 봤다.
 - 실제 앱(2026-11-14, VM, 항목 307개): "사용 중" 탭에서 일괄 변경을 열어 "쓰기 전에"를 "바로 쓰기"로 고르고 적용하자 Host의 `picky.db`에서 켜진 152개가 모두 `direct`가 되고 꺼진 155개는 그대로였다. 찾기 `site30`으로 좁히자 창이 1개를 대상으로 말했고, "켜기"를 고르자 켜지는 수의 경고가 나왔다.
 - 확인하지 못한 것: 실제 앱에서 500개를 넘는 대상, 가져오기 검토 화면의 메뉴로 고른 설정이 끝까지 들어가는 것(스토어 테스트와 렌더로만 봤다), VoiceOver.

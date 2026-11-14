@@ -5,31 +5,58 @@
 //  One change for every item the Vault list shows (docs/vault-implementation.md 12): whether agents may use them, who may, and
 //  what happens before a use. The dialog says what it applies to (the tab, the search, and how many), each setting starts at
 //  "don't change", and the confirm button carries the count. What it applies to was fixed when the dialog opened
-//  (`PickyVaultBulkTarget`); the page narrows the list first to change fewer.
+//  (`PickyVaultBulkTarget`); the page narrows the list first to change fewer. While the change is on its way the dialog stays:
+//  the page under it is where a group's removal starts, and that reads the list this change has not reached yet.
 //
 
+import Combine
 import SwiftUI
+
+/// Runs the dialog's change and tells the modal host whether the dialog may close. The host's `canDismiss` is a plain closure and
+/// the dialog's own state is view state, so the running change lives here. Esc, the backdrop, the close button, and "Cancel" all
+/// ask it: while the Host has not answered, none of them closes the dialog.
+@MainActor
+final class PickyHubVaultBulkGate: ObservableObject {
+    @Published private(set) var isRunning = false
+
+    /// The host's `canDismiss`.
+    var allowsClose: Bool { !isRunning }
+
+    /// Sends the change for the target's items. Nil when a change is already running or there is nothing to send.
+    func apply(_ change: PickyVaultBulkChange, to target: PickyVaultBulkTarget, in store: PickyVaultStore) async -> PickyVaultStore.UpdateOutcome? {
+        guard !isRunning, !change.isEmpty, !target.isEmpty else { return nil }
+        isRunning = true
+        let outcome = await store.updateItems(target.ids, patch: change.patch)
+        isRunning = false
+        return outcome
+    }
+}
 
 struct PickyHubVaultBulkDialog: View {
     let store: PickyVaultStore
     let target: PickyVaultBulkTarget
+    @ObservedObject var gate: PickyHubVaultBulkGate
     let onCancel: () -> Void
-    /// The change began: the page keeps the result even if this window is closed before it ends.
+    /// The change ended, and the dialog may close again.
     let onFinished: (PickyVaultStore.UpdateOutcome) -> Void
     @State private var change: PickyVaultBulkChange
-    @State private var isRunning = false
 
+    /// `gate`: the one the modal host asks before it closes the dialog; a render of the dialog makes its own.
     /// `change`: what the dialog opens with (a render of the dialog with a choice made).
     init(
-        store: PickyVaultStore, target: PickyVaultBulkTarget, change: PickyVaultBulkChange = PickyVaultBulkChange(),
+        store: PickyVaultStore, target: PickyVaultBulkTarget, gate: PickyHubVaultBulkGate? = nil,
+        change: PickyVaultBulkChange = PickyVaultBulkChange(),
         onCancel: @escaping () -> Void, onFinished: @escaping (PickyVaultStore.UpdateOutcome) -> Void
     ) {
         self.store = store
         self.target = target
+        self.gate = gate ?? PickyHubVaultBulkGate()
         self.onCancel = onCancel
         self.onFinished = onFinished
         _change = State(initialValue: change)
     }
+
+    private var isRunning: Bool { gate.isRunning }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
@@ -111,13 +138,12 @@ struct PickyHubVaultBulkDialog: View {
     }
 
     private func apply() {
-        guard !isRunning, !change.isEmpty else { return }
-        isRunning = true
+        let gate = gate
         let store = store
-        let ids = target.ids
-        let patch = change.patch
+        let target = target
+        let change = change
         Task { @MainActor in
-            let outcome = await store.updateItems(ids, patch: patch)
+            guard let outcome = await gate.apply(change, to: target, in: store) else { return }
             onFinished(outcome)
         }
     }

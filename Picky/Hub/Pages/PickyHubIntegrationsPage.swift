@@ -55,8 +55,6 @@ struct PickyHubIntegrationsPage: View {
                     model: connectors,
                     github: dependencies.github,
                     githubStyles: dependencies.githubResponseStyles,
-                    githubPullRequests: dependencies.githubPullRequests,
-                    pickleTitle: { id in dependencies.sessionListViewModel.sessions.first { $0.id == id }?.title },
                     onOpenPickle: { dependencies.pickleOpener.open($0) },
                     onUseExample: { dependencies.fillConversation(withExample: $0) },
                     startGmailSetupPickle: { try await gmailSetupLauncher.start() }

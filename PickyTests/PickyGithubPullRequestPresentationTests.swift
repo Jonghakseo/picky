@@ -585,35 +585,4 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(popover(F.summary(autoManage: true, autoManagePaused: true)).follow.isPaused)
         #expect(!popover(F.summary(autoManage: false, autoManagePaused: true)).follow.isPaused)
     }
-
-    // MARK: Hub card rows
-
-    @Test func aPullRequestTheAccountCannotSeeSaysSoOnItsHubRowAndANewActivityIsSpokenToo() {
-        let hidden = PickyHubGithubFollowedRow.status(F.summary(reviewDecision: .approved, activity: F.activity(), unreadable: true), hasUnreadActivity: false)
-        #expect(hidden.symbol == "eye.slash" && hidden.tone == .warning)
-        #expect(hidden != PickyHubGithubFollowedRow.status(F.summary(reviewDecision: .approved), hasUnreadActivity: false))
-
-        let summary = F.summary(activity: F.activity())
-        let unread = PickyHubGithubFollowedRow.make(.init(sessionID: "s", summary: summary, hasUnreadActivity: true), pickleTitle: "결제 Pickle")
-        let quiet = PickyHubGithubFollowedRow.make(.init(sessionID: "s", summary: summary, hasUnreadActivity: false), pickleTitle: "결제 Pickle")
-        #expect(unread.accessibilityLabel.hasSuffix(L10n.t("hud.github.pr.activity.new")))
-        #expect(!quiet.accessibilityLabel.contains(L10n.t("hud.github.pr.activity.new")))
-    }
-
-    @Test func aFollowedRowSaysWhatNeedsTheUserFirst() {
-        func text(_ summary: PickyGithubPullRequestSummary, unread: Bool = false) -> PickyHubGithubFollowedRow.Status {
-            PickyHubGithubFollowedRow.status(summary, hasUnreadActivity: unread)
-        }
-        let failing = F.ci(.failing, total: 3, passed: 2, failing: 1)
-        #expect(text(F.summary(state: .merged)).symbol == "arrow.triangle.merge")
-        // New activity outranks the steady state.
-        #expect(text(F.summary(reviewDecision: .approved, activity: F.activity(.review, reviews: 2)), unread: true).symbol == "text.bubble")
-        #expect(text(F.summary(activity: F.activity(.ci, ciFailures: 1)), unread: true).tone == .warning)
-        #expect(text(F.summary(ci: failing)).tone == .warning)
-        #expect(text(F.summary(reviewDecision: .changesRequested)).tone == .warning)
-        #expect(text(F.summary(reviewDecision: .approved)).tone == .success)
-        #expect(text(F.summary(isDraft: true)).symbol == "pencil.circle")
-        // Without the card's switch no activity is claimed, whatever the summary still carries.
-        #expect(text(F.summary(reviewDecision: .approved, activity: F.activity()), unread: false).tone == .success)
-    }
 }

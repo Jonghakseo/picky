@@ -12,7 +12,7 @@ Check reviews and CI for the PRs your Pickles open on the Pickle's card, and han
 
 ## 1
 
-In Hub, open Integrations and find the GitHub card. If this Mac has no GitHub tool (gh), press “Set up GitHub”, then “Sign in to GitHub”. Press “Copy code and open GitHub”, enter the one-time code from the card in your browser, and approve; the card connects by itself. With “Watch PRs” on, Picky watches the PR open for the branch in each Pickle's work folder, and pressing a row in the list opens that Pickle. Turning the switch off stops new-activity alerts and auto-management.
+In Hub, open Integrations and find the GitHub card. If this Mac has no GitHub tool (gh), press “Set up GitHub”, then “Sign in to GitHub”. Press “Copy code and open GitHub”, enter the one-time code from the card in your browser, and approve; the card connects by itself. With “Watch PRs” on, Picky watches the PR open for the branch in each Pickle's work folder. Turning the switch off stops new-activity alerts and auto-management.
 
 ![Watch GitHub pull requests (1)](../../../Picky/Resources/HubGuides/guide-github-pr-1-en.png)
 

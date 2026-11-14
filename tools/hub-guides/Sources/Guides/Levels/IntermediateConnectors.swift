@@ -54,8 +54,7 @@ extension IntermediateGuides {
                             presentation: .make(update: PickyGithubConnectorUpdate(
                                 revision: 1, state: .connected, login: "you", tool: PickyGithubTool(source: .picky, version: "2.103.3"),
                                 install: nil, loginSession: nil, failure: nil, throttledUntil: nil, throttleMode: nil, accountChanged: nil),
-                                now: Date()),
-                            followedRows: []))
+                                now: Date())))
                     )
                 }
             }

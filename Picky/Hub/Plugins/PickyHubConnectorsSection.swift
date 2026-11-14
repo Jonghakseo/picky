@@ -18,9 +18,7 @@ struct PickyHubConnectorsSection: View {
     @ObservedObject var github: PickyGithubConnectorStore
     /// The GitHub card's response styles and the editor it opens.
     @ObservedObject var githubStyles: PickyGithubResponseStyleStore
-    /// The pull requests the Host follows, listed on the GitHub card, and how to open the Pickle of a row.
-    var githubPullRequests: PickyGithubPullRequestStore?
-    var pickleTitle: (String) -> String? = { _ in nil }
+    /// Opens the Pickle that sets Gmail up.
     var onOpenPickle: (String) -> Void = { _ in }
     /// Puts an example request in the main agent's conversation field. Nothing is sent.
     var onUseExample: (String) -> Void = { _ in }
@@ -61,8 +59,7 @@ struct PickyHubConnectorsSection: View {
                     onGmailConfirmation: { isOn in Task { await model.setGmailConfirmation(isOn) } },
                     onExample: onUseExample,
                     trailing: AnyView(PickyHubGithubCard(
-                        store: github, styles: githubStyles, pullRequests: githubPullRequests, pickleTitle: pickleTitle, onOpenPickle: onOpenPickle,
-                        onEditStyle: presentStyleEditor
+                        store: github, styles: githubStyles, onEditStyle: presentStyleEditor
                     ))
                 )
             }

@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import type { Command } from "commander";
 import type { z } from "zod";
-import { VAULT_LIMITS, vaultNameKey, type VaultItem, type VaultItemsPatch } from "../domain/vault.js";
+import { VAULT_LIMITS, VaultItemDraftSchema, vaultNameKey, type VaultItem, type VaultItemsPatch } from "../domain/vault.js";
 import { VaultCommandResultEventSchema } from "../host/vault-protocol.js";
 
 /** `picky vault-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
@@ -72,6 +73,91 @@ export function buildVaultSetPatch(options: VaultSetOptions): VaultItemsPatch {
   return patch;
 }
 
+export interface VaultAddOptions extends VaultSetOptions {
+  kind?: string;
+  host?: string[];
+  username?: string;
+  header?: string;
+  prefix?: string;
+  method?: string[];
+  path?: string[];
+}
+
+/** What `picky vault-add` sends as the item, before the Host fills in its defaults. */
+export type VaultAddDraft = z.input<typeof VaultItemDraftSchema>;
+
+type VaultAddKind = "login" | "token";
+
+function addKind(options: VaultAddOptions): VaultAddKind {
+  const kind = options.kind?.trim().toLowerCase();
+  if (kind !== "login" && kind !== "token") throw new VaultCliInputError("--kind takes login (a site's user name and password) or token (an API token)");
+  return kind;
+}
+
+/** Where the item goes: a login's sites and user name, or a token's hosts and how it is attached. An option of the other kind is a mistake. */
+function addTarget(kind: VaultAddKind, options: VaultAddOptions): VaultAddDraft["target"] {
+  const hosts = (options.host ?? []).map((host) => host.trim()).filter((host) => host.length > 0);
+  if (hosts.length === 0) throw new VaultCliInputError(kind === "login" ? "Pass the login's site with --host, such as --host github.com" : "Pass where the token may go with --host, such as --host api.linear.app");
+  if (kind === "login") {
+    const forToken = ([["--header", options.header], ["--prefix", options.prefix], ["--method", options.method], ["--path", options.path]] as const).filter(([, value]) => value !== undefined).map(([flag]) => flag);
+    if (forToken.length > 0) throw new VaultCliInputError(`${forToken.join(", ")} ${forToken.length === 1 ? "goes" : "go"} with --kind token`);
+    return { hosts, username: options.username ?? "" };
+  }
+  if (options.username !== undefined) throw new VaultCliInputError("--username goes with --kind login");
+  return {
+    hosts,
+    ...(options.header !== undefined ? { header: options.header } : {}),
+    ...(options.prefix !== undefined ? { prefix: options.prefix } : {}),
+    ...(options.method?.length ? { methods: options.method.map((method) => method.trim().toUpperCase()) as never } : {}),
+    ...(options.path?.length ? { pathPrefixes: options.path } : {}),
+  };
+}
+
+/** The settings a new item starts with, where the options name them. */
+function addSettings(options: VaultAddOptions): Pick<VaultAddDraft, "enabled" | "subject" | "approval" | "notifySeconds" | "askTimeoutSeconds"> {
+  if (options.on) throw new VaultCliInputError("A new item is on unless you pass --off");
+  const { askTimeoutSeconds, ...approval } = approvalPatch(options);
+  const subject = options.for !== undefined ? SUBJECTS[options.for.trim().toLowerCase()] : undefined;
+  if (options.for !== undefined && !subject) throw new VaultCliInputError("--for takes main, pickle, or both");
+  return {
+    ...(options.off ? { enabled: false } : {}),
+    ...(subject ? { subject } : {}),
+    ...approval,
+    // A draft has no "remove the limit": a new item has none.
+    ...(typeof askTimeoutSeconds === "number" ? { askTimeoutSeconds } : {}),
+  };
+}
+
+/**
+ * The item `picky vault-add` creates (docs/vault-implementation.md 13.3): a web login (its sites and user name) or an API token (where
+ * it goes and how it is attached), with the settings the options name. What is not named is the Host's default: on, usable by both,
+ * "notify, use after 5 seconds". Checked here with the Host's own schema, so a wrong site or name is reported before the value is
+ * read or sent anywhere.
+ */
+export function buildVaultAddDraft(name: string, options: VaultAddOptions, id: string): VaultAddDraft {
+  const kind = addKind(options);
+  const draft = { id, name, kind, target: addTarget(kind, options), ...addSettings(options) } as VaultAddDraft;
+  const checked = VaultItemDraftSchema.safeParse(draft);
+  if (!checked.success) {
+    const issue = checked.error.issues[0];
+    throw new VaultCliInputError(`The item is not valid (${issue?.path.join(".") || "item"}): ${issue?.message ?? "invalid"}`);
+  }
+  return draft;
+}
+
+/**
+ * The value as it is kept, from what standard input gave. A token is pasted, so space and line breaks around it are dropped; a
+ * password is kept as typed, less the one line break a pipe or the Return key adds, because a space at its end may be part of it.
+ * The message of a refusal never repeats the input.
+ */
+export function vaultValueFromInput(kind: "login" | "token", input: string): string {
+  const value = kind === "token" ? input.trim() : input.replace(/\r?\n$/, "");
+  const what = kind === "token" ? "token" : "password";
+  if (value.length === 0) throw new VaultCliInputError(`No ${what} on standard input. Pipe it in, such as pbpaste | picky vault-add ..., or run the command in a terminal to type it`);
+  if (value.length > VAULT_LIMITS.valueMax) throw new VaultCliInputError(`The ${what} is longer than ${VAULT_LIMITS.valueMax} characters`);
+  return value;
+}
+
 /**
  * The items the arguments name, each once, in the order named. An argument is an item's id or its name; names are compared as the
  * Host keeps them unique (case and surrounding spaces do not matter). What names nothing is returned as `unknown`.
@@ -137,6 +223,44 @@ function matchVaultCommandResult(event: unknown, commandId: string): VaultComman
   return parsed.success && parsed.data.commandId === commandId ? parsed.data : null;
 }
 
+/**
+ * Reads a value from the terminal without showing it: the keys are not echoed, Return ends it, Backspace takes one character back,
+ * and Ctrl-C gives up. The prompt goes to standard error, so a redirected standard output stays clean.
+ */
+function promptHidden(label: string): Promise<string> {
+  const { stdin } = process;
+  process.stderr.write(label);
+  stdin.setRawMode(true);
+  stdin.resume();
+  stdin.setEncoding("utf8");
+  return new Promise((resolve, reject) => {
+    const typed: string[] = [];
+    const end = (settle: () => void): void => {
+      stdin.off("data", onData);
+      stdin.setRawMode(false);
+      stdin.pause();
+      process.stderr.write("\n");
+      settle();
+    };
+    const onData = (chunk: string): void => {
+      for (const char of chunk) {
+        if (char === "\r" || char === "\n" || char === "\u0004") return end(() => resolve(typed.join("")));
+        if (char === "\u0003") return end(() => reject(new VaultCliInputError("Cancelled")));
+        if (char === "\u007f" || char === "\b") typed.pop();
+        else typed.push(char);
+      }
+    };
+    stdin.on("data", onData);
+  });
+}
+
+/** Everything standard input holds: what a pipe or a redirect gave. */
+async function readPipedInput(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string));
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 export interface VaultCliDeps {
   /** Sends one command through the Host's session endpoint and resolves with the event `matchEvent` accepts. */
   send<T>(command: { type: string; [key: string]: unknown }, matchEvent: (event: unknown, commandId: string) => T | null): Promise<T>;
@@ -144,26 +268,17 @@ export interface VaultCliDeps {
   fail(message: string, code: number): never;
 }
 
-/**
- * `picky vault-*` (docs/vault-implementation.md 13): reads the Vault's list, changes the settings every item has, and removes items.
- * The Host answers from `picky.db`. No command reads, prints, or takes a credential's value: values stay in the app's Keychain, and
- * the app deletes the values of removed items when its list loses them.
- */
-export function registerVaultCommands(program: Command, deps: VaultCliDeps): void {
-  const send = (command: { type: string; [key: string]: unknown }): Promise<VaultCommandResult> => deps.send(command, matchVaultCommandResult);
-  const input = <T>(read: () => T): T => {
-    try {
-      return read();
-    } catch (error) {
-      if (error instanceof VaultCliInputError) deps.fail(error.message, 64);
-      throw error;
-    }
-  };
-  const listItems = async (): Promise<VaultItem[]> => (await send({ type: "listVaultItems" })).items ?? [];
-  const print = (json: boolean | undefined, value: object, text: string): void => {
-    process.stdout.write(json ? `${JSON.stringify({ schemaVersion: 1, ...value }, null, 2)}\n` : `${text}\n`);
-  };
+/** What each `picky vault-*` command needs: the connection, the checked reading of options, and the printing. */
+interface VaultCommandContext {
+  deps: VaultCliDeps;
+  send(command: { type: string; [key: string]: unknown }): Promise<VaultCommandResult>;
+  /** Runs `read` and ends the command with exit code 64 on an input mistake. */
+  input<T>(read: () => T): T;
+  listItems(): Promise<VaultItem[]>;
+  print(json: boolean | undefined, value: object, text: string): void;
+}
 
+function registerList(program: Command, { deps, send, input, listItems, print }: VaultCommandContext): void {
   program
     .command("vault-list")
     .description("List the credentials kept in Picky's Vault with their settings: on or off, who may use each, and what happens before a use. Values are never shown.")
@@ -183,7 +298,9 @@ A login with a one-time code also shows otp: with that code's own setting.
         print(options.json, { items: listed }, listed.length === 0 ? "(no Vault items)" : listed.map(describeVaultItem).join("\n"));
       });
     });
+}
 
+function registerSet(program: Command, { deps, send, input, listItems, print }: VaultCommandContext): void {
   program
     .command("vault-set <item...>")
     .description("Change the settings of Vault items: turn them on or off, choose who may use them, and what happens before a use. <item> is a name or an id from vault-list.")
@@ -198,8 +315,8 @@ A login with a one-time code also shows otp: with that code's own setting.
 Only what you name changes; every other setting of each item stays.
 --before ask without --deny-after waits without a limit and removes a limit
 the item had. --before notify without --seconds keeps each item's own number.
-A login's one-time code keeps its own setting. Adding items, their values,
-and one-time codes are on the Vault page of Picky's Hub.
+A login's one-time code keeps its own setting. Changing an item's value,
+name, or sites, and one-time codes, are on the Vault page of Picky's Hub.
 
 Examples:
   $ picky vault-set GitHub "Linear API" --off
@@ -224,7 +341,51 @@ Examples:
         print(options.json, { updated, items }, lines.join("\n"));
       });
     });
+}
 
+function registerAdd(program: Command, { deps, send, input, listItems, print }: VaultCommandContext): void {
+  program
+    .command("vault-add <name>")
+    .description("Add a web login or an API token to Picky's Vault. The password or token is read from standard input, never from an argument, and is kept in this Mac's Keychain by Picky.app, which must be running.")
+    .requiredOption("--kind <kind>", "login (a site's user name and password) or token (an API token)")
+    .requiredOption("--host <host...>", "A login's sites (each also covers its subdomains), or the hosts a token may be sent to")
+    .option("--username <name>", "With --kind login: the user name Picky types (not a secret)")
+    .option("--header <name>", "With --kind token: the request header the token goes into (default Authorization)")
+    .option("--prefix <text>", 'With --kind token: put before the token in that header (default "Bearer "; pass "" for none)')
+    .option("--method <method...>", "With --kind token: only these request methods, such as GET (default: all)")
+    .option("--path <prefix...>", "With --kind token: only paths that start with these, such as /api/ (default: all)")
+    .option("--off", "Add it turned off: agents cannot use it until it is turned on")
+    .option("--for <who>", "Who may use it: main (the main agent), pickle, or both (default both)")
+    .option("--before <mode>", "Before a use: direct, notify, or ask (default notify)")
+    .option("--seconds <n>", `With --before notify: how long the notice waits, ${VAULT_LIMITS.notifySeconds.min} to ${VAULT_LIMITS.notifySeconds.max} seconds (default ${VAULT_LIMITS.notifySeconds.default})`)
+    .option("--deny-after <duration>", `With --before ask: deny when no answer comes in time, ${VAULT_LIMITS.askTimeoutSeconds.min}s to ${VAULT_LIMITS.askTimeoutSeconds.max}s`)
+    .option("--json", "Emit { schemaVersion: 1, item } to stdout")
+    .addHelpText("after", `
+The value comes from standard input. In a terminal the command asks for it
+without showing what you type. In a pipe it reads everything piped in: a
+token loses the space and line breaks around it, a password only the one
+line break at its end. The value is not printed, and nothing can read it
+back through this CLI.
+
+Examples:
+  $ picky vault-add GitHub --kind login --host github.com --username me@example.com
+  $ pbpaste | picky vault-add "Linear API" --kind token --host api.linear.app --prefix ""
+  $ pbpaste | picky vault-add Sentry --kind token --host sentry.io --method GET --path /api/0/ --for pickle --before ask
+`)
+    .action(async (name: string, options: VaultAddOptions & { json?: boolean }) => {
+      await deps.run(async () => {
+        const draft = input(() => buildVaultAddDraft(name, options, randomUUID()));
+        const what = draft.kind === "login" ? "Password" : "Token";
+        const typed = process.stdin.isTTY ? await promptHidden(`${what} for ${name}: `).catch((error: unknown) => input<string>(() => { throw error; })) : await readPipedInput();
+        const value = input(() => vaultValueFromInput(draft.kind, typed));
+        const item = (await send({ type: "createVaultItemWithValue", item: draft, value })).item;
+        if (!item) return deps.fail("Picky did not say what it added. Run picky vault-list to see.", 1);
+        print(options.json, { item }, `Added to the Vault, ${what.toLowerCase()} of ${value.length} characters kept in the Keychain\n${describeVaultItem(item)}`);
+      });
+    });
+}
+
+function registerRemove(program: Command, { deps, send, input, listItems, print }: VaultCommandContext): void {
   program
     .command("vault-remove <item...>")
     .description("Remove Vault items for good, with their stored values and one-time codes. <item> is a name or an id from vault-list. Cannot be undone.")
@@ -258,4 +419,33 @@ Examples:
         print(options.json, { removed, items }, lines.join("\n"));
       });
     });
+}
+
+/**
+ * `picky vault-*` (docs/vault-implementation.md 13): reads the Vault's list, changes the settings every item has, removes items, and
+ * adds one. The Host answers from `picky.db`. No command reads or prints a credential's value. `vault-add` takes one, from standard
+ * input only (never an argument, which a process list and a shell history would show), and passes it on to the app's Keychain through
+ * the Host; the app also deletes the values of removed items when its list loses them.
+ */
+export function registerVaultCommands(program: Command, deps: VaultCliDeps): void {
+  const context: VaultCommandContext = {
+    deps,
+    send: (command) => deps.send(command, matchVaultCommandResult),
+    input: (read) => {
+      try {
+        return read();
+      } catch (error) {
+        if (error instanceof VaultCliInputError) deps.fail(error.message, 64);
+        throw error;
+      }
+    },
+    listItems: async () => (await context.send({ type: "listVaultItems" })).items ?? [],
+    print: (json, value, text) => {
+      process.stdout.write(json ? `${JSON.stringify({ schemaVersion: 1, ...value }, null, 2)}\n` : `${text}\n`);
+    },
+  };
+  registerList(program, context);
+  registerSet(program, context);
+  registerAdd(program, context);
+  registerRemove(program, context);
 }

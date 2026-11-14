@@ -1,0 +1,10 @@
+{
+  "id": "vault-event-store-601",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-15T04:00:01.000Z",
+  "type": "vaultValueStoreRequested",
+  "requestId": "vault-value-31",
+  "itemId": "b2000000-0000-4000-8000-000000000001",
+  "field": "token",
+  "value": "fixture-not-a-real-token"
+}

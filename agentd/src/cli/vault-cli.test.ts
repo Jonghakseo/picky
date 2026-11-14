@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VaultItem } from "../domain/vault.js";
-import { buildVaultSetPatch, describeVaultItem, filterVaultItems, resolveVaultItems, VaultCliInputError, vaultRemoveConfirmation } from "./vault-cli.js";
+import { buildVaultAddDraft, buildVaultSetPatch, describeVaultItem, filterVaultItems, resolveVaultItems, VaultCliInputError, vaultRemoveConfirmation, vaultValueFromInput } from "./vault-cli.js";
 
 const AT = "2026-11-14T01:00:00.000Z";
 const common = { enabled: true, subject: "both", approval: "notify", notifySeconds: 5, createdAt: AT, updatedAt: AT } as const;
@@ -59,6 +59,70 @@ describe("picky vault-set: the items it names", () => {
 
   it("returns what names nothing, so the command can stop before it changes anything", () => {
     expect(resolveVaultItems(items, ["GitHub", "Gitlab", "sentry"])).toEqual({ found: [github], unknown: ["Gitlab", "sentry"] });
+  });
+});
+
+describe("picky vault-add: the item it creates", () => {
+  it("makes a login from its sites and user name, and leaves the rest to the Host's defaults", () => {
+    expect(buildVaultAddDraft("GitHub", { kind: "login", host: ["github.com", " gist.github.com "], username: "me@example.com" }, "id-1")).toEqual({
+      id: "id-1", name: "GitHub", kind: "login", target: { hosts: ["github.com", "gist.github.com"], username: "me@example.com" },
+    });
+    expect(buildVaultAddDraft("Intranet", { kind: "LOGIN", host: ["intra.example.com"] }, "id-2").target).toEqual({ hosts: ["intra.example.com"], username: "" });
+  });
+
+  it("makes a token from where it goes and how it is attached", () => {
+    expect(buildVaultAddDraft("Sentry", { kind: "token", host: ["sentry.io"], prefix: "", method: ["get", "POST"], path: ["/api/0/"], header: "X-Auth" }, "id-3")).toEqual({
+      id: "id-3", name: "Sentry", kind: "token", target: { hosts: ["sentry.io"], header: "X-Auth", prefix: "", methods: ["GET", "POST"], pathPrefixes: ["/api/0/"] },
+    });
+    expect(buildVaultAddDraft("Linear API", { kind: "token", host: ["api.linear.app"] }, "id-4").target).toEqual({ hosts: ["api.linear.app"] });
+  });
+
+  it("carries the settings the options name, as vault-set reads them", () => {
+    expect(buildVaultAddDraft("A", { kind: "token", host: ["a.example.com"], off: true, for: "picky", before: "notify", seconds: "10" }, "id")).toMatchObject({ enabled: false, subject: "main", approval: "notify", notifySeconds: 10 });
+    expect(buildVaultAddDraft("A", { kind: "token", host: ["a.example.com"], before: "ask", denyAfter: "1m" }, "id")).toMatchObject({ approval: "ask", askTimeoutSeconds: 60 });
+    // A plain "ask" has no limit to remove on a new item, so none is sent.
+    const ask = buildVaultAddDraft("A", { kind: "token", host: ["a.example.com"], before: "ask" }, "id");
+    expect(ask).toMatchObject({ approval: "ask" });
+    expect(ask).not.toHaveProperty("askTimeoutSeconds");
+  });
+
+  it("refuses what the Host would refuse, and options of the other kind, before any value is read", () => {
+    const refused: Array<Parameters<typeof buildVaultAddDraft>[1]> = [
+      { host: ["github.com"] },
+      { kind: "note", host: ["github.com"] },
+      { kind: "login" },
+      { kind: "login", host: [" "] },
+      { kind: "login", host: ["localhost"] },
+      { kind: "login", host: ["https://github.com/login"] },
+      { kind: "login", host: ["github.com"], header: "X-Auth" },
+      { kind: "login", host: ["github.com"], method: ["GET"] },
+      { kind: "token", host: ["sentry.io"], username: "me" },
+      { kind: "token", host: ["sentry.io"], method: ["FETCH"] },
+      { kind: "token", host: ["sentry.io"], path: ["api"] },
+      { kind: "token", host: ["sentry.io"], on: true },
+      { kind: "token", host: ["sentry.io"], for: "everyone" },
+      { kind: "token", host: ["sentry.io"], seconds: "10" },
+    ];
+    for (const options of refused) expect(() => buildVaultAddDraft("Name", options, "id"), JSON.stringify(options)).toThrow(VaultCliInputError);
+    expect(() => buildVaultAddDraft(" ", { kind: "login", host: ["github.com"] }, "id")).toThrow(VaultCliInputError);
+  });
+});
+
+describe("picky vault-add: the value it keeps", () => {
+  it("drops the space and line breaks around a pasted token", () => {
+    expect(vaultValueFromInput("token", "  tok_abc123\n\n")).toBe("tok_abc123");
+  });
+
+  it("keeps a password as typed, less the one line break a pipe adds", () => {
+    expect(vaultValueFromInput("login", "hunter2 \n")).toBe("hunter2 ");
+    expect(vaultValueFromInput("login", " p@ss\r\n")).toBe(" p@ss");
+    expect(vaultValueFromInput("login", "two\nlines\n")).toBe("two\nlines");
+  });
+
+  it("refuses nothing and too much, without repeating what it was given", () => {
+    for (const [kind, input] of [["token", " \n"], ["login", "\n"], ["login", ""]] as const) expect(() => vaultValueFromInput(kind, input)).toThrow(VaultCliInputError);
+    const long = `secret-${"x".repeat(16_384)}`;
+    expect(() => vaultValueFromInput("login", long)).toThrow(/longer than 16384 characters$/);
   });
 });
 

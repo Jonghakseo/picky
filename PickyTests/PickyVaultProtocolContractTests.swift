@@ -17,6 +17,8 @@ private let commandFixtures = [
     "complete-vault-value-request-missing.command.json",
     "complete-vault-value-request-otp.command.json",
     "complete-vault-value-request.command.json",
+    "complete-vault-value-store-failed.command.json",
+    "complete-vault-value-store.command.json",
     "create-vault-item-defaults.command.json",
     "create-vault-item-login.command.json",
     "create-vault-item.command.json",
@@ -49,6 +51,7 @@ private let eventFixtures = [
     "vault-value-requested-otp.event.json",
     "vault-value-requested-password.event.json",
     "vault-value-requested.event.json",
+    "vault-value-store-requested.event.json",
 ]
 
 @MainActor
@@ -155,6 +158,8 @@ struct PickyVaultProtocolContractTests {
             "update-vault-item-otp-removed.command.json": .updateVaultItem(github, patch: PickyVaultItemPatch(otp: .remove), id: "vault-cmd-update-103"),
             "revoke-vault-grant-otp.command.json": .revokeVaultGrant(itemId: github, sessionId: "session-42", secret: .otp, id: "vault-cmd-revoke-101"),
             "complete-vault-value-request-otp.command.json": .completeVaultValueRequest("vault-value-21", value: "000000", expiresInSeconds: 18, id: "vault-cmd-value-101"),
+            "complete-vault-value-store.command.json": .completeVaultValueStore("vault-value-31", id: "vault-cmd-store-601"),
+            "complete-vault-value-store-failed.command.json": .failVaultValueStore("vault-value-32", id: "vault-cmd-store-602"),
             "complete-vault-otp-enroll.command.json": .completeVaultOtpEnroll("vault-enroll-3", issuer: "GitHub", account: "me@example.com", id: "vault-cmd-enroll-101"),
             "complete-vault-otp-enroll-failed.command.json": .failVaultOtpEnroll("vault-enroll-4", errorCode: PickyVaultOtpEnrollErrorCode.noQR, id: "vault-cmd-enroll-102"),
         ]
@@ -188,6 +193,19 @@ struct PickyVaultProtocolContractTests {
         #expect(result.commandId == "vault-cmd-update-many-401")
         #expect(result.updated == ["a1000000-0000-4000-8000-000000000001", "a1000000-0000-4000-8000-000000000002"])
         #expect(result.removed == nil && result.item == nil)
+    }
+
+    /// The value of an item the CLI added reaches the app in this one event, and the event never prints it.
+    @Test func aValueToKeepIsDecodedAndNeverPrinted() throws {
+        let event = try decodeEvent("vault-value-store-requested.event.json")
+        guard case .valueStoreRequested(let request) = event else { Issue.record("not a store request"); return }
+        #expect(request.requestId == "vault-value-31")
+        #expect(request.itemId == "b2000000-0000-4000-8000-000000000001")
+        #expect(request.field == PickyVaultValueField.token)
+        #expect(request.value == "fixture-not-a-real-token")
+        for printed in ["\(request)", String(reflecting: request), "\(event)", String(reflecting: event)] {
+            #expect(!printed.contains("fixture-not-a-real-token"))
+        }
     }
 
     /// Items an import made carry where they came from; the ones added by hand carry nothing.

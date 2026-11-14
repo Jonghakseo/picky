@@ -638,22 +638,38 @@ nonisolated struct PickyVaultOtpEnrollRequest: Decodable, Equatable, Sendable {
     let imagePath: String
 }
 
+/// The Host hands the value holder the value of an item `picky vault-add` just created, to keep in the Keychain
+/// (`vaultValueStoreRequested`, docs/vault-implementation.md 13.3). The one event that carries a value: it is written to the Keychain
+/// and dropped, and it never prints.
+nonisolated struct PickyVaultValueStoreRequest: Decodable, Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+    let requestId: String
+    let itemId: String
+    /// `token` or `password` (`PickyVaultValueField`).
+    let field: String
+    let value: String
+
+    var description: String { "valueStoreRequest(\(requestId), \(itemId), \(field), value: <hidden>)" }
+    var debugDescription: String { description }
+}
+
 nonisolated enum PickyVaultEvent: Equatable, Sendable {
     case snapshot(PickyVaultSnapshot)
     case commandResult(PickyVaultCommandResult)
     case valueRequested(PickyVaultValueRequest)
     case otpEnrollRequested(PickyVaultOtpEnrollRequest)
+    case valueStoreRequested(PickyVaultValueStoreRequest)
 }
 
 /// Decodes the vault events of the wire (`PickyEvent` calls this for each of their type names).
 nonisolated enum PickyVaultEventDecoding {
-    /// The vault event named `type`, or nil when `type` is not one of the four.
+    /// The vault event named `type`, or nil when `type` is not one of them.
     static func decodeIfVault(type: String, from decoder: Decoder) throws -> PickyEvent? {
         switch type {
         case "vaultSnapshot": return .vault(.snapshot(try PickyVaultSnapshot(from: decoder)))
         case "vaultCommandResult": return .vault(.commandResult(try PickyVaultCommandResult(from: decoder)))
         case "vaultValueRequested": return .vault(.valueRequested(try PickyVaultValueRequest(from: decoder)))
         case "vaultOtpEnrollRequested": return .vault(.otpEnrollRequested(try PickyVaultOtpEnrollRequest(from: decoder)))
+        case "vaultValueStoreRequested": return .vault(.valueStoreRequested(try PickyVaultValueStoreRequest(from: decoder)))
         default: return nil
         }
     }
@@ -790,6 +806,16 @@ extension PickyCommandEnvelope {
 
     static func failVaultValueRequest(_ requestId: String, errorCode: String, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
         PickyCommandEnvelope(id: id, type: .completeVaultValueRequest, requestId: requestId, errorCode: errorCode)
+    }
+
+    /// The value the Host handed over is in the Keychain. The answer carries nothing of it.
+    static func completeVaultValueStore(_ requestId: String, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
+        PickyCommandEnvelope(id: id, type: .completeVaultValueStore, requestId: requestId)
+    }
+
+    /// The Keychain did not take the value (`PickyVaultValueErrorCode.keychainFailed`): the Host removes the item it made for it.
+    static func failVaultValueStore(_ requestId: String, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
+        PickyCommandEnvelope(id: id, type: .completeVaultValueStore, requestId: requestId, errorCode: PickyVaultValueErrorCode.keychainFailed)
     }
 
     /// The seed is kept; the Host learns only who it is for (`issuer`, `account`, both optional), never the seed.

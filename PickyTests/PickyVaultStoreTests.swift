@@ -921,6 +921,82 @@ struct PickyVaultStoreTests {
 
     // MARK: - The Host asks for a password or a code
 
+    // MARK: - Keeping a value the Host hands over (picky vault-add)
+
+    private func storeRequest(_ id: String, item: String, field: String = PickyVaultValueField.token, value: String = "handed-over-value") -> PickyVaultEvent {
+        .valueStoreRequested(PickyVaultValueStoreRequest(requestId: id, itemId: item, field: field, value: value))
+    }
+
+    @Test func aValueTheHostHandsOverIsKeptInItsSlotAndTheAnswerCarriesNothingOfIt() async throws {
+        let (store, host, values) = makeStore()
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [item("t", enabled: false), item("l", name: "GitHub", enabled: false)]))
+        store.apply(storeRequest("r1", item: "t"))
+        store.apply(storeRequest("r2", item: "l", field: PickyVaultValueField.password, value: " spaced password "))
+        await waitForHost(host, toReceive: .completeVaultValueStore, in: store)
+        await store.settleForTesting()
+
+        #expect(try values.read(itemID: "t", slot: .token) == "handed-over-value")
+        // A password is kept as it came: a space at its end may be part of it.
+        #expect(try values.read(itemID: "l", slot: .password) == " spaced password ")
+        let answers = host.sent(.completeVaultValueStore)
+        #expect(Set(answers.map(\.requestId)) == ["r1", "r2"])
+        #expect(answers.allSatisfy { $0.errorCode == nil && $0.value == nil })
+        for command in host.commands {
+            let wire = String(decoding: try JSONEncoder.pickyAgentProtocolEncoder().encode(command), as: UTF8.self)
+            #expect(!wire.contains("handed-over-value") && !wire.contains("spaced password"))
+        }
+    }
+
+    @Test func aKeychainThatWillNotTakeTheValueIsAnsweredAsAFailureSoTheHostRemovesTheItem() async throws {
+        let values = Values()
+        values.failsWrites = true
+        let (store, host, _) = makeStore(values: values)
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [item("t", enabled: false)]))
+        store.apply(storeRequest("r1", item: "t"))
+        await waitForHost(host, toReceive: .completeVaultValueStore, in: store)
+
+        let answer = try #require(host.sent(.completeVaultValueStore).first)
+        #expect(answer.requestId == "r1" && answer.errorCode == PickyVaultValueErrorCode.keychainFailed)
+        #expect(values.all.isEmpty)
+    }
+
+    /// The Host waits a bounded time. When it gave up and removed the item while the Keychain was being written, the value is nobody's.
+    @Test func aValueKeptForAnItemTheHostRemovedMeanwhileIsDeletedAndAnsweredAsAFailure() async throws {
+        let (store, host, values) = makeStore()
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [item("t", enabled: false)]))
+        store.apply(storeRequest("r1", item: "t"))
+        store.apply(snapshot(2, items: []))
+        await waitForHost(host, toReceive: .completeVaultValueStore, in: store)
+        await store.settleForTesting()
+
+        #expect(host.sent(.completeVaultValueStore).first?.errorCode == PickyVaultValueErrorCode.keychainFailed)
+        #expect(values.all.isEmpty)
+    }
+
+    /// The request can reach the app before the list that shows the new item. The cleanup of values without an item must not take it.
+    @Test func aValueKeptBeforeTheListShowsItsItemSurvivesTheCleanupAndStaysOnceListed() async throws {
+        let (store, host, values) = makeStore()
+        try values.write("other", itemID: "a")
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [item("a")]))
+        await store.settleForTesting()
+        store.apply(storeRequest("r1", item: "t"))
+        await waitForHost(host, toReceive: .completeVaultValueStore, in: store)
+        // "a" leaves the list, which runs the cleanup while "t" is still not listed.
+        store.apply(snapshot(2, items: []))
+        await store.settleForTesting()
+        #expect(values.itemIDs == ["t"])
+        #expect(host.sent(.completeVaultValueStore).first?.errorCode == nil)
+
+        store.apply(snapshot(3, items: [item("t")]))
+        await store.settleForTesting()
+        #expect(try values.read(itemID: "t", slot: .token) == "handed-over-value")
+        #expect(store.itemsWithoutValue.isEmpty)
+    }
+
     @Test func aLoginsPasswordIsAnsweredFromItsOwnSlot() async throws {
         let (store, host, values) = makeStore()
         try values.write("the-token", itemID: "g", slot: .token)

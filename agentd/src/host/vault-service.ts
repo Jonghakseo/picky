@@ -87,6 +87,8 @@ export type VaultValueField = "token" | "password" | "otpCode";
 /** The connection that registered `vaultValues`: the app, which reads values from the Keychain. */
 export interface VaultValueProvider {
   requestVaultValue(requestId: string, itemId: string, field: VaultValueField): void;
+  /** Keep `value` in the Keychain as the item's token or password and answer with `completeVaultValueStore`. A provider without it cannot take a value. */
+  storeVaultValue?(requestId: string, itemId: string, field: "token" | "password", value: string): void;
   /** Read the QR code in the picture at `imagePath`, keep its seed in the Keychain, and answer with `completeVaultOtpEnroll`. A provider without it cannot enroll. */
   requestVaultOtpEnroll?(requestId: string, itemId: string, imagePath: string): void;
 }
@@ -204,6 +206,13 @@ interface PendingValue {
   cancelTimer: () => void;
 }
 
+interface PendingStore {
+  provider: VaultValueProvider;
+  resolve: () => void;
+  reject: (error: VaultError) => void;
+  cancelTimer: () => void;
+}
+
 interface PendingEnroll {
   provider: VaultValueProvider;
   resolve: (answer: { issuer?: string | undefined; account?: string | undefined }) => void;
@@ -243,6 +252,7 @@ export class VaultService {
   private readonly grants = new Map<string, VaultGrant>();
   private readonly valueRequests = new Map<string, PendingValue>();
   private readonly enrollRequests = new Map<string, PendingEnroll>();
+  private readonly storeRequests = new Map<string, PendingStore>();
   /** Uses past their value request and not yet sent, or reading a tab; a session that is removed, a stopped turn, or a closed link marks its own. */
   private readonly executions = new Set<Execution>();
   /** The last one-time code typed for each login and when it ends: the same code is never typed twice (10.1). Memory only. */
@@ -281,6 +291,11 @@ export class VaultService {
       this.enrollRequests.delete(requestId);
       pending.cancelTimer();
       pending.reject(new VaultRequestError("vaultUnavailable", vaultErrorMessage("vaultUnavailable")));
+    }
+    for (const [requestId, pending] of [...this.storeRequests]) {
+      this.storeRequests.delete(requestId);
+      pending.cancelTimer();
+      pending.reject(new VaultError("vaultAppUnavailable", "The Vault stopped before the value was kept."));
     }
     for (const execution of this.executions) this.stopExecution(execution, "linkClosed");
     this.tickets.clear();
@@ -326,6 +341,12 @@ export class VaultService {
       pending.cancelTimer();
       pending.reject(gone());
     }
+    for (const [requestId, pending] of [...this.storeRequests]) {
+      if (pending.provider !== provider) continue;
+      this.storeRequests.delete(requestId);
+      pending.cancelTimer();
+      pending.reject(new VaultError("vaultAppUnavailable", "Picky.app went away before it kept the value. Open Picky and try again."));
+    }
   }
 
   /** The answer of the app to `vaultValueRequested`. Only the provider that was asked counts; anything else changes nothing and returns false. */
@@ -340,6 +361,17 @@ export class VaultService {
     if (answer.errorCode === "vaultKeychainFailed") pending.reject(new VaultRequestError("vaultValueMissing", "The credential could not be read from the Mac's Keychain."));
     else if (answer.errorCode !== undefined || answer.value === undefined || answer.value === "") pending.reject(new VaultRequestError("vaultValueMissing", vaultErrorMessage("vaultValueMissing")));
     else pending.resolve({ value: answer.value, expiresInSeconds: answer.expiresInSeconds });
+    return true;
+  }
+
+  /** The answer of the app to `vaultValueStoreRequested`: it kept the value, or its Keychain did not take it. Same rule as for a value. */
+  completeValueStore(provider: VaultValueProvider, answer: { requestId: string; errorCode?: "vaultKeychainFailed" | undefined }): boolean {
+    const pending = this.storeRequests.get(answer.requestId);
+    if (!pending || pending.provider !== provider) return false;
+    this.storeRequests.delete(answer.requestId);
+    pending.cancelTimer();
+    if (answer.errorCode !== undefined) pending.reject(new VaultError("vaultKeychainFailed", "Picky could not keep the value in the Mac's Keychain."));
+    else pending.resolve();
     return true;
   }
 
@@ -381,6 +413,51 @@ export class VaultService {
     }
     this.publish();
     return item;
+  }
+
+  /**
+   * Creates an item whose value the caller holds (the CLI, 13.3). The Host keeps no value, so the app has to: the item is created
+   * turned off, the value goes to the value holder, and once the app has kept it the item is turned on (unless the draft says off).
+   * No app, no answer in time, or a Keychain that refuses removes the item again, so nothing is left that agents see and cannot use.
+   * The value is held only for this call.
+   */
+  async createItemWithValue(draft: VaultItemDraft, value: string): Promise<VaultItem> {
+    const provider = this.providers.at(-1);
+    if (!provider?.storeVaultValue) throw new VaultError("vaultAppUnavailable", "Picky.app is not running, so the value cannot be kept in the Keychain. Open Picky and try again.");
+    const created = this.createItem({ ...draft, enabled: false });
+    try {
+      await this.requestStore(provider, created.id, created.kind === "login" ? "password" : "token", value);
+    } catch (error) {
+      // The item may be gone already (the user removed it meanwhile); the reason the value was not kept is what the caller hears.
+      // A Vault that stopped has no store to remove from: the item stays, turned off, and the Hub page flags it as without a value.
+      if (!this.stopped && this.options.store.get(created.id)) this.removeItem(created.id);
+      throw error;
+    }
+    return draft.enabled === false ? created : this.updateItem(created.id, { enabled: true });
+  }
+
+  private requestStore(provider: VaultValueProvider, itemId: string, field: "token" | "password", value: string): Promise<void> {
+    const requestId = this.idFactory("value");
+    const unavailable = (): VaultError => new VaultError("vaultAppUnavailable", "Picky.app did not keep the value in time. Open Picky and try again.");
+    return new Promise((resolve, reject) => {
+      const pending: PendingStore = {
+        provider,
+        resolve,
+        reject,
+        cancelTimer: this.schedule(() => {
+          this.storeRequests.delete(requestId);
+          reject(unavailable());
+        }, this.options.valueTimeoutMs ?? VAULT_VALUE_TIMEOUT_MS),
+      };
+      this.storeRequests.set(requestId, pending);
+      try {
+        provider.storeVaultValue?.(requestId, itemId, field, value);
+      } catch {
+        this.storeRequests.delete(requestId);
+        pending.cancelTimer();
+        reject(unavailable());
+      }
+    });
   }
 
   /**

@@ -11,7 +11,7 @@
 | 2차 | 웹 로그인 항목, 브라우저 채우기, OTP(자체 TOTP, 채우기, Picky에게 맡기기) | 구현함(2026-11-14). 10절. 출시 전에 볼 것은 10.7 |
 | 3차 | 가져오기: Chrome 바로 읽기와 내보낸 파일 | 구현함(2026-11-14). 11절. 확인한 것과 못 한 것은 11.6 |
 | 3차 보강 | 일괄 변경(목록에 남은 항목의 사용 설정을 한 번에), 가져올 때 새 항목의 사용 설정 고르기 | 구현함(2026-11-14). 12절 |
-| CLI | `picky vault-list`, `picky vault-set`, `picky vault-remove`: 목록 조회, 사용 설정 변경, 항목 삭제 | 구현함(2026-11-14). 13절 |
+| CLI | `picky vault-list`, `picky vault-set`, `picky vault-remove`, `picky vault-add`: 목록 조회, 사용 설정 변경, 항목 삭제, 항목 추가 | 구현함(2026-11-14). 13절 |
 | 4차 | 명령 실행, MCP 서버 값, 일회성 요청 카드, 1Password 연결 | 시작 전 |
 
 1차에서 뺀 것과 이유:
@@ -19,7 +19,7 @@
 - **웹 로그인과 브라우저 채우기.** 채우기와 제출을 한 동작으로 묶고 그동안 탭의 스크립트와 스냅샷을 막는 일은 `picky chrome`의 기기 제어 레이어를 고친다. 그 레이어에 도구를 붙이는 설계는 구현 전에 사용자와 논의하기로 돼 있다. 쓸 길이 없는 로그인 항목을 먼저 내면 에이전트가 목록에서 보고도 못 쓰므로 항목 종류도 2차에 넣는다.
 - **OTP.** 에이전트가 OTP를 쓰는 길은 브라우저 채우기뿐이다.
 - **일회성 요청 카드.** 값이 갈 곳이 명령 실행(4차)이다.
-- **`picky vault` CLI.** CLI는 세션 endpoint 토큰을 가진 누구나 부른다. 설정을 바꾸는 CLI는 에이전트에게 승인을 푸는 길을 준다. 그래서 1차에서는 관리 화면을 Hub만 뒀다. 2026-11-14에 사용자가 목록 조회, 사용 설정 변경, 항목 삭제를 CLI로도 하기로 정했다(13절). 항목 추가, 값, OTP는 여전히 Hub에서만 한다.
+- **`picky vault` CLI.** CLI는 세션 endpoint 토큰을 가진 누구나 부른다. 설정을 바꾸는 CLI는 에이전트에게 승인을 푸는 길을 준다. 그래서 1차에서는 관리 화면을 Hub만 뒀다. 2026-11-14에 사용자가 목록 조회, 사용 설정 변경, 항목 삭제, 항목 추가를 CLI로도 하기로 정했다(13절). 있는 항목의 값·이름·대상을 바꾸는 일과 OTP는 여전히 Hub에서만 한다.
 - **기획 0단계(선행).** 아래 3절.
 - **메인의 Task 워커.** 도구를 붙이지 않는다. Picky와 피클만 쓴다.
 
@@ -36,14 +36,14 @@ Hub "인증 정보" 페이지 <-> Host 세션 endpoint(vault capability)   agent
 ```
 
 - 항목의 이름, 대상, 사용 설정, 사용 기록은 Host의 `picky.db`에 둔다. 값은 두지 않는다.
-- 값은 앱이 Keychain에 쓴다(service `com.jonghakseo.picky.vault`, account `<itemId>.token`). 값은 앱에서 Host로만 간다. Host가 어떤 클라이언트에게도 값을 보내지 않는다.
-- 값이 지나가는 프레임(`completeVaultValueRequest`)은 어떤 로그에도 본문을 남기지 않는다.
+- 값은 앱이 Keychain에 쓴다(service `com.jonghakseo.picky.vault`, account `<itemId>.token`). 쓸 때마다 값은 앱에서 Host로 간다. Host가 값을 클라이언트에게 보내는 경우는 하나뿐이다. `picky vault-add`가 준 새 값을 값 제공자(앱)에게 한 번 넘겨 Keychain에 넣게 하는 것이다(13.3). 저장된 값을 Host가 내주는 길은 없다.
+- 값이 지나가는 프레임(`completeVaultValueRequest`, `createVaultItemWithValue`, `vaultValueStoreRequested`)은 어떤 로그에도 본문을 남기지 않는다.
 
 ## 3. 알려진 한계와 미룬 것
 
 - **세션 endpoint의 토큰은 하나다.** `PICKY_AGENTD_TOKEN`은 Host, 모든 데몬, 앱, CLI가 같이 쓰고 `agentd-connection.json`(0600)에 있다. 같은 사용자의 프로세스(피클의 bash 포함)는 `picky vault-set`(13절)으로, 또는 이 토큰으로 `updateVaultItem`을 보내 승인을 바로 쓰기로 바꿀 수 있고, 데몬에 `answerExtensionUi`를 보내 승인 창에 대신 답할 수 있다. Vault 1차는 값이 모델의 맥락과 기록에 들어가지 않게 하고 쓰임을 승인에 묶지만, 토큰을 읽어 프레임을 직접 만드는 프로세스는 막지 못한다. 막으려면 연결마다 다른 비밀과 명령별 scope가 필요하다(기획 8절의 "세션 endpoint 명령에 scope를 붙인다"). 기획 0단계와 함께 한다.
 - **기획 0단계는 하지 않았다.** `getConnectorAccess`의 토큰 반환을 Host 링크로만 받게 하는 일도 같은 이유로 연결별 비밀이 있어야 닫힌다. primary의 포트에 직접 붙는 길이 남기 때문이다. Keychain 창 측정은 사용자 화면에 암호 창을 띄운다.
-- **가짜 값 제공자.** `vaultValues`를 등록한 다른 클라이언트는 값 요청(항목 id뿐)을 받고 가짜 값을 답할 수 있다. 진짜 값은 얻지 못한다.
+- **가짜 값 제공자.** `vaultValues`를 등록한 다른 클라이언트는 값 요청(항목 id뿐)을 받고 가짜 값을 답할 수 있다. 저장된 값은 얻지 못한다. 다만 `picky vault-add`로 넣는 **새 값**은 그 순간의 값 제공자에게 가므로, 가짜 제공자가 진짜 앱을 밀어낸 동안 추가한 항목의 값은 그쪽이 받는다(13.4).
 - **primary 데몬의 링크는 어떤 `sessionId`로도 말할 수 있다.** 자식 데몬만 자기 피클의 세션으로 제한된다. 수신함과 같은 구조다.
 - **값 제공자는 나중에 등록한 쪽이 쓰인다.** 가짜 제공자가 진짜 앱을 밀어낼 수 있다. 값은 얻지 못하고, 값 요청에는 항목 id만 들어 있다.
 - **응답 가리기는 연속으로 일치하는 변형만 지운다.** 부분 반향, HTML 엔티티, 줄바꿈이나 공백이 끼어든 base64, UTF-8이 아닌 본문은 놓친다.
@@ -164,6 +164,8 @@ VaultItem {
 | `createVaultItem` | `item`: `id`, `name`, `kind`, `target`, 선택으로 `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`, `source`(11.7) |
 | `createVaultItems` | `items`: 1~500개. 각각 `createVaultItem`의 `item`과 같다. 답은 `created`, `rejected`(11.4) |
 | `listVaultItems` | 없음. 답은 `items`(스냅샷과 같은 항목 목록). CLI가 쓴다(13) |
+| `createVaultItemWithValue` | `item`(`createVaultItem`과 같다), `value`(1~16,384자). 답은 `item`. CLI가 쓴다(13.3) |
+| `completeVaultValueStore` | `requestId`, 실패면 `errorCode`(`vaultKeychainFailed`). `vaultValueStoreRequested`의 답(13.3) |
 | `updateVaultItem` | `itemId`, `patch`: `name`, `target`, `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 준 것만 |
 | `updateVaultItems` | `itemIds`: 1~500개, `patch`: `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 하나 이상. 답은 `updated`(12) |
 | `removeVaultItem` | `itemId` |
@@ -180,12 +182,13 @@ VaultItem {
 | `vaultSnapshot` | `revision`, `items`, `grants`(`itemId`, `sessionId`, `sessionLabel?`, `createdAt`), `notices`(`id`, `itemId`, `itemName`, `requester`, `route`, `target`, `secrets?`, `startedAt`, `firesAt`) |
 | `vaultCommandResult` | `commandId`, 선택으로 `item`, `uses`, `created`(만든 id, 보낸 순서), `rejected`(`index`, `code`: `vaultInvalid` 또는 `vaultNameTaken`), `removed`(지운 id, 보낸 순서), `updated`(바꾼 id, 보낸 순서). `created`와 `rejected`는 `createVaultItems`의 답에만, `removed`는 `removeVaultItems`의 답에만, `updated`는 `updateVaultItems`의 답에만 있다 |
 | `vaultValueRequested` | `requestId`, `itemId`, `field`(`token`). 값 제공자 하나에게만 보낸다 |
+| `vaultValueStoreRequested` | `requestId`, `itemId`, `field`(`token` 또는 `password`), `value`. 값 제공자 하나에게만 보낸다. 값을 싣는 유일한 이벤트다(13.3) |
 
 `requester`는 `{ kind: "main" | "pickle", sessionId, label? }`. `target`은 사람이 읽는 문자열(`GET api.example.com/v1/issues?state=open`)이다. 메서드, 호스트, 경로, 그리고 에이전트가 쓴 쿼리를 그대로 담는다(`?_method=DELETE` 같은 것을 사용자가 봐야 한다). 쿼리에는 에이전트가 쓴 요청 값만 있고 자격 증명은 없다. 전체 300자를 넘으면 `…`로 자른다. 승인 창, 알림, 사용 기록이 같은 문자열을 쓴다.
 
 `route`(`http`, `browser`, `otpEnroll`)는 알림과 사용 기록(`listVaultUses`의 `uses`)에 모두 있다. 브라우저 경로(`browser`, `otpEnroll`)의 `target`은 탭의 호스트와 경로뿐이다(`github.com/login`). `fill ... (password)` 같은 영어 조립은 담지 않는다. 앱은 `route`, `target`, 그리고 채우기라면 `secrets`(`password`, `otp`. 사용자 이름만 채우면 빈 배열, 다른 경로에는 없음)로 알림 카드와 사용 기록의 문장을 만든다(승인 창이 `route`와 `secrets`로 만드는 것과 같다). `secrets`가 없는 브라우저 사용 기록은 이 열이 생기기 전(26번 마이그레이션 전)에 쓴 행이다. 이때 `target`이 `fill github.com/login (password)` 꼴일 수 있으니 앱은 그 문자열을 그대로 보여 준다. 에이전트가 받는 영어 결과 문장은 이 문자열과 무관하다.
 
-오류 코드: `vaultNotFound`, `vaultInvalid`, `vaultNameTaken`, `vaultWriteFailed`, `vaultNotRegistered`(`vault`를 등록하지 않은 클라이언트의 관리 명령. `listVaultItems`, `updateVaultItems`, `removeVaultItems`는 등록 없이도 받는다, 13절), `vaultUnavailable`(Host가 `picky.db`를 못 열어 Vault가 없음).
+오류 코드: `vaultNotFound`, `vaultInvalid`, `vaultNameTaken`, `vaultWriteFailed`, `vaultAppUnavailable`와 `vaultKeychainFailed`(`createVaultItemWithValue`에만: 값을 넣을 앱이 없거나 답이 없음, 앱의 Keychain이 거절), `vaultNotRegistered`(`vault`를 등록하지 않은 클라이언트의 관리 명령. `listVaultItems`, `updateVaultItems`, `removeVaultItems`, `createVaultItemWithValue`는 등록 없이도 받는다, 13절), `vaultUnavailable`(Host가 `picky.db`를 못 열어 Vault가 없음).
 
 `completeVaultValueRequest`도 `vaultCommandResult`(내용 없음)와 ack로 답한다. 값을 물은 연결이 아닌 쪽의 답은 `vaultInvalid` 오류이고 대기 중인 요청은 그대로다. 이 프레임이 안 맞으면 오류에 필드 경로만 적고 값은 어디에도 옮기지 않는다.
 
@@ -575,15 +578,15 @@ VaultItem {
 - 실제 앱(2026-11-14, VM, 항목 307개): "사용 중" 탭에서 일괄 변경을 열어 "쓰기 전에"를 "바로 쓰기"로 고르고 적용하자 Host의 `picky.db`에서 켜진 152개가 모두 `direct`가 되고 꺼진 155개는 그대로였다. 찾기 `site30`으로 좁히자 창이 1개를 대상으로 말했고, "켜기"를 고르자 켜지는 수의 경고가 나왔다.
 - 확인하지 못한 것: 실제 앱에서 500개를 넘는 대상, 가져오기 검토 화면의 메뉴로 고른 설정이 끝까지 들어가는 것(스토어 테스트와 렌더로만 봤다), VoiceOver.
 
-## 13. CLI: `picky vault-list`, `picky vault-set`, `picky vault-remove` (2026-11-14 사용자 결정)
+## 13. CLI: `picky vault-list`, `picky vault-set`, `picky vault-remove`, `picky vault-add` (2026-11-14 사용자 결정)
 
 사용자가 터미널에서, 또는 메인 에이전트에게 말로 시켜서("GitHub 로그인 꺼 줘", "10초 뒤 사용으로 바꿔 줘", "안 쓰는 토큰 지워 줘") 목록을 보고 사용 설정을 바꾸고 항목을 지운다. 1차에서 CLI를 뺀 결정(1절)을 사용자가 뒤집은 것이다.
 
 ### 13.1 정한 것과 이유
 
-- **할 수 있는 것은 목록 조회, 사용 설정(켬/끔, 쓸 수 있는 쪽, 쓰기 전에), 삭제다.** 삭제는 사용자가 같은 날 이어서 요청해 넣었다. 항목 추가, 이름과 대상, 값, OTP(등록과 그 승인 설정), 사용 기록은 CLI에 없다. 값은 앱의 Keychain에만 있고 Host도 갖지 않으므로 CLI가 값을 내보낼 길은 처음부터 없다.
+- **할 수 있는 것은 목록 조회, 사용 설정(켬/끔, 쓸 수 있는 쪽, 쓰기 전에), 삭제, 추가다.** 삭제와 추가는 사용자가 같은 날 이어서 요청해 넣었다(추가는 13.3). 있는 항목의 이름·대상·값 바꾸기, OTP(등록과 그 승인 설정), 사용 기록은 CLI에 없다. 저장된 값을 내주는 명령은 없다. 값은 앱의 Keychain에만 있고 Host도 갖지 않으므로 CLI가 값을 내보낼 길은 처음부터 없다.
 - **에이전트가 승인을 스스로 풀 수 있다. 알고 받아들였다.** `picky vault-set <항목> --before direct`는 묻지 않고 쓰게 만든다. 피클의 bash도 같은 CLI를 부를 수 있다. 3절에 적은 대로 같은 토큰으로 프레임을 직접 보내는 길이 이미 있었고, CLI는 그 길을 쉽게 만든다. 사용자 원칙(편의가 평문 노출 가능성보다 먼저)에 따라 승인 절차를 덧붙이지 않았다. 막는 장치는 두 가지뿐이다. 메인 에이전트의 상시 규칙이 "사용자가 요청할 때만, 자기 사용의 승인·대기·거절을 넘기려고는 절대 쓰지 않는다"고 적고(`picky-runtime-contract.ts`), Task 워커 안에서는 `picky vault-*`가 거절된다(`task-worker-cli-policy.ts`의 허용 목록에 없다). 둘 다 약속이지 벽이 아니다.
-- **CLI는 등록하지 않고 한 번 연결한다**(`picky inbox-*`와 같다). `vault`를 등록하면 화면(데스크톱 클라이언트)으로 붙어서, 앱이 꺼져 있는데도 "알리고 N초 뒤 사용"이 보여 줄 화면이 있다고 판단하게 된다. 그래서 Host가 등록 없이 받는 명령을 `listVaultItems`, `updateVaultItems`, `removeVaultItems` 셋으로 정했다(`VAULT_OPEN_COMMAND_TYPES`). 나머지 관리 명령은 전처럼 `vaultNotRegistered`다.
+- **CLI는 등록하지 않고 한 번 연결한다**(`picky inbox-*`와 같다). `vault`를 등록하면 화면(데스크톱 클라이언트)으로 붙어서, 앱이 꺼져 있는데도 "알리고 N초 뒤 사용"이 보여 줄 화면이 있다고 판단하게 된다. 그래서 Host가 등록 없이 받는 명령을 `listVaultItems`, `updateVaultItems`, `removeVaultItems`, `createVaultItemWithValue` 넷으로 정했다(`VAULT_OPEN_COMMAND_TYPES`). 나머지 관리 명령은 전처럼 `vaultNotRegistered`다.
 - **이름으로 가리킨다.** 인자는 항목의 이름이나 id다. 이름은 Host가 겹침을 보는 키(NFC, 앞뒤 공백 제거, 소문자)로 견준다. 하나라도 못 찾으면 아무것도 바꾸지 않고 끝낸다(종료 코드 1).
 - **`--for`의 `picky`는 `main`의 다른 말이다.** 사용자는 메인 에이전트를 Picky라고 부른다.
 - **삭제는 `--yes`가 있어야 한다**(`picky meeting-delete`와 같다). 없으면 아무것도 지우지 않고 지울 항목의 이름을 말하며 종료 코드 64로 끝난다. 에이전트가 그 이름을 사용자에게 보여 주고 확인받게 하려는 것이다. 메인 에이전트의 상시 규칙은 사용자가 그 항목을 지우라고 한 때에만 `--yes`를 쓰고, 쓰지 못하게만 하려면 `--off`를 쓰라고 적는다. 이것도 약속이지 벽이 아니다. 되돌릴 수 없다는 점에서 설정 변경보다 무겁다. Chrome에서 가져온 로그인은 다시 가져올 수 있지만 직접 넣은 토큰과 OTP 시드는 사라진다.
@@ -604,16 +607,43 @@ picky vault-remove <이름 또는 id>... [--yes] [--json]
 - `vault-remove`는 `listVaultItems`로 이름을 id로 바꾸고, `--yes`가 있으면 500개씩 `removeVaultItems`를 보낸다(11.7의 계약 그대로: 한 트랜잭션, 지운 항목마다 기억한 허용·승인 표·알림 대기 정리, 스냅샷 한 번). `--json`은 `{ schemaVersion: 1, removed, items }`이고 `items`는 지워지기 전의 항목이다. 그사이 이미 지워진 항목은 수로 알린다.
 - Hub 페이지는 Host의 스냅샷으로 바로 따라온다.
 
-### 13.3 알려진 한계
+### 13.3 추가: `picky vault-add`
+
+```text
+picky vault-add <이름> --kind login --host <사이트>... [--username <아이디>]
+picky vault-add <이름> --kind token --host <호스트>... [--header <이름>] [--prefix <글자>] [--method <M>...] [--path <접두사>...]
+                [--off] [--for main|pickle|both] [--before direct|notify|ask] [--seconds <n>] [--deny-after <30s|5m>] [--json]
+```
+
+정한 것과 이유:
+
+- **값은 표준 입력으로만 받는다.** 인자로 받으면 프로세스 목록, 셸 기록, 에이전트의 세션 기록(도구 호출이 그대로 남는다)에 값이 남는다. 표준 입력 하나로 모든 경우가 된다. 터미널에서는 보이지 않게 묻고(프롬프트는 stderr), 파이프면 들어온 것을 읽는다. 에이전트는 `pbpaste | picky vault-add ...`로 사용자가 복사한 값을 대화를 거치지 않고 넣는다. 메인 에이전트의 상시 규칙이 이 방법을 쓰고 값을 대화나 명령줄에 넣지 말라고 적는다.
+- **값의 손질은 Hub의 추가 창과 같다.** 토큰은 앞뒤 공백과 줄바꿈을 버린다. 비밀번호는 끝의 줄바꿈 하나(파이프나 Return이 붙인 것)만 버린다. 끝의 공백은 비밀번호의 일부일 수 있다.
+- **CLI는 넣은 값의 글자 수만 말한다.** 클립보드에 다른 것이 들어 있었는지 사용자가 눈치챌 단서다. 값은 어디에도 찍지 않는다.
+- **값은 Host를 거쳐 앱의 Keychain으로 간다.** CLI는 Keychain에 직접 쓰지 않는다. `security` 도구로 쓰면 값이 그 도구의 인자가 되고, 항목의 접근 제어가 앱이 만든 것과 달라 앱이 읽을 때 암호 창이 뜬다. Host는 쓸 때마다 이미 값을 메모리로 받으므로 믿는 범위는 그대로다. 대신 "Host는 값을 클라이언트에게 보내지 않는다"는 2절의 문장이 "새 값을 값 제공자에게 한 번 넘긴다"로 바뀌었다.
+- **앱이 켜져 있어야 한다.** 값을 넣을 곳이 앱의 Keychain뿐이다. 없으면 `vaultAppUnavailable`로 끝나고 아무것도 만들지 않는다.
+- **항목을 먼저 만들고 값을 넣는다. 그동안 항목은 꺼져 있다.** 순서: Host가 이름과 id를 검사하고 항목을 꺼진 채로 만든다(스냅샷), 값 제공자에게 `vaultValueStoreRequested`를 보낸다, 앱이 Keychain에 쓰고 `completeVaultValueStore`로 답한다, Host가 항목을 켠다(`--off`면 그대로 둔다). 앱이 20초 안에 답하지 않거나, Keychain이 거절하거나, 앱이 떠나면 Host가 항목을 다시 지운다. 값을 먼저 넣는 순서(Hub의 추가)를 따르지 않은 이유는, 그러려면 앱이 "아직 목록에 없는 항목의 값"을 고아 정리에서 빼 두는 상태를 Host의 요청에 대해서도 가져야 하기 때문이다. 항목이 먼저 있으면 그 값은 처음부터 목록에 있는 항목의 값이다. 꺼진 채 만들므로 값이 없는 동안 에이전트의 목록에 나오지 않는다.
+- **OTP는 넣지 않는다.** Hub에서 하거나 에이전트에게 맡긴다(10.5).
+
+계약(7.1에 더했다): `createVaultItemWithValue { item, value }`의 답은 `vaultCommandResult { item }`이다. `vaultValueStoreRequested { requestId, itemId, field, value }`는 값 제공자 하나에게만 가고, 그 답 `completeVaultValueStore { requestId, errorCode? }`는 요청받은 연결의 것만 받는다(다른 연결의 답은 `vaultInvalid`이고 대기는 그대로다). 틀린 프레임은 필드 경로만 적어 거절한다.
+
+앱: `PickyVaultStore.keep`이 요청의 `field`에 맞는 자리(`.token`, `.password`)에 쓰고 답한다. 값은 로그와 스토어의 상태 어디에도 두지 않고, 요청 구조체는 출력해도 값을 가린다. 요청이 목록보다 먼저 온 경우(같은 연결에서는 일어나지 않는다)에는 그 항목을 "Host가 받은 추가"로 표시해 고아 정리에서 뺀다. Keychain에 쓰는 사이 Host가 항목을 지웠으면 쓴 값을 지우고 실패로 답한다.
+
+### 13.4 알려진 한계
 
 - **에이전트가 승인을 스스로 풀 수 있다**(13.1). 바꾼 것은 Hub 페이지에 바로 보이지만, 누가 언제 바꿨는지는 기록하지 않는다.
 - **에이전트가 항목을 지울 수 있고, 지운 것은 되돌릴 수 없다**(13.1). 누가 지웠는지도 기록하지 않는다. 사용 기록은 남는다(지워진 항목의 이름으로).
 - **앱이 꺼져 있는 동안 지운 항목의 값은 앱이 다시 켜질 때까지 Keychain에 남는다.**
+- **`vault-add`의 값은 Host의 메모리와 프레임 두 개를 지난다.** CLI에서 Host로, Host에서 앱으로. 로그에는 남기지 않지만, 같은 사용자의 프로세스가 세션 endpoint의 토큰으로 값 제공자인 척 등록해 두면 그동안 추가한 항목의 새 값을 받는다(3절의 "가짜 값 제공자"). 이미 저장된 값은 여전히 얻지 못한다. 편의 우선 원칙에 따라 받아들였다.
+- **에이전트가 값을 대화에 넣는 것을 CLI가 막지는 못한다.** `printf %s '<값>' | picky vault-add ...`처럼 쓰면 값이 그 세션의 기록에 남는다. 규칙은 복사한 값을 `pbpaste`로 넘기라고 적지만 약속이다.
+- **클립보드에 든 것이 맞는지 CLI는 모른다.** 글자 수만 알린다.
+- **Host가 값을 넘기고 답을 받는 사이에 멎으면** 꺼진 항목이 값 없이, 또는 값과 함께 남을 수 있다. Hub 페이지가 값 없는 항목을 표시하므로 거기서 지우거나 값을 넣는다.
 - **OTP의 승인 설정은 CLI로 못 바꾼다.** 일괄 변경과 같다.
 - **목록을 읽고 바꾸는 사이에 지워진 항목**은 바뀌지 않고, CLI가 그 수를 알린다.
 
-### 13.4 검증
+### 13.5 검증
 
 - 테스트: Host의 `session-relay-vault.test.ts`(등록 없는 연결이 목록을 받고 스냅샷은 받지 않음, 설정을 바꾸면 등록한 앱에 스냅샷 한 번, CLI 연결이 화면으로 세어지지 않음, 그 밖의 관리 명령은 여전히 거절), `vault-protocol.test.ts`(`contracts/vault/cli/`의 fixture), CLI의 `vault-cli.test.ts`(옵션이 만드는 patch와 거절되는 조합, 이름과 id로 찾기, 걸러 보기, 한 줄의 모양, `--yes` 전의 확인 문장), `picky-runtime-contract.test.ts`(메인 에이전트 규칙). 삭제: `session-relay-vault.test.ts`(등록 없는 연결의 `removeVaultItems`가 지우고 등록한 앱에 스냅샷 한 번, 단건 명령과 추가는 여전히 거절), 앱의 `PickyVaultStoreTests`(스냅샷에서 빠진 항목의 값과 OTP 시드가 바로 지워지고 남은 항목의 값은 그대로. 고친 줄을 빼면 실패한다).
-- 실제 Host(2026-11-14, 임시 폴더의 mock 런타임 Host에 빌드한 CLI): 목록, `--off` 걸러 보기, 두 항목 끄기, `--on --for picky --before notify --seconds 10`, `--before ask`로 제한 지우기, `--json`, 없는 이름(종료 1, 아무것도 안 바뀜), 틀린 옵션(종료 64), Task 워커 표시가 있을 때 거절(종료 77)을 확인했다. 등록한 클라이언트는 변경 네 번에 스냅샷 네 번을 받았다. 삭제도 같은 방식으로 봤다: `--yes` 없이는 이름만 말하고 목록이 그대로(종료 64), 없는 이름이 섞이면 하나도 안 지움(종료 1), `--yes`로 두 개와 한 개를 지우자 목록이 비고 등록한 클라이언트가 스냅샷 두 번을 받음, Task 워커에서는 거절(종료 77).
-- 확인하지 못한 것: 실행 중인 실제 앱의 Hub 페이지가 CLI의 변경을 따라오는 화면, CLI로 지운 뒤 실제 Keychain에서 값이 사라지는 것(스토어 테스트는 메모리 저장소로 본다), 메인 에이전트가 말로 받은 요청을 이 CLI로 처리하는 실제 턴.
+- 실제 Host(2026-11-14, 임시 폴더의 mock 런타임 Host에 빌드한 CLI): 목록, `--off` 걸러 보기, 두 항목 끄기, `--on --for picky --before notify --seconds 10`, `--before ask`로 제한 지우기, `--json`, 없는 이름(종료 1, 아무것도 안 바뀜), 틀린 옵션(종료 64), Task 워커 표시가 있을 때 거절(종료 77)을 확인했다. 등록한 클라이언트는 변경 네 번에 스냅샷 네 번을 받았다. 추가(13.3)도 같은 Host에 앱 대역(값 제공자로 등록해 받은 값을 기억하고 답하는 Node 클라이언트)을 붙여 봤다: 앱이 없으면 `vaultAppUnavailable`로 끝나고 항목이 없음, 로그인과 토큰이 켜진 채 들어가고 대역이 받은 값은 비밀번호는 끝의 공백까지 그대로, 토큰은 앞뒤 공백이 빠진 것, `--off`와 설정 옵션 반영, 겹치는 이름·빈 값·틀린 호스트·다른 종류의 옵션 거절, Keychain 거절 때 항목이 남지 않음, Task 워커에서 거절. 끝난 뒤 값이 CLI 출력, Host와 데몬의 stdout, 지원 폴더의 모든 파일(`picky.db`와 로그 포함)에 없는 것을 확인했다. 터미널 입력은 pty로 봤다: 프롬프트만 나오고 친 글자는 화면에 찍히지 않았다. 삭제도 같은 방식으로 봤다: `--yes` 없이는 이름만 말하고 목록이 그대로(종료 64), 없는 이름이 섞이면 하나도 안 지움(종료 1), `--yes`로 두 개와 한 개를 지우자 목록이 비고 등록한 클라이언트가 스냅샷 두 번을 받음, Task 워커에서는 거절(종료 77).
+- 추가의 테스트: Host의 `vault-service.test.ts`(값이 맞는 자리로 감, 앱이 답하기 전에는 꺼져 있고 에이전트의 목록에 없음, 앱 없음·시간 초과·Keychain 거절·앱이 떠남에서 항목이 남지 않음, 요청받은 앱의 답만 받음, 이름과 id 검사가 값을 넘기기 전), `session-relay-vault.test.ts`(값이 값 제공자 말고는 CLI·다른 화면·데몬·로그 어디에도 없음, 틀린 프레임의 오류가 값을 되풀이하지 않음), CLI의 `vault-cli.test.ts`(옵션이 만드는 항목, 거절되는 조합, 값의 손질), 앱의 `PickyVaultStoreTests`(자리에 맞게 보관하고 답에 값이 없음, Keychain 실패, 그사이 지워진 항목, 목록보다 먼저 온 요청)와 `PickyVaultProtocolContractTests`(이벤트 디코드와 값이 출력되지 않음).
+- 확인하지 못한 것: 실제 앱이 `vault-add`의 값을 진짜 Keychain에 넣고 그 항목으로 로그인이나 요청이 되는 것(앱 대역과 메모리 저장소로만 봤다), 실행 중인 실제 앱의 Hub 페이지가 CLI의 변경을 따라오는 화면, CLI로 지운 뒤 실제 Keychain에서 값이 사라지는 것(스토어 테스트는 메모리 저장소로 본다), 메인 에이전트가 말로 받은 요청을 이 CLI로 처리하는 실제 턴.

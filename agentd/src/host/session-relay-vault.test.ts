@@ -672,6 +672,89 @@ describe("the CLI, which connects without registering (13)", () => {
     expect((snapshots.at(-1)?.items as Array<{ id: string }>).map((each) => each.id)).toEqual(["import-2"]);
   });
 
+  describe("adding an item with its value (13.3)", () => {
+    const VALUE = "cli-added-value-7d1f";
+    const add = (id: string, fields: object = {}) => command(id, "createVaultItemWithValue", { item: item({ approval: "notify" }), value: VALUE, ...fields });
+    async function openApp(): Promise<ReturnType<typeof connect>> {
+      const app = connect();
+      app.send(register("r1", ["vault", "vaultValues"]));
+      await network.quiesce();
+      return app;
+    }
+    const storeRequest = (app: ReturnType<typeof connect>) => app.client.framesOfType("vaultValueStoreRequested").at(-1);
+
+    it("hands the value to the app only, and answers the CLI with the item once the app has kept it", async () => {
+      const app = await openApp();
+      const bystander = connect();
+      bystander.send(register("r2", ["vault"]));
+      const cli = connect();
+      cli.send(add("a1"));
+      await network.quiesce();
+
+      expect(storeRequest(app)).toMatchObject({ itemId: "item-1", field: "token", value: VALUE });
+      expect(cli.client.framesOfType("vaultCommandResult")).toEqual([]);
+      app.send(command("s1", "completeVaultValueStore", { requestId: storeRequest(app)!.requestId }));
+      await network.quiesce();
+
+      expect(cli.client.framesOfType("vaultCommandResult").at(-1)).toMatchObject({ commandId: "a1", item: { id: "item-1", name: "Sentry API", enabled: true, approval: "notify" } });
+      expect(cli.client.frames.filter((frame) => frame.type === "ack" && frame.commandId === "a1")).toHaveLength(1);
+      expect(app.client.framesOfType("vaultSnapshot").at(-1)).toMatchObject({ items: [{ id: "item-1", enabled: true }] });
+      // The value went to the value holder and nowhere else: not back to the CLI, not to another screen, not to a daemon, not to a log.
+      const elsewhere = [cli.client.frames, bystander.client.frames, primary.current.frames, app.client.frames.filter((frame) => frame.type !== "vaultValueStoreRequested"), logged];
+      expect(JSON.stringify(elsewhere)).not.toContain(VALUE);
+    });
+
+    it("says vaultAppUnavailable and creates nothing when no app holds the values", async () => {
+      const cli = connect();
+      cli.send(add("a1"));
+      await network.quiesce();
+
+      expect(cli.client.framesOfType("error")).toMatchObject([{ commandId: "a1", code: "vaultAppUnavailable" }]);
+      expect(vault.snapshot().items).toEqual([]);
+    });
+
+    it("removes the item again when the app's Keychain refuses, and tells the CLI why", async () => {
+      const app = await openApp();
+      const cli = connect();
+      cli.send(add("a1"));
+      await network.quiesce();
+      app.send(command("s1", "completeVaultValueStore", { requestId: storeRequest(app)!.requestId, errorCode: "vaultKeychainFailed" }));
+      await network.quiesce();
+
+      expect(cli.client.framesOfType("error")).toMatchObject([{ commandId: "a1", code: "vaultKeychainFailed" }]);
+      expect(vault.snapshot().items).toEqual([]);
+      expect(app.client.framesOfType("vaultSnapshot").at(-1)).toMatchObject({ items: [] });
+    });
+
+    it("does not take another connection's word that the value was kept", async () => {
+      const app = await openApp();
+      const cli = connect();
+      cli.send(add("a1"));
+      await network.quiesce();
+      const stranger = connect();
+      stranger.send(command("s1", "completeVaultValueStore", { requestId: storeRequest(app)!.requestId }));
+      await network.quiesce();
+
+      expect(stranger.client.framesOfType("error")).toMatchObject([{ commandId: "s1", code: "vaultInvalid" }]);
+      expect(cli.client.framesOfType("vaultCommandResult")).toEqual([]);
+      expect(vault.snapshot().items).toMatchObject([{ enabled: false }]);
+    });
+
+    it("refuses a frame that does not fit without repeating any of it", async () => {
+      await openApp();
+      const cli = connect();
+      cli.send(add("a1", { value: "" }));
+      cli.send(add("a2", { value: `${VALUE}${"x".repeat(16_384)}` }));
+      cli.send(add("a3", { item: { ...item(), name: "" } }));
+      await network.quiesce();
+
+      const errors = cli.client.framesOfType("error");
+      expect(errors.map((frame) => [frame.commandId, frame.code])).toEqual([["a1", "vaultInvalid"], ["a2", "vaultInvalid"], ["a3", "vaultInvalid"]]);
+      expect(JSON.stringify([errors, logged])).not.toContain(VALUE);
+      expect(vault.snapshot().items).toEqual([]);
+    });
+  });
+
   it("is still refused everything else: creating, the single-item commands, and reading the use log", async () => {
     vault.createItems([login(1)]);
     const cli = connect();

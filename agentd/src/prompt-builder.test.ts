@@ -136,7 +136,7 @@ describe("neutral prompt builder", () => {
     });
 
     expect(prompt.text.startsWith("# Picky Pickle task\n\n## Handoff title\n셀렉 결제 프론트·백엔드 원인 조사")).toBe(true);
-    expect(prompt.text.indexOf("## Handoff title")).toBeLessThan(prompt.text.indexOf("You are Pickle, a delegated Pi agent"));
+    expect(prompt.text.indexOf("## Handoff title")).toBeLessThan(prompt.text.indexOf("You are Pickle, a delegated agent"));
   });
 
   it("includes user-drawn ink marks as screen-region context", () => {

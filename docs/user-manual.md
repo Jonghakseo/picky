@@ -820,8 +820,8 @@ If the composer text starts with `!` or `!!`, Picky visually switches into Bash 
 
 | Prefix | Meaning |
 | --- | --- |
-| `! command` | Run bash; include output in Pi context. |
-| `!! command` | Run bash; exclude output from Pi context. |
+| `! command` | Run bash; include output in agent context. |
+| `!! command` | Run bash; exclude output from agent context. |
 
 Visual cues:
 
@@ -918,7 +918,7 @@ If the Mac goes offline in the middle of a model request (the lid closed or Wi-F
 
 ### 8.12 Extension message bubbles
 
-Other Pi extension messages, such as `web-search-content-ready` or `prompt-suggest-lite-status`, can appear in the conversation with their `customType` label. Long messages start collapsed with a preview of each blank-line separated block, up to ten lines. Click the header to expand the full output, or right-click to copy it or open it in the report viewer.
+Other extension messages, such as `web-search-content-ready` or `prompt-suggest-lite-status`, can appear in the conversation with their `customType` label. Long messages start collapsed with a preview of each blank-line separated block, up to ten lines. Click the header to expand the full output, or right-click to copy it or open it in the report viewer.
 
 Extension notices show up to four lines or 180 characters; **Expand** shows the rest in the bubble.
 

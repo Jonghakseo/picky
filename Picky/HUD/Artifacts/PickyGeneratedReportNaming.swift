@@ -12,7 +12,7 @@ enum PickyGeneratedReportNaming {
         switch message.kind {
         case .userText: ("Request", "request")
         case .agentText: ("Response", "response")
-        case .system where message.notifyType != nil: ("Pi Extension Notice", "notify")
+        case .system where message.notifyType != nil: ("Extension Notice", "notify")
         case .system: ("System message", "system")
         default: ("Message", "message")
         }

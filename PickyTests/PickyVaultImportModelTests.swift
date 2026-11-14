@@ -142,6 +142,23 @@ struct PickyVaultImportModelTests {
         #expect(finished == [.file])
     }
 
+    @Test func theSettingsChosenOnTheReviewScreenAreNotKeptForTheNextRead() async throws {
+        let (store, _) = makeStore()
+        let csv = Data("name,url,username,password\nGitHub,https://github.com/login,me,pw\n".utf8)
+        let model = PickyVaultImportModel(
+            store: store,
+            environment: .init(chrome: PickyChromeSource(root: URL(fileURLWithPath: "/nonexistent"), keyProvider: FixedKey()), readFile: { _ in csv }, trash: { _ in true })
+        )
+        model.source = .file
+        model.readFile(at: URL(fileURLWithPath: "/tmp/export.csv"))
+        await wait(for: model) { isReview($0) }
+
+        model.settings = PickyVaultImportSettings(subject: .main, approval: .direct)
+        model.reset()
+
+        #expect(model.settings == PickyVaultImportSettings())
+    }
+
     // MARK: - Importing again
 
     @Test func importingAgainFromAChromeGroupOpensOnThatProfileAndFallsBackToTheFirstOne() async throws {

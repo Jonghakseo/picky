@@ -186,10 +186,11 @@ struct PickyHubVaultContent: View {
         .pickyHubInputChrome(isFocused: isSearchFocused)
     }
 
-    /// Bulk edit changes what the tab and the search leave in the list, so it sits beside them.
+    /// Bulk edit changes what the tab and the search leave in the list, so it sits beside them. It waits while a group's removal
+    /// runs: the removal takes the items that are off as the list shows them, which a "turn on" still on its way would not show.
     @ViewBuilder
     private var actionButtons: some View {
-        PickyHubButton(title: "vault.bulk", role: .secondary, systemImage: "slider.horizontal.3", isEnabled: hasBulkTarget, action: presentBulk)
+        PickyHubButton(title: "vault.bulk", role: .secondary, systemImage: "slider.horizontal.3", isEnabled: hasBulkTarget && removingGroups.isEmpty, action: presentBulk)
         PickyHubButton(title: "vault.import", role: .secondary, systemImage: "square.and.arrow.down", action: { presentImport() })
         PickyHubButton(title: "vault.add", role: .primary, systemImage: "plus", action: presentAdd)
     }
@@ -416,10 +417,13 @@ struct PickyHubVaultContent: View {
         let target = PickyVaultBulkTarget.make(store.visibleItems, tab: tab, query: query, expanded: expandedGroups)
         guard !target.isEmpty else { return }
         var presentationID: UUID?
-        let id = modalHost.present(width: 460, accessibilityLabel: L10n.t("vault.bulk")) {
+        // Esc, the backdrop, the close button, and "Cancel" all end in `modalHost.dismiss()`, which asks the gate first.
+        let gate = PickyHubVaultBulkGate()
+        let id = modalHost.present(width: 460, accessibilityLabel: L10n.t("vault.bulk"), canDismiss: { gate.allowsClose }) {
             PickyHubVaultBulkDialog(
                 store: store,
                 target: target,
+                gate: gate,
                 onCancel: { [weak modalHost] in modalHost?.dismiss() },
                 onFinished: { outcome in
                     failure = PickyVaultBulkChange.note(for: outcome)

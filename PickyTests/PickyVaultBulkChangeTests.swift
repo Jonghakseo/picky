@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 @testable import Picky
 
@@ -132,12 +133,29 @@ struct PickyVaultBulkChangeTests {
         var commands: [PickyCommandEnvelope] = []
         var absentIDs: Set<String> = []
         var refusesAfter: Int?
+        /// Keeps each answer until `release()`, as a Host that is slow to answer.
+        var holds = false
+        private var held: [(PickyCommandEnvelope, Int)] = []
         weak var store: PickyVaultStore?
 
         func receive(_ command: PickyCommandEnvelope) {
             guard command.type == .updateVaultItems else { return }
             commands.append(command)
-            let count = commands.count
+            if holds {
+                held.append((command, commands.count))
+            } else {
+                answer(command, count: commands.count)
+            }
+        }
+
+        func release() {
+            let waiting = held
+            held = []
+            holds = false
+            for (command, count) in waiting { answer(command, count: count) }
+        }
+
+        private func answer(_ command: PickyCommandEnvelope, count: Int) {
             Task { @MainActor [weak self] in
                 guard let self, let store = self.store else { return }
                 if let after = self.refusesAfter, count > after {
@@ -197,5 +215,50 @@ struct PickyVaultBulkChangeTests {
         #expect(outcome == PickyVaultStore.UpdateOutcome(updated: 500, failed: 703))
         #expect(store.items.filter(\.enabled).count == 500)
         #expect(PickyVaultBulkChange.note(for: outcome) != nil)
+    }
+
+    // MARK: - The dialog while the change is on its way
+
+    /// Regression (review of 6ffba36ed): the dialog hid its close button while the change ran, but Esc and the backdrop still closed
+    /// it. The page under it could then start a group's removal, which takes the items that are off as the list shows them, before
+    /// the answer to a "turn on" had reached that list.
+    @Test func theDialogCannotBeClosedUntilTheHostHasAnswered() async {
+        let (store, host) = makeStore(items: [login("a", source: personal), login("b", source: personal)])
+        host.holds = true
+        let target = PickyVaultBulkTarget.make(store.visibleItems, tab: .all, query: "", expanded: [])
+        let gate = PickyHubVaultBulkGate()
+        let modalHost = PickyHubModalHost()
+        let id = modalHost.present(accessibilityLabel: "Bulk edit", canDismiss: { gate.allowsClose }) { EmptyView() }
+
+        let running = Task { @MainActor in await gate.apply(PickyVaultBulkChange(enabled: true), to: target, in: store) }
+        for _ in 0..<400 where host.commands.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(host.commands.count == 1)
+
+        // What Esc and a click on the backdrop do.
+        modalHost.dismiss()
+        #expect(modalHost.presentationID == id)
+        // A second press of the button sends nothing more.
+        #expect(await gate.apply(PickyVaultBulkChange(enabled: true), to: target, in: store) == nil)
+        #expect(host.commands.count == 1)
+
+        host.release()
+        let outcome = await running.value
+        #expect(outcome == PickyVaultStore.UpdateOutcome(updated: 2, failed: 0))
+        #expect(store.items.map(\.enabled) == [true, true])
+        modalHost.dismiss(ifPresenting: id)
+        #expect(modalHost.presentationID == nil)
+    }
+
+    /// A Host that never takes the change does not hold the dialog open for good: the refusal ends the run.
+    @Test func aRefusedChangeLetsTheDialogCloseAgain() async {
+        let (store, host) = makeStore(items: [login("a")])
+        host.refusesAfter = 0
+        let target = PickyVaultBulkTarget.make(store.visibleItems, tab: .all, query: "", expanded: [])
+        let gate = PickyHubVaultBulkGate()
+
+        let outcome = await gate.apply(PickyVaultBulkChange(enabled: true), to: target, in: store)
+
+        #expect(outcome == PickyVaultStore.UpdateOutcome(updated: 0, failed: 1))
+        #expect(gate.allowsClose)
     }
 }

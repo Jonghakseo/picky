@@ -61,7 +61,7 @@ nonisolated struct PickyVaultImportPlan: Equatable, Sendable {
     var updates: [Update] = []
     var unchanged: [Unchanged] = []
     var skipped: [Skipped] = []
-    /// Logins that shared a site and a username with a newer one of the same source; only the newer is kept.
+    /// Logins that shared a site and a username with a newer one of the same source, or met a kept item another line met; only one is used.
     var merged = 0
     /// How many logins the source gave.
     var read = 0
@@ -115,18 +115,30 @@ nonisolated struct PickyVaultImportPlan: Equatable, Sendable {
                 keptLogins["\(host)\n\(item.target.username ?? "")"] = item
             }
         }
+        // Lines that meet one kept item (a login of several sites is found under each) are one entry, placed where the first met it.
+        var keptItems: [PickyVaultItem] = []
+        var linesOfKept: [String: [Valid]] = [:]
         for login in winners {
             if let item = keptLogins["\(login.host)\n\(login.username)"] {
-                if passwordMatches(item, login.password) {
-                    plan.unchanged.append(Unchanged(name: item.name, host: login.host, username: login.username))
-                } else {
-                    plan.updates.append(Update(itemID: item.id, name: item.name, host: login.host, username: login.username, password: login.password))
-                }
+                if linesOfKept[item.id] == nil { keptItems.append(item) }
+                linesOfKept[item.id, default: []].append(login)
                 continue
             }
             let name = PickyVaultImportNaming.name(for: login.name, host: login.host, username: login.username, taken: takenNames)
             takenNames.insert(PickyVaultImportNaming.key(name))
             plan.new.append(NewLogin(name: name, host: login.host, username: login.username, password: login.password))
+        }
+        for item in keptItems {
+            let lines = linesOfKept[item.id, default: []]
+            plan.merged += lines.count - 1
+            // A line that is the password Vault holds leaves the item alone; otherwise the most recent line, at a tie the later one.
+            if let held = lines.first(where: { passwordMatches(item, $0.password) }) {
+                plan.unchanged.append(Unchanged(name: item.name, host: held.host, username: held.username))
+            } else {
+                var latest = lines[0]
+                for line in lines.dropFirst() where line.recency >= latest.recency { latest = line }
+                plan.updates.append(Update(itemID: item.id, name: item.name, host: latest.host, username: latest.username, password: latest.password))
+            }
         }
         return plan
     }

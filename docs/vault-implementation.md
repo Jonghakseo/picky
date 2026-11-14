@@ -159,10 +159,11 @@ VaultItem {
 
 | 명령 | 필드 |
 | --- | --- |
-| `createVaultItem` | `item`: `id`, `name`, `kind`, `target`, 선택으로 `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds` |
+| `createVaultItem` | `item`: `id`, `name`, `kind`, `target`, 선택으로 `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`, `source`(11.7) |
 | `createVaultItems` | `items`: 1~500개. 각각 `createVaultItem`의 `item`과 같다. 답은 `created`, `rejected`(11.4) |
 | `updateVaultItem` | `itemId`, `patch`: `name`, `target`, `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 준 것만 |
 | `removeVaultItem` | `itemId` |
+| `removeVaultItems` | `itemIds`: 1~500개. 답은 `removed`(11.7) |
 | `listVaultUses` | 선택으로 `itemId`, `limit`(기본 50, 최대 200) |
 | `revokeVaultGrant` | `itemId`, `sessionId` |
 | `resolveVaultNotice` | `noticeId`, `action`: `cancel` 또는 `useNow` |
@@ -173,7 +174,7 @@ VaultItem {
 | 이벤트 | 필드 |
 | --- | --- |
 | `vaultSnapshot` | `revision`, `items`, `grants`(`itemId`, `sessionId`, `sessionLabel?`, `createdAt`), `notices`(`id`, `itemId`, `itemName`, `requester`, `route`, `target`, `secrets?`, `startedAt`, `firesAt`) |
-| `vaultCommandResult` | `commandId`, 선택으로 `item`, `uses`, `created`(만든 id, 보낸 순서), `rejected`(`index`, `code`: `vaultInvalid` 또는 `vaultNameTaken`). 뒤의 둘은 `createVaultItems`의 답에만 있다 |
+| `vaultCommandResult` | `commandId`, 선택으로 `item`, `uses`, `created`(만든 id, 보낸 순서), `rejected`(`index`, `code`: `vaultInvalid` 또는 `vaultNameTaken`), `removed`(지운 id, 보낸 순서). `created`와 `rejected`는 `createVaultItems`의 답에만, `removed`는 `removeVaultItems`의 답에만 있다 |
 | `vaultValueRequested` | `requestId`, `itemId`, `field`(`token`). 값 제공자 하나에게만 보낸다 |
 
 `requester`는 `{ kind: "main" | "pickle", sessionId, label? }`. `target`은 사람이 읽는 문자열(`GET api.example.com/v1/issues?state=open`)이다. 메서드, 호스트, 경로, 그리고 에이전트가 쓴 쿼리를 그대로 담는다(`?_method=DELETE` 같은 것을 사용자가 봐야 한다). 쿼리에는 에이전트가 쓴 요청 값만 있고 자격 증명은 없다. 전체 300자를 넘으면 `…`로 자른다. 승인 창, 알림, 사용 기록이 같은 문자열을 쓴다.
@@ -304,7 +305,7 @@ VaultItem {
 }
 ```
 
-`picky.db`의 다음 마이그레이션이 `vault_items`에 `otp` 열(JSON, NULL 가능)을 더한다. 그 다음(26번)은 `vault_uses`에 `secrets` 열(JSON 배열, NULL 가능)을 더한다. 이전 행은 그대로 두고 값을 채우지 않는다. Keychain account는 `<itemId>.password`, `<itemId>.otp`(otpauth URI)다.
+`picky.db`의 다음 마이그레이션이 `vault_items`에 `otp` 열(JSON, NULL 가능)을 더한다. 그 다음(26번)은 `vault_uses`에 `secrets` 열(JSON 배열, NULL 가능)을, 그 다음(27번)은 `vault_items`에 `source` 열(JSON, NULL 가능. 11.7)을 더한다. 열이 이미 있으면 건너뛴다. 이전 행은 그대로 두고 값을 채우지 않는다. Keychain account는 `<itemId>.password`, `<itemId>.otp`(otpauth URI)다.
 
 기억한 허용은 `(itemId, sessionId, secret)`에 묶인다. `secret`은 `primary`(토큰, 비밀번호) 또는 `otp`다.
 
@@ -345,7 +346,7 @@ VaultItem {
 | `createVaultItem` | `item.kind`가 `login`이면 `target`은 `{ hosts, username }` |
 | `updateVaultItem` | `patch.otp`: 객체면 등록 또는 설정 변경, `null`이면 해제 |
 | `revokeVaultGrant` | 선택 `secret`. 없으면 그 세션의 둘 다 |
-| `vaultSnapshot` | 항목에 `otp`, 허용에 `secret`, 알림에 `route`와 `secrets?` |
+| `vaultSnapshot` | 항목에 `otp`와 `source?`(11.7), 허용에 `secret`, 알림에 `route`와 `secrets?` |
 | `vaultCommandResult` (`uses`) | 사용 기록에 `secrets?`. 브라우저 경로의 `target`은 페이지만이다 |
 | `vaultValueRequested` | `field`: `token`, `password`, `otpCode` |
 | `completeVaultValueRequest` | `otpCode`의 답에 `expiresInSeconds` |
@@ -462,9 +463,49 @@ list item += { username?: string, hasOtp?: boolean, otpApproval?: ... }
 - **한글 등 비ASCII 호스트는 가져오지 않는다.** 앱은 punycode로 바꾸지 않는다. Chrome은 이미 punycode로 저장하므로 CSV를 손으로 고친 경우에만 해당한다.
 - **20MB를 넘는 CSV는 읽지 않는다.**
 
+### 11.7 가져온 항목의 묶음 (2026-11-14 사용자 결정: 화면에서 묶기)
+
+한 번에 수백 개가 들어오면 꺼진 줄들이 실제로 쓰는 항목을 묻는다. 묶는 것은 화면뿐이다. 항목마다의 켬/끔과 사용 설정은 그대로이고, 스위치 하나로 여럿을 켜는 길은 두지 않는다.
+
+**출처.** 가져온 항목은 어디서 왔는지를 가진다.
+
+```ts
+VaultItem {
+  ...
+  source?: { kind: "chrome" | "file", label?: string }   // label은 1~80자. chrome이면 프로필의 표시 이름, file이면 없다
+}
+```
+
+- `createVaultItem`과 `createVaultItems`의 `item`에 실어 보낸다(token과 login 모두). 만든 뒤에는 바뀌지 않는다. `updateVaultItem`의 `patch`에는 `source`가 없고, 실려 와도 스키마가 조용히 버리며 저장된 출처는 그대로다. `label`이 비었거나 80자를 넘거나 제어 문자가 있거나 `kind`가 `chrome`, `file`이 아니면 그 항목은 `vaultInvalid`로 거절된다. 저장된 JSON이 깨졌으면 출처 없음으로 읽는다(항목은 남는다).
+- `picky.db` 27번 마이그레이션이 `vault_items`에 `source` 열(JSON, NULL 가능)을 더한다. 이전 행은 출처가 없고 묶이지 않는다.
+- 에이전트의 목록(`vault_list`)에는 싣지 않는다.
+- 다시 가져와 비밀번호만 갱신된 항목의 출처는 그대로다(직접 추가한 항목은 출처 없이 남는다).
+
+**목록 규칙(앱의 순수 함수).** 묶음 하나는 `kind`와 `label`이 같은 항목들이다.
+
+- 묶음에 접히는 것은 출처가 있고 **꺼진** 항목뿐이다. 켠 항목은 출처가 있어도 보통 줄로 목록에 나온다. 켜면 묶음에서 목록으로 올라오고 끄면 다시 들어간다.
+- 출처가 없는 항목은 꺼져 있어도 보통 줄이다.
+- "전체"와 "꺼짐" 탭: 보통 줄들 아래에 묶음 줄(접힌 채 시작). "사용 중" 탭에는 묶음 줄이 없다.
+- 찾기에 글자가 있으면 묶지 않고 맞는 항목을 모두 보통 줄로 보여 준다. 그래서 펼치지 않고도 찾아서 켤 수 있다.
+- 묶음 줄: 이름(`Chrome에서 가져옴`과 프로필, 또는 `파일에서 가져옴`), 꺼진 수, 펼치기, 메뉴(다시 가져오기, 꺼진 N개 지우기). 펼친 상태는 창이 열려 있는 동안만 기억한다.
+- 묶음 안은 이름순이다. 한 번에 가져온 항목은 만든 시각이 같아 목록의 차례(만든 시각, id)로는 뒤섞인다.
+- 탭의 수는 지금처럼 항목 수다.
+
+**여러 항목 지우기.**
+
+| 명령 | 필드 |
+| --- | --- |
+| `removeVaultItems` | `itemIds`: 1~500개 |
+
+답은 `vaultCommandResult { commandId, removed: string[] }`와 ack다. `removed`는 실제로 지운 id(보낸 순서)이고, 없는 id는 건너뛴다. 한 트랜잭션이고 쓰기가 실패하면 하나도 지우지 않고 `vaultWriteFailed`다. 지운 항목마다 `removeVaultItem`과 같은 정리(기억한 허용, 승인 표, 알림 대기, 마지막 OTP 기록. 한 함수를 같이 쓴다)를 한다. 알림 대기 중이던 사용은 `removeVaultItem`처럼 `vaultChanged`로 끝난다. `itemIds`가 없거나 비었거나 500개를 넘으면 명령 전체가 `vaultInvalid`다. 스냅샷은 한 번, 하나도 지우지 못했으면 나가지 않는다.
+
+앱의 순서: 확인 창("꺼진 로그인 N개를 지울까요?" Chrome에 저장된 비밀번호는 그대로라고 알린다), 500개씩 `removeVaultItems`, `removed`의 Keychain 값(`.password`, `.otp`)을 지운다. 묶음에서 지우는 것은 꺼진 항목뿐이라 쓰고 있는 로그인은 지워지지 않는다.
+
+**다시 가져오기.** 가져오기 창을 그 출처로 연다(chrome이면 그 프로필을 고른 채, file이면 파일 탭).
+
 ### 11.6 검증
 
-- 테스트: Host의 `session-relay-vault.test.ts`(일부 거절, 이름 겹침, 스냅샷 한 번, 쓰기 실패 때 하나도 남지 않음, 500개와 501개), 앱의 `PickyVaultCSVReaderTests`, `PickyChromeSourceTests`(openssl로 만든 기준값의 임시 SQLite), `PickyVaultImportPlanTests`, `PickyVaultImportStoreTests`(거절된 값 지우기, 갱신, 가져오는 도중의 고아 정리), 계약 fixture의 양쪽 테스트. Host에 500개를 넣는 데 메모리 DB로 23ms였다.
+- 테스트: Host의 `session-relay-vault.test.ts`(일부 거절, 이름 겹침, 스냅샷 한 번, 쓰기 실패 때 하나도 남지 않음, 500개와 501개, `removeVaultItems`의 일부 없음·되풀이·쓰기 실패), `vault-service.test.ts`(출처의 저장과 patch로 안 바뀜, 지울 때의 정리), `vault-store.test.ts`(27번 마이그레이션), 앱의 `PickyVaultCSVReaderTests`, `PickyChromeSourceTests`(openssl로 만든 기준값의 임시 SQLite), `PickyVaultImportPlanTests`, `PickyVaultImportStoreTests`(거절된 값 지우기, 갱신, 가져오는 도중의 고아 정리), 계약 fixture의 양쪽 테스트. Host에 500개를 넣는 데 메모리 DB로 23ms였다.
 - 실제 Chrome(2026-11-14, VM, macOS 27.0, Chrome 157, 실제 모델): Chrome의 비밀번호 관리자에 가짜 로그인 6개를 넣고 확인했다.
   - 형식. `password_value`는 모두 `v10`이고 길이가 3 + 16의 배수다. 실제 키체인 키와 위 방식으로 6개가 모두 풀렸다(한글, 따옴표와 쉼표가 든 값 포함). "저장 안 함" 행은 `blacklisted_by_user = 1`에 값이 비어 있다. 가져온 행의 `date_last_used`는 0이라 `date_created`로 견준다.
   - 바로 읽기. 키체인 창 두 번을 허용하자 6개를 읽어 4개를 새로 넣고 `http` 2개를 이유와 함께 뺐다. Host에는 꺼진 항목 4개가 생겼고 같은 사이트의 둘째 계정은 `호스트 (아이디)` 이름을 받았다. 임시 폴더에 사본이 남지 않았다.
@@ -474,3 +515,4 @@ list item += { username?: string, hasOtp?: boolean, otpApproval?: ... }
   - 끝까지. 가져온 로그인을 켜고 에이전트에게 로그인을 시키자 사이트가 받은 비밀번호가 Chrome에 넣은 값과 같았다.
   - "항상 허용"을 두 번 누른 뒤에는 창 없이 읽혔다.
 - 확인하지 못한 것: 수백 개를 가져왔을 때 목록의 스크롤 속도(목록은 `LazyVStack`으로 바꿨다), 프로필이 여럿인 Chrome, 끌어다 놓기, 가져오는 도중 앱이 꺼지는 실제 경우(새 프로세스로 흉내 낸 테스트만 있다).
+- 묶음(11.7. 2026-11-14, 같은 VM, Chrome에 가짜 로그인 306개): 300개를 가져오는 데 2초가 안 걸렸고 목록에는 `Chrome에서 가져옴 · 내 Chrome` 한 줄이 늘었다. 27번 마이그레이션 뒤 이전 항목은 출처 없이 보통 줄로 남았다. 찾기는 묶음을 풀어 맞는 항목을 보여 줬고, 거기서 하나를 켜자 보통 줄로 올라오고 묶음은 299개가 됐다. "꺼진 299개 지우기"는 Host에서 299개를 지우고 Keychain 값도 308개에서 9개로 줄였으며 켠 항목은 남았다. 다시 읽자 299개가 새로, 켠 항목은 "이미 같은 항목"으로 나왔다. 묶음 메뉴의 "다시 가져오기"는 그 프로필을 고른 채 열렸다. 묶음 안과 찾기 결과가 무작위 id 순으로 나오는 것을 이때 찾아 이름순으로 고쳤다(Host의 목록은 만든 시각, 이름, id 순). 펼친 300줄의 스크롤 속도는 재지 못했다(VM의 입력 도구에 스크롤이 없다).

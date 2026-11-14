@@ -737,6 +737,111 @@ describe("managing items", () => {
   });
 });
 
+describe("where an imported item came from (11.7)", () => {
+  const imported = (overrides: Partial<Extract<VaultItemDraft, { kind: "login" }>> = {}): VaultItemDraft => ({
+    id: "login-1", name: "github.com", kind: "login", target: { hosts: ["github.com"], username: "me" }, enabled: false, source: { kind: "chrome", label: "개인" }, ...overrides,
+  });
+
+  it("is kept from create and createItems, shown in the snapshot, and read again from the store", () => {
+    service.createItem(imported());
+    service.createItems([
+      imported({ id: "login-2", name: "shop.example.net", target: { hosts: ["shop.example.net"], username: "" }, source: { kind: "file" } }),
+      imported({ id: "login-3", name: "work.example.com", target: { hosts: ["work.example.com"], username: "" } }),
+    ]);
+    const bySource = new Map(screen.latest.items.map((item) => [item.id, item.source]));
+    expect(bySource).toEqual(new Map([["login-1", { kind: "chrome", label: "개인" }], ["login-2", { kind: "file" }], ["login-3", { kind: "chrome", label: "개인" }]]));
+    expect(new Map(new VaultStore(database).list().map((item) => [item.id, item.source]))).toEqual(bySource);
+    service.createItem(draft());
+    expect(store.get("item-1")).not.toHaveProperty("source");
+  });
+
+  it("is refused when the label is empty, too long, or holds a control character", () => {
+    const bad = ["", "x".repeat(81), "line\nbreak"].map((label, index) => imported({ id: `bad-${index}`, name: `bad-${index}.example.com`, source: { kind: "chrome", label } }));
+    expect(service.createItems([...bad, { ...imported({ id: "bad-kind" }), source: { kind: "csv" } }]).rejected.map((each) => each.code)).toEqual(["vaultInvalid", "vaultInvalid", "vaultInvalid", "vaultInvalid"]);
+    expect(service.snapshot().items).toEqual([]);
+  });
+
+  it("does not change when the item is updated, even if the patch carries one", () => {
+    service.createItem(imported());
+    const updated = service.updateItem("login-1", { enabled: true, name: "GitHub", source: { kind: "file" } } as never);
+    expect(updated).toMatchObject({ enabled: true, name: "GitHub", source: { kind: "chrome", label: "개인" } });
+    expect(store.get("login-1")?.source).toEqual({ kind: "chrome", label: "개인" });
+  });
+
+  it("is left out of the agent's list", () => {
+    service.createItem(imported({ enabled: true }));
+    expect(JSON.stringify(service.list(PICKLE))).not.toContain("chrome");
+    expect(service.list(PICKLE)).toHaveLength(1);
+  });
+
+  it("reads a stored source that no longer parses as none, and keeps the item", () => {
+    service.createItem(imported());
+    database.db.prepare("UPDATE vault_items SET source = '{not json' WHERE id = 'login-1'").run();
+    expect(store.get("login-1")).toMatchObject({ name: "github.com" });
+    expect(store.get("login-1")).not.toHaveProperty("source");
+    database.db.prepare(`UPDATE vault_items SET source = '{"kind":"zip"}' WHERE id = 'login-1'`).run();
+    expect(store.list()).toHaveLength(1);
+    expect(store.get("login-1")).not.toHaveProperty("source");
+  });
+});
+
+describe("removing several items (11.7)", () => {
+  const login = (n: number): VaultItemDraft => ({ id: `login-${n}`, name: `site${n}.example.com`, kind: "login", target: { hosts: [`site${n}.example.com`], username: "me" }, enabled: false });
+
+  it("removes the ones that exist in the order sent, skips an unknown or repeated id, and publishes once", () => {
+    service.createItems([login(1), login(2), login(3)]);
+    const before = screen.snapshots.length;
+    expect(service.removeItems(["login-3", "nope", "login-1", "login-3"])).toEqual(["login-3", "login-1"]);
+    expect(screen.snapshots.length - before).toBe(1);
+    expect(screen.latest.items.map((item) => item.id)).toEqual(["login-2"]);
+  });
+
+  it("answers with nothing and sends no snapshot when no id is an item", () => {
+    service.createItem(login(1));
+    const before = screen.snapshots.length;
+    expect(service.removeItems(["nope", "none"])).toEqual([]);
+    expect(screen.snapshots).toHaveLength(before);
+    expect(store.get("login-1")).toBeDefined();
+  });
+
+  it("takes 1 to 500 ids", () => {
+    expect(() => service.removeItems([])).toThrowError(expect.objectContaining({ code: "vaultInvalid" }));
+    expect(() => service.removeItems(Array.from({ length: 501 }, (_, n) => `id-${n}`))).toThrowError(expect.objectContaining({ code: "vaultInvalid" }));
+    expect(service.removeItems(Array.from({ length: 500 }, (_, n) => `id-${n}`))).toEqual([]);
+  });
+
+  it("removes none of them and says vaultWriteFailed when a delete fails", () => {
+    service.createItems([login(1), login(2), login(3)]);
+    database.db.exec("CREATE TRIGGER fail_remove BEFORE DELETE ON vault_items WHEN OLD.id = 'login-3' BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    const before = screen.snapshots.length;
+    expect(() => service.removeItems(["login-1", "login-2", "login-3"])).toThrowError(expect.objectContaining({ code: "vaultWriteFailed" }));
+    expect(store.list().map((item) => item.id)).toEqual(["login-1", "login-2", "login-3"]);
+    expect(screen.snapshots).toHaveLength(before);
+  });
+
+  it("forgets what each removed item had: its remembered grant, its approval ticket, and its waiting notice", async () => {
+    service.createItem(draft());
+    service.createItem(draft({ id: "item-2", name: "Linear", target: { hosts: ["linear.app"], header: "Authorization", prefix: "Bearer " } }));
+    service.createItem(draft({ id: "item-3", name: "Kept", target: { hosts: ["kept.example"], header: "Authorization", prefix: "Bearer " } }));
+    const first = needsApproval(await begin());
+    await service.resolve(PICKLE, first.ticketId, "session");
+    const ticket = needsApproval(await begin(PICKLE, { item: "Linear", url: "https://linear.app/x" }));
+    service.updateItem("item-3", { approval: "notify" });
+    const waiting = begin(PICKLE, { item: "Kept", url: "https://kept.example/x" });
+    await flush();
+    expect(screen.latest.grants).toHaveLength(1);
+    expect(screen.latest.notices).toHaveLength(1);
+
+    expect(service.removeItems(["item-1", "item-2", "item-3"])).toEqual(["item-1", "item-2", "item-3"]);
+    expect(await refusal(waiting)).toBe("vaultChanged");
+    expect(await refusal(service.resolve(PICKLE, ticket.ticketId, "once"))).toBe("vaultApprovalExpired");
+    expect(screen.latest.grants).toEqual([]);
+    expect(screen.latest.notices).toEqual([]);
+    expect(clock.pending).toBe(0);
+    expect(fetchCalls).toHaveLength(1); // the first approval's own request, made before the removal
+  });
+});
+
 describe("clearing what ran out (5.5)", () => {
   beforeEach(() => {
     service.createItem(draft({ askTimeoutSeconds: 10 }));

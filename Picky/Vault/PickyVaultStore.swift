@@ -271,6 +271,56 @@ final class PickyVaultStore: ObservableObject {
         scheduleValueCheck(deletesUnknown: true)
     }
 
+    /// What `removeDisabledItems` left undone.
+    struct RemoveOutcome: Equatable, Sendable {
+        /// Items the Host removed.
+        var removed = 0
+        /// Items it was asked to remove, or still had to be, and did not (the Host refused, the connection ended, or no answer came).
+        var failed = 0
+    }
+
+    /// Removes the turned-off items that came from `source` (the group's "remove N" in the list), 500 at a time, then their values
+    /// from the Keychain. Which items go is decided when each batch is sent, from the list as it is then: an item the user turned on
+    /// while the confirmation was open is not removed. An id the Host no longer has is not a failure. A batch that was refused or got
+    /// no answer stops the rest; a value whose removal is unknown stays for the cleanup of the next connection's first list.
+    func removeDisabledItems(from source: PickyVaultSource) async -> RemoveOutcome {
+        var outcome = RemoveOutcome()
+        var attempted: Set<String> = []
+        let generation = connectionGeneration
+        while true {
+            let batch = visibleItems
+                .filter { !$0.enabled && $0.source == source && !attempted.contains($0.id) }
+                .prefix(Self.importBatchSize).map(\.id)
+            guard !batch.isEmpty else { break }
+            attempted.formUnion(batch)
+            if Task.isCancelled || connectionGeneration != generation {
+                outcome.failed += batch.count + remainingDisabledCount(from: source, excluding: attempted)
+                break
+            }
+            do {
+                let result = try await perform(.removeVaultItems(batch))
+                guard let removed = result.removed else { throw PickyVaultStoreError.malformedResult }
+                let gone = Set(removed)
+                outcome.removed += gone.count
+                items.removeAll { gone.contains($0.id) }
+                grants.removeAll { gone.contains($0.itemId) }
+                itemsWithoutValue.subtract(gone)
+                itemsWithoutOtp.subtract(gone)
+                await deleteValues(gone, because: "the items were removed")
+            } catch {
+                environment.log("vault items not removed count=\(batch.count) error=\(Self.describe(error))")
+                outcome.failed += batch.count + remainingDisabledCount(from: source, excluding: attempted)
+                break
+            }
+        }
+        scheduleValueCheck(deletesUnknown: true)
+        return outcome
+    }
+
+    private func remainingDisabledCount(from source: PickyVaultSource, excluding attempted: Set<String>) -> Int {
+        visibleItems.filter { !$0.enabled && $0.source == source && !attempted.contains($0.id) }.count
+    }
+
     /// Replaces an item's value (the token, or a login's password). Only the Keychain changes: the Host asks for the value again at
     /// the next use. A password is kept as typed: a space at its end may be part of it.
     func replaceValue(of itemID: String, with value: String) throws {
@@ -316,7 +366,11 @@ final class PickyVaultStore: ObservableObject {
     ///
     /// Cancelling the task (the dialog closed) stops before the next batch: what the Host made stays, and a value written for a
     /// batch that was never sent is deleted by the next cleanup. `progress` gets the number of logins done and the total.
-    func importLogins(_ plan: PickyVaultImportPlan, progress: @MainActor (Int, Int) -> Void = { _, _ in }) async -> PickyVaultImportOutcome {
+    ///
+    /// `source` is where the logins came from; every new item carries it (11.7). An update leaves the item's own source alone.
+    func importLogins(
+        _ plan: PickyVaultImportPlan, source: PickyVaultSource? = nil, progress: @MainActor (Int, Int) -> Void = { _, _ in }
+    ) async -> PickyVaultImportOutcome {
         var outcome = PickyVaultImportOutcome()
         let total = plan.new.count + plan.updates.count
         var done = 0
@@ -355,7 +409,8 @@ final class PickyVaultStore: ObservableObject {
                         id: entry.id, name: entry.login.name, kind: .login,
                         target: PickyVaultTarget(hosts: [entry.login.host], username: entry.login.username),
                         // Imported logins start off: the user turns on the ones agents may use (docs/vault-plan.md 5).
-                        enabled: false
+                        enabled: false,
+                        source: source
                     )
                 }
                 let stop = await sendImportBatch(drafts, generation: generation, outcome: &outcome)

@@ -327,6 +327,8 @@ struct PickyHubVaultRow: View {
     var isMissingValue = false
     /// The login has an OTP on the Host's list, but this Mac holds no key for it.
     var isMissingOtp = false
+    /// The row sits inside an opened group: its content starts a step in, under the group's own row.
+    var isInGroup = false
     @Environment(\.pickyAppFontScale) private var fontScale
     @Environment(\.pickyHubContentWidth) private var contentWidth
 
@@ -363,10 +365,15 @@ struct PickyHubVaultRow: View {
                 }
             }
         }
+        .padding(.leading, isInGroup ? PickyHubVaultRow.groupIndent : 0)
         .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
         .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
+        .background(isInGroup ? PickyHubTheme.Colors.surface.opacity(0.5) : Color.clear)
         .overlay(alignment: .bottom) { if showsDivider { PickyHubSettingsRowDivider() } }
     }
+
+    /// How far an opened group's rows start in, so they read as the group's own.
+    private static let groupIndent: CGFloat = 20 // design-token-exception: a step under the group row's icon, less than the icon tile and its gap
 
     private var titleButton: some View {
         Button(action: onOpen) {

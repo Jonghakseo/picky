@@ -13,7 +13,11 @@
         ],
         "username": "me@example.com"
       },
-      "enabled": false
+      "enabled": false,
+      "source": {
+        "kind": "chrome",
+        "label": "개인"
+      }
     },
     {
       "id": "a1000000-0000-4000-8000-000000000002",
@@ -25,7 +29,11 @@
         ],
         "username": "work@example.com"
       },
-      "enabled": false
+      "enabled": false,
+      "source": {
+        "kind": "chrome",
+        "label": "개인"
+      }
     },
     {
       "id": "a1000000-0000-4000-8000-000000000003",
@@ -37,7 +45,10 @@
         ],
         "username": "me"
       },
-      "enabled": false
+      "enabled": false,
+      "source": {
+        "kind": "file"
+      }
     }
   ]
 }

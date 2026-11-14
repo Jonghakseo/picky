@@ -81,15 +81,32 @@ final class PickyVaultImportModel: ObservableObject {
 
     private let store: PickyVaultStore
     private let environment: Environment
-    private let onFinished: (PickyVaultImportOutcome, Source) -> Void
+    /// What the import did and the source its new items carry, so the page can name the group they went into.
+    private let onFinished: (PickyVaultImportOutcome, PickyVaultSource) -> Void
     private var task: Task<Void, Never>?
+    /// The source of what the review holds: the profile that was read (by its name then), or the file.
+    private var readSource: PickyVaultSource?
+    /// The profile the window opens on, by name (importing again from a group); the first profile when Chrome has none by that name.
+    private var preferredProfileLabel: String?
     /// Bumped by every start and by `discard()`: an answer from an earlier read or import is not shown.
     private var generation = 0
 
-    init(store: PickyVaultStore, environment: Environment = .live(), onFinished: @escaping (PickyVaultImportOutcome, Source) -> Void = { _, _ in }) {
+    /// `startingWith`: the source of an earlier import, to read it again (a group's "import again"): its tab, and for Chrome its profile.
+    init(
+        store: PickyVaultStore, environment: Environment = .live(), startingWith earlier: PickyVaultSource? = nil,
+        onFinished: @escaping (PickyVaultImportOutcome, PickyVaultSource) -> Void = { _, _ in }
+    ) {
         self.store = store
         self.environment = environment
         self.onFinished = onFinished
+        switch earlier?.kind {
+        case .chrome?:
+            preferredProfileLabel = earlier?.label
+        case .file?:
+            source = .file
+        case .unknown?, nil:
+            break
+        }
     }
 
     var isBusy: Bool {
@@ -114,7 +131,10 @@ final class PickyVaultImportModel: ObservableObject {
             switch result {
             case .success(let found):
                 self.profiles = found
-                if self.selectedProfileID == nil || !found.contains(where: { $0.id == self.selectedProfileID }) { self.selectedProfileID = found.first?.id }
+                if self.selectedProfileID == nil || !found.contains(where: { $0.id == self.selectedProfileID }) {
+                    let preferred = self.preferredProfileLabel.flatMap { label in found.first { PickyVaultSource.chrome(profileName: $0.name).label == label } }
+                    self.selectedProfileID = (preferred ?? found.first)?.id
+                }
                 self.profilesState = .loaded
             case .failure(let error):
                 self.profiles = []
@@ -132,6 +152,7 @@ final class PickyVaultImportModel: ObservableObject {
         let current = generation
         phase = .reading
         stage = .findingStore
+        readSource = .chrome(profileName: profile.name)
         let chrome = environment.chrome
         task = Task { @MainActor [weak self] in
             let result = await Task.detached { () -> Result<PickyVaultChromeReadResult, PickyVaultImportFailure> in
@@ -166,6 +187,7 @@ final class PickyVaultImportModel: ObservableObject {
         let current = generation
         phase = .reading
         fileURL = url
+        readSource = .file
         let load = environment.readFile
         task = Task { @MainActor [weak self] in
             let result = await Task.detached { () -> Result<[PickyVaultImportCandidate], PickyVaultImportFailure> in
@@ -197,9 +219,10 @@ final class PickyVaultImportModel: ObservableObject {
         let current = generation
         phase = .importing(done: 0, total: plan.new.count + plan.updates.count)
         let source = source
+        let itemSource = readSource ?? (source == .file ? .file : PickyVaultSource(kind: .chrome))
         task = Task { @MainActor [weak self] in
             guard let self else { return }
-            let outcome = await self.store.importLogins(plan) { done, total in
+            let outcome = await self.store.importLogins(plan, source: itemSource) { done, total in
                 if self.generation == current { self.phase = .importing(done: done, total: total) }
             }
             // The window may have closed meanwhile: what the import did stays, and the screen has nothing to show.
@@ -210,7 +233,7 @@ final class PickyVaultImportModel: ObservableObject {
                 self.fileTrashed = await Task.detached { trash(url) }.value
             }
             self.phase = .finished(outcome)
-            self.onFinished(outcome, source)
+            self.onFinished(outcome, itemSource)
         }
     }
 
@@ -236,6 +259,7 @@ final class PickyVaultImportModel: ObservableObject {
 
     private func clearRead() {
         plan = nil
+        readSource = nil
         unreadable = 0
         stage = nil
         fileTrashed = nil

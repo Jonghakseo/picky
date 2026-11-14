@@ -509,3 +509,75 @@ describe("an import through the endpoint (11.4)", () => {
     expect(vault.snapshot().items).toEqual([]);
   });
 });
+
+describe("removing several items through the endpoint (11.7)", () => {
+  const login = (n: number) => ({ id: `import-${n}`, name: `site${n}.example.com`, kind: "login", target: { hosts: [`site${n}.example.com`], username: "me" }, enabled: false, source: { kind: "chrome", label: "개인" } });
+
+  async function openApp(count: number): Promise<ReturnType<typeof connect>> {
+    vault.createItems(Array.from({ length: count }, (_, n) => login(n + 1)));
+    const app = connect();
+    app.send(register("r1", ["vault"]));
+    await network.quiesce();
+    return app;
+  }
+
+  it("answers with the ids it removed in the order sent, skips the unknown, sends one snapshot, and no daemon sees it", async () => {
+    const app = await openApp(3);
+    const before = app.client.framesOfType("vaultSnapshot").length;
+    app.send(command("d1", "removeVaultItems", { itemIds: ["import-2", "missing", "import-1", "import-2"] }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("vaultCommandResult").at(-1)).toMatchObject({ commandId: "d1", removed: ["import-2", "import-1"] });
+    expect(app.client.frames.filter((frame) => frame.type === "ack" && frame.commandId === "d1")).toHaveLength(1);
+    const snapshots = app.client.framesOfType("vaultSnapshot");
+    expect(snapshots.length - before).toBe(1);
+    expect((snapshots.at(-1)?.items as Array<{ id: string }>).map((each) => each.id)).toEqual(["import-3"]);
+    expect(primary.current.frames.filter((frame) => frame.type === "removeVaultItems")).toEqual([]);
+    expect(app.client.framesOfType("error")).toEqual([]);
+  });
+
+  it("answers with an empty list and sends no snapshot when nothing was there", async () => {
+    const app = await openApp(1);
+    const before = app.client.framesOfType("vaultSnapshot").length;
+    app.send(command("d1", "removeVaultItems", { itemIds: ["missing"] }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("vaultCommandResult").at(-1)).toMatchObject({ commandId: "d1", removed: [] });
+    expect(app.client.framesOfType("vaultSnapshot")).toHaveLength(before);
+  });
+
+  it("removes none and says vaultWriteFailed when a delete fails", async () => {
+    const app = await openApp(3);
+    database.db.exec("CREATE TRIGGER fail_remove BEFORE DELETE ON vault_items WHEN OLD.id = 'import-3' BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    app.send(command("d1", "removeVaultItems", { itemIds: ["import-1", "import-2", "import-3"] }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("error")).toMatchObject([{ commandId: "d1", code: "vaultWriteFailed" }]);
+    expect(app.client.framesOfType("vaultCommandResult")).toEqual([]);
+    expect(vault.snapshot().items).toHaveLength(3);
+  });
+
+  it("refuses no ids, more than 500, and a non-list; takes exactly 500", async () => {
+    const app = await openApp(2);
+    app.send(command("d0", "removeVaultItems", { itemIds: [] }));
+    app.send(command("d1", "removeVaultItems", { itemIds: Array.from({ length: 501 }, (_, n) => `id-${n}`) }));
+    app.send(command("d2", "removeVaultItems", { itemIds: "import-1" }));
+    app.send(command("d3", "removeVaultItems", {}));
+    app.send(command("d4", "removeVaultItems", { itemIds: Array.from({ length: 500 }, (_, n) => `id-${n}`) }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("error").map((frame) => [frame.commandId, frame.code])).toEqual([["d0", "vaultInvalid"], ["d1", "vaultInvalid"], ["d2", "vaultInvalid"], ["d3", "vaultInvalid"]]);
+    expect(app.client.framesOfType("vaultCommandResult").at(-1)).toMatchObject({ commandId: "d4", removed: [] });
+    expect(vault.snapshot().items).toHaveLength(2);
+  });
+
+  it("is refused from a client that did not register vault", async () => {
+    vault.createItems([login(1)]);
+    const stranger = connect();
+    stranger.send(command("d1", "removeVaultItems", { itemIds: ["import-1"] }));
+    await network.quiesce();
+
+    expect(stranger.client.framesOfType("error")).toMatchObject([{ commandId: "d1", code: "vaultNotRegistered" }]);
+    expect(vault.snapshot().items).toHaveLength(1);
+  });
+});

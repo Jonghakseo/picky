@@ -25,8 +25,10 @@ export const VAULT_LIMITS = {
   requestHeadersMax: 50,
   urlMax: 4_000,
   usernameMax: 200,
-  /** How many items one `createVaultItems` (an import) may carry. */
-  createItemsMax: 500,
+  /** How many items one `createVaultItems` (an import) may carry, and one `removeVaultItems` may name. */
+  itemsBatchMax: 500,
+  /** The label of an item's import source (the Chrome profile's name). */
+  sourceLabelMax: 80,
   /** A field of the page as the engine's snapshot names it (`1_4`). */
   uidMax: 128,
   /** Fields of a code typed one digit at a time. */
@@ -144,6 +146,14 @@ export const VAULT_OTP_DEFAULTS: VaultOtpSettings = { approval: "notify", notify
 export const VaultSecretSchema = z.enum(["primary", "otp"]);
 export type VaultSecret = z.infer<typeof VaultSecretSchema>;
 
+/** Where an imported item came from (docs/vault-implementation.md 11.7). Set when the item is created and never changed; the Hub page groups by it. */
+export const VaultSourceSchema = z.object({
+  kind: z.enum(["chrome", "file"]),
+  /** The Chrome profile's display name; absent for a file. */
+  label: z.string().min(1).max(VAULT_LIMITS.sourceLabelMax).refine((value) => !CONTROL_CHARACTERS.test(value), "A source label holds no control characters.").optional(),
+});
+export type VaultSource = z.infer<typeof VaultSourceSchema>;
+
 const itemShape = {
   id: z.string().min(1).max(64),
   name: nameSchema,
@@ -155,6 +165,7 @@ const itemShape = {
   createdAt: isoTimestamp,
   updatedAt: isoTimestamp,
   lastUsedAt: isoTimestamp.optional(),
+  source: VaultSourceSchema.optional(),
 };
 
 export const VaultTokenItemSchema = z.object({ ...itemShape, kind: z.literal("token"), target: VaultTargetSchema });
@@ -172,6 +183,7 @@ const draftShape = {
   approval: VaultApprovalSchema.optional(),
   notifySeconds: notifySecondsSchema.optional(),
   askTimeoutSeconds: askTimeoutSecondsSchema.optional(),
+  source: VaultSourceSchema.optional(),
 };
 
 /**
@@ -219,6 +231,7 @@ export function applyVaultDraftDefaults(draft: VaultItemDraft, nowIso: string): 
     approval: draft.approval ?? "notify",
     notifySeconds: draft.notifySeconds ?? VAULT_LIMITS.notifySeconds.default,
     ...(draft.askTimeoutSeconds !== undefined ? { askTimeoutSeconds: draft.askTimeoutSeconds } : {}),
+    ...(draft.source !== undefined ? { source: draft.source } : {}),
     createdAt: nowIso,
     updatedAt: nowIso,
   };

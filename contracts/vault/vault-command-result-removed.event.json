@@ -1,0 +1,11 @@
+{
+  "id": "vault-event-result-301",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-14T04:00:01.000Z",
+  "type": "vaultCommandResult",
+  "commandId": "vault-cmd-remove-many-301",
+  "removed": [
+    "a1000000-0000-4000-8000-000000000001",
+    "a1000000-0000-4000-8000-000000000002"
+  ]
+}

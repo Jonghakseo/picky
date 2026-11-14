@@ -66779,6 +66779,348 @@
         }
       }
     },
+    "vault.group.chrome" : {
+      "comment" : "Vault list: name of the group of logins imported from Chrome whose profile name is unknown.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported from Chrome"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome에서 가져옴"
+          }
+        }
+      }
+    },
+    "vault.group.chrome.named" : {
+      "comment" : "Vault list: name of the group of logins imported from one Chrome profile. %1$@: the profile's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported from Chrome · %1$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome에서 가져옴 · %1$@"
+          }
+        }
+      }
+    },
+    "vault.group.collapse" : {
+      "comment" : "Vault list: accessibility hint of an open group row.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the logins in this group"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 묶음의 로그인 숨기기"
+          }
+        }
+      }
+    },
+    "vault.group.count" : {
+      "comment" : "Vault list: second line of a group row. %1$lld: how many turned-off logins the group holds.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld login off"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld logins off"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "꺼진 로그인 %1$lld개"
+          }
+        }
+      }
+    },
+    "vault.group.expand" : {
+      "comment" : "Vault list: accessibility hint of a closed group row.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the logins in this group"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 묶음의 로그인 보기"
+          }
+        }
+      }
+    },
+    "vault.group.file" : {
+      "comment" : "Vault list: name of the group of logins imported from a file.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported from a file"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일에서 가져옴"
+          }
+        }
+      }
+    },
+    "vault.group.importAgain" : {
+      "comment" : "Vault list: group menu entry that opens the import window on the same source.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import again"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 가져오기"
+          }
+        }
+      }
+    },
+    "vault.group.menu" : {
+      "comment" : "Vault list: tooltip and accessibility name of a group's ⋯ menu. %1$@: the group's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actions for %1$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 묶음 작업"
+          }
+        }
+      }
+    },
+    "vault.group.remove" : {
+      "comment" : "Vault list: group menu entry that removes the turned-off logins. %1$lld: how many.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %1$lld login that is off"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %1$lld logins that are off"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "꺼진 %1$lld개 지우기"
+          }
+        }
+      }
+    },
+    "vault.group.remove.confirm.action" : {
+      "comment" : "Confirmation button that removes a group's turned-off logins. %1$lld: how many.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %1$lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld개 지우기"
+          }
+        }
+      }
+    },
+    "vault.group.remove.confirm.message.chrome" : {
+      "comment" : "Confirmation text for removing the turned-off logins imported from Chrome.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the logins that are off are removed from Picky. Logins you turned on stay, and so do the passwords saved in Chrome. You can import them again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "꺼 둔 로그인만 Picky에서 지워요. 켜 둔 항목은 그대로 두고, Chrome에 저장된 비밀번호도 그대로예요. 다시 가져올 수 있어요."
+          }
+        }
+      }
+    },
+    "vault.group.remove.confirm.message.file" : {
+      "comment" : "Confirmation text for removing the turned-off logins imported from a file.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the logins that are off are removed from Picky. Logins you turned on stay, and so do the passwords in the file. If you still have the file, you can import them again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "꺼 둔 로그인만 Picky에서 지워요. 켜 둔 항목과 파일에 저장된 비밀번호는 그대로예요. 파일이 있으면 다시 가져올 수 있어요."
+          }
+        }
+      }
+    },
+    "vault.group.remove.confirm.title" : {
+      "comment" : "Confirmation title for removing a group's turned-off logins. %1$lld: how many.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %1$lld login that is off?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %1$lld logins that are off?"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "꺼진 로그인 %1$lld개를 지울까요?"
+          }
+        }
+      }
+    },
+    "vault.group.remove.failed" : {
+      "comment" : "Vault page: no login of the group was removed.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not remove them. Try again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지우지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "vault.group.remove.partial" : {
+      "comment" : "Vault page: a removal that stopped part way. %1$lld: removed. %2$lld: left.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed %1$lld. %2$lld could not be removed. Try again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld개를 지웠어요. %2$lld개는 지우지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "vault.group.removing" : {
+      "comment" : "Vault list: accessibility name of the spinner on a group that is being removed.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removing"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지우는 중"
+          }
+        }
+      }
+    },
+    "vault.group.state.collapsed" : {
+      "comment" : "Vault list: accessibility value of a closed group row.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "접힘"
+          }
+        }
+      }
+    },
+    "vault.group.state.expanded" : {
+      "comment" : "Vault list: accessibility value of an open group row.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "펼침"
+          }
+        }
+      }
+    },
     "vault.kind.label": {
       "localizations": {
         "en": {
@@ -69194,6 +69536,23 @@
         }
       },
       "comment": "Result headline when nothing was done."
+    },
+    "vault.import.done.grouped" : {
+      "comment" : "Vault page note after an import. %1$@: the name of the group the new logins went into.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They are all off, in “%1$@”. Open that group or search to turn on only the ones Picky and Pickles may use."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모두 꺼진 채로 ‘%1$@’ 묶음에 들어갔어요. 묶음을 펼치거나 검색해서 Picky와 피클이 쓸 항목만 켜세요."
+          }
+        }
+      }
     },
     "vault.import.done.off": {
       "localizations": {

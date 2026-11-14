@@ -230,7 +230,7 @@ struct PickyHubInboxDetail: View {
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 Toggle("hub.inbox.meeting.autoRecord", isOn: Binding(get: { meetingPost.autoRecord }, set: { meetingPost.setAutoRecord($0) }))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(.pickySwitch(.hub))
                     .controlSize(.mini)
                 Spacer(minLength: 0)
             }

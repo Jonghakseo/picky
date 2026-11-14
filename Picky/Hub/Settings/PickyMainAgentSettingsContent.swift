@@ -213,8 +213,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             ) {
                 Toggle(L10n.t("settings.field.mainAgentFastMode"), isOn: $mainAgentFastMode)
                     .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(PickyHubTheme.Colors.action)
+                    .toggleStyle(.pickySwitch(.hub))
                     .disabled(isFastModeUnavailable)
                     .onChange(of: mainAgentFastMode) { _, _ in save() }
             }
@@ -313,8 +312,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             HStack(spacing: DS.Spacing.space3) {
                 Toggle(L10n.t("settings.models.pickleNames.toggle"), isOn: $pickleAutoNameEnabled)
                     .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(PickyHubTheme.Colors.action)
+                    .toggleStyle(.pickySwitch(.hub))
                 modelMenu(title: L10n.t("settings.models.pickleNames"), selection: $pickleAutoNameModelPattern, automaticTitle: presetTitle)
                     .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
                     .disabled(!pickleAutoNameEnabled)
@@ -486,8 +484,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             PickyHubSettingsRow(title: "settings.screenCapture.inkedOnly", detail: "settings.screenCapture.inkedOnly.detail") {
                 Toggle(L10n.t("settings.screenCapture.inkedOnly"), isOn: $attachScreenshotsOnlyWhenInked)
                     .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(PickyHubTheme.Colors.action)
+                    .toggleStyle(.pickySwitch(.hub))
                     .onChange(of: attachScreenshotsOnlyWhenInked) { _, _ in save() }
             }
             PickyHubSettingsRow(title: "settings.field.screenshotQuality") {

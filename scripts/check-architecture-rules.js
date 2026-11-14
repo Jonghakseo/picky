@@ -1670,6 +1670,32 @@ function checkRepeatForeverBoundary() {
   }
 }
 
+// The system switch and check box turn gray while their window is not the key window, so an
+// "on" switch in the HUD or in a Hub read beside another app looked off or disabled (2026-11).
+// Picky draws its own; the system styles stay only as the VoiceOver stand-in inside the owner.
+const toggleStyleOwner = "Picky/PickyToggleStyles.swift";
+
+function hasSystemToggleStyle(source) {
+  return /\.toggleStyle\(\s*(\.switch|\.checkbox|SwitchToggleStyle\(|CheckboxToggleStyle\()/.test(stripSwiftCommentsAndStrings(source));
+}
+
+function checkSystemToggleStyleBoundary() {
+  for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
+    if (rel(file) === toggleStyleOwner) continue;
+    if (hasSystemToggleStyle(fs.readFileSync(file, "utf8"))) {
+      addError(
+        `${rel(file)}: the system switch and check box lose their color while Picky is not the active app; ` +
+          `use .toggleStyle(.pickySwitch) or .toggleStyle(.pickyCheckbox) (see ${toggleStyleOwner}).`,
+      );
+    }
+  }
+  const blocked = [".toggleStyle(.switch)", ".labelsHidden().toggleStyle(.checkbox).tint(color)", ".toggleStyle(SwitchToggleStyle())"];
+  const allowed = [".toggleStyle(.pickySwitch(.hub))", ".toggleStyle(.pickyCheckbox)", "// .toggleStyle(.switch)", ".toggleStyle(PickyHubCheckboxToggleStyle())"];
+  if (blocked.some((sample) => !hasSystemToggleStyle(sample)) || allowed.some(hasSystemToggleStyle)) {
+    addError("System toggle style boundary self-test failed.");
+  }
+}
+
 // The system time field (a DatePicker showing hour and minute, or any DatePicker
 // left on its default style, which is the stepper field on macOS) does not take the
 // Hub's control chrome: it drew a bare text box and a loose stepper next to Picky's
@@ -1979,6 +2005,7 @@ function main() {
   }
   if (process.argv.includes("--self-test=repeat-forever")) {
     checkRepeatForeverBoundary();
+    checkSystemToggleStyleBoundary();
     checkMcpPrefixedToolNames();
     finish();
     return;
@@ -2059,6 +2086,7 @@ function main() {
     checkInstantPopoverBoundary();
     checkAppStorageBoundary();
     checkRepeatForeverBoundary();
+    checkSystemToggleStyleBoundary();
     checkMcpPrefixedToolNames();
     checkTimeStepperBoundary();
     checkAppRunsNoGit();

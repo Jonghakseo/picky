@@ -21,8 +21,7 @@ struct PickyHubClassificationSettingsView: View {
                 if hasConfirmedSnapshot {
                     Toggle("hub.settings.classification.title", isOn: toggleBinding)
                         .labelsHidden()
-                        .toggleStyle(.switch)
-                        .tint(PickyHubTheme.Colors.action)
+                        .toggleStyle(.pickySwitch(.hub))
                         .disabled(statisticsStore.isUpdatingClassification || statisticsStore.isResetting)
                         .accessibilityHint(Text("hub.settings.classification.accessibilityHint"))
                 } else {

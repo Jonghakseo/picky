@@ -59,7 +59,7 @@ struct PickyHubDockPickerView: View {
                         }
                     }
                 }
-                .toggleStyle(.checkbox)
+                .toggleStyle(.pickyCheckbox(.hub))
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall)
             }
         }

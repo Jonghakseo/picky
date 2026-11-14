@@ -255,9 +255,8 @@ struct PickyHubVaultDetailDialog: View {
                 Spacer(minLength: 0)
                 Toggle(L10n.t("vault.agentUse.title"), isOn: Binding(get: { item.enabled }, set: { update(PickyVaultItemPatch(enabled: $0)) }))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(.pickySwitch(.hub))
                     .controlSize(.small)
-                    .tint(PickyHubTheme.Colors.action)
             }
             if item.enabled {
                 HStack(spacing: 12) { // design-token-exception: label column gap of the proposal's agent-use block

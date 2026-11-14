@@ -202,8 +202,7 @@ struct PickyHubGithubCardContent: View {
             Spacer(minLength: 0)
             Toggle(L10n.t("hub.github.watch.title"), isOn: Binding(get: { isOn }, set: onWatchingChange))
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(PickyHubTheme.Colors.action)
+                .toggleStyle(.pickySwitch(.hub))
         }
     }
 

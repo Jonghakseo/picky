@@ -451,8 +451,7 @@ struct CompanionPanelSettingsView: View {
         ) {
             Toggle(L10n.t(tool.displayNameKey), isOn: binding)
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(PickyHubTheme.Colors.action)
+                .toggleStyle(.pickySwitch(.hub))
         }
     }
 
@@ -880,8 +879,7 @@ struct CompanionPanelSettingsView: View {
         PickyHubSettingsRow(title: title, detail: detail, showsDivider: showsDivider) {
             Toggle(title.resolved, isOn: isOn)
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(PickyHubTheme.Colors.action)
+                .toggleStyle(.pickySwitch(.hub))
                 .disabled(!isEnabled)
         }
         .opacity(isEnabled ? 1 : PickyHubTheme.Control.disabledOpacity)

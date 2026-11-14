@@ -38,7 +38,7 @@ struct PickyReviewSidebar: View {
             PickyReviewFilterField(text: $query)
             if store.mode == .files, store.loadedRepository?.isGitRepository == true {
                 Toggle(L10n.t("hud.review.sidebar.changedOnly"), isOn: $changedOnly)
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(.pickyCheckbox)
                     .font(PickyHUDTypography.supporting)
                     .foregroundColor(DS.Colors.textSecondary)
             }

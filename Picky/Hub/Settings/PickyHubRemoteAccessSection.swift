@@ -106,8 +106,7 @@ private struct PickyHubRemoteAccessControls: View {
                 }
             ))
             .labelsHidden()
-            .toggleStyle(.switch)
-            .tint(PickyHubTheme.Colors.action)
+            .toggleStyle(.pickySwitch(.hub))
         }
     }
 
@@ -121,8 +120,7 @@ private struct PickyHubRemoteAccessControls: View {
                 }
             ))
             .labelsHidden()
-            .toggleStyle(.switch)
-            .tint(PickyHubTheme.Colors.action)
+            .toggleStyle(.pickySwitch(.hub))
         }
     }
 

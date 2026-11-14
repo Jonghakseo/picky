@@ -197,8 +197,7 @@ struct PickyHubInstalledResourceDetailDialog: View {
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
             }
-            .toggleStyle(.switch)
-            .tint(PickyHubTheme.Colors.action)
+            .toggleStyle(.pickySwitch(.hub, showsLabel: true))
             .disabled(status.isBusy)
             .help(Text("hub.plugins.installed.toggle.help"))
             .fixedSize()

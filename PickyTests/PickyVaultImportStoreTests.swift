@@ -192,10 +192,10 @@ struct PickyVaultImportStoreTests {
     @Test func aWholeBatchTheHostRefusesLeavesNoValueAndStopsTheBatchesAfterIt() async throws {
         let (store, host, values) = makeStore()
         host.refusesCreatesWith = PickyVaultErrorCode.writeFailed
-        let outcome = await store.importLogins(plan(new: PickyVaultStore.importBatchSize + 10))
+        let outcome = await store.importLogins(plan(new: PickyVaultStore.hostBatchLimit + 10))
         await store.settleForTesting()
 
-        #expect(outcome.created == 0 && outcome.failed == PickyVaultStore.importBatchSize + 10)
+        #expect(outcome.created == 0 && outcome.failed == PickyVaultStore.hostBatchLimit + 10)
         // The second batch was never sent, so nothing of it was written either.
         #expect(host.creates().count == 1)
         #expect(try values.storedValues().isEmpty)
@@ -398,7 +398,7 @@ struct PickyVaultImportStoreTests {
     @Test func closingTheWindowStopsBeforeTheNextBatchAndLeavesNothingBehindForTheRest() async throws {
         let (store, host, values) = makeStore()
         host.holdsCreates = true
-        let total = PickyVaultStore.importBatchSize * 2 + 5
+        let total = PickyVaultStore.hostBatchLimit * 2 + 5
 
         let running = Task { @MainActor in await store.importLogins(plan(new: total)) }
         await waitForHost(host, toHoldCreates: 1, in: store)
@@ -410,9 +410,9 @@ struct PickyVaultImportStoreTests {
 
         // The batch the Host had is made; the rest was never written to the Keychain or sent.
         #expect(host.creates().count == 1)
-        #expect(outcome.created == PickyVaultStore.importBatchSize)
-        #expect(outcome.failed == total - PickyVaultStore.importBatchSize)
-        #expect(try values.storedValues().count == PickyVaultStore.importBatchSize)
+        #expect(outcome.created == PickyVaultStore.hostBatchLimit)
+        #expect(outcome.failed == total - PickyVaultStore.hostBatchLimit)
+        #expect(try values.storedValues().count == PickyVaultStore.hostBatchLimit)
         #expect(Set(try values.storedValues().map(\.itemID)) == Set(host.createdDrafts.map(\.id)))
     }
 

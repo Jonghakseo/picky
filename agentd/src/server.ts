@@ -63,6 +63,7 @@ import { hubCommandHandlers } from "./features/hub/handlers.js";
 import { McpServerHub, type McpServerHubProposals } from "./features/hub/mcp-server-hub.js";
 import { HubStatisticsBroker } from "./features/hub/hub-statistics-broker.js";
 import { connectorsCommandHandlers, type ConnectorsPort } from "./features/connectors/handlers.js";
+import { taskVaultCommandHandlers, type TaskVaultPort } from "./features/task-vault/handlers.js";
 import type { ConnectorsHooks } from "./features/connectors/connectors-service.js";
 import { usageLimitsCommandHandlers, type UsageLimitsPort } from "./features/usage-limits/handlers.js";
 import { memoryCommandHandlers, type MemoryPort } from "./features/memory/handlers.js";
@@ -126,6 +127,8 @@ export interface AgentdServerOptions {
     attach(hooks: ConnectorsHooks): void;
     cancelOwnedBy(owner: object): number;
   };
+  /** Primary-only: runs the Vault tools of the main agent's Task workers (docs/vault-implementation.md 15). */
+  taskVault?: TaskVaultPort;
   /** Memory Layer files. Defaults to the store the extension itself reads. */
   memory?: MemoryPort;
   /** Primary daemon only: the settings the daemon owns (docs/multi-platform-plan.md 5.3). */
@@ -1044,6 +1047,7 @@ export class AgentdServer {
         connectors: this.options.connectors,
         send: (socket, event) => { this.send(socket, event); },
       }),
+      ...taskVaultCommandHandlers({ socket: ws, taskVault: this.options.taskVault, send: (socket, event) => { this.send(socket, event); } }),
       ...usageLimitsCommandHandlers({ socket: ws, usageLimits: this.options.usageLimits, send: (socket, event) => { this.send(socket, event); } }),
       ...memoryCommandHandlers({
         socket: ws,

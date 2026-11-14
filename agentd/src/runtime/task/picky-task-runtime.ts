@@ -1,9 +1,9 @@
 import path from "node:path";
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
-import { ENV_TASK_APP_SUPPORT_DIR } from "./protocol.js";
+import { ENV_TASK_APP_SUPPORT_DIR, ENV_TASK_VAULT_KEY, ENV_WORKER_MARKER } from "./protocol.js";
 import { createRpcWorker, resolveWorkerExtensionPath } from "./rpc-worker.js";
 import { buildTaskConfig, DEFAULT_TASK_TIER, resolveDefaultPresets, type TaskPresetOverrides } from "./routing/config.js";
-import type { EvaluationContext, EvaluationResult, ModelSelection, TaskConfig, TaskContextSnapshot, TaskRecord, TaskTier, WorkerFactory } from "./types.js";
+import type { EvaluationContext, EvaluationResult, ModelSelection, TaskConfig, TaskContextSnapshot, TaskRecord, TaskTier, TaskWorker, WorkerEvents, WorkerFactory } from "./types.js";
 
 /**
  * Interactive tools that cannot work in an unattended worker. A worker that asks the user directly
@@ -31,9 +31,25 @@ export function taskWorkerEnvironment(env: NodeJS.ProcessEnv, internalBinDir: st
   return result;
 }
 
+/** Issues the key a worker process presents with its Vault tools, and ends it with the process (`TaskVaultCalls.open`). */
+export interface TaskWorkerVault {
+  open(taskId: string): { key: string; close(): void };
+}
+
+/**
+ * The environment of a command the primary runs for a worker (`vault_run_command`, docs/vault-implementation.md 15): what the worker's
+ * own shell would give it. None of the daemon's `PICKY_*` variables, and the worker's mark, so a `picky` call inside the command keeps
+ * to a worker's allowance.
+ */
+export function taskWorkerCommandEnvironment(env: NodeJS.ProcessEnv, internalBinDir: string): NodeJS.ProcessEnv {
+  return { ...taskWorkerEnvironment(env, internalBinDir), [ENV_WORKER_MARKER]: "1" };
+}
+
 export interface PickyTaskWorkerOptions {
   /** `<app support>/bin`, where agentd installs the internal `picky` wrapper. */
   internalBinDir: string;
+  /** Gives the worker Vault tools (the main agent's Tasks). Without it the worker has none (a meeting's Task). */
+  vault?: TaskWorkerVault;
   /** This Picky's app support directory, where the worker's Google tools find the daemon. Without it they look in the default place. */
   appSupportDir?: string;
   env?: NodeJS.ProcessEnv;
@@ -70,9 +86,14 @@ export function taskWorkerGoogleArgs(): string[] {
   return ["--extension", resolveWorkerExtensionPath("worker-google", "Google")];
 }
 
+/** The worker's Vault tools, run by the primary for it (`worker-vault`). They register only in a worker that was given a key. */
+export function taskWorkerVaultArgs(): string[] {
+  return ["--extension", resolveWorkerExtensionPath("worker-vault", "Vault")];
+}
+
 /** Every private extension a worker is started with, besides the bridge. */
 export function taskWorkerExtensionArgs(): string[] {
-  return [...taskWorkerMcpArgs(), ...taskWorkerMemoryArgs(), ...taskWorkerGoogleArgs()];
+  return [...taskWorkerMcpArgs(), ...taskWorkerMemoryArgs(), ...taskWorkerGoogleArgs(), ...taskWorkerVaultArgs()];
 }
 
 /** What a worker process starts with: `taskWorkerEnvironment`, plus where its Google tools find this Picky. */
@@ -88,13 +109,41 @@ export function taskWorkerProcessEnvironment(env: NodeJS.ProcessEnv, options: Pi
  * MCP servers as the main Picky agent.
  */
 export function createPickyTaskWorkerFactory(options: PickyTaskWorkerOptions): WorkerFactory {
-  return (workerOptions, events) => createRpcWorker({
+  return (workerOptions, events) => createWorkerWithVault(options.vault, workerOptions.taskId, events, (vaultEnv, workerEvents) => createRpcWorker({
     ...workerOptions,
-    env: taskWorkerProcessEnvironment(options.env ?? process.env, options),
+    env: { ...taskWorkerProcessEnvironment(options.env ?? process.env, options), ...vaultEnv },
     ...(options.nodePath ? { nodePath: options.nodePath } : {}),
     excludeTools: [...WORKER_UNATTENDED_EXCLUDED_TOOLS],
     extraArgs: taskWorkerExtensionArgs(),
-  }, events);
+  }, workerEvents));
+}
+
+/**
+ * Makes a worker whose Vault key lives exactly as long as its process: the key is made first and handed to `create` as the
+ * environment the process needs, and it ends when the process ends, by itself (`onExit`) or stopped by the manager. Without a Vault
+ * the worker is made as it is, with nothing added.
+ */
+export function createWorkerWithVault(
+  vault: TaskWorkerVault | undefined,
+  taskId: string,
+  events: WorkerEvents,
+  create: (vaultEnv: NodeJS.ProcessEnv, events: WorkerEvents) => TaskWorker,
+): TaskWorker {
+  if (!vault) return create({}, events);
+  const key = vault.open(taskId);
+  const worker = create({ [ENV_TASK_VAULT_KEY]: key.key }, { ...events, onExit: (error) => { key.close(); events.onExit(error); } });
+  return {
+    start: (input) => worker.start(input),
+    update: (input) => worker.update(input),
+    abort: () => worker.abort(),
+    stop: async () => {
+      try {
+        return await worker.stop();
+      } finally {
+        key.close();
+      }
+    },
+  };
 }
 
 /**

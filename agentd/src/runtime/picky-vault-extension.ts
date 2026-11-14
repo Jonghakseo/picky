@@ -17,8 +17,9 @@ import { clampVaultCommandTimeout, runVaultCommand, VAULT_COMMAND_DEFAULT_TIMEOU
 
 /**
  * The Vault tools of one session (docs/vault-implementation.md 2, 7.3). One extension belongs to one runtime handle: the tools know
- * which session they run in, so the Host attributes every use without asking for proof. Only the main agent and Pickles get them; a
- * Task's worker never does.
+ * which session they run in, so the Host attributes every use without asking for proof. The main agent and Pickles get them here. A
+ * Task's worker holds three of them as stand-ins (`TASK_VAULT_TOOL_NAMES`, `task/worker-vault.ts`): the primary runs the real tool for
+ * it, as the main agent, and asks the user in the main conversation (15).
  *
  * A credential's value never comes back to the agent. The tool describes the request, the Host checks it against the item's
  * allowed hosts, asks the user when the item says so, and sends it with the credential in the item's header. The descriptions carry
@@ -29,6 +30,12 @@ import { clampVaultCommandTimeout, runVaultCommand, VAULT_COMMAND_DEFAULT_TIMEOU
  * command itself can read it; the approval the user sees says so.
  */
 export const PICKY_VAULT_EXTENSION_NAME = "picky-vault";
+/**
+ * The Vault tools a Task's worker has. Not the two that work on a Chrome tab: a worker cannot drive the desktop (`picky chrome` is
+ * outside its CLI allowance), so it has no tab to fill.
+ */
+export const TASK_VAULT_TOOL_NAMES = ["vault_list", "vault_http_request", "vault_run_command"] as const;
+export type TaskVaultToolName = (typeof TASK_VAULT_TOOL_NAMES)[number];
 
 const LIST_DESCRIPTION = [
   "List the credentials the user stored in Picky's Vault that you may use: API tokens (kind token) and web logins (kind login). Each one's name, kind, the hosts it belongs to (a token shown as \"hosts any\" is tied to no destination: vault_http_request may send it to any host, and vault_run_command may give it to a command), and how its use is approved (ask: the user is asked each time or once per scope; notify: the user is told and may cancel; direct: used without asking). A login also shows its stored user name, whether it has a one-time code (hasOtp), and how that code is approved.",
@@ -311,7 +318,7 @@ export async function askVaultScope(ctx: Pick<ExtensionContext, "hasUI" | "ui">,
   try {
     const ask = resolveAskUserQuestion(ctx.ui);
     if (!ask) return "dismissed";
-    const who = prompt.requester.kind === "main" ? (prompt.requester.label ?? "Picky") : `the Pickle "${prompt.requester.label ?? prompt.requester.sessionId}"`;
+    const who = requesterText(prompt);
     const { title, description } = dialogText(prompt, who);
     const answer = await ask({
       title,
@@ -322,6 +329,7 @@ export async function askVaultScope(ctx: Pick<ExtensionContext, "hasUI" | "ui">,
           item: prompt.itemName,
           requesterKind: prompt.requester.kind,
           ...(prompt.requester.label ? { requesterLabel: prompt.requester.label } : {}),
+          ...(prompt.requester.task ? { requesterTask: prompt.requester.task } : {}),
           target: prompt.target,
           scopes: prompt.scopes,
           ...(prompt.route && prompt.route !== "http" ? { route: prompt.route } : {}),
@@ -338,6 +346,13 @@ export async function askVaultScope(ctx: Pick<ExtensionContext, "hasUI" | "ui">,
   } catch {
     return "dismissed";
   }
+}
+
+/** Who asks, for the English text: the main agent by its name, one of its Tasks, or a Pickle by its title. */
+function requesterText(prompt: VaultApprovalPrompt): string {
+  const { kind, label, sessionId, task } = prompt.requester;
+  if (kind !== "main") return `the Pickle "${label ?? sessionId}"`;
+  return task ? `${label ?? "Picky"}'s Task "${task}"` : (label ?? "Picky");
 }
 
 function chosenScope(answer: unknown, offered: readonly VaultScope[]): VaultDecision {

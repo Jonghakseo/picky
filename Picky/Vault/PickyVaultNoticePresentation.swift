@@ -28,7 +28,9 @@ struct PickyVaultNoticePresentation: Equatable, Sendable {
         fractionLeft = total > 0 ? min(1, remaining / total) : 0
         title = L10n.t("vault.notice.title", notice.itemName)
         // The main agent is named by its role: its own name is the user's text, and the sentence reads the same either way.
-        let who = notice.requester.kind == .pickle ? PickyVaultRequesterText.name(notice.requester) : L10n.t("vault.notice.requester.main")
+        let who = notice.requester.kind == .pickle
+            ? PickyVaultRequesterText.name(notice.requester)
+            : notice.requester.taskTitle.map { L10n.t("vault.notice.requester.task", $0) } ?? L10n.t("vault.notice.requester.main")
         detail = Self.detail(who: who, notice: notice)
         countdownSpoken = L10n.t("vault.notice.countdown", Int64(remainingSeconds))
     }

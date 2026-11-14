@@ -93,6 +93,7 @@ function secretsFromRow(row: SqlRow): VaultUse["secrets"] {
 function useFromRow(row: SqlRow): VaultUse {
   const secrets = secretsFromRow(row);
   const label = optionalText(row, "requester_label");
+  const task = optionalText(row, "requester_task");
   const detail = optionalText(row, "detail");
   return {
     id: integer(row, "id"),
@@ -102,6 +103,7 @@ function useFromRow(row: SqlRow): VaultUse {
       kind: text(row, "requester_kind") as VaultRequester["kind"],
       sessionId: text(row, "requester_session_id"),
       ...(label !== undefined ? { label } : {}),
+      ...(task !== undefined ? { task } : {}),
     },
     route: text(row, "route") as VaultRoute,
     target: text(row, "target"),
@@ -222,9 +224,9 @@ export class VaultStore {
   recordUse(use: NewVaultUse, atMs: number): VaultUse {
     const { db } = this.database;
     const result = db.prepare(`INSERT INTO vault_uses
-      (item_id, item_name, requester_kind, requester_session_id, requester_label, route, target, secrets, approval, outcome, detail, at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-      use.itemId, use.itemName, use.requester.kind, use.requester.sessionId, use.requester.label ?? null, use.route ?? "http", use.target, use.secrets ? JSON.stringify(use.secrets) : null, use.approval, use.outcome, use.detail ?? null, atMs,
+      (item_id, item_name, requester_kind, requester_session_id, requester_label, requester_task, route, target, secrets, approval, outcome, detail, at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      use.itemId, use.itemName, use.requester.kind, use.requester.sessionId, use.requester.label ?? null, use.requester.task ?? null, use.route ?? "http", use.target, use.secrets ? JSON.stringify(use.secrets) : null, use.approval, use.outcome, use.detail ?? null, atMs,
     );
     db.prepare("DELETE FROM vault_uses WHERE item_id = ? AND id NOT IN (SELECT id FROM vault_uses WHERE item_id = ? ORDER BY id DESC LIMIT ?)")
       .run(use.itemId, use.itemId, VAULT_USE_LIMITS.perItem);

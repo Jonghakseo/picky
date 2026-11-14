@@ -3,6 +3,7 @@ import {
   VaultAgentErrorCodeSchema,
   VaultRequestError,
   VAULT_BROWSER_TIMED_OUT,
+  VAULT_TASK_TITLE_MAX,
   type VaultAccess,
   type VaultAgentOperation,
   type VaultAgentResult,
@@ -71,6 +72,8 @@ export interface DaemonVaultAccessDeps {
   sessionLabel(sessionId: string): string | undefined;
   /** Whether the main agent's turn in flight began from text that came in from outside (`SessionSupervisor.isMainTurnExternal`). Only asked for the main agent. */
   isExternalTurn(sessionId: string): boolean;
+  /** The title of the main agent's Task these calls are made for (docs/vault-implementation.md 15). Absent for an agent's own tools. */
+  task?(): string | undefined;
 }
 
 /**
@@ -87,10 +90,11 @@ export class DaemonVaultAccess implements VaultAccess {
 
   async begin(sessionId: string, input: VaultBeginInput): Promise<VaultOutcome> {
     const label = this.deps.sessionLabel(sessionId);
+    const task = this.deps.task?.()?.trim().slice(0, VAULT_TASK_TITLE_MAX);
     const call = { route: input.action.route, callId: input.action.callId };
     return this.outcome(await this.ask(sessionId, {
       op: "begin",
-      requester: { ...(label ? { label } : {}), externalTurn: this.deps.isExternalTurn(sessionId), hasUI: input.hasUI },
+      requester: { ...(label ? { label } : {}), externalTurn: this.deps.isExternalTurn(sessionId), hasUI: input.hasUI, ...(task ? { task } : {}) },
       action: input.action,
     }, call));
   }

@@ -38,6 +38,27 @@ describe("the Vault's tables", () => {
     expect(again.get("l1")).not.toHaveProperty("otp");
   });
 
+  it("take a database from before a Task's name was kept: its use records stay as they were, and a new one keeps the name", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "vault-store-"));
+    dirs.push(dir);
+    const file = path.join(dir, "picky.db");
+    const first = new PickyDatabase(file);
+    const use = { itemId: "i", itemName: "Sentry API", target: "GET sentry.io/", approval: "direct" as const, outcome: "used" as const };
+    new VaultStore(first).recordUse({ ...use, requester: { kind: "main", sessionId: "picky", label: "Picky" } }, AT);
+    // The file as migration 27 left it.
+    first.db.exec("ALTER TABLE vault_uses DROP COLUMN requester_task; DELETE FROM schema_migrations WHERE version >= 28;");
+    first.close();
+
+    const reopened = new PickyDatabase(file);
+    const store = new VaultStore(reopened);
+    store.recordUse({ ...use, requester: { kind: "main", sessionId: "picky", label: "Picky", task: "가격 조사" } }, AT + 1);
+    expect(store.listUses({ itemId: "i", limit: 10 }).map((row) => row.requester)).toEqual([
+      { kind: "main", sessionId: "picky", label: "Picky", task: "가격 조사" },
+      { kind: "main", sessionId: "picky", label: "Picky" },
+    ]);
+    reopened.close();
+  });
+
   it("take a database from before the import source: its items stay without a source, and a new one keeps its source across a reopen", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "vault-store-"));
     dirs.push(dir);

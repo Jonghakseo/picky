@@ -106,7 +106,7 @@ const draft = (overrides: Partial<Extract<VaultItemDraft, { kind: "token" }>> = 
 });
 const action = (overrides: Partial<VaultHttpAction> = {}): VaultHttpAction => ({ route: "http", item: "Sentry API", method: "GET", url: "https://sentry.io/api/0/projects/", callId: "call-1", ...overrides });
 const pickle = { externalTurn: false, hasUI: true, label: "릴리즈 준비" };
-const begin = (sessionId = PICKLE, overrides: Partial<VaultHttpAction> = {}, requester: { externalTurn?: boolean; hasUI?: boolean; label?: string } = {}, linkId?: string) =>
+const begin = (sessionId = PICKLE, overrides: Partial<VaultHttpAction> = {}, requester: { externalTurn?: boolean; hasUI?: boolean; label?: string; task?: string } = {}, linkId?: string) =>
   service.begin(sessionId, { ...pickle, ...requester }, action(overrides), linkId);
 const uses = (itemId = "item-1") => service.listUses({ itemId });
 const refusal = async (promise: Promise<unknown>): Promise<string> => {
@@ -205,6 +205,31 @@ describe("asking the user (5.1 step 6, 5.2)", () => {
   it("offers the main agent once and always, and a turn that began outside once only", async () => {
     expect(needsApproval(await begin("picky")).prompt.scopes).toEqual(["once", "always"]);
     expect(needsApproval(await begin(PICKLE, {}, { externalTurn: true })).prompt.scopes).toEqual(["once"]);
+  });
+
+  // docs/vault-implementation.md 15: a Task is the main agent's own work, so the main agent's rules apply and only its name is added.
+  it("names the main agent's Task on the card, the notice, and the use record, and treats it as the main agent", async () => {
+    const task = { label: "Picky", task: "경쟁사 가격 조사" };
+    const outcome = needsApproval(await begin("picky", {}, task));
+    expect(outcome.prompt.requester).toEqual({ kind: "main", sessionId: "picky", label: "Picky", task: "경쟁사 가격 조사" });
+    expect(outcome.prompt.scopes).toEqual(["once", "always"]);
+    await expect(service.resolve("picky", outcome.ticketId, "once")).resolves.toMatchObject({ status: "done" });
+    expect(uses()[0]).toMatchObject({ outcome: "used", approval: "asked", requester: { kind: "main", task: "경쟁사 가격 조사" } });
+    // The record keeps the name across a reopen of the store's rows.
+    expect(store.listUses({ itemId: "item-1", limit: 10 })[0]!.requester.task).toBe("경쟁사 가격 조사");
+
+    service.updateItem("item-1", { approval: "notify", notifySeconds: 5 });
+    // The notice is still counting down when the test ends; the service then ends the call.
+    begin("picky", { callId: "call-2" }, task).catch(() => undefined);
+    await flush();
+    expect(screen.latest.notices[0]!.requester.task).toBe("경쟁사 가격 조사");
+  });
+
+  it("keeps a Task's name off a Pickle's request, and a Task that took outside text is asked once at a time like the main agent", async () => {
+    expect(needsApproval(await begin(PICKLE, {}, { task: "not mine" })).prompt.requester).not.toHaveProperty("task");
+    service.updateItem("item-1", { approval: "direct" });
+    const outcome = needsApproval(await begin("picky", { callId: "call-3" }, { task: "결과 정리", externalTurn: true }));
+    expect(outcome.prompt.scopes).toEqual(["once"]);
   });
 
   it("cannot ask a session that has no screen", async () => {

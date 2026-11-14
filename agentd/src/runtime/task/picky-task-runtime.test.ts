@@ -1,7 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MainTaskEvaluationContext, taskWorkerEnvironment, taskWorkerProcessEnvironment } from "./picky-task-runtime.js";
-import type { TaskRecord } from "./types.js";
+import { createWorkerWithVault, MainTaskEvaluationContext, taskWorkerCommandEnvironment, taskWorkerEnvironment, taskWorkerExtensionArgs, taskWorkerProcessEnvironment } from "./picky-task-runtime.js";
+import type { TaskRecord, TaskWorker, WorkerEvents } from "./types.js";
 
 describe("taskWorkerEnvironment", () => {
   it("keeps provider credentials, drops the daemon token and Picky pointers, and puts the internal picky CLI first on PATH once", () => {
@@ -26,6 +26,57 @@ describe("taskWorkerEnvironment", () => {
     const bin = "/Users/me/Library/Application Support/Picky/bin";
     expect(taskWorkerEnvironment({ PATH: "/usr/bin" }, bin).PATH).toBe([bin, "/usr/bin"].join(path.delimiter));
     expect(taskWorkerEnvironment({}, bin).PATH).toBe(bin);
+  });
+});
+
+// docs/vault-implementation.md 15
+describe("a worker's Vault", () => {
+  const events = (exits: Array<string | undefined>): WorkerEvents => ({ onReport: () => {}, onActivity: () => {}, onError: () => {}, onExit: (error) => { exits.push(error); } });
+  const worker = (): TaskWorker => ({ start: async () => {}, update: async () => {}, abort: async () => {}, stop: async () => true });
+  function vault() {
+    const state = { opened: [] as string[], closed: 0 };
+    return { state, open: (taskId: string) => { state.opened.push(taskId); return { key: `key-${state.opened.length}`, close: () => { state.closed += 1; } }; } };
+  }
+
+  it("gives the worker process its key and ends the key when the process ends by itself", () => {
+    const { state, open } = vault();
+    const exits: Array<string | undefined> = [];
+    let given: NodeJS.ProcessEnv = {};
+    let processEvents!: WorkerEvents;
+    createWorkerWithVault({ open }, "task-1", events(exits), (vaultEnv, workerEvents) => { given = vaultEnv; processEvents = workerEvents; return worker(); });
+    expect(state.opened).toEqual(["task-1"]);
+    expect(given).toEqual({ PICKY_TASK_VAULT_KEY: "key-1" });
+
+    processEvents.onExit("crashed");
+    expect(state.closed).toBe(1);
+    expect(exits).toEqual(["crashed"]);
+  });
+
+  it("ends the key when the manager stops the worker, also when the stop fails", async () => {
+    const { state, open } = vault();
+    const stopped = createWorkerWithVault({ open }, "task-1", events([]), () => worker());
+    await expect(stopped.stop()).resolves.toBe(true);
+    expect(state.closed).toBe(1);
+
+    const failing = createWorkerWithVault({ open }, "task-2", events([]), () => ({ ...worker(), stop: async () => { throw new Error("no exit"); } }));
+    await expect(failing.stop()).rejects.toThrow("no exit");
+    expect(state.closed).toBe(2);
+  });
+
+  it("starts a worker without a Vault (a meeting's Task) with no key at all", () => {
+    let given: NodeJS.ProcessEnv | undefined;
+    createWorkerWithVault(undefined, "task-1", events([]), (vaultEnv) => { given = vaultEnv; return worker(); });
+    expect(given).toEqual({});
+  });
+
+  it("loads the Vault tools' extension in every worker, and runs a worker's command with the worker's environment", () => {
+    expect(taskWorkerExtensionArgs().some((arg) => /worker-vault\.(ts|js)$/.test(arg))).toBe(true);
+    const bin = "/Users/me/Library/Application Support/Picky/bin";
+    expect(taskWorkerCommandEnvironment({ HOME: "/Users/me", PICKY_AGENTD_TOKEN: "secret-token", PATH: "/usr/bin" }, bin)).toEqual({
+      HOME: "/Users/me",
+      PATH: [bin, "/usr/bin"].join(path.delimiter),
+      PICKY_TASK_WORKER: "1",
+    });
   });
 });
 

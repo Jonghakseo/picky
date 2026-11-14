@@ -406,6 +406,7 @@ export class SessionSupervisor extends EventEmitter {
   isMainTurnExternal(): boolean { return this.mainAgent.isMainTurnExternal(); }
   askMainQuestion(request: PickyExtensionUiRequest): Promise<unknown> { return this.mainAgent.askMainQuestion(request); }
   withdrawMainQuestion(requestId: string): void { this.mainAgent.withdrawMainQuestion(requestId); }
+  mainQuestions(): Pick<MainAgentCoordinator, "postMainQuestion" | "whenNoMainQuestion" | "withdrawMainQuestion"> { return this.mainAgent; }
   async listMainAgentModels(): Promise<PickyMainAgentModelOption[]> { return this.mainAgent.listMainAgentModels(); }
   async setMainAgentModel(pattern: string): Promise<void> { await this.mainAgent.setMainAgentModel(pattern); }
   async setDisabledBuiltinTools(names: readonly string[], options?: { restore?: boolean }): Promise<void> { await this.mainAgent.setDisabledBuiltinTools(names, options); }

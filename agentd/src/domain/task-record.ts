@@ -89,6 +89,12 @@ export interface TaskRecord {
   handoff?: TaskHandoff;
   interruptionNotified?: boolean;
   completionDelivered?: boolean;
+  /**
+   * The main agent created the Task, or gave it an instruction, in a turn that began from text that came in from outside (a result, a
+   * handoff, `picky submit`). It stays set: the Vault then asks the user for each use by this Task, as it does for the main agent in
+   * such a turn (docs/vault-implementation.md 15).
+   */
+  external?: true;
 }
 export interface EvaluationResult {
   tier: TaskTier;

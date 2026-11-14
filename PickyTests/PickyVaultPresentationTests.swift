@@ -181,6 +181,37 @@ struct PickyVaultPresentationTests {
         #expect(row(.command).contains(command) && row(.command) != row(.http))
     }
 
+    // MARK: - A Task of the main agent asks (docs/vault-implementation.md 15)
+
+    /// The card comes up in the main conversation while the main agent may be idle, so it has to say which work is asking.
+    @Test func aTaskIsNamedOnTheApprovalCardTheNoticeAndTheUseLog() throws {
+        let command = "ELEVENLABS_API_KEY=… python3 narrate.py"
+        func card(route: String? = nil, target: String = "GET sentry.io/api/0/projects/", task: String? = "가격 *조사*", kind: String = "main") throws -> PickyVaultApprovalPresentation {
+            try #require(try request(scopes: ["once", "always"], requesterKind: kind, requesterLabel: "Picky", target: target, route: route, requesterTask: task).vaultApproval)
+        }
+        // The Task's title is the user's text: shown as written, with markdown characters escaped.
+        #expect(try card().detail.contains("가격 \\*조사\\*"))
+        #expect(try card().detail != card(task: nil).detail)
+        #expect(try card(route: "command", target: command).detail.contains("가격") && card(route: "command", target: command).detail.contains("python3 narrate.py"))
+        #expect(try card(route: "command", target: command).detail != card(route: "command", target: command, task: nil).detail)
+        // A blank title, and a title on a Pickle's request, change nothing.
+        #expect(try card(task: "  ").detail == card(task: nil).detail)
+        #expect(try card(task: "가격 조사", kind: "pickle").detail == card(task: nil, kind: "pickle").detail)
+
+        let task = PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky", task: "가격 조사")
+        let main = PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky")
+        func notice(_ requester: PickyVaultRequester) -> String {
+            PickyVaultNoticePresentation(PickyVaultNotice(
+                id: "n", itemId: "a", itemName: "Sentry API", requester: requester, route: .http, target: "GET sentry.io/api/0/",
+                startedAt: Date(timeIntervalSince1970: 100), firesAt: Date(timeIntervalSince1970: 105)
+            ), now: Date(timeIntervalSince1970: 100)).detail
+        }
+        #expect(notice(task).contains("가격 조사") && notice(task) != notice(main))
+        #expect(PickyVaultRequesterText.name(task).contains("가격 조사") && PickyVaultRequesterText.name(task).contains("Picky"))
+        #expect(PickyVaultRequesterText.name(main) == "Picky")
+        #expect(PickyVaultRequesterText.name(PickyVaultRequester(kind: .pickle, sessionId: "s", label: "릴리즈 준비", task: "가격 조사")) == PickyVaultRequesterText.name(PickyVaultRequester(kind: .pickle, sessionId: "s", label: "릴리즈 준비")))
+    }
+
     // MARK: - Use log
 
     private func use(_ outcome: PickyVaultUseOutcome, approval: PickyVaultUseApproval = .asked, detail: String? = nil, requester: PickyVaultRequester? = nil) -> PickyVaultUse {
@@ -372,9 +403,11 @@ struct PickyVaultPresentationTests {
         item: String = "Sentry API",
         target: String = "GET sentry.io/api/0/projects/",
         route: String? = nil,
-        secrets: [String]? = nil
+        secrets: [String]? = nil,
+        requesterTask: String? = nil
     ) throws -> PickyExtensionUiRequest {
         var params: [String: Any] = ["item": item, "requesterKind": requesterKind, "target": target, "scopes": scopes]
+        if let requesterTask { params["requesterTask"] = requesterTask }
         if let route { params["route"] = route }
         if let secrets { params["secrets"] = secrets }
         if let requesterLabel { params["requesterLabel"] = requesterLabel }

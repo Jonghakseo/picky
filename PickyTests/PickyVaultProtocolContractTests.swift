@@ -280,6 +280,8 @@ struct PickyVaultProtocolContractTests {
         #expect(uses.map(\.id) == [9, 8, 7, 6, 5])
         #expect(uses[2].requester.kind == .pickle && uses[2].approval == .asked && uses[2].outcome == .used && uses[2].detail == nil)
         #expect(uses[3].requester.kind == .main && uses[3].outcome == .refused && uses[3].detail == "vaultTargetNotAllowed")
+        // A use by one of the main agent's Tasks names the Task (docs/vault-implementation.md 15); the others have none.
+        #expect(uses[3].requester.task == "경쟁사 가격 조사" && uses[4].requester.task == nil && uses[2].requester.task == nil)
         #expect(uses[0].route == .browser && uses[0].target == "github.com/login" && uses[0].secrets == ["password", "otp"])
         #expect(uses[1].route == .otpEnroll && uses[1].secrets == nil)
         #expect(uses[2].route == .http && uses[2].secrets == nil)

@@ -123,12 +123,12 @@ struct PickyVaultRenderGalleryTests {
         return [
             PickyVaultNotice(id: "n1", itemId: "linear", itemName: "Linear API", requester: PickyVaultRequester(kind: .pickle, sessionId: "s1", label: "이슈 정리"), target: "POST api.linear.app/graphql", startedAt: now.addingTimeInterval(-1), firesAt: now.addingTimeInterval(4)),
             PickyVaultNotice(id: "n3", itemId: "admin", itemName: "사내 어드민", requester: PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky"), route: .browser, target: "admin.example.com/login", secrets: ["password"], startedAt: now.addingTimeInterval(-2), firesAt: now.addingTimeInterval(3)),
-            PickyVaultNotice(id: "n2", itemId: "sentry", itemName: "Sentry API", requester: PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky"), target: "GET sentry.io/api/0/projects/", startedAt: now.addingTimeInterval(-6), firesAt: now.addingTimeInterval(4)),
+            PickyVaultNotice(id: "n2", itemId: "sentry", itemName: "Sentry API", requester: PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky", task: "경쟁사 가격 조사"), target: "GET sentry.io/api/0/projects/", startedAt: now.addingTimeInterval(-6), firesAt: now.addingTimeInterval(4)),
         ]
     }
 
     /// The question a Pickle or the main agent asks, in the shape the daemon sends it (docs/vault-implementation.md 7.3).
-    private func approvalRequest(main: Bool, timeout: Int?, item: String = "Sentry API", target: String = "GET sentry.io/api/0/projects/", route: String? = nil, secrets: [String]? = nil, scopes: [String]? = nil) throws -> PickyExtensionUiRequest {
+    private func approvalRequest(main: Bool, timeout: Int?, item: String = "Sentry API", target: String = "GET sentry.io/api/0/projects/", route: String? = nil, secrets: [String]? = nil, scopes: [String]? = nil, task: String? = nil) throws -> PickyExtensionUiRequest {
         var params: [String: Any] = [
             "item": item,
             "requesterKind": main ? "main" : "pickle",
@@ -139,6 +139,7 @@ struct PickyVaultRenderGalleryTests {
         if let secrets { params["secrets"] = secrets }
         if !main { params["requesterLabel"] = "에러 리포트 정리" }
         if main { params["requesterLabel"] = "Picky" }
+        if let task { params["requesterTask"] = task }
         if let timeout { params["timeoutSeconds"] = timeout }
         let object: [String: Any] = [
             "id": "q-\(main ? "main" : "pickle")", "sessionId": main ? "picky" : "s1", "method": "askUserQuestion",
@@ -277,7 +278,7 @@ struct PickyVaultRenderGalleryTests {
         let detailLoginNoOtp = PickyHubVaultDetailDialog(store: detailStore, itemID: "admin", onClose: {}, preloadedUses: [])
         let detailNoDestination = PickyHubVaultDetailDialog(store: detailStore, itemID: "eleven", onClose: {}, preloadedUses: [
             PickyVaultUse(id: 21, itemId: "eleven", itemName: "ElevenLabs", requester: PickyVaultRequester(kind: .pickle, sessionId: "s3", label: "나레이션 만들기"), route: .command, target: "ELEVENLABS_API_KEY=… python3 narrate.py --voice Rachel --out narration.mp3", approval: .notified, outcome: .used, detail: nil, at: Self.now.addingTimeInterval(-2 * 3600)),
-            PickyVaultUse(id: 20, itemId: "eleven", itemName: "ElevenLabs", requester: PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky"), route: .http, target: "GET api.elevenlabs.io/v1/voices", approval: .notified, outcome: .used, detail: nil, at: Self.now.addingTimeInterval(-26 * 3600)),
+            PickyVaultUse(id: 20, itemId: "eleven", itemName: "ElevenLabs", requester: PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky", task: "제품 소개 나레이션 만들기"), route: .http, target: "GET api.elevenlabs.io/v1/voices", approval: .notified, outcome: .used, detail: nil, at: Self.now.addingTimeInterval(-26 * 3600)),
         ])
         let commandCard = try approvalRequest(main: false, timeout: nil, item: "ElevenLabs", target: "ELEVENLABS_API_KEY=… python3 narrate.py --voice Rachel --out narration.mp3", route: "command").localizedForDisplay()
 
@@ -375,6 +376,16 @@ struct PickyVaultRenderGalleryTests {
             Scene(name: "approval-main", width: PickyMainQuestionPanelLayout.panelWidth, backdrop: .desktop) {
                 let model = PickyMainQuestionPanelViewModel()
                 model.configure(request: try! self.approvalRequest(main: true, timeout: 30))
+                return AnyView(PickyMainQuestionPanelView(viewModel: model))
+            },
+            Scene(name: "approval-main-task", width: PickyMainQuestionPanelLayout.panelWidth, backdrop: .desktop) {
+                let model = PickyMainQuestionPanelViewModel()
+                model.configure(request: try! self.approvalRequest(main: true, timeout: nil, item: "ElevenLabs", target: "ELEVENLABS_API_KEY=… python3 narrate.py --voice Rachel --out narration.mp3", route: "command", task: "제품 소개 나레이션 만들기"))
+                return AnyView(PickyMainQuestionPanelView(viewModel: model))
+            },
+            Scene(name: "approval-main-task-request", width: PickyMainQuestionPanelLayout.panelWidth, backdrop: .desktop) {
+                let model = PickyMainQuestionPanelViewModel()
+                model.configure(request: try! self.approvalRequest(main: true, timeout: 30, task: "경쟁사 가격 조사"))
                 return AnyView(PickyMainQuestionPanelView(viewModel: model))
             },
             Scene(name: "notice-cards", width: PickyHUDVaultNoticePanelPolicy.panelWidth, backdrop: .desktop) {

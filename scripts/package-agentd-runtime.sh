@@ -138,8 +138,8 @@ if [[ ! -f "${RUNTIME_DIR}/dist/host/repository/repository-worker.js" ]]; then
 fi
 
 # Main-agent Tasks (docs/picky-task-routing-plan.md): each worker is the bundled Pi CLI started with
-# the compiled worker bridge, MCP, memory, and Google extensions. Missing any would only surface when the first Task starts.
-for task_file in dist/runtime/task/worker-bridge.js dist/runtime/task/worker-mcp.js dist/runtime/task/worker-memory.js dist/runtime/task/worker-google.js node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js; do
+# the compiled worker bridge, MCP, memory, Google, and Vault extensions. Missing any would only surface when the first Task starts.
+for task_file in dist/runtime/task/worker-bridge.js dist/runtime/task/worker-mcp.js dist/runtime/task/worker-memory.js dist/runtime/task/worker-google.js dist/runtime/task/worker-vault.js node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js; do
   if [[ ! -f "${RUNTIME_DIR}/${task_file}" ]]; then
     echo "❌ Packaged agentd runtime is missing ${task_file}: ${RUNTIME_DIR}" >&2
     exit 1
@@ -154,6 +154,7 @@ node --check "${RUNTIME_DIR}/dist/runtime/task/worker-bridge.js" >/dev/null
 node --check "${RUNTIME_DIR}/dist/runtime/task/worker-mcp.js" >/dev/null
 node --check "${RUNTIME_DIR}/dist/runtime/task/worker-memory.js" >/dev/null
 node --check "${RUNTIME_DIR}/dist/runtime/task/worker-google.js" >/dev/null
+node --check "${RUNTIME_DIR}/dist/runtime/task/worker-vault.js" >/dev/null
 
 cat <<EOF
 ✅ picky-agentd runtime is ready.

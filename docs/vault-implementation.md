@@ -13,6 +13,7 @@
 | 3차 보강 | 일괄 변경(목록에 남은 항목의 사용 설정을 한 번에), 가져올 때 새 항목의 사용 설정 고르기 | 구현함(2026-11-14). 12절 |
 | CLI | `picky vault-list`, `picky vault-set`, `picky vault-remove`, `picky vault-add`: 목록 조회, 사용 설정 변경, 항목 삭제, 항목 추가 | 구현함(2026-11-14). 13절 |
 | 보낼 곳 없는 토큰 | 보낼 곳을 정하지 않은 API 토큰, 그 토큰을 명령의 환경 변수로 쓰는 `vault_run_command` | 구현함(2026-11-14). 14절 |
+| Task 워커 | 메인 에이전트의 Task가 쓰는 `vault_list`, `vault_http_request`, `vault_run_command`. 승인은 메인 대화에서 묻는다 | 구현함(2026-11-14). 15절 |
 | 4차 | MCP 서버 값, 일회성 요청 카드, 1Password 연결, 자격 헬퍼 | 시작 전 |
 
 1차에서 뺀 것과 이유:
@@ -22,7 +23,7 @@
 - **일회성 요청 카드.** 값이 갈 곳이 명령 실행(4차)이다.
 - **`picky vault` CLI.** CLI는 세션 endpoint 토큰을 가진 누구나 부른다. 설정을 바꾸는 CLI는 에이전트에게 승인을 푸는 길을 준다. 그래서 1차에서는 관리 화면을 Hub만 뒀다. 2026-11-14에 사용자가 목록 조회, 사용 설정 변경, 항목 삭제, 항목 추가를 CLI로도 하기로 정했다(13절). 있는 항목의 값·이름·대상을 바꾸는 일과 OTP는 여전히 Hub에서만 한다.
 - **기획 0단계(선행).** 아래 3절.
-- **메인의 Task 워커.** 도구를 붙이지 않는다. Picky와 피클만 쓴다.
+- **메인의 Task 워커.** 1차에서는 도구를 붙이지 않았다. 2026-11-14에 사용자가 열기로 정했다(15절).
 
 ## 2. 구조
 
@@ -185,7 +186,7 @@ VaultItem {
 | `vaultValueRequested` | `requestId`, `itemId`, `field`(`token`). 값 제공자 하나에게만 보낸다 |
 | `vaultValueStoreRequested` | `requestId`, `itemId`, `field`(`token` 또는 `password`), `value`. 값 제공자 하나에게만 보낸다. 값을 싣는 유일한 이벤트다(13.3) |
 
-`requester`는 `{ kind: "main" | "pickle", sessionId, label? }`. `target`은 사람이 읽는 문자열(`GET api.example.com/v1/issues?state=open`)이다. 메서드, 호스트, 경로, 그리고 에이전트가 쓴 쿼리를 그대로 담는다(`?_method=DELETE` 같은 것을 사용자가 봐야 한다). 쿼리에는 에이전트가 쓴 요청 값만 있고 자격 증명은 없다. 전체 300자를 넘으면 `…`로 자른다. 승인 창, 알림, 사용 기록이 같은 문자열을 쓴다.
+`requester`는 `{ kind: "main" | "pickle", sessionId, label?, task? }`(`task`는 메인 에이전트의 Task가 요청했을 때 그 Task의 제목이다. 15절). `target`은 사람이 읽는 문자열(`GET api.example.com/v1/issues?state=open`)이다. 메서드, 호스트, 경로, 그리고 에이전트가 쓴 쿼리를 그대로 담는다(`?_method=DELETE` 같은 것을 사용자가 봐야 한다). 쿼리에는 에이전트가 쓴 요청 값만 있고 자격 증명은 없다. 전체 300자를 넘으면 `…`로 자른다. 승인 창, 알림, 사용 기록이 같은 문자열을 쓴다.
 
 `route`(`http`, `browser`, `otpEnroll`)는 알림과 사용 기록(`listVaultUses`의 `uses`)에 모두 있다. 브라우저 경로(`browser`, `otpEnroll`)의 `target`은 탭의 호스트와 경로뿐이다(`github.com/login`). `fill ... (password)` 같은 영어 조립은 담지 않는다. 앱은 `route`, `target`, 그리고 채우기라면 `secrets`(`password`, `otp`. 사용자 이름만 채우면 빈 배열, 다른 경로에는 없음)로 알림 카드와 사용 기록의 문장을 만든다(승인 창이 `route`와 `secrets`로 만드는 것과 같다). `secrets`가 없는 브라우저 사용 기록은 이 열이 생기기 전(26번 마이그레이션 전)에 쓴 행이다. 이때 `target`이 `fill github.com/login (password)` 꼴일 수 있으니 앱은 그 문자열을 그대로 보여 준다. 에이전트가 받는 영어 결과 문장은 이 문자열과 무관하다.
 
@@ -202,7 +203,7 @@ VaultItem {
 ```ts
 operation =
   | { op: "list" }
-  | { op: "begin", requester: { label?: string, externalTurn: boolean, hasUI: boolean },
+  | { op: "begin", requester: { label?: string, externalTurn: boolean, hasUI: boolean, task?: string },   // task: 15절
       action: { route: "http", item: string, method: string, url: string, headers?: Record<string, string>, body?: string, callId: string } }
   | { op: "resolve", ticketId: string, decision: "once" | "session" | "always" | "deny" | "dismissed" }
   | { op: "cancel", callId: string }
@@ -699,7 +700,7 @@ outcome = { status: "done", command: { env: string, value: string } }   // 값�
 - **Host의 링크로 `begin`을 보낼 수 있는 프로세스는 값을 받는다.** primary 데몬의 포트에 붙어 `vaultRequests`를 가진 척하는 것이 아니라, Host가 건 링크의 반대쪽(데몬)이어야 한다. 데몬 프로세스가 손상되면 "바로 쓰기"인 보낼 곳 없는 토큰의 값을 얻는다. 다른 항목의 값은 여전히 얻지 못한다.
 - **사용 기록은 값을 넘긴 것까지만 안다.** 명령의 성공 여부는 기록하지 않는다.
 - **명령은 승인 창에 쓴 그대로 보이지만, 스크립트 파일을 부르면 그 안은 보이지 않는다.**
-- **Task 워커는 Vault 도구가 없다.** 이 경로도 Picky와 피클만 쓴다.
+- **Task 워커의 명령은 primary가 돌린다**(15절). 값은 워커 프로세스에 가지 않는다.
 
 ### 14.5 검증
 
@@ -707,4 +708,64 @@ outcome = { status: "done", command: { env: string, value: string } }   // 값�
 - 끝까지(2026-11-14, 실제 도구와 실제 Host 서비스를 링크의 스키마로 이어 실제 셸로 실행): 거절하면 실행되지 않음, 허용하면 명령이 변수로 값을 읽어 파일을 씀, 값을 그대로 찍는 명령의 출력이 `[redacted]`로 나옴, 보낼 곳 있는 토큰은 거절되고 사용 기록에 남음, 도구가 돌려준 것·승인 문구·사용 기록 어디에도 값이 없음.
 - 화면: `PickyVaultRenderGalleryTests`에 `dialog-detail-no-destination`, `approval-command`를 더했고 추가 창(`dialog-add-token`)의 새 라벨과 안내문을 렌더로 봤다.
 - 확인하지 못한 것: 실행 중인 실제 앱과 실제 모델로 한 턴(에이전트가 `vault_run_command`를 골라 쓰는 것, 실제 Keychain의 값), 실제 ElevenLabs 호출.
+
+## 15. Task 워커의 Vault (2026-11-14 사용자 결정)
+
+사용자의 질문: "Task 워커에서는 Vault 값에 접근 못 해?" 못 했다. 워커에는 Vault 도구가 없었고 `picky vault-*`도 워커 안에서는 거절된다. 조사나 생성 일을 Task로 돌릴 때 API 키가 필요하면 메인 에이전트가 직접 하거나 피클에 맡겨야 했다. 사용자가 "피키로 보고, 승인은 메인 대화로 넘기기"로 열기로 정했다.
+
+### 15.1 정한 것과 이유
+
+- **Task는 메인 에이전트로 본다**(기획 12절 2번의 권고대로). 항목의 사용 주체가 "메인 에이전트만"이나 "둘 다"면 Task도 쓴다. Host의 규칙은 메인 에이전트의 것을 그대로 쓴다. 승인 범위도 같다(이번만, 항상 허용).
+- **Task의 이름을 함께 보낸다.** 승인 카드는 메인 에이전트가 쉬고 있을 때도 뜬다. 어느 일이 쓰려는지 알아야 해서 카드, 알림, 사용 기록이 Task의 제목을 보여 준다. 규칙은 이 이름을 보지 않는다.
+- **승인은 메인 대화에서 묻는다.** 워커는 화면이 없다. 묻고 쓰기 항목은 메인 에이전트의 질문 자리에 승인 카드를 띄운다. Mac의 질문 패널과 폰이 같이 받는다.
+- **질문은 차례를 기다린다.** 메인 에이전트의 질문 자리는 하나다. 다른 질문이 떠 있으면 그것이 끝날 때까지 기다리고, Task가 여럿이면 온 순서대로 하나씩 묻는다. 메인 턴이 그 자리를 가져가거나(Pi 자신의 질문) 턴이 취소돼 카드가 내려가면 다시 띄운다. 그것은 사용자의 거절이 아니기 때문이다. 사용자가 "거절"을 누르거나 항목의 제한 시간이 지나야 끝난다.
+- **밖에서 온 글로 지시받은 Task는 매번 묻는다.** 메인 에이전트는 밖에서 들어온 글로 시작한 턴(Task 결과, 인계, `picky submit`)에서 Vault를 쓸 때 항목 설정과 관계없이 매번 물음을 받는다(5.1). Task가 그 길을 돌아가지 못하게, 그런 턴에서 만들었거나 지시를 받은 Task는 표시를 남기고(`TaskRecord.external`) 그 뒤 모든 사용을 묻는다. 표시는 지워지지 않는다. 사용자가 앱에서 "이어서"를 누른 것은 표시하지 않는다.
+- **워커의 도구는 대리인이다.** 워커는 Host와 링크가 없는 별도 Pi 프로세스다. 워커의 도구는 호출을 primary에 보내고, primary가 진짜 도구를 메인 에이전트의 자격으로 돌린다. 도구의 이름, 설명, 인자는 메인 에이전트의 것과 같다(같은 정의에서 읽는다).
+- **명령도 primary가 돌린다.** `vault_run_command`의 값은 Host에서 primary까지만 간다. primary가 Task의 작업 폴더에서, 워커의 셸이 줬을 환경(데몬의 `PICKY_*` 변수 없음, 워커 표시 있음)으로 명령을 돌리고 출력만 워커에 돌려준다. 값이 세션 endpoint를 지나지 않고 워커 프로세스에도 들어가지 않는다.
+- **도구는 세 개다.** `vault_list`, `vault_http_request`, `vault_run_command`. `vault_browser_fill`과 `vault_otp_enroll`은 없다. 워커는 `picky chrome`을 못 쓰므로(CLI 허용 목록 밖) 채울 탭이 없다.
+- **회의의 Task에는 붙이지 않았다.** 브리핑 수집과 자료 읽기 Task는 밖의 링크를 읽고, 사용자가 메인 대화를 보고 있지 않을 때 돈다. 필요가 생기면 따로 정한다.
+
+### 15.2 계약
+
+워커와 primary(세션 endpoint, `contracts/vault/task/`):
+
+```ts
+command { type: "runTaskVaultTool", taskId: string, key: string, callId: string, tool: string, params?: unknown }
+event   { type: "taskVaultToolResult", commandId: string, ok: boolean, text?: string, errorMessage?: string }
+```
+
+- `key`는 primary가 워커 프로세스를 띄울 때 만든 무작위 값이다(32바이트). 그 프로세스의 환경 변수(`PICKY_TASK_VAULT_KEY`)로만 주고, 프로세스가 끝나면(스스로든 멈춰졌든) 못 쓴다. 같은 Task가 새 프로세스로 다시 돌면 새 키를 받는다. 로그에 남기지 않는다.
+- primary는 키와 Task가 맞는지, 도구가 세 개 중 하나인지, 인자가 그 도구의 스키마에 맞는지 본 뒤 진짜 도구를 돌린다. 답의 `text`는 모델이 읽을 글이고, 실패는 `errorMessage`다. 어느 쪽에도 값은 없다.
+- 워커가 호출을 그만두면(턴 중단, 프로세스 종료) 연결을 닫는다. primary는 그 연결이 닫히면 호출을 멈춘다(Host에 `cancel`, 떠 있는 질문은 내린다). 워커는 답을 24시간까지 기다린다. 묻고 쓰기 항목은 사용자가 답할 때까지 기다리기 때문이다.
+- 앱은 이 둘을 보내지도 읽지도 않는다(`scripts/check-architecture-rules.js`의 예외 목록).
+
+primary와 Host(7.2): `begin`의 `requester`에 `task`(제목, 200자까지)를 싣는다. Host는 메인 에이전트의 요청일 때만 받아서 `VaultRequester.task`로 승인 표, 알림, 사용 기록에 남긴다(`picky.db` 28번 마이그레이션, `vault_uses.requester_task`). `externalTurn`은 Task의 표시다. `callId`는 `<taskId>:<워커의 호출 id>`다(128자를 넘으면 해시).
+
+승인 카드(7.3): `presentation.params.requesterTask`에 제목. 요청의 `sessionId`는 메인 에이전트의 것이고 `createdAt`은 도구가 물은 시각이다(다시 띄워도 같다. 제한 시간은 그때부터 센다).
+
+메인 질문 자리(`MainAgentCoordinator`): `postMainQuestion`이 사람의 답(`answered`)과 자리를 잃은 것(`displaced`)을 구분해 돌려주고, `whenNoMainQuestion`이 자리가 빌 때를 알린다. `MainQuestionQueue`가 이 둘로 차례와 다시 묻기를 한다. 앱이 쓰는 `askMainQuestion`의 동작은 그대로다.
+
+### 15.3 앱
+
+- 승인 카드: "메인 에이전트가 '<제목>' 작업에서 … 요청에/아래 명령에 쓰려고 해요."
+- 알림 카드: "메인 에이전트의 '<제목>' 작업 · …"
+- 사용 기록: "<메인 에이전트 이름>의 '<제목>' 작업"
+
+### 15.4 알려진 한계
+
+- **키는 워커의 모델에 대한 벽이 아니다.** 워커의 환경에 있으므로 워커의 bash가 읽을 수 있다. 그것으로 할 수 있는 일은 도구가 하는 일과 같다. 막는 것은 세션 endpoint의 토큰만 가진 다른 로컬 프로세스다.
+- **"이 Task에서는 계속 허용"이 없다.** 묻고 쓰기 항목을 Task가 열 번 쓰면 열 번 묻는다. "항상 허용"을 고르면 그 항목이 바로 쓰기로 바뀐다.
+- **질문 하나가 답을 기다리는 동안 뒤의 질문은 뜨지 않는다.** 제한 시간이 없는 항목의 카드를 두면 다른 Task의 카드와 Task 결과 전달이 그 뒤에서 기다린다.
+- **줄 서 있는 동안에도 제한 시간은 간다.** 항목에 "N초 뒤 거절"을 두었으면 카드가 뜨기 전에 시간이 지날 수 있다.
+- **메인 턴을 취소하면 카드가 잠깐 내려갔다 다시 뜬다**(0.3초 뒤).
+- **표시(`external`)는 메인 에이전트가 준 지시만 본다.** Task가 스스로 읽은 웹 페이지나 파일의 글은 보지 못한다. 피클과 같은 조건이다.
+- **Host나 primary가 다시 뜨면 진행 중인 호출은 실패로 끝난다.** 워커의 도구가 오류를 받고, 요청이 나갔는지는 알 수 없다고 모델에게 말한다.
+- **`sendCommand`가 연결이 닫히면 바로 실패하게 바뀌었다.** 전에는 제한 시간까지 기다렸다. `picky` CLI 전체에 해당한다.
+
+### 15.5 검증
+
+- 테스트: `runtime/task/vault-calls.test.ts`(틀린 키·없는 Task·끝난 워커·세 개 밖의 도구·틀린 인자 거절, 메인 에이전트로 요청, 메인 대화에 묻기와 Task 이름, 거절과 제한 시간, 명령을 Task 폴더와 워커 환경으로 실행, 중단), `worker-vault.test.ts`(세 도구와 같은 정의, primary로 보내는 내용, 중단), `worker-vault.integration.test.ts`(아래), `application/main-question-queue.test.ts`(차례, 기다리기, 다시 묻기, 내리기), `session-supervisor.test.ts`(답과 자리 잃음의 구분), `features/task-vault/handlers.test.ts`(답, 연결이 닫히면 중단, fixture), `picky-task-runtime.test.ts`(키가 프로세스와 함께 끝남, 명령 환경), `main-task-service.test.ts`(밖의 글 표시), Host의 `vault-service.test.ts`와 `vault-store.test.ts`(Task 이름의 기록과 마이그레이션), `cli/ws-client.test.ts`(중단하면 연결을 닫음). 앱의 `PickyVaultPresentationTests`(카드·알림·기록의 Task 이름)와 계약 fixture.
+- 끝까지(2026-11-14, `worker-vault.integration.test.ts`): 번들 Pi CLI로 띄운 실제 워커 프로세스가 대리 도구를 부르고, 실제 primary 처리기가 WebSocket으로 받아, 실제 Host 서비스에 링크의 스키마로 요청한다. 목록이 나오고, 메인 대화의 질문에 "이번만"으로 답하면 명령이 Task 폴더에서 워커 환경으로 돌고, 값을 찍는 명령의 출력이 `[redacted]`로 돌아오며, 데몬의 `PICKY_*` 변수는 명령에 없었다. 사용 기록에 Task 이름이 남고 값은 없다. 거절하면 아무것도 실행되지 않고, 워커가 끝난 뒤에는 그 키로 부를 수 없다. 사용자(질문의 답), 앱(값), 네트워크만 대역이다.
+- 화면: `PickyVaultRenderGalleryTests`의 `approval-main-task`, `approval-main-task-request`, 그리고 `notice-cards`의 Task 줄을 렌더로 봤다.
+- 확인하지 못한 것: 실행 중인 실제 앱에서의 한 턴(실제 모델이 Task 안에서 도구를 고르는 것, Mac의 질문 패널에 카드가 뜨고 답이 돌아가는 것, 실제 Host의 릴레이를 지나는 것). 질문 패널은 앱이 이미 메인 에이전트의 Vault 승인에 쓰는 것과 같은 경로다.
 

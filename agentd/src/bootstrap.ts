@@ -71,7 +71,9 @@ import { MainTaskService } from "./application/main-task-service.js";
 import { MeetingTaskRunner } from "./application/meeting-tasks.js";
 import { MEETING_TASKS_DIRECTORY } from "./domain/task-record.js";
 import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
-import { createPickyTaskWorkerFactory, MainTaskEvaluationContext } from "./runtime/task/picky-task-runtime.js";
+import { createPickyTaskWorkerFactory, MainTaskEvaluationContext, taskWorkerCommandEnvironment } from "./runtime/task/picky-task-runtime.js";
+import { TaskVaultCalls } from "./runtime/task/vault-calls.js";
+import { MainQuestionQueue } from "./application/main-question-queue.js";
 import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-task-tools.js";
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
 import { CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, NEW_PICKLE_NOTIFY_MACOS_ENV, NEW_PICKLE_NOTIFY_MAIN_ENV } from "./host/environment.js";
@@ -540,7 +542,8 @@ function createDaemonInboxAccess(
 
 /**
  * Agents' Vault tools reach the Host over its link to this daemon; the server is read lazily because it is built after the runtimes.
- * The turn's origin is this daemon's to know: only the main agent's turns can begin from outside text. A Task's worker gets no tools.
+ * The turn's origin is this daemon's to know: only the main agent's turns can begin from outside text. A Task's worker has stand-ins
+ * the primary answers (`createTaskVaultCalls`).
  */
 function createDaemonVaultAccess(config: AgentdConfig, supervisorRef: { current?: SessionSupervisor }, server: () => AgentdServer): VaultAccess {
   return new DaemonVaultAccess({
@@ -549,6 +552,43 @@ function createDaemonVaultAccess(config: AgentdConfig, supervisorRef: { current?
       ? supervisorRef.current?.mainAgentDisplayName() ?? config.mainAgentDisplayName ?? DEFAULT_MAIN_AGENT_DISPLAY_NAME
       : supervisorRef.current?.get(sessionId)?.title,
     isExternalTurn: (sessionId) => sessionId === MAIN_AGENT_SESSION_ID && supervisorRef.current?.isMainTurnExternal() === true,
+  });
+}
+
+/**
+ * The Vault for the main agent's Task workers (docs/vault-implementation.md 15): the primary runs a worker's Vault tool as the main
+ * agent, with the Task's title on the request, and asks the user in the main conversation. A Task that took an instruction in a turn
+ * begun from outside text is asked every time, as the main agent is in such a turn.
+ */
+function createTaskVaultCalls(
+  config: AgentdConfig,
+  supervisorRef: { current?: SessionSupervisor },
+  mainTaskBundleRef: { current?: MainTaskBundle },
+  server: () => AgentdServer,
+): TaskVaultCalls {
+  // The supervisor is built after this; a call can only arrive once it exists. Without it nobody could answer, which reads as no answer.
+  const main = () => supervisorRef.current?.mainQuestions();
+  const questions = new MainQuestionQueue({
+    postMainQuestion: (request) => main()?.postMainQuestion(request) ?? Promise.resolve({ answered: { cancelled: true } }),
+    whenNoMainQuestion: () => main()?.whenNoMainQuestion() ?? Promise.resolve(),
+    withdrawMainQuestion: (requestId) => { main()?.withdrawMainQuestion(requestId); },
+  });
+  return new TaskVaultCalls({
+    task: (taskId) => {
+      const tasks = mainTaskBundleRef.current?.service;
+      if (!tasks?.hasTask(taskId)) return undefined;
+      const record = tasks.getTask(taskId);
+      return { title: record.title, cwd: record.cwd, external: record.external === true };
+    },
+    access: (task) => new DaemonVaultAccess({
+      request: (sessionId, operation, timeoutMs) => (timeoutMs === undefined ? server().vaultRequests.request(sessionId, operation) : server().vaultRequests.request(sessionId, operation, timeoutMs)),
+      sessionLabel: () => supervisorRef.current?.mainAgentDisplayName() ?? config.mainAgentDisplayName ?? DEFAULT_MAIN_AGENT_DISPLAY_NAME,
+      isExternalTurn: () => task.external,
+      task: () => task.title,
+    }),
+    ask: (build, signal) => questions.ask(build, signal),
+    commandEnvironment: () => taskWorkerCommandEnvironment(process.env, join(config.appSupportDir, "bin")),
+    questionSessionId: MAIN_AGENT_SESSION_ID,
   });
 }
 
@@ -576,7 +616,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
   // Child daemons run one Pickle session and never receive that primary-only CLI environment.
   const hubStatistics = config.mode === "primary" ? createHubStatisticsService(config) : undefined;
-  const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, pickleCreationRef, hubStatistics);
+  const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, pickleCreationRef, hubStatistics, createTaskVaultCalls(config, supervisorRef, mainTaskBundleRef, () => server));
   mainTaskBundleRef.current = mainTaskBundle;
   const mainTaskOptions = mainTaskBundle ? { mainTasks: mainTaskBundle.service } : {};
   const primaryMain = config.mode === "primary"
@@ -747,6 +787,8 @@ function createCoreSettingsTargets(supervisor: SessionSupervisor, setDefaultCwd:
 interface MainTaskBundle {
   service: MainTaskService;
   evaluation: MainTaskEvaluationContext;
+  /** Answers the Vault tools of this service's workers (docs/vault-implementation.md 15). A meeting's Task has none. */
+  taskVault: TaskVaultCalls;
   /**
    * The Tasks that work for meetings (a briefing's gathering, a material's link): the same worker setup and fast model as the main
    * agent's Tasks, with a store of their own so they stay out of the main conversation.
@@ -755,8 +797,9 @@ interface MainTaskBundle {
 }
 
 /** What the wire needs from the Task bundle: the service, and the per-level model settings. */
-function mainTaskServerOptions(bundle: MainTaskBundle | undefined): { mainTasks?: MainTaskService; mainTaskModels?: MainTaskEvaluationContext } {
-  return bundle ? { mainTasks: bundle.service, mainTaskModels: bundle.evaluation } : {};
+function mainTaskServerOptions(bundle: MainTaskBundle | undefined): { mainTasks?: MainTaskService; mainTaskModels?: MainTaskEvaluationContext; taskVault?: TaskVaultCalls } {
+  // The Vault for Task workers exists only with Tasks to answer for: the mock runtime and a test's main runtime start no worker.
+  return bundle ? { mainTasks: bundle.service, mainTaskModels: bundle.evaluation, taskVault: bundle.taskVault } : {};
 }
 
 /**
@@ -769,6 +812,7 @@ function createMainTaskBundle(
   currentDefaultCwd: { value: string },
   pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> },
   hubStatistics: Pick<HubStatisticsService, "preserveTaskUsage"> | undefined,
+  taskVault: TaskVaultCalls,
 ): MainTaskBundle | undefined {
   if (config.mode !== "primary" || config.useMockRuntime || overrides.mainRuntimeFactory) return undefined;
   const evaluation = new MainTaskEvaluationContext();
@@ -778,7 +822,7 @@ function createMainTaskBundle(
     purgeSettledTasks: config.purgeStaleArchivedSessions !== false,
     // The Hub counts Task usage; a purged Task's transcript must reach its history before the folder goes.
     ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),
-    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir }),
+    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir, vault: taskVault }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     createPickle: async (request) => {
       if (!pickleCreationRef.current) throw new PickleNotCreatedError(PICKLE_CREATION_UNAVAILABLE);
@@ -806,7 +850,7 @@ function createMainTaskBundle(
     ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),
     log: (message, fields) => logAgentd(message, fields ?? {}),
   });
-  return { service, evaluation, meetings };
+  return { service, evaluation, meetings, taskVault };
 }
 
 function neutralHandoffContext(cwd: string): PickyContextPacket {

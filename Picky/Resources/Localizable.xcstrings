@@ -72782,6 +72782,74 @@
         }
       }
     },
+    "vault.approval.card.detail.task": {
+      "comment": "Vault approval card: a Task of the main agent asks to use a token on a request. %1$@: the Task's title, %2$@: the request (GET host/path).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The main agent wants to use it for a %2$@ request in its “%1$@” Task. The value never enters the conversation, because Picky attaches it to the request."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트가 ‘%1$@’ 작업에서 %2$@ 요청에 쓰려고 해요. 값은 대화에 넣지 않고 Picky가 요청에 붙여요."
+          }
+        }
+      }
+    },
+    "vault.approval.command.detail.task": {
+      "comment": "Vault approval card: a Task of the main agent asks to use a token in a command. %1$@: the Task's title, %2$@: the command, shown as NAME=… command with the value left out.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The main agent wants to use it for the command below, in its “%1$@” Task. The value never enters the conversation. Picky sets it as an environment variable for this command, and the command can read it.\n\n%2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트가 ‘%1$@’ 작업에서 아래 명령에 쓰려고 해요. 값은 대화에 넣지 않고 이 명령의 환경 변수로 넣어요. 명령은 그 값을 읽을 수 있어요.\n\n%2$@"
+          }
+        }
+      }
+    },
+    "vault.notice.requester.task": {
+      "comment": "Vault countdown card: who is about to use the item, when a Task of the main agent asked. %@: the Task's title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main agent’s “%@” Task"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트의 ‘%@’ 작업"
+          }
+        }
+      }
+    },
+    "vault.requester.task.named": {
+      "comment": "Vault use log: who used the item, when a Task of the main agent did. %1$@: the main agent's name, %2$@: the Task's title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@’s “%2$@” Task"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@의 ‘%2$@’ 작업"
+          }
+        }
+      }
+    },
     "vault.approval.command.detail.main": {
       "comment": "Vault approval card: who asks and for what, for a command. %1$@: the command, shown as NAME=… command with the value left out.",
       "localizations": {

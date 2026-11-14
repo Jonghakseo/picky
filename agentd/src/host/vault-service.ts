@@ -698,9 +698,10 @@ export class VaultService {
   }
 
   /** 5.1 and 10.4: the rules, then direct use, a waiting notice, or an approval ticket. */
-  async begin(sessionId: string, requester: { label?: string | undefined; externalTurn: boolean; hasUI: boolean }, action: VaultAction, linkId?: string): Promise<VaultOutcome> {
+  async begin(sessionId: string, requester: { label?: string | undefined; externalTurn: boolean; hasUI: boolean; task?: string | undefined }, action: VaultAction, linkId?: string): Promise<VaultOutcome> {
     const kind = requesterKindOf(sessionId);
-    const who: VaultRequester = { kind, sessionId, ...(requester.label ? { label: requester.label } : {}) };
+    // A Task belongs to the main agent (15): its name is kept for the user to read, and no rule looks at it.
+    const who: VaultRequester = { kind, sessionId, ...(requester.label ? { label: requester.label } : {}), ...(kind === "main" && requester.task ? { task: requester.task } : {}) };
     const item = this.options.store.getByName(action.item);
     // A name that no item has leaves no record: there is nothing to attach it to.
     if (!item) throw this.requestError("vaultItemUnavailable");

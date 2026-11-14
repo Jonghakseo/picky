@@ -61,7 +61,8 @@
       "requester": {
         "kind": "main",
         "sessionId": "picky",
-        "label": "Picky"
+        "label": "Picky",
+        "task": "경쟁사 가격 조사"
       },
       "route": "http",
       "target": "POST sentry.io/api/0/issues/",

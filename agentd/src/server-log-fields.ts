@@ -219,6 +219,9 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, connectorId: command.connectorId, confirmGmail: command.confirmGmail ? 1 : 0 };
     case "getConnectorAccess":
       return { commandId: command.id, type: command.type, connectorId: command.connectorId, withToken: command.withToken ? 1 : 0, forceRefresh: command.forceRefresh ? 1 : 0 };
+    // The key is the worker's proof and the arguments can hold a request body; log neither.
+    case "runTaskVaultTool":
+      return { commandId: command.id, type: command.type, taskId: command.taskId, tool: command.tool };
     // Memory text is private; log only its shape.
     case "listMemories":
       return { commandId: command.id, type: command.type };
@@ -367,6 +370,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "pluginResourceList": case "pluginResourceOperationCompleted": return pluginResourceEventLogFields(event);
     case "memoryList": case "memoryOperationCompleted": return memoryEventLogFields(event);
     case "connectorList": case "connectorAuthUrlRequested": case "connectorOperationCompleted": case "connectorsChanged": case "connectorAccess": return connectorEventLogFields(event);
+    case "taskVaultToolResult": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, textChars: event.text?.length, errorChars: event.errorMessage?.length };
     case "memoryDreamingState": return memoryDreamingEventLogFields(event);
     case "toolHistoryDetailResult": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, status: event.status, textChars: event.text?.length };
     case "mainExtensionUiRequested": case "extensionUiRequest":
@@ -417,8 +421,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "terminalSessionSyncOutcome":
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, baselineFound: event.baselineFound ? 1 : 0, importedMessageCount: event.importedMessageCount };
     case "error": return { eventId: event.id, type: event.type, commandId: event.commandId, code: event.code };
-    case "cliIdentity":
-      return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.identity.kind };
+    case "cliIdentity": return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.identity.kind };
     case "pickySettingsAck": case "ack": case "commandFanout": return { eventId: event.id, type: event.type, commandId: event.commandId, daemonCount: event.type === "commandFanout" ? event.daemonCount : undefined };
   }
 }

@@ -1,0 +1,52 @@
+{
+  "id": "vault-event-result-501",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-15T03:00:01.000Z",
+  "type": "vaultCommandResult",
+  "commandId": "vault-cli-list-501",
+  "items": [
+    {
+      "id": "3c2b1a90-7e6d-4f5c-8b4a-9d8e7f6a5b03",
+      "name": "GitHub",
+      "kind": "login",
+      "target": {
+        "hosts": [
+          "github.com"
+        ],
+        "username": "me@example.com"
+      },
+      "enabled": true,
+      "subject": "main",
+      "approval": "ask",
+      "notifySeconds": 5,
+      "otp": {
+        "approval": "ask",
+        "notifySeconds": 5,
+        "askTimeoutSeconds": 30
+      },
+      "createdAt": "2026-11-14T01:00:00.000Z",
+      "updatedAt": "2026-11-14T02:00:00.000Z"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "github.com",
+      "kind": "login",
+      "target": {
+        "hosts": [
+          "github.com"
+        ],
+        "username": "me@example.com"
+      },
+      "enabled": true,
+      "subject": "main",
+      "approval": "ask",
+      "notifySeconds": 5,
+      "createdAt": "2026-11-14T01:00:00.000Z",
+      "updatedAt": "2026-11-14T02:00:00.000Z",
+      "source": {
+        "kind": "chrome",
+        "label": "개인"
+      }
+    }
+  ]
+}

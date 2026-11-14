@@ -11,6 +11,7 @@
 | 2차 | 웹 로그인 항목, 브라우저 채우기, OTP(자체 TOTP, 채우기, Picky에게 맡기기) | 구현함(2026-11-14). 10절. 출시 전에 볼 것은 10.7 |
 | 3차 | 가져오기: Chrome 바로 읽기와 내보낸 파일 | 구현함(2026-11-14). 11절. 확인한 것과 못 한 것은 11.6 |
 | 3차 보강 | 일괄 변경(목록에 남은 항목의 사용 설정을 한 번에), 가져올 때 새 항목의 사용 설정 고르기 | 구현함(2026-11-14). 12절 |
+| CLI | `picky vault-list`, `picky vault-set`: 목록 조회와 사용 설정 변경 | 구현함(2026-11-14). 13절 |
 | 4차 | 명령 실행, MCP 서버 값, 일회성 요청 카드, 1Password 연결 | 시작 전 |
 
 1차에서 뺀 것과 이유:
@@ -18,7 +19,7 @@
 - **웹 로그인과 브라우저 채우기.** 채우기와 제출을 한 동작으로 묶고 그동안 탭의 스크립트와 스냅샷을 막는 일은 `picky chrome`의 기기 제어 레이어를 고친다. 그 레이어에 도구를 붙이는 설계는 구현 전에 사용자와 논의하기로 돼 있다. 쓸 길이 없는 로그인 항목을 먼저 내면 에이전트가 목록에서 보고도 못 쓰므로 항목 종류도 2차에 넣는다.
 - **OTP.** 에이전트가 OTP를 쓰는 길은 브라우저 채우기뿐이다.
 - **일회성 요청 카드.** 값이 갈 곳이 명령 실행(4차)이다.
-- **`picky vault` CLI.** CLI는 세션 endpoint 토큰을 가진 누구나 부른다. 설정을 바꾸는 CLI는 에이전트에게 승인을 푸는 길을 준다. 관리 화면은 Hub만 둔다.
+- **`picky vault` CLI.** CLI는 세션 endpoint 토큰을 가진 누구나 부른다. 설정을 바꾸는 CLI는 에이전트에게 승인을 푸는 길을 준다. 그래서 1차에서는 관리 화면을 Hub만 뒀다. 2026-11-14에 사용자가 목록 조회와 사용 설정 변경을 CLI로도 하기로 정했다(13절). 항목 추가와 삭제, 값, OTP는 여전히 Hub에서만 한다.
 - **기획 0단계(선행).** 아래 3절.
 - **메인의 Task 워커.** 도구를 붙이지 않는다. Picky와 피클만 쓴다.
 
@@ -40,7 +41,7 @@ Hub "인증 정보" 페이지 <-> Host 세션 endpoint(vault capability)   agent
 
 ## 3. 알려진 한계와 미룬 것
 
-- **세션 endpoint의 토큰은 하나다.** `PICKY_AGENTD_TOKEN`은 Host, 모든 데몬, 앱, CLI가 같이 쓰고 `agentd-connection.json`(0600)에 있다. 같은 사용자의 프로세스(피클의 bash 포함)는 이 토큰으로 `updateVaultItem`을 보내 승인을 바로 쓰기로 바꿀 수 있고, 데몬에 `answerExtensionUi`를 보내 승인 창에 대신 답할 수 있다. Vault 1차는 값이 모델의 맥락과 기록에 들어가지 않게 하고 쓰임을 승인에 묶지만, 토큰을 읽어 프레임을 직접 만드는 프로세스는 막지 못한다. 막으려면 연결마다 다른 비밀과 명령별 scope가 필요하다(기획 8절의 "세션 endpoint 명령에 scope를 붙인다"). 기획 0단계와 함께 한다.
+- **세션 endpoint의 토큰은 하나다.** `PICKY_AGENTD_TOKEN`은 Host, 모든 데몬, 앱, CLI가 같이 쓰고 `agentd-connection.json`(0600)에 있다. 같은 사용자의 프로세스(피클의 bash 포함)는 `picky vault-set`(13절)으로, 또는 이 토큰으로 `updateVaultItem`을 보내 승인을 바로 쓰기로 바꿀 수 있고, 데몬에 `answerExtensionUi`를 보내 승인 창에 대신 답할 수 있다. Vault 1차는 값이 모델의 맥락과 기록에 들어가지 않게 하고 쓰임을 승인에 묶지만, 토큰을 읽어 프레임을 직접 만드는 프로세스는 막지 못한다. 막으려면 연결마다 다른 비밀과 명령별 scope가 필요하다(기획 8절의 "세션 endpoint 명령에 scope를 붙인다"). 기획 0단계와 함께 한다.
 - **기획 0단계는 하지 않았다.** `getConnectorAccess`의 토큰 반환을 Host 링크로만 받게 하는 일도 같은 이유로 연결별 비밀이 있어야 닫힌다. primary의 포트에 직접 붙는 길이 남기 때문이다. Keychain 창 측정은 사용자 화면에 암호 창을 띄운다.
 - **가짜 값 제공자.** `vaultValues`를 등록한 다른 클라이언트는 값 요청(항목 id뿐)을 받고 가짜 값을 답할 수 있다. 진짜 값은 얻지 못한다.
 - **primary 데몬의 링크는 어떤 `sessionId`로도 말할 수 있다.** 자식 데몬만 자기 피클의 세션으로 제한된다. 수신함과 같은 구조다.
@@ -162,6 +163,7 @@ VaultItem {
 | --- | --- |
 | `createVaultItem` | `item`: `id`, `name`, `kind`, `target`, 선택으로 `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`, `source`(11.7) |
 | `createVaultItems` | `items`: 1~500개. 각각 `createVaultItem`의 `item`과 같다. 답은 `created`, `rejected`(11.4) |
+| `listVaultItems` | 없음. 답은 `items`(스냅샷과 같은 항목 목록). CLI가 쓴다(13) |
 | `updateVaultItem` | `itemId`, `patch`: `name`, `target`, `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 준 것만 |
 | `updateVaultItems` | `itemIds`: 1~500개, `patch`: `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 하나 이상. 답은 `updated`(12) |
 | `removeVaultItem` | `itemId` |
@@ -183,7 +185,7 @@ VaultItem {
 
 `route`(`http`, `browser`, `otpEnroll`)는 알림과 사용 기록(`listVaultUses`의 `uses`)에 모두 있다. 브라우저 경로(`browser`, `otpEnroll`)의 `target`은 탭의 호스트와 경로뿐이다(`github.com/login`). `fill ... (password)` 같은 영어 조립은 담지 않는다. 앱은 `route`, `target`, 그리고 채우기라면 `secrets`(`password`, `otp`. 사용자 이름만 채우면 빈 배열, 다른 경로에는 없음)로 알림 카드와 사용 기록의 문장을 만든다(승인 창이 `route`와 `secrets`로 만드는 것과 같다). `secrets`가 없는 브라우저 사용 기록은 이 열이 생기기 전(26번 마이그레이션 전)에 쓴 행이다. 이때 `target`이 `fill github.com/login (password)` 꼴일 수 있으니 앱은 그 문자열을 그대로 보여 준다. 에이전트가 받는 영어 결과 문장은 이 문자열과 무관하다.
 
-오류 코드: `vaultNotFound`, `vaultInvalid`, `vaultNameTaken`, `vaultWriteFailed`, `vaultNotRegistered`(`vault`를 등록하지 않은 클라이언트의 관리 명령), `vaultUnavailable`(Host가 `picky.db`를 못 열어 Vault가 없음).
+오류 코드: `vaultNotFound`, `vaultInvalid`, `vaultNameTaken`, `vaultWriteFailed`, `vaultNotRegistered`(`vault`를 등록하지 않은 클라이언트의 관리 명령. `listVaultItems`와 `updateVaultItems`는 등록 없이도 받는다, 13절), `vaultUnavailable`(Host가 `picky.db`를 못 열어 Vault가 없음).
 
 `completeVaultValueRequest`도 `vaultCommandResult`(내용 없음)와 ack로 답한다. 값을 물은 연결이 아닌 쪽의 답은 `vaultInvalid` 오류이고 대기 중인 요청은 그대로다. 이 프레임이 안 맞으면 오류에 필드 경로만 적고 값은 어디에도 옮기지 않는다.
 
@@ -572,3 +574,40 @@ VaultItem {
 - 화면: `PickyVaultRenderGalleryTests`에 `dialog-bulk*` 세 장면과 `page-list-minimum-130`을 더했다. 570pt와 710pt(글자 1.3배)에서 버튼 글자가 쪼개지지 않는 것을 렌더로 봤다.
 - 실제 앱(2026-11-14, VM, 항목 307개): "사용 중" 탭에서 일괄 변경을 열어 "쓰기 전에"를 "바로 쓰기"로 고르고 적용하자 Host의 `picky.db`에서 켜진 152개가 모두 `direct`가 되고 꺼진 155개는 그대로였다. 찾기 `site30`으로 좁히자 창이 1개를 대상으로 말했고, "켜기"를 고르자 켜지는 수의 경고가 나왔다.
 - 확인하지 못한 것: 실제 앱에서 500개를 넘는 대상, 가져오기 검토 화면의 메뉴로 고른 설정이 끝까지 들어가는 것(스토어 테스트와 렌더로만 봤다), VoiceOver.
+
+## 13. CLI: `picky vault-list`, `picky vault-set` (2026-11-14 사용자 결정)
+
+사용자가 터미널에서, 또는 메인 에이전트에게 말로 시켜서("GitHub 로그인 꺼 줘", "10초 뒤 사용으로 바꿔 줘") 목록을 보고 사용 설정을 바꾼다. 1차에서 CLI를 뺀 결정(1절)을 사용자가 뒤집은 것이다.
+
+### 13.1 정한 것과 이유
+
+- **할 수 있는 것은 Hub의 줄과 일괄 변경이 하는 것까지다.** 목록 조회, 켬/끔, 쓸 수 있는 쪽, 쓰기 전에. 항목 추가와 삭제, 이름과 대상, 값, OTP(등록과 그 승인 설정), 사용 기록은 CLI에 없다. 값은 앱의 Keychain에만 있고 Host도 갖지 않으므로 CLI가 값을 내보낼 길은 처음부터 없다.
+- **에이전트가 승인을 스스로 풀 수 있다. 알고 받아들였다.** `picky vault-set <항목> --before direct`는 묻지 않고 쓰게 만든다. 피클의 bash도 같은 CLI를 부를 수 있다. 3절에 적은 대로 같은 토큰으로 프레임을 직접 보내는 길이 이미 있었고, CLI는 그 길을 쉽게 만든다. 사용자 원칙(편의가 평문 노출 가능성보다 먼저)에 따라 승인 절차를 덧붙이지 않았다. 막는 장치는 두 가지뿐이다. 메인 에이전트의 상시 규칙이 "사용자가 요청할 때만, 자기 사용의 승인·대기·거절을 넘기려고는 절대 쓰지 않는다"고 적고(`picky-runtime-contract.ts`), Task 워커 안에서는 `picky vault-*`가 거절된다(`task-worker-cli-policy.ts`의 허용 목록에 없다). 둘 다 약속이지 벽이 아니다.
+- **CLI는 등록하지 않고 한 번 연결한다**(`picky inbox-*`와 같다). `vault`를 등록하면 화면(데스크톱 클라이언트)으로 붙어서, 앱이 꺼져 있는데도 "알리고 N초 뒤 사용"이 보여 줄 화면이 있다고 판단하게 된다. 그래서 Host가 등록 없이 받는 명령을 `listVaultItems`와 `updateVaultItems` 둘로 정했다(`VAULT_OPEN_COMMAND_TYPES`). 나머지 관리 명령은 전처럼 `vaultNotRegistered`다.
+- **이름으로 가리킨다.** 인자는 항목의 이름이나 id다. 이름은 Host가 겹침을 보는 키(NFC, 앞뒤 공백 제거, 소문자)로 견준다. 하나라도 못 찾으면 아무것도 바꾸지 않고 끝낸다(종료 코드 1).
+- **`--for`의 `picky`는 `main`의 다른 말이다.** 사용자는 메인 에이전트를 Picky라고 부른다.
+
+### 13.2 명령
+
+```text
+picky vault-list [--on|--off] [--search <text>] [--json]
+picky vault-set <이름 또는 id>... [--on|--off] [--for main|pickle|both]
+                [--before direct|notify|ask] [--seconds <n>] [--deny-after <30s|5m>] [--json]
+```
+
+- `vault-list`의 한 줄: 이름, `on|off`, 종류, 사이트(아이디), `for:`, `before:`(`direct`, `notify 5s`, `ask`, `ask, deny after 30s`), OTP가 있으면 `otp:`와 그 설정, id. `--json`은 `{ schemaVersion: 1, items }`이고 `items`는 스냅샷의 항목 그대로다.
+- `vault-set`은 준 옵션만 바꾼다. `--seconds`(1~60)는 `--before notify`와, `--deny-after`(10~600초)는 `--before ask`와만 쓴다. `--before ask`만 주면 제한 없이 기다리고 있던 제한을 지운다(Hub의 "물어보고 쓰기"와 같다). `--before notify`만 주면 항목마다의 초를 그대로 둔다. 틀린 옵션은 보내기 전에 종료 코드 64로 끝난다.
+- 순서: `listVaultItems`로 이름을 id로 바꾼다, 500개씩 `updateVaultItems`를 보낸다(12.2의 계약 그대로: 한 트랜잭션, 바뀐 항목마다의 정리, 스냅샷 한 번), 다시 `listVaultItems`로 바뀐 항목을 찍는다. `--json`은 `{ schemaVersion: 1, updated, items }`.
+- Hub 페이지는 Host의 스냅샷으로 바로 따라온다.
+
+### 13.3 알려진 한계
+
+- **에이전트가 승인을 스스로 풀 수 있다**(13.1). 바꾼 것은 Hub 페이지에 바로 보이지만, 누가 언제 바꿨는지는 기록하지 않는다.
+- **OTP의 승인 설정은 CLI로 못 바꾼다.** 일괄 변경과 같다.
+- **목록을 읽고 바꾸는 사이에 지워진 항목**은 바뀌지 않고, CLI가 그 수를 알린다.
+
+### 13.4 검증
+
+- 테스트: Host의 `session-relay-vault.test.ts`(등록 없는 연결이 목록을 받고 스냅샷은 받지 않음, 설정을 바꾸면 등록한 앱에 스냅샷 한 번, CLI 연결이 화면으로 세어지지 않음, 그 밖의 관리 명령은 여전히 거절), `vault-protocol.test.ts`(`contracts/vault/cli/`의 fixture), CLI의 `vault-cli.test.ts`(옵션이 만드는 patch와 거절되는 조합, 이름과 id로 찾기, 걸러 보기, 한 줄의 모양), `picky-runtime-contract.test.ts`(메인 에이전트 규칙).
+- 실제 Host(2026-11-14, 임시 폴더의 mock 런타임 Host에 빌드한 CLI): 목록, `--off` 걸러 보기, 두 항목 끄기, `--on --for picky --before notify --seconds 10`, `--before ask`로 제한 지우기, `--json`, 없는 이름(종료 1, 아무것도 안 바뀜), 틀린 옵션(종료 64), Task 워커 표시가 있을 때 거절(종료 77)을 확인했다. 등록한 클라이언트는 변경 네 번에 스냅샷 네 번을 받았다.
+- 확인하지 못한 것: 실행 중인 실제 앱의 Hub 페이지가 CLI의 변경을 따라오는 화면, 메인 에이전트가 말로 받은 요청을 이 CLI로 처리하는 실제 턴.

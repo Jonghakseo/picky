@@ -13,6 +13,7 @@ import { normalizePickleRenameTitle } from "./domain/session-rename-policy.js";
 import { taskWorkerCliRefusal } from "./domain/task-worker-cli-policy.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt, parseAlarmDuration } from "./cli/alarm-time.js";
 import { registerInboxCommands } from "./cli/inbox-cli.js";
+import { registerVaultCommands } from "./cli/vault-cli.js";
 import { registerGmailCommands } from "./cli/gmail-cli.js";
 import { MEETING_BRIEF_CLI_TIMEOUT_MS, registerMeetingCommands } from "./cli/meeting-cli.js";
 import {
@@ -721,6 +722,12 @@ program
   });
 
 registerInboxCommands(program, {
+  send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: 30_000 }),
+  run: runWithErrorHandling,
+  fail,
+});
+
+registerVaultCommands(program, {
   send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: 30_000 }),
   run: runWithErrorHandling,
   fail,

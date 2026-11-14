@@ -123,6 +123,9 @@ struct PickyHubPluginCatalogTests {
 
         #expect(catalog.feedback == L10n.t("hub.plugins.feedback.installed", item.title))
         #expect(catalog.lastError == nil)
+        // The plugin's own card says it, so the page does not repeat it; without that card the page line stays.
+        #expect(catalog.feedbackIsShown(by: catalog.items))
+        #expect(!catalog.feedbackIsShown(by: catalog.items.filter { $0.id != item.id }))
     }
 
     @Test func concurrentSuccessThenFailureKeepsTheFailureOnItsOriginatingPlugin() async throws {

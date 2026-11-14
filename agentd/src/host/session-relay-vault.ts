@@ -1,4 +1,4 @@
-import { VAULT_CAPABILITY, VAULT_COMMAND_TYPES, VAULT_VALUES_CAPABILITY, VaultCommandSchema, type VaultCommand } from "./vault-protocol.js";
+import { VAULT_CAPABILITY, VAULT_COMMAND_TYPES, VAULT_OPEN_COMMAND_TYPES, VAULT_VALUES_CAPABILITY, VaultCommandSchema, type VaultCommand } from "./vault-protocol.js";
 import { VaultError, type VaultClient, type VaultService, type VaultValueProvider } from "./vault-service.js";
 import { isRemoteRegistration } from "./session-relay-meetings.js";
 import type { HostProtocol } from "./session-relay.js";
@@ -17,7 +17,8 @@ export interface RelayVaultPort {
 
 /**
  * One session connection's side of the Host's Vault (docs/vault-implementation.md 7.1). A client that registers `vault` is sent the
- * snapshot and may send the management commands; a client that registers `vaultValues` becomes a value provider when no other
+ * snapshot and may send the management commands (the CLI, which registers nothing, may only list the items and change their shared
+ * settings: `VAULT_OPEN_COMMAND_TYPES`); a client that registers `vaultValues` becomes a value provider when no other
  * desktop attached before it, and is the only one whose `completeVaultValueRequest` counts. A phone's gateway connection (a core
  * client) is neither a desktop for notices nor a value provider.
  *
@@ -77,7 +78,9 @@ export class RelayVault {
       return;
     }
     const command = parsed.data;
-    if (command.type !== "completeVaultValueRequest" && command.type !== "completeVaultOtpEnroll" && !this.port.registered()) {
+    // The two answers are checked against the connection that was asked; the open commands are the CLI's, which never registers.
+    const needsRegistration = command.type !== "completeVaultValueRequest" && command.type !== "completeVaultOtpEnroll" && !VAULT_OPEN_COMMAND_TYPES.has(command.type);
+    if (needsRegistration && !this.port.registered()) {
       this.port.sendError(command.id, "vaultNotRegistered", `${command.type} needs a registration with the ${VAULT_CAPABILITY} capability.`);
       return;
     }
@@ -98,6 +101,7 @@ export class RelayVault {
     switch (command.type) {
       case "createVaultItem": return { item: vault.createItem(command.item) };
       case "createVaultItems": return vault.createItems(command.items);
+      case "listVaultItems": return { items: vault.snapshot().items };
       case "updateVaultItem": return { item: vault.updateItem(command.itemId, command.patch) };
       case "updateVaultItems": return { updated: vault.updateItems(command.itemIds, command.patch) };
       case "removeVaultItem":

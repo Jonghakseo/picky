@@ -69,6 +69,12 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
   - `picky alarm-cancel <alarm-id>` or `picky alarm-cancel --label <name>` cancels or dismisses one.
   - `picky alarm-snooze <alarm-id> [duration]` rings it again later (default `5m`).
 
+- `picky vault-list` lists the credentials kept in Picky's Vault with their settings (on or off, who may use each, what happens before a use). Narrow with `--on`, `--off`, or `--search <text>`; add `--json` for `{ schemaVersion: 1, items }`. Values are never shown.
+
+  - `picky vault-set <name-or-id>... [--on|--off] [--for main|pickle|both] [--before direct|notify|ask] [--seconds <n>] [--deny-after <duration>]` changes the named items; only the options passed change. `--seconds` goes with `--before notify`, `--deny-after` (such as `30s` or `5m`) with `--before ask`; `--before ask` alone waits without a limit.
+  - Run these only when the user asks. They are the user's rules for agents: never change one to get past an approval or a refusal of your own use of an item.
+  - Adding and removing items, their values, and one-time codes are on the Vault page in Picky's Hub.
+
 - `picky pickle-group-list` lists dock groups. Prefer `--json` for programmatic use. Main-agent calls hide archived member IDs by default; pass `--include-archived` only when archived Pickles are relevant.
 
 - `picky pickle-followup <session-id> <text>` sends a follow-up to an existing Pickle.

@@ -47,6 +47,14 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("Do not expose internal tool logs verbatim");
   });
 
+  it("teaches the Vault commands as the user's rules: used only on request, never to get past an approval", () => {
+    const contract = buildPickyRuntimeContract(new Set());
+
+    expect(contract).toContain("`picky vault-list --from-main`");
+    expect(contract).toContain("`picky vault-set <name-or-id>... --from-main`");
+    expect(contract).toContain("never to get past an approval, a wait, or a refusal of your own use of an item");
+  });
+
   it("teaches meeting commands with --from-main and forbids --yes deletes unless the user asked", () => {
     const contract = buildPickyRuntimeContract(new Set());
 

@@ -621,13 +621,59 @@ describe("changing several items through the endpoint (12)", () => {
     expect(vault.snapshot().items).toMatchObject([{ name: "site1.example.com", enabled: false }]);
   });
 
-  it("is refused from a client that did not register vault", async () => {
-    vault.createItems([login(1)]);
-    const stranger = connect();
-    stranger.send(command("u1", "updateVaultItems", { itemIds: ["import-1"], patch: { enabled: true } }));
+});
+
+describe("the CLI, which connects without registering (13)", () => {
+  const login = (n: number) => ({ id: `import-${n}`, name: `site${n}.example.com`, kind: "login", target: { hosts: [`site${n}.example.com`], username: "me" }, enabled: false, source: { kind: "chrome", label: "개인" } });
+
+  it("lists every item with its settings and gets no snapshot", async () => {
+    vault.createItems([login(1), login(2)]);
+    const cli = connect();
+    cli.send(command("l1", "listVaultItems", {}));
     await network.quiesce();
 
-    expect(stranger.client.framesOfType("error")).toMatchObject([{ commandId: "u1", code: "vaultNotRegistered" }]);
-    expect(vault.snapshot().items).toMatchObject([{ enabled: false }]);
+    const result = cli.client.framesOfType("vaultCommandResult").at(-1);
+    expect(result).toMatchObject({ commandId: "l1", items: [{ id: "import-1", name: "site1.example.com", enabled: false, subject: "both", approval: "notify", notifySeconds: 5 }, { id: "import-2" }] });
+    expect(cli.client.frames.filter((frame) => frame.type === "ack" && frame.commandId === "l1")).toHaveLength(1);
+    expect(cli.client.framesOfType("vaultSnapshot")).toEqual([]);
+    expect(primary.current.frames.filter((frame) => frame.type === "listVaultItems")).toEqual([]);
+  });
+
+  it("changes the shared settings of several items, and the app's screen is told once", async () => {
+    vault.createItems([login(1), login(2)]);
+    const app = connect();
+    app.send(register("r1", ["vault"]));
+    await network.quiesce();
+    const before = app.client.framesOfType("vaultSnapshot").length;
+    const cli = connect();
+    cli.send(command("u1", "updateVaultItems", { itemIds: ["import-1", "import-2"], patch: { enabled: true, subject: "pickle", approval: "notify", notifySeconds: 10 } }));
+    await network.quiesce();
+
+    expect(cli.client.framesOfType("vaultCommandResult").at(-1)).toMatchObject({ commandId: "u1", updated: ["import-1", "import-2"] });
+    expect(cli.client.framesOfType("vaultSnapshot")).toEqual([]);
+    expect(app.client.framesOfType("vaultSnapshot").length - before).toBe(1);
+    expect(vault.snapshot().items).toMatchObject([{ enabled: true, subject: "pickle", approval: "notify", notifySeconds: 10 }, { enabled: true, subject: "pickle" }]);
+  });
+
+  it("does not make the CLI a screen: with no app attached, a use that would notify still has nobody to show it to", async () => {
+    vault.createItems([login(1)]);
+    const cli = connect();
+    cli.send(command("l1", "listVaultItems", {}));
+    await network.quiesce();
+
+    expect(vault.desktopClients).toBe(0);
+  });
+
+  it("is still refused everything else: creating, removing, renaming, and reading the use log", async () => {
+    vault.createItems([login(1)]);
+    const cli = connect();
+    cli.send(command("c1", "createVaultItem", { item: login(9) }));
+    cli.send(command("c2", "removeVaultItems", { itemIds: ["import-1"] }));
+    cli.send(command("c3", "updateVaultItem", { itemId: "import-1", patch: { name: "Renamed" } }));
+    cli.send(command("c4", "listVaultUses", {}));
+    await network.quiesce();
+
+    expect(cli.client.framesOfType("error").map((frame) => [frame.commandId, frame.code])).toEqual([["c1", "vaultNotRegistered"], ["c2", "vaultNotRegistered"], ["c3", "vaultNotRegistered"], ["c4", "vaultNotRegistered"]]);
+    expect(vault.snapshot().items).toMatchObject([{ id: "import-1", name: "site1.example.com" }]);
   });
 });

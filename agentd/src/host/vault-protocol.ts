@@ -18,6 +18,10 @@ import {
  * registers `vaultValues` to be asked for a credential's value, which it reads from the Keychain and answers with
  * `completeVaultValueRequest`. The Host removes both capability names before it passes a registration on.
  *
+ * `picky vault-*` (the CLI) connects once without registering, like `picky inbox-*`, and may send only the commands in
+ * `VAULT_OPEN_COMMAND_TYPES`: reading the list and changing the shared settings (13). It is never attached as a client, so it gets
+ * no snapshot and does not count as a screen that can show a notice.
+ *
  * The one frame that carries a value, `completeVaultValueRequest`, is never logged anywhere: the relay parses it without echoing any
  * part of it (`session-relay-vault.ts`). Agents do not use these messages: their tools reach the Host on the daemon's own link
  * (`vaultRequested`, see `completion-links.ts`).
@@ -39,6 +43,8 @@ export const VaultCommandSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("createVaultItems"), items: z.array(z.unknown()).min(1).max(VAULT_LIMITS.itemsBatchMax) }),
   /** The app removes the Keychain value of each id in the answer's `removed` after this succeeds. An id that is not an item is skipped (11.7). */
   CommandBaseSchema.extend({ type: z.literal("removeVaultItems"), itemIds: z.array(ItemIdSchema).min(1).max(VAULT_LIMITS.itemsBatchMax) }),
+  /** `picky vault-list` (13): every item with its settings, as the snapshot lists them. No value is in an item. */
+  CommandBaseSchema.extend({ type: z.literal("listVaultItems") }),
   CommandBaseSchema.extend({ type: z.literal("updateVaultItem"), itemId: ItemIdSchema, patch: VaultItemPatchSchema }),
   /** One change of the shared settings for many items (12). An id that is not an item is skipped; the answer's `updated` names the rest. */
   CommandBaseSchema.extend({ type: z.literal("updateVaultItems"), itemIds: z.array(ItemIdSchema).min(1).max(VAULT_LIMITS.itemsBatchMax), patch: VaultItemsPatchSchema }),
@@ -75,12 +81,17 @@ export const VAULT_COMMAND_TYPES: ReadonlySet<string> = new Set(
   VaultCommandSchema.options.map((option) => option.shape.type.value as string),
 );
 
+/** The commands a client may send without registering `vault` (the CLI). Every other management command needs the registration. */
+export const VAULT_OPEN_COMMAND_TYPES: ReadonlySet<string> = new Set(["listVaultItems", "updateVaultItems"] satisfies Array<VaultCommand["type"]>);
+
 /** The answer to one command, sent to the client that asked and followed by its `ack`. */
 export const VaultCommandResultEventSchema = EventBaseSchema.extend({
   type: z.literal("vaultCommandResult"),
   commandId: z.string(),
   /** `createVaultItem`, `updateVaultItem`: the item as stored. */
   item: VaultItemSchema.optional(),
+  /** `listVaultItems`: every item, in the snapshot's order. */
+  items: z.array(VaultItemSchema).optional(),
   /** `listVaultUses`: newest first. */
   uses: z.array(VaultUseSchema).optional(),
   /** `createVaultItems`: the ids that were created, in the order sent. */

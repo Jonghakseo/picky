@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CommandEnvelopeSchema, EventEnvelopeVariantSchema } from "../protocol.js";
-import { VAULT_COMMAND_TYPES, VaultCommandResultEventSchema, VaultCommandSchema, VaultOtpEnrollRequestedEventSchema, VaultSnapshotEventSchema, VaultValueRequestedEventSchema } from "./vault-protocol.js";
+import { VAULT_COMMAND_TYPES, VAULT_OPEN_COMMAND_TYPES, VaultCommandResultEventSchema, VaultCommandSchema, VaultOtpEnrollRequestedEventSchema, VaultSnapshotEventSchema, VaultValueRequestedEventSchema } from "./vault-protocol.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../contracts/vault");
 const read = (directory: string): Array<{ name: string; data: { type: string } }> =>
@@ -39,12 +39,28 @@ describe("contracts/vault (the app and the Host)", () => {
   });
 
   it("has a fixture for every command and every event of the app's protocol", () => {
-    expect(new Set(files.filter(({ name }) => name.endsWith(".command.json")).map(({ data }) => data.type))).toEqual(VAULT_COMMAND_TYPES);
+    // `cli/` holds what only `picky vault-*` sends; the app decodes every file of the top folder.
+    const commands = [...files, ...read(path.join(root, "cli"))].filter(({ name }) => name.endsWith(".command.json")).map(({ data }) => data.type);
+    expect(new Set(commands)).toEqual(VAULT_COMMAND_TYPES);
     expect(new Set(files.filter(({ name }) => name.endsWith(".event.json")).map(({ data }) => data.type))).toEqual(new Set(Object.keys(HOST_EVENTS)));
   });
 
   it("is not what a daemon accepts: the daemons never see these commands", () => {
     for (const { data } of files.filter(({ name }) => name.endsWith(".command.json"))) expect(CommandEnvelopeSchema.safeParse(data).success, data.type).toBe(false);
+  });
+});
+
+describe("contracts/vault/cli (the CLI and the Host)", () => {
+  const files = read(path.join(root, "cli"));
+
+  it.each(files)("$name parses with the Host's schema and keeps every field", ({ name, data }) => {
+    const parsed = (name.endsWith(".command.json") ? VaultCommandSchema : VaultCommandResultEventSchema).safeParse(data);
+    expect(parsed.success, name).toBe(true);
+    expect(parsed.data, name).toMatchObject(data);
+  });
+
+  it("holds only commands a client may send without registering", () => {
+    for (const { data } of files.filter(({ name }) => name.endsWith(".command.json"))) expect(VAULT_OPEN_COMMAND_TYPES.has(data.type), data.type).toBe(true);
   });
 });
 

@@ -36994,13 +36994,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved %@."
+            "value": "Saved the address."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 주소를 저장했어요."
+            "value": "주소를 저장했어요."
           }
         }
       }

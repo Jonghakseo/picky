@@ -454,6 +454,8 @@ private struct PickyHubRemoteCloudflareRow: View {
     @ObservedObject var settingsViewModel: PickySettingsViewModel
     @State private var draft: String = ""
     @State private var hasLoadedDraft = false
+    /// The address this visit saved. The field shows a stored address by itself, so the line appears only after a save.
+    @State private var justSaved: String?
     @FocusState private var isFocused: Bool
 
     private var saved: String { settingsViewModel.settings.remoteAccess.cloudflareURL }
@@ -510,8 +512,8 @@ private struct PickyHubRemoteCloudflareRow: View {
         }
         if isDraftInvalid {
             PickyHubRemoteRowMessage(tone: .error, message: L10n.t("settings.remote.cloudflare.url.invalid"))
-        } else if let normalizedDraft, normalizedDraft == saved {
-            PickyHubRemoteRowMessage(tone: .success, message: L10n.t("settings.remote.cloudflare.url.saved", normalizedDraft))
+        } else if let normalizedDraft, normalizedDraft == saved, justSaved == saved {
+            PickyHubRemoteRowMessage(tone: .success, message: L10n.t("settings.remote.cloudflare.url.saved"))
         }
     }
 
@@ -531,6 +533,7 @@ private struct PickyHubRemoteCloudflareRow: View {
         guard normalized != saved else { return }
         settingsViewModel.settings.remoteAccess.cloudflareURL = normalized
         settingsViewModel.save()
+        justSaved = normalized
     }
 }
 

@@ -154,7 +154,9 @@ struct PickyHubPluginsPage: View {
 
             problemSummary(kind, groups: installedGroups, scrollProxy: scrollProxy)
 
-            feedback
+            feedback(shownBy: recommended + installedGroups
+                .filter { !(collapsedGroups.contains($0.id) && catalog.query.isEmpty) }
+                .flatMap { $0.rows.compactMap(\.catalogItem) })
 
             if !recommended.isEmpty || !isSearching {
                 recommendedSection(kind, items: recommended)
@@ -308,9 +310,10 @@ struct PickyHubPluginsPage: View {
         }
     }
 
+    /// The outcome of the latest action, unless a card or row on screen already says it.
     @ViewBuilder
-    private var feedback: some View {
-        if let feedback = catalog.feedback {
+    private func feedback(shownBy visibleItems: [PickyHubPluginItem]) -> some View {
+        if let feedback = catalog.feedback, !catalog.feedbackIsShown(by: visibleItems) {
             PickyHubInlineStatus(
                 tone: catalog.feedbackIsError ? .error : .success,
                 message: feedback,
@@ -319,7 +322,7 @@ struct PickyHubPluginsPage: View {
                 catalog.retryFeedback()
             }
             .padding(.bottom, PickyHubTheme.Spacing.group)
-        } else if let feedback = catalog.installed?.feedback {
+        } else if catalog.feedback == nil, let feedback = catalog.installed?.feedback {
             PickyHubInlineStatus(tone: feedback.isError ? .error : .success, message: feedback.message)
                 .padding(.bottom, PickyHubTheme.Spacing.group)
         }

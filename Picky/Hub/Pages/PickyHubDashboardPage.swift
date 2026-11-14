@@ -502,7 +502,8 @@ struct PickyHubDashboardPage: View {
                 }
                 .pickyHubCard()
             }
-            if let error = pluginCatalog.lastError {
+            // A row that failed shows its own error; the line below is for a failure no row carries.
+            if let error = pluginCatalog.lastError, !pluginCatalog.recommended.contains(where: { $0.errorMessage == error }) {
                 PickyHubInlineStatus(tone: .error, message: error)
                     .padding(.top, PickyHubTheme.Spacing.related)
             } else if let feedback = pluginCatalog.feedback {

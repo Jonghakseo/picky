@@ -711,6 +711,16 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
         feedbackIsError = false
     }
 
+    /// True when one of the cards or rows on screen already shows the latest outcome, so a
+    /// page-level line would repeat it. `visibleItems` are the items the page draws now.
+    func feedbackIsShown(by visibleItems: [PickyHubPluginItem]) -> Bool {
+        guard feedback != nil, let feedbackPluginID else { return false }
+        return visibleItems.contains { item in
+            item.id == feedbackPluginID && item.progressMessage == nil
+                && (feedbackIsError ? item.errorMessage != nil : item.successMessage != nil)
+        }
+    }
+
     func retryFeedback() {
         guard feedbackIsError, let feedbackPluginID else { return }
         failedRetriesByPluginID[feedbackPluginID]?()

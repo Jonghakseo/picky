@@ -197,6 +197,13 @@ export class VaultStore {
     );
   }
 
+  /** Writes each item's changeable fields in one transaction: if one write fails, none is kept. */
+  updateAll(items: readonly VaultItem[]): void {
+    this.database.transaction(() => {
+      for (const item of items) this.update(item);
+    });
+  }
+
   /** Removes the item. Its use records stay. */
   remove(id: string): boolean {
     return Number(this.database.db.prepare("DELETE FROM vault_items WHERE id = ?").run(id).changes) > 0;

@@ -99,6 +99,7 @@ export class RelayVault {
       case "createVaultItem": return { item: vault.createItem(command.item) };
       case "createVaultItems": return vault.createItems(command.items);
       case "updateVaultItem": return { item: vault.updateItem(command.itemId, command.patch) };
+      case "updateVaultItems": return { updated: vault.updateItems(command.itemIds, command.patch) };
       case "removeVaultItem":
         vault.removeItem(command.itemId);
         return {};

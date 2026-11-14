@@ -76,6 +76,9 @@ final class PickyVaultImportModel: ObservableObject {
     @Published private(set) var fileURL: URL?
     /// Whether to move the file to the Trash once its logins are in. On by default: it holds every password as written.
     @Published var movesFileToTrash = true
+    /// The settings every new login is created with: who may use it and what happens before a use. They count once the user turns
+    /// a login on; the Host's own defaults ("both", "notify, use after 5 seconds") until the user picks others in the review.
+    @Published var settings = PickyVaultImportSettings()
     /// After a finished import with a file: whether it went to the Trash. Nil when it was not asked to.
     @Published private(set) var fileTrashed: Bool?
 
@@ -219,10 +222,11 @@ final class PickyVaultImportModel: ObservableObject {
         let current = generation
         phase = .importing(done: 0, total: plan.new.count + plan.updates.count)
         let source = source
+        let settings = settings
         let itemSource = readSource ?? (source == .file ? .file : PickyVaultSource(kind: .chrome))
         task = Task { @MainActor [weak self] in
             guard let self else { return }
-            let outcome = await self.store.importLogins(plan, source: itemSource) { done, total in
+            let outcome = await self.store.importLogins(plan, source: itemSource, settings: settings) { done, total in
                 if self.generation == current { self.phase = .importing(done: done, total: total) }
             }
             // The window may have closed meanwhile: what the import did stays, and the screen has nothing to show.

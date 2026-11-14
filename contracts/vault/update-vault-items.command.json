@@ -1,0 +1,16 @@
+{
+  "id": "vault-cmd-update-many-401",
+  "protocolVersion": "2026-08-25",
+  "type": "updateVaultItems",
+  "itemIds": [
+    "a1000000-0000-4000-8000-000000000001",
+    "a1000000-0000-4000-8000-000000000002",
+    "a1000000-0000-4000-8000-00000000ffff"
+  ],
+  "patch": {
+    "enabled": true,
+    "subject": "main",
+    "approval": "ask",
+    "askTimeoutSeconds": null
+  }
+}

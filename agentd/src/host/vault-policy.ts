@@ -486,6 +486,12 @@ function patchedCommon(current: VaultItem, patch: VaultItemPatch, updatedAt: str
   };
 }
 
+/** Whether a patch that sets only the shared settings (`VaultItemsPatch`) changed anything of the item. */
+export function vaultItemSettingsDiffer(before: VaultItem, after: VaultItem): boolean {
+  return before.enabled !== after.enabled || before.subject !== after.subject || before.approval !== after.approval
+    || before.notifySeconds !== after.notifySeconds || before.askTimeoutSeconds !== after.askTimeoutSeconds;
+}
+
 /** The item after the user's patch: what is given replaces what was there. */
 export function applyVaultItemPatch(current: VaultItem, patch: VaultItemPatch, updatedAt: string): { ok: true; item: VaultItem } | { ok: false; message: string } {
   const problem = vaultPatchProblem(current, patch);

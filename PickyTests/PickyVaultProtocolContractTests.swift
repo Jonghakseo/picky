@@ -32,12 +32,14 @@ private let commandFixtures = [
     "update-vault-item-otp.command.json",
     "update-vault-item-target.command.json",
     "update-vault-item.command.json",
+    "update-vault-items.command.json",
 ]
 private let eventFixtures = [
     "vault-command-result-created.event.json",
     "vault-command-result-item.event.json",
     "vault-command-result-login.event.json",
     "vault-command-result-removed.event.json",
+    "vault-command-result-updated.event.json",
     "vault-command-result-uses.event.json",
     "vault-otp-enroll-requested.event.json",
     "vault-snapshot-empty.event.json",
@@ -119,6 +121,11 @@ struct PickyVaultProtocolContractTests {
                 ),
                 id: "vault-cmd-update-002"
             ),
+            "update-vault-items.command.json": .updateVaultItems(
+                ["a1000000-0000-4000-8000-000000000001", "a1000000-0000-4000-8000-000000000002", "a1000000-0000-4000-8000-00000000ffff"],
+                patch: PickyVaultBulkChange(enabled: true, subject: .main, approval: .ask).patch,
+                id: "vault-cmd-update-many-401"
+            ),
             "remove-vault-item.command.json": .removeVaultItem(sentry, id: "vault-cmd-remove-001"),
             "remove-vault-items.command.json": .removeVaultItems(
                 ["a1000000-0000-4000-8000-000000000001", "a1000000-0000-4000-8000-000000000002", "a1000000-0000-4000-8000-00000000ffff"],
@@ -173,6 +180,14 @@ struct PickyVaultProtocolContractTests {
         #expect(result.commandId == "vault-cmd-remove-many-301")
         #expect(result.removed == ["a1000000-0000-4000-8000-000000000001", "a1000000-0000-4000-8000-000000000002"])
         #expect(result.created == nil && result.item == nil)
+    }
+
+    /// The answer to a bulk edit names the ids that took the change, in the order sent; an id the Host did not have is left out.
+    @Test func aBulkEditAnswerNamesTheIdsThatTookTheChange() throws {
+        guard case .commandResult(let result) = try decodeEvent("vault-command-result-updated.event.json") else { Issue.record("not a result"); return }
+        #expect(result.commandId == "vault-cmd-update-many-401")
+        #expect(result.updated == ["a1000000-0000-4000-8000-000000000001", "a1000000-0000-4000-8000-000000000002"])
+        #expect(result.removed == nil && result.item == nil)
     }
 
     /// Items an import made carry where they came from; the ones added by hand carry nothing.

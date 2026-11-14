@@ -35,6 +35,7 @@ struct PickyHubVaultImportReview: View {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 summary(plan)
                 notes(plan)
+                if !plan.new.isEmpty { newItemSettings }
                 if model.source == .file { trashChoice }
                 HStack(spacing: PickyHubTheme.Spacing.related) {
                     Spacer(minLength: 0)
@@ -183,6 +184,19 @@ struct PickyHubVaultImportReview: View {
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+        }
+    }
+
+    /// Who may use the new logins and what happens before a use, chosen once here so a few hundred rows need no change afterwards.
+    private var newItemSettings: some View {
+        PickyHubVaultField(title: L10n.t("vault.import.review.settings"), hint: L10n.t("vault.import.review.settings.hint")) {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubMenuPicker(title: L10n.t("vault.subject.label"), selection: $model.settings.subject, options: PickyVaultSubjectChoice.menuOptions)
+                    .fixedSize()
+                PickyHubMenuPicker(title: L10n.t("vault.approval.label"), selection: $model.settings.approval, options: PickyVaultApprovalChoice.menuOptions(for: nil))
+                    .fixedSize()
+                Spacer(minLength: 0)
             }
         }
     }

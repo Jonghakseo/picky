@@ -72428,6 +72428,329 @@
         }
       },
       "comment": "Tooltip and accessibility label of the x mark at the edge of an action row, and the row's context menu item, on the meeting card and in the Hub. The action leaves the list for good; writing the notes again does not bring it back."
+    },
+    "vault.bulk": {
+      "comment": "Vault page toolbar button and the title of its dialog: changes the settings of every item the tab and the search leave in the list, in one go.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bulk edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일괄 변경"
+          }
+        }
+      }
+    },
+    "vault.bulk.target.all": {
+      "comment": "Bulk edit dialog: what the change applies to, on the All tab without a search. %1$lld: how many items.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to every item (%1$lld)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 항목 %1$lld개에 적용해요."
+          }
+        }
+      }
+    },
+    "vault.bulk.target.enabled": {
+      "comment": "Bulk edit dialog: what the change applies to, on the On tab without a search. %1$lld: how many items.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to the items that are on (%1$lld)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용 중인 항목 %1$lld개에 적용해요."
+          }
+        }
+      }
+    },
+    "vault.bulk.target.disabled": {
+      "comment": "Bulk edit dialog: what the change applies to, on the Off tab without a search. %1$lld: how many items.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to the items that are off (%1$lld)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "꺼진 항목 %1$lld개에 적용해요."
+          }
+        }
+      }
+    },
+    "vault.bulk.target.search.all": {
+      "comment": "Bulk edit dialog: what the change applies to, on the All tab with a search. %1$@: what the user typed in the search field. %2$lld: how many items.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to the items that match “%1$@” (%2$lld)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%1$@’에 맞는 항목 %2$lld개에 적용해요."
+          }
+        }
+      }
+    },
+    "vault.bulk.target.search.enabled": {
+      "comment": "Bulk edit dialog: what the change applies to, on the On tab with a search. %1$@: what the user typed in the search field. %2$lld: how many items.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to the items that are on and match “%1$@” (%2$lld)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용 중인 항목 가운데 ‘%1$@’에 맞는 %2$lld개에 적용해요."
+          }
+        }
+      }
+    },
+    "vault.bulk.target.search.disabled": {
+      "comment": "Bulk edit dialog: what the change applies to, on the Off tab with a search. %1$@: what the user typed in the search field. %2$lld: how many items.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to the items that are off and match “%1$@” (%2$lld)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "꺼진 항목 가운데 ‘%1$@’에 맞는 %2$lld개에 적용해요."
+          }
+        }
+      }
+    },
+    "vault.bulk.target.folded": {
+      "comment": "Bulk edit dialog: some of the items sit inside an import group the user has not opened, so their rows are not on the screen. %1$lld: how many.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes the ones inside closed groups (%1$lld)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접힌 묶음 안의 %1$lld개도 포함해요."
+          }
+        }
+      }
+    },
+    "vault.bulk.target.hint": {
+      "comment": "Bulk edit dialog: how the user picks what the change applies to. There is no row-by-row selection.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To change fewer, narrow the list with a tab or the search, then open this again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상을 줄이려면 탭이나 찾기로 목록을 좁힌 뒤 다시 여세요."
+          }
+        }
+      }
+    },
+    "vault.bulk.keep": {
+      "comment": "Bulk edit dialog: the choice that leaves a setting as each item has it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾸지 않음"
+          }
+        }
+      }
+    },
+    "vault.bulk.enabled.on": {
+      "comment": "Bulk edit dialog: lets agents use every item the change applies to.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜기"
+          }
+        }
+      }
+    },
+    "vault.bulk.enabled.off": {
+      "comment": "Bulk edit dialog: stops agents from using every item the change applies to.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끄기"
+          }
+        }
+      }
+    },
+    "vault.bulk.turnsOn": {
+      "comment": "Bulk edit dialog: warning shown when the change turns on items that are off. %1$lld: how many.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This turns on the ones that are off now (%1$lld). Agents will see them and can use them."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "꺼져 있던 %1$lld개가 켜져요. 켜진 항목은 에이전트의 목록에 나오고 에이전트가 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "vault.bulk.approval.otpNote": {
+      "comment": "Bulk edit dialog: under the 'Before use' menu, when some of the items have an OTP. The bulk change sets the approval of the password or token only.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An OTP has its own setting on each item, which stays as it is."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OTP를 쓰기 전의 설정은 항목마다 따로 있어서 그대로예요."
+          }
+        }
+      }
+    },
+    "vault.bulk.confirm": {
+      "comment": "Bulk edit dialog: the confirm button. %1$lld: how many items change.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change %1$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld개 변경"
+          }
+        }
+      }
+    },
+    "vault.bulk.failed": {
+      "comment": "Vault page: a bulk edit that changed nothing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not change them. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾸지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "vault.bulk.partial": {
+      "comment": "Vault page: a bulk edit that stopped part way. %1$lld: changed. %2$lld: left.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed %1$lld. %2$lld could not be changed. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld개를 바꿨어요. %2$lld개는 바꾸지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "vault.import.review.settings": {
+      "comment": "Import review: label of the two menus (who can use it, before use) every new login is created with.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings for the new logins"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 항목의 사용 설정"
+          }
+        }
+      }
+    },
+    "vault.import.review.settings.hint": {
+      "comment": "Import review: under the settings menus. New logins come in switched off.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They apply once you turn a login on. You can change each one after the import."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "항목을 켠 뒤부터 적용돼요. 가져온 뒤 항목마다 바꿀 수 있어요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -159,6 +159,23 @@ struct PickyVaultImportStoreTests {
         }
     }
 
+    /// The review's two menus are chosen once for the whole import, so a few hundred logins need no change row by row afterwards.
+    @Test func newLoginsCarryTheSettingsChosenInTheReviewAndStillStartOff() async throws {
+        let (store, host, _) = makeStore()
+        _ = await store.importLogins(plan(new: 2), settings: PickyVaultImportSettings(subject: .main, approval: .askThenDeny(seconds: 60)))
+        await store.settleForTesting()
+
+        let drafts = host.createdDrafts
+        #expect(drafts.count == 2)
+        #expect(drafts.allSatisfy { $0.enabled == false && $0.subject == .main && $0.approval == .ask && $0.askTimeoutSeconds == 60 })
+
+        // Left alone, the menus read what the Host would have chosen itself.
+        _ = await store.importLogins(plan(new: 1))
+        await store.settleForTesting()
+        let plain = try #require(host.createdDrafts.last)
+        #expect(plain.enabled == false && plain.subject == .both && plain.approval == .notify && plain.notifySeconds == 5 && plain.askTimeoutSeconds == nil)
+    }
+
     @Test func aRejectedLoginLosesItsKeychainValueAndTheRestStay() async throws {
         let (store, host, values) = makeStore()
         host.rejectedIndices = [1]

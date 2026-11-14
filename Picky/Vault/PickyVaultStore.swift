@@ -259,6 +259,44 @@ final class PickyVaultStore: ObservableObject {
         }
     }
 
+    /// What `updateItems` did.
+    struct UpdateOutcome: Equatable, Sendable {
+        /// Items the Host has that now read as the change says.
+        var updated = 0
+        /// Items it was asked to change and did not (the Host refused, the connection ended, or no answer came).
+        var failed = 0
+    }
+
+    /// Makes one change of the shared settings to many items (the list's "bulk edit"), 500 at a time. The ids are the ones the user
+    /// confirmed; an item removed since is skipped by the Host and is not a failure. A batch that was refused or got no answer stops
+    /// the rest, and what the earlier batches changed stays.
+    func updateItems(_ itemIDs: [String], patch: PickyVaultItemPatch) async -> UpdateOutcome {
+        var outcome = UpdateOutcome()
+        let generation = connectionGeneration
+        var start = 0
+        while start < itemIDs.count {
+            let batch = Array(itemIDs[start..<min(start + Self.importBatchSize, itemIDs.count)])
+            if Task.isCancelled || connectionGeneration != generation {
+                outcome.failed += itemIDs.count - start
+                break
+            }
+            do {
+                let result = try await perform(.updateVaultItems(batch, patch: patch))
+                guard let updated = result.updated else { throw PickyVaultStoreError.malformedResult }
+                let changed = Set(updated)
+                outcome.updated += changed.count
+                // The Host's snapshot follows; until it does the list shows what the answer says.
+                items = items.map { changed.contains($0.id) ? $0.applying(patch) : $0 }
+            } catch {
+                environment.log("vault items not changed count=\(batch.count) error=\(Self.describe(error))")
+                outcome.failed += itemIDs.count - start
+                break
+            }
+            start += batch.count
+        }
+        return outcome
+    }
+
     /// Removes an item on the Host, then its value from the Keychain.
     func removeItem(_ itemID: String) async throws {
         _ = try await perform(.removeVaultItem(itemID))
@@ -368,8 +406,10 @@ final class PickyVaultStore: ObservableObject {
     /// batch that was never sent is deleted by the next cleanup. `progress` gets the number of logins done and the total.
     ///
     /// `source` is where the logins came from; every new item carries it (11.7). An update leaves the item's own source alone.
+    /// `settings` is who may use each new login and what happens before a use (12); an update leaves the item's own settings alone.
     func importLogins(
-        _ plan: PickyVaultImportPlan, source: PickyVaultSource? = nil, progress: @MainActor (Int, Int) -> Void = { _, _ in }
+        _ plan: PickyVaultImportPlan, source: PickyVaultSource? = nil, settings: PickyVaultImportSettings = PickyVaultImportSettings(),
+        progress: @MainActor (Int, Int) -> Void = { _, _ in }
     ) async -> PickyVaultImportOutcome {
         var outcome = PickyVaultImportOutcome()
         let total = plan.new.count + plan.updates.count
@@ -405,13 +445,7 @@ final class PickyVaultStore: ObservableObject {
             }
             if !kept.isEmpty {
                 let drafts = kept.map { entry in
-                    PickyVaultItemDraft(
-                        id: entry.id, name: entry.login.name, kind: .login,
-                        target: PickyVaultTarget(hosts: [entry.login.host], username: entry.login.username),
-                        // Imported logins start off: the user turns on the ones agents may use (docs/vault-plan.md 5).
-                        enabled: false,
-                        source: source
-                    )
+                    settings.draft(id: entry.id, name: entry.login.name, host: entry.login.host, username: entry.login.username, source: source)
                 }
                 let stop = await sendImportBatch(drafts, generation: generation, outcome: &outcome)
                 if stop {
@@ -956,6 +990,24 @@ nonisolated struct PickyVaultImportOutcome: Equatable, Sendable {
     var created = 0
     var updated = 0
     var failed = 0
+}
+
+/// The settings an import gives every new login (docs/vault-implementation.md 12): the two choices of the list's row, made once in the
+/// review instead of row by row afterwards. The defaults are the Host's own.
+struct PickyVaultImportSettings: Equatable, Sendable {
+    var subject: PickyVaultSubjectChoice = .both
+    var approval: PickyVaultApprovalChoice = .notify(seconds: 5)
+
+    /// A new login as the import sends it. It starts off: the user turns on the ones agents may use (docs/vault-plan.md 5).
+    func draft(id: String, name: String, host: String, username: String, source: PickyVaultSource?) -> PickyVaultItemDraft {
+        var item = PickyVaultNewItem(name: name, kind: .login, username: username, hosts: [host])
+        item.subject = subject.subject
+        item.enabled = false
+        approval.applying(to: &item)
+        var draft = item.draft(id: id)
+        draft.source = source
+        return draft
+    }
 }
 
 /// What a waiting use's card shows besides the countdown: nothing until the user answers it.

@@ -598,9 +598,18 @@ Picky hot spot: 70% busy at the ordinary speed, the rest SwiftUI row creation,
 hover hit tests, and the drag-margin pass.
 
 - A view that overrides `draw(_:)` and sits in scrolling content should set
-  `clipsToBounds = true` if it draws inside its bounds. The conversation
-  bubbles, the review window's cells, and the Mermaid view also override
-  `draw(_:)`; they were not measured here.
+  `clipsToBounds = true` if it draws inside its bounds.
+- The conversation bubbles have the same cause and are not fixed yet. On a
+  Pickle's conversation card (one user bubble, one agent bubble with three
+  table cards), 710 scroll events drew `PickyUserBubbleSurfaceNSView` 920 times
+  and `PickyAgentBubbleSurfaceNSView` 845 times; 904 and 478 of those had a
+  dirty rect that did not touch the view's bounds. The draw bodies were 0.3%
+  each, but layer redisplay (`CA::Layer::display_if_needed`, mostly
+  `CABackingStoreUpdate_`) was 16.5% of the main thread, which was 61% busy.
+  These views hold subviews (timestamp, hover button, shortcut badge) that
+  clipping could cut, so the change needs its own visual check. The review
+  window's cells and the Mermaid view also override `draw(_:)` and were not
+  measured.
 - Count draws against views made before reading a draw percentage.
 - Wheel events in the VM: a small program that posts
   `CGEvent(scrollWheelEvent2Source:)` at the pointer, started over ssh. macOS

@@ -481,6 +481,8 @@ function patchedCommon(current: VaultItem, patch: VaultItemPatch, updatedAt: str
     updatedAt,
     ...(current.lastUsedAt !== undefined ? { lastUsedAt: current.lastUsedAt } : {}),
     ...(askTimeoutSeconds !== undefined ? { askTimeoutSeconds } : {}),
+    // Where the item was imported from is fixed when it is created; a patch cannot carry it.
+    ...(current.source !== undefined ? { source: current.source } : {}),
   };
 }
 

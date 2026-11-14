@@ -132,6 +132,49 @@ nonisolated struct PickyVaultOtpSettings: Codable, Equatable, Sendable {
     }
 }
 
+/// Where an imported item came from (docs/vault-implementation.md 11.7). The list groups the turned-off items of one source; the
+/// Host sets it when the item is made and never changes it.
+nonisolated struct PickyVaultSource: Codable, Equatable, Hashable, Sendable {
+    enum Kind: String, Codable, Hashable, Sendable {
+        case chrome
+        case file
+        /// A source this build does not know (a newer Host): `PickyVaultItem` reads it as no source, so the item still shows.
+        case unknown
+
+        init(from decoder: Decoder) throws {
+            let value = try decoder.singleValueContainer().decode(String.self)
+            self = Self(rawValue: value) ?? .unknown
+        }
+    }
+
+    var kind: Kind
+    /// Chrome: the profile's name. Absent for a file.
+    var label: String?
+
+    /// The Host's longest label.
+    static let maxLabelLength = 80
+
+    init(kind: Kind, label: String? = nil) {
+        self.kind = kind
+        self.label = label
+    }
+
+    /// The source of what Chrome's profile `name` gave: the name without control characters, cut to the Host's limit (it counts
+    /// UTF-16 units), or no label when nothing is left.
+    static func chrome(profileName name: String) -> PickyVaultSource {
+        let clean = String(String.UnicodeScalarView(name.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var label = ""
+        for character in clean {
+            guard label.utf16.count + String(character).utf16.count <= maxLabelLength else { break }
+            label.append(character)
+        }
+        return PickyVaultSource(kind: .chrome, label: label.isEmpty ? nil : label)
+    }
+
+    static let file = PickyVaultSource(kind: .file)
+}
+
 nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable {
     let id: String
     var name: String
@@ -148,6 +191,8 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
     let createdAt: Date
     var updatedAt: Date
     var lastUsedAt: Date?
+    /// Set on an item an import made; absent on one added by hand, and on one whose source this build does not know.
+    let source: PickyVaultSource?
 
     init(
         id: String,
@@ -162,7 +207,8 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
         otp: PickyVaultOtpSettings? = nil,
         createdAt: Date,
         updatedAt: Date? = nil,
-        lastUsedAt: Date? = nil
+        lastUsedAt: Date? = nil,
+        source: PickyVaultSource? = nil
     ) {
         self.id = id
         self.name = name
@@ -177,6 +223,31 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
         self.createdAt = createdAt
         self.updatedAt = updatedAt ?? createdAt
         self.lastUsedAt = lastUsedAt
+        self.source = source
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, kind, target, enabled, subject, approval, notifySeconds, askTimeoutSeconds, otp, createdAt, updatedAt, lastUsedAt, source
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        kind = try container.decode(PickyVaultKind.self, forKey: .kind)
+        target = try container.decode(PickyVaultTarget.self, forKey: .target)
+        enabled = try container.decode(Bool.self, forKey: .enabled)
+        subject = try container.decode(PickyVaultSubject.self, forKey: .subject)
+        approval = try container.decode(PickyVaultApproval.self, forKey: .approval)
+        notifySeconds = try container.decode(Int.self, forKey: .notifySeconds)
+        askTimeoutSeconds = try container.decodeIfPresent(Int.self, forKey: .askTimeoutSeconds)
+        otp = try container.decodeIfPresent(PickyVaultOtpSettings.self, forKey: .otp)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt)
+        // A source this build cannot read must not cost the item: it shows as one without a source.
+        let decoded = try? container.decodeIfPresent(PickyVaultSource.self, forKey: .source)
+        source = decoded.flatMap { $0 }.flatMap { $0.kind == .unknown ? nil : $0 }
     }
 }
 
@@ -191,6 +262,8 @@ nonisolated struct PickyVaultItemDraft: Codable, Equatable, Sendable {
     var approval: PickyVaultApproval?
     var notifySeconds: Int?
     var askTimeoutSeconds: Int?
+    /// Where an import got the item (11.7). Nil for an item the user adds.
+    var source: PickyVaultSource?
 }
 
 /// What an update does to the ask time limit: the Host treats an absent field as "leave it" and `null` as "clear it".
@@ -527,6 +600,8 @@ nonisolated struct PickyVaultCommandResult: Decodable, Equatable, Sendable {
     var created: [String]? = nil
     /// `createVaultItems`: the ones it did not make, by their place in the `items` that were sent.
     var rejected: [PickyVaultRejectedItem]? = nil
+    /// `removeVaultItems`: the ids the Host removed, in the order they were sent. An id it did not have is left out.
+    var removed: [String]? = nil
 }
 
 /// One element of a `createVaultItems` the Host did not take. The rest of the batch went in (docs/vault-implementation.md 11.4).
@@ -648,6 +723,13 @@ extension PickyCommandEnvelope {
     static func createVaultItems(_ drafts: [PickyVaultItemDraft], id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
         var command = PickyCommandEnvelope(id: id, type: .createVaultItems)
         command.items = drafts
+        return command
+    }
+
+    /// Up to 500 items removed in one transaction; the Host answers `removed` and publishes one snapshot (11.7).
+    static func removeVaultItems(_ itemIds: [String], id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
+        var command = PickyCommandEnvelope(id: id, type: .removeVaultItems)
+        command.itemIds = itemIds
         return command
     }
 

@@ -23,6 +23,7 @@ private let commandFixtures = [
     "create-vault-items.command.json",
     "list-vault-uses.command.json",
     "remove-vault-item.command.json",
+    "remove-vault-items.command.json",
     "resolve-vault-notice.command.json",
     "revoke-vault-grant-otp.command.json",
     "revoke-vault-grant.command.json",
@@ -36,9 +37,11 @@ private let eventFixtures = [
     "vault-command-result-created.event.json",
     "vault-command-result-item.event.json",
     "vault-command-result-login.event.json",
+    "vault-command-result-removed.event.json",
     "vault-command-result-uses.event.json",
     "vault-otp-enroll-requested.event.json",
     "vault-snapshot-empty.event.json",
+    "vault-snapshot-imported.event.json",
     "vault-snapshot-login.event.json",
     "vault-snapshot.event.json",
     "vault-value-requested-otp.event.json",
@@ -96,9 +99,9 @@ struct PickyVaultProtocolContractTests {
             ),
             "create-vault-items.command.json": .createVaultItems(
                 [
-                    PickyVaultItemDraft(id: "a1000000-0000-4000-8000-000000000001", name: "github.com", kind: .login, target: PickyVaultTarget(hosts: ["github.com"], username: "me@example.com"), enabled: false),
-                    PickyVaultItemDraft(id: "a1000000-0000-4000-8000-000000000002", name: "github.com (work@example.com)", kind: .login, target: PickyVaultTarget(hosts: ["github.com"], username: "work@example.com"), enabled: false),
-                    PickyVaultItemDraft(id: "a1000000-0000-4000-8000-000000000003", name: "intranet", kind: .login, target: PickyVaultTarget(hosts: ["intranet"], username: "me"), enabled: false),
+                    PickyVaultItemDraft(id: "a1000000-0000-4000-8000-000000000001", name: "github.com", kind: .login, target: PickyVaultTarget(hosts: ["github.com"], username: "me@example.com"), enabled: false, source: PickyVaultSource(kind: .chrome, label: "개인")),
+                    PickyVaultItemDraft(id: "a1000000-0000-4000-8000-000000000002", name: "github.com (work@example.com)", kind: .login, target: PickyVaultTarget(hosts: ["github.com"], username: "work@example.com"), enabled: false, source: PickyVaultSource(kind: .chrome, label: "개인")),
+                    PickyVaultItemDraft(id: "a1000000-0000-4000-8000-000000000003", name: "intranet", kind: .login, target: PickyVaultTarget(hosts: ["intranet"], username: "me"), enabled: false, source: .file),
                 ],
                 id: "vault-cmd-import-201"
             ),
@@ -117,6 +120,10 @@ struct PickyVaultProtocolContractTests {
                 id: "vault-cmd-update-002"
             ),
             "remove-vault-item.command.json": .removeVaultItem(sentry, id: "vault-cmd-remove-001"),
+            "remove-vault-items.command.json": .removeVaultItems(
+                ["a1000000-0000-4000-8000-000000000001", "a1000000-0000-4000-8000-000000000002", "a1000000-0000-4000-8000-00000000ffff"],
+                id: "vault-cmd-remove-many-301"
+            ),
             "list-vault-uses.command.json": .listVaultUses(itemId: sentry, limit: 50, id: "vault-cmd-uses-001"),
             "revoke-vault-grant.command.json": .revokeVaultGrant(itemId: sentry, sessionId: "session-42", id: "vault-cmd-revoke-001"),
             "resolve-vault-notice.command.json": .resolveVaultNotice("notice-3", action: .cancel, id: "vault-cmd-notice-001"),
@@ -158,6 +165,36 @@ struct PickyVaultProtocolContractTests {
         #expect(result.created == ["a1000000-0000-4000-8000-000000000001", "a1000000-0000-4000-8000-000000000002"])
         #expect(result.rejected == [PickyVaultRejectedItem(index: 2, code: "vaultInvalid")])
         #expect(result.item == nil && result.uses == nil)
+    }
+
+    /// The answer to a removal names the ids the Host removed, in the order sent; an id it did not have is left out.
+    @Test func aRemovalAnswerNamesTheIdsTheHostRemoved() throws {
+        guard case .commandResult(let result) = try decodeEvent("vault-command-result-removed.event.json") else { Issue.record("not a result"); return }
+        #expect(result.commandId == "vault-cmd-remove-many-301")
+        #expect(result.removed == ["a1000000-0000-4000-8000-000000000001", "a1000000-0000-4000-8000-000000000002"])
+        #expect(result.created == nil && result.item == nil)
+    }
+
+    /// Items an import made carry where they came from; the ones added by hand carry nothing.
+    @Test func aSnapshotAfterAnImportCarriesEachItemsSource() throws {
+        guard case .snapshot(let snapshot) = try decodeEvent("vault-snapshot-imported.event.json") else { Issue.record("not a snapshot"); return }
+        #expect(snapshot.items.map(\.source) == [nil, PickyVaultSource(kind: .chrome, label: "개인"), PickyVaultSource(kind: .chrome, label: "개인"), .file])
+        #expect(snapshot.items.map(\.enabled) == [true, true, false, false])
+    }
+
+    /// A newer Host may name a source this build does not know: the item still shows, as one without a source.
+    @Test func aSourceThisAppDoesNotKnowCostsNoItem() throws {
+        let json = """
+        {"id":"e","protocolVersion":"2026-08-25","timestamp":"2026-11-14T02:00:01.000Z","type":"vaultSnapshot","revision":1,
+         "items":[{"id":"a","name":"site.example","kind":"login","target":{"hosts":["site.example"],"username":"me"},"enabled":false,"subject":"main","approval":"ask","notifySeconds":5,
+                   "createdAt":"2026-11-14T01:00:00.000Z","updatedAt":"2026-11-14T01:00:00.000Z","source":{"kind":"onepassword","label":"Work"}},
+                  {"id":"b","name":"other.example","kind":"login","target":{"hosts":["other.example"],"username":"me"},"enabled":false,"subject":"main","approval":"ask","notifySeconds":5,
+                   "createdAt":"2026-11-14T01:00:00.000Z","updatedAt":"2026-11-14T01:00:00.000Z","source":"not an object"}],
+         "grants":[],"notices":[]}
+        """
+        guard case .snapshot(let snapshot) = try decodeEvent(data: Data(json.utf8), label: "inline") else { Issue.record("not a snapshot"); return }
+        #expect(snapshot.items.map(\.name) == ["site.example", "other.example"])
+        #expect(snapshot.items.allSatisfy { $0.source == nil })
     }
 
     @Test func theUseNowAnswerIsTheOtherNoticeAction() throws {

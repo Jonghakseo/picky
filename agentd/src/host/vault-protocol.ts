@@ -35,7 +35,9 @@ export const VaultCommandSchema = z.discriminatedUnion("type", [
    * wrong one is rejected alone instead of taking the whole command down; only the count is checked here. The app wrote each value into
    * the Keychain first and removes those of the rejected ones.
    */
-  CommandBaseSchema.extend({ type: z.literal("createVaultItems"), items: z.array(z.unknown()).min(1).max(VAULT_LIMITS.createItemsMax) }),
+  CommandBaseSchema.extend({ type: z.literal("createVaultItems"), items: z.array(z.unknown()).min(1).max(VAULT_LIMITS.itemsBatchMax) }),
+  /** The app removes the Keychain value of each id in the answer's `removed` after this succeeds. An id that is not an item is skipped (11.7). */
+  CommandBaseSchema.extend({ type: z.literal("removeVaultItems"), itemIds: z.array(ItemIdSchema).min(1).max(VAULT_LIMITS.itemsBatchMax) }),
   CommandBaseSchema.extend({ type: z.literal("updateVaultItem"), itemId: ItemIdSchema, patch: VaultItemPatchSchema }),
   /** The app removes the Keychain value after this succeeds. */
   CommandBaseSchema.extend({ type: z.literal("removeVaultItem"), itemId: ItemIdSchema }),
@@ -80,6 +82,8 @@ export const VaultCommandResultEventSchema = EventBaseSchema.extend({
   uses: z.array(VaultUseSchema).optional(),
   /** `createVaultItems`: the ids that were created, in the order sent. */
   created: z.array(z.string()).optional(),
+  /** `removeVaultItems`: the ids actually removed, in the order sent. */
+  removed: z.array(z.string()).optional(),
   /** `createVaultItems`: the elements that were not created, by their place in `items`. */
   rejected: z.array(z.object({ index: z.number().int().nonnegative(), code: z.enum(["vaultInvalid", "vaultNameTaken"]) })).optional(),
 });

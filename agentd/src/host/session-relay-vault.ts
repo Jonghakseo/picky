@@ -102,6 +102,7 @@ export class RelayVault {
       case "removeVaultItem":
         vault.removeItem(command.itemId);
         return {};
+      case "removeVaultItems": return { removed: vault.removeItems(command.itemIds) };
       case "listVaultUses": return { uses: vault.listUses({ itemId: command.itemId, limit: command.limit }) };
       case "revokeVaultGrant":
         vault.revokeGrant(command.itemId, command.sessionId, command.secret);

@@ -83,19 +83,33 @@ struct PickyVaultRenderGalleryTests {
         ]
     }
 
+    private static let personalChrome = PickyVaultSource(kind: .chrome, label: "개인")
+    private static let workChrome = PickyVaultSource(kind: .chrome, label: "회사")
+
+    /// What imports brought in: three logins from the "개인" Chrome profile, one from "회사", two from a file. All are off.
     private func importedItems() -> [PickyVaultItem] {
         let created = Self.now.addingTimeInterval(-60)
-        func login(_ id: String, _ name: String, _ host: String, _ username: String) -> PickyVaultItem {
-            PickyVaultItem(id: id, name: name, kind: .login, target: PickyVaultTarget(hosts: [host], username: username), enabled: false, createdAt: created)
+        func login(_ id: String, _ name: String, _ host: String, _ username: String, _ source: PickyVaultSource) -> PickyVaultItem {
+            PickyVaultItem(id: id, name: name, kind: .login, target: PickyVaultTarget(hosts: [host], username: username), enabled: false, createdAt: created, source: source)
         }
         return [
-            login("i1", "accounts.google.com", "accounts.google.com", "me@example.com"),
-            login("i2", "figma.com", "www.figma.com", "me@example.com"),
-            login("i3", "id.atlassian.com", "id.atlassian.com", "me@example.com"),
-            login("i4", "nid.naver.com", "nid.naver.com", "me_personal"),
-            login("i5", "slack.com", "example.slack.com", "me@example.com"),
-            login("i6", "vercel.com", "vercel.com", "me@example.com"),
+            login("i1", "accounts.google.com", "accounts.google.com", "me@example.com", Self.personalChrome),
+            login("i2", "figma.com", "www.figma.com", "me@example.com", Self.personalChrome),
+            login("i3", "id.atlassian.com", "id.atlassian.com", "me@example.com", Self.personalChrome),
+            login("i4", "nid.naver.com", "nid.naver.com", "me_personal", Self.workChrome),
+            login("i5", "slack.com", "example.slack.com", "me@example.com", .file),
+            login("i6", "vercel.com", "vercel.com", "me@example.com", .file),
         ]
+    }
+
+    /// The list of a Vault in use after imports: the items it had, the imported ones in their groups, and one imported login the user
+    /// turned on, which is a row of the list.
+    private func groupedItems() -> [PickyVaultItem] {
+        var imported = importedItems()
+        imported[1].enabled = true
+        imported[1].subject = .main
+        imported[1].approval = .ask
+        return items() + imported
     }
 
     private func grants() -> [PickyVaultGrant] {
@@ -179,7 +193,7 @@ struct PickyVaultRenderGalleryTests {
         let populated: PickyVaultStore
         let detail: PickyVaultStore
         let empty: PickyVaultStore
-        /// What the list looks like right after an import: a few of the logins brought in, all off.
+        /// The list after imports: the groups of the logins brought in, and one of them turned on.
         let imported: PickyVaultStore
     }
 
@@ -190,7 +204,7 @@ struct PickyVaultRenderGalleryTests {
             populated: store(items: items(), grants: grants(), withoutValue: ["datadog"]),
             detail: store(items: items(), grants: grants(), withoutValue: ["datadog"]),
             empty: store(items: []),
-            imported: store(items: importedItems())
+            imported: store(items: groupedItems(), grants: grants())
         )
         for store in [stores.populated, stores.detail, stores.empty, stores.imported] { await store.settleForTesting() }
         return stores
@@ -229,9 +243,17 @@ struct PickyVaultRenderGalleryTests {
             model.showForTesting(phase, plan: plan, profiles: profiles ?? [Self.chromeProfiles[0]], unreadable: unreadable, stage: stage, fileURL: file, fileTrashed: fileTrashed)
             return dialog(PickyHubVaultImportDialog(model: model, onClose: {}, reviewExpanded: expanded))
         }
-        func dialog<Content: View>(_ content: Content) -> AnyView {
+        func grouped(_ store: PickyVaultStore, tab: PickyVaultTab = .all, importResult: PickyVaultImportOutcome? = nil, importedFrom: PickyVaultSource? = nil, expanded: Set<PickyVaultSource> = [], width: CGFloat = 830, height: CGFloat = 1000) -> AnyView {
+            AnyView(PickyHubVaultContent(store: store, modalHost: modalHost, startsOn: tab, importResult: importResult, importedFrom: importedFrom, expanded: expanded)
+                .environmentObject(navigator)
+                .environmentObject(modalHost)
+                .environment(\.pickyHubTypographyEnabled, true)
+                .environment(\.pickyHubContentWidth, PickyHubGridPolicy.contentWidth(forViewportWidth: width))
+                .frame(width: width, height: height, alignment: .top))
+        }
+        func dialog<Content: View>(_ content: Content, width: CGFloat = 560) -> AnyView {
             AnyView(content
-                .frame(width: 560)
+                .frame(width: width)
                 .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.modal, style: .continuous).fill(PickyHubTheme.Colors.modal))
                 .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.modal, style: .continuous).stroke(PickyHubTheme.Colors.border, lineWidth: 1)))
         }
@@ -261,12 +283,17 @@ struct PickyVaultRenderGalleryTests {
             Scene(name: "page-disconnected", width: 830) { page(self.store(items: [], connected: false, snapshot: false)) },
             Scene(name: "page-empty-narrow-130", width: 710, fontScale: 1.3) { page(emptyStore, width: 710, height: 460) },
             Scene(name: "page-imported", width: 830) {
-                AnyView(PickyHubVaultContent(store: importedStore, modalHost: modalHost, startsOn: .disabled, importResult: PickyVaultImportOutcome(created: 3, updated: 0, failed: 0))
-                    .environmentObject(navigator)
-                    .environmentObject(modalHost)
-                    .environment(\.pickyHubTypographyEnabled, true)
-                    .environment(\.pickyHubContentWidth, PickyHubGridPolicy.contentWidth(forViewportWidth: 830))
-                    .frame(width: 830, height: 640, alignment: .top))
+                grouped(importedStore, importResult: PickyVaultImportOutcome(created: 3, updated: 0, failed: 0), importedFrom: Self.personalChrome)
+            },
+            Scene(name: "page-groups-collapsed", width: 830) { grouped(importedStore) },
+            Scene(name: "page-groups-open", width: 830) { grouped(importedStore, expanded: [Self.personalChrome, .file], height: 1250) },
+            Scene(name: "page-groups-off-tab", width: 830) { grouped(importedStore, tab: .disabled, expanded: [Self.workChrome]) },
+            Scene(name: "page-list-narrow-130-groups", width: 710, fontScale: 1.3) { grouped(importedStore, expanded: [Self.personalChrome], width: 710, height: 1800) },
+            Scene(name: "dialog-group-remove-chrome", width: 430) {
+                dialog(PickyHubVaultGroupRemoveDialog(store: importedStore, source: Self.personalChrome, onCancel: {}, onStarted: {}, onFinished: { _ in }), width: 430)
+            },
+            Scene(name: "dialog-group-remove-file", width: 430) {
+                dialog(PickyHubVaultGroupRemoveDialog(store: importedStore, source: .file, onCancel: {}, onStarted: {}, onFinished: { _ in }), width: 430)
             },
             Scene(name: "import-chrome-start", width: 560) { importDialog(.start) },
             Scene(name: "import-chrome-start-profiles", width: 560) { importDialog(.start, profiles: Self.chromeProfiles) },

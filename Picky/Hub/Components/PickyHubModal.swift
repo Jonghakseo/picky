@@ -284,6 +284,8 @@ struct PickyHubConfirmDialog<Accessory: View>: View {
     let title: String
     let message: String
     var confirmTitle: String
+    /// True when `confirmTitle` is already the words on the button (it names a count), not a localization key.
+    var confirmTitleIsLiteral: Bool
     var confirmRole: PickyHubButtonRole
     /// The key of the button that declines. "Cancel" promises nothing happened; a dialog that follows a change already made says "Later".
     var cancelTitle: String
@@ -295,12 +297,14 @@ struct PickyHubConfirmDialog<Accessory: View>: View {
     @FocusState private var cancelFocused: Bool
 
     init(
-        title: String, message: String, confirmTitle: String, confirmRole: PickyHubButtonRole = .danger, cancelTitle: String = "common.cancel",
+        title: String, message: String, confirmTitle: String, confirmTitleIsLiteral: Bool = false, confirmRole: PickyHubButtonRole = .danger,
+        cancelTitle: String = "common.cancel",
         isBusy: Bool = false, onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void, @ViewBuilder accessory: () -> Accessory
     ) {
         self.title = title
         self.message = message
         self.confirmTitle = confirmTitle
+        self.confirmTitleIsLiteral = confirmTitleIsLiteral
         self.confirmRole = confirmRole
         self.cancelTitle = cancelTitle
         self.isBusy = isBusy
@@ -328,7 +332,7 @@ struct PickyHubConfirmDialog<Accessory: View>: View {
                 Spacer(minLength: 0)
                 PickyHubButton(title: cancelTitle, role: .secondary, isEnabled: !isBusy, action: onCancel)
                     .focused($cancelFocused)
-                PickyHubButton(title: confirmTitle, role: confirmRole, isBusy: isBusy, action: onConfirm)
+                PickyHubButton(title: confirmTitle, role: confirmRole, isBusy: isBusy, titleIsLiteral: confirmTitleIsLiteral, action: onConfirm)
             }
             .padding(.top, PickyHubTheme.Spacing.field)
         }
@@ -339,11 +343,12 @@ struct PickyHubConfirmDialog<Accessory: View>: View {
 
 extension PickyHubConfirmDialog where Accessory == EmptyView {
     init(
-        title: String, message: String, confirmTitle: String, confirmRole: PickyHubButtonRole = .danger, cancelTitle: String = "common.cancel",
+        title: String, message: String, confirmTitle: String, confirmTitleIsLiteral: Bool = false, confirmRole: PickyHubButtonRole = .danger,
+        cancelTitle: String = "common.cancel",
         isBusy: Bool = false, onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void
     ) {
         self.init(
-            title: title, message: message, confirmTitle: confirmTitle, confirmRole: confirmRole, cancelTitle: cancelTitle, isBusy: isBusy,
+            title: title, message: message, confirmTitle: confirmTitle, confirmTitleIsLiteral: confirmTitleIsLiteral, confirmRole: confirmRole, cancelTitle: cancelTitle, isBusy: isBusy,
             onCancel: onCancel, onConfirm: onConfirm, accessory: { EmptyView() }
         )
     }

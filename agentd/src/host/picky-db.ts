@@ -556,6 +556,16 @@ const MIGRATIONS: readonly Migration[] = [
       if (!columns.some((column) => column.name === "secrets")) db.exec("ALTER TABLE vault_uses ADD COLUMN secrets TEXT");
     },
   },
+  {
+    // Where an imported Vault item came from (docs/vault-implementation.md 11.7): JSON `{ kind, label? }`. NULL for an item added by hand and
+    // for one that existed before; the Hub page groups the imported, turned-off ones by it.
+    version: 27,
+    sql: "",
+    then: (db) => {
+      const columns = db.prepare("PRAGMA table_info(vault_items)").all() as Array<{ name: string }>;
+      if (!columns.some((column) => column.name === "source")) db.exec("ALTER TABLE vault_items ADD COLUMN source TEXT");
+    },
+  },
 ];
 
 export class PickyDatabase {

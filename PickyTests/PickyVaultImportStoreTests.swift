@@ -55,6 +55,10 @@ struct PickyVaultImportStoreTests {
         var rejectedIndices: Set<Int> = []
         /// A code that refuses a whole `createVaultItems`.
         var refusesCreatesWith: String?
+        /// Ids the Host does not have, which a `removeVaultItems` skips.
+        var absentIDs: Set<String> = []
+        /// After this many `removeVaultItems` the Host refuses the next ones.
+        var refusesRemovesAfter: Int?
         private(set) var held: [PickyCommandEnvelope] = []
         weak var store: PickyVaultStore?
 
@@ -71,7 +75,15 @@ struct PickyVaultImportStoreTests {
         func answer(_ command: PickyCommandEnvelope) {
             Task { @MainActor [weak self] in
                 guard let self, let store = self.store else { return }
-                if command.type == .createVaultItems {
+                if command.type == .removeVaultItems {
+                    if let after = self.refusesRemovesAfter, self.removes().count > after {
+                        _ = store.handleError(commandID: command.id, code: PickyVaultErrorCode.writeFailed, message: "refused")
+                        return
+                    }
+                    var result = PickyVaultCommandResult(commandId: command.id, item: nil, uses: nil)
+                    result.removed = (command.itemIds ?? []).filter { !self.absentIDs.contains($0) }
+                    store.apply(.commandResult(result))
+                } else if command.type == .createVaultItems {
                     if let code = self.refusesCreatesWith {
                         _ = store.handleError(commandID: command.id, code: code, message: "refused")
                         return
@@ -96,6 +108,7 @@ struct PickyVaultImportStoreTests {
         }
 
         func creates() -> [PickyCommandEnvelope] { commands.filter { $0.type == .createVaultItems } }
+        func removes() -> [PickyCommandEnvelope] { commands.filter { $0.type == .removeVaultItems } }
         var createdDrafts: [PickyVaultItemDraft] { creates().flatMap { $0.items ?? [] } }
     }
 
@@ -194,6 +207,124 @@ struct PickyVaultImportStoreTests {
 
         #expect(outcome == PickyVaultImportOutcome(created: 0, updated: 0, failed: 2))
         #expect(host.creates().isEmpty)
+    }
+
+    @Test func newLoginsCarryTheSourceTheyCameFromAndAnUpdateLeavesTheItemsOwn() async throws {
+        let (store, host, values) = makeStore()
+        let source = PickyVaultSource(kind: .chrome, label: "Personal")
+        let listed = PickyVaultItem(id: "kept", name: "GitHub", kind: .login, target: PickyVaultTarget(hosts: ["github.com"], username: "me"), enabled: true, createdAt: Date(timeIntervalSince1970: 0))
+        store.apply(PickyVaultSnapshot(revision: 2, items: [listed], grants: [], notices: []))
+        try values.write("old", itemID: "kept", slot: .password)
+        var mixed = plan(new: 2)
+        mixed.updates = [PickyVaultImportPlan.Update(itemID: "kept", name: "GitHub", host: "github.com", username: "me", password: "new")]
+
+        _ = await store.importLogins(mixed, source: source)
+        await store.settleForTesting()
+
+        #expect(host.createdDrafts.map(\.source) == [source, source])
+        // The update touched the Keychain only: no command named the listed item, so it has no source.
+        #expect(host.commands.allSatisfy { $0.type == .createVaultItems })
+        #expect(store.item(id: "kept")?.source == nil)
+
+        let (otherStore, otherHost, _) = makeStore()
+        _ = await otherStore.importLogins(plan(new: 1), source: .file)
+        _ = await otherStore.importLogins(plan(new: 1))
+        #expect(otherHost.createdDrafts.map(\.source) == [.file, nil])
+    }
+
+    // MARK: - Removing the turned-off items of a source
+
+    private let personal = PickyVaultSource(kind: .chrome, label: "Personal")
+
+    /// `count` imported items of `personal` that are off, each with a password and an OTP seed in the Keychain, and one item in use.
+    private func listImported(_ count: Int, in store: PickyVaultStore, values: Values, turnedOn: Set<String> = []) throws {
+        var items = (0..<count).map { index in
+            PickyVaultItem(
+                id: "p\(index)", name: "site\(index).example", kind: .login,
+                target: PickyVaultTarget(hosts: ["site\(index).example"], username: "me"),
+                enabled: turnedOn.contains("p\(index)"), createdAt: Date(timeIntervalSince1970: 0), source: personal
+            )
+        }
+        items.append(PickyVaultItem(id: "other-source", name: "Other", kind: .login, target: PickyVaultTarget(hosts: ["o.example"], username: "me"), enabled: false, createdAt: Date(timeIntervalSince1970: 0), source: .file))
+        items.append(PickyVaultItem(id: "by-hand", name: "By hand", kind: .login, target: PickyVaultTarget(hosts: ["h.example"], username: "me"), enabled: false, createdAt: Date(timeIntervalSince1970: 0)))
+        store.apply(PickyVaultSnapshot(revision: 2, items: items, grants: [], notices: []))
+        for item in items {
+            try values.write("secret-\(item.id)", itemID: item.id, slot: .password)
+            try values.write("otpauth://totp/x?secret=ABC-\(item.id)", itemID: item.id, slot: .otp)
+        }
+    }
+
+    @Test func removingAGroupSendsTheTurnedOffItemsOfThatSourceAndDeletesTheirKeychainValues() async throws {
+        let (store, host, values) = makeStore()
+        try listImported(3, in: store, values: values)
+
+        let outcome = await store.removeDisabledItems(from: personal)
+        await store.settleForTesting()
+
+        #expect(outcome == PickyVaultStore.RemoveOutcome(removed: 3, failed: 0))
+        #expect(host.removes().map { $0.itemIds ?? [] } == [["p0", "p1", "p2"]])
+        // Their password and OTP seed are gone; another source's item and one added by hand keep theirs.
+        let kept = Set(try values.storedValues().map(\.itemID))
+        #expect(kept == ["other-source", "by-hand"])
+        #expect(Set(store.items.map(\.id)) == ["other-source", "by-hand"])
+    }
+
+    @Test func anItemTurnedOnWhileTheConfirmationWasOpenIsNotRemoved() async throws {
+        let (store, host, values) = makeStore()
+        try listImported(3, in: store, values: values)
+        // The list the user confirmed had three; before the removal runs the Host's list has p1 on.
+        let turnedOn = store.items.map { item -> PickyVaultItem in
+            var copy = item
+            if item.id == "p1" { copy.enabled = true }
+            return copy
+        }
+        store.apply(PickyVaultSnapshot(revision: 3, items: turnedOn, grants: [], notices: []))
+
+        let outcome = await store.removeDisabledItems(from: personal)
+        await store.settleForTesting()
+
+        #expect(outcome == PickyVaultStore.RemoveOutcome(removed: 2, failed: 0))
+        #expect(host.removes().map { $0.itemIds ?? [] } == [["p0", "p2"]])
+        #expect(try values.read(itemID: "p1", slot: .password) == "secret-p1")
+        #expect(store.item(id: "p1")?.enabled == true)
+    }
+
+    @Test func manyItemsGoInBatchesOfFiveHundredAndAnIdTheHostDoesNotHaveIsNotAFailure() async throws {
+        let (store, host, values) = makeStore()
+        try listImported(1_203, in: store, values: values)
+        host.absentIDs = ["p7"]
+
+        let outcome = await store.removeDisabledItems(from: personal)
+        await store.settleForTesting()
+
+        #expect(host.removes().map { $0.itemIds?.count } == [500, 500, 203])
+        #expect(outcome == PickyVaultStore.RemoveOutcome(removed: 1_202, failed: 0))
+    }
+
+    @Test func aRefusedBatchStopsTheOnesAfterItAndKeepsTheValuesOfWhatWasNotRemoved() async throws {
+        let (store, host, values) = makeStore()
+        try listImported(1_203, in: store, values: values)
+        host.refusesRemovesAfter = 1
+
+        let outcome = await store.removeDisabledItems(from: personal)
+        await store.settleForTesting()
+
+        // The first batch went; the second was refused, and the third was never sent.
+        #expect(host.removes().count == 2)
+        #expect(outcome == PickyVaultStore.RemoveOutcome(removed: 500, failed: 703))
+        #expect(try values.read(itemID: "p0", slot: .password) == nil)
+        #expect(try values.read(itemID: "p1000", slot: .password) == "secret-p1000")
+        #expect(store.visibleItems.filter { $0.source == personal }.count == 703)
+    }
+
+    @Test func aRemovalWithNothingToRemoveSendsNothing() async throws {
+        let (store, host, values) = makeStore()
+        try listImported(2, in: store, values: values, turnedOn: ["p0", "p1"])
+
+        let outcome = await store.removeDisabledItems(from: personal)
+
+        #expect(outcome == PickyVaultStore.RemoveOutcome())
+        #expect(host.removes().isEmpty)
     }
 
     // MARK: - Updates

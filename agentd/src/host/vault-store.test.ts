@@ -38,6 +38,32 @@ describe("the Vault's tables", () => {
     expect(again.get("l1")).not.toHaveProperty("otp");
   });
 
+  it("take a database from before the import source: its items stay without a source, and a new one keeps its source across a reopen", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "vault-store-"));
+    dirs.push(dir);
+    const file = path.join(dir, "picky.db");
+    const first = new PickyDatabase(file);
+    const now = new Date(AT).toISOString();
+    const login = { kind: "login" as const, target: { hosts: ["github.com"], username: "me" }, enabled: false, subject: "both" as const, approval: "ask" as const, notifySeconds: 5, createdAt: now, updatedAt: now };
+    new VaultStore(first).insert({ ...login, id: "old", name: "Old" });
+    // The file as migration 26 left it.
+    first.db.exec("ALTER TABLE vault_items DROP COLUMN source; DELETE FROM schema_migrations WHERE version >= 27;");
+    expect(first.version()).toBe(26);
+    first.close();
+
+    const reopened = new PickyDatabase(file);
+    expect(reopened.version()).toBeGreaterThanOrEqual(27);
+    const store = new VaultStore(reopened);
+    expect(store.get("old")).toMatchObject({ name: "Old", kind: "login" });
+    expect(store.get("old")).not.toHaveProperty("source");
+    store.insert({ ...login, id: "new", name: "New", source: { kind: "chrome", label: "개인" } });
+    reopened.close();
+
+    const again = new VaultStore(new PickyDatabase(file));
+    expect(again.get("new")?.source).toEqual({ kind: "chrome", label: "개인" });
+    expect(again.get("old")).not.toHaveProperty("source");
+  });
+
   it("keep a login's one-time code settings, and its browser uses with their route", () => {
     const database = new PickyDatabase(":memory:");
     const store = new VaultStore(database);
@@ -89,6 +115,24 @@ describe("the Vault's tables", () => {
     expect(store.getByName("Bad")).toBeUndefined();
     expect(store.get("good")).toMatchObject({ name: "Good" });
     expect(logged).toEqual([{ itemId: "bad" }]);
+    database.close();
+  });
+  it("list items made in the same instant by name, after the older ones", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "vault-store-"));
+    dirs.push(dir);
+    const database = new PickyDatabase(path.join(dir, "picky.db"));
+    const store = new VaultStore(database);
+    const at = new Date(AT).toISOString();
+    const later = new Date(AT + 1000).toISOString();
+    const login = (id: string, name: string, createdAt: string) => ({
+      id, name, kind: "login" as const, target: { hosts: ["example.com"], username: "me" }, enabled: false, subject: "both" as const,
+      approval: "notify" as const, notifySeconds: 5, createdAt, updatedAt: createdAt,
+    });
+    // An import: one instant, ids in no useful order.
+    store.insertAll([login("c", "site10.example.com", later), login("a", "Site2.example.com", later), login("b", "alpha.example.com", later)]);
+    store.insert(login("z", "Zeta by hand", at));
+
+    expect(store.list().map((item) => item.name)).toEqual(["Zeta by hand", "alpha.example.com", "site10.example.com", "Site2.example.com"]);
     database.close();
   });
 });

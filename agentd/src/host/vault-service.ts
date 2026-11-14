@@ -388,7 +388,7 @@ export class VaultService {
    * the snapshot goes out once, and not at all when nothing was created.
    */
   createItems(elements: readonly unknown[]): { created: string[]; rejected: Array<{ index: number; code: "vaultInvalid" | "vaultNameTaken" }> } {
-    if (elements.length === 0 || elements.length > VAULT_LIMITS.createItemsMax) throw new VaultError("vaultInvalid", `Give between 1 and ${VAULT_LIMITS.createItemsMax} items.`);
+    if (elements.length === 0 || elements.length > VAULT_LIMITS.itemsBatchMax) throw new VaultError("vaultInvalid", `Give between 1 and ${VAULT_LIMITS.itemsBatchMax} items.`);
     const { store } = this.options;
     const nowIso = new Date(this.now()).toISOString();
     const seenIds = new Set<string>();
@@ -456,11 +456,34 @@ export class VaultService {
     } catch (error) {
       throw new VaultError("vaultWriteFailed", error instanceof Error ? error.message : String(error));
     }
+    this.forgetRemoved(itemId);
+    this.publish();
+  }
+
+  /**
+   * Removes the items that exist, in one transaction (11.7): a write that fails removes none. An id that is not an item, or that was named
+   * before, is skipped. Returns the ids actually removed, in the order sent; the snapshot goes out once, and not at all when nothing went.
+   */
+  removeItems(itemIds: readonly string[]): string[] {
+    if (itemIds.length === 0 || itemIds.length > VAULT_LIMITS.itemsBatchMax) throw new VaultError("vaultInvalid", `Give between 1 and ${VAULT_LIMITS.itemsBatchMax} items.`);
+    let removed: string[];
+    try {
+      removed = this.options.store.removeAll([...new Set(itemIds)]);
+    } catch (error) {
+      throw new VaultError("vaultWriteFailed", error instanceof Error ? error.message : String(error));
+    }
+    if (removed.length === 0) return removed;
+    for (const id of removed) this.forgetRemoved(id);
+    this.publish();
+    return removed;
+  }
+
+  /** What the service remembers of a removed item: the grants, the last code, the approval tickets, and the notices waiting on it. */
+  private forgetRemoved(itemId: string): void {
     this.dropGrantsOf(itemId, "all");
     this.lastCodes.delete(itemId);
     for (const [ticketId, ticket] of [...this.tickets]) if (ticket.itemId === itemId) this.tickets.delete(ticketId);
     this.endNoticesOf(itemId, "all");
-    this.publish();
   }
 
   listUses(query: { itemId?: string | undefined; limit?: number | undefined }): VaultUse[] {

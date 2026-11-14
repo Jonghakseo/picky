@@ -60,18 +60,30 @@ struct PickyHubVaultContent: View {
     @State private var query = ""
     /// What the last import did, until the user closes the note.
     @State private var importResult: PickyVaultImportOutcome?
+    /// The source of that import, to name the group its items went into.
+    @State private var importedFrom: PickyVaultSource?
+    /// The groups opened in the list. Kept while the page is open only.
+    @State private var expandedGroups: Set<PickyVaultSource>
+    /// The groups whose turned-off items are being removed.
+    @State private var removingGroups: Set<PickyVaultSource> = []
     /// Why the last change from the list did not go through; cleared by the next change that does.
     @State private var failure: String?
     @FocusState private var isSearchFocused: Bool
     @Environment(\.pickyAppFontScale) private var fontScale
 
-    /// `startsOn` and `importResult`: where the page opens and the note it opens with (a render of the page after an import).
-    init(store: PickyVaultStore, modalHost: PickyHubModalHost, actions: PickyHubVaultActions? = nil, startsOn tab: PickyVaultTab = .all, importResult: PickyVaultImportOutcome? = nil) {
+    /// `startsOn`, `importResult`, `importedFrom`, and `expanded`: where the page opens, the note it opens with, and the groups it opens
+    /// unfolded (renders of the page).
+    init(
+        store: PickyVaultStore, modalHost: PickyHubModalHost, actions: PickyHubVaultActions? = nil, startsOn tab: PickyVaultTab = .all,
+        importResult: PickyVaultImportOutcome? = nil, importedFrom: PickyVaultSource? = nil, expanded: Set<PickyVaultSource> = []
+    ) {
         self.store = store
         self.modalHost = modalHost
         self.actions = actions
         _tab = State(initialValue: tab)
         _importResult = State(initialValue: importResult)
+        _importedFrom = State(initialValue: importedFrom)
+        _expandedGroups = State(initialValue: expanded)
     }
 
     var body: some View {
@@ -142,7 +154,7 @@ struct PickyHubVaultContent: View {
             }
             .pickyHubInputChrome(isFocused: isSearchFocused)
             .frame(width: 200 * fontScale) // design-token-exception: search field width of the proposal's toolbar
-            PickyHubButton(title: "vault.import", role: .secondary, systemImage: "square.and.arrow.down", action: presentImport)
+            PickyHubButton(title: "vault.import", role: .secondary, systemImage: "square.and.arrow.down", action: { presentImport() })
             PickyHubButton(title: "vault.add", role: .primary, systemImage: "plus", action: presentAdd)
         }
     }
@@ -160,8 +172,8 @@ struct PickyHubVaultContent: View {
 
     @ViewBuilder
     private var list: some View {
-        let items = PickyVaultListPresentation.items(store.visibleItems, tab: tab, query: query)
-        if items.isEmpty {
+        let sections = PickyVaultListSections.make(store.visibleItems, tab: tab, query: query)
+        if sections.isEmpty {
             Text(verbatim: L10n.t(query.trimmingCharacters(in: .whitespaces).isEmpty ? "vault.list.empty.tab" : "vault.list.empty.search"))
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
@@ -169,22 +181,73 @@ struct PickyHubVaultContent: View {
                 .padding(PickyHubTheme.Spacing.cardInset)
                 .pickyHubCard(radius: PickyHubTheme.Radius.card)
         } else {
+            let entries = listEntries(sections)
             // Lazy: an import can bring in hundreds of logins, and a row holds a switch and two menus.
             LazyVStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    PickyHubVaultRow(
-                        item: item,
-                        showsDivider: index < items.count - 1,
-                        onOpen: { presentDetail(item.id) },
-                        onToggle: { change(item.id, PickyVaultItemPatch(enabled: $0)) },
-                        onSubject: { change(item.id, PickyVaultItemPatch(subject: $0.subject)) },
-                        onApproval: { change(item.id, $0.patch) },
-                        isMissingValue: store.itemsWithoutValue.contains(item.id),
-                        isMissingOtp: store.itemsWithoutOtp.contains(item.id)
-                    )
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    switch entry {
+                    case .item(let item, let isInGroup):
+                        itemRow(item, isInGroup: isInGroup, showsDivider: index < entries.count - 1)
+                    case .group(let group):
+                        PickyHubVaultGroupRow(
+                            group: group,
+                            isExpanded: expandedGroups.contains(group.source),
+                            isRemoving: removingGroups.contains(group.source),
+                            showsDivider: index < entries.count - 1,
+                            onToggle: { toggle(group.source) },
+                            onImportAgain: { presentImport(startingWith: group.source) },
+                            onRemove: { presentRemove(group.source) }
+                        )
+                    }
                 }
             }
             .pickyHubCard(radius: PickyHubTheme.Radius.card)
+        }
+    }
+
+    private enum ListEntry: Identifiable {
+        case item(PickyVaultItem, isInGroup: Bool)
+        case group(PickyVaultSourceGroup)
+
+        var id: String {
+            switch self {
+            case .item(let item, _): "item|\(item.id)"
+            case .group(let group): "group|\(group.source.kind.rawValue)|\(group.source.label ?? "")"
+            }
+        }
+    }
+
+    /// The rows, then each group's row followed by its items when it is open.
+    private func listEntries(_ sections: PickyVaultListSections) -> [ListEntry] {
+        var entries = sections.rows.map { ListEntry.item($0, isInGroup: false) }
+        for group in sections.groups {
+            entries.append(.group(group))
+            if expandedGroups.contains(group.source) {
+                entries.append(contentsOf: group.items.map { ListEntry.item($0, isInGroup: true) })
+            }
+        }
+        return entries
+    }
+
+    private func itemRow(_ item: PickyVaultItem, isInGroup: Bool, showsDivider: Bool) -> some View {
+        PickyHubVaultRow(
+            item: item,
+            showsDivider: showsDivider,
+            onOpen: { presentDetail(item.id) },
+            onToggle: { change(item.id, PickyVaultItemPatch(enabled: $0)) },
+            onSubject: { change(item.id, PickyVaultItemPatch(subject: $0.subject)) },
+            onApproval: { change(item.id, $0.patch) },
+            isMissingValue: store.itemsWithoutValue.contains(item.id),
+            isMissingOtp: store.itemsWithoutOtp.contains(item.id),
+            isInGroup: isInGroup
+        )
+    }
+
+    private func toggle(_ source: PickyVaultSource) {
+        if expandedGroups.contains(source) {
+            expandedGroups.remove(source)
+        } else {
+            expandedGroups.insert(source)
         }
     }
 
@@ -211,7 +274,7 @@ struct PickyHubVaultContent: View {
                 )
                 emptyEntry(
                     symbol: "square.and.arrow.down", title: "vault.empty.import.title", detail: "vault.empty.import.detail",
-                    button: "vault.import", role: .secondary, action: presentImport
+                    button: "vault.import", role: .secondary, action: { presentImport() }
                 )
                 Spacer(minLength: 0)
             }
@@ -243,7 +306,7 @@ struct PickyHubVaultContent: View {
 
     // MARK: - After an import
 
-    /// What the import did, above the toolbar. The imported logins are off, so the list shows the "Off" tab.
+    /// What the import did, above the toolbar. The imported logins are off, so they sit in the group of their source, under the rows.
     private func importBanner(_ result: PickyVaultImportOutcome) -> some View {
         HStack(alignment: .top, spacing: 10) { // design-token-exception: glyph-to-text gap of the proposal's import note
             Image(systemName: "checkmark.circle.fill")
@@ -255,7 +318,7 @@ struct PickyHubVaultContent: View {
                     .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 if result.created > 0 {
-                    Text(verbatim: L10n.t("vault.import.done.off"))
+                    Text(verbatim: importedFrom.map { L10n.t("vault.import.done.grouped", PickyVaultSourceGroup.title(of: $0)) } ?? L10n.t("vault.import.done.off"))
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -290,18 +353,39 @@ struct PickyHubVaultContent: View {
         }
     }
 
-    private func presentImport() {
+    private func presentImport(startingWith earlier: PickyVaultSource? = nil) {
         failure = nil
         // Made once, here: the dialog's content is built again whenever it is redrawn, and the model holds what was read.
-        let model = PickyVaultImportModel(store: store) { outcome, _ in
+        let model = PickyVaultImportModel(store: store, startingWith: earlier) { outcome, source in
             guard outcome.created + outcome.updated > 0 else { return }
             importResult = outcome
+            importedFrom = source
             query = ""
-            if outcome.created > 0 { tab = .disabled }
+            // The imported items are off and sit in a group, which the "In use" tab does not show.
+            if outcome.created > 0, tab == .enabled { tab = .all }
         }
         modalHost.present(width: 560, accessibilityLabel: L10n.t("vault.import.title")) {
             PickyHubVaultImportDialog(model: model, onClose: { [weak modalHost] in modalHost?.dismiss() })
         }
+    }
+
+    private func presentRemove(_ source: PickyVaultSource) {
+        failure = nil
+        var presentationID: UUID?
+        let id = modalHost.present(width: 430, accessibilityLabel: PickyVaultSourceGroup.title(of: source)) {
+            PickyHubVaultGroupRemoveDialog(
+                store: store,
+                source: source,
+                onCancel: { [weak modalHost] in modalHost?.dismiss() },
+                onStarted: { removingGroups.insert(source) },
+                onFinished: { outcome in
+                    removingGroups.remove(source)
+                    failure = PickyVaultGroupRemovalNote.message(for: outcome)
+                    modalHost.dismiss(ifPresenting: presentationID)
+                }
+            )
+        }
+        presentationID = id
     }
 
     private func presentDetail(_ itemID: String) {

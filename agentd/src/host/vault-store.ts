@@ -3,6 +3,7 @@ import type { PickyDatabase } from "./picky-db.js";
 import {
   VaultLoginTargetSchema,
   VaultOtpSettingsSchema,
+  VaultSourceSchema,
   VaultPromptSecretsSchema,
   VaultTargetSchema,
   vaultNameKey,
@@ -39,10 +40,23 @@ const optionalInteger = (row: SqlRow, column: string): number | undefined => {
 };
 const iso = (ms: number): string => new Date(ms).toISOString();
 
+/** Where the item was imported from. A column that no longer parses is read as no source, so the item itself is not lost. */
+function sourceFromRow(row: SqlRow): VaultItem["source"] {
+  const stored = optionalText(row, "source");
+  if (stored === undefined) return undefined;
+  try {
+    const parsed = VaultSourceSchema.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Reads one row of `vault_items`. The table is the Host's own, so a column of the wrong shape is a bug, not input to tolerate. */
 function itemFromRow(row: SqlRow): VaultItem {
   const askTimeoutSeconds = optionalInteger(row, "ask_timeout_seconds");
   const lastUsedAt = optionalInteger(row, "last_used_at");
+  const source = sourceFromRow(row);
   const common = {
     id: text(row, "id"),
     name: text(row, "name"),
@@ -54,6 +68,7 @@ function itemFromRow(row: SqlRow): VaultItem {
     createdAt: iso(integer(row, "created_at")),
     updatedAt: iso(integer(row, "updated_at")),
     ...(lastUsedAt !== undefined ? { lastUsedAt: iso(lastUsedAt) } : {}),
+    ...(source !== undefined ? { source } : {}),
   };
   const target: unknown = JSON.parse(text(row, "target"));
   if (text(row, "kind") === "login") {
@@ -121,7 +136,8 @@ export class VaultStore {
 
   /** A row that cannot be read (a column's JSON that no longer parses) is skipped, so one bad row does not take the whole list down. Only its id is logged. */
   list(): VaultItem[] {
-    const rows = this.database.db.prepare("SELECT * FROM vault_items ORDER BY created_at, id").all() as SqlRow[];
+    // Oldest first. An import creates hundreds of items in one instant; those go by name, not by their random ids.
+    const rows = this.database.db.prepare("SELECT * FROM vault_items ORDER BY created_at, name_key, id").all() as SqlRow[];
     const items: VaultItem[] = [];
     for (const row of rows) {
       const item = this.readRow(row);
@@ -157,11 +173,11 @@ export class VaultStore {
 
   insert(item: VaultItem): void {
     this.database.db.prepare(`INSERT INTO vault_items
-      (id, name, name_key, kind, target, enabled, subject, approval, notify_seconds, ask_timeout_seconds, created_at, updated_at, last_used_at, otp)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      (id, name, name_key, kind, target, enabled, subject, approval, notify_seconds, ask_timeout_seconds, created_at, updated_at, last_used_at, otp, source)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       item.id, item.name, vaultNameKey(item.name), item.kind, JSON.stringify(item.target), item.enabled ? 1 : 0, item.subject, item.approval,
       item.notifySeconds, item.askTimeoutSeconds ?? null, Date.parse(item.createdAt), Date.parse(item.updatedAt), item.lastUsedAt ? Date.parse(item.lastUsedAt) : null,
-      item.kind === "login" && item.otp ? JSON.stringify(item.otp) : null,
+      item.kind === "login" && item.otp ? JSON.stringify(item.otp) : null, item.source ? JSON.stringify(item.source) : null,
     );
   }
 
@@ -184,6 +200,11 @@ export class VaultStore {
   /** Removes the item. Its use records stay. */
   remove(id: string): boolean {
     return Number(this.database.db.prepare("DELETE FROM vault_items WHERE id = ?").run(id).changes) > 0;
+  }
+
+  /** Removes each existing item in one transaction (if one delete fails, none goes). Returns the ids that existed, in the order given. */
+  removeAll(ids: readonly string[]): string[] {
+    return this.database.transaction(() => ids.filter((id) => this.remove(id)));
   }
 
   touchUsed(id: string, atMs: number): void {

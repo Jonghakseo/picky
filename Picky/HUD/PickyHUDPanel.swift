@@ -8,6 +8,19 @@
 import AppKit
 
 final class PickyHUDPanel: PickySecureSurfacePanel {
+    /// The dock's window chrome and Space behavior belong to its AppKit adapter. Other HUD surfaces keep their own setup.
+    convenience init(dockContentRect: NSRect) {
+        self.init(contentRect: dockContentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // Below the menu bar (24) and macOS Dock (20), above ordinary and floating windows.
+        level = NSWindow.Level(rawValue: 19)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        hidesOnDeactivate = false
+        isExcludedFromWindowsMenu = true
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+    }
+
     override var canBecomeKey: Bool { !isDockMinimized }
     override var canBecomeMain: Bool { false }
 

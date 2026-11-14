@@ -197,7 +197,7 @@ struct PickyMeetingHUDRenderGalleryTests {
             metrics: PickyHUDDockMetrics(preset: preset), availableRailLength: 800,
             onOpenSession: { _ in }, onToggleScreenContextTarget: { _ in }, onToggleStickyScreenContextTarget: { _ in },
             onCompactSession: { _ in }, onArchiveSession: { _ in }, onStopSession: { _ in }, onCreatePickle: { _ in },
-            pinnedPickleCwds: [], recentPickleCwds: [], onCreatePickleInRecentFolder: { _, _ in },
+            pinnedPickleCwds: [], recentPickleCwds: [], onCreatePickleInRecentFolder: { _, _, _ in },
             onRemoveRecentPickleFolder: { _ in }, onPinPickleFolder: { _ in }, onUnpinPickleFolder: { _ in },
             onReorderPinnedPickleFolders: { _ in }, onCreateDockGroup: { _, _, _ in "g" }, onRenameDockGroup: { _, _ in },
             onSetDockGroupColor: { _, _ in }, onSetDockGroupCollapsed: { _, _ in }, onRemoveDockGroup: { _, _ in },

@@ -151,6 +151,13 @@ struct PickyRecentPickleFolderPolicy {
     }
 
     static let maxVisibleFrequentPickleCwds = 3
+
+    /// The folders a new worktree can be made of: the ones that are the top of a git checkout (a `.git` folder, or the `.git`
+    /// file of a worktree). A folder deeper inside a repository is left out, because the Pickle would start at the top of the
+    /// new worktree and not in that folder. Only a file check: the Host runs git, and refuses what is not a repository.
+    static func repositoryCwds(_ cwds: [String], fileExists: (String) -> Bool) -> Set<String> {
+        Set(cwds.filter { fileExists(NSString(string: $0).appendingPathComponent(".git")) })
+    }
 }
 
 extension View {
@@ -162,6 +169,7 @@ extension View {
         recentPickleCwds: [String],
         frequentPickleCwds: [String] = [],
         onCreatePickleInRecentFolder: @escaping (String) -> Void,
+        onCreatePickleInNewWorktree: ((String) -> Void)? = nil,
         onChooseFolder: @escaping () -> Void,
         onRemoveRecentPickleFolder: @escaping (String) -> Void,
         onForgetFrequentPickleFolder: @escaping (String) -> Void = { _ in },
@@ -183,6 +191,7 @@ extension View {
                     recentPickleCwds: recentPickleCwds,
                     frequentPickleCwds: frequentPickleCwds,
                     onCreatePickleInRecentFolder: onCreatePickleInRecentFolder,
+                    onCreatePickleInNewWorktree: onCreatePickleInNewWorktree,
                     onChooseFolder: onChooseFolder,
                     onRemoveRecentPickleFolder: onRemoveRecentPickleFolder,
                     onForgetFrequentPickleFolder: onForgetFrequentPickleFolder,
@@ -218,6 +227,8 @@ struct PickyRecentPickleFolderPickerView: View {
     let recentPickleCwds: [String]
     var frequentPickleCwds: [String] = []
     let onCreatePickleInRecentFolder: (String) -> Void
+    /// Starts a Pickle in a new worktree of the folder. Given by the dock's New menu only; nil shows no worktree button.
+    var onCreatePickleInNewWorktree: ((String) -> Void)? = nil
     let onChooseFolder: () -> Void
     let onRemoveRecentPickleFolder: (String) -> Void
     var onForgetFrequentPickleFolder: (String) -> Void = { _ in }
@@ -245,6 +256,26 @@ struct PickyRecentPickleFolderPickerView: View {
     /// stays the source of truth and re-syncs this copy on change.
     @State private var pinnedOrder: [String] = []
     @State private var draggingPinnedCwd: String?
+    /// The listed folders that are git checkouts, read from disk when the list appears or changes, not on every hover.
+    @State private var repositoryCwds: Set<String> = []
+
+    private var listedCwds: [String] { pinnedPickleCwds + frequentPickleCwds + recentPickleCwds }
+
+    /// The row's worktree action, or nil where the row has no worktree button.
+    private func worktreeAction(for cwd: String) -> (() -> Void)? {
+        guard purpose == .newPickle, let onCreatePickleInNewWorktree, repositoryCwds.contains(cwd) else { return nil }
+        return {
+            PickyRecentPickleFolderPickerSelection.perform(
+                action: { onCreatePickleInNewWorktree(cwd) },
+                dismiss: { isPresented = false }
+            )
+        }
+    }
+
+    private func readRepositoryCwds() {
+        guard purpose == .newPickle, onCreatePickleInNewWorktree != nil else { return }
+        repositoryCwds = PickyRecentPickleFolderPolicy.repositoryCwds(listedCwds, fileExists: FileManager.default.fileExists(atPath:))
+    }
 
     var body: some View {
         let _ = PickyPerf.event("new_pickle_content_body")
@@ -378,6 +409,7 @@ struct PickyRecentPickleFolderPickerView: View {
                                         dismiss: { isPresented = false }
                                     )
                                 },
+                                onCreateInWorktree: worktreeAction(for: cwd),
                                 onPin: {},
                                 onUnpin: {
                                     onUnpinPickleFolder(cwd)
@@ -421,6 +453,7 @@ struct PickyRecentPickleFolderPickerView: View {
                                         dismiss: { isPresented = false }
                                     )
                                 },
+                                onCreateInWorktree: worktreeAction(for: cwd),
                                 onPin: {
                                     onPinPickleFolder(cwd)
                                 },
@@ -454,6 +487,7 @@ struct PickyRecentPickleFolderPickerView: View {
                                         dismiss: { isPresented = false }
                                     )
                                 },
+                                onCreateInWorktree: worktreeAction(for: cwd),
                                 onPin: {
                                     onPinPickleFolder(cwd)
                                 },
@@ -469,10 +503,14 @@ struct PickyRecentPickleFolderPickerView: View {
         }
         // Fits three pinned, three frequent, and three recent rows with their headers without scrolling.
         .frame(maxHeight: 560)
-        .onAppear { pinnedOrder = pinnedPickleCwds }
+        .onAppear {
+            pinnedOrder = pinnedPickleCwds
+            readRepositoryCwds()
+        }
         .onChange(of: pinnedPickleCwds) { _, newValue in
             if draggingPinnedCwd == nil { pinnedOrder = newValue }
         }
+        .onChange(of: listedCwds) { _, _ in readRepositoryCwds() }
     }
 
     private func sectionTitle(_ title: String, systemImage: String) -> some View {
@@ -501,6 +539,8 @@ private struct PickyRecentPickleFolderRow: View {
     var isReorderable: Bool = false
     var isDragging: Bool = false
     let onCreate: () -> Void
+    /// Nil for a folder that is not a git checkout, and outside the New menu: the row then has no worktree button.
+    var onCreateInWorktree: (() -> Void)?
     let onPin: () -> Void
     let onUnpin: () -> Void
     let onRemove: () -> Void
@@ -535,6 +575,17 @@ private struct PickyRecentPickleFolderRow: View {
             .help(cwd)
             .accessibilityLabel(purpose.rowAccessibilityLabel(displayName))
             .accessibilityHint(compactPath)
+
+            if let onCreateInWorktree {
+                rowActionButton(
+                    systemImage: "arrow.triangle.branch",
+                    accessibilityLabel: L10n.t("dock.recentFolders.startInWorktree"),
+                    accessibilityHint: L10n.t("dock.recentFolders.startInWorktree.hint"),
+                    action: onCreateInWorktree
+                )
+                // The pin and remove buttons sit beside it with the same weight, so this one says what it does on hover.
+                .help(L10n.t("dock.recentFolders.startInWorktree"))
+            }
 
             if isPinned {
                 if isReorderable {

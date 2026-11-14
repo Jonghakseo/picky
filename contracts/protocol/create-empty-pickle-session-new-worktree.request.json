@@ -1,0 +1,19 @@
+{
+  "id": "cmd-create-empty-pickle-session-003",
+  "protocolVersion": "2026-08-25",
+  "type": "createEmptyPickleSession",
+  "sessionId": "session-manual-pickle-002",
+  "notifyMainOnCompletion": false,
+  "notifyMacOSOnCompletion": true,
+  "context": {
+    "id": "context-manual-pickle-003",
+    "source": "system",
+    "capturedAt": "2026-05-05T00:00:00.000Z",
+    "cwd": "/tmp/project",
+    "screenshots": [],
+    "warnings": [
+      "manualPickle=true"
+    ]
+  },
+  "newWorktree": true
+}

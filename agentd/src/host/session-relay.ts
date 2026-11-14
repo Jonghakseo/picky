@@ -3,6 +3,7 @@ import type { ZodType } from "zod";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { commandClass, HOST_HANDLED_COMMAND_TYPES, HOST_ONLY_COMMAND_TYPES } from "./command-classes.js";
+import { CreationWorktrees, type CreationWorktreeGit } from "./creation-worktrees.js";
 import { CliGroupError, cliGroupRequest, type CreationPlacement, type DockLayoutClient, type DockLayoutService } from "./dock-layout-service.js";
 import type { DockLayoutCommand } from "./dock-layout-protocol.js";
 import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
@@ -101,6 +102,8 @@ export interface SessionRelayOptions {
   dockLayout?: DockLayoutService;
   /** The Host's keeper of the recent and pinned Pickle folders; likewise optional. */
   pickleFolders?: PickleFoldersService;
+  /** Makes the worktree of a creation that asks for one (`newWorktree`). Without it such a creation is refused. */
+  creationWorktrees?: CreationWorktreeGit;
   /** The Host's repository worker: the relay serves repository queries to clients that register `repository` when it is given. */
   repository?: RepositoryQueryRunner;
   /** The Host's mailbox. Without it (a `picky.db` that would not open) the relay sends no inbox snapshot and answers every inbox command with `inboxUnavailable`. */
@@ -309,6 +312,7 @@ export class SessionRelay {
   };
 
   /** The mailbox's commands and subscription for this client (`session-relay-inbox.ts`). */
+  private readonly worktrees: CreationWorktrees;
   private readonly inbox?: RelayInbox;
   /** The alarms' commands and list for this client (`session-relay-alarms.ts`). */
   private readonly alarms?: RelayAlarms;
@@ -339,6 +343,7 @@ export class SessionRelay {
       );
     }
     if (options.alarms) this.alarms = new RelayAlarms(options.alarms, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (commandId, code, message) => this.sendError(commandId, code, message), stopped: () => this.stopped });
+    this.worktrees = new CreationWorktrees(options.creationWorktrees, { stopped: () => this.stopped, sendError: (id, code, message) => this.sendError(id, code, message), proceed: (frame, text) => this.placeCreation(frame, text) }, options.log);
     if (options.inbox) this.inbox = new RelayInbox(options.inbox, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), requestOwner: (id, body, ms) => this.requestOwner(id, body, ms), stopped: () => this.stopped });
     if (options.meetings) this.meetings = new RelayMeetings(options.meetings, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), requestOwner: (id, body, ms) => this.requestOwner(id, body, ms), isRemote: () => isRemoteRegistration(this.registration?.frame), stopped: () => this.stopped });
     if (options.vault) this.vault = new RelayVault(options.vault, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), registered: () => this.optedIn.has(VAULT_CAPABILITY), stopped: () => this.stopped });
@@ -406,6 +411,7 @@ export class SessionRelay {
     // A creation held for its child's start has nobody left to deliver it to, so it ends as a hold that expired: the child that
     // never reported is stopped and the id is free again. A creation that reached its child is not held and stays as it is.
     for (const item of dropped) {
+      this.worktrees.discardFor(item.frame);
       if (item.kind !== "childStarting" || commandClass(item.frame) !== "creation") continue;
       const sessionId = commandSessionId(item.frame);
       if (sessionId !== undefined) {
@@ -534,7 +540,7 @@ export class SessionRelay {
     }
     if ([this.inbox, this.alarms, this.meetings, this.vault, this.github].some((service) => service?.handles(frame))) return;
     if (this.refuseWithoutPickyDb(frame)) return;
-    if (commandClass(frame) === "creation" && this.placeCreationInDock(frame, text)) return;
+    if (commandClass(frame) === "creation" && (this.worktrees.take(frame) || this.placeCreationInDock(frame, text))) return;
     if (frame.type === WHOAMI_COMMAND && typeof frame.id === "string") this.rememberWhoami(frame.id);
     this.options.meetings?.remoteTurns.noteInput(frame, isRemoteRegistration(this.registration?.frame));
     this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
@@ -571,6 +577,7 @@ export class SessionRelay {
     if (route.kind === "fail") {
       const sessionId = commandClass(item.frame) === "creation" ? commandSessionId(item.frame) : undefined;
       if (sessionId !== undefined) this.options.dockLayout?.cancelNewSessionPlacement(sessionId);
+      this.worktrees.discardFor(item.frame);
       this.sendError(typeof item.frame.id === "string" ? item.frame.id : undefined, route.code, route.message);
       return;
     }
@@ -682,6 +689,7 @@ export class SessionRelay {
       if (sessionId !== undefined) this.options.topology.commandHoldExpired(sessionId);
       if (sessionId !== undefined && commandClass(item.frame) === "creation") this.options.dockLayout?.cancelNewSessionPlacement(sessionId);
     }
+    this.worktrees.discardFor(item.frame);
     const { code, message } = HOLD_ERRORS[item.kind];
     this.sendError(typeof item.frame.id === "string" ? item.frame.id : undefined, code, message);
   }
@@ -1209,6 +1217,7 @@ export class SessionRelay {
     const creation = this.pendingCreations.get(frame.commandId);
     if (!creation || creation.daemon !== entry.link.daemon) return;
     this.pendingCreations.delete(frame.commandId);
+    this.worktrees.settle(creation.sessionId, frame.type === "ack");
     if (frame.type === "error" && !this.stopped) {
       this.options.topology.noteCreationFailed(creation.sessionId);
       this.options.dockLayout?.cancelNewSessionPlacement(creation.sessionId);
@@ -1452,10 +1461,16 @@ export class SessionRelay {
     const placement: CreationPlacement = { groupId };
     const item: HeldCommand = { frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" };
     void layout.placeNewSession(sessionId, placement).then(() => {
-      if (this.stopped) layout.cancelNewSessionPlacement(sessionId);
-      else this.place(item, true);
+      if (!this.stopped) return this.place(item, true);
+      layout.cancelNewSessionPlacement(sessionId);
+      this.worktrees.discardFor(frame);
     });
     return true;
+  }
+
+  /** A creation the Host made a worktree for goes on from here, with the worktree as its folder. */
+  private placeCreation(frame: Frame, text: string): void {
+    if (!this.placeCreationInDock(frame, text)) this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
   }
 
   // MARK: To the client

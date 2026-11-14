@@ -61,9 +61,8 @@ extension PickyHUDDockRailView {
             pinnedPickleCwds: pinnedPickleCwds,
             recentPickleCwds: recentPickleCwds,
             frequentPickleCwds: frequentPickleCwds,
-            onCreatePickleInRecentFolder: { cwd in
-                createPickleInRecentFolder(cwd)
-            },
+            onCreatePickleInRecentFolder: { createPickleInRecentFolder($0) },
+            onCreatePickleInNewWorktree: { createPickleInRecentFolder($0, inNewWorktree: true) },
             onChooseFolder: {
                 chooseFolderForNewPickle()
             },
@@ -81,11 +80,11 @@ extension PickyHUDDockRailView {
         )
     }
 
-    private func createPickleInRecentFolder(_ cwd: String) {
+    private func createPickleInRecentFolder(_ cwd: String, inNewWorktree: Bool = false) {
         let targetGroupID = newPickleAnchorGroupID
         isRecentPickleFolderPickerPresented = false
         newPickleAnchorGroupID = nil
-        onCreatePickleInRecentFolder(cwd, targetGroupID)
+        onCreatePickleInRecentFolder(cwd, targetGroupID, inNewWorktree)
     }
 
     private func chooseFolderForNewPickle() {

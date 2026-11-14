@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createPickleWorktree, findPickleWorktree, pickleWorktreeSlug, PickleWorktreeError, removePickleWorktree } from "./pickle-worktree.js";
+import { createPickleWorktree, createRandomlyNamedPickleWorktree, findPickleWorktree, pickleWorktreeSlug, PickleWorktreeError, randomPickleWorktreeName, removePickleWorktree } from "./pickle-worktree.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", ...args], { encoding: "utf8" }).trim();
@@ -93,6 +93,33 @@ describe("createPickleWorktree", () => {
     expect(existsSync(worktree.path)).toBe(false);
     expect(git(repo, "branch", "--list", "retry-me")).toBe("");
     await expect(createPickleWorktree({ repo, branch: "retry-me" }, { worktreesRoot })).resolves.toMatchObject({ path: worktree.path });
+  });
+});
+
+describe("createRandomlyNamedPickleWorktree", () => {
+  it("names the branch and the folder with the same random words, and draws again when the name is taken", async () => {
+    const draws = [0, 0, 0, 0, 0.5, 0.5];
+    const random = () => draws.shift() ?? 0.9;
+    const taken = randomPickleWorktreeName(() => 0);
+    git(repo, "branch", taken);
+
+    const worktree = await createRandomlyNamedPickleWorktree(repo, { worktreesRoot, random });
+
+    const expected = randomPickleWorktreeName(() => 0.5);
+    expect(expected).not.toBe(taken);
+    expect(worktree.branch).toBe(expected);
+    expect(worktree.path).toBe(path.join(worktreesRoot, "product", expected));
+    expect(git(worktree.path, "branch", "--show-current")).toBe(expected);
+  });
+
+  it("adds digits once every plain name it drew was taken, and says so when the folder is not a repository", async () => {
+    const taken = randomPickleWorktreeName(() => 0);
+    git(repo, "branch", taken);
+
+    const worktree = await createRandomlyNamedPickleWorktree(repo, { worktreesRoot, random: () => 0 });
+    expect(worktree.branch).toBe(`${taken}-1000`);
+
+    await expect(createRandomlyNamedPickleWorktree(root, { worktreesRoot })).rejects.toMatchObject({ code: "not_a_repository" });
   });
 });
 

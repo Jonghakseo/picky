@@ -101,8 +101,8 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var taskModelPresets: PickyMainTaskModelPresets?, alarmId: String?, minutes: Int?, cronJobId: String?
     var pickleAction: PickyPickleCLIAction?
     var groupId: String?
-    /// `createEmptyPickleSession`: the dock group the new Pickle joins; the Host places it before the Pickle exists.
-    var dockGroupId: String?
+    /// `createEmptyPickleSession`: the dock group the new Pickle joins (the Host places it before the Pickle exists), and whether the Host makes a new worktree of the repository at `context.cwd` and starts the Pickle in it.
+    var dockGroupId: String?, newWorktree: Bool?
     var name: String?
     var sessionIds: [String]?
     var entryId: String?
@@ -203,7 +203,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         action: PickyCommandAction? = nil,
         pickleAction: PickyPickleCLIAction? = nil,
         groupId: String? = nil,
-        dockGroupId: String? = nil,
+        dockGroupId: String? = nil, newWorktree: Bool? = nil,
         name: String? = nil,
         sessionIds: [String]? = nil,
         entryId: String? = nil,
@@ -282,7 +282,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.action = action
         self.pickleAction = pickleAction
         self.groupId = groupId
-        self.dockGroupId = dockGroupId
+        (self.dockGroupId, self.newWorktree) = (dockGroupId, newWorktree)
         self.name = name
         self.sessionIds = sessionIds
         self.entryId = entryId

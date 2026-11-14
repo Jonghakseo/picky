@@ -11294,6 +11294,38 @@
         }
       }
     },
+    "dock.recentFolders.startInWorktree": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start in a New Worktree"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 워크트리에서 시작"
+          }
+        }
+      }
+    },
+    "dock.recentFolders.startInWorktree.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creates a new worktree and branch of this repository and starts the Pickle there"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 저장소에 새 워크트리와 브랜치를 만들고 거기서 피클을 시작해요"
+          }
+        }
+      }
+    },
     "dock.recentFolders.unpin": {
       "localizations": {
         "en": {

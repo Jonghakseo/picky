@@ -433,7 +433,7 @@ final class PickySessionListViewModel: ObservableObject {
     /// `onNamed` runs before the command is sent, with the id the new Pickle will have: the Pickle can appear in the dock
     /// (its first frame) before its runtime is ready and this call returns.
     @discardableResult
-    func createEmptyPickleSession(cwd: String, dockGroupID: String? = nil, onNamed: @MainActor (String) -> Void = { _ in }) async throws -> String {
+    func createEmptyPickleSession(cwd: String, dockGroupID: String? = nil, inNewWorktree: Bool = false, onNamed: @MainActor (String) -> Void = { _ in }) async throws -> String {
         let trimmedCwd = cwd.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = PickyContextPacket(
             id: "context-\(UUID().uuidString)",
@@ -448,7 +448,7 @@ final class PickySessionListViewModel: ObservableObject {
             screenshots: [],
             warnings: ["manualPickle=true"]
         )
-        pickySessionLog("create empty Pickle session context=\(context.id) cwd=\(context.cwd ?? "none")")
+        pickySessionLog("create empty Pickle session context=\(context.id) cwd=\(context.cwd ?? "none") newWorktree=\(inNewWorktree)")
         do {
             let sessionID = manualPickleSessionIdFactory()
             onNamed(sessionID)
@@ -460,10 +460,12 @@ final class PickySessionListViewModel: ObservableObject {
                 sessionId: sessionID,
                 notifyMainOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMainOnCompletionForNewPickles,
                 notifyMacOSOnCompletion: notificationPreferencesProvider.notificationPreferences.notifyMacOSOnCompletionForNewPickles,
-                dockGroupId: dockGroupID
+                dockGroupId: dockGroupID,
+                newWorktree: inNewWorktree ? true : nil
             )
             try await sendCreation(command)
             lastError = nil
+            // For a Pickle in a new worktree this is the repository the user chose, not the worktree the Host made.
             if let cwd = context.cwd {
                 foldersCoordinator.record(cwd: cwd)
             }

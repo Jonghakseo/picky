@@ -318,6 +318,18 @@ struct PickySessionViewModelTests {
         #expect(client.sentCommands.map(\.type) == [.createEmptyPickleSession, .createEmptyPickleSession])
     }
 
+    /// The command names the repository the user chose and asks the Host for the worktree; the app sends no worktree path.
+    @Test func createEmptyPickleSessionAsksTheHostForANewWorktreeOfTheChosenRepository() async throws {
+        let client = FakePickyAgentClient()
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+
+        _ = try await viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project", inNewWorktree: true)
+        _ = try await viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
+
+        #expect(client.sentCommands.map(\.newWorktree) == [true, nil])
+        #expect(client.sentCommands.map(\.context?.cwd) == ["/tmp/manual-project", "/tmp/manual-project"])
+    }
+
     @Test func createEmptyPickleSessionSnapshotsBothCompletionDefaults() async throws {
         let client = FakePickyAgentClient()
         let preferences = PickyStubNotificationPreferences(notificationPreferences: PickyNotificationPreferences(

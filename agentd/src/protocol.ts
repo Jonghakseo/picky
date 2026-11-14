@@ -853,7 +853,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("createTask"), context: PickyContextPacketSchema }),
   // `sessionId` names the Pickle being created, so a Host can route the command to its child daemon.
   // A child accepts only its own configured id; the primary never creates a Pickle under a client-chosen id.
-  CommandBaseSchema.extend({ type: z.literal("createEmptyPickleSession"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, dockGroupId: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
+  // `newWorktree`: the Host makes a new worktree of the repository at `context.cwd` and starts the Pickle there (`host/creation-worktrees.ts`); a daemon never sees it.
+  CommandBaseSchema.extend({ type: z.literal("createEmptyPickleSession"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, dockGroupId: z.string().min(1).optional(), newWorktree: z.boolean().optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
   // `sessionId` names the Pickle being created, as on createEmptyPickleSession; the Pi handoff extension sends none to the primary.
   CommandBaseSchema.extend({ type: z.literal("createPickleFromHandoff"), sessionId: z.string().min(1).optional(), context: PickyContextPacketSchema, title: z.string().min(1), instructions: z.string().min(1), cwd: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
   // The holder of `pickleCreation` answers `pickleCreationRequested`: the session the Host created in a child, or why it could not.

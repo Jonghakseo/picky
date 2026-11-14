@@ -79,6 +79,38 @@ export function pickleWorktreeSlug(title: string | undefined, now: Date = new Da
   return `pickle-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 }
 
+const RANDOM_ADJECTIVES = ["amber", "bold", "brisk", "calm", "clever", "cosmic", "crisp", "dapper", "eager", "fuzzy", "gentle", "golden", "happy", "jolly", "keen", "lively", "lucky", "mellow", "merry", "nimble", "plucky", "quiet", "rapid", "sunny", "swift", "tidy", "vivid", "witty", "zesty", "brave"];
+const RANDOM_NOUNS = ["badger", "beacon", "comet", "cricket", "dolphin", "ember", "falcon", "fern", "finch", "gecko", "harbor", "heron", "koala", "lantern", "maple", "meadow", "otter", "panda", "pebble", "pepper", "pickle", "puffin", "quokka", "raven", "river", "sparrow", "tiger", "walnut", "willow", "yak"];
+const RANDOM_NAME_ATTEMPTS = 5;
+
+/** `brave-otter`: the name of a worktree and branch nobody named. `random` returns a number in [0, 1). */
+export function randomPickleWorktreeName(random: () => number = Math.random): string {
+  const pick = (words: string[]) => words[Math.min(Math.floor(random() * words.length), words.length - 1)]!;
+  return `${pick(RANDOM_ADJECTIVES)}-${pick(RANDOM_NOUNS)}`;
+}
+
+/**
+ * A worktree on a new branch with a random name, for a Pickle the user starts without naming anything (the dock's
+ * "start in a new worktree"). A name whose branch or folder is taken is drawn again; after a few draws the name gets digits.
+ */
+export async function createRandomlyNamedPickleWorktree(
+  repo: string,
+  options: PickleWorktreeOptions & { random?: () => number } = {},
+): Promise<PickleWorktree> {
+  const random = options.random ?? Math.random;
+  for (let attempt = 0; ; attempt += 1) {
+    const last = attempt >= RANDOM_NAME_ATTEMPTS;
+    const name = randomPickleWorktreeName(random);
+    const branch = last ? `${name}-${String(Math.floor(random() * 9000) + 1000)}` : name;
+    try {
+      return await createPickleWorktree({ repo, branch }, options);
+    } catch (error) {
+      const taken = error instanceof PickleWorktreeError && (error.code === "branch_exists" || error.code === "path_exists");
+      if (!taken || last) throw error;
+    }
+  }
+}
+
 /** `~/.worktrees/<repository name>/<last branch segment>`. */
 function pickleWorktreePath(worktreesRoot: string, repoRoot: string, branch: string): string {
   const leaf = branch.split("/").filter(Boolean).at(-1) ?? branch;

@@ -580,6 +580,8 @@ describe("protocol contract fixtures", () => {
     expect(() => CommandEnvelopeSchema.parse({ ...fixture, sessionId: "" })).toThrow();
     const unnamed = JSON.parse(readFileSync(join(contractsRoot, "create-empty-pickle-session.request.json"), "utf8"));
     expect(CommandEnvelopeSchema.parse(unnamed)).not.toHaveProperty("sessionId");
+    const inWorktree = JSON.parse(readFileSync(join(contractsRoot, "create-empty-pickle-session-new-worktree.request.json"), "utf8"));
+    expect(CommandEnvelopeSchema.parse(inWorktree)).toMatchObject({ type: "createEmptyPickleSession", newWorktree: true });
   });
 
   it("lets createPickleFromHandoff name its session, and rejects an empty name", () => {

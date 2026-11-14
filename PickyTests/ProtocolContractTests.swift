@@ -105,6 +105,11 @@ struct ProtocolContractTests {
         #expect(command.dockGroupId == "group-001")
         #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder.pickyAgentProtocolEncoder().encode(command)) == command)
         #expect(try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: unnamed)).sessionId == nil)
+        let inWorktree = try #require(urls.first { $0.lastPathComponent == "create-empty-pickle-session-new-worktree.request.json" })
+        let worktreeCommand = try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: inWorktree))
+        #expect(worktreeCommand.newWorktree == true)
+        #expect(command.newWorktree == nil)
+        #expect(try decoder.decode(PickyCommandEnvelope.self, from: JSONEncoder.pickyAgentProtocolEncoder().encode(worktreeCommand)) == worktreeCommand)
     }
 
     @Test func warmSessionHintFixtureDecodesAndRoundTrips() throws {

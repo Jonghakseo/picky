@@ -167,6 +167,16 @@ struct PickyVaultImportPlanTests {
         let result = plan([login("https://new.example/", "me", "plan-secret-fixture")])
 
         #expect(!"\(result.new[0])".contains("plan-secret-fixture"))
+        #expect(!String(reflecting: result.new[0]).contains("plan-secret-fixture"))
         #expect(result.new[0].password == "plan-secret-fixture")
+
+        let changed = plan(
+            [login("https://gitlab.com/users/sign_in", "me", "update-secret-fixture")],
+            existing: [item("changed", name: "GitLab", hosts: ["gitlab.com"], username: "me")],
+            keeping: ["changed": "older-pw"]
+        )
+        #expect(changed.updates.count == 1)
+        #expect(!"\(changed.updates[0])".contains("update-secret-fixture"))
+        #expect(!String(reflecting: changed.updates[0]).contains("update-secret-fixture"))
     }
 }

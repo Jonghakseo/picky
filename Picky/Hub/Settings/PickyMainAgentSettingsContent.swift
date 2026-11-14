@@ -253,6 +253,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
 
             PickyHubSettingsDetails(details: [
                 "settings.taskModels.details.level",
+                "settings.taskModels.details.subagents",
                 "settings.taskModels.details.automatic",
                 "settings.taskModels.details.apply",
                 "settings.field.pickleModel.helpText"

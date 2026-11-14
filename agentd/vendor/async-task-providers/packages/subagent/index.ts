@@ -27,6 +27,7 @@
  * headless (`pi -p`) runs.
  */
 
+import { existsSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { SubagentAsyncTasks } from "./async-task-lifecycle.js";
 import { HANG_CHECK_INTERVAL_MS } from "./constants.js";
@@ -42,7 +43,37 @@ interface SubagentCore {
 	lifecycle: typeof import("./lifecycle.js");
 }
 
+/**
+ * A host (Picky) turns subagents off by creating the file this names. The check runs each time the extension
+ * loads, so a reload applies it. The provider still answers the host's async-task handshake, because the host
+ * waits for every provider it bundles; no tool, command, shortcut, or prompt hook is registered.
+ */
+export const HOST_DISABLED_FILE_ENV = "PI_SUBAGENT_DISABLED_FILE";
+
+function disabledByHost(env: NodeJS.ProcessEnv = process.env): boolean {
+	const file = env[HOST_DISABLED_FILE_ENV]?.trim();
+	return file ? existsSync(file) : false;
+}
+
+function registerProviderOnly(host: ExtensionAPI): void {
+	const asyncTasks = new SubagentAsyncTasks(host);
+	host.on("session_start", (_event, ctx) => {
+		try {
+			if (host.events) asyncTasks.bind(ctx.sessionManager.getSessionId());
+		} catch (error) {
+			process.stderr.write(`[subagent] session binding failed: ${error instanceof Error ? error.message : error}\n`);
+		}
+	});
+	host.on("session_shutdown", () => {
+		asyncTasks.shutdown();
+	});
+}
+
 export default function (host: ExtensionAPI) {
+	if (disabledByHost()) {
+		registerProviderOnly(host);
+		return;
+	}
 	// Completions are queued while the agent is busy; the guard restores any the queue drops on Escape.
 	const pi = guardQueuedDeliveries(host);
 	const asyncTasks = new SubagentAsyncTasks(pi);

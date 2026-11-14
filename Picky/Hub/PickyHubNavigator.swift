@@ -59,6 +59,8 @@ enum PickyHubSettingsLeaf: Equatable {
     /// The "회의 받아쓰기" card of the voice settings, which the meetings page's settings button opens. Reached from the Hub, not from a
     /// `picky://` path.
     case meetingTranscriber
+    /// The "작업 모델" settings, where each Task level's model is chosen. The subagent roles dialog links here.
+    case taskModels
 
     var group: PickyHubSettingsGroup {
         switch self {
@@ -66,6 +68,7 @@ enum PickyHubSettingsLeaf: Equatable {
         case .notifications: .privacy
         case .mainAgentName: .agents
         case .meetingTranscriber: .voice
+        case .taskModels: .agents
         case .builtinTools: .advanced
         }
     }
@@ -77,13 +80,14 @@ enum PickyHubSettingsLeaf: Equatable {
         case .builtinTools: "hub.settings.leaf.builtinTools"
         case .mainAgentName: "hub.settings.leaf.mainAgentName"
         case .meetingTranscriber: "hub.settings.leaf.meetingTranscriber"
+        case .taskModels: "hub.settings.leaf.taskModels"
         }
     }
 
     var disclosure: PickyHubSettingsDisclosureTarget? {
         switch self {
         case .builtinTools: .builtinTools
-        case .cursorBubbles, .notifications, .mainAgentName, .meetingTranscriber: nil
+        case .cursorBubbles, .notifications, .mainAgentName, .meetingTranscriber, .taskModels: nil
         }
     }
 }

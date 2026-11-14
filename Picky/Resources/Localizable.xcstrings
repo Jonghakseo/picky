@@ -73087,6 +73087,982 @@
           }
         }
       }
+    },
+    "hub.subagents.dialog.title": {
+      "comment": "Title of the Hub dialog that lists the roles a Pickle can hand work to.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subagent roles"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서브에이전트 역할"
+          }
+        }
+      }
+    },
+    "hub.subagents.dialog.meta": {
+      "comment": "Supporting line under the title of the subagent roles dialog.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roles a Pickle picks from when it hands work off. Set a reasoning level and instructions for each role."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이 일을 나눠 맡길 때 고르는 역할이에요. 역할마다 추론 단계와 지시문을 정할 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.subagents.role.worker.summary": {
+      "comment": "Roles dialog: what the built-in worker role is for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Implements and refactors across many files."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여러 파일에 걸친 구현과 리팩터링을 맡아요."
+          }
+        }
+      }
+    },
+    "hub.subagents.role.reviewer.summary": {
+      "comment": "Roles dialog: what the built-in reviewer role is for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reviews changed code for quality, correctness, and security."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경한 코드의 품질, 정확성, 보안을 리뷰해요."
+          }
+        }
+      }
+    },
+    "hub.subagents.role.verifier.summary": {
+      "comment": "Roles dialog: what the built-in verifier role is for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proves a change is right with tests, lint, and type checks."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "테스트, 린트, 타입 검사로 변경이 맞는지 증명해요."
+          }
+        }
+      }
+    },
+    "hub.subagents.role.challenger.summary": {
+      "comment": "Roles dialog: what the built-in challenger role is for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finds the hidden assumptions in a plan and argues against them."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계획의 숨은 가정을 찾아 반박해요."
+          }
+        }
+      }
+    },
+    "hub.subagents.role.searcher.summary": {
+      "comment": "Roles dialog: what the built-in searcher role is for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Researches the web, documentation, and codebases."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹, 문서, 코드베이스를 조사해요."
+          }
+        }
+      }
+    },
+    "hub.subagents.role.usedBy": {
+      "comment": "Roles dialog: a deleted built-in role is used by these skills. %@ is a comma-separated list of skill names.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used by %@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 스킬이 이 역할을 써요."
+          }
+        }
+      }
+    },
+    "hub.subagents.role.badge.modified": {
+      "comment": "Roles dialog: badge on a built-in role whose level or instructions were changed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정함"
+          }
+        }
+      }
+    },
+    "hub.subagents.role.badge.custom": {
+      "comment": "Roles dialog: badge on a role the user wrote.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yours"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 만듦"
+          }
+        }
+      }
+    },
+    "hub.subagents.role.tier.label": {
+      "comment": "Accessible name of a role's level control. %@ is the role name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reasoning level of %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 추론 단계"
+          }
+        }
+      }
+    },
+    "hub.subagents.field.name": {
+      "comment": "Roles dialog: label of a role's name field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름"
+          }
+        }
+      }
+    },
+    "hub.subagents.field.name.hint": {
+      "comment": "Roles dialog: hint under the name field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lowercase letters, digits, and hyphens. A Pickle calls the role by this name."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영문 소문자, 숫자, 하이픈. 피클이 이 이름으로 불러요."
+          }
+        }
+      }
+    },
+    "hub.subagents.field.name.placeholder": {
+      "comment": "Roles dialog: placeholder of the name field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. security-auditor"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: security-auditor"
+          }
+        }
+      }
+    },
+    "hub.subagents.field.description": {
+      "comment": "Roles dialog: label of the field that says what a role is for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What it handles"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡기는 일"
+          }
+        }
+      }
+    },
+    "hub.subagents.field.description.hint": {
+      "comment": "Roles dialog: hint under the 'what it handles' field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Pickle reads this sentence to decide which role to hand work to."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이 이 문장을 보고 어느 역할에 맡길지 골라요."
+          }
+        }
+      }
+    },
+    "hub.subagents.field.description.placeholder": {
+      "comment": "Roles dialog: placeholder of the 'what it handles' field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Describe in one sentence what this role is for"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어떤 일에 이 역할을 쓰는지 한 문장으로 적어 주세요"
+          }
+        }
+      }
+    },
+    "hub.subagents.field.tier": {
+      "comment": "Roles dialog: label of the level choice in the add form.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reasoning level"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추론 단계"
+          }
+        }
+      }
+    },
+    "hub.subagents.field.prompt": {
+      "comment": "Roles dialog: label of the field with the instructions a role works by.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instructions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지시문"
+          }
+        }
+      }
+    },
+    "hub.subagents.field.prompt.placeholder": {
+      "comment": "Roles dialog: placeholder of the instructions field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Describe how this role works and the rules it follows"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 역할이 일하는 방식과 지켜야 할 규칙을 적어 주세요"
+          }
+        }
+      }
+    },
+    "hub.subagents.add.title": {
+      "comment": "Roles dialog: title of the form that adds a role.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New role"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 역할"
+          }
+        }
+      }
+    },
+    "hub.subagents.add.button": {
+      "comment": "Roles dialog: button under the list that opens the add form.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add role"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "역할 추가"
+          }
+        }
+      }
+    },
+    "hub.subagents.add.confirm": {
+      "comment": "Roles dialog: button that adds the new role.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가"
+          }
+        }
+      }
+    },
+    "hub.subagents.edit.save": {
+      "comment": "Roles dialog: button that saves an edited role.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        }
+      }
+    },
+    "hub.subagents.edit.restore": {
+      "comment": "Roles dialog: link that puts an edited built-in role back as Picky ships it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore default"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본값으로 되돌리기"
+          }
+        }
+      }
+    },
+    "hub.subagents.edit.delete": {
+      "comment": "Roles dialog: action that starts deleting a role.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete role"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "역할 삭제"
+          }
+        }
+      }
+    },
+    "hub.subagents.delete.title": {
+      "comment": "Roles dialog: question before deleting a role. %@ is the role name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the %@ role?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 역할을 삭제할까요?"
+          }
+        }
+      }
+    },
+    "hub.subagents.delete.confirm": {
+      "comment": "Roles dialog: button that deletes the role.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제"
+          }
+        }
+      }
+    },
+    "hub.subagents.delete.detail.skills": {
+      "comment": "Roles dialog: delete question for a built-in role that skills use. %@ is a comma-separated list of skill names.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These skills use this role: %@. If you delete it, they can't hand work to it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 스킬이 이 역할을 써요. 삭제하면 이 역할에 일을 맡기지 못해요."
+          }
+        }
+      }
+    },
+    "hub.subagents.delete.detail.builtin": {
+      "comment": "Roles dialog: delete question for a built-in role.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can bring it back below the role list after deleting."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제한 뒤에도 역할 목록 아래에서 다시 가져올 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.subagents.delete.detail.custom": {
+      "comment": "Roles dialog: delete question for a role the user wrote.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The instructions you wrote are lost too, and this can't be undone."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 쓴 지시문도 함께 사라지고 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.subagents.deleted.title": {
+      "comment": "Roles dialog: heading of the list of built-in roles the user deleted.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted built-in roles"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제한 기본 역할"
+          }
+        }
+      }
+    },
+    "hub.subagents.deleted.restore": {
+      "comment": "Roles dialog: button that brings a deleted built-in role back as Picky ships it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring back"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 가져오기"
+          }
+        }
+      }
+    },
+    "hub.subagents.footer.models": {
+      "comment": "Roles dialog: footer that says where the models of the levels are chosen.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each level uses the model you set in Settings > Models > Task models."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단계마다 쓰는 모델은 설정 > 모델 > 작업 모델에서 정한 것을 따라요."
+          }
+        }
+      }
+    },
+    "hub.subagents.footer.openModels": {
+      "comment": "Roles dialog: link to the Task models settings.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open task models"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 모델 열기"
+          }
+        }
+      }
+    },
+    "hub.subagents.error.invalidName": {
+      "comment": "Roles dialog: the role name is not allowed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use lowercase letters, digits, and hyphens, up to 40 characters, starting with a letter or digit."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영문 소문자, 숫자, 하이픈으로 40자까지, 글자나 숫자로 시작해야 해요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.nameTaken": {
+      "comment": "Roles dialog: the role name is already used by another role.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A role with this name already exists."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 이름의 역할이 이미 있어요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.builtinName": {
+      "comment": "Roles dialog: the role name is a built-in role's name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This name belongs to a built-in role. Bring that role back below the list instead."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 역할과 같은 이름은 쓸 수 없어요. 기본 역할은 목록 아래에서 다시 가져오세요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.missingDescription": {
+      "comment": "Roles dialog: the 'what it handles' field is empty.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write what this role handles."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡기는 일을 적어 주세요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.missingPrompt": {
+      "comment": "Roles dialog: the instructions field is empty.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write the instructions for this role."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지시문을 적어 주세요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.descriptionTooLong": {
+      "comment": "Roles dialog: 'what it handles' is too long. %@ is the limit, formatted.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What it handles can be up to %@ characters."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡기는 일은 %@자까지 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.promptTooLong": {
+      "comment": "Roles dialog: the instructions are too long. %@ is the limit, formatted.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The instructions can be up to %@ characters."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지시문은 %@자까지 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.notFound": {
+      "comment": "Roles dialog: the role was removed elsewhere.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This role no longer exists. Close and reopen the list to see the current roles."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 역할이 이미 없어요. 목록을 닫았다가 다시 열어 현재 역할을 확인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.save": {
+      "comment": "Roles dialog: saving failed for a reason the app has no sentence for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the role. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "역할을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.delete": {
+      "comment": "Roles dialog: deleting failed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the role. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "역할을 삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.restore": {
+      "comment": "Roles dialog: restoring a built-in role failed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't bring the role back. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "역할을 되돌리지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.subagents.error.toggle": {
+      "comment": "Installed list: turning subagents on or off failed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change this setting. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.subagents.row.title": {
+      "comment": "Plugins page: name of the built-in subagent feature in the installed list.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subagents"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서브에이전트"
+          }
+        }
+      }
+    },
+    "hub.subagents.row.roles": {
+      "comment": "Subagent row summary: number of roles.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld role"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld roles"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "역할 %1$lld개"
+          }
+        }
+      }
+    },
+    "hub.subagents.row.skills": {
+      "comment": "Subagent row summary: number of skills that come with subagents.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld skill included"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld skills included"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스킬 %1$lld개 포함"
+          }
+        }
+      }
+    },
+    "hub.subagents.row.picklesOnly": {
+      "comment": "Subagent row summary: only Pickles can use subagents.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickles only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 전용"
+          }
+        }
+      }
+    },
+    "hub.subagents.row.settings": {
+      "comment": "Subagent row: button that opens the roles dialog.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Role settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "역할 설정"
+          }
+        }
+      }
+    },
+    "hub.subagents.group.title": {
+      "comment": "Skills tab: title of the group of skills that come with subagents.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subagents"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서브에이전트"
+          }
+        }
+      }
+    },
+    "hub.subagents.group.installedWith": {
+      "comment": "Skills tab: note at the end of the subagent skills group header.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed with subagents"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서브에이전트와 함께 설치됨"
+          }
+        }
+      }
+    },
+    "hub.subagents.group.off": {
+      "comment": "Skills tab: warning above the subagent skills while subagents are turned off.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subagents are off, so these skills can't be used."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서브에이전트가 꺼져 있어서 이 스킬들을 쓸 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.subagents.group.turnOn": {
+      "comment": "Skills tab: action in the warning that turns subagents back on.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on subagents"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서브에이전트 켜기"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

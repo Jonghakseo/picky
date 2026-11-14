@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { type AgentDiscoveryResult, discoverAgents } from "./agents.js";
+import { type AgentDiscoveryResult, discoverAgents, hostAgentsDir } from "./agents.js";
 
 export const STARTER_AGENT_NAMES = [
 	"browser",
@@ -286,6 +286,8 @@ export async function offerStarterPackIfEmpty(
 ): Promise<StarterPackOfferResult> {
 	const discover = options.discover ?? discoverAgents;
 	let discovery = discover(ctx.cwd);
+	// A host that owns the agents ships its own; never copy seeds into the user's Pi folders for it.
+	if (!options.discover && hostAgentsDir()) return { status: "not-needed", discovery };
 	if (discovery.agents.length > 0) return await offerMissingSkills(ctx, options, discovery);
 
 	if (!ctx.hasUI || !ctx.ui?.confirm) {

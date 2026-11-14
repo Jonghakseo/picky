@@ -198,8 +198,19 @@ function findNearestClaudeAgentsDir(cwd: string): string | null {
 	}
 }
 
+/**
+ * A host that owns the user-level agents (Picky) names their directory here. It replaces `<agentDir>/agents`;
+ * project agents are still discovered. The host also owns the starter agents and skills then.
+ */
+export const HOST_AGENTS_DIR_ENV = "PI_SUBAGENT_AGENTS_DIR";
+
+export function hostAgentsDir(env: NodeJS.ProcessEnv = process.env): string | undefined {
+	const dir = env[HOST_AGENTS_DIR_ENV]?.trim();
+	return dir ? dir : undefined;
+}
+
 export function discoverAgents(cwd: string): AgentDiscoveryResult {
-	const userDir = path.join(getAgentDir(), "agents");
+	const userDir = hostAgentsDir() ?? path.join(getAgentDir(), "agents");
 	const projectAgentsDir = findNearestProjectAgentsDir(cwd);
 	const claudeAgentsDir = findNearestClaudeAgentsDir(cwd);
 

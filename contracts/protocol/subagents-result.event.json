@@ -1,0 +1,38 @@
+{
+  "id": "event-subagents-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-15T03:00:00.000Z",
+  "type": "subagentsResult",
+  "commandId": "cmd-get-subagents",
+  "ok": true,
+  "state": {
+    "enabled": true,
+    "roles": [
+      {
+        "name": "worker",
+        "description": "General-purpose implementation agent for multi-file changes, refactoring, and complex coding tasks",
+        "tier": "balanced",
+        "prompt": "You are a worker agent.",
+        "builtin": true,
+        "modified": false,
+        "usedBySkills": ["self-healing", "dynamic-workflow"]
+      },
+      {
+        "name": "doc-writer",
+        "description": "Turns a change into user documentation and release notes",
+        "tier": "fast",
+        "prompt": "Read the changed code and the commits.",
+        "builtin": false,
+        "modified": false,
+        "usedBySkills": []
+      }
+    ],
+    "deletedBuiltins": [
+      {
+        "name": "reviewer",
+        "description": "Code review specialist for correctness, regressions, maintainability, and security analysis",
+        "usedBySkills": ["self-healing", "stress-interview", "dynamic-workflow"]
+      }
+    ]
+  }
+}

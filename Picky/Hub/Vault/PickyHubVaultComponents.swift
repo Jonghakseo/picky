@@ -145,6 +145,9 @@ struct PickyHubVaultLinesField: View {
     let accessibilityLabel: String
     var isInvalid = false
     var monospaced = true
+    /// Lines of room before the box scrolls: a list of hosts is a few lines, a role's instructions are dozens.
+    var minHeight: CGFloat = 56
+    var maxHeight: CGFloat = 96
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -153,7 +156,7 @@ struct PickyHubVaultLinesField: View {
             .pickyFont(size: PickyHubTheme.Typography.bodySmall, design: monospaced ? .monospaced : .default)
             .foregroundColor(PickyHubTheme.Colors.textPrimary)
             .focused($isFocused)
-            .frame(minHeight: 56, maxHeight: 96) // design-token-exception: two to four lines of entries before the box scrolls
+            .frame(minHeight: minHeight, maxHeight: maxHeight)
             .overlay(alignment: .topLeading) {
                 if text.isEmpty {
                     Text(verbatim: placeholder)

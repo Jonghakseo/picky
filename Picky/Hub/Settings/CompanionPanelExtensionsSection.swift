@@ -107,6 +107,20 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
 
     /// The owning surface flags its reload controller after a successful mutation.
     var onPluginStateChanged: (() -> Void)?
+    /// Called on the main actor after `ensureSubagentSkills` put skills in the user's folder, so the installed list can show them.
+    var onSubagentSkillsInstalled: (() -> Void)?
+
+    /// Subagents come with their skills: installs the ones this Mac lacks and updates Picky's outdated copies, off the main thread.
+    /// A user's own folder of the same name is left alone, and a failure is logged rather than shown.
+    func ensureSubagentSkills() {
+        let bundleResourceURL = self.bundleResourceURL
+        let homeURL = self.homeURL
+        DispatchQueue.global(qos: .utility).async {
+            let changed = PickySkillInstaller.ensureInstalled(bundleResourceURL: bundleResourceURL, homeURL: homeURL)
+            guard !changed.isEmpty else { return }
+            DispatchQueue.main.async { [weak self] in self?.onSubagentSkillsInstalled?() }
+        }
+    }
 
     @discardableResult
     func install(_ row: Row) -> Bool {

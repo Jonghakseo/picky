@@ -143,7 +143,7 @@ struct PickyHubPluginsPage: View {
         let recommended = catalog.recommendedItems
         let installedGroups = PickyHubInstalledPresentation.groups(
             kind: kind, resources: catalog.installed?.resources ?? [], catalogItems: catalog.items,
-            agentDir: catalog.installed?.agentDir, query: catalog.query
+            agentDir: catalog.installed?.agentDir, query: catalog.query, subagents: catalog.subagents?.state
         )
         let folderRows = PickyHubInstalledPresentation.folderRows(
             kind: kind, resources: catalog.installed?.folderListing?.resources ?? [], query: catalog.query
@@ -336,6 +336,7 @@ struct PickyHubPluginsPage: View {
             catalogSetup: { setup($0) },
             catalogRemoveDuplicates: { catalog.removeDuplicates($0) },
             viewCronJobs: { dependencies.navigator.select(.calendar) },
+            openSubagentRoles: { presentSubagentRoles() },
             resourceDetail: { presentResourceDetail($0) },
             resourceUpdate: { resource in
                 if let item = catalog.item(id: resource.id) { update(item) }
@@ -420,6 +421,21 @@ struct PickyHubPluginsPage: View {
                 onUpdate: { resource in if let item = catalog.item(id: resource.id) { update(item) } },
                 onRemove: { presentPackageRemoval($0) },
                 onTrash: { presentTrash($0) }
+            )
+        }
+    }
+
+    /// The roles dialog. Its link to the Task models closes it first, since Settings is another page.
+    private func presentSubagentRoles() {
+        guard let subagents = catalog.subagents else { return }
+        modalHost.present(width: 560, accessibilityLabel: L10n.t("hub.subagents.dialog.title")) {
+            PickyHubSubagentRolesDialog(
+                viewModel: subagents,
+                onOpenTaskModels: {
+                    modalHost.dismiss()
+                    dependencies.navigator.showSettings(group: PickyHubSettingsLeaf.taskModels.group, leaf: .taskModels)
+                },
+                onClose: { modalHost.dismiss() }
             )
         }
     }

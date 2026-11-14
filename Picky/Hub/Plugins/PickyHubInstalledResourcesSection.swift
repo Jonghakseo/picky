@@ -18,6 +18,7 @@ struct PickyHubInstalledRowActions {
     var catalogSetup: (PickyHubPluginItem) -> Void
     var catalogRemoveDuplicates: (PickyHubPluginItem) -> Void
     var viewCronJobs: () -> Void
+    var openSubagentRoles: () -> Void = {}
     var resourceDetail: (PickyPluginResource) -> Void
     var resourceUpdate: (PickyPluginResource) -> Void
     var resourceRemove: (PickyPluginResource) -> Void
@@ -37,14 +38,14 @@ struct PickyHubInstalledResourcesSection: View {
     private var allGroups: [PickyHubInstalledGroup] {
         PickyHubInstalledPresentation.groups(
             kind: kind, resources: installed?.resources ?? [], catalogItems: catalog.items,
-            agentDir: installed?.agentDir, query: ""
+            agentDir: installed?.agentDir, query: "", subagents: catalog.subagents?.state
         )
     }
 
     var groups: [PickyHubInstalledGroup] {
         PickyHubInstalledPresentation.groups(
             kind: kind, resources: installed?.resources ?? [], catalogItems: catalog.items,
-            agentDir: installed?.agentDir, query: catalog.query
+            agentDir: installed?.agentDir, query: catalog.query, subagents: catalog.subagents?.state
         )
     }
 
@@ -70,11 +71,24 @@ struct PickyHubInstalledResourcesSection: View {
                     title: title(for: group),
                     count: group.rows.count,
                     folderPath: folderPath(for: group),
+                    note: note(for: group),
                     isCollapsed: collapsedGroups.contains(group.id) && catalog.query.isEmpty,
                     onToggleCollapsed: { toggleCollapsed(group.id) }
                 ) {
+                    if group.kind == .subagentSkills, let subagents = catalog.subagents, !subagents.isEnabled {
+                        PickyHubSubagentsOffNotice { Task { await subagents.setEnabled(true) } }
+                    }
                     ForEach(group.rows) { row in
-                        PickyHubInstalledRowView(row: row, status: status(for: row), menu: menu(for: row)) { enabled in
+                        PickyHubInstalledRowView(
+                            row: row, status: status(for: row), menu: menu(for: row),
+                            actionTitle: row.isSubagents ? L10n.t("hub.subagents.row.settings") : nil,
+                            onAction: actions.openSubagentRoles
+                        ) { enabled in
+                            if row.isSubagents {
+                                guard let subagents = catalog.subagents else { return }
+                                Task { await subagents.setEnabled(enabled) }
+                                return
+                            }
                             guard let resource = row.resource, let installed else { return }
                             Task { await installed.setEnabled(enabled, for: resource) }
                         }
@@ -113,8 +127,15 @@ struct PickyHubInstalledResourcesSection: View {
         switch group.kind {
         case .catalog: L10n.t("hub.plugins.installed.group.catalog")
         case .packages: L10n.t("hub.plugins.installed.group.packages")
+        case .subagentSkills: L10n.t("hub.subagents.group.title")
         case .folder: L10n.t("hub.plugins.installed.group.folder")
         }
+    }
+
+    /// The skills that come with subagents say so while the feature is on; while it is off, the notice above them says what is wrong.
+    private func note(for group: PickyHubInstalledGroup) -> String? {
+        guard group.kind == .subagentSkills, catalog.subagents?.isEnabled != false else { return nil }
+        return L10n.t("hub.subagents.group.installedWith")
     }
 
     private func folderPath(for group: PickyHubInstalledGroup) -> String? {
@@ -151,6 +172,8 @@ struct PickyHubInstalledRowStatus: Equatable {
     }
 
     var isBusy = false
+    /// The row belongs to a feature that is switched off, so it cannot be used whatever its own switch says.
+    var isUnavailable = false
     var hasUpdate = false
     var label: Label?
     var messages: [Message] = []
@@ -162,6 +185,11 @@ struct PickyHubInstalledRowStatus: Equatable {
         var status = PickyHubInstalledRowStatus()
         let installed = catalog.installed
         let resource = row.resource
+        if row.isSubagents {
+            status.isBusy = catalog.subagents?.isTogglingEnabled ?? false
+            if let problem = catalog.subagents?.toggleProblem { status.messages.append(Message(tone: .error, text: problem.message)) }
+        }
+        if case .subagentSkill = row.origin { status.isUnavailable = catalog.subagents?.isEnabled == false }
         if let resource {
             status.isBusy = installed?.busyIDs.contains(resource.id) ?? false
             status.hasUpdate = resource.origin == .package && resource.scope == .user
@@ -212,6 +240,7 @@ struct PickyHubInstalledRowStatus: Equatable {
     }
 
     private static func label(for row: PickyHubInstalledRow, hasUpdate: Bool) -> Label? {
+        if case .subagents(let enabled) = row.origin { return enabled ? nil : .off }
         if let resource = row.resource {
             if resource.enabled, resource.loadError != nil { return .failed }
             if resource.enabled, resource.shadowedBy != nil { return .shadowed }
@@ -257,7 +286,9 @@ struct PickyHubInstalledMenuEntry: Identifiable {
             }
             if let resource { add("finder", "hub.plugins.installed.action.showInFinder") { PickyHubFileActions.reveal(resource.path) } }
             if item.canRemove { add("remove", "hub.plugins.card.remove", destructive: true) { actions.catalogRemove(item) } }
-        case .package, .local, .folder:
+        case .subagents:
+            break
+        case .package, .local, .folder, .subagentSkill:
             guard let resource else { return entries }
             add("detail", "hub.plugins.card.detail") { actions.resourceDetail(resource) }
             if status.hasUpdate { add("update", "hub.plugins.card.update") { actions.resourceUpdate(resource) } }
@@ -265,7 +296,9 @@ struct PickyHubInstalledMenuEntry: Identifiable {
                 add("reload", "hub.plugins.installed.action.reload") { catalog.installed?.reloadPlugins() }
             }
             add("finder", "hub.plugins.installed.action.showInFinder") { PickyHubFileActions.reveal(resource.path) }
-            switch resource.removal {
+            // A subagent skill is part of the feature: its switch turns it off, and nothing here deletes it.
+            let removal: PickyPluginResource.Removal = row.origin == .subagentSkill ? .none : resource.removal
+            switch removal {
             case .package: add("remove", "hub.plugins.card.remove", destructive: true) { actions.resourceRemove(resource) }
             case .trash: add("trash", "hub.plugins.installed.action.trash", destructive: true) { actions.resourceTrash(resource) }
             case .none: break
@@ -303,6 +336,8 @@ struct PickyHubInstalledGroupCard<Rows: View>: View {
     let title: String
     let count: Int
     let folderPath: String?
+    /// Plain words at the header's trailing edge, where a folder group shows its path.
+    var note: String? = nil
     var isCollapsed = false
     var onToggleCollapsed: () -> Void = {}
     @ViewBuilder let rows: () -> Rows
@@ -340,6 +375,11 @@ struct PickyHubInstalledGroupCard<Rows: View>: View {
                         .truncationMode(.middle)
                         .pickyHubSelectableText()
                     PickyHubTextLink(title: "hub.plugins.installed.group.open") { PickyHubFileActions.open(folderPath) }
+                } else if let note {
+                    Text(verbatim: note)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .lineLimit(1)
                 }
             }
             .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
@@ -360,6 +400,9 @@ struct PickyHubInstalledRowView: View {
     let row: PickyHubInstalledRow
     let status: PickyHubInstalledRowStatus
     let menu: [PickyHubInstalledMenuEntry]
+    /// A button beside the switch for the one thing the row opens, such as the subagent roles.
+    var actionTitle: String? = nil
+    var onAction: () -> Void = {}
     var onToggle: (Bool) -> Void = { _ in }
 
     static func scrollID(_ rowID: String) -> String { "installed-row:\(rowID)" }
@@ -423,15 +466,17 @@ struct PickyHubInstalledRowView: View {
             .frame(width: 34, height: 34)
             .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).fill(PickyHubTheme.Colors.canvas))
             .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).stroke(PickyHubTheme.Colors.borderSoft, lineWidth: 1))
-            .opacity(row.isEnabled ? 1 : PickyHubTheme.Control.disabledOpacity)
+            .opacity(appearsEnabled ? 1 : PickyHubTheme.Control.disabledOpacity)
             .accessibilityHidden(true)
     }
 
     private var title: some View {
         Text(verbatim: row.title)
             .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
-            .foregroundColor(row.isEnabled ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+            .foregroundColor(appearsEnabled ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
     }
+
+    private var appearsEnabled: Bool { row.isEnabled && !status.isUnavailable }
 
     @ViewBuilder private var version: some View {
         if let version = row.version {
@@ -521,6 +566,9 @@ struct PickyHubInstalledRowView: View {
                     .controlSize(.small)
                     .accessibilityLabel(Text("hub.plugins.detail.actionInProgress"))
             } else if row.canToggle {
+                if let actionTitle {
+                    PickyHubButton(title: actionTitle, role: .secondary, systemImage: "slider.horizontal.3", titleIsLiteral: true, action: onAction)
+                }
                 Toggle("", isOn: Binding(get: { row.isEnabled }, set: onToggle))
                     .labelsHidden()
                     .toggleStyle(.pickySwitch(.hub))
@@ -641,5 +689,23 @@ enum PickyHubFileActions {
 
     static func abbreviated(_ path: String) -> String {
         (path as NSString).abbreviatingWithTildeInPath
+    }
+}
+
+/// Above the subagent skills while the feature is off: they cannot be used, and one action turns it back on.
+struct PickyHubSubagentsOffNotice: View {
+    let onTurnOn: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.subagents.group.off"))
+                Spacer(minLength: 0)
+                PickyHubTextLink(title: "hub.subagents.group.turnOn", action: onTurnOn)
+            }
+            .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
+            .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
+        }
     }
 }

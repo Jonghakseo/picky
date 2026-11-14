@@ -46,6 +46,10 @@ import { InProcessConnectorsAccess, RemoteConnectorsAccess, type ConnectorsAcces
 import { LazyPickleTitles, RemotePickleTitles } from "./features/pickle-titles/access.js";
 import { pickleTitleModel } from "./features/pickle-titles/model.js";
 import { PickleTitleService } from "./features/pickle-titles/service.js";
+import { loadBuiltinSubagentRoles } from "./features/subagents/builtin-roles.js";
+import { subagentAgentsDir, subagentDisabledFile, subagentRolesFile } from "./features/subagents/paths.js";
+import { SubagentRolesService } from "./features/subagents/service.js";
+import { SubagentRolesStore } from "./features/subagents/store.js";
 import type { PickleTitleSource } from "./domain/pickle-title.js";
 import type { ConnectorsService } from "./features/connectors/connectors-service.js";
 import { PiSubscriptionCredentials } from "./runtime/pi-subscription-credentials.js";
@@ -471,6 +475,24 @@ function createPickleTitles(config: AgentdConfig, coreSettings: CoreSettingsStor
 }
 
 /**
+ * Primary daemon only: the subagent roles and switch of Hub > Plugins. It writes the role files every daemon's subagent
+ * provider reads (`usePickySubagentRoles`), and writes them again when the Task tier models change, because a role names
+ * a tier and its file names that tier's model.
+ */
+function createSubagentRoles(config: AgentdConfig, mainTasks: MainTaskBundle | undefined): SubagentRolesService | undefined {
+  if (config.mode !== "primary") return undefined;
+  const service = new SubagentRolesService({
+    store: new SubagentRolesStore(subagentRolesFile(config.appSupportDir)),
+    builtins: loadBuiltinSubagentRoles(),
+    agentsDir: subagentAgentsDir(config.appSupportDir),
+    disabledFile: subagentDisabledFile(config.appSupportDir),
+    tierModels: () => mainTasks?.evaluation.tierSelections(),
+  });
+  if (mainTasks) mainTasks.evaluation.onTiersMayHaveChanged = () => { void service.refreshTierModels(); };
+  return service;
+}
+
+/**
  * The model cleanup runs with: the one chosen in Picky's settings, or else the Task fast tier's model and thinking
  * level. Never Pi's default model, which follows Pi's own settings rather than Picky's.
  */
@@ -700,7 +722,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     coreSettings,
     memory,
     memoryDreaming, meetingNotes: createMeetingNotes(config, coreSettings, mainTaskBundle, connectors.access, memory),
-    pickleTitles: pickleTitles.attach(createPickleTitles(config, coreSettings, mainTaskBundle)),
+    pickleTitles: pickleTitles.attach(createPickleTitles(config, coreSettings, mainTaskBundle)), subagents: createSubagentRoles(config, mainTaskBundle),
     ...mainTaskServerOptions(mainTaskBundle),
   });
   pickleCompletionRef.current = (request) => server.requestPickleCompletion(request);

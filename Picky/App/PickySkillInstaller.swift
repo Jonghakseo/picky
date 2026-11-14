@@ -16,6 +16,10 @@ enum PickySkillInstaller {
     /// The bundled skills Picky can install into the user's Pi skill catalog.
     static let bundledSkills: [String] = ["picky-cli", "picky-device", "picky-chrome"]
 
+    /// The skills that come with subagents. They are installed without being asked and are not catalog cards: the
+    /// subagent feature owns them, and `status`, `install`, and `uninstall` work on any bundled skill by name.
+    static let subagentSkills: [String] = ["self-healing", "stress-interview", "dynamic-workflow"]
+
     /// Filename written inside an installed skill directory to mark it as a
     /// Picky-managed copy and record which bundle version produced it.
     fileprivate static let metadataFilename = ".picky-skill-install.json"
@@ -149,6 +153,34 @@ enum PickySkillInstaller {
         case .bundleMissing:
             return .failure(.bundleMissing(name: name))
         }
+    }
+
+    /// Brings the named skills up to date with this build: a missing one is installed and an outdated Picky copy is
+    /// replaced. A folder the user owns, a developer symlink, and a skill this build does not bundle are left alone.
+    /// Returns the names that were installed or updated; failures are logged, not thrown.
+    @discardableResult
+    static func ensureInstalled(
+        names: [String] = subagentSkills,
+        bundleResourceURL: URL? = Bundle.main.resourceURL,
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default,
+        appBuildLabel: String = AppBundleConfiguration.buildLabel ?? "",
+        log: (String) -> Void = { print($0) }
+    ) -> [String] {
+        var changed: [String] = []
+        for name in names {
+            switch status(named: name, bundleResourceURL: bundleResourceURL, homeURL: homeURL, fileManager: fileManager) {
+            case .notInstalled, .outdated:
+                let result = install(
+                    named: name, bundleResourceURL: bundleResourceURL, homeURL: homeURL, fileManager: fileManager,
+                    appBuildLabel: appBuildLabel, log: log
+                )
+                if case .success = result { changed.append(name) }
+            case .installed, .legacySymlink, .developerOverride, .conflict, .bundleMissing:
+                continue
+            }
+        }
+        return changed
     }
 
     @discardableResult

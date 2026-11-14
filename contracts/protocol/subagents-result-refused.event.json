@@ -1,0 +1,10 @@
+{
+  "id": "event-subagents-result-refused",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-15T03:00:00.000Z",
+  "type": "subagentsResult",
+  "commandId": "cmd-save-subagent-role",
+  "ok": false,
+  "errorCode": "name_taken",
+  "errorMessage": "A role named \"doc-writer\" already exists."
+}

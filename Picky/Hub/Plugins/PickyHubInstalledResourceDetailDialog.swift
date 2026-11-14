@@ -26,7 +26,7 @@ struct PickyHubInstalledResourceDetailDialog: View {
     var body: some View {
         let resource = resource
         let row = PickyHubInstalledPresentation.row(for: resource, origin: resource.scope == .user
-            ? (resource.origin == .package ? .package : .local) : .folder)
+            ? (resource.origin == .package ? .package : PickyHubInstalledPresentation.isSubagentSkill(resource) ? .subagentSkill : .local) : .folder)
         let status = PickyHubInstalledRowStatus.make(row: row, catalog: catalog)
         VStack(alignment: .leading, spacing: 0) {
             PickyHubModalHeader(meta: meta(resource), title: row.title, onClose: { modalHost.dismiss() })
@@ -212,7 +212,9 @@ struct PickyHubInstalledResourceDetailDialog: View {
             PickyHubButton(title: "hub.plugins.card.update", role: .secondary, isBusy: status.isBusy) { onUpdate(resource) }
                 .fixedSize()
         }
-        switch resource.removal {
+        // A subagent skill is part of the feature; its switch turns it off and nothing here deletes it.
+        let removal: PickyPluginResource.Removal = PickyHubInstalledPresentation.isSubagentSkill(resource) ? .none : resource.removal
+        switch removal {
         case .package:
             PickyHubButton(title: "hub.plugins.card.remove", role: .danger, isEnabled: !status.isBusy) { onRemove(resource) }
                 .fixedSize()

@@ -549,6 +549,68 @@ copies to 1.2 ms.
 - Mounting every row of a list multiplies this pass; prefer lazy stacks for
   lists of buttons.
 
+## Case study: 2026-11 Vault list
+
+A Chrome import puts hundreds of logins on the Vault page, so its list was
+checked before anyone reported a problem. Scrolling rows in use, each with two
+`PickyNativeMenuPicker` menus, kept the main thread about 81% busy at an
+ordinary scroll speed, against 74% for the Settings page in the same run.
+
+Three measurements, each showing something the others could not:
+
+- **Unshown-window probe** (Hub window style, 8 pt steps, 300 and 1,000 rows):
+  at most 18 of the rows were mounted and the drag-margin pass stayed near
+  1 ms a step, so the list was lazy and held no costly hit shapes. It also
+  showed `PickySubtleMenuPopUpButton.draw` at 38% of main-thread samples, which
+  overstated the live cost and missed the larger one below.
+- **Live `sample`** of the Debug build in a VM, with real wheel events at the
+  pointer (120 a second, 6 or 16 px each): `-[NSButton intrinsicContentSize]`
+  under `PickyNativeMenuPicker.sizeThatFits` was 17% at the fast speed, and the
+  button's `draw` 13% at the ordinary one.
+- **Signpost counts** (`PickyPerf.event` in `makeNSView` and `draw`, read with
+  `/usr/bin/log stream --signpost`): 8 s of scrolling made 152 buttons and drew
+  7,986 times.
+
+Two causes, both in the menu button and so on every Hub page that uses it:
+
+1. Each button measured its whole menu once. A list gives every row the same
+   menus and makes rows as they scroll in, so the measurement ran per row. The
+   size is now shared by buttons with the same titles, font, and control size.
+2. Since macOS 14 a view does not clip to its bounds unless it says so, and its
+   `visibleRect` is then the scroll viewport. Each scroll step handed every
+   visible button the newly exposed strip as a dirty rect (a logged call:
+   `dirty=(-521, 5.5, 882, 6)` for a 210x30 button), and the button drew its
+   title again. The subtle chrome draws inside its bounds, so it sets
+   `clipsToBounds`. The focus ring, which AppKit draws outside the view, was
+   checked in the VM and still shows.
+
+The button also made a new tracking area on every `updateTrackingAreas` call,
+which AppKit sends to visible views on each scroll step (about 10,000 calls in
+those 8 s). The area uses `.inVisibleRect`, so one lasts the button's life.
+This did not change the draw count.
+
+After: 599 draws for 152 buttons (a button draws a few times while it scrolls
+in), `intrinsicContentSize` gone from the sample, `draw` 13% to 2% at the
+ordinary speed and the main thread 81% to 76% busy; on Settings `draw` went
+from 3.1% to 0.1%. Busy share moved about 2 points between identical runs, so
+the counts are the firmer evidence. Rows that are off (an opened group) had no
+Picky hot spot: 70% busy at the ordinary speed, the rest SwiftUI row creation,
+hover hit tests, and the drag-margin pass.
+
+- A view that overrides `draw(_:)` and sits in scrolling content should set
+  `clipsToBounds = true` if it draws inside its bounds. The conversation
+  bubbles, the review window's cells, and the Mermaid view also override
+  `draw(_:)`; they were not measured here.
+- Count draws against views made before reading a draw percentage.
+- Wheel events in the VM: a small program that posts
+  `CGEvent(scrollWheelEvent2Source:)` at the pointer, started over ssh. macOS
+  attributes it to `sshd-keygen-wrapper`, which has to be turned on under
+  Privacy & Security > Accessibility. Page Down does not scroll a Hub page, and
+  `picky device` would walk Picky's own accessibility tree while it is sampled.
+- `PickyVaultListScrollTests` keeps the list lazy in both row kinds, and
+  `PickyNativeMenuPickerTests` keeps the button's visible rect inside its
+  bounds.
+
 ## Case study: 2026-10 Hub settings entry
 
 A Time Profiler attach to a running dev-signed build (2026-10-28, macOS

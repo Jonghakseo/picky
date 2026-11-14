@@ -275,7 +275,7 @@ final class PickyVaultStore: ObservableObject {
         let generation = connectionGeneration
         var start = 0
         while start < itemIDs.count {
-            let batch = Array(itemIDs[start..<min(start + Self.importBatchSize, itemIDs.count)])
+            let batch = Array(itemIDs[start..<min(start + Self.hostBatchLimit, itemIDs.count)])
             if Task.isCancelled || connectionGeneration != generation {
                 outcome.failed += itemIDs.count - start
                 break
@@ -328,7 +328,7 @@ final class PickyVaultStore: ObservableObject {
         while true {
             let batch = visibleItems
                 .filter { !$0.enabled && $0.source == source && !attempted.contains($0.id) }
-                .prefix(Self.importBatchSize).map(\.id)
+                .prefix(Self.hostBatchLimit).map(\.id)
             guard !batch.isEmpty else { break }
             attempted.formUnion(batch)
             if Task.isCancelled || connectionGeneration != generation {
@@ -378,8 +378,8 @@ final class PickyVaultStore: ObservableObject {
 
     // MARK: - Import (docs/vault-implementation.md 11)
 
-    /// How many items one `createVaultItems` carries: the Host's limit.
-    nonisolated static let importBatchSize = 500
+    /// How many items the Host takes in one `createVaultItems`, `removeVaultItems`, or `updateVaultItems` (`VAULT_LIMITS.itemsBatchMax`).
+    nonisolated static let hostBatchLimit = 500
 
     /// Sorts the logins a source gave against the Host's list: new, to update, unchanged, or not keepable. Whether a kept login has the
     /// same password is asked of the Keychain, one read each, so the work leaves the main actor; nothing it reads is returned.
@@ -422,7 +422,7 @@ final class PickyVaultStore: ObservableObject {
         for id in ids { unconfirmedAdds[id] = .inFlight }
         var start = 0
         while start < plan.new.count {
-            let end = min(start + Self.importBatchSize, plan.new.count)
+            let end = min(start + Self.hostBatchLimit, plan.new.count)
             if Task.isCancelled || connectionGeneration != generation {
                 // Nothing of the rest was written; the marks only have to go.
                 for id in ids[start...] { unconfirmedAdds[id] = nil }
@@ -463,7 +463,7 @@ final class PickyVaultStore: ObservableObject {
 
         var updateStart = 0
         while updateStart < plan.updates.count {
-            let end = min(updateStart + Self.importBatchSize, plan.updates.count)
+            let end = min(updateStart + Self.hostBatchLimit, plan.updates.count)
             let batch = plan.updates[updateStart..<end].map { (id: $0.itemID, password: $0.password) }
             updateStart = end
             if Task.isCancelled {

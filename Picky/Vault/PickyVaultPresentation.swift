@@ -187,14 +187,23 @@ enum PickyVaultListPresentation {
 
     /// The items in a tab that match the search. The search reads the name, the hosts, and a login's username, ignoring case.
     static func items(_ items: [PickyVaultItem], tab: PickyVaultTab, query: String) -> [PickyVaultItem] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return items.filter { item in
-            guard tab.contains(item) else { return false }
-            guard !needle.isEmpty else { return true }
-            return item.name.localizedCaseInsensitiveContains(needle)
-                || item.target.hosts.contains { $0.localizedCaseInsensitiveContains(needle) }
-                || (item.target.username?.localizedCaseInsensitiveContains(needle) ?? false)
-        }
+        let needle = trimmed(query)
+        return items.filter { matches($0, tab: tab, needle: needle) }
+    }
+
+    /// Whether one item is in the tab and matches the search.
+    static func matches(_ item: PickyVaultItem, tab: PickyVaultTab, query: String) -> Bool {
+        matches(item, tab: tab, needle: trimmed(query))
+    }
+
+    private static func trimmed(_ query: String) -> String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private static func matches(_ item: PickyVaultItem, tab: PickyVaultTab, needle: String) -> Bool {
+        guard tab.contains(item) else { return false }
+        guard !needle.isEmpty else { return true }
+        return item.name.localizedCaseInsensitiveContains(needle)
+            || item.target.hosts.contains { $0.localizedCaseInsensitiveContains(needle) }
+            || (item.target.username?.localizedCaseInsensitiveContains(needle) ?? false)
     }
 
     /// "sentry.io", or "sentry.io and 2 more" when the token may go to several hosts.

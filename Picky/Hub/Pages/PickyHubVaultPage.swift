@@ -196,7 +196,8 @@ struct PickyHubVaultContent: View {
 
     /// Whether the tab and the search leave anything in the list for "bulk edit" to change.
     private var hasBulkTarget: Bool {
-        !PickyVaultListPresentation.items(store.visibleItems, tab: tab, query: query).isEmpty
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return store.visibleItems.contains { PickyVaultListPresentation.matches($0, tab: tab, query: needle) }
     }
 
     private func title(of tab: PickyVaultTab) -> String {

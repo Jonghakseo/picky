@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Command } from "commander";
 import type { z } from "zod";
-import { VAULT_LIMITS, VaultItemDraftSchema, vaultNameKey, type VaultItem, type VaultItemsPatch } from "../domain/vault.js";
+import { VAULT_LIMITS, VaultItemDraftSchema, VaultItemsPatchSchema, vaultNameKey, type VaultItem, type VaultItemsPatch } from "../domain/vault.js";
 import { VaultCommandResultEventSchema } from "../host/vault-protocol.js";
 
 /** `picky vault-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
@@ -14,6 +14,8 @@ export interface VaultSetOptions {
   before?: string;
   seconds?: string;
   denyAfter?: string;
+  /** When to use the item, for agents to read. Empty removes it. */
+  note?: string;
 }
 
 const SUBJECTS: Record<string, VaultItem["subject"]> = { main: "main", picky: "main", pickle: "pickle", pickles: "pickle", both: "both" };
@@ -37,7 +39,7 @@ function seconds(text: string, option: string, range: { min: number; max: number
 }
 
 /** What `--before`, `--seconds`, and `--deny-after` set: the approval and the number that belongs to it. */
-function approvalPatch(options: VaultSetOptions): VaultItemsPatch {
+function approvalPatch(options: VaultSetOptions): Pick<VaultItemsPatch, "approval" | "notifySeconds" | "askTimeoutSeconds"> {
   const before = options.before?.trim().toLowerCase();
   if (before !== undefined && before !== "direct" && before !== "notify" && before !== "ask") {
     throw new VaultCliInputError("--before takes direct, notify, or ask");
@@ -57,7 +59,7 @@ function approvalPatch(options: VaultSetOptions): VaultItemsPatch {
 /**
  * The one change `picky vault-set` sends for every item it names (docs/vault-implementation.md 13): only what the options name.
  * `--before ask` without `--deny-after` waits for the answer without a limit and removes a limit the item had, as "Ask before use"
- * does on the Vault page; `--before notify` without `--seconds` keeps each item's own number.
+ * does on the Vault page; `--before notify` without `--seconds` keeps each item's own number. `--note ""` removes the note.
  */
 export function buildVaultSetPatch(options: VaultSetOptions): VaultItemsPatch {
   if (options.on && options.off) throw new VaultCliInputError("Pass --on or --off, not both");
@@ -69,7 +71,11 @@ export function buildVaultSetPatch(options: VaultSetOptions): VaultItemsPatch {
     if (!subject) throw new VaultCliInputError("--for takes main, pickle, or both");
     patch.subject = subject;
   }
-  if (Object.keys(patch).length === 0) throw new VaultCliInputError("Pass what to change: --on, --off, --for, or --before");
+  if (options.note !== undefined) patch.note = options.note;
+  if (Object.keys(patch).length === 0) throw new VaultCliInputError("Pass what to change: --on, --off, --for, --before, or --note");
+  // The Host's own check, here, so a note that is too long is reported before anything is sent.
+  const checked = VaultItemsPatchSchema.safeParse(patch);
+  if (!checked.success) throw new VaultCliInputError(checked.error.issues[0]?.message ?? "That change is not valid");
   return patch;
 }
 
@@ -114,9 +120,10 @@ function addTarget(kind: VaultAddKind, options: VaultAddOptions): VaultAddDraft[
 }
 
 /** The settings a new item starts with, where the options name them. */
-function addSettings(options: VaultAddOptions): Pick<VaultAddDraft, "enabled" | "subject" | "approval" | "notifySeconds" | "askTimeoutSeconds"> {
+function addSettings(options: VaultAddOptions): Pick<VaultAddDraft, "enabled" | "subject" | "approval" | "notifySeconds" | "askTimeoutSeconds" | "note"> {
   if (options.on) throw new VaultCliInputError("A new item is on unless you pass --off");
   const { askTimeoutSeconds, ...approval } = approvalPatch(options);
+  const note = options.note?.trim();
   const subject = options.for !== undefined ? SUBJECTS[options.for.trim().toLowerCase()] : undefined;
   if (options.for !== undefined && !subject) throw new VaultCliInputError("--for takes main, pickle, or both");
   return {
@@ -125,6 +132,7 @@ function addSettings(options: VaultAddOptions): Pick<VaultAddDraft, "enabled" | 
     ...approval,
     // A draft has no "remove the limit": a new item has none.
     ...(typeof askTimeoutSeconds === "number" ? { askTimeoutSeconds } : {}),
+    ...(note ? { note } : {}),
   };
 }
 
@@ -198,7 +206,8 @@ export function filterVaultItems(items: readonly VaultItem[], options: { on?: bo
     if (options.off && item.enabled) return false;
     if (!needle) return true;
     const username = item.kind === "login" ? item.target.username : "";
-    return item.name.toLowerCase().includes(needle) || item.target.hosts.some((host) => host.includes(needle)) || username.toLowerCase().includes(needle);
+    return item.name.toLowerCase().includes(needle) || item.target.hosts.some((host) => host.includes(needle)) || username.toLowerCase().includes(needle)
+      || (item.note ?? "").toLowerCase().includes(needle);
   });
 }
 
@@ -208,13 +217,14 @@ function approvalText(settings: { approval: VaultItem["approval"]; notifySeconds
   return settings.askTimeoutSeconds !== undefined ? `ask, deny after ${settings.askTimeoutSeconds}s` : "ask";
 }
 
-/** One line of the list: the name, on or off, where it goes, who may use it, what happens before a use, and the id. */
+/** One line of the list: the name, on or off, where it goes, who may use it, what happens before a use, the id, and the note on when to use it. */
 export function describeVaultItem(item: VaultItem): string {
   // A token with no hosts is tied to no destination: any host in a request, and commands (docs/vault-implementation.md 14).
   const hosts = item.target.hosts.length > 0 ? item.target.hosts.join(",") : "any host or command";
   const where = item.kind === "login" && item.target.username ? `${hosts} (${item.target.username})` : hosts;
   const otp = item.kind === "login" && item.otp ? `  otp: ${approvalText(item.otp)}` : "";
-  return `${item.name}  ${item.enabled ? "on" : "off"}  ${item.kind}  ${where}  for: ${item.subject}  before: ${approvalText(item)}${otp}  (${item.id})`;
+  const note = item.note ? `  note: ${item.note.replace(/\s+/gu, " ")}` : "";
+  return `${item.name}  ${item.enabled ? "on" : "off"}  ${item.kind}  ${where}  for: ${item.subject}  before: ${approvalText(item)}${otp}  (${item.id})${note}`;
 }
 
 type VaultCommandResult = z.infer<typeof VaultCommandResultEventSchema>;
@@ -286,12 +296,13 @@ function registerList(program: Command, { deps, send, input, listItems, print }:
     .description("List the credentials kept in Picky's Vault with their settings: on or off, who may use each, and what happens before a use. Values are never shown.")
     .option("--on", "Only items agents may use")
     .option("--off", "Only items that are turned off")
-    .option("--search <text>", "Only items whose name, site, or user name contains the text")
+    .option("--search <text>", "Only items whose name, site, user name, or note contains the text")
     .option("--json", "Emit { schemaVersion: 1, items } to stdout")
     .addHelpText("after", `
 Each line: name, on|off, kind, sites (user name), for: main|pickle|both,
 before: direct | notify <seconds>s | ask[, deny after <seconds>s], and the id.
 A login with a one-time code also shows otp: with that code's own setting.
+An item with a note on when to use it ends with note: and the text.
 `)
     .action(async (options: { on?: boolean; off?: boolean; search?: string; json?: boolean }) => {
       await deps.run(async () => {
@@ -305,13 +316,14 @@ A login with a one-time code also shows otp: with that code's own setting.
 function registerSet(program: Command, { deps, send, input, listItems, print }: VaultCommandContext): void {
   program
     .command("vault-set <item...>")
-    .description("Change the settings of Vault items: turn them on or off, choose who may use them, and what happens before a use. <item> is a name or an id from vault-list.")
+    .description("Change the settings of Vault items: turn them on or off, choose who may use them, what happens before a use, and the note on when to use one. <item> is a name or an id from vault-list.")
     .option("--on", "Let agents use the items")
     .option("--off", "Stop agents from using the items")
     .option("--for <who>", "Who may use them: main (the main agent), pickle, or both")
     .option("--before <mode>", "Before a use: direct (use without asking), notify (tell the user, then use), or ask (wait for the user's answer)")
     .option("--seconds <n>", `With --before notify: how long the notice waits, ${VAULT_LIMITS.notifySeconds.min} to ${VAULT_LIMITS.notifySeconds.max} seconds`)
     .option("--deny-after <duration>", `With --before ask: deny when no answer comes in time, ${VAULT_LIMITS.askTimeoutSeconds.min}s to ${VAULT_LIMITS.askTimeoutSeconds.max}s, such as 30s or 5m`)
+    .option("--note <text>", `For one item: when to use it, up to ${VAULT_LIMITS.noteMax} characters. Agents read it at every turn. Pass "" to remove it`)
     .option("--json", "Emit { schemaVersion: 1, updated, items } to stdout")
     .addHelpText("after", `
 Only what you name changes; every other setting of each item stays.
@@ -319,17 +331,21 @@ Only what you name changes; every other setting of each item stays.
 the item had. --before notify without --seconds keeps each item's own number.
 A login's one-time code keeps its own setting. Changing an item's value,
 name, or sites, and one-time codes, are on the Vault page of Picky's Hub.
+A note says what one item is for, so --note takes one item. It is not a
+secret: never put a token or a password in it.
 
 Examples:
   $ picky vault-set GitHub "Linear API" --off
   $ picky vault-set GitHub --on --for main --before notify --seconds 10
   $ picky vault-set "AWS Console" --before ask --deny-after 30s
+  $ picky vault-set ElevenLabs --note "Narration audio for videos"
 `)
     .action(async (references: string[], options: VaultSetOptions & { json?: boolean }) => {
       await deps.run(async () => {
         const patch = input(() => buildVaultSetPatch(options));
         const { found, unknown } = resolveVaultItems(await listItems(), references);
         if (unknown.length > 0) deps.fail(`No Vault item named: ${unknown.join(", ")}. Run picky vault-list for the names. Nothing was changed.`, 1);
+        if (patch.note !== undefined && found.length > 1) deps.fail("--note says what one item is for: name one item. Nothing was changed.", 1);
         const updated: string[] = [];
         for (let start = 0; start < found.length; start += VAULT_LIMITS.itemsBatchMax) {
           const itemIds = found.slice(start, start + VAULT_LIMITS.itemsBatchMax).map((item) => item.id);
@@ -361,6 +377,7 @@ function registerAdd(program: Command, { deps, send, input, listItems, print }: 
     .option("--before <mode>", "Before a use: direct, notify, or ask (default notify)")
     .option("--seconds <n>", `With --before notify: how long the notice waits, ${VAULT_LIMITS.notifySeconds.min} to ${VAULT_LIMITS.notifySeconds.max} seconds (default ${VAULT_LIMITS.notifySeconds.default})`)
     .option("--deny-after <duration>", `With --before ask: deny when no answer comes in time, ${VAULT_LIMITS.askTimeoutSeconds.min}s to ${VAULT_LIMITS.askTimeoutSeconds.max}s`)
+    .option("--note <text>", `When to use it, up to ${VAULT_LIMITS.noteMax} characters. Agents read it at every turn; it is not a secret`)
     .option("--json", "Emit { schemaVersion: 1, item } to stdout")
     .addHelpText("after", `
 The value comes from standard input. In a terminal the command asks for it
@@ -371,7 +388,7 @@ back through this CLI.
 
 Examples:
   $ picky vault-add GitHub --kind login --host github.com --username me@example.com
-  $ pbpaste | picky vault-add ElevenLabs --kind token
+  $ pbpaste | picky vault-add ElevenLabs --kind token --note "Narration audio for videos"
   $ pbpaste | picky vault-add "Linear API" --kind token --host api.linear.app --prefix ""
   $ pbpaste | picky vault-add Sentry --kind token --host sentry.io --method GET --path /api/0/ --for pickle --before ask
 `)

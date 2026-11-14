@@ -83,6 +83,15 @@ describe("item names", () => {
     expect(VaultItemDraftSchema.safeParse({ ...draft, name: "x".repeat(81) }).success).toBe(false);
     expect(VaultItemDraftSchema.parse({ ...draft, name: " Sentry " }).name).toBe("Sentry");
   });
+
+  it("carry a note on when to use them: kept without the space around it, line breaks allowed, 200 characters counted as code points", () => {
+    const draft = { id: "a", name: "ElevenLabs", kind: "token", target: { hosts: [] } };
+    expect(VaultItemDraftSchema.parse({ ...draft, note: "  나레이션을\n만들 때 \n" }).note).toBe("나레이션을\n만들 때");
+    expect(VaultItemDraftSchema.parse({ ...draft, note: "   " }).note).toBe("");
+    expect(VaultItemDraftSchema.safeParse({ ...draft, note: "😀".repeat(200) }).success).toBe(true);
+    expect(VaultItemDraftSchema.safeParse({ ...draft, note: "가".repeat(201) }).success).toBe(false);
+    expect(VaultItemDraftSchema.safeParse({ ...draft, note: "a\u0000b" }).success).toBe(false);
+  });
 });
 
 describe("who may use an item (5.1 step 1)", () => {

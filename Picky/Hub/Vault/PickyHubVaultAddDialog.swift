@@ -3,7 +3,7 @@
 //  Picky
 //
 //  Adds a web login or an API token to Vault: its name, the value (a password, or the token), where it may go (the sites of a login,
-//  or where a token goes and how it is attached), and who may use it and how. The value goes to the Keychain first and the Host is
+//  or where a token goes and how it is attached), who may use it and how, and a note on when to use it. The value goes to the Keychain first and the Host is
 //  told after (PickyVaultStore.createItem); if the Host does not take the item the value is deleted again, so a failed add leaves
 //  nothing behind. A login's OTP is added from its detail afterwards.
 //
@@ -121,6 +121,7 @@ struct PickyHubVaultAddDialog: View {
                 .fixedSize()
                 Spacer(minLength: 0)
             }
+            PickyHubVaultNoteField(values: $values, issue: issue)
         }
     }
 

@@ -1,0 +1,16 @@
+{
+  "id": "vault-cmd-create-003",
+  "protocolVersion": "2026-08-25",
+  "type": "createVaultItem",
+  "item": {
+    "id": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b04",
+    "name": "ElevenLabs",
+    "kind": "token",
+    "target": {
+      "hosts": [],
+      "header": "xi-api-key",
+      "prefix": ""
+    },
+    "note": "영상 나레이션 음성을 만들 때"
+  }
+}

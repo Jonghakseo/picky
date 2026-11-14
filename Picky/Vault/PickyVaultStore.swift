@@ -1093,6 +1093,8 @@ nonisolated struct PickyVaultNewItem: Equatable, Sendable {
     var notifySeconds: Int?
     var askTimeoutSeconds: Int?
     var enabled: Bool?
+    /// When to use the item, for agents to read. Nil for none.
+    var note: String?
 
     /// Where the item's value is kept: the token, or a login's password.
     var primarySlot: PickyVaultValueSlot { kind == .login ? .password : .token }
@@ -1109,7 +1111,8 @@ nonisolated struct PickyVaultNewItem: Equatable, Sendable {
             subject: subject,
             approval: approval,
             notifySeconds: notifySeconds,
-            askTimeoutSeconds: askTimeoutSeconds
+            askTimeoutSeconds: askTimeoutSeconds,
+            note: note
         )
     }
 }

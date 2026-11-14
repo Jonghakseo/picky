@@ -12,6 +12,8 @@ import {
   type VaultOutcome,
   type VaultScope,
 } from "../domain/vault.js";
+import { buildVaultIndex } from "../domain/vault-index.js";
+import { logAgentd } from "../local-log.js";
 import { resolveAskUserQuestion } from "./extension-ui-bridge.js";
 import { clampVaultCommandTimeout, runVaultCommand, VAULT_COMMAND_DEFAULT_TIMEOUT_SECONDS, VAULT_COMMAND_MAX_TIMEOUT_SECONDS, type VaultCommandResult, type VaultCommandRun } from "./vault-command-runner.js";
 
@@ -28,6 +30,9 @@ import { clampVaultCommandTimeout, runVaultCommand, VAULT_COMMAND_DEFAULT_TIMEOU
  * `vault_run_command` (14) is the one tool where the value leaves the Host: for a token the user tied to no destination, the Host
  * hands it to this daemon, which puts it in the environment of the one command and returns the output with the value taken out. The
  * command itself can read it; the approval the user sees says so.
+ *
+ * Every turn's system prompt also gets the items that carry the user's note on when to use them (16, `domain/vault-index.ts`), so an
+ * agent knows such an item exists before it thinks of calling `vault_list`.
  */
 export const PICKY_VAULT_EXTENSION_NAME = "picky-vault";
 /**
@@ -38,7 +43,7 @@ export const TASK_VAULT_TOOL_NAMES = ["vault_list", "vault_http_request", "vault
 export type TaskVaultToolName = (typeof TASK_VAULT_TOOL_NAMES)[number];
 
 const LIST_DESCRIPTION = [
-  "List the credentials the user stored in Picky's Vault that you may use: API tokens (kind token) and web logins (kind login). Each one's name, kind, the hosts it belongs to (a token shown as \"hosts any\" is tied to no destination: vault_http_request may send it to any host, and vault_run_command may give it to a command), and how its use is approved (ask: the user is asked each time or once per scope; notify: the user is told and may cancel; direct: used without asking). A login also shows its stored user name, whether it has a one-time code (hasOtp), and how that code is approved.",
+  "List the credentials the user stored in Picky's Vault that you may use: API tokens (kind token) and web logins (kind login). Each one's name, kind, the hosts it belongs to (a token shown as \"hosts any\" is tied to no destination: vault_http_request may send it to any host, and vault_run_command may give it to a command), and how its use is approved (ask: the user is asked each time or once per scope; notify: the user is told and may cancel; direct: used without asking). A login also shows its stored user name, whether it has a one-time code (hasOtp), and how that code is approved. An item the user wrote a note for also shows that note (\"when to use\"): the user's own words on what the item is for, to help you pick the right one.",
   "It never returns a credential's value, and nothing you can call does.",
   "If the user wants you to use a service you find no credential for, tell them to add the token on the Vault page in Picky's Hub (Settings, Vault) and then ask again. Never ask the user to paste a token or password into the conversation.",
 ].join(" ");
@@ -115,7 +120,38 @@ export function createPickyVaultExtension(access: VaultAccess, sessionId: string
     hidden: true,
     factory: (pi) => {
       for (const tool of createPickyVaultTools(access, sessionId)) pi.registerTool(tool);
+      const index = createVaultIndexSource(access, sessionId);
+      pi.on("before_agent_start", async (event) => {
+        const text = await index();
+        return text ? { systemPrompt: `${event.systemPrompt}\n\n${text}` } : undefined;
+      });
     },
+  };
+}
+
+/** How long a turn waits for the Host's list before it starts with the index it had. The Host is on this Mac; an answer takes milliseconds. */
+const VAULT_INDEX_WAIT_MS = 2_000;
+
+/**
+ * The index of the turn that is about to start (16). The list is asked of the Host each turn, so a note the user just wrote is in
+ * the next turn. A turn never fails or waits long on it: when the Host does not answer in time the session keeps the index of its
+ * last turn (none before the first answer), which also keeps the prompt as it was instead of dropping a section for one turn.
+ */
+export function createVaultIndexSource(access: VaultAccess, sessionId: string, waitMs = VAULT_INDEX_WAIT_MS): () => Promise<string | undefined> {
+  let last: string | undefined;
+  return async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const late = new Promise<"late">((done) => { timer = setTimeout(() => done("late"), waitMs); });
+      const listed = await Promise.race([access.list(sessionId), late]);
+      if (listed === "late") logAgentd("vault index not built", { sessionId, error: "the Host did not answer in time" });
+      else last = buildVaultIndex(listed);
+    } catch (error) {
+      logAgentd("vault index not built", { sessionId, error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      clearTimeout(timer);
+    }
+    return last;
   };
 }
 
@@ -127,7 +163,7 @@ export function createPickyVaultTools(access: VaultAccess, sessionId: string, ru
     name: "vault_list",
     label: "List credentials",
     description: LIST_DESCRIPTION,
-    promptSnippet: "vault_list: list the API credentials in the user's Picky Vault that you may use (names and allowed hosts, never values).",
+    promptSnippet: "vault_list: list the credentials (API tokens and web logins) in the user's Picky Vault that you may use: names, hosts, and the user's note on when to use each, never values.",
     parameters: ListParams,
     execute: async () => {
       const items = await run(() => access.list(sessionId));
@@ -471,9 +507,10 @@ function formatList(items: readonly VaultListedItem[]): string {
   return items.map((item) => {
     const hosts = item.hosts.length > 0 ? item.hosts.join(", ") : "any (tied to no destination; vault_run_command can give it to a command)";
     const base = `- ${item.name} (${item.kind}): hosts ${hosts}; approval ${item.approval}`;
-    if (item.kind !== "login") return base;
+    const note = item.note ? `\n  when to use (the user's note): ${item.note.replace(/\s+/gu, " ").trim()}` : "";
+    if (item.kind !== "login") return `${base}${note}`;
     const otp = item.hasOtp ? `one-time code set up, approval ${item.otpApproval ?? "ask"}` : "no one-time code";
-    return `${base}; user name ${item.username ? `"${item.username}"` : "(none stored)"}; ${otp}`;
+    return `${base}; user name ${item.username ? `"${item.username}"` : "(none stored)"}; ${otp}${note}`;
   }).join("\n");
 }
 

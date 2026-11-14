@@ -193,6 +193,8 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
     var lastUsedAt: Date?
     /// Set on an item an import made; absent on one added by hand, and on one whose source this build does not know.
     let source: PickyVaultSource?
+    /// When to use the item, as the user wrote it for agents (docs/vault-implementation.md 16). Not a secret. Nil when there is none.
+    var note: String?
 
     init(
         id: String,
@@ -208,7 +210,8 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
         createdAt: Date,
         updatedAt: Date? = nil,
         lastUsedAt: Date? = nil,
-        source: PickyVaultSource? = nil
+        source: PickyVaultSource? = nil,
+        note: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -224,10 +227,11 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
         self.updatedAt = updatedAt ?? createdAt
         self.lastUsedAt = lastUsedAt
         self.source = source
+        self.note = note
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, kind, target, enabled, subject, approval, notifySeconds, askTimeoutSeconds, otp, createdAt, updatedAt, lastUsedAt, source
+        case id, name, kind, target, enabled, subject, approval, notifySeconds, askTimeoutSeconds, otp, createdAt, updatedAt, lastUsedAt, source, note
     }
 
     init(from decoder: Decoder) throws {
@@ -248,6 +252,7 @@ nonisolated struct PickyVaultItem: Decodable, Equatable, Identifiable, Sendable 
         // A source this build cannot read must not cost the item: it shows as one without a source.
         let decoded = try? container.decodeIfPresent(PickyVaultSource.self, forKey: .source)
         source = decoded.flatMap { $0 }.flatMap { $0.kind == .unknown ? nil : $0 }
+        note = try container.decodeIfPresent(String.self, forKey: .note)
     }
 }
 
@@ -264,6 +269,8 @@ nonisolated struct PickyVaultItemDraft: Codable, Equatable, Sendable {
     var askTimeoutSeconds: Int?
     /// Where an import got the item (11.7). Nil for an item the user adds.
     var source: PickyVaultSource?
+    /// When to use the item (16). Nil for none.
+    var note: String?
 }
 
 /// What an update does to the ask time limit: the Host treats an absent field as "leave it" and `null` as "clear it".
@@ -336,6 +343,8 @@ nonisolated struct PickyVaultItemPatch: Codable, Equatable, Sendable {
     var notifySeconds: Int?
     var askTimeout: PickyVaultAskTimeoutChange?
     var otp: PickyVaultOtpChange?
+    /// The note on when to use the item (16): a text replaces it, an empty one removes it, nil leaves it.
+    var note: String?
 
     init(
         name: String? = nil,
@@ -345,7 +354,8 @@ nonisolated struct PickyVaultItemPatch: Codable, Equatable, Sendable {
         approval: PickyVaultApproval? = nil,
         notifySeconds: Int? = nil,
         askTimeout: PickyVaultAskTimeoutChange? = nil,
-        otp: PickyVaultOtpChange? = nil
+        otp: PickyVaultOtpChange? = nil,
+        note: String? = nil
     ) {
         self.name = name
         self.target = target
@@ -355,10 +365,11 @@ nonisolated struct PickyVaultItemPatch: Codable, Equatable, Sendable {
         self.notifySeconds = notifySeconds
         self.askTimeout = askTimeout
         self.otp = otp
+        self.note = note
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, target, enabled, subject, approval, notifySeconds, otp
+        case name, target, enabled, subject, approval, notifySeconds, otp, note
         case askTimeoutSeconds
     }
 
@@ -382,11 +393,13 @@ nonisolated struct PickyVaultItemPatch: Codable, Equatable, Sendable {
         } else {
             otp = nil
         }
+        note = try container.decodeIfPresent(String.self, forKey: .note)
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(name, forKey: .name)
+        try container.encodeIfPresent(note, forKey: .note)
         try container.encodeIfPresent(target, forKey: .target)
         try container.encodeIfPresent(enabled, forKey: .enabled)
         try container.encodeIfPresent(subject, forKey: .subject)
@@ -415,6 +428,7 @@ extension PickyVaultItem {
         if let subject = patch.subject { next.subject = subject }
         if let approval = patch.approval { next.approval = approval }
         if let notifySeconds = patch.notifySeconds { next.notifySeconds = notifySeconds }
+        if let note = patch.note { next.note = note.isEmpty ? nil : note }
         switch patch.askTimeout {
         case .none: break
         case .clear: next.askTimeoutSeconds = nil

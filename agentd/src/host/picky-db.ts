@@ -576,6 +576,16 @@ const MIGRATIONS: readonly Migration[] = [
       if (!columns.some((column) => column.name === "requester_task")) db.exec("ALTER TABLE vault_uses ADD COLUMN requester_task TEXT");
     },
   },
+  {
+    // The user's note on when to use a Vault item, which agents read (docs/vault-implementation.md 16). NULL for an item without one and
+    // for every item that existed before.
+    version: 29,
+    sql: "",
+    then: (db) => {
+      const columns = db.prepare("PRAGMA table_info(vault_items)").all() as Array<{ name: string }>;
+      if (!columns.some((column) => column.name === "note")) db.exec("ALTER TABLE vault_items ADD COLUMN note TEXT");
+    },
+  },
 ];
 
 export class PickyDatabase {

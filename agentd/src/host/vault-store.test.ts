@@ -59,6 +59,34 @@ describe("the Vault's tables", () => {
     reopened.close();
   });
 
+  it("take a database from before an item had a note: its items stay without one, and a note is kept across a reopen and removed again", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "vault-store-"));
+    dirs.push(dir);
+    const file = path.join(dir, "picky.db");
+    const first = new PickyDatabase(file);
+    const now = new Date(AT).toISOString();
+    const token = { kind: "token" as const, target: { hosts: [], header: "Authorization", prefix: "Bearer " }, enabled: true, subject: "both" as const, approval: "notify" as const, notifySeconds: 5, createdAt: now, updatedAt: now };
+    new VaultStore(first).insert({ ...token, id: "old", name: "Old" });
+    // The file as migration 28 left it.
+    first.db.exec("ALTER TABLE vault_items DROP COLUMN note; DELETE FROM schema_migrations WHERE version >= 29;");
+    first.close();
+
+    const reopened = new PickyDatabase(file);
+    const store = new VaultStore(reopened);
+    expect(store.get("old")).toMatchObject({ name: "Old" });
+    expect(store.get("old")).not.toHaveProperty("note");
+    store.insert({ ...token, id: "new", name: "New", note: "영상 나레이션을 만들 때" });
+    store.update({ ...store.get("old")!, note: "배포할 때" });
+    reopened.close();
+
+    const again = new VaultStore(new PickyDatabase(file));
+    expect(again.get("new")?.note).toBe("영상 나레이션을 만들 때");
+    expect(again.get("old")?.note).toBe("배포할 때");
+    const { note: _removed, ...withoutNote } = again.get("old")!;
+    again.update(withoutNote);
+    expect(again.get("old")).not.toHaveProperty("note");
+  });
+
   it("take a database from before the import source: its items stay without a source, and a new one keeps its source across a reopen", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "vault-store-"));
     dirs.push(dir);

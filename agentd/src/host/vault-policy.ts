@@ -495,6 +495,8 @@ function vaultPatchProblem(current: VaultItem, patch: VaultItemPatch): string | 
 /** The fields every kind of item shares, after the patch. `askTimeoutSeconds: null` removes the limit. */
 function patchedCommon(current: VaultItem, patch: VaultItemPatch, updatedAt: string) {
   const askTimeoutSeconds = patch.askTimeoutSeconds === null ? undefined : patch.askTimeoutSeconds ?? current.askTimeoutSeconds;
+  // A text replaces the note; an empty one or `null` removes it (16).
+  const note = patch.note === undefined ? current.note : patch.note || undefined;
   return {
     id: current.id,
     name: patch.name ?? current.name,
@@ -508,13 +510,14 @@ function patchedCommon(current: VaultItem, patch: VaultItemPatch, updatedAt: str
     ...(askTimeoutSeconds !== undefined ? { askTimeoutSeconds } : {}),
     // Where the item was imported from is fixed when it is created; a patch cannot carry it.
     ...(current.source !== undefined ? { source: current.source } : {}),
+    ...(note !== undefined ? { note } : {}),
   };
 }
 
-/** Whether a patch that sets only the shared settings (`VaultItemsPatch`) changed anything of the item. */
+/** Whether a patch of the fields many items may get at once (`VaultItemsPatch`) changed anything of the item. */
 export function vaultItemSettingsDiffer(before: VaultItem, after: VaultItem): boolean {
   return before.enabled !== after.enabled || before.subject !== after.subject || before.approval !== after.approval
-    || before.notifySeconds !== after.notifySeconds || before.askTimeoutSeconds !== after.askTimeoutSeconds;
+    || before.notifySeconds !== after.notifySeconds || before.askTimeoutSeconds !== after.askTimeoutSeconds || before.note !== after.note;
 }
 
 /** The item after the user's patch: what is given replaces what was there. */

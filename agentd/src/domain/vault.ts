@@ -26,6 +26,8 @@ export const VAULT_LIMITS = {
   requestHeadersMax: 50,
   urlMax: 4_000,
   usernameMax: 200,
+  /** The user's note on when to use an item, in code points. Agents read it (16), so it is short. */
+  noteMax: 200,
   /** The name of the environment variable a command gets a token in. */
   envNameMax: 128,
   /** The command a token is used in, as the agent wrote it. */
@@ -140,6 +142,28 @@ export type VaultLoginTarget = z.infer<typeof VaultLoginTargetSchema>;
 const nameSchema = z.string().transform(normalizeVaultName).pipe(
   z.string().min(1).max(VAULT_LIMITS.nameMax).refine((value) => !CONTROL_CHARACTERS.test(value), "Names hold no control characters."),
 );
+/** A note may hold line breaks and tabs, and no other control character. */
+const NOTE_CONTROL_CHARACTERS = /[\u0000-\u0008\u000b-\u001f\u007f]/u;
+
+/** The note's length as the limit counts it: code points, so the app (which counts Unicode scalars) and the Host agree. */
+export function vaultNoteLength(note: string): number {
+  return [...note].length;
+}
+
+/** The note as stored: Unicode-normalized, without the space around it. */
+export function normalizeVaultNote(note: string): string {
+  return note.normalize("NFC").trim();
+}
+
+/**
+ * The note as a message carries it (16): when to use the item, in the user's words. Not a secret: agents read it. An empty one means
+ * "no note".
+ */
+const noteInputSchema = z.string().max(VAULT_LIMITS.noteMax * 8).transform(normalizeVaultNote).pipe(
+  z.string()
+    .refine((value) => vaultNoteLength(value) <= VAULT_LIMITS.noteMax, `A note holds at most ${VAULT_LIMITS.noteMax} characters.`)
+    .refine((value) => !NOTE_CONTROL_CHARACTERS.test(value), "A note holds no control characters."),
+);
 const notifySecondsSchema = z.number().int().min(VAULT_LIMITS.notifySeconds.min).max(VAULT_LIMITS.notifySeconds.max);
 const askTimeoutSecondsSchema = z.number().int().min(VAULT_LIMITS.askTimeoutSeconds.min).max(VAULT_LIMITS.askTimeoutSeconds.max);
 
@@ -176,6 +200,8 @@ const itemShape = {
   updatedAt: isoTimestamp,
   lastUsedAt: isoTimestamp.optional(),
   source: VaultSourceSchema.optional(),
+  /** When to use the item, as the user wrote it for agents (16). Never empty: an item without a note has no field. */
+  note: noteInputSchema.pipe(z.string().min(1)).optional(),
 };
 
 export const VaultTokenItemSchema = z.object({ ...itemShape, kind: z.literal("token"), target: VaultTargetSchema });
@@ -194,6 +220,8 @@ const draftShape = {
   notifySeconds: notifySecondsSchema.optional(),
   askTimeoutSeconds: askTimeoutSecondsSchema.optional(),
   source: VaultSourceSchema.optional(),
+  /** Empty is the same as absent. */
+  note: noteInputSchema.optional(),
 };
 
 /**
@@ -217,7 +245,7 @@ export type VaultOtpPatch = z.infer<typeof VaultOtpPatchSchema>;
 /**
  * The fields of an item the user may change. `askTimeoutSeconds: null` removes the limit. `target` must be the item's kind (the login
  * form, which has `username`, is tried first; a token target never has one). `otp`: an object registers or changes the one-time code
- * settings (login only), `null` removes them.
+ * settings (login only), `null` removes them. `note`: a text replaces the note, an empty one or `null` removes it.
  */
 export const VaultItemPatchSchema = z.object({
   name: nameSchema.optional(),
@@ -228,15 +256,17 @@ export const VaultItemPatchSchema = z.object({
   notifySeconds: notifySecondsSchema.optional(),
   askTimeoutSeconds: askTimeoutSecondsSchema.nullable().optional(),
   otp: VaultOtpPatchSchema.nullable().optional(),
+  note: noteInputSchema.nullable().optional(),
 });
 export type VaultItemPatch = z.infer<typeof VaultItemPatchSchema>;
 
 /**
  * The fields one change may set on many items at once (docs/vault-implementation.md 12): whether agents may use them, who may, and what
- * happens before a use. A name, a target, and the one-time code settings belong to one item and are not here. At least one field is given.
+ * happens before a use. A name, a target, and the one-time code settings belong to one item and are not here. The note is here for
+ * `picky vault-set`, which has this one change to send; the app's bulk edit never sets it. At least one field is given.
  */
 export const VaultItemsPatchSchema = VaultItemPatchSchema
-  .pick({ enabled: true, subject: true, approval: true, notifySeconds: true, askTimeoutSeconds: true })
+  .pick({ enabled: true, subject: true, approval: true, notifySeconds: true, askTimeoutSeconds: true, note: true })
   .strict()
   .refine((patch) => Object.values(patch).some((value) => value !== undefined), "Give at least one field to change.");
 export type VaultItemsPatch = z.infer<typeof VaultItemsPatchSchema>;
@@ -252,6 +282,7 @@ export function applyVaultDraftDefaults(draft: VaultItemDraft, nowIso: string): 
     notifySeconds: draft.notifySeconds ?? VAULT_LIMITS.notifySeconds.default,
     ...(draft.askTimeoutSeconds !== undefined ? { askTimeoutSeconds: draft.askTimeoutSeconds } : {}),
     ...(draft.source !== undefined ? { source: draft.source } : {}),
+    ...(draft.note ? { note: draft.note } : {}),
     createdAt: nowIso,
     updatedAt: nowIso,
   };
@@ -503,6 +534,8 @@ export const VaultListedItemSchema = z.object({
   username: z.string().optional(),
   hasOtp: z.boolean().optional(),
   otpApproval: VaultApprovalSchema.optional(),
+  /** The user's note on when to use it (16). */
+  note: z.string().optional(),
 });
 export type VaultListedItem = z.infer<typeof VaultListedItemSchema>;
 

@@ -340,6 +340,8 @@ Open **Vault** (인증 정보) in Hub to keep web logins and API tokens for Pick
 - **Web login**: save the site's host, username, and password. Picky can fill them into a matching HTTPS page in Chrome, including subdomains, and submit the form when asked.
 - **OTP**: add a time-based one-time code to a web login from a QR image or setup key, or hand setup to Picky. OTP use has its own approval setting. Registering a new QR code on a site can stop an existing authenticator's codes from working. Keep recovery codes and another way to sign in: losing this Mac also loses the key stored here. Removing the OTP in Picky does not turn off the site's two-step verification.
 
+Each item has an optional **Purpose** (용도): a sentence or two on what it is for or when to use it, up to 200 characters. Picky and Pickles are shown the purposes at every turn, so they can pick the right item without you naming it. It is not a secret; never put the token or password in it. You can also tell Picky what an item is for and it will write the purpose for you.
+
 Ask for the work and name the item, for example “use the reporting token to fetch this month's totals.” The main agent's Tasks can use API tokens for requests and commands, with questions shown in the main conversation and the Task's name in the use record. Tasks cannot fill web logins or register OTPs.
 
 #### Choose what happens before use
@@ -360,7 +362,7 @@ Import directly from a Chrome profile on this Mac, or from a password CSV export
 
 Import is a copy, not a sync. Import again to pick up Chrome changes; this can also overwrite a password you changed in Picky. Removing a Vault item does not remove the Chrome password. HTTP sites and IP-address logins are skipped. A CSV contains readable passwords, so delete the exported file when you no longer need it.
 
-The CLI also provides `picky vault-list`, `picky vault-set`, `picky vault-remove`, and `picky vault-add` (which reads a new value from standard input). Run each with `--help` for its options. Existing values and OTP setup are managed in Hub, not read back through the CLI.
+The CLI also provides `picky vault-list`, `picky vault-set`, `picky vault-remove`, and `picky vault-add` (which reads a new value from standard input). Run each with `--help` for its options. `picky vault-set <item> --note "<text>"` writes an item's purpose (`""` removes it). Existing values and OTP setup are managed in Hub, not read back through the CLI.
 
 ## 3. Global shortcuts
 

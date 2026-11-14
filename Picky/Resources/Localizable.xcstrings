@@ -70888,6 +70888,159 @@
         }
       }
     },
+    "vault.field.note": {
+      "comment": "Vault add and edit forms: the title of the box where the user writes what the item is for and when to use it. Agents read it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purpose (optional)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "용도 (선택)"
+          }
+        }
+      }
+    },
+    "vault.field.note.hint": {
+      "comment": "Vault add and edit forms: under the purpose box. Agents are shown this text at every turn, so it must not hold the secret.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say what it's for or when to use it. Agents read this and use the item when it fits. Don't put the token or password here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무엇에, 언제 쓰는지 적어 두면 에이전트가 읽고 알맞은 때 써요. 토큰이나 비밀번호는 적지 마세요."
+          }
+        }
+      }
+    },
+    "vault.field.note.placeholder.token": {
+      "comment": "Vault add and edit forms: example purpose of an API token.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Narration audio for videos"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: 영상 나레이션 음성을 만들 때"
+          }
+        }
+      }
+    },
+    "vault.field.note.placeholder.login": {
+      "comment": "Vault add and edit forms: example purpose of a web login.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Checking pull requests in the work repos"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: 회사 저장소의 PR을 확인할 때"
+          }
+        }
+      }
+    },
+    "vault.detail.note": {
+      "comment": "Vault item detail: the label of the row that shows what the item is for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purpose"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "용도"
+          }
+        }
+      }
+    },
+    "vault.detail.note.none": {
+      "comment": "Vault item detail: the purpose row of an item the user wrote no purpose for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "없음"
+          }
+        }
+      }
+    },
+    "vault.detail.note.add": {
+      "comment": "Vault item detail: opens the edit form to write the item's purpose.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가"
+          }
+        }
+      }
+    },
+    "vault.form.error.noteTooLong": {
+      "comment": "%lld: the longest purpose text allowed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The purpose can be up to %lld characters."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "용도는 %lld자까지 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "vault.form.error.noteHoldsValue": {
+      "comment": "Vault add form: the purpose box holds the token or password that is being added. Agents read the purpose, so the value must not be in it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The purpose contains the token or password. Agents read it, so take the value out."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "용도에 토큰이나 비밀번호가 들어 있어요. 에이전트가 읽는 글이니 빼 주세요."
+          }
+        }
+      }
+    },
     "vault.detail.edit": {
       "localizations": {
         "en": {

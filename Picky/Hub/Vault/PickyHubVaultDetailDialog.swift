@@ -144,6 +144,7 @@ struct PickyHubVaultDetailDialog: View {
                     PickyHubVaultSummaryRow(label: L10n.t("vault.detail.attach"), value: PickyVaultListPresentation.attachText(item.target))
                     PickyHubVaultSummaryRow(label: L10n.t("vault.detail.requests"), value: PickyVaultListPresentation.allowedRequestsText(item.target), monospaced: false)
                 }
+                noteRow(item)
             }
             if item.kind == .login {
                 Text(verbatim: L10n.t("vault.detail.login.caption"))
@@ -151,6 +152,18 @@ struct PickyHubVaultDetailDialog: View {
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    /// When to use the item, as agents read it; without one, the way to write it.
+    private func noteRow(_ item: PickyVaultItem) -> some View {
+        PickyHubVaultSummaryRow(
+            label: L10n.t("vault.detail.note"),
+            value: item.note ?? L10n.t("vault.detail.note.none"),
+            monospaced: false,
+            valueColor: item.note == nil ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.textPrimary
+        ) {
+            PickyHubTextLink(title: item.note == nil ? "vault.detail.note.add" : "vault.detail.edit") { startEditing(item) }
         }
     }
 
@@ -534,6 +547,7 @@ struct PickyHubVaultDetailDialog: View {
             } else {
                 PickyHubVaultTargetFields(values: $form, issue: issue)
             }
+            PickyHubVaultNoteField(values: $form, issue: issue)
             if let message = issue?.message ?? notice?.message {
                 PickyHubInlineStatus(tone: .error, message: message)
             }

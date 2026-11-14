@@ -29,7 +29,8 @@
       "askTimeoutSeconds": 30,
       "createdAt": "2026-11-13T01:00:00.000Z",
       "updatedAt": "2026-11-13T02:00:00.000Z",
-      "lastUsedAt": "2026-11-13T02:00:00.000Z"
+      "lastUsedAt": "2026-11-13T02:00:00.000Z",
+      "note": "장애를 조사할 때 프로젝트와 이슈를 읽어요"
     },
     {
       "id": "0b9a7d4e-2f61-4e0e-8a3c-5c2d9e4f7a02",

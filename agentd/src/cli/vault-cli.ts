@@ -94,6 +94,15 @@ export function resolveVaultItems(items: readonly VaultItem[], references: reado
   return { found, unknown };
 }
 
+/**
+ * What `picky vault-remove` refuses with until `--yes` is passed: the items it would remove, by name, and what removing does. The
+ * names are there so the caller (often an agent) can show the user exactly what goes before confirming.
+ */
+export function vaultRemoveConfirmation(items: readonly VaultItem[]): string {
+  const names = items.map((item) => item.name).join(", ");
+  return `This removes ${items.length} Vault item${items.length === 1 ? "" : "s"} with ${items.length === 1 ? "its" : "their"} stored value${items.length === 1 ? "" : "s"} and cannot be undone: ${names}. Run it again with --yes only if the user asked for it`;
+}
+
 /** The items `picky vault-list` prints: on, off, or all, narrowed by a search of the name, the sites, and a login's user name. */
 export function filterVaultItems(items: readonly VaultItem[], options: { on?: boolean; off?: boolean; search?: string }): VaultItem[] {
   if (options.on && options.off) throw new VaultCliInputError("Pass --on or --off, not both");
@@ -136,8 +145,9 @@ export interface VaultCliDeps {
 }
 
 /**
- * `picky vault-*` (docs/vault-implementation.md 13): reads the Vault's list and changes the settings every item has. The Host answers
- * from `picky.db`. No command reads, prints, or takes a credential's value: values stay in the app's Keychain.
+ * `picky vault-*` (docs/vault-implementation.md 13): reads the Vault's list, changes the settings every item has, and removes items.
+ * The Host answers from `picky.db`. No command reads, prints, or takes a credential's value: values stay in the app's Keychain, and
+ * the app deletes the values of removed items when its list loses them.
  */
 export function registerVaultCommands(program: Command, deps: VaultCliDeps): void {
   const send = (command: { type: string; [key: string]: unknown }): Promise<VaultCommandResult> => deps.send(command, matchVaultCommandResult);
@@ -188,8 +198,8 @@ A login with a one-time code also shows otp: with that code's own setting.
 Only what you name changes; every other setting of each item stays.
 --before ask without --deny-after waits without a limit and removes a limit
 the item had. --before notify without --seconds keeps each item's own number.
-A login's one-time code keeps its own setting. Adding and removing items,
-their values, and one-time codes are on the Vault page of Picky's Hub.
+A login's one-time code keeps its own setting. Adding items, their values,
+and one-time codes are on the Vault page of Picky's Hub.
 
 Examples:
   $ picky vault-set GitHub "Linear API" --off
@@ -212,6 +222,40 @@ Examples:
         const lines = [`Changed ${updated.length} Vault item${updated.length === 1 ? "" : "s"}`, ...items.map(describeVaultItem)];
         if (missing > 0) lines.push(`${missing} item${missing === 1 ? " was" : "s were"} removed meanwhile and not changed`);
         print(options.json, { updated, items }, lines.join("\n"));
+      });
+    });
+
+  program
+    .command("vault-remove <item...>")
+    .description("Remove Vault items for good, with their stored values and one-time codes. <item> is a name or an id from vault-list. Cannot be undone.")
+    .option("--yes", "Confirm. Use only when the user asked to remove these items")
+    .option("--json", "Emit { schemaVersion: 1, removed, items } to stdout")
+    .addHelpText("after", `
+Without --yes nothing is removed: the command names what it would remove.
+Picky.app deletes the stored values from this Mac's Keychain, at once while
+it runs and otherwise the next time it starts. Passwords saved in Chrome, or
+in a file they were imported from, are not touched. To stop agents from using
+an item without removing it, use picky vault-set <item> --off.
+
+Examples:
+  $ picky vault-remove "Old API token"
+  $ picky vault-remove "Old API token" shop.example.net --yes
+`)
+    .action(async (references: string[], options: { yes?: boolean; json?: boolean }) => {
+      await deps.run(async () => {
+        const { found, unknown } = resolveVaultItems(await listItems(), references);
+        if (unknown.length > 0) deps.fail(`No Vault item named: ${unknown.join(", ")}. Run picky vault-list for the names. Nothing was removed.`, 1);
+        if (!options.yes) deps.fail(vaultRemoveConfirmation(found), 64);
+        const removed: string[] = [];
+        for (let start = 0; start < found.length; start += VAULT_LIMITS.itemsBatchMax) {
+          const itemIds = found.slice(start, start + VAULT_LIMITS.itemsBatchMax).map((item) => item.id);
+          removed.push(...((await send({ type: "removeVaultItems", itemIds })).removed ?? []));
+        }
+        const gone = new Set(removed);
+        const items = found.filter((item) => gone.has(item.id));
+        const lines = [`Removed ${items.length} Vault item${items.length === 1 ? "" : "s"}`, ...items.map((item) => `${item.name}  (${item.id})`)];
+        if (items.length < found.length) lines.push(`${found.length - items.length} had already been removed`);
+        print(options.json, { removed, items }, lines.join("\n"));
       });
     });
 }

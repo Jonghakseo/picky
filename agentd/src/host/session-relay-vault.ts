@@ -17,8 +17,8 @@ export interface RelayVaultPort {
 
 /**
  * One session connection's side of the Host's Vault (docs/vault-implementation.md 7.1). A client that registers `vault` is sent the
- * snapshot and may send the management commands (the CLI, which registers nothing, may only list the items and change their shared
- * settings: `VAULT_OPEN_COMMAND_TYPES`); a client that registers `vaultValues` becomes a value provider when no other
+ * snapshot and may send the management commands (the CLI, which registers nothing, may only list the items, change their shared
+ * settings, and remove them: `VAULT_OPEN_COMMAND_TYPES`); a client that registers `vaultValues` becomes a value provider when no other
  * desktop attached before it, and is the only one whose `completeVaultValueRequest` counts. A phone's gateway connection (a core
  * client) is neither a desktop for notices nor a value provider.
  *

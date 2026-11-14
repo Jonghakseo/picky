@@ -183,6 +183,10 @@ final class PickyVaultStore: ObservableObject {
         guard snapshot.revision >= lastRevision else { return }
         lastRevision = snapshot.revision
         let isFirstOfConnection = !hasSnapshot
+        // An item the list had and has no more was removed on the Host: by this app, whose answer follows this list and deletes the
+        // values as well (deleting twice is harmless), or without it (`picky vault-remove`), when nothing else would.
+        let listed = Set(snapshot.items.map(\.id))
+        let lostItems = !isFirstOfConnection && items.contains { !listed.contains($0.id) }
         items = snapshot.items
         grants = snapshot.grants
         notices = snapshot.notices.sorted { $0.firesAt < $1.firesAt }
@@ -193,9 +197,9 @@ final class PickyVaultStore: ObservableObject {
         hasSnapshot = true
         settleUnconfirmedAdds()
         settleUnconfirmedOtps()
-        // Values the Host has no item for are left over from a removal that did not finish; the first list of a connection
-        // is when to look for them.
-        scheduleValueCheck(deletesUnknown: isFirstOfConnection)
+        // Values the Host has no item for are left over from a removal that did not finish, or belong to an item removed without
+        // this app: the first list of a connection, and a list an item just left, are when to look for them.
+        scheduleValueCheck(deletesUnknown: isFirstOfConnection || lostItems)
     }
 
     /// An `error` answered one of the Vault commands. Returns true when it was one of ours, so nothing else reacts to it.

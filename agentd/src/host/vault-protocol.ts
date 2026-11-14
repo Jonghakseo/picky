@@ -19,7 +19,7 @@ import {
  * `completeVaultValueRequest`. The Host removes both capability names before it passes a registration on.
  *
  * `picky vault-*` (the CLI) connects once without registering, like `picky inbox-*`, and may send only the commands in
- * `VAULT_OPEN_COMMAND_TYPES`: reading the list and changing the shared settings (13). It is never attached as a client, so it gets
+ * `VAULT_OPEN_COMMAND_TYPES`: reading the list, changing the shared settings, and removing items (13). It is never attached as a client, so it gets
  * no snapshot and does not count as a screen that can show a notice.
  *
  * The one frame that carries a value, `completeVaultValueRequest`, is never logged anywhere: the relay parses it without echoing any
@@ -41,7 +41,10 @@ export const VaultCommandSchema = z.discriminatedUnion("type", [
    * the Keychain first and removes those of the rejected ones.
    */
   CommandBaseSchema.extend({ type: z.literal("createVaultItems"), items: z.array(z.unknown()).min(1).max(VAULT_LIMITS.itemsBatchMax) }),
-  /** The app removes the Keychain value of each id in the answer's `removed` after this succeeds. An id that is not an item is skipped (11.7). */
+  /**
+   * The app removes the Keychain value of each id in the answer's `removed` after this succeeds. An id that is not an item is skipped
+   * (11.7). When the CLI sent it (`picky vault-remove`), the app removes the values of the items that left its list (13).
+   */
   CommandBaseSchema.extend({ type: z.literal("removeVaultItems"), itemIds: z.array(ItemIdSchema).min(1).max(VAULT_LIMITS.itemsBatchMax) }),
   /** `picky vault-list` (13): every item with its settings, as the snapshot lists them. No value is in an item. */
   CommandBaseSchema.extend({ type: z.literal("listVaultItems") }),
@@ -82,7 +85,7 @@ export const VAULT_COMMAND_TYPES: ReadonlySet<string> = new Set(
 );
 
 /** The commands a client may send without registering `vault` (the CLI). Every other management command needs the registration. */
-export const VAULT_OPEN_COMMAND_TYPES: ReadonlySet<string> = new Set(["listVaultItems", "updateVaultItems"] satisfies Array<VaultCommand["type"]>);
+export const VAULT_OPEN_COMMAND_TYPES: ReadonlySet<string> = new Set(["listVaultItems", "updateVaultItems", "removeVaultItems"] satisfies Array<VaultCommand["type"]>);
 
 /** The answer to one command, sent to the client that asked and followed by its `ack`. */
 export const VaultCommandResultEventSchema = EventBaseSchema.extend({

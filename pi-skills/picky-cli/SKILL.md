@@ -73,7 +73,8 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
 
   - `picky vault-set <name-or-id>... [--on|--off] [--for main|pickle|both] [--before direct|notify|ask] [--seconds <n>] [--deny-after <duration>]` changes the named items; only the options passed change. `--seconds` goes with `--before notify`, `--deny-after` (such as `30s` or `5m`) with `--before ask`; `--before ask` alone waits without a limit.
   - Run these only when the user asks. They are the user's rules for agents: never change one to get past an approval or a refusal of your own use of an item.
-  - Adding and removing items, their values, and one-time codes are on the Vault page in Picky's Hub.
+  - `picky vault-remove <name-or-id>... --yes` removes items for good, with their stored values and one-time codes. Without `--yes` it removes nothing and names what it would remove. Pass `--yes` only when the user asked to remove those items; to stop an item being used, prefer `vault-set <item> --off`.
+  - Adding items, their values, and one-time codes are on the Vault page in Picky's Hub.
 
 - `picky pickle-group-list` lists dock groups. Prefer `--json` for programmatic use. Main-agent calls hide archived member IDs by default; pass `--include-archived` only when archived Pickles are relevant.
 

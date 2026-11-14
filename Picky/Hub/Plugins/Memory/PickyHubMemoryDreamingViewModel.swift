@@ -143,12 +143,10 @@ final class PickyHubMemoryDreamingViewModel: ObservableObject {
         guard let state = await send(PickyCommandEnvelope(type: .applyMemoryDreamingProposal, proposalId: proposal.id, changeIds: changeIDs)) else { return false }
         let applied = state.undo?.source == "review" ? state.undo?.changeCount ?? 0 : 0
         let notApplied = changeIDs.count - applied
-        feedback = .init(
-            message: notApplied > 0
-                ? L10n.t("hub.memory.dreaming.feedback.appliedPartial", applied, notApplied)
-                : L10n.t("hub.memory.dreaming.feedback.applied", applied),
-            isError: false
-        )
+        // The status line already names the applied batch; only what it leaves out is said here.
+        if notApplied > 0 {
+            feedback = .init(message: L10n.t("hub.memory.dreaming.feedback.notApplied", notApplied), isError: false)
+        }
         await onMemoriesChanged()
         return true
     }

@@ -158,6 +158,8 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
         private var pointsAtClick = false
         private var requested = false
         private var dismissalPending = false
+        /// The dismissal cleared the binding and no update has shown `false` yet.
+        private var awaitsClearedBinding = false
         private var generation = 0
         private var tornDown = false
         /// The anchor is hidden while the request stands (`dismissOnAnchorRemoval` off).
@@ -189,6 +191,7 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             if !isPresented {
                 requested = false
                 dismissalPending = false
+                awaitsClearedBinding = false
                 removeAnchorClickMonitor()
                 if popover.isShown { popover.close() }
                 return
@@ -199,6 +202,16 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             if dismissalPending {
                 guard options.presentationIdentity() != closingIdentity else { return }
                 dismissalPending = false
+            }
+            // An anchor that is fading out of its parent keeps the inputs of its
+            // last body, and a binding read during a view update returns the value
+            // it was built with. Such an anchor still reports `true` after the
+            // dismissal cleared the binding, and reopened the popover for the
+            // length of the fade (the dock group header's hover `+`, 2026-11).
+            // The same request counts again only after an update showed `false`.
+            if awaitsClearedBinding {
+                guard options.presentationIdentity() != closingIdentity else { return }
+                awaitsClearedBinding = false
             }
             requested = true
             if popover.isShown {
@@ -324,6 +337,9 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
                       self.dismissalPending, !self.popover.isShown else { return }
                 if self.presentationIdentity?() == self.closingIdentity {
                     self.binding?.wrappedValue = false
+                    // Read outside a view update, so this is the live value. A
+                    // setter that kept the request leaves it presentable.
+                    self.awaitsClearedBinding = self.binding?.wrappedValue == false
                 }
                 self.dismissalPending = false
             }

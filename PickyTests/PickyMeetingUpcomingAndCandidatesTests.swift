@@ -99,12 +99,13 @@ struct PickyMeetingUpcomingAndCandidatesTests {
         PickyHUDDockMeetingPolicy.content(for: PickyHUDDockMeetingPresentation(meetingID: "m", title: "11월 가격 정책 회의", phase: phase))
     }
 
-    @Test func withABriefingTheRowOffersTheBriefingAndRecording() {
+    @Test func withABriefingTheRowOffersTheBriefingClosingAndRecording() {
         let row = content(.upcoming(minutes: 10, startsAt: now, hasBriefing: true, canRecordNow: true))
         #expect(row.glyph == .upcoming)
-        #expect(row.buttons.map(\.role) == [.briefing, .start])
-        #expect(row.buttons.map(\.title.key) == ["meeting.dock.briefing", "meeting.dock.startRecording"])
-        #expect(row.allActions.map(\.role) == [.briefing, .start, .open])
+        // The row always carries "기록 안 함" so it can be closed from the dock (17d5d679c).
+        #expect(row.buttons.map(\.role) == [.briefing, .decline, .start])
+        #expect(row.buttons.map(\.title.key) == ["meeting.dock.briefing", "meeting.dock.decline", "meeting.dock.startRecording"])
+        #expect(row.allActions.map(\.role) == [.briefing, .decline, .start, .open])
         if case .text(let copy) = row.detail { #expect(copy.key == "meeting.dock.upcoming.briefing" && copy.arguments == [.count(10)]) } else { Issue.record("detail") }
     }
 

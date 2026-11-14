@@ -119,6 +119,35 @@ struct PickyVaultImportPlanTests {
         #expect(result.merged == 3)
     }
 
+    @Test func severalLinesOfOneKeptItemAreOneEntryInThePlan() {
+        let both = item("both", name: "Both sites", hosts: ["a.example.com", "b.example.com"], username: "me")
+        let sites = [
+            login("https://a.example.com/", "me", "a-pw", recency: 10),
+            login("https://b.example.com/", "me", "b-pw", recency: 20),
+        ]
+
+        // Neither line is the password Vault holds: one update, with the line used most recently.
+        let differs = plan(sites, existing: [both], keeping: ["both": "held-pw"])
+        #expect(differs.updates.map(\.itemID) == ["both"])
+        #expect(differs.updates.map(\.password) == ["b-pw"])
+        #expect(differs.unchanged.isEmpty)
+        #expect(differs.merged == 1)
+
+        // One line is the password Vault holds: the item is left alone, not overwritten by the other line.
+        let holds = plan(sites, existing: [both], keeping: ["both": "a-pw"])
+        #expect(holds.updates.isEmpty)
+        #expect(holds.unchanged.map(\.host) == ["a.example.com"])
+        #expect(holds.merged == 1)
+
+        // At a tie the later line in the source wins.
+        let tie = plan([login("https://a.example.com/", "me", "first", recency: 5), login("https://b.example.com/", "me", "second", recency: 5)], existing: [both], keeping: ["both": "held-pw"])
+        #expect(tie.updates.map(\.password) == ["second"])
+
+        for result in [differs, holds, tie] {
+            #expect(result.new.count + result.updates.count + result.unchanged.count + result.skipped.count + result.merged == result.read)
+        }
+    }
+
     @Test func aNewItemIsNamedByTheFileOrTheHostAndNeverTakesANameThatIsTaken() {
         let existing = [item("e", name: "Github.com", hosts: ["other.example"], username: "x")]
         let result = plan([

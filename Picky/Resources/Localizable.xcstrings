@@ -72751,6 +72751,40 @@
           }
         }
       }
+    },
+    "vault.bulk.turnsOn.direct": {
+      "comment": "Bulk edit dialog: warning shown when the change turns on items that are off and every one of them will be used without asking (the change sets 'Use without asking', or they already had it). %1$lld: how many.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This turns on the ones that are off now (%1$lld). Agents will see them and use them without asking."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "꺼져 있던 %1$lld개가 켜져요. 켜진 항목은 에이전트의 목록에 나오고 에이전트가 묻지 않고 써요."
+          }
+        }
+      }
+    },
+    "vault.bulk.turnsOn.someDirect": {
+      "comment": "Bulk edit dialog: warning shown when the change turns on items that are off and some of them are already set to 'Use without asking'. %1$lld: how many turn on. %2$lld: how many of those are used without asking.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This turns on the ones that are off now (%1$lld). Agents will see them and can use them, some of them without asking (%2$lld)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "꺼져 있던 %1$lld개가 켜져요. 켜진 항목은 에이전트의 목록에 나오고 에이전트가 쓸 수 있어요. 이 가운데 %2$lld개는 묻지 않고 써요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

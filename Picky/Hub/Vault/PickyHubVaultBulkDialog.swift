@@ -31,8 +31,6 @@ struct PickyHubVaultBulkDialog: View {
         _change = State(initialValue: change)
     }
 
-    private var turnsOnCount: Int { change.turnsOnCount(in: target) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubModalHeader(title: L10n.t("vault.bulk"), onClose: isRunning ? nil : onCancel)
@@ -61,8 +59,8 @@ struct PickyHubVaultBulkDialog: View {
             ) {
                 menu(PickyHubMenuPicker(title: L10n.t("vault.approval.label"), selection: $change.approval, options: approvalOptions))
             }
-            if turnsOnCount > 0 {
-                PickyHubInlineStatus(tone: .warning, message: L10n.t("vault.bulk.turnsOn", Int64(turnsOnCount)))
+            if let warning = change.turnOnWarning(in: target) {
+                PickyHubInlineStatus(tone: .warning, message: warning)
             }
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 Spacer(minLength: 0)

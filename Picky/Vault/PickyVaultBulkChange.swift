@@ -82,6 +82,24 @@ struct PickyVaultBulkChange: Equatable, Sendable {
         enabled == true ? target.items.filter { !$0.enabled }.count : 0
     }
 
+    /// How many of the items this change turns on will then be used without asking: the ones it sets to "use without asking", or,
+    /// when it leaves the approval alone, the ones that already are.
+    func turnsOnWithoutAskingCount(in target: PickyVaultBulkTarget) -> Int {
+        guard enabled == true else { return 0 }
+        return target.items.filter { !$0.enabled && (approval ?? PickyVaultApprovalChoice(item: $0)) == .direct }.count
+    }
+
+    /// The dialog's warning before items open to agents: how many turn on, and whether agents will then use them without asking.
+    /// Nil when the change turns nothing on.
+    func turnOnWarning(in target: PickyVaultBulkTarget) -> String? {
+        let turnsOn = turnsOnCount(in: target)
+        guard turnsOn > 0 else { return nil }
+        let withoutAsking = turnsOnWithoutAskingCount(in: target)
+        if withoutAsking == 0 { return L10n.t("vault.bulk.turnsOn", Int64(turnsOn)) }
+        if withoutAsking == turnsOn { return L10n.t("vault.bulk.turnsOn.direct", Int64(turnsOn)) }
+        return L10n.t("vault.bulk.turnsOn.someDirect", Int64(turnsOn), Int64(withoutAsking))
+    }
+
     /// What the page says when the change did not go through everywhere: nothing when every item took it.
     static func note(for outcome: PickyVaultStore.UpdateOutcome) -> String? {
         guard outcome.failed > 0 else { return nil }

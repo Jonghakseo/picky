@@ -15,11 +15,14 @@ import Testing
 struct PickyVaultBulkChangeTests {
     private let personal = PickyVaultSource(kind: .chrome, label: "Personal")
 
-    private func login(_ id: String, host: String? = nil, enabled: Bool = false, source: PickyVaultSource? = nil, otp: PickyVaultOtpSettings? = nil) -> PickyVaultItem {
+    private func login(
+        _ id: String, host: String? = nil, enabled: Bool = false, approval: PickyVaultApproval = .notify, source: PickyVaultSource? = nil,
+        otp: PickyVaultOtpSettings? = nil
+    ) -> PickyVaultItem {
         PickyVaultItem(
             id: id, name: host ?? id, kind: .login,
             target: PickyVaultTarget(hosts: [host ?? "\(id).example"], username: "me"),
-            enabled: enabled, otp: otp, createdAt: Date(timeIntervalSince1970: 0), source: source
+            enabled: enabled, approval: approval, otp: otp, createdAt: Date(timeIntervalSince1970: 0), source: source
         )
     }
 
@@ -88,6 +91,30 @@ struct PickyVaultBulkChangeTests {
         #expect(PickyVaultBulkChange(enabled: true).turnsOnCount(in: target) == 2)
         #expect(PickyVaultBulkChange(enabled: false).turnsOnCount(in: target) == 0)
         #expect(PickyVaultBulkChange(approval: .direct).turnsOnCount(in: target) == 0)
+    }
+
+    /// The warning has to say when turning on also means "used without asking": the change sets it, or the items already had it.
+    @Test func turningOnCountsTheItemsThatWillThenBeUsedWithoutAsking() {
+        let target = PickyVaultBulkTarget.make(
+            [login("on", enabled: true, approval: .direct), login("off-notify"), login("off-ask", approval: .ask), login("off-direct", approval: .direct)],
+            tab: .all, query: "", expanded: []
+        )
+        let turnOn = PickyVaultBulkChange(enabled: true)
+        let turnOnDirect = PickyVaultBulkChange(enabled: true, approval: .direct)
+        let turnOnAsk = PickyVaultBulkChange(enabled: true, approval: .ask)
+
+        // Left alone, only the item that was already "use without asking" counts; an item that is on is not being turned on.
+        #expect(turnOn.turnsOnWithoutAskingCount(in: target) == 1)
+        #expect(turnOnDirect.turnsOnWithoutAskingCount(in: target) == 3)
+        #expect(turnOnAsk.turnsOnWithoutAskingCount(in: target) == 0)
+        #expect(PickyVaultBulkChange(approval: .direct).turnsOnWithoutAskingCount(in: target) == 0)
+
+        // Three different things to tell the user, and nothing when no item turns on.
+        let warnings = [turnOnAsk, turnOn, turnOnDirect].map { $0.turnOnWarning(in: target) }
+        #expect(warnings.allSatisfy { $0 != nil })
+        #expect(Set(warnings).count == 3)
+        #expect(PickyVaultBulkChange(approval: .direct).turnOnWarning(in: target) == nil)
+        #expect(PickyVaultBulkChange(enabled: false).turnOnWarning(in: target) == nil)
     }
 
     @Test func theOtpNoteNeedsAnItemWithAnOtp() {

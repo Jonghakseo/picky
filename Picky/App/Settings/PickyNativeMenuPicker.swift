@@ -144,7 +144,14 @@ private final class PickySubtleMenuPopUpButton: NSPopUpButton {
     // making them read like large buttons. It scales with the user's app font size.
     private static let baseControlHeight: CGFloat = 30
 
-    private var usesSubtleMenuChrome = false
+    /// The subtle chrome draws inside the bounds only, and says so. A view that does not clip to its bounds (the default since
+    /// macOS 14) has the whole scroll viewport as its visible rect, so each scroll step handed every visible button the newly
+    /// exposed strip to redraw: 7,986 draws for 152 buttons made in 8 s of scrolling the Vault's list, and 599 with this
+    /// (docs/perf-profiling.md, 2026-11 Vault list). The native drawing keeps AppKit's default: its focus ring and shadow reach
+    /// past the bounds.
+    private var usesSubtleMenuChrome = false {
+        didSet { clipsToBounds = usesSubtleMenuChrome }
+    }
     private var fontScale: CGFloat = 1
     private var isHovered = false
     private var trackingArea: NSTrackingArea?
@@ -155,24 +162,57 @@ private final class PickySubtleMenuPopUpButton: NSPopUpButton {
     /// (docs/perf-profiling.md, 2026-10 Hub settings entry). The width depends
     /// only on the items and font, so keep it until one of those changes.
     private var measuredMenuSize: NSSize?
+    private var measuredSelectedTitle: (title: String, font: NSFont?, width: CGFloat)?
+
+    /// What a menu's size depends on. Every button made here is a plain pop-up of text items, so the titles, the font, and the
+    /// control size are all of it.
+    private struct MenuSizeKey: Hashable {
+        let titles: [String]
+        let fontName: String
+        let fontSize: CGFloat
+        let controlSize: UInt
+    }
+
+    /// Menu sizes shared by every button with the same items. A list gives each row the same two menus, and rows are made as they
+    /// scroll into view: with one measurement per button, AppKit's `intrinsicContentSize` was 17% of the main thread while the
+    /// Vault's list scrolled (docs/perf-profiling.md, 2026-11 Vault list). Kept until the app quits; a display setting that changes
+    /// control metrics without changing the font would leave a stale width, which only matters to the unstyled button.
+    private static var sharedMenuSizes: [MenuSizeKey: NSSize] = [:]
 
     /// Call after changing menu items, their titles, the font, or the control size.
     func menuItemsDidChange() {
         measuredMenuSize = nil
+        measuredSelectedTitle = nil
         invalidateIntrinsicContentSize()
     }
 
     private var menuSize: NSSize {
         if let measuredMenuSize { return measuredMenuSize }
-        let size = super.intrinsicContentSize
+        let key = MenuSizeKey(
+            titles: itemTitles, fontName: font?.fontName ?? "", fontSize: font?.pointSize ?? 0, controlSize: controlSize.rawValue
+        )
+        let size: NSSize
+        if let shared = Self.sharedMenuSizes[key] {
+            size = shared
+        } else {
+            size = super.intrinsicContentSize
+            // Settings menus list every model; a few hundred distinct menus is far more than a session makes.
+            if Self.sharedMenuSizes.count >= 512 { Self.sharedMenuSizes.removeAll(keepingCapacity: true) }
+            Self.sharedMenuSizes[key] = size
+        }
         measuredMenuSize = size
         return size
     }
 
+    /// Asked for on every SwiftUI update and layout pass, so the string is measured once per title and font.
     private var selectedTitleWidth: CGFloat {
-        ((titleOfSelectedItem ?? "") as NSString)
+        let title = titleOfSelectedItem ?? ""
+        if let measured = measuredSelectedTitle, measured.title == title, measured.font == font { return measured.width }
+        let width = (title as NSString)
             .size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)])
             .width
+        measuredSelectedTitle = (title, font, width)
+        return width
     }
 
     private var subtleChromeTitleInset: CGFloat {
@@ -227,7 +267,8 @@ private final class PickySubtleMenuPopUpButton: NSPopUpButton {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let trackingArea { removeTrackingArea(trackingArea) }
+        // `.inVisibleRect` keeps the area on the visible part by itself, so one area lasts the button's life.
+        guard trackingArea == nil else { return }
         let trackingArea = NSTrackingArea(
             rect: .zero,
             options: [.activeInKeyWindow, .inVisibleRect, .mouseEnteredAndExited],

@@ -115,6 +115,20 @@ struct PickyNativeMenuPickerTests {
         #expect(zip(button.itemArray, items).allSatisfy { $0 === $1 })
     }
 
+    /// Regression (Vault list, 2026-11-14): a view that does not clip to its bounds has the whole scroll viewport as its visible
+    /// rect, so AppKit handed every visible menu button the strip each scroll step exposed, and the button drew its title again:
+    /// 7,986 draws for 152 buttons made in 8 s of scrolling. The subtle chrome draws inside its bounds and says so.
+    @Test func subtleChromeButtonIsNotHandedTheAreaAroundItToRedraw() throws {
+        let fixture = MenuFixture()
+        fixture.subtleMenuChrome = true
+        fixture.render()
+        let button = try fixture.button()
+        // The host is taller than the button, as a scroll viewport is.
+        #expect(fixture.host.bounds.height > button.frame.height + 20)
+        #expect(!button.visibleRect.isEmpty)
+        #expect(button.bounds.insetBy(dx: -0.5, dy: -0.5).contains(button.visibleRect))
+    }
+
     @Test func subtleChromeKeepsTheNativeMenuAndAccessibilityContract() throws {
         let fixture = MenuFixture()
         fixture.subtleMenuChrome = true

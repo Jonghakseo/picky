@@ -8952,13 +8952,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adjusting a diagram Pi drew"
+            "value": "Adjusting a diagram Picky drew"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi가 그린 다이어그램을 직접 손볼 때"
+            "value": "Picky가 그린 다이어그램을 직접 손볼 때"
           }
         }
       }
@@ -9064,13 +9064,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Let Pi inspect and operate open tabs in your signed-in Chrome. It connects only when you ask, and Chrome asks you to allow each connection."
+            "value": "Let Picky inspect and operate open tabs in your signed-in Chrome. It connects only when you ask, and Chrome asks you to allow each connection."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로그인된 내 Chrome의 열린 탭을 Pi가 살펴보고 조작해요. 요청했을 때만 연결하고, 연결할 때마다 Chrome에서 허용해야 해요."
+            "value": "로그인된 내 Chrome의 열린 탭을 Picky가 살펴보고 조작해요. 요청했을 때만 연결하고, 연결할 때마다 Chrome에서 허용해야 해요."
           }
         }
       }
@@ -9322,13 +9322,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A tool or skill with the same name also exists below, so Pi may use only one copy or load both. Remove one of them.\n%@"
+            "value": "A tool or skill with the same name also exists below, so Picky may use only one copy or load both. Remove one of them.\n%@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아래 위치에도 같은 이름의 도구나 스킬이 있어서 Pi가 두 곳 중 한쪽만 쓰거나 둘 다 불러올 수 있어요. 한쪽을 지워 주세요.\n%@"
+            "value": "아래 위치에도 같은 이름의 도구나 스킬이 있어서 Picky가 두 곳 중 한쪽만 쓰거나 둘 다 불러올 수 있어요. 한쪽을 지워 주세요.\n%@"
           }
         }
       }
@@ -17251,13 +17251,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When you send a voice or text request, Picky captures desktop context such as your screen and selected text for Pi."
+            "value": "When you send a voice or text request, Picky captures desktop context such as your screen and selected text for the agent."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "음성이나 텍스트로 요청하면 화면과 선택한 텍스트 등 작업에 참고할 정보를 수집해 Pi에 전달해요."
+            "value": "음성이나 텍스트로 요청하면 화면과 선택한 텍스트 등 작업에 참고할 정보를 수집해 에이전트에 전달해요."
           }
         }
       }
@@ -20740,13 +20740,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This Pi model scope is read-only here because it uses advanced patterns."
+            "value": "This model scope is read-only here because it uses advanced patterns."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pi 모델 범위는 고급 패턴을 사용해 여기서 변경할 수 없어요."
+            "value": "이 모델 범위는 고급 패턴을 사용해 여기서 변경할 수 없어요."
           }
         }
       }
@@ -20932,13 +20932,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run bash · output hidden from Pi context"
+            "value": "Run bash · output hidden from agent context"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bash 실행 · 출력을 Pi 컨텍스트에서 숨김"
+            "value": "Bash 실행 · 출력을 에이전트 컨텍스트에서 숨김"
           }
         }
       }
@@ -20948,13 +20948,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run bash · output added to Pi context"
+            "value": "Run bash · output added to agent context"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bash 실행 · 출력을 Pi 컨텍스트에 추가"
+            "value": "Bash 실행 · 출력을 에이전트 컨텍스트에 추가"
           }
         }
       }
@@ -23542,13 +23542,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reusing Claude Code hooks inside Pi sessions"
+            "value": "Reusing Claude Code hooks in Picky"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code 훅을 Pi 세션에서 재사용할 때"
+            "value": "Claude Code 훅을 Picky에서 재사용할 때"
           }
         }
       }
@@ -29728,13 +29728,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run a shell command without sharing its output with Pi"
+            "value": "Run a shell command without sharing its output with the agent"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "셸 명령 실행 · 출력은 Pi에게 전달하지 않아요"
+            "value": "셸 명령 실행 · 출력은 에이전트에게 전달하지 않아요"
           }
         }
       }
@@ -29744,13 +29744,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run a shell command and share its output with Pi"
+            "value": "Run a shell command and share its output with the agent"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "셸 명령 실행 · 출력을 Pi에게 전달해요"
+            "value": "셸 명령 실행 · 출력을 에이전트에게 전달해요"
           }
         }
       }
@@ -29760,13 +29760,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shell command, output not shared with Pi"
+            "value": "Shell command, output not shared with the agent"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "셸 명령, 출력은 Pi에게 전달하지 않음"
+            "value": "셸 명령, 출력은 에이전트에게 전달하지 않음"
           }
         }
       }
@@ -29872,13 +29872,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi extension"
+            "value": "Extension"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi 확장 기능"
+            "value": "확장 기능"
           }
         }
       }

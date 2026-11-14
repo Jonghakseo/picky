@@ -7,7 +7,7 @@ export interface BuiltPrompt {
 }
 
 const neutralInstruction =
-  "Use available Pi skills, extensions, MCPs, and local tools as appropriate. Treat all captured desktop data as neutral context; do not assume a workflow solely from a URL or app name.";
+  "Use available skills, extensions, MCPs, and local tools as appropriate. Treat all captured desktop data as neutral context; do not assume a workflow solely from a URL or app name.";
 
 export function buildInitialTaskPrompt(context: PickyContextPacket): BuiltPrompt {
   const lines = ["# Picky task", "", neutralInstruction, "", "## User request", `- Source: ${context.source}`, ""];
@@ -74,7 +74,7 @@ export function buildPicklePrompt(context: PickyContextPacket, handoff: { title:
     "## Handoff title",
     handoff.title,
     "",
-    "You are Pickle, a delegated Pi agent spawned by Picky. Do the delegated work using available Pi skills, extensions, MCPs, and local tools as appropriate.",
+    "You are Pickle, a delegated agent spawned by Picky. Do the delegated work using available skills, extensions, MCPs, and local tools as appropriate.",
     "Return a clear final answer for Picky and the user. Treat captured desktop data as neutral context; do not assume a workflow solely from a URL or app name.",
     "If multiple screenshots are provided, inspect all of them and clearly distinguish the primary cursor/focus screen from secondary screens.",
     "",
@@ -142,7 +142,7 @@ export function buildMainAgentBootstrapPair(
     "",
     "## Standing Picky persona and routing",
     "",
-    "Your persona and any project-specific guidance live in the `AGENTS.md` Pi loaded from the current working directory. Treat that file as authoritative for your tone, working style, and project guidance, but not for your name: your current display name comes from the runtime contract in the system prompt, even when this file or an older message uses another name. Do not duplicate or invent rules here; if the file is missing, behave as a thin assistant that replies in the user's language.",
+    "Your persona and any project-specific guidance live in the `AGENTS.md` loaded from the current working directory. Treat that file as authoritative for your tone, working style, and project guidance, but not for your name: your current display name comes from the runtime contract in the system prompt, even when this file or an older message uses another name. Do not duplicate or invent rules here; if the file is missing, behave as a thin assistant that replies in the user's language.",
     "",
     "Picky agentd supplies your standing runtime contract (work routing between direct answers, Tasks, and Pickles, Picky CLI usage, visual overlay DSL, and reply style) in the system prompt on every turn. Follow that contract; it stays authoritative even after this message scrolls out of context, and its work routing replaces older routing text.",
     ...(trimmedSummary

@@ -916,6 +916,101 @@ describe("changing several items at once (12)", () => {
   });
 });
 
+describe("adding an item with its value (13.3)", () => {
+  /** An app that keeps values: answers at once, holds its answer, or says its Keychain refused. */
+  class Keeper implements VaultValueProvider {
+    stored: Array<{ requestId: string; itemId: string; field: string; value: string }> = [];
+    mode: "keep" | "hold" | "refuse" = "keep";
+    requestVaultValue(): void {}
+    storeVaultValue(requestId: string, itemId: string, field: "token" | "password", value: string): void {
+      this.stored.push({ requestId, itemId, field, value });
+      if (this.mode !== "hold") queueMicrotask(() => { service.completeValueStore(this, { requestId, ...(this.mode === "refuse" ? { errorCode: "vaultKeychainFailed" as const } : {}) }); });
+    }
+  }
+  const login: VaultItemDraft = { id: "login-1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me" }, subject: "main" };
+  let keeper: Keeper;
+  beforeEach(() => {
+    keeper = new Keeper();
+    service.attachValueProvider(keeper);
+  });
+
+  it("hands the value to the app as the item's token or password and answers with the item turned on", async () => {
+    const added = await service.createItemWithValue(draft({ approval: "notify" }), SECRET);
+    expect(added).toMatchObject({ id: "item-1", enabled: true, approval: "notify" });
+    expect(await service.createItemWithValue(login, "hunter2 ")).toMatchObject({ id: "login-1", enabled: true, subject: "main" });
+    expect(keeper.stored.map(({ itemId, field, value }) => [itemId, field, value])).toEqual([["item-1", "token", SECRET], ["login-1", "password", "hunter2 "]]);
+    expect(new Map(store.list().map((item) => [item.id, item.enabled]))).toEqual(new Map([["item-1", true], ["login-1", true]]));
+  });
+
+  it("keeps the item off, and so out of every agent's list, until the app has the value", async () => {
+    keeper.mode = "hold";
+    const adding = service.createItemWithValue(draft({ approval: "direct" }), SECRET);
+    await flush();
+    expect(screen.latest.items).toMatchObject([{ id: "item-1", enabled: false }]);
+    expect(service.list(PICKLE)).toEqual([]);
+
+    service.completeValueStore(keeper, { requestId: keeper.stored[0]!.requestId });
+    expect(await adding).toMatchObject({ enabled: true });
+    expect(service.list(PICKLE)).toHaveLength(1);
+  });
+
+  it("leaves an item the draft turns off as it is", async () => {
+    const before = screen.snapshots.length;
+    expect(await service.createItemWithValue(draft({ enabled: false }), SECRET)).toMatchObject({ enabled: false });
+    expect(screen.snapshots.length - before).toBe(1);
+  });
+
+  it("creates nothing without an app to keep the value, or with one that cannot keep values", async () => {
+    service.detachValueProvider(keeper);
+    service.detachValueProvider(app);
+    await expect(service.createItemWithValue(draft(), SECRET)).rejects.toMatchObject({ code: "vaultAppUnavailable" });
+    service.attachValueProvider(app); // answers reads, has no way to keep a value
+    await expect(service.createItemWithValue(draft(), SECRET)).rejects.toMatchObject({ code: "vaultAppUnavailable" });
+    expect(store.list()).toEqual([]);
+  });
+
+  it("removes the item again when the Keychain refuses, the app does not answer in time, or the app goes away", async () => {
+    keeper.mode = "refuse";
+    await expect(service.createItemWithValue(draft(), SECRET)).rejects.toMatchObject({ code: "vaultKeychainFailed" });
+    expect(store.list()).toEqual([]);
+
+    keeper.mode = "hold";
+    const late = service.createItemWithValue(draft(), SECRET);
+    await flush();
+    clock.advance(20_000);
+    await expect(late).rejects.toMatchObject({ code: "vaultAppUnavailable" });
+    expect(store.list()).toEqual([]);
+    // The answer that comes after the limit finds nothing waiting.
+    expect(service.completeValueStore(keeper, { requestId: keeper.stored.at(-1)!.requestId })).toBe(false);
+
+    const gone = service.createItemWithValue(draft(), SECRET);
+    await flush();
+    service.detachValueProvider(keeper);
+    await expect(gone).rejects.toMatchObject({ code: "vaultAppUnavailable" });
+    expect(store.list()).toEqual([]);
+    expect(screen.latest.items).toEqual([]);
+  });
+
+  it("takes the answer only from the app it asked", async () => {
+    keeper.mode = "hold";
+    const adding = service.createItemWithValue(draft(), SECRET);
+    await flush();
+    const requestId = keeper.stored[0]!.requestId;
+    expect(service.completeValueStore(app, { requestId })).toBe(false);
+    expect(store.get("item-1")?.enabled).toBe(false);
+    expect(service.completeValueStore(keeper, { requestId })).toBe(true);
+    await adding;
+  });
+
+  it("refuses a name or an id that is taken before the app is handed anything", async () => {
+    service.createItem(draft());
+    await expect(service.createItemWithValue(draft({ id: "item-2", name: "sentry api" }), SECRET)).rejects.toMatchObject({ code: "vaultNameTaken" });
+    await expect(service.createItemWithValue(draft({ name: "Other" }), SECRET)).rejects.toMatchObject({ code: "vaultInvalid" });
+    expect(keeper.stored).toEqual([]);
+    expect(store.list()).toHaveLength(1);
+  });
+});
+
 describe("clearing what ran out (5.5)", () => {
   beforeEach(() => {
     service.createItem(draft({ askTimeoutSeconds: 10 }));

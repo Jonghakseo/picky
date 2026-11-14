@@ -25,6 +25,8 @@ export const VAULT_LIMITS = {
   requestHeadersMax: 50,
   urlMax: 4_000,
   usernameMax: 200,
+  /** The longest value (a token or a password) one message may carry. */
+  valueMax: 16_384,
   /** How many items one `createVaultItems` (an import) may carry, and one `removeVaultItems` or `updateVaultItems` may name. */
   itemsBatchMax: 500,
   /** The label of an item's import source (the Chrome profile's name). */

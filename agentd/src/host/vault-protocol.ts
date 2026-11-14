@@ -19,11 +19,12 @@ import {
  * `completeVaultValueRequest`. The Host removes both capability names before it passes a registration on.
  *
  * `picky vault-*` (the CLI) connects once without registering, like `picky inbox-*`, and may send only the commands in
- * `VAULT_OPEN_COMMAND_TYPES`: reading the list, changing the shared settings, and removing items (13). It is never attached as a client, so it gets
+ * `VAULT_OPEN_COMMAND_TYPES`: reading the list, changing the shared settings, removing items, and adding one with its value (13). It is never attached as a client, so it gets
  * no snapshot and does not count as a screen that can show a notice.
  *
- * The one frame that carries a value, `completeVaultValueRequest`, is never logged anywhere: the relay parses it without echoing any
- * part of it (`session-relay-vault.ts`). Agents do not use these messages: their tools reach the Host on the daemon's own link
+ * Three frames carry a value: `completeVaultValueRequest` (the app's answer to a use), `createVaultItemWithValue` (the CLI adds an
+ * item), and `vaultValueStoreRequested` (the Host hands that new value to the app, which keeps it in the Keychain). None is logged
+ * anywhere: the relay parses them without echoing any part of them (`session-relay-vault.ts`). Agents do not use these messages: their tools reach the Host on the daemon's own link
  * (`vaultRequested`, see `completion-links.ts`).
  */
 
@@ -46,6 +47,13 @@ export const VaultCommandSchema = z.discriminatedUnion("type", [
    * (11.7). When the CLI sent it (`picky vault-remove`), the app removes the values of the items that left its list (13).
    */
   CommandBaseSchema.extend({ type: z.literal("removeVaultItems"), itemIds: z.array(ItemIdSchema).min(1).max(VAULT_LIMITS.itemsBatchMax) }),
+  /**
+   * `picky vault-add` (13.3): a new item and its value in one command, because the CLI cannot write the app's Keychain. The Host
+   * creates the item turned off, hands the value to the value holder (`vaultValueStoreRequested`), and turns the item on once the
+   * app has kept it; when the app cannot, the item is removed again. Answered with the item, or `vaultAppUnavailable` when no app
+   * is there to keep the value.
+   */
+  CommandBaseSchema.extend({ type: z.literal("createVaultItemWithValue"), item: VaultItemDraftSchema, value: z.string().min(1).max(VAULT_LIMITS.valueMax) }),
   /** `picky vault-list` (13): every item with its settings, as the snapshot lists them. No value is in an item. */
   CommandBaseSchema.extend({ type: z.literal("listVaultItems") }),
   CommandBaseSchema.extend({ type: z.literal("updateVaultItem"), itemId: ItemIdSchema, patch: VaultItemPatchSchema }),
@@ -61,11 +69,17 @@ export const VaultCommandSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({
     type: z.literal("completeVaultValueRequest"),
     requestId: z.string().min(1).max(128),
-    value: z.string().max(16_384).optional(),
+    value: z.string().max(VAULT_LIMITS.valueMax).optional(),
     /** For the answer to `field: "otpCode"`: how long the code is still good for. */
     expiresInSeconds: z.number().int().min(0).max(300).optional(),
     errorCode: z.enum(["vaultValueMissing", "vaultKeychainFailed"]).optional(),
   }).refine((command) => (command.value !== undefined) !== (command.errorCode !== undefined), "Give a value or an error code."),
+  /** The answer to `vaultValueStoreRequested` (13.3): the app kept the value, or why it could not. Only the client that was asked can answer. */
+  CommandBaseSchema.extend({
+    type: z.literal("completeVaultValueStore"),
+    requestId: z.string().min(1).max(128),
+    errorCode: z.enum(["vaultKeychainFailed"]).optional(),
+  }),
   /**
    * The answer to `vaultOtpEnrollRequested` (10.5): the app read the QR code in the picture and kept its seed in the Keychain, and says
    * only what the code is for; or why it could not. Only the client that was asked can answer, and nothing of the picture is in it.
@@ -85,13 +99,16 @@ export const VAULT_COMMAND_TYPES: ReadonlySet<string> = new Set(
 );
 
 /** The commands a client may send without registering `vault` (the CLI). Every other management command needs the registration. */
-export const VAULT_OPEN_COMMAND_TYPES: ReadonlySet<string> = new Set(["listVaultItems", "updateVaultItems", "removeVaultItems"] satisfies Array<VaultCommand["type"]>);
+export const VAULT_OPEN_COMMAND_TYPES: ReadonlySet<string> = new Set(["listVaultItems", "updateVaultItems", "removeVaultItems", "createVaultItemWithValue"] satisfies Array<VaultCommand["type"]>);
+
+/** The answers of the value holder. They need no `vault` registration: the service takes one only from the connection it asked. */
+export const VAULT_PROVIDER_ANSWER_TYPES: ReadonlySet<string> = new Set(["completeVaultValueRequest", "completeVaultOtpEnroll", "completeVaultValueStore"] satisfies Array<VaultCommand["type"]>);
 
 /** The answer to one command, sent to the client that asked and followed by its `ack`. */
 export const VaultCommandResultEventSchema = EventBaseSchema.extend({
   type: z.literal("vaultCommandResult"),
   commandId: z.string(),
-  /** `createVaultItem`, `updateVaultItem`: the item as stored. */
+  /** `createVaultItem`, `updateVaultItem`, `createVaultItemWithValue`: the item as stored. */
   item: VaultItemSchema.optional(),
   /** `listVaultItems`: every item, in the snapshot's order. */
   items: z.array(VaultItemSchema).optional(),
@@ -129,6 +146,19 @@ export const VaultValueRequestedEventSchema = EventBaseSchema.extend({
 export type VaultValueRequestedEvent = z.infer<typeof VaultValueRequestedEventSchema>;
 
 /**
+ * To the one client that holds `vaultValues`: keep `value` in the Keychain as this item's token or password and answer with
+ * `completeVaultValueStore` (13.3). The only event that carries a value; it goes to that one client and is never logged.
+ */
+export const VaultValueStoreRequestedEventSchema = EventBaseSchema.extend({
+  type: z.literal("vaultValueStoreRequested"),
+  requestId: z.string(),
+  itemId: z.string(),
+  field: z.enum(["token", "password"]),
+  value: z.string(),
+});
+export type VaultValueStoreRequestedEvent = z.infer<typeof VaultValueStoreRequestedEventSchema>;
+
+/**
  * To the one client that holds `vaultValues`: the picture of a tab at `imagePath` (a file the Host wrote, 0600, removed when the use
  * ends) shows a QR code for a one-time code; read it, keep its seed in the Keychain for `itemId`, and answer with `completeVaultOtpEnroll`.
  */
@@ -140,5 +170,6 @@ export const VaultOtpEnrollRequestedEventSchema = EventBaseSchema.extend({
 });
 export type VaultOtpEnrollRequestedEvent = z.infer<typeof VaultOtpEnrollRequestedEventSchema>;
 
-export const VaultErrorCodeSchema = z.enum(["vaultNotFound", "vaultInvalid", "vaultNameTaken", "vaultWriteFailed"]);
+/** `vaultAppUnavailable` and `vaultKeychainFailed` answer only `createVaultItemWithValue`: no app took the value, or its Keychain did not. */
+export const VaultErrorCodeSchema = z.enum(["vaultNotFound", "vaultInvalid", "vaultNameTaken", "vaultWriteFailed", "vaultAppUnavailable", "vaultKeychainFailed"]);
 export type VaultErrorCode = z.infer<typeof VaultErrorCodeSchema>;

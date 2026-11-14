@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CommandEnvelopeSchema, EventEnvelopeVariantSchema } from "../protocol.js";
-import { VAULT_COMMAND_TYPES, VAULT_OPEN_COMMAND_TYPES, VaultCommandResultEventSchema, VaultCommandSchema, VaultOtpEnrollRequestedEventSchema, VaultSnapshotEventSchema, VaultValueRequestedEventSchema } from "./vault-protocol.js";
+import { VAULT_COMMAND_TYPES, VAULT_OPEN_COMMAND_TYPES, VaultCommandResultEventSchema, VaultCommandSchema, VaultOtpEnrollRequestedEventSchema, VaultSnapshotEventSchema, VaultValueRequestedEventSchema, VaultValueStoreRequestedEventSchema } from "./vault-protocol.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../contracts/vault");
 const read = (directory: string): Array<{ name: string; data: { type: string } }> =>
@@ -19,6 +19,7 @@ const HOST_EVENTS = {
   vaultCommandResult: VaultCommandResultEventSchema,
   vaultValueRequested: VaultValueRequestedEventSchema,
   vaultOtpEnrollRequested: VaultOtpEnrollRequestedEventSchema,
+  vaultValueStoreRequested: VaultValueStoreRequestedEventSchema,
 } as const;
 
 describe("contracts/vault (the app and the Host)", () => {

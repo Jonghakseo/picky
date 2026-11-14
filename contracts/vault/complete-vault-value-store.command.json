@@ -1,0 +1,6 @@
+{
+  "id": "vault-cmd-store-601",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultValueStore",
+  "requestId": "vault-value-31"
+}

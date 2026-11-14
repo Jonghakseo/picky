@@ -1,0 +1,21 @@
+{
+  "id": "vault-cli-add-601",
+  "protocolVersion": "2026-08-25",
+  "type": "createVaultItemWithValue",
+  "item": {
+    "id": "b2000000-0000-4000-8000-000000000001",
+    "name": "Linear API",
+    "kind": "token",
+    "target": {
+      "hosts": [
+        "api.linear.app"
+      ],
+      "header": "Authorization",
+      "prefix": "Bearer "
+    },
+    "subject": "main",
+    "approval": "notify",
+    "notifySeconds": 10
+  },
+  "value": "fixture-not-a-real-token"
+}

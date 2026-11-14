@@ -176,6 +176,7 @@ final class PickyVaultStore: ObservableObject {
         case .commandResult(let result): resolve(result.commandId, with: .success(result))
         case .valueRequested(let request): answer(request)
         case .otpEnrollRequested(let request): enroll(request)
+        case .valueStoreRequested(let request): keep(request)
         }
     }
 
@@ -788,6 +789,60 @@ final class PickyVaultStore: ObservableObject {
                 try await self.environment.send(command)
             } catch {
                 self.environment.log("vault value answer not sent request=\(requestID)")
+            }
+        }
+    }
+
+    /// Keeps the value of an item `picky vault-add` made (docs/vault-implementation.md 13.3). The Host created the item before it
+    /// asked, turned off, and turns it on when this answers; when the Keychain does not take the value the Host removes the item.
+    /// The value is written and dropped: it is in no log line and no state of this store.
+    private func keep(_ request: PickyVaultValueStoreRequest) {
+        let values = environment.values
+        let requestID = request.requestId
+        let itemID = request.itemId
+        let generation = connectionGeneration
+        let slot: PickyVaultValueSlot? = switch request.field {
+        case PickyVaultValueField.token: .token
+        case PickyVaultValueField.password: .password
+        default: nil
+        }
+        // The Host's list reaches this connection before the request does. Should it not have, the Host still has the item, and
+        // the cleanup of values without an item must leave this one alone until the list shows it.
+        let wasListed = item(id: itemID) != nil
+        if !wasListed, unconfirmedAdds[itemID] == nil { unconfirmedAdds[itemID] = .succeeded }
+        let value = request.value
+        answers[requestID] = Task { @MainActor [weak self] in
+            var kept = false
+            if let slot {
+                // The Keychain call can wait on the system, so it leaves the main actor.
+                let write = await Task.detached { Result { try values.write(value, itemID: itemID, slot: slot) } }.value
+                switch write {
+                case .success: kept = true
+                case .failure(let error): self?.environment.log("vault value not kept item=\(itemID) error=\(Self.describe(error))")
+                }
+            }
+            guard let self else { return }
+            defer { self.answers[requestID] = nil }
+            // A request belongs to the connection it came on. The Host that asked is gone, and the first list of the next one says
+            // whether the item is there: the cleanup it runs takes the value when it is not.
+            guard self.connectionGeneration == generation else {
+                self.environment.log("vault value store answer dropped, the connection changed request=\(requestID)")
+                return
+            }
+            // The Host gave up waiting and removed the item while the Keychain was written: the value is nobody's.
+            if kept, wasListed, self.item(id: itemID) == nil {
+                await self.deleteValues([itemID], because: "the item was removed before its value was kept")
+                kept = false
+            }
+            if kept {
+                self.itemsWithoutValue.remove(itemID)
+            } else if !wasListed, self.unconfirmedAdds[itemID] == .succeeded {
+                self.unconfirmedAdds[itemID] = nil
+            }
+            do {
+                try await self.environment.send(kept ? .completeVaultValueStore(requestID) : .failVaultValueStore(requestID))
+            } catch {
+                self.environment.log("vault value store answer not sent request=\(requestID)")
             }
         }
     }

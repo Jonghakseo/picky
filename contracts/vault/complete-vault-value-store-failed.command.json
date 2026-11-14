@@ -1,0 +1,7 @@
+{
+  "id": "vault-cmd-store-602",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultValueStore",
+  "requestId": "vault-value-32",
+  "errorCode": "vaultKeychainFailed"
+}

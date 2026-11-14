@@ -37,12 +37,16 @@ export interface CreateTaskInput {
   decisionId?: string;
   /** Chosen by the main agent; the model is resolved when the revision starts. */
   tier?: TaskTier;
+  /** The creating turn began from outside text (`TaskRecord.external`). */
+  external?: boolean;
 }
 
 export interface EditTaskOptions {
   snapshot?: TaskContextSnapshot;
   /** A new tier for this and later revisions; omitted keeps the current one. */
   tier?: TaskTier;
+  /** The instruction comes from a turn that began from outside text; marks the Task for good (`TaskRecord.external`). */
+  external?: boolean;
 }
 
 const copy = (record: TaskRecord): TaskRecord => structuredClone(record);
@@ -136,6 +140,7 @@ export class TaskManager {
       ...(input.origin ? { origin: input.origin } : {}),
       ...(input.decisionId ? { decisionId: input.decisionId } : {}),
       ...(input.tier ? { tier: input.tier } : {}),
+      ...(input.external ? { external: true as const } : {}),
       ...this.options.store.paths(id),
     };
     this.options.store.writeContext(id, snapshot);
@@ -146,7 +151,7 @@ export class TaskManager {
   }
 
   /** Revision invalidation happens synchronously, before any abort/evaluation awaits. */
-  async edit(id: string, instruction: string, { snapshot, tier }: EditTaskOptions = {}): Promise<TaskRecord> {
+  async edit(id: string, instruction: string, { snapshot, tier, external }: EditTaskOptions = {}): Promise<TaskRecord> {
     this.assertOpen();
     if (!instruction.trim()) throw new Error("Edit instruction cannot be empty");
     const record = this.require(id);
@@ -155,6 +160,7 @@ export class TaskManager {
     const revision = record.revision;
     record.instructions.push(instruction);
     if (tier) record.tier = tier;
+    if (external) record.external = true;
     record.report = undefined;
     record.error = undefined;
     record.cleanup = undefined;

@@ -27,6 +27,11 @@ export const ENV_TASK_SCOPE_APPROVED = "PICKY_TASK_SCOPE_APPROVED";
  * token there. Not `PICKY_APP_SUPPORT_DIR`: that name would make every `picky` and Pi process the worker starts act for this Picky.
  */
 export const ENV_TASK_APP_SUPPORT_DIR = "PICKY_TASK_APP_SUPPORT_DIR";
+/**
+ * The worker's proof for its Vault tools (`worker-vault`, `vault-calls`): a random key the primary made for this worker process.
+ * Absent when the Task has no Vault (a meeting's Task), and then the tools are not registered.
+ */
+export const ENV_TASK_VAULT_KEY = "PICKY_TASK_VAULT_KEY";
 
 /**
  * Delegation tools that would spawn another agent layer from inside a Task. Matched case

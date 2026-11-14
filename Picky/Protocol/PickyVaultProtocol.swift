@@ -455,11 +455,20 @@ nonisolated struct PickyVaultRequester: Decodable, Equatable, Sendable {
     let sessionId: String
     /// A name people read: the Pickle's title.
     let label: String?
+    /// The title of the main agent's Task that asked (docs/vault-implementation.md 15). Nil when the agent itself asked.
+    let task: String?
 
-    init(kind: PickyVaultRequesterKind, sessionId: String, label: String? = nil) {
+    init(kind: PickyVaultRequesterKind, sessionId: String, label: String? = nil, task: String? = nil) {
         self.kind = kind
         self.sessionId = sessionId
         self.label = label
+        self.task = task
+    }
+
+    /// The Task's title when the main agent's Task asked and has one to show.
+    var taskTitle: String? {
+        guard kind != .pickle, let title = task?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+        return title
     }
 }
 

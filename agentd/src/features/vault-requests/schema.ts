@@ -39,6 +39,8 @@ export const VaultUseApprovalPresentationSchema = z.object({
   params: z.object({
     item: z.string(),
     requesterKind: z.enum(["main", "pickle"]),
+    /** The title of the main agent's Task that asks (docs/vault-implementation.md 15); absent when the agent itself asks. */
+    requesterTask: z.string().optional(),
     requesterLabel: z.string().optional(),
     target: z.string(),
     scopes: z.array(z.enum(["once", "session", "always"])),

@@ -1,0 +1,15 @@
+{
+  "id": "cli-7f0f3a52-0d3e-4d0c-9d0b-2c7c0a6b1e11",
+  "protocolVersion": "2026-08-25",
+  "type": "runTaskVaultTool",
+  "taskId": "task-0b6f7f0e-2c59-4c58-8f4c-2f6f0a3c9d21",
+  "key": "c2FtcGxlLWtleS1mb3ItYS1maXh0dXJlLW9ubHk",
+  "callId": "toolu_01ExampleCall",
+  "tool": "vault_run_command",
+  "params": {
+    "item": "ElevenLabs",
+    "env": "ELEVENLABS_API_KEY",
+    "command": "python3 narrate.py --voice Rachel --out narration.mp3",
+    "timeoutSeconds": 300
+  }
+}

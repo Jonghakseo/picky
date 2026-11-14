@@ -78,6 +78,8 @@ struct PickyExtensionUiPresentationParams: Codable, Equatable {
     var item: String? = nil
     var requesterKind: String? = nil
     var requesterLabel: String? = nil
+    /// The title of the main agent's Task that asks; absent when the agent itself asks.
+    var requesterTask: String? = nil
     var target: String? = nil
     var scopes: [String]? = nil
     var timeoutSeconds: Int? = nil

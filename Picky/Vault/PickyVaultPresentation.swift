@@ -258,12 +258,14 @@ enum PickyVaultListPresentation {
 // MARK: - Who asked
 
 enum PickyVaultRequesterText {
-    /// The requester as a sentence names it: "Picky", "'Release prep' Pickle", or "A Pickle" for one without a title.
+    /// The requester as a sentence names it: "Picky", "Picky's 'Price check' Task", "'Release prep' Pickle", or "A Pickle" for one
+    /// without a title.
     static func name(_ requester: PickyVaultRequester) -> String {
         let label = requester.label?.trimmingCharacters(in: .whitespacesAndNewlines)
         switch requester.kind {
         case .main, .unknown:
-            return label.flatMap { $0.isEmpty ? nil : $0 } ?? PickyMainAgentNamePolicy.defaultName
+            let main = label.flatMap { $0.isEmpty ? nil : $0 } ?? PickyMainAgentNamePolicy.defaultName
+            return requester.taskTitle.map { L10n.t("vault.requester.task.named", main, $0) } ?? main
         case .pickle:
             return label.flatMap { $0.isEmpty ? nil : L10n.t("vault.requester.pickle.named", $0) } ?? L10n.t("vault.requester.pickle")
         }

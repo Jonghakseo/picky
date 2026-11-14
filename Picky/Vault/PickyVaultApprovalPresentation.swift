@@ -34,6 +34,8 @@ struct PickyVaultApprovalPresentation: Equatable {
     let secrets: [Secret]
     let requesterKind: PickyVaultRequesterKind
     let requesterLabel: String?
+    /// The title of the main agent's Task that asks (docs/vault-implementation.md 15); nil when the agent itself asks.
+    let requesterTask: String?
     let target: String
     /// What the card offers. Never empty: "once" is always possible.
     let scopes: [Scope]
@@ -54,6 +56,8 @@ struct PickyVaultApprovalPresentation: Equatable {
         secrets = (params.secrets ?? []).compactMap(Secret.init(rawValue:))
         requesterKind = PickyVaultRequesterKind(rawValue: kind) ?? .unknown
         requesterLabel = params.requesterLabel
+        let task = params.requesterTask?.trimmingCharacters(in: .whitespacesAndNewlines)
+        requesterTask = requesterKind != .pickle && task?.isEmpty == false ? task : nil
         self.target = target
         let offered = Set((params.scopes ?? []).compactMap(Scope.init(rawValue:)))
         scopes = Scope.allCases.filter(offered.contains).nonEmptyOr([.once])
@@ -101,6 +105,7 @@ struct PickyVaultApprovalPresentation: Equatable {
             }
             return L10n.t("vault.approval.command.detail.pickleUnnamed", target)
         case .main, .unknown:
+            if let requesterTask { return L10n.t("vault.approval.command.detail.task", Self.escapeMarkdown(requesterTask), target) }
             return L10n.t("vault.approval.command.detail.main", target)
         }
     }
@@ -114,6 +119,8 @@ struct PickyVaultApprovalPresentation: Equatable {
             return L10n.t("vault.approval.card.detail.pickleUnnamed", target)
         case .main, .unknown:
             // The main agent is named by its role: its own name is the user's text, and Korean cannot pick the particle for it.
+            // One of its Tasks is named by its title, so the user knows which work is asking while the main agent sits idle.
+            if let requesterTask { return L10n.t("vault.approval.card.detail.task", Self.escapeMarkdown(requesterTask), target) }
             return L10n.t("vault.approval.card.detail.main", target)
         }
     }

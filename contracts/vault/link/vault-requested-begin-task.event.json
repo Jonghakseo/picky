@@ -1,0 +1,24 @@
+{
+  "id": "vault-link-301",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-15T06:00:01.000Z",
+  "type": "vaultRequested",
+  "requestId": "vault-31",
+  "sessionId": "picky",
+  "operation": {
+    "op": "begin",
+    "requester": {
+      "label": "Picky",
+      "externalTurn": false,
+      "hasUI": true,
+      "task": "경쟁사 가격 조사"
+    },
+    "action": {
+      "route": "http",
+      "callId": "task-0b6f7f0e-2c59-4c58-8f4c-2f6f0a3c9d21:toolu_01ExampleCall",
+      "item": "Sentry API",
+      "method": "GET",
+      "url": "https://sentry.io/api/0/projects/"
+    }
+  }
+}

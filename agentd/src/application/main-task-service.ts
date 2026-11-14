@@ -34,6 +34,8 @@ export interface MainAgentTaskHost {
   currentContext(): PickyContextPacket | undefined;
   /** Whether the running main turn was started by the user's own input. */
   turnOrigin(): MainTurnOrigin;
+  /** Whether the running main turn began from text that came in from outside (`MainAgentCoordinator.isMainTurnExternal`). */
+  turnExternal?(): boolean;
 }
 
 export interface MainTaskCompletion {
@@ -214,6 +216,10 @@ export class MainTaskService {
     return this.manager.list();
   }
 
+  hasTask(taskId: string): boolean {
+    return this.manager.has(taskId);
+  }
+
   getTask(taskId: string): TaskRecord {
     return this.manager.get(taskId);
   }
@@ -240,6 +246,7 @@ export class MainTaskService {
         ...(origin ? { origin } : {}),
         ...(input.decisionId ? { decisionId: input.decisionId } : {}),
         ...(input.tier ? { tier: input.tier } : {}),
+        ...(this.turnIsExternal() ? { external: true } : {}),
       },
       buildContextSnapshot(input.branch ?? [], requestContextFromPacket(context)),
     );
@@ -252,14 +259,20 @@ export class MainTaskService {
    * fixed; later conversation reaches the worker only through instructions like this one.
    */
   reviseTask(taskId: string, instruction: string, tier?: TaskTier): Promise<TaskRecord> {
-    return this.manager.edit(taskId, instruction, { tier });
+    return this.manager.edit(taskId, instruction, { tier, external: this.turnIsExternal() });
+  }
+
+  /** The main agent is acting in a turn that began from outside text. False when no main agent is attached (a test, a user's own action). */
+  private turnIsExternal(): boolean {
+    return this.host?.turnExternal?.() === true;
   }
 
   async resumeTask(taskId: string, instruction?: string, tier?: TaskTier): Promise<TaskRecord> {
     const record = this.manager.get(taskId);
     if (isActiveTaskStatus(record.status) || record.status === "stopping") throw new Error(`Task ${taskId} is still running`);
     if (record.handoff?.pickleSessionId) throw new Error(`Task ${taskId} was handed to Pickle ${record.handoff.pickleSessionId}; continue it there`);
-    return this.manager.edit(taskId, instruction?.trim() || RESUME_INSTRUCTION, { tier });
+    // The app resumes without an instruction; only the main agent's own words can carry outside text into the Task.
+    return this.manager.edit(taskId, instruction?.trim() || RESUME_INSTRUCTION, { tier, external: instruction?.trim() ? this.turnIsExternal() : false });
   }
 
   stopTask(taskId: string): Promise<TaskRecord> {

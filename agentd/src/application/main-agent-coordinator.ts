@@ -8,6 +8,7 @@ import { MainVisualNarrationCoordinator } from "./main-visual-narration-coordina
 import { MainTaskCompletionDelivery } from "./main-task-completion-delivery.js";
 import { REMOTE_CONTEXT_WARNING, type MainTaskCompletion, type MainTurnOrigin } from "./main-task-service.js";
 import { mapExtensionUiRequest } from "./extension-ui-request-mapper.js";
+import type { MainQuestionOutcome } from "./main-question-queue.js";
 import { buildMainAgentBootstrapPair, buildMainAgentPrompt, type BuiltPrompt } from "../prompt-builder.js";
 import type { PickyAgentSession, PickyContextPacket, PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage, PickyMainAgentModelOption, PickyMainAgentState } from "../protocol.js";
 import type { SessionStore } from "../session-store.js";
@@ -99,7 +100,9 @@ export class MainAgentCoordinator {
   private mainPendingExtensionUiRequest?: PickyExtensionUiRequest;
   // The app's own question (`askMainQuestion`) while it is the pending one: Pi does not know it, so answers and cancels
   // settle it here instead of going to the runtime handle.
-  private mainAsk?: { requestId: string; resolve: (value: unknown) => void };
+  private mainAsk?: { requestId: string; settle: (outcome: MainQuestionOutcome) => void };
+  /** Callers of `whenNoMainQuestion`, released when the pending question settles. */
+  private mainQuestionFreeWaiters: Array<() => void> = [];
   private mainThinkingBuffer = "";
   private mainActivityVisible = false;
   // Retained while visible so newly connected app sockets can restore the live main-agent strip.
@@ -181,7 +184,7 @@ export class MainAgentCoordinator {
   private createTaskCompletionDelivery(): MainTaskCompletionDelivery | undefined {
     const tasks = this.deps.options.mainTasks;
     if (!tasks) return undefined;
-    tasks.attachMainAgent({ currentContext: () => this.mainContext, turnOrigin: () => this.mainTurnOrigin });
+    tasks.attachMainAgent({ currentContext: () => this.mainContext, turnOrigin: () => this.mainTurnOrigin, turnExternal: () => this.isMainTurnExternal() });
     const delivery = new MainTaskCompletionDelivery({
       source: tasks,
       isMainBusy: () => this.mainIsProcessing || this.mainInFlightCompaction || this.mainHandle?.isCompacting === true
@@ -353,12 +356,27 @@ export class MainAgentCoordinator {
    * already pending, the question is withdrawn, or the turn ends first.
    */
   askMainQuestion(request: PickyExtensionUiRequest): Promise<unknown> {
-    if (this.mainPendingExtensionUiRequest !== undefined) return Promise.resolve({ cancelled: true });
-    return new Promise<unknown>((resolve) => {
-      this.mainAsk = { requestId: request.id, resolve };
+    return this.postMainQuestion(request).then((outcome) => ("answered" in outcome ? outcome.answered : { cancelled: true }));
+  }
+
+  /**
+   * `askMainQuestion` for a caller that has to tell a person's answer from a question that lost its place: `displaced` when another
+   * question is already pending, Pi's own question replaced it, it was withdrawn, or the turn ended first. A question that does not
+   * belong to the main turn (a Task's, `MainQuestionQueue`) asks again after that instead of taking it for a refusal.
+   */
+  postMainQuestion(request: PickyExtensionUiRequest): Promise<MainQuestionOutcome> {
+    if (this.mainPendingExtensionUiRequest !== undefined) return Promise.resolve({ displaced: true });
+    return new Promise<MainQuestionOutcome>((resolve) => {
+      this.mainAsk = { requestId: request.id, settle: resolve };
       this.mainPendingExtensionUiRequest = request;
       this.deps.emit("mainExtensionUiRequest", request);
     });
+  }
+
+  /** Resolves when the main agent has no pending question: at once when there is none, otherwise when the pending one settles. */
+  whenNoMainQuestion(): Promise<void> {
+    if (this.mainPendingExtensionUiRequest === undefined) return Promise.resolve();
+    return new Promise<void>((resolve) => { this.mainQuestionFreeWaiters.push(resolve); });
   }
 
   /** Cancels the app's pending question when it is `requestId`. */
@@ -369,7 +387,7 @@ export class MainAgentCoordinator {
 
   async answerMainExtensionUi(requestId: string, value: unknown): Promise<void> {
     if (this.mainAsk?.requestId === requestId && this.mainPendingExtensionUiRequest?.id === requestId) {
-      this.resolveMainAsk(requestId, value);
+      this.resolveMainAsk(requestId, { answered: value });
       this.settleMainPendingExtensionUi(requestId);
       return;
     }
@@ -706,15 +724,16 @@ export class MainAgentCoordinator {
   private settleMainPendingExtensionUi(requestId: string): void {
     if (this.mainPendingExtensionUiRequest?.id !== requestId) return;
     this.mainPendingExtensionUiRequest = undefined;
-    this.resolveMainAsk(requestId, { cancelled: true });
+    this.resolveMainAsk(requestId, { displaced: true });
     this.deps.emit("mainExtensionUiCancelled", requestId);
+    for (const release of this.mainQuestionFreeWaiters.splice(0)) release();
   }
 
-  private resolveMainAsk(requestId: string, value: unknown): void {
+  private resolveMainAsk(requestId: string, outcome: MainQuestionOutcome): void {
     const ask = this.mainAsk;
     if (ask?.requestId !== requestId) return;
     this.mainAsk = undefined;
-    ask.resolve(value);
+    ask.settle(outcome);
   }
 
   /** The main turn ended before it finished (cancel, interrupt, reset): the app's question for it is moot, and so is any device run it started. */
@@ -1161,7 +1180,7 @@ export class MainAgentCoordinator {
         : "picky-main";
       const request = mapExtensionUiRequest({ ...event.request, sessionId });
       // Pi's own question replaces the app's: the app's has no one left to wait for it.
-      if (this.mainAsk && this.mainAsk.requestId !== request.id) this.resolveMainAsk(this.mainAsk.requestId, { cancelled: true });
+      if (this.mainAsk && this.mainAsk.requestId !== request.id) this.resolveMainAsk(this.mainAsk.requestId, { displaced: true });
       this.mainPendingExtensionUiRequest = request;
       this.deps.emit("mainExtensionUiRequest", request);
       return;

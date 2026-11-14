@@ -5415,6 +5415,34 @@ describe("SessionSupervisor", () => {
       expect(interrupted.length).toBe(before + 1);
     });
 
+    // A question that is not the main turn's (a Task's Vault approval) has to tell a person's answer from losing its place.
+    it("tells a person's answer, a no included, from a question that lost its place, and says when the place is free again", async () => {
+      const { supervisor, mainRuntime } = await mainHarness();
+      const main = supervisor.mainQuestions();
+
+      const answered = main.postMainQuestion(appQuestion("task-q-1"));
+      await supervisor.answerMainExtensionUi("task-q-1", { cancelled: true });
+      await expect(answered).resolves.toEqual({ answered: { cancelled: true } });
+
+      const first = main.postMainQuestion(appQuestion("task-q-2"));
+      await expect(main.postMainQuestion(appQuestion("task-q-3"))).resolves.toEqual({ displaced: true });
+      let free = false;
+      void main.whenNoMainQuestion().then(() => { free = true; });
+      // Pi's own question takes the place: the first one lost it, and the place is not free yet.
+      mainRuntime.handle?.emit({ type: "extension_ui", waitsForInput: true, request: { id: "pi-q", method: "askUserQuestion", questions: [], createdAt: "2026-05-01T00:00:00.000Z" } });
+      await expect(first).resolves.toEqual({ displaced: true });
+      expect(supervisor.mainPendingExtensionUi()).toMatchObject({ id: "pi-q" });
+      expect(free).toBe(false);
+
+      await supervisor.answerMainExtensionUi("pi-q", { value: {} });
+      await vi.waitFor(() => expect(free).toBe(true));
+      await expect(main.whenNoMainQuestion()).resolves.toBeUndefined();
+
+      const cut = main.postMainQuestion(appQuestion("task-q-4"));
+      await supervisor.abortMainAgent();
+      await expect(cut).resolves.toEqual({ displaced: true });
+    });
+
     it("tells the server the turn ended early on a reset", async () => {
       const { supervisor, settled, interrupted } = await mainHarness();
       const answer = supervisor.askMainQuestion(appQuestion("app-q-reset"));

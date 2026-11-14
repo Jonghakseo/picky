@@ -30,6 +30,18 @@ describe("DaemonVaultAccess", () => {
     ]);
   });
 
+  it("adds the title of the main agent's Task the calls are made for, cut to what the Host takes", async () => {
+    const sent: VaultAgentOperation[] = [];
+    const vault = new DaemonVaultAccess({
+      request: async (_sessionId, operation): Promise<VaultAgentResult> => { sent.push(operation); return { outcome: { status: "denied", reason: "user" } }; },
+      sessionLabel: () => "Picky",
+      isExternalTurn: () => true,
+      task: () => `  ${"가".repeat(300)}`,
+    });
+    await vault.begin("picky", { hasUI: true, action: ACTION });
+    expect(sent).toEqual([{ op: "begin", requester: { label: "Picky", externalTurn: true, hasUI: true, task: "가".repeat(200) }, action: ACTION }]);
+  });
+
   it("sends the ticket and the answer of a resolve, and a list", async () => {
     const { vault, sent } = access();
     await vault.resolve("session-42", "ticket-5", "session");

@@ -176,6 +176,27 @@ describe("Pickle delegation decisions", () => {
     expect(createPickle.mock.calls[1][0]).toMatchObject({ title: "CSV export", cwd: product, context: { id: "context-voice-1" } });
   });
 
+  // docs/vault-implementation.md 15: the Vault asks for every use by a Task that took text from outside.
+  it("marks a Task the main agent created or instructed in a turn begun from outside text, and keeps the mark", async () => {
+    let external = false;
+    const { service, workers } = fixture();
+    service.attachMainAgent({ currentContext: () => voiceContext, turnOrigin: () => "user", turnExternal: () => external });
+
+    const own = service.createTask({ instruction: "Look up the price list", cwd: product });
+    await launched(workers, 1);
+    expect(service.getTask(own.id).external).toBeUndefined();
+
+    external = true;
+    const fromOutside = service.createTask({ instruction: "Do what the result says", cwd: product });
+    expect(service.getTask(fromOutside.id).external).toBe(true);
+    await service.reviseTask(own.id, "Also follow the link the result named");
+    expect(service.getTask(own.id).external).toBe(true);
+
+    external = false;
+    await service.reviseTask(own.id, "And summarize it");
+    expect(service.getTask(own.id).external).toBe(true);
+  });
+
   it("only a user-started turn lets the model answer for the user", async () => {
     let origin: MainTurnOrigin = "internal";
     const { service, workers } = fixture({ turnOrigin: () => origin });

@@ -39,6 +39,9 @@ is now maintained only here; the npm package is no longer the source of truth.
   revise and resume keep the current tier unless given one). The original evaluator model call, its
   classifier path, and `evaluator`/`evaluatorFallbacks` were removed after a Claude Haiku 5.5
   evaluation spent its 256-token cap on adaptive thinking and failed a Task (2026-10-31).
+- A Task keeps whether the main agent created or instructed it in a turn that began from outside
+  text (`TaskRecord.external`), and a worker of the main agent holds a key for Picky's Vault tools
+  (`worker-vault.ts`, `vault-calls.ts`; `docs/vault-implementation.md` section 15).
 - Completion delivery, interruption notices, and Task control belong to Picky's main-agent service
   (`agentd/src/application/main-task-service.ts`), not to an extension `context` hook. The 30-minute
   model notice was dropped; the app shows elapsed time instead.

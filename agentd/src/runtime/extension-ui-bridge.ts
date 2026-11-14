@@ -78,7 +78,7 @@ interface AskUserQuestion {
   default?: string | string[];
 }
 
-interface AskUserQuestionRequest {
+export interface AskUserQuestionRequest {
   title?: string;
   description?: string;
   questions: AskUserQuestion[] | string;
@@ -447,7 +447,8 @@ function editorTextValue(value: unknown): string {
   return String(value);
 }
 
-function normalizeAskUserQuestionRequest(request: AskUserQuestionRequest, timeout?: number): Record<string, unknown> {
+/** The payload of an `askUserQuestion` request as clients receive it: questions with an id each, options as value and label. */
+export function normalizeAskUserQuestionRequest(request: AskUserQuestionRequest, timeout?: number): Record<string, unknown> {
   return {
     title: request.title,
     description: request.description,

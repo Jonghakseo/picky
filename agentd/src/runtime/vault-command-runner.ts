@@ -22,6 +22,8 @@ export interface VaultCommandRun {
   cwd: string;
   /** The environment variable the command reads the token from, and the token. */
   env: { name: string; value: string };
+  /** The environment the variable is added to. This process's own when absent; a Task's worker has another (`taskWorkerCommandEnvironment`). */
+  baseEnv?: NodeJS.ProcessEnv | undefined;
   timeoutSeconds?: number | undefined;
   signal?: AbortSignal | undefined;
 }
@@ -51,7 +53,7 @@ export function runVaultCommand(run: VaultCommandRun): Promise<VaultCommandResul
     // Its own process group, so a stop reaches what the command started too.
     const child = spawn(shell(), ["-c", run.command], {
       cwd: run.cwd,
-      env: { ...process.env, [run.env.name]: run.env.value },
+      env: { ...(run.baseEnv ?? process.env), [run.env.name]: run.env.value },
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
     });

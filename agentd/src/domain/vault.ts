@@ -269,6 +269,8 @@ export function vaultSecretSettings(item: VaultItem, secret: VaultSecret): { app
 // MARK: Who, grants, notices, uses
 
 export const VaultRequesterKindSchema = z.enum(["main", "pickle"]);
+/** A Task's title as the Vault shows it; a longer one is cut by whoever sends it. */
+export const VAULT_TASK_TITLE_MAX = 200;
 export type VaultRequesterKind = z.infer<typeof VaultRequesterKindSchema>;
 
 export const VaultRequesterSchema = z.object({
@@ -276,6 +278,8 @@ export const VaultRequesterSchema = z.object({
   sessionId: z.string().min(1),
   /** The session's name for people: the main agent's display name or the Pickle's title. */
   label: z.string().optional(),
+  /** Set when a Task of the main agent asks (docs/vault-implementation.md 15): the Task's title. The rules still see the main agent. */
+  task: z.string().min(1).max(VAULT_TASK_TITLE_MAX).optional(),
 });
 export type VaultRequester = z.infer<typeof VaultRequesterSchema>;
 
@@ -436,6 +440,8 @@ export const VaultAgentOperationSchema = z.discriminatedUnion("op", [
       externalTurn: z.boolean(),
       /** The session has a dialog surface to ask on. */
       hasUI: z.boolean(),
+      /** The title of the main agent's Task that asks (15). Only the primary sends it; it is ignored for a Pickle. */
+      task: z.string().min(1).max(VAULT_TASK_TITLE_MAX).optional(),
     }),
     action: VaultActionSchema,
   }),

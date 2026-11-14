@@ -29,6 +29,14 @@ export class PickyCliConnectionError extends Error {
   }
 }
 
+/** The caller's `signal` aborted before the daemon answered. */
+export class PickyCliAbortedError extends Error {
+  constructor(public readonly commandType: string) {
+    super(`Stopped waiting for the daemon's response to ${commandType}`);
+    this.name = "PickyCliAbortedError";
+  }
+}
+
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_REPLY_TIMEOUT_MS = 120_000;
 
@@ -45,6 +53,8 @@ export async function sendCommand<T>(
   options: {
     matchEvent: (event: EventEnvelope, commandId: string) => T | null;
     timeoutMs?: number;
+    /** Gives up when it aborts: the connection is closed, which is how the daemon learns of it. Rejects with `PickyCliAbortedError`. */
+    signal?: AbortSignal;
   },
 ): Promise<T> {
   const commandId = `cli-${randomUUID()}`;
@@ -59,12 +69,21 @@ export async function sendCommand<T>(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      options.signal?.removeEventListener("abort", onAbort);
       try { ws.close(); } catch { /* swallow — already closing */ }
       action();
     };
     const timer = setTimeout(() => {
       finish(() => reject(new PickyCliTimeoutError(command.type, timeoutMs)));
     }, timeoutMs);
+    const onAbort = (): void => finish(() => reject(new PickyCliAbortedError(command.type)));
+    if (options.signal?.aborted) onAbort();
+    else options.signal?.addEventListener("abort", onAbort, { once: true });
+
+    // The daemon (or the Host in front of it) went away before it answered: no answer will come on this connection.
+    ws.on("close", () => {
+      finish(() => reject(new PickyCliConnectionError(`The connection to picky-agentd at ${connection.url} closed before it answered ${command.type}`, undefined, sent)));
+    });
 
     ws.on("error", (error) => {
       finish(() => reject(new PickyCliConnectionError(`Failed to talk to picky-agentd at ${connection.url}: ${(error as Error).message}`, error, sent)));

@@ -1,0 +1,9 @@
+{
+  "id": "evt-task-vault-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-15T06:00:04.000Z",
+  "type": "taskVaultToolResult",
+  "commandId": "cli-7f0f3a52-0d3e-4d0c-9d0b-2c7c0a6b1e12",
+  "ok": false,
+  "errorMessage": "This Task cannot use the Vault right now. Report status blocked with what you need."
+}

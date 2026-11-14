@@ -412,7 +412,7 @@ struct PickyConversationRuntimeControlsView: View {
                 Text(title)
             }
             .labelsHidden()
-            .toggleStyle(.switch)
+            .toggleStyle(.pickySwitch)
             .controlSize(.mini)
             .disabled(isDisabled)
         }
@@ -705,7 +705,7 @@ struct PickyConversationRuntimeControlsView: View {
                                 get: { isScopeStaged(model) },
                                 set: { selected in onSetStagedScopePattern(model.pattern, selected) }
                             ))
-                            .toggleStyle(.checkbox)
+                            .toggleStyle(.pickyCheckbox)
                             .font(PickyHUDTypography.meta)
                             .frame(maxWidth: .infinity, minHeight: PickyComposerToolbarMetrics.runtimePickerRowHeight, alignment: .leading)
                             .contentShape(Rectangle())

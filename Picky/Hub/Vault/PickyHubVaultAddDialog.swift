@@ -107,9 +107,8 @@ struct PickyHubVaultAddDialog: View {
                 Spacer(minLength: 0)
                 Toggle(L10n.t("vault.agentUse.title"), isOn: $values.enabled)
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(.pickySwitch(.hub))
                     .controlSize(.small)
-                    .tint(PickyHubTheme.Colors.action)
             }
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 PickyHubMenuPicker(title: L10n.t("vault.subject.label"), selection: $values.subject, options: PickyVaultSubjectChoice.menuOptions)

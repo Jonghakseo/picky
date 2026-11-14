@@ -433,9 +433,8 @@ struct PickyHubVaultRow: View {
     private var enabledToggle: some View {
         Toggle(L10n.t("vault.row.enabled"), isOn: Binding(get: { item.enabled }, set: onToggle))
             .labelsHidden()
-            .toggleStyle(.switch)
+            .toggleStyle(.pickySwitch(.hub))
             .controlSize(.small)
-            .tint(PickyHubTheme.Colors.action)
             .help(L10n.t(item.enabled ? "vault.row.enabled.help.on" : "vault.row.enabled.help.off"))
     }
 

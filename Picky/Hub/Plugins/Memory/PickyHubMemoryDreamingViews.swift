@@ -27,8 +27,7 @@ struct PickyHubMemoryDreamingCard: View {
                     set: { enabled in Task { await model.setEnabled(enabled) } }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(PickyHubTheme.Colors.action)
+                .toggleStyle(.pickySwitch(.hub))
                 .disabled(model.state == nil || model.isSending)
             }
             if let state = model.state, state.enabled || state.proposal != nil || state.undo != nil {

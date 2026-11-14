@@ -939,9 +939,8 @@ struct PickyHubMeetingPlannedPanel: View {
                     Spacer(minLength: 0)
                     Toggle(L10n.t("hub.meetings.autoRecord"), isOn: Binding(get: { autoRecord }, set: onSetAutoRecord))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(.pickySwitch(.hub))
                         .controlSize(.small)
-                        .tint(PickyHubTheme.Colors.action)
                 }
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)

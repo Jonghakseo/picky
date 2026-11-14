@@ -454,8 +454,7 @@ struct PickySTTVocabularySection: View {
                 Spacer(minLength: 8)
                 Toggle(L10n.t("settings.voice.stt.vocabulary.context"), isOn: $includesContextTerms)
                     .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(DS.Colors.accent)
+                    .toggleStyle(.pickySwitch)
                     .controlSize(.small)
             }
             .padding(.vertical, DS.Spacing.space2)

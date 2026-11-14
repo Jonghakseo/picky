@@ -523,9 +523,8 @@ struct PickyHubInstalledRowView: View {
             } else if row.canToggle {
                 Toggle("", isOn: Binding(get: { row.isEnabled }, set: onToggle))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(.pickySwitch(.hub))
                     .controlSize(.small)
-                    .tint(PickyHubTheme.Colors.action)
                     .help(Text("hub.plugins.installed.toggle.help"))
                     .accessibilityLabel(Text(L10n.t("hub.plugins.installed.toggle.accessibility", row.title)))
             }

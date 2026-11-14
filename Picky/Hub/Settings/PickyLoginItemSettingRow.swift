@@ -32,8 +32,7 @@ struct PickyLoginItemSettingRow: View {
                     set: { controller.setOpenAtLogin($0) }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(DS.Colors.accent)
+                .toggleStyle(.pickySwitch)
                 .controlSize(.small)
             }
             Text(l10n: noteKey)

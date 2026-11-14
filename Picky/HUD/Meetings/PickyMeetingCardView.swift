@@ -181,7 +181,7 @@ struct PickyMeetingCardView: View {
                             .pickyFont(size: 12)
                             .foregroundStyle(DS.Colors.textPrimary)
                     }
-                    .toggleStyle(.switch)
+                    .toggleStyle(.pickySwitch(.hud, showsLabel: true))
                     .controlSize(.small)
                     Spacer()
                     declineButton

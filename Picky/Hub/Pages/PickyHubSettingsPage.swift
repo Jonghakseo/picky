@@ -642,7 +642,7 @@ private struct PickyHubGeneralControls: View {
                             settingsViewModel.save()
                         }
                     ))
-                    .labelsHidden().toggleStyle(.switch).tint(PickyHubTheme.Colors.action)
+                    .labelsHidden().toggleStyle(.pickySwitch(.hub))
                 }
                 PickyHubSettingsRow(title: "hub.settings.checkUpdates", detail: "hub.settings.checkUpdates.detail", controlMaxWidth: 420, showsDivider: false) {
                     PickyHubUpdateCheckControl(updaterController: updaterController)
@@ -769,8 +769,7 @@ private struct PickyHubNotificationControls: View {
                 }
             ))
             .labelsHidden()
-            .toggleStyle(.switch)
-            .tint(PickyHubTheme.Colors.action)
+            .toggleStyle(.pickySwitch(.hub))
         }
     }
 }
@@ -868,7 +867,7 @@ private struct PickyHubAdvancedControls: View {
                         get: { settingsViewModel.settings.mainThreadWatchdogEnabled },
                         set: { enabled in settingsViewModel.settings.mainThreadWatchdogEnabled = enabled; settingsViewModel.save() }
                     ))
-                    .labelsHidden().toggleStyle(.switch).tint(PickyHubTheme.Colors.action)
+                    .labelsHidden().toggleStyle(.pickySwitch(.hub))
                 }
                 PickyHubSettingsRow(title: "hub.settings.shellCommand", detail: "hub.settings.shellCommand.detail") {
                     PickyHubButton(title: "hub.settings.shellCommand.action", role: .secondary, systemImage: "terminal", action: {

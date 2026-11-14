@@ -272,7 +272,7 @@ struct PickyHubCalendarItemDetail: View {
                 Spacer(minLength: PickyHubTheme.Spacing.related)
                 Toggle("hub.meetings.autoRecord", isOn: Binding(get: { meeting.autoRecord == true }, set: { actions.setAutoRecord(meeting, $0) }))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(.pickySwitch(.hub))
                     .controlSize(.mini)
                     .disabled(actions.busy.contains(item.id))
             }

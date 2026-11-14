@@ -341,8 +341,7 @@ struct PickyHubConnectorCard: View {
             Spacer(minLength: 0)
             Toggle(L10n.t("hub.connectors.google.confirmGmail.title"), isOn: Binding(get: { isOn }, set: onGmailConfirmation))
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(PickyHubTheme.Colors.action)
+                .toggleStyle(.pickySwitch(.hub))
                 .disabled(!presentation.actionsEnabled)
         }
     }

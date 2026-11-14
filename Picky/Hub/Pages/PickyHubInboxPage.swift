@@ -126,9 +126,8 @@ private struct PickyHubInboxContent: View {
                 }
             ))
             .labelsHidden()
-            .toggleStyle(.switch)
+            .toggleStyle(.pickySwitch(.hub))
             .controlSize(.small)
-            .tint(PickyHubTheme.Colors.action)
         }
         .fixedSize()
     }

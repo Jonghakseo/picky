@@ -216,8 +216,7 @@ private struct PickyHubMcpServerRow: View {
                 }
                 Toggle("hub.mcp.enabled", isOn: Binding(get: { server.enabled }, set: onEnabled))
                     .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(PickyHubTheme.Colors.action)
+                    .toggleStyle(.pickySwitch(.hub))
                     .disabled(isBusy)
                     .help(Text("hub.mcp.enabled.help"))
                     .accessibilityLabel(Text(L10n.t("hub.mcp.enabled.accessibility", server.name)))

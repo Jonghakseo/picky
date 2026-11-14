@@ -1045,7 +1045,7 @@ struct PickyGithubPopoverContent: View {
                         .font(PickyHUDTypography.status)
                         .foregroundColor(DS.Colors.textPrimary)
                 }
-                .toggleStyle(.checkbox)
+                .toggleStyle(.pickyCheckbox)
                 .controlSize(.small)
             }
             PickyGithubButtonRow {
@@ -1160,9 +1160,8 @@ struct PickyGithubPopoverContent: View {
                     set: { actions.setAutoManage($0, nil, nil) }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(.pickySwitch)
                 .controlSize(.mini)
-                .tint(DS.Colors.accent)
                 .disabled(locked)
             }
             if follow.lock == .watchingOff {

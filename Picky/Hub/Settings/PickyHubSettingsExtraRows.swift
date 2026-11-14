@@ -27,8 +27,7 @@ struct PickyHubLoginItemRow: View {
                     set: { controller.setOpenAtLogin($0) }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(PickyHubTheme.Colors.action)
+                .toggleStyle(.pickySwitch(.hub))
             }
             if hasFollowUp {
                 PickyHubSettingsRowContent {
@@ -86,8 +85,7 @@ struct PickyHubArchiveControls: View {
                     }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(PickyHubTheme.Colors.action)
+                .toggleStyle(.pickySwitch(.hub))
             }
             if archivedCount > 0 {
                 PickyHubSettingsDisclosureRow(

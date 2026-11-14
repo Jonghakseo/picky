@@ -168,8 +168,7 @@ struct PickyHubUsageLimitCard: View {
                 Text("usageLimits.menuBar.toggle")
                     .foregroundStyle(PickyHubTheme.Colors.textSecondary)
             }
-            .toggleStyle(.checkbox)
-            .tint(PickyHubTheme.Colors.action)
+            .toggleStyle(.pickyCheckbox(.hub))
             .pickyFont(size: PickyHubTheme.Typography.bodySmall)
         }
         .padding(PickyHubTheme.Spacing.cardInset)

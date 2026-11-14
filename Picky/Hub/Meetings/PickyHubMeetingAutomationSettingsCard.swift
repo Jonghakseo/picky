@@ -82,8 +82,7 @@ struct PickyHubMeetingAutomationSettingsCard: View {
         PickyHubSettingsRow(title: title, detail: detail, showsDivider: showsDivider) {
             Toggle(title.resolved, isOn: Binding(get: { isOn }, set: set))
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(PickyHubTheme.Colors.action)
+                .toggleStyle(.pickySwitch(.hub))
         }
     }
 }

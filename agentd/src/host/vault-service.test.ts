@@ -867,6 +867,22 @@ describe("changing several items at once (12)", () => {
     expect(store.get("login-1")?.updatedAt).toBe(stored);
   });
 
+  it("writes a patch that changes only the subject", () => {
+    service.createItems([login(1)]);
+    const before = screen.snapshots.length;
+    expect(service.updateItems(["login-1"], { subject: "main" })).toEqual(["login-1"]);
+    expect(store.get("login-1")?.subject).toBe("main");
+    expect(screen.snapshots.length - before).toBe(1);
+  });
+
+  it("writes a patch that changes only the time an approval waits, and clears it", () => {
+    service.createItems([login(1, { approval: "ask" })]);
+    expect(service.updateItems(["login-1"], { approval: "ask", askTimeoutSeconds: 60 })).toEqual(["login-1"]);
+    expect(store.get("login-1")?.askTimeoutSeconds).toBe(60);
+    expect(service.updateItems(["login-1"], { approval: "ask", askTimeoutSeconds: null })).toEqual(["login-1"]);
+    expect(store.get("login-1")?.askTimeoutSeconds).toBeUndefined();
+  });
+
   it("takes 1 to 500 ids", () => {
     expect(() => service.updateItems([], { enabled: true })).toThrowError(expect.objectContaining({ code: "vaultInvalid" }));
     expect(() => service.updateItems(Array.from({ length: 501 }, (_, n) => `id-${n}`), { enabled: true })).toThrowError(expect.objectContaining({ code: "vaultInvalid" }));

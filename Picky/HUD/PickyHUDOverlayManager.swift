@@ -525,22 +525,7 @@ final class PickyHUDOverlayManager {
 
     func makePanelEntry(displayID: CGDirectDisplayID) -> PanelEntry {
         let initialPanelWidth = panelWidth(for: displayID)
-        let hudPanel = PickyHUDPanel(
-            contentRect: NSRect(x: 0, y: 0, width: initialPanelWidth, height: collapsedHeight),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        // Sit below the menu bar (24) and the macOS Dock (`kCGDockWindowLevel` = 20)
-        // so the system chrome can cover the HUD when they overlap, while remaining
-        // above normal app windows / `.floating` panels.
-        hudPanel.level = NSWindow.Level(rawValue: 19)
-        hudPanel.isOpaque = false
-        hudPanel.backgroundColor = .clear
-        hudPanel.hasShadow = false
-        hudPanel.hidesOnDeactivate = false
-        hudPanel.isExcludedFromWindowsMenu = true
-        hudPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        let hudPanel = PickyHUDPanel(dockContentRect: NSRect(x: 0, y: 0, width: initialPanelWidth, height: collapsedHeight))
         // Unique per panel instance: a panel rebuilt for the same display after a
         // screen reconfiguration must not match key-window checks of an old root.
         let panelIdentifier = NSUserInterfaceItemIdentifier("picky-hud-\(displayID)-\(UUID().uuidString)")

@@ -53,6 +53,8 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("`picky vault-list --from-main`");
     expect(contract).toContain("`picky vault-set <name-or-id>... --from-main`");
     expect(contract).toContain("never to get past an approval, a wait, or a refusal of your own use of an item");
+    expect(contract).toContain("`picky vault-remove <name-or-id>... --from-main`");
+    expect(contract).toContain("Never pass `--yes` unless the user asked to remove those items");
   });
 
   it("teaches meeting commands with --from-main and forbids --yes deletes unless the user asked", () => {

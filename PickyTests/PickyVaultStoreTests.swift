@@ -258,6 +258,26 @@ struct PickyVaultStoreTests {
         #expect(values.itemIDs == ["a"])
     }
 
+    /// `picky vault-remove` removes on the Host without this app: the value must not wait in the Keychain for the next launch.
+    @Test func anItemThatLeavesTheListWithoutThisAppLosesItsValuesAtOnceAndTheOthersKeepTheirs() async throws {
+        let (store, host, values) = makeStore()
+        try values.write("kept", itemID: "a")
+        try values.write("removed-by-cli", itemID: "b")
+        try values.write("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP", itemID: "b", slot: .otp)
+        store.connectionStarted()
+        store.apply(snapshot(1, items: [item("a"), item("b")]))
+        await store.settleForTesting()
+        #expect(values.itemIDs == ["a", "b"])
+
+        store.apply(snapshot(2, items: [item("a")]))
+        await store.settleForTesting()
+
+        #expect(values.itemIDs == ["a"])
+        #expect(try values.read(itemID: "a", slot: .token) == "kept")
+        // The Host was told nothing: it had already removed the item.
+        #expect(host.sent(.removeVaultItem).isEmpty && host.sent(.removeVaultItems).isEmpty)
+    }
+
     @Test func aValueWrittenForAnAddStillWaitingIsNotTakenForALeftOverWhenAListWithoutTheItemArrives() async throws {
         let (store, host, values) = makeStore()
         store.connectionStarted()

@@ -571,15 +571,6 @@ describe("removing several items through the endpoint (11.7)", () => {
     expect(vault.snapshot().items).toHaveLength(2);
   });
 
-  it("is refused from a client that did not register vault", async () => {
-    vault.createItems([login(1)]);
-    const stranger = connect();
-    stranger.send(command("d1", "removeVaultItems", { itemIds: ["import-1"] }));
-    await network.quiesce();
-
-    expect(stranger.client.framesOfType("error")).toMatchObject([{ commandId: "d1", code: "vaultNotRegistered" }]);
-    expect(vault.snapshot().items).toHaveLength(1);
-  });
 });
 
 describe("changing several items through the endpoint (12)", () => {
@@ -664,16 +655,34 @@ describe("the CLI, which connects without registering (13)", () => {
     expect(vault.desktopClients).toBe(0);
   });
 
-  it("is still refused everything else: creating, removing, renaming, and reading the use log", async () => {
+  it("removes the items it names, and the app's screen is told once so it can drop their Keychain values", async () => {
+    vault.createItems([login(1), login(2), login(3)]);
+    const app = connect();
+    app.send(register("r1", ["vault"]));
+    await network.quiesce();
+    const before = app.client.framesOfType("vaultSnapshot").length;
+    const cli = connect();
+    cli.send(command("d1", "removeVaultItems", { itemIds: ["import-1", "missing", "import-3"] }));
+    await network.quiesce();
+
+    expect(cli.client.framesOfType("vaultCommandResult").at(-1)).toMatchObject({ commandId: "d1", removed: ["import-1", "import-3"] });
+    expect(cli.client.framesOfType("vaultSnapshot")).toEqual([]);
+    const snapshots = app.client.framesOfType("vaultSnapshot");
+    expect(snapshots.length - before).toBe(1);
+    expect((snapshots.at(-1)?.items as Array<{ id: string }>).map((each) => each.id)).toEqual(["import-2"]);
+  });
+
+  it("is still refused everything else: creating, the single-item commands, and reading the use log", async () => {
     vault.createItems([login(1)]);
     const cli = connect();
     cli.send(command("c1", "createVaultItem", { item: login(9) }));
-    cli.send(command("c2", "removeVaultItems", { itemIds: ["import-1"] }));
+    cli.send(command("c2", "removeVaultItem", { itemId: "import-1" }));
     cli.send(command("c3", "updateVaultItem", { itemId: "import-1", patch: { name: "Renamed" } }));
     cli.send(command("c4", "listVaultUses", {}));
+    cli.send(command("c5", "createVaultItems", { items: [login(9)] }));
     await network.quiesce();
 
-    expect(cli.client.framesOfType("error").map((frame) => [frame.commandId, frame.code])).toEqual([["c1", "vaultNotRegistered"], ["c2", "vaultNotRegistered"], ["c3", "vaultNotRegistered"], ["c4", "vaultNotRegistered"]]);
+    expect(cli.client.framesOfType("error").map((frame) => [frame.commandId, frame.code])).toEqual([["c1", "vaultNotRegistered"], ["c2", "vaultNotRegistered"], ["c3", "vaultNotRegistered"], ["c4", "vaultNotRegistered"], ["c5", "vaultNotRegistered"]]);
     expect(vault.snapshot().items).toMatchObject([{ id: "import-1", name: "site1.example.com" }]);
   });
 });

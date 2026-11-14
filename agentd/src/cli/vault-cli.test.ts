@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VaultItem } from "../domain/vault.js";
-import { buildVaultSetPatch, describeVaultItem, filterVaultItems, resolveVaultItems, VaultCliInputError } from "./vault-cli.js";
+import { buildVaultSetPatch, describeVaultItem, filterVaultItems, resolveVaultItems, VaultCliInputError, vaultRemoveConfirmation } from "./vault-cli.js";
 
 const AT = "2026-11-14T01:00:00.000Z";
 const common = { enabled: true, subject: "both", approval: "notify", notifySeconds: 5, createdAt: AT, updatedAt: AT } as const;
@@ -59,6 +59,16 @@ describe("picky vault-set: the items it names", () => {
 
   it("returns what names nothing, so the command can stop before it changes anything", () => {
     expect(resolveVaultItems(items, ["GitHub", "Gitlab", "sentry"])).toEqual({ found: [github], unknown: ["Gitlab", "sentry"] });
+  });
+});
+
+describe("picky vault-remove", () => {
+  it("names every item it would remove before --yes, so the user can be shown exactly what goes", () => {
+    const text = vaultRemoveConfirmation([github, sentry]);
+    expect(text).toContain("2 Vault items");
+    expect(text).toContain("GitHub, Sentry API");
+    expect(text).toContain("--yes");
+    expect(vaultRemoveConfirmation([shop])).toContain("1 Vault item with its stored value");
   });
 });
 

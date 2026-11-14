@@ -81,7 +81,7 @@ struct PickyHubMemoryDreamingTests {
         #expect(closed)
         #expect(reloads == 1)
         #expect(model.state?.proposal == nil)
-        #expect(model.feedback == .init(message: L10n.t("hub.memory.dreaming.feedback.appliedPartial", 1, 1), isError: false))
+        #expect(model.feedback == .init(message: L10n.t("hub.memory.dreaming.feedback.notApplied", 1), isError: false))
         let sent = try #require(client.sentCommands.last)
         #expect(sent.proposalId == proposal.id)
         #expect(sent.changeIds == ["change-merge", "change-add"])

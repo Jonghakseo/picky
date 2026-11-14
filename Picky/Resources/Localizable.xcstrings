@@ -51834,46 +51834,18 @@
         }
       }
     },
-    "hub.memory.dreaming.feedback.applied": {
+    "hub.memory.dreaming.feedback.notApplied": {
       "localizations": {
         "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Applied %lld suggestion."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Applied %lld suggestions."
-                }
-              }
-            }
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not applied because their memories changed: %lld."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "제안 %lld개를 적용했어요."
-          }
-        }
-      }
-    },
-    "hub.memory.dreaming.feedback.appliedPartial": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Applied: %1$lld. Not applied because their memories changed: %2$lld."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "제안 %1$lld개를 적용했어요. %2$lld개는 그사이 메모리가 바뀌어 적용하지 않았어요."
+            "value": "%lld개는 그사이 메모리가 바뀌어 적용하지 않았어요."
           }
         }
       }

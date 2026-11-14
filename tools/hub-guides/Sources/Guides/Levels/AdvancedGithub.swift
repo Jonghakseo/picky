@@ -14,8 +14,7 @@ enum AdvGithub {
     static let sessionID = "login"
     static let repo = "you/shop"
     static var prTitle: String { tr("로그인 테스트 고치기", "Fix login tests") }
-    /// The Host's response styles in the guide's language: the popover's caption names one. (Step 1 crops the Hub card above its
-    /// "Response style" list so the followed rows its caption talks about stay in view.)
+    /// The Host's response styles in the guide's language: the popover's caption names one.
     static var styles: [PickyGithubResponseStyle] { F.styles(language: StageLang.isEnglish ? .en : .ko) }
     static var askStyleName: String { tr("물어보고 대응", "Ask first") }
 
@@ -44,30 +43,6 @@ enum AdvGithub {
         )
     }
 
-    /// The followed PRs the Hub card lists. Seven rows, so the list scrolls inside the card.
-    static var followedRows: [PickyHubGithubFollowedRow] {
-        func row(_ summary: PickyGithubPullRequestSummary, _ pickle: String, unread: Bool = false) -> PickyHubGithubFollowedRow {
-            .make(.init(sessionID: pickle, summary: summary, hasUnreadActivity: unread), pickleTitle: pickle)
-        }
-        let shop = repo
-        return [
-            row(readySummary, tr("로그인 테스트 수정", "Fix login tests")),
-            row(F.summary(repo: shop, number: 479, title: tr("웹훅 재시도 간격 늘리기", "Webhook backoff"), reviewDecision: .reviewRequired),
-                tr("웹훅 재시도 조사", "Webhook retries")),
-            row(F.summary(repo: shop, number: 475, title: tr("의존성 한꺼번에 올리기", "Bump dependencies"),
-                          ci: F.ci(.failing, total: 8, passed: 7, failing: 1), activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "build")),
-                tr("의존성 업데이트", "Update deps"), unread: true),
-            row(F.summary(repo: shop, number: 471, title: tr("랜딩 카피 문구 다듬기", "Polish landing copy"), reviewDecision: .changesRequested),
-                tr("랜딩 카피 리뷰", "Copy review")),
-            row(F.summary(repo: shop, number: 466, title: tr("디자인 QA 수정 반영", "Apply design QA fixes"), reviewDecision: .approved),
-                tr("디자인 QA", "Design QA")),
-            row(F.summary(repo: shop, number: 461, title: tr("주간 지표 쿼리 정리", "Tidy the weekly metrics query"), isDraft: true),
-                tr("주간 지표 리포트", "Weekly report")),
-            row(F.summary(repo: shop, number: 455, title: tr("결제 캐시 플래그 정리", "Clean up the payment cache flag"), state: .merged, reviewDecision: .approved),
-                tr("결제 캐시 정리", "Payment cache")),
-        ]
-    }
-
     // MARK: Hub page
 
     /// The Integrations page scrolled down to the GitHub card, which sits in the second row of the services grid (below the Notion
@@ -84,7 +59,7 @@ enum AdvGithub {
                     columnCount: 2,
                     onAction: { _, _ in },
                     trailing: AnyView(PickyHubGithubCardContent(
-                        presentation: .make(update: update, now: F.now), followedRows: followedRows))
+                        presentation: .make(update: update, now: F.now)))
                 )
             }
         }

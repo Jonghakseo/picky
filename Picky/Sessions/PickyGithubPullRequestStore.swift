@@ -94,14 +94,6 @@ final class PickyGithubPullRequestStore {
         static let inert = Environment(send: { _ in }, log: { _ in })
     }
 
-    /// One row of the Hub card's list.
-    struct FollowedRow: Equatable, Identifiable {
-        let sessionID: String
-        let summary: PickyGithubPullRequestSummary
-        let hasUnreadActivity: Bool
-        var id: String { "\(sessionID)|\(summary.id)" }
-    }
-
     /// The user unlinked a pull request: the HUD shows the undo toast.
     struct UnlinkNotice: Equatable {
         let sessionID: String
@@ -118,8 +110,6 @@ final class PickyGithubPullRequestStore {
 
     /// The card's switch, as the Host last sent it.
     private(set) var watching = true
-    /// Counts every change to which sessions follow what, for views that list them (the Hub card).
-    private(set) var listRevision = 0
 
     @ObservationIgnored let unlinkNotices = PassthroughSubject<UnlinkNotice, Never>()
     @ObservationIgnored let relinkFailureNotices = PassthroughSubject<RelinkFailureNotice, Never>()
@@ -188,21 +178,6 @@ final class PickyGithubPullRequestStore {
         return model
     }
 
-    /// The Pickles that follow a pull request, for the Hub card. New activity first, then open pull requests.
-    var followedRows: [FollowedRow] {
-        _ = listRevision
-        let rows = models.values.compactMap { model -> FollowedRow? in
-            guard let summary = model.primary else { return nil }
-            return FollowedRow(sessionID: model.sessionID, summary: summary, hasUnreadActivity: model.hasUnreadActivity)
-        }
-        return rows.sorted { lhs, rhs in
-            if lhs.hasUnreadActivity != rhs.hasUnreadActivity { return lhs.hasUnreadActivity }
-            let lhsOpen = lhs.summary.state == .open, rhsOpen = rhs.summary.state == .open
-            if lhsOpen != rhsOpen { return lhsOpen }
-            return lhs.id < rhs.id
-        }
-    }
-
     // MARK: - Host connection and events
 
     /// The connection to the Host came up (or came back).
@@ -236,19 +211,17 @@ final class PickyGithubPullRequestStore {
             watching = update.watching
             for model in models.values where model.watching != watching { model.watching = watching }
         }
-        var touched = false
         let named = Set(update.sessions.map(\.sessionId))
         if update.full {
             // A full picture replaces everything: a session it does not name follows nothing.
             for (id, model) in models where !named.contains(id) {
-                touched = clear(model) || touched
+                clear(model)
             }
         }
         for entry in update.sessions {
             let model = self.model(for: entry.sessionId)
             if model.summaries != entry.pullRequests {
                 model.summaries = entry.pullRequests
-                touched = true
             }
             // Activity that arrives while the popover is open is seen as it comes.
             if let open = openPopovers[entry.sessionId],
@@ -257,7 +230,6 @@ final class PickyGithubPullRequestStore {
             }
             if model.unlinked != entry.unlinked {
                 model.unlinked = entry.unlinked
-                touched = true
             }
             // A reviewer who answered the new request (or whose request was taken back) is no longer "asked again" by this popover.
             let stillAsked = Self.stillAskedAgain(model.requestedAgain, in: entry.pullRequests)
@@ -273,7 +245,6 @@ final class PickyGithubPullRequestStore {
             }
         }
         if update.full { dropIdleModels() }
-        if touched { listRevision &+= 1 }
     }
 
     /// The logins of `asked` that the popover still shows as "다시 요청했어요": a review is still asked of them, and the review they
@@ -296,12 +267,11 @@ final class PickyGithubPullRequestStore {
         }
     }
 
-    private func clear(_ model: PickyGithubSessionModel) -> Bool {
-        guard !model.summaries.isEmpty || !model.unlinked.isEmpty else { return false }
+    private func clear(_ model: PickyGithubSessionModel) {
+        guard !model.summaries.isEmpty || !model.unlinked.isEmpty else { return }
         model.summaries = []
         model.unlinked = []
         model.detail = nil
-        return true
     }
 
     func apply(_ detail: PickyGithubPullRequestDetail) {

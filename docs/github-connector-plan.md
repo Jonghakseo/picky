@@ -56,7 +56,7 @@ Hub > 통합의 서비스 카드 목록(`Picky/Hub/Plugins/PickyHubConnectorsSec
 | 로그인 필요 | `gh auth status --json hosts`에 `github.com`의 성공한 활성 계정이 없음 | GitHub 계정으로 로그인해 주세요 | GitHub 로그인 |
 | 로그인 중 | 4.3 진행 | 일회용 코드와 남은 시간 | 취소 |
 | 권한 부족 | 활성 계정의 `scopes`에 `repo`가 없음 | 비공개 저장소 PR을 읽을 권한이 없어요 | 권한 추가 |
-| 연결됨 | 위 조건을 모두 통과 | 연결됨 · @계정 | 없음. PR 지켜보기 켜기·끄기, 지켜보는 PR 수 |
+| 연결됨 | 위 조건을 모두 통과 | 연결됨 · @계정 | 없음. PR 지켜보기 켜기·끄기 |
 
 - 카드의 보조 줄에 지금 쓰는 `gh`의 출처를 작게 적는다("Homebrew의 gh", "Picky가 받은 gh"). 문제가 생겼을 때 사용자가 어느 `gh`인지 알 수 있게 한다.
 - 연결 해제 버튼은 두지 않는다. 로그아웃은 Picky가 아니라 `gh`의 일이고, Picky가 `gh auth logout`을 대신하면 Pickle의 작업까지 끊긴다. 대신 "PR 지켜보기"를 끌 수 있다.
@@ -433,7 +433,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
   - 자동관리 스위치는 통합 카드의 스위치가 꺼졌을 때(통합 열기 링크, `picky://hub/integrations`)와 병합·닫힘 뒤에 잠긴다.
 - **연결 끊기.** Host에 바로 보내고, 보관 되돌리기와 같은 토스트(`PickyHUDArchiveUndoToast`의 새 종류)가 6초 동안 "되돌리기"를 준다. 맥락 상세의 링크 목록에는 끊은 PR이 "다시 연결"과 함께 남는다. 토스트는 포인터가 있는 화면에 뜬다.
 - **독.** 독 행에는 PR 점을 찍지 않는다(2026-11에 뺐다). 새 활동은 맥락 줄의 칩과 통합 카드 목록에만 보인다.
-- **통합 카드.** 지켜보는 PR 목록(Pickle 이름, 상태 한 줄, 행을 누르면 그 Pickle)을 채웠다. 스위치가 꺼져 있으면 목록을 숨긴다. 이 Mac에 없는 Pickle의 PR은 올리지 않는다.
+- **통합 카드.** 지켜보는 PR 목록(Pickle 이름, 상태 한 줄, 행을 누르면 그 Pickle)을 채웠다. 스위치가 꺼져 있으면 목록을 숨긴다. 이 Mac에 없는 Pickle의 PR은 올리지 않는다. 2026-11-14에 이 목록을 카드에서 뺐다. PR 상태는 각 Pickle 카드의 배지와 팝오버에서만 본다. 이 문서에서 카드의 목록이나 "Hub 행"을 말하는 문장은 그 전의 설명이다.
 - **메인 에이전트.** 사용자 안내서 도구(`read_picky_user_guide`)의 딥링크 규칙에 "GitHub(또는 Notion, Google Workspace)를 연결해 달라고 하면 `picky://hub/integrations`를 가리키고 로그인을 직접 진행하지 않는다"를 더하고, 그 경로의 설명(`PICKY_DEEP_LINK_ROUTES`)에 GitHub를 적었다. 모델에는 경로만 보이므로 규칙 문장이 실제로 일한다.
 - **검증.** 순수 정책(칩 기호, 활동 상자 모드, 병합 영역, 권한, 실패 문구), 저장소(그림 교체 규칙, 명령, 동작 상태), 프로토콜 고정 파일을 Swift Testing으로 확인한다. 렌더 갤러리(`PickyGithubPullRequestRenderGalleryTests`, 출력 경로를 요청 파일에 쓸 때만 파일을 만든다)가 production 맥락 줄 위의 칩 여섯 상태와 팝오버 열네 상태를 다크·라이트로 그린다.
 

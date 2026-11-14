@@ -16,22 +16,15 @@ struct PickyHubGithubCard: View {
     @ObservedObject var store: PickyGithubConnectorStore
     /// The response styles listed under the switch.
     @ObservedObject var styles: PickyGithubResponseStyleStore
-    /// The pull requests the Host follows. Nil where the card has none to list (renders).
-    var pullRequests: PickyGithubPullRequestStore?
-    /// A Pickle's name, nil when it is gone from this Mac: its pull request is not listed.
-    var pickleTitle: (String) -> String? = { _ in nil }
-    var onOpenPickle: (String) -> Void = { _ in }
     /// Opens the editor of a response style (nil: a new one) on the Hub's modal host.
     var onEditStyle: (String?) -> Void = { _ in }
 
     var body: some View {
         PickyHubGithubCardContent(
             presentation: store.presentation(now: Date()),
-            followedRows: followedRows,
             styleRows: styles.styles.map(PickyHubGithubStyleRow.make),
             onAction: perform,
             onWatchingChange: { store.setWatching($0) },
-            onOpenPickle: onOpenPickle,
             onEditStyle: { onEditStyle($0) },
             onAddStyle: { onEditStyle(nil) }
         )
@@ -53,12 +46,6 @@ struct PickyHubGithubCard: View {
         }
     }
 
-    private var followedRows: [PickyHubGithubFollowedRow] {
-        (pullRequests?.followedRows ?? []).compactMap { row in
-            pickleTitle(row.sessionID).map { PickyHubGithubFollowedRow.make(row, pickleTitle: $0) }
-        }
-    }
-
     private func perform(_ action: PickyGithubCardPresentation.Action) {
         switch action {
         case .prepare, .retryInstall: store.install()
@@ -75,13 +62,10 @@ struct PickyHubGithubCard: View {
 /// The card's drawing, from a presentation. No store, so a render or a test can show any state.
 struct PickyHubGithubCardContent: View {
     let presentation: PickyGithubCardPresentation
-    /// The Pickles that follow a pull request; listed while the "PR 지켜보기" switch is on.
-    var followedRows: [PickyHubGithubFollowedRow] = []
     /// The response styles, listed under the switch while it is on.
     var styleRows: [PickyHubGithubStyleRow] = []
     var onAction: (PickyGithubCardPresentation.Action) -> Void = { _ in }
     var onWatchingChange: (Bool) -> Void = { _ in }
-    var onOpenPickle: (String) -> Void = { _ in }
     var onEditStyle: (String) -> Void = { _ in }
     var onAddStyle: () -> Void = {}
 
@@ -103,9 +87,6 @@ struct PickyHubGithubCardContent: View {
                 watchToggle(isOn: watching).padding(.top, PickyHubTheme.Spacing.field)
                 if watching, !styleRows.isEmpty {
                     responseStyles.padding(.top, PickyHubTheme.Spacing.field)
-                }
-                if watching, !followedRows.isEmpty {
-                    followedPullRequests.padding(.top, PickyHubTheme.Spacing.field)
                 }
             }
             if !presentation.actions.isEmpty {
@@ -250,11 +231,6 @@ struct PickyHubGithubCardContent: View {
         }
     }
 
-    /// A row for each Pickle that follows a pull request. Pressing a row opens that Pickle.
-    private var followedPullRequests: some View {
-        PickyHubGithubFollowedList(rows: followedRows, onOpenPickle: onOpenPickle)
-    }
-
     private var actions: some View {
         PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
             ForEach(presentation.actions, id: \.action.titleKey) { button in
@@ -272,60 +248,9 @@ struct PickyHubGithubCardContent: View {
     }
 }
 
-/// The followed list under the switch. Two rows and half of the third show at once and the rest scroll inside the card, so a long
-/// list does not push the card's other controls away; the cut row tells the list scrolls. The height comes from a real row, so the
-/// cut stays at half a row with a larger text size.
-private struct PickyHubGithubFollowedList: View {
-    let rows: [PickyHubGithubFollowedRow]
-    let onOpenPickle: (String) -> Void
-    @State private var rowHeight: CGFloat = 0
-
-    private static let rowsBeforeScrolling = 2
-    private static let spacing: CGFloat = 6
-    /// The focus ring draws outside the row; the scroll view would clip it at its edges without this room.
-    private static let ringRoom = PickyHubTheme.focusRingOffset + PickyHubTheme.focusRingWidth
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Self.spacing) {
-            Text(L10n.t("hub.github.followed.heading", Int64(rows.count)))
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .accessibilityAddTraits(.isHeader)
-            if rows.count > Self.rowsBeforeScrolling {
-                ScrollView(.vertical) {
-                    rowStack.padding(Self.ringRoom)
-                }
-                .padding(-Self.ringRoom)
-                .frame(height: viewportHeight)
-            } else {
-                rowStack
-            }
-        }
-    }
-
-    /// The layout height. The scroll view itself reaches `ringRoom` past it at the top and bottom (the negative padding), and its
-    /// content starts `ringRoom` down, so the rows show from this frame's top edge to `ringRoom` below its bottom edge.
-    private var viewportHeight: CGFloat {
-        let row = rowHeight > 0 ? rowHeight : 46
-        return row * 2.5 + Self.spacing * 2 - Self.ringRoom
-    }
-
-    private var rowStack: some View {
-        VStack(alignment: .leading, spacing: Self.spacing) {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                let button = PickyHubGithubFollowedRowButton(row: row) { onOpenPickle(row.sessionID) }
-                if index == 0 {
-                    button.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
-                } else {
-                    button
-                }
-            }
-        }
-    }
-}
-
 /// One response style of the card's list: its name (the default marked), its instruction on one line, and a pencil. Pressing it opens the
-/// editor; the row answers the pointer and the keyboard like the followed rows beside it.
+/// editor; the row answers the pointer and the keyboard like the
+/// other pressable rows of this page (press style, a border in the action color while hovered, a focus ring).
 private struct PickyHubGithubStyleRowButton: View {
     let row: PickyHubGithubStyleRow
     let action: () -> Void
@@ -376,77 +301,5 @@ private struct PickyHubGithubStyleRowButton: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.accessibilityLabel)
         .accessibilityValue(row.accessibilityValue)
-    }
-}
-
-/// One row of the followed list. Pressing it opens the Pickle; the row answers the pointer and the keyboard like the other pressable
-/// rows of this page (press style, a border in the action color while hovered, a focus ring).
-private struct PickyHubGithubFollowedRowButton: View {
-    let row: PickyHubGithubFollowedRow
-    let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovering = false
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        Button(action: action) {
-            HStack(alignment: .center, spacing: 8) {
-                Image(systemName: "arrow.triangle.pull")
-                    .pickyFont(size: 12, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: "#\(row.number) \(row.title)")
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text(verbatim: row.detail)
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer(minLength: 6)
-                HStack(spacing: 4) {
-                    if row.hasUnreadActivity {
-                        Circle().fill(DS.Colors.accent).frame(width: 6, height: 6).accessibilityHidden(true)
-                    }
-                    Image(systemName: row.status.symbol)
-                        .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(color(row.status.tone))
-                        .accessibilityHidden(true)
-                    Text(verbatim: row.status.text)
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                }
-                .fixedSize()
-            }
-            .padding(.horizontal, DS.Spacing.space3)
-            .padding(.vertical, DS.Spacing.space2)
-            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.canvas))
-            .overlay(
-                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
-                    .stroke(isHovering ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.borderSoft, lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
-        }
-        .buttonStyle(PickyHubPressStyle())
-        .focused($isFocused)
-        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
-        .onHover { isHovering = $0 }
-        .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(row.accessibilityLabel)
-        .accessibilityHint(L10n.t("hub.github.followed.row.hint"))
-    }
-
-    private func color(_ tone: PickyHubGithubFollowedRow.Tone) -> Color {
-        switch tone {
-        case .neutral: PickyHubTheme.Colors.textTertiary
-        case .warning: PickyHubTheme.Colors.warning
-        case .success: PickyHubTheme.Colors.success
-        }
     }
 }

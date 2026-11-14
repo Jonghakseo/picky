@@ -127,18 +127,6 @@ struct PickyGithubPullRequestStoreTests {
         #expect(store.model(for: "a").detail == nil)
     }
 
-    @Test func theHubListPutsNewActivityFirstThenOpenPullRequests() {
-        let store = makeStore(Recorder())
-        store.apply(F.update([
-            ("merged", [F.summary(number: 1, state: .merged)], []),
-            ("quiet", [F.summary(number: 2)], []),
-            ("waiting", [F.summary(number: 3, activity: F.activity())], []),
-            ("none", [], []),
-        ]))
-        #expect(store.followedRows.map(\.sessionID) == ["waiting", "quiet", "merged"])
-        #expect(store.followedRows.first?.hasUnreadActivity == true)
-    }
-
     // MARK: Telling the Host which Pickles are shown
 
     @Test func theShownSessionsAreSentOnceInOrderAndAgainAfterAReconnect() async {
@@ -436,7 +424,7 @@ struct PickyGithubPullRequestStoreTests {
         // What the Host no longer names is empty everywhere; only the unshown, idle one's model is released.
         #expect(store.model(for: "gone") !== gone)
         #expect(store.model(for: "shown") === shown && store.model(for: "kept") === kept)
-        #expect(store.followedRows.map(\.sessionID) == ["other"])
+        #expect(store.model(for: "other").primary?.number == 9)
     }
 
     @Test func theIntegrationsLinkOpensTheCard() {

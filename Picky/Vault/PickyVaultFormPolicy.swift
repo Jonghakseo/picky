@@ -102,6 +102,15 @@ nonisolated enum PickyVaultFormPolicy {
         return .success(hosts)
     }
 
+    /// The "send to" box of a token, which may stay empty: a token tied to no destination can go to any host and into a command
+    /// (docs/vault-implementation.md 14). What is written is read as `hosts` reads it.
+    static func tokenHosts(_ text: String) -> Result<[String], PickyVaultFormIssue> {
+        switch hosts(text) {
+        case .failure(.hostsMissing): .success([])
+        case let other: other
+        }
+    }
+
     /// The sites of a login: the same reading as `hosts`, and every one needs a dot. A login's site covers its subdomains too
     /// (`google.com` also covers `accounts.google.com`), so the first label alone (`com`) would cover far too much.
     static func loginHosts(_ text: String) -> Result<[String], PickyVaultFormIssue> {
@@ -220,7 +229,7 @@ struct PickyVaultFormValues: Equatable, Sendable {
     func target() -> Result<PickyVaultTarget, PickyVaultFormIssue> {
         if kind == .login { return loginTarget() }
         let hosts: [String]
-        switch PickyVaultFormPolicy.hosts(hostsText) {
+        switch PickyVaultFormPolicy.tokenHosts(hostsText) {
         case .failure(let issue): return .failure(issue)
         case .success(let value): hosts = value
         }

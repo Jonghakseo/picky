@@ -42,6 +42,8 @@ struct PickyVaultNoticePresentation: Equatable, Sendable {
             return L10n.t("vault.notice.detail.browser", who, notice.target, PickyVaultSecretText.typed(secrets))
         case .otpEnroll?:
             return L10n.t("vault.notice.detail.otpEnroll", who, notice.target)
+        case .command?:
+            return L10n.t("vault.notice.detail.command", who, notice.target)
         default:
             break
         }

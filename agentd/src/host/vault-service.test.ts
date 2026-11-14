@@ -916,6 +916,104 @@ describe("changing several items at once (12)", () => {
   });
 });
 
+describe("a token tied to no destination (14)", () => {
+  const free = (overrides: Partial<Extract<VaultItemDraft, { kind: "token" }>> = {}): VaultItemDraft =>
+    draft({ name: "ElevenLabs", target: { hosts: [], header: "xi-api-key", prefix: "" }, approval: "direct", ...overrides });
+  const command = (overrides: object = {}) => ({ route: "command" as const, item: "ElevenLabs", env: "ELEVENLABS_API_KEY", command: "python3 narrate.py --out a.mp3", callId: "call-1", ...overrides });
+  const run = (sessionId = PICKLE, overrides: object = {}, requester: object = {}) => service.begin(sessionId, { ...pickle, ...requester }, command(overrides));
+
+  it("is created without hosts, and a request may take it to any host with the item's header", async () => {
+    expect(service.createItem(free()).target.hosts).toEqual([]);
+
+    const outcome = await begin(PICKLE, { item: "ElevenLabs", url: "https://api.elevenlabs.io/v1/voices" });
+    expect(outcome.status).toBe("done");
+    expect(fetchCalls).toMatchObject([{ url: "https://api.elevenlabs.io/v1/voices" }]);
+    expect(fetchCalls[0]!.headers.get("xi-api-key")).toBe(SECRET);
+  });
+
+  it("still keeps its method and path limits, and https on port 443", async () => {
+    service.createItem(free({ target: { hosts: [], header: "Authorization", prefix: "Bearer ", methods: ["GET"], pathPrefixes: ["/v1/"] } }));
+    expect(await refusal(begin(PICKLE, { item: "ElevenLabs", url: "https://api.elevenlabs.io/v2/x" }))).toBe("vaultTargetNotAllowed");
+    expect(await refusal(begin(PICKLE, { item: "ElevenLabs", url: "https://api.elevenlabs.io/v1/x", method: "POST" }))).toBe("vaultTargetNotAllowed");
+    expect(await refusal(begin(PICKLE, { item: "ElevenLabs", url: "http://api.elevenlabs.io/v1/x" }))).toBe("vaultTargetNotAllowed");
+    expect(fetchCalls).toEqual([]);
+  });
+
+  it("hands the token to the daemon for a command's environment and records the command without the value", async () => {
+    service.createItem(free());
+    expect(await run()).toEqual({ status: "done", command: { env: "ELEVENLABS_API_KEY", value: SECRET } });
+    expect(uses()[0]).toMatchObject({ route: "command", target: "ELEVENLABS_API_KEY=… python3 narrate.py --out a.mp3", approval: "direct", outcome: "used" });
+    expect(JSON.stringify(uses())).not.toContain(SECRET);
+    expect(fetchCalls).toEqual([]);
+    expect(store.get("item-1")?.lastUsedAt).toBeDefined();
+  });
+
+  it("refuses a command for a token that has hosts, a login, and an item the requester may not use", async () => {
+    service.createItem(draft({ approval: "direct" }));
+    expect(await refusal(run(PICKLE, { item: "Sentry API" }))).toBe("vaultTargetNotAllowed");
+    service.createItem({ id: "login-1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me" }, approval: "direct" });
+    expect(await refusal(run(PICKLE, { item: "GitHub" }))).toBe("vaultItemUnavailable");
+    service.createItem(free({ id: "item-3", subject: "main" }));
+    expect(await refusal(run())).toBe("vaultItemUnavailable");
+    expect(app.requests).toEqual([]);
+  });
+
+  it("asks first when the item says so, shows the command, and hands the token over only after the answer", async () => {
+    service.createItem(free({ approval: "ask" }));
+    const asked = needsApproval(await run());
+    expect(asked.prompt).toMatchObject({ itemName: "ElevenLabs", route: "command", target: "ELEVENLABS_API_KEY=… python3 narrate.py --out a.mp3", scopes: ["once", "session", "always"] });
+    expect(app.requests).toEqual([]);
+    expect(await service.resolve(PICKLE, asked.ticketId, "deny")).toEqual({ status: "denied", reason: "user" });
+
+    const again = needsApproval(await run());
+    expect(await service.resolve(PICKLE, again.ticketId, "session")).toMatchObject({ status: "done", command: { value: SECRET } });
+    // "Keep allowing this Pickle" covers the next command too.
+    expect(await run()).toMatchObject({ status: "done", command: { value: SECRET } });
+  });
+
+  it("waits out a notice the user can cancel, and a cancel hands nothing over", async () => {
+    service.createItem(free({ approval: "notify" }));
+    const waiting = run();
+    await flush();
+    expect(screen.latest.notices).toMatchObject([{ route: "command", target: "ELEVENLABS_API_KEY=… python3 narrate.py --out a.mp3" }]);
+    service.resolveNotice(screen.latest.notices[0]!.id, "cancel");
+    expect(await waiting).toEqual({ status: "denied", reason: "cancelled" });
+    expect(app.requests).toEqual([]);
+
+    const second = run();
+    await flush();
+    clock.advance(5_000);
+    expect(await second).toMatchObject({ status: "done", command: { env: "ELEVENLABS_API_KEY" } });
+  });
+
+  it("hands nothing over when the token got hosts, was turned off, or the turn was stopped while the app read the value", async () => {
+    service.createItem(free());
+    app.mode = "hold";
+    const bound = run();
+    await flush();
+    service.updateItem("item-1", { target: { hosts: ["api.elevenlabs.io"], header: "xi-api-key", prefix: "" } });
+    app.reply({ requestId: app.requests.at(-1)!.requestId, value: SECRET });
+    expect(await refusal(bound)).toBe("vaultChanged");
+
+    service.updateItem("item-1", { target: { hosts: [], header: "xi-api-key", prefix: "" } });
+    const stopped = run(PICKLE, { callId: "call-2" });
+    await flush();
+    service.cancel(PICKLE, "call-2");
+    app.reply({ requestId: app.requests.at(-1)!.requestId, value: SECRET });
+    expect(await refusal(stopped)).toBe("vaultChanged");
+    expect(uses().map((use) => use.outcome)).toEqual(["cancelled", "refused"]);
+  });
+
+  it("refuses a variable name or a command that is not one", async () => {
+    // The link's schema refuses these before the service; the action's own schema is the contract.
+    const { VaultActionSchema } = await import("../domain/vault.js");
+    for (const bad of [{ env: "1BAD" }, { env: "A B" }, { env: "A=B" }, { env: "" }, { command: "  " }, { command: "x".repeat(8_001) }]) {
+      expect(VaultActionSchema.safeParse(command(bad)).success, JSON.stringify(bad).slice(0, 40)).toBe(false);
+    }
+    expect(VaultActionSchema.safeParse(command()).success).toBe(true);
+  });
+});
+
 describe("adding an item with its value (13.3)", () => {
   /** An app that keeps values: answers at once, holds its answer, or says its Keychain refused. */
   class Keeper implements VaultValueProvider {

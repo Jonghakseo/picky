@@ -201,7 +201,7 @@ export class AgentdServer {
   private readonly pickleCompletions = new HolderRequestBroker<WebSocket, void>({ findHolder: () => this.firstClientWithCapability("pickleCompletion"), idPrefix: "completion", label: "Pickle completion", unavailable: PICKLE_COMPLETION_UNAVAILABLE, timeout: PICKLE_COMPLETION_TIMEOUT });
   /** Agents' mailbox tools: the Host's link holds `inboxRequests` and answers with the mailbox's result. */
   readonly inboxRequests = new InboxRequestHolder<WebSocket>(() => this.firstClientWithCapability("inboxRequests"), (holder, event) => this.send(holder, event));
-  /** Agents' Vault tools: the Host's link holds `vaultRequests` and answers with the Vault's result. No credential travels on it. */
+  /** Agents' Vault tools: the Host's link holds `vaultRequests` and answers with the Vault's result. One result carries a credential: a command's token (docs/vault-implementation.md 14), which goes to the tool and into no log. */
   readonly vaultRequests = new VaultRequestHolder<WebSocket>(() => this.firstClientWithCapability("vaultRequests"), (holder, event) => this.send(holder, event));
   readonly githubRequests = new GithubRequestHolder<WebSocket>(() => this.firstClientWithCapability("githubRequests"), (holder, event) => this.send(holder, event));
   /** Idle releases the Host decides: the socket that holds `pickleIdleRelease` answers them. */

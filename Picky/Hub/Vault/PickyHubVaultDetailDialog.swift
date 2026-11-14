@@ -138,7 +138,7 @@ struct PickyHubVaultDetailDialog: View {
                     otpRow(item)
                 } else {
                     valueRow(item)
-                    PickyHubVaultSummaryRow(label: L10n.t("vault.detail.hosts"), value: item.target.hosts.joined(separator: ", ")) {
+                    PickyHubVaultSummaryRow(label: L10n.t("vault.detail.hosts"), value: PickyVaultListPresentation.destinationText(item.target), monospaced: !item.target.hosts.isEmpty) {
                         PickyHubTextLink(title: "vault.detail.edit") { startEditing(item) }
                     }
                     PickyHubVaultSummaryRow(label: L10n.t("vault.detail.attach"), value: PickyVaultListPresentation.attachText(item.target))

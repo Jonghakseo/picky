@@ -37,9 +37,9 @@ struct PickyHubVaultAddDialog: View {
         let hasValue = isLogin
             ? !values.password.isEmpty
             : !values.token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return !values.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && hasValue
-            && !values.hostsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // A login belongs to a site. A token may be kept without a destination.
+        let hasPlace = !isLogin || !values.hostsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !values.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && hasValue && hasPlace
     }
 
     private var nameInvalid: Bool { issue == .nameMissing || issue == .nameTooLong || nameTaken }

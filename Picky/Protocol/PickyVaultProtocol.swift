@@ -539,6 +539,8 @@ nonisolated enum PickyVaultUseRoute: String, Decodable, Equatable, Sendable {
     case browser
     /// An agent had Picky register an OTP from the QR on a page (10.5).
     case otpEnroll
+    /// An agent ran a command with a token that is tied to no destination in its environment (14).
+    case command
     case unknown
 
     init(from decoder: Decoder) throws {

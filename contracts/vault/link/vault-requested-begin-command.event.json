@@ -1,0 +1,23 @@
+{
+  "id": "vault-link-201",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-15T05:00:01.000Z",
+  "type": "vaultRequested",
+  "requestId": "vault-21",
+  "sessionId": "session-42",
+  "operation": {
+    "op": "begin",
+    "requester": {
+      "label": "나레이션 만들기",
+      "externalTurn": false,
+      "hasUI": true
+    },
+    "action": {
+      "route": "command",
+      "callId": "call-21",
+      "item": "ElevenLabs",
+      "env": "ELEVENLABS_API_KEY",
+      "command": "python3 narrate.py --voice Rachel --out narration.mp3"
+    }
+  }
+}

@@ -121,6 +121,66 @@ struct PickyVaultPresentationTests {
         #expect(PickyVaultListPresentation.hostsText(PickyVaultTarget(hosts: ["a.example", "b.example", "c.example"], header: "H", prefix: "")).hasPrefix("a.example"))
     }
 
+    // MARK: - A token tied to no destination (docs/vault-implementation.md 14)
+
+    /// The user's request (2026-11-14): an API key that is only kept, to be taken out where it is needed, has nowhere to "send to".
+    @Test func aTokenCanBeAddedWithoutADestinationAndALoginCannot() throws {
+        var form = PickyVaultFormValues()
+        form.name = "ElevenLabs"
+        form.token = "el-key"
+        form.hostsText = "  \n "
+        let item = try form.newItem().get()
+        #expect(item.kind == .token && item.hosts.isEmpty)
+        #expect(item.draft(id: "x").target.hosts.isEmpty)
+
+        form.kind = .login
+        form.password = "pw"
+        #expect(form.newItem() == .failure(.hostsMissing))
+    }
+
+    @Test func aTokenWithoutADestinationSaysSoWhereAHostWouldShow() {
+        let free = item(name: "ElevenLabs", hosts: [])
+        let subtitle = PickyVaultListPresentation.subtitle(free)
+        #expect(!subtitle.isEmpty && subtitle != PickyVaultListPresentation.subtitle(item()))
+        #expect(PickyVaultListPresentation.destinationText(free.target) != "")
+        #expect(PickyVaultListPresentation.destinationText(item().target) == "sentry.io")
+        // The edit form opens empty and saves the same item back.
+        #expect(PickyVaultFormValues(item: free).hostsText == "")
+        #expect(try! PickyVaultFormValues(item: free).patch(from: free).get().isEmpty)
+    }
+
+    @Test func aCommandIsAskedAboutWithTheCommandShownAndSaysTheCommandCanReadTheValue() throws {
+        let command = "ELEVENLABS_API_KEY=… python3 narrate.py --out a.mp3"
+        let card = try #require(try request(item: "ElevenLabs", target: command, route: "command").vaultApproval)
+        #expect(card.route == .command)
+        #expect(card.title != (try #require(try request(item: "ElevenLabs").vaultApproval)).title)
+        // The command is the user's to read as written (markdown characters escaped, nothing left out).
+        #expect(card.detail.contains("python3 narrate.py"))
+        #expect(card.detail.contains("ELEVENLABS"))
+        #expect(card.detail != (try #require(try request(item: "ElevenLabs", target: command).vaultApproval)).detail)
+        #expect(card.scopes == [.once, .session, .always])
+        let main = try #require(try request(requesterKind: "main", requesterLabel: "Picky", item: "ElevenLabs", target: command, route: "command").vaultApproval)
+        #expect(main.detail != card.detail && main.detail.contains("python3 narrate.py"))
+    }
+
+    @Test func aCommandUseIsToldApartInTheNoticeAndTheLog() {
+        let command = "ELEVENLABS_API_KEY=… python3 narrate.py"
+        func notice(_ route: PickyVaultUseRoute) -> String {
+            PickyVaultNoticePresentation(PickyVaultNotice(
+                id: "n", itemId: "a", itemName: "ElevenLabs", requester: PickyVaultRequester(kind: .main, sessionId: "picky"),
+                route: route, target: command, startedAt: Date(timeIntervalSince1970: 100), firesAt: Date(timeIntervalSince1970: 105)
+            ), now: Date(timeIntervalSince1970: 100)).detail
+        }
+        #expect(notice(.command).contains(command) && notice(.command) != notice(.http))
+        func row(_ route: PickyVaultUseRoute) -> String {
+            PickyVaultUsePresentation.row(PickyVaultUse(
+                id: 1, itemId: "a", itemName: "ElevenLabs", requester: PickyVaultRequester(kind: .main, sessionId: "picky"),
+                route: route, target: command, approval: .direct, outcome: .used, detail: nil, at: Date(timeIntervalSince1970: 0)
+            )).what
+        }
+        #expect(row(.command).contains(command) && row(.command) != row(.http))
+    }
+
     // MARK: - Use log
 
     private func use(_ outcome: PickyVaultUseOutcome, approval: PickyVaultUseApproval = .asked, detail: String? = nil, requester: PickyVaultRequester? = nil) -> PickyVaultUse {
@@ -263,7 +323,9 @@ struct PickyVaultPresentationTests {
         form.name = "N"
         #expect(form.newItem() == .failure(.tokenMissing))
         form.token = "t"
-        #expect(form.newItem() == .failure(.hostsMissing))
+        // A token needs no destination; one that is written still has to be a host.
+        form.hostsText = "*.example.com"
+        #expect(form.newItem() == .failure(.hostInvalid("*.example.com")))
         form.hostsText = "a.example"
         form.headerPreset = .custom
         form.customHeader = "Bad Header"

@@ -3,7 +3,7 @@
  * use is applied, and when a use that was not asked for may go on. Each is a pure function, so these tests only feed it cases.
  */
 import { describe, expect, it } from "vitest";
-import { normalizeVaultHost, vaultNameKey, VaultItemDraftSchema, VaultTargetSchema, type VaultItem, type VaultTokenItem } from "../domain/vault.js";
+import { normalizeVaultHost, vaultNameKey, VaultItemDraftSchema, VaultLoginTargetSchema, VaultTargetSchema, type VaultItem, type VaultTokenItem } from "../domain/vault.js";
 import {
   applicationNeedsUser,
   approvalScopes,
@@ -61,7 +61,10 @@ describe("host names", () => {
   it("go through the target schema normalized and without duplicates, and a bad one is refused", () => {
     expect(VaultTargetSchema.parse({ hosts: ["Sentry.IO", "sentry.io."] }).hosts).toEqual(["sentry.io"]);
     expect(VaultTargetSchema.safeParse({ hosts: ["https://sentry.io"] }).success).toBe(false);
-    expect(VaultTargetSchema.safeParse({ hosts: [] }).success).toBe(false);
+    // A token may be tied to no destination (14); a login always belongs to a site.
+    expect(VaultTargetSchema.parse({ hosts: [] }).hosts).toEqual([]);
+    expect(VaultTargetSchema.parse({}).hosts).toEqual([]);
+    expect(VaultLoginTargetSchema.safeParse({ hosts: [], username: "me" }).success).toBe(false);
   });
 
   it("get the documented header and prefix when the app does not send them", () => {

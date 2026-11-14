@@ -5,7 +5,8 @@ import { CommandBaseSchema, EventBaseSchema } from "../../protocol-base.js";
 /**
  * What an agent's Vault tools ask of the Host on the daemon's link to it, and what the Host asks back (docs/vault-implementation.md
  * 7.2). The daemon asks the holder of `vaultRequests` (the Host's link) and the Host, which keeps the items, rules, and approvals,
- * answers. No app takes part, and nothing on this link carries a credential.
+ * answers. No app takes part. One answer carries a credential: the done outcome of a command (14), whose token the daemon puts in the
+ * command's environment. The daemon's log keeps no result of this link (`server-log-fields.ts`).
  */
 export const vaultRequestsCommandSchemas = [
   // The holder of `vaultRequests` answers `vaultRequested`: the result of the operation, or why it was refused (`errorCode` is the Vault's code).
@@ -42,8 +43,9 @@ export const VaultUseApprovalPresentationSchema = z.object({
     target: z.string(),
     scopes: z.array(z.enum(["once", "session", "always"])),
     // Absent: a request with a token. `browser`: the login is filled into a page, and `secrets` says which of its password and one-time
-    // code go in; `otpEnroll`: Picky reads a QR code and keeps its key. `target` is then the tab's host and path.
-    route: z.enum(["browser", "otpEnroll"]).optional(),
+    // code go in; `otpEnroll`: Picky reads a QR code and keeps its key. `target` is then the tab's host and path. `command`: the
+    // token goes into a command's environment, and `target` is `NAME=… command`.
+    route: z.enum(["browser", "otpEnroll", "command"]).optional(),
     secrets: z.array(z.enum(["password", "otp"])).optional(),
     timeoutSeconds: z.number().int().positive().optional(),
   }),

@@ -1,0 +1,15 @@
+{
+  "id": "vault-link-cmd-201",
+  "protocolVersion": "2026-08-25",
+  "type": "completeVaultRequest",
+  "requestId": "vault-21",
+  "result": {
+    "outcome": {
+      "status": "done",
+      "command": {
+        "env": "ELEVENLABS_API_KEY",
+        "value": "fixture-not-a-real-token"
+      }
+    }
+  }
+}

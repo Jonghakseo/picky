@@ -108,7 +108,7 @@ export class DaemonVaultAccess implements VaultAccess {
    * a value not yet typed must not be), and the agent is told the page may already have been touched.
    */
   private async ask(sessionId: string, operation: VaultAgentOperation, call?: { route: VaultRoute; callId: string }): Promise<VaultAgentResult> {
-    const browser = call !== undefined && call.route !== "http";
+    const browser = call !== undefined && (call.route === "browser" || call.route === "otpEnroll");
     try {
       return await this.deps.request(sessionId, operation, ...(browser ? [VAULT_BROWSER_REQUEST_TIMEOUT_MS] as const : []));
     } catch (error) {

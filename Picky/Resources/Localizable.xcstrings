@@ -70311,13 +70311,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The token is attached only to requests to these hosts. One per line."
+            "value": "Leave it empty and the token can go to any host and be used in commands. With hosts entered, it is attached only to requests to them. One per line."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 주소로 가는 요청에만 붙여요. 한 줄에 하나씩 적어요."
+            "value": "비워 두면 어느 주소로든 보낼 수 있고 명령에서도 쓸 수 있어요. 적으면 그 주소로 가는 요청에만 붙여요. 한 줄에 하나씩 적어요."
           }
         }
       }
@@ -72710,6 +72710,159 @@
           "stringUnit": {
             "state": "translated",
             "value": "꺼져 있던 %1$lld개가 켜져요. 켜진 항목은 에이전트의 목록에 나오고 에이전트가 쓸 수 있어요. 이 가운데 %2$lld개는 묻지 않고 써요."
+          }
+        }
+      }
+    },
+    "vault.field.hosts.optional": {
+      "comment": "Add and edit forms of an API token: label of the box of hosts the token may be sent to. It may stay empty.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to (optional)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보낼 곳 (선택)"
+          }
+        }
+      }
+    },
+    "vault.row.hosts.any": {
+      "comment": "Vault list row: second line of an API token the user tied to no host, where a host would otherwise show.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No set destination"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보낼 곳을 정하지 않음"
+          }
+        }
+      }
+    },
+    "vault.detail.hosts.any": {
+      "comment": "Vault item detail: value of the 'Send to' row for an API token the user tied to no host.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not set. It can go to any host and be used in commands."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정하지 않음. 어느 주소로든 보낼 수 있고 명령에서도 써요."
+          }
+        }
+      }
+    },
+    "vault.approval.command.title": {
+      "comment": "Vault approval card: title when an agent wants to run a command with the token in its environment. %@: the item's name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the “%@” token in a command?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 토큰을 명령에 써도 될까요?"
+          }
+        }
+      }
+    },
+    "vault.approval.command.detail.main": {
+      "comment": "Vault approval card: who asks and for what, for a command. %1$@: the command, shown as NAME=… command with the value left out.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The main agent wants to use it for the command below. The value never enters the conversation. Picky sets it as an environment variable for this command, and the command can read it.\n\n%1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메인 에이전트가 아래 명령에 쓰려고 해요. 값은 대화에 넣지 않고 이 명령의 환경 변수로 넣어요. 명령은 그 값을 읽을 수 있어요.\n\n%1$@"
+          }
+        }
+      }
+    },
+    "vault.approval.command.detail.pickle": {
+      "comment": "Vault approval card: who asks and for what, for a command. %1$@: the Pickle's name. %2$@: the command, shown as NAME=… command with the value left out.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The “%1$@” Pickle wants to use it for the command below. The value never enters the conversation. Picky sets it as an environment variable for this command, and the command can read it.\n\n%2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%1$@’ 피클이 아래 명령에 쓰려고 해요. 값은 대화에 넣지 않고 이 명령의 환경 변수로 넣어요. 명령은 그 값을 읽을 수 있어요.\n\n%2$@"
+          }
+        }
+      }
+    },
+    "vault.approval.command.detail.pickleUnnamed": {
+      "comment": "Vault approval card: who asks and for what, for a command, when the Pickle has no name. %1$@: the command, shown as NAME=… command with the value left out.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Pickle wants to use it for the command below. The value never enters the conversation. Picky sets it as an environment variable for this command, and the command can read it.\n\n%1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이 아래 명령에 쓰려고 해요. 값은 대화에 넣지 않고 이 명령의 환경 변수로 넣어요. 명령은 그 값을 읽을 수 있어요.\n\n%1$@"
+          }
+        }
+      }
+    },
+    "vault.notice.detail.command": {
+      "comment": "Vault notice card (a use that waits out its seconds): who and what, for a command. %1$@: the requester. %2$@: the command, shown as NAME=… command.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · in a command · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · 명령에 사용 · %2$@"
+          }
+        }
+      }
+    },
+    "vault.use.route.command": {
+      "comment": "Vault use log: label of a use where a command got the token in its environment.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used in a command"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "명령에 사용"
           }
         }
       }

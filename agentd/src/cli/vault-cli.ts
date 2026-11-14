@@ -97,8 +97,8 @@ function addKind(options: VaultAddOptions): VaultAddKind {
 /** Where the item goes: a login's sites and user name, or a token's hosts and how it is attached. An option of the other kind is a mistake. */
 function addTarget(kind: VaultAddKind, options: VaultAddOptions): VaultAddDraft["target"] {
   const hosts = (options.host ?? []).map((host) => host.trim()).filter((host) => host.length > 0);
-  if (hosts.length === 0) throw new VaultCliInputError(kind === "login" ? "Pass the login's site with --host, such as --host github.com" : "Pass where the token may go with --host, such as --host api.linear.app");
   if (kind === "login") {
+    if (hosts.length === 0) throw new VaultCliInputError("Pass the login's site with --host, such as --host github.com");
     const forToken = ([["--header", options.header], ["--prefix", options.prefix], ["--method", options.method], ["--path", options.path]] as const).filter(([, value]) => value !== undefined).map(([flag]) => flag);
     if (forToken.length > 0) throw new VaultCliInputError(`${forToken.join(", ")} ${forToken.length === 1 ? "goes" : "go"} with --kind token`);
     return { hosts, username: options.username ?? "" };
@@ -130,7 +130,7 @@ function addSettings(options: VaultAddOptions): Pick<VaultAddDraft, "enabled" | 
 
 /**
  * The item `picky vault-add` creates (docs/vault-implementation.md 13.3): a web login (its sites and user name) or an API token (where
- * it goes and how it is attached), with the settings the options name. What is not named is the Host's default: on, usable by both,
+ * it goes, if it is tied to a destination at all, and how it is attached), with the settings the options name. What is not named is the Host's default: on, usable by both,
  * "notify, use after 5 seconds". Checked here with the Host's own schema, so a wrong site or name is reported before the value is
  * read or sent anywhere.
  */
@@ -210,7 +210,9 @@ function approvalText(settings: { approval: VaultItem["approval"]; notifySeconds
 
 /** One line of the list: the name, on or off, where it goes, who may use it, what happens before a use, and the id. */
 export function describeVaultItem(item: VaultItem): string {
-  const where = item.kind === "login" && item.target.username ? `${item.target.hosts.join(",")} (${item.target.username})` : item.target.hosts.join(",");
+  // A token with no hosts is tied to no destination: any host in a request, and commands (docs/vault-implementation.md 14).
+  const hosts = item.target.hosts.length > 0 ? item.target.hosts.join(",") : "any host or command";
+  const where = item.kind === "login" && item.target.username ? `${hosts} (${item.target.username})` : hosts;
   const otp = item.kind === "login" && item.otp ? `  otp: ${approvalText(item.otp)}` : "";
   return `${item.name}  ${item.enabled ? "on" : "off"}  ${item.kind}  ${where}  for: ${item.subject}  before: ${approvalText(item)}${otp}  (${item.id})`;
 }
@@ -348,7 +350,7 @@ function registerAdd(program: Command, { deps, send, input, listItems, print }: 
     .command("vault-add <name>")
     .description("Add a web login or an API token to Picky's Vault. The password or token is read from standard input, never from an argument, and is kept in this Mac's Keychain by Picky.app, which must be running.")
     .requiredOption("--kind <kind>", "login (a site's user name and password) or token (an API token)")
-    .requiredOption("--host <host...>", "A login's sites (each also covers its subdomains), or the hosts a token may be sent to")
+    .option("--host <host...>", "A login's sites (each also covers its subdomains; required), or the hosts a token may be sent to. A token without --host is tied to no destination: agents may send it to any host and use it in commands")
     .option("--username <name>", "With --kind login: the user name Picky types (not a secret)")
     .option("--header <name>", "With --kind token: the request header the token goes into (default Authorization)")
     .option("--prefix <text>", 'With --kind token: put before the token in that header (default "Bearer "; pass "" for none)')
@@ -369,6 +371,7 @@ back through this CLI.
 
 Examples:
   $ picky vault-add GitHub --kind login --host github.com --username me@example.com
+  $ pbpaste | picky vault-add ElevenLabs --kind token
   $ pbpaste | picky vault-add "Linear API" --kind token --host api.linear.app --prefix ""
   $ pbpaste | picky vault-add Sentry --kind token --host sentry.io --method GET --path /api/0/ --for pickle --before ask
 `)

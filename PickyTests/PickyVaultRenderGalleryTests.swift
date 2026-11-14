@@ -45,6 +45,7 @@ struct PickyVaultRenderGalleryTests {
             PickyVaultItem(id: "github", name: "GitHub 개인 토큰", target: target(["api.github.com", "uploads.github.com"]), subject: .main, approval: .ask, createdAt: created, lastUsedAt: Self.now.addingTimeInterval(-3 * 86_400)),
             PickyVaultItem(id: "datadog", name: "Datadog", target: target(["api.datadoghq.com"]), subject: .both, approval: .ask, askTimeoutSeconds: 30, createdAt: created),
             PickyVaultItem(id: "figma", name: "Figma API", target: target(["api.figma.com"]), enabled: false, subject: .both, approval: .ask, createdAt: created),
+            PickyVaultItem(id: "eleven", name: "ElevenLabs", target: target([], prefix: ""), subject: .both, approval: .notify, notifySeconds: 5, createdAt: created, lastUsedAt: Self.now.addingTimeInterval(-2 * 3600)),
             PickyVaultItem(id: "aws", name: "AWS 콘솔", kind: .login, target: PickyVaultTarget(hosts: ["signin.aws.amazon.com"], username: "ops@example.com"), subject: .both, approval: .ask, otp: PickyVaultOtpSettings(approval: .ask, notifySeconds: 5), createdAt: created, lastUsedAt: Self.now.addingTimeInterval(-40 * 60)),
             PickyVaultItem(id: "admin", name: "사내 어드민", kind: .login, target: PickyVaultTarget(hosts: ["admin.example.com"], username: "me@example.com"), subject: .main, approval: .notify, createdAt: created),
         ]
@@ -274,6 +275,11 @@ struct PickyVaultRenderGalleryTests {
         let detailMissing = PickyHubVaultDetailDialog(store: detailStore, itemID: "datadog", onClose: {}, preloadedUses: [])
         let detailLogin = PickyHubVaultDetailDialog(store: detailStore, itemID: "aws", onClose: {}, preloadedUses: [], preloadedOtp: Self.otp)
         let detailLoginNoOtp = PickyHubVaultDetailDialog(store: detailStore, itemID: "admin", onClose: {}, preloadedUses: [])
+        let detailNoDestination = PickyHubVaultDetailDialog(store: detailStore, itemID: "eleven", onClose: {}, preloadedUses: [
+            PickyVaultUse(id: 21, itemId: "eleven", itemName: "ElevenLabs", requester: PickyVaultRequester(kind: .pickle, sessionId: "s3", label: "나레이션 만들기"), route: .command, target: "ELEVENLABS_API_KEY=… python3 narrate.py --voice Rachel --out narration.mp3", approval: .notified, outcome: .used, detail: nil, at: Self.now.addingTimeInterval(-2 * 3600)),
+            PickyVaultUse(id: 20, itemId: "eleven", itemName: "ElevenLabs", requester: PickyVaultRequester(kind: .main, sessionId: "picky", label: "Picky"), route: .http, target: "GET api.elevenlabs.io/v1/voices", approval: .notified, outcome: .used, detail: nil, at: Self.now.addingTimeInterval(-26 * 3600)),
+        ])
+        let commandCard = try approvalRequest(main: false, timeout: nil, item: "ElevenLabs", target: "ELEVENLABS_API_KEY=… python3 narrate.py --voice Rachel --out narration.mp3", route: "command").localizedForDisplay()
 
         return [
             Scene(name: "page-list", width: 830) { page(populated) },
@@ -341,6 +347,12 @@ struct PickyVaultRenderGalleryTests {
             Scene(name: "dialog-detail-missing-value", width: 560) { dialog(detailMissing) },
             Scene(name: "dialog-detail-login", width: 560) { dialog(detailLogin) },
             Scene(name: "dialog-detail-login-no-otp", width: 560) { dialog(detailLoginNoOtp) },
+            Scene(name: "dialog-detail-no-destination", width: 560) { dialog(detailNoDestination) },
+            Scene(name: "approval-command", width: PickyHUDDockLayout.detailWidth, backdrop: .hud) {
+                strip("ElevenLabs로 나레이션을 만들게요.") {
+                    PickyQuestionBubbleView(request: commandCard, cancelledAt: nil, isActiveRequest: true, commands: commands, draftStore: PickyQuestionDraftStore())
+                }
+            },
             Scene(name: "dialog-otp-add", width: 560) { dialog(PickyHubVaultOtpDialog(store: populated, item: awsItem, actions: hubActions, onClose: {}).padding(PickyHubTheme.Spacing.cardInset)) },
             Scene(name: "dialog-otp-read", width: 560) { dialog(PickyHubVaultOtpDialog(store: populated, item: awsItem, actions: hubActions, preloadedPreview: PickyVaultOtpPreview(totp: Self.otp), onClose: {}).padding(PickyHubTheme.Spacing.cardInset)) },
             Scene(name: "dialog-otp-sent", width: 560) { dialog(PickyHubVaultOtpDialog(store: populated, item: awsItem, actions: hubActions, preloadedDelegation: .main, onClose: {}).padding(PickyHubTheme.Spacing.cardInset)) },

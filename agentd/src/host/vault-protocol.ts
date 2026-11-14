@@ -5,6 +5,7 @@ import {
   VaultItemDraftSchema,
   VaultItemPatchSchema,
   VaultItemSchema,
+  VaultItemsPatchSchema,
   VaultNoticeSchema,
   VaultSecretSchema,
   VaultUseSchema,
@@ -39,6 +40,8 @@ export const VaultCommandSchema = z.discriminatedUnion("type", [
   /** The app removes the Keychain value of each id in the answer's `removed` after this succeeds. An id that is not an item is skipped (11.7). */
   CommandBaseSchema.extend({ type: z.literal("removeVaultItems"), itemIds: z.array(ItemIdSchema).min(1).max(VAULT_LIMITS.itemsBatchMax) }),
   CommandBaseSchema.extend({ type: z.literal("updateVaultItem"), itemId: ItemIdSchema, patch: VaultItemPatchSchema }),
+  /** One change of the shared settings for many items (12). An id that is not an item is skipped; the answer's `updated` names the rest. */
+  CommandBaseSchema.extend({ type: z.literal("updateVaultItems"), itemIds: z.array(ItemIdSchema).min(1).max(VAULT_LIMITS.itemsBatchMax), patch: VaultItemsPatchSchema }),
   /** The app removes the Keychain value after this succeeds. */
   CommandBaseSchema.extend({ type: z.literal("removeVaultItem"), itemId: ItemIdSchema }),
   CommandBaseSchema.extend({ type: z.literal("listVaultUses"), itemId: ItemIdSchema.optional(), limit: z.number().int().min(1).max(200).optional() }),
@@ -84,6 +87,8 @@ export const VaultCommandResultEventSchema = EventBaseSchema.extend({
   created: z.array(z.string()).optional(),
   /** `removeVaultItems`: the ids actually removed, in the order sent. */
   removed: z.array(z.string()).optional(),
+  /** `updateVaultItems`: the ids that are items and now read as the patch says, in the order sent. */
+  updated: z.array(z.string()).optional(),
   /** `createVaultItems`: the elements that were not created, by their place in `items`. */
   rejected: z.array(z.object({ index: z.number().int().nonnegative(), code: z.enum(["vaultInvalid", "vaultNameTaken"]) })).optional(),
 });

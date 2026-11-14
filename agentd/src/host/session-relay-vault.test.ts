@@ -581,3 +581,53 @@ describe("removing several items through the endpoint (11.7)", () => {
     expect(vault.snapshot().items).toHaveLength(1);
   });
 });
+
+describe("changing several items through the endpoint (12)", () => {
+  const login = (n: number) => ({ id: `import-${n}`, name: `site${n}.example.com`, kind: "login", target: { hosts: [`site${n}.example.com`], username: "me" }, enabled: false, source: { kind: "chrome", label: "개인" } });
+
+  async function openApp(count: number): Promise<ReturnType<typeof connect>> {
+    vault.createItems(Array.from({ length: count }, (_, n) => login(n + 1)));
+    const app = connect();
+    app.send(register("r1", ["vault"]));
+    await network.quiesce();
+    return app;
+  }
+
+  it("answers with the ids it changed in the order sent, skips the unknown, sends one snapshot, and no daemon sees it", async () => {
+    const app = await openApp(3);
+    const before = app.client.framesOfType("vaultSnapshot").length;
+    app.send(command("u1", "updateVaultItems", { itemIds: ["import-2", "missing", "import-1"], patch: { enabled: true, approval: "direct" } }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("vaultCommandResult").at(-1)).toMatchObject({ commandId: "u1", updated: ["import-2", "import-1"] });
+    expect(app.client.frames.filter((frame) => frame.type === "ack" && frame.commandId === "u1")).toHaveLength(1);
+    const snapshots = app.client.framesOfType("vaultSnapshot");
+    expect(snapshots.length - before).toBe(1);
+    expect((snapshots.at(-1)?.items as Array<{ id: string; enabled: boolean; approval: string }>).map((each) => [each.id, each.enabled, each.approval])).toEqual([["import-1", true, "direct"], ["import-2", true, "direct"], ["import-3", false, "notify"]]);
+    expect(primary.current.frames.filter((frame) => frame.type === "updateVaultItems")).toEqual([]);
+    expect(app.client.framesOfType("error")).toEqual([]);
+  });
+
+  it("refuses a patch with nothing in it, one that names a field of a single item, and a list of no ids", async () => {
+    const app = await openApp(1);
+    app.send(command("u0", "updateVaultItems", { itemIds: ["import-1"], patch: {} }));
+    app.send(command("u1", "updateVaultItems", { itemIds: ["import-1"], patch: { enabled: true, name: "Renamed" } }));
+    app.send(command("u2", "updateVaultItems", { itemIds: ["import-1"], patch: { otp: null } }));
+    app.send(command("u3", "updateVaultItems", { itemIds: [], patch: { enabled: true } }));
+    app.send(command("u4", "updateVaultItems", { itemIds: Array.from({ length: 501 }, (_, n) => `id-${n}`), patch: { enabled: true } }));
+    await network.quiesce();
+
+    expect(app.client.framesOfType("error").map((frame) => [frame.commandId, frame.code])).toEqual([["u0", "vaultInvalid"], ["u1", "vaultInvalid"], ["u2", "vaultInvalid"], ["u3", "vaultInvalid"], ["u4", "vaultInvalid"]]);
+    expect(vault.snapshot().items).toMatchObject([{ name: "site1.example.com", enabled: false }]);
+  });
+
+  it("is refused from a client that did not register vault", async () => {
+    vault.createItems([login(1)]);
+    const stranger = connect();
+    stranger.send(command("u1", "updateVaultItems", { itemIds: ["import-1"], patch: { enabled: true } }));
+    await network.quiesce();
+
+    expect(stranger.client.framesOfType("error")).toMatchObject([{ commandId: "u1", code: "vaultNotRegistered" }]);
+    expect(vault.snapshot().items).toMatchObject([{ enabled: false }]);
+  });
+});

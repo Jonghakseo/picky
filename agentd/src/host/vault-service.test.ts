@@ -842,6 +842,64 @@ describe("removing several items (11.7)", () => {
   });
 });
 
+describe("changing several items at once (12)", () => {
+  const login = (n: number, overrides: Partial<Extract<VaultItemDraft, { kind: "login" }>> = {}): VaultItemDraft => ({ id: `login-${n}`, name: `site${n}.example.com`, kind: "login", target: { hosts: [`site${n}.example.com`], username: "me" }, enabled: false, ...overrides });
+
+  it("applies the patch to the ones that exist, skips an unknown or repeated id, and publishes once", () => {
+    service.createItems([login(1), login(2), login(3, { askTimeoutSeconds: 30 })]);
+    const before = screen.snapshots.length;
+    expect(service.updateItems(["login-3", "nope", "login-1", "login-3"], { enabled: true, subject: "main", approval: "ask", askTimeoutSeconds: null })).toEqual(["login-3", "login-1"]);
+    expect(screen.snapshots.length - before).toBe(1);
+    const byId = new Map(store.list().map((item) => [item.id, item]));
+    expect(byId.get("login-1")).toMatchObject({ enabled: true, subject: "main", approval: "ask", name: "site1.example.com", target: { hosts: ["site1.example.com"], username: "me" } });
+    expect(byId.get("login-3")).toMatchObject({ enabled: true, subject: "main", approval: "ask" });
+    expect(byId.get("login-3")?.askTimeoutSeconds).toBeUndefined();
+    expect(byId.get("login-2")).toMatchObject({ enabled: false, subject: "both", approval: "notify" });
+  });
+
+  it("names the items that already read as the patch says, without writing them again or publishing", () => {
+    service.createItems([login(1), login(2)]);
+    const stored = store.get("login-1")?.updatedAt;
+    clock.advance(60_000);
+    const before = screen.snapshots.length;
+    expect(service.updateItems(["login-1", "login-2"], { enabled: false, approval: "notify", notifySeconds: 5 })).toEqual(["login-1", "login-2"]);
+    expect(screen.snapshots).toHaveLength(before);
+    expect(store.get("login-1")?.updatedAt).toBe(stored);
+  });
+
+  it("takes 1 to 500 ids", () => {
+    expect(() => service.updateItems([], { enabled: true })).toThrowError(expect.objectContaining({ code: "vaultInvalid" }));
+    expect(() => service.updateItems(Array.from({ length: 501 }, (_, n) => `id-${n}`), { enabled: true })).toThrowError(expect.objectContaining({ code: "vaultInvalid" }));
+    expect(service.updateItems(Array.from({ length: 500 }, (_, n) => `id-${n}`), { enabled: true })).toEqual([]);
+  });
+
+  it("changes none of them and says vaultWriteFailed when a write fails", () => {
+    service.createItems([login(1), login(2), login(3)]);
+    database.db.exec("CREATE TRIGGER fail_update BEFORE UPDATE ON vault_items WHEN OLD.id = 'login-3' BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    const before = screen.snapshots.length;
+    expect(() => service.updateItems(["login-1", "login-2", "login-3"], { enabled: true })).toThrowError(expect.objectContaining({ code: "vaultWriteFailed" }));
+    expect(store.list().map((item) => item.enabled)).toEqual([false, false, false]);
+    expect(screen.snapshots).toHaveLength(before);
+  });
+
+  it("does to each changed item what a single change does: a remembered grant goes and a waiting use ends", async () => {
+    service.createItem(draft());
+    service.createItem(draft({ id: "item-2", name: "Kept", approval: "notify", target: { hosts: ["kept.example"], header: "Authorization", prefix: "Bearer " } }));
+    const first = needsApproval(await begin());
+    await service.resolve(PICKLE, first.ticketId, "session");
+    const waiting = begin(PICKLE, { item: "Kept", url: "https://kept.example/x" });
+    await flush();
+    expect(screen.latest.grants).toHaveLength(1);
+    expect(screen.latest.notices).toHaveLength(1);
+
+    expect(service.updateItems(["item-1", "item-2"], { enabled: false })).toEqual(["item-1", "item-2"]);
+    expect(await refusal(waiting)).toBe("vaultChanged");
+    expect(screen.latest.grants).toEqual([]);
+    expect(screen.latest.notices).toEqual([]);
+    expect(fetchCalls).toHaveLength(1); // the approved request, made before the change
+  });
+});
+
 describe("clearing what ran out (5.5)", () => {
   beforeEach(() => {
     service.createItem(draft({ askTimeoutSeconds: 10 }));

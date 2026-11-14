@@ -20,6 +20,7 @@ import {
   type VaultItem,
   type VaultItemDraft,
   type VaultItemPatch,
+  type VaultItemsPatch,
   type VaultListedItem,
   type VaultNotice,
   type VaultOutcome,
@@ -51,6 +52,7 @@ import {
   vaultFillShapeProblem,
   vaultFilledFields,
   vaultItemChangeEffects,
+  vaultItemSettingsDiffer,
   vaultPromptSecrets,
   vaultRequestShapeProblem,
   vaultSecretsOfFill,
@@ -446,6 +448,37 @@ export class VaultService {
     this.applyItemChange(current, next);
     this.publish();
     return next;
+  }
+
+  /**
+   * Applies one patch to the items that exist, in one transaction (12): a write that fails changes none. An id that is not an item, or
+   * that was named before, is skipped. An item the patch leaves as it was is not written again. Each changed item gets what a single
+   * `updateItem` does to its grants and waiting notices. Returns the ids that are items, in the order sent, which now all read as the
+   * patch says; the snapshot goes out once, and not at all when nothing changed.
+   */
+  updateItems(itemIds: readonly string[], patch: VaultItemsPatch): string[] {
+    if (itemIds.length === 0 || itemIds.length > VAULT_LIMITS.itemsBatchMax) throw new VaultError("vaultInvalid", `Give between 1 and ${VAULT_LIMITS.itemsBatchMax} items.`);
+    const { store } = this.options;
+    const nowIso = new Date(this.now()).toISOString();
+    const found: string[] = [];
+    const changes: Array<{ before: VaultItem; after: VaultItem }> = [];
+    for (const itemId of new Set(itemIds)) {
+      const before = store.get(itemId);
+      if (!before) continue;
+      found.push(itemId);
+      const patched = applyVaultItemPatch(before, patch, nowIso);
+      if (!patched.ok) throw new VaultError("vaultInvalid", patched.message);
+      if (vaultItemSettingsDiffer(before, patched.item)) changes.push({ before, after: patched.item });
+    }
+    if (changes.length === 0) return found;
+    try {
+      store.updateAll(changes.map((change) => change.after));
+    } catch (error) {
+      throw new VaultError("vaultWriteFailed", error instanceof Error ? error.message : String(error));
+    }
+    for (const change of changes) this.applyItemChange(change.before, change.after);
+    this.publish();
+    return found;
   }
 
   removeItem(itemId: string): void {

@@ -1,0 +1,11 @@
+{
+  "id": "vault-event-result-401",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-15T02:00:01.000Z",
+  "type": "vaultCommandResult",
+  "commandId": "vault-cmd-update-many-401",
+  "updated": [
+    "a1000000-0000-4000-8000-000000000001",
+    "a1000000-0000-4000-8000-000000000002"
+  ]
+}

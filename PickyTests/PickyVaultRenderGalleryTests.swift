@@ -279,6 +279,7 @@ struct PickyVaultRenderGalleryTests {
             Scene(name: "page-list", width: 830) { page(populated) },
             Scene(name: "page-list-narrow-130", width: 710, fontScale: 1.3) { page(populated, width: 710, height: 760) },
             Scene(name: "page-list-minimum", width: 570) { page(populated, width: 570, height: 640) },
+            Scene(name: "page-list-minimum-130", width: 570, fontScale: 1.3) { page(populated, width: 570, height: 760) },
             Scene(name: "page-empty", width: 830) { page(emptyStore) },
             Scene(name: "page-disconnected", width: 830) { page(self.store(items: [], connected: false, snapshot: false)) },
             Scene(name: "page-empty-narrow-130", width: 710, fontScale: 1.3) { page(emptyStore, width: 710, height: 460) },
@@ -294,6 +295,29 @@ struct PickyVaultRenderGalleryTests {
             },
             Scene(name: "dialog-group-remove-file", width: 430) {
                 dialog(PickyHubVaultGroupRemoveDialog(store: importedStore, source: .file, onCancel: {}, onStarted: {}, onFinished: { _ in }), width: 430)
+            },
+            Scene(name: "dialog-bulk", width: 460) {
+                dialog(PickyHubVaultBulkDialog(
+                    store: importedStore,
+                    target: PickyVaultBulkTarget.make(importedStore.visibleItems, tab: .enabled, query: "", expanded: []),
+                    onCancel: {}, onFinished: { _ in }
+                ), width: 460)
+            },
+            Scene(name: "dialog-bulk-turning-on", width: 460) {
+                dialog(PickyHubVaultBulkDialog(
+                    store: importedStore,
+                    target: PickyVaultBulkTarget.make(importedStore.visibleItems, tab: .all, query: "", expanded: []),
+                    change: PickyVaultBulkChange(enabled: true, subject: .main, approval: .direct),
+                    onCancel: {}, onFinished: { _ in }
+                ), width: 460)
+            },
+            Scene(name: "dialog-bulk-search", width: 460) {
+                dialog(PickyHubVaultBulkDialog(
+                    store: importedStore,
+                    target: PickyVaultBulkTarget.make(importedStore.visibleItems, tab: .disabled, query: "example", expanded: []),
+                    change: PickyVaultBulkChange(approval: .askThenDeny(seconds: 60)),
+                    onCancel: {}, onFinished: { _ in }
+                ), width: 460)
             },
             Scene(name: "import-chrome-start", width: 560) { importDialog(.start) },
             Scene(name: "import-chrome-start-profiles", width: 560) { importDialog(.start, profiles: Self.chromeProfiles) },

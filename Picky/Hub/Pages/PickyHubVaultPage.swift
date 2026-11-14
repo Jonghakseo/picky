@@ -132,31 +132,71 @@ struct PickyHubVaultContent: View {
 
     // MARK: - Toolbar
 
+    /// One row while the page is wide enough for it. In a narrow window or at a large font size the search moves under the tabs
+    /// and the buttons, and then the buttons under the tabs, so no button is squeezed until its title breaks letter by letter.
     private var toolbar: some View {
-        HStack(spacing: PickyHubTheme.Spacing.related) {
-            PickyHubVaultSegmentedControl(
-                options: PickyVaultTab.allCases.map { .init(value: $0, title: title(of: $0)) },
-                selection: $tab,
-                accessibilityLabel: L10n.t("vault.tabs.label")
-            )
-            Spacer(minLength: 8)
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: PickyHubTheme.Spacing.related) {
-                Image(systemName: "magnifyingglass")
-                    .pickyFont(size: 11)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .accessibilityHidden(true)
-                TextField("", text: $query, prompt: Text(verbatim: L10n.t("vault.search.placeholder")))
-                    .textFieldStyle(.plain)
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .focused($isSearchFocused)
-                    .accessibilityLabel(Text(verbatim: L10n.t("vault.search.label")))
+                tabs
+                Spacer(minLength: 8)
+                searchField
+                    .frame(width: 200 * fontScale) // design-token-exception: search field width of the proposal's toolbar
+                actionButtons
             }
-            .pickyHubInputChrome(isFocused: isSearchFocused)
-            .frame(width: 200 * fontScale) // design-token-exception: search field width of the proposal's toolbar
-            PickyHubButton(title: "vault.import", role: .secondary, systemImage: "square.and.arrow.down", action: { presentImport() })
-            PickyHubButton(title: "vault.add", role: .primary, systemImage: "plus", action: presentAdd)
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    tabs
+                    Spacer(minLength: 8)
+                    actionButtons
+                }
+                searchField
+            }
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                tabs
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    actionButtons
+                    Spacer(minLength: 0)
+                }
+                searchField
+            }
         }
+    }
+
+    private var tabs: some View {
+        PickyHubVaultSegmentedControl(
+            options: PickyVaultTab.allCases.map { .init(value: $0, title: title(of: $0)) },
+            selection: $tab,
+            accessibilityLabel: L10n.t("vault.tabs.label")
+        )
+    }
+
+    private var searchField: some View {
+        HStack(spacing: PickyHubTheme.Spacing.related) {
+            Image(systemName: "magnifyingglass")
+                .pickyFont(size: 11)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .accessibilityHidden(true)
+            TextField("", text: $query, prompt: Text(verbatim: L10n.t("vault.search.placeholder")))
+                .textFieldStyle(.plain)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .focused($isSearchFocused)
+                .accessibilityLabel(Text(verbatim: L10n.t("vault.search.label")))
+        }
+        .pickyHubInputChrome(isFocused: isSearchFocused)
+    }
+
+    /// Bulk edit changes what the tab and the search leave in the list, so it sits beside them.
+    @ViewBuilder
+    private var actionButtons: some View {
+        PickyHubButton(title: "vault.bulk", role: .secondary, systemImage: "slider.horizontal.3", isEnabled: hasBulkTarget, action: presentBulk)
+        PickyHubButton(title: "vault.import", role: .secondary, systemImage: "square.and.arrow.down", action: { presentImport() })
+        PickyHubButton(title: "vault.add", role: .primary, systemImage: "plus", action: presentAdd)
+    }
+
+    /// Whether the tab and the search leave anything in the list for "bulk edit" to change.
+    private var hasBulkTarget: Bool {
+        !PickyVaultListPresentation.items(store.visibleItems, tab: tab, query: query).isEmpty
     }
 
     private func title(of tab: PickyVaultTab) -> String {
@@ -367,6 +407,26 @@ struct PickyHubVaultContent: View {
         modalHost.present(width: 560, accessibilityLabel: L10n.t("vault.import.title")) {
             PickyHubVaultImportDialog(model: model, onClose: { [weak modalHost] in modalHost?.dismiss() })
         }
+    }
+
+    /// The target is fixed here, as the list shows it now: the count the dialog names is the count it changes.
+    private func presentBulk() {
+        failure = nil
+        let target = PickyVaultBulkTarget.make(store.visibleItems, tab: tab, query: query, expanded: expandedGroups)
+        guard !target.isEmpty else { return }
+        var presentationID: UUID?
+        let id = modalHost.present(width: 460, accessibilityLabel: L10n.t("vault.bulk")) {
+            PickyHubVaultBulkDialog(
+                store: store,
+                target: target,
+                onCancel: { [weak modalHost] in modalHost?.dismiss() },
+                onFinished: { outcome in
+                    failure = PickyVaultBulkChange.note(for: outcome)
+                    modalHost.dismiss(ifPresenting: presentationID)
+                }
+            )
+        }
+        presentationID = id
     }
 
     private func presentRemove(_ source: PickyVaultSource) {

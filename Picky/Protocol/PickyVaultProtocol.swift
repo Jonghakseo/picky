@@ -602,6 +602,9 @@ nonisolated struct PickyVaultCommandResult: Decodable, Equatable, Sendable {
     var rejected: [PickyVaultRejectedItem]? = nil
     /// `removeVaultItems`: the ids the Host removed, in the order they were sent. An id it did not have is left out.
     var removed: [String]? = nil
+    /// `updateVaultItems`: the ids of the items that now read as the patch says, in the order they were sent. An id the Host did not
+    /// have is left out.
+    var updated: [String]? = nil
 }
 
 /// One element of a `createVaultItems` the Host did not take. The rest of the batch went in (docs/vault-implementation.md 11.4).
@@ -735,6 +738,15 @@ extension PickyCommandEnvelope {
 
     static func updateVaultItem(_ itemId: String, patch: PickyVaultItemPatch, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
         var command = PickyCommandEnvelope(id: id, type: .updateVaultItem, itemId: itemId)
+        command.patch = patch
+        return command
+    }
+
+    /// One change of the shared settings (on or off, who may use it, what happens before a use) for up to 500 items, in one
+    /// transaction; the Host answers `updated` and publishes one snapshot (docs/vault-implementation.md 12).
+    static func updateVaultItems(_ itemIds: [String], patch: PickyVaultItemPatch, id: String = PickyVaultCommandID.make()) -> PickyCommandEnvelope {
+        var command = PickyCommandEnvelope(id: id, type: .updateVaultItems)
+        command.itemIds = itemIds
         command.patch = patch
         return command
     }

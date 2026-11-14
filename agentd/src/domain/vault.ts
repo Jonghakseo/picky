@@ -25,7 +25,7 @@ export const VAULT_LIMITS = {
   requestHeadersMax: 50,
   urlMax: 4_000,
   usernameMax: 200,
-  /** How many items one `createVaultItems` (an import) may carry, and one `removeVaultItems` may name. */
+  /** How many items one `createVaultItems` (an import) may carry, and one `removeVaultItems` or `updateVaultItems` may name. */
   itemsBatchMax: 500,
   /** The label of an item's import source (the Chrome profile's name). */
   sourceLabelMax: 80,
@@ -220,6 +220,16 @@ export const VaultItemPatchSchema = z.object({
   otp: VaultOtpPatchSchema.nullable().optional(),
 });
 export type VaultItemPatch = z.infer<typeof VaultItemPatchSchema>;
+
+/**
+ * The fields one change may set on many items at once (docs/vault-implementation.md 12): whether agents may use them, who may, and what
+ * happens before a use. A name, a target, and the one-time code settings belong to one item and are not here. At least one field is given.
+ */
+export const VaultItemsPatchSchema = VaultItemPatchSchema
+  .pick({ enabled: true, subject: true, approval: true, notifySeconds: true, askTimeoutSeconds: true })
+  .strict()
+  .refine((patch) => Object.values(patch).some((value) => value !== undefined), "Give at least one field to change.");
+export type VaultItemsPatch = z.infer<typeof VaultItemsPatchSchema>;
 
 /** A new item as the Host stores it: direct additions are on, usable by both, and told to the user with a short wait to cancel (notify). */
 export function applyVaultDraftDefaults(draft: VaultItemDraft, nowIso: string): VaultItem {

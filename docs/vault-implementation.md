@@ -10,6 +10,7 @@
 | 1차 | API 토큰 항목의 보관과 제어(기획 5절), 승인 창과 기억 범위, "알리고 N초 뒤 사용", 사용 기록, HTTP 대행(기획 6.1), Hub "인증 정보" 페이지 | 구현함(2026-11-13). 출시 전에 볼 것은 8절 |
 | 2차 | 웹 로그인 항목, 브라우저 채우기, OTP(자체 TOTP, 채우기, Picky에게 맡기기) | 구현함(2026-11-14). 10절. 출시 전에 볼 것은 10.7 |
 | 3차 | 가져오기: Chrome 바로 읽기와 내보낸 파일 | 구현함(2026-11-14). 11절. 확인한 것과 못 한 것은 11.6 |
+| 3차 보강 | 일괄 변경(목록에 남은 항목의 사용 설정을 한 번에), 가져올 때 새 항목의 사용 설정 고르기 | 구현함(2026-11-14). 12절 |
 | 4차 | 명령 실행, MCP 서버 값, 일회성 요청 카드, 1Password 연결 | 시작 전 |
 
 1차에서 뺀 것과 이유:
@@ -162,6 +163,7 @@ VaultItem {
 | `createVaultItem` | `item`: `id`, `name`, `kind`, `target`, 선택으로 `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`, `source`(11.7) |
 | `createVaultItems` | `items`: 1~500개. 각각 `createVaultItem`의 `item`과 같다. 답은 `created`, `rejected`(11.4) |
 | `updateVaultItem` | `itemId`, `patch`: `name`, `target`, `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 준 것만 |
+| `updateVaultItems` | `itemIds`: 1~500개, `patch`: `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 하나 이상. 답은 `updated`(12) |
 | `removeVaultItem` | `itemId` |
 | `removeVaultItems` | `itemIds`: 1~500개. 답은 `removed`(11.7) |
 | `listVaultUses` | 선택으로 `itemId`, `limit`(기본 50, 최대 200) |
@@ -174,7 +176,7 @@ VaultItem {
 | 이벤트 | 필드 |
 | --- | --- |
 | `vaultSnapshot` | `revision`, `items`, `grants`(`itemId`, `sessionId`, `sessionLabel?`, `createdAt`), `notices`(`id`, `itemId`, `itemName`, `requester`, `route`, `target`, `secrets?`, `startedAt`, `firesAt`) |
-| `vaultCommandResult` | `commandId`, 선택으로 `item`, `uses`, `created`(만든 id, 보낸 순서), `rejected`(`index`, `code`: `vaultInvalid` 또는 `vaultNameTaken`), `removed`(지운 id, 보낸 순서). `created`와 `rejected`는 `createVaultItems`의 답에만, `removed`는 `removeVaultItems`의 답에만 있다 |
+| `vaultCommandResult` | `commandId`, 선택으로 `item`, `uses`, `created`(만든 id, 보낸 순서), `rejected`(`index`, `code`: `vaultInvalid` 또는 `vaultNameTaken`), `removed`(지운 id, 보낸 순서), `updated`(바꾼 id, 보낸 순서). `created`와 `rejected`는 `createVaultItems`의 답에만, `removed`는 `removeVaultItems`의 답에만, `updated`는 `updateVaultItems`의 답에만 있다 |
 | `vaultValueRequested` | `requestId`, `itemId`, `field`(`token`). 값 제공자 하나에게만 보낸다 |
 
 `requester`는 `{ kind: "main" | "pickle", sessionId, label? }`. `target`은 사람이 읽는 문자열(`GET api.example.com/v1/issues?state=open`)이다. 메서드, 호스트, 경로, 그리고 에이전트가 쓴 쿼리를 그대로 담는다(`?_method=DELETE` 같은 것을 사용자가 봐야 한다). 쿼리에는 에이전트가 쓴 요청 값만 있고 자격 증명은 없다. 전체 300자를 넘으면 `…`로 자른다. 승인 창, 알림, 사용 기록이 같은 문자열을 쓴다.
@@ -465,7 +467,7 @@ list item += { username?: string, hasOtp?: boolean, otpApproval?: ... }
 
 ### 11.7 가져온 항목의 묶음 (2026-11-14 사용자 결정: 화면에서 묶기)
 
-한 번에 수백 개가 들어오면 꺼진 줄들이 실제로 쓰는 항목을 묻는다. 묶는 것은 화면뿐이다. 항목마다의 켬/끔과 사용 설정은 그대로이고, 스위치 하나로 여럿을 켜는 길은 두지 않는다.
+한 번에 수백 개가 들어오면 꺼진 줄들이 실제로 쓰는 항목을 묻는다. 묶는 것은 화면뿐이다. 항목마다의 켬/끔과 사용 설정은 그대로이고, 묶음 줄에 스위치 하나로 여럿을 켜는 길은 두지 않는다. 여럿을 한 번에 바꾸는 길은 대상과 수를 확인하고 적용하는 일괄 변경(12절)이다.
 
 **출처.** 가져온 항목은 어디서 왔는지를 가진다.
 
@@ -516,3 +518,54 @@ VaultItem {
   - "항상 허용"을 두 번 누른 뒤에는 창 없이 읽혔다.
 - 확인하지 못한 것: 수백 개를 가져왔을 때 목록의 스크롤 속도(목록은 `LazyVStack`으로 바꿨다), 프로필이 여럿인 Chrome, 끌어다 놓기, 가져오는 도중 앱이 꺼지는 실제 경우(새 프로세스로 흉내 낸 테스트만 있다).
 - 묶음(11.7. 2026-11-14, 같은 VM, Chrome에 가짜 로그인 306개): 300개를 가져오는 데 2초가 안 걸렸고 목록에는 `Chrome에서 가져옴 · 내 Chrome` 한 줄이 늘었다. 27번 마이그레이션 뒤 이전 항목은 출처 없이 보통 줄로 남았다. 찾기는 묶음을 풀어 맞는 항목을 보여 줬고, 거기서 하나를 켜자 보통 줄로 올라오고 묶음은 299개가 됐다. "꺼진 299개 지우기"는 Host에서 299개를 지우고 Keychain 값도 308개에서 9개로 줄였으며 켠 항목은 남았다. 다시 읽자 299개가 새로, 켠 항목은 "이미 같은 항목"으로 나왔다. 묶음 메뉴의 "다시 가져오기"는 그 프로필을 고른 채 열렸다. 묶음 안과 찾기 결과가 무작위 id 순으로 나오는 것을 이때 찾아 이름순으로 고쳤다(Host의 목록은 만든 시각, 이름, id 순). 펼친 300줄의 스크롤 속도는 재지 못했다(VM의 입력 도구에 스크롤이 없다).
+
+## 12. 일괄 변경과 가져올 때의 사용 설정 (2026-11-14 사용자 결정)
+
+가져온 로그인 수십 개를 켠 뒤 "쓰기 전에"를 바꾸려면 줄마다 메뉴를 눌러야 했다. 두 가지를 더했다. 이미 있는 항목은 **일괄 변경**으로, 앞으로 들어올 항목은 **가져오기 검토 화면의 사용 설정**으로 한 번에 정한다.
+
+### 12.1 정한 것과 이유
+
+- **대상은 목록에 남은 항목이다.** 줄마다 고르는 선택 UI는 두지 않는다. 탭과 찾기가 이미 대상을 좁히는 도구다. 줄에는 메뉴 둘과 스위치가 있어 체크박스를 더 넣을 자리도 없다. 서로 무관한 몇 개만 바꾸는 일은 줄에서 한다.
+- **접힌 묶음의 항목도 대상이다.** 탭에 든 항목이기 때문이다. 화면에 줄이 안 보이므로 창이 그 수를 따로 말한다("접힌 묶음 안의 N개도 포함해요").
+- **켜기도 넣었다.** 11.7에서 뺀 것은 묶음 줄의 스위치다. 일괄 변경은 대상과 수를 보여 주고 확인을 받으며, 꺼져 있던 항목이 켜질 때는 그 수와 결과를 경고로 알린다.
+- **바꿀 수 있는 것은 모든 항목에 있는 세 가지다.** 에이전트가 쓰기(켬/끔), 쓸 수 있는 쪽, 쓰기 전에(바로, 알리고 N초, 물어보고, 물어보고 N초 뒤 거절). 이름과 대상은 항목 하나의 것이다. OTP의 승인 설정은 로그인마다 따로라 뺐고, 대상에 OTP가 있는 항목이 있으면 창이 "그대로"라고 알린다.
+- **기본값 상속은 두지 않았다.** "기본값 따름"이라는 개념이 늘고, 기본값을 "바로 쓰기"로 바꾸는 순간 따르던 항목이 조용히 풀린다.
+- **새 항목의 설정은 가져오기 검토 화면에서 고른다.** 저장되는 "새 항목 기본값"을 따로 두지 않았다. 직접 추가하는 창에는 이미 두 메뉴가 있어서, 기본값이 필요한 곳은 수백 개가 한꺼번에 들어오는 가져오기뿐이다. 설정이 쓰이는 그 자리에서 고르면 Host에 설정 저장소, 스냅샷 필드, 관리 화면을 더하지 않아도 된다. 고른 값은 기억하지 않는다(다음 가져오기는 다시 "둘 다", "알리고 5초 뒤 사용"에서 시작한다).
+
+### 12.2 계약
+
+| 명령 | 필드 |
+| --- | --- |
+| `updateVaultItems` | `itemIds`: 1~500개. `patch`: `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 하나 이상 |
+
+답은 `vaultCommandResult { commandId, updated: string[] }`와 ack다.
+
+- `updated`는 Host에 있는 항목의 id(보낸 순서)다. 없는 id와 되풀이된 id는 건너뛴다. 이 항목들은 이제 모두 patch대로다. 이미 patch와 같던 항목도 `updated`에 들지만 다시 쓰지 않는다(`updatedAt`이 그대로다).
+- patch는 엄격하다. `name`, `target`, `otp` 같은 다른 필드가 실려 오거나 비어 있으면 명령 전체가 `vaultInvalid`다. `updateVaultItem`처럼 조용히 버리지 않는 이유는, 수백 개에 적용되는 명령에서 "일부만 적용됨"을 숨기지 않기 위해서다.
+- 한 트랜잭션이다. 쓰기가 실패하면 하나도 바꾸지 않고 `vaultWriteFailed`다.
+- 바뀐 항목마다 `updateVaultItem`과 같은 정리를 한다(한 함수 `applyItemChange`를 같이 쓴다). 꺼지거나 쓸 수 있는 쪽이 바뀌면 기억한 허용이 모두 풀리고, 꺼지면 알림 대기 중이던 사용이 `vaultChanged`로 끝나며, 승인 설정이 바뀌면 그 비밀(토큰이나 비밀번호)의 기억한 허용이 풀린다. 5절의 전이는 그대로다. 항목 하나의 변경이 여러 번 일어난 것과 같아서 TLA+ 모델(9절)은 바꾸지 않았다.
+- 스냅샷은 한 번, 아무것도 바뀌지 않았으면 나가지 않는다.
+- `itemIds`가 없거나 비었거나 500개를 넘으면 명령 전체가 `vaultInvalid`다.
+
+가져오기의 사용 설정에는 새 명령이 없다. `createVaultItems`의 각 `item`에 `subject`, `approval`, `notifySeconds`(물어보고 N초 뒤 거절이면 `askTimeoutSeconds`)를 실어 보낸다. `enabled`는 고른 값과 무관하게 `false`다. 갱신되는 항목(비밀번호만 바뀜)의 설정은 건드리지 않는다.
+
+### 12.3 앱
+
+- 대상 계산은 순수 함수다(`PickyVaultBulkTarget.make`): 탭과 찾기에 맞는 항목을 목록의 차례(보통 줄, 그다음 묶음마다 이름순)로 모으고, 접힌 묶음에 든 수를 센다. 창이 열릴 때 한 번 정하고 그 뒤로 바꾸지 않는다. 창이 말한 수가 바뀌는 수다. 그사이 지워진 항목은 Host가 건너뛴다.
+- 바꿀 내용(`PickyVaultBulkChange`)은 세 값 모두 "바꾸지 않음"에서 시작하고, 고른 것만 patch 하나에 담는다. "물어보고 쓰기"는 `askTimeoutSeconds: null`을 보내 있던 제한을 지운다(줄의 메뉴와 같다).
+- 스토어(`PickyVaultStore.updateItems`)는 500개씩 보낸다. 거절되거나 답이 없는 묶음에서 멈추고, 앞 묶음이 바꾼 것은 그대로 둔다. 페이지는 일부만 바뀌었으면 바뀐 수와 못 바꾼 수를, 하나도 못 바꿨으면 실패를 목록 위에 알린다.
+- 도구 막대에 버튼이 하나 늘어 좁은 창에서 버튼 글자가 세로로 쪼개졌다(버튼 둘일 때도 최소 폭에서는 이미 그랬다). 도구 막대는 `ViewThatFits`로 한 줄, 찾기를 아래로 내린 두 줄, 버튼까지 내린 세 줄 가운데 들어가는 것을 고른다.
+
+### 12.4 알려진 한계
+
+- **고른 설정을 기억하지 않는다.** 가져올 때마다 검토 화면에서 다시 고른다.
+- **되돌리기가 없다.** 일괄 변경 전의 항목별 설정은 남지 않는다.
+- **OTP의 승인 설정은 일괄로 못 바꾼다.**
+- **500개가 넘으면 묶음마다 따로 적용된다.** 둘째 묶음이 실패하면 첫 묶음은 바뀐 채 남고, 페이지가 수를 알린다.
+
+### 12.5 검증
+
+- 테스트: Host의 `vault-service.test.ts`(있는 것만 바꿈, 이미 같으면 쓰지 않고 스냅샷도 없음, 쓰기 실패 때 하나도 안 바뀜, 바뀐 항목마다 허용과 알림 대기 정리, 1~500개), `session-relay-vault.test.ts`(답과 스냅샷 한 번, 빈 patch와 `name`·`otp`가 든 patch 거절, 등록 안 한 클라이언트 거절), `vault-protocol.test.ts`(fixture `update-vault-items.command.json`, `vault-command-result-updated.event.json`). 앱의 `PickyVaultBulkChangeTests`(탭과 찾기로 정해지는 대상, 접힌 수, 고른 것만 담는 patch, 켜지는 수, 500개씩 보내기와 중간 실패), `PickyVaultProtocolContractTests`(앱이 만든 명령이 fixture와 같음), `PickyVaultImportStoreTests`(고른 설정이 새 항목에 실리고 꺼진 채 들어감).
+- 화면: `PickyVaultRenderGalleryTests`에 `dialog-bulk*` 세 장면과 `page-list-minimum-130`을 더했다. 570pt와 710pt(글자 1.3배)에서 버튼 글자가 쪼개지지 않는 것을 렌더로 봤다.
+- 실제 앱(2026-11-14, VM, 항목 307개): "사용 중" 탭에서 일괄 변경을 열어 "쓰기 전에"를 "바로 쓰기"로 고르고 적용하자 Host의 `picky.db`에서 켜진 152개가 모두 `direct`가 되고 꺼진 155개는 그대로였다. 찾기 `site30`으로 좁히자 창이 1개를 대상으로 말했고, "켜기"를 고르자 켜지는 수의 경고가 나왔다.
+- 확인하지 못한 것: 실제 앱에서 500개를 넘는 대상, 가져오기 검토 화면의 메뉴로 고른 설정이 끝까지 들어가는 것(스토어 테스트와 렌더로만 봤다), VoiceOver.

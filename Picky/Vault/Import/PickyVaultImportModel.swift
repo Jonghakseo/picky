@@ -268,6 +268,8 @@ final class PickyVaultImportModel: ObservableObject {
         stage = nil
         fileTrashed = nil
         fileURL = nil
+        // What was chosen on the review screen is not carried to the next read.
+        settings = PickyVaultImportSettings()
     }
 
     /// Puts the window in a state without reading anything, for the renders of the window.

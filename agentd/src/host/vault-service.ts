@@ -14,6 +14,7 @@ import {
   type VaultApprovalBasis,
   type VaultBrowserFields,
   type VaultBrowserSubmit,
+  type VaultCommandAction,
   type VaultDecision,
   type VaultGrant,
   type VaultHttpAction,
@@ -39,9 +40,11 @@ import {
   checkVaultLoginPage,
   checkVaultNoticeFire,
   checkVaultStillAllowed,
+  checkVaultCommandUse,
   checkVaultUse,
   decideVaultEnrollApplication,
   decideVaultSecretsApplication,
+  describeVaultCommand,
   describeVaultPage,
   describeVaultTarget,
   itemUsableBy,
@@ -140,12 +143,14 @@ const defaultSchedule = (callback: () => void, ms: number): (() => void) => {
 type UseKind =
   | { route: "http"; method: string; url: string; headers?: Record<string, string> | undefined; body?: string | undefined }
   | { route: "browser"; pageId: string; fields: VaultBrowserFields; submit?: VaultBrowserSubmit | undefined; /** The tab's host and path when it was read. */ page: string }
-  | { route: "otpEnroll"; pageId: string; qr?: string | undefined; page: string };
+  | { route: "otpEnroll"; pageId: string; qr?: string | undefined; page: string }
+  | { route: "command"; env: string };
 
 const specOf = (use: UseKind): VaultUseSpec =>
   use.route === "http" ? { route: "http", method: use.method, url: use.url }
     : use.route === "browser" ? { route: "browser", secrets: vaultSecretsOfFill(use.fields) }
-      : { route: "otpEnroll" };
+      : use.route === "command" ? { route: "command" }
+        : { route: "otpEnroll" };
 
 /** How a use is told apart in a record, a notice, and a prompt: the route and, for a fill, which secrets go in (never a value). */
 interface UseVia {
@@ -155,7 +160,15 @@ interface UseVia {
 
 const HTTP_VIA: UseVia = { route: "http" };
 const ENROLL_VIA: UseVia = { route: "otpEnroll" };
-const viaOf = (use: UseKind): UseVia => (use.route === "browser" ? { route: "browser", secrets: vaultPromptSecrets(vaultSecretsOfFill(use.fields)) } : use.route === "http" ? HTTP_VIA : ENROLL_VIA);
+const COMMAND_VIA: UseVia = { route: "command" };
+const viaOf = (use: UseKind): UseVia => {
+  switch (use.route) {
+    case "browser": return { route: "browser", secrets: vaultPromptSecrets(vaultSecretsOfFill(use.fields)) };
+    case "http": return HTTP_VIA;
+    case "otpEnroll": return ENROLL_VIA;
+    case "command": return COMMAND_VIA;
+  }
+};
 
 interface Ticket {
   id: string;
@@ -695,7 +708,16 @@ export class VaultService {
       case "http": return this.beginHttp(item, who, requester, action, linkId);
       case "browser": return this.beginBrowser(item, who, requester, action, linkId);
       case "otpEnroll": return this.beginEnroll(item, who, requester, action, linkId);
+      case "command": return this.beginCommand(item, who, requester, action, linkId);
     }
+  }
+
+  /** 14: a token tied to no destination, for a command's environment. The same application as a request: direct, a notice, or a ticket. */
+  private beginCommand(item: VaultItem, who: VaultRequester, requester: { externalTurn: boolean; hasUI: boolean }, action: VaultCommandAction, linkId?: string): Promise<VaultOutcome> | VaultOutcome {
+    const target = describeVaultCommand(action.env, action.command);
+    const verdict = checkVaultCommandUse(item, who.kind);
+    if (!verdict.ok) throw this.refuse(item, who, target, basisOf(item), verdict.code, undefined, COMMAND_VIA);
+    return this.dispatch({ item, who, use: { route: "command", env: action.env }, target, externalTurn: requester.externalTurn, callId: action.callId, linkId }, requester.hasUI);
   }
 
   private async beginHttp(item: VaultItem, who: VaultRequester, requester: { externalTurn: boolean; hasUI: boolean }, action: VaultHttpAction, linkId?: string): Promise<VaultOutcome> {
@@ -808,7 +830,7 @@ export class VaultService {
     // The browser routes read the tab once more before anything is granted or done; the call is watched from here, before that await.
     const watch = this.watch(sessionId, ticket.callId, linkId);
     try {
-      const url = ticket.use.route === "http" ? undefined : await this.readTicketTab(ticket, ticket.use.pageId, watch);
+      const url = ticket.use.route === "browser" || ticket.use.route === "otpEnroll" ? await this.readTicketTab(ticket, ticket.use.pageId, watch) : undefined;
       // From here on nothing is awaited until the grant is written: what was looked at is what is acted on.
       const latest = this.options.store.get(ticket.itemId);
       const secrets = secretsOfSpec(specOf(ticket.use));
@@ -974,6 +996,7 @@ export class VaultService {
       const { use } = call;
       if (use.route === "http") return await this.executeHttp({ ...call, use }, execution);
       if (use.route === "browser") return await this.executeBrowser({ ...call, use }, execution);
+      if (use.route === "command") return await this.executeCommand({ ...call, use }, execution);
       return await this.executeEnroll({ ...call, use }, execution);
     } finally {
       if (!watched) this.executions.delete(execution);
@@ -998,6 +1021,21 @@ export class VaultService {
     // From here the request is on its way and is not taken back.
     this.executions.delete(execution);
     return await this.sendHttp(call, item, use, value);
+  }
+
+  /**
+   * 14: the token is asked of the app, the item is looked at again, and the value is handed to the daemon that asked, which runs the
+   * command with it. The Host runs nothing. The use is recorded as used here: what the command then does is not the Host's to see.
+   */
+  private async executeCommand(call: UseCall & { use: Extract<UseKind, { route: "command" }> }, execution: Execution): Promise<VaultOutcome> {
+    const { value } = await this.requestValue(call, "token");
+    const item = this.options.store.get(call.item.id);
+    // A turn that was stopped or a daemon that is gone has nobody to run the command: the value goes nowhere.
+    if (execution.stop === "turnStopped" || execution.stop === "linkClosed") throw this.stoppedError(call, execution);
+    const still = checkVaultStillAllowed({ item, kind: call.who.kind, spec: specOf(call.use), basis: call.basis, externalTurn: call.externalTurn, grants: this.grantsOf(call.item.id, call.who.sessionId) });
+    if (!still.ok || !item || execution.stop === "sessionRemoved") throw this.refuse(item, call.who, call.target, call.basis, "vaultChanged", undefined, COMMAND_VIA);
+    this.finishUse({ ...call, item });
+    return { status: "done", command: { env: call.use.env, value } };
   }
 
   private async sendHttp(call: UseCall, item: Extract<VaultItem, { kind: "token" }>, use: Extract<UseKind, { route: "http" }>, value: string): Promise<VaultOutcome> {

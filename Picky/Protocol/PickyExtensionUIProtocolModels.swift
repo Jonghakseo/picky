@@ -74,7 +74,7 @@ struct PickyExtensionUiPresentationParams: Codable, Equatable {
     /// `vaultUseApproval`: the item's name, who asks (`main` or `pickle`, with the Pickle's title when it has one), what the request
     /// does (`GET api.example.com/v1/issues`), the remember-scopes on offer (`once`, `session`, `always`), and how long the dialog
     /// waits before it denies. `route` is `http` (a token on a request; the default), `browser` (a login typed into a page, with
-    /// `secrets` naming `password` and `otp` among what it types), or `otpEnroll` (an OTP registered from a page's QR).
+    /// `secrets` naming `password` and `otp` among what it types), `otpEnroll` (an OTP registered from a page's QR), or `command` (a token put in a command's environment; `target` is `NAME=… command`).
     var item: String? = nil
     var requesterKind: String? = nil
     var requesterLabel: String? = nil

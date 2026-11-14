@@ -17,9 +17,10 @@ struct PickyVaultApprovalPresentation: Equatable {
         case once, session, always
     }
 
-    /// What the agent does with the item: sends a request with a token, types a login into a page, or registers an OTP.
+    /// What the agent does with the item: sends a request with a token, types a login into a page, registers an OTP, or runs a
+    /// command with a token in its environment.
     enum Route: String {
-        case http, browser, otpEnroll
+        case http, browser, otpEnroll, command
     }
 
     /// A secret of a login the use types in. A page that takes only the username uses none.
@@ -68,6 +69,7 @@ struct PickyVaultApprovalPresentation: Equatable {
         case .http: return L10n.t("vault.approval.card.title", name)
         case .browser: return L10n.t("vault.approval.browser.title", name)
         case .otpEnroll: return L10n.t("vault.approval.enroll.title", name)
+        case .command: return L10n.t("vault.approval.command.title", name)
         }
     }
 
@@ -85,6 +87,21 @@ struct PickyVaultApprovalPresentation: Equatable {
         case .http: return httpDetail(target)
         case .browser: return browserDetail(target)
         case .otpEnroll: return "\(enrollDetail(target))\n\n\(L10n.t("vault.approval.enroll.warning"))"
+        case .command: return commandDetail(target)
+        }
+    }
+
+    /// A command gets the value in its environment, so the card says the command can read it, and shows the command as written
+    /// (`NAME=… command`, the value left out).
+    private func commandDetail(_ target: String) -> String {
+        switch requesterKind {
+        case .pickle:
+            if let label = requesterLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
+                return L10n.t("vault.approval.command.detail.pickle", Self.escapeMarkdown(label), target)
+            }
+            return L10n.t("vault.approval.command.detail.pickleUnnamed", target)
+        case .main, .unknown:
+            return L10n.t("vault.approval.command.detail.main", target)
         }
     }
 

@@ -38,11 +38,11 @@ struct PickyHubVaultTargetFields: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            PickyHubVaultField(title: L10n.t("vault.field.hosts"), hint: L10n.t("vault.field.hosts.hint")) {
+            PickyHubVaultField(title: L10n.t("vault.field.hosts.optional"), hint: L10n.t("vault.field.hosts.hint")) {
                 PickyHubVaultLinesField(
                     text: $values.hostsText,
                     placeholder: "api.example.com",
-                    accessibilityLabel: L10n.t("vault.field.hosts"),
+                    accessibilityLabel: L10n.t("vault.field.hosts.optional"),
                     isInvalid: hostsInvalid
                 )
             }

@@ -12,7 +12,8 @@
 | 3차 | 가져오기: Chrome 바로 읽기와 내보낸 파일 | 구현함(2026-11-14). 11절. 확인한 것과 못 한 것은 11.6 |
 | 3차 보강 | 일괄 변경(목록에 남은 항목의 사용 설정을 한 번에), 가져올 때 새 항목의 사용 설정 고르기 | 구현함(2026-11-14). 12절 |
 | CLI | `picky vault-list`, `picky vault-set`, `picky vault-remove`, `picky vault-add`: 목록 조회, 사용 설정 변경, 항목 삭제, 항목 추가 | 구현함(2026-11-14). 13절 |
-| 4차 | 명령 실행, MCP 서버 값, 일회성 요청 카드, 1Password 연결 | 시작 전 |
+| 보낼 곳 없는 토큰 | 보낼 곳을 정하지 않은 API 토큰, 그 토큰을 명령의 환경 변수로 쓰는 `vault_run_command` | 구현함(2026-11-14). 14절 |
+| 4차 | MCP 서버 값, 일회성 요청 카드, 1Password 연결, 자격 헬퍼 | 시작 전 |
 
 1차에서 뺀 것과 이유:
 
@@ -37,7 +38,7 @@ Hub "인증 정보" 페이지 <-> Host 세션 endpoint(vault capability)   agent
 
 - 항목의 이름, 대상, 사용 설정, 사용 기록은 Host의 `picky.db`에 둔다. 값은 두지 않는다.
 - 값은 앱이 Keychain에 쓴다(service `com.jonghakseo.picky.vault`, account `<itemId>.token`). 쓸 때마다 값은 앱에서 Host로 간다. Host가 값을 클라이언트에게 보내는 경우는 하나뿐이다. `picky vault-add`가 준 새 값을 값 제공자(앱)에게 한 번 넘겨 Keychain에 넣게 하는 것이다(13.3). 저장된 값을 Host가 내주는 길은 없다.
-- 값이 지나가는 프레임(`completeVaultValueRequest`, `createVaultItemWithValue`, `vaultValueStoreRequested`)은 어떤 로그에도 본문을 남기지 않는다.
+- 값이 지나가는 프레임(`completeVaultValueRequest`, `createVaultItemWithValue`, `vaultValueStoreRequested`, 그리고 명령 경로의 `completeVaultRequest`, 14절)은 어떤 로그에도 본문을 남기지 않는다.
 
 ## 3. 알려진 한계와 미룬 것
 
@@ -59,7 +60,7 @@ VaultItem {
   name: string          // 1~80자. 대소문자를 무시하고 유일하다
   kind: "token"
   target: {
-    hosts: string[]     // 1~10개. 소문자 호스트 이름. 와일드카드 없음
+    hosts: string[]     // 0~10개. 소문자 호스트 이름. 와일드카드 없음. 비면 보낼 곳을 정하지 않은 토큰이다(14절). 로그인은 1개 이상
     header: string      // 기본 "Authorization"
     prefix: string      // 기본 "Bearer ". 빈 문자열 가능
     methods?: string[]  // 없으면 GET, HEAD, POST, PUT, PATCH, DELETE 모두
@@ -196,7 +197,7 @@ VaultItem {
 
 ### 7.2 데몬과 Host (Host가 건 링크, capability `vaultRequests`)
 
-데몬이 `vaultRequested { requestId, sessionId, operation }`을 보내고 Host가 `completeVaultRequest { requestId, result?, errorCode?, errorMessage? }`로 답한다. 자식 데몬은 자기 피클의 `sessionId`로만 말할 수 있다. 이 연결에는 값을 싣지 않는다.
+데몬이 `vaultRequested { requestId, sessionId, operation }`을 보내고 Host가 `completeVaultRequest { requestId, result?, errorCode?, errorMessage? }`로 답한다. 자식 데몬은 자기 피클의 `sessionId`로만 말할 수 있다. 이 연결에 값이 실리는 것은 하나뿐이다. 명령 경로(14절)의 `done` 답이 토큰을 싣고, 데몬은 그것을 그 명령의 환경 변수에만 넣는다. 데몬은 이 답의 내용을 로그에 남기지 않는다(`server-log-fields.ts`).
 
 ```ts
 operation =
@@ -647,3 +648,63 @@ picky vault-add <이름> --kind token --host <호스트>... [--header <이름>] 
 - 실제 Host(2026-11-14, 임시 폴더의 mock 런타임 Host에 빌드한 CLI): 목록, `--off` 걸러 보기, 두 항목 끄기, `--on --for picky --before notify --seconds 10`, `--before ask`로 제한 지우기, `--json`, 없는 이름(종료 1, 아무것도 안 바뀜), 틀린 옵션(종료 64), Task 워커 표시가 있을 때 거절(종료 77)을 확인했다. 등록한 클라이언트는 변경 네 번에 스냅샷 네 번을 받았다. 추가(13.3)도 같은 Host에 앱 대역(값 제공자로 등록해 받은 값을 기억하고 답하는 Node 클라이언트)을 붙여 봤다: 앱이 없으면 `vaultAppUnavailable`로 끝나고 항목이 없음, 로그인과 토큰이 켜진 채 들어가고 대역이 받은 값은 비밀번호는 끝의 공백까지 그대로, 토큰은 앞뒤 공백이 빠진 것, `--off`와 설정 옵션 반영, 겹치는 이름·빈 값·틀린 호스트·다른 종류의 옵션 거절, Keychain 거절 때 항목이 남지 않음, Task 워커에서 거절. 끝난 뒤 값이 CLI 출력, Host와 데몬의 stdout, 지원 폴더의 모든 파일(`picky.db`와 로그 포함)에 없는 것을 확인했다. 터미널 입력은 pty로 봤다: 프롬프트만 나오고 친 글자는 화면에 찍히지 않았다. 삭제도 같은 방식으로 봤다: `--yes` 없이는 이름만 말하고 목록이 그대로(종료 64), 없는 이름이 섞이면 하나도 안 지움(종료 1), `--yes`로 두 개와 한 개를 지우자 목록이 비고 등록한 클라이언트가 스냅샷 두 번을 받음, Task 워커에서는 거절(종료 77).
 - 추가의 테스트: Host의 `vault-service.test.ts`(값이 맞는 자리로 감, 앱이 답하기 전에는 꺼져 있고 에이전트의 목록에 없음, 앱 없음·시간 초과·Keychain 거절·앱이 떠남에서 항목이 남지 않음, 요청받은 앱의 답만 받음, 이름과 id 검사가 값을 넘기기 전), `session-relay-vault.test.ts`(값이 값 제공자 말고는 CLI·다른 화면·데몬·로그 어디에도 없음, 틀린 프레임의 오류가 값을 되풀이하지 않음), CLI의 `vault-cli.test.ts`(옵션이 만드는 항목, 거절되는 조합, 값의 손질), 앱의 `PickyVaultStoreTests`(자리에 맞게 보관하고 답에 값이 없음, Keychain 실패, 그사이 지워진 항목, 목록보다 먼저 온 요청)와 `PickyVaultProtocolContractTests`(이벤트 디코드와 값이 출력되지 않음).
 - 확인하지 못한 것: 실제 앱이 `vault-add`의 값을 진짜 Keychain에 넣고 그 항목으로 로그인이나 요청이 되는 것(앱 대역과 메모리 저장소로만 봤다), 실행 중인 실제 앱의 Hub 페이지가 CLI의 변경을 따라오는 화면, CLI로 지운 뒤 실제 Keychain에서 값이 사라지는 것(스토어 테스트는 메모리 저장소로 본다), 메인 에이전트가 말로 받은 요청을 이 CLI로 처리하는 실제 턴.
+
+## 14. 보낼 곳 없는 토큰과 명령에 쓰기 (2026-11-14 사용자 결정)
+
+사용자의 요청: "API 키는 딱히 보낼 곳이 필요 없다. 저장해 두고 특정 상황에 꺼내서 쓰고 싶다." 추가 창이 "보낼 곳"을 반드시 적게 했고, 토큰을 쓰는 길이 Host가 대신 보내는 HTTPS 요청 하나뿐이었다. ElevenLabs 같은 키는 SDK나 CLI가 환경 변수로 읽는 일이 더 많다.
+
+### 14.1 정한 것과 이유
+
+- **보낼 곳은 선택이다.** 토큰의 `target.hosts`가 비어 있을 수 있다. 로그인은 여전히 사이트가 있어야 한다(채우기가 탭의 주소를 사이트와 대조한다).
+- **보낼 곳이 없는 토큰은 두 가지로 쓴다.** `vault_http_request`로는 어느 호스트로든 보낸다(https, 443, 메서드와 경로 제한은 그대로). `vault_run_command`로는 명령의 환경 변수로 넣는다.
+- **보낼 곳이 있는 토큰은 명령에 못 쓴다.** 호스트를 적은 것은 "그 주소로만"이라는 뜻이다. 명령에 넘기면 어디로든 갈 수 있어 그 제한이 뜻을 잃는다. 명령에 쓰려면 사용자가 보낼 곳을 비운다.
+- **값을 돌려주는 도구는 여전히 없다.** 값은 Host에서 그 세션의 데몬으로 가고, 데몬은 명령의 환경에만 넣는다. 모델이 받는 것은 명령의 종료 코드와 출력이고, 출력에서 값을 지운다(6절과 같은 변형들: 그대로, base64, hex, URL 인코딩, JSON 이스케이프).
+- **명령은 값을 읽을 수 있다. 알고 받아들였다.** 명령이 값을 뒤집어 찍거나, 파일에 쓰거나, 다른 곳으로 보내면 막지 못한다. 기획 6.5가 이 경로에 대해 미리 적은 대로 승인 창이 "명령은 그 값을 읽을 수 있어요"라고 말하고 명령을 쓴 그대로 보여 준다. 도구 설명은 값을 찍거나 파일에 쓰거나 다른 곳으로 보내지 말라고 적는다. 편의 우선 원칙에 따라 승인 설정은 다른 경로와 같다. "바로 쓰기"면 묻지 않고 실행한다.
+- **기획 6.5의 일회용 표와 `picky vault run`은 만들지 않았다.** 도구가 승인부터 실행까지 한 번에 한다. 에이전트가 표를 받아 자기 bash로 명령을 감싸는 구조는 단계가 늘고, 표가 살아 있는 동안 다른 명령에 쓰일 틈이 생긴다. 자격 헬퍼(`git` credential helper, AWS `credential_process`)는 4차에 남긴다.
+- **명령은 데몬이 돌린다.** 에이전트의 bash와 같은 프로세스 환경(PATH, 도구)에서, 그 세션의 작업 폴더에서 돈다. Host는 아무것도 실행하지 않는다.
+
+### 14.2 계약
+
+항목: `target.hosts`가 `[]`이거나 없으면 보낼 곳 없는 토큰이다(`createVaultItem`, `createVaultItems`, `createVaultItemWithValue`, `updateVaultItem`의 `target` 모두).
+
+데몬과 Host(7.2에 더한다):
+
+```ts
+action = { route: "command", callId: string, item: string,
+           env: string,        // 환경 변수 이름. 영문자나 밑줄로 시작, 영문자·숫자·밑줄, 128자까지
+           command: string }   // 셸 명령. 8,000자까지. 쓴 그대로 보여 주고 쓴 그대로 실행한다
+
+outcome = { status: "done", command: { env: string, value: string } }   // 값을 싣는 유일한 답
+```
+
+- 규칙(`checkVaultCommandUse`): 항목이 켜져 있고 요청한 쪽이 쓸 수 있는 토큰이며 보낼 곳이 비어 있다. 아니면 `vaultItemUnavailable`, 보낼 곳이 있으면 `vaultTargetNotAllowed`.
+- 그 뒤는 요청과 같은 전이다(5절): 바로 쓰기, 알림 대기, 승인 표. 기억한 허용과 "항상 허용"도 같다(비밀은 `primary`). 승인 창과 알림, 사용 기록의 `route`는 `command`, `target`은 `NAME=… 명령`이다(값 자리에 `…`. 300자를 넘으면 자른다).
+- 실행(`executeCommand`): 앱에 값을 묻고, 항목을 다시 보고(그사이 보낼 곳이 생겼거나 꺼졌으면 `vaultChanged`, 턴이 멈췄거나 링크가 닫혔으면 넘기지 않는다), 값을 답에 실어 넘긴다. 사용 기록은 값을 넘긴 시점에 "사용"으로 남는다. 명령이 그 뒤에 무엇을 했는지는 Host가 보지 못한다.
+- 전이가 요청과 같아서 TLA+ 모델(9절)은 바꾸지 않았다. 달라지는 것은 마지막 동작(보내기 대신 넘기기)뿐이다.
+
+도구 `vault_run_command { item, env, command, timeoutSeconds? }`: 답의 값으로 `/bin/bash -c <command>`(없으면 `/bin/sh`)를 세션 폴더에서 돌린다. 환경은 데몬의 환경에 그 변수 하나를 더한 것이다. 제한 시간은 기본 120초, 최대 600초이고, 넘거나 턴이 멈추면 프로세스 그룹에 SIGTERM, 2초 뒤 SIGKILL을 보낸다. 출력은 stdout과 stderr를 온 순서대로 모아 값을 지우고 끝 100KB만 돌려준다.
+
+### 14.3 앱
+
+- 추가와 수정 창: "보낼 곳 (선택)". 비워도 추가된다. 안내문이 비웠을 때와 적었을 때의 차이를 말한다.
+- 목록 줄과 상세: 보낼 곳이 없으면 "보낼 곳을 정하지 않음", 상세는 "정하지 않음. 어느 주소로든 보낼 수 있고 명령에서도 써요."
+- 승인 카드, 알림 카드, 사용 기록이 명령 경로를 따로 말한다. 승인 카드는 명령을 쓴 그대로 보여 주고 명령이 값을 읽을 수 있다고 적는다.
+- CLI: `picky vault-add <이름> --kind token`에서 `--host`를 빼면 보낼 곳 없는 토큰이다. `vault-list`는 그 자리에 `any host or command`를 찍는다.
+
+### 14.4 알려진 한계
+
+- **명령은 값을 읽을 수 있다**(14.1). 출력에서 지우는 것은 연속으로 일치하는 변형뿐이다. 명령이 값을 바꿔 찍거나 파일에 쓰면 에이전트가 다음 단계에서 읽을 수 있다.
+- **보낼 곳 없는 토큰은 요청으로 어느 호스트에든 간다.** 에이전트가 엉뚱한 주소로 보내면 값이 그리 간다. 승인 창과 알림이 주소를 보여 주지만 "바로 쓰기"에서는 사용 기록에만 남는다.
+- **값이 데몬 프로세스의 메모리와 명령의 환경을 지난다.** 같은 사용자의 다른 프로세스가 명령이 도는 동안 그 환경을 읽을 수 있다(`ps e`).
+- **Host의 링크로 `begin`을 보낼 수 있는 프로세스는 값을 받는다.** primary 데몬의 포트에 붙어 `vaultRequests`를 가진 척하는 것이 아니라, Host가 건 링크의 반대쪽(데몬)이어야 한다. 데몬 프로세스가 손상되면 "바로 쓰기"인 보낼 곳 없는 토큰의 값을 얻는다. 다른 항목의 값은 여전히 얻지 못한다.
+- **사용 기록은 값을 넘긴 것까지만 안다.** 명령의 성공 여부는 기록하지 않는다.
+- **명령은 승인 창에 쓴 그대로 보이지만, 스크립트 파일을 부르면 그 안은 보이지 않는다.**
+- **Task 워커는 Vault 도구가 없다.** 이 경로도 Picky와 피클만 쓴다.
+
+### 14.5 검증
+
+- 테스트: Host의 `vault-service.test.ts`(보낼 곳 없이 만들기와 어느 호스트로든 보내기, 메서드·경로·https 제한 유지, 명령에 값 넘기기와 값 없는 사용 기록, 보낼 곳 있는 토큰·로그인·못 쓰는 항목 거절, 승인과 기억한 허용, 알림 대기와 취소, 그사이 보낼 곳이 생기거나 턴이 멈추면 넘기지 않음, 변수 이름과 명령 검사), `vault-policy.test.ts`(대상 스키마), `vault-protocol.test.ts`(링크 fixture 세 개). 도구의 `picky-vault-extension.test.ts`(Host에 보내는 요청, 세션 폴더와 변수로 실행, 결과에 값 없음, 거절 때 실행 안 함, 보낼 곳 있는 토큰의 안내)와 `vault-command-runner.test.ts`(실제 셸: 변수 전달, 출력에서 값과 base64·hex 지우기, 긴 출력의 끝, 제한 시간과 중단이 자식까지 멈춤). 앱의 `PickyVaultPresentationTests`(보낼 곳 없이 추가, 줄과 상세의 문구, 승인 카드·알림·기록의 명령 표현).
+- 끝까지(2026-11-14, 실제 도구와 실제 Host 서비스를 링크의 스키마로 이어 실제 셸로 실행): 거절하면 실행되지 않음, 허용하면 명령이 변수로 값을 읽어 파일을 씀, 값을 그대로 찍는 명령의 출력이 `[redacted]`로 나옴, 보낼 곳 있는 토큰은 거절되고 사용 기록에 남음, 도구가 돌려준 것·승인 문구·사용 기록 어디에도 값이 없음.
+- 화면: `PickyVaultRenderGalleryTests`에 `dialog-detail-no-destination`, `approval-command`를 더했고 추가 창(`dialog-add-token`)의 새 라벨과 안내문을 렌더로 봤다.
+- 확인하지 못한 것: 실행 중인 실제 앱과 실제 모델로 한 턴(에이전트가 `vault_run_command`를 골라 쓰는 것, 실제 Keychain의 값), 실제 ElevenLabs 호출.
+

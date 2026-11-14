@@ -3,8 +3,9 @@ import type { VaultService } from "./vault-service.js";
 
 /**
  * Applies an agent's Vault request that arrived on the Host's link to the daemon hosting the agent's session (`vaultRequested`).
- * The daemon names the session; the link already checked that a child only speaks for its own Pickle. Nothing on this link carries a
- * credential: the answer holds the response with the value taken out of it, or a ticket for the user's approval. `linkId` names the
+ * The daemon names the session; the link already checked that a child only speaks for its own Pickle. The answer holds a
+ * response with the value taken out of it, or a ticket for the user's approval. One answer carries a credential: a command's token
+ * (docs/vault-implementation.md 14), for the daemon to put in that command's environment. `linkId` names the
  * link the request came in on, so what the request waits for ends when that link closes (`VaultService.linkClosed`).
  */
 export async function answerAgentVaultRequest(vault: VaultService, sessionId: string, operation: VaultAgentOperation, linkId?: string): Promise<VaultAgentResult> {

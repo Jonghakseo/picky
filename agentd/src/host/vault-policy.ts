@@ -30,7 +30,7 @@ export function requesterKindOf(sessionId: string): VaultRequesterKind {
 export function vaultErrorMessage(code: VaultAgentErrorCode): string {
   switch (code) {
     case "vaultItemUnavailable": return "That credential is not available to you.";
-    case "vaultTargetNotAllowed": return "That credential cannot be used for that request.";
+    case "vaultTargetNotAllowed": return "That credential cannot be used for that.";
     case "vaultNeedsUser": return "The user has to approve this and cannot be asked right now.";
     case "vaultApprovalExpired": return "That approval is no longer open.";
     case "vaultChanged": return "The credential's settings changed while the request waited.";
@@ -79,9 +79,30 @@ export function pathMatchesPrefix(pathname: string, prefix: string): boolean {
 
 export type VaultTargetVerdict = { ok: true; method: VaultMethod; url: URL } | { ok: false };
 
+/** A token the user tied to no destination (14): it may go to any host in a request, and into a command's environment. */
+export function vaultTokenIsUnbound(item: VaultItem): boolean {
+  return item.kind === "token" && item.target.hosts.length === 0;
+}
+
+/**
+ * 14: a command may get an item's value only when the item is a token tied to no destination. A token with hosts is for requests to
+ * those hosts; handing it to a command would let it go anywhere.
+ */
+export function checkVaultCommandUse(item: VaultItem | undefined, kind: VaultRequesterKind): { ok: true } | { ok: false; code: "vaultItemUnavailable" | "vaultTargetNotAllowed" } {
+  if (!itemUsableBy(item, kind) || item.kind !== "token") return { ok: false, code: "vaultItemUnavailable" };
+  return vaultTokenIsUnbound(item) ? { ok: true } : { ok: false, code: "vaultTargetNotAllowed" };
+}
+
+/** `ELEVENLABS_API_KEY=… python3 tts.py`: the variable with its value left out, then the command as written. Cut with an ellipsis past 300 characters. */
+export function describeVaultCommand(env: string, command: string): string {
+  const text = `${env}=… ${command.replace(/\s+/gu, " ").trim()}`;
+  return text.length > 300 ? `${text.slice(0, 299)}…` : text;
+}
+
 /**
  * Step 2: the URL is `https`, has no user info, uses port 443, names one of the item's hosts exactly (after punycode and case
- * folding), and the method and path are allowed. The returned URL is the one to send, not the text the agent wrote.
+ * folding), and the method and path are allowed. A token with no hosts is not tied to a destination (14): any host passes, and the
+ * method and path limits still count. The returned URL is the one to send, not the text the agent wrote.
  */
 export function checkVaultTarget(item: VaultItem, rawMethod: string, rawUrl: string): VaultTargetVerdict {
   // A login is used through the browser only: its target has no header to put a value in.
@@ -96,7 +117,7 @@ export function checkVaultTarget(item: VaultItem, rawMethod: string, rawUrl: str
   }
   // The WHATWG parser drops the default port, so a non-empty one is anything but 443.
   if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "") return { ok: false };
-  if (!item.target.hosts.includes(vaultUrlHost(url))) return { ok: false };
+  if (!vaultTokenIsUnbound(item) && !item.target.hosts.includes(vaultUrlHost(url))) return { ok: false };
   const prefixes = item.target.pathPrefixes;
   if (prefixes) {
     // A server may decode an encoded slash after the check and land outside the allowed path.
@@ -255,9 +276,10 @@ export function currentVaultRank(input: { item: VaultItem; kind: VaultRequesterK
 export type VaultUseSpec =
   | { route: "http"; method: string; url: string }
   | { route: "browser"; secrets: readonly VaultSecret[] }
-  | { route: "otpEnroll" };
+  | { route: "otpEnroll" }
+  | { route: "command" };
 
-export const secretsOfSpec = (spec: VaultUseSpec): readonly VaultSecret[] => (spec.route === "http" ? ["primary"] : spec.route === "browser" ? spec.secrets : []);
+export const secretsOfSpec = (spec: VaultUseSpec): readonly VaultSecret[] => (spec.route === "http" || spec.route === "command" ? ["primary"] : spec.route === "browser" ? spec.secrets : []);
 
 export type VaultLookVerdict =
   | { ok: true; /** Only for a request: the method and URL to send. */ http?: { method: VaultMethod; url: URL } }
@@ -266,7 +288,7 @@ export type VaultLookVerdict =
 /**
  * The item checks every later look makes (5.2 step 5, 5.3, 5.4 step 2): the item is usable by the requester and still fits the use. A
  * request still has an allowed target; a fill needs a login (and its one-time code when it puts one in); an enrollment needs a login
- * without one. Anything that changed is `vaultChanged`, except a one-time code that appeared meanwhile (`vaultOtpExists`).
+ * without one; a command needs a token still tied to no destination. Anything that changed is `vaultChanged`, except a one-time code that appeared meanwhile (`vaultOtpExists`).
  */
 export function lookAtVaultUse(item: VaultItem | undefined, kind: VaultRequesterKind, spec: VaultUseSpec): VaultLookVerdict {
   if (!itemUsableBy(item, kind)) return { ok: false, code: "vaultChanged" };
@@ -281,6 +303,9 @@ export function lookAtVaultUse(item: VaultItem | undefined, kind: VaultRequester
     case "otpEnroll":
       if (item.kind !== "login") return { ok: false, code: "vaultChanged" };
       return item.otp ? { ok: false, code: "vaultOtpExists" } : { ok: true };
+    case "command":
+      // The user tied the token to a destination meanwhile: it is no longer a command's to have.
+      return vaultTokenIsUnbound(item) ? { ok: true } : { ok: false, code: "vaultChanged" };
   }
 }
 

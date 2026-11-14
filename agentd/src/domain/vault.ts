@@ -4,8 +4,9 @@ import { isoTimestamp } from "../protocol-base.js";
 /**
  * The Vault's items and the messages about them as every side reads them (docs/vault-implementation.md): the Host keeps the items,
  * rules, and use records (`host/vault-*`), the Mac app draws the Hub page and keeps the values in the Keychain, and agents' tools
- * reach the Host over their daemon's link (`vaultRequested`, `completeVaultRequest`). No value appears in any type here except the
- * one a `completeVaultValueRequest` frame carries, which lives in `host/vault-protocol.ts`.
+ * reach the Host over their daemon's link (`vaultRequested`, `completeVaultRequest`). A value appears in one type here: the `command`
+ * of a done outcome, the token a command gets in its environment (14). The frames between the app, the CLI, and the Host that carry
+ * one live in `host/vault-protocol.ts`.
  */
 
 /** The main agent's session id; every other session is a Pickle. */
@@ -25,6 +26,10 @@ export const VAULT_LIMITS = {
   requestHeadersMax: 50,
   urlMax: 4_000,
   usernameMax: 200,
+  /** The name of the environment variable a command gets a token in. */
+  envNameMax: 128,
+  /** The command a token is used in, as the agent wrote it. */
+  commandMax: 8_000,
   /** The longest value (a token or a password) one message may carry. */
   valueMax: 16_384,
   /** How many items one `createVaultItems` (an import) may carry, and one `removeVaultItems` or `updateVaultItems` may name. */
@@ -106,8 +111,11 @@ const hostSchema = z.string().max(VAULT_LIMITS.hostMax * 2).transform((value, co
 const uniqueStrings = (values: readonly string[]): string[] => [...new Set(values)];
 
 export const VaultTargetSchema = z.object({
-  /** Lower-case host names, no wildcard. The request's host must equal one of them. */
-  hosts: z.array(hostSchema).min(1).max(VAULT_LIMITS.hostsMax).transform(uniqueStrings),
+  /**
+   * Lower-case host names, no wildcard. The request's host must equal one of them. Empty (or absent): the token is not tied to a
+   * destination (14): a request may take it to any host, and a command may get it in its environment.
+   */
+  hosts: z.array(hostSchema).max(VAULT_LIMITS.hostsMax).transform(uniqueStrings).default([]),
   /** The request header the value goes into. */
   header: z.string().min(1).max(VAULT_LIMITS.headerMax).regex(HEADER_NAME).default("Authorization"),
   /** Put before the value in that header; may be empty. */
@@ -281,7 +289,7 @@ export const VaultGrantSchema = z.object({
 });
 export type VaultGrant = z.infer<typeof VaultGrantSchema>;
 
-export const VaultRouteSchema = z.enum(["http", "browser", "otpEnroll"]);
+export const VaultRouteSchema = z.enum(["http", "browser", "otpEnroll", "command"]);
 export type VaultRoute = z.infer<typeof VaultRouteSchema>;
 
 /** The secrets a browser fill puts in, as people name them (the stored `primary` of a login is its `password`). */
@@ -293,7 +301,7 @@ export const VaultNoticeSchema = z.object({
   itemName: z.string(),
   requester: VaultRequesterSchema,
   route: VaultRouteSchema,
-  /** Where, with no verb: `GET api.example.com/v1/issues` for a request, the tab's host and path (`github.com/login`) for the browser routes. */
+  /** Where, with no verb: `GET api.example.com/v1/issues` for a request, the tab's host and path (`github.com/login`) for the browser routes, `NAME=… command` for a command. */
   target: z.string(),
   /** The secrets a browser fill puts in; absent for the other routes. The app words the notice from the route, the target, and these. */
   secrets: VaultPromptSecretsSchema.optional(),
@@ -397,7 +405,22 @@ export const VaultOtpEnrollActionSchema = z.object({
 });
 export type VaultOtpEnrollAction = z.infer<typeof VaultOtpEnrollActionSchema>;
 
-export const VaultActionSchema = z.discriminatedUnion("route", [VaultHttpActionSchema, VaultBrowserActionSchema, VaultOtpEnrollActionSchema]);
+/** The name a command reads the token under. */
+export const VAULT_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+
+/** A command the agent runs with the token in its environment (14). The daemon runs it; the Host only decides and hands the value over. */
+export const VaultCommandActionSchema = z.object({
+  route: z.literal("command"),
+  callId: z.string().min(1).max(128),
+  item: z.string().min(1).max(200),
+  /** The environment variable the command reads the token from, such as `ELEVENLABS_API_KEY`. */
+  env: z.string().min(1).max(VAULT_LIMITS.envNameMax).regex(VAULT_ENV_NAME),
+  /** The shell command, shown to the user as written and run as written. */
+  command: z.string().min(1).max(VAULT_LIMITS.commandMax).refine((value) => !value.includes("\u0000") && value.trim() !== "", "The command is empty."),
+});
+export type VaultCommandAction = z.infer<typeof VaultCommandActionSchema>;
+
+export const VaultActionSchema = z.discriminatedUnion("route", [VaultHttpActionSchema, VaultBrowserActionSchema, VaultOtpEnrollActionSchema, VaultCommandActionSchema]);
 export type VaultAction = z.infer<typeof VaultActionSchema>;
 
 export const VaultDecisionSchema = z.enum(["once", "session", "always", "deny", "dismissed"]);
@@ -454,6 +477,11 @@ export const VaultOutcomeSchema = z.discriminatedUnion("status", [
     fill: z.object({ filled: z.array(z.enum(["username", "password", "otp"])), submitted: z.boolean(), page: z.string().optional() }).optional(),
     /** An OTP enrollment: what the authenticator key says it is for. The key is not here. */
     enroll: z.object({ issuer: z.string().optional(), account: z.string().optional() }).optional(),
+    /**
+     * A command (14): the token, for the daemon to put in the command's environment under `env`. The only outcome that carries a
+     * value. It goes from the Host to the daemon that asked, which never passes it to the model and never logs it.
+     */
+    command: z.object({ env: z.string(), value: z.string() }).optional(),
   }),
   z.object({ status: z.literal("needsApproval"), ticketId: z.string(), prompt: VaultApprovalPromptSchema }),
   z.object({ status: z.literal("denied"), reason: z.enum(["user", "timeout", "cancelled"]) }),

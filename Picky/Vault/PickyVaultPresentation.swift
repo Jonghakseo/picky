@@ -206,9 +206,9 @@ enum PickyVaultListPresentation {
             || (item.target.username?.localizedCaseInsensitiveContains(needle) ?? false)
     }
 
-    /// "sentry.io", or "sentry.io and 2 more" when the token may go to several hosts.
+    /// "sentry.io", or "sentry.io and 2 more" when the token may go to several hosts. A token tied to no destination says so.
     static func hostsText(_ target: PickyVaultTarget) -> String {
-        guard let first = target.hosts.first else { return "" }
+        guard let first = target.hosts.first else { return L10n.t("vault.row.hosts.any") }
         let more = target.hosts.count - 1
         return more > 0 ? L10n.t("vault.row.hosts.more", first, Int64(more)) : first
     }
@@ -235,6 +235,11 @@ enum PickyVaultListPresentation {
         formatter.dateTimeStyle = .named
         formatter.unitsStyle = .full
         return formatter.localizedString(for: date, relativeTo: now)
+    }
+
+    /// The detail's "send to" row: the hosts, or that the token is tied to none and what that allows.
+    static func destinationText(_ target: PickyVaultTarget) -> String {
+        target.hosts.isEmpty ? L10n.t("vault.detail.hosts.any") : target.hosts.joined(separator: ", ")
     }
 
     /// "Authorization: Bearer <token>": where the value goes in the request.
@@ -358,6 +363,7 @@ enum PickyVaultUsePresentation {
         case .http, .unknown: nil
         case .browser: L10n.t("vault.use.route.browser")
         case .otpEnroll: L10n.t("vault.use.route.otpEnroll")
+        case .command: L10n.t("vault.use.route.command")
         }
     }
 

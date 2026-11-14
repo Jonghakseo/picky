@@ -75,6 +75,8 @@ describe("picky vault-add: the item it creates", () => {
       id: "id-3", name: "Sentry", kind: "token", target: { hosts: ["sentry.io"], header: "X-Auth", prefix: "", methods: ["GET", "POST"], pathPrefixes: ["/api/0/"] },
     });
     expect(buildVaultAddDraft("Linear API", { kind: "token", host: ["api.linear.app"] }, "id-4").target).toEqual({ hosts: ["api.linear.app"] });
+    // A key that is only kept, to be used where it is needed, names no destination.
+    expect(buildVaultAddDraft("ElevenLabs", { kind: "token" }, "id-5")).toEqual({ id: "id-5", name: "ElevenLabs", kind: "token", target: { hosts: [] } });
   });
 
   it("carries the settings the options name, as vault-set reads them", () => {
@@ -151,5 +153,6 @@ describe("picky vault-list", () => {
     expect(describeVaultItem(github)).toBe("GitHub  on  login  github.com (Me@Example.com)  for: both  before: notify 5s  otp: ask  (id-github)");
     expect(describeVaultItem(sentry)).toBe("Sentry API  on  token  sentry.io,us.sentry.io  for: both  before: ask, deny after 30s  (id-sentry)");
     expect(describeVaultItem(shop)).toBe("shop.example.net  off  login  shop.example.net  for: main  before: direct  (id-shop)");
+    expect(describeVaultItem({ ...sentry, target: { ...sentry.target, hosts: [] } })).toBe("Sentry API  on  token  any host or command  for: both  before: ask, deny after 30s  (id-sentry)");
   });
 });

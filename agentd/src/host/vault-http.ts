@@ -1,4 +1,7 @@
 import type { VaultAgentErrorCode, VaultHttpResponse, VaultTarget } from "../domain/vault.js";
+import { redactVaultValue, VAULT_REDACTED as REDACTED, vaultRedactionVariants } from "../domain/vault-redaction.js";
+
+export { redactVaultValue, vaultRedactionVariants };
 
 /**
  * The Vault's HTTP route (docs/vault-implementation.md 6): sends the request an agent described with the credential put in the
@@ -8,7 +11,6 @@ import type { VaultAgentErrorCode, VaultHttpResponse, VaultTarget } from "../dom
 
 export const VAULT_HTTP_TIMEOUT_MS = 60_000;
 export const VAULT_HTTP_MAX_BODY_BYTES = 200 * 1024;
-const REDACTED = "[redacted]";
 
 /**
  * Headers an agent may not set: the credential's own header (named by the item), the ones that belong to the connection, the ones
@@ -54,40 +56,6 @@ export function buildVaultRequestHeaders(agentHeaders: Record<string, string> | 
   }
   headers.set(target.header, `${target.prefix}${value}`);
   return headers;
-}
-
-const base64 = (text: string): string => Buffer.from(text, "utf8").toString("base64");
-const base64url = (text: string): string => Buffer.from(text, "utf8").toString("base64url");
-const hex = (text: string): string => Buffer.from(text, "utf8").toString("hex");
-
-/**
- * Every form the credential could come back in: as it is, with its header prefix, base64 (with and without padding, and the URL-safe
- * alphabet), hex (lower and upper case), URL-encoded, and JSON-escaped. Longest first, so `Bearer <value>` goes before `<value>`.
- */
-export function vaultRedactionVariants(value: string, prefix: string): string[] {
-  const secret = value.trim();
-  if (secret === "") return [];
-  const header = `${prefix}${secret}`;
-  const variants = new Set<string>();
-  for (const form of [secret, header]) {
-    variants.add(form);
-    variants.add(base64(form));
-    variants.add(base64(form).replace(/=+$/u, ""));
-    variants.add(base64url(form));
-    variants.add(hex(form));
-    variants.add(hex(form).toUpperCase());
-    variants.add(encodeURIComponent(form));
-    variants.add(JSON.stringify(form).slice(1, -1));
-  }
-  variants.delete("");
-  return [...variants].sort((a, b) => b.length - a.length);
-}
-
-/** Replaces the credential, in every form `vaultRedactionVariants` lists, with `[redacted]`. */
-export function redactVaultValue(text: string, value: string, prefix: string): string {
-  let result = text;
-  for (const variant of vaultRedactionVariants(value, prefix)) result = result.split(variant).join(REDACTED);
-  return result;
 }
 
 /** A cut body must not end in the first part of the credential: drops the longest tail that starts one of the forms. */

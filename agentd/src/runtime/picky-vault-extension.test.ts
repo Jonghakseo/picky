@@ -429,6 +429,73 @@ describe("vault_otp_enroll", () => {
   });
 });
 
+describe("vault_run_command", () => {
+  const TOKEN = "el_live_3f9a7c21d4";
+  const params = { item: "ElevenLabs", env: "ELEVENLABS_API_KEY", command: "python3 narrate.py" };
+  function commandTool(vault: FakeVault, runner: Parameters<typeof createPickyVaultTools>[2]) {
+    return createPickyVaultTools(vault, "session-42", runner)[4]!;
+  }
+  const handsOver = (vault: FakeVault): void => { vault.beginOutcome = { status: "done", command: { env: "ELEVENLABS_API_KEY", value: TOKEN } }; };
+  const cwdContext = (ask?: Ask) => ({ hasUI: true, ui: ask ? { askUserQuestion: ask } : {}, cwd: "/work/project" }) as never;
+
+  it("tells the agent what the tool is for and what it must not do with the value", () => {
+    const tool = commandTool(new FakeVault(), async () => ({ exitCode: 0, output: "", truncated: false }));
+    expect(tool.name).toBe("vault_run_command");
+    expect(tool.description).toMatch(/tied to no destination/);
+    expect(tool.description).toMatch(/Do not make the command print the value/);
+    expect(tool.description).toMatch(/do not ask them for the key in the conversation/);
+  });
+
+  it("asks the Host with the command as written, runs it in the session's folder with the token in the named variable, and returns no value", async () => {
+    const vault = new FakeVault();
+    handsOver(vault);
+    const runs: unknown[] = [];
+    const tool = commandTool(vault, async (run) => { runs.push(run); return { exitCode: 0, output: "saved narration.mp3\n", truncated: false }; });
+    const result = await tool.execute("call-1", { ...params, timeoutSeconds: 30 } as never, undefined, undefined, cwdContext());
+    const text = result.content.map((part) => ("text" in part ? part.text : "")).join("");
+
+    expect(vault.begins).toEqual([["session-42", { hasUI: true, action: { route: "command", callId: "call-1", ...params } }]]);
+    expect(runs).toMatchObject([{ command: "python3 narrate.py", cwd: "/work/project", env: { name: "ELEVENLABS_API_KEY", value: TOKEN }, timeoutSeconds: 30 }]);
+    expect(text).toContain("Exit code 0.");
+    expect(text).toContain("saved narration.mp3");
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+  });
+
+  it("runs nothing when the user does not allow it", async () => {
+    const vault = new FakeVault();
+    vault.beginOutcome = { status: "needsApproval", ticketId: "ticket-9", prompt: { ...PROMPT, route: "command", target: "ELEVENLABS_API_KEY=… python3 narrate.py" } };
+    vault.resolveOutcome = { status: "denied", reason: "user" };
+    let ran = false;
+    const tool = commandTool(vault, async () => { ran = true; return { exitCode: 0, output: "", truncated: false }; });
+    const asked: Array<{ title?: string; presentation?: { params?: { route?: string; target?: string } } }> = [];
+    const result = await tool.execute("call-1", params as never, undefined, undefined, cwdContext(async (request) => { asked.push(request as never); return { scope: "deny" }; }));
+
+    expect(asked[0]?.title).toContain("in a command");
+    expect(asked[0]?.presentation?.params).toMatchObject({ route: "command", target: "ELEVENLABS_API_KEY=… python3 narrate.py" });
+    expect(ran).toBe(false);
+    expect(result.content.map((part) => ("text" in part ? part.text : "")).join("")).toContain("did not allow it");
+  });
+
+  it("says why a token with hosts cannot be given to a command, and that nothing was run", async () => {
+    const vault = new FakeVault();
+    vault.beginOutcome = new VaultRequestError("vaultTargetNotAllowed", "no");
+    const tool = commandTool(vault, async () => { throw new Error("must not run"); });
+    await expect(tool.execute("call-1", params as never, undefined, undefined, cwdContext())).rejects.toThrow(/tied to hosts.*Nothing was run/s);
+    vault.beginOutcome = new VaultRequestError("vaultAppUnavailable", "no");
+    await expect(tool.execute("call-1", params as never, undefined, undefined, cwdContext())).rejects.toThrow(/The command was not run\.$/);
+  });
+
+  it("reports a command that was stopped and output that was cut", async () => {
+    const vault = new FakeVault();
+    handsOver(vault);
+    const tool = commandTool(vault, async () => ({ exitCode: null, output: "partial", truncated: true, stopped: "timeout" }));
+    const result = await tool.execute("call-1", params as never, undefined, undefined, cwdContext());
+    const text = result.content.map((part) => ("text" in part ? part.text : "")).join("");
+    expect(text).toContain("stopped after 120 seconds");
+    expect(text).toContain("Only the end of the output is shown");
+  });
+});
+
 describe("vault_list for a login", () => {
   it("shows the stored user name, whether it has a one-time code, and how that code is approved", async () => {
     const vault = new FakeVault();

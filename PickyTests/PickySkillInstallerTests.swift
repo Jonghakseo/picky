@@ -146,6 +146,46 @@ struct PickySkillInstallerTests {
         #expect(throws: PickySkillInstaller.UninstallError.self) { try result.get() }
         #expect(FileManager.default.fileExists(atPath: target.appendingPathComponent("SKILL.md").path))
     }
+
+    // MARK: - Subagent skills
+
+    @Test func subagentSkillsAreNotCatalogCards() {
+        #expect(PickySkillInstaller.subagentSkills == ["self-healing", "stress-interview", "dynamic-workflow"])
+        #expect(Set(PickySkillInstaller.subagentSkills).isDisjoint(with: PickySkillInstaller.bundledSkills))
+    }
+
+    @Test func ensureInstalledInstallsMissingSkillsAndLeavesAUsersOwnFolderAlone() throws {
+        let scratch = try SkillScratch()
+        for name in PickySkillInstaller.subagentSkills { _ = try scratch.makeBundledSkill(named: name) }
+        let own = scratch.targetURL(for: "stress-interview")
+        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        try Data("# My own\n".utf8).write(to: own.appendingPathComponent("SKILL.md"))
+
+        let changed = PickySkillInstaller.ensureInstalled(bundleResourceURL: scratch.bundleResources, homeURL: scratch.home, log: { _ in })
+
+        #expect(Set(changed) == ["self-healing", "dynamic-workflow"])
+        for name in changed {
+            #expect(PickySkillInstaller.status(named: name, bundleResourceURL: scratch.bundleResources, homeURL: scratch.home) == .installed)
+        }
+        #expect(String(data: try Data(contentsOf: own.appendingPathComponent("SKILL.md")), encoding: .utf8) == "# My own\n")
+        // Nothing is left to do the next time, so a second pass touches nothing.
+        #expect(PickySkillInstaller.ensureInstalled(bundleResourceURL: scratch.bundleResources, homeURL: scratch.home, log: { _ in }) == [])
+    }
+
+    @Test func ensureInstalledUpdatesAnOutdatedCopyAndSkipsASkillThisBuildLacks() throws {
+        let scratch = try SkillScratch()
+        _ = try scratch.makeBundledSkill(named: "self-healing")
+        PickySkillInstaller.ensureInstalled(bundleResourceURL: scratch.bundleResources, homeURL: scratch.home, log: { _ in })
+        try Data("# New text\n".utf8).write(to: scratch.bundleResources.appendingPathComponent("pi-skills/self-healing/SKILL.md"))
+
+        let changed = PickySkillInstaller.ensureInstalled(bundleResourceURL: scratch.bundleResources, homeURL: scratch.home, log: { _ in })
+
+        #expect(changed == ["self-healing"])
+        let installed = scratch.targetURL(for: "self-healing").appendingPathComponent("SKILL.md")
+        #expect(String(data: try Data(contentsOf: installed), encoding: .utf8) == "# New text\n")
+        // The two skills this bundle does not carry were never created.
+        #expect(!FileManager.default.fileExists(atPath: scratch.targetURL(for: "dynamic-workflow").path))
+    }
 }
 
 private struct SkillScratch {

@@ -540,7 +540,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 installed: PickyHubInstalledResourcesViewModel(
                     client: hudAgentClientRouter,
                     pluginReloadController: pluginReloadController
-                )
+                ),
+                subagents: PickyHubSubagentsViewModel(client: hudAgentClientRouter)
             ),
             remoteAccess: remoteAccessController,
             usageLimitsStore: Self.isRunningUnitTests ? nil : usageLimitsStore,
@@ -586,6 +587,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // Titles for pasted `picky://meeting/...` and `picky://inbox/...` chips and the sent bubble's reference lines.
         PickyReferenceTitles.shared.configure(meetings: meetingStore, inbox: inboxStore)
         if !Self.isRunningUnitTests {
+            // Subagents come with their skills; a Mac that lacks them gets them now, not when the Plugins page first opens.
+            hubDependencies.pluginCatalog.bundled?.ensureSubagentSkills()
             startHubLinkedStores(hubWindowController: hubWindowController)
             wireDaemonHealth()
             attachDockNotices()

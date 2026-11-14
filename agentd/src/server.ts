@@ -71,6 +71,7 @@ import { MemoryFileStore } from "./features/memory/memory-store.js";
 import { memoryDreamingCommandHandlers, type MemoryDreamingPort } from "./features/memory-dreaming/handlers.js";
 import { meetingNotesCommandHandlers, type MeetingNotesPort } from "./features/meeting-notes/handlers.js";
 import { pickleTitlesCommandHandlers } from "./features/pickle-titles/handlers.js";
+import { subagentsCommandHandlers, type SubagentsPort } from "./features/subagents/handlers.js";
 import type { PickleTitleSource } from "./domain/pickle-title.js";
 import type { MemoryDreamingState } from "./features/memory-dreaming/schema.js";
 import { mainTasksCommandHandlers, type MainTaskModelsPort, type MainTasksPort } from "./features/main-tasks/handlers.js";
@@ -147,7 +148,7 @@ export interface AgentdServerOptions {
   alarms?: AlarmsPort & { onChange(listener: (alarms: Alarm[]) => void): () => void };
   meetingNotes?: MeetingNotesPort; // Primary daemon only: summarizes a meeting transcript for the Host (meeting mode, unit T3).
   /** Primary daemon only: names a Pickle from its first message for the Pickle's daemon (`generatePickleTitle`). */
-  pickleTitles?: PickleTitleSource;
+  pickleTitles?: PickleTitleSource; subagents?: SubagentsPort;
   /** Primary daemon only: memory cleanup (docs/memory-dreaming.md). */
   memoryDreaming?: MemoryDreamingPort & { onChange(listener: (state: MemoryDreamingState) => void): () => void };
   /** Child daemon only: the idle clock. It sees every command, and commits a release the Host approved. */
@@ -1060,7 +1061,7 @@ export class AgentdServer {
         send: (socket, event) => { this.send(socket, event); },
       }),
       ...meetingNotesCommandHandlers({ socket: ws, meetingNotes: this.options.meetingNotes, send: (socket, event) => { this.send(socket, event); } }),
-      ...pickleTitlesCommandHandlers({ socket: ws, pickleTitles: this.options.pickleTitles, send: (socket, event) => { this.send(socket, event); } }),
+      ...pickleTitlesCommandHandlers({ socket: ws, pickleTitles: this.options.pickleTitles, send: (socket, event) => { this.send(socket, event); } }), ...subagentsCommandHandlers({ socket: ws, subagents: this.options.subagents, send: (socket, event) => { this.send(socket, event); } }),
       ...mainTasksCommandHandlers({
         socket: ws,
         mainTasks: this.options.mainTasks,

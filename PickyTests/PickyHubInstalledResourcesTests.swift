@@ -174,7 +174,99 @@ struct PickyHubInstalledResourcesTests {
         #expect(reload.hasPendingChanges)
     }
 
+    // MARK: - Subagents
+
+    @Test func subagentRowJoinsTheRecommendedGroupOnceTheStateLoaded() {
+        let loaded = Self.subagentState(enabled: true)
+
+        let before = PickyHubInstalledPresentation.groups(kind: .extension, resources: [], catalogItems: [], agentDir: Self.agentDir, query: "")
+        let on = PickyHubInstalledPresentation.groups(kind: .extension, resources: [], catalogItems: [], agentDir: Self.agentDir, query: "", subagents: loaded)
+        let off = PickyHubInstalledPresentation.groups(
+            kind: .extension, resources: [], catalogItems: [], agentDir: Self.agentDir, query: "", subagents: Self.subagentState(enabled: false)
+        )
+        let skillTab = PickyHubInstalledPresentation.groups(kind: .skill, resources: [], catalogItems: [], agentDir: Self.agentDir, query: "", subagents: loaded)
+
+        #expect(before.isEmpty)
+        #expect(skillTab.isEmpty)
+        #expect(on.map(\.kind) == [.catalog])
+        let row = on[0].rows[0]
+        #expect(row.isSubagents)
+        #expect(row.isEnabled && row.canToggle)
+        #expect(row.summary?.contains("2") == true)
+        #expect(row.resource == nil)
+        // Switched off, the row stays and its switch reads off.
+        #expect(off[0].rows[0].isEnabled == false)
+        #expect(off[0].rows[0].canToggle)
+    }
+
+    @Test func subagentSkillsFormOneGroupAndNoRowAppearsTwice() {
+        let skills = Self.subagentSkillResources()
+        let handoff = Self.local("\(Self.agentDir)/skills/handoff", name: "handoff", kind: .skill, baseDir: "\(Self.agentDir)/skills")
+
+        let groups = PickyHubInstalledPresentation.groups(
+            kind: .skill, resources: skills + [handoff], catalogItems: [], agentDir: Self.agentDir, query: "",
+            subagents: Self.subagentState(enabled: true)
+        )
+
+        #expect(groups.map(\.kind) == [.subagentSkills, .folder("\(Self.agentDir)/skills")])
+        #expect(groups[0].rows.map(\.title) == ["dynamic-workflow", "self-healing", "stress-interview"])
+        #expect(groups[1].rows.map(\.title) == ["handoff"])
+        let allTitles = groups.flatMap(\.rows).map(\.title)
+        #expect(allTitles.count == Set(allTitles).count)
+    }
+
+    @Test func subagentSkillRowsOfferNeitherTrashNorRemoval() {
+        let skills = Self.subagentSkillResources()
+        let groups = PickyHubInstalledPresentation.groups(kind: .skill, resources: skills, catalogItems: [], agentDir: Self.agentDir, query: "")
+        let client = PluginResourceFakeClient(resources: skills)
+        let reload = PickyPluginReloadController(client: client)
+        let catalog = PickyHubPluginCatalogViewModel(
+            curated: PickyCuratedPluginsViewModel(plugins: [], statusForSource: { _ in .notInstalled }), pluginReloadController: reload
+        )
+
+        for row in groups[0].rows {
+            let entries = PickyHubInstalledMenuEntry.entries(for: row, status: PickyHubInstalledRowStatus(), catalog: catalog, actions: Self.noActions)
+            // The folders are Picky's own copies and report a Trash removal; the menu still must not offer it.
+            #expect(row.resource?.removal == .trash)
+            #expect(entries.map(\.id).contains("detail"))
+            #expect(!entries.map(\.id).contains("trash") && !entries.map(\.id).contains("remove"))
+        }
+    }
+
+    @Test func aUsersOwnFolderWithASubagentSkillsNameJoinsTheGroupToo() {
+        let own = Self.local("/Users/me/code/skills/self-healing", name: "self-healing", kind: .skill, baseDir: "/Users/me/code/skills")
+        let other = Self.local("/Users/me/code/skills/notes", name: "notes", kind: .skill, baseDir: "/Users/me/code/skills")
+
+        let groups = PickyHubInstalledPresentation.groups(kind: .skill, resources: [own, other], catalogItems: [], agentDir: Self.agentDir, query: "")
+
+        #expect(groups.map(\.kind) == [.subagentSkills, .folder("/Users/me/code/skills")])
+        #expect(groups[0].rows.map(\.title) == ["self-healing"])
+    }
+
     // MARK: - Fixtures
+
+    private static func subagentState(enabled: Bool) -> PickySubagentsState {
+        PickySubagentsState(
+            enabled: enabled,
+            roles: [
+                PickySubagentRole(name: "worker", description: "Implements.", tier: .balanced, prompt: "Work.", builtin: true, modified: false, usedBySkills: []),
+                PickySubagentRole(name: "doc-writer", description: "Writes.", tier: .fast, prompt: "Write.", builtin: false, modified: false, usedBySkills: []),
+            ],
+            deletedBuiltins: []
+        )
+    }
+
+    private static func subagentSkillResources() -> [PickyPluginResource] {
+        PickySkillInstaller.subagentSkills.map {
+            local("\(agentDir)/skills/\($0)", name: $0, kind: .skill, baseDir: "\(agentDir)/skills", removal: .trash, trashPath: "\(agentDir)/skills/\($0)")
+        }
+    }
+
+    private static let noActions = PickyHubInstalledRowActions(
+        catalogDetail: { _ in }, catalogRemove: { _ in }, catalogUpdate: { _ in }, catalogSetup: { _ in },
+        catalogRemoveDuplicates: { _ in }, viewCronJobs: {}, resourceDetail: { _ in }, resourceUpdate: { _ in },
+        resourceRemove: { _ in }, resourceTrash: { _ in }
+    )
 
     private static let bundledHandoff = PickyCuratedPlugin(
         id: "picky-handoff", titleKey: "status.extensions.pickyHandoff.title",

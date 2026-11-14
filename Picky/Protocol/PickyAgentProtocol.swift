@@ -98,7 +98,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     /// `controlMainTask` / `resolveMainDelegation` targets. See PickyMainTaskProtocol.swift.
     var taskId: String?, decisionId: String?, choice: PickyMainDelegationChoice?
     /// `setMainTaskModelPresets` payload; `removeAlarm` / `snoozeAlarm` target and length (PickyAlarmProtocol.swift); `removeCronJob` target (PickyCronJobsProtocol.swift).
-    var taskModelPresets: PickyMainTaskModelPresets?, alarmId: String?, minutes: Int?, cronJobId: String?
+    var taskModelPresets: PickyMainTaskModelPresets?, alarmId: String?, minutes: Int?, cronJobId: String?, originalName: String?, description: String?, tier: PickyMainTaskTier? // the last three: `saveSubagentRole` (PickySubagentRolesProtocol.swift), set after init
     var pickleAction: PickyPickleCLIAction?
     var groupId: String?
     /// `createEmptyPickleSession`: the dock group the new Pickle joins (the Host places it before the Pickle exists), and whether the Host makes a new worktree of the repository at `context.cwd` and starts the Pickle in it.
@@ -424,7 +424,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory, getMemoryDreaming, setMemoryDreamingEnabled, runMemoryDreaming, cancelMemoryDreaming, applyMemoryDreamingProposal, discardMemoryDreamingProposal, undoMemoryDreaming
     case controlMainTask, resolveMainDelegation
     case setMainTaskModelPresets, getMainTaskModelPresets
-    case addAlarm, listAlarms, removeAlarm, snoozeAlarm, removeCronJob // alarms: the app sends remove/snooze, add/list come from the CLI
+    case addAlarm, listAlarms, removeAlarm, snoozeAlarm, removeCronJob, getSubagents, setSubagentsEnabled, saveSubagentRole, deleteSubagentRole, restoreSubagentRole // alarms: the app sends remove/snooze, add/list come from the CLI
     /// `picky-debug` channel. `completeDebugApp` and `publishDebugTrace` are the
     /// only two the app sends; `debugApp` and `readDebugTrace` are CLI-originated
     /// and listed so shared protocol fixtures and logs decode on both ends.
@@ -489,7 +489,7 @@ nonisolated enum PickyEvent: Equatable {
     case sessionProjectionBootstrapComplete(PickySessionProjectionBootstrapComplete)
     case sessionResourcesReloaded(sessionId: String)
     case pluginsReloaded(PickyPluginsReloadedEvent)
-    case hubStatisticsResult(PickyHubStatisticsResultEvent), usageLimitsResult(PickyUsageLimitsResultEvent)
+    case hubStatisticsResult(PickyHubStatisticsResultEvent), usageLimitsResult(PickyUsageLimitsResultEvent), subagentsResult(PickySubagentsResultEvent)
     case packageUpdatesAvailable(PickyPackageUpdatesAvailableEvent)
     case packageConflicts(PickyPackageConflictsEvent)
     case packageOperationProgress(PickyPackageOperationProgressEvent)
@@ -665,9 +665,9 @@ nonisolated enum PickyEvent: Equatable {
         switch type {
         case "pluginsReloaded":
             return .pluginsReloaded(try PickyPluginsReloadedEvent(from: decoder))
-        case "hubStatisticsResult":
-            return .hubStatisticsResult(try PickyHubStatisticsResultEvent(from: decoder))
+        case "hubStatisticsResult": return .hubStatisticsResult(try PickyHubStatisticsResultEvent(from: decoder))
         case "usageLimitsResult": return .usageLimitsResult(try PickyUsageLimitsResultEvent(from: decoder))
+        case "subagentsResult": return .subagentsResult(try PickySubagentsResultEvent(from: decoder))
         case "packageUpdatesAvailable":
             return .packageUpdatesAvailable(try PickyPackageUpdatesAvailableEvent(from: decoder))
         case "packageConflicts":

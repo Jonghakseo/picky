@@ -238,6 +238,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             }
 
             PickyHubSettingsSubheading("settings.taskModels.title", summary: "settings.taskModels.summary") { modelColumnLabels }
+                .id(PickyHubSettingsLeaf.taskModels.scrollTargetID)
             Group {
                 ForEach(PickyTaskModelPresetSettings.tiers, id: \.self) { tier in
                     taskModelRow(tier)

@@ -1,0 +1,6 @@
+{
+  "id": "cmd-restore-subagent-role",
+  "protocolVersion": "2026-08-25",
+  "type": "restoreSubagentRole",
+  "name": "reviewer"
+}

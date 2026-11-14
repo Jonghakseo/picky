@@ -196,6 +196,12 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
     case "getUsageLimits":
       return { commandId: command.id, type: command.type, force: command.force ? 1 : 0 };
+    case "getSubagents": case "deleteSubagentRole": case "restoreSubagentRole":
+      return { commandId: command.id, type: command.type, role: command.type === "getSubagents" ? undefined : command.name };
+    case "setSubagentsEnabled":
+      return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
+    case "saveSubagentRole":
+      return { commandId: command.id, type: command.type, role: command.name, renamed: command.originalName && command.originalName !== command.name ? 1 : 0, tier: command.tier, promptChars: command.prompt.length };
     case "generatePickleTitle":
       return { commandId: command.id, type: command.type, messageChars: command.message.length };
     case "summarizeMeetingTranscript":
@@ -351,8 +357,8 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, requestId: event.requestId, pickyReloaded: event.pickyReloaded ? 1 : 0, pickleReloadedCount: event.pickleReloadedCount, pickleAbortedCount: event.pickleAbortedCount, pickleDeferredCount: event.pickleDeferredCount, failedCount: event.failedCount ?? 0 };
     case "hubStatisticsResult":
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, records: event.snapshot?.records.length, samples: event.snapshot?.usageSamples.length, errorChars: event.errorMessage?.length };
-    case "usageLimitsResult":
-      return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, providers: event.snapshot?.providers.length, errorChars: event.errorMessage?.length ?? undefined };
+    case "subagentsResult": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, enabled: event.state ? (event.state.enabled ? 1 : 0) : undefined, roles: event.state?.roles.length, errorCode: event.errorCode };
+    case "usageLimitsResult": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, providers: event.snapshot?.providers.length, errorChars: event.errorMessage?.length ?? undefined };
     case "meetingSummaryResult": case "meetingCalendarEventsResult": case "meetingBriefingResult": case "meetingMaterialResult": case "meetingCandidatesResult": case "pickleTitleResult": return primaryModelAnswerLogFields(event);
     case "mainTasksUpdated": return { eventId: event.id, type: event.type, tasks: event.tasks.length, decisions: event.decisions.length };
     case "mainTaskModelPresets": return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };

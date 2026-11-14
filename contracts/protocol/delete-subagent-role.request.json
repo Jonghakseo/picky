@@ -1,0 +1,6 @@
+{
+  "id": "cmd-delete-subagent-role",
+  "protocolVersion": "2026-08-25",
+  "type": "deleteSubagentRole",
+  "name": "reviewer"
+}

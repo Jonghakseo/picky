@@ -11,6 +11,7 @@ import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_WRITE_BARRIER_MS } from "./doma
 import { exposeInternalPickyCli, installInternalPickyCli } from "./application/internal-picky-cli.js";
 import { exposePickyGh } from "./host/github/gh-environment.js";
 import { exposeGitShim } from "./platform/git-shim.js";
+import { usePickySubagentRoles } from "./features/subagents/paths.js";
 import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, useBundledPiForSubagents } from "./runtime/bundled-pi-cli.js";
 import { usePickyCredentialFile } from "./runtime/provider-account-store.js";
 
@@ -35,6 +36,8 @@ exposeGitShim(config.appSupportDir);
 // Children use the primary-owned wrapper; the Cron lifecycle checks it is executable before use.
 process.env[BUNDLED_PI_BIN_ENV] ??= bundledPiWrapperPath(config.appSupportDir);
 useBundledPiForSubagents();
+// Subagent roles and the subagent switch are Picky's (Hub > Plugins), not the files under `~/.pi/agent/agents`.
+usePickySubagentRoles(config.appSupportDir);
 // Provider sign-ins live in Picky's own file, apart from the Pi CLI's. Every runtime created below reads it.
 try {
   const takenOver = await usePickyCredentialFile({ appSupportDir: config.appSupportDir, importLegacy: config.mode === "primary" && !config.useMockRuntime });

@@ -1,0 +1,6 @@
+{
+  "id": "cmd-set-subagents-enabled",
+  "protocolVersion": "2026-08-25",
+  "type": "setSubagentsEnabled",
+  "enabled": false
+}

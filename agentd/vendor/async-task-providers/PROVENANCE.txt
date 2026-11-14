@@ -20,3 +20,10 @@ Local patch on top of those tarballs (re-apply or upstream it before re-vendorin
   async-task-provider.ts applied unchanged; job-manager.ts got the same three edits (one start reading,
   timing on both finish paths, timing on the quarantine finish).
   Covered by tests/async-task-timing.test.ts; regenerate the lock with scripts/lock-async-task-providers.mjs after any edit.
+- Host-owned agents and switch for Picky (subagent only), read from the environment so nothing changes outside Picky:
+  `PI_SUBAGENT_AGENTS_DIR` replaces `<agentDir>/agents` as the user-level agent directory and stops the starter-pack
+  offer (the host ships its own roles and skills); project agents (`.pi/agents`, `.claude/agents`) are still read.
+  `PI_SUBAGENT_DISABLED_FILE` names a file whose presence, checked at each extension load, makes the extension
+  register only the async-task provider handshake: no tool, command, shortcut, or prompt hook.
+  Files: subagent/{agents.ts,starter-pack.ts,index.ts}. Not upstream as of subagent 0.6.1.
+  Covered by tests/host-owned-agents.test.ts.

@@ -240,6 +240,8 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     /// Everything Pi loads, including packages and folders outside the catalog. Absent in tests
     /// that only exercise the catalog.
     let installed: PickyHubInstalledResourcesViewModel?
+    /// The subagent switch and roles, which the installed lists show beside Pi's own resources. Absent in tests that do not need them.
+    let subagents: PickyHubSubagentsViewModel?
     private let pluginReloadController: PickyPluginReloadController
     /// Source of each package outside the catalog with an update in flight.
     private var externalUpdateSources: [String: String] = [:]
@@ -279,14 +281,26 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
          bundled: PickyExtensionsSectionViewModel? = nil,
          defaults: UserDefaults = PickyRuntimeEnvironment.userDefaults,
          recommendations: [PickyPluginRecommendation] = PickyPluginRecommendation.current,
-         installed: PickyHubInstalledResourcesViewModel? = nil) {
+         installed: PickyHubInstalledResourcesViewModel? = nil,
+         subagents: PickyHubSubagentsViewModel? = nil) {
         self.defaults = defaults
         self.recommendations = recommendations
         self.keptRecommendationIDs = Set(defaults.stringArray(forKey: Self.keptRecommendationsKey) ?? [])
         self.bundled = bundled
         self.curated = curated
         self.installed = installed
+        self.subagents = subagents
         self.pluginReloadController = pluginReloadController
+        subagents?.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+        subagents?.onPluginStateChanged = { [pluginReloadController] in
+            pluginReloadController.notePluginsChanged()
+        }
+        bundled?.onSubagentSkillsInstalled = { [weak installed] in
+            guard let installed, installed.hasLoaded else { return }
+            Task { await installed.refresh() }
+        }
         installed?.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
@@ -586,6 +600,8 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
 
     func refresh() {
         if bulkUpdate == nil { updatedPluginIDs = [] }
+        bundled?.ensureSubagentSkills()
+        if let subagents { Task { await subagents.load() } }
         bundled?.refresh()
         curated.refresh()
         curated.checkUpdatesIfNeeded(pluginReloadController: pluginReloadController)

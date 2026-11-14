@@ -1,0 +1,5 @@
+{
+  "id": "cmd-get-subagents",
+  "protocolVersion": "2026-08-25",
+  "type": "getSubagents"
+}

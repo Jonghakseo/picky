@@ -155,13 +155,28 @@ export class MainTaskEvaluationContext {
   private current?: EvaluationContext;
   private presetOverrides: TaskPresetOverrides = {};
 
+  /** Told after the main model or the user's tier choices may have changed. Subagent roles follow the tiers. */
+  onTiersMayHaveChanged?: () => void;
+
   update(context: EvaluationContext | undefined): void {
-    if (context?.modelRegistry) this.current = context;
+    if (!context?.modelRegistry) return;
+    this.current = context;
+    this.onTiersMayHaveChanged?.();
   }
 
   /** Replaces the user's choices. Applies to the next evaluation; a running revision keeps its model. */
   setPresetOverrides(overrides: TaskPresetOverrides): void {
     this.presetOverrides = structuredClone(overrides);
+    this.onTiersMayHaveChanged?.();
+  }
+
+  /**
+   * The model and thinking level of every tier right now: the user's choice, or the automatic preset for the current
+   * main model. Undefined until the main agent has started.
+   */
+  tierSelections(): Record<TaskTier, ModelSelection> | undefined {
+    const model = this.currentModel();
+    return model ? buildTaskConfig({ provider: model.provider, id: model.id }, this.presetOverrides).presets : undefined;
   }
 
   /**

@@ -1,0 +1,10 @@
+{
+  "id": "cmd-save-subagent-role",
+  "protocolVersion": "2026-08-25",
+  "type": "saveSubagentRole",
+  "name": "doc-writer",
+  "originalName": "docs",
+  "description": "Turns a change into user documentation and release notes",
+  "tier": "fast",
+  "prompt": "Read the changed code and the commits. Write only what the user needs to know."
+}

@@ -22,6 +22,10 @@ struct PickyHubInstalledRow: Identifiable, Equatable {
         case local
         /// A resource only one project folder loads. Shown read-only.
         case folder
+        /// Picky's subagent feature: one row for the role settings and the switch of the whole feature.
+        case subagents(enabled: Bool)
+        /// One of the skills that come with subagents. It keeps its own switch and details but cannot be removed from here.
+        case subagentSkill
     }
 
     let id: String
@@ -33,10 +37,21 @@ struct PickyHubInstalledRow: Identifiable, Equatable {
     let systemImage: String
     let version: String?
 
-    var isEnabled: Bool { resource?.enabled ?? true }
+    var isEnabled: Bool {
+        if case .subagents(let enabled) = origin { return enabled }
+        return resource?.enabled ?? true
+    }
     /// Folder resources follow the folder's own files, and a catalog plugin without a listed
     /// resource has nothing to address yet. Cron is part of Picky and cannot be turned off (the daemon refuses it too).
-    var canToggle: Bool { resource?.scope == .user && resource?.kind != nil && !isRequiredByPicky }
+    /// The subagent row has no resource: its switch belongs to the daemon's subagent setting.
+    var canToggle: Bool {
+        if case .subagents = origin { return true }
+        return resource?.scope == .user && resource?.kind != nil && !isRequiredByPicky
+    }
+    var isSubagents: Bool {
+        if case .subagents = origin { return true }
+        return false
+    }
     /// Picky itself depends on this plugin, so the row has neither a switch nor a remove entry and says why.
     var isRequiredByPicky: Bool { catalogItem?.plugin.kind == .cron }
     var catalogItem: PickyHubPluginItem? {
@@ -49,6 +64,8 @@ struct PickyHubInstalledGroup: Identifiable, Equatable {
     enum Kind: Hashable {
         case catalog
         case packages
+        /// The skills that come with subagents.
+        case subagentSkills
         /// Local resources from one `extensions` or `skills` folder.
         case folder(String)
     }
@@ -60,20 +77,23 @@ struct PickyHubInstalledGroup: Identifiable, Equatable {
         switch kind {
         case .catalog: "catalog"
         case .packages: "packages"
+        case .subagentSkills: "subagent-skills"
         case .folder(let path): "folder:\(path)"
         }
     }
 }
 
 enum PickyHubInstalledPresentation {
-    /// Groups the user's installed resources of one kind: catalog plugins, other packages,
-    /// then one group per local folder, with the agent directory's folders first.
+    /// Groups the user's installed resources of one kind: catalog plugins, other packages, the skills
+    /// that come with subagents, then one group per local folder, with the agent directory's folders first.
+    /// `subagents` is the daemon's subagent state; the extension list shows its row once that has loaded.
     static func groups(
         kind: PickyPluginResourceKind,
         resources: [PickyPluginResource],
         catalogItems: [PickyHubPluginItem],
         agentDir: String?,
-        query: String
+        query: String,
+        subagents: PickySubagentsState? = nil
     ) -> [PickyHubInstalledGroup] {
         let catalogKind: PickyCuratedPlugin.ResourceKind = kind == .skill ? .skill : .extension
         let kindItems = catalogItems.filter { $0.plugin.resourceKind == catalogKind && $0.externalResourceID == nil }
@@ -93,14 +113,29 @@ enum PickyHubInstalledPresentation {
                 version: item.installedVersion ?? linked?.version
             ))
         }
+        if kind == .extension, let subagents {
+            catalogRows.append(PickyHubInstalledRow(
+                id: "subagents",
+                origin: .subagents(enabled: subagents.enabled),
+                resource: nil,
+                title: L10n.t("hub.subagents.row.title"),
+                summary: PickySubagentRolePresentation.rowSummary(roleCount: subagents.roles.count),
+                systemImage: "person.2.wave.2",
+                version: nil
+            ))
+        }
         // Picky's own folders belong to their catalog entries even while the catalog shows them
         // as not installed, for example a developer symlink.
         let bundledNames = Set(kindItems.filter { $0.bundledStatus != nil }.map(\.id))
         let packageRows = userResources
             .filter { $0.origin == .package && !claimed.contains($0.id) }
             .map { row(for: $0, origin: .package) }
+        // Picky's copy of a subagent skill and the user's own folder of the same name both land in the subagent group.
+        let subagentSkillRows = userResources
+            .filter { isSubagentSkill($0) && !claimed.contains($0.id) }
+            .map { row(for: $0, origin: .subagentSkill) }
         let localRows = userResources
-            .filter { $0.origin == .local && !claimed.contains($0.id) && !bundledNames.contains(lastComponent($0.path)) }
+            .filter { $0.origin == .local && !claimed.contains($0.id) && !bundledNames.contains(lastComponent($0.path)) && !isSubagentSkill($0) }
             .map { row(for: $0, origin: .local) }
 
         var groups: [PickyHubInstalledGroup] = []
@@ -111,6 +146,7 @@ enum PickyHubInstalledPresentation {
         }
         append(.catalog, catalogRows)
         append(.packages, packageRows)
+        append(.subagentSkills, subagentSkillRows)
         let folders = Dictionary(grouping: localRows) { folderKey(for: $0.resource) }
         let agentPrefix = agentDir.map { $0.hasSuffix("/") ? $0 : $0 + "/" }
         for folder in folders.keys.sorted(by: { left, right in
@@ -121,6 +157,12 @@ enum PickyHubInstalledPresentation {
             append(.folder(folder), folders[folder] ?? [])
         }
         return groups
+    }
+
+    /// A skill that comes with subagents: the folder is named after one of them, whoever put it there.
+    static func isSubagentSkill(_ resource: PickyPluginResource) -> Bool {
+        resource.kind == .skill && resource.scope == .user && resource.origin == .local
+            && PickySkillInstaller.subagentSkills.contains(lastComponent(resource.path))
     }
 
     /// Read-only rows for the resources one project folder adds.

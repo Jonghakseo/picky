@@ -618,8 +618,8 @@ struct PickyHUDView: View {
                 pinnedPickleCwds: visiblePinnedPickleCwds,
                 recentPickleCwds: visibleRecentPickleCwds,
                 frequentPickleCwds: visibleFrequentPickleCwds,
-                onCreatePickleInRecentFolder: { cwd, targetGroupID in
-                    startEmptyPickle(cwd: cwd, targetGroupID: targetGroupID)
+                onCreatePickleInRecentFolder: { cwd, targetGroupID, inNewWorktree in
+                    startEmptyPickle(cwd: cwd, targetGroupID: targetGroupID, inNewWorktree: inNewWorktree)
                 },
                 onRemoveRecentPickleFolder: viewModel.removeRecentPickleFolder,
                 onForgetFrequentPickleFolder: viewModel.forgetFrequentPickleFolder,
@@ -759,7 +759,7 @@ struct PickyHUDView: View {
         }
     }
 
-    private func startEmptyPickle(cwd: String, targetGroupID: String?) {
+    private func startEmptyPickle(cwd: String, targetGroupID: String?, inNewWorktree: Bool = false) {
         Task {
             var namedSessionID: String?
             do {
@@ -770,7 +770,7 @@ struct PickyHUDView: View {
                 }
                 // Open the card when the Pickle first appears in the dock, not when creation returns: the runtime keeps starting
                 // for about a second after that, and a message sent meanwhile waits for it in the daemon.
-                _ = try await viewModel.createEmptyPickleSession(cwd: cwd, dockGroupID: groupID, onNamed: { sessionID in
+                _ = try await viewModel.createEmptyPickleSession(cwd: cwd, dockGroupID: groupID, inNewWorktree: inNewWorktree, onNamed: { sessionID in
                     namedSessionID = sessionID
                     requestManualAutoOpen(sessionID: sessionID)
                 })

@@ -88,4 +88,16 @@ struct PickyHUDDockNewPicklePopoverPolicyTests {
 
         #expect(destination == .group(id: "empty", memberIndex: 0))
     }
+
+    /// The worktree button is offered for the top of a git checkout only: a Pickle in a new worktree starts at the worktree's top.
+    @Test func worktreeButtonIsOfferedOnlyForFoldersThatAreTheTopOfAGitCheckout() {
+        let onDisk: Set<String> = ["/repos/product/.git", "/worktrees/product/fix/.git"]
+
+        let offered = PickyRecentPickleFolderPolicy.repositoryCwds(
+            ["/repos/product", "/repos/product/apps/web", "/worktrees/product/fix", "/Users/me/Desktop"],
+            fileExists: onDisk.contains
+        )
+
+        #expect(offered == ["/repos/product", "/worktrees/product/fix"])
+    }
 }

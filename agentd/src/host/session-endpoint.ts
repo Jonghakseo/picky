@@ -7,6 +7,7 @@ import type { GithubFollowService } from "./github/follow-service.js";
 import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
+import type { CreationWorktreeGit } from "./creation-worktrees.js";
 import { DockLayoutService } from "./dock-layout-service.js";
 import type { DockLayoutStore } from "./dock-layout-store.js";
 import { PickleFoldersService } from "./pickle-folders-service.js";
@@ -42,6 +43,8 @@ export interface SessionEndpointOptions {
   pickleFoldersStore?: PickleFoldersStore;
   /** The Host's repository worker, served to clients that register `repository` (docs/multi-platform-plan.md step 3a-3). */
   repository?: RepositoryQueryRunner;
+  /** Makes the worktree of a creation that asks for one; see `creation-worktrees.ts`. */
+  creationWorktrees?: CreationWorktreeGit;
   /** The Host's mailbox (docs/inbox-plan.md): its commands are answered for any client, its snapshots go to clients that register `inbox`. */
   inbox?: InboxService;
   /** The Host's alarms (moved from the primary): every client that registers is sent the list, and any client may send the commands. */
@@ -204,6 +207,7 @@ export class SessionEndpoint {
       ...(this.dockLayout ? { dockLayout: this.dockLayout } : {}),
       ...(this.pickleFolders ? { pickleFolders: this.pickleFolders } : {}),
       ...(this.options.repository ? { repository: this.options.repository } : {}),
+      ...(this.options.creationWorktrees ? { creationWorktrees: this.options.creationWorktrees } : {}),
       ...(this.options.inbox ? { inbox: this.options.inbox } : {}),
       ...(this.options.alarms ? { alarms: this.options.alarms } : {}),
       ...(this.options.meetings ? { meetings: this.options.meetings } : {}),

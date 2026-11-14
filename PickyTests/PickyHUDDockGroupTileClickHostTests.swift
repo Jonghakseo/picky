@@ -421,7 +421,7 @@ struct PickyHUDDockGroupTileClickHostTests {
             onCreatePickle: { _ in },
             pinnedPickleCwds: [],
             recentPickleCwds: [],
-            onCreatePickleInRecentFolder: { _, _ in },
+            onCreatePickleInRecentFolder: { _, _, _ in },
             onRemoveRecentPickleFolder: { _ in },
             onPinPickleFolder: { _ in },
             onUnpinPickleFolder: { _ in },

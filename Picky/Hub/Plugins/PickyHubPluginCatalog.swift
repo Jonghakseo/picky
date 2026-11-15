@@ -105,6 +105,8 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     var displayTitle: String? = nil
     /// Set for a package installed outside the catalog; it appears only in the update list.
     var externalResourceID: String? = nil
+    /// The main agent's name, for a description that names it (`%@` in the wording). Nil when the description names no one.
+    var summaryMainAgentName: String? = nil
 
     /// Cron is part of Picky, never something to pick from the catalog; the installed list and the calendar manage it.
     var isVisibleInCatalog: Bool {
@@ -195,7 +197,10 @@ struct PickyHubPluginItem: Identifiable, Equatable {
 
     var id: String { plugin.id }
     var title: String { displayTitle ?? L10n.t(plugin.titleKey) }
-    var summary: String { L10n.t(plugin.descriptionKey) }
+    var summary: String {
+        guard let summaryMainAgentName else { return L10n.t(plugin.descriptionKey) }
+        return L10n.t(plugin.descriptionKey, summaryMainAgentName)
+    }
     var useCases: [String] { metadata.useCaseKeys.map { L10n.t($0) } }
     var setupInstructions: String? { plugin.setupKey.map { L10n.t($0) } }
     /// At least one other copy can be removed without a manual step.
@@ -219,6 +224,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
             && lhs.recommendation == rhs.recommendation
             && lhs.displayTitle == rhs.displayTitle
             && lhs.externalResourceID == rhs.externalResourceID
+            && lhs.summaryMainAgentName == rhs.summaryMainAgentName
     }
 }
 
@@ -242,6 +248,8 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     let installed: PickyHubInstalledResourcesViewModel?
     /// The subagent switch and roles, which the installed lists show beside Pi's own resources. Absent in tests that do not need them.
     let subagents: PickyHubSubagentsViewModel?
+    /// The main agent's current name, which the descriptions of the app-operating skills use. Absent in tests that do not need it.
+    private let mainAgentIdentity: PickyMainAgentIdentityStore?
     private let pluginReloadController: PickyPluginReloadController
     /// Source of each package outside the catalog with an update in flight.
     private var externalUpdateSources: [String: String] = [:]
@@ -282,8 +290,10 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
          defaults: UserDefaults = PickyRuntimeEnvironment.userDefaults,
          recommendations: [PickyPluginRecommendation] = PickyPluginRecommendation.current,
          installed: PickyHubInstalledResourcesViewModel? = nil,
-         subagents: PickyHubSubagentsViewModel? = nil) {
+         subagents: PickyHubSubagentsViewModel? = nil,
+         mainAgentIdentity: PickyMainAgentIdentityStore? = nil) {
         self.defaults = defaults
+        self.mainAgentIdentity = mainAgentIdentity
         self.recommendations = recommendations
         self.keptRecommendationIDs = Set(defaults.stringArray(forKey: Self.keptRecommendationsKey) ?? [])
         self.bundled = bundled
@@ -291,6 +301,9 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
         self.installed = installed
         self.subagents = subagents
         self.pluginReloadController = pluginReloadController
+        mainAgentIdentity?.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
         subagents?.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
@@ -431,18 +444,20 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
                 status: installed ? .installed(isPinned: false) : .notInstalled,
                 installedVersion: nil, errorMessage: errorsByPluginID[row.name],
                 successMessage: successesByPluginID[row.name], progressMessage: nil,
-                hasUpdate: row.status == .outdated, isBusy: row.isBusy, bundledStatus: row.status
+                hasUpdate: row.status == .outdated, isBusy: row.isBusy, bundledStatus: row.status,
+                summaryMainAgentName: copy.namesMainAgent
+                    ? mainAgentIdentity?.displayName ?? PickyMainAgentNamePolicy.defaultName : nil
             )
         }
     }
 
     /// The wording key and command of each plugin Picky bundles, by folder name, so two bundled skills never share a title.
-    private static func bundledCopy(kind: PickyBundledPluginKind, name: String) -> (key: String, command: String) {
+    private static func bundledCopy(kind: PickyBundledPluginKind, name: String) -> (key: String, command: String, namesMainAgent: Bool) {
         switch (kind, name) {
-        case (.extension, _): ("pickyHandoff", "/handoff-to-picky")
-        case (.skill, "picky-device"): ("pickyDevice", "/skill:picky-device")
-        case (.skill, "picky-chrome"): ("pickyChrome", "/skill:picky-chrome")
-        default: ("pickyCLI", "/skill:\(name)")
+        case (.extension, _): ("pickyHandoff", "/handoff-to-picky", false)
+        case (.skill, "picky-device"): ("pickyDevice", "/skill:picky-device", true)
+        case (.skill, "picky-chrome"): ("pickyChrome", "/skill:picky-chrome", true)
+        default: ("pickyCLI", "/skill:\(name)", false)
         }
     }
 

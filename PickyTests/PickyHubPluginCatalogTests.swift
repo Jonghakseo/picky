@@ -401,6 +401,8 @@ struct PickyHubPluginCatalogTests {
         #expect(device.title == L10n.t("status.extensions.pickyDevice.title"))
         #expect(device.title != cli.title, "Two bundled skills must not both read as the Picky CLI skill")
         #expect(device.metadata.provider == "Picky")
+        #expect(device.summary.contains(PickyMainAgentNamePolicy.defaultName))
+        #expect(!device.summary.contains("%@"), "The description names the main agent instead of showing its placeholder")
         catalog.query = "/skill:picky-device"
         #expect(catalog.filtered.map(\.id) == ["picky-device"])
         catalog.query = "/skill:picky-cli"

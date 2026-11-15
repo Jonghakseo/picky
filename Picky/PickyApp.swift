@@ -541,7 +541,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                     client: hudAgentClientRouter,
                     pluginReloadController: pluginReloadController
                 ),
-                subagents: PickyHubSubagentsViewModel(client: hudAgentClientRouter)
+                subagents: PickyHubSubagentsViewModel(client: hudAgentClientRouter),
+                mainAgentIdentity: mainAgentIdentity
             ),
             remoteAccess: remoteAccessController,
             usageLimitsStore: Self.isRunningUnitTests ? nil : usageLimitsStore,

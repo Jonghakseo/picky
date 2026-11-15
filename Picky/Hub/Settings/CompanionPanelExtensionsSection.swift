@@ -205,22 +205,6 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
         }
     }
 
-    /// Resolved when shown, so the description follows the main agent's current name.
-    static func description(for name: String, kind: PickyBundledPluginKind, mainAgentName: String) -> String {
-        switch (kind, name) {
-        case (.extension, "picky-handoff"):
-            return L10n.t("status.extensions.pickyHandoff.description")
-        case (.skill, "picky-cli"):
-            return L10n.t("status.extensions.pickyCLI.description")
-        case (.skill, "picky-device"):
-            return L10n.t("status.extensions.pickyDevice.description", mainAgentName)
-        case (.skill, "picky-chrome"):
-            return L10n.t("status.extensions.pickyChrome.description", mainAgentName)
-        default:
-            return name
-        }
-    }
-
     private static func rowID(kind: PickyBundledPluginKind, name: String) -> String {
         "\(kind.rawValue):\(name)"
     }

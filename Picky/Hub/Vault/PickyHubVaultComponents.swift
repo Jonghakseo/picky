@@ -148,6 +148,8 @@ struct PickyHubVaultLinesField: View {
     /// Lines of room before the box scrolls: a list of hosts is a few lines, a role's instructions are dozens.
     var minHeight: CGFloat = 56
     var maxHeight: CGFloat = 96
+    /// Takes the cursor when the box appears: the user opened the form to write in this one.
+    var focusesOnAppear = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -157,6 +159,7 @@ struct PickyHubVaultLinesField: View {
             .foregroundColor(PickyHubTheme.Colors.textPrimary)
             .focused($isFocused)
             .frame(minHeight: minHeight, maxHeight: maxHeight)
+            .onAppear { if focusesOnAppear { isFocused = true } }
             .overlay(alignment: .topLeading) {
                 if text.isEmpty {
                     Text(verbatim: placeholder)
@@ -177,6 +180,7 @@ struct PickyHubVaultNoteField: View {
     @Binding var values: PickyVaultFormValues
     /// The first thing the user has to fix, so the box is outlined when it is the note.
     var issue: PickyVaultFormIssue?
+    var focusesOnAppear = false
 
     var body: some View {
         PickyHubVaultField(title: L10n.t("vault.field.note"), hint: L10n.t("vault.field.note.hint")) {
@@ -185,7 +189,8 @@ struct PickyHubVaultNoteField: View {
                 placeholder: L10n.t(values.kind == .login ? "vault.field.note.placeholder.login" : "vault.field.note.placeholder.token"),
                 accessibilityLabel: L10n.t("vault.field.note"),
                 isInvalid: issue == .noteTooLong || issue == .noteHoldsValue,
-                monospaced: false
+                monospaced: false,
+                focusesOnAppear: focusesOnAppear
             )
         }
     }

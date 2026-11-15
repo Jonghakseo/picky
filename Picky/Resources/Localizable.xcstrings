@@ -71194,22 +71194,6 @@
         }
       }
     },
-    "vault.detail.edit": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "수정"
-          }
-        }
-      }
-    },
     "vault.detail.gone": {
       "localizations": {
         "en": {

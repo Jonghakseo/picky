@@ -26,6 +26,7 @@ connect to it.
 from __future__ import annotations
 
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -34,12 +35,15 @@ import warnings
 from pathlib import Path
 
 ROOT = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], cwd=Path(__file__).parent, text=True).strip())
-STUDIO = ROOT / "build/launch-video/studio"
+# The defaults are the film's shooting VM. Another VM (scripts/vm-theme-e2e/run.sh) sets these four, so it
+# keeps its own state and socket and never touches the film VM's.
+STUDIO = Path(os.environ.get("PICKY_VNC_STATE_DIR") or ROOT / "build/launch-video/studio")
 STATE = STUDIO / "state.env"
 # A unix socket path is limited to about 100 bytes, so it cannot live under the checkout.
-SOCKET = Path("/private/tmp/picky-launch-video-vnc.sock")
-SCALE = 2
-EXPECTED = (1920 * SCALE, 1080 * SCALE)
+SOCKET = Path(os.environ.get("PICKY_VNC_SOCKET") or "/private/tmp/picky-launch-video-vnc.sock")
+# Framebuffer pixels per coordinate unit, and the frame a shot must have.
+SCALE = int(os.environ.get("PICKY_VNC_SCALE") or 2)
+EXPECTED = tuple(int(side) for side in (os.environ.get("PICKY_VNC_FRAME") or f"{1920 * SCALE}x{1080 * SCALE}").split("x"))
 
 
 def read_state() -> dict[str, str]:

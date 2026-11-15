@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, resolve } from "node:path";
 import type { Command } from "commander";
 
 /** `picky ui-theme-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
@@ -30,10 +32,19 @@ interface UiThemeContrastFinding {
   recommended: number;
 }
 
+export interface UiThemeImageSlot {
+  key: string;
+  summary: string;
+  customized: boolean;
+  fallback: string | null;
+}
+
 export interface UiThemeReport {
   name: string | null;
   customized: string[];
   tokenCount: number;
+  imageCount?: number;
+  images?: { slot: string; kind: string; rendering: string }[];
   lowContrast: UiThemeContrastFinding[];
   partlyChanged: { changed: string[]; unchanged: string[] }[];
 }
@@ -43,6 +54,7 @@ export interface UiThemeSettingResult {
   value: unknown;
   theme?: UiThemeReport;
   tokens?: UiThemeToken[];
+  imageSlots?: UiThemeImageSlot[];
 }
 
 /** Reads a theme file's text. The app decides whether it is a valid theme; this only refuses what is not a JSON object. */
@@ -59,14 +71,36 @@ export function parseThemeText(text: string, source: string): Record<string, unk
   return parsed as Record<string, unknown>;
 }
 
+/** Resolve image paths beside the theme, not beside the CLI executable or the Mac app. */
+export function resolveThemeImages(theme: Record<string, unknown>, folder: string): Record<string, unknown> {
+  const images = theme.images;
+  if (!images || typeof images !== "object" || Array.isArray(images)) return theme;
+  const absolute = (path: string): string => {
+    if (path === "~") return homedir();
+    if (path.startsWith("~/")) return resolve(homedir(), path.slice(2));
+    return path ? resolve(folder, path) : path;
+  };
+  return {
+    ...theme,
+    images: Object.fromEntries(Object.entries(images).map(([key, source]) => {
+      if (typeof source === "string") return [key, absolute(source)];
+      if (source && typeof source === "object" && !Array.isArray(source) && "file" in source && typeof source.file === "string") {
+        return [key, { ...source, file: absolute(source.file) }];
+      }
+      return [key, source];
+    })),
+  };
+}
+
 function themeLabel(report: UiThemeReport): string {
   return report.name ? `"${report.name}"` : "the theme";
 }
 
 /** What an agent or a person reads after a theme was applied: what changed, what is hard to read, and how to undo it. */
 export function formatThemeApplied(report: UiThemeReport): string {
+  const images = report.images?.length ? ` and ${report.images.length} of ${report.imageCount ?? 12} images` : "";
   const lines = [
-    `Applied ${themeLabel(report)}: ${report.customized.length} of ${report.tokenCount} colors changed. Open windows repainted; no restart needed.`,
+    `Applied ${themeLabel(report)}: ${report.customized.length} of ${report.tokenCount} colors${images} changed. Open windows repainted; no restart needed.`,
   ];
   if (report.lowContrast.length > 0) {
     lines.push("Hard to read (applied anyway):");
@@ -143,14 +177,17 @@ export function registerUiThemeCommands(program: Command, deps: UiThemeCliDeps):
 
   program
     .command("ui-theme-tokens")
-    .description("List every color a theme can change: its name, its light and dark value now, and where it shows.")
+    .description("List every color and image slot a theme can change, with where it shows.")
     .option("--group <group>", "Only one group: surface, text, action, status, diff, groupAccent, syntax, or hub")
-    .option("--json", "Emit { schemaVersion: 1, tokens } to stdout")
+    .option("--json", "Emit { schemaVersion: 1, tokens, imageSlots } to stdout")
     .action(async (options: { group?: string; json?: boolean }) => {
       await deps.run(async () => {
-        const tokens = (await deps.setting()).tokens ?? [];
-        const text = input(() => formatThemeTokens(tokens, options.group));
-        print(options.json, { tokens: options.group ? tokens.filter((token) => token.group === options.group) : tokens }, text);
+        const result = await deps.setting();
+        const tokens = result.tokens ?? [];
+        const imageSlots = result.imageSlots ?? [];
+        const slots = imageSlots.map((slot) => `${slot.key}  ${slot.summary}${slot.fallback ? ` Falls back to ${slot.fallback}.` : ""}`);
+        const text = [input(() => formatThemeTokens(tokens, options.group)), ...slots].join("\n");
+        print(options.json, { tokens: options.group ? tokens.filter((token) => token.group === options.group) : tokens, imageSlots }, text);
       });
     });
 
@@ -169,6 +206,11 @@ A theme is a JSON object. Colors it leaves out keep Picky's own values:
     }
   }
 
+Images may be file paths or { "file": "./cat.svg", "rendering": "original" } or { "symbol": "pawprint.fill" }.
+Relative image paths are resolved beside the theme file (standard input uses the working directory).
+The default rendering is template: Picky tints the image. Original keeps its colors.
+logo.menuBar always uses template rendering. Files are copied into Picky; each must be at most 4 MB.
+
 A color is "#RRGGBB" or "#RRGGBBAA", for both appearances or one value each for light and dark.
 picky ui-theme-tokens lists the names. A theme with an unknown name, a malformed color, or body
 text that cannot be read is refused as a whole, and the message names every problem.
@@ -182,7 +224,7 @@ Examples:
     .action(async (file: string, options: { json?: boolean }) => {
       await deps.run(async () => {
         const text = file === "-" ? await deps.readStdin() : await readFile(file, "utf8").catch((error: Error) => deps.fail(`Cannot read ${file}: ${error.message}`, 64));
-        const theme = input(() => parseThemeText(text, file === "-" ? "Standard input" : file));
+        const theme = resolveThemeImages(input(() => parseThemeText(text, file === "-" ? "Standard input" : file)), file === "-" ? process.cwd() : dirname(resolve(file)));
         const result = await deps.setting(theme);
         if (!result.theme) deps.fail("This Picky build does not report themes. Update Picky and try again.", 1);
         print(options.json, { theme: result.value ?? null, report: result.theme }, formatThemeApplied(result.theme));

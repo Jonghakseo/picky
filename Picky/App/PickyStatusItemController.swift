@@ -27,6 +27,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     private var unreadNotesCount = 0
     private var badgeCount: Int { newInboxCount + unreadNotesCount }
     private var countCancellable: AnyCancellable?
+    private var themeCancellable: AnyCancellable?
 
     init(
         hubWindowController: PickyHubWindowController,
@@ -47,6 +48,13 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         super.init()
         contextMenu.delegate = self
         createStatusItem()
+        themeCancellable = NotificationCenter.default.publisher(for: .pickyThemeDidChange)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.showCounts(newInbox: self.newInboxCount, unreadNotes: self.unreadNotesCount)
+                }
+            }
         countCancellable = Publishers.CombineLatest(inbox.newCountPublisher, meetings.unreadNotesCountPublisher)
             .sink { [weak self] in self?.showCounts(newInbox: $0, unreadNotes: $1) }
     }
@@ -230,7 +238,11 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     private func makePickyMenuBarIcon() -> NSImage {
         let iconSize = PickyMenuBarBadgeIcon.glyphSize
         let plain: NSImage
-        if let image = NSImage(named: NSImage.Name("PickyStatusBarIcon")) {
+        if let themed = PickyThemeStore.shared.image(.menuBar), let image = themed.image.copy() as? NSImage {
+            image.size = NSSize(width: iconSize, height: iconSize)
+            image.isTemplate = true
+            plain = image
+        } else if let image = NSImage(named: NSImage.Name("PickyStatusBarIcon")) {
             image.size = NSSize(width: iconSize, height: iconSize)
             image.isTemplate = true
             plain = image

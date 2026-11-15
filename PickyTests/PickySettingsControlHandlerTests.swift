@@ -73,6 +73,37 @@ struct PickySettingsControlHandlerTests {
     }
 
     @MainActor
+    @Test func imageApplyCopiesPersistsReportsAndResetRemovesCopies() async throws {
+        let (handler, settings, theme, root) = try Self.themeHandler()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("source.png")
+        try PickyThemeImageLibraryTests.writeImage(to: source)
+        let value: JSONValue = .object(["images": .object(["pickle": .string(source.path)])])
+        let answer = try #require(try await handler.handle(Self.themeRequest(.set, value: value)).objectValue)
+        let path = try #require(settings.load().uiTheme?.images["pickle"]?.file)
+        #expect(path != source.path)
+        #expect(FileManager.default.fileExists(atPath: path))
+        #expect(theme.image(.pickle) != nil)
+        let report = try #require(answer["theme"]?.objectValue)
+        #expect(report["images"] == .array([.object(["slot": .string("pickle"), "kind": .string("file"), "rendering": .string("template")])]))
+        let read = try #require(try await handler.handle(Self.themeRequest(.get)).objectValue)
+        #expect(read["imageSlots"] != nil)
+        do {
+            _ = try await handler.handle(Self.themeRequest(.set, value: .object(["images": .object(["pickle": .string("/missing.png")])])))
+            Issue.record("Missing image accepted")
+        } catch let error as PickySettingsCLIExposureError {
+            #expect(error.code == "UI_THEME_INVALID")
+        }
+        #expect(settings.load().uiTheme?.images["pickle"]?.file == path)
+        #expect(theme.image(.pickle) != nil)
+        _ = try await handler.handle(Self.themeRequest(.set, value: .string("default")))
+        #expect(settings.load().uiTheme == nil)
+        #expect(theme.image(.pickle) == nil)
+        #expect(!FileManager.default.fileExists(atPath: path))
+        #expect(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    @MainActor
     @Test func settingAThemeSavesItDrawsItAndAnswersWithWhatChanged() async throws {
         let (handler, settings, theme, root) = try Self.themeHandler()
         defer { try? FileManager.default.removeItem(at: root) }

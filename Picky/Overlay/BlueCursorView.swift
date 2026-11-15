@@ -283,14 +283,14 @@ private struct PickyCursorMascotView: View {
             // the effect runs at 60fps without disturbing the tint state
             // machine.
             if processingPulse > 0 {
-                cursorAsset(named: assetName, tint: .white)
+                cursorAsset(named: assetName, tint: .white, silhouette: true)
                     .frame(width: CGFloat(style.mascotSize), height: CGFloat(style.mascotSize))
                     .scaleEffect(scale)
                     .rotationEffect(.degrees(rotation))
                     .opacity(processingPulse)
             }
 
-            cursorAsset(named: assetName, tint: .white.opacity(style.highlightOpacity))
+            cursorAsset(named: assetName, tint: .white.opacity(style.highlightOpacity), silhouette: true)
                 .frame(width: CGFloat(style.mascotSize), height: CGFloat(style.mascotSize))
                 .scaleEffect(scale)
                 .rotationEffect(.degrees(rotation))
@@ -307,12 +307,8 @@ private struct PickyCursorMascotView: View {
         return cycle * 0.85
     }
 
-    private func cursorAsset(named assetName: String, tint: Color) -> some View {
-        Image(assetName)
-            .resizable()
-            .renderingMode(.template)
-            .foregroundStyle(tint)
-            .scaledToFit()
+    private func cursorAsset(named assetName: String, tint: Color, silhouette: Bool = false) -> some View {
+        PickyThemeGlyph(slot: PickyImageSlot(assetName: assetName) ?? .cursorNormal, tint: tint, silhouette: silhouette)
     }
 
     private func assetName(for expression: PickyCursorMascotExpression) -> String {
@@ -423,14 +419,12 @@ private struct PickleTargetCursorMascotView: View {
         // idle/listening/processing/responding all match across both cursors.
         let glowColor = tint
         return ZStack {
-            PickleLogoGlyph()
-                .fill(glowColor.opacity(0.30), style: FillStyle(eoFill: true))
+            PickyThemeGlyph(slot: .pickle, tint: glowColor.opacity(0.30), silhouette: true)
                 .frame(width: glowSize, height: glowSize)
                 .blur(radius: 1.8)
                 .scaleEffect(1.26)
 
-            PickleLogoGlyph()
-                .fill(glowColor, style: FillStyle(eoFill: true))
+            PickyThemeGlyph(slot: .pickle, tint: glowColor)
                 .frame(width: iconSize, height: iconSize)
                 .shadow(color: Color.black.opacity(0.22), radius: 1.6, x: 0, y: 0.8)
 
@@ -438,8 +432,7 @@ private struct PickleTargetCursorMascotView: View {
             // amber loading cadence on the Pickle glyph so the armed cursor
             // also signals "thinking" while preparing a response.
             if processingPulse > 0 {
-                PickleLogoGlyph()
-                    .fill(Color.white, style: FillStyle(eoFill: true))
+                PickyThemeGlyph(slot: .pickle, tint: Color.white, silhouette: true)
                     .frame(width: iconSize, height: iconSize)
                     .opacity(processingPulse)
             }

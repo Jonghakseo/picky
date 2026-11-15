@@ -68,6 +68,8 @@ Keyboard focus에 전용 시각 token을 강제하지 않는다. 별도 표시�
 
 ### Runtime themes
 
+이미지 슬롯 12개도 같은 테마의 `images`로 바꾼다. 공개 이름과 대체 규칙은 `Picky/Theme/PickyImageSlot.swift`, 그리기는 `PickyThemeGlyph`가 맡는다. template은 기존 색을 따르고 original은 이미지 색을 유지한다. 메뉴 막대와 글로우·펄스 실루엣은 항상 template이다. 프레임과 레이아웃은 바뀌지 않는다.
+
 `DS.Colors`, `DS.GroupAccent`, `DS.Syntax`, `PickyHubTheme.Colors`의 semantic 색은 실행 중에 테마로 바뀐다(`docs/ui-customization-plan.md`). 테마가 없을 때의 값은 `Picky/Theme/PickyColorToken.swift`의 표에 있고, `DesignSystem.swift`는 그 표를 읽는 접근자만 둔다. 위 팔레트 표의 값은 테마가 없을 때의 값이다.
 
 - 토큰을 추가하면 `PickyColorToken`에 case와 표의 행을 같이 추가하고, `contracts/ui-theme/default-palette.json`과 `PickyThemeLiveRenderTests`의 접근자 목록에 넣는다. 토큰 key는 사용자의 테마가 쓰는 공개 이름이라 바꾸지 않는다.

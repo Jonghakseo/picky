@@ -19,8 +19,9 @@ struct PickySettingsStore {
         self.fileManager = fileManager
     }
 
+    var appSupportRoot: URL { url.deletingLastPathComponent().deletingLastPathComponent() }
+
     func load() -> PickySettings {
-        let appSupportRoot = url.deletingLastPathComponent().deletingLastPathComponent()
         guard fileManager.fileExists(atPath: url.path) else {
             return .defaults(appSupportRoot: appSupportRoot)
         }

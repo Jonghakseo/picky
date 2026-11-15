@@ -53,6 +53,7 @@ nonisolated enum PickyThemeSettings {
                 }
             }),
         ]
+        if !document.images.isEmpty { object["images"] = .object(document.images.mapValues(\.json)) }
         if let name = document.name { object["name"] = .string(name) }
         return .object(object)
     }
@@ -72,6 +73,12 @@ nonisolated enum PickyThemeSettings {
             "name": report.name.map(JSONValue.string) ?? .null,
             "customized": .array(report.customized.map { .string($0.key) }),
             "tokenCount": .number(Double(PickyColorToken.allCases.count)),
+            "imageCount": .number(Double(PickyImageSlot.allCases.count)),
+            "images": .array(report.images.keys.sorted().compactMap { key in
+                guard let source = report.images[key] else { return nil }
+                return .object(["slot": .string(key), "kind": .string(source.file == nil ? "symbol" : "file"),
+                                "rendering": .string(source.rendering.rawValue)])
+            }),
             "lowContrast": .array(report.lowContrast.map(finding)),
             "partlyChanged": .array(report.partialFamilies.map { family in
                 .object([
@@ -80,6 +87,16 @@ nonisolated enum PickyThemeSettings {
                 ])
             }),
         ])
+    }
+
+    static func imageSlotsJSON(document: PickyThemeDocument?) -> JSONValue {
+        .array(PickyImageSlot.allCases.map { slot in
+            .object([
+                "key": .string(slot.key), "summary": .string(slot.summary),
+                "customized": .bool(document?.images[slot.key] != nil),
+                "fallback": slot.fallback.map { .string($0.key) } ?? .null,
+            ])
+        })
     }
 
     /// Every themable color with the value it has now and the value Picky gives it.

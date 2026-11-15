@@ -17,6 +17,7 @@ cd "$ROOT"
 
 SWIFT_SUITES=(
   PickyThemeTests
+  PickyThemeImageLibraryTests
   PickyThemeLiveRenderTests
   PickySettingsControlHandlerTests
   PickySettingsCLIExposureTests

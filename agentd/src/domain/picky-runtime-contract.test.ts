@@ -53,6 +53,7 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("`picky ui-theme-tokens --from-main`");
     expect(contract).toContain("`picky ui-theme-apply <file> --from-main`");
     expect(contract).toContain("`picky ui-theme-reset --from-main`");
+    expect(contract).toContain("Only colors and icons can change");
     expect(contract).toContain("never restart Picky for it");
     expect(contract).toContain("fix what it lists as hard to read or refused before you tell the user it is done");
     expect(contract).toContain("Never change Picky's look on your own");

@@ -85,6 +85,32 @@ describe("picky ui-theme-apply", () => {
     ].join("\n"));
   });
 
+  it("resolves image files beside the theme and keeps symbol sources intact", async () => {
+    folder = await mkdtemp(path.join(os.tmpdir(), "picky-ui-theme-"));
+    const file = path.join(folder, "cat.json");
+    await writeFile(file, JSON.stringify({ images: {
+      "cursor.normal": "./cat.svg", pickle: { file: "~/pickle.png", rendering: "original" },
+      "logo.menuBar": { symbol: "pawprint.fill" },
+    } }));
+    const report = { ...REPORT, images: [
+      { slot: "cursor.normal", kind: "file", rendering: "template" },
+      { slot: "pickle", kind: "file", rendering: "original" },
+      { slot: "logo.menuBar", kind: "symbol", rendering: "template" },
+    ], imageCount: 12 };
+    const { sent, output } = await runCli(["ui-theme-apply", file], { value: {}, theme: report });
+    expect(sent).toEqual([{ images: {
+      "cursor.normal": path.join(folder, "cat.svg"), pickle: { file: path.join(os.homedir(), "pickle.png"), rendering: "original" },
+      "logo.menuBar": { symbol: "pawprint.fill" },
+    } }]);
+    expect(output).toContain('1 of 69 colors and 3 of 12 images changed.');
+  });
+
+  it("resolves standard-input image paths against the working directory", async () => {
+    const { sent } = await runCli(["ui-theme-apply", "-"], { value: {}, theme: REPORT },
+      JSON.stringify({ images: { pickle: { file: "./pickle.png" } } }));
+    expect(sent).toEqual([{ images: { pickle: { file: path.resolve("pickle.png") } } }]);
+  });
+
   it("reads the theme from standard input and answers in JSON for a script", async () => {
     const { sent, output } = await runCli(["ui-theme-apply", "-", "--json"], { value: { colors: {} }, theme: { ...REPORT, lowContrast: [], partlyChanged: [] } }, '{"colors": {}}');
 
@@ -135,5 +161,17 @@ describe("picky ui-theme-tokens", () => {
 
     const { failures } = await runCli(["ui-theme-tokens", "--group", "fonts"], { value: null, tokens: TOKENS });
     expect(failures).toEqual([{ message: 'Unknown group "fonts". Groups: surface, action', code: 64 }]);
+  });
+});
+
+
+describe("image slot discovery", () => {
+  it("prints slots after colors and includes their fallback in JSON", async () => {
+    const imageSlots = [{ key: "cursor.blink", summary: "Blinking mascot.", customized: false, fallback: "cursor.normal" }];
+    const answer = { value: null, tokens: TOKENS, imageSlots };
+    const text = await runCli(["ui-theme-tokens"], answer);
+    expect(text.output).toContain("cursor.blink  Blinking mascot. Falls back to cursor.normal.");
+    const json = await runCli(["ui-theme-tokens", "--json"], answer);
+    expect(JSON.parse(json.output).imageSlots).toEqual(imageSlots);
   });
 });

@@ -1,17 +1,17 @@
 ---
 name: picky-ui-customise
-description: Use when the user asks you to change how Picky itself looks (its colors, a theme, the tone of the dock, the conversation, or the Hub) from the Picky main agent, a Pickle, or a Pi terminal, through the `picky ui-theme-*` CLI of the running Picky.app. The change shows in every open Picky window at once, without restarting Picky. Not for other apps, web pages, or the phone web app.
+description: Use when the user asks you to change how Picky itself looks (its colors, icons, a theme, the tone of the dock, the conversation, or the Hub) from the Picky main agent, a Pickle, or a Pi terminal, through the `picky ui-theme-*` CLI of the running Picky.app. The change shows in every open Picky window at once, without restarting Picky. Not for other apps, web pages, or the phone web app.
 ---
 
 # Picky UI customisation
 
-`picky ui-theme-*` recolors the running Picky.app. You write a theme (a JSON object), Picky checks it, saves it, and repaints every open window on the spot. Nothing is restarted, and the theme is still there after the next launch.
+`picky ui-theme-*` changes colors and icons in the running Picky.app. You write a theme (a JSON object), Picky checks it, saves it, and repaints every open window on the spot. Nothing is restarted, and the theme is still there after the next launch.
 
 Use it only when the user asked to change Picky's look. Never restyle Picky on your own, and never restart Picky for it.
 
 ## What a theme can change
 
-Colors, and only colors: 69 named colors that the dock, the conversation card, the review window, and the Hub draw with. Fonts, sizes, spacing, corner radius, and layout are not themable yet. The terminal view, the on-screen cursor and its chips, and the phone web app keep their own colors. If the user asks for one of those, say that it cannot be changed yet instead of approximating it.
+69 named colors and 12 image slots for the pointer mascot, Pickle glyphs, menu bar icon, and Hub marks. Fonts, sizes, spacing, corner radius, and layout are not themable yet. The terminal view, the on-screen cursor and its chips, and the phone web app keep their own colors. If the user asks for one of those, say that it cannot be changed yet instead of approximating it.
 
 Two sets of names exist, and a request like "make Picky warmer" needs both:
 
@@ -26,7 +26,7 @@ Two sets of names exist, and a request like "make Picky warmer" needs both:
 
    ```bash
    picky ui-theme-show            # the theme in use, or Picky's own look
-   picky ui-theme-tokens          # every color: name, light / dark value now, where it shows
+   picky ui-theme-tokens          # colors and image slots, with where they show
    picky ui-theme-tokens --group hub
    ```
 
@@ -66,6 +66,29 @@ Two sets of names exist, and a request like "make Picky warmer" needs both:
    - A refusal (`The theme was not applied.`) lists every problem by path, such as `colors.sufrace1: Unknown color. Did you mean surface1?`. Fix all of them and apply again. Nothing of a refused theme is drawn.
 
 4. Tell the user what you changed in a sentence, and that `picky ui-theme-reset` (or asking you) brings Picky's own look back.
+
+## Images
+
+Add `images` to the same theme document:
+
+```json
+{
+  "name": "Cat",
+  "images": {
+    "cursor.normal": "./cat.svg",
+    "pickle": { "file": "./pickle.png", "rendering": "original" },
+    "logo.menuBar": { "symbol": "pawprint.fill" }
+  }
+}
+```
+
+You can write an SVG yourself and reference it. Files may be PNG, JPEG, HEIC, TIFF, GIF, PDF, or SVG, at most 4 MB each. Picky must be able to decode them. File paths are relative to the theme file's folder (the working directory for standard input); `~/` expands to the home folder. Picky copies images into its own storage, so removing the source does not break the theme.
+
+- `template` is the default. The image's alpha becomes its shape, tinted with Picky's current status or foreground color. `original` keeps the image's own colors. Glow, highlight, and pulse layers still use tinted silhouettes.
+- `logo.menuBar` only accepts `template`, because macOS tints menu bar icons.
+- Missing `cursor.blink`, `.happy`, `.wink`, and `.startled` use the theme's `cursor.normal`. Missing `pickle.waiting`, `.blocked`, and `.failed` use its `pickle`. Without either override, Picky uses its bundled drawing.
+- `logo.hub` and `logo.hubSymbol` replace the Hub's wordmark and dashboard symbol. `picky ui-theme-tokens` lists every slot and its fallback.
+- Applying replaces all color and image overrides. Keep existing entries when adjusting a theme. Reset restores the bundled images and removes unused imported copies.
 
 ## Rules that keep a theme usable
 

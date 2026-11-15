@@ -149,11 +149,7 @@ struct PickyHUDDockRowGlyph: View {
                 todoRing(progress)
             }
             if isScreenContextTarget {
-                Image("PickyCursorNormal")
-                    .resizable()
-                    .renderingMode(.template)
-                    .foregroundStyle(DS.Colors.accentText)
-                    .scaledToFit()
+                PickyThemeGlyph(slot: .cursorNormal, tint: DS.Colors.accentText)
                     .frame(width: side * 0.86, height: side * 0.86)
             } else if status == .running {
                 if progress == nil {

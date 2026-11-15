@@ -301,8 +301,7 @@ struct PickyHUDDockMinimizedButton: View {
     @State private var dragging = false
     var body: some View {
         Button(action: onRestore) {
-            Image("PickyCursorNormal").resizable().renderingMode(.template).scaledToFit()
-                .foregroundStyle(DS.Colors.accentText)
+            PickyThemeGlyph(slot: .cursorNormal, tint: DS.Colors.accentText)
                 .frame(width: 21, height: 21) // design-token-exception: approved compact logo optical size in the fixed 32pt minimized dock.
                 .frame(width: metrics.minimizedSide, height: metrics.minimizedSide)
                 .background(hovered ? DS.Colors.surface3 : DS.Colors.surface1,

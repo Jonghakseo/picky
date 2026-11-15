@@ -1600,7 +1600,7 @@ Add `images` to replace the pointer mascot, Pickle icons, or brand marks:
 }
 ```
 
-Picky can create an SVG for you. A file is a PNG, JPEG, HEIC, TIFF, GIF, or SVG of at most 4 MB and 4096 pixels on a side. Relative paths start at the theme file's folder (the working directory for standard input); `~/` starts at your home folder. Picky draws each file once into its own small copy, so the original files need not stay there and an animated image shows its first frame. An SVG may only use its own elements: Picky refuses one with a script, or with a link or `url()` to anything but an `#id` inside the same file.
+Picky can create an SVG for you. A file is a PNG, JPEG, HEIC, TIFF, GIF, or SVG of at most 4 MB and 4096 pixels on a side. Relative paths start at the theme file's folder (the working directory for standard input); `~/` starts at your home folder. Picky draws each file once into its own small copy, so the original files need not stay there and an animated image shows its first frame. An SVG may only use its own elements: Picky refuses one with a DOCTYPE, a script, an event attribute, or a link or `url()` to anything but an `#id` inside the same file.
 
 `template` is the default rendering mode and uses Picky's existing tint; `original` keeps the image's colors. The menu bar icon only accepts `template`. Glow and pulse layers keep their tinted silhouettes even for an original-color image.
 

@@ -248,6 +248,89 @@ struct PickyThemeLiveRenderTests {
         #expect(refreshing.refreshes == 1)
     }
 
+    // MARK: - Settings
+
+    /// Settings > General shows the Theme row only while a theme is applied, and follows the store while
+    /// it is mounted: the row is how someone undoes a theme an agent applied.
+    @Test func settingsShowTheThemeRowOnlyWhileAThemeIsApplied() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-theme-row-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        // A store of its own: the app's windows keep the colors they have.
+        let store = PickyThemeStore()
+        let row = PickyHubThemeRow(settingsStore: PickySettingsStore(appSupportRoot: root), themeStore: store)
+            .environmentObject(PickyHubModalHost())
+            .frame(width: 720)
+        let host = NSHostingView(rootView: row)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 720, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        // The same mounted view each time: a layout pass lets it take in what the store told it.
+        func rowHeight() -> CGFloat {
+            host.layoutSubtreeIfNeeded()
+            return host.fittingSize.height
+        }
+
+        #expect(rowHeight() == 0)
+        store.apply(PickyThemeDocument(name: "Paper", colors: ["accent": .uniform("#B45309")]))
+        #expect(rowHeight() > 20)
+        store.apply(nil)
+        #expect(rowHeight() == 0)
+
+        // For a look at the row: PICKY_THEME_ROW_GALLERY_OUTPUT=<folder> (TEST_RUNNER_ prefixed for xcodebuild).
+        guard let folder = ProcessInfo.processInfo.environment["PICKY_THEME_ROW_GALLERY_OUTPUT"] else { return }
+        let output = URL(fileURLWithPath: folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let scenes: [(name: String, theme: String?, failed: Bool)] = [("named", "Paper", false), ("unnamed", nil, false)]
+        for scene in scenes {
+            store.apply(PickyThemeDocument(name: scene.theme, colors: ["accent": .uniform("#B45309")]))
+            for (appearance, scheme) in [(NSAppearance.Name.aqua, ColorScheme.light), (.darkAqua, .dark)] {
+                let card = PickyHubSettingsCard {
+                    PickyHubSettingsRow(title: "hub.settings.appearance") { Text(verbatim: scheme == .dark ? "Dark" : "Light") }
+                    PickyHubThemeRow(settingsStore: PickySettingsStore(appSupportRoot: root), themeStore: store)
+                    PickyHubSettingsRow(title: "hub.settings.fontScale", showsDivider: false) { Text(verbatim: "100%") }
+                }
+                .environmentObject(PickyHubModalHost())
+                .padding(24)
+                .frame(width: 780)
+                .background(PickyHubTheme.Colors.canvas)
+                .preferredColorScheme(scheme)
+                let size = CGSize(width: 780, height: 260)
+                let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
+                    card.frame(height: size.height, alignment: .top), logicalSize: size, scale: 2, appearance: appearance))
+                let name = "theme-row-\(scene.name)-\(scheme == .dark ? "dark" : "light").png"
+                try #require(bitmap.representation(using: .png, properties: [:])).write(to: output.appendingPathComponent(name))
+            }
+        }
+        store.apply(nil)
+
+        // The row where it lives: the production Settings page, with a theme on the app's own store.
+        let fixture = try PickyHubRenderGalleryFixture()
+        defer { fixture.removeTemporaryState() }
+        fixture.navigator.select(.settings)
+        defer { PickyThemeStore.shared.apply(nil) }
+        PickyThemeStore.shared.apply(PickyThemeDocument(name: "Paper", colors: ["hub.action": .adaptive(light: "#B45309", dark: "#F6AD55")]))
+        for (appearance, scheme) in [(NSAppearance.Name.aqua, ColorScheme.light), (.darkAqua, .dark)] {
+            let size = CGSize(width: 1020, height: 720)
+            let page = PickyAppFontScaleRoot(store: fixture.fontScaleStore) {
+                PickyHubRootView(dependencies: fixture.dependencies, dockDisplayIDProvider: { nil })
+                    .environmentObject(fixture.appearanceStore)
+                    .environmentObject(fixture.hudVisibilityStore)
+                    .environmentObject(fixture.updaterController)
+                    .environmentObject(fixture.pluginReloadController)
+                    .preferredColorScheme(scheme)
+                    .frame(width: size.width, height: size.height)
+            }
+            let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
+                page, logicalSize: size, scale: 2, appearance: appearance, settlesLayout: true))
+            let name = "settings-page-\(scheme == .dark ? "dark" : "light").png"
+            try #require(bitmap.representation(using: .png, properties: [:])).write(to: output.appendingPathComponent(name))
+        }
+        PickyThemeStore.shared.apply(nil)
+    }
+
     // MARK: - A production window
 
     @Test func hubRepaintsWithANewThemeAndKeepsItsViews() throws {

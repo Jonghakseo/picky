@@ -100,6 +100,14 @@ TEST_RUNNER_PICKY_MEETING_HUB_GALLERY_OUTPUT=/private/tmp/meeting-hub xcodebuild
 
 Judge these images against `design/proposals/meeting-ux-2026-11.md`. Nothing here is a substitute for a live check of hover, popovers, or the dock's real panel.
 
+## Theme row (Settings)
+
+```bash
+TEST_RUNNER_PICKY_THEME_ROW_GALLERY_OUTPUT=/private/tmp/theme-row xcodebuild test -only-testing:PickyTests/PickyThemeLiveRenderTests ...
+```
+
+`settingsShowTheThemeRowOnlyWhileAThemeIsApplied` writes six PNGs when the folder is given: the production `PickyHubThemeRow` between two neighbour rows with a named and an unnamed theme (light and dark), and the production Settings page at 1020×720 with a theme applied (light and dark), where the row sits under Appearance. Without the variable the test only checks that the row appears and leaves with the theme. The renders do not show the confirmation dialog or a press of the button.
+
 ## Review limits
 
 Artifacts have a 2× pixel grid tagged 144 dpi, so a viewer shows them at their intended point size. Their detail is still 1 pixel per point: an offscreen `NSHostingView` composites layer contents at `contentsScale == 1`, and the alternatives that do rasterize at 2× lose fidelity (`ImageRenderer` ignores the host appearance and placeholder-fills AppKit-backed views, `dataWithPDF(inside:)` drops layer-drawn surfaces and symbols). Judge geometry, state, and contrast from these artifacts, not glyph antialiasing.

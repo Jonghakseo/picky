@@ -74284,6 +74284,125 @@
           }
         }
       }
+    },
+    "hub.settings.theme": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "테마"
+          }
+        }
+      },
+      "comment": "Hub Settings > General row title, shown only while a theme (colors and icons applied with picky ui-theme-apply) is in use."
+    },
+    "hub.settings.theme.unnamed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled theme"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름 없는 테마"
+          }
+        }
+      },
+      "comment": "Shown in the Theme settings row in place of the name when the applied theme has no name."
+    },
+    "hub.settings.theme.reset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to Picky's Look"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 모습으로 되돌리기"
+          }
+        }
+      },
+      "comment": "Button in the Theme settings row. Opens a confirmation; confirming removes the applied theme so Picky draws its own colors and icons again."
+    },
+    "hub.settings.theme.reset.dialog.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to Picky's look?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 모습으로 되돌릴까요?"
+          }
+        }
+      },
+      "comment": "Title of the confirmation that removes the applied theme."
+    },
+    "hub.settings.theme.reset.dialog.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the current theme and brings back Picky's own colors and icons. A removed theme can't be restored."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 테마를 지우고 Picky의 원래 색과 아이콘으로 돌아가요. 지운 테마는 복원할 수 없어요."
+          }
+        }
+      },
+      "comment": "Message of the confirmation that removes the applied theme. The theme and Picky's copies of its images are deleted; there is no undo."
+    },
+    "hub.settings.theme.reset.dialog.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌리기"
+          }
+        }
+      },
+      "comment": "Confirm button of the theme reset confirmation."
+    },
+    "hub.settings.theme.reset.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reset the look. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 모습으로 되돌리지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      },
+      "comment": "Shown in the Theme settings row when saving the reset failed; the theme is still applied."
     }
   },
   "version": "1.0"

@@ -170,9 +170,7 @@ final class PickySettingsControlHandler {
         if key == PickyThemeSettings.key {
             // Saved first, then drawn: every open window repaints here, without a restart.
             let theme = committed.settings.uiTheme
-            themeStore.apply(theme)
-            // Cleanup failure must not report a persisted, visible theme as rejected.
-            try? imageLibrary.removeUnreferenced(by: theme)
+            PickyThemeController(settingsStore: settingsStore, themeStore: themeStore).show(theme)
             result["theme"] = PickyThemeSettings.json(PickyThemeReport(document: theme, palette: themeStore.palette))
         }
         return .object(result)

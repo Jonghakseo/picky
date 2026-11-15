@@ -171,7 +171,8 @@ struct PickyHubSettingsPage: View {
                 appearanceStore: dependencies.appearanceStore,
                 fontScaleStore: dependencies.fontScaleStore,
                 updaterController: dependencies.updaterController,
-                loginItemController: dependencies.loginItemController
+                loginItemController: dependencies.loginItemController,
+                settingsStore: dependencies.settingsStore
             )
         case .agents:
             embedded(.oauth)
@@ -578,6 +579,7 @@ private struct PickyHubGeneralControls: View {
     @ObservedObject var fontScaleStore: PickyAppFontScaleStore
     @ObservedObject var updaterController: PickyUpdaterController
     let loginItemController: PickyLoginItemController?
+    let settingsStore: PickySettingsStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
@@ -612,6 +614,7 @@ private struct PickyHubGeneralControls: View {
                     )
                     .pickyHubSettingsNativeMenuWidth()
                 }
+                PickyHubThemeRow(settingsStore: settingsStore)
                 PickyHubSettingsRow(title: "hub.settings.fontScale", detail: "hub.settings.fontScale.detail") {
                     PickyHubMenuPicker(
                         title: menuTitle("hub.settings.fontScale"),

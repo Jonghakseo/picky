@@ -62,9 +62,10 @@ nonisolated final class PickyThemeStore: Observable, @unchecked Sendable {
         return state.withLockUnchecked { $0.revision }
     }
 
-    /// The theme in use, or nil while Picky draws its own look.
+    /// The theme in use, or nil while Picky draws its own look. A view that reads it follows theme changes.
     var document: PickyThemeDocument? {
-        state.withLockUnchecked { $0.document }
+        registrar.access(self, keyPath: \.revision)
+        return state.withLockUnchecked { $0.document }
     }
 
     var palette: PickyThemePalette {

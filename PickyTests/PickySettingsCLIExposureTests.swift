@@ -12,7 +12,7 @@ struct PickySettingsCLIExposureTests {
     @Test func exposesOnlyTheMacAppKeysAndNoDaemonOwnedKey() {
         let entries = PickySettingsCLIExposure.entries
 
-        #expect(entries.map(\.key) == ["hud.dockVisible", "hud.dockSizePreset", "cursor.visible"])
+        #expect(entries.map(\.key) == ["hud.dockVisible", "hud.dockSizePreset", "cursor.visible", "ui.theme"])
         #expect(Set(entries.map(\.key)).isDisjoint(with: PickyCoreSettingKey.allCases.map(\.rawValue)))
         #expect(entries.first(where: { $0.key == "hud.dockVisible" })?.supportsToggle == true)
         #expect(entries.first(where: { $0.key == "hud.dockSizePreset" })?.choices == ["s", "m", "l"])

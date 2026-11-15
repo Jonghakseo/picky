@@ -336,6 +336,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Whether this Mac's review window wraps long lines instead of scrolling them sideways, like reviewDiffLayout.",
   }],
+  ["settings:uiTheme", {
+    owner: "mac-app",
+    reason: "The colors this Mac's app draws its windows with (picky ui-theme-apply, docs/ui-customization-plan.md). Only the Mac app draws SwiftUI and AppKit surfaces; the phone web app keeps its own stylesheet.",
+  }],
   ["settings:inbox", {
     owner: "mac-app",
     reason: "Whether an arriving inbox item shows in this Mac's dock or as a macOS banner (inbox.arrivalNotices). Only the Mac app draws those notices; the Host keeps the items and the menu bar count does not depend on it.",

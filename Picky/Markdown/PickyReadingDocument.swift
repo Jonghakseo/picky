@@ -66,10 +66,12 @@ struct PickyReadingStyle: Equatable {
     var quoteBar = false
 
     /// `PickyMainAgentMarkdownText` at `.reading`: the Hub conversation, inbox, and meeting notes.
-    static let hubReading = Self(
-        bodySize: 14, lineSpacing: 4, textColor: PickyHubTheme.Colors.textPrimary, emphasisColor: PickyHubTheme.Colors.textPrimary,
-        bulletColor: PickyHubTheme.Colors.textTertiary, headingSizes: [16, 15, 14.5], spacing: .uniform(10),
-        bulletIndent: 16, codeSize: 12, codePadding: 10, tableSize: 12.5)
+    static var hubReading: Self {
+        Self(
+            bodySize: 14, lineSpacing: 4, textColor: PickyHubTheme.Colors.textPrimary, emphasisColor: PickyHubTheme.Colors.textPrimary,
+            bulletColor: PickyHubTheme.Colors.textTertiary, headingSizes: [16, 15, 14.5], spacing: .uniform(10),
+            bulletIndent: 16, codeSize: 12, codePadding: 10, tableSize: 12.5)
+    }
 
     /// `PickyMainAgentMarkdownText` at `.compact`: the Messages panel, Quick Input, and the meeting card.
     static func compact(hubTypography: Bool) -> Self {
@@ -81,18 +83,22 @@ struct PickyReadingStyle: Equatable {
     }
 
     /// `PickyMarkdownReportView`.
-    static let report = Self(
-        bodySize: 15, lineSpacing: 6, textColor: DS.Colors.textBody, emphasisColor: DS.Colors.textPrimary,
-        bulletColor: DS.Colors.textSecondary, inlineCodeColor: DS.Colors.codeText, headingSizes: [26, 20, 17, 15.5],
-        headingWeights: [.semibold, .medium], headingRounded: true, spacing: .report, bulletIndent: 18,
-        codeSize: 14, codePadding: 12, tableSize: 14, tableCellPadding: CGSize(width: 10, height: 8), reportTable: true, quoteBar: true)
+    static var report: Self {
+        Self(
+            bodySize: 15, lineSpacing: 6, textColor: DS.Colors.textBody, emphasisColor: DS.Colors.textPrimary,
+            bulletColor: DS.Colors.textSecondary, inlineCodeColor: DS.Colors.codeText, headingSizes: [26, 20, 17, 15.5],
+            headingWeights: [.semibold, .medium], headingRounded: true, spacing: .report, bulletIndent: 18,
+            codeSize: 14, codePadding: 12, tableSize: 14, tableCellPadding: CGSize(width: 10, height: 8), reportTable: true, quoteBar: true)
+    }
 
     /// The Hub task details: caption lines under caption labels.
-    static let taskDetails = Self(
-        bodySize: PickyHubTheme.Typography.caption, lineSpacing: 0, textColor: PickyHubTheme.Colors.textSecondary,
-        emphasisColor: PickyHubTheme.Colors.textSecondary, bulletColor: PickyHubTheme.Colors.textTertiary,
-        headingSizes: [13], spacing: .uniform(2), labelGap: PickyHubTheme.Spacing.related, labelToContent: 2,
-        bulletIndent: 14, codeSize: 11, codePadding: 8, tableSize: 11)
+    static var taskDetails: Self {
+        Self(
+            bodySize: PickyHubTheme.Typography.caption, lineSpacing: 0, textColor: PickyHubTheme.Colors.textSecondary,
+            emphasisColor: PickyHubTheme.Colors.textSecondary, bulletColor: PickyHubTheme.Colors.textTertiary,
+            headingSizes: [13], spacing: .uniform(2), labelGap: PickyHubTheme.Spacing.related, labelToContent: 2,
+            bulletIndent: 14, codeSize: 11, codePadding: 8, tableSize: 11)
+    }
 }
 
 enum PickyReadingDocumentBuilder {

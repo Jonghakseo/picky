@@ -93,7 +93,7 @@ protocol PickyReviewCodeHosting: AnyObject {
 /// One line's code, clipped to its code area. The text is drawn once into
 /// layers that a sideways scroll only moves. Very long lines are split into
 /// tiles, so no layer grows past the size Core Animation can draw.
-final class PickyReviewCodeView: NSView {
+final class PickyReviewCodeView: NSView, PickyThemeRefreshing {
     struct Content: Equatable {
         var text = ""
         var spans: [PickyReviewSyntaxSpan]?
@@ -179,6 +179,11 @@ final class PickyReviewCodeView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        tiles.forEach { $0.setNeedsDisplay() }
+    }
+
+    /// The tiles are layers this view draws itself, so a redraw of the view does not repaint them.
+    func pickyThemeDidChange() {
         tiles.forEach { $0.setNeedsDisplay() }
     }
 

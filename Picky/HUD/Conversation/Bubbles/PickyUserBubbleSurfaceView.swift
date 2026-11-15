@@ -66,7 +66,7 @@ struct PickyUserBubbleSurfaceView: NSViewRepresentable {
     }
 }
 
-final class PickyUserBubbleSurfaceNSView: NSView {
+final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     private enum Metrics {
         static let horizontalPadding: CGFloat = 10
         static let verticalPadding: CGFloat = 8
@@ -163,6 +163,10 @@ final class PickyUserBubbleSurfaceNSView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        applyExpansionButtonAppearance()
+    }
+
+    func pickyThemeDidChange() {
         applyExpansionButtonAppearance()
     }
 

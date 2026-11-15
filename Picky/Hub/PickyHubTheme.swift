@@ -12,47 +12,49 @@ import SwiftUI
 
 enum PickyHubTheme {
     enum Colors {
+        // Themable, like `DS.Colors`: these read the live theme (`PickyThemeStore`), and the values the Hub
+        // draws without a theme are the `hub.*` rows of `PickyColorToken.definitions`.
         /// Action Blue for CTA fills, links, and selection. Mockup `--blue`.
-        static let action = Color(light: Color(hex: "#5284FF"), dark: Color(hex: "#6699FF"))
-        static let actionHover = Color(light: Color(hex: "#3D73F5"), dark: Color(hex: "#7FA8FF"))
+        static var action: Color { .themed(.hubAction) }
+        static var actionHover: Color { .themed(.hubActionHover) }
         /// Very light tint used behind hovered outline buttons and links.
-        static let actionTint = Color(light: Color(hex: "#F7F9FF"), dark: Color(hex: "#1C2233"))
-        static let brand = Color(hex: "#6699FF")
+        static var actionTint: Color { .themed(.hubActionTint) }
+        static var brand: Color { .themed(.hubBrand) }
 
         /// Window canvas. Mockup `--white`.
-        static let canvas = Color(light: Color(hex: "#FFFFFF"), dark: Color(hex: "#151719"))
+        static var canvas: Color { .themed(.hubCanvas) }
         /// Sidebar and card fill. Mockup `--cool-gray`.
-        static let surface = Color(light: Color(hex: "#F9FAFF"), dark: Color(hex: "#1C1F24"))
+        static var surface: Color { .themed(.hubSurface) }
         /// Active/hovered navigation row fill.
-        static let navHighlight = Color(light: Color(hex: "#F1F2FB"), dark: Color(hex: "#262A31"))
+        static var navHighlight: Color { .themed(.hubNavHighlight) }
         /// Elevated surface inside modals.
-        static let modal = Color(light: Color(hex: "#FFFFFF"), dark: Color(hex: "#1F2227"))
-        static let modalBackdrop = Color(hex: "#131419").opacity(0.52)
+        static var modal: Color { .themed(.hubModal) }
+        static var modalBackdrop: Color { .themed(.hubModalBackdrop) }
 
-        static let border = Color(light: Color(hex: "#DCDFE6"), dark: Color(hex: "#2F343B"))
-        static let borderSoft = Color(light: Color(hex: "#EAEBF0"), dark: Color(hex: "#272B31"))
+        static var border: Color { .themed(.hubBorder) }
+        static var borderSoft: Color { .themed(.hubBorderSoft) }
 
         /// Mockup `--ink`.
-        static let textPrimary = Color(light: Color(hex: "#131419"), dark: Color(hex: "#F1F2F4"))
-        static let textSecondary = Color(light: Color(hex: "#404040"), dark: Color(hex: "#C5C9CF"))
-        static let textTertiary = Color(light: Color(hex: "#808080"), dark: Color(hex: "#8E949C"))
+        static var textPrimary: Color { .themed(.hubTextPrimary) }
+        static var textSecondary: Color { .themed(.hubTextSecondary) }
+        static var textTertiary: Color { .themed(.hubTextTertiary) }
         /// Placeholder thumbnails and disabled fills. Mockup `--muted`.
-        static let muted = Color(light: Color(hex: "#8D8D97"), dark: Color(hex: "#4B515A"))
-        static let textOnAction: Color = .white
+        static var muted: Color { .themed(.hubMuted) }
+        static var textOnAction: Color { .themed(.hubTextOnAction) }
 
-        static let success = Color(light: Color(hex: "#108D6F"), dark: Color(hex: "#4CD6A9"))
-        static let successBackground = Color(light: Color(hex: "#D7EEE4"), dark: Color(hex: "#123A30"))
+        static var success: Color { .themed(.hubSuccess) }
+        static var successBackground: Color { .themed(.hubSuccessBackground) }
         /// Foreground-grade semantic red keeps destructive settings readable in light appearance.
-        static let danger = DS.Colors.destructiveText
-        static let dangerTint = Color(light: Color(hex: "#FFF8F8"), dark: Color(hex: "#33201F"))
-        static let warning = DS.Colors.warningText
+        static var danger: Color { DS.Colors.destructiveText }
+        static var dangerTint: Color { .themed(.hubDangerTint) }
+        static var warning: Color { DS.Colors.warningText }
         /// Yellow status fill, such as a day where some runs succeeded and some failed.
-        static let caution = DS.Colors.caution
+        static var caution: Color { DS.Colors.caution }
 
         /// Neutral pill used for installed badges and neutral status chips.
-        static let badgeText = Color(light: Color(hex: "#595959"), dark: Color(hex: "#B8BDC4"))
+        static var badgeText: Color { .themed(.hubBadgeText) }
         /// Chart bar track.
-        static let barTrack = Color(light: Color(hex: "#E6E9F2"), dark: Color(hex: "#2B3038"))
+        static var barTrack: Color { .themed(.hubBarTrack) }
     }
 
     enum Typography {
@@ -135,7 +137,7 @@ enum PickyHubTheme {
     }
 
     /// Focus ring used on custom controls: 3pt Action Blue at 45%, 3pt offset.
-    static let focusRingColor = Colors.action.opacity(0.45)
+    static var focusRingColor: Color { Colors.action.opacity(0.45) }
     static let focusRingWidth: CGFloat = 3
     static let focusRingOffset: CGFloat = 3
     /// How far the focus ring reaches outside its control, plus a point for antialiasing.

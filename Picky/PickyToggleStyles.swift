@@ -22,12 +22,18 @@ struct PickyTogglePalette {
     /// Outline of a check box that is off.
     let offBorder: Color
 
-    static let hud = PickyTogglePalette(on: DS.Colors.accent, offTrack: DS.Colors.borderStrong, offBorder: DS.Colors.borderStrong)
-    static let hub = PickyTogglePalette(
-        on: PickyHubTheme.Colors.action,
-        offTrack: PickyHubTheme.Colors.border,
-        offBorder: PickyHubTheme.Colors.textTertiary
-    )
+    // Read when a toggle is drawn, not kept: the colors follow the live theme.
+    static var hud: PickyTogglePalette {
+        PickyTogglePalette(on: DS.Colors.accent, offTrack: DS.Colors.borderStrong, offBorder: DS.Colors.borderStrong)
+    }
+
+    static var hub: PickyTogglePalette {
+        PickyTogglePalette(
+            on: PickyHubTheme.Colors.action,
+            offTrack: PickyHubTheme.Colors.border,
+            offBorder: PickyHubTheme.Colors.textTertiary
+        )
+    }
 }
 
 /// A switch. Without `showsLabel` only the switch is drawn and the label is read by VoiceOver, which is what

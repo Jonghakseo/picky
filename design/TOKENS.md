@@ -66,6 +66,14 @@ Keyboard focus에 전용 시각 token을 강제하지 않는다. 별도 표시�
 
 정확한 색상값보다 semantic role과 appearance 적응이 우선한다. 시스템 semantic color가 같은 역할을 안정적으로 제공한다면 AppKit/SwiftUI 시스템 색상을 우선 검토한다.
 
+### Runtime themes
+
+`DS.Colors`, `DS.GroupAccent`, `DS.Syntax`, `PickyHubTheme.Colors`의 semantic 색은 실행 중에 테마로 바뀐다(`docs/ui-customization-plan.md`). 테마가 없을 때의 값은 `Picky/Theme/PickyColorToken.swift`의 표에 있고, `DesignSystem.swift`는 그 표를 읽는 접근자만 둔다. 위 팔레트 표의 값은 테마가 없을 때의 값이다.
+
+- 토큰을 추가하면 `PickyColorToken`에 case와 표의 행을 같이 추가하고, `contracts/ui-theme/default-palette.json`과 `PickyThemeLiveRenderTests`의 접근자 목록에 넣는다. 토큰 key는 사용자의 테마가 쓰는 공개 이름이라 바꾸지 않는다.
+- primitive(`blue50`…`blue950`), `DS.Integration`, 커서 색(`overlayCursor*`)은 테마 대상이 아니다.
+- 토큰은 그리는 자리에서 읽는다. `static let`에 담으면 이후 테마를 따라가지 않는다(guard).
+
 ### Color rules
 
 - Action Blue는 행동 가능성을 표현한다.

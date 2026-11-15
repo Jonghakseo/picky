@@ -43,11 +43,106 @@ struct PickySettingsControlHandlerTests {
         #expect(settingsStore.load().hudDockVisible)
         #expect(settingsStore.load().hudDockVisibilityByDisplayID["42"] == false)
     }
+
+    // MARK: - ui.theme
+
+    @MainActor
+    private static func themeHandler() throws -> (handler: PickySettingsControlHandler, settings: PickySettingsStore, theme: PickyThemeStore, root: URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-theme-control-\(UUID().uuidString)", isDirectory: true)
+        let project = root.appendingPathComponent("project", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let settingsStore = PickySettingsStore(appSupportRoot: root)
+        var initialSettings = PickySettings.defaults(appSupportRoot: root, seedDefaultWorkspace: false)
+        initialSettings.defaultCwd = project.path
+        initialSettings.mainAgentCwd = project.path
+        initialSettings.worktreeParent = project.path
+        try settingsStore.save(initialSettings)
+        // A store of its own: the app's windows keep the colors they have.
+        let themeStore = PickyThemeStore()
+        let handler = PickySettingsControlHandler(
+            settingsStore: settingsStore,
+            mutationCoordinator: PickySettingsMutationCoordinator(store: settingsStore),
+            themeStore: themeStore,
+            applyDockVisibility: { _, _ in }
+        )
+        return (handler, settingsStore, themeStore, root)
+    }
+
+    private static func themeRequest(_ action: PickySettingsRequestAction, value: JSONValue? = nil) -> PickySettingsRequest {
+        PickySettingsRequest(requestId: "theme", action: action, key: "ui.theme", value: value, toggle: false, displayId: nil, caller: "mainAgent")
+    }
+
+    @MainActor
+    @Test func settingAThemeSavesItDrawsItAndAnswersWithWhatChanged() async throws {
+        let (handler, settings, theme, root) = try Self.themeHandler()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paper: JSONValue = .object([
+            "name": .string("Paper"),
+            "colors": .object([
+                "accent": .string("#B45309"),
+                "borderSubtle": .object(["dark": .string("#3A3F3D")]),
+            ]),
+        ])
+
+        let applied = try #require(try await handler.handle(Self.themeRequest(.set, value: paper)).objectValue)
+
+        // Saved, so the next launch draws it; drawn, so this launch does not need one.
+        #expect(settings.load().uiTheme?.name == "Paper")
+        #expect(theme.document?.name == "Paper")
+        #expect(theme.palette.color(.accent, dark: true).hex == "#B45309")
+        #expect(applied["applied"] == .bool(true))
+        #expect(applied["restartRequired"] == .bool(false))
+        let report = try #require(applied["theme"]?.objectValue)
+        #expect(report["customized"] == .array([.string("borderSubtle"), .string("accent")]))
+        // The button fill changed and its hover, text, and tint did not: the answer says so.
+        #expect(report["partlyChanged"] == .array([.object([
+            "changed": .array([.string("accent")]),
+            "unchanged": .array([.string("accentHover"), .string("accentText"), .string("accentSubtle")]),
+        ])]))
+
+        let read = try #require(try await handler.handle(Self.themeRequest(.get)).objectValue)
+        #expect(read["value"]?.objectValue?["name"] == .string("Paper"))
+        let tokenList = try #require(read["tokens"]?.arrayValue)
+        let tokens = tokenList.compactMap { $0.objectValue }
+        #expect(tokens.count == PickyColorToken.allCases.count)
+        let accent = try #require(tokens.first { $0["token"] == .string("accent") })
+        #expect(accent["dark"] == .string("#B45309"))
+        #expect(accent["defaultDark"] == .string("#2563EB"))
+        #expect(accent["customized"] == .bool(true))
+
+        _ = try await handler.handle(Self.themeRequest(.set, value: .string("default")))
+        #expect(settings.load().uiTheme == nil)
+        #expect(theme.document == nil)
+        #expect(theme.palette == .standard)
+    }
+
+    @MainActor
+    @Test func aThemeThatCannotBeReadIsRefusedAndTheCurrentOneStays() async throws {
+        let (handler, settings, theme, root) = try Self.themeHandler()
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try await handler.handle(Self.themeRequest(.set, value: .object(["name": .string("Kept"), "colors": .object(["accent": .string("#B45309")])])))
+
+        // A color name that does not exist: nothing of this theme may be drawn.
+        let misspelled: JSONValue = .object(["colors": .object(["sufrace1": .string("#000000")])])
+        let error = await #expect(throws: PickySettingsCLIExposureError.self) {
+            _ = try await handler.handle(Self.themeRequest(.set, value: misspelled))
+        }
+
+        #expect(error?.code == "UI_THEME_INVALID")
+        #expect(error?.message.contains("colors.sufrace1: Unknown color. Did you mean surface1?") == true)
+        #expect(settings.load().uiTheme?.name == "Kept")
+        #expect(theme.document?.name == "Kept")
+    }
 }
 
 private extension JSONValue {
     var objectValue: [String: JSONValue]? {
         guard case .object(let value) = self else { return nil }
+        return value
+    }
+
+    var arrayValue: [JSONValue]? {
+        guard case .array(let value) = self else { return nil }
         return value
     }
 }

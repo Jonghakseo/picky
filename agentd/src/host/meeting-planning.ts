@@ -1,5 +1,5 @@
 import type { CalendarEvent, MeetingAttendee, MeetingBriefer, MeetingCalendar, MeetingCandidateFinder, MeetingEvent } from "../domain/meeting.js";
-import { briefingHasUserMaterial, meetingAttendees, otherAttendees } from "../domain/meeting.js";
+import { briefingHasUserMaterial, meetingAttendees, meetingLocation, otherAttendees } from "../domain/meeting.js";
 import { promptMaterials, type MeetingBriefingSource, type MeetingPromptMaterial } from "../domain/meeting-material.js";
 import type { LogField } from "../local-log.js";
 import type { InboxItem, InboxSource } from "./inbox-protocol.js";
@@ -467,6 +467,7 @@ export class MeetingPlanner {
       if (!event) throw new MeetingError("meetingWrongState", "The planned meeting has no event.");
       this.briefings.set(record.id, controller);
       const attendees = meetingAttendees(record.attendees, event);
+      const location = meetingLocation(record.location, event);
       return {
         title: event.title,
         // This run reads the documents as they are now: a change marked before it is answered by it, one marked during it is not.
@@ -477,7 +478,7 @@ export class MeetingPlanner {
           start: event.start,
           attendees: otherAttendees(attendees).map((attendee) => attendee.name),
           ...(event.description ? { description: event.description } : {}),
-          ...(event.location ? { location: event.location } : {}),
+          ...(location !== undefined ? { location } : {}),
           ...(event.conferenceUrl ? { conferenceUrl: event.conferenceUrl } : {}),
           pastMeetings: this.pastMeetings(record, { title: event.title, attendees }),
           ...this.userMaterial(record),

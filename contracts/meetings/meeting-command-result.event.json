@@ -31,7 +31,8 @@
         }
       ],
       "origin": "google",
-      "ref": "google:pricing-1104"
+      "ref": "google:pricing-1104",
+      "location": "3층 회의실"
     },
     "attendees": [
       {
@@ -47,6 +48,7 @@
         "name": "민지"
       }
     ],
+    "location": "3층 회의실",
     "speakerCount": 3,
     "speakerCountFromAttendees": true,
     "interrupted": false,

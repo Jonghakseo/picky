@@ -63032,6 +63032,142 @@
         }
       }
     },
+    "hub.meetings.info.location": {
+      "comment": "Meeting info tab row: where the meeting is held.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "장소"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.location.none": {
+      "comment": "Meeting info tab: location row of a meeting with no place.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None yet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 없어요"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.location.edit": {
+      "comment": "Meeting info tab: button at the end of the location row that opens the location editor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.location.add": {
+      "comment": "Meeting info tab: button at the end of the location row when there is no place yet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가"
+          }
+        }
+      }
+    },
+    "hub.meetings.location.editor.title": {
+      "comment": "Title of the meeting location editor; also the accessibility label of its field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit location"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "장소 수정"
+          }
+        }
+      }
+    },
+    "hub.meetings.location.editor.note": {
+      "comment": "Location editor: line under the title when the place is the meeting's own or empty.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave it empty to save the meeting without a location."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비워 두면 장소 없이 저장해요."
+          }
+        }
+      }
+    },
+    "hub.meetings.location.editor.fromCalendar": {
+      "comment": "Location editor: line under the title when the place came from the linked Google Calendar event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This came from the linked event. Changes here don't change your calendar."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결한 일정의 장소에서 가져왔어요. 여기서 고쳐도 캘린더는 바뀌지 않아요."
+          }
+        }
+      }
+    },
+    "hub.meetings.location.editor.placeholder": {
+      "comment": "Location editor: placeholder of the empty field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. 3F meeting room"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: 3층 회의실"
+          }
+        }
+      }
+    },
     "hub.meetings.time.editor.title": {
       "comment": "Title of the window that changes when a recorded or imported meeting started.",
       "localizations": {

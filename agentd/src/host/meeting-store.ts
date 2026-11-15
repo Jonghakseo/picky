@@ -56,6 +56,8 @@ export interface MeetingRecord {
   memo?: string;
   /** The attendee list the user set; absent while the meeting follows its event's (`meetingAttendees`). */
   attendees?: MeetingAttendee[];
+  /** The place the user wrote, empty for "no place"; absent while the meeting follows its event's (`meetingLocation`). */
+  location?: string;
   /** The number of voices the user chose for the diarizer, 0 for "count them yourself"; absent while the attendee list decides. */
   speakerCount?: number;
   createdAt: number;
@@ -89,6 +91,7 @@ export type MeetingPatch = Partial<{
   context: string | null;
   memo: string | null;
   attendees: MeetingAttendee[] | null;
+  location: string | null;
   speakerCount: number | null;
   updatedAt: number;
 }>;
@@ -119,6 +122,7 @@ const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" |
   context: { column: "context", kind: "text" },
   memo: { column: "memo", kind: "text" },
   attendees: { column: "attendees", kind: "json" },
+  location: { column: "location", kind: "text" },
   speakerCount: { column: "speaker_count", kind: "number" },
   updatedAt: { column: "updated_at", kind: "number" },
 };
@@ -129,8 +133,7 @@ export interface MeetingEventRecord extends MeetingEvent {
   userEdited: boolean;
   /** The calendar event's own text, kept only to brief the meeting; it is not part of the event the clients see. */
   description?: string;
-  /** The calendar event's place and call link, kept only to brief the meeting. */
-  location?: string;
+  /** The calendar event's call link, kept only to brief the meeting. */
   conferenceUrl?: string;
 }
 
@@ -279,6 +282,9 @@ function meetingFromRow(row: SqlRow): MeetingRecord {
   if (memo !== undefined) record.memo = memo;
   const attendees = optionalText(row, "attendees");
   if (attendees !== undefined) record.attendees = JSON.parse(attendees) as MeetingAttendee[];
+  // An empty text is kept: it is the user's choice of no place.
+  const location = optionalText(row, "location");
+  if (location !== undefined) record.location = location;
   const speakerCount = optionalInteger(row, "speaker_count");
   if (speakerCount !== undefined) record.speakerCount = speakerCount;
   return record;
@@ -527,7 +533,8 @@ export class MeetingStore {
     const userEdited = options.userEdited ?? current?.userEdited ?? false;
     // Text the caller does not mention stays as it is.
     const kept = (key: "description" | "location" | "conferenceUrl"): string | null => (options[key] !== undefined ? options[key] : current?.[key]) ?? null;
-    const [description, location, conferenceUrl] = [kept("description"), kept("location"), kept("conferenceUrl")];
+    // The place also comes with the event itself, when a client links one it read from the calendar.
+    const [description, location, conferenceUrl] = [kept("description"), options.location !== undefined ? options.location : event.location ?? kept("location"), kept("conferenceUrl")];
     this.db.prepare(`INSERT INTO meeting_events (meeting_id, version, title, start_at, end_at, attendees, origin, ref, user_edited, description, location, conference_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (meeting_id) DO UPDATE SET version = excluded.version, title = excluded.title, start_at = excluded.start_at, end_at = excluded.end_at,
       attendees = excluded.attendees, origin = excluded.origin, ref = excluded.ref, user_edited = excluded.user_edited, description = excluded.description,

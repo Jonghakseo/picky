@@ -200,6 +200,54 @@ struct PickyThemeLiveRenderTests {
         }
     }
 
+    // MARK: - AppKit views
+
+    /// Counts how often it is asked to draw again.
+    private class MarkProbe: NSView {
+        var marks = 0
+        override var needsDisplay: Bool {
+            get { super.needsDisplay }
+            set {
+                if newValue { marks += 1 }
+                super.needsDisplay = newValue
+            }
+        }
+    }
+
+    /// A view that copied a theme color into something AppKit does not read again, like the bubbles' hover buttons.
+    private final class RefreshingProbe: MarkProbe, PickyThemeRefreshing {
+        var refreshes = 0
+        func pickyThemeDidChange() { refreshes += 1 }
+    }
+
+    /// An offscreen capture draws every view, asked or not, so the pixel tests cannot tell whether a theme
+    /// change asks AppKit to draw; and a window that is not on screen runs no display pass at all. What can
+    /// be seen here is the request itself: every view of the app's windows is marked, and a view that keeps
+    /// copies of theme colors is told to make them again.
+    @Test func applyingAThemeAsksEveryAppKitViewOfTheAppsWindowsToDrawAgain() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 80, height: 40), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let root = MarkProbe(frame: NSRect(x: 0, y: 0, width: 80, height: 40))
+        let plain = MarkProbe(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
+        let nested = MarkProbe(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+        let refreshing = RefreshingProbe(frame: NSRect(x: 40, y: 0, width: 40, height: 40))
+        plain.addSubview(nested)
+        root.addSubview(plain)
+        root.addSubview(refreshing)
+        window.contentView = root
+        defer { window.contentView = nil }
+        let views = [root, plain, nested, refreshing]
+        let marksBefore = views.map(\.marks)
+
+        defer { PickyThemeStore.shared.apply(nil) }
+        PickyThemeStore.shared.apply(PickyThemeDocument(name: "Marks", colors: ["surface1": .uniform("#FDF6E3")]))
+
+        let unasked = zip(views, marksBefore).filter { view, before in view.marks <= before }
+        #expect(unasked.isEmpty, "\(unasked.count) of \(views.count) views were not asked to draw again")
+        #expect(refreshing.refreshes == 1)
+    }
+
     // MARK: - A production window
 
     @Test func hubRepaintsWithANewThemeAndKeepsItsViews() throws {

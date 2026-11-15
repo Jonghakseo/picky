@@ -1,6 +1,6 @@
 # Picky UI 커스터마이징 기획서
 
-- 버전: 1.1
+- 버전: 1.2
 - 작성일: 2026-11-15 (KST)
 - 상태: 1단계(색 69개, 이미지 슬롯 12개) 구현, 독립 리뷰 반영(11절). 2단계 이후는 사용자가 요청할 때 시작한다.
 - 코드 조사 기준: Picky `71a73ba9c`
@@ -109,7 +109,7 @@
 
 이미지는 파일 경로 문자열 또는 `file`/`symbol` 중 하나를 가진 객체다. 기본 `template`은 알파를 모양으로 쓰고 기존 상태 색으로 칠한다. `original`은 원래 색을 쓰지만 글로우·강조·처리 펄스는 실루엣을 유지한다. `logo.menuBar`는 항상 template이며 original 지정은 거절한다.
 
-커서 표정 4개는 `cursor.normal`, 피클 상태 3개는 `pickle`로 대체된다. 테마에 둘 다 없으면 번들 그림을 쓴다. Hub는 `logo.hub`, `logo.hubSymbol`이다. 파일은 PNG/JPEG/HEIC/TIFF/GIF/PDF/SVG, 최대 4 MB이며 NSImage로 읽혀야 한다. 상대 경로는 CLI가 테마 파일의 폴더 기준으로 풀고, 표준 입력이면 cwd를 쓴다. `~/`도 지원한다.
+커서 표정 4개는 `cursor.normal`, 피클 상태 3개는 `pickle`로 대체된다. 테마에 둘 다 없으면 번들 그림을 쓴다. Hub는 `logo.hub`, `logo.hubSymbol`이다. 파일은 PNG/JPEG/HEIC/TIFF/GIF/SVG, 최대 4 MB, 한 변 4096픽셀 이하다. 앱은 파일을 적용할 때 한 번만 그려 긴 변 512픽셀 이하의 PNG로 보관하고, 그 뒤로는 그 PNG만 읽는다(7.5절). 상대 경로는 CLI가 테마 파일의 폴더 기준으로 풀고, 표준 입력이면 cwd를 쓴다. `~/`도 지원한다.
 
 적용할 때와 읽어 올 때의 엄격함이 다르다.
 
@@ -140,7 +140,7 @@ flowchart LR
 - `Picky/Theme/PickyThemePalette.swift`: 문서를 두 외관의 색으로 푼다. 대비 검사와 보고서.
 - `Picky/Theme/PickyThemeStore.swift`: 실행 중인 테마. SwiftUI와 AppKit에 변경을 알린다.
 - `Picky/Theme/PickyImageSlot.swift`, `PickyThemeGlyph.swift`: 공개 이미지 슬롯, 대체 규칙과 공통 그리기.
-- `Picky/Theme/PickyThemeImageLibrary.swift`: 적용 전 검사와 `<app support>/ThemeImages/<sha256>.<ext>` 복사. 저장 문서는 복사본의 절대 경로를 쓴다. 적용·초기화 뒤 미참조 파일을 지운다.
+- `Picky/Theme/PickyThemeImageLibrary.swift`: 적용 전 검사, 그리고 원본을 한 번 그려 `<app support>/ThemeImages/<내용의 sha256>.png`로 보관. 저장 문서는 그 사본의 절대 경로를 쓴다. 적용·초기화 뒤 미참조 파일을 지운다.
 - `Picky/Theme/PickyThemeSettings.swift`: `ui.theme` 설정 값과 응답 JSON.
 - `DesignSystem.swift`, `PickyHubTheme.swift`: 색 리터럴 대신 `.themed(.token)`을 읽는다.
 
@@ -176,7 +176,7 @@ flowchart LR
 | --- | --- | --- |
 | 1. 기본 모습 | `PickyThemeTests/standardPaletteIsTheLookRecordedBeforeThemes` | 테마가 없으면 69개 토큰이 두 외관에서 테마 도입 전 값과 같다. 기준은 `contracts/ui-theme/default-palette.json`이고, 도입 전 `DesignSystem.swift`와 `PickyHubTheme.swift`(2c1b13cac)를 컴파일해 뽑았다. 손으로 옮겨 적지 않았다. |
 | 2. 테마 규칙 | `PickyThemeTests` 나머지 | 모르는 이름과 잘못된 색은 전부 거절되고 문제마다 경로가 나온다. 글자를 그 표면에서 읽을 수 없게 만드는 색은 거절된다(질문의 선택한 답, Hub 대화상자, 승인 설명, 독). 정수로 담을 수 없는 `schemaVersion`은 앱을 죽이지 않고 거절된다. 따라가는 색은 기준 색을 따른다. 저장된 테마는 읽을 수 있는 만큼 그려진다. |
-| 3. 뷰 반영 | `PickyThemeLiveRenderTests`, `PickyThemeImageLibraryTests` | 접근자 69개가 각자의 테마 색을 그린다(토큰마다 다른 색을 준 테마로 엇갈림을 잡는다). 올려 둔 Hub 전체 화면이 다시 만들어지지 않고 새 색으로 바뀌고, 옛 색 픽셀이 0개가 되고, 되돌리면 픽셀이 완전히 같아진다. AppKit 뷰 객체가 그대로다. 이미지 슬롯 12개가 기본 그림(빈 화면이 아님), 테마 그림, 대체 슬롯, 되돌리기를 같은 뷰에서 그린다. |
+| 3. 뷰 반영 | `PickyThemeLiveRenderTests`, `PickyThemeImageLibraryTests` | 접근자 69개가 각자의 테마 색을 그린다(토큰마다 다른 색을 준 테마로 엇갈림을 잡는다). 올려 둔 Hub 전체 화면이 다시 만들어지지 않고 새 색으로 바뀌고, 옛 색 픽셀이 0개가 되고, 되돌리면 픽셀이 완전히 같아진다. AppKit 뷰 객체가 그대로이고, 앱 창의 AppKit 뷰 전부가 다시 그리라는 요청을 받는다. 이미지 슬롯 12개가 기본 그림(빈 화면이 아님), 테마 그림, 대체 슬롯, 되돌리기를 같은 뷰에서 그린다. 이미지 파일은 작은 PNG 한 장으로 보관되고, 쓸 수 없는 파일과 밖을 가리키는 SVG는 이름과 함께 거절된다. |
 | 4. 적용 경로 | `PickySettingsControlHandlerTests`, `agentd` `ui-theme-cli.test.ts`, `picky-runtime-contract.test.ts` | `ui.theme`을 쓰면 저장되고, 그려지고, 바뀐 색이 답으로 돌아온다. 거절된 테마는 저장도 적용도 되지 않는다. CLI가 파일을 보내고 결과를 사람이 읽는 줄로 찍는다. |
 | 5. 가드 | `node scripts/check-architecture-rules.js` | 테마 색의 정적 캡처가 없다. |
 
@@ -192,9 +192,9 @@ flowchart LR
 
 ### 6.1 이 게이트가 증명하지 않는 것
 
-- **화면에 떠 있는 창의 AppKit 무효화.** 오프스크린 `cacheDisplay`는 모든 뷰를 강제로 다시 그린다. `needsDisplay`를 빠뜨려도 통과한다. 보이지 않는 창의 레이어 트리를 읽는 방식도 같았다(스파이크로 확인). 떠 있는 창에서 확인하려면 격리 VM의 UI 게이트에 계약을 하나 더해야 한다. 릴리즈 게이트에 항목이 늘어나는 일이라 사용자 결정을 기다린다(9절).
+- **화면에 떠 있는 창의 픽셀.** 오프스크린 `cacheDisplay`는 모든 뷰를 강제로 다시 그리므로, 픽셀 테스트는 AppKit 뷰가 다시 그려 달라는 요청을 받았는지 구별하지 못한다. 보이지 않는 창의 레이어 트리를 읽는 방식도 같았고, 보이지 않는 창은 표시 패스 자체가 돌지 않는다(둘 다 스파이크로 확인). 그래서 요청 쪽은 따로 단정한다. `apply` 뒤에 앱 창의 모든 AppKit 뷰에 `needsDisplay`가 서고 `PickyThemeRefreshing` 뷰가 한 번 불린다(`applyingAThemeAsksEveryAppKitViewOfTheAppsWindowsToDrawAgain`). 표시된 창에서 그 요청이 실제 픽셀이 되는 것은 AppKit의 몫이고, 이 게이트로는 보이지 않는다. 실제 앱을 VM에 띄워 화면으로 확인해야 한다.
 - **입력 상태 보존.** AppKit 뷰 객체가 그대로라는 것까지만 확인했다. 조합 중인 한글, 선택 영역, 스크롤 위치를 직접 비교한 테스트는 없다.
-- **CLI에서 실제 앱까지의 왕복.** 데몬 쪽과 앱 쪽을 따로 검증했다. 실제 Host를 띄운 한 번의 왕복은 없다.
+- **CLI에서 실제 앱까지의 왕복.** 이 게이트는 데몬 쪽과 앱 쪽을 따로 검증한다. 실제 Host를 거친 한 번의 왕복은 없다.
 - **macOS 14.2.** 배포 대상은 14.2인데 모든 실행은 macOS 27에서 했다.
 - **취향.** 테마가 보기 좋은지는 판정하지 않는다. 읽을 수 있는지만 숫자로 본다.
 
@@ -219,19 +219,21 @@ Undo: picky ui-theme-reset
 
 에이전트가 사람 없이 적용하므로, 글자를 읽을 수 없게 만드는 테마는 앱이 거절한다. 기준은 WCAG 2.2의 대비 비율이다([1.4.3 Contrast (Minimum)](https://www.w3.org/TR/WCAG22/#contrast-minimum): 일반 글자 4.5:1, 큰 글자 3:1). 거절 기준 3은 WCAG 준수선이 아니라 "아예 못 읽는" 것을 막는 선이고, 4.5 미만은 적용하되 보고한다.
 
-글자가 실제로 놓이는 표면마다 검사한다(`PickyThemePalette.swift`의 `checks`, 35쌍).
+특정 화면이 지금 쓰는 조합을 고르지 않고, **글자색 전부를 그 창의 표면 전부와** 맞춰 본다(`PickyThemePalette.swift`의 `checks`, 122쌍). 손으로 고른 목록은 두 번의 리뷰에서 매번 빠진 조합이 나왔고, 다음에 만들 화면이 같은 글자를 다른 표면에 올릴 수도 있다.
 
-| 글자 | 표면 | 거절 |
-| --- | --- | --- |
-| `textPrimary` | `background`, `surface1`~`surface4`, `accentSubtle`(질문의 선택한 답, 사용자 말풍선), 독 셸 | 3 미만 |
-| `textBody`, `textSecondary`(승인 설명 포함) | `background`, `surface1`, `surface2`, 독 셸 | 3 미만 |
-| 링크·상태 글자(`accentText`, `destructiveText`, `successText`, `warningText`, `codeText`) | `surface1`, `surface2` | 3 미만 |
-| `hub.textPrimary`, `hub.textSecondary` | `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint` | 3 미만 |
-| 채움 위 글자와 조용한 글자(`textOnAccent`, `textTertiary`, `info`, `notificationText`, `hub.textOnAction`, `hub.textTertiary`, `hub.action`) | 각자의 채움·표면 | 2 미만 |
+| 창 | 글자 | 표면 | 거절 |
+| --- | --- | --- | --- |
+| 독·대화·리뷰 | `textPrimary`, `textBody`, `textSecondary`, `accentText`, `destructiveText`, `successText`, `warningText`, `codeText` | `background`, `surface1`~`surface4`, `accentSubtle`(질문의 선택한 답, 사용자 말풍선), 독 셸 | 3 미만 |
+| 독·대화·리뷰 | `textTertiary`, `info`, `cautionText` | 위와 같음 | 2 미만 |
+| Hub | `hub.textPrimary`, `hub.textSecondary`, `hub.success`, 그리고 Hub가 빌려 쓰는 `destructiveText`, `warningText` | `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint` | 3 미만 |
+| Hub | `hub.textTertiary`, `hub.action`, `hub.badgeText` | 위와 같음 | 2 미만 |
+| 채움 위 글자 | `textOnAccent`, `notificationText`, `hub.textOnAction` | `accent`·`accentHover`, `notification`, `hub.action`·`hub.actionHover` | 2 미만 |
 
-- 반투명 표면은 그 아래 표면 위에 합성한 뒤 잰다. Hub의 표면은 Hub 캔버스 위에, 독 셸은 바탕화면 위에 놓이므로 검은 배경과 흰 배경 중 나쁜 쪽으로 잰다.
+- 반투명 표면은 그 아래 표면 위에 합성한 뒤 잰다. Hub의 표면은 Hub 캔버스 위에 놓인다.
+- 맨 아래 표면이 비치면(독 셸, 반투명 캔버스) 그 밑에는 무엇이든 올 수 있다. 검정과 흰색 두 끝만 재면 틀린다. 회색 글자는 두 끝에서 3:1을 넘고 같은 밝기의 회색 바탕에서 1:1이 된다. 그래서 밝기 0부터 1까지 33단계의 바탕 전부에서 재고 가장 나쁜 값을 쓴다. Picky의 기본 글자색이면 독 셸은 불투명도 약 55% 위에서 통과한다.
 - 테마가 바꾼 색(직접 준 색과 그 색을 따라가는 색)이 든 쌍만 본다. Picky의 기본값은 테마를 만든 쪽이 고칠 수 없다.
-- 채움 위 글자의 기준이 2인 이유: Picky 자신의 Hub 버튼 글자가 다크의 hover 채움 위에서 2.35다. 기본 팔레트는 35쌍 전부 통과하고, 테스트가 이를 지킨다.
+- 채움 위 글자의 기준이 2인 이유: Picky 자신의 Hub 버튼 글자가 다크의 hover 채움 위에서 2.35다. 기본 팔레트는 122쌍 전부를 여유(기준의 112% 이상)를 두고 통과하고, 테스트가 이를 지킨다.
+- Hub의 위험·경고 글자는 독의 `destructiveText`, `warningText`다. Hub만 어둡게 바꾸는 테마는 이 두 색 때문에 거절된다. 두 창을 같이 바꿔야 한다.
 - 상태색(`destructive`, `warning`, `success`, `info`와 그 글자색) 둘이 거의 같은 색이 되면 적용하되 보고한다.
 
 ### 7.2 되돌리기
@@ -243,7 +245,7 @@ Undo: picky ui-theme-reset
 ### 7.3 닫아 둔 길
 
 - **Swift 코드 주입.** hardened runtime은 Apple이나 같은 Team ID가 서명한 라이브러리만 올린다. 끄려면 `com.apple.security.cs.disable-library-validation`이 필요하고, Apple은 이 권한을 켠 앱에 Gatekeeper가 추가 검사를 한다고 적는다([문서](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-library-validation)). 그 앱이 Vault 값과 화면·접근성 권한을 갖고 있다.
-- **테마 안의 URL과 스크립트.** 원격 URL 다운로드나 코드 실행은 하지 않는다. 로컬 이미지 파일 경로는 검사 후 복사하는 입력으로만 받는다. 모르는 필드는 거절한다.
+- **테마 안의 URL과 스크립트.** 원격 URL 다운로드나 코드 실행은 하지 않는다. 로컬 이미지 파일 경로는 검사한 뒤 한 번 그려 보관하는 입력으로만 받는다(7.5절). 모르는 필드는 거절한다.
 
 ### 7.4 승인 화면
 
@@ -255,6 +257,19 @@ Undo: picky ui-theme-reset
 - **요청하지 않은 적용.** "사용자가 요청할 때만"은 스킬과 상시 규칙의 문장이고 앱이 강제하지 않는다. 에이전트가 읽은 문서가 테마 적용을 지시하면 따를 수 있다. 적용 전 확인 창이 유일한 기술적 차단인데, 사람 없이 바로 반영한다는 목표와 충돌한다. 9절의 결정 사항이다.
 
 3단계에서 요소를 숨기거나 크기를 바꾸게 되면 승인 화면은 테마 밖에 둬야 한다. 3단계의 선행 조건이다.
+
+### 7.5 이미지 파일
+
+테마의 이미지는 에이전트가 준 경로의 파일이다. 앱이 그 파일로 할 수 있는 일을 좁혔다.
+
+- **한 번만 읽는다.** 적용할 때 원본을 한 번 디코딩해 긴 변 512픽셀 이하의 PNG로 다시 그리고, 그 PNG만 보관한다. 실행할 때와 매 프레임 그릴 때는 앱이 직접 쓴 작은 PNG만 읽는다. 저장된 테마가 다른 파일을 가리키면(손으로 고친 설정) 그 슬롯은 번들 그림을 쓴다.
+- **픽셀 수를 먼저 본다.** 4 MB는 압축된 크기다. 단색 5,000×5,000 PNG는 110 KB이고 디코딩하면 100 MB다(실측). 래스터 파일은 ImageIO가 알려 주는 가로·세로가 4096을 넘으면 그림을 디코딩하지 않고 거절한다.
+- **SVG는 자기 안의 것만 쓴다.** `<script>`, `<foreignObject>`, 엔티티 선언, `@import`, `#id`가 아닌 `href`·`src`·`url()`이 있으면 거절한다. Apple은 SVG 디코더가 외부 참조를 어떻게 다루는지 문서로 밝히지 않는다. macOS 27.0.1에서 로컬 서버를 띄워 실험했을 때 `<image href>`, `<use>`, CSS `@import`·`url()`, 폰트, 스크립트, `foreignObject`, 외부 DTD, 외부 엔티티, 스타일시트 지시문 어느 것도 요청을 보내지 않았다. 문서가 없으니 거절 규칙을 따로 둔 것이다.
+- **PDF는 받지 않는다.** 아이콘에 꼭 필요한 형식이 아니고, 내용을 검사할 방법이 없다.
+- **심볼릭 링크는 받지 않는다.** 경로 자체가 일반 파일이어야 한다.
+- **지우는 것은 보관소의 파일뿐이다.** 원본은 건드리지 않는다.
+
+남은 한계: 일부러 무겁게 만든 SVG는 적용하는 동안 앱을 멈출 수 있다. 가져오기는 메인 스레드에서 돈다. 멈춘 채 종료해도 저장 전이라 다음 실행은 영향을 받지 않는다. 시간 제한을 두려면 그리기를 메인 스레드 밖으로 옮겨야 하는데, 정상 파일에서 느리다는 측정이 없어 하지 않았다(`docs/swift-concurrency.md`의 "증명된 병목만 옮긴다").
 
 ## 8. 단계
 
@@ -275,6 +290,9 @@ Undo: picky ui-theme-reset
 - 색과 이미지 슬롯만 바뀐다. 글꼴, 크기, 간격, 반경, 배치는 그대로다.
 - 테마 밖의 색: 터미널(SwiftTerm 자체 팔레트), 화면 위 커서와 활동 칩, 취소 pill, 가이드 pill, 리포트·터미널 패널 배경(`PickyAppearancePanelChrome`), 그림자, 외부 브랜드 색. 색 참조로는 149곳(4.3%)이다.
 - 테마 밖의 그림: 앱 아이콘, 연동 서비스 로고, SF Symbol로 그리는 일반 아이콘.
+- 이미지는 512픽셀 PNG로 보관하므로 벡터의 선명함은 그 크기까지다. 움직이는 GIF는 첫 장만 쓴다.
+- SVG는 Apple의 디코더가 그리는 대로 보관된다. 단색 채움은 sRGB 값 그대로 나오지만, 순수한 빨강(`#FF0000`)을 정지점으로 쓴 그라디언트는 `#FF2600`으로 그려졌다(macOS 27.0.1 실측).
+- 일부러 무겁게 만든 SVG는 적용하는 동안 앱을 멈출 수 있다(7.5절).
 - 폰 웹 앱은 따라오지 않는다. `agentd/web`의 `tokens.css`는 개발 때 생성한 정적 파일이다.
 - 테마는 하나만 저장된다. 되돌리면 Picky의 모습으로 가고, 직전 테마로 가는 길은 없다.
 - Hub에 테마 화면이 없다. 에이전트와 CLI로만 바꾼다. 되돌리기도 CLI나 에이전트에게 말하는 방법뿐이다.
@@ -321,3 +339,30 @@ Undo: picky ui-theme-reset
 | 글꼴·반경·간격은 색처럼 토큰 추가만으로 되지 않는다 | 맞음 | 8절이 이미 단계별 난점으로 적음. 단계마다 대표 컴포넌트로 경계를 먼저 검증 |
 
 리뷰어가 확인하고 결함을 찾지 못한 곳: 저장소의 잠금과 Observation 등록, 동적 색 provider의 참조 관계, 시작 시 적용, 설정 저장과 초기화, Hub 창 배경, 세 `PickyThemeRefreshing` 구현, 정적 속성 전환, 테마가 경로·URL을 열거나 코드를 실행하는 경로.
+
+### 11.1 두 번째 검토 (이미지 슬롯과 위 수정)
+
+같은 방식으로 `46e035e69`, `a8ab35c42`를 다시 검토했다. 검증 담당은 게이트를 전부 돌린 뒤 코드를 일부러 망가뜨려 게이트가 잡는지 확인했다.
+
+| 변이 | 잡은 게이트 |
+| --- | --- |
+| `apply`가 Observation에 알리지 않음 | 렌더 테스트 168건 실패(토큰 보드, Hub 다시 그리기, 이미지 슬롯) |
+| `surface2`가 `surface1`의 값을 읽음 | 토큰 보드: `#682020`을 그렸고 기대는 `#B02020` |
+| `surface1` 기본값을 한 단계 바꿈 | 기본 팔레트 대조(`surface1`과 이를 따라가는 `dockShellScrim`) |
+| `accentSubtle` 대비 검사 삭제 | 글자를 가리는 테마의 거절 테스트 |
+| `Int(exactly:)`를 `Int(_:)`로 | 테스트 프로세스가 변환 트랩으로 종료 |
+| 테마 색을 `static let`에 담음 | 아키텍처 가드 |
+| 글리프가 저장소를 읽지 않음 | 이미지 슬롯 12개와 실루엣 테스트 |
+
+전체 Swift 스위트는 5016개가 통과했다.
+
+리뷰어의 지적과 반영:
+
+| 지적 | 판정 | 반영 |
+| --- | --- | --- |
+| 4 MB는 압축 크기라서 작은 파일이 디코딩하면 수 GB가 될 수 있다 | 맞음 | 헤더의 픽셀 크기로 먼저 거절하고, 적용할 때 한 번 그려 512픽셀 PNG만 보관(7.5) |
+| 선택한 답의 설명(`textSecondary` on `accentSubtle`)과 Hub 보조 글자·선택 배경 조합이 검사에 없다 | 맞음 | 손으로 고른 쌍 대신 글자색 전부 × 표면 전부(7.1) |
+| 검정·흰색 두 끝의 대비가 모든 바탕의 최솟값은 아니다 | 맞음 | 밝기 전 범위의 바탕에서 최악값(7.1) |
+| SVG·PDF가 외부 자원을 읽지 않는다는 보장이 문서에 없다 | 맞음 | SVG는 외부 참조를 거절하고 실험 결과를 기록, PDF는 받지 않음(7.5) |
+
+리뷰어가 확인하고 결함을 찾지 못한 곳: 테마가 없을 때의 글리프·색 상속·실루엣·메뉴 막대 아이콘 갱신, 정상 경로의 복사와 정리, 저장 실패 시 기존 테마 보존, 같은 문서 건너뛰기, 저장된 테마의 부분 읽기.

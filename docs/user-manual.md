@@ -1584,7 +1584,7 @@ A theme is a JSON object. Colors it leaves out keep Picky's own values:
 
 - A color is `#RRGGBB` or `#RRGGBBAA`. One value is used in light and dark appearance; `light` and `dark` give each its own.
 - Names without a prefix color the dock, conversations, popovers, and the review window. `hub.` names color the Hub, `groupAccent.` the dock group colors, and `syntax.` the code colors of the review window.
-- Picky refuses a theme as a whole when it has an unknown name, a malformed color, an image it cannot read, or text that cannot be read on a surface it is drawn on (a contrast under 3; under 2 for labels on fills and quiet text), and names every problem. This covers the selected answer of a question, dialogs, and the dock shell, so a theme cannot hide what an approval says. A theme that is readable but under the recommended contrast is applied, and the answer lists those pairs and any status colors that now look alike.
+- Picky refuses a theme as a whole when it has an unknown name, a malformed color, an image it cannot use, or text that cannot be read on a surface of its window (a contrast under 3; under 2 for labels on fills and quiet text), and names every problem. Every text color is checked against every surface, including the selected answer of a question, dialogs, and a see-through dock shell over a desktop of any brightness, so a theme cannot hide what an approval says. A theme that is readable but under the recommended contrast is applied, and the answer lists those pairs and any status colors that now look alike.
 - Colors and named image slots change. Fonts, sizes, spacing, and layout stay as they are. The terminal view, cursor status colors and chips, and the phone web app keep their own colors.
 
 Add `images` to replace the pointer mascot, Pickle icons, or brand marks:
@@ -1600,7 +1600,7 @@ Add `images` to replace the pointer mascot, Pickle icons, or brand marks:
 }
 ```
 
-Picky can create an SVG for you. Files may be PNG, JPEG, HEIC, TIFF, GIF, PDF, or SVG, at most 4 MB each. Relative paths start at the theme file's folder (the working directory for standard input); `~/` starts at your home folder. Picky copies the images, so the original files need not stay there.
+Picky can create an SVG for you. A file is a PNG, JPEG, HEIC, TIFF, GIF, or SVG of at most 4 MB and 4096 pixels on a side. Relative paths start at the theme file's folder (the working directory for standard input); `~/` starts at your home folder. Picky draws each file once into its own small copy, so the original files need not stay there and an animated image shows its first frame. An SVG may only use its own elements: Picky refuses one with a script, or with a link or `url()` to anything but an `#id` inside the same file.
 
 `template` is the default rendering mode and uses Picky's existing tint; `original` keeps the image's colors. The menu bar icon only accepts `template`. Glow and pulse layers keep their tinted silhouettes even for an original-color image.
 

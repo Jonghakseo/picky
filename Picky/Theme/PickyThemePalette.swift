@@ -119,62 +119,54 @@ nonisolated struct PickyThemeReport: Equatable, Sendable {
     let lookAlikes: [PickyThemeLookAlike]
 
     /// Text a person reads, with what is under it. Under `floor` the text cannot be read and the theme is
-    /// refused; under `recommended` it is reported. Every pair has a floor, because a color alone can hide
-    /// what an approval, a question, or a dialog says. Quiet text and labels on fills get a lower one:
-    /// Picky's own Hub button label sits at 2.4 on its hover fill in dark appearance.
+    /// refused; under `recommended` it is reported.
     private struct Check {
         let foreground: PickyColorToken
-        /// The surface the text sits on, then the surfaces under that one, down to the window's canvas.
+        /// The surface the text sits on, then the surfaces under that one.
         let surfaces: [PickyColorToken]
         let floor: Double
         let recommended: Double
-        /// The surface lies over the desktop instead of a canvas (the dock shell over its material), so the
-        /// worse of a black and a white backdrop counts.
-        var overDesktop = false
     }
 
-    /// 3:1 is the WCAG minimum for large text and 4.5:1 for normal text (WCAG 2.2, 1.4.3).
-    private static let checks: [Check] = [
-        // Titles and prose, on every surface they are drawn on. `accentSubtle` is the selected answer of a
-        // question and the user's message bubble.
-        .init(foreground: .textPrimary, surfaces: [.background], floor: 3, recommended: 4.5),
-        .init(foreground: .textPrimary, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .textPrimary, surfaces: [.surface2, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .textPrimary, surfaces: [.surface3, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .textPrimary, surfaces: [.surface4, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .textPrimary, surfaces: [.accentSubtle, .surface1, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .textPrimary, surfaces: [.dockShellScrim], floor: 3, recommended: 4.5, overDesktop: true),
-        .init(foreground: .textBody, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .textBody, surfaces: [.surface2, .background], floor: 3, recommended: 4.5),
-        // Descriptions, such as what an approval is for.
-        .init(foreground: .textSecondary, surfaces: [.background], floor: 3, recommended: 4.5),
-        .init(foreground: .textSecondary, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .textSecondary, surfaces: [.surface2, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .textSecondary, surfaces: [.dockShellScrim], floor: 3, recommended: 4.5, overDesktop: true),
-        .init(foreground: .textTertiary, surfaces: [.surface1, .background], floor: 2, recommended: 3),
-        .init(foreground: .textOnAccent, surfaces: [.accent], floor: 2, recommended: 3),
-        .init(foreground: .textOnAccent, surfaces: [.accentHover], floor: 2, recommended: 3),
-        .init(foreground: .accentText, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .destructiveText, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .successText, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .warningText, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .codeText, surfaces: [.surface2, .background], floor: 3, recommended: 4.5),
-        .init(foreground: .info, surfaces: [.surface1, .background], floor: 2, recommended: 3),
-        .init(foreground: .notificationText, surfaces: [.notification], floor: 2, recommended: 3),
-        // The Hub draws on its own canvas.
-        .init(foreground: .hubTextPrimary, surfaces: [.hubCanvas], floor: 3, recommended: 4.5),
-        .init(foreground: .hubTextPrimary, surfaces: [.hubSurface, .hubCanvas], floor: 3, recommended: 4.5),
-        .init(foreground: .hubTextPrimary, surfaces: [.hubModal, .hubCanvas], floor: 3, recommended: 4.5),
-        .init(foreground: .hubTextPrimary, surfaces: [.hubNavHighlight, .hubSurface, .hubCanvas], floor: 3, recommended: 4.5),
-        .init(foreground: .hubTextPrimary, surfaces: [.hubActionTint, .hubCanvas], floor: 3, recommended: 4.5),
-        .init(foreground: .hubTextSecondary, surfaces: [.hubCanvas], floor: 3, recommended: 4.5),
-        .init(foreground: .hubTextSecondary, surfaces: [.hubSurface, .hubCanvas], floor: 3, recommended: 4.5),
-        .init(foreground: .hubTextSecondary, surfaces: [.hubModal, .hubCanvas], floor: 3, recommended: 4.5),
-        .init(foreground: .hubTextTertiary, surfaces: [.hubCanvas], floor: 2, recommended: 3),
-        .init(foreground: .hubTextOnAction, surfaces: [.hubAction], floor: 2, recommended: 3),
-        .init(foreground: .hubTextOnAction, surfaces: [.hubActionHover], floor: 2, recommended: 3),
-        .init(foreground: .hubAction, surfaces: [.hubCanvas], floor: 2, recommended: 3),
+    /// Where the dock, conversations, popovers, and the review window draw text. `accentSubtle` is the
+    /// selected answer of a question and the user's message bubble; the dock shell lies over the desktop.
+    private static let hudSurfaces: [[PickyColorToken]] = [
+        [.background], [.surface1, .background], [.surface2, .background], [.surface3, .background],
+        [.surface4, .background], [.accentSubtle, .surface1, .background], [.dockShellScrim],
     ]
+
+    /// Where the Hub draws text, on its own canvas.
+    private static let hubSurfaces: [[PickyColorToken]] = [
+        [.hubCanvas], [.hubSurface, .hubCanvas], [.hubModal, .hubCanvas],
+        [.hubNavHighlight, .hubSurface, .hubCanvas], [.hubActionTint, .hubCanvas],
+    ]
+
+    /// Every text color against every surface of its window, not the pairs some view happens to use
+    /// today: a color alone can hide what an approval, a question, or a dialog says, and the next view
+    /// may put the same text on another surface. 3:1 is the WCAG minimum for large text and 4.5:1 for
+    /// normal text (WCAG 2.2, 1.4.3). Quiet text and labels on fills get 2: Picky's own Hub button
+    /// label sits at 2.4 on its hover fill in dark appearance.
+    private static let checks: [Check] = {
+        var checks: [Check] = []
+        func add(_ texts: [PickyColorToken], on surfaces: [[PickyColorToken]], floor: Double, recommended: Double) {
+            for text in texts {
+                for stack in surfaces {
+                    checks.append(Check(foreground: text, surfaces: stack, floor: floor, recommended: recommended))
+                }
+            }
+        }
+        add([.textPrimary, .textBody, .textSecondary, .accentText, .destructiveText, .successText, .warningText, .codeText],
+            on: hudSurfaces, floor: 3, recommended: 4.5)
+        add([.textTertiary, .info, .cautionText], on: hudSurfaces, floor: 2, recommended: 3)
+        // The Hub draws its danger and warning text with the dock's colors.
+        add([.hubTextPrimary, .hubTextSecondary, .destructiveText, .warningText, .hubSuccess],
+            on: hubSurfaces, floor: 3, recommended: 4.5)
+        add([.hubTextTertiary, .hubAction, .hubBadgeText], on: hubSurfaces, floor: 2, recommended: 3)
+        add([.textOnAccent], on: [[.accent], [.accentHover]], floor: 2, recommended: 3)
+        add([.notificationText], on: [[.notification]], floor: 2, recommended: 3)
+        add([.hubTextOnAction], on: [[.hubAction], [.hubActionHover]], floor: 2, recommended: 3)
+        return checks
+    }()
 
     /// Colors that say what happened. Two of them looking alike hides which one it was.
     private static let statusGroups: [[PickyColorToken]] = [
@@ -200,8 +192,7 @@ nonisolated struct PickyThemeReport: Equatable, Sendable {
                 if onlyCustomized, !([check.foreground] + check.surfaces).contains(where: { palette.changes($0, dark: dark) }) {
                     continue
                 }
-                let ratio = Self.contrast(
-                    of: check.foreground, over: check.surfaces, in: palette, dark: dark, overDesktop: check.overDesktop)
+                let ratio = Self.contrast(of: check.foreground, over: check.surfaces, in: palette, dark: dark)
                 if ratio < check.floor {
                     unreadable.append(.init(
                         foreground: check.foreground, background: surface, dark: dark, ratio: ratio, minimum: check.floor))
@@ -237,16 +228,20 @@ nonisolated struct PickyThemeReport: Equatable, Sendable {
         }
     }
 
-    /// Contrast as it is seen: each translucent color is first laid over what is under it.
+    /// What may lie under the lowest surface: any brightness. An opaque surface covers it. Under a
+    /// see-through one (a dock shell over the desktop, a translucent canvas) the text has to stay readable
+    /// on all of it, and the worst backdrop is the one as bright as the text, not black or white.
+    private static let backdrops: [PickyThemeRGBA] = (0...32).map { step in
+        let gray = Double(step) / 32
+        return PickyThemeRGBA(red: gray, green: gray, blue: gray)
+    }
+
+    /// Contrast as it is seen, at its worst: each translucent color is first laid over what is under it.
     static func contrast(
-        of foreground: PickyColorToken, over surfaces: [PickyColorToken], in palette: PickyThemePalette, dark: Bool,
-        overDesktop: Bool = false
+        of foreground: PickyColorToken, over surfaces: [PickyColorToken], in palette: PickyThemePalette, dark: Bool
     ) -> Double {
-        let black = PickyThemeRGBA(red: 0, green: 0, blue: 0)
-        let white = PickyThemeRGBA(red: 1, green: 1, blue: 1)
-        let papers = overDesktop ? [black, white] : [dark ? black : white]
-        return papers.map { paper in
-            let surface = surfaces.reversed().reduce(paper) { under, token in
+        backdrops.map { backdrop in
+            let surface = surfaces.reversed().reduce(backdrop) { under, token in
                 palette.color(token, dark: dark).composited(over: under)
             }
             let ink = palette.color(foreground, dark: dark).composited(over: surface)

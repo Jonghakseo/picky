@@ -152,23 +152,31 @@ struct PickyThemeTests {
         (##"{"colors": {"surface4": {"dark": "#ECEEED"}}}"##, "textPrimary on surface4"),
         // A see-through dock shell leaves its text on whatever the desktop shows.
         (##"{"colors": {"dockShellScrim": {"dark": "#17191833"}}}"##, "textPrimary on dockShellScrim"),
+        // The description of a selected answer, in the color of the selection: every other pair still reads.
+        (##"{"colors": {"accentSubtle": {"dark": "#777777"}, "textSecondary": {"dark": "#777777"}}}"##, "textSecondary on accentSubtle"),
+        // The Hub draws its warnings with the dock's warning text.
+        (##"{"colors": {"hub.navHighlight": {"dark": "#F1A10D"}}}"##, "warningText on hub.navHighlight"),
     ])
     func refusesAColorThatHidesTheTextDrawnOnIt(theme: String, pair: String) throws {
         let found = try Self.issues(theme)
         #expect(found.contains { $0.message.hasPrefix(pair) }, "\(found)")
     }
 
-    @Test func judgesHubTextOverTheHubCanvasNotTheDockBackground() throws {
-        // A dark Hub in light appearance with a see-through sidebar: white text over black.
-        // Laid over the dock's light background instead, the same text would count as unreadable.
-        let result = try PickyThemeValidator.validate(Self.json(##"""
-        {"colors": {
-          "hub.canvas": {"light": "#000000"}, "hub.surface": {"light": "#00000000"}, "hub.modal": {"light": "#111111"},
-          "hub.navHighlight": {"light": "#222222"}, "hub.actionTint": {"light": "#111133"},
-          "hub.textPrimary": {"light": "#FFFFFF"}, "hub.textSecondary": {"light": "#DDDDDD"}, "hub.textTertiary": {"light": "#AAAAAA"}
-        }}
-        """##))
-        #expect(result.report.unreadable.isEmpty)
+    @Test func judgesTextOverWhatIsReallyUnderItsSurface() throws {
+        // A dark Hub in light appearance with a see-through sidebar: white text over black. Laid over the
+        // dock's light background instead, the same text would count as unreadable.
+        let hub = PickyThemePalette(document: PickyThemeDocument(colors: [
+            "hub.canvas": .adaptive(light: "#000000", dark: nil), "hub.surface": .adaptive(light: "#00000000", dark: nil),
+            "hub.textPrimary": .adaptive(light: "#FFFFFF", dark: nil),
+        ]))
+        #expect(PickyThemeReport.contrast(of: .hubTextPrimary, over: [.hubSurface, .hubCanvas], in: hub, dark: false) > 20)
+
+        // A see-through dock shell leaves its text on the desktop. Gray text clears 3:1 on a black and on
+        // a white desktop, and vanishes on a gray one: the worst backdrop counts.
+        let found = try Self.issues(##"""
+        {"colors": {"dockShellScrim": {"dark": "#00000000"}, "textPrimary": {"dark": "#909090"}, "textSecondary": {"dark": "#909090"}}}
+        """##)
+        #expect(found.contains { $0.message.hasPrefix("textPrimary on dockShellScrim has a contrast of 1.0") }, "\(found)")
     }
 
     @Test func refusesAVersionNoIntegerHoldsInsteadOfCrashing() throws {

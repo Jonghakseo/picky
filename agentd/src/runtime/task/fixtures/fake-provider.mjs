@@ -13,6 +13,8 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 const MARKERS = process.env.PICKY_TASK_TEST_MARKERS ?? "";
 /** Background bash nudges the model with this while a job runs; it is not a new instruction. */
 const REMINDER = "Still running or awaiting delivery";
+/** Picky tells a session which memory titles changed in a message after the user's; it is not a new instruction. */
+const MEMORY_UPDATE = "[Memory Layer] Memory index changed";
 /** Completion text of enhanced-bash (`[bash job <id>]`) and of the bash-async it replaced (`[bash_async <id>]`). */
 const COMPLETION = /\[bash(?:_async| job) /;
 
@@ -30,13 +32,13 @@ function mark(record) {
   appendFileSync(MARKERS, `${JSON.stringify(record)}\n`);
 }
 
-/** The newest real instruction: a user message that is neither a running reminder nor a job completion. */
+/** The newest real instruction: a user message that is neither a running reminder, a memory update, nor a job completion. */
 function lastDirective(messages) {
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index];
     if (message?.role !== "user") continue;
     const text = textOf(message);
-    if (text.includes(REMINDER)) continue;
+    if (text.includes(REMINDER) || text.startsWith(MEMORY_UPDATE)) continue;
     return { index, text };
   }
   return { index: -1, text: "" };
@@ -53,6 +55,11 @@ function isCompletion(message) {
 function memoryIndexBlocks(context) {
   const system = (context.messages ?? []).filter((message) => message?.role === "system").map((message) => JSON.stringify(message)).join("\n");
   return `${JSON.stringify(context.systemPrompt ?? "")}\n${system}`.split("[Memory Layer]").length - 1;
+}
+
+/** How many memory index updates the messages of this call carry. */
+function memoryIndexUpdates(context) {
+  return (context.messages ?? []).filter((message) => message?.role === "user" && textOf(message).startsWith(MEMORY_UPDATE)).length;
 }
 
 function parseDirective(text) {
@@ -132,6 +139,7 @@ export default function fakeProvider(pi) {
             args: parsed.args,
             model: model.id,
             memoryIndexBlocks: memoryIndexBlocks(context),
+            memoryIndexUpdates: memoryIndexUpdates(context),
             toolResult: toolResult
               ? {
                   name: toolResult.toolName,

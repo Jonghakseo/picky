@@ -1650,6 +1650,54 @@ function checkMcpPrefixedToolNames() {
   }
 }
 
+// What an extension appends to the system prompt is the head of every request, and the provider's
+// prompt cache is keyed on it: when the text differs from the previous turn's, the session pays for
+// its whole conversation again. The memory index was rebuilt from the files at every turn, so one
+// saved memory rewrote the cache of every running session (23 of 30 system_changed misses in three
+// days of logs, 2026-11-15). Each file here says what keeps its text the same between turns.
+const systemPromptWriters = new Map([
+  // Frozen per session in the session file; changes go out as a message (features/memory/memory-index.ts).
+  ["agentd/src/runtime/picky-memory-extension.ts", "frozen per session"],
+  // Standing rules of the main agent; they change only when the user changes a setting.
+  ["agentd/src/runtime/picky-runtime-contract-extension.ts", "changes with a setting only"],
+  // The Vault items that carry a note; they change only when the user edits an item.
+  ["agentd/src/runtime/picky-vault-extension.ts", "changes with a user edit only"],
+]);
+
+function writesSystemPrompt(source) {
+  const code = source
+    .split("\n")
+    .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+    .join("\n");
+  return /["'`]before_agent_start["'`]/.test(code) && /\bsystemPrompt\s*:/.test(code);
+}
+
+function checkSystemPromptWriters() {
+  for (const dir of ["agentd/src", "pi-extensions"]) {
+    for (const file of walk(dir, (candidate) => /\.(ts|js|mjs)$/.test(candidate) && !/\.test\.ts$/.test(candidate) && !/\/(fixtures|node_modules)\//.test(candidate))) {
+      if (systemPromptWriters.has(rel(file)) || !writesSystemPrompt(fs.readFileSync(file, "utf8"))) continue;
+      addError(
+        `${rel(file)}: a before_agent_start handler here returns systemPrompt. That text heads every request, so text that can differ ` +
+          "between two turns (a list read from a store, a time, a count) makes every running session rewrite its prompt cache. " +
+          "Keep it the same for the session and tell changes in a message, as agentd/src/features/memory/memory-index.ts does, " +
+          "then add the file to systemPromptWriters in scripts/check-architecture-rules.js with what keeps its text stable.",
+      );
+    }
+  }
+  for (const file of systemPromptWriters.keys()) {
+    if (!fs.existsSync(path.join(root, file))) addError(`${file}: listed in systemPromptWriters but missing; remove the entry.`);
+  }
+  const blocked = ['pi.on("before_agent_start", async (event) => ({ systemPrompt: event.systemPrompt + (await list()) }));'];
+  const allowed = [
+    'pi.on("before_agent_start", (event) => { event.systemPromptOptions.sections.x = "y"; return undefined; });',
+    "// pi.on(\"before_agent_start\", () => ({ systemPrompt: text }))",
+    "await completeSimple(model, { systemPrompt: input.system, messages });",
+  ];
+  if (blocked.some((sample) => !writesSystemPrompt(sample)) || allowed.some(writesSystemPrompt)) {
+    addError("system prompt writer guard self-test failed.");
+  }
+}
+
 function checkRepeatForeverBoundary() {
   for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
     if (rel(file) === repeatForeverOwner) continue;
@@ -2007,6 +2055,7 @@ function main() {
     checkRepeatForeverBoundary();
     checkSystemToggleStyleBoundary();
     checkMcpPrefixedToolNames();
+    checkSystemPromptWriters();
     finish();
     return;
   }
@@ -2088,6 +2137,7 @@ function main() {
     checkRepeatForeverBoundary();
     checkSystemToggleStyleBoundary();
     checkMcpPrefixedToolNames();
+    checkSystemPromptWriters();
     checkTimeStepperBoundary();
     checkAppRunsNoGit();
     checkCursorRectBoundary();

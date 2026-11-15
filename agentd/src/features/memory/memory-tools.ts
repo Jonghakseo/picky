@@ -1,3 +1,4 @@
+import type { MemoryIndexListing } from "./memory-index.js";
 import { memoryEntryId, sanitizeTopic, type MemoryDraft, type MemoryEntry, type MemoryRef, type MemorySaveTime, type MemoryTier } from "./memory-store.js";
 
 /**
@@ -90,7 +91,7 @@ export function toolMemoryId(memory: ToolMemory): string {
 /** One instance per runtime handle: it remembers what the current session's index listed. */
 export class MemoryToolbox {
   private readonly projects = new Map<string, Promise<string>>();
-  /** Persistent entries the last index listed, by ID. */
+  /** Persistent entries the index lists as of the last turn (the frozen list with its updates), by ID. */
   private indexed = new Set<string>();
   /** The session whose index listing is already recorded, so later turns do not take the memory lock again. */
   private recordedSession: string | undefined;
@@ -102,17 +103,16 @@ export class MemoryToolbox {
   }
 
   /**
-   * The `[Memory Layer]` block appended to the system prompt every turn: titles only, profile before log before
-   * note, at most `MAX_INDEX_LINES` lines. Null when there is nothing to list.
+   * The memory index as the files have it now: titles only, profile before log before note, at most
+   * `MAX_INDEX_LINES` lines, and the `[Memory Layer]` block made of them. `memory-index.ts` decides what a turn
+   * sends of it: the block is frozen per session, and later changes are announced in a message.
    */
-  async indexPrompt(ctx: MemoryToolContext): Promise<string | null> {
+  async indexListing(ctx: MemoryToolContext): Promise<MemoryIndexListing> {
     const entries = (await this.reachable(ctx)).sort(
       (a, b) => tierRank(a.tier) - tierRank(b.tier) || a.scope.localeCompare(b.scope) || a.topic.localeCompare(b.topic) || a.title.localeCompare(b.title),
     );
-    if (!entries.length) return null;
     const listed = entries.slice(0, MAX_INDEX_LINES - 1);
-    const lines = ["# Memory Index", ...listed.map((entry) => `- [${entry.scope}/${entry.tier}] ${entry.topic}/${entry.title}`)];
-    if (entries.length > listed.length) lines.push("... (truncated, use memory_recall for full details)");
+    const lines = listed.map((entry) => `- [${entry.scope}/${entry.tier}] ${entry.topic}/${entry.title}`);
 
     const persistent = listed.filter(isPersistent);
     this.indexed = new Set(persistent.map(toolMemoryId));
@@ -123,15 +123,21 @@ export class MemoryToolbox {
       this.background("memory index not recorded", this.options.store.recordIndexed(sessionKey, persistent).then(() => { this.recordedSession = sessionKey; }));
     }
 
-    return [
-      "",
-      "",
-      "[Memory Layer]",
-      lines.join("\n"),
-      "memory_recall returns profile memories before log and note, while keeping only query matches.",
-      "Use memory_recall({ query }) to search, then memory_recall({ id }) for full content. Filters accept scope and tier.",
-      "When storing, reuse a listed topic where possible. New memories default to tier 'profile'.",
-    ].join("\n");
+    if (!entries.length) return { lines, text: "" };
+    return {
+      lines,
+      text: [
+        "",
+        "",
+        "[Memory Layer]",
+        "# Memory Index",
+        ...lines,
+        ...(entries.length > listed.length ? ["... (truncated, use memory_recall for full details)"] : []),
+        "memory_recall returns profile memories before log and note, while keeping only query matches.",
+        "Use memory_recall({ query }) to search, then memory_recall({ id }) for full content. Filters accept scope and tier.",
+        "When storing, reuse a listed topic where possible. New memories default to tier 'profile'.",
+      ].join("\n"),
+    };
   }
 
   async remember(params: { content: string; title?: string; scope: ToolMemoryScope; tier?: MemoryTier; topic?: string }, ctx: MemoryToolContext): Promise<MemoryToolResult> {

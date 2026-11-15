@@ -1,4 +1,5 @@
 import { AsyncCompletionDeliverySchema } from "../domain/async-task-contract.js";
+import { MEMORY_INDEX_UPDATE_TYPE } from "../features/memory/memory-index.js";
 import type { AsyncTaskHostBridge } from "./async-task-host-bridge.js";
 import type { AsyncTaskModelFence } from "./async-task-model-fence.js";
 import type { RuntimeAsyncTaskEvent } from "./async-task-types.js";
@@ -981,7 +982,8 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     if (event.type !== "message_start") return undefined;
     const message = asRecord(event.message);
     const role = stringValue(message.role);
-    if (role !== "user" && role !== "custom") return undefined;
+    // Picky's own note to the model about changed memory titles is not input: nothing shows it or starts a turn on it.
+    if ((role !== "user" && role !== "custom") || message.customType === MEMORY_INDEX_UPDATE_TYPE) return undefined;
 
     const text = textFromPiMessageContent(message.content).trim();
     if (!text) return undefined;

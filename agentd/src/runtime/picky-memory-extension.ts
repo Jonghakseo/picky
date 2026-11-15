@@ -1,14 +1,26 @@
 import { defineTool, type ExtensionAPI, type ExtensionContext, type InlineExtension, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { logAgentd } from "../local-log.js";
+import {
+  formatMemoryIndexUpdate,
+  isMemoryIndexListing,
+  isMemoryIndexUpdate,
+  MEMORY_INDEX_ENTRY_TYPE,
+  MEMORY_INDEX_UPDATE_TYPE,
+  planMemoryIndexTurn,
+  type MemoryIndexListing,
+  type MemoryIndexSessionState,
+  type MemoryIndexUpdate,
+} from "../features/memory/memory-index.js";
 import { MemoryToolbox, toolMemoryId, type AgentMemorySession, type MemoryToolContext, type MemoryToolResult, type MemoryToolStore, type ToolMemory } from "../features/memory/memory-tools.js";
 import type { MemoryTier } from "../features/memory/types.js";
 import { isExtensionOfPackage, MEMORY_LAYER_PACKAGE_FOLDER } from "./replaced-extensions.js";
 
 /**
  * Long-term memory for every Pi session Picky runs (the main agent, Pickles, and Task workers): the `memory_remember`,
- * `memory_recall`, `memory_forget`, and `memory_list` tools and the `[Memory Layer]` title index appended to the system
- * prompt each turn. It replaces the user-installed `@ryan_nookpi/pi-extension-memory-layer` inside Picky, with the same
+ * `memory_recall`, `memory_forget`, and `memory_list` tools and the `[Memory Layer]` title index at the end of the
+ * system prompt. The index is frozen per session and later changes are told in a hidden message, so a memory change
+ * does not rewrite the prompt cache of every running session (`features/memory/memory-index.ts`). It replaces the user-installed `@ryan_nookpi/pi-extension-memory-layer` inside Picky, with the same
  * tool names, replies, and files under `~/.pi/memory`, so memories saved before and by a Pi CLI keep working.
  *
  * The main agent and Pickles get it as an inline extension, and `replaced-extensions.ts` leaves the package out of
@@ -36,8 +48,8 @@ export interface PickyMemoryInstallOptions {
    * - The tools are registered when the session starts, not while extensions load. The CLI exits when two
    *   extensions register one tool name during loading; a later registration is not checked, and the first extension
    *   in load order then answers the name. Extensions given on the command line load first, so that is this one.
-   * - While the package is loaded it appends the same index after this handler, so this one does not append a second
-   *   copy. It still records which memories the index listed.
+   * - While the package is loaded it appends its own index after this handler, rebuilt every turn, so this one
+   *   neither appends a second copy nor announces changes. It still records which memories the index listed.
    */
   besideUserExtensions?: boolean;
 }
@@ -153,16 +165,71 @@ export function installPickyMemory(pi: ExtensionAPI, access: PickyMemoryAccess, 
   }
 
   pi.on("before_agent_start", async (event, ctx) => {
+    let current: MemoryIndexListing | undefined;
     try {
-      const index = await toolbox.indexPrompt(context(ctx));
-      if (!index || (options.besideUserExtensions && memoryLayerPackageLoaded(pi))) return undefined;
-      return { systemPrompt: event.systemPrompt + index };
+      current = await toolbox.indexListing(context(ctx));
     } catch (error) {
-      // A turn runs without the index rather than failing on it.
+      // A turn runs on the list the session already has rather than failing on it.
       log("memory index not built", { sessionId, error: error instanceof Error ? error.message : String(error) });
+    }
+    if (options.besideUserExtensions && memoryLayerPackageLoaded(pi)) return undefined;
+    try {
+      // From here to the return nothing waits, so the session file cannot change between the read and the write.
+      const owner = ctx.sessionManager.getSessionId() ?? "";
+      const turn = planMemoryIndexTurn(memoryIndexSessionState(ctx, owner), current);
+      if (turn.freeze) pi.appendEntry<MemoryIndexEntryPayload>(MEMORY_INDEX_ENTRY_TYPE, { schemaVersion: SCHEMA_VERSION, ownerSessionId: owner, ...turn.freeze });
+      if (!turn.prompt && !turn.update) return undefined;
+      return {
+        ...(turn.prompt ? { systemPrompt: event.systemPrompt + turn.prompt } : {}),
+        ...(turn.update ? {
+          message: {
+            customType: MEMORY_INDEX_UPDATE_TYPE,
+            content: formatMemoryIndexUpdate(turn.update),
+            display: false,
+            details: { schemaVersion: SCHEMA_VERSION, ...turn.update } satisfies MemoryIndexUpdatePayload,
+          },
+        } : {}),
+      };
+    } catch (error) {
+      log("memory index not sent", { sessionId, error: error instanceof Error ? error.message : String(error) });
       return undefined;
     }
   });
+}
+
+// ── The index a session was given ────────────────────────────────────────────
+// Read from the session file at every turn, so a restart, a woken Pickle, a rewind, and a fork all get the answer
+// the file gives. Nothing about the index is remembered in the process.
+
+type MemoryIndexEntryPayload = MemoryIndexListing & { schemaVersion: number; ownerSessionId: string };
+type MemoryIndexUpdatePayload = MemoryIndexUpdate & { schemaVersion: number };
+
+function hasSchema(value: unknown): value is { schemaVersion: number } {
+  return !!value && typeof value === "object" && (value as { schemaVersion?: unknown }).schemaVersion === SCHEMA_VERSION;
+}
+
+export function memoryIndexSessionState(ctx: Pick<ExtensionContext, "sessionManager">, owner: string): MemoryIndexSessionState {
+  let base: MemoryIndexListing | undefined;
+  let lastBase: MemoryIndexListing | undefined;
+  for (const entry of ctx.sessionManager.getBranch()) {
+    // A compaction rewrites the context, so the turn after it is free to send a new list.
+    if (entry.type === "compaction") base = undefined;
+    if (entry.type !== "custom" || entry.customType !== MEMORY_INDEX_ENTRY_TYPE) continue;
+    const data = entry.data;
+    // A fork copies its parent's entries: the parent's list names session memories the fork cannot read.
+    if (!hasSchema(data) || !isMemoryIndexListing(data) || (data as Partial<MemoryIndexEntryPayload>).ownerSessionId !== owner) continue;
+    base = { lines: data.lines, text: data.text };
+    lastBase = base;
+  }
+  // Every update the model still reads, whoever wrote it and wherever it stands relative to the list: one a
+  // compaction kept, or one copied from the parent of a fork, is read as well.
+  const updates: MemoryIndexUpdate[] = [];
+  for (const { sourceEntry, messages } of ctx.sessionManager.buildSessionProjection().entries) {
+    if (sourceEntry.type !== "custom_message" || sourceEntry.customType !== MEMORY_INDEX_UPDATE_TYPE || messages.length === 0) continue;
+    const details = sourceEntry.details;
+    if (hasSchema(details) && isMemoryIndexUpdate(details)) updates.push({ added: details.added, removed: details.removed });
+  }
+  return { base, lastBase, updates };
 }
 
 // ── Session memories ─────────────────────────────────────────────────────────

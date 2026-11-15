@@ -67,7 +67,9 @@ describe("memory tools", () => {
     await toolbox.remember({ content: "이번 대화만", title: "임시 약속", scope: "agent", tier: "log" }, ctx);
     await store.save({ scope: "project", projectId: "github-com-other-repo", topic: "general", title: "남의 프로젝트", content: "x", tier: "profile" });
 
-    expect(await toolbox.indexPrompt(ctx)).toBe([
+    const listing = await toolbox.indexListing(ctx);
+    expect(listing.lines).toEqual(["- [user/profile] communication/응답 언어", "- [agent/log] general/임시 약속", "- [project/note] general/작업 메모"]);
+    expect(listing.text).toBe([
       "",
       "",
       "[Memory Layer]",
@@ -79,7 +81,7 @@ describe("memory tools", () => {
       "Use memory_recall({ query }) to search, then memory_recall({ id }) for full content. Filters accept scope and tier.",
       "When storing, reuse a listed topic where possible. New memories default to tier 'profile'.",
     ].join("\n"));
-    expect(await new MemoryToolbox({ store: new MemoryFileStore({ baseDir: () => path.join(root, "empty") }), projectIdOf: async () => PROJECT }).indexPrompt(context())).toBeNull();
+    expect(await new MemoryToolbox({ store: new MemoryFileStore({ baseDir: () => path.join(root, "empty") }), projectIdOf: async () => PROJECT }).indexListing(context())).toEqual({ lines: [], text: "" });
   });
 
   it("cuts a long index at 200 lines and says so", async () => {
@@ -88,7 +90,10 @@ describe("memory tools", () => {
     await fs.mkdir(path.join(root, "user"), { recursive: true });
     await fs.writeFile(path.join(root, "user/general.md"), `# General\n\n${body}`);
 
-    const lines = (await toolbox.indexPrompt(context()))!.split("\n");
+    const listing = await toolbox.indexListing(context());
+    const lines = listing.text.split("\n");
+    // The truncation note is part of the block, not a title a later turn could report as added or removed.
+    expect(listing.lines).toHaveLength(199);
     expect(lines.slice(3, 205)).toHaveLength(202);
     expect(lines[3]).toBe("# Memory Index");
     expect(lines[202]).toBe("- [user/profile] general/규칙 198");
@@ -134,9 +139,9 @@ describe("memory tools", () => {
     expect(await usageOf("배포 요일")).toMatchObject({ recallCount: 1, usedAfterIndexCount: 0, indexedSessionCount: 0 });
 
     // Two sessions later the index has listed it; a read then counts as use of the index.
-    await toolbox.indexPrompt(ctx);
+    await toolbox.indexListing(ctx);
     await toolbox.accessRecorded();
-    await toolbox.indexPrompt(ctx);
+    await toolbox.indexListing(ctx);
     await toolbox.accessRecorded();
     clock += 3 * DAY_MS;
     expect((await toolbox.recall({ id: deploy.memoryId }, ctx)).text).toBe(
@@ -162,12 +167,12 @@ describe("memory tools", () => {
     const turns = new MemoryToolbox({ store: counting, projectIdOf: async () => PROJECT, now: () => clock });
     const ctx = context();
 
-    await turns.indexPrompt(ctx);
+    await turns.indexListing(ctx);
     await turns.accessRecorded();
     expect((await usageOf("규칙")).indexedSessionCount).toBe(0);
     failing = false;
     for (let turn = 0; turn < 4; turn += 1) {
-      await turns.indexPrompt(ctx);
+      await turns.indexListing(ctx);
       await turns.accessRecorded();
     }
     expect(writes).toBe(2);

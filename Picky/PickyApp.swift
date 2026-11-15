@@ -318,6 +318,11 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         self.hudVisibilityStore = PickyHUDVisibilityStore(settingsStore: settingsStore)
         self.fontScaleStore = PickyAppFontScaleStore(settingsStore: settingsStore)
         super.init()
+        // Draw with the saved theme from the first window on. A test host keeps Picky's own look,
+        // whatever theme this Mac has saved.
+        if PickyRuntimeEnvironment.allowsUserEnvironmentEffects, let theme = settingsStore.load().uiTheme {
+            PickyThemeStore.shared.apply(theme)
+        }
     }
 
     private static func logLaunchBanner() {

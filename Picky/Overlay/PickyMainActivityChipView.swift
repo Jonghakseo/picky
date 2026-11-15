@@ -193,10 +193,12 @@ private struct PickyMainActivityChipColors {
         label: Color(hex: "#D6E5FF"),
         detail: Color(hex: "#D6E5FF").opacity(0.7)
     )
-    static let waiting = Self(
-        background: DS.Colors.surface1.opacity(0.97),
-        border: Color(red: 250 / 255, green: 199 / 255, blue: 117 / 255).opacity(0.55),
-        label: Color(hex: "#FAC775"),
-        detail: Color(hex: "#FAC775")
-    )
+    static var waiting: Self {
+        Self(
+            background: DS.Colors.surface1.opacity(0.97),
+            border: Color(red: 250 / 255, green: 199 / 255, blue: 117 / 255).opacity(0.55),
+            label: Color(hex: "#FAC775"),
+            detail: Color(hex: "#FAC775")
+        )
+    }
 }

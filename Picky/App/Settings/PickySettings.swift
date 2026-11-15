@@ -602,6 +602,8 @@ struct PickySettings: Codable, Equatable {
     var cursor: PickyCursorPreferences
     var overlayBubbles: PickyOverlayBubblePreferences
     var fontScales: PickyFontScales
+    /// The colors Picky draws with instead of its own (`picky ui-theme-apply`). Nil is Picky's own look.
+    var uiTheme: PickyThemeDocument?
     /// Empty means Picky follows Pi's own default model/settings. Non-empty is a
     /// provider/model pattern returned by picky-agentd, for example `anthropic/claude-sonnet-4-5`.
     var mainAgentModelPattern: String
@@ -814,6 +816,7 @@ struct PickySettings: Codable, Equatable {
         cursor: PickyCursorPreferences = .defaults,
         overlayBubbles: PickyOverlayBubblePreferences = .defaults,
         fontScales: PickyFontScales = .defaults,
+        uiTheme: PickyThemeDocument? = nil,
         mainAgentModelPattern: String = "",
         mainAgentThinkingLevel: PickyMainAgentThinkingLevel = .off,
         mainAgentFastMode: Bool = false,
@@ -907,6 +910,7 @@ struct PickySettings: Codable, Equatable {
         self.cursor = cursor
         self.overlayBubbles = overlayBubbles
         self.fontScales = fontScales
+        self.uiTheme = uiTheme
         self.mainAgentModelPattern = mainAgentModelPattern
         self.mainAgentThinkingLevel = mainAgentThinkingLevel
         self.mainAgentFastMode = mainAgentFastMode
@@ -1166,6 +1170,7 @@ struct PickySettings: Codable, Equatable {
         case cursor
         case overlayBubbles
         case fontScales
+        case uiTheme
         case mainAgentModelPattern
         case mainAgentThinkingLevel
         case mainAgentFastMode
@@ -1368,6 +1373,8 @@ struct PickySettings: Codable, Equatable {
         } else {
             fontScales = defaults.fontScales
         }
+        // A theme that cannot be read at all is dropped; the rest of the settings still load.
+        uiTheme = (try? container.decodeIfPresent(PickyThemeDocument.self, forKey: .uiTheme)) ?? nil
         let storedPTT = try? container.decode(PickyShortcutSpec.self, forKey: .pushToTalkShortcut)
         pushToTalkShortcut = (storedPTT?.isValid == true) ? storedPTT! : defaults.pushToTalkShortcut
         let storedQuickInput = try? container.decode(PickyShortcutSpec.self, forKey: .quickInputShortcut)

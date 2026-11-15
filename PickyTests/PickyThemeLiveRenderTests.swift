@@ -1,0 +1,323 @@
+//
+//  PickyThemeLiveRenderTests.swift
+//  PickyTests
+//
+//  Draws mounted views offscreen, changes the live theme, and reads the pixels back. This is the
+//  evidence that a theme reaches the screen without a restart: the same mounted view, drawn before
+//  and after, with its AppKit views still in place.
+//
+//  Every test changes `PickyThemeStore.shared` and restores it before it returns or suspends. The
+//  suite runs on the main actor and never awaits while a theme is applied, so no other main-actor
+//  test can draw with these colors. Keep it that way: no `await` and no run-loop turn between
+//  `apply` and the restoring `apply(nil)`.
+//
+
+import AppKit
+import SwiftUI
+import Testing
+@testable import Picky
+
+@MainActor
+@Suite(.serialized)
+struct PickyThemeLiveRenderTests {
+    // MARK: - Every token
+
+    /// The accessor the app's views call for each token. A row wired to the wrong token draws the
+    /// wrong cell below.
+    private static let accessors: [(token: PickyColorToken, color: @MainActor () -> Color)] = [
+        (.background, { DS.Colors.background }), (.surface1, { DS.Colors.surface1 }), (.surface2, { DS.Colors.surface2 }),
+        (.surface3, { DS.Colors.surface3 }), (.surface4, { DS.Colors.surface4 }),
+        (.borderSubtle, { DS.Colors.borderSubtle }), (.borderStrong, { DS.Colors.borderStrong }),
+        (.textPrimary, { DS.Colors.textPrimary }), (.textBody, { DS.Colors.textBody }),
+        (.textSecondary, { DS.Colors.textSecondary }), (.textTertiary, { DS.Colors.textTertiary }),
+        (.textOnAccent, { DS.Colors.textOnAccent }),
+        (.accent, { DS.Colors.accent }), (.accentHover, { DS.Colors.accentHover }), (.accentText, { DS.Colors.accentText }),
+        (.accentSubtle, { DS.Colors.accentSubtle }), (.dockShellScrim, { DS.Colors.dockShellScrim }),
+        (.destructive, { DS.Colors.destructive }), (.destructiveText, { DS.Colors.destructiveText }),
+        (.success, { DS.Colors.success }), (.successText, { DS.Colors.successText }),
+        (.diffAdditionBackground, { DS.Colors.diffAdditionBackground }), (.diffDeletionBackground, { DS.Colors.diffDeletionBackground }),
+        (.diffAdditionEmphasis, { DS.Colors.diffAdditionEmphasis }), (.diffDeletionEmphasis, { DS.Colors.diffDeletionEmphasis }),
+        (.warning, { DS.Colors.warning }), (.warningText, { DS.Colors.warningText }),
+        (.caution, { DS.Colors.caution }), (.cautionText, { DS.Colors.cautionText }),
+        (.info, { DS.Colors.info }), (.codeText, { DS.Colors.codeText }),
+        (.notification, { DS.Colors.notification }), (.notificationText, { DS.Colors.notificationText }),
+        (.floatingGradientPurple, { DS.Colors.floatingGradientPurple }),
+        (.groupAccentTeal, { DS.GroupAccent.teal }), (.groupAccentAmber, { DS.GroupAccent.amber }),
+        (.groupAccentBlue, { DS.GroupAccent.blue }), (.groupAccentRed, { DS.GroupAccent.red }),
+        (.groupAccentPink, { DS.GroupAccent.pink }), (.groupAccentPurple, { DS.GroupAccent.purple }),
+        (.groupAccentGray, { DS.GroupAccent.gray }),
+        (.syntaxKeyword, { DS.Syntax.keyword }), (.syntaxString, { DS.Syntax.string }), (.syntaxComment, { DS.Syntax.comment }),
+        (.syntaxConstant, { DS.Syntax.constant }), (.syntaxType, { DS.Syntax.type }), (.syntaxFunction, { DS.Syntax.function }),
+        (.syntaxTag, { DS.Syntax.tag }),
+        (.hubAction, { PickyHubTheme.Colors.action }), (.hubActionHover, { PickyHubTheme.Colors.actionHover }),
+        (.hubActionTint, { PickyHubTheme.Colors.actionTint }), (.hubBrand, { PickyHubTheme.Colors.brand }),
+        (.hubCanvas, { PickyHubTheme.Colors.canvas }), (.hubSurface, { PickyHubTheme.Colors.surface }),
+        (.hubNavHighlight, { PickyHubTheme.Colors.navHighlight }), (.hubModal, { PickyHubTheme.Colors.modal }),
+        (.hubModalBackdrop, { PickyHubTheme.Colors.modalBackdrop }),
+        (.hubBorder, { PickyHubTheme.Colors.border }), (.hubBorderSoft, { PickyHubTheme.Colors.borderSoft }),
+        (.hubTextPrimary, { PickyHubTheme.Colors.textPrimary }), (.hubTextSecondary, { PickyHubTheme.Colors.textSecondary }),
+        (.hubTextTertiary, { PickyHubTheme.Colors.textTertiary }), (.hubMuted, { PickyHubTheme.Colors.muted }),
+        (.hubTextOnAction, { PickyHubTheme.Colors.textOnAction }),
+        (.hubSuccess, { PickyHubTheme.Colors.success }), (.hubSuccessBackground, { PickyHubTheme.Colors.successBackground }),
+        (.hubDangerTint, { PickyHubTheme.Colors.dangerTint }), (.hubBadgeText, { PickyHubTheme.Colors.badgeText }),
+        (.hubBarTrack, { PickyHubTheme.Colors.barTrack }),
+    ]
+
+    private static let cell: CGFloat = 12
+
+    /// One cell per token, top to bottom, on an opaque backdrop so translucent tokens have a known result.
+    private struct TokenBoard: View {
+        let paper: Color
+
+        var body: some View {
+            VStack(spacing: 0) {
+                ForEach(0..<PickyThemeLiveRenderTests.accessors.count, id: \.self) { index in
+                    PickyThemeLiveRenderTests.accessors[index].color()
+                        .frame(width: PickyThemeLiveRenderTests.cell, height: PickyThemeLiveRenderTests.cell)
+                }
+            }
+            .background(paper)
+        }
+    }
+
+    /// A theme that gives every token a color of its own in each appearance, so a token drawn from
+    /// another token's value, or from the other appearance, is caught.
+    private static var everyTokenTheme: PickyThemeDocument {
+        func distinct(_ number: Int) -> String {
+            func channel(_ place: Int) -> Int { 32 + (number / place % 6) * 36 }
+            return String(format: "#%02X%02X%02X", channel(1), channel(6), channel(36))
+        }
+        var colors: [String: PickyThemeColorEntry] = [:]
+        for token in PickyColorToken.allCases {
+            colors[token.key] = .adaptive(light: distinct(token.rawValue * 2), dark: distinct(token.rawValue * 2 + 1))
+        }
+        return PickyThemeDocument(name: "Every token", colors: colors)
+    }
+
+    @Test func everyTokenDrawsItsThemeColorAndFollowsAThemeChange() {
+        #expect(Set(Self.accessors.map(\.token)) == Set(PickyColorToken.allCases))
+        let theme = Self.everyTokenTheme
+        defer { PickyThemeStore.shared.apply(nil) }
+
+        for dark in [false, true] {
+            let paper = PickyThemeRGBA(red: dark ? 0 : 1, green: dark ? 0 : 1, blue: dark ? 0 : 1)
+            let size = CGSize(width: Self.cell, height: Self.cell * CGFloat(Self.accessors.count))
+            let mounted = PickyMountedThemeView(
+                TokenBoard(paper: Color(.sRGB, white: dark ? 0 : 1, opacity: 1)).frame(width: size.width, height: size.height),
+                size: size, dark: dark)
+            defer { mounted.unmount() }
+
+            func expectBoard(draws palette: PickyThemePalette, _ label: String) {
+                let pixels = mounted.draw()
+                for (row, accessor) in Self.accessors.enumerated() {
+                    let expected = palette.color(accessor.token, dark: dark).composited(over: paper)
+                    let actual = pixels.color(x: Int(Self.cell) / 2, y: row * Int(Self.cell) + Int(Self.cell) / 2)
+                    #expect(
+                        actual.isWithinOneStep(of: expected),
+                        "\(accessor.token.key) \(dark ? "dark" : "light") \(label): drew \(actual.hex), theme says \(expected.hex)")
+                }
+            }
+
+            expectBoard(draws: .standard, "without a theme")
+            // The same mounted view, no rebuild and no run-loop turn in between.
+            PickyThemeStore.shared.apply(theme)
+            expectBoard(draws: PickyThemePalette(document: theme), "after applying a theme")
+            PickyThemeStore.shared.apply(nil)
+            expectBoard(draws: .standard, "after returning to Picky's look")
+        }
+    }
+
+    // MARK: - A production window
+
+    @Test func hubRepaintsWithANewThemeAndKeepsItsViews() throws {
+        let fixture = try PickyHubRenderGalleryFixture()
+        defer { fixture.removeTemporaryState() }
+        let size = CGSize(width: 1020, height: 720)
+        let root = PickyAppFontScaleRoot(store: fixture.fontScaleStore) {
+            PickyHubRootView(dependencies: fixture.dependencies, dockDisplayIDProvider: { nil })
+                .environmentObject(fixture.appearanceStore)
+                .environmentObject(fixture.hudVisibilityStore)
+                .environmentObject(fixture.updaterController)
+                .environmentObject(fixture.pluginReloadController)
+                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+                .preferredColorScheme(.dark)
+                .frame(width: size.width, height: size.height)
+        }
+        let mounted = PickyMountedThemeView(root, size: size, dark: true)
+        defer { mounted.unmount() }
+        mounted.settle()
+
+        let standard = PickyThemePalette.standard
+        let theme = PickyThemeDocument(name: "Loud", colors: [
+            "hub.canvas": .uniform("#3A0CA3"), "hub.surface": .uniform("#7A1FA2"),
+            "hub.textPrimary": .uniform("#FFE45C"), "hub.navHighlight": .uniform("#00C2A8"),
+        ])
+        let themed = PickyThemePalette(document: theme)
+        // Fills are repainted pixel for pixel, give or take an antialiased edge that happened to land on the
+        // exact color. Glyphs keep fewer exact pixels on a backdrop they contrast with more, so text only
+        // has to come back in the new color.
+        let changed: [(token: PickyColorToken, isFill: Bool)] = [
+            (.hubCanvas, true), (.hubSurface, true), (.hubNavHighlight, true), (.hubTextPrimary, false),
+        ]
+
+        let before = mounted.draw()
+        let viewsBefore = mounted.appKitViews()
+        defer { PickyThemeStore.shared.apply(nil) }
+        PickyThemeStore.shared.apply(theme)
+        let during = mounted.draw()
+        let viewsDuring = mounted.appKitViews()
+        PickyThemeStore.shared.apply(nil)
+        let after = mounted.draw()
+
+        for (token, isFill) in changed {
+            let old = standard.color(token, dark: true)
+            let new = themed.color(token, dark: true)
+            let drawnBefore = before.count(of: old)
+            let repainted = during.count(of: new)
+            // The page really uses the color, so the checks below mean something.
+            #expect(drawnBefore > 0, "\(token.key) is not on this page")
+            // Nothing keeps drawing the old color, and what was drawn with it is now drawn with the new one.
+            #expect(during.count(of: old) == 0, "\(token.key): \(during.count(of: old)) pixels still draw Picky's color")
+            if isFill {
+                #expect(abs(repainted - drawnBefore) * 100 <= drawnBefore, "\(token.key): \(drawnBefore) pixels before, \(repainted) repainted")
+            } else {
+                #expect(repainted * 2 >= drawnBefore, "\(token.key): \(drawnBefore) pixels before, \(repainted) repainted")
+            }
+        }
+        // Repainted in place: every AppKit view that was mounted is the same object.
+        #expect(viewsBefore.isSubset(of: viewsDuring))
+        // And back, pixel for pixel.
+        #expect(after.differingPixels(from: before) == 0)
+    }
+}
+
+// MARK: - Mounted view and pixels
+
+/// A view mounted once in a window that is never shown, and drawn as many times as a test needs.
+@MainActor
+private final class PickyMountedThemeView {
+    private let host: NSHostingView<AnyView>
+    private let window: NSWindow
+
+    init(_ view: some View, size: CGSize, dark: Bool) {
+        host = NSHostingView(rootView: AnyView(view))
+        host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        host.frame = NSRect(origin: .zero, size: size)
+        window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+    }
+
+    /// Lets views that size themselves from a measurement reach their final layout.
+    func settle() {
+        PickyRenderGalleryRasterizer.settle(host)
+    }
+
+    func draw() -> PickyThemePixels {
+        host.layoutSubtreeIfNeeded()
+        let width = Int(host.bounds.width), height = Int(host.bounds.height)
+        // Tagged sRGB, so a color given in sRGB lands in the bitmap as the same bytes.
+        guard let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: width * 4, bitsPerPixel: 32
+        )?.retagging(with: .sRGB), let data = bitmap.bitmapData else {
+            return PickyThemePixels(width: 0, height: 0, bytes: [])
+        }
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        return PickyThemePixels(
+            width: width, height: height,
+            bytes: Array(UnsafeBufferPointer(start: data, count: bitmap.bytesPerRow * height)), bytesPerRow: bitmap.bytesPerRow)
+    }
+
+    /// Every AppKit view under the mounted root.
+    func appKitViews() -> Set<ObjectIdentifier> {
+        var found = Set<ObjectIdentifier>()
+        func visit(_ view: NSView) {
+            found.insert(ObjectIdentifier(view))
+            view.subviews.forEach(visit)
+        }
+        visit(host)
+        return found
+    }
+
+    func unmount() {
+        window.contentView = nil
+        host.rootView = AnyView(EmptyView())
+    }
+}
+
+private struct PickyThemePixel {
+    let red: Int
+    let green: Int
+    let blue: Int
+
+    var hex: String { String(format: "#%02X%02X%02X", red, green, blue) }
+
+    /// Compositing a translucent color can land one step off the rounded expectation.
+    func isWithinOneStep(of color: PickyThemeRGBA) -> Bool {
+        let expected = PickyThemePixel(color)
+        return abs(red - expected.red) <= 1 && abs(green - expected.green) <= 1 && abs(blue - expected.blue) <= 1
+    }
+
+    init(red: Int, green: Int, blue: Int) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    init(_ color: PickyThemeRGBA) {
+        red = Int((color.red * 255).rounded())
+        green = Int((color.green * 255).rounded())
+        blue = Int((color.blue * 255).rounded())
+    }
+}
+
+private struct PickyThemePixels {
+    let width: Int
+    let height: Int
+    private let bytes: [UInt8]
+    private let bytesPerRow: Int
+
+    init(width: Int, height: Int, bytes: [UInt8], bytesPerRow: Int = 0) {
+        self.width = width
+        self.height = height
+        self.bytes = bytes
+        self.bytesPerRow = bytesPerRow
+    }
+
+    func color(x: Int, y: Int) -> PickyThemePixel {
+        let offset = y * bytesPerRow + x * 4
+        return PickyThemePixel(red: Int(bytes[offset]), green: Int(bytes[offset + 1]), blue: Int(bytes[offset + 2]))
+    }
+
+    /// Pixels drawn with exactly this opaque color.
+    func count(of color: PickyThemeRGBA) -> Int {
+        let wanted = PickyThemePixel(color)
+        var total = 0
+        for y in 0..<height {
+            for x in 0..<width {
+                let offset = y * bytesPerRow + x * 4
+                if Int(bytes[offset]) == wanted.red, Int(bytes[offset + 1]) == wanted.green, Int(bytes[offset + 2]) == wanted.blue {
+                    total += 1
+                }
+            }
+        }
+        return total
+    }
+
+    func differingPixels(from other: PickyThemePixels) -> Int {
+        guard width == other.width, height == other.height else { return max(width * height, other.width * other.height) }
+        var total = 0
+        for y in 0..<height {
+            for x in 0..<width {
+                let offset = y * bytesPerRow + x * 4
+                if bytes[offset] != other.bytes[offset] || bytes[offset + 1] != other.bytes[offset + 1]
+                    || bytes[offset + 2] != other.bytes[offset + 2] {
+                    total += 1
+                }
+            }
+        }
+        return total
+    }
+}

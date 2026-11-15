@@ -20,10 +20,23 @@ final class PickyHubWindowController: NSObject, NSWindowDelegate {
     /// Display of the status item that opened the window; used by the sidebar
     /// Dock toggle so it targets the screen the user is looking at.
     private var presentingDisplayID: CGDirectDisplayID?
+    private var themeObserver: NSObjectProtocol?
 
     init(dependencies: PickyHubDependencies) {
         self.dependencies = dependencies
         super.init()
+        // A window keeps the color it resolved for its background, so it gets the canvas again after a theme change.
+        themeObserver = NotificationCenter.default.addObserver(
+            forName: .pickyThemeDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.window?.backgroundColor = PickyHubWindowChrome.backgroundColor()
+            }
+        }
+    }
+
+    isolated deinit {
+        if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }
     }
 
     var isVisible: Bool { window?.isVisible ?? false }
@@ -199,13 +212,9 @@ final class PickyHubWindow: NSWindow {
 }
 
 enum PickyHubWindowChrome {
-    /// Matches `PickyHubTheme.Colors.canvas` so the transparent title bar and
-    /// resize slivers never flash a different tone.
+    /// `PickyHubTheme.Colors.canvas`, so the transparent title bar and resize
+    /// slivers never flash a different tone, whatever the theme.
     static func backgroundColor() -> NSColor {
-        NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? NSColor(red: 0x15 / 255, green: 0x17 / 255, blue: 0x19 / 255, alpha: 1)
-                : NSColor.white
-        }
+        NSColor(PickyHubTheme.Colors.canvas)
     }
 }

@@ -20,6 +20,10 @@ enum DS {
 
     enum Colors {
 
+        // The semantic colors below are themable: they read the live theme (`PickyThemeStore`), and
+        // the values Picky draws without a theme are in `PickyColorToken.definitions`. Read them where
+        // they are drawn. A SwiftUI `Color` kept in a `static let` stays at the theme it was read in.
+
         // ── Backgrounds ──────────────────────────────────────────────
         // Layered surfaces from deepest to most elevated.
         // Higher surfaces are lighter, creating a sense of depth.
@@ -29,32 +33,32 @@ enum DS {
         // dark values to keep the elevation story consistent.
 
         /// The deepest background — used for the main app window fill.
-        static let background = Color(light: Color(hex: "#F7F8F8"), dark: Color(hex: "#101211"))
+        static var background: Color { .themed(.background) }
 
         /// First elevation layer — used for cards, sidebar, top bar backgrounds.
-        static let surface1 = Color(light: Color(hex: "#FFFFFF"), dark: Color(hex: "#171918"))
+        static var surface1: Color { .themed(.surface1) }
 
         /// Second elevation layer — used for input fields, elevated cards, chat bubbles.
-        static let surface2 = Color(light: Color(hex: "#F0F1F1"), dark: Color(hex: "#202221"))
+        static var surface2: Color { .themed(.surface2) }
 
         /// Third elevation layer — used for hover backgrounds on interactive elements.
-        static let surface3 = Color(light: Color(hex: "#E5E7E6"), dark: Color(hex: "#272A29"))
+        static var surface3: Color { .themed(.surface3) }
 
         /// Fourth elevation layer — used for active/pressed states on interactive elements.
-        static let surface4 = Color(light: Color(hex: "#D9DBDA"), dark: Color(hex: "#2E3130"))
+        static var surface4: Color { .themed(.surface4) }
 
         // ── Borders ──────────────────────────────────────────────────
 
         /// Subtle border — used for card outlines, dividers, input field borders.
-        static let borderSubtle = Color(light: Color(hex: "#E1E3E2"), dark: Color(hex: "#373B39"))
+        static var borderSubtle: Color { .themed(.borderSubtle) }
 
         /// Strong border — used for focused inputs, hovered card outlines.
-        static let borderStrong = Color(light: Color(hex: "#C4C7C6"), dark: Color(hex: "#444947"))
+        static var borderStrong: Color { .themed(.borderStrong) }
 
         // ── Text ─────────────────────────────────────────────────────
 
         /// Primary text — main body text, titles, headings.
-        static let textPrimary = Color(light: Color(hex: "#1A1C1B"), dark: Color(hex: "#ECEEED"))
+        static var textPrimary: Color { .themed(.textPrimary) }
 
         /// Long-form body copy — markdown prose inside conversation bubbles and
         /// reports. Deliberately one step below `textPrimary` so inline bold can
@@ -64,18 +68,18 @@ enum DS {
         /// `textPrimary` prose glares on dark surfaces.
         /// Dark #D4D8D6 keeps ~10.5:1 on the assistant bubble fill; light
         /// #333836 keeps ~11:1 on white.
-        static let textBody = Color(light: Color(hex: "#333836"), dark: Color(hex: "#D4D8D6"))
+        static var textBody: Color { .themed(.textBody) }
 
         /// Secondary text — descriptions, hints, muted labels.
-        static let textSecondary = Color(light: Color(hex: "#525956"), dark: Color(hex: "#ADB5B2"))
+        static var textSecondary: Color { .themed(.textSecondary) }
 
         /// Tertiary text — very muted, used for section labels, timestamps, disabled text.
-        static let textTertiary = Color(light: Color(hex: "#8B928F"), dark: Color(hex: "#6B736F"))
+        static var textTertiary: Color { .themed(.textTertiary) }
 
         /// Text used on top of the accent fill (#2563eb blue), like the primary button label.
         /// White on #2563eb achieves ~5.1:1 contrast — WCAG AA compliant.
         /// White on #1d4ed8 hover achieves ~6.5:1 — also WCAG AA compliant.
-        static let textOnAccent: Color = .white
+        static var textOnAccent: Color { .themed(.textOnAccent) }
 
         // ── Tailwind Blue Scale ─────────────────────────────────────
         // Full Tailwind CSS v4 blue palette for consistent blue usage.
@@ -107,82 +111,81 @@ enum DS {
 
         /// Accent fill — used for solid button backgrounds.
         /// #2563eb → ~5.1:1 contrast with white text (WCAG AA).
-        static let accent = blue600
+        static var accent: Color { .themed(.accent) }
 
         /// Accent hover — slightly darker blue for hover state.
         /// #1d4ed8 → ~6.5:1 contrast with white text (WCAG AA+).
-        static let accentHover = blue700
+        static var accentHover: Color { .themed(.accentHover) }
 
         /// Accent text — bright blue used for accent-colored text and icons.
         /// Light: blue700 keeps ~7:1 contrast on white. Dark: blue400 keeps the previous bright tone.
-        static let accentText = Color(light: blue700, dark: blue400)
+        static var accentText: Color { .themed(.accentText) }
 
         /// Very subtle accent tint — used for selected item backgrounds (e.g. current step
         /// in the sidebar). Light bumps opacity slightly so the tint stays readable on white.
-        static let accentSubtle = Color(light: blue500.opacity(0.18), dark: blue500.opacity(0.10))
+        static var accentSubtle: Color { .themed(.accentSubtle) }
 
         /// Near-solid layer over the Dock shell material. The HUD panel is transparent, so the
         /// material alone lets the desktop color through (a light Dock turns gray on a black
         /// wallpaper). This layer keeps the shell close to `surface1` on any backdrop.
-        static let dockShellScrim = Color(light: Color(hex: "#FFFFFF").opacity(0.94),
-                                          dark: Color(hex: "#171918").opacity(0.94))
+        static var dockShellScrim: Color { .themed(.dockShellScrim) }
 
         // ── Semantic Colors ──────────────────────────────────────────
 
         /// Destructive/error actions — delete buttons, error messages, close button hover.
-        static let destructive = Color(hex: "#E5484D")        // Radix Red 9
+        static var destructive: Color { .themed(.destructive) }  // Radix Red 9
 
         /// Destructive used for text — darker on light surfaces, brighter on dark.
-        static let destructiveText = Color(light: Color(hex: "#CC2329"), dark: Color(hex: "#FF6369"))    // Radix Red 11
+        static var destructiveText: Color { .themed(.destructiveText) }  // Radix Red 11
 
         /// Success — checkmarks, granted status, completion indicators.
         /// Independent green so success states are visually distinct from the blue accent.
-        static let success = Color(hex: "#34D399")      // Tailwind Emerald 400
+        static var success: Color { .themed(.success) }  // Tailwind Emerald 400
 
         /// Success text — darker on light surfaces, brighter on dark for contrast.
-        static let successText = Color(light: Color(hex: "#047857"), dark: Color(hex: "#34D399"))
+        static var successText: Color { .themed(.successText) }
 
         /// Review window diff rows: added and removed lines. Low-opacity status
         /// tints keep code readable on both surfaces (design/TOKENS.md, Diff review).
-        static let diffAdditionBackground = Color(light: success.opacity(0.16), dark: success.opacity(0.13))
-        static let diffDeletionBackground = Color(light: destructive.opacity(0.13), dark: destructive.opacity(0.15))
+        static var diffAdditionBackground: Color { .themed(.diffAdditionBackground) }
+        static var diffDeletionBackground: Color { .themed(.diffDeletionBackground) }
         /// The changed words inside a paired removed/added line, drawn over the row tint.
-        static let diffAdditionEmphasis = Color(light: success.opacity(0.30), dark: success.opacity(0.30))
-        static let diffDeletionEmphasis = Color(light: destructive.opacity(0.24), dark: destructive.opacity(0.32))
+        static var diffAdditionEmphasis: Color { .themed(.diffAdditionEmphasis) }
+        static var diffDeletionEmphasis: Color { .themed(.diffDeletionEmphasis) }
 
         /// Warning — caution messages, manual verification failure explanations.
-        static let warning = Color(hex: "#FFB224")            // Radix Amber 9
+        static var warning: Color { .themed(.warning) }  // Radix Amber 9
 
         /// Warning text — darker on light surfaces, brighter on dark for contrast.
-        static let warningText = Color(light: Color(hex: "#B45309"), dark: Color(hex: "#F1A10D"))        // Radix Amber 11
+        static var warningText: Color { .themed(.warningText) }  // Radix Amber 11
 
         /// Caution — one step below `warning` on the ramp neutral → caution →
         /// warning → destructive. Used by the context-usage meter's 50-69% band.
         /// Dark keeps a dimmer yellow than `warning` so the ramp escalates in
         /// brightness instead of peaking at the caution band.
-        static let caution = Color(light: Color(hex: "#F5D90A"), dark: Color(hex: "#D9C20A"))   // Radix Yellow 9 / dimmed
+        static var caution: Color { .themed(.caution) }  // Radix Yellow 9 / dimmed
 
         /// Caution text — darker on light surfaces, brighter on dark.
-        static let cautionText = Color(light: Color(hex: "#9E6C00"), dark: Color(hex: "#CBB43C"))   // Radix Yellow 11 / dimmed
+        static var cautionText: Color { .themed(.cautionText) }  // Radix Yellow 11 / dimmed
 
         /// Info/feature highlight — used for prompt card headers, code highlights.
         /// Lighter than accentText so informational elements are visually distinct
         /// from interactive accent-colored elements.
-        static let info = Color(light: blue600, dark: Color(hex: "#70B8FF"))               // Radix Blue 9
+        static var info: Color { .themed(.info) }  // Radix Blue 9
 
         /// Inline code text color — slightly brighter blue for monospace code snippets.
-        static let codeText = Color(light: blue700, dark: Color(hex: "#9DC2FF"))           // Radix Blue 11 variant
+        static var codeText: Color { .themed(.codeText) }  // Radix Blue 11 variant
 
         // ── Notification / Unread ────────────────────────────────────
 
         /// Unread / notification indicator (dock unread dot, unread count chip).
         /// Kept distinct from Action Blue so "unread" reads as a status signal,
         /// not a clickable/selected affordance. Always paired with a count or dot shape.
-        static let notification = Color(light: Color(hex: "#2563EB"), dark: Color(hex: "#60A5FA"))
+        static var notification: Color { .themed(.notification) }
 
         /// Text/number drawn on top of `notification`. Light uses white on the deep
         /// blue fill; dark uses near-black on the brighter blue fill for legibility.
-        static let notificationText = Color(light: .white, dark: Color(hex: "#101211"))
+        static var notificationText: Color { .themed(.notificationText) }
 
         // ── Overlay Cursor ───────────────────────────────────────────
 
@@ -198,7 +201,7 @@ enum DS {
 
         /// Purple from the original floating session button gradient. It marks
         /// subagent and memory tool rows, so it stays apart from the blue palette.
-        static let floatingGradientPurple = Color(hex: "#8F46EB")
+        static var floatingGradientPurple: Color { .themed(.floatingGradientPurple) }
 
         // ── Disabled State ───────────────────────────────────────────
         // Following Material Design 3's disabled pattern:
@@ -225,13 +228,13 @@ enum DS {
     // graphic contrast on light surfaces), dark keeps the brighter 400 step.
 
     enum GroupAccent {
-        static let teal = Color(light: Color(hex: "#059669"), dark: Color(hex: "#34D399"))    // Emerald 600 / 400
-        static let amber = Color(light: Color(hex: "#D97706"), dark: Color(hex: "#F1A10D"))   // Amber 600 / Radix Amber 11
-        static let blue = Color(light: Color(hex: "#2563EB"), dark: Color(hex: "#70B8FF"))    // Blue 600 / Radix Blue 9
-        static let red = Color(light: Color(hex: "#DC2626"), dark: Color(hex: "#FF6369"))     // Red 600 / Radix Red 11
-        static let pink = Color(light: Color(hex: "#DB2777"), dark: Color(hex: "#EC4899"))    // Pink 600 / 500
-        static let purple = Color(light: Color(hex: "#7C3AED"), dark: Color(hex: "#A78BFA"))  // Violet 600 / 400
-        static let gray = Color(light: Color(hex: "#71717A"), dark: Color(hex: "#8C8C92"))    // Zinc 500 / neutral
+        static var teal: Color { .themed(.groupAccentTeal) }  // Emerald 600 / 400
+        static var amber: Color { .themed(.groupAccentAmber) }  // Amber 600 / Radix Amber 11
+        static var blue: Color { .themed(.groupAccentBlue) }  // Blue 600 / Radix Blue 9
+        static var red: Color { .themed(.groupAccentRed) }  // Red 600 / Radix Red 11
+        static var pink: Color { .themed(.groupAccentPink) }  // Pink 600 / 500
+        static var purple: Color { .themed(.groupAccentPurple) }  // Violet 600 / 400
+        static var gray: Color { .themed(.groupAccentGray) }  // Zinc 500 / neutral
     }
 
     // MARK: - Integration Colors
@@ -243,13 +246,13 @@ enum DS {
     /// palette, which stays legible on the diff row tints
     /// (design/TOKENS.md, Diff review).
     enum Syntax {
-        static let keyword = Color(light: Color(hex: "#CF222E"), dark: Color(hex: "#FF7B72"))
-        static let string = Color(light: Color(hex: "#0A3069"), dark: Color(hex: "#A5D6FF"))
-        static let comment = Color(light: Color(hex: "#6E7781"), dark: Color(hex: "#8B949E"))
-        static let constant = Color(light: Color(hex: "#0550AE"), dark: Color(hex: "#79C0FF"))
-        static let type = Color(light: Color(hex: "#953800"), dark: Color(hex: "#FFA657"))
-        static let function = Color(light: Color(hex: "#8250DF"), dark: Color(hex: "#D2A8FF"))
-        static let tag = Color(light: Color(hex: "#116329"), dark: Color(hex: "#7EE787"))
+        static var keyword: Color { .themed(.syntaxKeyword) }
+        static var string: Color { .themed(.syntaxString) }
+        static var comment: Color { .themed(.syntaxComment) }
+        static var constant: Color { .themed(.syntaxConstant) }
+        static var type: Color { .themed(.syntaxType) }
+        static var function: Color { .themed(.syntaxFunction) }
+        static var tag: Color { .themed(.syntaxTag) }
     }
 
     enum Integration {

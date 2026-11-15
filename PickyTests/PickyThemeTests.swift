@@ -1,0 +1,189 @@
+//
+//  PickyThemeTests.swift
+//  PickyTests
+//
+//  What a theme is allowed to be, what it resolves to, and that a store hands
+//  the new colors to SwiftUI and AppKit when it changes.
+//
+
+import AppKit
+import Observation
+import SwiftUI
+import Testing
+@testable import Picky
+
+@Suite
+struct PickyThemeTests {
+    private static func json(_ text: String) throws -> JSONValue {
+        try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+    }
+
+    private static func issues(_ text: String) throws -> [PickyThemeIssue] {
+        do {
+            _ = try PickyThemeValidator.validate(json(text))
+            return []
+        } catch let error as PickyThemeValidationError {
+            return error.issues
+        }
+    }
+
+    /// `#RRGGBBAA`, the form of `contracts/ui-theme/default-palette.json`.
+    private static func hex8(_ color: PickyThemeRGBA) -> String {
+        func byte(_ value: Double) -> Int { Int((value * 255).rounded()) }
+        return String(format: "#%02X%02X%02X%02X", byte(color.red), byte(color.green), byte(color.blue), byte(color.alpha))
+    }
+
+    // MARK: - The look without a theme
+
+    private struct RecordedPalette: Decodable {
+        struct Pair: Decodable {
+            let light: String
+            let dark: String
+        }
+
+        let tokens: [String: Pair]
+    }
+
+    @Test func standardPaletteIsTheLookRecordedBeforeThemes() throws {
+        let url = try #require(try fixtureURLs(in: "contracts/ui-theme").first { $0.lastPathComponent == "default-palette.json" })
+        let recorded = try JSONDecoder().decode(RecordedPalette.self, from: Data(contentsOf: url))
+        let palette = PickyThemePalette.standard
+
+        #expect(Set(recorded.tokens.keys) == Set(PickyColorToken.allCases.map(\.key)))
+        for token in PickyColorToken.allCases {
+            let pair = try #require(recorded.tokens[token.key], "no record for \(token.key)")
+            #expect(Self.hex8(palette.color(token, dark: false)) == pair.light, "\(token.key) light")
+            #expect(Self.hex8(palette.color(token, dark: true)) == pair.dark, "\(token.key) dark")
+        }
+    }
+
+    @Test func standardPaletteKeepsItsBodyTextReadable() {
+        let report = PickyThemeReport(document: nil, palette: .standard, onlyCustomized: false)
+        #expect(report.unreadable.isEmpty, "\(report.unreadable.map(\.message))")
+    }
+
+    // MARK: - Reading a theme someone applies
+
+    @Test func acceptsColorsForBothAppearancesOrOne() throws {
+        let result = try PickyThemeValidator.validate(Self.json("""
+        {"name": " Paper ", "colors": {"borderSubtle": "#B58900", "accentText": {"dark": "#93C5FD"}, "accentSubtle": "#268BD233"}}
+        """))
+
+        #expect(result.document.name == "Paper")
+        #expect(result.palette.color(.borderSubtle, dark: false).hex == "#B58900")
+        #expect(result.palette.color(.borderSubtle, dark: true).hex == "#B58900")
+        // Only the dark value was given: light keeps Picky's own.
+        #expect(result.palette.color(.accentText, dark: true).hex == "#93C5FD")
+        #expect(result.palette.color(.accentText, dark: false) == PickyThemePalette.standard.color(.accentText, dark: false))
+        #expect(result.palette.color(.accentSubtle, dark: false).hex == "#268BD233")
+        #expect(result.report.customized == [.borderSubtle, .accentText, .accentSubtle])
+    }
+
+    @Test func refusesWhatItCannotReadAndNamesEveryProblem() throws {
+        let found = try Self.issues("""
+        {"title": "x", "schemaVersion": 9, "name": "",
+         "colors": {"sufrace1": "#000000", "surface2": "blue", "surface3": {"night": "#000000"}, "surface4": {}, "accent": 3}}
+        """)
+
+        #expect(found.map(\.path) == [
+            "title", "schemaVersion", "name",
+            "colors.accent", "colors.sufrace1", "colors.surface2", "colors.surface3.night", "colors.surface4",
+        ])
+        #expect(found.first { $0.path == "colors.sufrace1" }?.message == "Unknown color. Did you mean surface1?")
+        #expect(try Self.issues("[]").map(\.path) == ["theme"])
+        #expect(try Self.issues(##"{"colors": {"surface1": "#FFF"}}"##).map(\.path) == ["colors.surface1"])
+    }
+
+    @Test func refusesTextThatCannotBeReadAndReportsWhatIsHardToRead() throws {
+        // Dark text on Picky's dark surfaces: nothing could be read.
+        let unreadable = try Self.issues(##"{"colors": {"textPrimary": {"dark": "#1B1D1C"}}}"##)
+        #expect(unreadable.map(\.path) == ["colors.textPrimary", "colors.textPrimary", "colors.textPrimary"])
+        #expect(unreadable.allSatisfy { $0.message.contains("dark appearance") })
+
+        // Readable, yet under the recommended contrast: applied and reported.
+        let dim = try PickyThemeValidator.validate(Self.json(##"{"colors": {"textPrimary": {"dark": "#727272"}}}"##))
+        #expect(dim.report.unreadable.isEmpty)
+        #expect(dim.report.lowContrast.map(\.foreground) == [.textPrimary, .textPrimary, .textPrimary])
+        #expect(dim.report.lowContrast.allSatisfy { $0.dark && $0.ratio >= 3 && $0.ratio < 4.5 })
+    }
+
+    @Test func reportsAControlRecoloredInPart() throws {
+        let result = try PickyThemeValidator.validate(Self.json(##"{"colors": {"accent": "#B45309", "accentHover": "#92400E"}}"##))
+        #expect(result.report.partialFamilies == [
+            PickyThemePartialFamily(changed: [.accent, .accentHover], unchanged: [.accentText, .accentSubtle]),
+        ])
+    }
+
+    // MARK: - Resolving
+
+    @Test func colorsThatFollowAnotherFollowItsThemeValueUnlessSet() {
+        let followed = PickyThemePalette(document: PickyThemeDocument(colors: ["success": .uniform("#00AA55")]))
+        #expect(followed.color(.diffAdditionBackground, dark: false).hex == "#00AA5529")
+        #expect(followed.color(.diffAdditionBackground, dark: true).hex == "#00AA5521")
+        #expect(!followed.isCustomized(.diffAdditionBackground, dark: true))
+
+        let set = PickyThemePalette(document: PickyThemeDocument(colors: [
+            "success": .uniform("#00AA55"), "diffAdditionBackground": .uniform("#11223344"),
+        ]))
+        #expect(set.color(.diffAdditionBackground, dark: true).hex == "#11223344")
+    }
+
+    @Test func storedThemeFromAnotherVersionDrawsWhatThisOneCanRead() throws {
+        let stored = Data(##"{"schemaVersion": 7, "colors": {"surface1": "#FDF6E3", "sidebar.glow": "#FF00FF", "surface2": "tomato"}, "radius": {"panel": 4}}"##.utf8)
+        let document = try JSONDecoder().decode(PickyThemeDocument.self, from: stored)
+        let palette = PickyThemePalette(document: document)
+
+        #expect(palette.customizedTokens == [.surface1])
+        #expect(palette.color(.surface2, dark: true) == PickyThemePalette.standard.color(.surface2, dark: true))
+    }
+
+    @Test func acceptedThemeIsStoredAndReadBackUnchanged() throws {
+        let document = try PickyThemeDocument.parse(Self.json("""
+        {"name": "Paper", "colors": {"surface1": "#FDF6E3", "accentText": {"light": "#1D4ED8", "dark": "#93C5FD"}, "info": {"dark": "#70B8FF"}}}
+        """))
+        let restored = try JSONDecoder().decode(PickyThemeDocument.self, from: JSONEncoder().encode(document))
+        #expect(restored == document)
+    }
+
+    // MARK: - The live store
+
+    private final class ChangeCounter: @unchecked Sendable {
+        var count = 0
+    }
+
+    @MainActor
+    private static func resolved(_ color: NSColor, dark: Bool) -> String {
+        var result = ""
+        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            result = color.usingColorSpace(.sRGB).map {
+                PickyThemeRGBA(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent, alpha: $0.alphaComponent).hex
+            } ?? "unresolved"
+        }
+        return result
+    }
+
+    @MainActor
+    @Test func applyingAThemeTellsSwiftUIAndRepaintsWhatAppKitAlreadyHolds() {
+        let store = PickyThemeStore()
+        // What an AppKit surface keeps: the color it was handed before the theme changed.
+        let held = NSColor(store.color(.surface1))
+        #expect(Self.resolved(held, dark: true) == "#171918")
+
+        let changes = ChangeCounter()
+        withObservationTracking({ _ = store.color(.surface1) }, onChange: { changes.count += 1 })
+        store.apply(PickyThemeDocument(name: "Paper", colors: ["surface1": .adaptive(light: "#FDF6E3", dark: "#002B36")]))
+
+        // SwiftUI: the read was tracked, and the value is a new one, so a view resolves it again.
+        #expect(changes.count == 1)
+        #expect(NSColor(store.color(.surface1)) !== held)
+        #expect(Self.resolved(NSColor(store.color(.surface1)), dark: false) == "#FDF6E3")
+        // AppKit: the color handed out earlier draws the new theme on its next redraw.
+        #expect(Self.resolved(held, dark: true) == "#002B36")
+        #expect(store.document?.name == "Paper")
+
+        store.apply(nil)
+        #expect(Self.resolved(held, dark: true) == "#171918")
+        #expect(store.document == nil)
+        #expect(store.revision == 2)
+    }
+}

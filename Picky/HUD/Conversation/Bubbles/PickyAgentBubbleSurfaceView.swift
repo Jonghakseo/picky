@@ -71,7 +71,7 @@ struct PickyAgentBubbleSurfaceView: NSViewRepresentable {
     }
 }
 
-final class PickyAgentBubbleSurfaceNSView: NSView {
+final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     private enum Metrics {
         static let horizontalPadding: CGFloat = 10
         static let verticalPadding: CGFloat = 8
@@ -173,6 +173,11 @@ final class PickyAgentBubbleSurfaceNSView: NSView {
     /// appearance here. Mirrors `PickyTerminalOverlay`'s appearance refresh.
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        applyHoverButtonAppearance()
+    }
+
+    /// The same snapshots go stale when the theme changes under an unchanged appearance.
+    func pickyThemeDidChange() {
         applyHoverButtonAppearance()
     }
 

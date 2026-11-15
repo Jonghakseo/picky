@@ -1718,6 +1718,67 @@ function checkRepeatForeverBoundary() {
   }
 }
 
+// A theme color (docs/ui-customization-plan.md) is read from the live theme each time it is drawn. A SwiftUI
+// `Color` kept in a `static let` is read once, so it stays at the theme that was in use then and the view
+// that draws it ignores every later theme. A `static let` may keep `NSColor(<token>)`: that color is
+// dynamic and looks its value up on each redraw. A CGColor or an alpha-adjusted NSColor is already resolved.
+const themeTokenPattern = /\b(?:DS\.(?:Colors|GroupAccent|Syntax)|PickyHubTheme\.Colors)\.(?!blue\d|overlayCursor)\w+/;
+// `NSColor(<token>)` with nothing chained after it: `.cgColor` or `.withAlphaComponent(...)` would resolve it for good.
+const liveNSColorOfToken = /\bNSColor\(\s*(?:DS\.(?:Colors|GroupAccent|Syntax)|PickyHubTheme\.Colors)\.\w+(?:\.opacity\([^()]*\))?\s*\)(?!\s*\.)/g;
+
+function staticThemeColorCaptures(source) {
+  const code = stripSwiftCommentsAndStrings(source);
+  const captures = [];
+  const declaration = /\bstatic\s+let\s+(\w+)[^=\n{]*=/g;
+  let match;
+  while ((match = declaration.exec(code)) !== null) {
+    // The initializer runs to the end of the line on which its brackets close.
+    let depth = 0;
+    let end = declaration.lastIndex;
+    for (; end < code.length; end += 1) {
+      const ch = code[end];
+      if (ch === "(" || ch === "[" || ch === "{") depth += 1;
+      else if (ch === ")" || ch === "]" || ch === "}") depth -= 1;
+      else if (ch === "\n" && depth <= 0) break;
+    }
+    const initializer = code.slice(declaration.lastIndex, end);
+    if (themeTokenPattern.test(initializer.replace(liveNSColorOfToken, ""))) captures.push(match[1]);
+  }
+  return captures;
+}
+
+function checkThemeColorCaptureBoundary() {
+  for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
+    for (const name of staticThemeColorCaptures(fs.readFileSync(file, "utf8"))) {
+      addError(
+        `${rel(file)}: static let ${name} keeps a theme color from the theme in use when it was first read, so it ignores ` +
+          "a theme applied later; make it a computed `static var`, or keep `NSColor(<token>)`, which stays live (see Picky/Theme/PickyThemeStore.swift).",
+      );
+    }
+  }
+  const blocked = [
+    "static let tint = DS.Colors.accent",
+    "private static let fill: Color = DS.GroupAccent.teal.opacity(0.2)",
+    "static let palette = Palette(\n    on: PickyHubTheme.Colors.action,\n    off: .clear\n)",
+    "static let stroke = NSColor(DS.Colors.borderSubtle).cgColor",
+    "static let dim = NSColor(DS.Colors.textPrimary).withAlphaComponent(0.4)",
+  ];
+  const allowed = [
+    "static var tint: Color { DS.Colors.accent }",
+    "static let surface = NSColor(DS.Colors.surface1)",
+    "static let wash = NSColor(PickyHubTheme.Colors.action.opacity(0.2))",
+    "static let code: [Kind: NSColor] = [\n    .keyword: NSColor(DS.Syntax.keyword),\n    .string: NSColor(DS.Syntax.string),\n]",
+    "static let cursor = DS.Colors.overlayCursorBlue.opacity(0.4)",
+    "static let scale = DS.Colors.blue500",
+    "static let gap = DS.Spacing.space2",
+    "// static let tint = DS.Colors.accent",
+    "static let width: CGFloat = 4\nvar tint: Color { DS.Colors.accent }",
+  ];
+  if (blocked.some((sample) => staticThemeColorCaptures(sample).length === 0) || allowed.some((sample) => staticThemeColorCaptures(sample).length > 0)) {
+    addError("Theme color capture boundary self-test failed.");
+  }
+}
+
 // The system switch and check box turn gray while their window is not the key window, so an
 // "on" switch in the HUD or in a Hub read beside another app looked off or disabled (2026-11).
 // Picky draws its own; the system styles stay only as the VoiceOver stand-in inside the owner.
@@ -2054,6 +2115,7 @@ function main() {
   if (process.argv.includes("--self-test=repeat-forever")) {
     checkRepeatForeverBoundary();
     checkSystemToggleStyleBoundary();
+    checkThemeColorCaptureBoundary();
     checkMcpPrefixedToolNames();
     checkSystemPromptWriters();
     finish();
@@ -2136,6 +2198,7 @@ function main() {
     checkAppStorageBoundary();
     checkRepeatForeverBoundary();
     checkSystemToggleStyleBoundary();
+    checkThemeColorCaptureBoundary();
     checkMcpPrefixedToolNames();
     checkSystemPromptWriters();
     checkTimeStepperBoundary();

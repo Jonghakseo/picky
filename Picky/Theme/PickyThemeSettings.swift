@@ -1,0 +1,104 @@
+//
+//  PickyThemeSettings.swift
+//  Picky
+//
+//  The `ui.theme` setting: how a theme arrives from `picky ui-theme-apply` (or `picky settings-set`)
+//  and what Picky answers with.
+//
+
+import Foundation
+
+nonisolated enum PickyThemeSettings {
+    static let key = "ui.theme"
+
+    /// Values that mean "Picky's own look" instead of a theme.
+    private static let standardLookWords: Set<String> = ["default", "reset", "none"]
+
+    /// Reads the value someone set `ui.theme` to. A theme object is checked in full
+    /// (`PickyThemeValidator`); nil is Picky's own look.
+    static func document(from value: JSONValue) throws -> PickyThemeDocument? {
+        switch value {
+        case .null:
+            return nil
+        case .string(let word) where standardLookWords.contains(word.lowercased()):
+            return nil
+        case .object:
+            do {
+                return try PickyThemeValidator.validate(value).document
+            } catch let error as PickyThemeValidationError {
+                throw PickySettingsCLIExposureError(
+                    code: "UI_THEME_INVALID",
+                    message: "The theme was not applied.\n" + (error.errorDescription ?? ""))
+            }
+        default:
+            throw PickySettingsCLIExposureError(
+                code: "UI_THEME_INVALID",
+                message: "ui.theme takes a theme object, or \"default\" for Picky's own look.")
+        }
+    }
+
+    static func json(_ document: PickyThemeDocument?) -> JSONValue {
+        guard let document else { return .null }
+        var object: [String: JSONValue] = [
+            "schemaVersion": .number(Double(document.schemaVersion)),
+            "colors": .object(document.colors.mapValues { entry in
+                switch entry {
+                case .uniform(let value):
+                    return .string(value)
+                case .adaptive(let light, let dark):
+                    var pair: [String: JSONValue] = [:]
+                    if let light { pair["light"] = .string(light) }
+                    if let dark { pair["dark"] = .string(dark) }
+                    return .object(pair)
+                }
+            }),
+        ]
+        if let name = document.name { object["name"] = .string(name) }
+        return .object(object)
+    }
+
+    /// What whoever applied the theme reads back: what changed and what is hard to read.
+    static func json(_ report: PickyThemeReport) -> JSONValue {
+        func finding(_ finding: PickyThemeContrastFinding) -> JSONValue {
+            .object([
+                "foreground": .string(finding.foreground.key),
+                "background": .string(finding.background.key),
+                "appearance": .string(finding.appearanceName),
+                "ratio": .number((finding.ratio * 100).rounded() / 100),
+                "recommended": .number(finding.minimum),
+            ])
+        }
+        return .object([
+            "name": report.name.map(JSONValue.string) ?? .null,
+            "customized": .array(report.customized.map { .string($0.key) }),
+            "tokenCount": .number(Double(PickyColorToken.allCases.count)),
+            "lowContrast": .array(report.lowContrast.map(finding)),
+            "partlyChanged": .array(report.partialFamilies.map { family in
+                .object([
+                    "changed": .array(family.changed.map { .string($0.key) }),
+                    "unchanged": .array(family.unchanged.map { .string($0.key) }),
+                ])
+            }),
+        ])
+    }
+
+    /// Every themable color with the value it has now and the value Picky gives it.
+    static func tokensJSON(palette: PickyThemePalette) -> JSONValue {
+        let standard = PickyThemePalette.standard
+        return .array(PickyColorToken.definitions.map { definition in
+            let token = definition.token
+            var object: [String: JSONValue] = [
+                "token": .string(definition.key),
+                "group": .string(definition.group.rawValue),
+                "summary": .string(definition.summary),
+                "light": .string(palette.color(token, dark: false).hex),
+                "dark": .string(palette.color(token, dark: true).hex),
+                "defaultLight": .string(standard.color(token, dark: false).hex),
+                "defaultDark": .string(standard.color(token, dark: true).hex),
+                "customized": .bool(palette.isCustomized(token, dark: false) || palette.isCustomized(token, dark: true)),
+            ]
+            if case .derived(let base, _, _) = definition.value { object["follows"] = .string(base.key) }
+            return .object(object)
+        })
+    }
+}

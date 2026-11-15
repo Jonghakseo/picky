@@ -9,6 +9,8 @@ enum PickySettingsCLIValueType: String, Equatable {
     case bool
     case string
     case `enum`
+    /// A JSON object, such as a theme.
+    case json
 }
 
 struct PickySettingsCLIEntry: Equatable {
@@ -39,7 +41,8 @@ enum PickySettingsCLIExposure {
     static let entries: [PickySettingsCLIEntry] = [
         .init(key: "hud.dockVisible", type: .bool, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Show or hide the Pickle dock."),
         .init(key: "hud.dockSizePreset", type: .enum, choices: PickyHUDDockSizePreset.allCases.map(\.rawValue), writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default dock size for displays without a saved size. Resize a dock directly to save its display-specific size."),
-        .init(key: "cursor.visible", type: .bool, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Show or hide the Picky cursor.")
+        .init(key: "cursor.visible", type: .bool, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Show or hide the Picky cursor."),
+        .init(key: PickyThemeSettings.key, type: .json, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Colors Picky draws with: a theme object, or \"default\" for Picky's own look. picky ui-theme-tokens lists the color names and picky ui-theme-apply takes a theme file.")
     ]
 
     static func entry(for key: String) throws -> PickySettingsCLIEntry {
@@ -70,6 +73,7 @@ enum PickySettingsCLIExposure {
             return .bool(settings.hudDockVisible)
         case "hud.dockSizePreset": return .string(settings.hudDockSizePreset.rawValue)
         case "cursor.visible": return .bool(settings.cursor.showPiCursor)
+        case PickyThemeSettings.key: return PickyThemeSettings.json(settings.uiTheme)
         default:
             throw error("SETTINGS_KEY_UNKNOWN", "Unknown Picky setting key: \(key)")
         }
@@ -123,6 +127,9 @@ enum PickySettingsCLIExposure {
             let next = toggle ? !settings.cursor.showPiCursor : try bool(value, for: key)
             settings.cursor.showPiCursor = next
             return .bool(next)
+        case PickyThemeSettings.key:
+            settings.uiTheme = try PickyThemeSettings.document(from: value)
+            return PickyThemeSettings.json(settings.uiTheme)
         default:
             throw error("SETTINGS_KEY_UNKNOWN", "Unknown Picky setting key: \(key)")
         }

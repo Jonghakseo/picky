@@ -1,0 +1,281 @@
+{
+  "description": "The colors Picky draws without a theme, as #RRGGBBAA per appearance. Recorded from the literals of Picky/DesignSystem.swift and Picky/Hub/PickyHubTheme.swift at 2c1b13cac, before those files began to read the live theme. PickyThemeTests holds PickyColorToken.definitions to this record, so a theme with no colors keeps the look the app had.",
+  "tokens": {
+    "background": {
+      "light": "#F7F8F8FF",
+      "dark": "#101211FF"
+    },
+    "surface1": {
+      "light": "#FFFFFFFF",
+      "dark": "#171918FF"
+    },
+    "surface2": {
+      "light": "#F0F1F1FF",
+      "dark": "#202221FF"
+    },
+    "surface3": {
+      "light": "#E5E7E6FF",
+      "dark": "#272A29FF"
+    },
+    "surface4": {
+      "light": "#D9DBDAFF",
+      "dark": "#2E3130FF"
+    },
+    "borderSubtle": {
+      "light": "#E1E3E2FF",
+      "dark": "#373B39FF"
+    },
+    "borderStrong": {
+      "light": "#C4C7C6FF",
+      "dark": "#444947FF"
+    },
+    "textPrimary": {
+      "light": "#1A1C1BFF",
+      "dark": "#ECEEEDFF"
+    },
+    "textBody": {
+      "light": "#333836FF",
+      "dark": "#D4D8D6FF"
+    },
+    "textSecondary": {
+      "light": "#525956FF",
+      "dark": "#ADB5B2FF"
+    },
+    "textTertiary": {
+      "light": "#8B928FFF",
+      "dark": "#6B736FFF"
+    },
+    "textOnAccent": {
+      "light": "#FFFFFFFF",
+      "dark": "#FFFFFFFF"
+    },
+    "accent": {
+      "light": "#2563EBFF",
+      "dark": "#2563EBFF"
+    },
+    "accentHover": {
+      "light": "#1D4ED8FF",
+      "dark": "#1D4ED8FF"
+    },
+    "accentText": {
+      "light": "#1D4ED8FF",
+      "dark": "#60A5FAFF"
+    },
+    "accentSubtle": {
+      "light": "#3B82F62E",
+      "dark": "#3B82F61A"
+    },
+    "dockShellScrim": {
+      "light": "#FFFFFFF0",
+      "dark": "#171918F0"
+    },
+    "destructive": {
+      "light": "#E5484DFF",
+      "dark": "#E5484DFF"
+    },
+    "destructiveText": {
+      "light": "#CC2329FF",
+      "dark": "#FF6369FF"
+    },
+    "success": {
+      "light": "#34D399FF",
+      "dark": "#34D399FF"
+    },
+    "successText": {
+      "light": "#047857FF",
+      "dark": "#34D399FF"
+    },
+    "diffAdditionBackground": {
+      "light": "#34D39929",
+      "dark": "#34D39921"
+    },
+    "diffDeletionBackground": {
+      "light": "#E5484D21",
+      "dark": "#E5484D26"
+    },
+    "diffAdditionEmphasis": {
+      "light": "#34D3994D",
+      "dark": "#34D3994D"
+    },
+    "diffDeletionEmphasis": {
+      "light": "#E5484D3D",
+      "dark": "#E5484D52"
+    },
+    "warning": {
+      "light": "#FFB224FF",
+      "dark": "#FFB224FF"
+    },
+    "warningText": {
+      "light": "#B45309FF",
+      "dark": "#F1A10DFF"
+    },
+    "caution": {
+      "light": "#F5D90AFF",
+      "dark": "#D9C20AFF"
+    },
+    "cautionText": {
+      "light": "#9E6C00FF",
+      "dark": "#CBB43CFF"
+    },
+    "info": {
+      "light": "#2563EBFF",
+      "dark": "#70B8FFFF"
+    },
+    "codeText": {
+      "light": "#1D4ED8FF",
+      "dark": "#9DC2FFFF"
+    },
+    "notification": {
+      "light": "#2563EBFF",
+      "dark": "#60A5FAFF"
+    },
+    "notificationText": {
+      "light": "#FFFFFFFF",
+      "dark": "#101211FF"
+    },
+    "floatingGradientPurple": {
+      "light": "#8F46EBFF",
+      "dark": "#8F46EBFF"
+    },
+    "groupAccent.teal": {
+      "light": "#059669FF",
+      "dark": "#34D399FF"
+    },
+    "groupAccent.amber": {
+      "light": "#D97706FF",
+      "dark": "#F1A10DFF"
+    },
+    "groupAccent.blue": {
+      "light": "#2563EBFF",
+      "dark": "#70B8FFFF"
+    },
+    "groupAccent.red": {
+      "light": "#DC2626FF",
+      "dark": "#FF6369FF"
+    },
+    "groupAccent.pink": {
+      "light": "#DB2777FF",
+      "dark": "#EC4899FF"
+    },
+    "groupAccent.purple": {
+      "light": "#7C3AEDFF",
+      "dark": "#A78BFAFF"
+    },
+    "groupAccent.gray": {
+      "light": "#71717AFF",
+      "dark": "#8C8C92FF"
+    },
+    "syntax.keyword": {
+      "light": "#CF222EFF",
+      "dark": "#FF7B72FF"
+    },
+    "syntax.string": {
+      "light": "#0A3069FF",
+      "dark": "#A5D6FFFF"
+    },
+    "syntax.comment": {
+      "light": "#6E7781FF",
+      "dark": "#8B949EFF"
+    },
+    "syntax.constant": {
+      "light": "#0550AEFF",
+      "dark": "#79C0FFFF"
+    },
+    "syntax.type": {
+      "light": "#953800FF",
+      "dark": "#FFA657FF"
+    },
+    "syntax.function": {
+      "light": "#8250DFFF",
+      "dark": "#D2A8FFFF"
+    },
+    "syntax.tag": {
+      "light": "#116329FF",
+      "dark": "#7EE787FF"
+    },
+    "hub.action": {
+      "light": "#5284FFFF",
+      "dark": "#6699FFFF"
+    },
+    "hub.actionHover": {
+      "light": "#3D73F5FF",
+      "dark": "#7FA8FFFF"
+    },
+    "hub.actionTint": {
+      "light": "#F7F9FFFF",
+      "dark": "#1C2233FF"
+    },
+    "hub.brand": {
+      "light": "#6699FFFF",
+      "dark": "#6699FFFF"
+    },
+    "hub.canvas": {
+      "light": "#FFFFFFFF",
+      "dark": "#151719FF"
+    },
+    "hub.surface": {
+      "light": "#F9FAFFFF",
+      "dark": "#1C1F24FF"
+    },
+    "hub.navHighlight": {
+      "light": "#F1F2FBFF",
+      "dark": "#262A31FF"
+    },
+    "hub.modal": {
+      "light": "#FFFFFFFF",
+      "dark": "#1F2227FF"
+    },
+    "hub.modalBackdrop": {
+      "light": "#13141985",
+      "dark": "#13141985"
+    },
+    "hub.border": {
+      "light": "#DCDFE6FF",
+      "dark": "#2F343BFF"
+    },
+    "hub.borderSoft": {
+      "light": "#EAEBF0FF",
+      "dark": "#272B31FF"
+    },
+    "hub.textPrimary": {
+      "light": "#131419FF",
+      "dark": "#F1F2F4FF"
+    },
+    "hub.textSecondary": {
+      "light": "#404040FF",
+      "dark": "#C5C9CFFF"
+    },
+    "hub.textTertiary": {
+      "light": "#808080FF",
+      "dark": "#8E949CFF"
+    },
+    "hub.muted": {
+      "light": "#8D8D97FF",
+      "dark": "#4B515AFF"
+    },
+    "hub.textOnAction": {
+      "light": "#FFFFFFFF",
+      "dark": "#FFFFFFFF"
+    },
+    "hub.success": {
+      "light": "#108D6FFF",
+      "dark": "#4CD6A9FF"
+    },
+    "hub.successBackground": {
+      "light": "#D7EEE4FF",
+      "dark": "#123A30FF"
+    },
+    "hub.dangerTint": {
+      "light": "#FFF8F8FF",
+      "dark": "#33201FFF"
+    },
+    "hub.badgeText": {
+      "light": "#595959FF",
+      "dark": "#B8BDC4FF"
+    },
+    "hub.barTrack": {
+      "light": "#E6E9F2FF",
+      "dark": "#2B3038FF"
+    }
+  }
+}

@@ -45,16 +45,18 @@ struct PickyMeetingActionRowStyle {
     var warning: Color
     var hairline: Color
 
-    static let hud = PickyMeetingActionRowStyle(
-        titleSize: 12.5, captionSize: 10.5, tagWeight: .semibold,
-        glyphSize: 13, ringSize: 12,
-        columnSpacing: DS.Spacing.space2 + 2, verticalPadding: DS.Spacing.space2 - 1,
-        chipHeight: 22, chipInset: DS.Spacing.space2, chipCornerRadius: DS.CornerRadius.control,
-        feedback: .hudHover, isTitleSelectable: false,
-        textPrimary: DS.Colors.textPrimary, textSecondary: DS.Colors.textSecondary, textTertiary: DS.Colors.textTertiary,
-        openCircle: DS.Colors.textTertiary, evidenceTime: DS.Colors.accentText,
-        accent: DS.Colors.accentText, success: DS.Colors.successText, warning: DS.Colors.warningText,
-        hairline: DS.Colors.borderSubtle)
+    static var hud: PickyMeetingActionRowStyle {
+        PickyMeetingActionRowStyle(
+            titleSize: 12.5, captionSize: 10.5, tagWeight: .semibold,
+            glyphSize: 13, ringSize: 12,
+            columnSpacing: DS.Spacing.space2 + 2, verticalPadding: DS.Spacing.space2 - 1,
+            chipHeight: 22, chipInset: DS.Spacing.space2, chipCornerRadius: DS.CornerRadius.control,
+            feedback: .hudHover, isTitleSelectable: false,
+            textPrimary: DS.Colors.textPrimary, textSecondary: DS.Colors.textSecondary, textTertiary: DS.Colors.textTertiary,
+            openCircle: DS.Colors.textTertiary, evidenceTime: DS.Colors.accentText,
+            accent: DS.Colors.accentText, success: DS.Colors.successText, warning: DS.Colors.warningText,
+            hairline: DS.Colors.borderSubtle)
+    }
 }
 
 struct PickyMeetingActionRowView: View {

@@ -5,6 +5,8 @@ The HUD is the visual source of truth, so this script only reads Swift sources:
 
   Picky/DesignSystem.swift            DS.Colors, GroupAccent, Integration, Spacing,
                                       CornerRadius, Elevation, Animation, StateLayer
+  Picky/Theme/PickyColorToken.swift   the values of the themable colors, which DesignSystem.swift
+                                      reads from the live theme (`.themed(.token)`)
   Picky/HUD/PickyHUDTypography.swift  text sizes and text roles
 
 Usage:
@@ -25,6 +27,7 @@ from pathlib import Path
 PROTO = Path(__file__).resolve().parent.parent
 REPO = PROTO.parents[2]
 DESIGN_SYSTEM = REPO / "Picky/DesignSystem.swift"
+THEME_TOKENS = REPO / "Picky/Theme/PickyColorToken.swift"
 TYPOGRAPHY = REPO / "Picky/HUD/PickyHUDTypography.swift"
 OUTPUT = PROTO / "tokens.css"
 
@@ -133,11 +136,49 @@ def iter_statements(source: str) -> list[Statement]:
 RGBA = tuple  # (r, g, b, a)
 
 
+def theme_defaults(source: str) -> dict[str, tuple[RGBA, RGBA]]:
+    """What each themable token draws without a theme, by Swift case name: the rows of `PickyColorToken.definitions`."""
+
+    def rgba(hex_value: str, alpha: float) -> RGBA:
+        return (int(hex_value[0:2], 16), int(hex_value[2:4], 16), int(hex_value[4:6], 16), round(alpha, 4))
+
+    def argument(arguments: str, label: str, default: str | None = None) -> str:
+        match = re.search(rf"\b{label}:\s*([^,]+)", arguments)
+        if match:
+            return match.group(1).strip()
+        if default is None:
+            raise ValueError(label)
+        return default
+
+    defaults: dict[str, tuple[RGBA, RGBA]] = {}
+    derived: list[tuple[str, str, float, float]] = []
+    for case, kind, arguments in re.findall(r'\.init\(\.(\w+), "[^"]+", \.\w+, \.(fixed|derived)\(([^)]*)\)', source):
+        try:
+            light_alpha = float(argument(arguments, "lightAlpha", "1"))
+            dark_alpha = float(argument(arguments, "darkAlpha", "1"))
+            if kind == "derived":
+                derived.append((case, argument(arguments, "from").lstrip("."), light_alpha, dark_alpha))
+                continue
+            light = argument(arguments, "light").strip('"').lstrip("#")
+            dark = argument(arguments, "dark").strip('"').lstrip("#")
+            defaults[case] = (rgba(light, light_alpha), rgba(dark, dark_alpha))
+        except ValueError as error:
+            warn(f"PickyColorToken.swift: {case} could not be read ({error})")
+    for case, base, light_alpha, dark_alpha in derived:
+        if base not in defaults:
+            warn(f"PickyColorToken.swift: {case} follows {base}, which has no fixed value")
+            continue
+        (lr, lg, lb, la), (dr, dg, db, da) = defaults[base]
+        defaults[case] = ((lr, lg, lb, round(la * light_alpha, 4)), (dr, dg, db, round(da * dark_alpha, 4)))
+    return defaults
+
+
 class ColorEvaluator:
     """Evaluates the small Color expression grammar used by DS tokens."""
 
     def __init__(self) -> None:
         self.values: dict[str, tuple[RGBA, RGBA]] = {}
+        self.themed = theme_defaults(THEME_TOKENS.read_text()) if THEME_TOKENS.exists() else {}
 
     def lookup(self, ident: str, enum: str) -> tuple[RGBA, RGBA] | None:
         candidates = [ident] if "." in ident else [f"{enum}.{ident}", ident]
@@ -225,6 +266,12 @@ class ColorEvaluator:
                 self.expect(")")
                 return (light[0], dark[1])
             raise ValueError("unsupported Color initializer")
+        if self.take(".themed(."):
+            token = self.ident()
+            self.expect(")")
+            if token not in self.themed:
+                raise ValueError(f"theme token {token}")
+            return self.themed[token]
         if self.take("."):
             name = self.ident()
             if name not in SYSTEM_COLORS:

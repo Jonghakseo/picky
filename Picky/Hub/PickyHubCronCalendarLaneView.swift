@@ -204,7 +204,7 @@ struct PickyCronLaneCellMarks: View {
 
 enum PickyCronLaneMarks {
     /// A run handed to a session reads as information, not as a success: what came of it is in that conversation.
-    static let deliveredColor = DS.Colors.info
+    static var deliveredColor: Color { DS.Colors.info }
 
     struct Count: Equatable {
         let outcome: PickyCronRunOutcome

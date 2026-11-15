@@ -49,15 +49,18 @@ final class PickySettingsControlHandler {
     private let settingsStore: PickySettingsStore
     private let mutationCoordinator: PickySettingsMutationCoordinator
     private let applyDockVisibility: DockVisibilityApplier
+    private let themeStore: PickyThemeStore
     private var pendingSetOperation: Task<Void, Never>?
 
     init(
         settingsStore: PickySettingsStore,
         mutationCoordinator: PickySettingsMutationCoordinator,
+        themeStore: PickyThemeStore = .shared,
         applyDockVisibility: @escaping DockVisibilityApplier
     ) {
         self.settingsStore = settingsStore
         self.mutationCoordinator = mutationCoordinator
+        self.themeStore = themeStore
         self.applyDockVisibility = applyDockVisibility
     }
 
@@ -76,10 +79,17 @@ final class PickySettingsControlHandler {
             guard let key = request.key else {
                 throw PickySettingsCLIExposureError(code: "SETTINGS_KEY_REQUIRED", message: "A Picky setting key is required.")
             }
-            return .object([
+            var result: [String: JSONValue] = [
                 "key": .string(key),
                 "value": try PickySettingsCLIExposure.currentValue(for: key, in: settingsStore.load())
-            ])
+            ]
+            if key == PickyThemeSettings.key {
+                // The theme in use, with the names a theme may set: all `picky ui-theme` needs in one answer.
+                let palette = themeStore.palette
+                result["theme"] = PickyThemeSettings.json(PickyThemeReport(document: themeStore.document, palette: palette))
+                result["tokens"] = PickyThemeSettings.tokensJSON(palette: palette)
+            }
+            return .object(result)
         case .set:
             return try await enqueueSet(request)
         }
@@ -136,14 +146,21 @@ final class PickySettingsControlHandler {
             applyDockVisibility(visible, request.displayId.flatMap(UInt32.init))
         }
 
-        return .object([
+        var result: [String: JSONValue] = [
             "key": .string(key),
             "value": persistedValue,
             "persisted": .bool(true),
             "applied": .bool(true),
             "restartRequired": .bool(entry.restartRequired),
             "revision": .number(Double(revision))
-        ])
+        ]
+        if key == PickyThemeSettings.key {
+            // Saved first, then drawn: every open window repaints here, without a restart.
+            let theme = committed.settings.uiTheme
+            themeStore.apply(theme)
+            result["theme"] = PickyThemeSettings.json(PickyThemeReport(document: theme, palette: themeStore.palette))
+        }
+        return .object(result)
     }
 
 }

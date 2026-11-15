@@ -998,16 +998,18 @@ struct PickyHubMeetingActionList: View {
 
 extension PickyMeetingActionRowStyle {
     /// The Hub's typography and colors for an action row.
-    static let hub = PickyMeetingActionRowStyle(
-        titleSize: PickyHubTheme.Typography.body, captionSize: PickyHubTheme.Typography.caption, tagWeight: .medium,
-        glyphSize: 15, ringSize: 14,
-        columnSpacing: 10, verticalPadding: 9,
-        chipHeight: 26, chipInset: 8, chipCornerRadius: PickyHubTheme.Radius.control,
-        feedback: .hubPress, isTitleSelectable: true,
-        textPrimary: PickyHubTheme.Colors.textPrimary, textSecondary: PickyHubTheme.Colors.textSecondary, textTertiary: PickyHubTheme.Colors.textTertiary,
-        openCircle: PickyHubTheme.Colors.textTertiary, evidenceTime: PickyHubTheme.Colors.action,
-        accent: PickyHubTheme.Colors.action, success: PickyHubTheme.Colors.success, warning: PickyHubTheme.Colors.warning,
-        hairline: PickyHubTheme.Colors.borderSoft)
+    static var hub: PickyMeetingActionRowStyle {
+        PickyMeetingActionRowStyle(
+            titleSize: PickyHubTheme.Typography.body, captionSize: PickyHubTheme.Typography.caption, tagWeight: .medium,
+            glyphSize: 15, ringSize: 14,
+            columnSpacing: 10, verticalPadding: 9,
+            chipHeight: 26, chipInset: 8, chipCornerRadius: PickyHubTheme.Radius.control,
+            feedback: .hubPress, isTitleSelectable: true,
+            textPrimary: PickyHubTheme.Colors.textPrimary, textSecondary: PickyHubTheme.Colors.textSecondary, textTertiary: PickyHubTheme.Colors.textTertiary,
+            openCircle: PickyHubTheme.Colors.textTertiary, evidenceTime: PickyHubTheme.Colors.action,
+            accent: PickyHubTheme.Colors.action, success: PickyHubTheme.Colors.success, warning: PickyHubTheme.Colors.warning,
+            hairline: PickyHubTheme.Colors.borderSoft)
+    }
 }
 
 /// Asked right after the user changed the speaker count of a meeting that already has a transcript: the count is saved, and only a

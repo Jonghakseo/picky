@@ -193,19 +193,9 @@ struct PickyDockMiniPickleGlyph: View {
 
     var body: some View {
         let color = PickyDockPickleStatusVisual.color(status)
-        Group {
-            if let asset = PickyDockPickleStatusVisual.statusAssetName(status) {
-                Image(asset)
-                    .resizable()
-                    .renderingMode(.template)
-                    .foregroundStyle(color)
-                    .scaledToFit()
-            } else {
-                PickleLogoGlyph()
-                    .fill(color, style: FillStyle(eoFill: true))
-            }
-        }
-        .frame(width: side, height: side)
+        let slot = PickyDockPickleStatusVisual.statusAssetName(status).flatMap(PickyImageSlot.init(assetName:)) ?? .pickle
+        PickyThemeGlyph(slot: slot, tint: color)
+            .frame(width: side, height: side)
     }
 }
 

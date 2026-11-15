@@ -2,7 +2,7 @@
 
 - 버전: 1.0
 - 작성일: 2026-11-15 (KST)
-- 상태: 1단계(색 테마) 구현. 2단계 이후는 사용자가 요청할 때 시작한다.
+- 상태: 1단계(색 테마)와 이미지 슬롯 구현. 2단계 이후는 사용자가 요청할 때 시작한다.
 - 코드 조사 기준: Picky `71a73ba9c`
 - 계기: "t3code처럼 Picky 구성요소 전체를 커스터마이징하게 하고, `picky-ui-customise` 스킬로 Picky가 스스로 UI를 바꿔 앱 재실행 없이 바로 반영하고 싶다. 이 계획을 검토하고, 사용자 개입 없이 동작 검증까지 할 수 있게 해 달라"는 요청(2026-11-15).
 
@@ -18,7 +18,7 @@
 - **임의 코드로 UI를 바꾸는 길은 닫는다.** 에이전트가 컴파일한 Swift를 실행 중인 앱에 넣으려면 library validation을 꺼야 하고, 그 앱은 Keychain과 화면 기록 권한을 쥐고 있다(7.3절).
 - **사람 없이 검증할 수 있다.** 테마가 화면에 닿았는지는 픽셀로, 기본 모습이 그대로인지는 테마 도입 전 코드에서 기록한 팔레트로 판정한다(6절).
 
-1단계는 색이다. 색 참조 3,442곳 중 3,293곳(95.7%)이 이미 `DS.Colors`와 `PickyHubTheme.Colors` 토큰을 거치고 있어서, 토큰 69개를 열면 독, 대화, 리뷰 창, Hub의 색 대부분이 따라온다.
+1단계는 색이며, 후속 요청으로 이미지 슬롯 12개를 추가했다. 색 참조 3,442곳 중 3,293곳(95.7%)이 이미 `DS.Colors`와 `PickyHubTheme.Colors` 토큰을 거치고 있어서, 토큰 69개를 열면 독, 대화, 리뷰 창, Hub의 색 대부분이 따라온다.
 
 ## 2. t3code가 실제로 하는 것
 
@@ -91,6 +91,11 @@ Picky가 가져올 것은 다섯 가지다. 색 역할을 이름으로 내놓는
   "colors": {
     "accent": "#B45309",
     "surface1": { "light": "#FDF6E3", "dark": "#1F1B16" }
+  },
+  "images": {
+    "cursor.normal": "./cat.svg",
+    "pickle": { "file": "./pickle.png", "rendering": "original" },
+    "logo.menuBar": { "symbol": "pawprint.fill" }
   }
 }
 ```
@@ -100,11 +105,16 @@ Picky가 가져올 것은 다섯 가지다. 색 역할을 이름으로 내놓는
 - 토큰 이름은 `DS` 속성 이름과 같다. Hub는 `hub.`, 독 그룹색은 `groupAccent.`, 코드 색은 `syntax.`을 붙인다. `picky ui-theme-tokens`가 정본이다. 이름은 공개 계약이라 바꾸면 사용자의 테마가 깨진다.
 - `diff*`와 `dockShellScrim`은 각각 `success`/`destructive`와 `surface1`을 따라간다. 따로 주면 그 값을 쓴다.
 
+이미지는 파일 경로 문자열 또는 `file`/`symbol` 중 하나를 가진 객체다. 기본 `template`은 알파를 모양으로 쓰고 기존 상태 색으로 칠한다. `original`은 원래 색을 쓰지만 글로우·강조·처리 펄스는 실루엣을 유지한다. `logo.menuBar`는 항상 template이며 original 지정은 거절한다.
+
+커서 표정 4개는 `cursor.normal`, 피클 상태 3개는 `pickle`로 대체된다. 테마에 둘 다 없으면 번들 그림을 쓴다. Hub는 `logo.hub`, `logo.hubSymbol`이다. 파일은 PNG/JPEG/HEIC/TIFF/GIF/PDF/SVG, 최대 4 MB이며 NSImage로 읽혀야 한다. 상대 경로는 CLI가 테마 파일의 폴더 기준으로 풀고, 표준 입력이면 cwd를 쓴다. `~/`도 지원한다.
+
 적용할 때와 읽어 올 때의 엄격함이 다르다.
 
 | | 누군가 적용하는 테마 | 저장돼 있던 테마 |
 | --- | --- | --- |
 | 모르는 색 이름, 잘못된 색 | 전체 거절, 문제를 전부 나열 | 건너뛰고 읽을 수 있는 것만 그림 |
+| 모르는 이미지 슬롯, 읽을 수 없는 파일 | 전체 거절, 문제 경로 나열 | 해당 항목을 건너뛰고 대체 슬롯 또는 번들 그림 사용 |
 | 이유 | 조용히 빠뜨리면 적용된 것처럼 보인다 | 다른 버전이 저장한 테마 때문에 앱이 못 뜨면 안 된다 |
 
 ## 5. 구조
@@ -127,6 +137,8 @@ flowchart LR
 - `Picky/Theme/PickyThemeDocument.swift`: 문서 모델과 엄격한 파서. 오류는 경로와 함께 전부 모은다(`colors.sufrace1: Unknown color. Did you mean surface1?`).
 - `Picky/Theme/PickyThemePalette.swift`: 문서를 두 외관의 색으로 푼다. 대비 검사와 보고서.
 - `Picky/Theme/PickyThemeStore.swift`: 실행 중인 테마. SwiftUI와 AppKit에 변경을 알린다.
+- `Picky/Theme/PickyImageSlot.swift`, `PickyThemeGlyph.swift`: 공개 이미지 슬롯, 대체 규칙과 공통 그리기.
+- `Picky/Theme/PickyThemeImageLibrary.swift`: 적용 전 검사와 `<app support>/ThemeImages/<sha256>.<ext>` 복사. 저장 문서는 복사본의 절대 경로를 쓴다. 적용·초기화 뒤 미참조 파일을 지운다.
 - `Picky/Theme/PickyThemeSettings.swift`: `ui.theme` 설정 값과 응답 JSON.
 - `DesignSystem.swift`, `PickyHubTheme.swift`: 색 리터럴 대신 `.themed(.token)`을 읽는다.
 
@@ -134,7 +146,7 @@ flowchart LR
 
 새 프로토콜 메시지를 만들지 않았다. 테마는 Mac 앱이 소유한 화면 설정이라 기존 설정 제어 경로(`setPickySettings` → 앱 → `completePickySettingsRequest`)에 `ui.theme` 키로 실었다. 앱은 검사하고, `settings.json`에 저장하고, 저장이 끝난 뒤 화면에 적용하고, 무엇이 바뀌었는지 답한다.
 
-`picky ui-theme-show`, `-tokens`, `-apply <file>`, `-reset`은 이 키를 읽고 쓰는 얇은 명령이다(`agentd/src/cli/ui-theme-cli.ts`). 색 이름은 앱만 안다. CLI와 데몬은 모른다.
+`picky ui-theme-show`, `-tokens`, `-apply <file>`, `-reset`은 이 키를 읽고 쓰는 얇은 명령이다(`agentd/src/cli/ui-theme-cli.ts`). 색 이름과 이미지 슬롯은 앱만 안다. CLI와 데몬은 모른다.
 
 스냅샷 PNG, 테마 여러 개 보관처럼 설정 하나로 표현되지 않는 기능이 생기면 그때 전용 슬라이스로 옮긴다. 스킬이 쓰는 명령 이름은 그대로 둘 수 있다.
 
@@ -172,6 +184,8 @@ flowchart LR
 
 - 가드: `deliveredColor`를 `static let`으로 되돌리자 오류가 8건으로 늘었다.
 - 3번: 첫 실행에서 Hub의 옛 색 픽셀 0개 조건은 통과했고, 새 색 픽셀 수가 옛 색 픽셀 수와 정확히 같아야 한다는 조건은 0.003~11% 차이로 실패했다. 안티에일리어싱 경계가 우연히 정확한 색에 떨어지는 픽셀 때문이라 면은 1% 안, 글자는 절반 이상으로 고쳤다.
+
+이미지 검증은 `PickyThemeImageLibraryTests`와 같은 렌더 스위트에 있다. PNG fixture를 다시 읽어 불투명·투명 픽셀을 확인한 뒤 사용한다. 슬롯 12개 모두 기본 그림이 빈 화면이 아님을 확인하고 이전 그리기와 픽셀을 비교한다. 같은 뷰에서 original·template·대체 슬롯·초기화를 확인한다. 상속 foreground와 original 이미지의 실루엣도 별도로 검사한다. SVG 디코드, 복사·정리, 잘못된 파일의 전체 거절, CLI 경로 해석과 이미지 보고도 검증한다.
 
 ### 6.1 이 게이트가 증명하지 않는 것
 
@@ -213,7 +227,7 @@ Undo: picky ui-theme-reset
 ### 7.3 닫아 둔 길
 
 - **Swift 코드 주입.** hardened runtime은 Apple이나 같은 Team ID가 서명한 라이브러리만 올린다. 끄려면 `com.apple.security.cs.disable-library-validation`이 필요하고, Apple은 이 권한을 켠 앱에 Gatekeeper가 추가 검사를 한다고 적는다([문서](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-library-validation)). 그 앱이 Vault 값과 화면·접근성 권한을 갖고 있다.
-- **테마 안의 URL, 파일 경로, 스크립트.** 문서에 그런 필드가 없다. 모르는 필드는 거절한다.
+- **테마 안의 URL과 스크립트.** 원격 URL 다운로드나 코드 실행은 하지 않는다. 로컬 이미지 파일 경로는 검사 후 복사하는 입력으로만 받는다. 모르는 필드는 거절한다.
 
 ### 7.4 아직 없는 보호
 
@@ -223,7 +237,7 @@ Undo: picky ui-theme-reset
 
 | 단계 | 여는 것 | 상태 | 어려운 점 |
 | --- | --- | --- | --- |
-| 1 | 색 69개 | 구현 | |
+| 1 | 색 69개, 이미지 슬롯 12개 | 구현 | 이미지 파일은 앱 보관소로 복사 |
 | 2 | 글꼴(패밀리, 굵기 단계), 모서리 반경 | 미착수 | `PickyHUDTypography` 638곳과 Hub 타이포그래피는 한곳에 모여 있다. 반경은 클립과 히트 영역에 쓰인다. |
 | 3 | 컴포넌트 슬롯: 말풍선, 독 행, 카드 같은 이름 붙은 요소의 배경, 테두리, 패딩, 숨김 | 미착수 | t3code의 `data-slot`에 해당한다. 컴포넌트마다 손이 간다. 승인 화면 보호가 먼저다. |
 | 4 | 간격과 밀도 | 미착수 | `DS.Spacing` 996곳이 패널 배치, 독 길이 계산, 잉크 통과 영역 같은 뷰 밖 기하 계산에 쓰인다. 실행 중에 바꾸면 그 계약이 깨진다. 프리셋 몇 개로 여는 편이 맞다. |
@@ -235,7 +249,7 @@ Undo: picky ui-theme-reset
 
 한계:
 
-- 색만 바뀐다. 글꼴, 크기, 간격, 반경, 배치는 그대로다.
+- 색과 이미지 슬롯만 바뀐다. 글꼴, 크기, 간격, 반경, 배치는 그대로다.
 - 테마 밖의 색: 터미널(SwiftTerm 자체 팔레트), 화면 위 커서와 활동 칩, 취소 pill, 가이드 pill, 리포트·터미널 패널 배경(`PickyAppearancePanelChrome`), 그림자, 외부 브랜드 색. 색 참조로는 149곳(4.3%)이다.
 - 폰 웹 앱은 따라오지 않는다. `agentd/web`의 `tokens.css`는 개발 때 생성한 정적 파일이다.
 - 테마는 하나만 저장된다. 이름 붙여 여러 개 두고 고르는 기능은 없다.
@@ -250,6 +264,9 @@ Undo: picky ui-theme-reset
 4. **HUD 성능 실측**을 지금 할지. 3.3의 수치는 스파이크 값이다.
 
 ## 10. 구현 기록 (1단계)
+
+- 이미지 슬롯은 `PickyThemeStore`의 Observation으로 갱신한다. 메뉴 막대는 테마 변경 알림에서 이미지를 다시 설정한다. 기본 번들 그림과 크기는 유지한다.
+- 파일 검사는 설정 저장 전에 끝낸다. 저장 mutation 안에서는 파일을 복사하지 않는다. 앱 재실행 없이 적용하며, 저장한 문서는 원본 파일 삭제 뒤에도 유효하다.
 
 - 토큰 표는 기록한 팔레트에서 생성했다. 따라가는 토큰(`diff*`, `dockShellScrim`)은 기록값이 기준 색에 불투명도를 곱한 값과 같은지 생성할 때 확인했다.
 - `PickyHubWindowChrome.backgroundColor()`는 `hub.canvas`의 복사본이었다. 토큰을 읽게 하고, 창이 배경색을 다시 받도록 테마 변경 알림에 다시 넣는다.

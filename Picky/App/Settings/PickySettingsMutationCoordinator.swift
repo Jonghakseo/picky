@@ -88,6 +88,7 @@ final class PickySettingsControlHandler {
                 let palette = themeStore.palette
                 result["theme"] = PickyThemeSettings.json(PickyThemeReport(document: themeStore.document, palette: palette))
                 result["tokens"] = PickyThemeSettings.tokensJSON(palette: palette)
+                result["imageSlots"] = PickyThemeSettings.imageSlotsJSON(document: themeStore.document)
             }
             return .object(result)
         case .set:
@@ -126,10 +127,22 @@ final class PickySettingsControlHandler {
             }
         }
 
+        let imageLibrary = PickyThemeImageLibrary(
+            appSupportRoot: settingsStore.appSupportRoot)
+        let importedValue: JSONValue
+        if key == PickyThemeSettings.key {
+            do {
+                importedValue = PickyThemeSettings.json(try imageLibrary.importing(PickyThemeSettings.document(from: value)))
+            } catch let error as PickyThemeValidationError {
+                throw PickySettingsCLIExposureError(code: "UI_THEME_INVALID", message: "The theme was not applied.\n" + (error.errorDescription ?? ""))
+            }
+        } else {
+            importedValue = value
+        }
         let committed = try await mutationCoordinator.applyPatchReturningSettings { settings in
             _ = try PickySettingsCLIExposure.apply(
                 key: key,
-                value: value,
+                value: importedValue,
                 toggle: request.toggle ?? false,
                 displayId: request.displayId,
                 to: &settings
@@ -158,6 +171,8 @@ final class PickySettingsControlHandler {
             // Saved first, then drawn: every open window repaints here, without a restart.
             let theme = committed.settings.uiTheme
             themeStore.apply(theme)
+            // Cleanup failure must not report a persisted, visible theme as rejected.
+            try? imageLibrary.removeUnreferenced(by: theme)
             result["theme"] = PickyThemeSettings.json(PickyThemeReport(document: theme, palette: themeStore.palette))
         }
         return .object(result)

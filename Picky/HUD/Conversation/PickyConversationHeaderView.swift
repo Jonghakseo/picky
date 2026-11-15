@@ -507,15 +507,10 @@ struct PickyConversationHeaderView: View {
             .frame(width: 22, height: 22)
             .overlay {
                 if isScreenContextArmed {
-                    Image("PickyCursorNormal")
-                        .resizable()
-                        .renderingMode(.template)
-                        .foregroundStyle(DS.Colors.accentText)
-                        .scaledToFit()
+                    PickyThemeGlyph(slot: .cursorNormal, tint: DS.Colors.accentText)
                         .frame(width: 15.5, height: 15.5)
                 } else {
-                    PickleLogoGlyph()
-                        .fill(statusColor, style: FillStyle(eoFill: true))
+                    PickyThemeGlyph(slot: .pickle, tint: statusColor)
                         .frame(width: 15, height: 15)
                 }
             }

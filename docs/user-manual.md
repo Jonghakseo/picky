@@ -1560,10 +1560,10 @@ The Picky main agent can also run these commands itself: asking Picky to "hide t
 
 #### Themes
 
-Ask Picky, or a Pickle, to change Picky's colors ("give Picky a warm paper look", "make the buttons amber"). It writes a theme and applies it with the commands below. Every open Picky window repaints at once; Picky is not restarted, and the theme is still there after the next launch. Ask for Picky's own look to undo it.
+Ask Picky, or a Pickle, to change Picky's colors or icons ("give Picky a warm paper look", "make the pointer mascot a cat"). It writes a theme and applies it with the commands below. Every open Picky window repaints at once; Picky is not restarted, and the theme is still there after the next launch. Ask for Picky's own look to undo it.
 
 ```bash
-picky ui-theme-tokens                 # every color a theme can change, with its light / dark value and where it shows
+picky ui-theme-tokens                 # colors and image slots, with where they show
 picky ui-theme-tokens --group hub
 picky ui-theme-show                   # the theme in use, or Picky's own look
 picky ui-theme-apply ./paper.json     # check, save, and repaint; "-" reads the theme from standard input
@@ -1585,7 +1585,26 @@ A theme is a JSON object. Colors it leaves out keep Picky's own values:
 - A color is `#RRGGBB` or `#RRGGBBAA`. One value is used in light and dark appearance; `light` and `dark` give each its own.
 - Names without a prefix color the dock, conversations, popovers, and the review window. `hub.` names color the Hub, `groupAccent.` the dock group colors, and `syntax.` the code colors of the review window.
 - Picky refuses a theme as a whole when it has an unknown color name, a malformed color, or body text that cannot be read on its surface (a contrast under 3), and names every problem. A theme that is readable but under the recommended contrast is applied, and the answer lists those pairs.
-- Only colors change. Fonts, sizes, spacing, and layout stay as they are, and the terminal view, the on-screen cursor and its chips, and the phone web app keep their own colors.
+- Colors and named image slots change. Fonts, sizes, spacing, and layout stay as they are. The terminal view, cursor status colors and chips, and the phone web app keep their own colors.
+
+Add `images` to replace the pointer mascot, Pickle icons, or brand marks:
+
+```json
+{
+  "name": "Cat",
+  "images": {
+    "cursor.normal": "./cat.svg",
+    "pickle": { "file": "./pickle.png", "rendering": "original" },
+    "logo.menuBar": { "symbol": "pawprint.fill" }
+  }
+}
+```
+
+Picky can create an SVG for you. Files may be PNG, JPEG, HEIC, TIFF, GIF, PDF, or SVG, at most 4 MB each. Relative paths start at the theme file's folder (the working directory for standard input); `~/` starts at your home folder. Picky copies the images, so the original files need not stay there.
+
+`template` is the default rendering mode and uses Picky's existing tint; `original` keeps the image's colors. The menu bar icon only accepts `template`. Glow and pulse layers keep their tinted silhouettes even for an original-color image.
+
+The four cursor expressions fall back to the theme's `cursor.normal`; waiting, blocked, and failed Pickle icons fall back to its `pickle`. If neither is set, Picky uses its bundled image. `logo.hub` and `logo.hubSymbol` replace the Hub marks. `picky ui-theme-tokens` lists all 12 slots. An unknown slot, invalid symbol, or unreadable file refuses the whole theme. Applying another theme or resetting removes imported files no longer used.
 
 ## 14. Common workflows
 

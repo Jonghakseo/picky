@@ -33,6 +33,42 @@ struct PickyThemeTests {
         return String(format: "#%02X%02X%02X%02X", byte(color.red), byte(color.green), byte(color.blue), byte(color.alpha))
     }
 
+    @Test func unknownImageHintsOnlySuggestNearbyNames() throws {
+        for (key, expected) in [("cursor.nomal", "Did you mean cursor.normal?"),
+                                ("unrelated-image-name", "picky ui-theme-tokens lists the image slots.")] {
+            do {
+                _ = try PickyThemeDocument.parse(.object(["images": .object([key: .string("cat.png")])]))
+                Issue.record("Unknown image accepted")
+            } catch let error as PickyThemeValidationError {
+                #expect(error.issues.first?.message.contains(expected) == true)
+            }
+        }
+    }
+
+    @Test func imageSourcesParseStrictlyAndStoredUnknownSlotsAreSkipped() throws {
+        let document = try PickyThemeDocument.parse(Self.json(#"{"images":{"cursor.normal":"./cat.svg","pickle":{"file":"/tmp/pickle.png","rendering":"original"},"logo.menuBar":{"symbol":"pawprint.fill"}}}"#))
+        #expect(document.images["cursor.normal"] == .init(file: "./cat.svg"))
+        #expect(document.images["pickle"]?.rendering == .original)
+        #expect(document.images["logo.menuBar"]?.symbol == "pawprint.fill")
+        let stored = try JSONDecoder().decode(PickyThemeDocument.self, from: Data(#"{"images":{"unknown":"x.png","pickle":{"symbol":"pawprint.fill"},"cursor.normal":{"file":42}}}"#.utf8))
+        #expect(Set(stored.images.keys) == ["pickle"])
+        #expect(try JSONDecoder().decode(PickyThemeDocument.self, from: JSONEncoder().encode(document)) == document)
+    }
+
+    @Test(arguments: [
+        (#"{"images":[]}"#, "images"),
+        (#"{"images":{"logo.menuBar":{"symbol":"star","rendering":"original"}}}"#, "images.logo.menuBar.rendering"),
+        (#"{"images":{"cursor.nomal":"cat.svg"}}"#, "images.cursor.nomal"),
+        (#"{"images":{"pickle":{"file":"a.png","symbol":"star"}}}"#, "images.pickle"),
+        (#"{"images":{"pickle":{}}}"#, "images.pickle"),
+        (#"{"images":{"pickle":{"file":42}}}"#, "images.pickle.file"),
+        (#"{"images":{"pickle":{"file":"a.png","rendering":"other"}}}"#, "images.pickle.rendering"),
+        (#"{"images":{"pickle":{"symbol":"star","extra":true}}}"#, "images.pickle.extra"),
+    ])
+    func invalidImageSourcesNameTheirPath(input: String, path: String) throws {
+        #expect(try Self.issues(input).contains { $0.path == path })
+    }
+
     // MARK: - The look without a theme
 
     private struct RecordedPalette: Decodable {

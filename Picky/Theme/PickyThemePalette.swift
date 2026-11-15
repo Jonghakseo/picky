@@ -93,6 +93,7 @@ nonisolated struct PickyThemePartialFamily: Equatable, Sendable {
 /// What Picky tells whoever applied a theme: what it changed and what is hard to read.
 nonisolated struct PickyThemeReport: Equatable, Sendable {
     let name: String?
+    let images: [String: PickyThemeImageSource]
     /// Tokens the theme sets.
     let customized: [PickyColorToken]
     /// Text that cannot be read. A theme with any of these is refused.
@@ -140,6 +141,7 @@ nonisolated struct PickyThemeReport: Equatable, Sendable {
     ///   appearance. Picky's own values are not the theme author's to fix.
     init(document: PickyThemeDocument?, palette: PickyThemePalette, onlyCustomized: Bool = true) {
         name = document?.name
+        images = document?.images ?? [:]
         customized = palette.customizedTokens
 
         var unreadable: [PickyThemeContrastFinding] = []

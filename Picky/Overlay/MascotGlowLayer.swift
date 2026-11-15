@@ -19,11 +19,8 @@ struct MascotGlowLayer: View, Equatable {
     let glowBlur: Double
 
     var body: some View {
-        Image(assetName)
-            .resizable()
-            .renderingMode(.template)
-            .foregroundStyle(tint.opacity(glowOpacity))
-            .scaledToFit()
+        PickyThemeGlyph(slot: PickyImageSlot(assetName: assetName) ?? .cursorNormal,
+                        tint: tint.opacity(glowOpacity), silhouette: true)
             .frame(width: CGFloat(glowSize), height: CGFloat(glowSize))
             .blur(radius: CGFloat(glowBlur))
     }

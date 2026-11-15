@@ -55,15 +55,17 @@ nonisolated struct PickyThemeDocument: Codable, Equatable, Sendable {
     var name: String?
     /// Token key (`PickyColorToken.key`) to the color the theme draws there.
     var colors: [String: PickyThemeColorEntry]
+    var images: [String: PickyThemeImageSource]
 
-    init(schemaVersion: Int = PickyThemeDocument.currentSchemaVersion, name: String? = nil, colors: [String: PickyThemeColorEntry]) {
+    init(schemaVersion: Int = PickyThemeDocument.currentSchemaVersion, name: String? = nil, colors: [String: PickyThemeColorEntry], images: [String: PickyThemeImageSource] = [:]) {
         self.schemaVersion = schemaVersion
         self.name = name
         self.colors = colors
+        self.images = images
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, name, colors
+        case schemaVersion, name, colors, images
     }
 
     /// Reads a theme Picky saved earlier. A stored theme may come from another version of Picky,
@@ -73,6 +75,15 @@ nonisolated struct PickyThemeDocument: Codable, Equatable, Sendable {
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchemaVersion
         name = try container.decodeIfPresent(String.self, forKey: .name)
         colors = try container.decodeIfPresent([String: PickyThemeColorEntry].self, forKey: .colors) ?? [:]
+        images = [:]
+        if let entries = try? container.decode([String: JSONValue].self, forKey: .images) {
+            for (key, value) in entries where PickyImageSlot(key: key) != nil {
+                var issues: [PickyThemeIssue] = []
+                if let source = PickyThemeImageSource.parse(value, path: "images.\(key)", issues: &issues) {
+                    images[key] = source
+                }
+            }
+        }
     }
 }
 
@@ -105,8 +116,8 @@ nonisolated extension PickyThemeDocument {
         }
         var issues: [PickyThemeIssue] = []
 
-        for key in root.keys.sorted() where !["schemaVersion", "name", "colors"].contains(key) {
-            issues.append(.init(path: key, message: "Unknown field. A theme has name, colors, and schemaVersion."))
+        for key in root.keys.sorted() where !["schemaVersion", "name", "colors", "images"].contains(key) {
+            issues.append(.init(path: key, message: "Unknown field. A theme has name, colors, images, and schemaVersion."))
         }
 
         var schemaVersion = currentSchemaVersion
@@ -152,8 +163,35 @@ nonisolated extension PickyThemeDocument {
             }
         }
 
+        var images: [String: PickyThemeImageSource] = [:]
+        if let value = root["images"] {
+            if case .object(let entries) = value {
+                for key in entries.keys.sorted() {
+                    guard let entry = entries[key] else { continue }
+                    guard PickyImageSlot(key: key) != nil else {
+                        let nearest = PickyImageSlot.allCases.min {
+                            editDistance(key.lowercased(), $0.key.lowercased()) < editDistance(key.lowercased(), $1.key.lowercased())
+                        }
+                        let hint: String
+                        if let nearest, editDistance(key.lowercased(), nearest.key.lowercased()) <= max(2, key.count / 3) {
+                            hint = " Did you mean \(nearest.key)?"
+                        } else {
+                            hint = " picky ui-theme-tokens lists the image slots."
+                        }
+                        issues.append(.init(path: "images.\(key)", message: "Unknown image slot." + hint))
+                        continue
+                    }
+                    images[key] = PickyThemeImageSource.parse(entry, path: "images.\(key)", issues: &issues)
+                    if key == PickyImageSlot.menuBar.key, images[key]?.rendering == .original {
+                        issues.append(.init(path: "images.\(key).rendering", message: "The menu bar icon is always drawn as a template."))
+                    }
+                }
+            } else {
+                issues.append(.init(path: "images", message: "Use an object of image slot to file or symbol."))
+            }
+        }
         guard issues.isEmpty else { throw PickyThemeValidationError(issues: issues) }
-        return PickyThemeDocument(schemaVersion: schemaVersion, name: name, colors: colors)
+        return PickyThemeDocument(schemaVersion: schemaVersion, name: name, colors: colors, images: images)
     }
 
     private static func parseEntry(

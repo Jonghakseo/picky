@@ -40,9 +40,7 @@ struct PickyHubSidebarView: View {
             // dashboard is open.
             let isHomeSelected = navigator.selectedPage == .dashboard
             Button { navigator.select(.dashboard) } label: {
-                Image("PickyHubBrandLogo")
-                    .resizable()
-                    .scaledToFit()
+                PickyThemeGlyph(slot: .hub)
                     .frame(width: 128)
                     .frame(minHeight: PickyHubTheme.Control.minimumHeight)
                     .padding(.horizontal, DS.Spacing.space1)

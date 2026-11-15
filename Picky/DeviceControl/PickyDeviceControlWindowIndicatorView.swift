@@ -109,9 +109,9 @@ struct PickyDeviceControlOperatorTag: View {
     @ViewBuilder private var icon: some View {
         switch operatorInfo.kind {
         case .mainAgent:
-            Image("PickyCursorNormal").resizable().renderingMode(.template).scaledToFit().frame(width: 13, height: 13)
+            PickyThemeGlyph(slot: .cursorNormal).frame(width: 13, height: 13)
         case .pickle:
-            PickleLogoGlyph().fill(isWaiting ? DS.Colors.overlayCursorBlue : Color.white, style: FillStyle(eoFill: true)).frame(width: 13, height: 13)
+            PickyThemeGlyph(slot: .pickle, tint: isWaiting ? DS.Colors.overlayCursorBlue : Color.white).frame(width: 13, height: 13)
         case .external:
             Image(systemName: "terminal").pickyFont(size: 11, weight: .semibold)
         }

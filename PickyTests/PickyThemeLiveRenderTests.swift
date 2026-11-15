@@ -20,6 +20,79 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PickyThemeLiveRenderTests {
+    @Test(arguments: PickyImageSlot.allCases)
+    func imageSlotsRepaintInPlaceAndResetToTheirOriginalDrawing(slot: PickyImageSlot) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let solid = root.appendingPathComponent("solid.png")
+        let mask = root.appendingPathComponent("mask.png")
+        try PickyThemeImageLibraryTests.writeImage(to: solid)
+        try PickyThemeImageLibraryTests.writeImage(to: mask, halfMask: true)
+        let store = PickyThemeStore.shared
+        store.apply(nil)
+        defer { store.apply(nil) }
+        let size = CGSize(width: 32, height: 32)
+        let mounted = PickyMountedThemeView(PickyThemeGlyph(slot: slot, tint: Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)).frame(width: 32, height: 32).background(Color.white), size: size, dark: false)
+        let original: AnyView
+        if slot == .pickle {
+            original = AnyView(PickleLogoGlyph().fill(Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1), style: FillStyle(eoFill: true)))
+        } else if slot == .hub || slot == .hubSymbol {
+            original = AnyView(Image(try #require(slot.assetName)).resizable().scaledToFit())
+        } else {
+            original = AnyView(Image(try #require(slot.assetName)).resizable().renderingMode(.template).foregroundStyle(Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)).scaledToFit())
+        }
+        let legacy = PickyMountedThemeView(original.frame(width: 32, height: 32).background(Color.white), size: size, dark: false)
+        defer { mounted.unmount(); legacy.unmount() }
+        let before = mounted.draw()
+        #expect(before.count(of: try #require(PickyThemeRGBA(hex: "#FFFFFF"))) < 1000, "Missing default glyph for \(slot.key)")
+        #expect(before.differingPixels(from: legacy.draw()) == 0, "Default changed for \(slot.key)")
+        store.apply(.init(colors: [:], images: [slot.key: .init(file: solid.path, rendering: slot == .menuBar ? .template : .original)]))
+        let colored = mounted.draw()
+        #expect(colored.count(of: try #require(PickyThemeRGBA(hex: slot == .menuBar ? "#0000FF" : "#FF0000"))) > 800)
+        // Expression/status slots inherit their base image when they have no explicit image.
+        let sourceSlot = slot.fallback ?? slot
+        store.apply(.init(colors: [:], images: [sourceSlot.key: .init(file: mask.path)]))
+        let tinted = mounted.draw()
+        #expect(tinted.count(of: try #require(PickyThemeRGBA(hex: "#0000FF"))) > 300)
+        #expect(tinted.count(of: try #require(PickyThemeRGBA(hex: "#FFFFFF"))) > 300)
+        store.apply(nil)
+        #expect(mounted.draw().differingPixels(from: before) == 0)
+    }
+
+    @Test func inheritedForegroundAndSilhouetteSurviveOriginalImages() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let solid = root.appendingPathComponent("solid.png")
+        try PickyThemeImageLibraryTests.writeImage(to: solid)
+        let store = PickyThemeStore.shared
+        store.apply(nil)
+        defer { store.apply(nil) }
+        let blue = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 1)
+        let size = CGSize(width: 32, height: 32)
+        let inherited = PickyMountedThemeView(
+            PickyThemeGlyph(slot: .cursorNormal).frame(width: 32, height: 32)
+                .foregroundStyle(blue).background(Color.white), size: size, dark: false)
+        let legacy = PickyMountedThemeView(
+            Image("PickyCursorNormal").resizable().renderingMode(.template).scaledToFit()
+                .frame(width: 32, height: 32).foregroundStyle(blue).background(Color.white), size: size, dark: false)
+        let pulse = PickyMountedThemeView(
+            PickyThemeGlyph(slot: .cursorNormal, tint: blue, silhouette: true)
+                .frame(width: 32, height: 32).background(Color.white), size: size, dark: false)
+        defer { inherited.unmount(); legacy.unmount(); pulse.unmount() }
+        let before = inherited.draw()
+        #expect(before.count(of: try #require(PickyThemeRGBA(hex: "#0000FF"))) > 20)
+        #expect(before.differingPixels(from: legacy.draw()) == 0)
+        store.apply(.init(colors: [:], images: ["cursor.normal": .init(file: solid.path, rendering: .original)]))
+        #expect(inherited.draw().count(of: try #require(PickyThemeRGBA(hex: "#FF0000"))) > 800)
+        #expect(pulse.draw().count(of: try #require(PickyThemeRGBA(hex: "#0000FF"))) > 800)
+        store.apply(.init(colors: [:], images: ["cursor.normal": .init(file: solid.path)]))
+        #expect(inherited.draw().count(of: try #require(PickyThemeRGBA(hex: "#0000FF"))) > 800)
+        store.apply(nil)
+        #expect(inherited.draw().differingPixels(from: before) == 0)
+    }
+
     // MARK: - Every token
 
     /// The accessor the app's views call for each token. A row wired to the wrong token draws the

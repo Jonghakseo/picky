@@ -45,6 +45,8 @@ nonisolated final class PickyThemeStore: Observable, @unchecked Sendable {
         var colors: [Color] = []
     }
 
+    @MainActor private var images: [PickyImageSlot: PickyThemeImage] = [:]
+
     private let registrar = ObservationRegistrar()
     private let state = OSAllocatedUnfairLock<State>(uncheckedState: State())
     private let resolved = PickyThemeResolvedColors()
@@ -75,14 +77,27 @@ nonisolated final class PickyThemeStore: Observable, @unchecked Sendable {
         return state.withLockUnchecked { $0.colors[token.rawValue] }
     }
 
+    @MainActor
+    func image(_ slot: PickyImageSlot) -> PickyThemeImage? {
+        registrar.access(self, keyPath: \.revision)
+        return images[slot] ?? slot.fallback.flatMap { images[$0] }
+    }
+
     /// Draws with `document` from now on; nil returns to Picky's own look. The caller has validated
     /// a theme that came from outside (`PickyThemeValidator`); a stored one is drawn as far as it can be read.
     @MainActor
     func apply(_ document: PickyThemeDocument?) {
+        var nextImages: [PickyImageSlot: PickyThemeImage] = [:]
+        for (key, source) in document?.images ?? [:] {
+            if let slot = PickyImageSlot(key: key), let image = PickyThemeImage.load(source) {
+                nextImages[slot] = image
+            }
+        }
         let palette = PickyThemePalette(document: document)
         resolved.set(palette)
         let colors = resolved.makeColors()
         registrar.withMutation(of: self, keyPath: \.revision) {
+            images = nextImages
             state.withLockUnchecked { state in
                 state.revision += 1
                 state.document = document

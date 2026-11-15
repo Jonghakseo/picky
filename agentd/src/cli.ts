@@ -14,6 +14,7 @@ import { taskWorkerCliRefusal } from "./domain/task-worker-cli-policy.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt, parseAlarmDuration } from "./cli/alarm-time.js";
 import { registerInboxCommands } from "./cli/inbox-cli.js";
 import { registerVaultCommands } from "./cli/vault-cli.js";
+import { registerUiThemeCommands, UI_THEME_SETTING_KEY, type UiThemeSettingResult } from "./cli/ui-theme-cli.js";
 import { registerGmailCommands } from "./cli/gmail-cli.js";
 import { MEETING_BRIEF_CLI_TIMEOUT_MS, registerMeetingCommands } from "./cli/meeting-cli.js";
 import {
@@ -799,6 +800,20 @@ program
       printPickySettingsResult("set", ack, options.json);
     });
   });
+
+registerUiThemeCommands(program, {
+  setting: async (value) => {
+    const connection = await loadCliConnection();
+    const command = value === undefined
+      ? { type: "getPickySettings" as const, key: UI_THEME_SETTING_KEY, ...callerFields }
+      : { type: "setPickySettings" as const, key: UI_THEME_SETTING_KEY, value, ...callerFields };
+    const ack = await sendCommand(connection, command, { matchEvent: matchPickySettingsAck });
+    return ack.result as UiThemeSettingResult;
+  },
+  readStdin: readFeedbackStdin,
+  run: runWithErrorHandling,
+  fail,
+});
 
 program
   .command("feedback [message]")

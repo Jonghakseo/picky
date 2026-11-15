@@ -23505,6 +23505,38 @@
         }
       }
     },
+    "hub.plugins.useCase.pickyUICustomise.1" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giving the dock, conversations, and Hub colors you like"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "독, 대화, Hub를 원하는 색으로 바꾸고 싶을 때"
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.pickyUICustomise.2" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trying a new look without restarting Picky"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky를 다시 실행하지 않고 새 모습을 바로 보고 싶을 때"
+          }
+        }
+      }
+    },
     "hub.plugins.useCase.crossAgent.1": {
       "localizations": {
         "en": {
@@ -55318,6 +55350,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Picky Chrome 스킬"
+          }
+        }
+      }
+    },
+    "status.extensions.pickyUICustomise.description" : {
+      "comment" : "Hub plugin description for the bundled picky-ui-customise skill. %@ is the main agent's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets Pickles change the colors of Picky's windows the way %@ does, when you ask. The new colors show right away, without restarting Picky."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@처럼 피클도 요청을 받으면 Picky 창의 색을 바꿔요. Picky를 다시 실행하지 않아도 바로 보여요."
+          }
+        }
+      }
+    },
+    "status.extensions.pickyUICustomise.title" : {
+      "comment" : "Hub plugin title for the bundled picky-ui-customise skill, which teaches Pickles and Pi terminals to recolor Picky through `picky ui-theme-apply`.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky theme skill"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky 테마 스킬"
           }
         }
       }

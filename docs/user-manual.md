@@ -1545,6 +1545,7 @@ An archived or detached Pickle can be renamed without resuming it. If Picky cann
 | `hud.dockVisible` | bool, `toggle` | Optional `--display <id>` targets one display; without it, all displays change together. A display ID that is not currently connected is stored as an offline override and takes effect when that display returns. |
 | `hud.dockSizePreset` | enum | `s`, `m`, `l`. Legacy default for displays without a saved size. Resizing a dock directly saves a display-specific size that this default does not overwrite. |
 | `cursor.visible` | bool, `toggle` | Shows or hides the Picky cursor. |
+| `ui.theme` | theme object, or `default` | The colors Picky draws with. Use the `picky ui-theme-*` commands below; `picky settings-set ui.theme default` returns Picky's own look. |
 | `mainAgent.model` | string pattern | Applied to the running main session; the CLI reports `saved but not applied: <reason>` if the daemon rejects or times out. |
 | `mainAgent.thinkingLevel` | enum | Same applied/pending semantics as the model key. |
 | `mainAgent.fastMode` | bool, `toggle` | Provider fast mode for the main agent: faster replies at a higher price, supported models only. Because it costs more, only you can change it; the main agent cannot. |
@@ -1556,6 +1557,35 @@ An archived or detached Pickle can be renamed without resuming it. If Picky cann
 `settings-list` prints each key's type, allowed values, and current value; `--json` returns the full catalog for scripting. `settings-set` responses distinguish `persisted` (written to `settings.json`) from `applied` (live in the running app/daemon). API keys and other sensitive fields are intentionally not exposed through the CLI.
 
 The Picky main agent can also run these commands itself: asking Picky to "hide the dock", "turn off the cursor", or "switch the model" changes the setting through the same allowlist. The agent is instructed to change settings only when you explicitly ask.
+
+#### Themes
+
+Ask Picky, or a Pickle, to change Picky's colors ("give Picky a warm paper look", "make the buttons amber"). It writes a theme and applies it with the commands below. Every open Picky window repaints at once; Picky is not restarted, and the theme is still there after the next launch. Ask for Picky's own look to undo it.
+
+```bash
+picky ui-theme-tokens                 # every color a theme can change, with its light / dark value and where it shows
+picky ui-theme-tokens --group hub
+picky ui-theme-show                   # the theme in use, or Picky's own look
+picky ui-theme-apply ./paper.json     # check, save, and repaint; "-" reads the theme from standard input
+picky ui-theme-reset                  # back to Picky's own look
+```
+
+A theme is a JSON object. Colors it leaves out keep Picky's own values:
+
+```json
+{
+  "name": "Paper",
+  "colors": {
+    "accent": "#B45309",
+    "surface1": { "light": "#FDF6E3", "dark": "#1F1B16" }
+  }
+}
+```
+
+- A color is `#RRGGBB` or `#RRGGBBAA`. One value is used in light and dark appearance; `light` and `dark` give each its own.
+- Names without a prefix color the dock, conversations, popovers, and the review window. `hub.` names color the Hub, `groupAccent.` the dock group colors, and `syntax.` the code colors of the review window.
+- Picky refuses a theme as a whole when it has an unknown color name, a malformed color, or body text that cannot be read on its surface (a contrast under 3), and names every problem. A theme that is readable but under the recommended contrast is applied, and the answer lists those pairs.
+- Only colors change. Fonts, sizes, spacing, and layout stay as they are, and the terminal view, the on-screen cursor and its chips, and the phone web app keep their own colors.
 
 ## 14. Common workflows
 

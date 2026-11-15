@@ -52,6 +52,7 @@ struct PickyHubPluginMetadata: Equatable {
         "picky-cli": .init(category: .taskManagement, provider: "Picky", systemImage: "terminal", useCaseKeys: ["hub.plugins.useCase.pickyCLI.1", "hub.plugins.useCase.pickyCLI.2"]),
         "picky-device": .init(category: .taskManagement, provider: "Picky", systemImage: "cursorarrow.click", useCaseKeys: ["hub.plugins.useCase.pickyDevice.1", "hub.plugins.useCase.pickyDevice.2"]),
         "picky-chrome": .init(category: .taskManagement, provider: "Picky", systemImage: "globe", useCaseKeys: ["hub.plugins.useCase.pickyChrome.1", "hub.plugins.useCase.pickyChrome.2"]),
+        "picky-ui-customise": .init(category: .taskManagement, provider: "Picky", systemImage: "paintpalette", useCaseKeys: ["hub.plugins.useCase.pickyUICustomise.1", "hub.plugins.useCase.pickyUICustomise.2"]),
         "diff-review": .init(category: .development, provider: "@ryan_nookpi", systemImage: "arrow.left.arrow.right.square", useCaseKeys: ["hub.plugins.useCase.diffReview.1", "hub.plugins.useCase.diffReview.2"]),
         "ask-user-question": .init(category: .taskManagement, provider: "@ryan_nookpi", systemImage: "questionmark.bubble", useCaseKeys: ["hub.plugins.useCase.askUserQuestion.1", "hub.plugins.useCase.askUserQuestion.2"]),
         "generative-ui": .init(category: .content, provider: "@ryan_nookpi", systemImage: "rectangle.3.group", useCaseKeys: ["hub.plugins.useCase.generativeUI.1", "hub.plugins.useCase.generativeUI.2"]),
@@ -457,6 +458,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
         case (.extension, _): ("pickyHandoff", "/handoff-to-picky", false)
         case (.skill, "picky-device"): ("pickyDevice", "/skill:picky-device", true)
         case (.skill, "picky-chrome"): ("pickyChrome", "/skill:picky-chrome", true)
+        case (.skill, "picky-ui-customise"): ("pickyUICustomise", "/skill:picky-ui-customise", true)
         default: ("pickyCLI", "/skill:\(name)", false)
         }
     }

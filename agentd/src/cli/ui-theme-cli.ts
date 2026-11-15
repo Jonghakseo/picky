@@ -1,0 +1,202 @@
+import { readFile } from "node:fs/promises";
+import type { Command } from "commander";
+
+/** `picky ui-theme-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
+export class UiThemeCliInputError extends Error {}
+
+/**
+ * The app setting a theme travels through. The Mac app checks the theme, saves it, repaints its open windows, and answers
+ * with what changed (`Picky/Theme/PickyThemeSettings.swift`); nothing here knows the color names.
+ */
+export const UI_THEME_SETTING_KEY = "ui.theme";
+
+export interface UiThemeToken {
+  token: string;
+  group: string;
+  summary: string;
+  light: string;
+  dark: string;
+  defaultLight: string;
+  defaultDark: string;
+  customized: boolean;
+  follows?: string;
+}
+
+interface UiThemeContrastFinding {
+  foreground: string;
+  background: string;
+  appearance: string;
+  ratio: number;
+  recommended: number;
+}
+
+export interface UiThemeReport {
+  name: string | null;
+  customized: string[];
+  tokenCount: number;
+  lowContrast: UiThemeContrastFinding[];
+  partlyChanged: { changed: string[]; unchanged: string[] }[];
+}
+
+/** The app's answer to reading or setting `ui.theme`. */
+export interface UiThemeSettingResult {
+  value: unknown;
+  theme?: UiThemeReport;
+  tokens?: UiThemeToken[];
+}
+
+/** Reads a theme file's text. The app decides whether it is a valid theme; this only refuses what is not a JSON object. */
+export function parseThemeText(text: string, source: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new UiThemeCliInputError(`${source} is not JSON: ${(error as Error).message}`);
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new UiThemeCliInputError(`${source} must hold one JSON object with name and colors`);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function themeLabel(report: UiThemeReport): string {
+  return report.name ? `"${report.name}"` : "the theme";
+}
+
+/** What an agent or a person reads after a theme was applied: what changed, what is hard to read, and how to undo it. */
+export function formatThemeApplied(report: UiThemeReport): string {
+  const lines = [
+    `Applied ${themeLabel(report)}: ${report.customized.length} of ${report.tokenCount} colors changed. Open windows repainted; no restart needed.`,
+  ];
+  if (report.lowContrast.length > 0) {
+    lines.push("Hard to read (applied anyway):");
+    for (const finding of report.lowContrast) {
+      lines.push(`  ${finding.foreground} on ${finding.background}, ${finding.appearance}: contrast ${finding.ratio} (recommended ${finding.recommended})`);
+    }
+  }
+  for (const family of report.partlyChanged) {
+    lines.push(`Changed in part: ${family.changed.join(", ")} changed while ${family.unchanged.join(", ")} keep Picky's colors.`);
+  }
+  lines.push("Undo: picky ui-theme-reset");
+  return lines.join("\n");
+}
+
+export function formatThemeShown(result: UiThemeSettingResult): string {
+  if (result.value === null || result.value === undefined) return "Picky's own look (no theme).";
+  const report = result.theme;
+  const head = report
+    ? `Theme ${themeLabel(report)}: ${report.customized.length} of ${report.tokenCount} colors changed.`
+    : "A theme is applied.";
+  return `${head}\n${JSON.stringify(result.value, null, 2)}`;
+}
+
+/** One line per color: name, light and dark value now, Picky's own values when the theme changed it, and where it shows. */
+export function formatThemeTokens(tokens: UiThemeToken[], group?: string): string {
+  const groups = [...new Set(tokens.map((token) => token.group))];
+  if (group !== undefined && !groups.includes(group)) {
+    throw new UiThemeCliInputError(`Unknown group "${group}". Groups: ${groups.join(", ")}`);
+  }
+  const shown = group === undefined ? tokens : tokens.filter((token) => token.group === group);
+  const width = Math.max(...shown.map((token) => token.token.length));
+  return shown.map((token) => {
+    const own = token.customized ? ` (Picky: ${token.defaultLight} / ${token.defaultDark})` : "";
+    const follows = token.follows ? ` Follows ${token.follows} unless set.` : "";
+    return `${token.token.padEnd(width)}  ${token.light} / ${token.dark}${own}  ${token.group}: ${token.summary}${follows}`;
+  }).join("\n");
+}
+
+export interface UiThemeCliDeps {
+  /** Reads `ui.theme` (value undefined) or sets it, and resolves with the app's answer. */
+  setting(value?: unknown): Promise<UiThemeSettingResult>;
+  readStdin(): Promise<string>;
+  run(action: () => Promise<void>): Promise<void>;
+  fail(message: string, code: number): never;
+}
+
+/**
+ * `picky ui-theme-*`: recolor Picky's windows while it runs. The commands are a readable front of the `ui.theme` app setting,
+ * so `picky settings-get ui.theme` and `picky settings-set ui.theme default` reach the same place.
+ */
+export function registerUiThemeCommands(program: Command, deps: UiThemeCliDeps): void {
+  const input = <T>(read: () => T): T => {
+    try {
+      return read();
+    } catch (error) {
+      if (error instanceof UiThemeCliInputError) deps.fail(error.message, 64);
+      throw error;
+    }
+  };
+  const print = (json: boolean | undefined, value: object, text: string): void => {
+    process.stdout.write(json ? `${JSON.stringify({ schemaVersion: 1, ...value }, null, 2)}\n` : `${text}\n`);
+  };
+
+  program
+    .command("ui-theme-show")
+    .description("Print the theme Picky draws with, or say that it draws its own look.")
+    .option("--json", "Emit { schemaVersion: 1, theme, report } to stdout")
+    .action(async (options: { json?: boolean }) => {
+      await deps.run(async () => {
+        const result = await deps.setting();
+        print(options.json, { theme: result.value ?? null, report: result.theme ?? null }, formatThemeShown(result));
+      });
+    });
+
+  program
+    .command("ui-theme-tokens")
+    .description("List every color a theme can change: its name, its light and dark value now, and where it shows.")
+    .option("--group <group>", "Only one group: surface, text, action, status, diff, groupAccent, syntax, or hub")
+    .option("--json", "Emit { schemaVersion: 1, tokens } to stdout")
+    .action(async (options: { group?: string; json?: boolean }) => {
+      await deps.run(async () => {
+        const tokens = (await deps.setting()).tokens ?? [];
+        const text = input(() => formatThemeTokens(tokens, options.group));
+        print(options.json, { tokens: options.group ? tokens.filter((token) => token.group === options.group) : tokens }, text);
+      });
+    });
+
+  program
+    .command("ui-theme-apply <file>")
+    .description("Apply a theme file: Picky checks it, saves it, and repaints its open windows without a restart. Pass - to read the theme from standard input.")
+    .option("--json", "Emit { schemaVersion: 1, theme, report } to stdout")
+    .addHelpText("after", `
+A theme is a JSON object. Colors it leaves out keep Picky's own values:
+
+  {
+    "name": "Paper",
+    "colors": {
+      "accent": "#B45309",
+      "surface1": { "light": "#FDF6E3", "dark": "#1F1B16" }
+    }
+  }
+
+A color is "#RRGGBB" or "#RRGGBBAA", for both appearances or one value each for light and dark.
+picky ui-theme-tokens lists the names. A theme with an unknown name, a malformed color, or body
+text that cannot be read is refused as a whole, and the message names every problem.
+
+Examples:
+  $ picky ui-theme-apply ./paper.json
+  $ picky ui-theme-apply - <<'EOF'
+  {"name": "Amber buttons", "colors": {"accent": "#B45309", "accentHover": "#92400E"}}
+  EOF
+`)
+    .action(async (file: string, options: { json?: boolean }) => {
+      await deps.run(async () => {
+        const text = file === "-" ? await deps.readStdin() : await readFile(file, "utf8").catch((error: Error) => deps.fail(`Cannot read ${file}: ${error.message}`, 64));
+        const theme = input(() => parseThemeText(text, file === "-" ? "Standard input" : file));
+        const result = await deps.setting(theme);
+        if (!result.theme) deps.fail("This Picky build does not report themes. Update Picky and try again.", 1);
+        print(options.json, { theme: result.value ?? null, report: result.theme }, formatThemeApplied(result.theme));
+      });
+    });
+
+  program
+    .command("ui-theme-reset")
+    .description("Return to Picky's own look. Open windows repaint without a restart.")
+    .option("--json", "Emit { schemaVersion: 1, theme, report } to stdout")
+    .action(async (options: { json?: boolean }) => {
+      await deps.run(async () => {
+        const result = await deps.setting("default");
+        print(options.json, { theme: null, report: result.theme ?? null }, "Picky draws its own look again. Open windows repainted; no restart needed.");
+      });
+    });
+}

@@ -81,6 +81,14 @@ struct PickyThemeImageLibraryTests {
         try library.removeUnreferenced(by: theme)
         #expect(try FileManager.default.contentsOfDirectory(atPath: library.root.path).count == 1)
 
+        // A link from elsewhere to the copy is not the copy: saved as it is, the theme would lose its image
+        // when the link goes. It is a source like any other, and a symbolic link is not accepted as one.
+        let link = root.appendingPathComponent("link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: copy))
+        #expect(Self.issues(importing: ["pickle": .init(file: link.path)], into: library).map(\.message) == [
+            "\(link.path): Not a regular file.",
+        ])
+
         try library.removeUnreferenced(by: nil)
         #expect(!FileManager.default.fileExists(atPath: copy))
         // The next launch reads the saved theme with the copy gone: that slot draws Picky's own glyph.
@@ -173,17 +181,23 @@ struct PickyThemeImageLibraryTests {
         #expect(store.image(.menuBar) != nil)
     }
 
-    /// An SVG may only use its own elements. Each of these reaches outside the file, runs code, or can
-    /// grow without bound.
+    /// An SVG may only use its own elements. Each of these reaches outside the file or runs code, some
+    /// behind a prefix, a namespace, or a character reference that a search of the text would not see through.
     @Test(arguments: [
-        (#"<image href="https://example.com/a.png" width="16" height="16"/>"#, "href or src"),
-        (#"<image xlink:href="file:///etc/hosts" width="16" height="16"/>"#, "href or src"),
-        (#"<image href="data:image/png;base64,AAAA" width="16" height="16"/>"#, "href or src"),
-        (#"<use href=" other.svg#shape"/>"#, "href or src"),
+        (#"<image href="https://example.com/a.png" width="16" height="16"/>"#, "points outside the file"),
+        (#"<image xlink:href="file:///etc/hosts" width="16" height="16"/>"#, "points outside the file"),
+        (#"<image href="data:image/png;base64,AAAA" width="16" height="16"/>"#, "points outside the file"),
+        (#"<use href=" other.svg#shape"/>"#, "points outside the file"),
+        (#"<use href="&#104;ttps://example.com/other.svg#shape"/>"#, "points outside the file"),
+        (##"<g xml:base="https://example.com/icon.svg"><use href="#shape"/></g>"##, "xml:base"),
         (#"<rect width="16" height="16" fill="url(https://example.com/p.svg#g)"/>"#, "url()"),
+        (#"<rect width="16" height="16" style="fill: url('https://example.com/p.svg#g')"/>"#, "url()"),
         (#"<style>@import "theme.css"; rect { fill: red }</style><rect width="16" height="16"/>"#, "@import"),
-        (#"<script>fetch("/")</script><rect width="16" height="16"/>"#, "a script"),
-        (#"<foreignObject width="16" height="16"><p xmlns="http://www.w3.org/1999/xhtml">x</p></foreignObject>"#, "foreignObject"),
+        (#"<style><![CDATA[ rect { fill: \75rl(https://example.com/p.svg#g) } ]]></style><rect width="16" height="16"/>"#, "backslash"),
+        (#"<script>fetch("/")</script><rect width="16" height="16"/>"#, "script element"),
+        (#"<s:script xmlns:s="http://www.w3.org/2000/svg">fetch("/")</s:script><rect width="16" height="16"/>"#, "script element"),
+        (#"<rect width="16" height="16" onload="fetch('/')"/>"#, "event handler"),
+        (#"<foreignObject width="16" height="16"><p xmlns="http://www.w3.org/1999/xhtml">x</p></foreignObject>"#, "foreignObject element"),
     ])
     func refusesAnSVGThatReachesOutsideItself(body: String, reason: String) throws {
         let root = try Self.temporaryRoot()
@@ -197,17 +211,23 @@ struct PickyThemeImageLibraryTests {
         #expect(found.first?.message.contains(reason) == true, "\(found)")
     }
 
-    @Test func refusesAnSVGThatDeclaresEntities() throws {
+    /// What sits before the root element: a DOCTYPE (where entities are declared and external subsets are
+    /// named) and processing instructions. And a file that is not XML at all.
+    @Test(arguments: [
+        (#"<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><text>&b;</text></svg>"#, "the DOCTYPE"),
+        (#"<?xml version="1.0"?><!DOCTYPE svg SYSTEM "https://example.com/svg.dtd"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>"#, "the DOCTYPE"),
+        (##"<?xml version="1.0"?><?xml-stylesheet href="#s"?><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>"##, "instruction"),
+        (#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"></svg>"#, "not well-formed XML"),
+    ])
+    func refusesAnSVGDocumentItCannotVouchFor(document: String, reason: String) throws {
         let root = try Self.temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let file = root.appendingPathComponent("bomb.svg")
-        try Data(#"""
-        <?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]>
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><text>&b;</text></svg>
-        """#.utf8).write(to: file)
+        let file = root.appendingPathComponent("icon.svg")
+        try Data(document.utf8).write(to: file)
 
         let found = Self.issues(importing: ["pickle": .init(file: file.path)], into: PickyThemeImageLibrary(appSupportRoot: root))
-        #expect(found.first?.message.contains("an entity declaration") == true, "\(found)")
+        #expect(found.count == 1)
+        #expect(found.first?.message.contains(reason) == true, "\(found)")
     }
 
     @Test func aSavedThemeDrawsOnlyThePNGsTheLibraryWrites() throws {

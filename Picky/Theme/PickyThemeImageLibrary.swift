@@ -69,7 +69,7 @@ struct PickyThemeImageLibrary {
                 continue
             }
             // One of Picky's own copies, as `picky ui-theme-show` prints it: applying it again keeps it.
-            if isStored(file), Self.storedImage(atPath: file) != nil { continue }
+            if isStoredCopy(file) { continue }
             do {
                 let png = try Self.storedPNG(fromFileAtPath: file)
                 let name = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
@@ -114,8 +114,14 @@ struct PickyThemeImageLibrary {
         return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 
-    private func isStored(_ path: String) -> Bool {
-        Self.resolved(path).hasPrefix(Self.resolved(root.path) + "/")
+    /// A regular file that sits in the library by name and is one of its PNGs. A link from elsewhere into
+    /// the library is not one: it is an ordinary source, and a symbolic link is refused as a source.
+    private func isStoredCopy(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        guard url.deletingLastPathComponent().path == root.standardizedFileURL.path,
+              (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType == .typeRegular
+        else { return false }
+        return Self.storedImage(atPath: url.path) != nil
     }
 
     private static func resolved(_ path: String) -> String {
@@ -182,24 +188,8 @@ struct PickyThemeImageLibrary {
         return image
     }
 
-    /// What an SVG may not contain, with the words the refusal uses. Apple does not document what its SVG
-    /// decoder does with a reference to another file or address (on macOS 27.0 it requested none of them),
-    /// so a theme's SVG may only refer to its own elements (`#id`). Entity declarations are refused with
-    /// them: they are how a small XML file grows without bound.
-    private static let svgRefusals: [(pattern: String, what: String)] = [
-        (#"<\s*script\b"#, "a script"),
-        (#"<\s*foreignObject\b"#, "a foreignObject"),
-        (#"<!\s*ENTITY\b"#, "an entity declaration"),
-        (#"@import\b"#, "an @import"),
-        (#"\b(?:href|src)\s*=\s*["'](?!\s*#)"#, "a reference to something outside the file (href or src that is not \"#id\")"),
-        (#"\burl\((?!\s*["']?\s*#)"#, "a url() that is not url(#id)"),
-    ]
-
     private static func rasterizedSVG(_ data: Data) throws -> CGImage {
-        guard let text = String(data: data, encoding: .utf8) else { throw ImportError(message: "Save the SVG as UTF-8.") }
-        for refusal in svgRefusals where text.range(of: refusal.pattern, options: [.regularExpression, .caseInsensitive]) != nil {
-            throw ImportError(message: "An SVG in a theme may only use its own elements. Remove \(refusal.what).")
-        }
+        if let refusal = PickyThemeSVGInspector.refusal(for: data) { throw ImportError(message: refusal) }
         guard let image = NSImage(data: data), image.isValid else { throw ImportError(message: "Not an image Picky can read.") }
         let size = image.size
         guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else {

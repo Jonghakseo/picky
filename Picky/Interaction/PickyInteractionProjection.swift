@@ -8,6 +8,9 @@ struct PickyInteractionProjection: Equatable {
     /// text. The cursor bubble keys its no-shrink layout cache on it, so it must change whenever the
     /// bubble shows a different reply or visual segment and stay stable while one reply grows.
     let latestDisplayIdentity: String?
+    /// The sentence being read aloud and the ones of the same reply queued after it, nil while
+    /// nothing is spoken. The cursor bubble sets that sentence apart inside `latestDisplayText`.
+    let readingPosition: PickyResponseReadingPosition?
     let overlayVisible: Bool
     let pointerTarget: PickyPointerTarget?
     let agentAnnotations: [PickyAgentAnnotation]
@@ -22,6 +25,7 @@ struct PickyInteractionProjection: Equatable {
         let display = Self.display(from: state)
         self.latestDisplayText = display.text
         self.latestDisplayIdentity = display.text == nil ? nil : display.identity
+        self.readingPosition = display.text == nil ? nil : Self.readingPosition(from: state)
         self.overlayVisible = Self.overlayVisible(from: state.overlay)
         self.pointerTarget = state.pointer.target
         self.agentAnnotations = state.annotationScenePhase.presentsAnnotations
@@ -85,6 +89,18 @@ struct PickyInteractionProjection: Equatable {
         case .suppressedReply(let contextID, let text, _, _, _):
             (text, "reply:\(contextID)")
         }
+    }
+
+    private static func readingPosition(from state: PickyInteractionState) -> PickyResponseReadingPosition? {
+        guard case .speaking(let contextID, let speechID, let text, _, _, _) = state.output else { return nil }
+        // A visual segment shows its sentences up to the one being read, so nothing follows it.
+        guard state.visualNarrationSpeechMarkers[speechID] == nil else {
+            return PickyResponseReadingPosition(current: text)
+        }
+        let upcoming = state.queuedSpeechReplies
+            .filter { $0.contextID == contextID && $0.visualNarrationMarker == nil }
+            .map(\.text)
+        return PickyResponseReadingPosition(current: text, upcoming: upcoming)
     }
 
     private static func isWaitingForCursorResponse(from state: PickyInteractionState) -> Bool {

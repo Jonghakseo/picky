@@ -26,6 +26,8 @@ struct PickyHubVaultDetailDialog: View {
     @State private var notice: Notice?
     @State private var isSaving = false
     @State private var nameTaken = false
+    /// The edit form was opened from the empty note's "Add", so the note takes the cursor.
+    @State private var editFocusesNote = false
     @State private var isReplacingValue = false
     @State private var newValue = ""
     @State private var uses: [PickyVaultUse]?
@@ -126,9 +128,7 @@ struct PickyHubVaultDetailDialog: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
             PickyHubVaultSummaryBox {
                 if item.kind == .login {
-                    PickyHubVaultSummaryRow(label: L10n.t("vault.detail.sites"), value: item.target.hosts.joined(separator: ", ")) {
-                        PickyHubTextLink(title: "vault.detail.edit") { startEditing(item) }
-                    }
+                    PickyHubVaultSummaryRow(label: L10n.t("vault.detail.sites"), value: item.target.hosts.joined(separator: ", "))
                     PickyHubVaultSummaryRow(
                         label: L10n.t("vault.detail.username"),
                         value: (item.target.username ?? "").isEmpty ? L10n.t("vault.detail.username.none") : item.target.username ?? "",
@@ -138,9 +138,7 @@ struct PickyHubVaultDetailDialog: View {
                     otpRow(item)
                 } else {
                     valueRow(item)
-                    PickyHubVaultSummaryRow(label: L10n.t("vault.detail.hosts"), value: PickyVaultListPresentation.destinationText(item.target), monospaced: !item.target.hosts.isEmpty) {
-                        PickyHubTextLink(title: "vault.detail.edit") { startEditing(item) }
-                    }
+                    PickyHubVaultSummaryRow(label: L10n.t("vault.detail.hosts"), value: PickyVaultListPresentation.destinationText(item.target), monospaced: !item.target.hosts.isEmpty)
                     PickyHubVaultSummaryRow(label: L10n.t("vault.detail.attach"), value: PickyVaultListPresentation.attachText(item.target))
                     PickyHubVaultSummaryRow(label: L10n.t("vault.detail.requests"), value: PickyVaultListPresentation.allowedRequestsText(item.target), monospaced: false)
                 }
@@ -155,7 +153,8 @@ struct PickyHubVaultDetailDialog: View {
         }
     }
 
-    /// When to use the item, as agents read it; without one, the way to write it.
+    /// When to use the item, as agents read it; without one, the way to write it. The settings have one way in, the footer's
+    /// button; "Add" is the shortcut to the same form with the empty note ready to type in.
     private func noteRow(_ item: PickyVaultItem) -> some View {
         PickyHubVaultSummaryRow(
             label: L10n.t("vault.detail.note"),
@@ -163,7 +162,9 @@ struct PickyHubVaultDetailDialog: View {
             monospaced: false,
             valueColor: item.note == nil ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.textPrimary
         ) {
-            PickyHubTextLink(title: item.note == nil ? "vault.detail.note.add" : "vault.detail.edit") { startEditing(item) }
+            if item.note == nil {
+                PickyHubTextLink(title: "vault.detail.note.add") { startEditing(item, focusingNote: true) }
+            }
         }
     }
 
@@ -517,6 +518,7 @@ struct PickyHubVaultDetailDialog: View {
                     }
                 }
                 Spacer(minLength: 0)
+                PickyHubButton(title: "vault.edit.title", role: .secondary) { startEditing(item) }
                 PickyHubButton(title: "common.close", role: .secondary, action: onClose)
             }
         }
@@ -524,7 +526,8 @@ struct PickyHubVaultDetailDialog: View {
 
     // MARK: - Edit
 
-    private func startEditing(_ item: PickyVaultItem) {
+    private func startEditing(_ item: PickyVaultItem, focusingNote: Bool = false) {
+        editFocusesNote = focusingNote
         form = PickyVaultFormValues(item: item)
         issue = nil
         notice = nil
@@ -547,7 +550,7 @@ struct PickyHubVaultDetailDialog: View {
             } else {
                 PickyHubVaultTargetFields(values: $form, issue: issue)
             }
-            PickyHubVaultNoteField(values: $form, issue: issue)
+            PickyHubVaultNoteField(values: $form, issue: issue, focusesOnAppear: editFocusesNote)
             if let message = issue?.message ?? notice?.message {
                 PickyHubInlineStatus(tone: .error, message: message)
             }

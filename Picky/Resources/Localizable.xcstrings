@@ -71194,6 +71194,22 @@
         }
       }
     },
+    "vault.detail.edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정"
+          }
+        }
+      }
+    },
     "vault.detail.gone": {
       "localizations": {
         "en": {
@@ -71215,13 +71231,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit settings"
+            "value": "Edit credential"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정 수정"
+            "value": "인증 정보 수정"
           }
         }
       }

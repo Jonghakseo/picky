@@ -259,6 +259,14 @@ struct PickyVaultRenderGalleryTests {
                 .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.modal, style: .continuous).fill(PickyHubTheme.Colors.modal))
                 .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.modal, style: .continuous).stroke(PickyHubTheme.Colors.border, lineWidth: 1)))
         }
+        /// The dialog as the Hub's modal host lays it out in a window of `height`: as is when it fits, scrolling when it does not.
+        func fitted<Content: View>(_ content: Content, height: CGFloat) -> AnyView {
+            dialog(ViewThatFits(in: .vertical) {
+                content
+                ScrollView { content }
+            }
+            .frame(maxHeight: height))
+        }
         func strip<Content: View>(_ line: String, @ViewBuilder _ content: () -> Content) -> AnyView {
             let built = content()
             return AnyView(VStack(alignment: .leading, spacing: 10) {
@@ -349,6 +357,9 @@ struct PickyVaultRenderGalleryTests {
             Scene(name: "dialog-detail-login", width: 560) { dialog(detailLogin) },
             Scene(name: "dialog-detail-login-no-otp", width: 560) { dialog(detailLoginNoOtp) },
             Scene(name: "dialog-detail-no-destination", width: 560) { dialog(detailNoDestination) },
+            Scene(name: "dialog-edit-login", width: 560) { dialog(PickyHubVaultDetailDialog(store: detailStore, itemID: "aws", onClose: {}, startsEditing: true)) },
+            Scene(name: "dialog-edit-no-destination", width: 560) { dialog(PickyHubVaultDetailDialog(store: detailStore, itemID: "eleven", onClose: {}, startsEditing: true)) },
+            Scene(name: "dialog-edit-tall-window", width: 560) { fitted(PickyHubVaultDetailDialog(store: detailStore, itemID: "eleven", onClose: {}, startsEditing: true), height: 760) },
             Scene(name: "approval-command", width: PickyHUDDockLayout.detailWidth, backdrop: .hud) {
                 strip("ElevenLabs로 나레이션을 만들게요.") {
                     PickyQuestionBubbleView(request: commandCard, cancelledAt: nil, isActiveRequest: true, commands: commands, draftStore: PickyQuestionDraftStore())

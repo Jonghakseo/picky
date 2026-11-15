@@ -52,6 +52,7 @@ struct PickyHubVaultDetailDialog: View {
     private static let recentUseCount = 5
 
     /// `preloadedUses`: uses to show before the Host's answer arrives (a render of the dialog with its log filled in).
+    /// `startsEditing`: opens on the edit form (a render of it).
     init(
         store: PickyVaultStore,
         itemID: String,
@@ -59,7 +60,8 @@ struct PickyHubVaultDetailDialog: View {
         onClose: @escaping () -> Void,
         preloadedUses: [PickyVaultUse]? = nil,
         preloadedOtp: PickyTOTP? = nil,
-        startsAddingOtp: Bool = false
+        startsAddingOtp: Bool = false,
+        startsEditing: Bool = false
     ) {
         self.store = store
         self.itemID = itemID
@@ -67,7 +69,8 @@ struct PickyHubVaultDetailDialog: View {
         self.onClose = onClose
         _uses = State(initialValue: preloadedUses)
         _otpSetup = State(initialValue: preloadedOtp)
-        _mode = State(initialValue: startsAddingOtp ? .addOtp : .view)
+        _mode = State(initialValue: startsAddingOtp ? .addOtp : startsEditing ? .edit : .view)
+        if startsEditing, let item = store.item(id: itemID) { _form = State(initialValue: PickyVaultFormValues(item: item)) }
     }
 
     var body: some View {
@@ -518,7 +521,7 @@ struct PickyHubVaultDetailDialog: View {
                     }
                 }
                 Spacer(minLength: 0)
-                PickyHubButton(title: "vault.edit.title", role: .secondary) { startEditing(item) }
+                PickyHubButton(title: "vault.detail.edit", role: .secondary) { startEditing(item) }
                 PickyHubButton(title: "common.close", role: .secondary, action: onClose)
             }
         }

@@ -328,7 +328,8 @@ private struct PickySubagentRoleEditor: View {
                 PickyHubVaultLinesField(
                     text: $draft.prompt, placeholder: L10n.t("hub.subagents.field.prompt.placeholder"),
                     accessibilityLabel: L10n.t("hub.subagents.field.prompt"), isInvalid: problem?.field == .prompt,
-                    minHeight: (isNew ? 96 : 160) * fontScale, maxHeight: 280 * fontScale // design-token-exception: instructions run to dozens of lines; the box scrolls inside this bound
+                    minHeight: (isNew ? 96 : 160) * fontScale, maxHeight: 280 * fontScale, // design-token-exception: instructions run to dozens of lines; the box scrolls inside this bound
+                    fillsSpareHeight: true
                 )
             }
             if let problem, problem.field == .general {

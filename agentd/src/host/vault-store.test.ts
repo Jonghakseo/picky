@@ -23,7 +23,7 @@ describe("the Vault's tables", () => {
       VALUES ('t1', 'Sentry API', 'sentry api', 'token', ?, 1, 'both', 'ask', 5, ?, ?)`).run(JSON.stringify({ hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " }), AT, AT);
     new VaultStore(first).recordUse({ itemId: "t1", itemName: "Sentry API", requester: { kind: "main", sessionId: "picky" }, target: "GET sentry.io/", approval: "direct", outcome: "used" }, AT);
     // The state of a file the first round wrote: no `otp` column, and the migration that adds it not yet recorded.
-    first.db.exec("ALTER TABLE vault_items DROP COLUMN otp; ALTER TABLE vault_uses DROP COLUMN secrets; DELETE FROM schema_migrations WHERE version >= 25;");
+    first.db.exec("ALTER TABLE vault_items DROP COLUMN otp; ALTER TABLE vault_uses DROP COLUMN secrets; ALTER TABLE meetings DROP COLUMN location; DELETE FROM schema_migrations WHERE version >= 25;");
     first.close();
 
     const reopened = new PickyDatabase(file);
@@ -46,7 +46,7 @@ describe("the Vault's tables", () => {
     const use = { itemId: "i", itemName: "Sentry API", target: "GET sentry.io/", approval: "direct" as const, outcome: "used" as const };
     new VaultStore(first).recordUse({ ...use, requester: { kind: "main", sessionId: "picky", label: "Picky" } }, AT);
     // The file as migration 27 left it.
-    first.db.exec("ALTER TABLE vault_uses DROP COLUMN requester_task; DELETE FROM schema_migrations WHERE version >= 28;");
+    first.db.exec("ALTER TABLE vault_uses DROP COLUMN requester_task; ALTER TABLE meetings DROP COLUMN location; DELETE FROM schema_migrations WHERE version >= 28;");
     first.close();
 
     const reopened = new PickyDatabase(file);
@@ -68,7 +68,7 @@ describe("the Vault's tables", () => {
     const token = { kind: "token" as const, target: { hosts: [], header: "Authorization", prefix: "Bearer " }, enabled: true, subject: "both" as const, approval: "notify" as const, notifySeconds: 5, createdAt: now, updatedAt: now };
     new VaultStore(first).insert({ ...token, id: "old", name: "Old" });
     // The file as migration 28 left it.
-    first.db.exec("ALTER TABLE vault_items DROP COLUMN note; DELETE FROM schema_migrations WHERE version >= 29;");
+    first.db.exec("ALTER TABLE vault_items DROP COLUMN note; ALTER TABLE meetings DROP COLUMN location; DELETE FROM schema_migrations WHERE version >= 29;");
     first.close();
 
     const reopened = new PickyDatabase(file);
@@ -96,7 +96,7 @@ describe("the Vault's tables", () => {
     const login = { kind: "login" as const, target: { hosts: ["github.com"], username: "me" }, enabled: false, subject: "both" as const, approval: "ask" as const, notifySeconds: 5, createdAt: now, updatedAt: now };
     new VaultStore(first).insert({ ...login, id: "old", name: "Old" });
     // The file as migration 26 left it.
-    first.db.exec("ALTER TABLE vault_items DROP COLUMN source; DELETE FROM schema_migrations WHERE version >= 27;");
+    first.db.exec("ALTER TABLE vault_items DROP COLUMN source; ALTER TABLE meetings DROP COLUMN location; DELETE FROM schema_migrations WHERE version >= 27;");
     expect(first.version()).toBe(26);
     first.close();
 
@@ -137,7 +137,7 @@ describe("the Vault's tables", () => {
     const store = new VaultStore(first);
     // A record as the Host wrote it before the column: the page and the secrets in one English line, and no secrets.
     store.recordUse({ route: "browser", itemId: "l1", itemName: "GitHub", requester: user, target: "fill github.com/login (password)", approval: "direct", outcome: "used" }, AT);
-    first.db.exec("ALTER TABLE vault_uses DROP COLUMN secrets; DELETE FROM schema_migrations WHERE version >= 26;");
+    first.db.exec("ALTER TABLE vault_uses DROP COLUMN secrets; ALTER TABLE meetings DROP COLUMN location; DELETE FROM schema_migrations WHERE version >= 26;");
     first.close();
 
     const reopened = new VaultStore(new PickyDatabase(file));

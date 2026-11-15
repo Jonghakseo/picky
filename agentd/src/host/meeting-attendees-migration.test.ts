@@ -37,12 +37,12 @@ it("gives the attendees of an event Picky made by hand to its recorded or import
   store.insertMeeting(meeting("m_planned", "planned", "planned"));
   store.setEvent("m_planned", event("manual", [{ name: "박민지" }]));
   // The file as migration 17 left it.
-  before.db.exec("ALTER TABLE meetings DROP COLUMN attendees; ALTER TABLE github_followed_pr DROP COLUMN passed_ci_head; ALTER TABLE meetings DROP COLUMN speaker_count; ALTER TABLE github_followed_pr DROP COLUMN conflicted_head; ALTER TABLE meeting_settings DROP COLUMN briefing_instructions; DELETE FROM schema_migrations WHERE version >= 18;");
+  before.db.exec("ALTER TABLE meetings DROP COLUMN attendees; ALTER TABLE github_followed_pr DROP COLUMN passed_ci_head; ALTER TABLE meetings DROP COLUMN speaker_count; ALTER TABLE github_followed_pr DROP COLUMN conflicted_head; ALTER TABLE meeting_settings DROP COLUMN briefing_instructions; ALTER TABLE meetings DROP COLUMN location; DELETE FROM schema_migrations WHERE version >= 18;");
   expect(before.version()).toBe(17);
   before.close();
 
   const after = new PickyDatabase(file);
-  expect(after.version()).toBe(29);
+  expect(after.version()).toBe(30);
   const migrated = new MeetingStore(after);
   expect(migrated.getEvent("m_import")).toBeUndefined();
   expect(migrated.getMeeting("m_import")?.attendees).toEqual([{ name: "나", self: true }, { name: "공필선" }]);

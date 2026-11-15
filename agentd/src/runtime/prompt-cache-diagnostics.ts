@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
 import { logAgentd, type LogField } from "../local-log.js";
 
@@ -10,6 +11,10 @@ import { logAgentd, type LogField } from "../local-log.js";
  *
  * The request gains `diagnostics.previous_message_id`. Anthropic keeps hashes and token estimates for it, never
  * prompt text. One log line per request, so hit rate and the gaps between requests can be read from the log.
+ *
+ * Anthropic names the part that changed, not the place. So the daemon also compares each request with the one
+ * before it and logs where the system prompt first differs (`systemDiff`, the start of that line) and which
+ * earlier message differs (`messagesDiff`, "index/count role"). Both stay on this Mac, in the local log.
  *
  * Left out: cache-warming calls and requests that ask for no caching (compaction summaries). They are not part
  * of the conversation's chain, and comparing a turn against one would report a change that is none.
@@ -46,6 +51,8 @@ export function instrumentPromptCacheDiagnostics(runtime: ModelRuntime | undefin
   const original: StreamSimple = runtime.streamSimple.bind(runtime);
   /** The last request of this conversation that Anthropic answered. */
   let previous: { messageId: string; startedAt: number } | undefined;
+  /** The last request body sent, reduced to what a comparison needs. */
+  let previousShape: RequestShape | undefined;
 
   runtime.streamSimple = ((model, context, callOptions) => {
     if (refused || (callOptions && TRACKED_OPTIONS in callOptions) || !isConversationRequest(callOptions)) {
@@ -58,6 +65,8 @@ export function instrumentPromptCacheDiagnostics(runtime: ModelRuntime | undefin
     let comparison: PromptCacheComparison | undefined;
     let missedTokens: number | undefined;
     let streamModel: StreamModel | undefined;
+    let shape: RequestShape | undefined;
+    let localDiff: { systemDiff?: string; messagesDiff?: string } = {};
     const callerPayload = callOptions?.onPayload;
     const callerEvent = callOptions?.onProviderStreamEvent;
     const tracked = {
@@ -68,6 +77,8 @@ export function instrumentPromptCacheDiagnostics(runtime: ModelRuntime | undefin
         const body = changed === undefined ? payload : changed;
         if (!isAnthropicApi(payloadModel) || !isRecord(body)) return changed;
         asked = true;
+        shape = requestShape(body);
+        localDiff = previousShape ? diffShapes(previousShape, shape) : {};
         return { ...body, diagnostics: { previous_message_id: compared?.messageId ?? null } };
       },
       onProviderStreamEvent: (data, eventModel) => {
@@ -90,6 +101,7 @@ export function instrumentPromptCacheDiagnostics(runtime: ModelRuntime | undefin
       }
       if (messageId === undefined) return;
       previous = { messageId, startedAt };
+      previousShape = shape;
       const reported = streamModel ?? model;
       log("pi prompt cache", {
         sessionId: options.sessionId,
@@ -101,6 +113,7 @@ export function instrumentPromptCacheDiagnostics(runtime: ModelRuntime | undefin
         sincePreviousMs: compared ? startedAt - compared.startedAt : undefined,
         comparison,
         missedTokens,
+        ...localDiff,
         input: message.usage.input,
         cacheRead: message.usage.cacheRead,
         cacheWrite: message.usage.cacheWrite,
@@ -122,6 +135,44 @@ function readComparison(diagnostics: unknown, hadPrevious: boolean): { compariso
   if (!isRecord(reason) || typeof reason.type !== "string") return { comparison: "pending" };
   const missed = reason.cache_missed_input_tokens;
   return { comparison: reason.type, ...(typeof missed === "number" ? { missedTokens: missed } : {}) };
+}
+
+interface RequestShape {
+  system: string;
+  /** One hash and role per message, cache markers left out: Pi moves the marker to the newest message. */
+  messages: Array<{ hash: string; role: string }>;
+}
+
+function requestShape(body: Record<string, unknown>): RequestShape {
+  const system = Array.isArray(body.system)
+    ? body.system.map((block) => isRecord(block) && typeof block.text === "string" ? block.text : "").join("\n")
+    : typeof body.system === "string" ? body.system : "";
+  const messages = (Array.isArray(body.messages) ? body.messages : []).map((message: unknown) => ({
+    hash: createHash("sha1").update(JSON.stringify(message, (key, value: unknown) => {
+      if (key === "cache_control") return undefined;
+      // The newest user message is sent as one text block to carry the marker, and as a string afterwards.
+      if (key === "content" && typeof value === "string") return [{ type: "text", text: value }];
+      return value;
+    }) ?? "").digest("hex").slice(0, 12),
+    role: isRecord(message) && typeof message.role === "string" ? message.role : "unknown",
+  }));
+  return { system, messages };
+}
+
+function diffShapes(before: RequestShape, after: RequestShape): { systemDiff?: string; messagesDiff?: string } {
+  const result: { systemDiff?: string; messagesDiff?: string } = {};
+  if (before.system !== after.system) {
+    let at = 0;
+    while (at < before.system.length && at < after.system.length && before.system[at] === after.system[at]) at += 1;
+    // Text added after a line break starts on the next line; otherwise show the line the change is in.
+    const lineStart = after.system[at] === "\n" ? at + 1 : after.system.lastIndexOf("\n", Math.max(0, at - 1)) + 1;
+    result.systemDiff = `${at}: ${after.system.slice(lineStart, lineStart + 80).replace(/\s+/g, " ")}`;
+  }
+  const shared = Math.min(before.messages.length, after.messages.length);
+  const index = before.messages.slice(0, shared).findIndex((message, i) => message.hash !== after.messages[i]?.hash);
+  if (index >= 0) result.messagesDiff = `${index}/${before.messages.length} ${before.messages[index]?.role}`;
+  else if (after.messages.length < before.messages.length) result.messagesDiff = `${after.messages.length}/${before.messages.length} removed`;
+  return result;
 }
 
 /** Cache diagnostics exist on the Claude API only, not on Bedrock, Vertex, or a proxy that speaks the same format. */

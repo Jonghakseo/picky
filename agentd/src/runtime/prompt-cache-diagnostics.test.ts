@@ -77,6 +77,22 @@ describe("prompt cache diagnostics", () => {
     ]);
   });
 
+  it("logs where the system prompt and the history differ from the previous request", async () => {
+    const { lines, request } = harness();
+    const body = (system: string, messages: unknown[]) => ({ onPayload: () => ({ system: [{ type: "text", text: system }], messages }) }) as Partial<Options>;
+    const first = { role: "user", content: "hello" };
+    const reply = { role: "assistant", content: [{ type: "text", text: "hi" }] };
+
+    await request({ id: "msg_1" }, 0, body("Rules.\n- [memory] alpha", [first]));
+    // Pi re-sends the same first message as a marked text block: not a change.
+    await request({ id: "msg_2" }, 10, body("Rules.\n- [memory] alpha", [{ role: "user", content: [{ type: "text", text: "hello", cache_control: { type: "ephemeral" } }] }, reply, { role: "user", content: "more" }]));
+    await request({ id: "msg_3" }, 20, body("Rules.\n- [memory] alpha\n- [memory] beta", [first, { role: "assistant", content: [{ type: "text", text: "edited" }] }, { role: "user", content: "more" }]));
+
+    expect(lines[1]?.fields).not.toHaveProperty("systemDiff");
+    expect(lines[1]?.fields).not.toHaveProperty("messagesDiff");
+    expect(lines[2]?.fields).toMatchObject({ systemDiff: "23: - [memory] beta", messagesDiff: "1/3 assistant" });
+  });
+
   it("keeps a change another extension made to the request", async () => {
     const { sent, request } = harness();
     await request({ id: "msg_1" }, 0, { onPayload: (payload) => ({ ...(payload as object), system: "edited" }) });

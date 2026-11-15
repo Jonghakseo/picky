@@ -68,13 +68,23 @@ nonisolated struct PickyThemeDocument: Codable, Equatable, Sendable {
         case schemaVersion, name, colors, images
     }
 
+    private struct LossyColorEntry: Decodable {
+        let entry: PickyThemeColorEntry?
+
+        init(from decoder: Decoder) throws {
+            entry = try? PickyThemeColorEntry(from: decoder)
+        }
+    }
+
     /// Reads a theme Picky saved earlier. A stored theme may come from another version of Picky,
     /// so missing fields take their defaults; `PickyThemePalette` skips colors it does not know.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchemaVersion
-        name = try container.decodeIfPresent(String.self, forKey: .name)
-        colors = try container.decodeIfPresent([String: PickyThemeColorEntry].self, forKey: .colors) ?? [:]
+        schemaVersion = (try? container.decodeIfPresent(Int.self, forKey: .schemaVersion)) ?? Self.currentSchemaVersion
+        name = (try? container.decodeIfPresent(String.self, forKey: .name)) ?? nil
+        // One color in a form this version cannot read must not take the rest of the theme with it.
+        colors = ((try? container.decodeIfPresent([String: LossyColorEntry].self, forKey: .colors)) ?? [:])
+            .compactMapValues(\.entry)
         images = [:]
         if let entries = try? container.decode([String: JSONValue].self, forKey: .images) {
             for (key, value) in entries where PickyImageSlot(key: key) != nil {
@@ -122,8 +132,9 @@ nonisolated extension PickyThemeDocument {
 
         var schemaVersion = currentSchemaVersion
         if let value = root["schemaVersion"] {
-            if case .number(let number) = value, number == number.rounded(), number >= 1 {
-                schemaVersion = Int(number)
+            // `Int(exactly:)` is nil for a fraction and for a number no Int holds; `Int(_:)` would trap on 1e20.
+            if case .number(let number) = value, let version = Int(exactly: number), version >= 1 {
+                schemaVersion = version
                 if schemaVersion > currentSchemaVersion {
                     issues.append(.init(
                         path: "schemaVersion",

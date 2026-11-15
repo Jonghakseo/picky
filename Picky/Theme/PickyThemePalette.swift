@@ -42,6 +42,12 @@ nonisolated struct PickyThemePalette: Equatable, Sendable {
         (isDark ? customizedDark : customizedLight).contains(token.rawValue)
     }
 
+    /// Whether the theme draws `token` differently from Picky's own look in that appearance,
+    /// because it sets the color or sets the one this color follows.
+    func changes(_ token: PickyColorToken, dark isDark: Bool) -> Bool {
+        color(token, dark: isDark) != Self.standard.color(token, dark: isDark)
+    }
+
     /// Tokens the theme sets in either appearance, in token order.
     var customizedTokens: [PickyColorToken] {
         PickyColorToken.allCases.filter { customizedLight.contains($0.rawValue) || customizedDark.contains($0.rawValue) }
@@ -90,6 +96,13 @@ nonisolated struct PickyThemePartialFamily: Equatable, Sendable {
     let unchanged: [PickyColorToken]
 }
 
+/// Two status colors a theme made hard to tell apart.
+nonisolated struct PickyThemeLookAlike: Equatable, Sendable {
+    let first: PickyColorToken
+    let second: PickyColorToken
+    let dark: Bool
+}
+
 /// What Picky tells whoever applied a theme: what it changed and what is hard to read.
 nonisolated struct PickyThemeReport: Equatable, Sendable {
     let name: String?
@@ -102,40 +115,75 @@ nonisolated struct PickyThemeReport: Equatable, Sendable {
     let lowContrast: [PickyThemeContrastFinding]
     /// Families the theme changed in part, such as a recolored button whose hover state keeps Picky's blue.
     let partialFamilies: [PickyThemePartialFamily]
+    /// Status colors the theme made hard to tell apart. Applied; whoever made it should look again.
+    let lookAlikes: [PickyThemeLookAlike]
 
-    /// Text a person reads on a surface. Under `floor` the text cannot be read and the theme is refused;
-    /// under `recommended` it is reported. Pairs without a floor are labels on fills and quiet text:
-    /// Picky's own Hub button label sits at 2.8 in dark appearance, so a floor there would refuse the default.
+    /// Text a person reads, with what is under it. Under `floor` the text cannot be read and the theme is
+    /// refused; under `recommended` it is reported. Every pair has a floor, because a color alone can hide
+    /// what an approval, a question, or a dialog says. Quiet text and labels on fills get a lower one:
+    /// Picky's own Hub button label sits at 2.4 on its hover fill in dark appearance.
     private struct Check {
         let foreground: PickyColorToken
-        let background: PickyColorToken
-        let floor: Double?
+        /// The surface the text sits on, then the surfaces under that one, down to the window's canvas.
+        let surfaces: [PickyColorToken]
+        let floor: Double
         let recommended: Double
+        /// The surface lies over the desktop instead of a canvas (the dock shell over its material), so the
+        /// worse of a black and a white backdrop counts.
+        var overDesktop = false
     }
 
-    /// Body text of at least 3:1 is the WCAG minimum for large text; 4.5:1 is the minimum for normal text.
+    /// 3:1 is the WCAG minimum for large text and 4.5:1 for normal text (WCAG 2.2, 1.4.3).
     private static let checks: [Check] = [
-        .init(foreground: .textPrimary, background: .background, floor: 3, recommended: 4.5),
-        .init(foreground: .textPrimary, background: .surface1, floor: 3, recommended: 4.5),
-        .init(foreground: .textPrimary, background: .surface2, floor: 3, recommended: 4.5),
-        .init(foreground: .textBody, background: .surface1, floor: 3, recommended: 4.5),
-        .init(foreground: .textBody, background: .surface2, floor: 3, recommended: 4.5),
-        .init(foreground: .hubTextPrimary, background: .hubCanvas, floor: 3, recommended: 4.5),
-        .init(foreground: .hubTextPrimary, background: .hubSurface, floor: 3, recommended: 4.5),
-        .init(foreground: .textSecondary, background: .surface1, floor: nil, recommended: 4.5),
-        .init(foreground: .textTertiary, background: .surface1, floor: nil, recommended: 3),
-        .init(foreground: .textOnAccent, background: .accent, floor: nil, recommended: 3),
-        .init(foreground: .accentText, background: .surface1, floor: nil, recommended: 4.5),
-        .init(foreground: .destructiveText, background: .surface1, floor: nil, recommended: 4.5),
-        .init(foreground: .successText, background: .surface1, floor: nil, recommended: 4.5),
-        .init(foreground: .warningText, background: .surface1, floor: nil, recommended: 4.5),
-        .init(foreground: .codeText, background: .surface2, floor: nil, recommended: 4.5),
-        .init(foreground: .notificationText, background: .notification, floor: nil, recommended: 3),
-        .init(foreground: .hubTextSecondary, background: .hubCanvas, floor: nil, recommended: 4.5),
-        .init(foreground: .hubTextTertiary, background: .hubCanvas, floor: nil, recommended: 3),
-        .init(foreground: .hubTextOnAction, background: .hubAction, floor: nil, recommended: 3),
-        .init(foreground: .hubAction, background: .hubCanvas, floor: nil, recommended: 3),
+        // Titles and prose, on every surface they are drawn on. `accentSubtle` is the selected answer of a
+        // question and the user's message bubble.
+        .init(foreground: .textPrimary, surfaces: [.background], floor: 3, recommended: 4.5),
+        .init(foreground: .textPrimary, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .textPrimary, surfaces: [.surface2, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .textPrimary, surfaces: [.surface3, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .textPrimary, surfaces: [.surface4, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .textPrimary, surfaces: [.accentSubtle, .surface1, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .textPrimary, surfaces: [.dockShellScrim], floor: 3, recommended: 4.5, overDesktop: true),
+        .init(foreground: .textBody, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .textBody, surfaces: [.surface2, .background], floor: 3, recommended: 4.5),
+        // Descriptions, such as what an approval is for.
+        .init(foreground: .textSecondary, surfaces: [.background], floor: 3, recommended: 4.5),
+        .init(foreground: .textSecondary, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .textSecondary, surfaces: [.surface2, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .textSecondary, surfaces: [.dockShellScrim], floor: 3, recommended: 4.5, overDesktop: true),
+        .init(foreground: .textTertiary, surfaces: [.surface1, .background], floor: 2, recommended: 3),
+        .init(foreground: .textOnAccent, surfaces: [.accent], floor: 2, recommended: 3),
+        .init(foreground: .textOnAccent, surfaces: [.accentHover], floor: 2, recommended: 3),
+        .init(foreground: .accentText, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .destructiveText, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .successText, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .warningText, surfaces: [.surface1, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .codeText, surfaces: [.surface2, .background], floor: 3, recommended: 4.5),
+        .init(foreground: .info, surfaces: [.surface1, .background], floor: 2, recommended: 3),
+        .init(foreground: .notificationText, surfaces: [.notification], floor: 2, recommended: 3),
+        // The Hub draws on its own canvas.
+        .init(foreground: .hubTextPrimary, surfaces: [.hubCanvas], floor: 3, recommended: 4.5),
+        .init(foreground: .hubTextPrimary, surfaces: [.hubSurface, .hubCanvas], floor: 3, recommended: 4.5),
+        .init(foreground: .hubTextPrimary, surfaces: [.hubModal, .hubCanvas], floor: 3, recommended: 4.5),
+        .init(foreground: .hubTextPrimary, surfaces: [.hubNavHighlight, .hubSurface, .hubCanvas], floor: 3, recommended: 4.5),
+        .init(foreground: .hubTextPrimary, surfaces: [.hubActionTint, .hubCanvas], floor: 3, recommended: 4.5),
+        .init(foreground: .hubTextSecondary, surfaces: [.hubCanvas], floor: 3, recommended: 4.5),
+        .init(foreground: .hubTextSecondary, surfaces: [.hubSurface, .hubCanvas], floor: 3, recommended: 4.5),
+        .init(foreground: .hubTextSecondary, surfaces: [.hubModal, .hubCanvas], floor: 3, recommended: 4.5),
+        .init(foreground: .hubTextTertiary, surfaces: [.hubCanvas], floor: 2, recommended: 3),
+        .init(foreground: .hubTextOnAction, surfaces: [.hubAction], floor: 2, recommended: 3),
+        .init(foreground: .hubTextOnAction, surfaces: [.hubActionHover], floor: 2, recommended: 3),
+        .init(foreground: .hubAction, surfaces: [.hubCanvas], floor: 2, recommended: 3),
     ]
+
+    /// Colors that say what happened. Two of them looking alike hides which one it was.
+    private static let statusGroups: [[PickyColorToken]] = [
+        [.destructive, .warning, .success, .info],
+        [.destructiveText, .warningText, .successText],
+    ]
+
+    /// Under this distance (sRGB, 0 to 255 per channel) two status colors read as the same color.
+    private static let lookAlikeDistance = 48.0
 
     /// - Parameter onlyCustomized: Report a pair only when the theme sets one of its two colors in that
     ///   appearance. Picky's own values are not the theme author's to fix.
@@ -147,23 +195,39 @@ nonisolated struct PickyThemeReport: Equatable, Sendable {
         var unreadable: [PickyThemeContrastFinding] = []
         var lowContrast: [PickyThemeContrastFinding] = []
         for check in Self.checks {
+            guard let surface = check.surfaces.first else { continue }
             for dark in [false, true] {
-                if onlyCustomized,
-                   !palette.isCustomized(check.foreground, dark: dark),
-                   !palette.isCustomized(check.background, dark: dark) { continue }
-                let ratio = Self.contrast(of: check.foreground, on: check.background, in: palette, dark: dark)
-                if let floor = check.floor, ratio < floor {
+                if onlyCustomized, !([check.foreground] + check.surfaces).contains(where: { palette.changes($0, dark: dark) }) {
+                    continue
+                }
+                let ratio = Self.contrast(
+                    of: check.foreground, over: check.surfaces, in: palette, dark: dark, overDesktop: check.overDesktop)
+                if ratio < check.floor {
                     unreadable.append(.init(
-                        foreground: check.foreground, background: check.background, dark: dark, ratio: ratio, minimum: floor))
+                        foreground: check.foreground, background: surface, dark: dark, ratio: ratio, minimum: check.floor))
                 } else if ratio < check.recommended {
                     lowContrast.append(.init(
-                        foreground: check.foreground, background: check.background, dark: dark, ratio: ratio,
-                        minimum: check.recommended))
+                        foreground: check.foreground, background: surface, dark: dark, ratio: ratio, minimum: check.recommended))
                 }
             }
         }
         self.unreadable = unreadable
         self.lowContrast = lowContrast
+
+        var lookAlikes: [PickyThemeLookAlike] = []
+        for group in Self.statusGroups {
+            for (index, first) in group.enumerated() {
+                for second in group.dropFirst(index + 1) {
+                    for dark in [false, true] where palette.changes(first, dark: dark) || palette.changes(second, dark: dark) {
+                        let distance = Self.distance(palette.color(first, dark: dark), palette.color(second, dark: dark))
+                        if distance < Self.lookAlikeDistance {
+                            lookAlikes.append(.init(first: first, second: second, dark: dark))
+                        }
+                    }
+                }
+            }
+        }
+        self.lookAlikes = lookAlikes
 
         let changedTokens = Set(palette.customizedTokens)
         partialFamilies = PickyColorToken.families.compactMap { family in
@@ -173,13 +237,26 @@ nonisolated struct PickyThemeReport: Equatable, Sendable {
         }
     }
 
-    /// Contrast as it is seen: a translucent color is first laid over what is under it.
-    static func contrast(of foreground: PickyColorToken, on background: PickyColorToken, in palette: PickyThemePalette, dark: Bool) -> Double {
-        let paper = PickyThemeRGBA(red: dark ? 0 : 1, green: dark ? 0 : 1, blue: dark ? 0 : 1)
-        let canvas = palette.color(.background, dark: dark).composited(over: paper)
-        let surface = palette.color(background, dark: dark).composited(over: canvas)
-        let ink = palette.color(foreground, dark: dark).composited(over: surface)
-        return PickyThemeRGBA.contrastRatio(ink, surface)
+    /// Contrast as it is seen: each translucent color is first laid over what is under it.
+    static func contrast(
+        of foreground: PickyColorToken, over surfaces: [PickyColorToken], in palette: PickyThemePalette, dark: Bool,
+        overDesktop: Bool = false
+    ) -> Double {
+        let black = PickyThemeRGBA(red: 0, green: 0, blue: 0)
+        let white = PickyThemeRGBA(red: 1, green: 1, blue: 1)
+        let papers = overDesktop ? [black, white] : [dark ? black : white]
+        return papers.map { paper in
+            let surface = surfaces.reversed().reduce(paper) { under, token in
+                palette.color(token, dark: dark).composited(over: under)
+            }
+            let ink = palette.color(foreground, dark: dark).composited(over: surface)
+            return PickyThemeRGBA.contrastRatio(ink, surface)
+        }.min() ?? 1
+    }
+
+    private static func distance(_ first: PickyThemeRGBA, _ second: PickyThemeRGBA) -> Double {
+        let red = first.red - second.red, green = first.green - second.green, blue = first.blue - second.blue
+        return (red * red + green * green + blue * blue).squareRoot() * 255
     }
 }
 

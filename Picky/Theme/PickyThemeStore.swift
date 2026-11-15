@@ -87,6 +87,8 @@ nonisolated final class PickyThemeStore: Observable, @unchecked Sendable {
     /// a theme that came from outside (`PickyThemeValidator`); a stored one is drawn as far as it can be read.
     @MainActor
     func apply(_ document: PickyThemeDocument?) {
+        // The theme already on screen: nothing to redraw. An agent that fixes a theme applies it several times.
+        guard document != self.document else { return }
         var nextImages: [PickyImageSlot: PickyThemeImage] = [:]
         for (key, source) in document?.images ?? [:] {
             if let slot = PickyImageSlot(key: key), let image = PickyThemeImage.load(source) {

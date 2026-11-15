@@ -57,6 +57,30 @@ struct PickyInteractionReducerTests {
         #expect(final.state.lastDisplayMessage?.text == "첫 문장. 둘째 문장.")
     }
 
+    @Test func readingPositionFollowsTheSentenceBeingSpoken() {
+        var state = PickyInteractionState()
+        state.contextOwnership["voice-context"] = .voice(inputID: inputA)
+        #expect(PickyInteractionProjection(state: state).readingPosition == nil)
+
+        for (sentence, speechID) in [("첫 문장.", speechA), ("둘째 문장.", inputB), ("셋째 문장.", timerB)] {
+            state = reduce(
+                state,
+                .narrationChunk(contextID: "voice-context", text: sentence, originSource: .voice, replyKind: .main, sessionID: nil, shouldSpeak: true, shouldSpeakFinalReply: false),
+                id: UUID(),
+                correlation: .init(contextID: "voice-context", speechID: speechID, source: .agent)
+            ).state
+        }
+        let first = PickyInteractionProjection(state: state)
+        #expect(first.latestDisplayText == "첫 문장. 둘째 문장. 셋째 문장.")
+        #expect(first.readingPosition == PickyResponseReadingPosition(current: "첫 문장.", upcoming: ["둘째 문장.", "셋째 문장."]))
+
+        state = reduce(state, .speechFinished(speechID: speechA), id: UUID(), offset: 5).state
+        state = reduce(state, .minimumDisplayTimerFired(timerID: timerA, speechID: speechA, inputID: nil), id: UUID(), offset: 5).state
+        let second = PickyInteractionProjection(state: state)
+        #expect(second.latestDisplayText == "첫 문장. 둘째 문장. 셋째 문장.")
+        #expect(second.readingPosition == PickyResponseReadingPosition(current: "둘째 문장.", upcoming: ["셋째 문장."]))
+    }
+
     /// A Quick Input answer speaking its first sentence with the second one queued.
     private func speakingQuickInputAnswer() -> PickyInteractionState {
         var state = PickyInteractionState()

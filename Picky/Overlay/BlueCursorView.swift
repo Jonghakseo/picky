@@ -694,7 +694,8 @@ struct BlueCursorView: View {
                let responseBubbleLayout = responseBubbleLayoutCache.layout(
                    for: responseText,
                    contentIdentity: companionManager.responseBubbleContentIdentity,
-                   textSize: overlayBubblePreferencesStore.preferences.responseTextSize
+                   textSize: overlayBubblePreferencesStore.preferences.responseTextSize,
+                   reading: companionManager.responseBubbleReadingPosition
                ) {
                 PickyCursorBubblePlacementLayout(
                     cursorPosition: compactCursorChromePlacementIsPreferred ? systemCursorPosition : cursorPosition,

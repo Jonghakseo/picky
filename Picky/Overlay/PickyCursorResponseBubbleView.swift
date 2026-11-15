@@ -71,7 +71,7 @@ struct PickyCursorResponseBubbleLayout {
     /// Paragraphs split at blank lines, already cut to the shared 16-line budget.
     /// A blank line would otherwise render as a full empty line, twice the gap a
     /// Pickle message leaves between paragraphs.
-    let paragraphs: [AttributedString]
+    private(set) var paragraphs: [AttributedString]
     let textWidth: CGFloat
     /// Number of visual lines the truncated paragraphs wrap to at `textWidth`. Used by
     /// the cache to reject transient renders that are shorter than what is already shown.
@@ -131,6 +131,37 @@ struct PickyCursorResponseBubbleLayout {
         lineCount = usedLines
     }
 
+    /// Opacity of the text the voice is not reading, against the full white of the
+    /// sentence it is reading. Color only, so the wrap points and the size do not move.
+    static let unreadTextOpacity: Double = 0.6
+
+    /// The same layout with every sentence but the one being read dimmed. Returns the
+    /// layout unchanged when that sentence is not in the shown text or is all of it.
+    func emphasizing(_ reading: PickyResponseReadingPosition?) -> PickyCursorResponseBubbleLayout {
+        guard let reading,
+              let ranges = PickyResponseReadingHighlight.ranges(
+                  inParagraphs: paragraphs.map { String($0.characters) },
+                  reading: reading
+              ) else { return self }
+        var copy = self
+        let dimmed = Color.white.opacity(Self.unreadTextOpacity)
+        for (index, range) in ranges.enumerated() {
+            var paragraph = copy.paragraphs[index]
+            guard let range else {
+                paragraph.foregroundColor = dimmed
+                copy.paragraphs[index] = paragraph
+                continue
+            }
+            let characters = paragraph.characters
+            let lower = characters.index(paragraph.startIndex, offsetBy: range.lowerBound)
+            let upper = characters.index(paragraph.startIndex, offsetBy: range.upperBound)
+            if paragraph.startIndex < lower { paragraph[paragraph.startIndex..<lower].foregroundColor = dimmed }
+            if upper < paragraph.endIndex { paragraph[upper..<paragraph.endIndex].foregroundColor = dimmed }
+            copy.paragraphs[index] = paragraph
+        }
+        return copy
+    }
+
     /// Splits at lines that are empty or whitespace only. Text without a blank line
     /// stays one paragraph, so single newlines (list items, short line breaks) keep
     /// their place inside it.
@@ -155,6 +186,29 @@ struct PickyCursorResponseBubbleLayout {
 final class PickyCursorResponseBubbleLayoutCache: ObservableObject {
     @Published private var cachedLayout: PickyCursorResponseBubbleLayout?
     private var cachedContentIdentity: String?
+    /// The last emphasized layout. The cursor view asks every frame while the voice stays
+    /// on one sentence; plain storage, so reading it during a body evaluation is safe.
+    private var emphasized: (reading: PickyResponseReadingPosition, sourceText: String, textSize: PickyCursorBubbleTextSize, layout: PickyCursorResponseBubbleLayout)?
+
+    /// `layout(for:)` with the sentence the voice is reading set apart from the rest.
+    func layout(
+        for sourceText: String,
+        contentIdentity: String? = nil,
+        textSize: PickyCursorBubbleTextSize = .standard,
+        reading: PickyResponseReadingPosition?
+    ) -> PickyCursorResponseBubbleLayout? {
+        guard let base = layout(for: sourceText, contentIdentity: contentIdentity, textSize: textSize) else { return nil }
+        guard let reading else { return base }
+        if let emphasized,
+           emphasized.reading == reading,
+           emphasized.sourceText == base.sourceText,
+           emphasized.textSize == base.textSize {
+            return emphasized.layout
+        }
+        let layout = base.emphasizing(reading)
+        emphasized = (reading, base.sourceText, base.textSize, layout)
+        return layout
+    }
 
     /// Returns a layout for the current text. On a cache miss the layout is
     /// computed synchronously instead of returning nil, so the response bubble
@@ -221,6 +275,7 @@ final class PickyCursorResponseBubbleLayoutCache: ObservableObject {
     }
 
     func clear() {
+        emphasized = nil
         guard cachedLayout != nil else { return }
         cachedLayout = nil
         cachedContentIdentity = nil

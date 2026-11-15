@@ -59,6 +59,8 @@ final class CompanionManager: ObservableObject {
     /// Which reply or visual narration segment `latestAgentSessionSummary` belongs to. The cursor
     /// bubble keys its layout cache on it.
     @Published private(set) var responseBubbleContentIdentity: String?
+    /// The sentence of `latestAgentSessionSummary` the voice is reading, nil while nothing is spoken.
+    @Published private(set) var responseBubbleReadingPosition: PickyResponseReadingPosition?
     @Published private(set) var hasActivePointVisualNarration = false
     /// Main-agent transcript, Pi session location, and model options. Observe
     /// it directly from views.
@@ -1610,6 +1612,9 @@ final class CompanionManager: ObservableObject {
         hasActivePointVisualNarration = projection.hasActivePointVisualNarration
         isProgressiveResponseVisible = projection.latestDisplayText != nil
             && (hasActiveVisualNarration || projection.state.streamedResponseText != nil)
+        if responseBubbleReadingPosition != projection.readingPosition {
+            responseBubbleReadingPosition = projection.readingPosition
+        }
         if isProgressiveResponseVisible {
             showProjectedResponse(projection)
             if voicePromptBubbleState != .hidden {

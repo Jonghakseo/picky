@@ -93,4 +93,57 @@ struct PickyResponseReadingHighlightTests {
         #expect(emphasized.textWidth == plain.textWidth)
         #expect(emphasized.paragraphs.map { String($0.characters) } == plain.paragraphs.map { String($0.characters) })
     }
+    /// Thirty one-line sentences in one paragraph, far past the bubble's line budget.
+    private let longReply = (1...30).map { "\($0)번째로 확인한 내용을 한 줄 넘게 풀어서 설명하는 문장이에요." }.joined(separator: " ")
+    private func sentence(_ number: Int) -> String { "\(number)번째로 확인한 내용을 한 줄 넘게 풀어서 설명하는 문장이에요." }
+    /// The voice on sentence `number` with the rest of the reply queued behind it.
+    private func reading(_ number: Int) -> PickyResponseReadingPosition {
+        PickyResponseReadingPosition(current: sentence(number), upcoming: number < 30 ? (number + 1...30).map(sentence) : [])
+    }
+
+    private func coloredText(_ layout: PickyCursorResponseBubbleLayout) -> String {
+        layout.paragraphs.flatMap { paragraph in
+            paragraph.runs.filter { $0.foregroundColor != nil }.map { String(paragraph[$0.range].characters) }
+        }.joined()
+    }
+
+    // Regression: a long reply showed only its first lines, so the sentence being read
+    // left the bubble and nothing marked where the voice was.
+    @Test func windowFollowsTheSentenceBeingReadInALongReply() {
+        let plain = PickyCursorResponseBubbleLayout(sourceText: longReply)
+        #expect(plain.firstVisibleLine == 0)
+        #expect(plain.lineCount == PickyCursorResponseBubbleLayout.Metrics.maxLines)
+
+        for number in [1, 2, 12, 29, 30] {
+            let layout = plain.emphasizing(reading(number))
+
+            #expect(coloredText(layout).hasPrefix("\(number)번째로"), "sentence \(number)")
+            #expect(layout.lineCount == PickyCursorResponseBubbleLayout.Metrics.maxLines)
+            #expect(layout.textWidth == plain.textWidth)
+        }
+        let early = plain.emphasizing(reading(1))
+        let middle = plain.emphasizing(reading(12))
+        let last = plain.emphasizing(reading(30))
+        #expect(early.firstVisibleLine == 0)
+        #expect(middle.firstVisibleLine > 0)
+        #expect(last.firstVisibleLine > middle.firstVisibleLine)
+        // More below the window is signalled; the end of the reply is not.
+        #expect(middle.paragraphs.last.map { String($0.characters).hasSuffix("\u{2026}") } == true)
+        #expect(last.paragraphs.last.map { String($0.characters).hasSuffix("\u{2026}") } == false)
+    }
+
+    @Test func windowStaysWhereTheVoiceStoppedAndASilentReplyStartsAtItsFirstLine() {
+        let cache = PickyCursorResponseBubbleLayoutCache()
+        let reading = reading(20)
+
+        let whileReading = cache.layout(for: longReply, reading: reading)
+        let afterReading = cache.layout(for: longReply, reading: nil)
+
+        #expect((whileReading?.firstVisibleLine ?? 0) > 0)
+        #expect(afterReading?.firstVisibleLine == whileReading?.firstVisibleLine)
+        #expect(afterReading.map(coloredText) == "")
+
+        let silent = PickyCursorResponseBubbleLayoutCache().layout(for: longReply, reading: nil)
+        #expect(silent?.firstVisibleLine == 0)
+    }
 }

@@ -14,7 +14,9 @@ import SwiftUI
 
 struct PickyCursorResponseBubbleLayout {
     struct Metrics: Equatable {
-        static let maxLines: Int = 16
+        /// Lines the bubble shows at once. A longer reply shows a window of this many
+        /// lines that follows the sentence being read.
+        static let maxLines: Int = 8
         static let cornerRadius: CGFloat = DS.CornerRadius.medium
 
         /// The 11pt bubble Picky shipped with wrapped at 302pt. Width and padding
@@ -68,14 +70,20 @@ struct PickyCursorResponseBubbleLayout {
     let sourceText: String
     let textSize: PickyCursorBubbleTextSize
     let metrics: Metrics
-    /// Paragraphs split at blank lines, already cut to the shared 16-line budget.
-    /// A blank line would otherwise render as a full empty line, twice the gap a
-    /// Pickle message leaves between paragraphs.
+    /// The paragraphs on screen: the reply split at blank lines and cut to the lines
+    /// `firstVisibleLine ..< firstVisibleLine + lineCount` of the whole reply. A blank
+    /// line would otherwise render as a full empty line, twice the gap a Pickle message
+    /// leaves between paragraphs. Text cut off below ends in an ellipsis.
     private(set) var paragraphs: [AttributedString]
     let textWidth: CGFloat
-    /// Number of visual lines the truncated paragraphs wrap to at `textWidth`. Used by
-    /// the cache to reject transient renders that are shorter than what is already shown.
-    let lineCount: Int
+    /// Number of visual lines on screen, at most `Metrics.maxLines`. Used by the cache to
+    /// reject transient renders that are shorter than what is already shown.
+    private(set) var lineCount: Int
+    /// Index, among the visual lines of the whole reply, of the first line on screen.
+    private(set) var firstVisibleLine: Int
+    /// The whole reply, one entry per paragraph, and where each of its visual lines starts.
+    private let allParagraphs: [AttributedString]
+    private let lineStarts: [[Int]]
 
     init(sourceText: String, textSize: PickyCursorBubbleTextSize = .standard) {
         self.sourceText = sourceText
@@ -92,65 +100,124 @@ struct PickyCursorResponseBubbleLayout {
             )
         }.max() ?? 1
         textWidth = measuredWidth
-
-        func lines(_ text: AttributedString) -> Int {
-            PickyBubbleLayout.visualLineCount(text, font: font, lineSpacing: metrics.lineSpacing, width: measuredWidth)
+        allParagraphs = sources.map(PickyBubbleMarkdown.attributedText(for:))
+        lineStarts = allParagraphs.map {
+            PickyBubbleLayout.visualLineStartOffsets($0, font: font, lineSpacing: metrics.lineSpacing, width: measuredWidth)
         }
-        func truncated(_ source: String, maxLines: Int) -> (text: AttributedString, wasCut: Bool) {
-            let parsed = PickyBubbleMarkdown.attributedText(for: source)
-            let text = PickyBubbleLayout.truncatedAttributedText(
-                parsed,
-                font: font,
-                lineSpacing: metrics.lineSpacing,
-                width: measuredWidth,
-                maxLines: maxLines
-            )
-            return (text, text != parsed)
-        }
-
-        var kept: [AttributedString] = []
-        var keptLineCounts: [Int] = []
-        var usedLines = 0
-        for (index, source) in sources.enumerated() {
-            let remaining = Metrics.maxLines - usedLines
-            if remaining <= 0, let lastLines = keptLineCounts.last {
-                // The budget ran out exactly at a paragraph break. Re-cut the last kept
-                // paragraph together with the next one so the bubble still ends in an
-                // ellipsis instead of silently dropping the rest.
-                kept[kept.count - 1] = truncated(sources[index - 1] + "\n" + source, maxLines: lastLines).text
-                break
-            }
-            let paragraph = truncated(source, maxLines: remaining)
-            let paragraphLines = lines(paragraph.text)
-            kept.append(paragraph.text)
-            keptLineCounts.append(paragraphLines)
-            usedLines += paragraphLines
-            if paragraph.wasCut { break }
-        }
-        paragraphs = kept
-        lineCount = usedLines
+        firstVisibleLine = 0
+        let visible = Self.visibleParagraphs(
+            of: allParagraphs,
+            lineStarts: lineStarts,
+            firstLine: 0,
+            reading: nil,
+            metrics: metrics,
+            width: measuredWidth
+        )
+        paragraphs = visible.paragraphs
+        lineCount = visible.lineCount
     }
 
-    /// The same layout with the sentence being read in karaoke yellow and the rest left
-    /// white. Color only, so the wrap points and the size do not move. Returns the layout
-    /// unchanged when that sentence is not in the shown text or is all of it.
+    /// The same reply showing the window that starts at `firstLine`, clamped so the
+    /// window stays full while the reply has enough lines.
+    func showing(fromLine firstLine: Int) -> PickyCursorResponseBubbleLayout {
+        showing(fromLine: firstLine, reading: nil)
+    }
+
+    /// The same reply with the sentence being read in karaoke yellow, the rest left
+    /// white, and the window moved so that sentence is on screen: it sits on the second
+    /// line, with one line of what was just read above it, until the reply's end pins
+    /// the window. Color and window only, so the wrap points do not move. Returns the
+    /// layout unchanged when that sentence is not in the reply or is all of it.
     func emphasizing(_ reading: PickyResponseReadingPosition?) -> PickyCursorResponseBubbleLayout {
         guard let reading,
               let ranges = PickyResponseReadingHighlight.ranges(
-                  inParagraphs: paragraphs.map { String($0.characters) },
+                  inParagraphs: allParagraphs.map { String($0.characters) },
                   reading: reading
-              ) else { return self }
+              ),
+              let firstParagraph = ranges.firstIndex(where: { $0 != nil }),
+              let firstRange = ranges[firstParagraph] else { return self }
+        let lineInParagraph = (lineStarts[firstParagraph].lastIndex { $0 <= firstRange.lowerBound }) ?? 0
+        let sentenceLine = lineStarts[..<firstParagraph].reduce(0) { $0 + $1.count } + lineInParagraph
+        return showing(fromLine: sentenceLine - 1, reading: ranges)
+    }
+
+    private func showing(fromLine firstLine: Int, reading: [Range<Int>?]?) -> PickyCursorResponseBubbleLayout {
+        let totalLines = lineStarts.reduce(0) { $0 + $1.count }
+        let clamped = min(max(firstLine, 0), max(totalLines - Metrics.maxLines, 0))
         var copy = self
-        for (index, range) in ranges.enumerated() {
-            guard let range else { continue }
-            var paragraph = copy.paragraphs[index]
-            let characters = paragraph.characters
-            let lower = characters.index(paragraph.startIndex, offsetBy: range.lowerBound)
-            let upper = characters.index(paragraph.startIndex, offsetBy: range.upperBound)
-            paragraph[lower..<upper].foregroundColor = DS.Colors.overlayCursorReadingYellow
-            copy.paragraphs[index] = paragraph
-        }
+        copy.firstVisibleLine = clamped
+        let visible = Self.visibleParagraphs(
+            of: allParagraphs,
+            lineStarts: lineStarts,
+            firstLine: clamped,
+            reading: reading,
+            metrics: metrics,
+            width: textWidth
+        )
+        copy.paragraphs = visible.paragraphs
+        copy.lineCount = visible.lineCount
         return copy
+    }
+
+    /// Cuts the reply to the `Metrics.maxLines` visual lines from `firstLine`. A paragraph
+    /// that starts above the window loses its first lines; every cut is at a line start,
+    /// so the remaining text wraps exactly as it did inside the whole paragraph.
+    private static func visibleParagraphs(
+        of allParagraphs: [AttributedString],
+        lineStarts: [[Int]],
+        firstLine: Int,
+        reading: [Range<Int>?]?,
+        metrics: Metrics,
+        width: CGFloat
+    ) -> (paragraphs: [AttributedString], lineCount: Int) {
+        let totalLines = lineStarts.reduce(0) { $0 + $1.count }
+        let windowEnd = firstLine + Metrics.maxLines
+        func cut(_ text: AttributedString, toLines maxLines: Int) -> AttributedString {
+            PickyBubbleLayout.truncatedAttributedText(
+                text,
+                font: metrics.font,
+                lineSpacing: metrics.lineSpacing,
+                width: width,
+                maxLines: maxLines
+            )
+        }
+
+        var visible: [AttributedString] = []
+        var visibleLines = 0
+        var paragraphFirstLine = 0
+        for (index, paragraph) in allParagraphs.enumerated() {
+            let starts = lineStarts[index]
+            defer { paragraphFirstLine += starts.count }
+            let lower = max(firstLine, paragraphFirstLine)
+            let upper = min(windowEnd, paragraphFirstLine + starts.count)
+            guard lower < upper else { continue }
+
+            let sliceStart = starts[lower - paragraphFirstLine]
+            let from = paragraph.characters.index(paragraph.startIndex, offsetBy: sliceStart)
+            var slice = AttributedString(paragraph[from...])
+            if upper < paragraphFirstLine + starts.count {
+                slice = cut(slice, toLines: upper - lower)
+            } else if upper == windowEnd, upper < totalLines, index + 1 < allParagraphs.count {
+                // The window ends exactly at a paragraph break. Cut this paragraph together
+                // with the next one so the bubble still ends in an ellipsis instead of
+                // silently dropping the rest.
+                slice = cut(slice + AttributedString("\n") + allParagraphs[index + 1], toLines: upper - lower)
+            }
+            if let range = reading?[index] {
+                let length = slice.characters.count
+                let lowerOffset = min(max(range.lowerBound - sliceStart, 0), length)
+                let upperOffset = min(max(range.upperBound - sliceStart, 0), length)
+                if lowerOffset < upperOffset {
+                    let start = slice.characters.index(slice.startIndex, offsetBy: lowerOffset)
+                    let end = slice.characters.index(slice.startIndex, offsetBy: upperOffset)
+                    slice[start..<end].foregroundColor = DS.Colors.overlayCursorReadingYellow
+                }
+            }
+            visible.append(slice)
+            visibleLines += upper - lower
+        }
+        // Text CoreText lays out to no line at all (whitespace only) is shown as it is.
+        return visible.isEmpty ? (allParagraphs, totalLines) : (visible, visibleLines)
     }
 
     /// Splits at lines that are empty or whitespace only. Text without a blank line
@@ -177,11 +244,14 @@ struct PickyCursorResponseBubbleLayout {
 final class PickyCursorResponseBubbleLayoutCache: ObservableObject {
     @Published private var cachedLayout: PickyCursorResponseBubbleLayout?
     private var cachedContentIdentity: String?
-    /// The last emphasized layout. The cursor view asks every frame while the voice stays
-    /// on one sentence; plain storage, so reading it during a body evaluation is safe.
-    private var emphasized: (reading: PickyResponseReadingPosition, sourceText: String, textSize: PickyCursorBubbleTextSize, layout: PickyCursorResponseBubbleLayout)?
+    /// The last layout that followed the voice. The cursor view asks every frame while the
+    /// voice stays on one sentence; plain storage, so reading it during a body evaluation
+    /// is safe. `reading` is nil once the voice stopped and the window stays where it was.
+    private var followed: (reading: PickyResponseReadingPosition?, sourceText: String, textSize: PickyCursorBubbleTextSize, layout: PickyCursorResponseBubbleLayout)?
 
-    /// `layout(for:)` with the sentence the voice is reading set apart from the rest.
+    /// `layout(for:)` with the sentence the voice is reading in yellow and on screen. When
+    /// the voice stops, the same reply keeps the window it had instead of jumping back to
+    /// its first line; a reply nobody read aloud shows from its first line.
     func layout(
         for sourceText: String,
         contentIdentity: String? = nil,
@@ -189,15 +259,17 @@ final class PickyCursorResponseBubbleLayoutCache: ObservableObject {
         reading: PickyResponseReadingPosition?
     ) -> PickyCursorResponseBubbleLayout? {
         guard let base = layout(for: sourceText, contentIdentity: contentIdentity, textSize: textSize) else { return nil }
-        guard let reading else { return base }
-        if let emphasized,
-           emphasized.reading == reading,
-           emphasized.sourceText == base.sourceText,
-           emphasized.textSize == base.textSize {
-            return emphasized.layout
+        if let followed, followed.sourceText == base.sourceText, followed.textSize == base.textSize {
+            if followed.reading == reading { return followed.layout }
+            if reading == nil {
+                let layout = base.showing(fromLine: followed.layout.firstVisibleLine)
+                self.followed = (nil, base.sourceText, base.textSize, layout)
+                return layout
+            }
         }
+        guard let reading else { return base }
         let layout = base.emphasizing(reading)
-        emphasized = (reading, base.sourceText, base.textSize, layout)
+        followed = (reading, base.sourceText, base.textSize, layout)
         return layout
     }
 
@@ -266,7 +338,7 @@ final class PickyCursorResponseBubbleLayoutCache: ObservableObject {
     }
 
     func clear() {
-        emphasized = nil
+        followed = nil
         guard cachedLayout != nil else { return }
         cachedLayout = nil
         cachedContentIdentity = nil

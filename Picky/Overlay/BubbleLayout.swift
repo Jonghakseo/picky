@@ -148,6 +148,47 @@ enum PickyBubbleLayout {
         return ceil(totalLineHeight + verticalPadding * 2)
     }
 
+    /// Character offset at which each visual line starts when the attributed string wraps
+    /// at the given width with the bubble font/lineSpacing. The cursor bubble cuts its
+    /// text at these offsets to show a window of a reply longer than its line budget.
+    static func visualLineStartOffsets(
+        _ source: AttributedString,
+        font: NSFont,
+        lineSpacing: CGFloat,
+        width: CGFloat
+    ) -> [Int] {
+        guard width > 0 else { return [] }
+        let nsAttr = NSAttributedString(source)
+        guard nsAttr.length > 0 else { return [] }
+
+        let mutable = NSMutableAttributedString(attributedString: nsAttr)
+        let fullRange = NSRange(location: 0, length: mutable.length)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = lineSpacing
+        paragraph.lineBreakMode = .byWordWrapping
+        mutable.addAttribute(.paragraphStyle, value: paragraph, range: fullRange)
+        mutable.enumerateAttribute(.font, in: fullRange) { value, range, _ in
+            if value == nil {
+                mutable.addAttribute(.font, value: font, range: range)
+            }
+        }
+
+        let framesetter = CTFramesetterCreateWithAttributedString(mutable)
+        let path = CGPath(
+            rect: CGRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude),
+            transform: nil
+        )
+        let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), path, nil)
+        let lines = (CTFrameGetLines(frame) as? [CTLine]) ?? []
+        // CoreText counts UTF-16 units; the bubble slices by character.
+        let string = mutable.string
+        return lines.map { line in
+            let utf16Offset = min(CTLineGetStringRange(line).location, mutable.length)
+            let index = String.Index(utf16Offset: utf16Offset, in: string)
+            return string.distance(from: string.startIndex, to: index)
+        }
+    }
+
     /// Number of visual lines the attributed string would wrap to at the given width with
     /// the bubble font/lineSpacing. Exposed for tests so we can assert truncation results
     /// without spinning up a real SwiftUI scene.

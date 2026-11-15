@@ -44,4 +44,18 @@ describe("NarrationSentenceChunker", () => {
     expect(chunker.feed("gql을 병합합니다. 다음")).toEqual(["schema.gql을 병합합니다."]);
     expect(chunker.finish()).toEqual(["다음"]);
   });
+
+  it("reports what separated each sentence from the text before it", () => {
+    const chunker = new NarrationSentenceChunker();
+
+    const fed = chunker.feedSentences("첫 문장이에요. 둘째 문장이에요.\n\n셋째예요。넷째예요.\n- 항목");
+
+    expect([...fed, ...chunker.finishSentences()]).toEqual([
+      { text: "첫 문장이에요.", leadingBreak: "space" },
+      { text: "둘째 문장이에요.", leadingBreak: "space" },
+      { text: "셋째예요。", leadingBreak: "paragraph" },
+      { text: "넷째예요.", leadingBreak: "none" },
+      { text: "- 항목", leadingBreak: "line" },
+    ]);
+  });
 });

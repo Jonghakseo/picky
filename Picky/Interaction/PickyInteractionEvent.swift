@@ -200,7 +200,7 @@ enum PickyInteractionEvent: Equatable, Codable {
     case remoteContextCaptured(context: PickyContextPacket)
     case agentSubmissionAccepted(contextID: String?, sessionID: String, inputID: UUID?)
     case quickReply(contextID: String, text: String, originSource: PickyQuickReplyOriginSource?, replyKind: PickyQuickReplyKind?, sessionID: String?, inputID: UUID?)
-    case narrationChunk(contextID: String, text: String, originSource: PickyQuickReplyOriginSource?, replyKind: PickyQuickReplyKind?, sessionID: String?, shouldSpeak: Bool, shouldSpeakFinalReply: Bool)
+    case narrationChunk(contextID: String, text: String, originSource: PickyQuickReplyOriginSource?, replyKind: PickyQuickReplyKind?, sessionID: String?, shouldSpeak: Bool, shouldSpeakFinalReply: Bool, leadingBreak: PickyNarrationLeadingBreak = .space)
     case visualNarrationSegmentPrepared(identity: PickyVisualNarrationSegmentIdentity, visual: PickyResolvedVisualNarrationVisual)
     case visualNarrationSegmentSentence(identity: PickyVisualNarrationSegmentIdentity, index: Int, text: String, originSource: PickyQuickReplyOriginSource?, replyKind: PickyQuickReplyKind?, sessionID: String?, playbackMode: PickyVisualNarrationPlaybackMode)
     case visualNarrationSegmentCommitted(identity: PickyVisualNarrationSegmentIdentity, text: String?, sentenceCount: Int)
@@ -271,7 +271,7 @@ enum PickyInteractionEvent: Equatable, Codable {
     fileprivate enum FieldKey: String, CodingKey {
         case enabled, targetSessionID, message, inputID, text, context, contextID, contextId, transcript, sessionID, sessionId
         case originSource, replyKind, source, summary, pointerID, pointerId, reason, speechID, speechId, sourceContextID
-        case timerID, timerId, mode, annotations, id, shouldSpeak, shouldSpeakFinalReply, identity, mismatchReason
+        case timerID, timerId, mode, annotations, id, shouldSpeak, shouldSpeakFinalReply, leadingBreak, identity, mismatchReason
         case visual, index, sentenceCount, playbackMode
     }
 
@@ -374,7 +374,8 @@ enum PickyInteractionEvent: Equatable, Codable {
                 replyKind: try payload.decodeIfPresent(PickyQuickReplyKind.self, forKey: .replyKind),
                 sessionID: try payload.decodeIfPresent(String.self, forKey: .sessionID),
                 shouldSpeak: try payload.decodeIfPresent(Bool.self, forKey: .shouldSpeak) ?? true,
-                shouldSpeakFinalReply: try payload.decodeIfPresent(Bool.self, forKey: .shouldSpeakFinalReply) ?? false
+                shouldSpeakFinalReply: try payload.decodeIfPresent(Bool.self, forKey: .shouldSpeakFinalReply) ?? false,
+                leadingBreak: try payload.decodeIfPresent(PickyNarrationLeadingBreak.self, forKey: .leadingBreak) ?? .space
             )
         case .visualNarrationSegmentPrepared, .visualNarrationSegmentSentence, .visualNarrationSegmentCommitted:
             self = try Self.decodeVisualNarrationSegment(key, from: container.nestedContainer(keyedBy: FieldKey.self, forKey: key))
@@ -559,8 +560,9 @@ enum PickyInteractionEvent: Equatable, Codable {
         case .quickReply(let contextID, let text, let originSource, let replyKind, let sessionID, let inputID):
             var payload = container.nestedContainer(keyedBy: FieldKey.self, forKey: .quickReply)
             try payload.encode(contextID, forKey: .contextID); try payload.encode(text, forKey: .text); try payload.encodeIfPresent(originSource, forKey: .originSource); try payload.encodeIfPresent(replyKind, forKey: .replyKind); try payload.encodeIfPresent(sessionID, forKey: .sessionID); try payload.encodeIfPresent(inputID, forKey: .inputID)
-        case .narrationChunk(let contextID, let text, let originSource, let replyKind, let sessionID, let shouldSpeak, let shouldSpeakFinalReply):
+        case .narrationChunk(let contextID, let text, let originSource, let replyKind, let sessionID, let shouldSpeak, let shouldSpeakFinalReply, let leadingBreak):
             var payload = container.nestedContainer(keyedBy: FieldKey.self, forKey: .narrationChunk)
+            try payload.encode(leadingBreak, forKey: .leadingBreak)
             try payload.encode(contextID, forKey: .contextID); try payload.encode(text, forKey: .text); try payload.encodeIfPresent(originSource, forKey: .originSource); try payload.encodeIfPresent(replyKind, forKey: .replyKind); try payload.encodeIfPresent(sessionID, forKey: .sessionID); try payload.encode(shouldSpeak, forKey: .shouldSpeak); try payload.encode(shouldSpeakFinalReply, forKey: .shouldSpeakFinalReply)
         case .visualNarrationSegmentPrepared(let identity, let visual):
             var payload = container.nestedContainer(keyedBy: FieldKey.self, forKey: .visualNarrationSegmentPrepared)

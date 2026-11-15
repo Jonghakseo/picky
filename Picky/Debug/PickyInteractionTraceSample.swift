@@ -215,7 +215,7 @@ enum PickyInteractionTraceMapper {
                 outcome: kind?.rawValue,
                 target: origin?.rawValue
             )
-        case .narrationChunk(let contextID, let text, let origin, let kind, let sessionID, _, _):
+        case .narrationChunk(let contextID, let text, let origin, let kind, let sessionID, _, _, _):
             return .init(
                 name: "narrationChunk",
                 contextID: contextID,

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { makeAnnotationOverlayRequestForContext, type MainTurnOverlayContext } from "./overlay-context-resolver.js";
 import { AnnotationDslParser, type AnnotationDslTag } from "../domain/annotation-dsl.js";
-import { NarrationSentenceChunker } from "../domain/narration-sentence-chunker.js";
+import { NarrationSentenceChunker, type NarrationSentence } from "../domain/narration-sentence-chunker.js";
 import { VisualNarrationSegmentAssembler, type VisualNarrationSegmentAction } from "../domain/visual-narration-segment.js";
 import type { PickyContextPacket, PickyPreparedVisualNarrationVisual, PickyVisualNarrationSegmentIdentity } from "../protocol.js";
 
@@ -104,8 +104,8 @@ export class MainVisualNarrationCoordinator {
   }
 
   flushNarrationSentences(): void {
-    for (const text of this.narrationSentenceChunker.finish()) {
-      this.emitNarrationChunk(text);
+    for (const sentence of this.narrationSentenceChunker.finishSentences()) {
+      this.emitNarrationChunk(sentence);
     }
   }
 
@@ -159,8 +159,8 @@ export class MainVisualNarrationCoordinator {
   private applyActions(actions: VisualNarrationSegmentAction<MainVisualNarrationSegment>[]): void {
     for (const action of actions) {
       if (action.kind === "orphanText") {
-        for (const text of this.narrationSentenceChunker.feed(action.text)) {
-          this.emitNarrationChunk(text);
+        for (const sentence of this.narrationSentenceChunker.feedSentences(action.text)) {
+          this.emitNarrationChunk(sentence);
         }
       } else if (action.kind === "prepared") {
         this.deps.emit("mainVisualNarrationSegmentPrepared", action.segment);
@@ -203,14 +203,14 @@ export class MainVisualNarrationCoordinator {
     }
   }
 
-  private emitNarrationChunk(text: string): void {
-    const trimmed = text.trim();
-    if (!trimmed) return;
+  private emitNarrationChunk(sentence: NarrationSentence): void {
     const { contextId } = this.deps.currentTurn();
     this.narrationChunkCount += 1;
     this.deps.emit("mainNarrationChunk", {
       contextId,
-      text: trimmed,
+      text: sentence.text,
+      // A plain space is what the app joins with when the field is absent.
+      ...(sentence.leadingBreak === "space" ? {} : { leadingBreak: sentence.leadingBreak }),
       ...this.deps.narrationMetadata(),
     });
   }

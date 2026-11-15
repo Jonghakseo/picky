@@ -1132,6 +1132,8 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     type: z.literal("mainNarrationChunk"),
     contextId: z.string(),
     text: z.string().min(1),
+    // What separated this sentence from the one before it in the reply. Absent means a space.
+    leadingBreak: z.enum(["paragraph", "line", "none"]).optional(),
     originSource: QuickReplyOriginSourceSchema.optional(),
     replyKind: QuickReplyKindSchema.optional(),
     sessionId: z.string().optional(),

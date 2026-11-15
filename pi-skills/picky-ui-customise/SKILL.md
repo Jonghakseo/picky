@@ -84,7 +84,9 @@ Add `images` to the same theme document:
 }
 ```
 
-You can write an SVG yourself and reference it. Files may be PNG, JPEG, HEIC, TIFF, GIF, PDF, or SVG, at most 4 MB each. Picky must be able to decode them. File paths are relative to the theme file's folder (the working directory for standard input); `~/` expands to the home folder. Picky copies images into its own storage, so removing the source does not break the theme.
+You can write an SVG yourself and reference it. A file is a PNG, JPEG, HEIC, TIFF, GIF, or SVG of at most 4 MB and 4096 pixels on a side. File paths are relative to the theme file's folder (the working directory for standard input); `~/` expands to the home folder. Picky draws each file once into its own small PNG (512 pixels on the longer side), so removing the source does not break the theme, an animated image shows its first frame, and `picky ui-theme-show` prints the paths of Picky's copies. Those paths can be applied again as they are.
+
+An SVG may only use its own elements. Picky refuses one with a `<script>`, a `<foreignObject>`, an entity declaration, an `@import`, or an `href`, `src`, or `url()` that is not `"#id"`; embed nothing and link to nothing. Give it a `width` and `height` or a `viewBox`, and keep the drawing simple: these icons are shown at 13 to 128 points.
 
 - `template` is the default. The image's alpha becomes its shape, tinted with Picky's current status or foreground color. `original` keeps the image's own colors. Glow, highlight, and pulse layers still use tinted silhouettes.
 - `logo.menuBar` only accepts `template`, because macOS tints menu bar icons.
@@ -96,8 +98,13 @@ You can write an SVG yourself and reference it. Files may be PNG, JPEG, HEIC, TI
 
 - `ui-theme-apply` replaces the whole theme. A color you leave out goes back to Picky's value. To adjust an applied theme, take the `theme` object of `picky ui-theme-show --json`, change it, and apply the full object again.
 - Give surfaces and text a light and a dark value unless the user asked for one appearance. A light surface given as one string makes dark appearance unreadable, and Picky refuses it.
-- Text needs a contrast of 4.5 with the surface it is drawn on. Picky refuses a theme whose text falls under 3 on any of its surfaces, because a color alone can hide what a question, an approval, or a dialog says: `textPrimary` on `background`, `surface1` to `surface4`, `accentSubtle` (the selected answer and the user's bubble), and the dock shell; `textBody` and `textSecondary` on the surfaces they use; `hub.textPrimary` and `hub.textSecondary` on `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint`. Labels on fills and quiet text (`textOnAccent`, `textTertiary`, `hub.textOnAction`, ...) are refused under 2. When you change a surface, check the text on it, and the other way round.
-- Keep `dockShellScrim` close to opaque. The dock sits over the desktop, so its text is judged against both a black and a white backdrop.
+- Text needs a contrast of 4.5 with the surface it is drawn on. Picky refuses a theme whose text falls under 3 on any surface of its window, because a color alone can hide what a question, an approval, or a dialog says. Every text color is checked against every surface:
+  - the dock, conversations, and review window: `textPrimary`, `textBody`, `textSecondary`, `accentText`, `destructiveText`, `successText`, `warningText`, `codeText` on `background`, `surface1` to `surface4`, `accentSubtle` (the selected answer and the user's bubble), and the dock shell;
+  - the Hub: `hub.textPrimary`, `hub.textSecondary`, `hub.success`, and the dock's `destructiveText` and `warningText` (the Hub uses them) on `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint`;
+  - quiet text and labels on fills (`textTertiary`, `info`, `hub.textTertiary`, `hub.action`, `textOnAccent` on `accent`, `hub.textOnAction` on `hub.action`, ...) are refused under 2.
+
+  So when you change a surface, check all the text on it, and when you change a text color, check it on all surfaces. A theme that makes only the Hub dark has to move `destructiveText` and `warningText` too, and those are shared with the dock: restyle both windows together.
+- Keep `dockShellScrim` mostly opaque. The dock sits over the desktop, so its text is judged against a backdrop of any brightness; with Picky's own text colors the shell needs to stay above roughly 55% opacity.
 - Change families together: `accent`, `accentHover`, `accentText`, `accentSubtle`; and `hub.action`, `hub.actionHover`, `hub.actionTint`.
 - Keep the surface steps in order. `surface1` to `surface4` go from resting to pressed; hover and pressed states disappear when two of them are the same color.
 - Keep status colors apart. `destructive`, `warning`, `success`, and `info` tell the user what happened; do not make two of them look alike, and do not give `accent` a status color.

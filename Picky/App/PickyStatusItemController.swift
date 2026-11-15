@@ -238,10 +238,8 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     private func makePickyMenuBarIcon() -> NSImage {
         let iconSize = PickyMenuBarBadgeIcon.glyphSize
         let plain: NSImage
-        if let themed = PickyThemeStore.shared.image(.menuBar), let image = themed.image.copy() as? NSImage {
-            image.size = NSSize(width: iconSize, height: iconSize)
-            image.isTemplate = true
-            plain = image
+        if let themed = PickyThemeStore.shared.image(.menuBar) {
+            plain = Self.fitted(themed.image, side: iconSize)
         } else if let image = NSImage(named: NSImage.Name("PickyStatusBarIcon")) {
             image.size = NSSize(width: iconSize, height: iconSize)
             image.isTemplate = true
@@ -250,6 +248,21 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
             plain = makeFallbackPickyMenuBarIcon(iconSize: iconSize)
         }
         return badgeCount > 0 ? PickyMenuBarBadgeIcon.image(base: plain, count: badgeCount) : plain
+    }
+
+    /// A theme's icon keeps its proportions inside the square the bundled icon fills, and is a template
+    /// like it: macOS tints menu bar icons, and the unread badge is composed as one.
+    private static func fitted(_ source: NSImage, side: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            let size = source.size
+            guard size.width > 0, size.height > 0 else { return false }
+            let scale = min(rect.width / size.width, rect.height / size.height)
+            let width = size.width * scale, height = size.height * scale
+            source.draw(in: NSRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height))
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     private func makeFallbackPickyMenuBarIcon(iconSize: CGFloat) -> NSImage {

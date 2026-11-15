@@ -233,7 +233,9 @@ A theme is a JSON object. Colors it leaves out keep Picky's own values:
 Images may be file paths or { "file": "./cat.svg", "rendering": "original" } or { "symbol": "pawprint.fill" }.
 Relative image paths are resolved beside the theme file (standard input uses the working directory).
 The default rendering is template: Picky tints the image. Original keeps its colors.
-logo.menuBar always uses template rendering. Files are copied into Picky; each must be at most 4 MB.
+logo.menuBar always uses template rendering.
+A file is a PNG, JPEG, HEIC, TIFF, GIF, or SVG of at most 4 MB and 4096 pixels on a side. Picky keeps
+its own small copy. An SVG may only use its own elements: no scripts, and no href or url() other than "#id".
 
 A color is "#RRGGBB" or "#RRGGBBAA", for both appearances or one value each for light and dark.
 picky ui-theme-tokens lists the names. A theme with an unknown name, a malformed color, an image

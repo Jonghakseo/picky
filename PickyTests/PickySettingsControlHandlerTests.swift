@@ -88,6 +88,10 @@ struct PickySettingsControlHandlerTests {
         #expect(report["images"] == .array([.object(["slot": .string("pickle"), "kind": .string("file"), "rendering": .string("template")])]))
         let read = try #require(try await handler.handle(Self.themeRequest(.get)).objectValue)
         #expect(read["imageSlots"] != nil)
+        // The theme as it is read back can be applied again: it keeps pointing at the same stored copy.
+        _ = try await handler.handle(Self.themeRequest(.set, value: try #require(read["value"])))
+        #expect(settings.load().uiTheme?.images["pickle"]?.file == path)
+        #expect(FileManager.default.fileExists(atPath: path))
         do {
             _ = try await handler.handle(Self.themeRequest(.set, value: .object(["images": .object(["pickle": .string("/missing.png")])])))
             Issue.record("Missing image accepted")

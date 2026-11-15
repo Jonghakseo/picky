@@ -46,6 +46,7 @@ export interface UiThemeReport {
   imageCount?: number;
   images?: { slot: string; kind: string; rendering: string }[];
   lowContrast: UiThemeContrastFinding[];
+  lookAlike?: { first: string; second: string; appearance: string }[];
   partlyChanged: { changed: string[]; unchanged: string[] }[];
 }
 
@@ -96,17 +97,24 @@ function themeLabel(report: UiThemeReport): string {
   return report.name ? `"${report.name}"` : "the theme";
 }
 
-/** What an agent or a person reads after a theme was applied: what changed, what is hard to read, and how to undo it. */
+/**
+ * What an agent or a person reads after a theme was applied: what changed, what is hard to read, and how to undo it.
+ * The first line says what the app did (checked, saved, and started redrawing). Nobody looked at a frame, so it does not
+ * say the windows are repainted.
+ */
 export function formatThemeApplied(report: UiThemeReport): string {
   const images = report.images?.length ? ` and ${report.images.length} of ${report.imageCount ?? 12} images` : "";
   const lines = [
-    `Applied ${themeLabel(report)}: ${report.customized.length} of ${report.tokenCount} colors${images} changed. Open windows repainted; no restart needed.`,
+    `Applied ${themeLabel(report)}: ${report.customized.length} of ${report.tokenCount} colors${images} changed. Picky saved it and is redrawing its open windows; no restart needed.`,
   ];
   if (report.lowContrast.length > 0) {
     lines.push("Hard to read (applied anyway):");
     for (const finding of report.lowContrast) {
       lines.push(`  ${finding.foreground} on ${finding.background}, ${finding.appearance}: contrast ${finding.ratio} (recommended ${finding.recommended})`);
     }
+  }
+  for (const pair of report.lookAlike ?? []) {
+    lines.push(`Look alike: ${pair.first} and ${pair.second} are nearly the same color in ${pair.appearance} appearance, so a status is hard to tell from the other.`);
   }
   for (const family of report.partlyChanged) {
     lines.push(`Changed in part: ${family.changed.join(", ")} changed while ${family.unchanged.join(", ")} keep Picky's colors.`);
@@ -124,19 +132,33 @@ export function formatThemeShown(result: UiThemeSettingResult): string {
   return `${head}\n${JSON.stringify(result.value, null, 2)}`;
 }
 
-/** One line per color: name, light and dark value now, Picky's own values when the theme changed it, and where it shows. */
-export function formatThemeTokens(tokens: UiThemeToken[], group?: string): string {
-  const groups = [...new Set(tokens.map((token) => token.group))];
+/** The group name that lists the image slots instead of a group of colors. */
+export const UI_THEME_IMAGES_GROUP = "images";
+
+/**
+ * One line per color (name, light and dark value now, Picky's own values when the theme changed it, where it shows), then
+ * one line per image slot. `group` narrows to one group of colors, or to the image slots with `images`.
+ */
+export function formatThemeTokens(tokens: UiThemeToken[], group?: string, imageSlots: UiThemeImageSlot[] = []): string {
+  const groups = [...new Set(tokens.map((token) => token.group)), ...(imageSlots.length > 0 ? [UI_THEME_IMAGES_GROUP] : [])];
   if (group !== undefined && !groups.includes(group)) {
     throw new UiThemeCliInputError(`Unknown group "${group}". Groups: ${groups.join(", ")}`);
   }
   const shown = group === undefined ? tokens : tokens.filter((token) => token.group === group);
-  const width = Math.max(...shown.map((token) => token.token.length));
-  return shown.map((token) => {
+  const width = Math.max(0, ...shown.map((token) => token.token.length));
+  const colorLines = shown.map((token) => {
     const own = token.customized ? ` (Picky: ${token.defaultLight} / ${token.defaultDark})` : "";
     const follows = token.follows ? ` Follows ${token.follows} unless set.` : "";
     return `${token.token.padEnd(width)}  ${token.light} / ${token.dark}${own}  ${token.group}: ${token.summary}${follows}`;
-  }).join("\n");
+  });
+  const slots = group === undefined || group === UI_THEME_IMAGES_GROUP ? imageSlots : [];
+  const slotWidth = Math.max(0, ...slots.map((slot) => slot.key.length));
+  const slotLines = slots.map((slot) => {
+    const state = slot.customized ? " (set by the theme)" : "";
+    const fallback = slot.fallback ? ` Falls back to ${slot.fallback}.` : "";
+    return `${slot.key.padEnd(slotWidth)}  image${state}: ${slot.summary}${fallback}`;
+  });
+  return [...colorLines, ...slotLines].join("\n");
 }
 
 export interface UiThemeCliDeps {
@@ -178,22 +200,24 @@ export function registerUiThemeCommands(program: Command, deps: UiThemeCliDeps):
   program
     .command("ui-theme-tokens")
     .description("List every color and image slot a theme can change, with where it shows.")
-    .option("--group <group>", "Only one group: surface, text, action, status, diff, groupAccent, syntax, or hub")
+    .option("--group <group>", "Only one group: surface, text, action, status, diff, groupAccent, syntax, hub, or images")
     .option("--json", "Emit { schemaVersion: 1, tokens, imageSlots } to stdout")
     .action(async (options: { group?: string; json?: boolean }) => {
       await deps.run(async () => {
         const result = await deps.setting();
         const tokens = result.tokens ?? [];
         const imageSlots = result.imageSlots ?? [];
-        const slots = imageSlots.map((slot) => `${slot.key}  ${slot.summary}${slot.fallback ? ` Falls back to ${slot.fallback}.` : ""}`);
-        const text = [input(() => formatThemeTokens(tokens, options.group)), ...slots].join("\n");
-        print(options.json, { tokens: options.group ? tokens.filter((token) => token.group === options.group) : tokens, imageSlots }, text);
+        const text = input(() => formatThemeTokens(tokens, options.group, imageSlots));
+        print(options.json, {
+          tokens: options.group ? tokens.filter((token) => token.group === options.group) : tokens,
+          imageSlots: options.group === undefined || options.group === UI_THEME_IMAGES_GROUP ? imageSlots : [],
+        }, text);
       });
     });
 
   program
     .command("ui-theme-apply <file>")
-    .description("Apply a theme file: Picky checks it, saves it, and repaints its open windows without a restart. Pass - to read the theme from standard input.")
+    .description("Apply a theme file: Picky checks it, saves it, and redraws its open windows without a restart. Pass - to read the theme from standard input.")
     .option("--json", "Emit { schemaVersion: 1, theme, report } to stdout")
     .addHelpText("after", `
 A theme is a JSON object. Colors it leaves out keep Picky's own values:
@@ -212,8 +236,9 @@ The default rendering is template: Picky tints the image. Original keeps its col
 logo.menuBar always uses template rendering. Files are copied into Picky; each must be at most 4 MB.
 
 A color is "#RRGGBB" or "#RRGGBBAA", for both appearances or one value each for light and dark.
-picky ui-theme-tokens lists the names. A theme with an unknown name, a malformed color, or body
-text that cannot be read is refused as a whole, and the message names every problem.
+picky ui-theme-tokens lists the names. A theme with an unknown name, a malformed color, an image
+that cannot be read, or text that cannot be read on its surface is refused as a whole, and the
+message names every problem.
 
 Examples:
   $ picky ui-theme-apply ./paper.json
@@ -233,12 +258,12 @@ Examples:
 
   program
     .command("ui-theme-reset")
-    .description("Return to Picky's own look. Open windows repaint without a restart.")
+    .description("Return to Picky's own look. Open windows are redrawn without a restart.")
     .option("--json", "Emit { schemaVersion: 1, theme, report } to stdout")
     .action(async (options: { json?: boolean }) => {
       await deps.run(async () => {
         const result = await deps.setting("default");
-        print(options.json, { theme: null, report: result.theme ?? null }, "Picky draws its own look again. Open windows repainted; no restart needed.");
+        print(options.json, { theme: null, report: result.theme ?? null }, "Picky is back to its own look and is redrawing its open windows; no restart needed.");
       });
     });
 }

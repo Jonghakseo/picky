@@ -45,8 +45,10 @@ struct PickyThemeImageLibraryTests {
         #expect(store.image(.pickleWaiting) != nil)
         try library.removeUnreferenced(by: nil)
         #expect(!FileManager.default.fileExists(atPath: copy))
-        store.apply(theme)
-        #expect(store.image(.pickle) == nil)
+        // The next launch reads the saved theme with the copy gone: that slot draws Picky's own glyph.
+        let relaunched = PickyThemeStore()
+        relaunched.apply(theme)
+        #expect(relaunched.image(.pickle) == nil)
     }
 
     @Test func refusesEveryInvalidSourceWithoutImportingAnyFile() throws {

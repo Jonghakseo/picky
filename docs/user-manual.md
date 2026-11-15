@@ -1584,7 +1584,7 @@ A theme is a JSON object. Colors it leaves out keep Picky's own values:
 
 - A color is `#RRGGBB` or `#RRGGBBAA`. One value is used in light and dark appearance; `light` and `dark` give each its own.
 - Names without a prefix color the dock, conversations, popovers, and the review window. `hub.` names color the Hub, `groupAccent.` the dock group colors, and `syntax.` the code colors of the review window.
-- Picky refuses a theme as a whole when it has an unknown color name, a malformed color, or body text that cannot be read on its surface (a contrast under 3), and names every problem. A theme that is readable but under the recommended contrast is applied, and the answer lists those pairs.
+- Picky refuses a theme as a whole when it has an unknown name, a malformed color, an image it cannot read, or text that cannot be read on a surface it is drawn on (a contrast under 3; under 2 for labels on fills and quiet text), and names every problem. This covers the selected answer of a question, dialogs, and the dock shell, so a theme cannot hide what an approval says. A theme that is readable but under the recommended contrast is applied, and the answer lists those pairs and any status colors that now look alike.
 - Colors and named image slots change. Fonts, sizes, spacing, and layout stay as they are. The terminal view, cursor status colors and chips, and the phone web app keep their own colors.
 
 Add `images` to replace the pointer mascot, Pickle icons, or brand marks:

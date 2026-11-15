@@ -25,6 +25,7 @@ const REPORT = {
   customized: ["accent"],
   tokenCount: 69,
   lowContrast: [{ foreground: "textOnAccent", background: "accent", appearance: "dark", ratio: 2.41, recommended: 3 }],
+  lookAlike: [{ first: "destructive", second: "warning", appearance: "dark" }],
   partlyChanged: [{ changed: ["accent"], unchanged: ["accentHover", "accentText", "accentSubtle"] }],
 };
 
@@ -76,9 +77,10 @@ describe("picky ui-theme-apply", () => {
 
     expect(sent).toEqual([{ name: "Amber", colors: { accent: "#B45309" } }]);
     expect(output).toBe([
-      'Applied "Amber": 1 of 69 colors changed. Open windows repainted; no restart needed.',
+      'Applied "Amber": 1 of 69 colors changed. Picky saved it and is redrawing its open windows; no restart needed.',
       "Hard to read (applied anyway):",
       "  textOnAccent on accent, dark: contrast 2.41 (recommended 3)",
+      "Look alike: destructive and warning are nearly the same color in dark appearance, so a status is hard to tell from the other.",
       "Changed in part: accent changed while accentHover, accentText, accentSubtle keep Picky's colors.",
       "Undo: picky ui-theme-reset",
       "",
@@ -132,7 +134,7 @@ describe("picky ui-theme-reset and ui-theme-show", () => {
     const { sent, output } = await runCli(["ui-theme-reset"], { value: null });
 
     expect(sent).toEqual(["default"]);
-    expect(output).toBe("Picky draws its own look again. Open windows repainted; no restart needed.\n");
+    expect(output).toBe("Picky is back to its own look and is redrawing its open windows; no restart needed.\n");
   });
 
   it("says when no theme is applied and prints the theme when one is", () => {
@@ -140,8 +142,8 @@ describe("picky ui-theme-reset and ui-theme-show", () => {
     expect(formatThemeShown({ value: { name: "Amber", colors: { accent: "#B45309" } }, theme: REPORT })).toBe(
       `Theme "Amber": 1 of 69 colors changed.\n${JSON.stringify({ name: "Amber", colors: { accent: "#B45309" } }, null, 2)}`,
     );
-    expect(formatThemeApplied({ ...REPORT, name: null, lowContrast: [], partlyChanged: [] })).toBe(
-      "Applied the theme: 1 of 69 colors changed. Open windows repainted; no restart needed.\nUndo: picky ui-theme-reset",
+    expect(formatThemeApplied({ ...REPORT, name: null, lowContrast: [], lookAlike: [], partlyChanged: [] })).toBe(
+      "Applied the theme: 1 of 69 colors changed. Picky saved it and is redrawing its open windows; no restart needed.\nUndo: picky ui-theme-reset",
     );
   });
 });
@@ -166,12 +168,26 @@ describe("picky ui-theme-tokens", () => {
 
 
 describe("image slot discovery", () => {
-  it("prints slots after colors and includes their fallback in JSON", async () => {
-    const imageSlots = [{ key: "cursor.blink", summary: "Blinking mascot.", customized: false, fallback: "cursor.normal" }];
-    const answer = { value: null, tokens: TOKENS, imageSlots };
+  const imageSlots = [
+    { key: "cursor.normal", summary: "The pointer mascot.", customized: true, fallback: null },
+    { key: "cursor.blink", summary: "Blinking mascot.", customized: false, fallback: "cursor.normal" },
+  ];
+  const answer = { value: null, tokens: TOKENS, imageSlots };
+
+  it("prints slots after colors, marks the ones the theme sets, and includes their fallback in JSON", async () => {
     const text = await runCli(["ui-theme-tokens"], answer);
-    expect(text.output).toContain("cursor.blink  Blinking mascot. Falls back to cursor.normal.");
+    expect(text.output.trimEnd().split("\n").slice(-2)).toEqual([
+      "cursor.normal  image (set by the theme): The pointer mascot.",
+      "cursor.blink   image: Blinking mascot. Falls back to cursor.normal.",
+    ]);
     const json = await runCli(["ui-theme-tokens", "--json"], answer);
     expect(JSON.parse(json.output).imageSlots).toEqual(imageSlots);
+  });
+
+  it("lists only the image slots for --group images and leaves them out of a color group", async () => {
+    const images = await runCli(["ui-theme-tokens", "--group", "images"], answer);
+    expect(images.output).toBe("cursor.normal  image (set by the theme): The pointer mascot.\ncursor.blink   image: Blinking mascot. Falls back to cursor.normal.\n");
+    const colors = await runCli(["ui-theme-tokens", "--group", "action", "--json"], answer);
+    expect(JSON.parse(colors.output)).toMatchObject({ tokens: [{ token: "accent" }], imageSlots: [] });
   });
 });

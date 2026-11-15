@@ -133,14 +133,56 @@ struct PickyThemeTests {
     @Test func refusesTextThatCannotBeReadAndReportsWhatIsHardToRead() throws {
         // Dark text on Picky's dark surfaces: nothing could be read.
         let unreadable = try Self.issues(##"{"colors": {"textPrimary": {"dark": "#1B1D1C"}}}"##)
-        #expect(unreadable.map(\.path) == ["colors.textPrimary", "colors.textPrimary", "colors.textPrimary"])
-        #expect(unreadable.allSatisfy { $0.message.contains("dark appearance") })
+        #expect(!unreadable.isEmpty)
+        #expect(unreadable.allSatisfy { $0.path == "colors.textPrimary" && $0.message.contains("dark appearance") })
 
-        // Readable, yet under the recommended contrast: applied and reported.
-        let dim = try PickyThemeValidator.validate(Self.json(##"{"colors": {"textPrimary": {"dark": "#727272"}}}"##))
+        // Readable on every surface, yet under the recommended contrast: applied and reported.
+        let dim = try PickyThemeValidator.validate(Self.json(##"{"colors": {"textPrimary": {"dark": "#7A7A7A"}}}"##))
         #expect(dim.report.unreadable.isEmpty)
-        #expect(dim.report.lowContrast.map(\.foreground) == [.textPrimary, .textPrimary, .textPrimary])
-        #expect(dim.report.lowContrast.allSatisfy { $0.dark && $0.ratio >= 3 && $0.ratio < 4.5 })
+        #expect(!dim.report.lowContrast.isEmpty)
+        #expect(dim.report.lowContrast.allSatisfy { $0.foreground == .textPrimary && $0.dark && $0.ratio >= 3 && $0.ratio < 4.5 })
+    }
+
+    /// Each of these themes changes one color and leaves the text on it at Picky's value, so the words
+    /// of a question, an approval, a dialog, or a dock row would vanish.
+    @Test(arguments: [
+        (##"{"colors": {"accentSubtle": {"dark": "#ECEEED"}}}"##, "textPrimary on accentSubtle"),
+        (##"{"colors": {"hub.modal": {"dark": "#F1F2F4"}}}"##, "hub.textPrimary on hub.modal"),
+        (##"{"colors": {"textSecondary": {"dark": "#171918"}}}"##, "textSecondary on surface1"),
+        (##"{"colors": {"surface4": {"dark": "#ECEEED"}}}"##, "textPrimary on surface4"),
+        // A see-through dock shell leaves its text on whatever the desktop shows.
+        (##"{"colors": {"dockShellScrim": {"dark": "#17191833"}}}"##, "textPrimary on dockShellScrim"),
+    ])
+    func refusesAColorThatHidesTheTextDrawnOnIt(theme: String, pair: String) throws {
+        let found = try Self.issues(theme)
+        #expect(found.contains { $0.message.hasPrefix(pair) }, "\(found)")
+    }
+
+    @Test func judgesHubTextOverTheHubCanvasNotTheDockBackground() throws {
+        // A dark Hub in light appearance with a see-through sidebar: white text over black.
+        // Laid over the dock's light background instead, the same text would count as unreadable.
+        let result = try PickyThemeValidator.validate(Self.json(##"""
+        {"colors": {
+          "hub.canvas": {"light": "#000000"}, "hub.surface": {"light": "#00000000"}, "hub.modal": {"light": "#111111"},
+          "hub.navHighlight": {"light": "#222222"}, "hub.actionTint": {"light": "#111133"},
+          "hub.textPrimary": {"light": "#FFFFFF"}, "hub.textSecondary": {"light": "#DDDDDD"}, "hub.textTertiary": {"light": "#AAAAAA"}
+        }}
+        """##))
+        #expect(result.report.unreadable.isEmpty)
+    }
+
+    @Test func refusesAVersionNoIntegerHoldsInsteadOfCrashing() throws {
+        #expect(try Self.issues(##"{"schemaVersion": 1e20, "colors": {}}"##).map(\.path) == ["schemaVersion"])
+        #expect(try Self.issues(##"{"schemaVersion": 1.5, "colors": {}}"##).map(\.path) == ["schemaVersion"])
+    }
+
+    @Test func reportsStatusColorsThatLookAlike() throws {
+        // An amber "destructive" next to Picky's amber "warning".
+        let result = try PickyThemeValidator.validate(Self.json(##"{"colors": {"destructive": "#E0A020"}}"##))
+        #expect(result.report.lookAlikes == [
+            PickyThemeLookAlike(first: .destructive, second: .warning, dark: false),
+            PickyThemeLookAlike(first: .destructive, second: .warning, dark: true),
+        ])
     }
 
     @Test func reportsAControlRecoloredInPart() throws {
@@ -171,6 +213,10 @@ struct PickyThemeTests {
 
         #expect(palette.customizedTokens == [.surface1])
         #expect(palette.color(.surface2, dark: true) == PickyThemePalette.standard.color(.surface2, dark: true))
+
+        // A color in a form this version does not know costs only that color, and a wrong type elsewhere costs nothing.
+        let odd = Data(##"{"schemaVersion": "two", "name": 7, "colors": {"accent": "#B45309", "surface1": ["#FFFFFF"]}}"##.utf8)
+        #expect(PickyThemePalette(document: try JSONDecoder().decode(PickyThemeDocument.self, from: odd)).customizedTokens == [.accent])
     }
 
     @Test func acceptedThemeIsStoredAndReadBackUnchanged() throws {
@@ -220,6 +266,10 @@ struct PickyThemeTests {
         store.apply(nil)
         #expect(Self.resolved(held, dark: true) == "#171918")
         #expect(store.document == nil)
+        #expect(store.revision == 2)
+
+        // The look already on screen is not drawn again.
+        store.apply(nil)
         #expect(store.revision == 2)
     }
 }

@@ -5,7 +5,7 @@ description: Use when the user asks you to change how Picky itself looks (its co
 
 # Picky UI customisation
 
-`picky ui-theme-*` changes colors and icons in the running Picky.app. You write a theme (a JSON object), Picky checks it, saves it, and repaints every open window on the spot. Nothing is restarted, and the theme is still there after the next launch.
+`picky ui-theme-*` changes colors and icons in the running Picky.app. You write a theme (a JSON object), Picky checks it, saves it, and redraws every open window with it. Nothing is restarted, and the theme is still there after the next launch.
 
 Use it only when the user asked to change Picky's look. Never restyle Picky on your own, and never restart Picky for it.
 
@@ -27,7 +27,7 @@ Two sets of names exist, and a request like "make Picky warmer" needs both:
    ```bash
    picky ui-theme-show            # the theme in use, or Picky's own look
    picky ui-theme-tokens          # colors and image slots, with where they show
-   picky ui-theme-tokens --group hub
+   picky ui-theme-tokens --group hub      # one group of colors; --group images lists the image slots
    ```
 
 2. Write the theme to a file and apply it.
@@ -51,19 +51,21 @@ Two sets of names exist, and a request like "make Picky warmer" needs both:
 
    A color is `"#RRGGBB"` or `"#RRGGBBAA"`. One string is used in both appearances; `{ "light": ..., "dark": ... }` gives each its own, and an appearance you leave out keeps Picky's value.
 
-3. Read the answer. It is your check that the theme is on screen; you do not need the user to look. A clean answer is its first and last line. One with problems looks like this:
+3. Read the answer. Picky writes it after it checked the theme, saved it, and started redrawing, so you do not need the user to confirm that it was applied. It is not a picture of the screen: Picky does not look at its own windows, and whether the result looks good is for the user to say. A clean answer is its first and last line. One with problems looks like this:
 
    ```text
-   Applied "Paper": 3 of 69 colors changed. Open windows repainted; no restart needed.
+   Applied "Paper": 3 of 69 colors changed. Picky saved it and is redrawing its open windows; no restart needed.
    Hard to read (applied anyway):
      textSecondary on surface1, dark: contrast 3.9 (recommended 4.5)
+   Look alike: destructive and warning are nearly the same color in dark appearance, so a status is hard to tell from the other.
    Changed in part: accent changed while accentHover, accentText, accentSubtle keep Picky's colors.
    Undo: picky ui-theme-reset
    ```
 
    - `Hard to read`: fix the pair and apply again. Do not leave it for the user to find.
+   - `Look alike`: two status colors the user can no longer tell apart. Move one of them.
    - `Changed in part`: a control whose states no longer match. Set the rest of the family.
-   - A refusal (`The theme was not applied.`) lists every problem by path, such as `colors.sufrace1: Unknown color. Did you mean surface1?`. Fix all of them and apply again. Nothing of a refused theme is drawn.
+   - A refusal (`The theme was not applied.`) lists every problem by path, such as `colors.sufrace1: Unknown color. Did you mean surface1?` or `colors.textPrimary: textPrimary on accentSubtle has a contrast of 1.00 in dark appearance; it needs 3.0.`. Fix all of them and apply again. Nothing of a refused theme is drawn.
 
 4. Tell the user what you changed in a sentence, and that `picky ui-theme-reset` (or asking you) brings Picky's own look back.
 
@@ -94,7 +96,8 @@ You can write an SVG yourself and reference it. Files may be PNG, JPEG, HEIC, TI
 
 - `ui-theme-apply` replaces the whole theme. A color you leave out goes back to Picky's value. To adjust an applied theme, take the `theme` object of `picky ui-theme-show --json`, change it, and apply the full object again.
 - Give surfaces and text a light and a dark value unless the user asked for one appearance. A light surface given as one string makes dark appearance unreadable, and Picky refuses it.
-- Body text needs a contrast of 4.5 with its surface. Under 3 Picky refuses the theme (`textPrimary` and `textBody` on `background`, `surface1`, `surface2`; `hub.textPrimary` on `hub.canvas`, `hub.surface`).
+- Text needs a contrast of 4.5 with the surface it is drawn on. Picky refuses a theme whose text falls under 3 on any of its surfaces, because a color alone can hide what a question, an approval, or a dialog says: `textPrimary` on `background`, `surface1` to `surface4`, `accentSubtle` (the selected answer and the user's bubble), and the dock shell; `textBody` and `textSecondary` on the surfaces they use; `hub.textPrimary` and `hub.textSecondary` on `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint`. Labels on fills and quiet text (`textOnAccent`, `textTertiary`, `hub.textOnAction`, ...) are refused under 2. When you change a surface, check the text on it, and the other way round.
+- Keep `dockShellScrim` close to opaque. The dock sits over the desktop, so its text is judged against both a black and a white backdrop.
 - Change families together: `accent`, `accentHover`, `accentText`, `accentSubtle`; and `hub.action`, `hub.actionHover`, `hub.actionTint`.
 - Keep the surface steps in order. `surface1` to `surface4` go from resting to pressed; hover and pressed states disappear when two of them are the same color.
 - Keep status colors apart. `destructive`, `warning`, `success`, and `info` tell the user what happened; do not make two of them look alike, and do not give `accent` a status color.

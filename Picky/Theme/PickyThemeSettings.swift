@@ -80,6 +80,13 @@ nonisolated enum PickyThemeSettings {
                                 "rendering": .string(source.rendering.rawValue)])
             }),
             "lowContrast": .array(report.lowContrast.map(finding)),
+            "lookAlike": .array(report.lookAlikes.map { pair in
+                .object([
+                    "first": .string(pair.first.key),
+                    "second": .string(pair.second.key),
+                    "appearance": .string(pair.dark ? "dark" : "light"),
+                ])
+            }),
             "partlyChanged": .array(report.partialFamilies.map { family in
                 .object([
                     "changed": .array(family.changed.map { .string($0.key) }),

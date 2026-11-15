@@ -125,7 +125,7 @@ struct PickyCursorResponseBubbleLayoutCacheTests {
         #expect(layout.paragraphs.map { String($0.characters) } == ["결과예요.", "- 빌드 통과\n- 테스트 통과", "진행할까요?"])
     }
 
-    // The 16-line cap applies to the whole bubble, not to each paragraph, and dropped
+    // The line cap applies to the whole bubble, not to each paragraph, and dropped
     // content still ends in an ellipsis.
     @Test func lineBudgetSpansParagraphs() {
         let text = (1...30).map { "단락 \($0): 몇 줄로 넘어갈 수 있는 긴 한국어 문장이에요." }.joined(separator: "\n\n")

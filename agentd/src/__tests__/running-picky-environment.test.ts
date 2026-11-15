@@ -11,6 +11,8 @@ describe("agentd tests and the running Picky's environment", () => {
       PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "0",
       PI_SESSION_ID: "pi-live",
       PI_SUBAGENT_PI_BIN: "/live/picky-pi",
+      PI_SUBAGENT_AGENTS_DIR: "/live/Subagents/agents",
+      PI_SUBAGENT_DISABLED_FILE: "/live/Subagents/disabled",
       PI_SESSION_FILE: "/live/session.jsonl",
       PI_PROVIDER: "anthropic",
       PI_MODEL: "live-model",

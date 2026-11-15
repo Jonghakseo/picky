@@ -8,7 +8,9 @@
  *
  * The Pi side leaves its own marks in a Pickle's shell: `PI_SUBAGENT_PI_BIN` (the vendored subagent runner launches its
  * children with that binary instead of `pi`, so a test that starts native subagent children inside a Pickle waits for
- * children that never connect; 10 of the 31 admission tests failed that way), the session file, the model, provider, and
+ * children that never connect; 10 of the 31 admission tests failed that way), `PI_SUBAGENT_AGENTS_DIR` and
+ * `PI_SUBAGENT_DISABLED_FILE` (the roles and the off switch Picky owns: with them the runner looks for a test's agent
+ * among the user's roles and finds none, which failed the same 10 tests again), the session file, the model, provider, and
  * reasoning level of the turn that started the shell, the todo folder, the coding-agent marker, and
  * `PI_CODING_AGENT_AUTH_PATH`: with it, the patched SDK opens the running Picky's credential file for every `auth.json`,
  * so a test that signs a temporary file out would sign the developer out. `PI_CODING_AGENT_DIR`
@@ -22,6 +24,8 @@ const RUNNING_PI_VARIABLES: ReadonlySet<string> = new Set([
   "PI_SESSION_ID",
   "PI_SESSION_FILE",
   "PI_SUBAGENT_PI_BIN",
+  "PI_SUBAGENT_AGENTS_DIR",
+  "PI_SUBAGENT_DISABLED_FILE",
   "PI_PROVIDER",
   "PI_MODEL",
   "PI_REASONING_LEVEL",

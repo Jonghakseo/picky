@@ -364,8 +364,8 @@ final class PickyMeetingStore: ObservableObject {
     }
 
     @discardableResult
-    func edit(_ meetingID: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, startedAt: Date? = nil, speakerCount: Int? = nil) async throws -> PickyMeetingDetail {
-        try Self.requireMeeting(try await perform(.editMeeting(meetingID, title: title, attendees: attendees, startedAt: startedAt, speakerCount: speakerCount)))
+    func edit(_ meetingID: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, location: String? = nil, startedAt: Date? = nil, speakerCount: Int? = nil) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.editMeeting(meetingID, title: title, attendees: attendees, location: location, startedAt: startedAt, speakerCount: speakerCount)))
     }
 
     // MARK: - Transcripts and notes

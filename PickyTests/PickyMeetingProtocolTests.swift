@@ -100,7 +100,7 @@ struct PickyMeetingProtocolTests {
             start: try date("2026-11-04T02:00:00.000Z"),
             end: try date("2026-11-04T02:45:00.000Z"),
             attendees: [PickyMeetingAttendee(name: "마야", email: "maya@example.com"), PickyMeetingAttendee(name: "하르샤")],
-            origin: .google, ref: "google:pricing-1104"
+            origin: .google, ref: "google:pricing-1104", location: "3층 회의실"
         )
         let segments = [
             PickyMeetingSegment(startMs: 238_000, endMs: 251_000, speaker: .them, voice: 2, text: "가격표는 언제쯤 받아 볼 수 있을까요?"),
@@ -119,7 +119,7 @@ struct PickyMeetingProtocolTests {
             "link-meeting-event.command.json": .linkMeetingEvent("meeting-ready-1", event: event, id: "meeting-cmd-link-001"),
             "edit-meeting.command.json": .editMeeting(
                 "meeting-ready-1", attendees: [PickyMeetingAttendee(name: "마야", email: "maya@example.com"), PickyMeetingAttendee(name: "민지")],
-                startedAt: try date("2026-11-04T07:00:00.000Z"), speakerCount: 3, id: "meeting-cmd-edit-001"
+                location: "3층 회의실", startedAt: try date("2026-11-04T07:00:00.000Z"), speakerCount: 3, id: "meeting-cmd-edit-001"
             ),
             "retranscribe-meeting.command.json": .retranscribeMeeting("meeting-ready-1", transcriber: PickyMeetingTranscriber.groqTurbo, id: "meeting-cmd-retranscribe-001"),
             "add-meeting-action.command.json": .addMeetingAction("meeting-ready-1", title: "견적서 다시 보내기", kind: .draft, evidenceMs: 252_000, id: "meeting-cmd-add-action-001"),
@@ -244,6 +244,7 @@ struct PickyMeetingProtocolTests {
         let meeting = try #require(result.meeting)
         #expect(meeting.id == "meeting-ready-1" && meeting.summary.status == .ready)
         #expect(meeting.summary.speakerCount == 3 && meeting.summary.speakerCountFromAttendees == true)
+        #expect(meeting.summary.location == "3층 회의실" && meeting.summary.event?.location == "3층 회의실")
         #expect(meeting.audio.map(\.role) == [.system, .mic])
         #expect(meeting.audio.first?.durationMs == 2_528_000 && meeting.audio.last?.durationMs == nil)
         #expect(meeting.folder.hasSuffix("/meetings/meeting-ready-1"))

@@ -20,7 +20,7 @@ import type {
   MeetingTranscriptRun,
   MeetingVoiceName,
 } from "../domain/meeting.js";
-import { meetingAttendees, meetingSpeakerCount, otherAttendees } from "../domain/meeting.js";
+import { meetingAttendees, meetingLocation, meetingSpeakerCount, otherAttendees } from "../domain/meeting.js";
 import type { LogField } from "../local-log.js";
 import {
   createMeetingFolder,
@@ -616,6 +616,7 @@ export class MeetingService {
       : undefined;
     const attendees = meetingAttendees(record.attendees, event);
     const speakers = meetingSpeakerCount(record.speakerCount, attendees);
+    const location = meetingLocation(record.location, event);
     return {
       id: record.id,
       title: record.title,
@@ -626,6 +627,7 @@ export class MeetingService {
       ...(record.durationMs !== undefined ? { durationMs: record.durationMs } : {}),
       ...(event ? { event: toEvent(event) } : {}),
       attendees,
+      ...(location !== undefined ? { location } : {}),
       ...(speakers.count !== undefined ? { speakerCount: speakers.count } : {}),
       ...(speakers.fromAttendees ? { speakerCountFromAttendees: true } : {}),
       interrupted: record.interrupted,
@@ -1199,6 +1201,8 @@ export class MeetingService {
     }
     // The meeting's own list: the calendar changing the event's later does not touch it.
     if (command.attendees !== undefined) patch.attendees = command.attendees satisfies MeetingAttendee[];
+    // The meeting's own place, the same way. An empty text stays: the user cleared it.
+    if (command.location !== undefined) patch.location = command.location.trim();
     if (command.startedAt !== undefined) Object.assign(patch, movedMeetingStart(record, Date.parse(command.startedAt)));
     if (command.speakerCount !== undefined) patch.speakerCount = command.speakerCount;
     this.patch(record, patch);

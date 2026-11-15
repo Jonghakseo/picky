@@ -104,17 +104,20 @@ nonisolated struct PickyMeetingCalendarEvent: Codable, Equatable, Sendable {
     let attendees: [PickyMeetingAttendee]
     let origin: PickyMeetingCalendarEventOrigin
     let ref: String?
+    /// The calendar event's place, when it has one. Absent from older Hosts.
+    let location: String?
 
-    init(title: String, start: Date, end: Date? = nil, attendees: [PickyMeetingAttendee] = [], origin: PickyMeetingCalendarEventOrigin = .manual, ref: String? = nil) {
+    init(title: String, start: Date, end: Date? = nil, attendees: [PickyMeetingAttendee] = [], origin: PickyMeetingCalendarEventOrigin = .manual, ref: String? = nil, location: String? = nil) {
         self.title = title
         self.start = start
         self.end = end
         self.attendees = attendees
         self.origin = origin
         self.ref = ref
+        self.location = location
     }
 
-    private enum CodingKeys: String, CodingKey { case title, start, end, attendees, origin, ref }
+    private enum CodingKeys: String, CodingKey { case title, start, end, attendees, origin, ref, location }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -125,6 +128,7 @@ nonisolated struct PickyMeetingCalendarEvent: Codable, Equatable, Sendable {
         attendees = try container.decodeIfPresent([PickyMeetingAttendee].self, forKey: .attendees) ?? []
         origin = try container.decode(PickyMeetingCalendarEventOrigin.self, forKey: .origin)
         ref = try container.decodeIfPresent(String.self, forKey: .ref)
+        location = try container.decodeIfPresent(String.self, forKey: .location)
     }
 }
 
@@ -243,6 +247,8 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
     let event: PickyMeetingCalendarEvent?
     /// Who was in the meeting: the list the user set, else the linked event's. Absent from older Hosts; read `people`.
     let attendees: [PickyMeetingAttendee]?
+    /// Where the meeting is held: the place the user wrote, else the linked event's. Absent: no place (and from older Hosts).
+    let location: String?
     /// How many voices the next transcription's diarizer is told to find. Absent: it counts them itself (and from older Hosts).
     let speakerCount: Int?
     /// `speakerCount` is the number of attendees, not a number the user chose.
@@ -281,6 +287,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         durationMs: Int? = nil,
         event: PickyMeetingCalendarEvent? = nil,
         attendees: [PickyMeetingAttendee]? = nil,
+        location: String? = nil,
         speakerCount: Int? = nil,
         speakerCountFromAttendees: Bool? = nil,
         interrupted: Bool = false,
@@ -308,6 +315,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         self.durationMs = durationMs
         self.event = event
         self.attendees = attendees
+        self.location = location
         self.speakerCount = speakerCount
         self.speakerCountFromAttendees = speakerCountFromAttendees
         self.interrupted = interrupted
@@ -767,7 +775,8 @@ nonisolated struct PickyCalendarEvent: Decodable, Equatable, Hashable, Sendable,
     func meetingEvent(untitled: String) -> PickyMeetingCalendarEvent {
         PickyMeetingCalendarEvent(
             title: title.isEmpty ? untitled : String(title.prefix(300)), start: start, end: end,
-            attendees: attendees.prefix(100).map { PickyMeetingAttendee(name: $0.name, email: $0.email, isSelf: $0.isSelf) }, origin: .google, ref: ref
+            attendees: attendees.prefix(100).map { PickyMeetingAttendee(name: $0.name, email: $0.email, isSelf: $0.isSelf) }, origin: .google, ref: ref,
+            location: location.flatMap { $0.isEmpty ? nil : String($0.prefix(500)) }
         )
     }
 }
@@ -1013,11 +1022,12 @@ extension PickyCommandEnvelope {
     }
 
     /// `startedAt` moves a recorded or imported meeting to when it really started; its length stays. `speakerCount` is how many voices
-    /// the diarizer finds from the next transcription on, 0 to let it count.
-    static func editMeeting(_ meetingId: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, startedAt: Date? = nil, speakerCount: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+    /// the diarizer finds from the next transcription on, 0 to let it count. `location` is the meeting's own place, empty for none.
+    static func editMeeting(_ meetingId: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, location: String? = nil, startedAt: Date? = nil, speakerCount: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.editMeeting, meetingId: meetingId, id: id)
         command.title = title
         command.attendees = attendees
+        command.location = location
         command.startedAt = startedAt
         command.speakerCount = speakerCount
         return command

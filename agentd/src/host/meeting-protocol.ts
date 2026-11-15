@@ -100,6 +100,8 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     title: z.string().min(1).max(300).optional(),
     /** The meeting's own attendee list; it replaces the linked event's from then on. */
     attendees: z.array(MeetingAttendeeSchema).max(100).optional(),
+    /** The meeting's own place; it replaces the linked event's from then on. An empty text means no place. */
+    location: z.string().max(500).optional(),
     /** When the meeting really started, for an import whose file dates were wrong. The length stays the recording's. */
     startedAt: isoTimestamp.optional(),
     /**

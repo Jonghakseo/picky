@@ -412,6 +412,7 @@ private struct PickyHubMeetingsContent: View {
             unlinkEvent: { run(busyKey: PickyHubMeetingsBusy.event) { _ = try await store.unlink(id) } },
             editTime: { start in presentTimeEditor(summary, start: start) },
             editAttendees: { presentAttendeeEditor(summary) },
+            editLocation: { presentLocationEditor(summary) },
             setSpeakerCount: { count in
                 Task { @MainActor in
                     guard count != (summary.speakerCount ?? 0) else { return }
@@ -575,6 +576,24 @@ private struct PickyHubMeetingsContent: View {
                 onSave: { attendees in
                     modalHost.dismiss()
                     run(busyKey: PickyHubMeetingsBusy.attendees) { _ = try await store.edit(summary.id, attendees: attendees) }
+                }
+            )
+        }
+    }
+
+    private func presentLocationEditor(_ summary: PickyMeetingSummary) {
+        let modalHost = dependencies.modalHost
+        // The place shown is the Google event's until the user saves one that differs.
+        let fromCalendar = summary.event?.origin == .google && summary.location != nil && summary.location == summary.event?.location
+        modalHost.present(width: 440, accessibilityLabel: L10n.t("hub.meetings.location.editor.title")) {
+            PickyHubMeetingLocationEditor(
+                location: summary.location ?? "",
+                fromCalendar: fromCalendar,
+                onCancel: { modalHost.dismiss() },
+                onSave: { location in
+                    modalHost.dismiss()
+                    guard location != (summary.location ?? "") else { return }
+                    run(busyKey: PickyHubMeetingsBusy.location) { _ = try await store.edit(summary.id, location: location) }
                 }
             )
         }

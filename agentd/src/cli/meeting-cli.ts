@@ -255,11 +255,11 @@ function parseSpeakerCount(value: string): number {
   return count;
 }
 
-export function buildMeetingEditCommand(meetingId: string, options: { title?: string; attendee?: string[]; clearAttendees?: boolean; at?: string; speakers?: string }, now: Date): MeetingFrame {
+export function buildMeetingEditCommand(meetingId: string, options: { title?: string; attendee?: string[]; clearAttendees?: boolean; at?: string; speakers?: string; location?: string }, now: Date): MeetingFrame {
   const attendees = options.attendee ?? [];
   if (options.clearAttendees && attendees.length > 0) throw new MeetingCliInputError("Pass --attendee or --clear-attendees, not both");
-  if (options.title === undefined && attendees.length === 0 && !options.clearAttendees && options.at === undefined && options.speakers === undefined) {
-    throw new MeetingCliInputError("Nothing to change: pass --title, --at, --attendee, --clear-attendees, or --speakers");
+  if (options.title === undefined && attendees.length === 0 && !options.clearAttendees && options.at === undefined && options.speakers === undefined && options.location === undefined) {
+    throw new MeetingCliInputError("Nothing to change: pass --title, --at, --location, --attendee, --clear-attendees, or --speakers");
   }
   const startedAt = options.at !== undefined ? parseMeetingTime(options.at, now, "--at") : undefined;
   return {
@@ -269,6 +269,7 @@ export function buildMeetingEditCommand(meetingId: string, options: { title?: st
     ...(startedAt ? { startedAt: startedAt.toISOString() } : {}),
     ...(options.clearAttendees ? { attendees: [] } : attendees.length > 0 ? { attendees: attendees.map(parseMeetingAttendee) } : {}),
     ...(options.speakers !== undefined ? { speakerCount: parseSpeakerCount(options.speakers) } : {}),
+    ...(options.location !== undefined ? { location: options.location.trim() } : {}),
   };
 }
 
@@ -558,10 +559,17 @@ function describeSpeakerCount(meeting: MeetingDetail): string {
   return meeting.speakerCountFromAttendees ? `${meeting.speakerCount} (the number of attendees)` : String(meeting.speakerCount);
 }
 
-export function formatMeetingDetail(meeting: MeetingDetail): string {
-  const lines = [describeMeeting(meeting)];
+/** The event a meeting belongs to, who was there, and where. */
+function describeMeetingOccasion(meeting: MeetingDetail): string[] {
+  const lines: string[] = [];
   if (meeting.event) lines.push(`event: ${describeEvent(meeting.event)}`);
   if (meeting.attendees.length > 0) lines.push(`attendees: ${meeting.attendees.map(describeAttendee).join(", ")}`);
+  if (meeting.location) lines.push(`location: ${meeting.location}`);
+  return lines;
+}
+
+export function formatMeetingDetail(meeting: MeetingDetail): string {
+  const lines = [describeMeeting(meeting), ...describeMeetingOccasion(meeting)];
   if (!meeting.textOnly) lines.push(`speakers: ${describeSpeakerCount(meeting)}`);
   if (meeting.transcriber) lines.push(`transcriber: ${meeting.transcriber}${meeting.visibleRunId ? ` (run ${meeting.visibleRunId})` : ""}`);
   if (meeting.textOnly) lines.push("text transcript: no audio, so it cannot be transcribed again");
@@ -896,14 +904,15 @@ Examples:
 
   program
     .command("meeting-edit <meeting>")
-    .description("Change a meeting's title, start, attendees, or number of speakers. --attendee replaces the whole list, and the meeting keeps it from then on even when its event's changes.")
+    .description("Change a meeting's title, start, place, attendees, or number of speakers. --attendee replaces the whole list, and the meeting keeps it from then on even when its event's changes.")
     .option("--title <title>", "New title")
     .option("--at <time>", `When a recorded or imported meeting really started, such as an import whose file dates were wrong; its length stays: ${EVENT_TIME_HELP}`)
     .option("--attendee <person>", 'An attendee, "Name" or "Name <email>". Repeat for several', collect, [] as string[])
+    .option("--location <place>", 'Where the meeting is held. Until set, the meeting shows its calendar event\'s place; the meeting keeps this one from then on. "" for no place')
     .option("--clear-attendees", "Remove all attendees")
     .option("--speakers <count>", `How many voices the transcript tells apart (speaker-N): 1 to ${MEETING_SPEAKER_COUNT_MAX}, or auto to let the diarizer count. Until set, a meeting with 2 to 10 attendees uses that number. It applies from the next transcription; run meeting-retranscribe for a meeting that already has one`)
     .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
-    .action(async (meetingId: string, options: { title?: string; attendee?: string[]; clearAttendees?: boolean; at?: string; speakers?: string; json?: boolean }) => {
+    .action(async (meetingId: string, options: { title?: string; attendee?: string[]; clearAttendees?: boolean; at?: string; speakers?: string; location?: string; json?: boolean }) => {
       await exec(options.json, () => buildMeetingEditCommand(meetingId, options, new Date()), (result) => `Meeting updated (${meetingRef(result, meetingId)})`);
     });
 }

@@ -452,6 +452,51 @@ private struct PickyHubMeetingEventChoiceRow: View {
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
+// MARK: - Location
+
+/// The meeting's place (`editMeeting` location, the meeting's own from then on). Saving it empty leaves the meeting without one.
+struct PickyHubMeetingLocationEditor: View {
+    @State private var text: String
+    /// The place came from the linked Google event: saving keeps it in Picky and changes nothing in the calendar.
+    let fromCalendar: Bool
+    let onCancel: () -> Void
+    let onSave: (String) -> Void
+    @FocusState private var isFocused: Bool
+
+    init(location: String, fromCalendar: Bool, onCancel: @escaping () -> Void, onSave: @escaping (String) -> Void) {
+        _text = State(initialValue: location)
+        self.fromCalendar = fromCalendar
+        self.onCancel = onCancel
+        self.onSave = onSave
+    }
+
+    /// What is saved: trimmed, and no longer than the Host takes.
+    private var saved: String { String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            PickyHubMeetingEditorTitle(
+                title: L10n.t("hub.meetings.location.editor.title"),
+                note: L10n.t(fromCalendar ? "hub.meetings.location.editor.fromCalendar" : "hub.meetings.location.editor.note")
+            )
+            TextField(L10n.t("hub.meetings.location.editor.placeholder"), text: $text)
+                .textFieldStyle(.plain)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .focused($isFocused)
+                .onSubmit { onSave(saved) }
+                .accessibilityLabel(L10n.t("hub.meetings.location.editor.title"))
+                .pickyHubInputChrome(isFocused: isFocused)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                PickyHubButton(title: "common.cancel", role: .secondary, action: onCancel)
+                PickyHubButton(title: "hub.meetings.editor.save", role: .primary, keyboardShortcut: .defaultAction) { onSave(saved) }
+            }
+        }
+        .padding(PickyHubTheme.Spacing.cardInset + 4)
+        .pickyHubModalInitialFocus($isFocused)
+    }
+}
 
 // MARK: - Shared pieces
 

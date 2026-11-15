@@ -48,6 +48,7 @@ struct PickyHubMeetingDetailView: View {
         /// Opens the time editor; a date fills its start (the linked event's, from "일정 시각으로 맞추기").
         var editTime: (Date?) -> Void = { _ in }
         var editAttendees: () -> Void = {}
+        var editLocation: () -> Void = {}
         /// How many voices the next transcription tells apart; 0 lets the diarizer count them.
         var setSpeakerCount: (Int) -> Void = { _ in }
         /// Opens Hub > Integrations, where Google is connected.
@@ -454,6 +455,12 @@ struct PickyHubMeetingDetailView: View {
                         isPlaceholder: summary.people.isEmpty,
                         edit: .init(title: summary.people.isEmpty ? "hub.meetings.info.attendees.add" : "hub.meetings.info.attendees.edit", action: actions.editAttendees)
                     )
+                    infoRow(
+                        "hub.meetings.info.location",
+                        value: summary.location ?? L10n.t("hub.meetings.info.location.none"),
+                        isPlaceholder: summary.location == nil,
+                        edit: .init(title: summary.location == nil ? "hub.meetings.info.location.add" : "hub.meetings.info.location.edit", action: actions.editLocation)
+                    )
                     if PickyHubMeetingsPresentation.showsSpeakerCount(summary, detail: detail) { speakerCountRow }
                     if let transcriber = summary.transcriber {
                         infoRow(
@@ -714,6 +721,7 @@ enum PickyHubMeetingsBusy {
     static let event = "event"
     static let time = "time"
     static let attendees = "attendees"
+    static let location = "location"
     static let speakers = "speakers"
     static let start = "start"
     static let context = "context"

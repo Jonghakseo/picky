@@ -1130,6 +1130,19 @@ describe("a meeting's time, attendees, and Google event", () => {
     expect((await meetingOf(call("unlinkMeetingEvent", { meetingId: imported.id }))).attendees).toEqual([{ name: "공필선" }, { name: "CHRO" }]);
   });
 
+  it("shows the linked event's place until the user writes the meeting's own, which then outlives the event", async () => {
+    const imported = await importFile();
+    expect((await meetingOf(call("getMeeting", { meetingId: imported.id }))).location).toBeUndefined();
+    await call("linkMeetingEvent", { meetingId: imported.id, event: { ...event("google:chro"), location: "3층 회의실" } });
+    expect((await meetingOf(call("getMeeting", { meetingId: imported.id }))).location).toBe("3층 회의실");
+
+    expect((await meetingOf(call("editMeeting", { meetingId: imported.id, location: " 강남 오피스 " }))).location).toBe("강남 오피스");
+    expect((await meetingOf(call("unlinkMeetingEvent", { meetingId: imported.id }))).location).toBe("강남 오피스");
+    // Cleared by the user: the event's place does not come back.
+    await call("linkMeetingEvent", { meetingId: imported.id, event: { ...event("google:chro"), location: "3층 회의실" } });
+    expect((await meetingOf(call("editMeeting", { meetingId: imported.id, location: "" }))).location).toBeUndefined();
+  });
+
   it("gives a Google event to the meeting it is linked to: its planned meeting goes, and a recorded one keeps it", async () => {
     const planned = (await call("planMeeting", { event: event("google:chro") })).meeting!;
     const imported = await importFile();

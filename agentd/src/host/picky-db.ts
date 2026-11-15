@@ -586,6 +586,13 @@ const MIGRATIONS: readonly Migration[] = [
       if (!columns.some((column) => column.name === "note")) db.exec("ALTER TABLE vault_items ADD COLUMN note TEXT");
     },
   },
+  {
+    // A meeting keeps its own place (NULL while it follows its event's, '' when the user cleared it), like its attendee list.
+    version: 30,
+    sql: `
+      ALTER TABLE meetings ADD COLUMN location TEXT;
+    `,
+  },
 ];
 
 export class PickyDatabase {

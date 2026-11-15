@@ -51,6 +51,8 @@ export const MeetingEventSchema = z.object({
   attendees: z.array(MeetingAttendeeSchema).max(100).default([]),
   origin: z.enum(["manual", "screen", "google"]),
   ref: z.string().max(300).optional(),
+  /** The calendar event's place, when it has one. */
+  location: z.string().max(500).optional(),
 });
 export type MeetingEvent = z.infer<typeof MeetingEventSchema>;
 
@@ -85,6 +87,14 @@ export function meetingSpeakerCount(chosen: number | undefined, attendees: reado
 
 export function meetingAttendees(own: readonly MeetingAttendee[] | undefined, event: { attendees: readonly MeetingAttendee[] } | undefined): MeetingAttendee[] {
   return [...(own ?? event?.attendees ?? [])];
+}
+
+/**
+ * Where a meeting is held: the place the user wrote, otherwise the linked event's. An empty text is the user's choice of no place, so
+ * the event's does not come back. Like the attendee list, the user's place stays when the calendar changes the event's.
+ */
+export function meetingLocation(own: string | undefined, event: { location?: string | undefined } | undefined): string | undefined {
+  return (own ?? event?.location)?.trim() || undefined;
 }
 
 export const MeetingAudioRoleSchema = z.enum(["system", "mic", "original"]);
@@ -144,6 +154,8 @@ export const MeetingSummarySchema = z.object({
   event: MeetingEventSchema.optional(),
   /** Who was in the meeting: the list the user set, else the linked event's (`meetingAttendees`). */
   attendees: z.array(MeetingAttendeeSchema).max(100).default([]),
+  /** Where the meeting is held: the place the user wrote, else the linked event's (`meetingLocation`). Absent: no place. */
+  location: z.string().max(500).optional(),
   /** How many voices the next transcription's diarizer is told to find (`meetingSpeakerCount`). Absent: it counts them itself. */
   speakerCount: z.number().int().min(1).max(MEETING_SPEAKER_COUNT_MAX).optional(),
   /** `speakerCount` is the number of attendees, not a number the user chose. */

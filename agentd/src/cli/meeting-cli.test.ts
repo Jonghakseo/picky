@@ -146,6 +146,11 @@ describe("picky meeting-edit and actions", () => {
     for (const bad of ["0", "21", "2.5", "many"]) expect(() => buildMeetingEditCommand("m_1", { speakers: bad }, NOW)).toThrow(MeetingCliInputError);
   });
 
+  it("sends --location as the meeting's place, and an empty one to clear it", () => {
+    expect(buildMeetingEditCommand("m_1", { location: " 3층 회의실 " }, NOW)).toEqual({ type: "editMeeting", meetingId: "m_1", location: "3층 회의실" });
+    expect(buildMeetingEditCommand("m_1", { location: "" }, NOW)).toEqual({ type: "editMeeting", meetingId: "m_1", location: "" });
+  });
+
   it("moves a meeting's start with --at, for an import whose file dates were wrong", () => {
     expect(buildMeetingEditCommand("m_1", { at: "14:00" }, NOW)).toEqual({ type: "editMeeting", meetingId: "m_1", startedAt: local(14, 0) });
   });

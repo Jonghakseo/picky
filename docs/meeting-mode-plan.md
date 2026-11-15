@@ -232,6 +232,7 @@ flowchart LR
 - 회의의 "일정"은 연결한 Google 캘린더의 일정이다(2026-11-06 사용자 결정). Picky는 그 일정의 제목, 시작과 끝 시각, 참석자, 링크(`google:<eventId>`)를 회의 기록에 저장하지만(5.2) 일정을 직접 만들거나 고치지 않는다. 화면, CLI, 에이전트 모두 Google 일정만 묶고 다가오는 회의로 만든다(`GoogleMeetingEventSchema`). 캘린더를 연결하지 않았으면 묶을 일정이 없다. 예전에는 일정을 손으로 적거나 화면에서 읽어 묶을 수 있었는데, 캘린더에 아무것도 생기지 않아 쓸모가 애매했다. 그렇게 묶여 있던 녹음·가져온 회의의 일정은 migration 18이 풀고 참석자만 회의로 옮긴다. 예정 회의는 그 일정 자체라 지나가거나 취소될 때까지 둔다.
 - 일정을 묶어도 회의 시각은 바뀌지 않는다. 회의 시각은 녹음(또는 가져온 파일)의 시각이고, 일정 시각과 다를 때가 많다. 일정 시작과 녹음 시작이 1분 넘게 다르면 정보 탭이 "일정 시각으로 맞추기"를 제안하고, 누르면 시각 수정 창이 일정 시작으로 채워져 열린다.
 - 참석자는 회의의 것이다(`meetings.attendees`). 사용자가 고치기 전에는 묶은 일정의 참석자를 쓰고, 고친 뒤에는 일정이 바뀌거나 풀려도 사용자가 정한 목록이 남는다. 화면은 정보 탭의 "참석자" 줄, CLI는 `meeting-edit --attendee`.
+- 장소도 회의의 것이다(`meetings.location`, 2026-11-15). 사용자가 적기 전에는 묶은 Google 일정의 장소를 보여 주고(`meetingLocation`), 적은 뒤에는 일정이 바뀌거나 풀려도 그 값이 남는다. 빈 값으로 저장하면 "장소 없음"이 사용자의 선택이라 일정의 장소가 돌아오지 않는다. 일정의 장소는 캘린더 동기화뿐 아니라 앱이 일정을 묶을 때(`linkMeetingEvent` 등의 `event.location`)도 같이 온다. 화면은 정보 탭의 "장소" 줄, CLI는 `meeting-edit --location`. 브리핑도 이 값을 쓴다.
 - 한 Google 일정은 회의 하나에만 묶인다. 동기화가 만든 예정 회의가 있는 일정을 녹음·가져온 회의에 묶으면 예정 회의가 자리를 내주고, 이미 녹음·가져온 회의에 묶인 일정은 다른 회의에 묶지 않는다.
 - 어느 회의인지는 에이전트가 정한다. "아까 회의"는 `meeting-list --since`로 가장 최근 회의를, "이 일정"은 사용자의 말, 선택한 글, 화면 같은 중립 컨텍스트에서 읽는다(다른 캘린더 앱 화면도 된다). 둘 이상이 맞으면 한 번 묻는다.
 - 출력은 사람이 읽는 글이 기본이고 `--json`으로 구조화된 값을 낸다. 회의, 할 일, 전사 실행에는 안정된 id가 있고 `latest`를 회의 id 자리에 쓸 수 있다.
@@ -251,7 +252,7 @@ flowchart LR
 | 가져오기 | `meeting-import <파일> [--title] [--at <시각>] [--event <ref>] [--transcriber apple\|groq[:model]]` |
 | 일정 묶기 | `meeting-link <id> --event google:<eventId> --title "<제목>" --at <시작> [--end <끝>] [--attendee <이름>]...` (캘린더의 값 그대로), `meeting-unlink <id>` |
 | 다가오는 회의 | `meeting-plan "<제목>" --event google:<eventId> --at <시작> [--end] [--attendee]...`, `meeting-plan-cancel <id>` |
-| 회의 정보 | `meeting-edit <id> [--title] [--at <시작>] [--attendee]... [--clear-attendees] [--speakers <N\|auto>]` |
+| 회의 정보 | `meeting-edit <id> [--title] [--at <시작>] [--location <장소>] [--attendee]... [--clear-attendees] [--speakers <N\|auto>]` |
 | 자료 | `meeting-materials <id>`(글까지 출력), `meeting-material-add <id> "<링크나 글>" [--title]`, `meeting-material-text <id> <자료 id> "<글>" [--title]`, `meeting-material-reread <id> <자료 id>`, `meeting-material-remove <id> <자료 id>` |
 | 브리핑, 자동 기록 | `meeting-brief <id\|event-ref> [--at <시각>] [--note "<이번 브리핑에 부탁할 것>"]`, `meeting-settings --brief-instructions "<모든 브리핑에 부탁할 것>"`, `meeting-auto-record <id\|event-ref> on\|off` |
 | 전사 | `meeting-retranscribe <id> --transcriber apple\|groq[:model]`, `meeting-use-transcript <id> <runId>`, `meeting-summarize <id>` |

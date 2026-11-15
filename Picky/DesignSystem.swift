@@ -190,6 +190,9 @@ enum DS {
         /// Kept distinct from the accent since it serves a different purpose
         /// (screen overlay vs in-app UI).
         static let overlayCursorBlue = Color(hex: "#3380FF")
+        /// The sentence the voice is reading inside the blue cursor bubble, like a
+        /// karaoke line. Fixed in both appearances because the bubble is always blue.
+        static let overlayCursorReadingYellow = Color(hex: "#FFE45C")
 
         // ── Subagent / Memory Accent ─────────────────────────────────
 

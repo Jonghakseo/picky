@@ -131,12 +131,9 @@ struct PickyCursorResponseBubbleLayout {
         lineCount = usedLines
     }
 
-    /// Opacity of the text the voice is not reading, against the full white of the
-    /// sentence it is reading. Color only, so the wrap points and the size do not move.
-    static let unreadTextOpacity: Double = 0.6
-
-    /// The same layout with every sentence but the one being read dimmed. Returns the
-    /// layout unchanged when that sentence is not in the shown text or is all of it.
+    /// The same layout with the sentence being read in karaoke yellow and the rest left
+    /// white. Color only, so the wrap points and the size do not move. Returns the layout
+    /// unchanged when that sentence is not in the shown text or is all of it.
     func emphasizing(_ reading: PickyResponseReadingPosition?) -> PickyCursorResponseBubbleLayout {
         guard let reading,
               let ranges = PickyResponseReadingHighlight.ranges(
@@ -144,19 +141,13 @@ struct PickyCursorResponseBubbleLayout {
                   reading: reading
               ) else { return self }
         var copy = self
-        let dimmed = Color.white.opacity(Self.unreadTextOpacity)
         for (index, range) in ranges.enumerated() {
+            guard let range else { continue }
             var paragraph = copy.paragraphs[index]
-            guard let range else {
-                paragraph.foregroundColor = dimmed
-                copy.paragraphs[index] = paragraph
-                continue
-            }
             let characters = paragraph.characters
             let lower = characters.index(paragraph.startIndex, offsetBy: range.lowerBound)
             let upper = characters.index(paragraph.startIndex, offsetBy: range.upperBound)
-            if paragraph.startIndex < lower { paragraph[paragraph.startIndex..<lower].foregroundColor = dimmed }
-            if upper < paragraph.endIndex { paragraph[upper..<paragraph.endIndex].foregroundColor = dimmed }
+            paragraph[lower..<upper].foregroundColor = DS.Colors.overlayCursorReadingYellow
             copy.paragraphs[index] = paragraph
         }
         return copy

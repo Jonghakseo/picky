@@ -10,20 +10,20 @@ import Testing
 
 @MainActor
 struct PickyResponseReadingHighlightTests {
-    /// The text the bubble leaves at full strength, paragraph by paragraph.
+    /// The text the bubble colors as being read, paragraph by paragraph.
     private func emphasizedText(
         _ source: String,
         reading: PickyResponseReadingPosition?
     ) -> [String] {
         PickyCursorResponseBubbleLayout(sourceText: source).emphasizing(reading).paragraphs.map { paragraph in
             paragraph.runs
-                .filter { $0.foregroundColor == nil }
+                .filter { $0.foregroundColor != nil }
                 .map { String(paragraph[$0.range].characters) }
                 .joined()
         }
     }
 
-    @Test func onlyTheSentenceBeingReadStaysAtFullStrength() {
+    @Test func onlyTheSentenceBeingReadIsColored() {
         let text = "첫 문장이에요. 둘째 문장이에요. 셋째 문장이에요."
 
         let emphasized = emphasizedText(

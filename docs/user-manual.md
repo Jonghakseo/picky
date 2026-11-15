@@ -404,7 +404,7 @@ Basic flow:
 4. Release the shortcut.
 5. Picky transcribes speech, captures context, and sends the request to Pi.
 6. Replies appear in the Picky cursor bubble, **Hub → Conversation**, or the Pickle HUD depending on routing.
-7. If TTS is enabled, Picky also reads replies aloud.
+7. If TTS is enabled, Picky also reads replies aloud. While it reads, the cursor bubble marks the sentence being spoken in yellow. The bubble shows at most eight lines; a longer reply scrolls with the voice so that sentence stays in view.
 
 > **Clamshell mode:** Apple silicon and T2-equipped Mac laptops hardware-disconnect the built-in microphone when the lid closes ([Apple Platform Security](https://support.apple.com/guide/security/hardware-microphone-disconnect-secbbd20b00b/web)). Select an external microphone in **System Settings → Sound → Input** before using Push-to-Talk with the lid closed. If Azure STT receives only digital silence, Picky skips the network request and reports that no speech was detected instead of accepting a fabricated transcript.
 

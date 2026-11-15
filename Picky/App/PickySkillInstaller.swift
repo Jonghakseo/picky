@@ -14,7 +14,7 @@ import Foundation
 
 enum PickySkillInstaller {
     /// The bundled skills Picky can install into the user's Pi skill catalog.
-    static let bundledSkills: [String] = ["picky-cli", "picky-device", "picky-chrome"]
+    static let bundledSkills: [String] = ["picky-cli", "picky-device", "picky-chrome", "picky-ui-customise"]
 
     /// The skills that come with subagents. They are installed without being asked and are not catalog cards: the
     /// subagent feature owns them, and `status`, `install`, and `uninstall` work on any bundled skill by name.

@@ -47,6 +47,17 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("Do not expose internal tool logs verbatim");
   });
 
+  it("teaches themes as a change the user asks for, checked from the command's answer, with no restart", () => {
+    const contract = buildPickyRuntimeContract(new Set());
+
+    expect(contract).toContain("`picky ui-theme-tokens --from-main`");
+    expect(contract).toContain("`picky ui-theme-apply <file> --from-main`");
+    expect(contract).toContain("`picky ui-theme-reset --from-main`");
+    expect(contract).toContain("never restart Picky for it");
+    expect(contract).toContain("fix what it lists as hard to read or refused before you tell the user it is done");
+    expect(contract).toContain("Never change Picky's look on your own");
+  });
+
   it("teaches the Vault commands as the user's rules: used only on request, never to get past an approval", () => {
     const contract = buildPickyRuntimeContract(new Set());
 

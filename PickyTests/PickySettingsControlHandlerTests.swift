@@ -151,6 +151,34 @@ struct PickySettingsControlHandlerTests {
         #expect(theme.palette == .standard)
     }
 
+    /// The Theme row of Settings > General: its reset is the same change as `picky ui-theme-reset`.
+    @MainActor
+    @Test func resettingInSettingsRemovesTheSavedThemeItsImageCopiesAndTheLook() async throws {
+        let (handler, settings, theme, root) = try Self.themeHandler()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("pickle.png")
+        try PickyThemeImageLibraryTests.writeImage(to: source)
+        _ = try await handler.handle(Self.themeRequest(.set, value: .object([
+            "name": .string("Paper"),
+            "colors": .object(["accent": .string("#B45309")]),
+            "images": .object(["pickle": .string(source.path)]),
+        ])))
+        let copy = try #require(settings.load().uiTheme?.images["pickle"]?.file)
+        #expect(FileManager.default.fileExists(atPath: copy))
+        #expect(theme.image(.pickle) != nil)
+
+        try await PickyThemeController(settingsStore: settings, themeStore: theme).reset()
+
+        // The next launch draws Picky's own look, and so does this one.
+        #expect(settings.load().uiTheme == nil)
+        #expect(theme.document == nil)
+        #expect(theme.palette == .standard)
+        #expect(theme.image(.pickle) == nil)
+        // Picky's copy is gone; the file the theme was made from is not Picky's to delete.
+        #expect(!FileManager.default.fileExists(atPath: copy))
+        #expect(FileManager.default.fileExists(atPath: source.path))
+    }
+
     @MainActor
     @Test func aThemeThatCannotBeReadIsRefusedAndTheCurrentOneStays() async throws {
         let (handler, settings, theme, root) = try Self.themeHandler()

@@ -67,7 +67,7 @@ Two sets of names exist, and a request like "make Picky warmer" needs both:
    - `Changed in part`: a control whose states no longer match. Set the rest of the family.
    - A refusal (`The theme was not applied.`) lists every problem by path, such as `colors.sufrace1: Unknown color. Did you mean surface1?` or `colors.textPrimary: textPrimary on accentSubtle has a contrast of 1.00 in dark appearance; it needs 3.0.`. Fix all of them and apply again. Nothing of a refused theme is drawn.
 
-4. Tell the user what you changed in a sentence, and that `picky ui-theme-reset` (or asking you) brings Picky's own look back.
+4. Tell the user what you changed in a sentence, and how to get Picky's own look back: ask you, or use **Settings > General > Theme > Reset to Picky's Look** in the Hub (the row is there while a theme is applied). A reset removes the theme; it cannot be restored, only made again.
 
 ## Images
 

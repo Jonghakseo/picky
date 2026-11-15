@@ -1183,6 +1183,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 | App language | System default, English, 한국어 | Most UI retranslates immediately. Some macOS-owned surfaces require relaunch. |
 | Open Picky at login | Toggle | On by default for a new install: Picky registers it when this switch is first shown (the last setup step, or here), so macOS's "Login Item Added" notice arrives next to the switch. Also shown in the first-run checklist. Shows the state in System Settings > General > Login Items; Picky never turns it back on after you switch it off there or here. |
 | Appearance | Light or Dark | Also available from the sidebar footer. |
+| Theme | **Reset to Picky's Look** | Shown only while a [theme](#themes) is applied, with the theme's name. Resetting asks first, then removes the theme and Picky's copies of its images and brings back Picky's own colors and icons. A removed theme can't be restored. |
 | App text size | 90%–130% | Changes Hub controls and text. While Hub is open, **View → Font Size** in the menu bar does the same with `Cmd + =`, `Cmd + -`, and `Cmd + 0`. **Report text size** and **Terminal text size** are separate. |
 | Update channel | Stable or Beta | Kept for settings-file compatibility. The installed app bundle determines which updates are eligible, so this setting does not move an installed app between release channels. |
 | Check for updates automatically / New version | Toggle / button | Checks every 4 hours for a newer version. Checking only reads the version list; nothing is downloaded until you choose **Install Update**. See [13.8](#138-updates-general). |
@@ -1560,7 +1561,7 @@ The Picky main agent can also run these commands itself: asking Picky to "hide t
 
 #### Themes
 
-Ask Picky, or a Pickle, to change Picky's colors or icons ("give Picky a warm paper look", "make the pointer mascot a cat"). It writes a theme and applies it with the commands below. Every open Picky window repaints at once; Picky is not restarted, and the theme is still there after the next launch. Ask for Picky's own look to undo it.
+Ask Picky, or a Pickle, to change Picky's colors or icons ("give Picky a warm paper look", "make the pointer mascot a cat"). It writes a theme and applies it with the commands below. Every open Picky window repaints at once; Picky is not restarted, and the theme is still there after the next launch. To undo it, ask for Picky's own look, or open **Settings → General**: a **Theme** row with **Reset to Picky's Look** is there while a theme is applied.
 
 ```bash
 picky ui-theme-tokens                 # colors and image slots, with where they show

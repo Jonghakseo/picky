@@ -1707,6 +1707,25 @@ describe("SessionSupervisor", () => {
     expect(chunks.map((chunk) => chunk.text)).toEqual(["첫 문장.", "둘째 문장."]);
   });
 
+  it("tells the app which break of the reply preceded each narration sentence", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-narration-breaks-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    const chunks: Array<{ text: string; leadingBreak?: string }> = [];
+    supervisor.on("mainNarrationChunk", (chunk) => chunks.push(chunk));
+
+    await supervisor.route(context("reply with paragraphs"));
+    mainRuntime.handle?.emit({ type: "assistant_delta", delta: "결과예요.\n\n빌드는 통과했어요. 테스트도요.\n- 끝. " });
+
+    await waitUntil(() => chunks.length === 4);
+    expect(chunks.map((chunk) => [chunk.text, chunk.leadingBreak])).toEqual([
+      ["결과예요.", undefined],
+      ["빌드는 통과했어요.", "paragraph"],
+      ["테스트도요.", undefined],
+      ["- 끝.", "line"],
+    ]);
+  });
+
   it("emits DSL overlays mid-stream and persists only clean main-agent text", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-dsl-"));
     const mainRuntime = new ManualRuntime();

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AnnotationDslParser, type AnnotationDslTag } from "../domain/annotation-dsl.js";
 import { quickReplyOriginFromContextSource } from "../domain/main-agent-policy.js";
-import { NarrationSentenceChunker } from "../domain/narration-sentence-chunker.js";
+import { NarrationSentenceChunker, type NarrationSentence } from "../domain/narration-sentence-chunker.js";
 import { normalizeDslWhitespace } from "../domain/session-text-policy.js";
 import { VisualNarrationSegmentAssembler, type VisualNarrationSegmentAction } from "../domain/visual-narration-segment.js";
 import { logAgentd } from "../local-log.js";
@@ -229,25 +229,24 @@ export class PickleVisualDslCoordinator {
   }
 
   private emitNarrationSentences(active: ActivePickleVisualDslLease, text: string): void {
-    for (const sentence of active.narrationSentenceChunker.feed(text)) {
+    for (const sentence of active.narrationSentenceChunker.feedSentences(text)) {
       this.emitNarrationChunk(active, sentence);
     }
   }
 
   private flushNarrationSentences(active: ActivePickleVisualDslLease): void {
-    for (const sentence of active.narrationSentenceChunker.finish()) {
+    for (const sentence of active.narrationSentenceChunker.finishSentences()) {
       this.emitNarrationChunk(active, sentence);
     }
   }
 
-  private emitNarrationChunk(active: ActivePickleVisualDslLease, text: string): void {
-    const trimmed = text.trim();
-    if (!trimmed) return;
+  private emitNarrationChunk(active: ActivePickleVisualDslLease, sentence: NarrationSentence): void {
     active.narrationChunkCount += 1;
     this.emitEvent({
       type: "mainNarrationChunk",
       contextId: active.lease.context.id,
-      text: trimmed,
+      text: sentence.text,
+      ...(sentence.leadingBreak === "space" ? {} : { leadingBreak: sentence.leadingBreak }),
       ...this.narrationMetadata(active.lease),
     });
   }

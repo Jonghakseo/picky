@@ -256,6 +256,8 @@ struct PickyQueuedSpeechReply: Equatable, Codable {
     /// not lost), or the text the bubble showed when another reply cut into this one (so a reply
     /// that is resumed comes back whole). It lives with the queue: clearing the queue drops it too.
     var takeoverText: String?
+    /// How this sentence joins the one before it when the bubble is rebuilt from queued sentences.
+    let leadingBreak: PickyNarrationLeadingBreak
 
     init(
         contextID: String,
@@ -265,7 +267,8 @@ struct PickyQueuedSpeechReply: Equatable, Codable {
         inputID: UUID?,
         displaySource: PickyDisplaySource,
         visualNarrationMarker: PickyVisualNarrationSpeechMarker? = nil,
-        takeoverText: String? = nil
+        takeoverText: String? = nil,
+        leadingBreak: PickyNarrationLeadingBreak = .space
     ) {
         self.contextID = contextID
         self.text = text
@@ -275,10 +278,11 @@ struct PickyQueuedSpeechReply: Equatable, Codable {
         self.displaySource = displaySource
         self.visualNarrationMarker = visualNarrationMarker
         self.takeoverText = takeoverText
+        self.leadingBreak = leadingBreak
     }
 
     private enum CodingKeys: String, CodingKey {
-        case contextID, text, timerID, speechID, inputID, displaySource, visualNarrationMarker, takeoverText
+        case contextID, text, timerID, speechID, inputID, displaySource, visualNarrationMarker, takeoverText, leadingBreak
     }
 
     init(from decoder: Decoder) throws {
@@ -291,6 +295,7 @@ struct PickyQueuedSpeechReply: Equatable, Codable {
         displaySource = try container.decode(PickyDisplaySource.self, forKey: .displaySource)
         visualNarrationMarker = try container.decodeIfPresent(PickyVisualNarrationSpeechMarker.self, forKey: .visualNarrationMarker)
         takeoverText = try container.decodeIfPresent(String.self, forKey: .takeoverText)
+        leadingBreak = try container.decodeIfPresent(PickyNarrationLeadingBreak.self, forKey: .leadingBreak) ?? .space
     }
 }
 

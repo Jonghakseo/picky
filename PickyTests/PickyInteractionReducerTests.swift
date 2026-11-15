@@ -57,6 +57,36 @@ struct PickyInteractionReducerTests {
         #expect(final.state.lastDisplayMessage?.text == "첫 문장. 둘째 문장.")
     }
 
+    // Regression: the bubble joined streamed sentences with single spaces, so the final reply
+    // that replaced them brought its paragraph and line breaks back and the bubble re-wrapped.
+    @Test func streamedSentencesKeepTheRepliesBreaksSoTheFinalReplyChangesNothing() {
+        var state = PickyInteractionState()
+        state.contextOwnership["voice-context"] = .voice(inputID: inputA)
+        let sentences: [(String, PickyNarrationLeadingBreak, UUID)] = [
+            ("결과예요.", .space, speechA),
+            ("빌드는 통과했어요。", .paragraph, inputB),
+            ("테스트도요.", .none, timerB),
+            ("- 남은 일은 없어요.", .line, timerA)
+        ]
+        for (text, leadingBreak, speechID) in sentences {
+            state = reduce(
+                state,
+                .narrationChunk(contextID: "voice-context", text: text, originSource: .voice, replyKind: .main, sessionID: nil, shouldSpeak: true, shouldSpeakFinalReply: false, leadingBreak: leadingBreak),
+                id: UUID(),
+                correlation: .init(contextID: "voice-context", speechID: speechID, source: .agent)
+            ).state
+        }
+        let finalText = "결과예요.\n\n빌드는 통과했어요。테스트도요.\n- 남은 일은 없어요."
+        #expect(PickyInteractionProjection(state: state).latestDisplayText == finalText)
+
+        state = reduce(
+            state,
+            .streamedQuickReplyFinal(contextID: "voice-context", text: finalText, originSource: .voice, replyKind: .main, sessionID: nil, inputID: inputA),
+            id: UUID()
+        ).state
+        #expect(PickyInteractionProjection(state: state).latestDisplayText == finalText)
+    }
+
     @Test func readingPositionFollowsTheSentenceBeingSpoken() {
         var state = PickyInteractionState()
         state.contextOwnership["voice-context"] = .voice(inputID: inputA)

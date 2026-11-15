@@ -158,8 +158,8 @@ struct PickyInteractionReducing {
             applyAgentSubmissionAccepted(contextID: contextID, sessionID: sessionID, inputID: inputID)
         case .quickReply(let contextID, let text, let originSource, let replyKind, let sessionID, let inputID):
             applyQuickReply(contextID: contextID, text: text, originSource: originSource, replyKind: replyKind, sessionID: sessionID, inputID: inputID)
-        case .narrationChunk(let contextID, let text, let originSource, let replyKind, let sessionID, let shouldSpeak, let shouldSpeakFinalReply):
-            applyNarrationChunk(contextID: contextID, text: text, originSource: originSource, replyKind: replyKind, sessionID: sessionID, shouldSpeak: shouldSpeak, shouldSpeakFinalReply: shouldSpeakFinalReply)
+        case .narrationChunk(let contextID, let text, let originSource, let replyKind, let sessionID, let shouldSpeak, let shouldSpeakFinalReply, let leadingBreak):
+            applyNarrationChunk(contextID: contextID, text: text, originSource: originSource, replyKind: replyKind, sessionID: sessionID, shouldSpeak: shouldSpeak, shouldSpeakFinalReply: shouldSpeakFinalReply, leadingBreak: leadingBreak)
         case .visualNarrationSegmentPrepared(let identity, let visual):
             applyVisualNarrationSegmentPrepared(identity: identity, visual: visual)
         case .visualNarrationSegmentSentence(let identity, let index, let text, let originSource, let replyKind, let sessionID, let playbackMode):
@@ -558,7 +558,8 @@ struct PickyInteractionReducing {
         replyKind: PickyQuickReplyKind?,
         sessionID: String?,
         shouldSpeak: Bool,
-        shouldSpeakFinalReply: Bool
+        shouldSpeakFinalReply: Bool,
+        leadingBreak: PickyNarrationLeadingBreak
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -582,7 +583,8 @@ struct PickyInteractionReducing {
             appendStreamedResponse(
                 contextID: contextID,
                 text: trimmed,
-                source: displaySource(replyKind: resolvedReplyKind, owner: owner)
+                source: displaySource(replyKind: resolvedReplyKind, owner: owner),
+                leadingBreak: leadingBreak
             )
         }
         if shouldSpeakFinalReply { state.finalNarrationSpeechContextIDs.insert(contextID) }
@@ -602,7 +604,8 @@ struct PickyInteractionReducing {
             replyKind: resolvedReplyKind,
             owner: owner,
             timerID: envelope.id,
-            inputID: nil
+            inputID: nil,
+            leadingBreak: leadingBreak
         )
         state.streamedNarrationContextIDs.insert(contextID)
         record(.accepted, "Narration chunk queued for speech")
@@ -707,7 +710,8 @@ struct PickyInteractionReducing {
         owner: PickyContextOwner,
         timerID: UUID,
         inputID: UUID?,
-        visualNarrationMarker: PickyVisualNarrationSpeechMarker? = nil
+        visualNarrationMarker: PickyVisualNarrationSpeechMarker? = nil,
+        leadingBreak: PickyNarrationLeadingBreak = .space
     ) {
         let speechID = envelope.correlation.speechID ?? envelope.id
         let displaySource: PickyDisplaySource = replyKind == .pickleCompletion ? .pickleCompletion : (owner.usesCursorResponsePresentation ? .textReply : .voiceReply)
@@ -718,7 +722,8 @@ struct PickyInteractionReducing {
             speechID: speechID,
             inputID: inputID,
             displaySource: displaySource,
-            visualNarrationMarker: visualNarrationMarker
+            visualNarrationMarker: visualNarrationMarker,
+            leadingBreak: leadingBreak
         )
         if case .speaking = state.output {
             state.queuedSpeechReplies.append(queuedReply)
@@ -803,7 +808,7 @@ struct PickyInteractionReducing {
     private static func replyPresentationContextID(of event: PickyInteractionEvent) -> String? {
         switch event {
         case .quickReply(let contextID, _, _, _, _, _),
-             .narrationChunk(let contextID, _, _, _, _, _, _),
+             .narrationChunk(let contextID, _, _, _, _, _, _, _),
              .streamedQuickReplyFinal(let contextID, _, _, _, _, _):
             return contextID
         case .visualNarrationSegmentPrepared(let identity, _),
@@ -1191,13 +1196,14 @@ struct PickyInteractionReducing {
     private mutating func appendStreamedResponse(
         contextID: String,
         text: String,
-        source: PickyDisplaySource
+        source: PickyDisplaySource,
+        leadingBreak: PickyNarrationLeadingBreak = .space
     ) {
         let accumulated: String
         if state.streamedResponseContextID == contextID,
            let previous = state.streamedResponseText?.trimmingCharacters(in: .whitespacesAndNewlines),
            !previous.isEmpty {
-            accumulated = "\(previous) \(text)"
+            accumulated = previous + leadingBreak.joiner + text
         } else {
             accumulated = text
         }
@@ -1262,7 +1268,7 @@ struct PickyInteractionReducing {
         let takeoverText = received.compactMap(\.takeoverText).first
         appendStreamedResponse(
             contextID: reply.contextID,
-            text: takeoverText ?? received.map(\.text).joined(separator: " "),
+            text: takeoverText ?? received.dropFirst().reduce(reply.text) { $0 + $1.leadingBreak.joiner + $1.text },
             source: reply.displaySource
         )
     }

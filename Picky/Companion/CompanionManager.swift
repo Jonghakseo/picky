@@ -2255,7 +2255,8 @@ final class CompanionManager: ObservableObject {
                 replyKind: chunk.replyKind ?? .main,
                 sessionID: chunk.sessionId,
                 shouldSpeak: supportsIncrementalPlayback,
-                shouldSpeakFinalReply: ttsPlaybackEnabled && !supportsIncrementalPlayback
+                shouldSpeakFinalReply: ttsPlaybackEnabled && !supportsIncrementalPlayback,
+                leadingBreak: chunk.leadingBreak
             ),
             correlation: PickyInteractionCorrelation(contextID: chunk.contextId, sessionID: chunk.sessionId, source: .agent)
         )

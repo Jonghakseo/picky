@@ -1117,8 +1117,10 @@ struct PickyGithubPopoverContent: View {
         }
     }
 
-    /// One row: the switch and, while it runs, the style it hands over with. The style picker and the PR's note open from the settings
-    /// button; a pause, the card's switch being off, and a refused change are said in the row whatever is open.
+    /// One row: the switch and, under the title, the style it hands over with. The style is a picker whatever the switch says, so it is
+    /// chosen before turning the switch on sends the first hand-over, and the row keeps one height on and off. The chosen style's
+    /// instruction and the PR's note open from the settings button; a pause, the card's switch being off, and a refused change are said
+    /// in the row whatever is open.
     private func autoManageSection(_ follow: PickyGithubPopoverPresentation.Follow) -> some View {
         let locked = follow.lock != nil
         let running = follow.isOn && !locked
@@ -1129,23 +1131,26 @@ struct PickyGithubPopoverContent: View {
                     .foregroundColor(running ? DS.Colors.accentText : DS.Colors.textTertiary)
                     .frame(width: 14)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: follow.offersStyle ? DS.Spacing.space1 : 2) {
                     Text(L10n.t("hud.github.pr.follow.title"))
                         .font(PickyHUDTypography.labelMedium)
                         .foregroundColor(locked ? DS.Colors.textTertiary : DS.Colors.textPrimary)
-                    Text(verbatim: followSubtitle(follow, running: running))
-                        .font(PickyHUDTypography.status)
-                        .foregroundColor(DS.Colors.textSecondary)
-                        .lineLimit(running ? 1 : nil)
-                        .truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .help(L10n.t("hud.github.pr.follow.detail"))
+                    if follow.offersStyle {
+                        styleLine
+                    } else {
+                        Text(L10n.t("hud.github.pr.follow.detail"))
+                            .font(PickyHUDTypography.status)
+                            .foregroundColor(DS.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
                 if follow.offersNote {
                     Button(action: { isFollowSettingsOpen.toggle() }) {
                         Image(systemName: isFollowSettingsOpen ? "chevron.up" : "slider.horizontal.3")
                             .font(PickyHUDTypography.metaSemibold)
-                            .foregroundColor(DS.Colors.textSecondary)
+                            .foregroundColor(follow.note.isEmpty || isFollowSettingsOpen ? DS.Colors.textSecondary : DS.Colors.accentText)
                             .frame(width: DS.Spacing.space6, height: DS.Spacing.space6)
                             .contentShape(Rectangle())
                     }
@@ -1175,9 +1180,9 @@ struct PickyGithubPopoverContent: View {
                 if follow.isOn, follow.isPaused { pausedRow(follow) }
                 if isFollowSettingsOpen {
                     VStack(alignment: .leading, spacing: DS.Spacing.space3) {
-                        // The style is what auto-management hands over with, so it is chosen only while that runs. The note rides on every
-                        // hand-off of this PR, by hand too: it is here whatever the switch says. Neither sends the switch.
-                        if follow.offersStyle { stylePicker }
+                        // What the chosen style tells the Pickle, and the note that rides on every hand-off of this PR, by hand too.
+                        // Neither sends the switch.
+                        stylePreview
                         PickyGithubNoteField(saved: follow.note) { actions.setAutoManage(nil, nil, $0) }
                     }
                     .padding(.leading, 14 + DS.Spacing.space2)
@@ -1190,11 +1195,20 @@ struct PickyGithubPopoverContent: View {
         .background(groupBackground)
     }
 
-    /// Running: the style it hands over with, and the PR's note when there is one. Off: what turning it on does.
-    private func followSubtitle(_ follow: PickyGithubPopoverPresentation.Follow, running: Bool) -> String {
-        guard running else { return L10n.t("hud.github.pr.follow.detail") }
-        let note = PickyGithubPopoverPresentation.oneLine(follow.note)
-        return note.isEmpty ? presentation.chosenStyle.name : "\(presentation.chosenStyle.name) · \(note)"
+    /// "[물어보고 대응 ⌄]": the system's pop-up button in Picky's quiet control chrome (rounded surface, border, chevron, a brighter
+    /// hover, a focus ring, and the native press and keyboard behavior). Choosing a style sends the style only: not the switch, so a PR
+    /// that is off stays off and a paused one stays paused. The PR's note is not repeated here: beside the menu it had room for three
+    /// letters, so the settings button is tinted while there is one.
+    private var styleLine: some View {
+        PickyNativeMenuPicker(
+            title: L10n.t("hud.github.pr.follow.mode"),
+            selection: Binding(get: { presentation.chosenStyle.id }, set: { actions.setAutoManage(nil, $0, nil) }),
+            options: presentation.styleChoices.map { PickyNativeMenuOption(value: $0.id, title: $0.menuTitle) }
+        )
+        .environment(\.pickyUsesSubtleMenuChrome, true)
+        .environment(\.pickySubtleMenuControlHeight, 22)
+        .controlSize(.small)
+        .fixedSize()
     }
 
     /// The Host refused the last change here: one line, so the picker or the note that snapped back says why. Its own words are the tooltip.
@@ -1214,46 +1228,27 @@ struct PickyGithubPopoverContent: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// "대응 방식: [물어보고 대응 ⌄]": the system's pop-up button in Picky's quiet control chrome (rounded surface, border, chevron, a
-    /// brighter hover, a focus ring, and the native press and keyboard behavior), so it does not read as plain text. Then the chosen
-    /// style's instruction on one line and the way to its editor. Choosing a style sends the style only: not the switch, so a paused PR
-    /// stays paused.
-    private var stylePicker: some View {
+    /// The chosen style's instruction on one line and the way to its editor.
+    @ViewBuilder private var stylePreview: some View {
         let chosen = presentation.chosenStyle
-        return VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            HStack(spacing: DS.Spacing.space2) {
-                Text(L10n.t("hud.github.pr.follow.mode.label"))
-                    .font(PickyHUDTypography.statusMedium)
+        if !chosen.preview.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+                Text(verbatim: chosen.preview)
+                    .font(PickyHUDTypography.status)
                     .foregroundColor(DS.Colors.textSecondary)
-                    .layoutPriority(1)
-                PickyNativeMenuPicker(
-                    title: L10n.t("hud.github.pr.follow.mode"),
-                    selection: Binding(get: { chosen.id }, set: { actions.setAutoManage(nil, $0, nil) }),
-                    options: presentation.styleChoices.map { PickyNativeMenuOption(value: $0.id, title: $0.menuTitle) }
-                )
-                .environment(\.pickyUsesSubtleMenuChrome, true)
-                .controlSize(.small)
-                .fixedSize()
-            }
-            if !chosen.preview.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
-                    Text(verbatim: chosen.preview)
-                        .font(PickyHUDTypography.status)
-                        .foregroundColor(DS.Colors.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Button(action: { actions.editStyle(chosen.id) }) {
-                        Text(L10n.t("hud.github.pr.follow.style.edit"))
-                            .font(PickyHUDTypography.statusSemibold)
-                            .foregroundColor(DS.Colors.accentText)
-                            .fixedSize()
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .hoverAffordance()
-                    .help(L10n.t("hud.github.pr.follow.style.edit.accessibility", chosen.name))
-                    .accessibilityLabel(L10n.t("hud.github.pr.follow.style.edit.accessibility", chosen.name))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Button(action: { actions.editStyle(chosen.id) }) {
+                    Text(L10n.t("hud.github.pr.follow.style.edit"))
+                        .font(PickyHUDTypography.statusSemibold)
+                        .foregroundColor(DS.Colors.accentText)
+                        .fixedSize()
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .hoverAffordance()
+                .help(L10n.t("hud.github.pr.follow.style.edit.accessibility", chosen.name))
+                .accessibilityLabel(L10n.t("hud.github.pr.follow.style.edit.accessibility", chosen.name))
             }
         }
     }

@@ -246,6 +246,42 @@ struct PickyThemeTests {
             "\(named.lowContrast.map(\.message))")
     }
 
+    /// Text the system colors itself (native controls, the hint of a text field, a label left at its
+    /// default) is dark in light appearance and light in dark, whatever the theme says. A theme that
+    /// puts dark backgrounds into light appearance would hide it, and no token pair shows that: this is
+    /// the theme of the 2026-11-16 review, which the checks used to accept.
+    @Test func refusesBackgroundsOnTheWrongEndOfTheScaleForTheirAppearance() throws {
+        let darkDockInLightAppearance = """
+        {"colors": {
+          "surface1": {"light": "#0B0D10"}, "surface2": {"light": "#101317"}, "surface3": {"light": "#15181D"},
+          "surface4": {"light": "#1A1E24"}, "accentSubtle": {"light": "#3B82F620"},
+          "textPrimary": {"light": "#F3F4F6"}, "textBody": {"light": "#E5E7EB"}, "textSecondary": {"light": "#CBD5E1"},
+          "textTertiary": {"light": "#94A3B8"}, "accentText": {"light": "#93C5FD"}, "successText": {"light": "#6EE7B7"},
+          "codeText": {"light": "#BFDBFE"}, "info": {"light": "#93C5FD"}, "cautionText": {"light": "#FDE68A"}
+        }}
+        """
+        let found = try Self.issues(darkDockInLightAppearance)
+        #expect(found.first?.path == "colors.surface1.light")
+        #expect(found.first?.message.hasPrefix("surface1 is too dark for light appearance") == true, "\(found)")
+        // One finding per color the theme has to move, not one per background that follows it.
+        #expect(found.map(\.path).filter { $0.hasSuffix(".light") } == [
+            "colors.surface1.light", "colors.surface2.light", "colors.surface3.light", "colors.surface4.light",
+        ])
+
+        // The same colors where they belong are a theme.
+        let darkValues = darkDockInLightAppearance.replacingOccurrences(of: "\"light\"", with: "\"dark\"")
+        #expect(try Self.issues(darkValues).isEmpty)
+
+        // And the other way around: a white Hub in dark appearance.
+        let brightHub = try Self.issues(##"{"colors": {"hub.canvas": {"dark": "#FFFFFF"}}}"##)
+        #expect(brightHub.contains { $0.path == "colors.hub.canvas.dark" && $0.message.hasPrefix("hub.canvas is too bright for dark appearance") }, "\(brightHub)")
+
+        // A place whose every text is a token is free of the rule: a dark diff line in light appearance
+        // fails on the code colors drawn on it, not on the system's text.
+        let darkCode = try Self.issues(##"{"colors": {"diffAdditionBackground": {"light": "#0B0D10"}}}"##)
+        #expect(!darkCode.contains { $0.message.contains("for light appearance") }, "\(darkCode)")
+    }
+
     @Test func judgesTextOverWhatIsReallyUnderItsSurface() throws {
         // A dark Hub in light appearance with a see-through sidebar: white text over black. Laid over the
         // dock's light background instead, the same text would count as unreadable.

@@ -604,6 +604,7 @@ B안으로 진행한다(2026-11-16 결정). 기본 모습의 작은 변화도 �
 | 표 | 역할과 자리, 연쇄, 외관별 기준, 검사 생성(7.1절, `37bb79c31`) | 없음 | 없음. 호출부를 바꾸지 않았다 | 하지 않음. 팔레트 기록 테스트가 값을 지킨다 |
 | 1 | 입력창, 입력 글자, 링크, 죽은 키 (`26d7009b1`) | `composer.background`, `composer.backgroundIdle`, `composer.border`, `composer.borderFocused`, `composer.text`, `composer.placeholder`, `link` | 피클 입력창과 Hub 대화 입력창에 치는 글자가 시스템 색에서 `textPrimary`·`hub.textPrimary`로(라이트 `#272727` → `#1A1C1B`). 말풍선의 링크가 시스템 링크색에서 `accentText`로(밑줄은 그대로). 피드백 입력란의 전송 중 글자가 `textSecondary`로 | 테마 없음: 글자를 친 입력창 장면 5장만, 글자 픽셀만 다르다. 탐침 테마: 같은 5장만 다르다 |
 | 2 | Hub를 독 색에서 분리: Hub 화면의 독 토큰 188곳, 드롭다운 색 묶음, 읽기 문서 색 묶음, 넘기기 시트, 사용량 화면 | `hub.danger`, `hub.warning`, `hub.codeText` (전에 그리던 `destructiveText`, `warningText`, `codeText`의 값) | Hub 화면만. 설정의 설명·상태 글자가 Hub 회색으로(`#525956` → `#404040` 등), 드롭다운이 회색 채움에서 캔버스색에 Hub 테두리로, 권한·로그인 버튼이 `accent`(`#2563EB`)에서 Hub 버튼색(`#5284FF`)으로, 음성 인식 안내 상자와 전달 방식 선택 카드가 Hub 표면으로 | 테마 없음: Hub 장면만 달라졌다(226장, 독·대화 장면 0장). 독 색만 바꾼 두 테마(자홍, 초록)로 렌더해 비교하면 Hub 쪽 장면에서 남는 차이는 Hub 안에 뜨는 독 컴포넌트(승인 카드, 알림 카드)와 독 스타일로 일부러 그린 장면 셋뿐이다 |
+| 3 | 내 말풍선, 에이전트 말풍선, 코드 블록 | `bubble.user.background`, `bubble.user.text`, `bubble.user.textStrong`, `bubble.user.textQuiet`, `bubble.user.link`, `bubble.user.code`, `bubble.agent.background`, `bubble.agent.border`, `codeBlock.background`, `codeBlock.border`, `codeBlock.text`, `codeBlock.footer` | 내 말풍선의 글머리표와 펼치기 버튼이 `textSecondary`에서 말풍선 글자색(`textBody`)으로. 갤러리에는 해당 장면이 없다 | 테마 없음: 차이 0장(흔들리는 장면 3장 제외). 탐침 테마: 대화 장면 차이 0장 |
 
 2단계에서 정한 것:
 
@@ -611,6 +612,13 @@ B안으로 진행한다(2026-11-16 결정). 기본 모습의 작은 변화도 �
 - **두 창에 같이 놓이는 컴포넌트는 놓인 창의 색을 쓴다.** 드롭다운은 환경 값(`pickySubtleMenuPalette`)으로, 읽기 문서는 스타일의 색 묶음(`PickyReadingStyle.Chrome`)으로, 회의 넘기기 시트는 이미 있던 표시 방식(`hosting`)으로 고른다. Hub 루트와 Hub의 드롭다운 래퍼가 Hub 색을 고른다.
 - `destructiveText`와 `warningText`는 이제 독의 글자색이다. Hub 자리 검사에서 빠졌고, Hub의 위험·경고 글자는 `hub.danger`, `hub.warning`이 맡는다. 그래서 독과 Hub의 밝기를 따로 정할 수 있다.
 - 검증: Hub 페이지 14개를 Hub 루트로 그려, 독 색만 다른 두 테마에서 픽셀이 하나도 다르지 않은지 본다(`hubPageIsDrawnWithHubColorsOnly`). Hub 설정의 한 뷰를 독 토큰으로 되돌리는 변이를 넣으면 이 테스트가 설정 페이지에서 실패한다.
+
+3단계에서 정한 것:
+
+- 말풍선 글자는 공유 렌더러(`PickyMarkdownInlineTextView`)가 그린다. 렌더러가 글자색 묶음(`Voice`: 일반, 사용자)을 받고 캐시 키에 넣는다. 내 말풍선만 사용자 묶음을 쓴다. 그래서 내 말풍선을 진한 바탕에 밝은 글자로 하고 에이전트 말풍선은 그대로 둘 수 있다. 내 말풍선의 글자와 바탕은 자기 자리(`userBubble`)에서 검사된다.
+- 에이전트 말풍선의 글자는 일반 글자색 그대로다. 바탕과 테두리만 쪼갰다.
+- 코드 블록은 말풍선(AppKit, SwiftUI)과 보고서(독 쪽 읽기 문서)가 같은 네 색을 쓴다. Hub의 읽기 문서는 2단계의 Hub 색을 쓴다.
+- 질문·승인 카드는 계획대로 쪼개지 않았다.
 
 1단계에서 같이 한 일:
 

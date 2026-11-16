@@ -239,6 +239,30 @@ enum DS {
             static var text: Color { .themed(.composerText) }
             static var placeholder: Color { .themed(.composerPlaceholder) }
         }
+
+        /// The user's own messages. Each color draws its general counterpart until a theme sets it.
+        enum UserBubble {
+            static var background: Color { .themed(.userBubbleBackground) }
+            static var text: Color { .themed(.userBubbleText) }
+            static var textStrong: Color { .themed(.userBubbleTextStrong) }
+            static var textQuiet: Color { .themed(.userBubbleTextQuiet) }
+            static var link: Color { .themed(.userBubbleLink) }
+            static var code: Color { .themed(.userBubbleCode) }
+        }
+
+        /// The agent's messages. Their text keeps the general text colors.
+        enum AgentBubble {
+            static var background: Color { .themed(.agentBubbleBackground) }
+            static var border: Color { .themed(.agentBubbleBorder) }
+        }
+
+        /// Code blocks in messages and reports.
+        enum CodeBlock {
+            static var background: Color { .themed(.codeBlockBackground) }
+            static var border: Color { .themed(.codeBlockBorder) }
+            static var text: Color { .themed(.codeBlockText) }
+            static var footer: Color { .themed(.codeBlockFooter) }
+        }
     }
 
     // MARK: - Group Accent Palette

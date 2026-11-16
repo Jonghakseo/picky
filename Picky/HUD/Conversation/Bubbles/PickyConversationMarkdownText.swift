@@ -178,7 +178,7 @@ struct PickyConversationMarkdownText: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(displayText.isEmpty ? " " : displayText)
                     .font(PickyHUDTypography.supportingMonospaced)
-                    .foregroundColor(DS.Colors.codeText)
+                    .foregroundColor(DS.Colors.CodeBlock.text)
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -193,18 +193,18 @@ struct PickyConversationMarkdownText: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(DS.Colors.surface3.opacity(0.55))
+                .background(DS.Colors.CodeBlock.footer)
                 .overlay(alignment: .top) {
                     Rectangle()
-                        .fill(DS.Colors.borderSubtle.opacity(0.6))
+                        .fill(DS.Colors.CodeBlock.border.opacity(0.6))
                         .frame(height: 0.5)
                 }
             }
         }
-        .background(DS.Colors.surface2, in: RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous))
+        .background(DS.Colors.CodeBlock.background, in: RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                .stroke(DS.Colors.borderSubtle, lineWidth: 0.8)
+                .stroke(DS.Colors.CodeBlock.border, lineWidth: 0.8)
         )
     }
 }

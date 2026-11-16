@@ -32,6 +32,20 @@ struct PickyMarkdownInlineTextView: NSViewRepresentable {
         case bullet(String)
     }
 
+    /// Whose text colors a run of markdown is drawn with. The user's own messages have colors of their
+    /// own (`DS.Colors.UserBubble`), so a theme can give the user's bubble a dark fill with light text
+    /// while the agent's replies keep the general text colors.
+    enum Voice: String, Sendable {
+        case standard, user
+
+        var text: NSColor { NSColor(self == .user ? DS.Colors.UserBubble.text : DS.Colors.textBody) }
+        var strong: NSColor { NSColor(self == .user ? DS.Colors.UserBubble.textStrong : DS.Colors.textPrimary) }
+        /// Bullet marks. The user's bubble draws them in its text color.
+        var quiet: NSColor { NSColor(self == .user ? DS.Colors.UserBubble.text : DS.Colors.textSecondary) }
+        var link: NSColor { NSColor(self == .user ? DS.Colors.UserBubble.link : DS.Colors.link) }
+        var code: NSColor { NSColor(self == .user ? DS.Colors.UserBubble.code : DS.Colors.codeText) }
+    }
+
     let blocks: [InlineBlock]
     /// When false, the text container hugs its widest line instead of
     /// stretching to the SwiftUI-allotted width. Used by the user bubble,
@@ -165,10 +179,11 @@ extension PickyMarkdownInlineTextView {
     /// previews), the live `PickyAppFontScaleStore.staticCGScale` is used.
     static func buildAttributedString(
         from blocks: [InlineBlock],
-        scale: CGFloat? = nil
+        scale: CGFloat? = nil,
+        voice: Voice = .standard
     ) -> NSAttributedString {
         let effectiveScale = scale ?? PickyAppFontScaleStore.staticCGScale
-        let key = cacheKey(blocks, scale: effectiveScale) as NSString
+        let key = cacheKey(blocks, scale: effectiveScale, voice: voice) as NSString
         if let cached = attributedCache.object(forKey: key) {
             return cached
         }
@@ -176,7 +191,7 @@ extension PickyMarkdownInlineTextView {
         // already derived from the live `PickyAppFontScaleStore.staticScale`,
         // so we don't need to thread the scale argument through; the
         // attributed string it returns is already sized at `effectiveScale`.
-        let built = computeAttributedString(from: blocks)
+        let built = computeAttributedString(from: blocks, voice: voice)
         attributedCache.setObject(built, forKey: key, cost: built.length)
         return built
     }
@@ -185,7 +200,7 @@ extension PickyMarkdownInlineTextView {
     /// component is critical — without it the NSCache would return a stale
     /// pre-scale attributed string when the user hits ⌘+ / ⌘- and the
     /// `updateNSView` rebuild would silently skip the new size.
-    fileprivate static func cacheKey(_ blocks: [InlineBlock], scale: CGFloat) -> String {
+    fileprivate static func cacheKey(_ blocks: [InlineBlock], scale: CGFloat, voice: Voice = .standard) -> String {
         let body = blocks.map { block in
             switch block {
             case .heading(let level, let text): return "h\(level)\u{1F}\(text)"
@@ -193,15 +208,16 @@ extension PickyMarkdownInlineTextView {
             case .bullet(let text): return "b\u{1F}\(text)"
             }
         }.joined(separator: "\n")
-        return "\(body)\u{1E}s\(scale)"
+        return "\(body)\u{1E}s\(scale)\u{1E}\(voice.rawValue)"
     }
 
-    private static func computeAttributedString(from blocks: [InlineBlock]) -> NSAttributedString {
+    private static func computeAttributedString(from blocks: [InlineBlock], voice: Voice) -> NSAttributedString {
         let renderer = PickyReportMarkdownRenderer()
-        let textPrimary = NSColor(DS.Colors.textPrimary)
-        let textBody = NSColor(DS.Colors.textBody)
-        let textSecondary = NSColor(DS.Colors.textSecondary)
-        let linkColor = NSColor(DS.Colors.link)
+        let textPrimary = voice.strong
+        let textBody = voice.text
+        let textSecondary = voice.quiet
+        let linkColor = voice.link
+        let codeColor = voice.code
         let bodyFont = NSFont.systemFont(ofSize: PickyHUDTypography.Size.body, weight: .regular)
         let bulletLeaderFont = NSFont.systemFont(ofSize: PickyHUDTypography.Size.body, weight: .semibold)
         // Scale paragraph gaps with the live app font scale so the bubble's
@@ -235,6 +251,7 @@ extension PickyMarkdownInlineTextView {
                     textColor: textPrimary,
                     emphasisColor: textPrimary,
                     linkColor: linkColor,
+                    codeColor: codeColor,
                     spacingBefore: spacingBefore
                 )
             case .paragraph(let text):
@@ -245,6 +262,7 @@ extension PickyMarkdownInlineTextView {
                     textColor: textBody,
                     emphasisColor: textPrimary,
                     linkColor: linkColor,
+                    codeColor: codeColor,
                     spacingBefore: spacingBefore
                 )
             case .bullet(let text):
@@ -257,6 +275,7 @@ extension PickyMarkdownInlineTextView {
                     textColor: textBody,
                     emphasisColor: textPrimary,
                     linkColor: linkColor,
+                    codeColor: codeColor,
                     leaderIndent: scaledBulletLeader,
                     spacingBefore: spacingBefore
                 )
@@ -288,6 +307,7 @@ extension PickyMarkdownInlineTextView {
         textColor: NSColor,
         emphasisColor: NSColor,
         linkColor: NSColor,
+        codeColor: NSColor,
         spacingBefore: CGFloat
     ) -> NSAttributedString {
         let size: CGFloat
@@ -302,7 +322,8 @@ extension PickyMarkdownInlineTextView {
             baseFont: baseFont,
             baseColor: textColor,
             emphasisColor: emphasisColor,
-            linkColor: linkColor
+            linkColor: linkColor,
+                    codeColor: codeColor
         )
         applyParagraphStyle(to: attr, headIndent: 0, spacingBefore: spacingBefore)
         return attr
@@ -315,6 +336,7 @@ extension PickyMarkdownInlineTextView {
         textColor: NSColor,
         emphasisColor: NSColor,
         linkColor: NSColor,
+        codeColor: NSColor,
         spacingBefore: CGFloat
     ) -> NSAttributedString {
         let attr = renderInline(
@@ -322,7 +344,8 @@ extension PickyMarkdownInlineTextView {
             baseFont: baseFont,
             baseColor: textColor,
             emphasisColor: emphasisColor,
-            linkColor: linkColor
+            linkColor: linkColor,
+                    codeColor: codeColor
         )
         applyParagraphStyle(to: attr, headIndent: 0, spacingBefore: spacingBefore)
         return attr
@@ -337,6 +360,7 @@ extension PickyMarkdownInlineTextView {
         textColor: NSColor,
         emphasisColor: NSColor,
         linkColor: NSColor,
+        codeColor: NSColor,
         leaderIndent: CGFloat,
         spacingBefore: CGFloat
     ) -> NSAttributedString {
@@ -352,7 +376,8 @@ extension PickyMarkdownInlineTextView {
             baseFont: bodyFont,
             baseColor: textColor,
             emphasisColor: emphasisColor,
-            linkColor: linkColor
+            linkColor: linkColor,
+                    codeColor: codeColor
         )
         leader.append(body)
 
@@ -388,7 +413,8 @@ extension PickyMarkdownInlineTextView {
         baseFont: NSFont,
         baseColor: NSColor,
         emphasisColor: NSColor,
-        linkColor: NSColor
+        linkColor: NSColor,
+        codeColor: NSColor
     ) -> NSMutableAttributedString {
         let text = PickyMarkdownLineBreakTag.normalizedInline(text)
         let attributed: AttributedString
@@ -433,7 +459,7 @@ extension PickyMarkdownInlineTextView {
                     ofSize: PickyHUDTypography.Size.supporting,
                     weight: isEmphasized ? .semibold : .regular
                 )
-                attrs[.foregroundColor] = NSColor(DS.Colors.codeText)
+                attrs[.foregroundColor] = codeColor
             }
             if run.inlinePresentationIntent?.contains(.strikethrough) == true {
                 attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue

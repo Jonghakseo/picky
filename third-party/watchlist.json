@@ -907,6 +907,7 @@
       ],
       "watchFor": [
         "Releases that change behavior Picky depends on (memory-layer format, cron, vcc-ko); raise the minimum versions in curated-package-safety.ts when needed.",
+        "cron: the daemon's headless job call (`PI_CRON_PI_BIN -p --session <agent dir>/cron/runs/<job>/<run>.session.jsonl @<prompt>`, exit 0 as success, SIGTERM at the limit). The picky-pi wrapper recognizes exactly this shape to run the job in a Task worker (agentd/src/runtime/bundled-pi-cli.ts, agentd/src/cli/cron-job-runner.ts); a changed shape silently runs a headless Pi again.",
         "New packages worth adding to the catalog."
       ],
       "security": {

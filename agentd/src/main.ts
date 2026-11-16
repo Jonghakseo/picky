@@ -185,6 +185,7 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
     Promise.all([
       services.mainTasks?.close().catch((error) => logAgentd("main task shutdown failed", { error: error instanceof Error ? error.message : String(error) })),
       services.meetingTasks?.close().catch((error) => logAgentd("meeting task shutdown failed", { error: error instanceof Error ? error.message : String(error) })),
+      services.scheduledTasks?.close().catch((error) => logAgentd("scheduled task shutdown failed", { error: error instanceof Error ? error.message : String(error) })),
     ]),
     new Promise((resolve) => setTimeout(resolve, 5_000).unref()),
   ]);

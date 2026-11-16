@@ -3,6 +3,7 @@ import { access, chmod, mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pickySystemPromptExtensionPath } from "./picky-system-prompt-extension.js";
+import { CRON_DIRECT_ENV, CRON_FALLBACK_BIN_ENV } from "../cli/cron-job-runner.js";
 import { PI_AUTH_PATH_ENV, pickyAuthPath } from "./provider-account-store.js";
 
 /** Stable wrapper name. Not `pi`, so it never shadows a user-installed Pi on PATH. */
@@ -24,6 +25,8 @@ export interface BundledPiCliInstallOptions {
   cliEntry?: string;
   /** Extensions every run loads. Defaults to Picky's system prompt extension. */
   extensionPaths?: string[];
+  /** Absolute path to the compiled Cron job runner entry. Defaults to `dist/cron-job-runner.js`. */
+  cronRunnerEntry?: string;
   /** Picky's credential file, so a run uses the account Picky has in use. Defaults to the one under `appSupportDir`. */
   authPath?: string;
 }
@@ -35,6 +38,13 @@ export interface BundledPiCliInstallOptions {
  * subagents start it through `PI_SUBAGENT_PI_BIN`, so neither needs a separately
  * installed `pi`.
  *
+ * One call is not a Pi run: the Cron daemon's headless job run (`-p --session
+ * <agent dir>/cron/runs/<job>/<run>.session.jsonl @<prompt>`) goes to the job runner,
+ * which has the primary run the prompt in a Task worker (`cli/cron-job-runner.ts`).
+ * The runner starts this wrapper again with `PICKY_CRON_DIRECT=1` when it has to run
+ * the job as a headless Pi after all. The daemon's other call, the RPC session of a
+ * session job, and every subagent call run Pi as before.
+ *
  * The path is stable across app updates; only the wrapper body changes. Each
  * primary-daemon start rewrites it, so the LaunchAgent keeps matching while the
  * wrapper always points at the running app's Node and CLI.
@@ -44,6 +54,7 @@ export async function installBundledPiCli(options: BundledPiCliInstallOptions): 
   const execPath = options.execPath ?? process.execPath;
   const cliEntry = options.cliEntry ?? resolveBundledPiCliEntry();
   await access(cliEntry);
+  const cronRunnerEntry = options.cronRunnerEntry ?? resolveCronJobRunnerEntry();
   const wrapperPath = bundledPiWrapperPath(options.appSupportDir);
   await mkdir(dirname(wrapperPath), { recursive: true });
   const extensionArgs = (options.extensionPaths ?? [pickySystemPromptExtensionPath()]).flatMap((path) => ["--extension", path]);
@@ -53,6 +64,16 @@ export async function installBundledPiCli(options: BundledPiCliInstallOptions): 
     "# Runs the Pi CLI bundled with Picky, with Picky's prompt section. Cron jobs and subagents run through it.",
     "# Cron's LaunchAgent starts it outside any Picky process, so the credential file is named here.",
     `export ${PI_AUTH_PATH_ENV}=${shellQuote(options.authPath ?? pickyAuthPath(options.appSupportDir))}`,
+    "# A Cron job's headless run goes to a Task worker of the running Picky instead of a Pi of its own.",
+    `if [ -z "\${${CRON_DIRECT_ENV}:-}" ] && [ "$#" -eq 4 ] && [ "$1" = "-p" ] && [ "$2" = "--session" ]; then`,
+    '  case "$3:$4" in',
+    "    */cron/runs/*/*.session.jsonl:@?*)",
+    `      export PICKY_APP_SUPPORT_DIR=${shellQuote(options.appSupportDir)}`,
+    `      export ${CRON_FALLBACK_BIN_ENV}="$0"`,
+    `      exec ${[execPath, cronRunnerEntry].map(shellQuote).join(" ")} "$@"`,
+    "      ;;",
+    "  esac",
+    "fi",
     `exec ${[execPath, cliEntry, ...extensionArgs].map(shellQuote).join(" ")} "$@"`,
     "",
   ].join("\n");
@@ -63,6 +84,11 @@ export async function installBundledPiCli(options: BundledPiCliInstallOptions): 
   await rename(temporaryPath, wrapperPath);
   env[BUNDLED_PI_BIN_ENV] = wrapperPath;
   return wrapperPath;
+}
+
+/** The compiled job runner entry, two folders up from this module in `dist`. */
+export function resolveCronJobRunnerEntry(): string {
+  return fileURLToPath(new URL("../cron-job-runner.js", import.meta.url));
 }
 
 /**

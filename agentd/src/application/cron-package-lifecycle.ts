@@ -1,6 +1,6 @@
-import { access, constants, stat } from "node:fs/promises";
+import { access, constants, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { PiExtensionCommandRunner, type PiExtensionCommandRunResult } from "../runtime/pi-extension-command-runner.js";
@@ -19,7 +19,28 @@ export interface CronLifecycleProbe {
   /** Checks static plist contents without requiring the service to be loaded. */
   isMatchingPlist(input: { plistPath: string; daemonPath: string; piBinaryPath: string; agentDir: string }): Promise<boolean>;
   isUninstalled(input: { plistPath: string }): Promise<boolean>;
+  /** What the plist on disk starts and with which Pi. Undefined when there is no plist or it cannot be read. */
+  readPlist(input: { plistPath: string }): Promise<CronLaunchAgentPlist | undefined>;
 }
+
+export interface CronLaunchAgentPlist {
+  programArguments: string[];
+  piBinaryPath?: string;
+  agentDir?: string;
+}
+
+/**
+ * What `moveToBundledPi` did. `notNeeded`: the LaunchAgent already runs a Picky wrapper, or it is not one this Picky set up for
+ * this agent directory and package, so it is left alone. `busy`: a job is running (or that could not be told), so nothing changed.
+ */
+export type CronBundledPiMove =
+  | { status: "notNeeded" }
+  | { status: "busy" }
+  | { status: "moved" }
+  | { status: "failed"; message: string };
+
+/** A `running` mark older than this is a leftover of a daemon that died mid-run, not a run: no job runs that long. */
+export const CRON_STALE_RUNNING_MS = 60 * 60_000;
 
 export interface CronPackageLifecycleDependencies {
   resolveExtension(source: string): Promise<string>;
@@ -139,6 +160,40 @@ export class CronPackageLifecycle {
    */
   async isLaunchAgentConfigured(): Promise<boolean> {
     return await this.probe().isConfigured({ plistPath: this.plistPath() }).catch(() => true);
+  }
+
+  /**
+   * Moves a LaunchAgent that starts a Pi of the user's own (set up before Picky bundled one) to Picky's wrapper, so its jobs run
+   * with Picky's credentials and in a Task worker. `/cron install` boots the daemon out and would end a job mid-run, so it runs
+   * only while `jobs.json` shows none running. A job that starts between that read and the bootout is still cut short: the
+   * daemon ticks every 30 seconds, and the next schedule runs it again.
+   */
+  async moveToBundledPi(input: { source: string; agentDir: string; now?: number }): Promise<CronBundledPiMove> {
+    const environment = this.dependencies.environment ?? process.env;
+    const wrapper = environment.PICKY_BUNDLED_PI_BIN;
+    if (!wrapper || !await (this.dependencies.isExecutable ?? executableFile)(wrapper)) return { status: "notNeeded" };
+    const plistPath = this.plistPath();
+    const plist = await this.probe().readPlist({ plistPath }).catch(() => undefined);
+    // Another build's wrapper (a dev build with its own support folder) counts as moved: two builds must not take turns.
+    if (!plist?.piBinaryPath || basename(plist.piBinaryPath) === basename(wrapper)) return { status: "notNeeded" };
+    let extensionPath: string;
+    try {
+      extensionPath = await this.dependencies.resolveExtension(input.source);
+    } catch {
+      return { status: "notNeeded" };
+    }
+    const daemonPath = join(dirname(extensionPath), "daemon.mjs");
+    if (plist.agentDir !== input.agentDir || !plist.programArguments.includes(daemonPath)) return { status: "notNeeded" };
+    if (await cronJobsMayBeRunning(input.agentDir, input.now ?? Date.now())) return { status: "busy" };
+    const run = await this.safeRun({
+      agentDir: input.agentDir,
+      extensionPath,
+      command: "install",
+      environment: { ...environment, PI_CODING_AGENT_DIR: input.agentDir, PI_CRON_PI_BIN: wrapper },
+    });
+    return await this.isInstalled(plistPath, daemonPath, wrapper, input.agentDir)
+      ? { status: "moved" }
+      : { status: "failed", message: lifecycleFailureMessage("install", run) };
   }
 
   private plistPath(): string {
@@ -301,12 +356,51 @@ export class DefaultCronLifecycleProbe implements CronLifecycleProbe {
     }
   }
 
+  async readPlist(input: { plistPath: string }): Promise<CronLaunchAgentPlist | undefined> {
+    try {
+      await access(input.plistPath, constants.F_OK);
+      const [programArguments, environmentVariables] = await Promise.all([
+        plistValue(input.plistPath, "ProgramArguments", this.environment),
+        plistValue(input.plistPath, "EnvironmentVariables", this.environment),
+      ]);
+      const env = environmentVariables !== null && typeof environmentVariables === "object" ? environmentVariables as Record<string, unknown> : {};
+      return {
+        programArguments: Array.isArray(programArguments) ? programArguments.filter((value): value is string => typeof value === "string") : [],
+        ...(typeof env.PI_CRON_PI_BIN === "string" ? { piBinaryPath: env.PI_CRON_PI_BIN } : {}),
+        ...(typeof env.PI_CODING_AGENT_DIR === "string" ? { agentDir: env.PI_CODING_AGENT_DIR } : {}),
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
   async isUninstalled(input: { plistPath: string }): Promise<boolean> {
     const [plistAbsent, loaded] = await Promise.all([
       pathIsExplicitlyAbsent(input.plistPath),
       launchctlPrint(this.environment),
     ]);
     return plistAbsent && loaded.verified && !loaded.loaded;
+  }
+}
+
+/** True when a job is marked running in the daemon's store, or the store cannot be read. No store means no jobs. */
+async function cronJobsMayBeRunning(agentDir: string, now: number): Promise<boolean> {
+  let text: string;
+  try {
+    text = await readFile(join(agentDir, "cron", "jobs.json"), "utf8");
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ENOENT";
+  }
+  try {
+    const jobs = (JSON.parse(text) as { jobs?: unknown }).jobs;
+    if (!Array.isArray(jobs)) return true;
+    return jobs.some((job: { running?: unknown; updatedAt?: unknown }) => {
+      if (job?.running !== true) return false;
+      const markedAt = typeof job.updatedAt === "string" ? Date.parse(job.updatedAt) : Number.NaN;
+      return !(now - markedAt > CRON_STALE_RUNNING_MS);
+    });
+  } catch {
+    return true;
   }
 }
 

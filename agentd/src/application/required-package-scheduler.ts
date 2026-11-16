@@ -5,11 +5,15 @@ export const REQUIRED_PACKAGE_INITIAL_DELAY_MS = 15_000;
 /** While a check keeps failing (offline, a registry outage), try again this often. */
 export const REQUIRED_PACKAGE_RETRY_DELAY_MS = 30 * 60_000;
 
+/** A check put off because a scheduled job was running; jobs are short, so look again soon. */
+export const REQUIRED_PACKAGE_DEFERRED_DELAY_MS = 5 * 60_000;
+
 export interface RequiredPackageSchedulerOptions {
-  /** One check. Only a `failed` status is retried; `blocked` (a conflict) is final for this run. */
+  /** One check. `failed` and `deferred` are retried; `blocked` (a conflict) is final for this run. */
   run(): Promise<{ status: string }>;
   initialDelayMs?: number;
   retryDelayMs?: number;
+  deferredDelayMs?: number;
 }
 
 /**
@@ -48,7 +52,9 @@ export class RequiredPackageScheduler {
       logAgentd("required package check threw", { error: error instanceof Error ? error.message : String(error) });
       status = "failed";
     }
-    if (this.running && status === "failed") this.schedule(this.options.retryDelayMs ?? REQUIRED_PACKAGE_RETRY_DELAY_MS);
+    if (!this.running) return;
+    if (status === "failed") this.schedule(this.options.retryDelayMs ?? REQUIRED_PACKAGE_RETRY_DELAY_MS);
+    else if (status === "deferred") this.schedule(this.options.deferredDelayMs ?? REQUIRED_PACKAGE_DEFERRED_DELAY_MS);
   }
 }
 

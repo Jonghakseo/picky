@@ -26,6 +26,23 @@ describe("RequiredPackageScheduler", () => {
     scheduler.stop();
   });
 
+  it("looks again sooner after a check that was put off for a running job", async () => {
+    vi.useFakeTimers();
+    const run = vi.fn<() => Promise<{ status: string }>>()
+      .mockResolvedValueOnce({ status: "deferred" })
+      .mockResolvedValue({ status: "moved" });
+    const scheduler = new RequiredPackageScheduler({ run, initialDelayMs: 100, retryDelayMs: 10_000, deferredDelayMs: 500 });
+    scheduler.start();
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(run).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(run).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run).toHaveBeenCalledTimes(2);
+    scheduler.stop();
+  });
+
   it("does not retry a blocked outcome, and stop cancels a pending retry", async () => {
     vi.useFakeTimers();
     const blocked = vi.fn(async () => ({ status: "blocked" }));

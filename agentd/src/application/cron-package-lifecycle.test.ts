@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -13,6 +13,7 @@ function probe(overrides: Partial<CronLifecycleProbe> = {}): CronLifecycleProbe 
     isConfigured: vi.fn(async () => false),
     isMatchingPlist: vi.fn(async () => false),
     isUninstalled: vi.fn(async () => false),
+    readPlist: vi.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -368,5 +369,86 @@ printf 'arguments = {\\n\\t%s\\n}\\nenvironment = {\\n\\tPI_CRON_PI_BIN => %s\\n
 
     await expect(subject.reconcile({ source: "npm:@example/plugin", agentDir: "/tmp/picky-agent", desiredState: "installed" })).resolves.toMatchObject({ ok: false });
     expect(resolveExtension).not.toHaveBeenCalled();
+  });
+});
+
+describe("moving a LaunchAgent from the user's Pi to Picky's wrapper", () => {
+  const wrapper = "/support/bin/picky-pi";
+  const daemonPath = "/tmp/cron-package/daemon.mjs";
+  const now = Date.parse("2026-11-16T10:00:00.000Z");
+
+  /** An agent directory whose Cron store holds `jobs`, and a LaunchAgent that starts `piBinaryPath` for it. */
+  async function setUp(options: { jobs?: unknown[] | "unreadable" | "none"; piBinaryPath?: string; agentDir?: string; programArguments?: string[]; installed?: boolean } = {}) {
+    const agentDir = await mkdtemp(join(tmpdir(), "picky-cron-move-"));
+    if (options.jobs !== "none") {
+      await mkdir(join(agentDir, "cron"), { recursive: true });
+      await writeFile(join(agentDir, "cron", "jobs.json"), options.jobs === "unreadable" ? "{ half a file" : JSON.stringify({ version: 2, jobs: options.jobs ?? [], history: [] }));
+    }
+    const runCommand = vi.fn(async () => ({ ok: true, stderr: "", notifications: [], extensionErrors: [] }));
+    const subject = lifecycle({
+      runCommand,
+      environment: { PICKY_BUNDLED_PI_BIN: wrapper, PI_CRON_LAUNCHD_PLIST_PATH: "/tmp/dev.pi.cron.plist" },
+      probe: probe({
+        readPlist: async () => ({ programArguments: options.programArguments ?? ["/node", daemonPath], piBinaryPath: options.piBinaryPath ?? "/usr/local/bin/pi", agentDir: options.agentDir ?? agentDir }),
+        isInstalled: async (input) => (options.installed ?? true) && input.piBinaryPath === wrapper,
+      }),
+    });
+    const move = async () => {
+      try {
+        return await subject.moveToBundledPi({ source: CRON_PACKAGE_SOURCE, agentDir, now });
+      } finally {
+        await rm(agentDir, { recursive: true, force: true });
+      }
+    };
+    return { agentDir, runCommand, move };
+  }
+
+  it("reinstalls the LaunchAgent with the wrapper while no job is running", async () => {
+    const { agentDir, runCommand, move } = await setUp({ jobs: [{ id: "daily-backup", running: false }, { id: "old" }] });
+
+    await expect(move()).resolves.toEqual({ status: "moved" });
+
+    expect(runCommand).toHaveBeenCalledTimes(1);
+    expect(runCommand).toHaveBeenCalledWith(expect.objectContaining({
+      command: "install",
+      environment: expect.objectContaining({ PI_CRON_PI_BIN: wrapper, PI_CODING_AGENT_DIR: agentDir }),
+    }));
+  });
+
+  it("changes nothing while a job is running, or when the store cannot be read", async () => {
+    const running = await setUp({ jobs: [{ id: "daily-backup", running: true, updatedAt: "2026-11-16T09:58:00.000Z" }] });
+    await expect(running.move()).resolves.toEqual({ status: "busy" });
+    expect(running.runCommand).not.toHaveBeenCalled();
+
+    const unreadable = await setUp({ jobs: "unreadable" });
+    await expect(unreadable.move()).resolves.toEqual({ status: "busy" });
+    expect(unreadable.runCommand).not.toHaveBeenCalled();
+  });
+
+  it("does not wait for a running mark a dead daemon left behind, and moves when there is no store yet", async () => {
+    const stale = await setUp({ jobs: [{ id: "daily-backup", running: true, updatedAt: "2026-11-15T01:00:00.000Z" }] });
+    await expect(stale.move()).resolves.toEqual({ status: "moved" });
+
+    const empty = await setUp({ jobs: "none" });
+    await expect(empty.move()).resolves.toEqual({ status: "moved" });
+  });
+
+  it("leaves alone a LaunchAgent that already starts a Picky wrapper, another agent directory's, or another package's", async () => {
+    for (const options of [
+      { piBinaryPath: wrapper },
+      // A dev build's wrapper under its own support folder.
+      { piBinaryPath: "/dev-support/bin/picky-pi" },
+      { agentDir: "/Users/me/other-agent" },
+      { programArguments: ["/node", "/somewhere/else/daemon.mjs"] },
+    ]) {
+      const { runCommand, move } = await setUp(options);
+      await expect(move()).resolves.toEqual({ status: "notNeeded" });
+      expect(runCommand).not.toHaveBeenCalled();
+    }
+  });
+
+  it("reports a failure when launchd does not end up running the wrapper", async () => {
+    const { move } = await setUp({ installed: false });
+    await expect(move()).resolves.toMatchObject({ status: "failed" });
   });
 });

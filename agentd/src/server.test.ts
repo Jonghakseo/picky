@@ -1318,7 +1318,7 @@ describe("AgentdServer", () => {
         update: vi.fn(),
         setProgressCallback: vi.fn(),
       }),
-      createCronLifecycle: () => ({ reconcile, isLaunchAgentConfigured: async () => true }),
+      createCronLifecycle: () => ({ reconcile, isLaunchAgentConfigured: async () => true, moveToBundledPi: async () => ({ status: "notNeeded" as const }) }),
     });
     port = await server.start();
 

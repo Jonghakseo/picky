@@ -19,7 +19,7 @@ import {
 } from "./plugin-resources.js";
 import type { RuntimeLoadedResources } from "./types.js";
 import { logAgentd } from "../local-log.js";
-import { CRON_PACKAGE_SOURCE, CronPackageLifecycle, isCronPackageSource, type CronLifecycleResult } from "../application/cron-package-lifecycle.js";
+import { CRON_PACKAGE_SOURCE, CronPackageLifecycle, isCronPackageSource, type CronBundledPiMove, type CronLifecycleResult } from "../application/cron-package-lifecycle.js";
 import { loadCronStoreLock, removeCronJob, type CronJobRemovalOutcome } from "../features/cron-jobs/cron-job-store.js";
 import { CancellablePackageProcessController, installCancellablePackageCommands } from "../application/package-process-controller.js";
 
@@ -193,11 +193,15 @@ export interface CronPackageLifecycleLike {
   }): Promise<CronLifecycleResult>;
   /** True when a LaunchAgent (or an unknown launchd state) may already own Cron. */
   isLaunchAgentConfigured(): Promise<boolean>;
+  /** Moves a LaunchAgent that starts the user's own Pi to Picky's wrapper, only while no job runs. */
+  moveToBundledPi(input: { source: string; agentDir: string }): Promise<CronBundledPiMove>;
 }
 
-/** What `ensureRequiredCron` found and did. Only `failed` is worth retrying. */
+/** What `ensureRequiredCron` found and did. `failed` is retried, and `deferred` (a job was running) sooner. */
 export type RequiredCronOutcome =
   | { status: "present" }
+  | { status: "moved" }
+  | { status: "deferred" }
   | { status: "installed" }
   | { status: "setUp" }
   | { status: "blocked"; message: string }
@@ -371,8 +375,9 @@ export class PackageOperations {
 
   /**
    * Makes sure the Cron package is installed and has a LaunchAgent, without a client. It runs on the same
-   * queue as every other package change. An existing LaunchAgent is never rewritten here: a dev build's
-   * bundled Pi path differs from the release one, and a reinstall would bootout an active daemon.
+   * queue as every other package change. An existing LaunchAgent is rewritten here in one case only: it
+   * starts a Pi of the user's own instead of Picky's wrapper, and no job is running (`moveToBundledPi`).
+   * Otherwise it is left alone: a reinstall would bootout an active daemon.
    */
   async ensureRequiredCron(): Promise<RequiredCronOutcome> {
     const stopped: RequiredCronOutcome = { status: "failed", message: "The daemon is stopping" };
@@ -410,7 +415,7 @@ export class PackageOperations {
       const enabled = await (this.dependencies.enableCronExtension
         ?? ((dir: string) => enablePackageExtensions({ agentDir: dir, matches: isCronPackageSource })))(agentDir);
       if (enabled.length > 0) logAgentd("required Cron extension turned back on", { sources: enabled.join(",") });
-      if (await lifecycle.isLaunchAgentConfigured()) return { status: "present" };
+      if (await lifecycle.isLaunchAgentConfigured()) return await this.moveCronToBundledPi(lifecycle, source, agentDir);
       const result = await lifecycle.reconcile({ source, agentDir, desiredState: "installed" });
       return result.ok
         ? { status: "setUp" }
@@ -438,6 +443,12 @@ export class PackageOperations {
     packageManager.setProgressCallback(undefined);
     if (completion?.ok) return { status: "installed" };
     return { status: "failed", message: completion?.errorMessage ?? "Cron install did not finish" };
+  }
+
+  private async moveCronToBundledPi(lifecycle: CronPackageLifecycleLike, source: string, agentDir: string): Promise<RequiredCronOutcome> {
+    const move = await lifecycle.moveToBundledPi({ source, agentDir });
+    if (move.status === "notNeeded") return { status: "present" };
+    return move.status === "busy" ? { status: "deferred" } : move;
   }
 
   /**

@@ -13,7 +13,14 @@
    Fix = TRUE: it reads and acts inside the queue, and leaves a configured
    LaunchAgent alone, also when the package itself is missing. The first
    version of the code had the queue but set up the LaunchAgent whenever it
-   installed the package; TLC found the missing-package case. *)
+   installed the package; TLC found the missing-package case.
+
+   Not modeled (2026-11-16): the check does run `/cron install` over a
+   configured LaunchAgent that starts the user's own Pi, to move it to Picky's
+   wrapper, and only while jobs.json shows no job running
+   (`CronPackageLifecycle.moveToBundledPi`). The read and the bootout are not
+   atomic; a job that starts in between is cut short and runs at its next
+   schedule. *)
 EXTENDS Naturals, TLC
 
 CONSTANTS Fix

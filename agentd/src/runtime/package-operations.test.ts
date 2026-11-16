@@ -25,6 +25,7 @@ function subject(input: {
   packageManager?: PackageManager;
   reconcile?: Mock<CronPackageLifecycleLike["reconcile"]>;
   launchAgentConfigured?: boolean;
+  bundledPiMove?: Awaited<ReturnType<CronPackageLifecycleLike["moveToBundledPi"]>>;
   enableCronExtension?: ReturnType<typeof vi.fn>;
   inspectConflicts?: () => Promise<never[] | Array<{ source: string; kind: "tool" | "skill"; name: string; owner: string }>>;
 } = {}) {
@@ -35,7 +36,7 @@ function subject(input: {
   const enableCronExtension = input.enableCronExtension ?? vi.fn(async () => []);
   const operations = new PackageOperations({
     createPackageManager: () => manager,
-    createCronLifecycle: () => ({ reconcile, isLaunchAgentConfigured }),
+    createCronLifecycle: () => ({ reconcile, isLaunchAgentConfigured, moveToBundledPi: async () => input.bundledPiMove ?? { status: "notNeeded" } }),
     getAgentDir: () => "/tmp/picky-agent",
     enableCronExtension: enableCronExtension as never,
     ...(input.inspectConflicts ? { inspectConflicts: input.inspectConflicts as never } : {}),
@@ -379,6 +380,15 @@ describe("Required Cron package", () => {
 
     expect(manager.installAndPersist).not.toHaveBeenCalled();
     expect(reconcile).toHaveBeenCalledWith({ source: CRON_PACKAGE_SOURCE, agentDir: "/tmp/picky-agent", desiredState: "installed" });
+  });
+
+  it("reports a LaunchAgent moved to Picky's Pi, and puts the move off while a job runs", async () => {
+    const configured = { packageManager: packageManager({ listUserPackageSources: () => [CRON_PACKAGE_SOURCE] }), launchAgentConfigured: true };
+
+    await expect(subject({ ...configured, bundledPiMove: { status: "moved" } }).operations.ensureRequiredCron()).resolves.toEqual({ status: "moved" });
+    await expect(subject({ ...configured, bundledPiMove: { status: "busy" } }).operations.ensureRequiredCron()).resolves.toEqual({ status: "deferred" });
+    await expect(subject({ ...configured, bundledPiMove: { status: "failed", message: "launchctl refused" } }).operations.ensureRequiredCron())
+      .resolves.toEqual({ status: "failed", message: "launchctl refused" });
   });
 
   it("leaves a configured LaunchAgent alone", async () => {

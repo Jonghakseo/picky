@@ -314,7 +314,7 @@ Task를 시작하지 못했고 앞으로도 시작하지 않을 때만 runner가
 
 알려진 한계.
 
-- `PI_CRON_PI_BIN`이 `picky-pi`가 아닌 LaunchAgent는 그대로다. Picky는 시작할 때 있는 LaunchAgent를 고치지 않는다(5.7). Hub에서 Cron을 다시 설정해야 래퍼로 바뀐다.
+- `PI_CRON_PI_BIN`이 `picky-pi` 래퍼가 아닌 LaunchAgent는 필수 Cron 확인이 래퍼로 옮긴다(2026-11-16 사용자 결정). `/cron install`이 데몬을 내렸다 올리므로 `jobs.json`에 돌고 있는 job이 없을 때만 하고, 있으면 5분 뒤 다시 본다. 이 Picky의 agent 폴더와 패키지로 설정한 LaunchAgent만 옮기고, 다른 빌드의 래퍼를 가리키는 것은 옮긴 것으로 본다. `running` 표시가 1시간 넘게 남아 있으면 죽은 데몬이 남긴 것으로 본다. 읽은 뒤 내리기 전에 시작한 job은 끊길 수 있고, 다음 일정에 다시 돈다.
 - runner가 응답을 기다리는 동안 primary가 다시 시작하면 그 Task는 `interrupted`로 남고, runner는 데몬의 시간 제한까지 기다리다 실패로 끝난다.
 - 실행 기록 화면과 `delivery`(5.3)는 아직 없다. 결과는 전처럼 실행 로그에서 본다.
 
@@ -348,7 +348,7 @@ Task를 시작하지 못했고 앞으로도 시작하지 않을 때만 runner가
 5. 가져온 규칙을 원래 상태로 켜고 결과를 보고한다.
 
 - 이전은 Host를 앱과 따로 켜 두는 모드(4.5)가 들어간 뒤에 한다. 그 전에 launchd를 내리면 앱이 꺼져 있는 동안 예약이 멈춘다.
-- 2026-11-05 사용자 결정: 예약 작업 플러그인을 내재화해서 더 이상 선택 사항이 아니게 한다. 먼저 Cron 패키지를 필수 패키지로 만들었다. primary 데몬이 시작 15초 뒤 패키지가 없으면 설치하고, 패키지만 있고 LaunchAgent가 없으면 설정한다(실패하면 30분마다 다시 시도, 다른 패키지와 도구가 겹치면 설치하지 않는다). 이미 있는 LaunchAgent는 시작할 때 고치지 않는다. 사용자는 Picky에서 Cron을 지우거나 끌 수 없다. Host로 옮기는 일(단계 B)은 그대로 A2를 기다린다. 구현은 `PackageOperations.ensureRequiredCron`(`agentd/src/runtime/package-operations.ts`)이고, `PICKY_SKIP_REQUIRED_PACKAGES=1`이면 건너뛴다.
+- 2026-11-05 사용자 결정: 예약 작업 플러그인을 내재화해서 더 이상 선택 사항이 아니게 한다. 먼저 Cron 패키지를 필수 패키지로 만들었다. primary 데몬이 시작 15초 뒤 패키지가 없으면 설치하고, 패키지만 있고 LaunchAgent가 없으면 설정한다(실패하면 30분마다 다시 시도, 다른 패키지와 도구가 겹치면 설치하지 않는다). 이미 있는 LaunchAgent는 시작할 때 고치지 않는다(예외 하나: 사용자의 `pi`를 띄우는 LaunchAgent는 돌고 있는 job이 없을 때 `picky-pi`로 옮긴다, 5.3.1). 사용자는 Picky에서 Cron을 지우거나 끌 수 없다. Host로 옮기는 일(단계 B)은 그대로 A2를 기다린다. 구현은 `PackageOperations.ensureRequiredCron`(`agentd/src/runtime/package-operations.ts`)이고, `PICKY_SKIP_REQUIRED_PACKAGES=1`이면 건너뛴다.
 - 사용자 Pi 폴더의 원본 파일은 고치거나 지우지 않는다(기획서 B §7.1).
 - Picky 밖의 Pi 세션(사용자가 터미널에서 띄운 `pi`)을 대상으로 한 세션 job은 옮기지 않는다. Picky가 그 세션에 전달할 수 없다. 목록으로 알린다.
 - 앱 재시작을 요구하지 않는다. 사용자가 다음에 앱을 열 때 Host가 시작하면서 확인을 묻는다.

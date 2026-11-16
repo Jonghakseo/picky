@@ -19,20 +19,20 @@ struct ShortcutKeyCapView: View {
             if let glyph = cap.glyph {
                 Image(systemName: glyph)
                     .pickyFont(size: 9, weight: .semibold)
-                    .foregroundColor(DS.Colors.textSecondary)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
             }
             Text(cap.label)
                 .pickyFont(size: 11, weight: .semibold, design: .monospaced)
-                .foregroundColor(DS.Colors.textPrimary)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(
             RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                .fill(DS.Colors.surface1.opacity(0.85))
+                .fill(PickyHubTheme.Colors.canvas)
                 .overlay(
                     RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 0.5)
+                        .stroke(PickyHubTheme.Colors.border.opacity(0.6), lineWidth: 0.5)
                 )
         )
         .accessibilityElement(children: .ignore)
@@ -104,7 +104,7 @@ struct ShortcutSettingsRow: View {
         if caps.isEmpty {
             Text("shortcuts.row.notSet")
                 .pickyFont(size: 10.5, weight: .medium)
-                .foregroundColor(DS.Colors.textTertiary)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
         } else {
             HStack(spacing: 6) {
                 ForEach(caps) { cap in

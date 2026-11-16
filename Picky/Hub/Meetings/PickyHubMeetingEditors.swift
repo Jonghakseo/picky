@@ -593,6 +593,7 @@ private struct PickyHubMeetingTimeChoiceList: View {
         .frame(width: 180)
         // The popover is its own hosting view; the Hub's type ramp does not reach it by itself.
         .environment(\.pickyHubTypographyEnabled, true)
+        .environment(\.pickySubtleMenuPalette, .hub)
     }
 }
 

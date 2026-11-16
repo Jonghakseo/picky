@@ -32,7 +32,7 @@ nonisolated enum PickyColorToken: Int, CaseIterable, Sendable {
     case hubAction, hubActionHover, hubActionTint, hubBrand, hubCanvas, hubSurface
     case hubNavHighlight, hubModal, hubModalBackdrop, hubBorder, hubBorderSoft
     case hubTextPrimary, hubTextSecondary, hubTextTertiary, hubMuted, hubTextOnAction
-    case hubSuccess, hubSuccessBackground, hubDangerTint, hubBadgeText, hubBarTrack
+    case hubSuccess, hubSuccessBackground, hubDanger, hubDangerTint, hubWarning, hubCodeText, hubBadgeText, hubBarTrack
 
     /// The name of the token in a theme document, such as `surface1` or `hub.canvas`.
     var key: String { Self.definitions[rawValue].key }
@@ -256,7 +256,7 @@ nonisolated extension PickyColorToken {
         .init(.accentSubtle, "accentSubtle", .action, .fixed(light: "#3B82F6", dark: "#3B82F6", lightAlpha: 0.18, darkAlpha: 0.1), .background(in: .hud, over: .surface1), "Selected-row tint and the user's message bubble"),
         .init(.dockShellScrim, "dockShellScrim", .surface, .following(.surface1, alpha: 0.94), .background(in: .hud), "Near-solid layer over the dock material"),
         .init(.destructive, "destructive", .status, .fixed(light: "#E5484D", dark: "#E5484D"), .fill, "Destructive fills and error marks"),
-        .init(.destructiveText, "destructiveText", .status, .fixed(light: "#CC2329", dark: "#FF6369"), .text(.body, in: .hud, .code, .hub), "Error and destructive text"),
+        .init(.destructiveText, "destructiveText", .status, .fixed(light: "#CC2329", dark: "#FF6369"), .text(.body, in: .hud, .code), "Error and destructive text in the dock, conversations, and the review window"),
         .init(.success, "success", .status, .fixed(light: "#34D399", dark: "#34D399"), .fill, "Success marks and fills"),
         .init(.successText, "successText", .status, .fixed(light: "#047857", dark: "#34D399"), .text(.body, in: .hud, .code), "Success text"),
         .init(.diffAdditionBackground, "diffAdditionBackground", .diff, .following(.success, lightAlpha: 0.16, darkAlpha: 0.13), .background(in: .code, over: .surface1), "Added lines in the review window"),
@@ -264,7 +264,7 @@ nonisolated extension PickyColorToken {
         .init(.diffAdditionEmphasis, "diffAdditionEmphasis", .diff, .following(.success, alpha: 0.3), .background(in: .codeEmphasis, over: .diffAdditionBackground, .surface1), "Changed words inside an added line"),
         .init(.diffDeletionEmphasis, "diffDeletionEmphasis", .diff, .following(.destructive, lightAlpha: 0.24, darkAlpha: 0.32), .background(in: .codeEmphasis, over: .diffDeletionBackground, .surface1), "Changed words inside a removed line"),
         .init(.warning, "warning", .status, .fixed(light: "#FFB224", dark: "#FFB224"), .fill, "Warning marks and fills"),
-        .init(.warningText, "warningText", .status, .fixed(light: "#B45309", dark: "#F1A10D"), .text(.body, in: .hud, .hub), "Warning and waiting-for-input text"),
+        .init(.warningText, "warningText", .status, .fixed(light: "#B45309", dark: "#F1A10D"), .text(.body, in: .hud), "Warning and waiting-for-input text in the dock and conversations"),
         .init(.caution, "caution", .status, .fixed(light: "#F5D90A", dark: "#D9C20A"), .fill, "Caution band of meters"),
         .init(.cautionText, "cautionText", .status, .fixed(light: "#9E6C00", dark: "#CBB43C"), .text(.quiet, in: .hud), "Caution text"),
         .init(.info, "info", .status, .fixed(light: "#2563EB", dark: "#70B8FF"), .text(.quiet, in: .hud), "Running and informational status"),
@@ -311,7 +311,10 @@ nonisolated extension PickyColorToken {
         .init(.hubTextOnAction, "hub.textOnAction", .hub, .fixed(light: "#FFFFFF", dark: "#FFFFFF"), .text(.quiet, in: .hubActionFill), "Text drawn on the Hub action fill"),
         .init(.hubSuccess, "hub.success", .hub, .fixed(light: "#108D6F", dark: "#4CD6A9"), .text(.body, in: .hub), "Hub success text and marks"),
         .init(.hubSuccessBackground, "hub.successBackground", .hub, .fixed(light: "#D7EEE4", dark: "#123A30"), .background(in: .hub, over: .hubCanvas), "Tint behind Hub success badges and added lines"),
+        .init(.hubDanger, "hub.danger", .hub, .fixed(light: "#CC2329", dark: "#FF6369"), .text(.body, in: .hub), "Hub error and destructive text and marks"),
         .init(.hubDangerTint, "hub.dangerTint", .hub, .fixed(light: "#FFF8F8", dark: "#33201F"), .background(in: .hub, over: .hubCanvas), "Tint behind destructive rows in the Hub"),
+        .init(.hubWarning, "hub.warning", .hub, .fixed(light: "#B45309", dark: "#F1A10D"), .text(.body, in: .hub), "Hub warning text and marks"),
+        .init(.hubCodeText, "hub.codeText", .hub, .fixed(light: "#1D4ED8", dark: "#9DC2FF"), .text(.body, in: .hub), "Code blocks in Hub documents: the conversation, inbox items, and meeting notes"),
         .init(.hubBadgeText, "hub.badgeText", .hub, .fixed(light: "#595959", dark: "#B8BDC4"), .text(.quiet, in: .hub), "Neutral badge text in the Hub"),
         .init(.hubBarTrack, "hub.barTrack", .hub, .fixed(light: "#E6E9F2", dark: "#2B3038"), .fill, "Chart bar track in the Hub"),
     ]

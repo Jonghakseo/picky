@@ -20,18 +20,18 @@ struct CompanionPanelPrerequisitesCopyView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(l10n: "prereq.copy.runsLocally")
                 .pickyFont(size: 12, weight: usesHubTypography ? .regular : .bold)
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .pickyHubSelectableText()
 
             Text(l10n: "prereq.copy.contextHandoff")
                 .pickyFont(size: 11)
-                .foregroundColor(DS.Colors.textTertiary)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
 
             Text(l10n: "prereq.copy.noAccount")
                 .pickyFont(size: 11)
-                .foregroundColor(DS.Colors.textTertiary)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
         }
@@ -48,7 +48,7 @@ struct CompanionPanelPrerequisitesView: View {
             if !usesHubTypography {
                 Text(l10n: "prereq.heading")
                     .pickyFont(size: 10, weight: .semibold, design: .rounded)
-                    .foregroundColor(DS.Colors.textTertiary)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 6)
             }
@@ -72,12 +72,12 @@ struct CompanionPanelPrerequisitesView: View {
             HStack(spacing: 8) {
                 Image(systemName: "hand.raised")
                     .pickyFont(size: 12, weight: .medium)
-                    .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warningText)
+                    .foregroundColor(isGranted ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.warning)
                     .frame(width: 16)
 
                 Text(l10n: PickyL10nKey(WindowPositionManager.accessibilityPermissionTitleKey()))
                     .pickyFont(size: 13, weight: .medium)
-                    .foregroundColor(DS.Colors.textSecondary)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
             }
 
             Spacer()
@@ -85,11 +85,11 @@ struct CompanionPanelPrerequisitesView: View {
             if isGranted {
                 HStack(spacing: 4) {
                     Circle()
-                        .fill(DS.Colors.success)
+                        .fill(PickyHubTheme.Colors.success)
                         .frame(width: 6, height: 6)
                     Text(l10n: "common.granted")
                         .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(DS.Colors.successText)
+                        .foregroundColor(PickyHubTheme.Colors.success)
                 }
             } else {
                 HStack(spacing: 6) {
@@ -100,12 +100,12 @@ struct CompanionPanelPrerequisitesView: View {
                     }) {
                         Text(l10n: "common.grant")
                             .pickyFont(size: 11, weight: .semibold)
-                            .foregroundColor(DS.Colors.textOnAccent)
+                            .foregroundColor(PickyHubTheme.Colors.textOnAction)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .background(
                                 Capsule()
-                                    .fill(DS.Colors.accent)
+                                    .fill(PickyHubTheme.Colors.action)
                             )
                     }
                     .buttonStyle(.plain)
@@ -120,12 +120,12 @@ struct CompanionPanelPrerequisitesView: View {
                     }) {
                         Text(l10n: "common.findApp")
                             .pickyFont(size: 11, weight: .semibold)
-                            .foregroundColor(DS.Colors.textSecondary)
+                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .background(
                                 Capsule()
-                                    .stroke(DS.Colors.borderSubtle, lineWidth: 0.8)
+                                    .stroke(PickyHubTheme.Colors.border, lineWidth: 0.8)
                             )
                     }
                     .buttonStyle(.plain)
@@ -142,17 +142,17 @@ struct CompanionPanelPrerequisitesView: View {
             HStack(spacing: 8) {
                 Image(systemName: "rectangle.dashed.badge.record")
                     .pickyFont(size: 12, weight: .medium)
-                    .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warningText)
+                    .foregroundColor(isGranted ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.warning)
                     .frame(width: 16)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(l10n: PickyL10nKey(WindowPositionManager.screenRecordingPermissionTitleKey()))
                         .pickyFont(size: 13, weight: .medium)
-                        .foregroundColor(DS.Colors.textSecondary)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
 
                     Text(isGranted ? "prereq.screenRecording.detail.granted" : "prereq.screenRecording.detail.missing")
                         .pickyFont(size: 10)
-                        .foregroundColor(DS.Colors.textTertiary)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .pickyHubSelectableText()
                 }
             }
@@ -162,11 +162,11 @@ struct CompanionPanelPrerequisitesView: View {
             if isGranted {
                 HStack(spacing: 4) {
                     Circle()
-                        .fill(DS.Colors.success)
+                        .fill(PickyHubTheme.Colors.success)
                         .frame(width: 6, height: 6)
                     Text(l10n: "common.granted")
                         .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(DS.Colors.successText)
+                        .foregroundColor(PickyHubTheme.Colors.success)
                 }
             } else {
                 Button(action: {
@@ -177,12 +177,12 @@ struct CompanionPanelPrerequisitesView: View {
                 }) {
                     Text(l10n: "common.grant")
                         .pickyFont(size: 11, weight: .semibold)
-                        .foregroundColor(DS.Colors.textOnAccent)
+                        .foregroundColor(PickyHubTheme.Colors.textOnAction)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(
                             Capsule()
-                                .fill(DS.Colors.accent)
+                                .fill(PickyHubTheme.Colors.action)
                         )
                 }
                 .buttonStyle(.plain)
@@ -198,12 +198,12 @@ struct CompanionPanelPrerequisitesView: View {
             HStack(spacing: 8) {
                 Image(systemName: "eye")
                     .pickyFont(size: 12, weight: .medium)
-                    .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warningText)
+                    .foregroundColor(isGranted ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.warning)
                     .frame(width: 16)
 
                 Text(l10n: "prereq.screenContent.title")
                     .pickyFont(size: 13, weight: .medium)
-                    .foregroundColor(DS.Colors.textSecondary)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
             }
 
             Spacer()
@@ -211,11 +211,11 @@ struct CompanionPanelPrerequisitesView: View {
             if isGranted {
                 HStack(spacing: 4) {
                     Circle()
-                        .fill(DS.Colors.success)
+                        .fill(PickyHubTheme.Colors.success)
                         .frame(width: 6, height: 6)
                     Text(l10n: "common.granted")
                         .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(DS.Colors.successText)
+                        .foregroundColor(PickyHubTheme.Colors.success)
                 }
             } else {
                 Button(action: {
@@ -223,12 +223,12 @@ struct CompanionPanelPrerequisitesView: View {
                 }) {
                     Text(l10n: "common.grant")
                         .pickyFont(size: 11, weight: .semibold)
-                        .foregroundColor(DS.Colors.textOnAccent)
+                        .foregroundColor(PickyHubTheme.Colors.textOnAction)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(
                             Capsule()
-                                .fill(DS.Colors.accent)
+                                .fill(PickyHubTheme.Colors.action)
                         )
                 }
                 .buttonStyle(.plain)
@@ -244,12 +244,12 @@ struct CompanionPanelPrerequisitesView: View {
             HStack(spacing: 8) {
                 Image(systemName: "mic")
                     .pickyFont(size: 12, weight: .medium)
-                    .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warningText)
+                    .foregroundColor(isGranted ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.warning)
                     .frame(width: 16)
 
                 Text(l10n: "prereq.microphone.title")
                     .pickyFont(size: 13, weight: .medium)
-                    .foregroundColor(DS.Colors.textSecondary)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
             }
 
             Spacer()
@@ -257,11 +257,11 @@ struct CompanionPanelPrerequisitesView: View {
             if isGranted {
                 HStack(spacing: 4) {
                     Circle()
-                        .fill(DS.Colors.success)
+                        .fill(PickyHubTheme.Colors.success)
                         .frame(width: 6, height: 6)
                     Text(l10n: "common.granted")
                         .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(DS.Colors.successText)
+                        .foregroundColor(PickyHubTheme.Colors.success)
                 }
             } else {
                 Button(action: {
@@ -288,12 +288,12 @@ struct CompanionPanelPrerequisitesView: View {
                 }) {
                     Text(l10n: "common.grant")
                         .pickyFont(size: 11, weight: .semibold)
-                        .foregroundColor(DS.Colors.textOnAccent)
+                        .foregroundColor(PickyHubTheme.Colors.textOnAction)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(
                             Capsule()
-                                .fill(DS.Colors.accent)
+                                .fill(PickyHubTheme.Colors.action)
                         )
                 }
                 .buttonStyle(.plain)
@@ -313,12 +313,12 @@ struct CompanionPanelPrerequisitesView: View {
             HStack(spacing: 8) {
                 Image(systemName: iconName)
                     .pickyFont(size: 12, weight: .medium)
-                    .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warningText)
+                    .foregroundColor(isGranted ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.warning)
                     .frame(width: 16)
 
                 Text(label)
                     .pickyFont(size: 13, weight: .medium)
-                    .foregroundColor(DS.Colors.textSecondary)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
             }
 
             Spacer()
@@ -326,11 +326,11 @@ struct CompanionPanelPrerequisitesView: View {
             if isGranted {
                 HStack(spacing: 4) {
                     Circle()
-                        .fill(DS.Colors.success)
+                        .fill(PickyHubTheme.Colors.success)
                         .frame(width: 6, height: 6)
                     Text(l10n: "common.granted")
                         .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(DS.Colors.successText)
+                        .foregroundColor(PickyHubTheme.Colors.success)
                 }
             } else {
                 Button(action: {
@@ -340,12 +340,12 @@ struct CompanionPanelPrerequisitesView: View {
                 }) {
                     Text(l10n: "common.grant")
                         .pickyFont(size: 11, weight: .semibold)
-                        .foregroundColor(DS.Colors.textOnAccent)
+                        .foregroundColor(PickyHubTheme.Colors.textOnAction)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(
                             Capsule()
-                                .fill(DS.Colors.accent)
+                                .fill(PickyHubTheme.Colors.action)
                         )
                 }
                 .buttonStyle(.plain)
@@ -377,17 +377,17 @@ struct CompanionPanelAIAccountPrerequisiteRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "person.crop.circle.badge.exclamationmark")
                     .pickyFont(size: 12, weight: .medium)
-                    .foregroundColor(DS.Colors.warningText)
+                    .foregroundColor(PickyHubTheme.Colors.warning)
                     .frame(width: 16)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(l10n: "prereq.aiAccount.title")
                         .pickyFont(size: 13, weight: .medium)
-                        .foregroundColor(DS.Colors.textSecondary)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
 
                     Text(l10n: "prereq.aiAccount.detail.missing")
                         .pickyFont(size: 10)
-                        .foregroundColor(DS.Colors.textTertiary)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                         .pickyHubSelectableText()
                 }
@@ -398,12 +398,12 @@ struct CompanionPanelAIAccountPrerequisiteRow: View {
             Button(action: connectAccount) {
                 Text(l10n: "hud.error.connectAccount")
                     .pickyFont(size: 11, weight: .semibold)
-                    .foregroundColor(DS.Colors.textOnAccent)
+                    .foregroundColor(PickyHubTheme.Colors.textOnAction)
                     .padding(.horizontal, Metrics.actionHorizontalInset)
                     .padding(.vertical, DS.Spacing.space1)
                     .background(
                         Capsule()
-                            .fill(DS.Colors.accent)
+                            .fill(PickyHubTheme.Colors.action)
                     )
             }
             .buttonStyle(.plain)

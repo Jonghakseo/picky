@@ -55,6 +55,7 @@ struct PickyHubRootView: View {
         .environmentObject(navigator)
         .environmentObject(modalHost)
         .environment(\.pickyHubTypographyEnabled, true)
+        .environment(\.pickySubtleMenuPalette, .hub)
         .environment(\.pickyMainAgentName, identity.displayName)
     }
 
@@ -98,6 +99,7 @@ struct PickyHubRootView: View {
         .environmentObject(dependencies.pluginCatalog)
         .environment(\.pickyHubTextSelectionEnabled, true)
         .environment(\.pickyHubTypographyEnabled, true)
+        .environment(\.pickySubtleMenuPalette, .hub)
         .task(id: navigator.shouldRefreshStatistics) {
             guard navigator.shouldRefreshStatistics else { return }
             while !Task.isCancelled {

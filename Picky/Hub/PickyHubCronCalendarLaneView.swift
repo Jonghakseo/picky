@@ -183,7 +183,7 @@ struct PickyCronLaneCellMarks: View {
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
             }
             if cell.offSchedule {
-                Text("hub.calendar.lane.offSchedule").foregroundColor(DS.Colors.cautionText)
+                Text("hub.calendar.lane.offSchedule").foregroundColor(PickyHubTheme.Colors.warning)
             } else if cell.checkedOnly, cell.runs == 0, cell.planned == 0 {
                 Text("hub.calendar.lane.checkedOnly").foregroundColor(PickyHubTheme.Colors.textTertiary)
             }
@@ -204,7 +204,7 @@ struct PickyCronLaneCellMarks: View {
 
 enum PickyCronLaneMarks {
     /// A run handed to a session reads as information, not as a success: what came of it is in that conversation.
-    static var deliveredColor: Color { DS.Colors.info }
+    static var deliveredColor: Color { PickyHubTheme.Colors.action }
 
     struct Count: Equatable {
         let outcome: PickyCronRunOutcome

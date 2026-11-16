@@ -99,10 +99,10 @@ struct CompanionPanelMessagesView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(l10n: "messages.title")
                         .pickyFont(size: 12, weight: .semibold)
-                        .foregroundColor(DS.Colors.textPrimary)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     Text(l10n: "messages.subtitle")
                         .pickyFont(size: 10.5, weight: .medium)
-                        .foregroundColor(DS.Colors.textTertiary)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 }
 
                 Spacer(minLength: 8)
@@ -122,7 +122,7 @@ struct CompanionPanelMessagesView: View {
                         Text(l10n: "messages.newSession")
                             .pickyFont(size: 11, weight: .medium)
                     }
-                    .foregroundColor(companionManager.isResettingMainAgentSession ? DS.Colors.textTertiary : DS.Colors.textSecondary)
+                    .foregroundColor(companionManager.isResettingMainAgentSession ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .disabled(companionManager.isResettingMainAgentSession)
@@ -145,7 +145,7 @@ struct CompanionPanelMessagesView: View {
             Button(action: copyMainAgentResumeCommand) {
                 Label(copyButtonLabelKey.resolved, systemImage: copyButtonIconName)
                     .pickyFont(size: 10.5, weight: .medium)
-                    .foregroundColor(DS.Colors.textSecondary)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
             }
             .buttonStyle(.plain)
             .hoverAffordance()
@@ -166,10 +166,10 @@ struct CompanionPanelMessagesView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(l10n: "messages.empty.title")
                 .pickyFont(size: 12, weight: .semibold)
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
             Text(verbatim: L10n.t("messages.empty.body", identity.displayName))
                 .pickyFont(size: 11, weight: .medium)
-                .foregroundColor(DS.Colors.textTertiary)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -185,13 +185,13 @@ struct CompanionPanelMessagesView: View {
                 TextField(L10n.t("quickInput.placeholder.main", identity.displayName), text: $draftMessage, axis: .vertical)
                     .textFieldStyle(.plain)
                     .pickyFont(size: 11.5, weight: .medium)
-                    .foregroundColor(DS.Colors.textPrimary)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     .lineLimit(1...3)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 8)
                     .background(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 0.5)
+                            .stroke(PickyHubTheme.Colors.border.opacity(0.6), lineWidth: 0.5)
                     )
                     .onSubmit { submitDirectMessage() }
 
@@ -206,7 +206,7 @@ struct CompanionPanelMessagesView: View {
                         }
                     }
                     .frame(width: 28, height: 28)
-                    .foregroundColor(isSubmitDisabled ? DS.Colors.textTertiary : DS.Colors.accent)
+                    .foregroundColor(isSubmitDisabled ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.action)
                 }
                 .buttonStyle(.plain)
                 .disabled(isSubmitDisabled)
@@ -216,7 +216,7 @@ struct CompanionPanelMessagesView: View {
             if let error = companionManager.directMessageError {
                 Text(error)
                     .pickyFont(size: 10.5, weight: .medium)
-                    .foregroundColor(DS.Colors.destructiveText)
+                    .foregroundColor(PickyHubTheme.Colors.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

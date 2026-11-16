@@ -135,7 +135,9 @@ struct PickyThemeLiveRenderTests {
         (.hubTextTertiary, { PickyHubTheme.Colors.textTertiary }), (.hubMuted, { PickyHubTheme.Colors.muted }),
         (.hubTextOnAction, { PickyHubTheme.Colors.textOnAction }),
         (.hubSuccess, { PickyHubTheme.Colors.success }), (.hubSuccessBackground, { PickyHubTheme.Colors.successBackground }),
-        (.hubDangerTint, { PickyHubTheme.Colors.dangerTint }), (.hubBadgeText, { PickyHubTheme.Colors.badgeText }),
+        (.hubDanger, { PickyHubTheme.Colors.danger }), (.hubDangerTint, { PickyHubTheme.Colors.dangerTint }),
+        (.hubWarning, { PickyHubTheme.Colors.warning }), (.hubCodeText, { PickyHubTheme.Colors.codeText }),
+        (.hubBadgeText, { PickyHubTheme.Colors.badgeText }),
         (.hubBarTrack, { PickyHubTheme.Colors.barTrack }),
     ]
 
@@ -416,6 +418,54 @@ struct PickyThemeLiveRenderTests {
         PickyThemeStore.shared.apply(nil)
     }
 
+    // MARK: - The Hub's own colors
+
+    /// A theme that gives every color of the dock's windows one color and leaves the Hub's alone.
+    private static func dockOnlyTheme(_ color: String) -> PickyThemeDocument {
+        var colors: [String: PickyThemeColorEntry] = [:]
+        for token in PickyColorToken.allCases where token.definition.group != .hub {
+            colors[token.key] = .uniform(color)
+        }
+        return PickyThemeDocument(name: "Dock only", colors: colors)
+    }
+
+    /// The Hub window draws with `hub.*` colors only. A page drawn under two themes that differ in every
+    /// other color is the same picture, pixel for pixel, so no dock color is on it, however faint. That is
+    /// what lets a theme restyle the dock without the Hub, and what makes the Hub's readability pairs the
+    /// whole list: until 2026-11 its settings drew the dock's text colors, which no Hub check covered.
+    /// Both pictures are drawn under a theme, because Settings shows a row more while one is applied.
+    @Test(arguments: PickyHubPage.allCases)
+    func hubPageIsDrawnWithHubColorsOnly(page: PickyHubPage) throws {
+        let fixture = try PickyHubRenderGalleryFixture()
+        defer { fixture.removeTemporaryState() }
+        fixture.navigator.select(page)
+        // Tall enough to lay out what a window would scroll to. Settings is the longest page.
+        let size = CGSize(width: 1020, height: page == .settings ? 8000 : 2400)
+        let root = PickyAppFontScaleRoot(store: fixture.fontScaleStore) {
+            PickyHubRootView(dependencies: fixture.dependencies, dockDisplayIDProvider: { nil })
+                .environmentObject(fixture.appearanceStore)
+                .environmentObject(fixture.hudVisibilityStore)
+                .environmentObject(fixture.updaterController)
+                .environmentObject(fixture.pluginReloadController)
+                .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+                .preferredColorScheme(.light)
+                .frame(width: size.width, height: size.height)
+        }
+        let mounted = PickyMountedThemeView(root, size: size, dark: false)
+        defer { mounted.unmount() }
+        mounted.settle()
+
+        defer { PickyThemeStore.shared.apply(nil) }
+        PickyThemeStore.shared.apply(Self.dockOnlyTheme("#E000E0"))
+        let magentaDock = mounted.draw()
+        PickyThemeStore.shared.apply(Self.dockOnlyTheme("#00C040"))
+        let greenDock = mounted.draw()
+        PickyThemeStore.shared.apply(nil)
+
+        let differing = greenDock.differingPixels(from: magentaDock)
+        #expect(differing == 0, "\(page.rawValue): \(differing) pixels are drawn with a color of the dock's windows. \(greenDock.differenceSummary(from: magentaDock))")
+    }
+
     // MARK: - A production window
 
     @Test func hubRepaintsWithANewThemeAndKeepsItsViews() throws {
@@ -595,8 +645,28 @@ private struct PickyThemePixels {
         return total
     }
 
+    /// Where the differing pixels are and what changed most, for a failure message a person can look up.
+    func differenceSummary(from other: PickyThemePixels) -> String {
+        guard width == other.width, height == other.height else { return "The pictures differ in size." }
+        var minX = width, maxX = -1, minY = height, maxY = -1
+        var changes: [String: Int] = [:]
+        for y in 0..<height {
+            for x in 0..<width {
+                let before = other.color(x: x, y: y).hex, after = color(x: x, y: y).hex
+                guard before != after else { continue }
+                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+                changes["\(before) became \(after)", default: 0] += 1
+            }
+        }
+        guard maxX >= 0 else { return "No pixel differs." }
+        let top = changes.sorted { $0.value > $1.value }.prefix(6).map { "\($0.key) x\($0.value)" }.joined(separator: "; ")
+        return "They lie in x \(minX)...\(maxX), y \(minY)...\(maxY). Most common: \(top)"
+    }
+
     func differingPixels(from other: PickyThemePixels) -> Int {
         guard width == other.width, height == other.height else { return max(width * height, other.width * other.height) }
+        // Two equal pictures are the common case and a whole page is millions of pixels.
+        if bytes == other.bytes { return 0 }
         var total = 0
         for y in 0..<height {
             for x in 0..<width {

@@ -95,6 +95,27 @@ struct PickyMeetingHandoffSheet: View {
         case hubModal
     }
 
+    /// The colors of the window the sheet sits in, so a theme can restyle the dock and the Hub apart.
+    private struct Palette {
+        let textPrimary: Color
+        let textSecondary: Color
+        let textTertiary: Color
+        let check: Color
+        let field: Color
+
+        static var dock: Self {
+            Self(textPrimary: DS.Colors.textPrimary, textSecondary: DS.Colors.textSecondary, textTertiary: DS.Colors.textTertiary,
+                 check: DS.Colors.accent, field: DS.Colors.surface3)
+        }
+
+        static var hub: Self {
+            Self(textPrimary: PickyHubTheme.Colors.textPrimary, textSecondary: PickyHubTheme.Colors.textSecondary,
+                 textTertiary: PickyHubTheme.Colors.textTertiary, check: PickyHubTheme.Colors.action, field: PickyHubTheme.Colors.navHighlight)
+        }
+    }
+
+    private var palette: Palette { hosting == .hubModal ? .hub : .dock }
+
     let presentation: PickyMeetingHandoffPresentation
     var hosting: HostingStyle = .panel
     /// The dock's folder lists, for the folder popover. Nil in renders and tests: the field then shows its folder and opens nothing.
@@ -129,7 +150,7 @@ struct PickyMeetingHandoffSheet: View {
         let content = VStack(alignment: .leading, spacing: DS.Spacing.space3) {
             Text(verbatim: L10n.t("meeting.handoff.title"))
                 .pickyFont(size: 14, weight: .semibold)
-                .foregroundStyle(DS.Colors.textPrimary)
+                .foregroundStyle(palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: DS.Spacing.space2) {
                 ForEach(presentation.items) { item in itemRow(item) }
@@ -142,17 +163,11 @@ struct PickyMeetingHandoffSheet: View {
                 }
             }
             .pickyFont(size: 11)
-            .foregroundStyle(DS.Colors.textTertiary)
+            .foregroundStyle(palette.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: DS.Spacing.space2) {
                 Spacer()
-                PickyMeetingCardButton(title: L10n.t("common.cancel"), symbol: nil, role: .secondary, action: onCancel)
-                PickyMeetingCardButton(
-                    title: PickyMeetingHandoffPolicy.confirmTitle(checkedCount: count).text,
-                    symbol: nil, role: .primary, isEnabled: PickyMeetingHandoffPolicy.canConfirm(checkedCount: count)
-                ) {
-                    if let choice = PickyMeetingHandoffPolicy.choice(presentation, checked: checked, folder: folder) { onConfirm(choice) }
-                }
+                buttons(count: count)
             }
         }
         switch hosting {
@@ -170,6 +185,24 @@ struct PickyMeetingHandoffSheet: View {
         }
     }
 
+    /// The dock's card buttons in its panel, the Hub's own buttons in a Hub dialog.
+    @ViewBuilder
+    private func buttons(count: Int) -> some View {
+        let confirmTitle = PickyMeetingHandoffPolicy.confirmTitle(checkedCount: count).text
+        let canConfirm = PickyMeetingHandoffPolicy.canConfirm(checkedCount: count)
+        let confirm = {
+            if let choice = PickyMeetingHandoffPolicy.choice(presentation, checked: checked, folder: folder) { onConfirm(choice) }
+        }
+        switch hosting {
+        case .panel:
+            PickyMeetingCardButton(title: L10n.t("common.cancel"), symbol: nil, role: .secondary, action: onCancel)
+            PickyMeetingCardButton(title: confirmTitle, symbol: nil, role: .primary, isEnabled: canConfirm, action: confirm)
+        case .hubModal:
+            PickyHubButton(title: "common.cancel", role: .secondary, action: onCancel)
+            PickyHubButton(title: confirmTitle, role: .primary, isEnabled: canConfirm, titleIsLiteral: true, action: confirm)
+        }
+    }
+
     // MARK: Items
 
     private func itemRow(_ item: PickyMeetingHandoffItem) -> some View {
@@ -180,11 +213,11 @@ struct PickyMeetingHandoffSheet: View {
             HStack(alignment: .top, spacing: DS.Spacing.space2 + 2) {
                 Image(systemName: isChecked ? "checkmark.square.fill" : "square")
                     .font(.system(size: 13, weight: .medium)) // design-token-exception: checkbox glyph sized to the row's first text line.
-                    .foregroundStyle(isChecked ? DS.Colors.accent : DS.Colors.textTertiary)
+                    .foregroundStyle(isChecked ? palette.check : palette.textTertiary)
                     .padding(.top, 1) // design-token-exception: lines the glyph up with the title's first line
                 Text(verbatim: item.title)
                     .pickyFont(size: 12.5, weight: .medium)
-                    .foregroundStyle(DS.Colors.textPrimary)
+                    .foregroundStyle(palette.textPrimary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
@@ -194,7 +227,7 @@ struct PickyMeetingHandoffSheet: View {
                         Text(verbatim: L10n.t("meeting.action.chip.draft"))
                     }
                     .pickyFont(size: 10.5, weight: .semibold)
-                    .foregroundStyle(DS.Colors.textTertiary)
+                    .foregroundStyle(palette.textTertiary)
                     .fixedSize()
                 }
             }
@@ -215,7 +248,7 @@ struct PickyMeetingHandoffSheet: View {
         HStack(spacing: DS.Spacing.space2) {
             Text(verbatim: L10n.t("meeting.handoff.folder"))
                 .pickyFont(size: 11.5, weight: .semibold)
-                .foregroundStyle(DS.Colors.textSecondary)
+                .foregroundStyle(palette.textSecondary)
                 .lineLimit(1)
                 .fixedSize()
                 .frame(minWidth: 36, alignment: .leading)
@@ -228,13 +261,13 @@ struct PickyMeetingHandoffSheet: View {
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 9, weight: .semibold)) // design-token-exception: disclosure mark smaller than any text role.
-                        .foregroundStyle(DS.Colors.textTertiary)
+                        .foregroundStyle(palette.textTertiary)
                 }
                 .pickyFont(size: 12)
-                .foregroundStyle(DS.Colors.textPrimary)
+                .foregroundStyle(palette.textPrimary)
                 .padding(.horizontal, DS.Spacing.space2 + 2)
                 .frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface3))
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(palette.field))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

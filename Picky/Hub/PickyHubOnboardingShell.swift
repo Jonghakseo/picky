@@ -37,7 +37,7 @@ struct PickyHubOnboardingShell<Content: View>: View {
                         }
                         .buttonStyle(.plain)
                         .pickyFont(size: 13, weight: .medium)
-                        .foregroundStyle(DS.Colors.accent)
+                        .foregroundStyle(PickyHubTheme.Colors.action)
                         Spacer()
                     }
                     .padding(PickyHubTheme.Spacing.cardInset)

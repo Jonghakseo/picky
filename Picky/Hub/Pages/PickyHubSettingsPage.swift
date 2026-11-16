@@ -110,6 +110,7 @@ struct PickyHubSettingsPage: View {
                 }
                 .coordinateSpace(name: Self.scrollCoordinateSpace)
                 .environment(\.pickyUsesSubtleMenuChrome, true)
+                .environment(\.pickySubtleMenuPalette, .hub)
                 .onAppear { consumePendingSettingsNavigation(with: proxy) }
                 .onPickyHubNavigatorChange(of: \.pendingSettingsNavigation) { _, _ in
                     consumePendingSettingsNavigation(with: proxy)

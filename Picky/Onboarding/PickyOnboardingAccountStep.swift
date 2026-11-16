@@ -83,7 +83,7 @@ struct PickyOnboardingAccountStep: View {
             providerTrailing(provider, status)
         }
         if case .failed(let message) = status {
-            PickyOnboardingText(text: message, color: DS.Colors.destructiveText)
+            PickyOnboardingText(text: message, color: PickyHubTheme.Colors.danger)
                 .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
                 .padding(.bottom, PickyHubTheme.Spacing.rowVertical)
                 .frame(maxWidth: .infinity, alignment: .leading)

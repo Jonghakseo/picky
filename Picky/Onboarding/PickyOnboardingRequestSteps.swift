@@ -348,7 +348,7 @@ struct PickyOnboardingSamplePreview: View {
         .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
-                .stroke(DS.Colors.accent, lineWidth: 2)
+                .stroke(PickyHubTheme.Colors.action, lineWidth: 2)
         )
         .accessibilityHidden(true)
     }

@@ -19,7 +19,7 @@ struct PickyLoginItemSettingRow: View {
 
     @ObservedObject var controller: PickyLoginItemController
     var style: Style = .settings
-    var noteColor: Color = DS.Colors.textSecondary
+    var noteColor: Color = PickyHubTheme.Colors.textSecondary
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space1) {
@@ -48,7 +48,7 @@ struct PickyLoginItemSettingRow: View {
             if let error = controller.lastError {
                 Text(L10n.t("settings.general.openAtLogin.error", error))
                     .modifier(NoteStyle(style: style))
-                    .foregroundColor(DS.Colors.destructiveText)
+                    .foregroundColor(PickyHubTheme.Colors.danger)
                     .fixedSize(horizontal: false, vertical: true)
                     .pickyHubSelectableText()
             }
@@ -64,7 +64,7 @@ struct PickyLoginItemSettingRow: View {
         func body(content: Content) -> some View {
             switch style {
             case .settings:
-                content.font(PickyHUDTypography.labelMedium).foregroundColor(DS.Colors.textPrimary)
+                content.font(PickyHUDTypography.labelMedium).foregroundColor(PickyHubTheme.Colors.textPrimary)
             case .hubChecklist:
                 content
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)

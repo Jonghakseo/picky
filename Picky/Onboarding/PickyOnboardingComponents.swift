@@ -19,9 +19,9 @@ enum PickyOnboardingTone {
     var color: Color {
         switch self {
         case .success: PickyHubTheme.Colors.success
-        case .info: DS.Colors.info
+        case .info: PickyHubTheme.Colors.action
         case .warning: PickyHubTheme.Colors.warning
-        case .danger: DS.Colors.destructiveText
+        case .danger: PickyHubTheme.Colors.danger
         case .neutral: PickyHubTheme.Colors.textSecondary
         }
     }
@@ -239,8 +239,8 @@ private struct PickyOnboardingStepMarker: View {
                     .pickyFont(size: 13, weight: .medium)
                     .foregroundColor(PickyOnboardingColors.textSecondary)
             case .attention:
-                Circle().stroke(DS.Colors.destructiveText, lineWidth: 1.5)
-                PickyOnboardingGlyph(name: "exclamationmark", color: DS.Colors.destructiveText, size: 12, weight: .bold)
+                Circle().stroke(PickyHubTheme.Colors.danger, lineWidth: 1.5)
+                PickyOnboardingGlyph(name: "exclamationmark", color: PickyHubTheme.Colors.danger, size: 12, weight: .bold)
             }
         }
         .frame(width: 24 * scale, height: 24 * scale)

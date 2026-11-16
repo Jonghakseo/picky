@@ -60,7 +60,7 @@ struct PickySettingsOAuthProviderRow: View {
                     if let failure {
                         Text(failure)
                             .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                            .foregroundColor(DS.Colors.destructiveText)
+                            .foregroundColor(PickyHubTheme.Colors.danger)
                             .fixedSize(horizontal: false, vertical: true)
                             .pickyHubSelectableText()
                     }
@@ -286,7 +286,7 @@ struct PickySettingsOAuthProviderRow: View {
 
             Text(deviceCode.userCode)
                 .pickyFont(size: 18, weight: .semibold, design: .monospaced)
-                .foregroundColor(DS.Colors.textPrimary)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .pickyHubSelectableText()
                 .accessibilityLabel(L10n.t("settings.oauth.deviceCode.accessibility", deviceCode.userCode))
 
@@ -304,7 +304,7 @@ struct PickySettingsOAuthProviderRow: View {
                         systemImage: didCopyCode ? "checkmark" : "doc.on.doc"
                     )
                     .font(PickyHUDTypography.statusSemibold)
-                    .foregroundColor(didCopyCode ? DS.Colors.successText : DS.Colors.textSecondary)
+                    .foregroundColor(didCopyCode ? PickyHubTheme.Colors.success : PickyHubTheme.Colors.textSecondary)
                     .padding(.horizontal, DS.Spacing.space3)
                     .padding(.vertical, DS.Spacing.space2)
                 }
@@ -314,7 +314,7 @@ struct PickySettingsOAuthProviderRow: View {
                 Button(action: { NSWorkspace.shared.open(deviceCode.verificationURL) }) {
                     Label(L10n.t("settings.oauth.deviceCode.openPage"), systemImage: "arrow.up.right.square")
                         .font(PickyHUDTypography.statusSemibold)
-                        .foregroundColor(DS.Colors.accentText)
+                        .foregroundColor(PickyHubTheme.Colors.action)
                         .padding(.horizontal, DS.Spacing.space3)
                         .padding(.vertical, DS.Spacing.space2)
                 }
@@ -326,10 +326,10 @@ struct PickySettingsOAuthProviderRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                .fill(DS.Colors.accentText.opacity(0.06))
+                .fill(PickyHubTheme.Colors.action.opacity(0.06))
                 .overlay(
                     RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.accentText.opacity(0.2), lineWidth: 0.5)
+                        .stroke(PickyHubTheme.Colors.action.opacity(0.2), lineWidth: 0.5)
                 )
         )
     }
@@ -362,24 +362,24 @@ struct PickySettingsOAuthProviderRow: View {
     ) -> (text: String, icon: String, foreground: Color, background: Color) {
         switch status {
         case .unknown, .checking:
-            return (L10n.t("settings.oauth.status.checking"), "clock", DS.Colors.textTertiary, DS.Colors.textTertiary)
+            return (L10n.t("settings.oauth.status.checking"), "clock", PickyHubTheme.Colors.textTertiary, PickyHubTheme.Colors.textTertiary)
         case .notConfigured:
-            return (L10n.t("settings.oauth.status.notConfigured"), "circle", DS.Colors.textTertiary, DS.Colors.textTertiary)
+            return (L10n.t("settings.oauth.status.notConfigured"), "circle", PickyHubTheme.Colors.textTertiary, PickyHubTheme.Colors.textTertiary)
         case .configured(let source):
             let sourceText = source?.isEmpty == false ? source! : L10n.t("settings.oauth.status.stored")
-            return (L10n.t("settings.oauth.status.configured", sourceText), "checkmark.circle.fill", DS.Colors.successText, DS.Colors.success)
+            return (L10n.t("settings.oauth.status.configured", sourceText), "checkmark.circle.fill", PickyHubTheme.Colors.success, PickyHubTheme.Colors.success)
         case .signingIn:
             if controller.deviceCodes[provider] != nil {
-                return (L10n.t("settings.oauth.status.waitingForCode"), "key", DS.Colors.accentText, DS.Colors.accentText)
+                return (L10n.t("settings.oauth.status.waitingForCode"), "key", PickyHubTheme.Colors.action, PickyHubTheme.Colors.action)
             }
             if controller.inFlightMethods[provider] == .deviceCode {
-                return (L10n.t("settings.oauth.status.preparingCode"), "key", DS.Colors.accentText, DS.Colors.accentText)
+                return (L10n.t("settings.oauth.status.preparingCode"), "key", PickyHubTheme.Colors.action, PickyHubTheme.Colors.action)
             }
-            return (L10n.t("settings.oauth.status.signingIn"), "arrow.triangle.2.circlepath", DS.Colors.accentText, DS.Colors.accentText)
+            return (L10n.t("settings.oauth.status.signingIn"), "arrow.triangle.2.circlepath", PickyHubTheme.Colors.action, PickyHubTheme.Colors.action)
         case .signingOut:
-            return (L10n.t("settings.oauth.status.signingOut"), "arrow.triangle.2.circlepath", DS.Colors.textSecondary, DS.Colors.textSecondary)
+            return (L10n.t("settings.oauth.status.signingOut"), "arrow.triangle.2.circlepath", PickyHubTheme.Colors.textSecondary, PickyHubTheme.Colors.textSecondary)
         case .failed:
-            return (L10n.t("settings.oauth.status.failed"), "exclamationmark.triangle.fill", DS.Colors.destructiveText, DS.Colors.destructiveText)
+            return (L10n.t("settings.oauth.status.failed"), "exclamationmark.triangle.fill", PickyHubTheme.Colors.danger, PickyHubTheme.Colors.danger)
         }
     }
 

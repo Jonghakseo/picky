@@ -209,8 +209,8 @@ struct PickyThemeTests {
         (##"{"colors": {"dockShellScrim": {"dark": "#17191833"}}}"##, "textPrimary on dockShellScrim"),
         // The description of a selected answer, in the color of the selection: every other pair still reads.
         (##"{"colors": {"accentSubtle": {"dark": "#777777"}, "textSecondary": {"dark": "#777777"}}}"##, "textSecondary on accentSubtle"),
-        // The Hub draws its warnings with the dock's warning text.
-        (##"{"colors": {"hub.navHighlight": {"dark": "#F1A10D"}}}"##, "warningText on hub.navHighlight"),
+        // A Hub row in the color of the Hub's warnings.
+        (##"{"colors": {"hub.navHighlight": {"dark": "#F1A10D"}}}"##, "hub.warning on hub.navHighlight"),
     ])
     func refusesAColorThatHidesTheTextDrawnOnIt(theme: String, pair: String) throws {
         let found = try Self.issues(theme)

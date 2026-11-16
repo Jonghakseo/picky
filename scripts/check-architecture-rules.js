@@ -1823,6 +1823,46 @@ function checkSystemTextColorBoundary() {
   }
 }
 
+// The Hub window draws with its own colors (`PickyHubTheme.Colors`, the `hub.*` theme tokens). Until
+// 2026-11 its settings drew the dock's `DS.Colors`: a theme for the dock recolored the Hub, the two
+// windows could not differ in brightness, and the Hub's readability checks did not cover that text
+// (docs/ui-customization-plan.md, section 12). A view under Picky/Hub that another window hosts is listed
+// with its reason. Layout tokens (`DS.Spacing`, `DS.CornerRadius`) are shared and fine.
+const hubDockColorAllowlist = new Map([
+  ["Picky/Hub/Settings/PickyMainAgentTranscriptRow.swift", "the Quick Input panel hosts this row"],
+  ["Picky/Hub/Settings/PickySettingsFieldChrome.swift", "the field frame for a host outside the Hub"],
+]);
+
+function usesDockColors(source) {
+  return /\bDS\.(?:Colors|GroupAccent|Syntax)\.(?!blue\d|overlayCursor)\w+/.test(stripSwiftCommentsAndStrings(source));
+}
+
+function checkHubDockColorBoundary() {
+  for (const file of walk("Picky/Hub", (candidate) => candidate.endsWith(".swift"))) {
+    const dockColors = usesDockColors(fs.readFileSync(file, "utf8"));
+    if (hubDockColorAllowlist.has(rel(file))) {
+      if (!dockColors) addError(`${rel(file)}: no longer draws a dock color; remove it from hubDockColorAllowlist.`);
+      continue;
+    }
+    if (dockColors) {
+      addError(
+        `${rel(file)}: a Hub view draws a color of the dock's windows (DS.Colors, DS.GroupAccent, DS.Syntax); ` +
+          "use PickyHubTheme.Colors so a theme can restyle the Hub by itself and its text stays in the Hub's readability checks.",
+      );
+    }
+  }
+  const blocked = ["Text(title).foregroundColor(DS.Colors.textSecondary)", "Circle().fill(DS.GroupAccent.teal)"];
+  const allowed = [
+    "Text(title).foregroundColor(PickyHubTheme.Colors.textSecondary)",
+    ".padding(DS.Spacing.space3)",
+    "// .foregroundColor(DS.Colors.textSecondary)",
+    "RoundedRectangle(cornerRadius: DS.CornerRadius.control)",
+  ];
+  if (blocked.some((sample) => !usesDockColors(sample)) || allowed.some(usesDockColors)) {
+    addError("Hub dock color boundary self-test failed.");
+  }
+}
+
 // The system switch and check box turn gray while their window is not the key window, so an
 // "on" switch in the HUD or in a Hub read beside another app looked off or disabled (2026-11).
 // Picky draws its own; the system styles stay only as the VoiceOver stand-in inside the owner.
@@ -2161,6 +2201,7 @@ function main() {
     checkSystemToggleStyleBoundary();
     checkThemeColorCaptureBoundary();
     checkSystemTextColorBoundary();
+    checkHubDockColorBoundary();
     checkMcpPrefixedToolNames();
     checkSystemPromptWriters();
     finish();
@@ -2245,6 +2286,7 @@ function main() {
     checkSystemToggleStyleBoundary();
     checkThemeColorCaptureBoundary();
     checkSystemTextColorBoundary();
+    checkHubDockColorBoundary();
     checkMcpPrefixedToolNames();
     checkSystemPromptWriters();
     checkTimeStepperBoundary();

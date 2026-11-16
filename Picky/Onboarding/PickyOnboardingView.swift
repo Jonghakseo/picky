@@ -77,6 +77,7 @@ struct PickyOnboardingView: View {
             }
         }
         .environment(\.pickyHubTypographyEnabled, true)
+        .environment(\.pickySubtleMenuPalette, .hub)
         .environment(\.pickyHubTextSelectionEnabled, true)
     }
 }

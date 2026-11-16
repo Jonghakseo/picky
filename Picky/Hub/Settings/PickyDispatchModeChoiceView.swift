@@ -48,7 +48,7 @@ struct PickyDispatchModeChoiceView: View {
                         .font(PickyHUDTypography.title)
                     Text(l10n: detailKey(for: mode))
                         .font(PickyHUDTypography.supporting)
-                        .foregroundColor(DS.Colors.textSecondary)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .lineSpacing(DS.Spacing.space1)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -57,7 +57,7 @@ struct PickyDispatchModeChoiceView: View {
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(PickyHUDTypography.supportingMedium)
-                    .foregroundColor(isSelected ? DS.Colors.accentText : DS.Colors.textSecondary)
+                    .foregroundColor(isSelected ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
                     .accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -93,7 +93,7 @@ private struct PickyDispatchModeChoiceButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundColor(isEnabled ? DS.Colors.textPrimary : DS.Colors.disabledText)
+            .foregroundColor(isEnabled ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textTertiary)
             .background(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
                     .fill(backgroundColor(isPressed: configuration.isPressed))
@@ -107,18 +107,16 @@ private struct PickyDispatchModeChoiceButtonStyle: ButtonStyle {
             .onHover { isHovered = isEnabled && $0 }
     }
 
+    // The Hub's outline button: canvas at rest, the action tint under the pointer and for the choice made.
     private func backgroundColor(isPressed: Bool) -> Color {
-        if !isEnabled { return DS.Colors.disabledBackground }
-        if isPressed { return DS.Colors.surface4 }
-        if isHovered { return DS.Colors.surface3 }
-        if isSelected { return DS.Colors.accentSubtle }
-        return DS.Colors.surface2
+        if !isEnabled { return PickyHubTheme.Colors.navHighlight }
+        if isPressed || isHovered || isSelected { return PickyHubTheme.Colors.actionTint }
+        return PickyHubTheme.Colors.canvas
     }
 
     private func borderColor(isPressed: Bool) -> Color {
-        if !isEnabled { return DS.Colors.borderSubtle }
-        if isSelected { return DS.Colors.accentText }
-        if isPressed || isHovered { return DS.Colors.borderStrong }
-        return DS.Colors.borderSubtle
+        if !isEnabled { return PickyHubTheme.Colors.border }
+        if isSelected || isPressed || isHovered { return PickyHubTheme.Colors.action }
+        return PickyHubTheme.Colors.border
     }
 }

@@ -302,12 +302,12 @@ struct PickyHubMcpErrorLine: View {
                 if showsIcon {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(DS.Colors.destructiveText)
+                        .foregroundColor(PickyHubTheme.Colors.danger)
                         .accessibilityHidden(true)
                 }
                 Text(error.summary)
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                    .foregroundColor(DS.Colors.destructiveText)
+                    .foregroundColor(PickyHubTheme.Colors.danger)
                     .fixedSize(horizontal: false, vertical: true)
                     .pickyHubSelectableText()
                 if let openFile {
@@ -408,7 +408,7 @@ struct PickyHubMcpStateLabel: View {
         switch state {
         case .connected: PickyHubTheme.Colors.success
         case .needsAuth: PickyHubTheme.Colors.warning
-        case .failed: DS.Colors.destructiveText
+        case .failed: PickyHubTheme.Colors.danger
         case .connecting, .disconnected, .closed, .disabled: PickyHubTheme.Colors.textTertiary
         }
     }

@@ -723,7 +723,7 @@ struct PickyHubCronCalendarView: View {
         if event.kind != .actual, event.job.blocker != nil { return PickyHubTheme.Colors.danger }
         switch PickyCronRunOutcome(event) {
         case .succeeded: return PickyHubTheme.Colors.success
-        case .failed: return DS.Colors.destructiveText
+        case .failed: return PickyHubTheme.Colors.danger
         case .delivered: return PickyCronLaneMarks.deliveredColor
         case .executed, nil: return event.kind == .next ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary
         }

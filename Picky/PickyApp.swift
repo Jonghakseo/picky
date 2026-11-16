@@ -833,7 +833,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 // Preserve the store's canonical override representation even
                 // when the effective visibility did not change.
                 self.hudVisibilityStore.reloadFromSettings()
-            }
+            },
+            applyAppearance: { [weak self] mode in self?.appearanceStore.adopt(mode) }
         )
         router.pickySettingsControlHandler = { request in
             try await handler.handle(request)

@@ -12,7 +12,7 @@ struct PickySettingsCLIExposureTests {
     @Test func exposesOnlyTheMacAppKeysAndNoDaemonOwnedKey() {
         let entries = PickySettingsCLIExposure.entries
 
-        #expect(entries.map(\.key) == ["hud.dockVisible", "hud.dockSizePreset", "cursor.visible", "ui.theme"])
+        #expect(entries.map(\.key) == ["hud.dockVisible", "hud.dockSizePreset", "cursor.visible", "appearance", "ui.theme"])
         #expect(Set(entries.map(\.key)).isDisjoint(with: PickyCoreSettingKey.allCases.map(\.rawValue)))
         #expect(entries.first(where: { $0.key == "hud.dockVisible" })?.supportsToggle == true)
         #expect(entries.first(where: { $0.key == "hud.dockSizePreset" })?.choices == ["s", "m", "l"])
@@ -42,6 +42,25 @@ struct PickySettingsCLIExposureTests {
         #expect(settings.cursor.showPiCursor == false)
         #expect(displayValue == .bool(false))
         #expect(settings.hudDockVisibilityByDisplayID == ["42": false])
+    }
+
+    @Test func setsAndTogglesTheAppearanceAndRefusesAnUnknownOne() throws {
+        var settings = PickySettings.defaults()
+        settings.appearance = .light
+
+        #expect(try PickySettingsCLIExposure.apply(key: "appearance", value: .string("dark"), toggle: false, displayId: nil, to: &settings) == .string("dark"))
+        #expect(settings.appearance == .dark)
+        #expect(try PickySettingsCLIExposure.apply(key: "appearance", value: .string("toggle"), toggle: true, displayId: nil, to: &settings) == .string("light"))
+        #expect(try PickySettingsCLIExposure.currentValue(for: "appearance", in: settings) == .string("light"))
+        #expect(try PickySettingsCLIExposure.entry(for: "appearance").choices == ["light", "dark"])
+
+        do {
+            _ = try PickySettingsCLIExposure.apply(key: "appearance", value: .string("sepia"), toggle: false, displayId: nil, to: &settings)
+            Issue.record("Expected an unknown appearance to be rejected")
+        } catch let error as PickySettingsCLIExposureError {
+            #expect(error.code == "SETTINGS_VALUE_INVALID")
+        }
+        #expect(settings.appearance == .light)
     }
 
     @Test func rejectsUnknownKeysInvalidValuesAndMainAgentDeniedEntries() throws {

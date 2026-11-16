@@ -42,6 +42,7 @@ enum PickySettingsCLIExposure {
         .init(key: "hud.dockVisible", type: .bool, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Show or hide the Pickle dock."),
         .init(key: "hud.dockSizePreset", type: .enum, choices: PickyHUDDockSizePreset.allCases.map(\.rawValue), writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default dock size for displays without a saved size. Resize a dock directly to save its display-specific size."),
         .init(key: "cursor.visible", type: .bool, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Show or hide the Picky cursor."),
+        .init(key: "appearance", type: .enum, choices: PickyAppearanceMode.cliChoices, writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Light or dark appearance of Picky's windows. A theme's light colors show in light and its dark colors in dark."),
         .init(key: PickyThemeSettings.key, type: .json, choices: nil, writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Colors Picky draws with: a theme object, or \"default\" for Picky's own look. picky ui-theme-tokens lists the color names and picky ui-theme-apply takes a theme file.")
     ]
 
@@ -73,6 +74,7 @@ enum PickySettingsCLIExposure {
             return .bool(settings.hudDockVisible)
         case "hud.dockSizePreset": return .string(settings.hudDockSizePreset.rawValue)
         case "cursor.visible": return .bool(settings.cursor.showPiCursor)
+        case "appearance": return .string(settings.appearance.rawValue)
         case PickyThemeSettings.key: return PickyThemeSettings.json(settings.uiTheme)
         default:
             throw error("SETTINGS_KEY_UNKNOWN", "Unknown Picky setting key: \(key)")
@@ -127,6 +129,17 @@ enum PickySettingsCLIExposure {
             let next = toggle ? !settings.cursor.showPiCursor : try bool(value, for: key)
             settings.cursor.showPiCursor = next
             return .bool(next)
+        case "appearance":
+            let next: PickyAppearanceMode
+            if toggle {
+                next = settings.appearance.toggled()
+            } else {
+                let rawValue = try string(value, for: key)
+                guard let mode = PickyAppearanceMode(rawValue: rawValue) else { throw invalidChoice(rawValue, for: entry) }
+                next = mode
+            }
+            settings.appearance = next
+            return .string(next.rawValue)
         case PickyThemeSettings.key:
             settings.uiTheme = try PickyThemeSettings.document(from: value)
             return PickyThemeSettings.json(settings.uiTheme)

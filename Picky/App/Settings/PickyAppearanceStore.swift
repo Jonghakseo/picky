@@ -35,6 +35,12 @@ final class PickyAppearanceStore: ObservableObject {
         setMode(mode.toggled())
     }
 
+    /// Shows a mode something else already saved (`picky settings-set appearance`), without saving it again.
+    func adopt(_ savedMode: PickyAppearanceMode) {
+        guard mode != savedMode else { return }
+        mode = savedMode
+    }
+
     private func persist(_ newMode: PickyAppearanceMode) {
         persistence.enqueue { $0.appearance = newMode }
     }

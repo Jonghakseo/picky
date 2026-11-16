@@ -75,7 +75,7 @@ struct PickyHubMemoryDreamingCard: View {
         case .lastRun(let text):
             row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: text, detail: appliedEarlier(state) ?? pendingText(state), links: undoLinks(state)) { runButton(state) }
         case .failed(let text):
-            row(icon: "exclamationmark.triangle.fill", tint: DS.Colors.destructiveText, title: text, detail: state.paused == true ? L10n.t("hub.memory.dreaming.status.paused") : appliedEarlier(state), isError: true, links: state.paused == true ? [] : undoLinks(state)) {
+            row(icon: "exclamationmark.triangle.fill", tint: PickyHubTheme.Colors.danger, title: text, detail: state.paused == true ? L10n.t("hub.memory.dreaming.status.paused") : appliedEarlier(state), isError: true, links: state.paused == true ? [] : undoLinks(state)) {
                 PickyHubButton(title: "hub.memory.dreaming.retry", role: .secondary, isBusy: model.isSending) { Task { await model.runNow() } }
                     .fixedSize()
             }
@@ -135,7 +135,7 @@ struct PickyHubMemoryDreamingCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
                     Text(verbatim: title)
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: emphasized ? .semibold : .medium)
-                        .foregroundColor(isError ? DS.Colors.destructiveText : (emphasized ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary))
+                        .foregroundColor(isError ? PickyHubTheme.Colors.danger : (emphasized ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary))
                         .fixedSize(horizontal: false, vertical: true)
                         .pickyHubSelectableText()
                     if detail == nil { linkViews(links) }

@@ -217,6 +217,7 @@ struct PickyHubMenuPicker<Value: Hashable>: View {
     var body: some View {
         PickyNativeMenuPicker(title: title, selection: $selection, options: options)
             .environment(\.pickyUsesSubtleMenuChrome, true)
+            .environment(\.pickySubtleMenuPalette, .hub)
             .frame(minHeight: PickyHubTheme.Control.minimumHeight)
     }
 }
@@ -768,7 +769,7 @@ struct PickyHubInlineStatus: View {
                 .accessibilityHidden(true)
             Text(message)
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                .foregroundColor(tone == .error ? DS.Colors.destructiveText : PickyHubTheme.Colors.textSecondary)
+                .foregroundColor(tone == .error ? PickyHubTheme.Colors.danger : PickyHubTheme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
             if let actionTitle, let action {
@@ -793,7 +794,7 @@ struct PickyHubInlineStatus: View {
         switch tone {
         case .neutral: PickyHubTheme.Colors.textTertiary
         case .success: PickyHubTheme.Colors.success
-        case .error: DS.Colors.destructiveText
+        case .error: PickyHubTheme.Colors.danger
         case .warning: PickyHubTheme.Colors.warning
         }
     }

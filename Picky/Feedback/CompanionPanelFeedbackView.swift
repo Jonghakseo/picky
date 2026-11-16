@@ -184,7 +184,7 @@ struct CompanionPanelFeedbackView: View {
             if !isConfigured {
                 Text("feedback.notConfigured")
                     .pickyFont(size: 10.5, weight: .medium)
-                    .foregroundColor(DS.Colors.textTertiary)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
             }
 
             sendRow
@@ -218,23 +218,23 @@ struct CompanionPanelFeedbackView: View {
                     text: $message,
                     isEditable: status != .sending,
                     font: NSFont.systemFont(ofSize: PickyHUDTypography.Size.supporting),
-                    textColor: NSColor(status == .sending ? DS.Colors.textSecondary : DS.Colors.textPrimary)
+                    textColor: NSColor(status == .sending ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textPrimary)
                 )
                 .frame(minHeight: 96, maxHeight: 160)
                 .padding(6)
                 .background(
                     RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                        .fill(DS.Colors.surface2.opacity(0.4))
+                        .fill(PickyHubTheme.Colors.surface)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle.opacity(0.5), lineWidth: 0.5)
+                        .stroke(PickyHubTheme.Colors.border.opacity(0.5), lineWidth: 0.5)
                 )
 
                 if message.isEmpty {
                     Text("feedback.placeholder")
                         .pickyFont(size: 12)
-                        .foregroundColor(DS.Colors.textTertiary)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 12)
                         .allowsHitTesting(false)
@@ -255,7 +255,7 @@ struct CompanionPanelFeedbackView: View {
                         Text("feedback.addFiles")
                             .pickyFont(size: 10.5, weight: .semibold)
                     }
-                    .foregroundColor(DS.Colors.accentText)
+                    .foregroundColor(PickyHubTheme.Colors.action)
                 }
                 .buttonStyle(.plain)
                 .disabled(status == .sending || selectedMediaAttachments.count >= MediaAttachmentPolicy.maxCount)
@@ -265,7 +265,7 @@ struct CompanionPanelFeedbackView: View {
             if selectedMediaAttachments.isEmpty {
                 Text(L10n.t("feedback.attachmentsHint", Int64(MediaAttachmentPolicy.maxCount), Self.formatBytes(MediaAttachmentPolicy.maxFileBytes), Self.formatBytes(MediaAttachmentPolicy.maxTotalBytes)))
                     .pickyFont(size: 10.5, weight: .medium)
-                    .foregroundColor(DS.Colors.textTertiary)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(spacing: 6) {
@@ -278,7 +278,7 @@ struct CompanionPanelFeedbackView: View {
             if let mediaAttachmentNotice {
                 Text(mediaAttachmentNotice)
                     .pickyFont(size: 10.5, weight: .medium)
-                    .foregroundColor(DS.Colors.warningText)
+                    .foregroundColor(PickyHubTheme.Colors.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -288,17 +288,17 @@ struct CompanionPanelFeedbackView: View {
         HStack(spacing: 8) {
             Image(systemName: attachment.kind.iconName)
                 .pickyFont(size: 11, weight: .semibold)
-                .foregroundColor(DS.Colors.accentText)
+                .foregroundColor(PickyHubTheme.Colors.action)
                 .frame(width: 14)
             VStack(alignment: .leading, spacing: 1) {
                 Text(attachment.filename)
                     .pickyFont(size: 11, weight: .medium)
-                    .foregroundColor(DS.Colors.textPrimary)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(Self.formatBytes(attachment.byteCount))
                     .font(PickyHUDTypography.minimumMonospacedMedium)
-                    .foregroundColor(DS.Colors.textTertiary)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
             }
             Spacer(minLength: 6)
             Button {
@@ -306,9 +306,9 @@ struct CompanionPanelFeedbackView: View {
             } label: {
                 Image(systemName: "xmark")
                     .pickyFont(size: 9, weight: usesHubTypography ? .medium : .bold)
-                    .foregroundColor(DS.Colors.textTertiary)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .frame(width: 18, height: 18)
-                    .background(Circle().fill(DS.Colors.surface2.opacity(0.75)))
+                    .background(Circle().fill(PickyHubTheme.Colors.navHighlight))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.t("feedback.attachment.remove", attachment.filename))
@@ -320,11 +320,11 @@ struct CompanionPanelFeedbackView: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(DS.Colors.surface2.opacity(0.45))
+                .fill(PickyHubTheme.Colors.surface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .stroke(DS.Colors.borderSubtle.opacity(0.45), lineWidth: 0.5)
+                .stroke(PickyHubTheme.Colors.border.opacity(0.45), lineWidth: 0.5)
         )
     }
 
@@ -342,7 +342,7 @@ struct CompanionPanelFeedbackView: View {
             .disabled(status == .sending)
             Text(attachmentScopeHint)
                 .pickyFont(size: 10.5, weight: .medium)
-                .foregroundColor(DS.Colors.textTertiary)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -361,7 +361,7 @@ struct CompanionPanelFeedbackView: View {
     private var metadataFooter: some View {
         Text(metadataLine)
             .pickyFont(size: 10.5, weight: .medium, design: .monospaced)
-            .foregroundColor(DS.Colors.textTertiary)
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -371,10 +371,10 @@ struct CompanionPanelFeedbackView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "clock.arrow.circlepath")
                         .pickyFont(size: 10, weight: .semibold)
-                        .foregroundColor(DS.Colors.textSecondary)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     Text("feedback.queued")
                         .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(DS.Colors.textSecondary)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 }
             }
             Spacer()
@@ -384,15 +384,15 @@ struct CompanionPanelFeedbackView: View {
                         Text("feedback.send")
                             .pickyFont(size: 11.5, weight: .semibold)
                     }
-                    .foregroundColor(DS.Colors.accentText)
+                    .foregroundColor(PickyHubTheme.Colors.action)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(
                         RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                            .fill(DS.Colors.accentText.opacity(isSendEnabled ? 0.16 : 0.06))
+                            .fill(PickyHubTheme.Colors.action.opacity(isSendEnabled ? 0.16 : 0.06))
                             .overlay(
                                 RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                                    .stroke(DS.Colors.accentText.opacity(isSendEnabled ? 0.4 : 0.18), lineWidth: 0.7)
+                                    .stroke(PickyHubTheme.Colors.action.opacity(isSendEnabled ? 0.4 : 0.18), lineWidth: 0.7)
                             )
                     )
                 }
@@ -417,16 +417,16 @@ struct CompanionPanelFeedbackView: View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: "exclamationmark.circle.fill")
                 .font(PickyHUDTypography.status)
-                .foregroundColor(DS.Colors.destructiveText)
+                .foregroundColor(PickyHubTheme.Colors.danger)
             Text(reason)
                 .font(PickyHUDTypography.status)
-                .foregroundColor(DS.Colors.destructiveText)
+                .foregroundColor(PickyHubTheme.Colors.danger)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button(L10n.t("feedback.retry"), action: send)
                 .buttonStyle(.plain)
                 .font(PickyHUDTypography.statusSemibold)
-                .foregroundColor(DS.Colors.accentText)
+                .foregroundColor(PickyHubTheme.Colors.action)
                 .disabled(!isSendEnabled)
                 .accessibilityLabel(L10n.t("feedback.retry.accessibilityLabel"))
                 .hoverAffordance()
@@ -436,7 +436,7 @@ struct CompanionPanelFeedbackView: View {
     private func fieldLabel(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .pickyFont(size: 10.5, weight: .semibold)
-            .foregroundColor(DS.Colors.textTertiary)
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
     }
 
     private var appVersion: String {

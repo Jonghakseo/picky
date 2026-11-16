@@ -17,7 +17,7 @@ struct PickyEdgeTTSSettingsView: View {
         VStack(alignment: .leading, spacing: DS.Spacing.space4) {
             Text(l10n: "settings.voice.edge.disclosure")
                 .font(PickyHUDTypography.supporting)
-                .foregroundColor(DS.Colors.warningText)
+                .foregroundColor(PickyHubTheme.Colors.warning)
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
 
@@ -37,7 +37,7 @@ struct PickyEdgeTTSSettingsView: View {
                     .pickyHubSelectableText()
                 Text(message)
                     .font(PickyHUDTypography.supporting)
-                    .foregroundColor(DS.Colors.destructiveText)
+                    .foregroundColor(PickyHubTheme.Colors.danger)
                     .fixedSize(horizontal: false, vertical: true)
                     .pickyHubSelectableText()
                 Button(L10n.t("settings.voice.edge.retry")) { catalog.refresh() }

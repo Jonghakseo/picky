@@ -16,7 +16,7 @@ struct PickyFeedbackOutboxSection: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("feedback.outbox.title")
                 .pickyFont(size: 10.5, weight: .semibold)
-                .foregroundColor(DS.Colors.textTertiary)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
 
             VStack(spacing: 6) {
                 ForEach(outbox.items) { item in
@@ -50,12 +50,12 @@ private struct PickyFeedbackOutboxRow: View {
                     Button(presentation.retryLabel, action: onRetry)
                         .buttonStyle(.plain)
                         .pickyFont(size: 11, weight: .semibold)
-                        .foregroundColor(DS.Colors.accentText)
+                        .foregroundColor(PickyHubTheme.Colors.action)
                         .hoverAffordance()
                     Button(L10n.t("feedback.outbox.discard"), action: onDiscard)
                         .buttonStyle(.plain)
                         .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(DS.Colors.textTertiary)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .accessibilityLabel(L10n.t("feedback.outbox.discard.accessibilityLabel"))
                         .hoverAffordance()
                 }
@@ -63,7 +63,7 @@ private struct PickyFeedbackOutboxRow: View {
 
             Text(item.message)
                 .pickyFont(size: 11, weight: .medium)
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .lineLimit(2)
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
@@ -79,11 +79,11 @@ private struct PickyFeedbackOutboxRow: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(DS.Colors.surface2.opacity(0.45))
+                .fill(PickyHubTheme.Colors.surface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .stroke(DS.Colors.borderSubtle.opacity(0.45), lineWidth: 0.5)
+                .stroke(PickyHubTheme.Colors.border.opacity(0.45), lineWidth: 0.5)
         )
     }
 
@@ -92,14 +92,14 @@ private struct PickyFeedbackOutboxRow: View {
         case .pending:
             return Presentation(
                 iconName: "clock",
-                tint: DS.Colors.textSecondary,
+                tint: PickyHubTheme.Colors.textSecondary,
                 stateLabel: L10n.t("feedback.outbox.state.queued"),
                 retryLabel: L10n.t("feedback.outbox.retry")
             )
         case .inFlight:
             return Presentation(
                 iconName: "arrow.up.circle",
-                tint: DS.Colors.textSecondary,
+                tint: PickyHubTheme.Colors.textSecondary,
                 stateLabel: L10n.t("feedback.outbox.state.pending"),
                 retryLabel: L10n.t("feedback.outbox.retry")
             )
@@ -108,21 +108,21 @@ private struct PickyFeedbackOutboxRow: View {
             // list; this keeps the switch total.
             return Presentation(
                 iconName: "checkmark.circle",
-                tint: DS.Colors.textTertiary,
+                tint: PickyHubTheme.Colors.textTertiary,
                 stateLabel: L10n.t("feedback.outbox.state.pending"),
                 retryLabel: L10n.t("feedback.outbox.retry")
             )
         case .failed:
             return Presentation(
                 iconName: "exclamationmark.circle.fill",
-                tint: DS.Colors.destructiveText,
+                tint: PickyHubTheme.Colors.danger,
                 stateLabel: L10n.t("feedback.outbox.state.failed"),
                 retryLabel: L10n.t("feedback.outbox.retry")
             )
         case .deliveryUncertain:
             return Presentation(
                 iconName: "questionmark.circle.fill",
-                tint: DS.Colors.warningText,
+                tint: PickyHubTheme.Colors.warning,
                 stateLabel: L10n.t("feedback.outbox.state.uncertain"),
                 retryLabel: L10n.t("feedback.outbox.retryAnyway")
             )
@@ -131,7 +131,7 @@ private struct PickyFeedbackOutboxRow: View {
             // warning treatment and the "send again" wording.
             return Presentation(
                 iconName: duplicateRisk ? "questionmark.circle.fill" : "exclamationmark.circle.fill",
-                tint: duplicateRisk ? DS.Colors.warningText : DS.Colors.destructiveText,
+                tint: duplicateRisk ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.danger,
                 stateLabel: L10n.t(
                     duplicateRisk ? "feedback.outbox.state.uncertain" : "feedback.outbox.state.failed"
                 ),

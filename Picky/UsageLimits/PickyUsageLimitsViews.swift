@@ -280,8 +280,8 @@ struct PickyHubUsageLimitCard: View {
     private func deadlineColor(_ tone: PickyUsageResetDeadlineTone) -> Color {
         switch tone {
         case .later: PickyHubTheme.Colors.action
-        case .withinWeek: DS.Colors.warning
-        case .within48Hours: DS.Colors.destructive
+        case .withinWeek: PickyHubTheme.Colors.warning
+        case .within48Hours: PickyHubTheme.Colors.danger
         }
     }
 }
@@ -393,7 +393,7 @@ struct PickyHubUsageLimitRow: View {
                 if let pace, pace.isAhead {
                     Text("usageLimits.pace.ahead")
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                        .foregroundColor(DS.Colors.warningText)
+                        .foregroundColor(PickyHubTheme.Colors.warning)
                         .lineLimit(1)
                         .help(PickyUsageLimitsPresentation.paceHelp(pace, mode: mode))
                 }
@@ -411,8 +411,8 @@ struct PickyHubUsageLimitRow: View {
     static func barColor(_ tone: PickyUsageLimitTone) -> Color {
         switch tone {
         case .normal: PickyHubTheme.Colors.action
-        case .warning: DS.Colors.warning
-        case .danger: DS.Colors.destructive
+        case .warning: PickyHubTheme.Colors.warning
+        case .danger: PickyHubTheme.Colors.danger
         case .unknown: PickyHubTheme.Colors.muted
         }
     }

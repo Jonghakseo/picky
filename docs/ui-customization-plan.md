@@ -260,19 +260,18 @@ scripts/vm-theme-e2e/run.sh     # 필요할 때. pre-push와 릴리즈 게이트
 | `hud` 독·대화·팝오버·리뷰 창 | `textPrimary`, `textBody`, `textSecondary`, `accentText`, `destructiveText`, `successText`, `warningText`, `codeText` (본문), `textTertiary`, `info`, `cautionText`, `floatingGradientPurple` (조용) | `surface1`~`surface4`, `accentSubtle`, 독 셸 |
 | `code` 리뷰 창의 코드 줄 | `textBody`, `destructiveText`, `successText` (본문), `textTertiary`, `syntax.*` 7개 (조용) | `surface1`, `diffAdditionBackground`, `diffDeletionBackground` |
 | `codeEmphasis` diff 줄의 바뀐 단어 | `textBody` (본문), `syntax.*` (조용) | `diffAdditionEmphasis`, `diffDeletionEmphasis` |
-| `hub` Hub 창 | `hub.textPrimary`, `hub.textSecondary`, `hub.success`, Hub가 빌려 쓰는 `destructiveText`, `warningText` (본문), `hub.textTertiary`, `hub.action`, `hub.badgeText` (조용) | `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint`, `hub.successBackground`, `hub.dangerTint` |
+| `hub` Hub 창 | `hub.textPrimary`, `hub.textSecondary`, `hub.success`, `hub.danger`, `hub.warning`, `hub.codeText` (본문), `hub.textTertiary`, `hub.action`, `hub.badgeText` (조용) | `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint`, `hub.successBackground`, `hub.dangerTint` |
 | 채움 위 글자 | `textOnAccent`, `notificationText`, `hub.textOnAction` (조용) | `accent`·`accentHover`, `notification`, `hub.action`·`hub.actionHover` |
 
-지금 쌍은 178개다. 어느 글자가 어느 바탕과 묶이는지는 `picky ui-theme-tokens --json`의 `readOn`과 `carries`가 알려 준다.
+지금 쌍은 221개다. 어느 글자가 어느 바탕과 묶이는지는 `picky ui-theme-tokens --json`의 `readOn`과 `carries`가 알려 준다.
 
 - 반투명 표면은 그 아래 표면 위에 합성한 뒤 잰다. Hub의 표면은 Hub 캔버스 위에 놓인다.
 - 맨 아래 표면이 비치면(독 셸, 반투명한 `surface1`이나 Hub 캔버스) 그 밑에는 무엇이든 올 수 있다. `background`는 표면 밑에 깔리지 않으므로(12.5절) 검사에서 뺐다. 검정과 흰색 두 끝만 재면 틀린다. 회색 글자는 두 끝에서 3:1을 넘고 같은 밝기의 회색 바탕에서 1:1이 된다. 그래서 밝기 0부터 1까지 33단계의 바탕 전부에서 재고 가장 나쁜 값을 쓴다. Picky의 기본 글자색이면 독 셸은 불투명도 약 55% 위에서 통과한다.
 - 테마가 바꾼 색(직접 준 색과 그 색을 따라가는 색)이 든 쌍만 본다. Picky의 기본값은 테마를 만든 쪽이 고칠 수 없다.
 - 다른 토큰을 따라가는 색은 같은 문제를 쌍마다 되풀이한다. 그래서 두 색을 정하는 토큰(직접 준 토큰이나 따라가는 끝의 토큰)이 같은 쌍은 한 번만 알리고, 따라가는 쪽이 먼저 걸리면 `diffDeletionEmphasis (follows destructive)`처럼 무엇을 따라가는지 같이 적는다.
 - 채움 위 글자의 기준이 2인 이유: Picky 자신의 Hub 버튼 글자가 다크의 hover 채움 위에서 2.35다. 기본 팔레트는 모든 쌍에서 거절 기준을 넘고, 테스트가 이를 지킨다.
-- Hub의 위험·경고 글자는 독의 `destructiveText`, `warningText`다. Hub만 어둡게 바꾸는 테마는 이 두 색 때문에 거절된다. 두 창을 같이 바꿔야 한다.
+- Hub의 위험·경고 글자는 2026-11-16부터 Hub의 것(`hub.danger`, `hub.warning`)이다. 전에는 독의 `destructiveText`, `warningText`를 빌려 써서 독과 Hub를 따로 어둡게 할 수 없었다.
 - 상태색(`destructive`, `warning`, `success`, `info`와 그 글자색) 둘이 거의 같은 색이 되면 적용하되 보고한다.
-- 이 표가 보지 않는 조합이 아직 있다. Hub의 일부 화면이 독의 글자 토큰으로 그린다(12.5절).
 
 **시스템이 칠하는 글자.** 토큰이 아닌 색으로 그리는 글자가 남아 있다. 시스템이 통째로 그리는 컨트롤(테두리 있는 버튼, 메뉴, 분할 컨트롤), 입력란의 안내 글자, 색을 주지 않아 기본값으로 남은 라벨이다(12.5절의 표지 테마 렌더로 찾았다). 이 글자는 테마가 아니라 외관을 따른다. 라이트에서는 어둡고 다크에서는 밝다. 그래서 `hud`와 `hub` 자리의 바탕은 그 외관의 시스템 글자색(라이트 검정 85%, 다크 흰색 85%. macOS 27의 `NSColor.labelColor`를 읽은 값이고, Apple 문서는 [용도](https://developer.apple.com/documentation/appkit/nscolor/labelcolor)만 적는다)과 3:1을 넘어야 하고, 못 넘으면 거절한다.
 
@@ -290,7 +289,7 @@ scripts/vm-theme-e2e/run.sh     # 필요할 때. pre-push와 릴리즈 게이트
 - `picky ui-theme-reset`.
 - Picky에게 되돌려 달라고 말한다.
 
-설정의 되돌리기 행과 확인창은 Hub 토큰과 `destructiveText`만 쓰고, 이 조합은 7.1의 검사가 본다(위험 버튼의 hover 바탕 `hub.dangerTint`는 빠져 있다). 설정 화면의 다른 부분은 그렇지 않다. 드롭다운과 일부 행이 독 토큰으로 그려서, 검사를 통과한 테마에서도 글자가 사라질 수 있다(12.5절).
+Hub는 Hub 색만 쓰고(12.10절 2단계), Hub의 글자는 Hub의 모든 표면과 함께 검사된다. 그래서 설정 화면과 확인창은 검사를 통과한 테마에서 읽을 수 있다. 시스템이 칠하는 글자도 밝기 규칙(7.1절)이 지킨다.
 
 메뉴 막대에서 되돌리는 항목은 아직 없다. 9절.
 
@@ -342,7 +341,6 @@ scripts/vm-theme-e2e/run.sh     # 필요할 때. pre-push와 릴리즈 게이트
 - 색과 이미지 슬롯만 바뀐다. 글꼴, 크기, 간격, 반경, 배치는 그대로다.
 - 테마 밖의 색: 터미널(SwiftTerm 자체 팔레트), 화면 위 커서와 활동 칩, 취소 pill, 가이드 pill, 리포트·터미널 패널 배경(`PickyAppearancePanelChrome`), 그림자, 외부 브랜드 색. 색 참조로는 149곳(4.3%)이다.
 - 이 149곳에 잡히지 않은 테마 밖 색이 있다. 시스템이 칠하는 글자(7.1절)와 독의 진행 중 색(고정 파랑)이다. 시스템이 칠하는 글자는 테마로 바꿀 수 없고, 읽을 수 없게 만드는 테마는 거절된다. 그래서 라이트 외관에서 독이나 Hub를 어둡게 하는 테마는 만들 수 없다. 어두운 모습은 `dark` 값과 다크 화면 모양으로 낸다.
-- Hub 설정의 드롭다운과 일부 행은 독 토큰으로 그린다. 독만 바꾸는 테마가 Hub 설정을 바꾸고, 검사는 이 조합을 보지 않는다(12.5절).
 - `background`는 한 곳, `hub.brand`는 쓰이는 곳이 없는데 토큰 목록의 설명은 그렇게 말하지 않는다(12.5절).
 - 테마 밖의 그림: 앱 아이콘, 연동 서비스 로고, SF Symbol로 그리는 일반 아이콘.
 - 이미지는 512픽셀 PNG로 보관하므로 벡터의 선명함은 그 크기까지다. 움직이는 GIF는 첫 장만 쓴다.
@@ -605,6 +603,14 @@ B안으로 진행한다(2026-11-16 결정). 기본 모습의 작은 변화도 �
 | --- | --- | --- | --- | --- |
 | 표 | 역할과 자리, 연쇄, 외관별 기준, 검사 생성(7.1절, `37bb79c31`) | 없음 | 없음. 호출부를 바꾸지 않았다 | 하지 않음. 팔레트 기록 테스트가 값을 지킨다 |
 | 1 | 입력창, 입력 글자, 링크, 죽은 키 (`26d7009b1`) | `composer.background`, `composer.backgroundIdle`, `composer.border`, `composer.borderFocused`, `composer.text`, `composer.placeholder`, `link` | 피클 입력창과 Hub 대화 입력창에 치는 글자가 시스템 색에서 `textPrimary`·`hub.textPrimary`로(라이트 `#272727` → `#1A1C1B`). 말풍선의 링크가 시스템 링크색에서 `accentText`로(밑줄은 그대로). 피드백 입력란의 전송 중 글자가 `textSecondary`로 | 테마 없음: 글자를 친 입력창 장면 5장만, 글자 픽셀만 다르다. 탐침 테마: 같은 5장만 다르다 |
+| 2 | Hub를 독 색에서 분리: Hub 화면의 독 토큰 188곳, 드롭다운 색 묶음, 읽기 문서 색 묶음, 넘기기 시트, 사용량 화면 | `hub.danger`, `hub.warning`, `hub.codeText` (전에 그리던 `destructiveText`, `warningText`, `codeText`의 값) | Hub 화면만. 설정의 설명·상태 글자가 Hub 회색으로(`#525956` → `#404040` 등), 드롭다운이 회색 채움에서 캔버스색에 Hub 테두리로, 권한·로그인 버튼이 `accent`(`#2563EB`)에서 Hub 버튼색(`#5284FF`)으로, 음성 인식 안내 상자와 전달 방식 선택 카드가 Hub 표면으로 | 테마 없음: Hub 장면만 달라졌다(226장, 독·대화 장면 0장). 독 색만 바꾼 두 테마(자홍, 초록)로 렌더해 비교하면 Hub 쪽 장면에서 남는 차이는 Hub 안에 뜨는 독 컴포넌트(승인 카드, 알림 카드)와 독 스타일로 일부러 그린 장면 셋뿐이다 |
+
+2단계에서 정한 것:
+
+- **Hub는 Hub 색만 쓴다.** `Picky/Hub` 안의 뷰가 `DS.Colors`(독의 색)를 쓰면 아키텍처 가드가 막는다. Hub 밖에서 쓰이는 두 파일(빠른 입력의 대화 행, 독립 패널의 입력란 테두리)은 이유를 적은 예외 목록에 있다.
+- **두 창에 같이 놓이는 컴포넌트는 놓인 창의 색을 쓴다.** 드롭다운은 환경 값(`pickySubtleMenuPalette`)으로, 읽기 문서는 스타일의 색 묶음(`PickyReadingStyle.Chrome`)으로, 회의 넘기기 시트는 이미 있던 표시 방식(`hosting`)으로 고른다. Hub 루트와 Hub의 드롭다운 래퍼가 Hub 색을 고른다.
+- `destructiveText`와 `warningText`는 이제 독의 글자색이다. Hub 자리 검사에서 빠졌고, Hub의 위험·경고 글자는 `hub.danger`, `hub.warning`이 맡는다. 그래서 독과 Hub의 밝기를 따로 정할 수 있다.
+- 검증: Hub 페이지 14개를 Hub 루트로 그려, 독 색만 다른 두 테마에서 픽셀이 하나도 다르지 않은지 본다(`hubPageIsDrawnWithHubColorsOnly`). Hub 설정의 한 뷰를 독 토큰으로 되돌리는 변이를 넣으면 이 테스트가 설정 페이지에서 실패한다.
 
 1단계에서 같이 한 일:
 

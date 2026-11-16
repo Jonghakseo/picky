@@ -102,7 +102,7 @@ struct PickyHubCalendarItemMark: View {
 
     private var color: Color {
         switch item.kind {
-        case .meeting(let meeting) where meeting.status == .recording || meeting.status == .paused: DS.Colors.destructiveText
+        case .meeting(let meeting) where meeting.status == .recording || meeting.status == .paused: PickyHubTheme.Colors.danger
         case .meeting(let meeting) where meeting.source == .imported: PickyHubTheme.Colors.success
         case .plannedMeeting, .meeting: PickyHubTheme.Colors.action
         case .event: PickyHubTheme.Colors.textTertiary
@@ -196,7 +196,7 @@ struct PickyHubCalendarItemDetail: View {
             if let response = item.response {
                 metaLabel(response == .accepted ? "checkmark.circle" : "questionmark.circle",
                           L10n.t("hub.calendar.response", PickyCalendarResponseText.short(response)),
-                          color: response.warrantsCaution ? DS.Colors.cautionText : PickyHubTheme.Colors.textSecondary)
+                          color: response.warrantsCaution ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.textSecondary)
             }
             if let location = item.googleEvent?.location, !location.isEmpty { metaRow("mappin", location) }
             if let link = conferenceURL {
@@ -294,7 +294,7 @@ struct PickyHubCalendarItemDetail: View {
         let recording = meeting.status == .recording || meeting.status == .paused
         HStack(spacing: DS.Spacing.space2) {
             Image(systemName: recording ? "mic.fill" : "checklist")
-                .foregroundColor(recording ? DS.Colors.destructiveText : PickyHubTheme.Colors.action).accessibilityHidden(true)
+                .foregroundColor(recording ? PickyHubTheme.Colors.danger : PickyHubTheme.Colors.action).accessibilityHidden(true)
             // While it records there are no to-dos yet; say what it is doing instead.
             Text(verbatim: recording ? L10n.t("hub.meetings.status.recording") : PickyCalendarItems.actionsText(meeting.actionCounts))
         }
@@ -345,7 +345,7 @@ struct PickyHubCalendarItemDetail: View {
     @ViewBuilder private var recordingCallout: some View {
         if case .linkToRecording(let recording) = recordChoice {
             HStack(alignment: .top, spacing: DS.Spacing.space2) {
-                Image(systemName: "mic.fill").frame(width: 14).foregroundColor(DS.Colors.destructiveText).accessibilityHidden(true)
+                Image(systemName: "mic.fill").frame(width: 14).foregroundColor(PickyHubTheme.Colors.danger).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("hub.calendar.link.recordingNow")
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)

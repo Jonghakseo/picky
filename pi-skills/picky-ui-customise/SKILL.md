@@ -11,14 +11,16 @@ Use it only when the user asked to change Picky's look. Never restyle Picky on y
 
 ## What a theme can change
 
-69 named colors and 12 image slots for the pointer mascot, Pickle glyphs, menu bar icon, and Hub marks. Fonts, sizes, spacing, corner radius, and layout are not themable yet. The terminal view, the on-screen cursor and its chips, and the phone web app keep their own colors. If the user asks for one of those, say that it cannot be changed yet instead of approximating it.
+Named colors (`picky ui-theme-tokens` lists them, about 80) and 12 image slots for the pointer mascot, Pickle glyphs, menu bar icon, and Hub marks. Fonts, sizes, spacing, corner radius, and layout are not themable yet. The terminal view, the on-screen cursor and its chips, and the phone web app keep their own colors. If the user asks for one of those, say that it cannot be changed yet instead of approximating it.
 
 Two sets of names exist, and a request like "make Picky warmer" needs both:
 
 - No prefix (`surface1`, `textPrimary`, `accent`, ...): the dock, conversations, popovers, the review window.
-- `hub.` prefix (`hub.canvas`, `hub.action`, ...): the Hub window.
+- `hub.` prefix (`hub.canvas`, `hub.action`, `hub.danger`, ...): the Hub window. The Hub draws with these only, so the two windows can be styled apart.
 
 `groupAccent.*` are the dock group colors and `syntax.*` the code colors of the review window.
+
+Some colors belong to one part and follow a general color until you set them, such as `composer.background` (the message field), `composer.text` (what the user types), and `link`. `picky ui-theme-tokens` says what each follows ("Follows surface2 at 55% opacity unless set"). Set the general color to restyle everything that uses it; set the part's key to restyle that part alone.
 
 ## How to run it
 
@@ -50,6 +52,8 @@ Two sets of names exist, and a request like "make Picky warmer" needs both:
    ```
 
    A color is `"#RRGGBB"` or `"#RRGGBBAA"`. One string is used in both appearances; `{ "light": ..., "dark": ... }` gives each its own, and an appearance you leave out keeps Picky's value.
+
+   Light values stay light and dark values stay dark. Native controls, hints in text fields, and some labels are colored by macOS, dark in light appearance and light in dark, so Picky refuses a theme whose surfaces in the dock or the Hub are dark in light appearance or bright in dark. For a dark look, put the colors in the `dark` values and switch Picky to dark appearance with `picky settings-set appearance dark` (or ask the user to choose Dark in Settings > General > Appearance).
 
 3. Read the answer. Picky writes it after it checked the theme, saved it, and started redrawing, so you do not need the user to confirm that it was applied. It is not a picture of the screen: Picky does not look at its own windows, and whether the result looks good is for the user to say. A clean answer is its first and last line. One with problems looks like this:
 
@@ -98,17 +102,14 @@ An SVG may only use its own elements, and Picky checks that on the parsed file b
 
 - `ui-theme-apply` replaces the whole theme. A color you leave out goes back to Picky's value. To adjust an applied theme, take the `theme` object of `picky ui-theme-show --json`, change it, and apply the full object again.
 - Give surfaces and text a light and a dark value unless the user asked for one appearance. A light surface given as one string makes dark appearance unreadable, and Picky refuses it.
-- Text needs a contrast of 4.5 with the surface it is drawn on. Picky refuses a theme whose text falls under 3 on any surface of its window, because a color alone can hide what a question, an approval, or a dialog says. Every text color is checked against every surface:
-  - the dock, conversations, and review window: `textPrimary`, `textBody`, `textSecondary`, `accentText`, `destructiveText`, `successText`, `warningText`, `codeText` on `background`, `surface1` to `surface4`, `accentSubtle` (the selected answer and the user's bubble), and the dock shell;
-  - the Hub: `hub.textPrimary`, `hub.textSecondary`, `hub.success`, and the dock's `destructiveText` and `warningText` (the Hub uses them) on `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint`;
-  - quiet text and labels on fills (`textTertiary`, `info`, `hub.textTertiary`, `hub.action`, `textOnAccent` on `accent`, `hub.textOnAction` on `hub.action`, ...) are refused under 2.
+- Text needs a contrast of 4.5 with the surface it is drawn on. Picky refuses a theme whose text falls under 3 on any surface of its place, because a color alone can hide what a question, an approval, or a dialog says. Every text color of a place is checked against every surface of that place (the dock and conversations, the review window's code, the message field, the Hub, labels on fills); quiet text and labels on fills are refused under 2. `picky ui-theme-tokens --json` lists, for each color, the surfaces it is read on (`readOn`) and the texts a surface carries (`carries`).
 
-  So when you change a surface, check all the text on it, and when you change a text color, check it on all surfaces. A theme that makes only the Hub dark has to move `destructiveText` and `warningText` too, and those are shared with the dock: restyle both windows together.
+  So when you change a surface, check all the text on it, and when you change a text color, check it on all surfaces. A refusal that names a color with "(follows ...)" means the part takes its color from the general one; change either.
 - Keep `dockShellScrim` mostly opaque. The dock sits over the desktop, so its text is judged against a backdrop of any brightness; with Picky's own text colors the shell needs to stay above roughly 55% opacity.
 - Change families together: `accent`, `accentHover`, `accentText`, `accentSubtle`; and `hub.action`, `hub.actionHover`, `hub.actionTint`.
 - Keep the surface steps in order. `surface1` to `surface4` go from resting to pressed; hover and pressed states disappear when two of them are the same color.
 - Keep status colors apart. `destructive`, `warning`, `success`, and `info` tell the user what happened; do not make two of them look alike, and do not give `accent` a status color.
-- `diff*` and `dockShellScrim` follow `success`, `destructive`, and `surface1` by themselves. Set them only to break that link.
+- A color that follows another (`diff*`, `dockShellScrim`, `composer.*`, `link`, ...) changes with it. Set it only to break that link.
 
 ## When it does not work
 

@@ -42,7 +42,7 @@ struct PickyHubLoginItemRow: View {
                     if let error = controller.lastError {
                         Text(L10n.t("settings.general.openAtLogin.error", error))
                             .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                            .foregroundColor(DS.Colors.destructiveText)
+                            .foregroundColor(PickyHubTheme.Colors.danger)
                             .fixedSize(horizontal: false, vertical: true)
                             .pickyHubSelectableText()
                     }

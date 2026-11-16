@@ -24,6 +24,7 @@ struct PickyHubRemotePage: View {
                 modalHost: modalHost
             )
             .environment(\.pickyUsesSubtleMenuChrome, true)
+            .environment(\.pickySubtleMenuPalette, .hub)
         }
     }
 }

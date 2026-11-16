@@ -184,7 +184,7 @@ struct PickyHubGmailSetupDialog: View {
                 case .rejected(let message):
                     Text(verbatim: message)
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                        .foregroundColor(DS.Colors.destructiveText)
+                        .foregroundColor(PickyHubTheme.Colors.danger)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(action: chooseFile) {
                         Text("hub.connectors.gmail.file.chooseAgain")
@@ -228,13 +228,13 @@ struct PickyHubGmailSetupDialog: View {
         switch file {
         case .empty, .checking: PickyHubTheme.Colors.textTertiary
         case .saved: PickyHubTheme.Colors.success
-        case .rejected: DS.Colors.destructiveText
+        case .rejected: PickyHubTheme.Colors.danger
         }
     }
 
     private var dropBorderColor: Color {
         if isDropTargeted { return PickyHubTheme.Colors.action }
-        if case .rejected = file { return DS.Colors.destructiveText.opacity(0.6) }
+        if case .rejected = file { return PickyHubTheme.Colors.danger.opacity(0.6) }
         return PickyHubTheme.Colors.border
     }
 

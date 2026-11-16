@@ -263,7 +263,7 @@ struct PickyHubSidebarFooter: View {
                 footerRow(
                     systemImage: requiresRestart ? "arrow.clockwise" : "power",
                     title: LocalizedStringKey(requiresRestart ? "common.restart" : "common.quit"),
-                    foreground: requiresRestart ? DS.Colors.warningText : DS.Colors.destructiveText.opacity(0.85),
+                    foreground: requiresRestart ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.danger.opacity(0.85),
                     focusID: "quit"
                 ) {
                     isQuitConfirmationPresented = true

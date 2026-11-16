@@ -46,12 +46,13 @@ enum PickyHubTheme {
 
         static var success: Color { .themed(.hubSuccess) }
         static var successBackground: Color { .themed(.hubSuccessBackground) }
-        /// Foreground-grade semantic red keeps destructive settings readable in light appearance.
-        static var danger: Color { DS.Colors.destructiveText }
+        /// Foreground-grade semantic red keeps destructive settings readable in light appearance. The Hub's
+        /// own color since 2026-11: it drew the dock's `destructiveText` before, which tied the two windows.
+        static var danger: Color { .themed(.hubDanger) }
         static var dangerTint: Color { .themed(.hubDangerTint) }
-        static var warning: Color { DS.Colors.warningText }
-        /// Yellow status fill, such as a day where some runs succeeded and some failed.
-        static var caution: Color { DS.Colors.caution }
+        static var warning: Color { .themed(.hubWarning) }
+        /// Code blocks in Hub documents.
+        static var codeText: Color { .themed(.hubCodeText) }
 
         /// Neutral pill used for installed badges and neutral status chips.
         static var badgeText: Color { .themed(.hubBadgeText) }

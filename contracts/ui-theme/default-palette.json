@@ -256,6 +256,18 @@
     "hub.barTrack": {
       "light": "#E6E9F2FF",
       "dark": "#2B3038FF"
+    },
+    "hub.danger": {
+      "light": "#CC2329FF",
+      "dark": "#FF6369FF"
+    },
+    "hub.warning": {
+      "light": "#B45309FF",
+      "dark": "#F1A10DFF"
+    },
+    "hub.codeText": {
+      "light": "#1D4ED8FF",
+      "dark": "#9DC2FFFF"
     }
   },
   "followers": {

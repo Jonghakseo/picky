@@ -96,7 +96,7 @@ struct CompanionPanelSettingsView: View {
             if route != .index, let error = viewModel.validationError {
                 Text(error)
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                    .foregroundColor(DS.Colors.destructiveText)
+                    .foregroundColor(PickyHubTheme.Colors.danger)
                     .fixedSize(horizontal: false, vertical: true)
                     .pickyHubSelectableText()
             }
@@ -734,10 +734,10 @@ struct CompanionPanelSettingsView: View {
             HStack(spacing: 4) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(PickyHUDTypography.minimumSemibold)
-                    .foregroundColor(DS.Colors.successText)
+                    .foregroundColor(PickyHubTheme.Colors.success)
                 Text(l10n: "common.saved")
                     .font(PickyHUDTypography.minimumMedium)
-                    .foregroundColor(DS.Colors.successText)
+                    .foregroundColor(PickyHubTheme.Colors.success)
             }
         case .dirty:
             PickyHubButton(
@@ -755,7 +755,7 @@ struct CompanionPanelSettingsView: View {
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .pickySettingsFieldChrome(usesHubChrome: true)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
@@ -770,7 +770,7 @@ struct CompanionPanelSettingsView: View {
             SecureField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .pickySettingsFieldChrome(usesHubChrome: true)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
@@ -795,7 +795,7 @@ struct CompanionPanelSettingsView: View {
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .pickySettingsFieldChrome(usesHubChrome: true)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
@@ -810,7 +810,7 @@ struct CompanionPanelSettingsView: View {
             SecureField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .pickySettingsFieldChrome(usesHubChrome: true)
                 .onChange(of: text.wrappedValue) { _, _ in
                     voiceDraftDidChange()
@@ -896,7 +896,7 @@ struct CompanionPanelSettingsView: View {
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMonospacedMedium)
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .pickySettingsFieldChrome(usesHubChrome: true)
                 .onChange(of: text.wrappedValue) { _, newValue in onChange(newValue) }
                 .onSubmit { onSubmit() }

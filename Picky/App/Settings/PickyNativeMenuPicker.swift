@@ -21,6 +21,35 @@ extension EnvironmentValues {
     }
 }
 
+/// The colors of a popup in the quiet chrome. The same control sits in the dock's popovers and in the Hub;
+/// each window draws it with its own colors, so a theme can restyle one without the other.
+enum PickySubtleMenuPalette: Equatable {
+    case hud
+    case hub
+
+    var fill: Color { self == .hub ? PickyHubTheme.Colors.canvas : DS.Colors.surface2 }
+    var hoverFill: Color { self == .hub ? PickyHubTheme.Colors.navHighlight : DS.Colors.surface3 }
+    var pressedFill: Color { self == .hub ? PickyHubTheme.Colors.navHighlight : DS.Colors.surface4 }
+    var disabledFill: Color { self == .hub ? PickyHubTheme.Colors.navHighlight : DS.Colors.disabledBackground }
+    var border: Color { self == .hub ? PickyHubTheme.Colors.border : DS.Colors.borderSubtle }
+    /// The border when the user asked macOS for more contrast.
+    var strongBorder: Color { self == .hub ? PickyHubTheme.Colors.textTertiary : DS.Colors.borderStrong }
+    var text: Color { self == .hub ? PickyHubTheme.Colors.textPrimary : DS.Colors.textPrimary }
+    var disabledText: Color { self == .hub ? PickyHubTheme.Colors.textTertiary : DS.Colors.disabledText }
+}
+
+private struct PickySubtleMenuPaletteKey: EnvironmentKey {
+    static let defaultValue = PickySubtleMenuPalette.hud
+}
+
+extension EnvironmentValues {
+    /// Whose colors a popup in the quiet chrome draws with. The Hub root sets `.hub`.
+    var pickySubtleMenuPalette: PickySubtleMenuPalette {
+        get { self[PickySubtleMenuPaletteKey.self] }
+        set { self[PickySubtleMenuPaletteKey.self] = newValue }
+    }
+}
+
 private struct PickySubtleMenuControlHeightKey: EnvironmentKey {
     // Component metric: 30pt at 100% gives settings menus a stable target without
     // making them read like large buttons. It scales with the user's app font size.
@@ -43,6 +72,7 @@ struct PickyNativeMenuPicker<Value: Hashable>: NSViewRepresentable {
     @Environment(\.pickyAppFontScale) private var fontScale
     @Environment(\.pickyUsesSubtleMenuChrome) private var usesSubtleMenuChrome
     @Environment(\.pickySubtleMenuControlHeight) private var subtleControlHeight
+    @Environment(\.pickySubtleMenuPalette) private var palette
 
     func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
 
@@ -60,7 +90,7 @@ struct PickyNativeMenuPicker<Value: Hashable>: NSViewRepresentable {
         context.coordinator.apply(
             to: button, title: title, selection: $selection, options: options,
             isEnabled: isEnabled, controlSize: nativeControlSize, fontScale: fontScale,
-            usesSubtleMenuChrome: usesSubtleMenuChrome, subtleControlHeight: subtleControlHeight
+            usesSubtleMenuChrome: usesSubtleMenuChrome, subtleControlHeight: subtleControlHeight, palette: palette
         )
     }
 
@@ -97,7 +127,8 @@ struct PickyNativeMenuPicker<Value: Hashable>: NSViewRepresentable {
             controlSize: NSControl.ControlSize,
             fontScale: CGFloat,
             usesSubtleMenuChrome: Bool,
-            subtleControlHeight: CGFloat = 30
+            subtleControlHeight: CGFloat = 30,
+            palette: PickySubtleMenuPalette = .hud
         ) {
             self.selection = selection
             if appliedOptions != options {
@@ -138,7 +169,8 @@ struct PickyNativeMenuPicker<Value: Hashable>: NSViewRepresentable {
             }
             // Chrome updates are visual-only. Calling this on every update also keeps
             // its component metric proportional to a changed app font scale.
-            (button as? PickySubtleMenuPopUpButton)?.setUsesSubtleMenuChrome(usesSubtleMenuChrome, fontScale: fontScale, controlHeight: subtleControlHeight)
+            (button as? PickySubtleMenuPopUpButton)?.setUsesSubtleMenuChrome(
+                usesSubtleMenuChrome, fontScale: fontScale, controlHeight: subtleControlHeight, palette: palette)
             (button as? PickySubtleMenuPopUpButton)?.updateTruncationToolTip()
         }
 
@@ -167,6 +199,7 @@ private final class PickySubtleMenuPopUpButton: NSPopUpButton {
         didSet { clipsToBounds = usesSubtleMenuChrome }
     }
     private var fontScale: CGFloat = 1
+    private var palette = PickySubtleMenuPalette.hud
     private var isHovered = false
     private var trackingArea: NSTrackingArea?
     /// AppKit sizes a popup by measuring every menu item, and that call can
@@ -233,13 +266,17 @@ private final class PickySubtleMenuPopUpButton: NSPopUpButton {
         (DS.Spacing.space2 + DS.Spacing.space5) * fontScale
     }
 
-    func setUsesSubtleMenuChrome(_ enabled: Bool, fontScale: CGFloat, controlHeight: CGFloat) {
+    func setUsesSubtleMenuChrome(_ enabled: Bool, fontScale: CGFloat, controlHeight: CGFloat, palette: PickySubtleMenuPalette = .hud) {
         let changed = usesSubtleMenuChrome != enabled || self.fontScale != fontScale || baseControlHeight != controlHeight
         usesSubtleMenuChrome = enabled
         self.fontScale = fontScale
         baseControlHeight = controlHeight
         if changed {
             invalidateIntrinsicContentSize()
+            needsDisplay = true
+        }
+        if self.palette != palette {
+            self.palette = palette
             needsDisplay = true
         }
     }
@@ -317,16 +354,16 @@ private final class PickySubtleMenuPopUpButton: NSPopUpButton {
         let increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         let fill: NSColor
         if !isEnabled {
-            fill = NSColor(DS.Colors.disabledBackground)
+            fill = NSColor(palette.disabledFill)
         } else if isHighlighted {
-            fill = NSColor(DS.Colors.surface4)
+            fill = NSColor(palette.pressedFill)
         } else if isHovered {
-            fill = NSColor(DS.Colors.surface3)
+            fill = NSColor(palette.hoverFill)
         } else {
-            fill = NSColor(DS.Colors.surface2)
+            fill = NSColor(palette.fill)
         }
-        let border = NSColor(increaseContrast ? DS.Colors.borderStrong : DS.Colors.borderSubtle)
-        let textColor = NSColor(isEnabled ? DS.Colors.textPrimary : DS.Colors.disabledText)
+        let border = NSColor(increaseContrast ? palette.strongBorder : palette.border)
+        let textColor = NSColor(isEnabled ? palette.text : palette.disabledText)
 
         let controlPath = NSBezierPath(roundedRect: bounds, xRadius: DS.CornerRadius.control, yRadius: DS.CornerRadius.control)
         fill.setFill()

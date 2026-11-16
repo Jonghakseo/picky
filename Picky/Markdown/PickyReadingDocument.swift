@@ -45,6 +45,9 @@ struct PickyReadingStyle: Equatable {
     var bulletColor: Color
     var inlineCodeColor: Color?
     var linkColor: Color = DS.Colors.link
+    /// Headings, labels, code boxes, and tables. A document in the Hub is drawn with the Hub's colors and
+    /// one in the dock's windows with theirs, so a theme can restyle one window without the other.
+    var chrome: Chrome = .hud
     /// Heading sizes from level 1; deeper levels use the last one.
     var headingSizes: [CGFloat]
     /// Level 1, then every other level.
@@ -66,11 +69,44 @@ struct PickyReadingStyle: Equatable {
     /// A bar on the left of a quote (the report); elsewhere a quote reads as a paragraph.
     var quoteBar = false
 
+    /// The colors of a document's parts other than its running text.
+    struct Chrome: Equatable {
+        var heading: Color
+        var quote: Color
+        var quoteBar: Color
+        var sectionLabel: Color
+        var codeBackground: Color
+        var codeBorder: Color
+        var codeText: Color
+        var tableBorder: Color
+        /// Header row of a plain table. A report table shades its rows itself.
+        var tableHeader: Color
+        var tableHeaderText: Color
+
+        static var hud: Self {
+            Self(
+                heading: DS.Colors.textPrimary, quote: DS.Colors.textSecondary, quoteBar: DS.Colors.borderStrong,
+                sectionLabel: DS.Colors.textTertiary, codeBackground: DS.Colors.surface2, codeBorder: DS.Colors.borderSubtle,
+                codeText: DS.Colors.codeText, tableBorder: DS.Colors.borderSubtle, tableHeader: DS.Colors.surface2,
+                tableHeaderText: DS.Colors.textPrimary)
+        }
+
+        static var hub: Self {
+            Self(
+                heading: PickyHubTheme.Colors.textPrimary, quote: PickyHubTheme.Colors.textSecondary, quoteBar: PickyHubTheme.Colors.border,
+                sectionLabel: PickyHubTheme.Colors.textTertiary, codeBackground: PickyHubTheme.Colors.navHighlight,
+                codeBorder: PickyHubTheme.Colors.border, codeText: PickyHubTheme.Colors.codeText,
+                tableBorder: PickyHubTheme.Colors.borderSoft, tableHeader: PickyHubTheme.Colors.navHighlight,
+                tableHeaderText: PickyHubTheme.Colors.textPrimary)
+        }
+    }
+
     /// `PickyMainAgentMarkdownText` at `.reading`: the Hub conversation, inbox, and meeting notes.
     static var hubReading: Self {
         Self(
             bodySize: 14, lineSpacing: 4, textColor: PickyHubTheme.Colors.textPrimary, emphasisColor: PickyHubTheme.Colors.textPrimary,
-            bulletColor: PickyHubTheme.Colors.textTertiary, headingSizes: [16, 15, 14.5], spacing: .uniform(10),
+            bulletColor: PickyHubTheme.Colors.textTertiary, linkColor: PickyHubTheme.Colors.action, chrome: .hub,
+            headingSizes: [16, 15, 14.5], spacing: .uniform(10),
             bulletIndent: 16, codeSize: 12, codePadding: 10, tableSize: 12.5)
     }
 
@@ -97,6 +133,7 @@ struct PickyReadingStyle: Equatable {
         Self(
             bodySize: PickyHubTheme.Typography.caption, lineSpacing: 0, textColor: PickyHubTheme.Colors.textSecondary,
             emphasisColor: PickyHubTheme.Colors.textSecondary, bulletColor: PickyHubTheme.Colors.textTertiary,
+            linkColor: PickyHubTheme.Colors.action, chrome: .hub,
             headingSizes: [13], spacing: .uniform(2), labelGap: PickyHubTheme.Spacing.related, labelToContent: 2,
             bulletIndent: 14, codeSize: 11, codePadding: 8, tableSize: 11)
     }
@@ -120,13 +157,13 @@ enum PickyReadingDocumentBuilder {
             let gap = gap(before: block, after: previous, style: style) * scale
             switch block {
             case .markdown(.heading(let level, let value), _):
-                appendParagraph(inline(value, font: headingFont(level: level, style: style, scale: scale), color: NSColor(DS.Colors.textPrimary), style: style),
+                appendParagraph(inline(value, font: headingFont(level: level, style: style, scale: scale), color: NSColor(style.chrome.heading), style: style),
                                 style: paragraphStyle(gap, style: style, scale: scale), to: out)
             case .markdown(.paragraph(let value), _):
                 appendParagraph(inline(value, font: body, color: text, style: style), style: paragraphStyle(gap, style: style, scale: scale), to: out)
             case .markdown(.quote(let value), _):
                 if style.quoteBar {
-                    appendQuote(inline(value, font: body, color: NSColor(DS.Colors.textSecondary), style: style), gap: gap, style: style, scale: scale, to: out)
+                    appendQuote(inline(value, font: body, color: NSColor(style.chrome.quote), style: style), gap: gap, style: style, scale: scale, to: out)
                 } else {
                     appendParagraph(inline(value, font: body, color: text, style: style), style: paragraphStyle(gap, style: style, scale: scale), to: out)
                 }
@@ -135,7 +172,7 @@ enum PickyReadingDocumentBuilder {
             case .sectionLabel(let value):
                 let label = NSAttributedString(string: value, attributes: [
                     .font: NSFont.systemFont(ofSize: style.labelSize * scale, weight: .semibold),
-                    .foregroundColor: NSColor(PickyHubTheme.Colors.textTertiary)
+                    .foregroundColor: NSColor(style.chrome.sectionLabel)
                 ])
                 appendParagraph(label, style: paragraphStyle(gap, style: style, scale: scale), to: out)
             case .plainLines(let lines, let monospaced):
@@ -227,7 +264,7 @@ enum PickyReadingDocumentBuilder {
     private static func appendQuote(_ piece: NSAttributedString, gap: CGFloat, style: PickyReadingStyle, scale: CGFloat, to out: NSMutableAttributedString) {
         let bar = NSTextBlock()
         bar.setValue(100, type: .percentageValueType, for: .width)
-        bar.setBorderColor(NSColor(DS.Colors.borderStrong), for: .minX)
+        bar.setBorderColor(NSColor(style.chrome.quoteBar), for: .minX)
         bar.setWidth(3, type: .absoluteValueType, for: .border, edge: .minX)
         bar.setWidth(12 * scale, type: .absoluteValueType, for: .padding, edge: .minX)
         bar.setWidth(gap, type: .absoluteValueType, for: .margin, edge: .minY)
@@ -240,8 +277,8 @@ enum PickyReadingDocumentBuilder {
         // Without a width a text block draws neither its fill nor its border.
         let box = NSTextBlock()
         box.setValue(100, type: .percentageValueType, for: .width)
-        box.backgroundColor = NSColor(DS.Colors.surface2)
-        box.setBorderColor(NSColor(DS.Colors.borderSubtle))
+        box.backgroundColor = NSColor(style.chrome.codeBackground)
+        box.setBorderColor(NSColor(style.chrome.codeBorder))
         box.setWidth(style.reportTable ? 1 : 0.8, type: .absoluteValueType, for: .border)
         box.setWidth(style.codePadding * scale, type: .absoluteValueType, for: .padding)
         box.setWidth(gap, type: .absoluteValueType, for: .margin, edge: .minY)
@@ -251,7 +288,7 @@ enum PickyReadingDocumentBuilder {
         let start = out.length
         out.append(NSAttributedString(string: (value.isEmpty ? " " : value) + "\n", attributes: [
             .font: NSFont.monospacedSystemFont(ofSize: style.codeSize * scale, weight: .regular),
-            .foregroundColor: NSColor(DS.Colors.codeText)
+            .foregroundColor: NSColor(style.chrome.codeText)
         ]))
         out.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: start, length: out.length - start))
     }
@@ -282,7 +319,7 @@ enum PickyReadingDocumentBuilder {
         table.setValue(total, type: .absoluteValueType, for: .maximumWidth)
         // A table margin repeats on every row in TextKit 1, so the gap above goes on the paragraph before it.
         spaceAfterLastParagraph(gap, in: out)
-        let border = NSColor(style.reportTable ? DS.Colors.borderSubtle : PickyHubTheme.Colors.borderSoft)
+        let border = NSColor(style.chrome.tableBorder)
         for (rowIndex, row) in all.enumerated() {
             for column in 0..<columns {
                 let cell = NSTextTableBlock(table: table, startingRow: rowIndex, rowSpan: 1, startingColumn: column, columnSpan: 1)
@@ -298,7 +335,7 @@ enum PickyReadingDocumentBuilder {
                         ? NSColor(DS.Colors.surface3.opacity(0.72))
                         : NSColor(DS.Colors.surface2.opacity(rowIndex % 2 == 0 ? 0.18 : 0.45))
                 } else if rowIndex == 0 {
-                    cell.backgroundColor = NSColor(DS.Colors.surface2)
+                    cell.backgroundColor = NSColor(style.chrome.tableHeader)
                 }
                 let paragraph = NSMutableParagraphStyle()
                 paragraph.textBlocks = [cell]
@@ -306,7 +343,7 @@ enum PickyReadingDocumentBuilder {
                 paragraph.lineBreakStrategy = .hangulWordPriority
                 let value = column < row.count ? row[column] : ""
                 let font = rowIndex == 0 ? headerFont : cellFont
-                let color = NSColor(rowIndex == 0 ? DS.Colors.textPrimary : style.textColor)
+                let color = NSColor(rowIndex == 0 ? style.chrome.tableHeaderText : style.textColor)
                 let piece = NSMutableAttributedString(attributedString: inline(value.isEmpty ? " " : value, font: font, color: color, style: style))
                 piece.append(NSAttributedString(string: "\n", attributes: [.font: font]))
                 piece.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: piece.length))

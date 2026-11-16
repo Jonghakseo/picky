@@ -101,9 +101,9 @@ struct PickySTTConnectionStatusView: View {
 
     private var color: Color {
         switch result {
-        case .connected: DS.Colors.successText
-        case .invalidKey: DS.Colors.destructiveText
-        case .rateLimited, .failed: DS.Colors.warningText
+        case .connected: PickyHubTheme.Colors.success
+        case .invalidKey: PickyHubTheme.Colors.danger
+        case .rateLimited, .failed: PickyHubTheme.Colors.warning
         }
     }
 
@@ -139,9 +139,9 @@ struct PickySTTKeyGuideView: View {
                     HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
                         Text(verbatim: "\(index + 1)")
                             .font(PickyHUDTypography.minimumSemibold)
-                            .foregroundColor(DS.Colors.textSecondary)
+                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
                             .frame(width: 16, height: 16)
-                            .background(Circle().fill(DS.Colors.surface3))
+                            .background(Circle().fill(PickyHubTheme.Colors.border))
                             .accessibilityHidden(true)
                         Text(l10n: PickyL10nKey(key))
                             .font(PickyHUDTypography.supporting)
@@ -163,7 +163,7 @@ struct PickySTTKeyGuideView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
-                .fill(DS.Colors.surface2)
+                .fill(PickyHubTheme.Colors.navHighlight)
         )
     }
 }
@@ -185,7 +185,7 @@ struct PickySTTConsoleLinkView: View {
                     Image(systemName: "arrow.up.right").accessibilityHidden(true)
                 }
                 .font(PickyHUDTypography.supportingMedium)
-                .foregroundColor(DS.Colors.accentText)
+                .foregroundColor(PickyHubTheme.Colors.action)
             }
             .buttonStyle(.plain)
             .hoverAffordance()
@@ -213,7 +213,7 @@ struct PickySTTSwitchToGroqView: View {
         .padding(DS.Spacing.space3)
         .background(
             RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
-                .fill(DS.Colors.surface2)
+                .fill(PickyHubTheme.Colors.navHighlight)
         )
     }
 }
@@ -261,28 +261,28 @@ struct PickyGroqModelChoiceView: View {
                     Text(l10n: title).font(PickyHUDTypography.title)
                     Text(verbatim: model)
                         .font(PickyHUDTypography.supporting)
-                        .foregroundColor(DS.Colors.textSecondary)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     Text(l10n: detail)
                         .font(PickyHUDTypography.supporting)
-                        .foregroundColor(DS.Colors.textSecondary)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: DS.Spacing.space2)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(PickyHUDTypography.supportingMedium)
-                    .foregroundColor(isSelected ? DS.Colors.accentText : DS.Colors.textSecondary)
+                    .foregroundColor(isSelected ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
                     .accessibilityHidden(true)
             }
-            .foregroundColor(DS.Colors.textPrimary)
+            .foregroundColor(PickyHubTheme.Colors.textPrimary)
             .padding(DS.Spacing.space3)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
-                    .fill(isSelected ? DS.Colors.accentSubtle : DS.Colors.surface2)
+                    .fill(isSelected ? PickyHubTheme.Colors.actionTint : PickyHubTheme.Colors.canvas)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
-                    .stroke(isSelected ? DS.Colors.accentText : DS.Colors.borderSubtle, lineWidth: 1)
+                    .stroke(isSelected ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border, lineWidth: 1)
             )
             .contentShape(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous))
         }
@@ -330,7 +330,7 @@ struct PickySTTKeySection: View {
                 SecureField(placeholder, text: $apiKey)
                     .textFieldStyle(.plain)
                     .font(PickyHUDTypography.supportingMonospacedMedium)
-                    .foregroundColor(DS.Colors.textSecondary)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .pickySettingsFieldChrome(usesHubChrome: style.usesHubChrome, isInvalid: isInvalid)
                     .onChange(of: apiKey) { _, _ in onDraftChange() }
                     .onSubmit(onCommit)
@@ -416,6 +416,7 @@ struct PickyGroqSTTSettingsFields: View {
                     .init(value: "zh", title: "中文"),
                 ]
             )
+            .environment(\.pickySubtleMenuPalette, style.usesHubChrome ? .hub : .hud)
             .frame(maxWidth: style.menuMaxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onChange(of: language) { _, _ in onCommit() }
@@ -438,7 +439,7 @@ struct PickySTTVocabularySection: View {
                 .lineLimit(2...4)
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.supportingMedium)
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .pickySettingsFieldChrome(usesHubChrome: style.usesHubChrome, isMultiline: true)
                 .onChange(of: terms) { _, _ in onDraftChange() }
                 .onSubmit(onCommit)
@@ -450,7 +451,7 @@ struct PickySTTVocabularySection: View {
             HStack {
                 Text(l10n: "settings.voice.stt.vocabulary.context")
                     .font(PickyHUDTypography.labelMedium)
-                    .foregroundColor(DS.Colors.textPrimary)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 Spacer(minLength: 8)
                 Toggle(L10n.t("settings.voice.stt.vocabulary.context"), isOn: $includesContextTerms)
                     .labelsHidden()

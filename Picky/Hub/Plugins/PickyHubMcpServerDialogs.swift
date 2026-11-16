@@ -1064,7 +1064,7 @@ private struct PickyHubMcpDiffRow: View {
             Text(verbatim: change.field)
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
-            line("−", change.before ?? L10n.t("hub.mcp.review.none"), tint: DS.Colors.destructiveText, fill: PickyHubTheme.Colors.dangerTint)
+            line("−", change.before ?? L10n.t("hub.mcp.review.none"), tint: PickyHubTheme.Colors.danger, fill: PickyHubTheme.Colors.dangerTint)
             line("+", change.after ?? L10n.t("hub.mcp.review.none"), tint: PickyHubTheme.Colors.success, fill: PickyHubTheme.Colors.successBackground.opacity(0.6))
         }
         .accessibilityElement(children: .combine)

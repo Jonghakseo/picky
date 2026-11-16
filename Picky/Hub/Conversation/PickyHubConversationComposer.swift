@@ -37,7 +37,7 @@ struct PickyHubConversationComposer: View {
                         text: $draftStore.text,
                         isFocused: $composerFocused,
                         font: .systemFont(ofSize: PickyHubTheme.Typography.bodySmall * fontScale, weight: .medium),
-                        textColor: .labelColor,
+                        textColor: NSColor(PickyHubTheme.Colors.textPrimary),
                         onMeasuredContentHeight: { editorHeight = min(110 * fontScale, max(22 * fontScale, $0)) },
                         onReturn: { modifiers in
                             guard PickyHubConversationPolicy.shouldSubmit(modifiers: modifiers) else { return false }

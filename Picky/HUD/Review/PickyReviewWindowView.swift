@@ -724,7 +724,7 @@ struct PickyReviewSendButton: View {
                 Text(L10n.t("hud.review.send"))
                     .font(PickyHUDTypography.labelSemibold)
             }
-            .foregroundStyle(Color.white)
+            .foregroundStyle(DS.Colors.textOnAccent)
             .padding(.horizontal, DS.Spacing.space3)
             .frame(height: PickyComposerToolbarMetrics.controlSize)
             .background(isEnabled ? DS.Colors.accent : DS.Colors.surface3)

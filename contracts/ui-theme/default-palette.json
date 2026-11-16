@@ -278,6 +278,34 @@
     "diffDeletionEmphasis": {
       "light": "#E5484D3D",
       "dark": "#E5484D52"
+    },
+    "link": {
+      "light": "#1D4ED8FF",
+      "dark": "#60A5FAFF"
+    },
+    "composer.background": {
+      "light": "#FFFFFFFF",
+      "dark": "#272A29FF"
+    },
+    "composer.backgroundIdle": {
+      "light": "#F0F1F18C",
+      "dark": "#2022218C"
+    },
+    "composer.border": {
+      "light": "#E1E3E2FF",
+      "dark": "#373B39FF"
+    },
+    "composer.borderFocused": {
+      "light": "#C4C7C6FF",
+      "dark": "#444947FF"
+    },
+    "composer.text": {
+      "light": "#1A1C1BFF",
+      "dark": "#ECEEEDFF"
+    },
+    "composer.placeholder": {
+      "light": "#8B928FFF",
+      "dark": "#6B736FFF"
     }
   }
 }

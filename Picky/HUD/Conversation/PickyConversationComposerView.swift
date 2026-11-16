@@ -537,7 +537,7 @@ struct PickyConversationComposerView: View {
             if draft.isEmpty {
                 Text(placeholder)
                     .font(PickyHUDTypography.bodyCompact)
-                    .foregroundColor(DS.Colors.textTertiary)
+                    .foregroundColor(DS.Colors.Composer.placeholder)
                     .padding(.top, Self.editorTextInsetHeight)
                     .allowsHitTesting(false)
             }
@@ -548,7 +548,7 @@ struct PickyConversationComposerView: View {
                 // typing/editing and persistence alive so in-progress text is not lost.
                 isEditable: true,
                 font: composerNSFont,
-                textColor: .labelColor,
+                textColor: NSColor(DS.Colors.Composer.text),
                 textContainerInsetHeight: Self.editorTextInsetHeight,
                 selectionOverride: $composerSelectionOverride,
                 temporaryHighlightRange: autocompleteHighlightRange,

@@ -218,7 +218,7 @@ struct CompanionPanelFeedbackView: View {
                     text: $message,
                     isEditable: status != .sending,
                     font: NSFont.systemFont(ofSize: PickyHUDTypography.Size.supporting),
-                    textColor: status == .sending ? .secondaryLabelColor : NSColor(DS.Colors.textPrimary)
+                    textColor: NSColor(status == .sending ? DS.Colors.textSecondary : DS.Colors.textPrimary)
                 )
                 .frame(minHeight: 96, maxHeight: 160)
                 .padding(6)

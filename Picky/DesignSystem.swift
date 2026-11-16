@@ -176,6 +176,9 @@ enum DS {
         /// Inline code text color — slightly brighter blue for monospace code snippets.
         static var codeText: Color { .themed(.codeText) }  // Radix Blue 11 variant
 
+        /// Links in messages and reports. Draws `accentText` until a theme gives links a color of their own.
+        static var link: Color { .themed(.link) }
+
         // ── Notification / Unread ────────────────────────────────────
 
         /// Unread / notification indicator (dock unread dot, unread count chip).
@@ -216,6 +219,25 @@ enum DS {
         /// Disabled text/icon color.
         static var disabledText: Color {
             textPrimary.opacity(0.38)
+        }
+
+        // ── Component colors ─────────────────────────────────────────
+        // A part with a color of its own. Each draws a general color above until a theme sets its key,
+        // at the opacity the part used to apply itself (`PickyColorToken.definitions`), so a theme can
+        // recolor one part without the others that share the general color.
+
+        /// The message field of a conversation.
+        enum Composer {
+            /// The field while typing lands in it: white in light appearance, where `surface3` would sink
+            /// it into a disabled-looking grey, and `surface3` in dark.
+            static var background: Color { .themed(.composerBackground) }
+            /// The field at rest: `surface2` at 55%.
+            static var backgroundIdle: Color { .themed(.composerBackgroundIdle) }
+            static var border: Color { .themed(.composerBorder) }
+            static var borderFocused: Color { .themed(.composerBorderFocused) }
+            /// What is typed. Until 2026-11 this was the system label color, which no theme could change.
+            static var text: Color { .themed(.composerText) }
+            static var placeholder: Color { .themed(.composerPlaceholder) }
         }
     }
 

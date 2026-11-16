@@ -39,7 +39,7 @@ def main() -> int:
     parser.add_argument("--top", type=int, default=6)
     arguments = parser.parse_args()
 
-    ignored = set(arguments.ignore.read_text().split("\n")) if arguments.ignore else set()
+    ignored = {line.strip() for line in arguments.ignore.read_text().split("\n") if line.strip()} if arguments.ignore else set()
     before = {str(path.relative_to(arguments.before)) for path in arguments.before.rglob("*.png")} - ignored
     after = {str(path.relative_to(arguments.after)) for path in arguments.after.rglob("*.png")} - ignored
     status = 0

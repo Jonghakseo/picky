@@ -135,7 +135,7 @@ struct PickyHubDashboardPage: View {
         )
         let greeting = PickyHubDashboardPresentation.Greeting(title: base.title, subtitle: subtitle ?? base.subtitle)
         return HStack(spacing: PickyHubTheme.Spacing.field) {
-            PickyThemeGlyph(slot: .hubSymbol)
+            PickyThemeGlyph(slot: .hubSymbol, tint: PickyHubTheme.Colors.brand)
                 .frame(width: 48, height: 48)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {

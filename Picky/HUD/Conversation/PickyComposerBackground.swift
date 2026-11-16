@@ -35,17 +35,17 @@ struct PickyComposerBackground: View {
                     PickyRunningComposerBorder()
                 case .focused:
                     RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.borderStrong, lineWidth: 1)
+                        .stroke(DS.Colors.Composer.borderFocused, lineWidth: 1)
                 case .rest:
                     RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle, lineWidth: 0.5)
+                        .stroke(DS.Colors.Composer.border, lineWidth: 0.5)
                 }
             }
     }
 
     private var fill: Color {
         if isFileDropTargeted { return DS.Colors.accentSubtle.opacity(0.28) }
-        // Typing lifts the field: white in light mode, where surface3 would sink it into a disabled-looking grey.
-        return ownsKeyboard ? Color(light: DS.Colors.surface1, dark: DS.Colors.surface3) : DS.Colors.surface2.opacity(0.55)
+        // Typing lifts the field. The two fills, and what each draws without a theme, are in the token table.
+        return ownsKeyboard ? DS.Colors.Composer.background : DS.Colors.Composer.backgroundIdle
     }
 }

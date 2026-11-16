@@ -19,6 +19,8 @@ enum PickyHubTheme {
         static var actionHover: Color { .themed(.hubActionHover) }
         /// Very light tint used behind hovered outline buttons and links.
         static var actionTint: Color { .themed(.hubActionTint) }
+        /// Tint of a theme's template image for the wordmark and the dashboard symbol. Picky's own logo
+        /// is drawn in its own colors and ignores it.
         static var brand: Color { .themed(.hubBrand) }
 
         /// Window canvas. Mockup `--white`.

@@ -298,6 +298,30 @@ struct PickyThemeTests {
         #expect(set.color(.diffAdditionBackground, dark: true).hex == "#11223344")
     }
 
+    /// A part that got a color of its own draws what it drew before: the general color it used, in each
+    /// appearance, at the opacity it applied itself. So a theme that only knows the general colors still
+    /// recolors the part.
+    @Test func aPartFollowsTheGeneralColorItUsedToDraw() {
+        // The message field with the keyboard drew surface1 in light appearance and surface3 in dark.
+        let surfaces = PickyThemePalette(document: PickyThemeDocument(colors: [
+            "surface1": .uniform("#101010"), "surface2": .uniform("#204060"), "surface3": .uniform("#303030"),
+        ]))
+        #expect(surfaces.color(.composerBackground, dark: false).hex == "#101010")
+        #expect(surfaces.color(.composerBackground, dark: true).hex == "#303030")
+        // At rest it drew surface2 at 55%.
+        #expect(surfaces.color(.composerBackgroundIdle, dark: true).hex == "#2040608C")
+        #expect(surfaces.source(of: .composerBackground, dark: true) == .surface3)
+
+        let text = PickyThemePalette(document: PickyThemeDocument(colors: ["textPrimary": .uniform("#C02080"), "accentText": .uniform("#208040")]))
+        #expect(text.color(.composerText, dark: false).hex == "#C02080")
+        #expect(text.color(.link, dark: true).hex == "#208040")
+
+        // The part's own key wins, and from then on the part decides its own color.
+        let own = PickyThemePalette(document: PickyThemeDocument(colors: ["textPrimary": .uniform("#C02080"), "composer.text": .uniform("#112233")]))
+        #expect(own.color(.composerText, dark: false).hex == "#112233")
+        #expect(own.source(of: .composerText, dark: false) == .composerText)
+    }
+
     @Test func storedThemeFromAnotherVersionDrawsWhatThisOneCanRead() throws {
         let stored = Data(##"{"schemaVersion": 7, "colors": {"surface1": "#FDF6E3", "sidebar.glow": "#FF00FF", "surface2": "tomato"}, "radius": {"panel": 4}}"##.utf8)
         let document = try JSONDecoder().decode(PickyThemeDocument.self, from: stored)

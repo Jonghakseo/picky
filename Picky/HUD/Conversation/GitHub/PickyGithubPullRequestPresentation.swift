@@ -425,8 +425,9 @@ struct PickyGithubPopoverPresentation: Equatable {
 
         /// Whether the section offers the PR's note: the PR is open and the card's following switch is on.
         var offersNote: Bool { lock == nil }
-        /// Whether the section offers the response style picker: only while auto-management is on and running.
-        var offersStyle: Bool { isOn && lock == nil }
+        /// Whether the section offers the response style picker: whenever the PR is open and the card's following switch is on, so the
+        /// style can be chosen before the switch sends the first hand-over with it.
+        var offersStyle: Bool { lock == nil }
     }
 
     /// One response style as the popover lists it: in the picker of the auto-management section and in the hand-over menu.

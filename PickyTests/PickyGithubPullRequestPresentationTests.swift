@@ -562,15 +562,17 @@ struct PickyGithubPullRequestPresentationTests {
     }
 
     /// The note rides on every hand-off of the PR, by hand too: it is offered while the PR is open and following is on, whatever the
-    /// auto switch says. The style picker is only for auto-management. A merged or closed PR, and a card switch that is off, offer neither.
-    @Test func theNoteIsOfferedWheneverThePullRequestIsOpenAndFollowedButTheStylePickerOnlyWhileAutoManagementRuns() {
+    /// auto switch says. So is the style picker: the style is chosen before the switch sends the first hand-over with it. A merged or
+    /// closed PR, and a card switch that is off, offer neither.
+    @Test func theNoteAndTheStylePickerAreOfferedWheneverThePullRequestIsOpenAndFollowed() {
         let off = popover(F.summary(autoManage: false, note: "e2e도 돌려줘")).follow
-        #expect(off.offersNote && !off.offersStyle && off.note == "e2e도 돌려줘")
+        #expect(off.offersNote && off.offersStyle && off.note == "e2e도 돌려줘")
         let on = popover(F.summary(autoManage: true)).follow
         #expect(on.offersNote && on.offersStyle)
         #expect(!popover(F.summary(state: .merged)).follow.offersNote)
         #expect(!popover(F.summary(state: .closed, autoManage: true)).follow.offersStyle)
-        #expect(!popover(F.summary(autoManage: true), watching: false).follow.offersNote)
+        let watchingOff = popover(F.summary(autoManage: true), watching: false).follow
+        #expect(!watchingOff.offersNote && !watchingOff.offersStyle)
     }
 
     @Test func aRefusalOfTheSectionsLastChangeBecomesItsFailureLine() {

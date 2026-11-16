@@ -61580,22 +61580,6 @@
         }
       }
     },
-    "hud.github.pr.follow.mode.label": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Response style:"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대응 방식:"
-          }
-        }
-      }
-    },
     "hud.github.pr.follow.watchingOff": {
       "localizations": {
         "en": {

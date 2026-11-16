@@ -210,7 +210,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
             PopoverScene(name: "12-blocked-130", summary: blocked, detail: blockedDetail(blocked), fontScale: 1.3, alsoEnglish: true),
             PopoverScene(name: "12b-blocked-scroll", summary: blocked, detail: blockedDetail(blocked), scrollMaxHeight: 260),
             PopoverScene(name: "13-requested", summary: waiting, requestedAgain: ["kim-reviewer", "lee-lead"]),
-            // Auto-management on: the style picker (a native pop-up, drawn closed), the chosen style's instruction, and the PR's own note.
+            // Auto-management on: the style picker under the title (a native pop-up, drawn closed), the chosen style's instruction, and the PR's own note.
             PopoverScene(name: "11-follow-style", summary: F.summary(
                 reviewDecision: .reviewRequired, reviewers: reviewers, requestedReviewers: ["park-qa"], unresolved: 2, threadsTotal: 9,
                 ci: F.ci(.running, total: 12, passed: 11, running: 1), mergeState: .blocked, autoManage: true
@@ -227,7 +227,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
                 mergeState: .blocked, autoManage: true, autoManagePaused: true
             )),
-            // Auto-management off: the PR's note is still offered (it rides on every hand-off, by hand too), and the picker is not.
+            // Auto-management off: the picker and the PR's note are still offered, so the row is as tall as it is while on.
             PopoverScene(name: "11d-follow-off-note", summary: F.summary(
                 reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
                 mergeState: .blocked, autoManage: false, note: "e2e 테스트까지 돌려줘"

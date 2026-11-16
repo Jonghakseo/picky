@@ -2,43 +2,22 @@
 //  PickyHubInboxContinuation.swift
 //  Picky
 //
-//  Writing back from an inbox item (docs/inbox-plan.md 4.7). The message goes to whoever left the item: the Pickle
-//  when it still runs, otherwise the main agent. It carries the item's id and title as context and never its body, so
-//  the agent reads the body with its `inbox` tool.
+//  Writing back from an inbox item (docs/inbox-plan.md 4.7). The message always goes to the main agent, whoever left
+//  the item, so the field behaves the same on every item; a Pickle's own conversation is one click away on "Open
+//  Pickle". It carries the item's id and title as context and never its body, so the agent reads the body, and who
+//  left it, with its `inbox` tool.
 //
 
 import Foundation
 
 enum PickyHubInboxContinuation {
-    enum Route: Equatable {
-        case pickle(sessionID: String)
-        case main
-    }
-
-    /// A Pickle that left the item gets the answer while it is still in the dock. Items from the main agent, a Task,
-    /// a scheduled job, or outside Picky, and from a Pickle that no longer exists, go to the main agent.
-    static func route(for source: PickyInboxSource, isLivePickle: (String) -> Bool) -> Route {
-        if source.kind == .pickle, let sessionID = source.sessionId, isLivePickle(sessionID) { return .pickle(sessionID: sessionID) }
-        return .main
-    }
-
-    /// The name the input field speaks to: the Pickle's title, otherwise the main agent's name.
-    static func targetName(route: Route, source: PickyInboxSource, mainAgentName: String) -> String {
-        if case .pickle = route, let label = source.label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty { return label }
-        return mainAgentName
-    }
-
     /// A neutral context packet: the user's words and the item they answer, nothing captured from the screen.
-    /// A Pickle gets a follow-up; for the main agent the words are typed text, like the Hub conversation's own field.
-    static func context(text: String, item: PickyInboxItemSummary, route: Route, now: Date = Date()) -> PickyContextPacket {
-        let source: String
-        switch route {
-        case .pickle: source = "text-follow-up"
-        case .main: source = "text"
-        }
-        return PickyContextPacket(
+    /// The words are typed text, like the Hub conversation's own field ("text-follow-up" would make the daemon answer
+    /// at the cursor and aloud).
+    static func context(text: String, item: PickyInboxItemSummary, now: Date = Date()) -> PickyContextPacket {
+        PickyContextPacket(
             id: "context-\(UUID().uuidString)",
-            source: source,
+            source: "text",
             capturedAt: now,
             transcript: text,
             selectedText: nil,

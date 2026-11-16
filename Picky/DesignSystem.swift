@@ -256,6 +256,28 @@ enum DS {
             static var border: Color { .themed(.agentBubbleBorder) }
         }
 
+        /// Rows and group headers of the dock list.
+        enum DockRow {
+            static var hover: Color { .themed(.dockRowHover) }
+            static var selected: Color { .themed(.dockRowSelected) }
+            static var dragging: Color { .themed(.dockRowDragging) }
+        }
+
+        /// The conversation card.
+        enum Card {
+            /// The card's fill at rest; the preview of a card draws it fainter.
+            static var background: Color { .themed(.cardBackground) }
+        }
+
+        /// What a Pickle is doing, in the dock, on the card, and in its header. One table for all three.
+        enum PickleStatus {
+            static var running: Color { .themed(.statusRunning) }
+            static var waiting: Color { .themed(.statusWaiting) }
+            static var blocked: Color { .themed(.statusBlocked) }
+            static var completed: Color { .themed(.statusCompleted) }
+            static var failed: Color { .themed(.statusFailed) }
+        }
+
         /// Code blocks in messages and reports.
         enum CodeBlock {
             static var background: Color { .themed(.codeBlockBackground) }

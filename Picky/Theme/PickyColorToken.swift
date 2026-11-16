@@ -32,6 +32,9 @@ nonisolated enum PickyColorToken: Int, CaseIterable, Sendable {
     case userBubbleBackground, userBubbleText, userBubbleTextStrong, userBubbleTextQuiet, userBubbleLink, userBubbleCode
     case agentBubbleBackground, agentBubbleBorder
     case codeBlockBackground, codeBlockBorder, codeBlockText, codeBlockFooter
+    // `DS.Colors.DockRow`, `DS.Colors.Card`, `DS.Colors.PickleStatus`
+    case dockRowHover, dockRowSelected, dockRowDragging, cardBackground
+    case statusRunning, statusWaiting, statusBlocked, statusCompleted, statusFailed
     // `PickyHubTheme.Colors`
     case hubAction, hubActionHover, hubActionTint, hubBrand, hubCanvas, hubSurface
     case hubNavHighlight, hubModal, hubModalBackdrop, hubBorder, hubBorderSoft
@@ -53,7 +56,7 @@ nonisolated enum PickyColorToken: Int, CaseIterable, Sendable {
 }
 
 nonisolated enum PickyColorTokenGroup: String, Sendable {
-    case surface, text, action, status, diff, groupAccent, syntax, composer, bubble, codeBlock, hub
+    case surface, text, action, status, diff, groupAccent, syntax, composer, bubble, codeBlock, dock, card, pickleStatus, hub
 }
 
 /// Another token's color at an opacity: what a token without a value of its own draws.
@@ -313,6 +316,15 @@ nonisolated extension PickyColorToken {
         .init(.codeBlockBorder, "codeBlock.border", .codeBlock, .following(.borderSubtle), .border, "Outline of code blocks"),
         .init(.codeBlockText, "codeBlock.text", .codeBlock, .following(.codeText), .text(.body, in: .codeBlock), "Code in code blocks"),
         .init(.codeBlockFooter, "codeBlock.footer", .codeBlock, .following(.surface3, alpha: 0.55), .background(in: .codeBlock, over: .codeBlockBackground, .surface1), "Band under a shortened code block that says how many lines are left out"),
+        .init(.dockRowHover, "dock.row.hover", .dock, .following(.surface2), .background(in: .hud, over: .surface1), "Dock row and group header under the pointer"),
+        .init(.dockRowSelected, "dock.row.selected", .dock, .following(.accentSubtle), .background(in: .hud, over: .surface1), "Dock row of the open Pickle, and a group or row that takes a drop"),
+        .init(.dockRowDragging, "dock.row.dragging", .dock, .following(.surface3), .background(in: .hud, over: .surface1), "Dock row while it is dragged"),
+        .init(.cardBackground, "card.background", .card, .following(.surface1, alpha: 0.95), .background(in: .hud), "Fill of the conversation card, over the desktop"),
+        .init(.statusRunning, "status.running", .pickleStatus, .following(.info), .fill, "A running Pickle: dock glyph, card outline, header badge"),
+        .init(.statusWaiting, "status.waiting", .pickleStatus, .following(.warning), .fill, "A Pickle waiting for an answer"),
+        .init(.statusBlocked, "status.blocked", .pickleStatus, .following(.warningText), .fill, "A Pickle held up by something outside it"),
+        .init(.statusCompleted, "status.completed", .pickleStatus, .following(.success), .fill, "A Pickle that finished"),
+        .init(.statusFailed, "status.failed", .pickleStatus, .following(.destructiveText), .fill, "A Pickle that failed"),
         .init(.hubAction, "hub.action", .hub, .fixed(light: "#5284FF", dark: "#6699FF"), .background(in: .hubActionFill) + .text(.quiet, in: .hub), "Hub buttons, links, and selection"),
         .init(.hubActionHover, "hub.actionHover", .hub, .fixed(light: "#3D73F5", dark: "#7FA8FF"), .background(in: .hubActionFill), "Hover state of Hub buttons"),
         .init(.hubActionTint, "hub.actionTint", .hub, .fixed(light: "#F7F9FF", dark: "#1C2233"), .background(in: .hub, over: .hubCanvas), "Tint behind hovered outline buttons and links in the Hub"),

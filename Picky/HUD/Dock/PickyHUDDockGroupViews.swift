@@ -124,11 +124,11 @@ enum PickyDockPickleStatusVisual {
     static func color(_ status: PickySessionStatus) -> Color {
         switch status {
         case .queued: return DS.Colors.accentText
-        case .running: return DS.Colors.overlayCursorBlue
-        case .waiting_for_input: return DS.Colors.warning
-        case .blocked: return DS.Colors.warningText
-        case .completed: return DS.Colors.success
-        case .failed: return DS.Colors.destructiveText
+        case .running: return DS.Colors.PickleStatus.running
+        case .waiting_for_input: return DS.Colors.PickleStatus.waiting
+        case .blocked: return DS.Colors.PickleStatus.blocked
+        case .completed: return DS.Colors.PickleStatus.completed
+        case .failed: return DS.Colors.PickleStatus.failed
         case .cancelled: return DS.Colors.textTertiary
         }
     }

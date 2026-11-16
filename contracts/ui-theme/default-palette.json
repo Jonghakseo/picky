@@ -366,6 +366,42 @@
     "codeBlock.footer": {
       "light": "#E5E7E68C",
       "dark": "#272A298C"
+    },
+    "dock.row.hover": {
+      "light": "#F0F1F1FF",
+      "dark": "#202221FF"
+    },
+    "dock.row.selected": {
+      "light": "#3B82F62E",
+      "dark": "#3B82F61A"
+    },
+    "dock.row.dragging": {
+      "light": "#E5E7E6FF",
+      "dark": "#272A29FF"
+    },
+    "card.background": {
+      "light": "#FFFFFFF2",
+      "dark": "#171918F2"
+    },
+    "status.running": {
+      "light": "#2563EBFF",
+      "dark": "#70B8FFFF"
+    },
+    "status.waiting": {
+      "light": "#FFB224FF",
+      "dark": "#FFB224FF"
+    },
+    "status.blocked": {
+      "light": "#B45309FF",
+      "dark": "#F1A10DFF"
+    },
+    "status.completed": {
+      "light": "#34D399FF",
+      "dark": "#34D399FF"
+    },
+    "status.failed": {
+      "light": "#CC2329FF",
+      "dark": "#FF6369FF"
     }
   }
 }

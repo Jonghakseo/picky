@@ -605,6 +605,7 @@ B안으로 진행한다(2026-11-16 결정). 기본 모습의 작은 변화도 �
 | 1 | 입력창, 입력 글자, 링크, 죽은 키 (`26d7009b1`) | `composer.background`, `composer.backgroundIdle`, `composer.border`, `composer.borderFocused`, `composer.text`, `composer.placeholder`, `link` | 피클 입력창과 Hub 대화 입력창에 치는 글자가 시스템 색에서 `textPrimary`·`hub.textPrimary`로(라이트 `#272727` → `#1A1C1B`). 말풍선의 링크가 시스템 링크색에서 `accentText`로(밑줄은 그대로). 피드백 입력란의 전송 중 글자가 `textSecondary`로 | 테마 없음: 글자를 친 입력창 장면 5장만, 글자 픽셀만 다르다. 탐침 테마: 같은 5장만 다르다 |
 | 2 | Hub를 독 색에서 분리: Hub 화면의 독 토큰 188곳, 드롭다운 색 묶음, 읽기 문서 색 묶음, 넘기기 시트, 사용량 화면 | `hub.danger`, `hub.warning`, `hub.codeText` (전에 그리던 `destructiveText`, `warningText`, `codeText`의 값) | Hub 화면만. 설정의 설명·상태 글자가 Hub 회색으로(`#525956` → `#404040` 등), 드롭다운이 회색 채움에서 캔버스색에 Hub 테두리로, 권한·로그인 버튼이 `accent`(`#2563EB`)에서 Hub 버튼색(`#5284FF`)으로, 음성 인식 안내 상자와 전달 방식 선택 카드가 Hub 표면으로 | 테마 없음: Hub 장면만 달라졌다(226장, 독·대화 장면 0장). 독 색만 바꾼 두 테마(자홍, 초록)로 렌더해 비교하면 Hub 쪽 장면에서 남는 차이는 Hub 안에 뜨는 독 컴포넌트(승인 카드, 알림 카드)와 독 스타일로 일부러 그린 장면 셋뿐이다 |
 | 3 | 내 말풍선, 에이전트 말풍선, 코드 블록 | `bubble.user.background`, `bubble.user.text`, `bubble.user.textStrong`, `bubble.user.textQuiet`, `bubble.user.link`, `bubble.user.code`, `bubble.agent.background`, `bubble.agent.border`, `codeBlock.background`, `codeBlock.border`, `codeBlock.text`, `codeBlock.footer` | 내 말풍선의 글머리표와 펼치기 버튼이 `textSecondary`에서 말풍선 글자색(`textBody`)으로. 갤러리에는 해당 장면이 없다 | 테마 없음: 차이 0장(흔들리는 장면 3장 제외). 탐침 테마: 대화 장면 차이 0장 |
+| 4 | 독 행, 대화 카드, 피클 상태 색 | `dock.row.hover`, `dock.row.selected`, `dock.row.dragging`, `card.background`, `status.running`, `status.waiting`, `status.blocked`, `status.completed`, `status.failed` | 독에서 실행 중인 피클의 색이 테마 밖 고정 파랑(`#3380FF`)에서 `status.running`(`info`: 라이트 `#2563EB`, 다크 `#70B8FF`)으로. 카드와 대화 머리는 원래 `info`였다 | 테마 없음: 독 장면 136장과 회의 독 줄 12장, 모두 실행 중 표시의 파랑만. 탐침 테마: 같은 장면, 같은 자리 |
 
 2단계에서 정한 것:
 
@@ -619,6 +620,11 @@ B안으로 진행한다(2026-11-16 결정). 기본 모습의 작은 변화도 �
 - 에이전트 말풍선의 글자는 일반 글자색 그대로다. 바탕과 테두리만 쪼갰다.
 - 코드 블록은 말풍선(AppKit, SwiftUI)과 보고서(독 쪽 읽기 문서)가 같은 네 색을 쓴다. Hub의 읽기 문서는 2단계의 Hub 색을 쓴다.
 - 질문·승인 카드는 계획대로 쪼개지 않았다.
+
+4단계에서 정한 것:
+
+- 피클 상태 색은 독(`PickyDockPickleStatusVisual`), 대화 카드 테두리, 대화 머리 배지가 같은 다섯 색을 읽는다. 대기열과 취소의 회색은 자리마다 다르던 대로 둔다. Hub의 피클 카드는 Hub 색을 쓴다(2단계).
+- 상태 다섯 색은 서로 비슷해지면 보고하는 묶음에 넣었다.
 
 1단계에서 같이 한 일:
 

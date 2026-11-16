@@ -1,5 +1,5 @@
 {
-  "description": "The colors Picky draws without a theme, as #RRGGBBAA per appearance. Recorded from the literals of Picky/DesignSystem.swift and Picky/Hub/PickyHubTheme.swift at 2c1b13cac, before those files began to read the live theme. PickyThemeTests holds PickyColorToken.definitions to this record, so a theme with no colors keeps the look the app had.",
+  "description": "The colors Picky draws without a theme, as #RRGGBBAA per appearance. `tokens` are the colors Picky gives a value of its own; the first of them were recorded from the literals of Picky/DesignSystem.swift and Picky/Hub/PickyHubTheme.swift at 2c1b13cac, before those files began to read the live theme. `followers` are the colors that follow another token: each records what its call site drew before it had a key of its own, the token it used at the opacity it applied. PickyThemeTests holds PickyColorToken.definitions to this record, so a theme with no colors keeps the look the app had.",
   "tokens": {
     "background": {
       "light": "#F7F8F8FF",
@@ -65,10 +65,6 @@
       "light": "#3B82F62E",
       "dark": "#3B82F61A"
     },
-    "dockShellScrim": {
-      "light": "#FFFFFFF0",
-      "dark": "#171918F0"
-    },
     "destructive": {
       "light": "#E5484DFF",
       "dark": "#E5484DFF"
@@ -84,22 +80,6 @@
     "successText": {
       "light": "#047857FF",
       "dark": "#34D399FF"
-    },
-    "diffAdditionBackground": {
-      "light": "#34D39929",
-      "dark": "#34D39921"
-    },
-    "diffDeletionBackground": {
-      "light": "#E5484D21",
-      "dark": "#E5484D26"
-    },
-    "diffAdditionEmphasis": {
-      "light": "#34D3994D",
-      "dark": "#34D3994D"
-    },
-    "diffDeletionEmphasis": {
-      "light": "#E5484D3D",
-      "dark": "#E5484D52"
     },
     "warning": {
       "light": "#FFB224FF",
@@ -276,6 +256,28 @@
     "hub.barTrack": {
       "light": "#E6E9F2FF",
       "dark": "#2B3038FF"
+    }
+  },
+  "followers": {
+    "dockShellScrim": {
+      "light": "#FFFFFFF0",
+      "dark": "#171918F0"
+    },
+    "diffAdditionBackground": {
+      "light": "#34D39929",
+      "dark": "#34D39921"
+    },
+    "diffDeletionBackground": {
+      "light": "#E5484D21",
+      "dark": "#E5484D26"
+    },
+    "diffAdditionEmphasis": {
+      "light": "#34D3994D",
+      "dark": "#34D3994D"
+    },
+    "diffDeletionEmphasis": {
+      "light": "#E5484D3D",
+      "dark": "#E5484D52"
     }
   }
 }

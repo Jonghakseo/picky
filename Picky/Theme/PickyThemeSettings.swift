@@ -106,14 +106,23 @@ nonisolated enum PickyThemeSettings {
         })
     }
 
-    /// Every themable color with the value it has now and the value Picky gives it.
+    /// Every themable color: the value it has now, the value Picky gives it, what it paints, what it
+    /// follows, and the colors it has to stay readable with.
     static func tokensJSON(palette: PickyThemePalette) -> JSONValue {
         let standard = PickyThemePalette.standard
+        var readOn: [Int: [JSONValue]] = [:]
+        var carries: [Int: [JSONValue]] = [:]
+        for pair in PickyColorToken.readingPairs {
+            guard let background = pair.backgrounds.first else { continue }
+            readOn[pair.text.rawValue, default: []].append(.string(background.key))
+            carries[background.rawValue, default: []].append(.string(pair.text.key))
+        }
         return .array(PickyColorToken.definitions.map { definition in
             let token = definition.token
             var object: [String: JSONValue] = [
                 "token": .string(definition.key),
                 "group": .string(definition.group.rawValue),
+                "kind": .string(definition.roles.first?.name ?? PickyColorTokenRole.fill.name),
                 "summary": .string(definition.summary),
                 "light": .string(palette.color(token, dark: false).hex),
                 "dark": .string(palette.color(token, dark: true).hex),
@@ -121,7 +130,10 @@ nonisolated enum PickyThemeSettings {
                 "defaultDark": .string(standard.color(token, dark: true).hex),
                 "customized": .bool(palette.isCustomized(token, dark: false) || palette.isCustomized(token, dark: true)),
             ]
-            if case .derived(let base, _, _) = definition.value { object["follows"] = .string(base.key) }
+            if let follows = definition.value.followsDescription { object["follows"] = .string(follows) }
+            // A text has to stay readable on each of these; a background has to keep each of these readable.
+            if let backgrounds = readOn[token.rawValue] { object["readOn"] = .array(backgrounds) }
+            if let texts = carries[token.rawValue] { object["carries"] = .array(texts) }
             return .object(object)
         })
     }

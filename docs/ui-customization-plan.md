@@ -249,23 +249,30 @@ scripts/vm-theme-e2e/run.sh     # 필요할 때. pre-push와 릴리즈 게이트
 
 에이전트가 사람 없이 적용하므로, 글자를 읽을 수 없게 만드는 테마는 앱이 거절한다. 기준은 WCAG 2.2의 대비 비율이다([1.4.3 Contrast (Minimum)](https://www.w3.org/TR/WCAG22/#contrast-minimum): 일반 글자 4.5:1, 큰 글자 3:1). 거절 기준 3은 WCAG 준수선이 아니라 "아예 못 읽는" 것을 막는 선이고, 4.5 미만은 적용하되 보고한다.
 
-특정 화면이 지금 쓰는 조합을 고르지 않고, **글자색 전부를 그 창의 표면 전부와** 맞춰 본다(`PickyThemePalette.swift`의 `checks`, 122쌍). 손으로 고른 목록은 두 번의 리뷰에서 매번 빠진 조합이 나왔고, 다음에 만들 화면이 같은 글자를 다른 표면에 올릴 수도 있다.
+특정 화면이 지금 쓰는 조합을 고르지 않고, **글자색 전부를 그 자리의 바탕 전부와** 맞춰 본다. 손으로 고른 쌍의 목록은 리뷰마다 빠진 조합이 나왔고(11절), 글자와 바탕을 손으로 고른 목록도 코드 색과 diff 배경을 빠뜨렸다(12.4절). 그래서 2026-11-16부터 검사는 토큰 표에서 나온다.
 
-| 창 | 글자 | 표면 | 거절 |
-| --- | --- | --- | --- |
-| 독·대화·리뷰 | `textPrimary`, `textBody`, `textSecondary`, `accentText`, `destructiveText`, `successText`, `warningText`, `codeText` | `background`, `surface1`~`surface4`, `accentSubtle`(질문의 선택한 답, 사용자 말풍선), 독 셸 | 3 미만 |
-| 독·대화·리뷰 | `textTertiary`, `info`, `cautionText` | 위와 같음 | 2 미만 |
-| Hub | `hub.textPrimary`, `hub.textSecondary`, `hub.success`, 그리고 Hub가 빌려 쓰는 `destructiveText`, `warningText` | `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint` | 3 미만 |
-| Hub | `hub.textTertiary`, `hub.action`, `hub.badgeText` | 위와 같음 | 2 미만 |
-| 채움 위 글자 | `textOnAccent`, `notificationText`, `hub.textOnAction` | `accent`·`accentHover`, `notification`, `hub.action`·`hub.actionHover` | 2 미만 |
+- 토큰마다 무엇을 칠하는지 적는다(`PickyColorToken.swift`의 역할). 글자는 읽히는 **자리**를, 바탕은 글자가 올라가는 자리와 그 밑에 깔린 것을 적는다. 테두리와 채움은 검사에 들지 않는다.
+- 같은 자리의 글자 전부 × 바탕 전부가 검사 쌍이다(`PickyColorToken.readingPairs`). 글자나 바탕인 토큰을 자리 없이 추가할 수 없고, 테스트가 빈 자리와 검사에 들지 않은 글자·바탕을 잡는다.
+- 수준은 둘이다. 본문(`body`)은 3 미만이면 거절하고 4.5 미만이면 보고한다. 조용한 글자와 채움 위 글자(`quiet`)는 2와 3이다.
+
+| 자리 | 글자 | 바탕 |
+| --- | --- | --- |
+| `hud` 독·대화·팝오버·리뷰 창 | `textPrimary`, `textBody`, `textSecondary`, `accentText`, `destructiveText`, `successText`, `warningText`, `codeText` (본문), `textTertiary`, `info`, `cautionText`, `floatingGradientPurple` (조용) | `surface1`~`surface4`, `accentSubtle`, 독 셸 |
+| `code` 리뷰 창의 코드 줄 | `textBody`, `destructiveText`, `successText` (본문), `textTertiary`, `syntax.*` 7개 (조용) | `surface1`, `diffAdditionBackground`, `diffDeletionBackground` |
+| `codeEmphasis` diff 줄의 바뀐 단어 | `textBody` (본문), `syntax.*` (조용) | `diffAdditionEmphasis`, `diffDeletionEmphasis` |
+| `hub` Hub 창 | `hub.textPrimary`, `hub.textSecondary`, `hub.success`, Hub가 빌려 쓰는 `destructiveText`, `warningText` (본문), `hub.textTertiary`, `hub.action`, `hub.badgeText` (조용) | `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint`, `hub.successBackground`, `hub.dangerTint` |
+| 채움 위 글자 | `textOnAccent`, `notificationText`, `hub.textOnAction` (조용) | `accent`·`accentHover`, `notification`, `hub.action`·`hub.actionHover` |
+
+지금 쌍은 178개다. 어느 글자가 어느 바탕과 묶이는지는 `picky ui-theme-tokens --json`의 `readOn`과 `carries`가 알려 준다.
 
 - 반투명 표면은 그 아래 표면 위에 합성한 뒤 잰다. Hub의 표면은 Hub 캔버스 위에 놓인다.
-- 맨 아래 표면이 비치면(독 셸, 반투명 캔버스) 그 밑에는 무엇이든 올 수 있다. 검정과 흰색 두 끝만 재면 틀린다. 회색 글자는 두 끝에서 3:1을 넘고 같은 밝기의 회색 바탕에서 1:1이 된다. 그래서 밝기 0부터 1까지 33단계의 바탕 전부에서 재고 가장 나쁜 값을 쓴다. Picky의 기본 글자색이면 독 셸은 불투명도 약 55% 위에서 통과한다.
+- 맨 아래 표면이 비치면(독 셸, 반투명한 `surface1`이나 Hub 캔버스) 그 밑에는 무엇이든 올 수 있다. `background`는 표면 밑에 깔리지 않으므로(12.5절) 검사에서 뺐다. 검정과 흰색 두 끝만 재면 틀린다. 회색 글자는 두 끝에서 3:1을 넘고 같은 밝기의 회색 바탕에서 1:1이 된다. 그래서 밝기 0부터 1까지 33단계의 바탕 전부에서 재고 가장 나쁜 값을 쓴다. Picky의 기본 글자색이면 독 셸은 불투명도 약 55% 위에서 통과한다.
 - 테마가 바꾼 색(직접 준 색과 그 색을 따라가는 색)이 든 쌍만 본다. Picky의 기본값은 테마를 만든 쪽이 고칠 수 없다.
-- 채움 위 글자의 기준이 2인 이유: Picky 자신의 Hub 버튼 글자가 다크의 hover 채움 위에서 2.35다. 기본 팔레트는 122쌍 전부를 여유(기준의 112% 이상)를 두고 통과하고, 테스트가 이를 지킨다.
+- 다른 토큰을 따라가는 색은 같은 문제를 쌍마다 되풀이한다. 그래서 두 색을 정하는 토큰(직접 준 토큰이나 따라가는 끝의 토큰)이 같은 쌍은 한 번만 알리고, 따라가는 쪽이 먼저 걸리면 `diffDeletionEmphasis (follows destructive)`처럼 무엇을 따라가는지 같이 적는다.
+- 채움 위 글자의 기준이 2인 이유: Picky 자신의 Hub 버튼 글자가 다크의 hover 채움 위에서 2.35다. 기본 팔레트는 모든 쌍에서 거절 기준을 넘고, 테스트가 이를 지킨다.
 - Hub의 위험·경고 글자는 독의 `destructiveText`, `warningText`다. Hub만 어둡게 바꾸는 테마는 이 두 색 때문에 거절된다. 두 창을 같이 바꿔야 한다.
 - 상태색(`destructive`, `warning`, `success`, `info`와 그 글자색) 둘이 거의 같은 색이 되면 적용하되 보고한다.
-- 이 표가 보지 않는 조합이 실제로 그려진다. 표의 글자와 표면은 토큰 중에서 손으로 고른 것이고, 토큰이 아닌 색으로 그리는 글자도 있다. 2026-11-16에 찾은 것은 12.4절과 12.5절에 있다.
+- 이 표가 보지 않는 조합이 아직 있다. Hub의 일부 화면이 독의 글자 토큰으로 그리고, 토큰이 아닌 색으로 그리는 글자도 있다(12.5절).
 
 ### 7.2 되돌리기
 

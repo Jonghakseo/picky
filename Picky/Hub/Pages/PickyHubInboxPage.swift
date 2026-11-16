@@ -174,12 +174,13 @@ private struct PickyHubInboxContent: View {
     }
 
     private func detail(for item: PickyInboxItemSummary) -> some View {
-        PickyHubInboxDetail(
+        let route = continuationRoute(for: item)
+        return PickyHubInboxDetail(
             item: item,
             topicItems: PickyHubInboxPresentation.topicItems(of: item, in: store.visibleItems),
             content: store.loadedItems[item.id],
             sourceLabel: sourceLabel(for: item),
-            continueTarget: identity.displayName,
+            continueTarget: PickyHubInboxContinuation.targetName(route: route, source: item.source, mainAgentName: identity.displayName),
             canOpenSource: canOpenSource(of: item),
             meetingPost: meetingPost(for: item),
             draft: Binding(get: { drafts[item.id] ?? "" }, set: { drafts[item.id] = $0 }),
@@ -275,6 +276,12 @@ private struct PickyHubInboxContent: View {
         tab = PickyInboxStore.Tab(state: target.state)
     }
 
+    private func continuationRoute(for item: PickyInboxItemSummary) -> PickyHubInboxContinuation.Route {
+        let sessions = dependencies.sessionListViewModel
+        // Active sessions only: an archived Pickle is in `archivedSessions`, and its item goes to the main agent.
+        return PickyHubInboxContinuation.route(for: item.source) { id in sessions.sessions.contains { $0.id == id } }
+    }
+
     private func canOpenSource(of item: PickyInboxItemSummary) -> Bool {
         switch item.source.kind {
         case .pickle:
@@ -305,18 +312,26 @@ private struct PickyHubInboxContent: View {
         NSPasteboard.general.setString(PickyDeepLink.inboxItemURL(id: item.id)?.absoluteString ?? "picky://inbox/\(item.id)", forType: .string)
     }
 
-    /// Sends the user's words to the main agent, whoever left the item, then goes to the Hub conversation.
+    /// Sends the user's words to whoever left the item, then goes to that conversation.
     private func sendContinuation(for item: PickyInboxItemSummary) {
         let text = (drafts[item.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, sendingItemID == nil else { return }
-        let context = PickyHubInboxContinuation.context(text: text, item: item)
+        let route = continuationRoute(for: item)
+        let context = PickyHubInboxContinuation.context(text: text, item: item, route: route)
         sendingItemID = item.id
         failedSendItemID = nil
         Task { @MainActor in
             defer { sendingItemID = nil }
             do {
-                _ = try await dependencies.companionManager.submitToMainAgent(PickyAgentSubmission(transcript: text, context: context))
-                navigator.showConversation()
+                switch route {
+                case .pickle(let sessionID):
+                    try await dependencies.agentClient.send(PickyCommandEnvelope(type: .followUp, context: context, sessionId: sessionID, text: text))
+                    dependencies.sessionListViewModel.recordSubmittedInput(sessionID: sessionID, text: text)
+                    dependencies.pickleOpener.open(sessionID)
+                case .main:
+                    _ = try await dependencies.companionManager.submitToMainAgent(PickyAgentSubmission(transcript: text, context: context))
+                    navigator.showConversation()
+                }
                 drafts[item.id] = nil
             } catch {
                 failedSendItemID = item.id

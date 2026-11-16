@@ -73,7 +73,8 @@ import { fileCompactionSources } from "./features/memory-dreaming/compaction-sou
 import { memoryProjectIdOfCwd } from "./features/memory-dreaming/project-of-cwd.js";
 import { MainTaskService } from "./application/main-task-service.js";
 import { MeetingTaskRunner } from "./application/meeting-tasks.js";
-import { MEETING_TASKS_DIRECTORY } from "./domain/task-record.js";
+import { ScheduledTaskRunner } from "./application/scheduled-tasks.js";
+import { MEETING_TASKS_DIRECTORY, SCHEDULED_TASKS_DIRECTORY } from "./domain/task-record.js";
 import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
 import { createPickyTaskWorkerFactory, MainTaskEvaluationContext, taskWorkerCommandEnvironment } from "./runtime/task/picky-task-runtime.js";
 import { TaskVaultCalls } from "./runtime/task/vault-calls.js";
@@ -175,6 +176,7 @@ interface ComposeResult {
   mainTasks?: MainTaskService;
   /** Primary daemon with a real main runtime only: the Tasks that work for meetings. Closed on shutdown like `mainTasks`. */
   meetingTasks?: MeetingTaskRunner | undefined;
+  scheduledTasks?: ScheduledTaskRunner | undefined;
   /** Primary daemon only: the settings it owns. */
   coreSettings?: CoreSettingsStore;
   /** Primary daemon with a real runtime only: memory cleanup. `main.ts` starts it once the daemon serves and stops it at shutdown. */
@@ -747,7 +749,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     currentDefaultCwd,
     sessionIdFactory,
     pickleClassifier,
-    ...mainTaskOptions, meetingTasks: mainTaskBundle?.meetings,
+    ...mainTaskOptions, ...detachedTaskRunners(mainTaskBundle),
   };
 }
 
@@ -816,12 +818,22 @@ interface MainTaskBundle {
    * agent's Tasks, with a store of their own so they stay out of the main conversation.
    */
   meetings: MeetingTaskRunner;
+  /**
+   * The Tasks that run scheduled jobs for the Cron daemon instead of a separate headless Pi: the same workers and model settings,
+   * with a store of their own and no Vault (nobody is there to answer its question).
+   */
+  scheduled: ScheduledTaskRunner;
+}
+
+/** The Task runners that work apart from the main conversation, which shutdown closes. */
+function detachedTaskRunners(bundle: MainTaskBundle | undefined): { meetingTasks?: MeetingTaskRunner; scheduledTasks?: ScheduledTaskRunner } {
+  return bundle ? { meetingTasks: bundle.meetings, scheduledTasks: bundle.scheduled } : {};
 }
 
 /** What the wire needs from the Task bundle: the service, and the per-level model settings. */
-function mainTaskServerOptions(bundle: MainTaskBundle | undefined): { mainTasks?: MainTaskService; mainTaskModels?: MainTaskEvaluationContext; taskVault?: TaskVaultCalls } {
+function mainTaskServerOptions(bundle: MainTaskBundle | undefined): { mainTasks?: MainTaskService; mainTaskModels?: MainTaskEvaluationContext; taskVault?: TaskVaultCalls; scheduledTasks?: ScheduledTaskRunner } {
   // The Vault for Task workers exists only with Tasks to answer for: the mock runtime and a test's main runtime start no worker.
-  return bundle ? { mainTasks: bundle.service, mainTaskModels: bundle.evaluation, taskVault: bundle.taskVault } : {};
+  return bundle ? { mainTasks: bundle.service, mainTaskModels: bundle.evaluation, taskVault: bundle.taskVault, scheduledTasks: bundle.scheduled } : {};
 }
 
 /**
@@ -872,7 +884,16 @@ function createMainTaskBundle(
     ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),
     log: (message, fields) => logAgentd(message, fields ?? {}),
   });
-  return { service, evaluation, meetings, taskVault };
+  const scheduled = new ScheduledTaskRunner({
+    directory: join(config.appSupportDir, SCHEDULED_TASKS_DIRECTORY),
+    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir }),
+    evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
+    // Until the main agent has reported its model no tier resolves; the runner falls back instead of failing the job.
+    ready: () => evaluation.tierSelections() !== undefined,
+    ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),
+    log: (message, fields) => logAgentd(message, fields ?? {}),
+  });
+  return { service, evaluation, meetings, scheduled, taskVault };
 }
 
 function neutralHandoffContext(cwd: string): PickyContextPacket {

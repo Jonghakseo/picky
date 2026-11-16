@@ -202,6 +202,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
     case "saveSubagentRole":
       return { commandId: command.id, type: command.type, role: command.name, renamed: command.originalName && command.originalName !== command.name ? 1 : 0, tier: command.tier, promptChars: command.prompt.length };
+    case "runScheduledJob":
+      return { commandId: command.id, type: command.type, job: command.jobId, promptChars: command.prompt.length, timeoutMs: command.timeoutMs };
     case "generatePickleTitle":
       return { commandId: command.id, type: command.type, messageChars: command.message.length };
     case "summarizeMeetingTranscript":
@@ -286,8 +288,10 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
   }
 }
 
-/** The primary's answers to a model request another process made: meeting notes for the Host, a Pickle's name for its daemon. */
-function primaryModelAnswerLogFields(event: Extract<EventEnvelope, { type: "meetingSummaryResult" | "meetingCalendarEventsResult" | "meetingBriefingResult" | "meetingMaterialResult" | "meetingCandidatesResult" | "pickleTitleResult" }>): Record<string, string | number | undefined> {
+/** The primary's answers to a model request another process made: meeting notes for the Host, a Pickle's name for its daemon, a scheduled job's report for the Cron daemon's runner. */
+function primaryModelAnswerLogFields(event: Extract<EventEnvelope, { type: "meetingSummaryResult" | "meetingCalendarEventsResult" | "meetingBriefingResult" | "meetingMaterialResult" | "meetingCandidatesResult" | "pickleTitleResult" | "scheduledJobResult" }>): Record<string, string | number | undefined> {
+  // The report is the worker's account of the user's work, so only sizes are logged.
+  if (event.type === "scheduledJobResult") return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, unavailable: event.unavailable ? 1 : undefined, taskId: event.taskId, status: event.status, reason: event.reason, summaryChars: event.summary?.length, errorChars: event.error?.length };
   return event.type === "pickleTitleResult" ? pickleTitlesEventLogFields(event) : meetingNotesEventLogFields(event);
 }
 
@@ -359,7 +363,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, records: event.snapshot?.records.length, samples: event.snapshot?.usageSamples.length, errorChars: event.errorMessage?.length };
     case "subagentsResult": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, enabled: event.state ? (event.state.enabled ? 1 : 0) : undefined, roles: event.state?.roles.length, errorCode: event.errorCode };
     case "usageLimitsResult": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, providers: event.snapshot?.providers.length, errorChars: event.errorMessage?.length ?? undefined };
-    case "meetingSummaryResult": case "meetingCalendarEventsResult": case "meetingBriefingResult": case "meetingMaterialResult": case "meetingCandidatesResult": case "pickleTitleResult": return primaryModelAnswerLogFields(event);
+    case "meetingSummaryResult": case "meetingCalendarEventsResult": case "meetingBriefingResult": case "meetingMaterialResult": case "meetingCandidatesResult": case "pickleTitleResult": case "scheduledJobResult": return primaryModelAnswerLogFields(event);
     case "mainTasksUpdated": return { eventId: event.id, type: event.type, tasks: event.tasks.length, decisions: event.decisions.length };
     case "mainTaskModelPresets": return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };
     case "alarmsUpdated": case "alarmCommandResult": return { eventId: event.id, type: event.type, commandId: event.type === "alarmCommandResult" ? event.commandId : undefined, alarms: event.alarms.length };

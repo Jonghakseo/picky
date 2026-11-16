@@ -108,6 +108,33 @@ describe("installBundledPiCli", () => {
     }
   }, 90_000);
 
+  // The Cron daemon starts one fixed command for a user or project job. That one goes to a Task worker; nothing else does.
+  it("hands the Cron daemon's headless job run to the job runner, and runs Pi for every other call", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-pi-cli-"));
+    try {
+      const appSupportDir = join(root, "support with ' quote");
+      const fakeCli = join(root, "cli.js");
+      const fakeRunner = join(root, "runner.js");
+      await writeFile(fakeCli, "console.log(JSON.stringify({ ran: 'pi', args: process.argv.slice(2) }))\n");
+      await writeFile(fakeRunner, "console.log(JSON.stringify({ ran: 'runner', args: process.argv.slice(2), appSupportDir: process.env.PICKY_APP_SUPPORT_DIR, fallback: process.env.PICKY_CRON_FALLBACK_BIN }))\n");
+      const wrapper = await installBundledPiCli({ appSupportDir, env: {}, cliEntry: fakeCli, cronRunnerEntry: fakeRunner, extensionPaths: [] });
+      const env = { PATH: process.env.PATH };
+      const run = async (args: string[], extraEnv: NodeJS.ProcessEnv = {}) => JSON.parse((await execFileAsync(wrapper, args, { env: { ...env, ...extraEnv } })).stdout) as Record<string, unknown>;
+      const jobRun = ["-p", "--session", "/Users/me/.pi/agent/cron/runs/daily-backup/2026-11-16T01-31-50-943Z.session.jsonl", "@/Users/me/.pi/agent/cron/runs/daily-backup/run.prompt.md"];
+
+      expect(await run(jobRun)).toEqual({ ran: "runner", args: jobRun, appSupportDir, fallback: wrapper });
+      // The runner's own way back to a plain Pi.
+      expect(await run(jobRun, { PICKY_CRON_DIRECT: "1" })).toEqual({ ran: "pi", args: jobRun });
+      // A session job the daemon reopens, and a subagent's print run with a transcript of its own.
+      const sessionJob = ["--mode", "rpc", "--session", "/Users/me/.pi/agent/sessions/a.jsonl"];
+      expect(await run(sessionJob)).toEqual({ ran: "pi", args: sessionJob });
+      const subagent = ["-p", "--session", "/Users/me/.pi/agent/sessions/subagent.jsonl", "@/tmp/prompt.md"];
+      expect(await run(subagent)).toEqual({ ran: "pi", args: subagent });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("rewrites the wrapper in place so the LaunchAgent path survives an app update", async () => {
     const appSupportDir = await mkdtemp(join(tmpdir(), "picky-pi-cli-"));
     try {

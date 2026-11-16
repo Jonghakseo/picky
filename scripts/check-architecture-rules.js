@@ -394,6 +394,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "findMeetingActionCandidates",
   // A Pickle's daemon asks the primary to name the Pickle from its first message (Settings > Pickle names); the app never sends it.
   "generatePickleTitle",
+  // The Cron daemon's job runner asks the primary to run a scheduled job in a Task worker; the app never sends it.
+  "runScheduledJob",
 ]);
 const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "dockGroupsSnapshot",
@@ -438,6 +440,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "meetingCandidatesResult",
   // The primary's answer to `generatePickleTitle`, to the Pickle daemon that asked; the app never decodes it.
   "pickleTitleResult",
+  // The primary's answer to `runScheduledJob`, to the runner that asked; the app never decodes it.
+  "scheduledJobResult",
 ]);
 
 // Reads the `type: z.literal("...")` discriminators of a `const <name> = [ ... ]`

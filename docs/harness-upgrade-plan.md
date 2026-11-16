@@ -79,7 +79,7 @@ flowchart LR
 | 무엇 | 지금 | 근거 |
 | --- | --- | --- |
 | Cron | Picky가 설치·관리하는 큐레이션 npm 패키지 `@ryan_nookpi/pi-extension-cron` 0.6.0(MIT, ts·mjs 4,742줄, 테스트 없음). LaunchAgent `dev.pi.cron`이 데몬을 띄우고 30초마다 깬다. 저장은 `~/.pi/agent/cron/jobs.json`(v2, `jobs`와 `history`)이고 데몬은 틱마다 이 파일 전체를 다시 쓴다 | 패키지 `daemon.mjs` `TICK_INTERVAL_MS`, `application/cron-package-lifecycle.ts` |
-| 사용자·프로젝트 job | 데몬이 PATH의 `pi`로 헤드리스 `pi -p`를 띄운다. 번들 Pi가 아니다. 결과는 실행 로그 파일에만 남는다 | 패키지 `daemon.mjs`, `PI_CRON_PI_BIN` |
+| 사용자·프로젝트 job | 데몬이 `PI_CRON_PI_BIN`을 헤드리스(`-p`)로 띄운다. 2026-11-16부터 그 값이 Picky의 `picky-pi` 래퍼면 이 호출은 Task worker로 간다(5.3.1). 래퍼가 아닌 LaunchAgent(번들 Pi 이전에 설정한 것)는 여전히 사용자의 `pi`를 띄운다. 결과는 실행 로그 파일에만 남는다 | 패키지 `daemon.mjs`, `PI_CRON_PI_BIN`, `runtime/bundled-pi-cli.ts` |
 | 세션 job | 살아 있는 세션에는 소켓으로 보내고, 닫힌 세션은 `pi --mode rpc`로 연다. Pickle child가 잠든 동안은 Host가 패키지의 `session-delegate.mjs`를 동적 import해 lease를 쥔다. Host import 가드는 문자열 리터럴만 검사해서 이 import를 보지 못한다 | `host/cron-session-delegates.ts` `loadDelegateModule`, `scripts/check-architecture-rules.js` `checkHostImportBoundary` |
 | 동시 실행 | 상한 없음. job과 세션 단위로 중복만 막는다 | 패키지 `daemon.mjs` |
 | 놓친 실행 | 반복 job은 깨어난 뒤 한 번만 돈다. 한 번짜리 job은 늦게 한 번 돈다 | 패키지 `daemon.mjs` |
@@ -282,6 +282,41 @@ Host를 다른 기기로 옮기는 일은 이 문서의 범위가 아니다. 그
   | `pickle` | 대상 Pickle의 대화 안에 남는다 |
 
   이전한 사용자·프로젝트 job의 기본값은 `none`이다. 지금도 결과가 로그 파일에만 남기 때문이다. 대화에서 새로 만든 규칙은 사용자의 말("끝나면 알려 줘")에 따라 에이전트가 고른다. 보고가 `dropped`(할 일 없음)면 어느 경우든 알리지 않는다.
+
+### 5.3.1 먼저 옮긴 것: 헤드리스 실행을 Task worker로 (2026-11-16)
+
+단계 B 전체(Host가 규칙과 실행 기록을 갖는 것)는 그대로 남아 있다. 그 전에 사용자·프로젝트 job의 실행 프로세스만 Task worker로 바꿨다. 계기는 2026-11-16 오전의 실패다. LaunchAgent가 사용자의 `/usr/local/bin/pi`를 띄웠고, 그 Pi의 `~/.pi/agent/auth.json`에 남은 Anthropic refresh token은 Picky가 계정을 자기 저장소로 가져간 뒤 갱신하면서 무효가 돼 있었다. 슬랙 백업과 다운로드 집계가 도구를 한 번도 부르지 못하고 `invalid_grant`로 끝났다.
+
+스케줄러는 그대로 Cron 패키지의 데몬이다. 데몬은 job마다 `PI_CRON_PI_BIN -p --session <agent dir>/cron/runs/<job>/<run>.session.jsonl @<실행용 프롬프트>`를 띄우고, stdout·stderr·종료 코드를 실행 로그에 남기고, 종료 코드 0만 성공으로 치고, 시간 제한에 SIGTERM을 보낸다. 이 계약을 그대로 두고 띄워지는 쪽을 바꿨다.
+
+1. `picky-pi` 래퍼가 위 모양의 호출만 job runner(`dist/cron-job-runner.js`)로 넘긴다. 세션 job의 `--mode rpc` 호출과 서브에이전트 호출은 전처럼 번들 Pi다.
+2. runner가 Host의 세션 엔드포인트로 primary에 `runScheduledJob`(job ID, 실행용 프롬프트, 작업 폴더, 데몬의 시간 제한)을 보내고 `scheduledJobResult`를 기다린다.
+3. primary의 `ScheduledTaskRunner`가 자기 저장소(`scheduled-tasks`)에 Task를 만들어 돌린다. 메인 Task와 같은 worker 구성(번들 Pi, Picky의 계정과 모델 설정, MCP, 메모리, 읽기 전용 Google 도구)이고 Vault 도구는 없다. 메인 대화에는 나타나지 않는다.
+4. runner가 worker의 보고를 stdout에 쓰고 끝난다. `success`는 0, `failed`는 1, `blocked`는 2다.
+
+| 지키는 것 | 어떻게 |
+| --- | --- |
+| 중복 방지 | 데몬의 claim과 `running` 표시가 그대로다. primary도 같은 job ID의 실행이 돌고 있으면 새 실행을 거절한다(`busy`) |
+| 취소와 시간 제한 | 데몬의 SIGTERM으로 runner가 끝나면 연결이 닫히고, primary가 그 Task를 멈춘다. 데몬이 멈추지 못한 경우를 위해 primary도 데몬의 제한에 30초를 더한 시점에 멈춘다 |
+| 실행 상태와 오류 기록 | 데몬이 전과 같은 필드(`lastExitCode`, `lastRunLog`, `lastRunAt`)와 실행 로그를 쓴다. 로그의 stdout이 Pi의 출력에서 Task 보고(요약, 산출물, 검증, 막힌 이유)로 바뀐다 |
+| guard, 놓친 실행, 한 번짜리 job | 데몬이 한다. 바뀌지 않았다 |
+| 세션 job의 전달 | 바뀌지 않았다. 살아 있는 세션에는 소켓, 닫힌 세션에는 RPC, 잠든 child에는 Host의 lease다 |
+| 다시 보내지 않기(부록 A의 9번) | 요청이 나간 뒤 응답이 끊기면 runner는 실패로 끝난다. 다시 돌리지 않는다 |
+
+바뀐 것은 이렇다.
+
+- 모델이 Pi 설정의 기본 모델에서 Task의 `balanced` 단계 모델로 바뀐다. 5.8의 "번들 Pi와 Picky의 모델, 확장, MCP로 돈다"와 같다.
+- 동시에 도는 예약 Task는 2개까지다(5.3). 그보다 많으면 차례를 기다리고, 기다리는 시간도 데몬의 시간 제한에 들어간다.
+- worker는 `task_report`로만 끝난다. 사용자에게 묻는 도구는 없고, 결정이 필요하면 `blocked`로 보고해 그 실행은 실패로 남는다.
+- 실행의 대화 파일이 `runs/<job>/<run>.session.jsonl`이 아니라 `scheduled-tasks/<task>/session.jsonl`에 남는다. Hub의 사용량 통계는 이 폴더도 읽는다. 3일 뒤 primary가 시작할 때 지운다.
+
+Task를 시작하지 못했고 앞으로도 시작하지 않을 때만 runner가 같은 인자로 번들 Pi를 헤드리스로 돌린다. Picky가 꺼져 있을 때(연결 파일이 없거나 연결이 안 될 때), primary가 명령을 거절했을 때, 메인 에이전트가 아직 모델을 알리지 않았을 때다. 이때도 `picky-pi`가 Picky의 인증 파일을 쓰므로 위 실패는 나지 않는다. 앱이 꺼져 있어도 예약이 돈다는 지금의 약속(4.5) 때문에 남겼고, 단계 B에서 Host가 실행을 가지면 없앤다.
+
+알려진 한계.
+
+- `PI_CRON_PI_BIN`이 `picky-pi`가 아닌 LaunchAgent는 그대로다. Picky는 시작할 때 있는 LaunchAgent를 고치지 않는다(5.7). Hub에서 Cron을 다시 설정해야 래퍼로 바뀐다.
+- runner가 응답을 기다리는 동안 primary가 다시 시작하면 그 Task는 `interrupted`로 남고, runner는 데몬의 시간 제한까지 기다리다 실패로 끝난다.
+- 실행 기록 화면과 `delivery`(5.3)는 아직 없다. 결과는 전처럼 실행 로그에서 본다.
 
 ### 5.4 놓친 실행
 

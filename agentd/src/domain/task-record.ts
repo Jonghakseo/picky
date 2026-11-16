@@ -5,6 +5,8 @@
 export type TaskTier = "fast" | "balanced" | "powerful";
 /** Under the app support directory: the Tasks that work for meetings (gathering for a briefing, reading a material's link), apart from the main agent's `main-tasks`. */
 export const MEETING_TASKS_DIRECTORY = "meeting-tasks";
+/** Under the app support directory: the Tasks that run scheduled jobs for the Cron daemon (`application/scheduled-tasks.ts`). */
+export const SCHEDULED_TASKS_DIRECTORY = "scheduled-tasks";
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export interface ModelSelection {
   provider: string;

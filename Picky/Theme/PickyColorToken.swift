@@ -127,6 +127,18 @@ nonisolated enum PickyColorPlace: String, CaseIterable, Sendable {
     case hub
     /// The label of a filled Hub button.
     case hubActionFill
+
+    /// Whether Picky still draws some text there with the system's own text color: controls the system
+    /// draws whole, the hint in a text field, a label a view left at its default. That text follows the
+    /// appearance (dark in light appearance, light in dark) and no token changes it, so the backgrounds
+    /// of such a place have to stay readable for it (`PickyThemeReport.appearanceMismatches`). A place
+    /// whose every text is a token is free of this; nothing proves that of a whole window yet.
+    var carriesSystemText: Bool {
+        switch self {
+        case .hud, .hub: true
+        case .code, .codeEmphasis, .accentFill, .notificationChip, .composer, .hubActionFill: false
+        }
+    }
 }
 
 /// How well a text has to stand out. Under `floor` it cannot be read and the theme is refused; under

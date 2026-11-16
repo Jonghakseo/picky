@@ -272,7 +272,15 @@ scripts/vm-theme-e2e/run.sh     # 필요할 때. pre-push와 릴리즈 게이트
 - 채움 위 글자의 기준이 2인 이유: Picky 자신의 Hub 버튼 글자가 다크의 hover 채움 위에서 2.35다. 기본 팔레트는 모든 쌍에서 거절 기준을 넘고, 테스트가 이를 지킨다.
 - Hub의 위험·경고 글자는 독의 `destructiveText`, `warningText`다. Hub만 어둡게 바꾸는 테마는 이 두 색 때문에 거절된다. 두 창을 같이 바꿔야 한다.
 - 상태색(`destructive`, `warning`, `success`, `info`와 그 글자색) 둘이 거의 같은 색이 되면 적용하되 보고한다.
-- 이 표가 보지 않는 조합이 아직 있다. Hub의 일부 화면이 독의 글자 토큰으로 그리고, 토큰이 아닌 색으로 그리는 글자도 있다(12.5절).
+- 이 표가 보지 않는 조합이 아직 있다. Hub의 일부 화면이 독의 글자 토큰으로 그린다(12.5절).
+
+**시스템이 칠하는 글자.** 토큰이 아닌 색으로 그리는 글자가 남아 있다. 시스템이 통째로 그리는 컨트롤(테두리 있는 버튼, 메뉴, 분할 컨트롤), 입력란의 안내 글자, 색을 주지 않아 기본값으로 남은 라벨이다(12.5절의 표지 테마 렌더로 찾았다). 이 글자는 테마가 아니라 외관을 따른다. 라이트에서는 어둡고 다크에서는 밝다. 그래서 `hud`와 `hub` 자리의 바탕은 그 외관의 시스템 글자색(라이트 검정 85%, 다크 흰색 85%. macOS 27의 `NSColor.labelColor`를 읽은 값이고, Apple 문서는 [용도](https://developer.apple.com/documentation/appkit/nscolor/labelcolor)만 적는다)과 3:1을 넘어야 하고, 못 넘으면 거절한다.
+
+- 뜻은 이렇다. **테마의 `light` 값은 밝은 쪽, `dark` 값은 어두운 쪽이어야 한다.** 색 하나를 문자열로 주면 두 외관에 같이 들어가므로, 어두운 표면을 문자열 하나로 주면 라이트 쪽에서 거절된다. 어두운 모습은 `dark` 값에 넣고 Picky의 화면 모양을 다크로 둔다.
+- 거절 문장은 고칠 색과 방향을 말한다. `surface1 is too dark for light appearance: ... Keep the light value light and put dark colors in the dark value.` 경로는 `colors.surface1.light`다.
+- 옅은 틴트(`accentSubtle`)는 밑에 깔린 표면만큼 어둡다. 밝기를 정하는 층(불투명도 50% 이상인 첫 층)을 원인으로 적고, 같은 원인은 한 번만 알린다.
+- 글자가 전부 토큰인 자리(`code`, `composer`, 채움 위 글자)에는 이 규칙이 없다. 창 전체가 그런지는 아직 증명하지 못했다.
+
 
 ### 7.2 되돌리기
 
@@ -333,7 +341,7 @@ scripts/vm-theme-e2e/run.sh     # 필요할 때. pre-push와 릴리즈 게이트
 
 - 색과 이미지 슬롯만 바뀐다. 글꼴, 크기, 간격, 반경, 배치는 그대로다.
 - 테마 밖의 색: 터미널(SwiftTerm 자체 팔레트), 화면 위 커서와 활동 칩, 취소 pill, 가이드 pill, 리포트·터미널 패널 배경(`PickyAppearancePanelChrome`), 그림자, 외부 브랜드 색. 색 참조로는 149곳(4.3%)이다.
-- 이 149곳에 잡히지 않은 테마 밖 색이 있다. 입력창에 치는 글자와 말풍선의 링크는 시스템 색이고, 독의 진행 중 색은 고정 파랑이다. 입력 글자는 검사를 통과한 테마에서 보이지 않을 수 있다(12.5절).
+- 이 149곳에 잡히지 않은 테마 밖 색이 있다. 시스템이 칠하는 글자(7.1절)와 독의 진행 중 색(고정 파랑)이다. 시스템이 칠하는 글자는 테마로 바꿀 수 없고, 읽을 수 없게 만드는 테마는 거절된다. 그래서 라이트 외관에서 독이나 Hub를 어둡게 하는 테마는 만들 수 없다. 어두운 모습은 `dark` 값과 다크 화면 모양으로 낸다.
 - Hub 설정의 드롭다운과 일부 행은 독 토큰으로 그린다. 독만 바꾸는 테마가 Hub 설정을 바꾸고, 검사는 이 조합을 보지 않는다(12.5절).
 - `background`는 한 곳, `hub.brand`는 쓰이는 곳이 없는데 토큰 목록의 설명은 그렇게 말하지 않는다(12.5절).
 - 테마 밖의 그림: 앱 아이콘, 연동 서비스 로고, SF Symbol로 그리는 일반 아이콘.
@@ -504,6 +512,7 @@ scripts/vm-theme-e2e/run.sh     # 필요할 때. pre-push와 릴리즈 게이트
 | **입력창에 치는 글자가 테마 밖이다.** 두 입력창이 시스템 색 `labelColor`로 그린다(`PickyConversationComposerView.swift:551`, `PickyHubConversationComposer.swift:40`). 테마로 바꿀 수 없고 검사도 보지 못한다. | 실측 값은 라이트 `#000000D8`, 다크 `#FFFFFFD8`. 글자 토큰을 전부 자홍색으로 바꾼 테마에서 입력창 렌더가 기본 모습과 바이트까지 같았다. 위 테마에서 입력 글자의 대비는 1.07이고 렌더에서 글자가 보이지 않았다. 색 문자열 하나로 두 외관을 같이 칠하는 테마도 한쪽 외관에서 같은 일이 생긴다(바탕은 테마 색, 글자는 그 외관의 시스템 색). 이 경우는 실행해 보지 않았다. |
 | **Hub 설정이 독 토큰으로 그린다.** 검사는 Hub 표면 위의 독 토큰 중 `destructiveText`, `warningText`만 본다. | 위 테마에서 Hub 표면 위 대비: `textPrimary` 1.06, `textSecondary` 1.42, `successText` 1.46, `accentText` 1.73. 생산 설정 화면 렌더에서 음성 인식 안내 상자가 검은 판이 되고 제목이 사라졌고, 꺼진 드롭다운의 글자가 사라졌고, 드롭다운이 전부 검은 상자가 됐다. |
 | **말풍선의 링크가 테마 밖이다.** `PickyMarkdownInlineTextView`는 링크에 `accentText`를 주지만 `linkTextAttributes`를 정하지 않는다. 링크 속성은 임시 속성으로 덧씌워진다([NSTextView.linkTextAttributes](https://developer.apple.com/documentation/appkit/nstextview/linktextattributes)). 기본값은 문서에 적혀 있지 않다. | 기본 모습, 위 테마, 자홍색 테마에서 링크 글자의 픽셀이 같은 색(`#094FD1`)이었다. 보고서 쪽(`PickyReadingText.swift:92`)은 속성을 정해서 `accentText`를 따른다. |
+| **시스템 색으로 그리는 글자가 더 있다(구현 중에 찾음).** 글자 토큰을 전부 자홍색으로 바꾼 테마로 갤러리 1,066장을 렌더하고 자홍색이 아닌 글자를 찾았다. | 모델 범위 팝오버의 글자 전부, Hub 캘린더의 날짜 머리글, 회의 카드와 보관함 검색란의 안내 글자, PR 팝오버와 도구 기록의 메뉴 라벨·화살표, 예약 시각 팝오버의 시스템 버튼. 색을 주지 않은 SwiftUI 글자와 시스템이 그리는 컨트롤이다. 7.1절의 "시스템이 칠하는 글자" 규칙으로 읽을 수 없게 되는 테마를 거절한다. |
 | **설명과 다른 토큰이 둘 있다.** `background`는 독의 안 읽음 배지 테두리 한 곳에만 쓰이고, `hub.brand`는 쓰이는 곳이 없다. | `picky ui-theme-tokens`는 각각 "Deepest background: card canvas and window fills", "Brand mark color in the Hub"라고 알려 준다. Hub 로고는 이미지 슬롯(`logo.hub`)이다. |
 
 7.2절에 적었던 "설정 화면은 어떤 테마에서도 읽을 수 있다"는 틀렸고, 고쳤다. 되돌리기 행과 확인창은 Hub 토큰과 `destructiveText`만 쓴다. 위 테마의 설정 화면 렌더에서 되돌리기 행은 읽혔다. 확인창은 렌더하지 않았다.
@@ -594,8 +603,8 @@ B안으로 진행한다(2026-11-16 결정). 기본 모습의 작은 변화도 �
 
 | 단계 | 한 일 | 새 토큰 | 기본 모습에서 달라진 것 | 렌더 비교 (1,013장, 흔들리는 53장 제외) |
 | --- | --- | --- | --- | --- |
-| 표 | 역할과 자리, 연쇄, 외관별 기준, 검사 생성(7.1절) | 없음 | 없음. 호출부를 바꾸지 않았다 | 하지 않음. 팔레트 기록 테스트가 값을 지킨다 |
-| 1 | 입력창, 입력 글자, 링크, 죽은 키 | `composer.background`, `composer.backgroundIdle`, `composer.border`, `composer.borderFocused`, `composer.text`, `composer.placeholder`, `link` | 피클 입력창과 Hub 대화 입력창에 치는 글자가 시스템 색에서 `textPrimary`·`hub.textPrimary`로(라이트 `#272727` → `#1A1C1B`). 말풍선의 링크가 시스템 링크색에서 `accentText`로(밑줄은 그대로). 피드백 입력란의 전송 중 글자가 `textSecondary`로 | 테마 없음: 글자를 친 입력창 장면 5장만, 글자 픽셀만 다르다. 탐침 테마: 같은 5장만 다르다 |
+| 표 | 역할과 자리, 연쇄, 외관별 기준, 검사 생성(7.1절, `37bb79c31`) | 없음 | 없음. 호출부를 바꾸지 않았다 | 하지 않음. 팔레트 기록 테스트가 값을 지킨다 |
+| 1 | 입력창, 입력 글자, 링크, 죽은 키 (`26d7009b1`) | `composer.background`, `composer.backgroundIdle`, `composer.border`, `composer.borderFocused`, `composer.text`, `composer.placeholder`, `link` | 피클 입력창과 Hub 대화 입력창에 치는 글자가 시스템 색에서 `textPrimary`·`hub.textPrimary`로(라이트 `#272727` → `#1A1C1B`). 말풍선의 링크가 시스템 링크색에서 `accentText`로(밑줄은 그대로). 피드백 입력란의 전송 중 글자가 `textSecondary`로 | 테마 없음: 글자를 친 입력창 장면 5장만, 글자 픽셀만 다르다. 탐침 테마: 같은 5장만 다르다 |
 
 1단계에서 같이 한 일:
 

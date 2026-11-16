@@ -389,7 +389,7 @@ struct PickyConversationCardView: View {
 
     private var cardBackground: some View {
         RoundedRectangle(cornerRadius: DS.CornerRadius.panel, style: .continuous)
-            .fill(DS.Colors.surface1.opacity(cardBackgroundOpacity))
+            .fill(DS.Colors.Card.background.opacity(cardBackgroundOpacity))
             .overlay(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.panel, style: .continuous)
                     .stroke(cardBorderColor, lineWidth: isFileDropTargeted ? 1.3 : 1)
@@ -397,8 +397,9 @@ struct PickyConversationCardView: View {
             .shadow(color: .black.opacity(cardShadowOpacity), radius: PickyHUDExpansion.cardShadowRadius, y: PickyHUDExpansion.cardShadowYOffset)
     }
 
+    /// Relative to the card's own fill, which is 95% opaque without a theme: a preview draws 82%.
     private var cardBackgroundOpacity: Double {
-        isPreviewMode ? 0.82 : 0.95
+        isPreviewMode ? 0.82 / 0.95 : 1
     }
 
     private var cardShadowOpacity: Double {
@@ -413,15 +414,15 @@ struct PickyConversationCardView: View {
     private var statusColor: Color {
         switch session.status {
         case .running:
-            return DS.Colors.info
+            return DS.Colors.PickleStatus.running
         case .completed:
-            return DS.Colors.success
+            return DS.Colors.PickleStatus.completed
         case .waiting_for_input:
-            return DS.Colors.warning
+            return DS.Colors.PickleStatus.waiting
         case .failed:
-            return DS.Colors.destructiveText
+            return DS.Colors.PickleStatus.failed
         case .blocked:
-            return DS.Colors.warningText
+            return DS.Colors.PickleStatus.blocked
         case .queued, .cancelled:
             return DS.Colors.textTertiary
         }

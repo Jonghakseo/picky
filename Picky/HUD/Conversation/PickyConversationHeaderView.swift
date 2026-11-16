@@ -720,15 +720,15 @@ enum PickyConversationStatusTone: Equatable {
     var color: Color {
         switch self {
         case .info:
-            return DS.Colors.info
+            return DS.Colors.PickleStatus.running
         case .success:
-            return DS.Colors.success
+            return DS.Colors.PickleStatus.completed
         case .warning:
-            return DS.Colors.warning
+            return DS.Colors.PickleStatus.waiting
         case .destructiveText:
-            return DS.Colors.destructiveText
+            return DS.Colors.PickleStatus.failed
         case .warningText:
-            return DS.Colors.warningText
+            return DS.Colors.PickleStatus.blocked
         case .textTertiary:
             return DS.Colors.textTertiary
         }

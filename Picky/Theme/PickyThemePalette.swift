@@ -166,6 +166,7 @@ nonisolated struct PickyThemeReport: Equatable, Sendable {
     private static let statusGroups: [[PickyColorToken]] = [
         [.destructive, .warning, .success, .info],
         [.destructiveText, .warningText, .successText],
+        [.statusRunning, .statusWaiting, .statusBlocked, .statusCompleted, .statusFailed],
     ]
 
     /// Under this distance (sRGB, 0 to 255 per channel) two status colors read as the same color.

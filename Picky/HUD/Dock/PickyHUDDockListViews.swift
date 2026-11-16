@@ -645,9 +645,9 @@ struct PickyHUDDockSessionRow: View {
         let shape = RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous)
         return ZStack(alignment: .leading) {
             shape.fill(
-                isDragging ? DS.Colors.surface3
-                    : isSelected ? DS.Colors.accentSubtle
-                    : isHovered ? DS.Colors.surface2 : Color.clear
+                isDragging ? DS.Colors.DockRow.dragging
+                    : isSelected ? DS.Colors.DockRow.selected
+                    : isHovered ? DS.Colors.DockRow.hover : Color.clear
             )
             shape.fill(DS.Colors.success.opacity(0.24 * completionFlashIntensity))
             if isScreenContextTarget {
@@ -1054,9 +1054,9 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
         let collapsedChipTint = orientation == .horizontal && group.isCollapsed
         return ZStack {
             shape.fill(
-                isDropTargeted ? DS.Colors.accentSubtle
-                    : showsActions ? DS.Colors.surface2
-                    : isSelected ? DS.Colors.accentSubtle
+                isDropTargeted ? DS.Colors.DockRow.selected
+                    : showsActions ? DS.Colors.DockRow.hover
+                    : isSelected ? DS.Colors.DockRow.selected
                     : collapsedChipTint ? group.color.accent.opacity(0.08) : Color.clear
             )
             if isDropTargeted {
@@ -1226,7 +1226,7 @@ struct PickyHUDDockEmptyGroupPlaceholder: View {
     }
 
     private var rowFill: Color {
-        isDropTargeted ? DS.Colors.accentSubtle : isHovered ? DS.Colors.surface2 : Color.clear
+        isDropTargeted ? DS.Colors.DockRow.selected : isHovered ? DS.Colors.DockRow.hover : Color.clear
     }
 
     private var verticalRow: some View {
@@ -1344,7 +1344,7 @@ struct PickyHUDDockEmptyGroupPlaceholder: View {
         .frame(width: horizontalFrameWidth, height: horizontalFrameHeight)
         .background(
             RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous)
-                .fill(isDropTargeted ? DS.Colors.accentSubtle : Color.clear)
+                .fill(isDropTargeted ? DS.Colors.DockRow.selected : Color.clear)
                 .padding(chromeInset)
         )
         .overlay(

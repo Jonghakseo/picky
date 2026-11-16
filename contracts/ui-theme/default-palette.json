@@ -402,6 +402,22 @@
     "status.failed": {
       "light": "#CC2329FF",
       "dark": "#FF6369FF"
+    },
+    "hub.sidebar.background": {
+      "light": "#F9FAFFFF",
+      "dark": "#1C1F24FF"
+    },
+    "hub.card.background": {
+      "light": "#F9FAFFFF",
+      "dark": "#1C1F24FF"
+    },
+    "hub.link": {
+      "light": "#5284FFFF",
+      "dark": "#6699FFFF"
+    },
+    "hub.button.background": {
+      "light": "#5284FFFF",
+      "dark": "#6699FFFF"
     }
   }
 }

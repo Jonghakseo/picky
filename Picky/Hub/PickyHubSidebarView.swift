@@ -94,7 +94,7 @@ struct PickyHubSidebarView: View {
         .padding(.bottom, 18)
         .frame(width: PickyHubTheme.Layout.sidebarWidth, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(PickyHubTheme.Colors.surface)
+        .background(PickyHubTheme.Colors.sidebarBackground)
         .overlay(alignment: .trailing) {
             Rectangle()
                 .fill(PickyHubTheme.Colors.borderSoft)

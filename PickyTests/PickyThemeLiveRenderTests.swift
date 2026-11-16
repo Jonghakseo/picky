@@ -149,6 +149,8 @@ struct PickyThemeLiveRenderTests {
         (.hubDanger, { PickyHubTheme.Colors.danger }), (.hubDangerTint, { PickyHubTheme.Colors.dangerTint }),
         (.hubWarning, { PickyHubTheme.Colors.warning }), (.hubCodeText, { PickyHubTheme.Colors.codeText }),
         (.hubBadgeText, { PickyHubTheme.Colors.badgeText }),
+        (.hubSidebarBackground, { PickyHubTheme.Colors.sidebarBackground }), (.hubCardBackground, { PickyHubTheme.Colors.cardBackground }),
+        (.hubLink, { PickyHubTheme.Colors.link }), (.hubButtonBackground, { PickyHubTheme.Colors.buttonBackground }),
         (.hubBarTrack, { PickyHubTheme.Colors.barTrack }),
     ]
 

@@ -40,6 +40,7 @@ nonisolated enum PickyColorToken: Int, CaseIterable, Sendable {
     case hubNavHighlight, hubModal, hubModalBackdrop, hubBorder, hubBorderSoft
     case hubTextPrimary, hubTextSecondary, hubTextTertiary, hubMuted, hubTextOnAction
     case hubSuccess, hubSuccessBackground, hubDanger, hubDangerTint, hubWarning, hubCodeText, hubBadgeText, hubBarTrack
+    case hubSidebarBackground, hubCardBackground, hubLink, hubButtonBackground
 
     /// The name of the token in a theme document, such as `surface1` or `hub.canvas`.
     var key: String { Self.definitions[rawValue].key }
@@ -349,6 +350,10 @@ nonisolated extension PickyColorToken {
         .init(.hubCodeText, "hub.codeText", .hub, .fixed(light: "#1D4ED8", dark: "#9DC2FF"), .text(.body, in: .hub), "Code blocks in Hub documents: the conversation, inbox items, and meeting notes"),
         .init(.hubBadgeText, "hub.badgeText", .hub, .fixed(light: "#595959", dark: "#B8BDC4"), .text(.quiet, in: .hub), "Neutral badge text in the Hub"),
         .init(.hubBarTrack, "hub.barTrack", .hub, .fixed(light: "#E6E9F2", dark: "#2B3038"), .fill, "Chart bar track in the Hub"),
+        .init(.hubSidebarBackground, "hub.sidebar.background", .hub, .following(.hubSurface), .background(in: .hub, over: .hubCanvas), "Fill of the Hub sidebar"),
+        .init(.hubCardBackground, "hub.card.background", .hub, .following(.hubSurface), .background(in: .hub, over: .hubCanvas), "Fill of Hub cards: settings cards, page cards, lists"),
+        .init(.hubLink, "hub.link", .hub, .following(.hubAction), .text(.quiet, in: .hub), "Text links in the Hub and links in its documents"),
+        .init(.hubButtonBackground, "hub.button.background", .hub, .following(.hubAction), .background(in: .hubActionFill), "Fill of the Hub's primary buttons"),
     ]
 
     /// Tokens that read as one control. A theme that changes some of them and not the rest

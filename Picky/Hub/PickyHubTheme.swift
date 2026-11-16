@@ -58,6 +58,12 @@ enum PickyHubTheme {
         static var badgeText: Color { .themed(.hubBadgeText) }
         /// Chart bar track.
         static var barTrack: Color { .themed(.hubBarTrack) }
+
+        // Parts with a color of their own. Each draws the general Hub color above until a theme sets it.
+        static var sidebarBackground: Color { .themed(.hubSidebarBackground) }
+        static var cardBackground: Color { .themed(.hubCardBackground) }
+        static var link: Color { .themed(.hubLink) }
+        static var buttonBackground: Color { .themed(.hubButtonBackground) }
     }
 
     enum Typography {

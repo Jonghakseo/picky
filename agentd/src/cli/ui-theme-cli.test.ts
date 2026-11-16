@@ -15,9 +15,9 @@ import {
 } from "./ui-theme-cli.js";
 
 const TOKENS: UiThemeToken[] = [
-  { token: "surface1", group: "surface", summary: "Cards, panels, and the dock shell", light: "#FFFFFF", dark: "#171918", defaultLight: "#FFFFFF", defaultDark: "#171918", customized: false },
+  { token: "surface1", group: "surface", kind: "background", summary: "Cards, panels, and the dock shell", light: "#FFFFFF", dark: "#171918", defaultLight: "#FFFFFF", defaultDark: "#171918", customized: false, carries: ["textPrimary"] },
   { token: "accent", group: "action", summary: "Primary action fill: buttons and switches", light: "#B45309", dark: "#B45309", defaultLight: "#2563EB", defaultDark: "#2563EB", customized: true },
-  { token: "dockShellScrim", group: "surface", summary: "Near-solid layer over the dock material", light: "#FFFFFFF0", dark: "#171918F0", defaultLight: "#FFFFFFF0", defaultDark: "#171918F0", customized: false, follows: "surface1" },
+  { token: "dockShellScrim", group: "surface", summary: "Near-solid layer over the dock material", light: "#FFFFFFF0", dark: "#171918F0", defaultLight: "#FFFFFFF0", defaultDark: "#171918F0", customized: false, kind: "background", follows: "surface1 at 94% opacity" },
 ];
 
 const REPORT = {
@@ -149,11 +149,12 @@ describe("picky ui-theme-reset and ui-theme-show", () => {
 });
 
 describe("picky ui-theme-tokens", () => {
-  it("lists each color with its values now, Picky's own values when a theme changed it, and where it shows", () => {
+  it("lists each color with its values now, Picky's own values when a theme changed it, what it paints, and what it follows", () => {
     expect(formatThemeTokens(TOKENS)).toBe([
-      "surface1        #FFFFFF / #171918  surface: Cards, panels, and the dock shell",
+      "surface1        #FFFFFF / #171918  surface, background: Cards, panels, and the dock shell",
+      // An app that does not say what a color paints still gets its line.
       "accent          #B45309 / #B45309 (Picky: #2563EB / #2563EB)  action: Primary action fill: buttons and switches",
-      "dockShellScrim  #FFFFFFF0 / #171918F0  surface: Near-solid layer over the dock material Follows surface1 unless set.",
+      "dockShellScrim  #FFFFFFF0 / #171918F0  surface, background: Near-solid layer over the dock material. Follows surface1 at 94% opacity unless set.",
     ].join("\n"));
   });
 

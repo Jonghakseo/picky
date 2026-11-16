@@ -53,21 +53,32 @@ nonisolated struct PickyThemePalette: Equatable, Sendable {
         PickyColorToken.allCases.filter { customizedLight.contains($0.rawValue) || customizedDark.contains($0.rawValue) }
     }
 
+    /// The token whose value decides `token`'s color in that appearance: the token itself when the theme
+    /// sets it or Picky gives it a value of its own, otherwise the one it follows, through every link.
+    func source(of token: PickyColorToken, dark isDark: Bool) -> PickyColorToken {
+        var current = token
+        while !isCustomized(current, dark: isDark), let base = current.definition.value.base(dark: isDark) {
+            current = base.token
+        }
+        return current
+    }
+
     private static func resolve(_ overrides: [Int: PickyThemeRGBA], dark: Bool) -> [PickyThemeRGBA] {
         var colors = [PickyThemeRGBA?](repeating: nil, count: PickyColorToken.definitions.count)
-        for definition in PickyColorToken.definitions {
-            let index = definition.token.rawValue
+        // Every token comes after the ones it follows, so each base is settled when it is asked for.
+        for token in PickyColorToken.resolutionOrder {
+            let index = token.rawValue
             if let override = overrides[index] {
                 colors[index] = override
-            } else if case .fixed(let lightValue, let darkValue) = definition.value {
-                colors[index] = dark ? darkValue : lightValue
+                continue
             }
-        }
-        // A derived token follows a fixed one, so one more pass settles all of them.
-        for definition in PickyColorToken.definitions {
-            let index = definition.token.rawValue
-            guard colors[index] == nil, case .derived(let base, let lightAlpha, let darkAlpha) = definition.value else { continue }
-            colors[index] = colors[base.rawValue]?.fading(to: dark ? darkAlpha : lightAlpha)
+            switch token.definition.value {
+            case .fixed(let lightValue, let darkValue):
+                colors[index] = dark ? darkValue : lightValue
+            case .follows(let lightBase, let darkBase):
+                let base = dark ? darkBase : lightBase
+                colors[index] = colors[base.token.rawValue]?.fading(to: base.alpha)
+            }
         }
         return colors.map { $0 ?? PickyThemeRGBA(red: 1, green: 0, blue: 1) }
     }
@@ -80,13 +91,20 @@ nonisolated struct PickyThemeContrastFinding: Equatable, Sendable {
     let dark: Bool
     let ratio: Double
     let minimum: Double
+    /// The tokens that decide the two colors (`PickyThemePalette.source`): the pair itself, or what each
+    /// follows when the theme does not set it.
+    let foregroundSource: PickyColorToken
+    let backgroundSource: PickyColorToken
 
     var appearanceName: String { dark ? "dark" : "light" }
 
     var message: String {
-        String(
+        func name(_ token: PickyColorToken, _ source: PickyColorToken) -> String {
+            token == source ? token.key : "\(token.key) (follows \(source.key))"
+        }
+        return String(
             format: "%@ on %@ has a contrast of %.2f in %@ appearance; it needs %.1f.",
-            foreground.key, background.key, ratio, appearanceName, minimum)
+            name(foreground, foregroundSource), name(background, backgroundSource), ratio, appearanceName, minimum)
     }
 }
 
@@ -118,56 +136,6 @@ nonisolated struct PickyThemeReport: Equatable, Sendable {
     /// Status colors the theme made hard to tell apart. Applied; whoever made it should look again.
     let lookAlikes: [PickyThemeLookAlike]
 
-    /// Text a person reads, with what is under it. Under `floor` the text cannot be read and the theme is
-    /// refused; under `recommended` it is reported.
-    private struct Check {
-        let foreground: PickyColorToken
-        /// The surface the text sits on, then the surfaces under that one.
-        let surfaces: [PickyColorToken]
-        let floor: Double
-        let recommended: Double
-    }
-
-    /// Where the dock, conversations, popovers, and the review window draw text. `accentSubtle` is the
-    /// selected answer of a question and the user's message bubble; the dock shell lies over the desktop.
-    private static let hudSurfaces: [[PickyColorToken]] = [
-        [.background], [.surface1, .background], [.surface2, .background], [.surface3, .background],
-        [.surface4, .background], [.accentSubtle, .surface1, .background], [.dockShellScrim],
-    ]
-
-    /// Where the Hub draws text, on its own canvas.
-    private static let hubSurfaces: [[PickyColorToken]] = [
-        [.hubCanvas], [.hubSurface, .hubCanvas], [.hubModal, .hubCanvas],
-        [.hubNavHighlight, .hubSurface, .hubCanvas], [.hubActionTint, .hubCanvas],
-    ]
-
-    /// Every text color against every surface of its window, not the pairs some view happens to use
-    /// today: a color alone can hide what an approval, a question, or a dialog says, and the next view
-    /// may put the same text on another surface. 3:1 is the WCAG minimum for large text and 4.5:1 for
-    /// normal text (WCAG 2.2, 1.4.3). Quiet text and labels on fills get 2: Picky's own Hub button
-    /// label sits at 2.4 on its hover fill in dark appearance.
-    private static let checks: [Check] = {
-        var checks: [Check] = []
-        func add(_ texts: [PickyColorToken], on surfaces: [[PickyColorToken]], floor: Double, recommended: Double) {
-            for text in texts {
-                for stack in surfaces {
-                    checks.append(Check(foreground: text, surfaces: stack, floor: floor, recommended: recommended))
-                }
-            }
-        }
-        add([.textPrimary, .textBody, .textSecondary, .accentText, .destructiveText, .successText, .warningText, .codeText],
-            on: hudSurfaces, floor: 3, recommended: 4.5)
-        add([.textTertiary, .info, .cautionText], on: hudSurfaces, floor: 2, recommended: 3)
-        // The Hub draws its danger and warning text with the dock's colors.
-        add([.hubTextPrimary, .hubTextSecondary, .destructiveText, .warningText, .hubSuccess],
-            on: hubSurfaces, floor: 3, recommended: 4.5)
-        add([.hubTextTertiary, .hubAction, .hubBadgeText], on: hubSurfaces, floor: 2, recommended: 3)
-        add([.textOnAccent], on: [[.accent], [.accentHover]], floor: 2, recommended: 3)
-        add([.notificationText], on: [[.notification]], floor: 2, recommended: 3)
-        add([.hubTextOnAction], on: [[.hubAction], [.hubActionHover]], floor: 2, recommended: 3)
-        return checks
-    }()
-
     /// Colors that say what happened. Two of them looking alike hides which one it was.
     private static let statusGroups: [[PickyColorToken]] = [
         [.destructive, .warning, .success, .info],
@@ -184,22 +152,35 @@ nonisolated struct PickyThemeReport: Equatable, Sendable {
         images = document?.images ?? [:]
         customized = palette.customizedTokens
 
+        // Every text against every background of the places they share (`PickyColorToken.readingPairs`),
+        // not the pairs some view happens to use today: a color alone can hide what an approval, a
+        // question, or a dialog says, and the next view may put the same text on another background.
         var unreadable: [PickyThemeContrastFinding] = []
         var lowContrast: [PickyThemeContrastFinding] = []
-        for check in Self.checks {
-            guard let surface = check.surfaces.first else { continue }
+        // A token that follows another repeats its trouble on every pair it takes part in. One finding
+        // per cause (the two tokens that decide the colors) is what the author has to fix; a pair that is
+        // worse than what was said about its cause is still said.
+        var unreadableCauses: Set<[Int]> = []
+        var reportedCauses: Set<[Int]> = []
+        for pair in PickyColorToken.readingPairs {
+            guard let background = pair.backgrounds.first else { continue }
             for dark in [false, true] {
-                if onlyCustomized, !([check.foreground] + check.surfaces).contains(where: { palette.changes($0, dark: dark) }) {
+                if onlyCustomized, !([pair.text] + pair.backgrounds).contains(where: { palette.changes($0, dark: dark) }) {
                     continue
                 }
-                let ratio = Self.contrast(of: check.foreground, over: check.surfaces, in: palette, dark: dark)
-                if ratio < check.floor {
-                    unreadable.append(.init(
-                        foreground: check.foreground, background: surface, dark: dark, ratio: ratio, minimum: check.floor))
-                } else if ratio < check.recommended {
-                    lowContrast.append(.init(
-                        foreground: check.foreground, background: surface, dark: dark, ratio: ratio, minimum: check.recommended))
-                }
+                let ratio = Self.contrast(of: pair.text, over: pair.backgrounds, in: palette, dark: dark)
+                guard ratio < pair.level.recommended else { continue }
+                let textSource = palette.source(of: pair.text, dark: dark)
+                let backgroundSource = palette.source(of: background, dark: dark)
+                let cause = [textSource.rawValue, backgroundSource.rawValue, dark ? 1 : 0]
+                let isUnreadable = ratio < pair.level.floor
+                guard isUnreadable ? unreadableCauses.insert(cause).inserted : !reportedCauses.contains(cause) else { continue }
+                reportedCauses.insert(cause)
+                let finding = PickyThemeContrastFinding(
+                    foreground: pair.text, background: background, dark: dark, ratio: ratio,
+                    minimum: isUnreadable ? pair.level.floor : pair.level.recommended,
+                    foregroundSource: textSource, backgroundSource: backgroundSource)
+                if isUnreadable { unreadable.append(finding) } else { lowContrast.append(finding) }
             }
         }
         self.unreadable = unreadable

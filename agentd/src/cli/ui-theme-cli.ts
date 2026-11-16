@@ -21,7 +21,14 @@ export interface UiThemeToken {
   defaultLight: string;
   defaultDark: string;
   customized: boolean;
+  /** What the color paints: background (words are read on it), text, border, or fill. */
+  kind?: string;
+  /** The color it draws while the theme does not set it, in words: "surface2 at 55% opacity". */
   follows?: string;
+  /** For a text: the backgrounds it has to stay readable on. */
+  readOn?: string[];
+  /** For a background: the texts that have to stay readable on it. */
+  carries?: string[];
 }
 
 interface UiThemeContrastFinding {
@@ -136,8 +143,9 @@ export function formatThemeShown(result: UiThemeSettingResult): string {
 export const UI_THEME_IMAGES_GROUP = "images";
 
 /**
- * One line per color (name, light and dark value now, Picky's own values when the theme changed it, where it shows), then
- * one line per image slot. `group` narrows to one group of colors, or to the image slots with `images`.
+ * One line per color (name, light and dark value now, Picky's own values when the theme changed it, its group and what
+ * it paints, where it shows, and the color it follows while unset), then one line per image slot. `group` narrows to one
+ * group of colors, or to the image slots with `images`. The pairs that have to stay readable are in the JSON only.
  */
 export function formatThemeTokens(tokens: UiThemeToken[], group?: string, imageSlots: UiThemeImageSlot[] = []): string {
   const groups = [...new Set(tokens.map((token) => token.group)), ...(imageSlots.length > 0 ? [UI_THEME_IMAGES_GROUP] : [])];
@@ -148,8 +156,9 @@ export function formatThemeTokens(tokens: UiThemeToken[], group?: string, imageS
   const width = Math.max(0, ...shown.map((token) => token.token.length));
   const colorLines = shown.map((token) => {
     const own = token.customized ? ` (Picky: ${token.defaultLight} / ${token.defaultDark})` : "";
-    const follows = token.follows ? ` Follows ${token.follows} unless set.` : "";
-    return `${token.token.padEnd(width)}  ${token.light} / ${token.dark}${own}  ${token.group}: ${token.summary}${follows}`;
+    const kind = token.kind ? `, ${token.kind}` : "";
+    const follows = token.follows ? `. Follows ${token.follows} unless set.` : "";
+    return `${token.token.padEnd(width)}  ${token.light} / ${token.dark}${own}  ${token.group}${kind}: ${token.summary}${follows}`;
   });
   const slots = group === undefined || group === UI_THEME_IMAGES_GROUP ? imageSlots : [];
   const slotWidth = Math.max(0, ...slots.map((slot) => slot.key.length));
@@ -200,7 +209,7 @@ export function registerUiThemeCommands(program: Command, deps: UiThemeCliDeps):
   program
     .command("ui-theme-tokens")
     .description("List every color and image slot a theme can change, with where it shows.")
-    .option("--group <group>", "Only one group: surface, text, action, status, diff, groupAccent, syntax, hub, or images")
+    .option("--group <group>", "Only one group, such as surface, text, hub, or images. An unknown name lists them all")
     .option("--json", "Emit { schemaVersion: 1, tokens, imageSlots } to stdout")
     .action(async (options: { group?: string; json?: boolean }) => {
       await deps.run(async () => {

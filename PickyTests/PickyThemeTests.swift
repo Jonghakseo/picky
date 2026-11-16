@@ -77,7 +77,10 @@ struct PickyThemeTests {
             let dark: String
         }
 
+        /// Colors Picky gives a value of its own.
         let tokens: [String: Pair]
+        /// Colors that follow another token: what they resolve to without a theme.
+        let followers: [String: Pair]
     }
 
     @Test func standardPaletteIsTheLookRecordedBeforeThemes() throws {
@@ -85,9 +88,13 @@ struct PickyThemeTests {
         let recorded = try JSONDecoder().decode(RecordedPalette.self, from: Data(contentsOf: url))
         let palette = PickyThemePalette.standard
 
-        #expect(Set(recorded.tokens.keys) == Set(PickyColorToken.allCases.map(\.key)))
+        // The record says which colors follow another one, and the table has to agree: a follower that
+        // quietly got a value of its own would stop following themes written before it existed.
+        let followers = PickyColorToken.allCases.filter { $0.definition.value.base(dark: false) != nil }
+        #expect(Set(recorded.followers.keys) == Set(followers.map(\.key)))
+        #expect(Set(recorded.tokens.keys) == Set(PickyColorToken.allCases.map(\.key)).subtracting(followers.map(\.key)))
         for token in PickyColorToken.allCases {
-            let pair = try #require(recorded.tokens[token.key], "no record for \(token.key)")
+            let pair = try #require(recorded.tokens[token.key] ?? recorded.followers[token.key], "no record for \(token.key)")
             #expect(Self.hex8(palette.color(token, dark: false)) == pair.light, "\(token.key) light")
             #expect(Self.hex8(palette.color(token, dark: true)) == pair.dark, "\(token.key) dark")
         }
@@ -96,6 +103,54 @@ struct PickyThemeTests {
     @Test func standardPaletteKeepsItsBodyTextReadable() {
         let report = PickyThemeReport(document: nil, palette: .standard, onlyCustomized: false)
         #expect(report.unreadable.isEmpty, "\(report.unreadable.map(\.message))")
+    }
+
+    // MARK: - The table
+
+    @Test func theTableIsOneRowPerTokenAndEveryChainEndsAtAColor() {
+        #expect(PickyColorToken.definitions.map(\.token) == PickyColorToken.allCases)
+        #expect(Set(PickyColorToken.definitions.map(\.key)).count == PickyColorToken.allCases.count)
+        #expect(!PickyColorToken.definitions.contains { $0.roles.isEmpty })
+        // Every token is settled after the ones it follows, in both appearances.
+        let order = PickyColorToken.resolutionOrder
+        #expect(Set(order) == Set(PickyColorToken.allCases))
+        for (position, token) in order.enumerated() {
+            for dark in [false, true] {
+                guard let base = token.definition.value.base(dark: dark) else { continue }
+                let basePosition = try? #require(order.firstIndex(of: base.token))
+                #expect((basePosition ?? position) < position, "\(token.key) is settled before \(base.token.key)")
+                #expect(base.alpha > 0 && base.alpha <= 1, "\(token.key) follows at an opacity of \(base.alpha)")
+            }
+        }
+    }
+
+    /// The readability checks are built from the table. These are the ways a token could be left out of
+    /// them: a text nobody reads anywhere, a place with nothing to read or nothing to read it on, and a
+    /// background stacked on something that is not a background.
+    @Test func everyTextAndBackgroundTakesPartInTheReadabilityChecks() {
+        let pairs = PickyColorToken.readingPairs
+        for definition in PickyColorToken.definitions {
+            for role in definition.roles {
+                switch role {
+                case .text(_, let places):
+                    #expect(!places.isEmpty, "\(definition.key) is a text read nowhere")
+                    #expect(pairs.contains { $0.text == definition.token }, "\(definition.key) is checked on no background")
+                case .background(let places, let over):
+                    #expect(!places.isEmpty, "\(definition.key) is a background in no place")
+                    #expect(pairs.contains { $0.backgrounds.first == definition.token }, "\(definition.key) carries no text")
+                    for under in over {
+                        let isBackground = under.definition.roles.contains { if case .background = $0 { true } else { false } }
+                        #expect(isBackground, "\(definition.key) lies over \(under.key), which is not a background")
+                    }
+                case .border, .fill:
+                    break
+                }
+            }
+        }
+        for place in PickyColorPlace.allCases {
+            #expect(!PickyColorToken.texts(in: place).isEmpty, "nothing is read in \(place.rawValue)")
+            #expect(!PickyColorToken.backgrounds(in: place).isEmpty, "nothing to read on in \(place.rawValue)")
+        }
     }
 
     // MARK: - Reading a theme someone applies
@@ -160,6 +215,35 @@ struct PickyThemeTests {
     func refusesAColorThatHidesTheTextDrawnOnIt(theme: String, pair: String) throws {
         let found = try Self.issues(theme)
         #expect(found.contains { $0.message.hasPrefix(pair) }, "\(found)")
+    }
+
+    /// Colors the hand-picked list of pairs left out until the checks came from the table (2026-11-16):
+    /// code colors, the lines a diff tints, and the Hub's success and danger tints.
+    @Test(arguments: [
+        (##"{"colors": {"syntax.comment": {"dark": "#171918"}}}"##, "syntax.comment on surface1"),
+        (##"{"colors": {"diffDeletionBackground": {"light": "#333836"}}}"##, "textBody on diffDeletionBackground"),
+        (##"{"colors": {"diffAdditionEmphasis": {"dark": "#D4D8D6"}}}"##, "textBody on diffAdditionEmphasis"),
+        (##"{"colors": {"hub.dangerTint": {"light": "#131419"}}}"##, "hub.textPrimary on hub.dangerTint"),
+        (##"{"colors": {"hub.successBackground": {"dark": "#F1F2F4"}}}"##, "hub.textPrimary on hub.successBackground"),
+        (##"{"colors": {"floatingGradientPurple": {"dark": "#171918"}}}"##, "floatingGradientPurple on surface1"),
+    ])
+    func refusesColorsTheHandPickedListLeftOut(theme: String, pair: String) throws {
+        let found = try Self.issues(theme)
+        #expect(found.contains { $0.message.hasPrefix(pair) }, "\(found)")
+    }
+
+    @Test func aColorThatFollowsAnotherIsFoldedIntoItsCauseOrNamedWithIt() throws {
+        // The dock shell follows surface1. A surface1 no text can be read on is said once, for surface1.
+        let folded = try Self.issues(##"{"colors": {"surface1": {"dark": "#ECEEED"}}}"##)
+        #expect(folded.contains { $0.message.hasPrefix("textPrimary on surface1 has") }, "\(folded)")
+        #expect(!folded.contains { $0.message.contains("dockShellScrim") }, "\(folded)")
+
+        // The changed words of a removed line follow `destructive`, which carries no text itself, so the
+        // pair is named together with what it follows.
+        let named = try PickyThemeValidator.validate(Self.json(##"{"colors": {"destructive": {"light": "#4A4F55"}}}"##)).report
+        #expect(
+            named.lowContrast.contains { $0.message.hasPrefix("syntax.comment on diffDeletionEmphasis (follows destructive) has") },
+            "\(named.lowContrast.map(\.message))")
     }
 
     @Test func judgesTextOverWhatIsReallyUnderItsSurface() throws {

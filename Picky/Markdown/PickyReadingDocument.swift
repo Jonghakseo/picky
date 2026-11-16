@@ -86,8 +86,8 @@ struct PickyReadingStyle: Equatable {
         static var hud: Self {
             Self(
                 heading: DS.Colors.textPrimary, quote: DS.Colors.textSecondary, quoteBar: DS.Colors.borderStrong,
-                sectionLabel: DS.Colors.textTertiary, codeBackground: DS.Colors.surface2, codeBorder: DS.Colors.borderSubtle,
-                codeText: DS.Colors.codeText, tableBorder: DS.Colors.borderSubtle, tableHeader: DS.Colors.surface2,
+                sectionLabel: DS.Colors.textTertiary, codeBackground: DS.Colors.CodeBlock.background, codeBorder: DS.Colors.CodeBlock.border,
+                codeText: DS.Colors.CodeBlock.text, tableBorder: DS.Colors.borderSubtle, tableHeader: DS.Colors.surface2,
                 tableHeaderText: DS.Colors.textPrimary)
         }
 

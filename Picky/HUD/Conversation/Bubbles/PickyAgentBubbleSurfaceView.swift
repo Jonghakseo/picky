@@ -378,11 +378,11 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     }
 
     private var bubbleFill: NSColor {
-        NSColor(DS.Colors.surface3.opacity(0.84))
+        NSColor(DS.Colors.AgentBubble.background)
     }
 
     private var bubbleStroke: NSColor {
-        NSColor(DS.Colors.borderSubtle.opacity(0.72))
+        NSColor(DS.Colors.AgentBubble.border)
     }
 
     /// Measure the markdown content ONCE — at the bubble cap interior width —

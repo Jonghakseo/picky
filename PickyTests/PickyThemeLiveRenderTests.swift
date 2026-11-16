@@ -125,6 +125,12 @@ struct PickyThemeLiveRenderTests {
         (.composerBackground, { DS.Colors.Composer.background }), (.composerBackgroundIdle, { DS.Colors.Composer.backgroundIdle }),
         (.composerBorder, { DS.Colors.Composer.border }), (.composerBorderFocused, { DS.Colors.Composer.borderFocused }),
         (.composerText, { DS.Colors.Composer.text }), (.composerPlaceholder, { DS.Colors.Composer.placeholder }),
+        (.userBubbleBackground, { DS.Colors.UserBubble.background }), (.userBubbleText, { DS.Colors.UserBubble.text }),
+        (.userBubbleTextStrong, { DS.Colors.UserBubble.textStrong }), (.userBubbleTextQuiet, { DS.Colors.UserBubble.textQuiet }),
+        (.userBubbleLink, { DS.Colors.UserBubble.link }), (.userBubbleCode, { DS.Colors.UserBubble.code }),
+        (.agentBubbleBackground, { DS.Colors.AgentBubble.background }), (.agentBubbleBorder, { DS.Colors.AgentBubble.border }),
+        (.codeBlockBackground, { DS.Colors.CodeBlock.background }), (.codeBlockBorder, { DS.Colors.CodeBlock.border }),
+        (.codeBlockText, { DS.Colors.CodeBlock.text }), (.codeBlockFooter, { DS.Colors.CodeBlock.footer }),
         (.hubAction, { PickyHubTheme.Colors.action }), (.hubActionHover, { PickyHubTheme.Colors.actionHover }),
         (.hubActionTint, { PickyHubTheme.Colors.actionTint }), (.hubBrand, { PickyHubTheme.Colors.brand }),
         (.hubCanvas, { PickyHubTheme.Colors.canvas }), (.hubSurface, { PickyHubTheme.Colors.surface }),
@@ -285,6 +291,42 @@ struct PickyThemeLiveRenderTests {
 
         PickyThemeStore.shared.apply(nil)
         #expect(mounted.draw().differingPixels(from: before) == 0)
+    }
+
+    /// The user's bubble has colors of its own: a theme can give it a dark fill and light text while the
+    /// agent's replies keep the general text colors. A theme written before those keys still recolors
+    /// the user's text through `textBody`.
+    @Test func theUsersBubbleTakesItsOwnTextColorAndTheAgentsDoesNot() {
+        func message(_ kind: PickySessionMessageKind) -> PickySessionMessage {
+            PickySessionMessage(
+                id: "\(kind)", kind: kind, createdAt: Date(timeIntervalSince1970: 1_790_000_000), originatedBy: nil,
+                text: "Plain words in a long enough message to draw many pixels of text",
+                question: nil, cancelledAt: nil, activitySnapshot: nil, errorContext: nil, errorMessage: nil)
+        }
+        let size = CGSize(width: 420, height: 120)
+        func mount(_ view: some View) -> PickyMountedThemeView {
+            let mounted = PickyMountedThemeView(
+                view.environment(\.pickyHUDDetailWidth, size.width)
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+                    .background(Color.white),
+                size: size, dark: false)
+            mounted.settle()
+            return mounted
+        }
+        let user = mount(PickyUserBubbleView(message: message(.userText), timestamp: nil))
+        let agent = mount(PickyAgentBubbleView(message: message(.agentText), timestamp: nil))
+        defer { user.unmount(); agent.unmount() }
+        defer { PickyThemeStore.shared.apply(nil) }
+
+        let chosen = Self.themeColor("#208040")
+        PickyThemeStore.shared.apply(PickyThemeDocument(name: "User text", colors: ["bubble.user.text": .uniform(chosen.hex)]))
+        #expect(user.draw().count(of: chosen) > 50, "the user's text did not take bubble.user.text")
+        #expect(agent.draw().count(of: chosen) == 0, "the agent's text took the user's color")
+
+        let followed = Self.themeColor("#C02080")
+        PickyThemeStore.shared.apply(PickyThemeDocument(name: "Before the split", colors: ["textBody": .uniform(followed.hex)]))
+        #expect(user.draw().count(of: followed) > 50, "the user's text did not follow textBody")
+        #expect(agent.draw().count(of: followed) > 50, "the agent's text did not follow textBody")
     }
 
     // MARK: - AppKit views

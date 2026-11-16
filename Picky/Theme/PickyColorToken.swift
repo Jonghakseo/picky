@@ -28,6 +28,10 @@ nonisolated enum PickyColorToken: Int, CaseIterable, Sendable {
     // `DS.Colors.Composer`
     case composerBackground, composerBackgroundIdle, composerBorder, composerBorderFocused
     case composerText, composerPlaceholder
+    // `DS.Colors.UserBubble`, `DS.Colors.AgentBubble`, `DS.Colors.CodeBlock`
+    case userBubbleBackground, userBubbleText, userBubbleTextStrong, userBubbleTextQuiet, userBubbleLink, userBubbleCode
+    case agentBubbleBackground, agentBubbleBorder
+    case codeBlockBackground, codeBlockBorder, codeBlockText, codeBlockFooter
     // `PickyHubTheme.Colors`
     case hubAction, hubActionHover, hubActionTint, hubBrand, hubCanvas, hubSurface
     case hubNavHighlight, hubModal, hubModalBackdrop, hubBorder, hubBorderSoft
@@ -49,7 +53,7 @@ nonisolated enum PickyColorToken: Int, CaseIterable, Sendable {
 }
 
 nonisolated enum PickyColorTokenGroup: String, Sendable {
-    case surface, text, action, status, diff, groupAccent, syntax, composer, hub
+    case surface, text, action, status, diff, groupAccent, syntax, composer, bubble, codeBlock, hub
 }
 
 /// Another token's color at an opacity: what a token without a value of its own draws.
@@ -123,6 +127,10 @@ nonisolated enum PickyColorPlace: String, CaseIterable, Sendable {
     case notificationChip
     /// What is typed into the message field of a conversation.
     case composer
+    /// The user's own message bubble.
+    case userBubble
+    /// A code block in a message or a report.
+    case codeBlock
     /// The Hub window.
     case hub
     /// The label of a filled Hub button.
@@ -136,7 +144,7 @@ nonisolated enum PickyColorPlace: String, CaseIterable, Sendable {
     var carriesSystemText: Bool {
         switch self {
         case .hud, .hub: true
-        case .code, .codeEmphasis, .accentFill, .notificationChip, .composer, .hubActionFill: false
+        case .code, .codeEmphasis, .accentFill, .notificationChip, .composer, .userBubble, .codeBlock, .hubActionFill: false
         }
     }
 }
@@ -248,7 +256,7 @@ nonisolated extension PickyColorToken {
         .init(.textPrimary, "textPrimary", .text, .fixed(light: "#1A1C1B", dark: "#ECEEED"), .text(.body, in: .hud), "Titles and primary text"),
         .init(.textBody, "textBody", .text, .fixed(light: "#333836", dark: "#D4D8D6"), .text(.body, in: .hud, .code, .codeEmphasis), "Long-form prose in bubbles and reports, and plain code"),
         .init(.textSecondary, "textSecondary", .text, .fixed(light: "#525956", dark: "#ADB5B2"), .text(.body, in: .hud), "Descriptions and secondary labels"),
-        .init(.textTertiary, "textTertiary", .text, .fixed(light: "#8B928F", dark: "#6B736F"), .text(.quiet, in: .hud, .code), "Timestamps, section labels, and quiet metadata"),
+        .init(.textTertiary, "textTertiary", .text, .fixed(light: "#8B928F", dark: "#6B736F"), .text(.quiet, in: .hud, .code, .codeBlock), "Timestamps, section labels, and quiet metadata"),
         .init(.textOnAccent, "textOnAccent", .text, .fixed(light: "#FFFFFF", dark: "#FFFFFF"), .text(.quiet, in: .accentFill), "Text drawn on the accent fill"),
         .init(.accent, "accent", .action, .fixed(light: "#2563EB", dark: "#2563EB"), .background(in: .accentFill), "Primary action fill: buttons and switches"),
         .init(.accentHover, "accentHover", .action, .fixed(light: "#1D4ED8", dark: "#1D4ED8"), .background(in: .accentFill), "Hover and pressed state of the accent fill"),
@@ -293,6 +301,18 @@ nonisolated extension PickyColorToken {
         .init(.composerBorderFocused, "composer.borderFocused", .composer, .following(.borderStrong), .border, "Outline of the message field while it has the keyboard"),
         .init(.composerText, "composer.text", .composer, .following(.textPrimary), .text(.body, in: .composer), "What is typed into the message field"),
         .init(.composerPlaceholder, "composer.placeholder", .composer, .following(.textTertiary), .text(.quiet, in: .composer), "Hint in an empty message field"),
+        .init(.userBubbleBackground, "bubble.user.background", .bubble, .following(.accentSubtle, alpha: 0.95), .background(in: .userBubble, over: .surface1), "Fill of the user's own messages"),
+        .init(.userBubbleText, "bubble.user.text", .bubble, .following(.textBody), .text(.body, in: .userBubble), "Text of the user's own messages, and their bullet marks"),
+        .init(.userBubbleTextStrong, "bubble.user.textStrong", .bubble, .following(.textPrimary), .text(.body, in: .userBubble), "Headings, bold text, and command names in the user's own messages"),
+        .init(.userBubbleTextQuiet, "bubble.user.textQuiet", .bubble, .following(.textTertiary), .text(.quiet, in: .userBubble), "Labels in the user's own messages: who sent it, skill and command tags"),
+        .init(.userBubbleLink, "bubble.user.link", .bubble, .following(.link), .text(.body, in: .userBubble), "Links in the user's own messages"),
+        .init(.userBubbleCode, "bubble.user.code", .bubble, .following(.codeText), .text(.body, in: .userBubble), "Inline code in the user's own messages"),
+        .init(.agentBubbleBackground, "bubble.agent.background", .bubble, .following(.surface3, alpha: 0.84), .background(in: .hud, over: .surface1), "Fill of the agent's messages"),
+        .init(.agentBubbleBorder, "bubble.agent.border", .bubble, .following(.borderSubtle, alpha: 0.72), .border, "Outline of the agent's messages"),
+        .init(.codeBlockBackground, "codeBlock.background", .codeBlock, .following(.surface2), .background(in: .codeBlock, over: .surface1), "Fill of code blocks in messages and reports"),
+        .init(.codeBlockBorder, "codeBlock.border", .codeBlock, .following(.borderSubtle), .border, "Outline of code blocks"),
+        .init(.codeBlockText, "codeBlock.text", .codeBlock, .following(.codeText), .text(.body, in: .codeBlock), "Code in code blocks"),
+        .init(.codeBlockFooter, "codeBlock.footer", .codeBlock, .following(.surface3, alpha: 0.55), .background(in: .codeBlock, over: .codeBlockBackground, .surface1), "Band under a shortened code block that says how many lines are left out"),
         .init(.hubAction, "hub.action", .hub, .fixed(light: "#5284FF", dark: "#6699FF"), .background(in: .hubActionFill) + .text(.quiet, in: .hub), "Hub buttons, links, and selection"),
         .init(.hubActionHover, "hub.actionHover", .hub, .fixed(light: "#3D73F5", dark: "#7FA8FF"), .background(in: .hubActionFill), "Hover state of Hub buttons"),
         .init(.hubActionTint, "hub.actionTint", .hub, .fixed(light: "#F7F9FF", dark: "#1C2233"), .background(in: .hub, over: .hubCanvas), "Tint behind hovered outline buttons and links in the Hub"),

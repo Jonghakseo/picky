@@ -45,6 +45,8 @@ final class PickyBubbleMarkdownContentView: NSView {
 
     private let renderer = PickyReportMarkdownRenderer()
     private let linkDelegate = PickyMarkdownLinkTextViewDelegate()
+    /// Whose text colors the inline text uses. Set before the first `configure`; the user's bubble sets `.user`.
+    var voice: PickyMarkdownInlineTextView.Voice = .standard
     var linkContext: PickyMarkdownLinkContext {
         get { linkDelegate.linkContext }
         set { linkDelegate.linkContext = newValue }
@@ -336,7 +338,7 @@ final class PickyBubbleMarkdownContentView: NSView {
         let view: PickyMarkdownBlockNSView
         switch block {
         case .inline(let blocks):
-            view = PickyInlineMarkdownBlockView(blocks: blocks, linkDelegate: linkDelegate)
+            view = PickyInlineMarkdownBlockView(blocks: blocks, voice: voice, linkDelegate: linkDelegate)
         case .table(let headers, let rows, let alignments):
             view = PickyTableMarkdownBlockView(headers: headers, rows: rows, alignments: alignments)
         case .codeBlock(let text):
@@ -399,13 +401,13 @@ class PickyMarkdownBlockNSView: NSView {
 private final class PickyInlineMarkdownBlockView: PickyMarkdownBlockNSView {
     private let textView = SelfSizingMarkdownTextView()
 
-    init(blocks: [PickyMarkdownInlineTextView.InlineBlock], linkDelegate: NSTextViewDelegate) {
+    init(blocks: [PickyMarkdownInlineTextView.InlineBlock], voice: PickyMarkdownInlineTextView.Voice, linkDelegate: NSTextViewDelegate) {
         super.init(frame: .zero)
         textView.delegate = linkDelegate
         textView.fillsAvailableWidth = false
         textView.textContainerInset = .zero
         textView.drawsBackground = false
-        textView.textStorage?.setAttributedString(PickyMarkdownInlineTextView.buildAttributedString(from: blocks))
+        textView.textStorage?.setAttributedString(PickyMarkdownInlineTextView.buildAttributedString(from: blocks, voice: voice))
         addSubview(textView)
     }
 
@@ -471,7 +473,7 @@ private final class PickyCodeMarkdownBlockView: PickyMarkdownBlockNSView {
             string: displayText.isEmpty ? " " : displayText,
             attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: PickyHUDTypography.Size.supporting, weight: .regular),
-                .foregroundColor: NSColor(DS.Colors.codeText)
+                .foregroundColor: NSColor(DS.Colors.CodeBlock.text)
             ]
         ))
 
@@ -547,15 +549,15 @@ private final class PickyCodeMarkdownBlockView: PickyMarkdownBlockNSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         let path = NSBezierPath(roundedRect: bounds, xRadius: Metrics.cornerRadius, yRadius: Metrics.cornerRadius)
-        NSColor(DS.Colors.surface2).setFill()
+        NSColor(DS.Colors.CodeBlock.background).setFill()
         path.fill()
-        NSColor(DS.Colors.borderSubtle).setStroke()
+        NSColor(DS.Colors.CodeBlock.border).setStroke()
         path.lineWidth = 0.8
         path.stroke()
         if omittedCount > 0 {
-            NSColor(DS.Colors.borderSubtle.opacity(0.6)).setFill()
+            NSColor(DS.Colors.CodeBlock.border.opacity(0.6)).setFill()
             NSRect(x: 0, y: bounds.height - Metrics.omittedHeight, width: bounds.width, height: Metrics.separatorHeight).fill()
-            NSColor(DS.Colors.surface3.opacity(0.55)).setFill()
+            NSColor(DS.Colors.CodeBlock.footer).setFill()
             NSRect(x: 0, y: bounds.height - Metrics.omittedHeight + Metrics.separatorHeight, width: bounds.width, height: Metrics.omittedHeight - Metrics.separatorHeight).fill()
         }
     }

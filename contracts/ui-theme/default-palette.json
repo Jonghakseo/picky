@@ -318,6 +318,54 @@
     "composer.placeholder": {
       "light": "#8B928FFF",
       "dark": "#6B736FFF"
+    },
+    "bubble.user.background": {
+      "light": "#3B82F62C",
+      "dark": "#3B82F618"
+    },
+    "bubble.user.text": {
+      "light": "#333836FF",
+      "dark": "#D4D8D6FF"
+    },
+    "bubble.user.textStrong": {
+      "light": "#1A1C1BFF",
+      "dark": "#ECEEEDFF"
+    },
+    "bubble.user.textQuiet": {
+      "light": "#8B928FFF",
+      "dark": "#6B736FFF"
+    },
+    "bubble.user.link": {
+      "light": "#1D4ED8FF",
+      "dark": "#60A5FAFF"
+    },
+    "bubble.user.code": {
+      "light": "#1D4ED8FF",
+      "dark": "#9DC2FFFF"
+    },
+    "bubble.agent.background": {
+      "light": "#E5E7E6D6",
+      "dark": "#272A29D6"
+    },
+    "bubble.agent.border": {
+      "light": "#E1E3E2B8",
+      "dark": "#373B39B8"
+    },
+    "codeBlock.background": {
+      "light": "#F0F1F1FF",
+      "dark": "#202221FF"
+    },
+    "codeBlock.border": {
+      "light": "#E1E3E2FF",
+      "dark": "#373B39FF"
+    },
+    "codeBlock.text": {
+      "light": "#1D4ED8FF",
+      "dark": "#9DC2FFFF"
+    },
+    "codeBlock.footer": {
+      "light": "#E5E7E68C",
+      "dark": "#272A298C"
     }
   }
 }

@@ -117,6 +117,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        markdownView.voice = .user
         hoverTracker = PickyHoverTracker(view: self)
         hoverTracker.onChange = { [weak self] _ in self?.needsLayout = true }
         wantsLayer = true
@@ -172,12 +173,12 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
 
     private func applyExpansionButtonAppearance() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            expansionButton.contentTintColor = NSColor(DS.Colors.textSecondary)
+            expansionButton.contentTintColor = NSColor(DS.Colors.UserBubble.text)
             expansionButton.attributedTitle = NSAttributedString(
                 string: expansionButton.title,
                 attributes: [
                     .font: NSFont.systemFont(ofSize: PickyHUDTypography.Size.supporting, weight: .medium),
-                    .foregroundColor: NSColor(DS.Colors.textSecondary)
+                    .foregroundColor: NSColor(DS.Colors.UserBubble.text)
                 ]
             )
         }
@@ -310,7 +311,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
 
     private var bubbleFill: NSColor {
         if isPiExtensionMessage { return NSColor(DS.Colors.surface2.opacity(0.92)) }
-        return NSColor(DS.Colors.accentSubtle.opacity(0.95))
+        return NSColor(DS.Colors.UserBubble.background)
     }
 
     /// Measure the markdown content ONCE — at the bubble cap interior width —
@@ -422,7 +423,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
             accessibilityDescription: kind.metaText
         )?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold))
         skillIconView.contentTintColor = NSColor(kind.iconColor)
-        skillMetaField.textColor = NSColor(kind == .failedCommand ? DS.Colors.destructiveText : DS.Colors.textTertiary)
+        skillMetaField.textColor = NSColor(kind == .failedCommand ? DS.Colors.destructiveText : DS.Colors.UserBubble.textQuiet)
     }
 
     private func configureSkillHeaderViews() {
@@ -434,7 +435,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
             ofSize: PickyHUDTypography.Size.supporting,
             weight: .medium
         )
-        skillNameField.textColor = NSColor(DS.Colors.textPrimary)
+        skillNameField.textColor = NSColor(DS.Colors.UserBubble.textStrong)
         skillNameField.backgroundColor = .clear
         skillNameField.isBordered = false
         skillNameField.isEditable = false
@@ -445,7 +446,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         if skillNameField.superview == nil { addSubview(skillNameField) }
 
         skillMetaField.font = NSFont.systemFont(ofSize: PickyHUDTypography.Size.minimumText, weight: .medium)
-        skillMetaField.textColor = NSColor(DS.Colors.textTertiary)
+        skillMetaField.textColor = NSColor(DS.Colors.UserBubble.textQuiet)
         skillMetaField.backgroundColor = .clear
         skillMetaField.isBordered = false
         skillMetaField.isEditable = false
@@ -457,7 +458,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
 
     private func configureLabel(_ field: NSTextField) {
         field.font = NSFont.systemFont(ofSize: PickyHUDTypography.Size.minimumText, weight: .medium)
-        field.textColor = NSColor(DS.Colors.textTertiary)
+        field.textColor = NSColor(DS.Colors.UserBubble.textQuiet)
         field.backgroundColor = .clear
         field.isBordered = false
         field.isEditable = false

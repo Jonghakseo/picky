@@ -45,10 +45,12 @@ final class PickySettingsMutationCoordinator {
 @MainActor
 final class PickySettingsControlHandler {
     typealias DockVisibilityApplier = (Bool, UInt32?) -> Void
+    typealias AppearanceApplier = (PickyAppearanceMode) -> Void
 
     private let settingsStore: PickySettingsStore
     private let mutationCoordinator: PickySettingsMutationCoordinator
     private let applyDockVisibility: DockVisibilityApplier
+    private let applyAppearance: AppearanceApplier
     private let themeStore: PickyThemeStore
     private var pendingSetOperation: Task<Void, Never>?
 
@@ -56,12 +58,14 @@ final class PickySettingsControlHandler {
         settingsStore: PickySettingsStore,
         mutationCoordinator: PickySettingsMutationCoordinator,
         themeStore: PickyThemeStore = .shared,
-        applyDockVisibility: @escaping DockVisibilityApplier
+        applyDockVisibility: @escaping DockVisibilityApplier,
+        applyAppearance: @escaping AppearanceApplier = { _ in }
     ) {
         self.settingsStore = settingsStore
         self.mutationCoordinator = mutationCoordinator
         self.themeStore = themeStore
         self.applyDockVisibility = applyDockVisibility
+        self.applyAppearance = applyAppearance
     }
 
     func handle(_ request: PickySettingsRequest) async throws -> JSONValue {
@@ -157,6 +161,10 @@ final class PickySettingsControlHandler {
 
         if key == "hud.dockVisible", case .bool(let visible) = persistedValue {
             applyDockVisibility(visible, request.displayId.flatMap(UInt32.init))
+        }
+        // Saved first, then shown: the store that owns the mode adopts it, and every window follows.
+        if key == "appearance", case .string(let rawValue) = persistedValue, let mode = PickyAppearanceMode(rawValue: rawValue) {
+            applyAppearance(mode)
         }
 
         var result: [String: JSONValue] = [

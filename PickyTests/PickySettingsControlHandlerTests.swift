@@ -44,6 +44,49 @@ struct PickySettingsControlHandlerTests {
         #expect(settingsStore.load().hudDockVisibilityByDisplayID["42"] == false)
     }
 
+    /// `picky settings-set appearance dark`: saved, then handed to the store every Picky window follows,
+    /// so a dark theme can be shown without the user opening Settings.
+    @MainActor
+    @Test func settingTheAppearanceSavesItAndFlipsTheLiveStore() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-appearance-control-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("project", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let settingsStore = PickySettingsStore(appSupportRoot: root)
+        var initialSettings = PickySettings.defaults(appSupportRoot: root, seedDefaultWorkspace: false)
+        initialSettings.defaultCwd = project.path
+        initialSettings.mainAgentCwd = project.path
+        initialSettings.worktreeParent = project.path
+        initialSettings.appearance = .light
+        try settingsStore.save(initialSettings)
+        let appearanceStore = PickyAppearanceStore(settingsStore: settingsStore)
+        #expect(appearanceStore.mode == .light)
+
+        let handler = PickySettingsControlHandler(
+            settingsStore: settingsStore,
+            mutationCoordinator: PickySettingsMutationCoordinator(store: settingsStore),
+            applyDockVisibility: { _, _ in },
+            applyAppearance: { appearanceStore.adopt($0) }
+        )
+        let result = try await handler.handle(PickySettingsRequest(
+            requestId: "appearance", action: .set, key: "appearance", value: .string("dark"), toggle: false, displayId: nil, caller: "mainAgent"))
+
+        #expect(try #require(result.objectValue)["value"] == .string("dark"))
+        #expect(settingsStore.load().appearance == .dark)
+        #expect(appearanceStore.mode == .dark)
+
+        // A value Picky does not have is refused and nothing moves.
+        do {
+            _ = try await handler.handle(PickySettingsRequest(
+                requestId: "appearance", action: .set, key: "appearance", value: .string("sepia"), toggle: false, displayId: nil, caller: nil))
+            Issue.record("Expected an unknown appearance to be refused")
+        } catch let error as PickySettingsCLIExposureError {
+            #expect(error.code == "SETTINGS_VALUE_INVALID")
+        }
+        #expect(settingsStore.load().appearance == .dark)
+        #expect(appearanceStore.mode == .dark)
+    }
+
     // MARK: - ui.theme
 
     @MainActor

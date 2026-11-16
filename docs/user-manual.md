@@ -1546,6 +1546,7 @@ An archived or detached Pickle can be renamed without resuming it. If Picky cann
 | `hud.dockVisible` | bool, `toggle` | Optional `--display <id>` targets one display; without it, all displays change together. A display ID that is not currently connected is stored as an offline override and takes effect when that display returns. |
 | `hud.dockSizePreset` | enum | `s`, `m`, `l`. Legacy default for displays without a saved size. Resizing a dock directly saves a display-specific size that this default does not overwrite. |
 | `cursor.visible` | bool, `toggle` | Shows or hides the Picky cursor. |
+| `appearance` | enum, `toggle` | `light` or `dark`: the same setting as **Settings → General → Appearance**. Every Picky window follows at once. A [theme](#themes) shows its light colors in light appearance and its dark colors in dark. |
 | `ui.theme` | theme object, or `default` | The colors Picky draws with. Use the `picky ui-theme-*` commands below; `picky settings-set ui.theme default` returns Picky's own look. |
 | `mainAgent.model` | string pattern | Applied to the running main session; the CLI reports `saved but not applied: <reason>` if the daemon rejects or times out. |
 | `mainAgent.thinkingLevel` | enum | Same applied/pending semantics as the model key. |

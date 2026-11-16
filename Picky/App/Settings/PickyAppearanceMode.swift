@@ -26,4 +26,7 @@ enum PickyAppearanceMode: String, Codable, CaseIterable, Identifiable {
     func toggled() -> PickyAppearanceMode {
         self == .dark ? .light : .dark
     }
+
+    /// The values `picky settings-set appearance` takes, light first as in the Hub's menu.
+    static let cliChoices = [PickyAppearanceMode.light.rawValue, PickyAppearanceMode.dark.rawValue]
 }

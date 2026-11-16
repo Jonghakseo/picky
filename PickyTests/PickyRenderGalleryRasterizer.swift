@@ -1,6 +1,27 @@
 import AppKit
 import QuartzCore
 import SwiftUI
+@testable import Picky
+
+/// A gallery run can be drawn with a theme. `PICKY_GALLERY_THEME_FILE` (`TEST_RUNNER_` prefixed for
+/// xcodebuild) names a stored theme document; it is applied to the app's store before the first render
+/// and stays for the rest of the process. `scripts/theme-gallery/run.sh --theme` sets it and nothing else
+/// does, so an ordinary test run draws Picky's own look.
+///
+/// The document is applied as stored, without the checks a theme passes when someone applies it: a probe
+/// theme gives every color its own value and reads badly on purpose.
+@MainActor
+private enum PickyRenderGalleryTheme {
+    static let isApplied: Bool = {
+        guard let path = ProcessInfo.processInfo.environment["PICKY_GALLERY_THEME_FILE"], !path.isEmpty else { return false }
+        guard let data = FileManager.default.contents(atPath: path),
+              let document = try? JSONDecoder().decode(PickyThemeDocument.self, from: data) else {
+            fatalError("PICKY_GALLERY_THEME_FILE names no theme that can be read: \(path)")
+        }
+        PickyThemeStore.shared.apply(document)
+        return true
+    }()
+}
 
 /// Rasterizes a SwiftUI view for the render gallery.
 ///
@@ -23,6 +44,7 @@ enum PickyRenderGalleryRasterizer {
         appearance: NSAppearance.Name,
         settlesLayout: Bool = false
     ) -> NSBitmapImageRep? {
+        _ = PickyRenderGalleryTheme.isApplied
         let pixelWidth = Int((logicalSize.width * scale).rounded(.up))
         let pixelHeight = Int((logicalSize.height * scale).rounded(.up))
         let host = NSHostingView(rootView: AnyView(content))

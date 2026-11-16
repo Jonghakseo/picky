@@ -559,7 +559,20 @@ B가 표에 더할 것:
 
 ### 12.8 사람 없이 검증하기
 
-6절의 게이트에 더한다.
+6절의 게이트에 더한다. 렌더 비교는 `scripts/theme-gallery/`가 한다.
+
+```bash
+scripts/theme-gallery/distinct-theme.py /private/tmp/probe.json   # 색마다 다른 색을 주는 탐침 테마 (바꾸기 전에 만든다)
+scripts/theme-gallery/run.sh /private/tmp/before                   # 생산 갤러리 17개 스위트, PNG 1,066장, 4분 30초쯤
+scripts/theme-gallery/run.sh /private/tmp/before-probe --theme /private/tmp/probe.json
+# 토큰을 바꾼 뒤 같은 두 번을 after, after-probe로
+scripts/theme-gallery/compare.py /private/tmp/before /private/tmp/after --diff /private/tmp/diff
+```
+
+- 테마 없는 두 렌더가 같으면 기본 모습이 그대로다. 탐침 테마의 두 렌더가 같으면, 바꾸기 전에 쓴 테마가 그대로 그려진다. 탐침 테마에서는 픽셀 색이 그 픽셀을 그린 토큰을 말해 주므로, 다른 토큰이나 다른 불투명도로 옮겨진 호출부가 색 변화로 드러난다.
+- 테마는 갤러리가 쓰는 래스터라이저(`PickyRenderGalleryRasterizer`)가 환경 변수로 받아 검사 없이 적용한다. 테스트 타깃 안의 훅이라 앱에는 검사를 건너뛰는 길이 생기지 않는다.
+- 같은 코드를 두 번 렌더해도 달라지는 장면이 있다(2026-11-16에 916장 중 53장: 경과 시간 표시, 일회용 코드, 입력란 높이가 2pt 다르게 자리 잡는 설정 전체 장면 하나). 비교할 때 `--ignore`로 빼고, 남은 차이는 색 변화 목록으로 판단한다.
+- 갤러리에 없는 화면은 이 방법으로 보이지 않는다. 그런 호출부는 diff로 읽는다.
 
 | 확인할 것 | 방법 |
 | --- | --- |

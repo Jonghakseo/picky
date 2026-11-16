@@ -89,7 +89,8 @@ final class PickyReadingTextView: NSTextView {
         view.textContainerInset = .zero
         view.isVerticallyResizable = false
         view.isHorizontallyResizable = false
-        view.linkTextAttributes = [.foregroundColor: NSColor(DS.Colors.accentText), .cursor: NSCursor.pointingHand]
+        // The cursor only: a link keeps the color the document gave its run (`PickyReadingStyle.linkColor`).
+        view.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         return view
     }
 

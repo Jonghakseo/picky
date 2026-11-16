@@ -1724,7 +1724,7 @@ function checkRepeatForeverBoundary() {
 // dynamic and looks its value up on each redraw. A CGColor or an alpha-adjusted NSColor is already resolved.
 const themeTokenPattern = /\b(?:DS\.(?:Colors|GroupAccent|Syntax)|PickyHubTheme\.Colors)\.(?!blue\d|overlayCursor)\w+/;
 // `NSColor(<token>)` with nothing chained after it: `.cgColor` or `.withAlphaComponent(...)` would resolve it for good.
-const liveNSColorOfToken = /\bNSColor\(\s*(?:DS\.(?:Colors|GroupAccent|Syntax)|PickyHubTheme\.Colors)\.\w+(?:\.opacity\([^()]*\))?\s*\)(?!\s*\.)/g;
+const liveNSColorOfToken = /\bNSColor\(\s*(?:DS\.(?:Colors|GroupAccent|Syntax)|PickyHubTheme\.Colors)(?:\.\w+)+?(?:\.opacity\([^()]*\))?\s*\)(?!\s*\.)/g;
 
 function staticThemeColorCaptures(source) {
   const code = stripSwiftCommentsAndStrings(source);
@@ -1762,12 +1762,15 @@ function checkThemeColorCaptureBoundary() {
     "static let palette = Palette(\n    on: PickyHubTheme.Colors.action,\n    off: .clear\n)",
     "static let stroke = NSColor(DS.Colors.borderSubtle).cgColor",
     "static let dim = NSColor(DS.Colors.textPrimary).withAlphaComponent(0.4)",
+    "static let field = DS.Colors.Composer.background",
+    "static let caret = NSColor(DS.Colors.Composer.text).cgColor",
   ];
   const allowed = [
     "static var tint: Color { DS.Colors.accent }",
     "static let surface = NSColor(DS.Colors.surface1)",
     "static let wash = NSColor(PickyHubTheme.Colors.action.opacity(0.2))",
     "static let code: [Kind: NSColor] = [\n    .keyword: NSColor(DS.Syntax.keyword),\n    .string: NSColor(DS.Syntax.string),\n]",
+    "static let typed = NSColor(DS.Colors.Composer.text)",
     "static let cursor = DS.Colors.overlayCursorBlue.opacity(0.4)",
     "static let scale = DS.Colors.blue500",
     "static let gap = DS.Spacing.space2",
@@ -1776,6 +1779,47 @@ function checkThemeColorCaptureBoundary() {
   ];
   if (blocked.some((sample) => staticThemeColorCaptures(sample).length === 0) || allowed.some((sample) => staticThemeColorCaptures(sample).length > 0)) {
     addError("Theme color capture boundary self-test failed.");
+  }
+}
+
+// Text drawn with the system's label color follows the appearance, not the theme: a theme whose
+// surfaces are dark in light appearance left what the user typed black on black, and nothing the
+// theme checks could see it (docs/ui-customization-plan.md, section 12.5). Text is drawn with a
+// theme token. A control the system draws whole (a bezel button, a menu) keeps its own colors.
+function systemTextColorUses(source) {
+  const code = stripSwiftCommentsAndStrings(source);
+  // `.labelColor` as a value (after `(`, `:`, `=`, `?`, a space) or `NSColor.labelColor`; a property of that
+  // name on another value (`style.labelColor`) is not the system color.
+  return /(?:\bNSColor\s*|(?<![\w)\]?!]))\.(?:labelColor|secondaryLabelColor|tertiaryLabelColor|quaternaryLabelColor|controlTextColor)\b|\bNSColor\.textColor\b/.test(code);
+}
+
+function checkSystemTextColorBoundary() {
+  for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
+    if (systemTextColorUses(fs.readFileSync(file, "utf8"))) {
+      addError(
+        `${rel(file)}: text drawn with the system label color ignores the theme and can vanish on a themed surface; ` +
+          "use a theme token such as NSColor(DS.Colors.textPrimary) (see Picky/Theme/PickyColorToken.swift).",
+      );
+    }
+  }
+  const blocked = [
+    "textColor: .labelColor,",
+    "field.textColor = NSColor.secondaryLabelColor",
+    "let ink = sending ? .secondaryLabelColor : NSColor(DS.Colors.textPrimary)",
+    "attributes[.foregroundColor] = NSColor.textColor",
+    "view.contentTintColor = .controlTextColor",
+  ];
+  const allowed = [
+    "textColor: NSColor(DS.Colors.Composer.text),",
+    "labelColor: PickyHubTheme.Colors.textPrimary,",
+    "let labelColor: Color",
+    "field.textColor = textColor",
+    "// textColor: .labelColor",
+    "static var textSelection: NSColor { .selectedTextBackgroundColor }",
+    "Text(title).foregroundColor(style.labelColor)",
+  ];
+  if (blocked.some((sample) => !systemTextColorUses(sample)) || allowed.some(systemTextColorUses)) {
+    addError("System text color boundary self-test failed.");
   }
 }
 
@@ -2116,6 +2160,7 @@ function main() {
     checkRepeatForeverBoundary();
     checkSystemToggleStyleBoundary();
     checkThemeColorCaptureBoundary();
+    checkSystemTextColorBoundary();
     checkMcpPrefixedToolNames();
     checkSystemPromptWriters();
     finish();
@@ -2199,6 +2244,7 @@ function main() {
     checkRepeatForeverBoundary();
     checkSystemToggleStyleBoundary();
     checkThemeColorCaptureBoundary();
+    checkSystemTextColorBoundary();
     checkMcpPrefixedToolNames();
     checkSystemPromptWriters();
     checkTimeStepperBoundary();

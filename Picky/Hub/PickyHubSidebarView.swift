@@ -40,7 +40,8 @@ struct PickyHubSidebarView: View {
             // dashboard is open.
             let isHomeSelected = navigator.selectedPage == .dashboard
             Button { navigator.select(.dashboard) } label: {
-                PickyThemeGlyph(slot: .hub)
+                // Picky's own wordmark keeps its colors; a theme's template image is tinted with the brand color.
+                PickyThemeGlyph(slot: .hub, tint: PickyHubTheme.Colors.brand)
                     .frame(width: 128)
                     .frame(minHeight: PickyHubTheme.Control.minimumHeight)
                     .padding(.horizontal, DS.Spacing.space1)

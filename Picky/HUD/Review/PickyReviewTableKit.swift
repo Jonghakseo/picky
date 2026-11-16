@@ -39,7 +39,7 @@ enum PickyReviewPalette {
     static let deletionBackground = NSColor(DS.Colors.diffDeletionBackground)
     static let additionEmphasis = NSColor(DS.Colors.diffAdditionEmphasis)
     static let deletionEmphasis = NSColor(DS.Colors.diffDeletionEmphasis)
-    static let textOnAccent = NSColor.white
+    static let textOnAccent = NSColor(DS.Colors.textOnAccent)
     /// Find matches use the warning tint, stronger on the current one, so they
     /// never read as selected text (Action Blue, or the user's highlight color).
     /// Built while drawing, so they follow the light or dark appearance.

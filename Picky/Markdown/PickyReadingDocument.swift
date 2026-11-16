@@ -44,6 +44,7 @@ struct PickyReadingStyle: Equatable {
     var emphasisColor: Color
     var bulletColor: Color
     var inlineCodeColor: Color?
+    var linkColor: Color = DS.Colors.link
     /// Heading sizes from level 1; deeper levels use the last one.
     var headingSizes: [CGFloat]
     /// Level 1, then every other level.
@@ -350,7 +351,7 @@ enum PickyReadingDocumentBuilder {
             var attributes: [NSAttributedString.Key: Any] = [.font: runFont, .foregroundColor: runColor]
             if let link = run.link {
                 attributes[.link] = link
-                attributes[.foregroundColor] = NSColor(DS.Colors.accentText)
+                attributes[.foregroundColor] = NSColor(style.linkColor)
             }
             result.append(NSAttributedString(string: piece, attributes: attributes))
         }

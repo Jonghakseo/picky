@@ -18,13 +18,16 @@ nonisolated enum PickyColorToken: Int, CaseIterable, Sendable {
     case accentHover, accentText, accentSubtle, dockShellScrim, destructive, destructiveText
     case success, successText, diffAdditionBackground, diffDeletionBackground
     case diffAdditionEmphasis, diffDeletionEmphasis, warning, warningText, caution
-    case cautionText, info, codeText, notification, notificationText, floatingGradientPurple
+    case cautionText, info, codeText, link, notification, notificationText, floatingGradientPurple
     // `DS.GroupAccent`
     case groupAccentTeal, groupAccentAmber, groupAccentBlue, groupAccentRed, groupAccentPink
     case groupAccentPurple, groupAccentGray
     // `DS.Syntax`
     case syntaxKeyword, syntaxString, syntaxComment, syntaxConstant, syntaxType
     case syntaxFunction, syntaxTag
+    // `DS.Colors.Composer`
+    case composerBackground, composerBackgroundIdle, composerBorder, composerBorderFocused
+    case composerText, composerPlaceholder
     // `PickyHubTheme.Colors`
     case hubAction, hubActionHover, hubActionTint, hubBrand, hubCanvas, hubSurface
     case hubNavHighlight, hubModal, hubModalBackdrop, hubBorder, hubBorderSoft
@@ -46,7 +49,7 @@ nonisolated enum PickyColorToken: Int, CaseIterable, Sendable {
 }
 
 nonisolated enum PickyColorTokenGroup: String, Sendable {
-    case surface, text, action, status, diff, groupAccent, syntax, hub
+    case surface, text, action, status, diff, groupAccent, syntax, composer, hub
 }
 
 /// Another token's color at an opacity: what a token without a value of its own draws.
@@ -118,6 +121,8 @@ nonisolated enum PickyColorPlace: String, CaseIterable, Sendable {
     case accentFill
     /// The number on the dock's unread chip.
     case notificationChip
+    /// What is typed into the message field of a conversation.
+    case composer
     /// The Hub window.
     case hub
     /// The label of a filled Hub button.
@@ -235,7 +240,7 @@ nonisolated extension PickyColorToken {
         .init(.textOnAccent, "textOnAccent", .text, .fixed(light: "#FFFFFF", dark: "#FFFFFF"), .text(.quiet, in: .accentFill), "Text drawn on the accent fill"),
         .init(.accent, "accent", .action, .fixed(light: "#2563EB", dark: "#2563EB"), .background(in: .accentFill), "Primary action fill: buttons and switches"),
         .init(.accentHover, "accentHover", .action, .fixed(light: "#1D4ED8", dark: "#1D4ED8"), .background(in: .accentFill), "Hover and pressed state of the accent fill"),
-        .init(.accentText, "accentText", .action, .fixed(light: "#1D4ED8", dark: "#60A5FA"), .text(.body, in: .hud), "Links and accent-colored text and icons"),
+        .init(.accentText, "accentText", .action, .fixed(light: "#1D4ED8", dark: "#60A5FA"), .text(.body, in: .hud), "Accent-colored text and icons: active tabs, counts, and drop targets"),
         .init(.accentSubtle, "accentSubtle", .action, .fixed(light: "#3B82F6", dark: "#3B82F6", lightAlpha: 0.18, darkAlpha: 0.1), .background(in: .hud, over: .surface1), "Selected-row tint and the user's message bubble"),
         .init(.dockShellScrim, "dockShellScrim", .surface, .following(.surface1, alpha: 0.94), .background(in: .hud), "Near-solid layer over the dock material"),
         .init(.destructive, "destructive", .status, .fixed(light: "#E5484D", dark: "#E5484D"), .fill, "Destructive fills and error marks"),
@@ -252,6 +257,7 @@ nonisolated extension PickyColorToken {
         .init(.cautionText, "cautionText", .status, .fixed(light: "#9E6C00", dark: "#CBB43C"), .text(.quiet, in: .hud), "Caution text"),
         .init(.info, "info", .status, .fixed(light: "#2563EB", dark: "#70B8FF"), .text(.quiet, in: .hud), "Running and informational status"),
         .init(.codeText, "codeText", .text, .fixed(light: "#1D4ED8", dark: "#9DC2FF"), .text(.body, in: .hud), "Inline code text"),
+        .init(.link, "link", .text, .following(.accentText), .text(.body, in: .hud), "Links in messages and reports"),
         .init(.notification, "notification", .status, .fixed(light: "#2563EB", dark: "#60A5FA"), .background(in: .notificationChip), "Unread dot and unread count chip"),
         .init(.notificationText, "notificationText", .status, .fixed(light: "#FFFFFF", dark: "#101211"), .text(.quiet, in: .notificationChip), "Number drawn on the unread chip"),
         .init(.floatingGradientPurple, "floatingGradientPurple", .status, .fixed(light: "#8F46EB", dark: "#8F46EB"), .text(.quiet, in: .hud), "Subagent and memory tool rows"),
@@ -269,6 +275,12 @@ nonisolated extension PickyColorToken {
         .init(.syntaxType, "syntax.type", .syntax, .fixed(light: "#953800", dark: "#FFA657"), .text(.quiet, in: .code, .codeEmphasis), "Code color: types and constructors"),
         .init(.syntaxFunction, "syntax.function", .syntax, .fixed(light: "#8250DF", dark: "#D2A8FF"), .text(.quiet, in: .code, .codeEmphasis), "Code color: functions, methods, and commands"),
         .init(.syntaxTag, "syntax.tag", .syntax, .fixed(light: "#116329", dark: "#7EE787"), .text(.quiet, in: .code, .codeEmphasis), "Code color: JSX tags"),
+        .init(.composerBackground, "composer.background", .composer, .following(light: .surface1, dark: .surface3), .background(in: .hud, .composer, over: .surface1), "Message field while it has the keyboard"),
+        .init(.composerBackgroundIdle, "composer.backgroundIdle", .composer, .following(.surface2, alpha: 0.55), .background(in: .hud, .composer, over: .surface1), "Message field at rest"),
+        .init(.composerBorder, "composer.border", .composer, .following(.borderSubtle), .border, "Outline of the message field at rest"),
+        .init(.composerBorderFocused, "composer.borderFocused", .composer, .following(.borderStrong), .border, "Outline of the message field while it has the keyboard"),
+        .init(.composerText, "composer.text", .composer, .following(.textPrimary), .text(.body, in: .composer), "What is typed into the message field"),
+        .init(.composerPlaceholder, "composer.placeholder", .composer, .following(.textTertiary), .text(.quiet, in: .composer), "Hint in an empty message field"),
         .init(.hubAction, "hub.action", .hub, .fixed(light: "#5284FF", dark: "#6699FF"), .background(in: .hubActionFill) + .text(.quiet, in: .hub), "Hub buttons, links, and selection"),
         .init(.hubActionHover, "hub.actionHover", .hub, .fixed(light: "#3D73F5", dark: "#7FA8FF"), .background(in: .hubActionFill), "Hover state of Hub buttons"),
         .init(.hubActionTint, "hub.actionTint", .hub, .fixed(light: "#F7F9FF", dark: "#1C2233"), .background(in: .hub, over: .hubCanvas), "Tint behind hovered outline buttons and links in the Hub"),

@@ -201,7 +201,7 @@ extension PickyMarkdownInlineTextView {
         let textPrimary = NSColor(DS.Colors.textPrimary)
         let textBody = NSColor(DS.Colors.textBody)
         let textSecondary = NSColor(DS.Colors.textSecondary)
-        let linkColor = NSColor(DS.Colors.accentText)
+        let linkColor = NSColor(DS.Colors.link)
         let bodyFont = NSFont.systemFont(ofSize: PickyHUDTypography.Size.body, weight: .regular)
         let bulletLeaderFont = NSFont.systemFont(ofSize: PickyHUDTypography.Size.body, weight: .semibold)
         // Scale paragraph gaps with the live app font scale so the bubble's
@@ -548,6 +548,10 @@ final class SelfSizingMarkdownTextView: NSTextView {
         allowsUndo = false
         smartInsertDeleteEnabled = false
         updateHorizontalSizingPriority()
+        // A link keeps the color its run was given. NSTextView lays `linkTextAttributes` over every
+        // link as temporary attributes, and its own set starts with the system's link color, which
+        // hid the run's color and no theme could change. This set adds the underline and the cursor only.
+        linkTextAttributes = [.underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
         // Links come from the attributed string; don't let NSTextView add
         // ad-hoc data detectors which would conflict with our deep-link
         // dispatcher.

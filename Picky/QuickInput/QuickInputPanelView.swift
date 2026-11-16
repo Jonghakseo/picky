@@ -365,7 +365,7 @@ struct QuickInputScreenContextButton: View {
             if showsCountBadge {
                 Text(verbatim: "\(includedCount)")
                     .pickyFont(size: 9, weight: .bold, design: .rounded)
-                    .foregroundColor(.white)
+                    .foregroundColor(DS.Colors.textOnAccent)
                     .frame(minWidth: 13, minHeight: 13)
                     .background(Circle().fill(DS.Colors.accent))
                     .overlay(Circle().stroke(DS.Colors.surface1, lineWidth: 1.5))

@@ -112,7 +112,7 @@ struct PickyThemeLiveRenderTests {
         (.diffAdditionEmphasis, { DS.Colors.diffAdditionEmphasis }), (.diffDeletionEmphasis, { DS.Colors.diffDeletionEmphasis }),
         (.warning, { DS.Colors.warning }), (.warningText, { DS.Colors.warningText }),
         (.caution, { DS.Colors.caution }), (.cautionText, { DS.Colors.cautionText }),
-        (.info, { DS.Colors.info }), (.codeText, { DS.Colors.codeText }),
+        (.info, { DS.Colors.info }), (.codeText, { DS.Colors.codeText }), (.link, { DS.Colors.link }),
         (.notification, { DS.Colors.notification }), (.notificationText, { DS.Colors.notificationText }),
         (.floatingGradientPurple, { DS.Colors.floatingGradientPurple }),
         (.groupAccentTeal, { DS.GroupAccent.teal }), (.groupAccentAmber, { DS.GroupAccent.amber }),
@@ -122,6 +122,9 @@ struct PickyThemeLiveRenderTests {
         (.syntaxKeyword, { DS.Syntax.keyword }), (.syntaxString, { DS.Syntax.string }), (.syntaxComment, { DS.Syntax.comment }),
         (.syntaxConstant, { DS.Syntax.constant }), (.syntaxType, { DS.Syntax.type }), (.syntaxFunction, { DS.Syntax.function }),
         (.syntaxTag, { DS.Syntax.tag }),
+        (.composerBackground, { DS.Colors.Composer.background }), (.composerBackgroundIdle, { DS.Colors.Composer.backgroundIdle }),
+        (.composerBorder, { DS.Colors.Composer.border }), (.composerBorderFocused, { DS.Colors.Composer.borderFocused }),
+        (.composerText, { DS.Colors.Composer.text }), (.composerPlaceholder, { DS.Colors.Composer.placeholder }),
         (.hubAction, { PickyHubTheme.Colors.action }), (.hubActionHover, { PickyHubTheme.Colors.actionHover }),
         (.hubActionTint, { PickyHubTheme.Colors.actionTint }), (.hubBrand, { PickyHubTheme.Colors.brand }),
         (.hubCanvas, { PickyHubTheme.Colors.canvas }), (.hubSurface, { PickyHubTheme.Colors.surface }),
@@ -198,6 +201,88 @@ struct PickyThemeLiveRenderTests {
             PickyThemeStore.shared.apply(nil)
             expectBoard(draws: .standard, "after returning to Picky's look")
         }
+    }
+
+    // MARK: - Text the system used to color
+
+    private static func themeColor(_ hex: String) -> PickyThemeRGBA {
+        PickyThemeRGBA(hex: hex) ?? PickyThemeRGBA(red: 0, green: 0, blue: 0)
+    }
+
+    /// What is typed into a message field is drawn with `composer.text`. Until 2026-11 it was the
+    /// system label color: black in light appearance, whatever a theme did to the field under it.
+    @Test func typedTextDrawsItsOwnColorAndFollowsTextPrimaryUntilAThemeSetsIt() {
+        let size = CGSize(width: 280, height: 44)
+        // The editor and the color the conversation composer gives it.
+        let editor = PickyIMETextView(
+            text: .constant("typed 12345"), font: .systemFont(ofSize: 18, weight: .heavy), textColor: NSColor(DS.Colors.Composer.text))
+            .frame(width: size.width, height: size.height)
+            .background(Color.white)
+        let mounted = PickyMountedThemeView(editor, size: size, dark: false)
+        defer { mounted.unmount() }
+        mounted.settle()
+        defer { PickyThemeStore.shared.apply(nil) }
+
+        let own = PickyThemePalette.standard.color(.composerText, dark: false)
+        let before = mounted.draw()
+        #expect(before.count(of: own) > 0, "the typed text is not in Picky's own text color")
+
+        // A theme written before the field had keys of its own: the typed text follows textPrimary.
+        let followed = Self.themeColor("#C02080")
+        PickyThemeStore.shared.apply(PickyThemeDocument(name: "Before the split", colors: ["textPrimary": .uniform(followed.hex)]))
+        let afterOldTheme = mounted.draw()
+        #expect(afterOldTheme.count(of: followed) > 0, "typed text did not follow textPrimary")
+        #expect(afterOldTheme.count(of: own) == 0, "typed text still draws Picky's own color")
+
+        // Its own key wins.
+        let chosen = Self.themeColor("#208040")
+        PickyThemeStore.shared.apply(PickyThemeDocument(name: "Own key", colors: [
+            "textPrimary": .uniform(followed.hex), "composer.text": .uniform(chosen.hex),
+        ]))
+        let afterOwnKey = mounted.draw()
+        #expect(afterOwnKey.count(of: chosen) > 0, "typed text did not take composer.text")
+        #expect(afterOwnKey.count(of: followed) == 0)
+
+        PickyThemeStore.shared.apply(nil)
+        #expect(mounted.draw().differingPixels(from: before) == 0)
+    }
+
+    /// A link in a bubble is drawn with `link`. NSTextView laid the system's link color over the run's
+    /// own color, so links stayed the system's blue under every theme.
+    @Test func aLinkInABubbleDrawsItsOwnColorAndFollowsAccentTextUntilAThemeSetsIt() {
+        let size = CGSize(width: 420, height: 90)
+        let message = PickySessionMessage(
+            id: "link", kind: .agentText, createdAt: Date(timeIntervalSince1970: 1_790_000_000), originatedBy: nil,
+            text: "See [the long document title](https://example.com/document) for the rest.",
+            question: nil, cancelledAt: nil, activitySnapshot: nil, errorContext: nil, errorMessage: nil)
+        let bubble = PickyAgentBubbleView(message: message, timestamp: nil)
+            .environment(\.pickyHUDDetailWidth, size.width)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .background(Color.white)
+        let mounted = PickyMountedThemeView(bubble, size: size, dark: false)
+        defer { mounted.unmount() }
+        mounted.settle()
+        defer { PickyThemeStore.shared.apply(nil) }
+
+        let own = PickyThemePalette.standard.color(.link, dark: false)
+        let before = mounted.draw()
+        // The underline alone is a row of pixels in the link's color.
+        #expect(before.count(of: own) > 20, "the link is not in Picky's own link color: \(before.count(of: own)) pixels")
+
+        let followed = Self.themeColor("#C02080")
+        PickyThemeStore.shared.apply(PickyThemeDocument(name: "Before the split", colors: ["accentText": .uniform(followed.hex)]))
+        #expect(mounted.draw().count(of: followed) > 20, "the link did not follow accentText")
+
+        let chosen = Self.themeColor("#208040")
+        PickyThemeStore.shared.apply(PickyThemeDocument(name: "Own key", colors: [
+            "accentText": .uniform(followed.hex), "link": .uniform(chosen.hex),
+        ]))
+        let afterOwnKey = mounted.draw()
+        #expect(afterOwnKey.count(of: chosen) > 20, "the link did not take its own color")
+        #expect(afterOwnKey.count(of: followed) == 0, "the link still draws accentText")
+
+        PickyThemeStore.shared.apply(nil)
+        #expect(mounted.draw().differingPixels(from: before) == 0)
     }
 
     // MARK: - AppKit views

@@ -105,7 +105,7 @@ struct PickyReadingStyle: Equatable {
     static var hubReading: Self {
         Self(
             bodySize: 14, lineSpacing: 4, textColor: PickyHubTheme.Colors.textPrimary, emphasisColor: PickyHubTheme.Colors.textPrimary,
-            bulletColor: PickyHubTheme.Colors.textTertiary, linkColor: PickyHubTheme.Colors.action, chrome: .hub,
+            bulletColor: PickyHubTheme.Colors.textTertiary, linkColor: PickyHubTheme.Colors.link, chrome: .hub,
             headingSizes: [16, 15, 14.5], spacing: .uniform(10),
             bulletIndent: 16, codeSize: 12, codePadding: 10, tableSize: 12.5)
     }
@@ -133,7 +133,7 @@ struct PickyReadingStyle: Equatable {
         Self(
             bodySize: PickyHubTheme.Typography.caption, lineSpacing: 0, textColor: PickyHubTheme.Colors.textSecondary,
             emphasisColor: PickyHubTheme.Colors.textSecondary, bulletColor: PickyHubTheme.Colors.textTertiary,
-            linkColor: PickyHubTheme.Colors.action, chrome: .hub,
+            linkColor: PickyHubTheme.Colors.link, chrome: .hub,
             headingSizes: [13], spacing: .uniform(2), labelGap: PickyHubTheme.Spacing.related, labelToContent: 2,
             bulletIndent: 14, codeSize: 11, codePadding: 8, tableSize: 11)
     }

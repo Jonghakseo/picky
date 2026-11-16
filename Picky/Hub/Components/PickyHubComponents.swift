@@ -303,7 +303,7 @@ struct PickyHubSubsectionTitle: View {
 struct PickyHubTextLink: View {
     let title: PickyL10nKey
     /// The accent color, or a quieter one for a link that sits beside a primary one.
-    var color: Color = PickyHubTheme.Colors.action
+    var color: Color = PickyHubTheme.Colors.link
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
@@ -331,7 +331,7 @@ struct PickyHubTextLink: View {
 
 struct PickyHubCardStyle: ViewModifier {
     var radius: CGFloat = PickyHubTheme.Radius.card
-    var fill: Color = PickyHubTheme.Colors.surface
+    var fill: Color = PickyHubTheme.Colors.cardBackground
     var border: Color = PickyHubTheme.Colors.border
     var shadow = false
 
@@ -359,7 +359,7 @@ struct PickyHubCardStyle: ViewModifier {
 extension View {
     func pickyHubCard(
         radius: CGFloat = PickyHubTheme.Radius.card,
-        fill: Color = PickyHubTheme.Colors.surface,
+        fill: Color = PickyHubTheme.Colors.cardBackground,
         border: Color = PickyHubTheme.Colors.border,
         shadow: Bool = false
     ) -> some View {
@@ -557,7 +557,7 @@ struct PickyHubButton: View {
 
     private var background: Color {
         switch role {
-        case .primary: isHovering ? PickyHubTheme.Colors.actionHover : PickyHubTheme.Colors.action
+        case .primary: isHovering ? PickyHubTheme.Colors.actionHover : PickyHubTheme.Colors.buttonBackground
         case .secondary: isHovering ? PickyHubTheme.Colors.actionTint : PickyHubTheme.Colors.canvas
         case .danger: isHovering ? PickyHubTheme.Colors.dangerTint : PickyHubTheme.Colors.canvas
         }
@@ -565,7 +565,7 @@ struct PickyHubButton: View {
 
     private var borderColor: Color {
         switch role {
-        case .primary: isHovering ? PickyHubTheme.Colors.actionHover : PickyHubTheme.Colors.action
+        case .primary: isHovering ? PickyHubTheme.Colors.actionHover : PickyHubTheme.Colors.buttonBackground
         case .secondary: isHovering ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border
         case .danger: PickyHubTheme.Colors.danger
         }

@@ -1562,7 +1562,7 @@ The Picky main agent can also run these commands itself: asking Picky to "hide t
 
 #### Themes
 
-Ask Picky, or a Pickle, to change Picky's colors or icons ("give Picky a warm paper look", "make the pointer mascot a cat"). It writes a theme and applies it with the commands below. Every open Picky window repaints at once; Picky is not restarted, and the theme is still there after the next launch. To undo it, ask for Picky's own look, or open **Settings → General**: a **Theme** row with **Reset to Picky's Look** is there while a theme is applied.
+Ask Picky, or a Pickle, to change Picky's colors or icons ("give Picky a warm paper look", "make the pointer mascot a cat"). It writes a theme and applies it with the commands below. Every open Picky window repaints at once; Picky is not restarted, and the theme is still there after the next launch. Parts such as the message field, your own message bubble, code blocks, dock rows, and Hub cards have colors of their own that follow the general ones until a theme sets them, so a theme can restyle one part alone. A theme keeps light colors in its light values and dark colors in its dark values; for a dark look Picky switches to dark appearance (`picky settings-set appearance dark`). To undo it, ask for Picky's own look, or open **Settings → General**: a **Theme** row with **Reset to Picky's Look** is there while a theme is applied.
 
 ```bash
 picky ui-theme-tokens                 # colors and image slots, with where they show

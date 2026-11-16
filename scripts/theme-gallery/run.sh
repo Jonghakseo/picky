@@ -83,7 +83,9 @@ REQUEST_DIR="$ROOT/build/render-gallery"
 mkdir -p "$REQUEST_DIR"
 written=()
 cleanup() { [ "${#written[@]}" -eq 0 ] || rm -f "${written[@]}"; }
+# Also on an interrupt: a request file left behind would make the next run stop, and other runs write into a stale folder.
 trap cleanup EXIT
+trap 'exit 130' INT TERM
 for name in "${REQUESTS[@]}"; do
   request="$REQUEST_DIR/.$name-output-path"
   # A request file that is already there belongs to another run; do not take it over.

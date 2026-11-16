@@ -11,7 +11,7 @@ Use it only when the user asked to change Picky's look. Never restyle Picky on y
 
 ## What a theme can change
 
-Named colors (`picky ui-theme-tokens` lists them, about 80) and 12 image slots for the pointer mascot, Pickle glyphs, menu bar icon, and Hub marks. Fonts, sizes, spacing, corner radius, and layout are not themable yet. The terminal view, the on-screen cursor and its chips, and the phone web app keep their own colors. If the user asks for one of those, say that it cannot be changed yet instead of approximating it.
+Named colors (`picky ui-theme-tokens` lists them, about 100) and 12 image slots for the pointer mascot, Pickle glyphs, menu bar icon, and Hub marks. Fonts, sizes, spacing, corner radius, and layout are not themable yet. The terminal view, the on-screen cursor and its chips, and the phone web app keep their own colors. If the user asks for one of those, say that it cannot be changed yet instead of approximating it.
 
 Two sets of names exist, and a request like "make Picky warmer" needs both:
 

@@ -70,8 +70,6 @@ describe("memory tools", () => {
     const listing = await toolbox.indexListing(ctx);
     expect(listing.lines).toEqual(["- [user/profile] communication/응답 언어", "- [agent/log] general/임시 약속", "- [project/note] general/작업 메모"]);
     expect(listing.text).toBe([
-      "",
-      "",
       "[Memory Layer]",
       "# Memory Index",
       "- [user/profile] communication/응답 언어",
@@ -94,10 +92,9 @@ describe("memory tools", () => {
     const lines = listing.text.split("\n");
     // The truncation note is part of the block, not a title a later turn could report as added or removed.
     expect(listing.lines).toHaveLength(199);
-    expect(lines.slice(3, 205)).toHaveLength(202);
-    expect(lines[3]).toBe("# Memory Index");
-    expect(lines[202]).toBe("- [user/profile] general/규칙 198");
-    expect(lines[203]).toBe("... (truncated, use memory_recall for full details)");
+    expect(lines[1]).toBe("# Memory Index");
+    expect(lines[200]).toBe("- [user/profile] general/규칙 198");
+    expect(lines[201]).toBe("... (truncated, use memory_recall for full details)");
     await toolbox.accessRecorded();
     // Only what the index showed counts as shown.
     expect((await usageOf("규칙 198")).indexedSessionCount).toBe(1);

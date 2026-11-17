@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAssistantMessageEventStream, getSystemMessageText, type AssistantMessage } from "@earendil-works/pi-ai";
-import { createAgentSessionFromServices, createAgentSessionServices, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { createAgentSessionFromServices, createAgentSessionServices, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryFileStore } from "../features/memory/memory-store.js";
 import { PiSdkRuntime } from "./pi-sdk-runtime.js";
@@ -73,6 +73,8 @@ async function fixture() {
     return requests.at(-1)!;
   };
   const save = (title: string) => store.remember({ scope: "user", projectId: null, topic: "general", title, content: `${title} body`, tier: "profile" });
+  // Enough memories that one more is told as an update, not as the whole list again.
+  for (const title of ["commit rule", "reply language", "review rule"]) await save(title);
   return { root, runtime, store, events, open, turn, save };
 }
 
@@ -80,11 +82,10 @@ const updates = (request: Request) => request.messages.filter((text) => text.sta
 
 it("sends the same system prompt after memories change and after a restart, and tells the change once in the conversation", async () => {
   const f = await fixture();
-  await f.save("reply language");
   const handle = await f.open(await f.runtime.prewarm({ cwd: f.root, sessionId: "pickle-1" }));
 
   const first = await f.turn(handle, "one");
-  expect(first.system).toContain("# Memory Index\n- [user/profile] general/reply language\n");
+  expect(first.system).toContain("# Memory Index\n- [user/profile] general/commit rule\n- [user/profile] general/reply language\n- [user/profile] general/review rule\n");
   expect(updates(first)).toEqual([]);
 
   // Another session saves a memory while this one is between turns.
@@ -115,9 +116,8 @@ it("sends the same system prompt after memories change and after a restart, and 
   expect(fourth.messages.slice(0, third.messages.length)).toEqual(third.messages);
 });
 
-it("sends the list as it is after a compaction", async () => {
+it("keeps the same system prompt across a compaction, and the reader still learns of the change exactly once", async () => {
   const f = await fixture();
-  await f.save("reply language");
   const handle = await f.open(await f.runtime.prewarm({ cwd: f.root, sessionId: "pickle-1" }));
   const first = await f.turn(handle, "one");
   await f.save("deploy day");
@@ -125,9 +125,32 @@ it("sends the list as it is after a compaction", async () => {
 
   await handle.compact!();
   const after = await f.turn(handle, "three");
-  expect(after.system).not.toBe(first.system);
-  expect(after.system).toContain("# Memory Index\n- [user/profile] general/deploy day\n- [user/profile] general/reply language\n");
-  // Whatever the compaction kept, the reader is not told a change the new list already has.
-  const kept = updates(after);
-  expect(kept.every((text) => text.includes("deploy day") && !text.includes("Removed"))).toBe(true);
+  // One title of four differs: the list the session has stays, and the compaction stored it with the prompt.
+  expect(after.system).toBe(first.system);
+  // Whether the compaction kept the update or dropped it, the request names the new memory once.
+  expect(updates(after)).toHaveLength(1);
+  expect(updates(after)[0]).toContain("Added:\n- [user/profile] general/deploy day");
+});
+
+it("gives a session of the earlier build the list as it is now, after the updates it was already told", async () => {
+  const f = await fixture();
+  // The build of 2026-11-15 showed the list in a replaced prompt, so the session file has no memory section: only
+  // the entry that held the frozen list (with a memory removed since) and the update that told of the removal.
+  const manager = SessionManager.create(f.root, join(f.root, "sessions"));
+  const line = (title: string) => `- [user/profile] general/${title}`;
+  manager.appendCustomEntry("picky-memory-index", { schemaVersion: 1, ownerSessionId: manager.getSessionId(), lines: ["commit rule", "old rule", "reply language", "review rule"].map(line), text: "\n\n[Memory Layer]\n# Memory Index\n- [user/profile] general/old rule" });
+  manager.appendMessage({ role: "system", content: "", sections: { preamble: "You are a coding assistant." }, timestamp: Date.now() });
+  manager.appendMessage({ role: "user", content: "earlier question", timestamp: Date.now() });
+  manager.appendCustomMessageEntry("picky-memory-index-update", "[Memory Layer] Memory index changed since this session last saw it (1 removed).\nRemoved:\n- [user/profile] general/old rule", false, { schemaVersion: 1, added: [], removed: [line("old rule")] });
+  manager.appendMessage({ role: "assistant", content: [{ type: "text", text: "earlier answer" }], api: "memory-offline", provider: "memory-offline", model: "finite", stopReason: "stop", timestamp: Date.now(), usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } } as never);
+
+  const resumed = await f.open(await f.runtime.resume(manager.getSessionFile()!, { cwd: f.root, sessionId: "pickle-1" }));
+  const first = await f.turn(resumed, "first turn on this build");
+  // The list reaches the reader after the old update, so it must be the list of now: "old rule" does not come back.
+  expect(first.system).toContain("# Memory Index\n- [user/profile] general/commit rule\n- [user/profile] general/reply language\n- [user/profile] general/review rule\n");
+  expect(first.system).not.toContain("old rule");
+  expect(updates(first)).toHaveLength(1);
+  const second = await f.turn(resumed, "second turn");
+  expect(second.system).toBe(first.system);
+  expect(updates(second)).toHaveLength(1);
 });

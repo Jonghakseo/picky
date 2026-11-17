@@ -91,7 +91,7 @@ export function toolMemoryId(memory: ToolMemory): string {
 /** One instance per runtime handle: it remembers what the current session's index listed. */
 export class MemoryToolbox {
   private readonly projects = new Map<string, Promise<string>>();
-  /** Persistent entries the index lists as of the last turn (the frozen list with its updates), by ID. */
+  /** Persistent entries the files listed at the last turn (what the session reads, once its updates are told), by ID. */
   private indexed = new Set<string>();
   /** The session whose index listing is already recorded, so later turns do not take the memory lock again. */
   private recordedSession: string | undefined;
@@ -104,8 +104,8 @@ export class MemoryToolbox {
 
   /**
    * The memory index as the files have it now: titles only, profile before log before note, at most
-   * `MAX_INDEX_LINES` lines, and the `[Memory Layer]` block made of them. `memory-index.ts` decides what a turn
-   * sends of it: the block is frozen per session, and later changes are announced in a message.
+   * `MAX_INDEX_LINES` lines, and the `[Memory Layer]` text made of them. `memory-index.ts` decides what a turn
+   * sends of it: a session keeps the list it was given, and later changes are told in a message.
    */
   async indexListing(ctx: MemoryToolContext): Promise<MemoryIndexListing> {
     const entries = (await this.reachable(ctx)).sort(
@@ -127,8 +127,6 @@ export class MemoryToolbox {
     return {
       lines,
       text: [
-        "",
-        "",
         "[Memory Layer]",
         "# Memory Index",
         ...lines,

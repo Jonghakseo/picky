@@ -113,10 +113,10 @@ it("gives a Task Picky's memory tools and one memory index, and counts what the 
   const [entry] = (await harness.store.list()).entries;
   expect(entry).toMatchObject({ scope: "user", topic: "general", title: "task-memory", content: "TASK_SENTINEL" });
 
-  // The session started with no memory, so its system prompt stays without the block and the next turn is told the
-  // new title once in a message. Reading it in full is recorded as a use of that listing.
+  // The session started with no memory, so the next turn gives it the list (once, and no update beside it).
+  // Reading the memory in full is recorded as a use of that listing.
   const read = await harness.run(`CMD:TOOL memory_recall {"id":"${entry!.memoryId}"}`);
-  expect(read).toMatchObject({ memoryIndexBlocks: 0, memoryIndexUpdates: 1 });
+  expect(read).toMatchObject({ memoryIndexBlocks: 1, memoryIndexUpdates: 0 });
   expect(read.toolResult?.text).toContain("[user/profile] general/task-memory");
   expect(read.toolResult?.text).toContain("TASK_SENTINEL");
   await vi.waitFor(async () => expect(await usageOf(harness, "task-memory")).toMatchObject({ recallCount: 1, usedAfterIndexCount: 1, indexedSessionCount: 1 }), { timeout: 10_000 });

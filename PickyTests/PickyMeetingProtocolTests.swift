@@ -22,6 +22,7 @@ private let commandFixtures = [
     "list-calendar-events.command.json",
     "set-meeting-settings-step2.command.json",
     "set-meeting-auto-record.command.json",
+    "set-meeting-series-excluded.command.json",
     "report-meeting-live-text.command.json",
     "set-meeting-memo.command.json",
     "import-meeting-text.command.json",
@@ -159,6 +160,7 @@ struct PickyMeetingProtocolTests {
             ),
             "write-meeting-briefing.command.json": .writeMeetingBriefing("meeting-planned-1", deliverAt: try date("2026-11-06T06:15:00.000Z"), id: "meeting-cmd-brief-001"),
             "set-meeting-auto-record.command.json": .setMeetingAutoRecord("meeting-planned-1", on: true, id: "meeting-cmd-autorecord-001"),
+            "set-meeting-series-excluded.command.json": .setMeetingSeriesExcluded("google:weekly-release", excluded: true, title: "정기배포", id: "meeting-cmd-series-excluded-001"),
             "set-meeting-settings-step2.command.json": .setMeetingSettings(
                 PickyMeetingSettingsChange(
                     calendarSync: false, briefings: true, briefingLeadMinutes: 20, briefingInstructions: "주간 회의는 #growth 채널의 최근 일주일을 훑어 줘",
@@ -304,7 +306,11 @@ struct PickyMeetingProtocolTests {
         guard case .commandResult(let result) = try decodeEvent("meeting-command-result-calendar-events.event.json") else { Issue.record("not a result"); return }
         let listing = try #require(result.calendarEvents)
         #expect(listing.state == .listed)
-        #expect(listing.events.map(\.ref) == ["google:pricing-1105", "google:dentist", "google:holiday"])
+        #expect(listing.events.map(\.ref) == ["google:pricing-1105", "google:dentist", "google:holiday", "google:weekly-release_20261109T050000Z"])
+        // An occurrence of a recurring event names its series, and says when the user took the series out of meeting mode.
+        #expect(listing.events[3].seriesRef == "google:weekly-release" && listing.events[3].seriesExcluded == true)
+        #expect(listing.events[0].seriesRef == nil && listing.events[0].seriesExcluded == nil)
+        #expect(listing.events[3].meetingEvent(untitled: "제목 없음").seriesRef == "google:weekly-release")
         let meeting = listing.events[0]
         #expect(meeting.guests.map(\.name) == ["마야"] && meeting.attendees.first?.isSelf == true)
         #expect(meeting.conferenceUrl == "https://meet.google.com/abc-defg-hij" && meeting.location == "3층 회의실" && meeting.organizer == "마야")

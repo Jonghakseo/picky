@@ -53,6 +53,8 @@ export const MeetingEventSchema = z.object({
   ref: z.string().max(300).optional(),
   /** The calendar event's place, when it has one. */
   location: z.string().max(500).optional(),
+  /** The recurring event this one is an occurrence of (`google:<recurringEventId>`). Absent for an event that happens once. */
+  seriesRef: z.string().regex(/^google:\S+$/).max(300).optional(),
 });
 export type MeetingEvent = z.infer<typeof MeetingEventSchema>;
 
@@ -348,6 +350,8 @@ export interface MeetingSummarizer {
 export const CalendarEventSchema = z.object({
   /** `google:<eventId>`; with a recurring event, the instance id. */
   ref: z.string().min(1).max(300),
+  /** The recurring event this one is an occurrence of (`google:<recurringEventId>`); every occurrence of a series has the same one. */
+  seriesRef: z.string().regex(/^google:\S+$/).max(300).optional(),
   title: z.string().max(300),
   start: isoTimestamp,
   end: isoTimestamp.optional(),
@@ -360,6 +364,18 @@ export const CalendarEventSchema = z.object({
   conferenceUrl: z.string().max(1000).optional(),
 });
 export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
+
+/**
+ * A recurring event the user took out of meeting mode (2026-11-17): the calendar sync plans no meeting for its occurrences, so no
+ * briefing is written and nothing offers to record them. The event stays in the calendar, where the user can take it back.
+ */
+export const MeetingExcludedSeriesSchema = z.object({
+  ref: z.string().regex(/^google:\S+$/).max(300),
+  /** The event's title when it was excluded, for lists. */
+  title: z.string().max(300),
+  excludedAt: isoTimestamp,
+});
+export type MeetingExcludedSeries = z.infer<typeof MeetingExcludedSeriesSchema>;
 
 /** Rejects with a reason when no calendar is connected or the primary is unreachable; `connected: false` means no calendar. */
 export interface MeetingCalendar {

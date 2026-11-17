@@ -226,6 +226,21 @@ struct PickyHubCalendarPage: View {
             linkMeeting: { meeting, event in
                 run("meeting:\(meeting.id)") { _ = try await store.link(meeting.id, to: event.meetingEvent(untitled: L10n.t("hub.calendar.event.untitled"))) }
             },
+            excludeSeries: { item, seriesRef, title in
+                PickyHubMeetingSeriesExclusion.confirm(modalHost: dependencies.modalHost, eventTitle: title) {
+                    run(item.id) {
+                        try await store.setSeriesExcluded(seriesRef, excluded: true, title: title)
+                        await loadEvents(force: true)
+                    }
+                }
+            },
+            includeSeries: { event in
+                guard let seriesRef = event.seriesRef else { return }
+                run("event:\(event.ref)") {
+                    try await store.setSeriesExcluded(seriesRef, excluded: false)
+                    await loadEvents(force: true)
+                }
+            },
             recording: store.recordingMeeting,
             busy: busyItems,
             failures: itemFailures

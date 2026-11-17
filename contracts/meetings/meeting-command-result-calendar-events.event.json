@@ -39,6 +39,20 @@
         "allDay": true,
         "status": "confirmed",
         "attendees": []
+      },
+      {
+        "ref": "google:weekly-release_20261109T050000Z",
+        "seriesRef": "google:weekly-release",
+        "seriesExcluded": true,
+        "title": "정기배포",
+        "start": "2026-11-09T05:00:00.000Z",
+        "end": "2026-11-09T05:30:00.000Z",
+        "allDay": false,
+        "status": "confirmed",
+        "attendees": [
+          { "name": "나", "email": "me@example.com", "self": true },
+          { "name": "마야", "email": "maya@example.com" }
+        ]
       }
     ]
   }

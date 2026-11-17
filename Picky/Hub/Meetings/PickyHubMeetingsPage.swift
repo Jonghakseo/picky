@@ -656,6 +656,26 @@ private struct PickyHubMeetingsContent: View {
 
     private func confirmDeleteMeeting(_ summary: PickyMeetingSummary) {
         let modalHost = dependencies.modalHost
+        // A planned meeting of a recurring event: the user may mean every later occurrence, not this one.
+        if summary.status == .planned, let seriesRef = summary.event?.seriesRef {
+            modalHost.present(width: 390, accessibilityLabel: L10n.t("hub.meetings.delete.confirm.title")) {
+                PickyHubPlannedMeetingDeleteDialog(
+                    meetingTitle: summary.title,
+                    onCancel: { modalHost.dismiss() },
+                    onConfirm: { scope in
+                        modalHost.dismiss()
+                        run(busyKey: PickyHubMeetingsBusy.delete) {
+                            switch scope {
+                            case .once: try await store.delete(summary.id)
+                            // Excluding the series removes its planned meetings, this one included.
+                            case .series: try await store.setSeriesExcluded(seriesRef, excluded: true, title: summary.event?.title ?? summary.title)
+                            }
+                        }
+                    }
+                )
+            }
+            return
+        }
         modalHost.present(width: 390, accessibilityLabel: L10n.t("hub.meetings.delete.confirm.title")) {
             PickyHubConfirmDialog(
                 title: L10n.t("hub.meetings.delete.confirm.title"),

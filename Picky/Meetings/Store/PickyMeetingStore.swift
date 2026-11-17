@@ -531,6 +531,12 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireMeeting(try await perform(.setMeetingAutoRecord(meetingID, on: on)))
     }
 
+    /// Takes a recurring event out of meeting mode, or back in. Excluding removes its planned meetings with their briefings (they leave
+    /// with the next snapshot); the event stays in the calendar.
+    func setSeriesExcluded(_ seriesRef: String, excluded: Bool, title: String? = nil) async throws {
+        _ = try await perform(.setMeetingSeriesExcluded(seriesRef, excluded: excluded, title: title))
+    }
+
     // MARK: - Sending
 
     /// Sends `command` and waits for the Host's `meetingCommandResult`, or throws why there is none.

@@ -137,6 +137,13 @@ export interface MeetingEventRecord extends MeetingEvent {
   conferenceUrl?: string;
 }
 
+/** A recurring event the user took out of meeting mode. */
+export interface ExcludedSeriesRecord {
+  ref: string;
+  title: string;
+  excludedAt: number;
+}
+
 export interface MeetingAudioRecord {
   id: number;
   meetingId: string;
@@ -296,6 +303,7 @@ function eventFromRow(row: SqlRow): MeetingEventRecord {
   const description = optionalText(row, "description");
   const location = optionalText(row, "location");
   const conferenceUrl = optionalText(row, "conference_url");
+  const seriesRef = optionalText(row, "series_ref");
   return {
     version: integer(row, "version"),
     userEdited: integer(row, "user_edited") === 1,
@@ -308,6 +316,7 @@ function eventFromRow(row: SqlRow): MeetingEventRecord {
     ...(description !== undefined ? { description } : {}),
     ...(location !== undefined ? { location } : {}),
     ...(conferenceUrl !== undefined ? { conferenceUrl } : {}),
+    ...(seriesRef !== undefined ? { seriesRef } : {}),
   };
 }
 
@@ -535,11 +544,13 @@ export class MeetingStore {
     const kept = (key: "description" | "location" | "conferenceUrl"): string | null => (options[key] !== undefined ? options[key] : current?.[key]) ?? null;
     // The place also comes with the event itself, when a client links one it read from the calendar.
     const [description, location, conferenceUrl] = [kept("description"), options.location !== undefined ? options.location : event.location ?? kept("location"), kept("conferenceUrl")];
-    this.db.prepare(`INSERT INTO meeting_events (meeting_id, version, title, start_at, end_at, attendees, origin, ref, user_edited, description, location, conference_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    // A caller that does not know the series (an older client) leaves it as it is, while the event is still the same one.
+    const seriesRef = event.seriesRef ?? (current !== undefined && current.ref === event.ref ? current.seriesRef : undefined) ?? null;
+    this.db.prepare(`INSERT INTO meeting_events (meeting_id, version, title, start_at, end_at, attendees, origin, ref, user_edited, description, location, conference_url, series_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (meeting_id) DO UPDATE SET version = excluded.version, title = excluded.title, start_at = excluded.start_at, end_at = excluded.end_at,
       attendees = excluded.attendees, origin = excluded.origin, ref = excluded.ref, user_edited = excluded.user_edited, description = excluded.description,
-      location = excluded.location, conference_url = excluded.conference_url`)
-      .run(meetingId, (current?.version ?? 0) + 1, event.title, event.start, event.end ?? null, JSON.stringify(event.attendees ?? []), event.origin, event.ref ?? null, userEdited ? 1 : 0, description, location, conferenceUrl);
+      location = excluded.location, conference_url = excluded.conference_url, series_ref = excluded.series_ref`)
+      .run(meetingId, (current?.version ?? 0) + 1, event.title, event.start, event.end ?? null, JSON.stringify(event.attendees ?? []), event.origin, event.ref ?? null, userEdited ? 1 : 0, description, location, conferenceUrl, seriesRef);
   }
 
   /** The user changed the event by hand: a sync leaves it alone from now on. The version rises, so a sync that read it earlier drops its write. */
@@ -565,6 +576,32 @@ export class MeetingStore {
   /** Forgets dismissals older than `before`: the sync only reads a day and a half ahead, so an old one no longer matters. */
   pruneDismissedEvents(before: number): void {
     this.db.prepare("DELETE FROM meeting_dismissed_events WHERE dismissed_at < ?").run(before);
+  }
+
+  // MARK: Excluded series
+
+  /** The recurring event is out of meeting mode from now on. Excluding it again keeps the first time and title. */
+  excludeSeries(ref: string, title: string, at: number): void {
+    this.db.prepare("INSERT INTO meeting_excluded_series (ref, title, excluded_at) VALUES (?, ?, ?) ON CONFLICT (ref) DO NOTHING").run(ref, title, at);
+  }
+
+  includeSeries(ref: string): void {
+    this.db.prepare("DELETE FROM meeting_excluded_series WHERE ref = ?").run(ref);
+  }
+
+  isSeriesExcluded(ref: string): boolean {
+    return this.db.prepare("SELECT 1 AS found FROM meeting_excluded_series WHERE ref = ?").get(ref) !== undefined;
+  }
+
+  /** Newest first. */
+  excludedSeries(): ExcludedSeriesRecord[] {
+    return (this.db.prepare("SELECT * FROM meeting_excluded_series ORDER BY excluded_at DESC, ref").all() as SqlRow[])
+      .map((row) => ({ ref: text(row, "ref"), title: text(row, "title"), excludedAt: integer(row, "excluded_at") }));
+  }
+
+  /** The planned meetings whose event is an occurrence of this recurring event. */
+  plannedInSeries(ref: string): MeetingRecord[] {
+    return (this.db.prepare("SELECT m.* FROM meetings m JOIN meeting_events e ON e.meeting_id = m.id WHERE e.series_ref = ? AND m.status = 'planned' ORDER BY m.created_at").all(ref) as SqlRow[]).map(meetingFromRow);
   }
 
   // MARK: Audio

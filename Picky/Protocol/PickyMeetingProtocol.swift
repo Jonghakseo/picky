@@ -106,8 +106,10 @@ nonisolated struct PickyMeetingCalendarEvent: Codable, Equatable, Sendable {
     let ref: String?
     /// The calendar event's place, when it has one. Absent from older Hosts.
     let location: String?
+    /// The recurring event this one is an occurrence of (`google:<recurringEventId>`). Nil for an event that happens once.
+    let seriesRef: String?
 
-    init(title: String, start: Date, end: Date? = nil, attendees: [PickyMeetingAttendee] = [], origin: PickyMeetingCalendarEventOrigin = .manual, ref: String? = nil, location: String? = nil) {
+    init(title: String, start: Date, end: Date? = nil, attendees: [PickyMeetingAttendee] = [], origin: PickyMeetingCalendarEventOrigin = .manual, ref: String? = nil, location: String? = nil, seriesRef: String? = nil) {
         self.title = title
         self.start = start
         self.end = end
@@ -115,9 +117,10 @@ nonisolated struct PickyMeetingCalendarEvent: Codable, Equatable, Sendable {
         self.origin = origin
         self.ref = ref
         self.location = location
+        self.seriesRef = seriesRef
     }
 
-    private enum CodingKeys: String, CodingKey { case title, start, end, attendees, origin, ref, location }
+    private enum CodingKeys: String, CodingKey { case title, start, end, attendees, origin, ref, location, seriesRef }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -129,6 +132,7 @@ nonisolated struct PickyMeetingCalendarEvent: Codable, Equatable, Sendable {
         origin = try container.decode(PickyMeetingCalendarEventOrigin.self, forKey: .origin)
         ref = try container.decodeIfPresent(String.self, forKey: .ref)
         location = try container.decodeIfPresent(String.self, forKey: .location)
+        seriesRef = try container.decodeIfPresent(String.self, forKey: .seriesRef)
     }
 }
 
@@ -750,13 +754,18 @@ nonisolated struct PickyCalendarEvent: Decodable, Equatable, Hashable, Sendable,
     let description: String?
     let location: String?
     let conferenceUrl: String?
+    /// The recurring event this one is an occurrence of (`google:<recurringEventId>`). Nil for an event that happens once.
+    let seriesRef: String?
+    /// The user took this recurring event out of meeting mode: no meeting is planned for its occurrences.
+    let seriesExcluded: Bool?
 
     var id: String { ref }
     /// Everyone but the user.
     var guests: [Attendee] { attendees.filter { !$0.isSelf } }
 
     init(ref: String, title: String, start: Date, end: Date? = nil, allDay: Bool = false, status: Status = .confirmed, attendees: [Attendee] = [],
-         organizer: String? = nil, description: String? = nil, location: String? = nil, conferenceUrl: String? = nil) {
+         organizer: String? = nil, description: String? = nil, location: String? = nil, conferenceUrl: String? = nil,
+         seriesRef: String? = nil, seriesExcluded: Bool? = nil) {
         self.ref = ref
         self.title = title
         self.start = start
@@ -768,6 +777,8 @@ nonisolated struct PickyCalendarEvent: Decodable, Equatable, Hashable, Sendable,
         self.description = description
         self.location = location
         self.conferenceUrl = conferenceUrl
+        self.seriesRef = seriesRef
+        self.seriesExcluded = seriesExcluded
     }
 
     /// The meeting event `planMeeting` and `startMeetingRecording` take for it: its time and attendees, the user marked, linked by
@@ -776,7 +787,7 @@ nonisolated struct PickyCalendarEvent: Decodable, Equatable, Hashable, Sendable,
         PickyMeetingCalendarEvent(
             title: title.isEmpty ? untitled : String(title.prefix(300)), start: start, end: end,
             attendees: attendees.prefix(100).map { PickyMeetingAttendee(name: $0.name, email: $0.email, isSelf: $0.isSelf) }, origin: .google, ref: ref,
-            location: location.flatMap { $0.isEmpty ? nil : String($0.prefix(500)) }
+            location: location.flatMap { $0.isEmpty ? nil : String($0.prefix(500)) }, seriesRef: seriesRef
         )
     }
 }
@@ -1227,6 +1238,15 @@ extension PickyCommandEnvelope {
     static func setMeetingAutoRecord(_ meetingId: String, on: Bool, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.setMeetingAutoRecord, meetingId: meetingId, id: id)
         command.on = on
+        return command
+    }
+
+    /// Takes a recurring event out of meeting mode (no planned meeting or briefing for its occurrences), or back in.
+    static func setMeetingSeriesExcluded(_ seriesRef: String, excluded: Bool, title: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.setMeetingSeriesExcluded, id: id)
+        command.seriesRef = seriesRef
+        command.excluded = excluded
+        command.title = title.map { String($0.prefix(300)) }
         return command
     }
 

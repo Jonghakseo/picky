@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildMeetingActionAddCommand,
   buildMeetingAutoRecordCommand,
+  buildMeetingSeriesCommand,
   buildMeetingBriefCommand,
   buildMeetingCalendarCommand,
   buildMeetingContextCommand,
@@ -385,6 +386,9 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
       [["meeting-sync"], "syncMeetingCalendar"],
       [["meeting-brief", "m_1", "--at", "2099-01-01T09:50:00Z"], "writeMeetingBriefing"],
       [["meeting-auto-record", "m_1", "on"], "setMeetingAutoRecord"],
+      [["meeting-series"], "listExcludedMeetingSeries"],
+      [["meeting-series-exclude", "m_1"], "setMeetingSeriesExcluded"],
+      [["meeting-series-exclude", "--series", "google:weekly", "--undo"], "setMeetingSeriesExcluded"],
     ];
     for (const [argv, type] of commands) {
       const run = await runCli(argv, { meeting: { ...summary, event: { title: "T", start: local(10, 0), attendees: [], origin: "manual" }, audio: [], folder: "/f", actions: [], runs: [] }, settings: { transcriber: "apple" } });
@@ -449,6 +453,11 @@ describe("meeting planning commands", () => {
     expect(buildMeetingAutoRecordCommand("m_1", "on", { ...context, callerContext: CALLER })).toEqual({ type: "setMeetingAutoRecord", meetingId: "m_1", on: true, callerContext: CALLER });
     expect(buildMeetingAutoRecordCommand("m_1", "off", context)).toEqual({ type: "setMeetingAutoRecord", meetingId: "m_1", on: false });
     expect(() => buildMeetingAutoRecordCommand("m_1", "sometimes", context)).toThrow(MeetingCliInputError);
+    expect(buildMeetingSeriesCommand("m_1", {})).toEqual({ type: "setMeetingSeriesExcluded", meetingId: "m_1", excluded: true });
+    expect(buildMeetingSeriesCommand(undefined, { series: "google:weekly", undo: true })).toEqual({ type: "setMeetingSeriesExcluded", seriesRef: "google:weekly", excluded: false });
+    expect(() => buildMeetingSeriesCommand(undefined, {})).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingSeriesCommand("m_1", { series: "google:weekly" })).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingSeriesCommand(undefined, { series: "weekly" })).toThrow(MeetingCliInputError);
   });
 
   describe("their output", () => {

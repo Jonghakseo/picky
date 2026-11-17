@@ -18,6 +18,7 @@ export function toEvent(record: MeetingEventRecord): MeetingEvent {
     origin: record.origin,
     ...(record.ref !== undefined ? { ref: record.ref } : {}),
     ...(record.location !== undefined ? { location: record.location } : {}),
+    ...(record.seriesRef !== undefined ? { seriesRef: record.seriesRef } : {}),
   };
 }
 

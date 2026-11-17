@@ -593,6 +593,22 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE meetings ADD COLUMN location TEXT;
     `,
   },
+  {
+    // `series_ref` is the recurring event an event is an occurrence of. `meeting_excluded_series` holds the recurring events the user
+    // took out of meeting mode: the calendar sync plans no meeting for them. Unlike a dismissed event it is kept until the user takes it back.
+    version: 31,
+    sql: `
+      CREATE TABLE IF NOT EXISTS meeting_excluded_series (
+        ref TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        excluded_at INTEGER NOT NULL
+      ) STRICT;
+    `,
+    then: (db) => {
+      const columns = db.prepare("PRAGMA table_info(meeting_events)").all() as Array<{ name: string }>;
+      if (!columns.some((column) => column.name === "series_ref")) db.exec("ALTER TABLE meeting_events ADD COLUMN series_ref TEXT");
+    },
+  },
 ];
 
 export class PickyDatabase {

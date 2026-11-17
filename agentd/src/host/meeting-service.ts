@@ -11,6 +11,7 @@ import type {
   MeetingCandidateFinder,
   MeetingDetail,
   MeetingEvent,
+  MeetingExcludedSeries,
   MeetingSearchHit,
   MeetingSegment,
   MeetingSettings,
@@ -47,7 +48,8 @@ import { longestDuration, toAction, toEvent, toRun } from "./meeting-mappers.js"
 import { contextTerms, meetingContext } from "../domain/meeting-context.js";
 import type { MeetingMaterialReader } from "../domain/meeting-material.js";
 import { MeetingDocuments } from "./meeting-documents.js";
-import { MeetingPlanner, meetingSource, type CalendarListing, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
+import { MeetingPlanner, meetingSource, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
+import { MeetingSeriesExclusions, type MarkedCalendarListing } from "./meeting-series.js";
 import type { MeetingCommand } from "./meeting-protocol.js";
 import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
 import { flagUnclearSegments, readableSegments, type UnclearTextContext } from "./meeting-transcript-quality.js";
@@ -106,8 +108,10 @@ export interface MeetingCommandResult {
   duplicate?: boolean;
   /** `syncMeetingCalendar`: what the sync did. */
   calendar?: CalendarSyncResult;
-  /** `listCalendarEvents`: the calendar's events in the range. */
-  calendarEvents?: CalendarListing;
+  /** `listCalendarEvents`: the calendar's events in the range, with the occurrences of excluded series marked. */
+  calendarEvents?: MarkedCalendarListing;
+  /** `setMeetingSeriesExcluded`, `listExcludedMeetingSeries`: the recurring events out of meeting mode. */
+  excludedSeries?: MeetingExcludedSeries[];
 }
 
 /** How the Host starts a Pickle for meeting actions (`PickleCreator.create` in the real Host). */
@@ -210,6 +214,8 @@ export class MeetingService {
   private readonly importer: MeetingImporter;
   /** The memo, the context, and the materials of a meeting (`meeting-documents.ts`). */
   private readonly documents: MeetingDocuments;
+  /** The recurring events the user took out of meeting mode (`meeting-series.ts`). */
+  private readonly series: MeetingSeriesExclusions;
 
   constructor(private readonly options: MeetingServiceOptions) {
     this.now = options.now ?? Date.now;
@@ -235,6 +241,13 @@ export class MeetingService {
         hasWorker: () => this.worker !== undefined,
         startRecording: async (record, switchRecording) => { await this.startRecording({ meetingId: record.id, switchRecording }, {}); },
       },
+    });
+    this.series = new MeetingSeriesExclusions(options.store, {
+      now: this.now,
+      resolve: (reference) => this.resolve(reference),
+      remove: (record) => this.remove(record, { dismiss: false }),
+      syncSoon: () => this.planner.syncSoon(),
+      log: (event, fields) => this.log(event, fields),
     });
     this.documents = new MeetingDocuments({
       store: options.store, reader: options.materialReader, now: this.now, log: options.log, resumeDelayMs: options.materialResumeDelayMs,
@@ -410,7 +423,7 @@ export class MeetingService {
     if (command.type === "importMeeting") return this.importer.importFile(command, context.remote === true);
     // The calendar and the briefing writer are the primary's: they are asked outside the line, and only their results come back through it.
     if (command.type === "syncMeetingCalendar") return this.syncCalendar();
-    if (command.type === "listCalendarEvents") return this.planner.listEvents(command).then((calendarEvents) => ({ calendarEvents }));
+    if (command.type === "listCalendarEvents") return this.planner.listEvents(command).then((listing) => ({ calendarEvents: this.series.mark(listing) }));
     if (command.type === "writeMeetingBriefing") return this.writeBriefing(command);
     return this.serialize(() => this.run(command, context));
   }
@@ -464,6 +477,8 @@ export class MeetingService {
     getMeetingSettings: () => ({ settings: this.store.settings() }),
     setMeetingSettings: async (command) => ({ settings: await this.changeSettings(command) }),
     setMeetingAutoRecord: (command, context) => ({ meeting: this.setAutoRecord(this.resolve(command.meetingId), command.on, context) }),
+    setMeetingSeriesExcluded: async (command) => ({ excludedSeries: await this.series.set(command) }),
+    listExcludedMeetingSeries: () => ({ excludedSeries: this.series.list() }),
     reportMeetingLiveText: (command) => this.liveText(command),
 
     reportMeetingCapture: (command) => this.captureReport(command),

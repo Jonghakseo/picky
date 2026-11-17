@@ -221,6 +221,14 @@ private struct PickyHubInboxContent: View {
             setAutoRecord: { on in
                 guard let meetingID else { return }
                 Task { @MainActor in _ = try? await meetings.setAutoRecord(meetingID, on: on) }
+            },
+            repeats: summary?.event?.seriesRef != nil,
+            excludeSeries: { [meetings, modalHost = dependencies.modalHost] in
+                guard let summary, let seriesRef = summary.event?.seriesRef else { return }
+                let title = summary.event?.title ?? summary.title
+                PickyHubMeetingSeriesExclusion.confirm(modalHost: modalHost, eventTitle: title) {
+                    Task { @MainActor in try? await meetings.setSeriesExcluded(seriesRef, excluded: true, title: title) }
+                }
             }
         )
     }

@@ -317,10 +317,14 @@ export class MeetingPlanner {
     if (await this.updatePlanned(found, event, seen.get(found.id)?.version)) result.updated += 1;
   }
 
-  /** Plans a meeting for an event that has none, if it is a real meeting that has not ended and the user did not dismiss it. */
+  /**
+   * Plans a meeting for an event that has none, if it is a real meeting that has not ended, the user did not dismiss it, and it is not an
+   * occurrence of a recurring event the user took out of meeting mode.
+   */
   private planNew(event: CalendarEvent): boolean {
     const now = this.now();
     if (!isPlannableEvent(event) || this.store.isEventDismissed(event.ref)) return false;
+    if (event.seriesRef !== undefined && this.store.isSeriesExcluded(event.seriesRef)) return false;
     if (event.end !== undefined && Date.parse(event.end) <= now) return false;
     const id = this.port.newId();
     const mapped = toMeetingEvent(event);
@@ -779,12 +783,13 @@ function toMeetingEvent(event: CalendarEvent): MeetingEvent {
     attendees: event.attendees.slice(0, 100).map((attendee) => ({ name: attendee.name, ...(attendee.email ? { email: attendee.email } : {}), ...(attendee.self ? { self: true } : {}) })),
     origin: "google",
     ref: event.ref,
+    ...(event.seriesRef !== undefined ? { seriesRef: event.seriesRef } : {}),
   };
 }
 
 /** Whether the calendar's event says what the stored one says, apart from its start. */
 function sameEvent(next: MeetingEvent, stored: MeetingEventRecord, extras: { description: string | null; location: string | null; conferenceUrl: string | null }): boolean {
-  return next.title === stored.title && (next.end ?? null) === (stored.end ?? null) && sameAttendees(next.attendees, stored.attendees)
+  return next.title === stored.title && (next.seriesRef ?? null) === (stored.seriesRef ?? null) && (next.end ?? null) === (stored.end ?? null) && sameAttendees(next.attendees, stored.attendees)
     && extras.description === (stored.description ?? null) && extras.location === (stored.location ?? null) && extras.conferenceUrl === (stored.conferenceUrl ?? null);
 }
 

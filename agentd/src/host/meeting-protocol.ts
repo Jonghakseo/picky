@@ -12,6 +12,7 @@ import {
   MeetingAttendeeSchema,
   MeetingAudioFileSchema,
   MeetingDetailSchema,
+  MeetingExcludedSeriesSchema,
   MeetingIdSchema,
   MeetingSearchHitSchema,
   MeetingSegmentSchema,
@@ -255,6 +256,22 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   }),
   /** Record a planned meeting on its own when it starts. Refused for remote callers like `startMeetingRecording`. */
   CommandBaseSchema.extend({ type: z.literal("setMeetingAutoRecord"), meetingId: MeetingIdSchema, on: z.boolean(), callerContext: PickyCliCallerContextSchema.optional() }),
+  /**
+   * Takes a recurring event out of meeting mode, or back in (2026-11-17). Excluded: the calendar sync plans no meeting for its
+   * occurrences, so no briefing is written, and the planned meetings it already has are removed with their briefings. The event stays in
+   * the calendar; one occurrence can still be planned with `planMeeting`. Taken back: the next sync plans its occurrences again. Names the
+   * series by `seriesRef`, or by `meetingId`: a meeting whose event is an occurrence of it (`event.seriesRef`). Answers with every
+   * excluded series.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("setMeetingSeriesExcluded"),
+    seriesRef: z.string().regex(/^google:\S+$/).max(300).optional(),
+    meetingId: MeetingIdSchema.optional(),
+    excluded: z.boolean(),
+    /** The event's title, for lists. With `meetingId` the meeting's event names it. */
+    title: z.string().max(300).optional(),
+  }),
+  CommandBaseSchema.extend({ type: z.literal("listExcludedMeetingSeries") }),
 
   // Worker (the app). Each names the meeting's `generation`; the Host drops reports for an older one (a deleted or restarted meeting).
   CommandBaseSchema.extend({
@@ -330,11 +347,16 @@ export const MeetingCommandResultEventSchema = EventBaseSchema.extend({
     updated: z.number().int().nonnegative(),
     cancelled: z.number().int().nonnegative(),
   }).optional(),
-  /** `listCalendarEvents`: `notConnected` when no Google calendar is connected (`events` is then empty). */
+  /**
+   * `listCalendarEvents`: `notConnected` when no Google calendar is connected (`events` is then empty). `seriesExcluded` marks an
+   * occurrence of a recurring event the user took out of meeting mode.
+   */
   calendarEvents: z.object({
     state: z.enum(["listed", "notConnected"]),
-    events: z.array(CalendarEventSchema),
+    events: z.array(CalendarEventSchema.extend({ seriesExcluded: z.boolean().optional() })),
   }).optional(),
+  /** `setMeetingSeriesExcluded`, `listExcludedMeetingSeries`: the recurring events out of meeting mode, newest first. */
+  excludedSeries: z.array(MeetingExcludedSeriesSchema).optional(),
 });
 
 /** Every meeting without transcripts, to clients that registered `meetings`. Recording first, then newest first. */

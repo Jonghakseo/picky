@@ -25,7 +25,7 @@ const RANGE = { from: "2026-11-05T00:00:00.000Z", to: "2026-11-12T00:00:00.000Z"
 describe("the primary calendar read for meeting mode", () => {
   it("maps a timed event: attendees with response, organizer, description as text, place, and video link", async () => {
     const { reader, calls } = setup({ pages: [{ items: [{
-      id: "abc_20261106T010000Z", summary: "Pricing review", status: "confirmed",
+      id: "abc_20261106T010000Z", recurringEventId: "abc", summary: "Pricing review", status: "confirmed",
       start: { dateTime: "2026-11-06T10:00:00+09:00" }, end: { dateTime: "2026-11-06T11:00:00+09:00" },
       description: "Walk through <b>the sheet</b>.<br>Bring numbers &amp; notes.", location: "Room 4",
       organizer: { displayName: "Minji Kim", email: "minji@example.com" },
@@ -38,7 +38,7 @@ describe("the primary calendar read for meeting mode", () => {
     }] }] });
     const result = await reader.listEvents(RANGE);
     expect(result).toEqual({ connected: true, events: [{
-      ref: "google:abc_20261106T010000Z", title: "Pricing review", start: "2026-11-06T10:00:00+09:00", end: "2026-11-06T11:00:00+09:00", allDay: false, status: "confirmed",
+      ref: "google:abc_20261106T010000Z", seriesRef: "google:abc", title: "Pricing review", start: "2026-11-06T10:00:00+09:00", end: "2026-11-06T11:00:00+09:00", allDay: false, status: "confirmed",
       attendees: [{ name: "Minji Kim", email: "minji@example.com", response: "accepted" }, { name: "me@example.com", email: "me@example.com", self: true, response: "needsAction" }],
       organizer: "Minji Kim", description: "Walk through the sheet.\nBring numbers & notes.", location: "Room 4", conferenceUrl: "https://meet.google.com/abc-defg-hij",
     }] });

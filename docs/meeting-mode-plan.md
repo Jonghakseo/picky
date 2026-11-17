@@ -160,6 +160,27 @@ flowchart LR
 - **도크의 회의 카드에는 자료가 없다.** Hub와 CLI에서만 다룬다.
 - **읽기 실패의 한 갈래는 구분되지 않는다.** primary에 닿지 못했을 때와 워커가 이유 없이 실패했을 때 모두 "읽지 못했어요"로만 보인다.
 
+#### 4.1.3 반복 일정을 회의에서 빼기 (2026-11-17 구현)
+
+정기 배포처럼 매주 돌아오지만 브리핑이 필요 없는 일정이 있다. 예정 회의를 지우면 그 회차만 3일 동안 다시 만들지 않을 뿐이라(`meeting_dismissed_events`), 다음 주 회차가 또 회의가 되고 브리핑이 온다. 그래서 반복 일정 단위로 뺀다.
+
+| 항목 | 규칙 |
+|---|---|
+| 단위 | Google의 반복 일정 하나(`recurringEventId`). 일정은 회차별로 읽으므로(`singleEvents`) 회차마다 `seriesRef`(`google:<recurringEventId>`)를 싣고, 예정 회의의 일정에도 저장한다(`meeting_events.series_ref`). |
+| 뺄 때 | `meeting_excluded_series`에 적는다. 만료가 없다. 그 반복 일정의 예정 회의를 도착 전 브리핑과 함께 지운다. 이미 기록한 회의와 이미 도착한 브리핑은 그대로 둔다. |
+| 뺀 뒤 | 일정 읽기가 그 반복 일정의 회차를 예정 회의로 만들지 않는다. 회의가 없으니 브리핑도 독의 예정 회의 줄도 없다. 일정은 캘린더에 그대로 보인다. 통화 감지가 묻는 "이 회의 기록할까요?"는 예정 회의와 무관해서 그대로다. |
+| 한 회차만 | 뺀 반복 일정이어도 캘린더의 「이번만 만들기」(`planMeeting`)로 한 회차를 회의로 만들 수 있다. 읽기는 이미 있는 예정 회의를 지우지 않는다. |
+| 되돌리기 | 캘린더에서 그 일정을 눌러 「매번 회의로 만들기」. 다음 시계 확인 때 일정을 다시 읽어 다가오는 회차를 만든다. |
+| 들어가는 곳 | 수신함의 브리핑(「앞으로 회의로 만들지 않기」), 캘린더의 예정 회의 팝오버(같은 링크), 회의 페이지의 「회의 지우기」 확인 창(「이번 회의만 / 앞으로 이 반복 일정 전부」). 모두 `setMeetingSeriesExcluded` 하나로 끝난다. |
+
+제목 규칙("정기배포가 들어가면 제외")으로 하지 않은 이유: 제목이 바뀌면 놓치고, 비슷한 제목의 다른 회의를 잘못 뺀다. 브리핑만 끄고 회의는 남기는 선택지는 두지 않았다.
+
+한계:
+
+- **Google에서 "이 일정과 이후 일정"을 고치면 다시 회의가 된다.** 그때 새 반복 일정 id가 생기기 때문이다. 한 번 더 빼면 된다.
+- **반복 규칙(매주 월요일 등)은 보여 주지 않는다.** 회차만 읽어서 규칙을 모른다. "반복 일정"이라고만 표시한다.
+- **이 기능 전에 만든 예정 회의는 다음 일정 읽기까지 반복 일정인지 모른다.** 읽기가 `series_ref`를 채운 뒤에 링크가 보인다(최대 15분).
+
 ### 4.2 회의 중과 후
 
 - 일정 시각에 다른 앱이 마이크를 쓰기 시작하면 독에 "이 회의 기록할까요?"를 보여 준다. 감지는 Core Audio 프로세스 목록의 `kAudioProcessPropertyIsRunningInput`과 번들 ID로 한다(8.6, 폴링 대신 속성 리스너). Picky 자신의 ScreenCaptureKit 녹음은 `com.apple.replayd`로 보이므로 녹음 중에는 빼고 본다. 자동으로 녹음하지 않는다. 단축키와 독 버튼으로 직접 시작할 수도 있다.
@@ -255,6 +276,7 @@ flowchart LR
 | 회의 정보 | `meeting-edit <id> [--title] [--at <시작>] [--location <장소>] [--attendee]... [--clear-attendees] [--speakers <N\|auto>]` |
 | 자료 | `meeting-materials <id>`(글까지 출력), `meeting-material-add <id> "<링크나 글>" [--title]`, `meeting-material-text <id> <자료 id> "<글>" [--title]`, `meeting-material-reread <id> <자료 id>`, `meeting-material-remove <id> <자료 id>` |
 | 브리핑, 자동 기록 | `meeting-brief <id\|event-ref> [--at <시각>] [--note "<이번 브리핑에 부탁할 것>"]`, `meeting-settings --brief-instructions "<모든 브리핑에 부탁할 것>"`, `meeting-auto-record <id\|event-ref> on\|off` |
+| 반복 일정 빼기 | `meeting-series`(뺀 목록), `meeting-series-exclude <예정 회의 id>` 또는 `--series google:<id>`, 되돌리기는 `--undo` |
 | 전사 | `meeting-retranscribe <id> --transcriber apple\|groq[:model]`, `meeting-use-transcript <id> <runId>`, `meeting-summarize <id>` |
 | 할 일 | `meeting-actions <id>`, `meeting-action-add <id> "<할 일>" [--at 04:12]`, `meeting-action-edit <id> <번호> [--title] [--kind draft\|pickle\|mine]`, `meeting-action-done <id> <번호>`, `meeting-action-remove <id> <번호>` |
 | 맡기기 | `meeting-handoff <id> <번호>... [--each\|--group] [--cwd <폴더>]`. 초안 종류는 Gmail 초안을 만들고, 피클 종류는 기존 Pickle 생성 경로로 만들어 할 일과 세션 id를 잇는다 |

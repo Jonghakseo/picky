@@ -9,6 +9,10 @@ struct PickyCalendarItemActions {
     var openInboxItem: (String) -> Void = { _ in }
     /// Links a recorded meeting to the Google event it belongs to, after the user picked that event.
     var linkMeeting: (PickyMeetingSummary, PickyCalendarEvent) -> Void = { _, _ in }
+    /// Stops planning the item's recurring event as a meeting, after asking: series ref and the event's title.
+    var excludeSeries: (PickyCalendarItem, String, String) -> Void = { _, _, _ in }
+    /// Plans every occurrence of an excluded recurring event as a meeting again.
+    var includeSeries: (PickyCalendarEvent) -> Void = { _ in }
     /// The meeting being recorded now. The Host records one at a time, so a popover that starts another recording says what happens to it.
     var recording: PickyMeetingSummary?
     /// Item ids with a request in flight.
@@ -192,6 +196,7 @@ struct PickyHubCalendarItemDetail: View {
                 .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+            if seriesRef != nil { metaRow("repeat", L10n.t("hub.meetings.series.repeats")) }
             if !guests.isEmpty { metaRow("person.2", guests) }
             if let response = item.response {
                 metaLabel(response == .accepted ? "checkmark.circle" : "questionmark.circle",
@@ -287,7 +292,19 @@ struct PickyHubCalendarItemDetail: View {
             }
         }
         switchNote
-        openMeetingLink(meeting)
+        HStack(spacing: PickyHubTheme.Spacing.field) {
+            openMeetingLink(meeting)
+            // One occurrence the user planned out of an excluded series has nothing left to exclude.
+            if let seriesRef, item.googleEvent?.seriesExcluded != true {
+                Button { actions.excludeSeries(item, seriesRef, meeting.event?.title ?? meeting.title) } label: {
+                    Text("hub.meetings.series.exclude")
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                        .foregroundColor(PickyHubTheme.Colors.action)
+                }
+                .buttonStyle(.borderless)
+                .disabled(actions.busy.contains(item.id))
+            }
+        }
     }
 
     @ViewBuilder private func recorded(_ meeting: PickyMeetingSummary) -> some View {
@@ -306,8 +323,38 @@ struct PickyHubCalendarItemDetail: View {
         }
     }
 
+    /// An occurrence of a recurring event the user took out of meeting mode: why it is not a meeting, and the way back.
+    @ViewBuilder private func excludedEvent(_ event: PickyCalendarEvent) -> some View {
+        divider
+        Text("hub.meetings.series.excluded.note")
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            .fixedSize(horizontal: false, vertical: true)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PickyHubTheme.Spacing.related) { excludedButtons(event) }
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) { excludedButtons(event) }
+        }
+        .padding(.top, DS.Spacing.space1)
+        switchNote
+    }
+
+    @ViewBuilder private func excludedButtons(_ event: PickyCalendarEvent) -> some View {
+        PickyHubButton(title: "hub.meetings.series.include", systemImage: "repeat", isBusy: actions.busy.contains(item.id)) { actions.includeSeries(event) }
+            .fixedSize()
+        // Under way: it can only be recorded, as with any event.
+        if recordChoice.startsRecording {
+            PickyHubButton(title: "hub.meetings.startRecording", role: .secondary, systemImage: "mic", isEnabled: !actions.busy.contains(item.id)) { actions.startRecording(item) }
+                .fixedSize()
+        } else if canPlan {
+            PickyHubButton(title: "hub.meetings.series.planOnce", role: .secondary, systemImage: "waveform", isEnabled: !actions.busy.contains(item.id)) { actions.planMeeting(event) }
+                .fixedSize()
+        }
+    }
+
     @ViewBuilder private func plainEvent(_ event: PickyCalendarEvent) -> some View {
-        if case .linkToRecording(let recording) = recordChoice {
+        if event.seriesExcluded == true, !isLinkingToRecording {
+            excludedEvent(event)
+        } else if case .linkToRecording(let recording) = recordChoice {
             // Another meeting is recording at this event's time: "start recording" could only fail or cut it short.
             buttons {
                 PickyHubButton(title: "hub.calendar.link.toRecording", systemImage: "link", isBusy: actions.busy.contains("meeting:\(recording.id)")) {
@@ -422,6 +469,14 @@ struct PickyHubCalendarItemDetail: View {
     }
 
     private var canPlan: Bool { !item.allDay && item.start > now }
+
+    /// The recurring event the item is an occurrence of, from the calendar or from the meeting's own event.
+    private var seriesRef: String? { item.googleEvent?.seriesRef ?? item.meeting?.event?.seriesRef }
+
+    private var isLinkingToRecording: Bool {
+        if case .linkToRecording = recordChoice { return true }
+        return false
+    }
 
     private var guests: String {
         let names: [String]

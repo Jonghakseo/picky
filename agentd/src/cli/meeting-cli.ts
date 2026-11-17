@@ -489,6 +489,23 @@ export function buildMeetingAutoRecordCommand(meetingId: string, state: string, 
   };
 }
 
+/**
+ * `meeting-series-exclude`: a recurring event leaves meeting mode (or comes back with `--undo`). The series is named by one of its
+ * meetings, or by `--series` with the `google:<id>` that `meeting-calendar` and `meeting-series` print.
+ */
+export function buildMeetingSeriesCommand(meetingId: string | undefined, options: { series?: string; undo?: boolean }): MeetingFrame {
+  const series = options.series?.trim();
+  if ((meetingId === undefined) === (series === undefined)) throw new MeetingCliInputError("Name the series with a meeting or with --series google:<id>, not both");
+  if (series !== undefined && !/^google:\S+$/.test(series)) throw new MeetingCliInputError("--series must be google:<id>, as meeting-calendar prints it");
+  return { type: "setMeetingSeriesExcluded", ...(series !== undefined ? { seriesRef: series } : { meetingId: meetingId as string }), excluded: options.undo !== true };
+}
+
+/** One line per recurring event that is out of meeting mode. */
+export function describeExcludedSeries(series: MeetingCommandResult["excludedSeries"]): string {
+  if (!series || series.length === 0) return "No recurring event is excluded";
+  return series.map((entry) => `${entry.ref}  ${entry.title || "(no title)"}  excluded ${formatAlarmTime(entry.excludedAt, new Date(0))}`).join("\n");
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Output (English, compact, stable: agents read it)
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -1057,7 +1074,11 @@ export function describeCalendarEvents(listing: MeetingCommandResult["calendarEv
     const day = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
     const when = event.allDay ? `${day} (all day)` : formatAlarmTime(event.start, new Date(0));
     const guests = event.attendees.filter((attendee) => attendee.self !== true).map((attendee) => attendee.name);
-    return [event.ref, when, event.title || "(no title)", ...(guests.length > 0 ? [`with ${guests.slice(0, 5).join(", ")}${guests.length > 5 ? ` +${guests.length - 5}` : ""}`] : [])].join("  ");
+    return [
+      event.ref, when, event.title || "(no title)",
+      ...(guests.length > 0 ? [`with ${guests.slice(0, 5).join(", ")}${guests.length > 5 ? ` +${guests.length - 5}` : ""}`] : []),
+      ...(event.seriesRef !== undefined ? [`series ${event.seriesRef}${event.seriesExcluded ? " [excluded]" : ""}`] : []),
+    ].join("  ");
   }).join("\n");
 }
 
@@ -1109,6 +1130,25 @@ function registerPlanningCommands({ program, exec, caller }: MeetingCliKit): voi
     .action(async (meetingId: string, state: string, options: { json?: boolean }) => {
       await exec(options.json, () => buildMeetingAutoRecordCommand(meetingId, state, { cwd: process.cwd(), now: new Date(), ...caller() }), (result) =>
         `${result.meeting?.autoRecord ? "Will record on its own when it starts" : "Will not record on its own"} (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-series")
+    .description("List the recurring events that are excluded from meetings: no planned meeting, briefing, or offer to record is made for them.")
+    .option("--json", "Emit { schemaVersion: 1, excludedSeries } to stdout")
+    .action(async (options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "listExcludedMeetingSeries" }), (result) => describeExcludedSeries(result.excludedSeries));
+    });
+
+  program
+    .command("meeting-series-exclude [meeting]")
+    .description("Exclude a recurring event from meetings: its planned meetings are removed with their briefings, and none is planned for later occurrences. The event stays in the calendar, and one occurrence can still be planned with meeting-plan. Name it by one of its planned meetings, or with --series. --undo takes it back; its occurrences are planned again at the next calendar sync.")
+    .option("--series <ref>", "The recurring event as meeting-calendar and meeting-series print it (google:<id>)")
+    .option("--undo", "Plan meetings for this recurring event again")
+    .option("--json", "Emit { schemaVersion: 1, excludedSeries } to stdout")
+    .action(async (meetingId: string | undefined, options: { series?: string; undo?: boolean; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingSeriesCommand(meetingId, options), (result) =>
+        `${options.undo ? "Meetings are planned for this recurring event again" : "Excluded: no meeting is planned for this recurring event"}\n${describeExcludedSeries(result.excludedSeries)}`);
     });
 }
 

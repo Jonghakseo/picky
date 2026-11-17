@@ -4490,6 +4490,244 @@
         }
       }
     },
+    "hub.meetings.series.repeats": {
+      "comment": "Meta line of a calendar popover for an occurrence of a recurring event",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeats"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "반복 일정"
+          }
+        }
+      }
+    },
+    "hub.meetings.series.inboxNote": {
+      "comment": "Line under a briefing in the inbox, followed by a link to stop planning the recurring event as a meeting",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This event repeats."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "반복되는 일정이에요."
+          }
+        }
+      }
+    },
+    "hub.meetings.series.exclude": {
+      "comment": "Link: stop planning meetings (and briefings) for a recurring calendar event",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Making It a Meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앞으로 회의로 만들지 않기"
+          }
+        }
+      }
+    },
+    "hub.meetings.series.exclude.confirm.title": {
+      "comment": "Confirmation title before a recurring event is taken out of meeting mode",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop making this recurring event a meeting?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 반복 일정을 회의로 만들지 않을까요?"
+          }
+        }
+      }
+    },
+    "hub.meetings.series.exclude.confirm.message": {
+      "comment": "Confirmation message; %@ is the event title",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the next occurrence of %@ on, Picky plans no meeting and sends no briefing. This occurrence's planned meeting and briefing are removed too.\n\nThe event stays in your calendar, where you can change this back anytime."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 다음 회차부터 예정 회의를 만들지 않고 브리핑도 보내지 않아요. 이번 회차의 예정 회의와 브리핑도 지워요.\n\n일정은 캘린더에 그대로 남고, 거기서 언제든 되돌릴 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.series.exclude.confirm.action": {
+      "comment": "Confirm button: stop planning the recurring event as a meeting",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "만들지 않기"
+          }
+        }
+      }
+    },
+    "hub.meetings.series.excluded.note": {
+      "comment": "Calendar popover of an occurrence of a recurring event the user took out of meeting mode",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You chose not to make this recurring event a meeting, so no briefing arrives for it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의로 만들지 않기로 한 반복 일정이에요. 브리핑이 오지 않아요."
+          }
+        }
+      }
+    },
+    "hub.meetings.series.include": {
+      "comment": "Button: plan every occurrence of this recurring event as a meeting again",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make Every One a Meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "매번 회의로 만들기"
+          }
+        }
+      }
+    },
+    "hub.meetings.series.planOnce": {
+      "comment": "Button: plan only this occurrence of an excluded recurring event as a meeting",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just This One"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번만 만들기"
+          }
+        }
+      }
+    },
+    "hub.meetings.delete.scope.once": {
+      "comment": "Choice in the delete confirmation of a planned meeting that repeats",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번 회의만"
+          }
+        }
+      }
+    },
+    "hub.meetings.delete.scope.once.detail": {
+      "comment": "Explains the choice to delete only this planned meeting",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The next occurrence is planned as a meeting again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 회차는 다시 예정 회의로 만들어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.delete.scope.series": {
+      "comment": "Choice in the delete confirmation of a planned meeting that repeats",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recurring event from now on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앞으로 이 반복 일정 전부"
+          }
+        }
+      }
+    },
+    "hub.meetings.delete.scope.series.detail": {
+      "comment": "Explains the choice to stop planning the whole recurring event",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Later occurrences aren't planned as meetings and get no briefing. You can turn this back on in the calendar."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 회차부터 회의로 만들지 않고 브리핑도 보내지 않아요. 이 설정은 캘린더에서 다시 켤 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.delete.confirm.message.planned": {
+      "comment": "Confirmation message for deleting a planned meeting; %@ is the meeting title",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This deletes the memo, materials, and briefing of %@. This can't be undone."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 적어 둔 메모와 자료, 브리핑을 지워요. 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
     "hub.meetings.delete.confirm.message": {
       "comment": "Confirmation message; %@ is the meeting title",
       "localizations": {

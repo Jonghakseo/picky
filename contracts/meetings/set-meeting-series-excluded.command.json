@@ -1,0 +1,8 @@
+{
+  "id": "meeting-cmd-series-excluded-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setMeetingSeriesExcluded",
+  "seriesRef": "google:weekly-release",
+  "excluded": true,
+  "title": "정기배포"
+}

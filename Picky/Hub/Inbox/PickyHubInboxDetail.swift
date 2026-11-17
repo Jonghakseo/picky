@@ -62,6 +62,7 @@ struct PickyHubInboxDetail: View {
                 }
                 metadata
                 autoRecordRow
+                seriesRow
             }
             .padding(.bottom, PickyHubTheme.Spacing.field)
 
@@ -234,6 +235,22 @@ struct PickyHubInboxDetail: View {
                     .controlSize(.mini)
                 Spacer(minLength: 0)
             }
+        }
+    }
+
+    /// Under a briefing of a recurring event: the way to stop getting one for every occurrence.
+    @ViewBuilder private var seriesRow: some View {
+        if let meetingPost, meetingPost.offersSeriesExclusion, item.state != .done {
+            HStack(spacing: 6) {
+                Image(systemName: "repeat")
+                    .pickyFont(size: 11, weight: .medium)
+                    .accessibilityHidden(true)
+                Text("hub.meetings.series.inboxNote")
+                PickyHubInboxInlineLink(title: "hub.meetings.series.exclude", action: meetingPost.excludeSeries)
+                Spacer(minLength: 0)
+            }
+            .pickyFont(size: PickyHubTheme.Typography.caption)
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
         }
     }
 

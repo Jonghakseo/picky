@@ -18,7 +18,13 @@ struct PickyHubInboxMeetingPost {
     var meetingStatus: PickyMeetingStatus?
     var autoRecord: Bool
     var setAutoRecord: (Bool) -> Void
+    /// The meeting's event is an occurrence of a recurring event.
+    var repeats = false
+    /// Asks whether to stop planning this recurring event as a meeting, and does it.
+    var excludeSeries: () -> Void = {}
 
     /// A briefing offers its auto-record switch only while the meeting has not started.
     var offersAutoRecord: Bool { kind == .briefing && meetingStatus == .planned }
+    /// A briefing of a recurring event offers the way out of every later one, while its meeting is still only planned.
+    var offersSeriesExclusion: Bool { kind == .briefing && meetingStatus == .planned && repeats }
 }

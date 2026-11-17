@@ -16,6 +16,8 @@ export interface GoogleCalendarEvent {
   organizer?: { displayName?: string; email?: string; self?: boolean };
   attendees?: Array<{ displayName?: string; email?: string; self?: boolean; resource?: boolean; responseStatus?: string }>;
   hangoutLink?: string;
+  /** On an occurrence of a recurring event: the id of that recurring event. */
+  recurringEventId?: string;
   conferenceData?: { entryPoints?: Array<{ entryPointType?: string; uri?: string }> };
 }
 
@@ -84,6 +86,7 @@ export function toMeetingCalendarEvent(event: GoogleCalendarEvent): CalendarEven
   const status = eventStatus(event.status);
   const parsed = CalendarEventSchema.safeParse({
     ref: `google:${event.id}`,
+    ...(event.recurringEventId ? { seriesRef: `google:${event.recurringEventId}` } : {}),
     title: cutText((event.summary ?? "").trim(), 300),
     start: start.iso,
     ...(end ? { end: end.iso } : {}),

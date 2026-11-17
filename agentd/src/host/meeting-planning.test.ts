@@ -348,6 +348,62 @@ describe("calendar sync", () => {
   });
 });
 
+describe("a recurring event excluded from meetings", () => {
+  const weekly = (ref: string, fields: Partial<CalendarEvent> = {}): CalendarEvent => event(ref, { title: "정기배포", seriesRef: "google:weekly", ...fields });
+  const excluded = async () => (await call("listExcludedMeetingSeries")).excludedSeries!;
+
+  it("loses its planned meetings and their briefings, and no later occurrence is planned, while other events are", async () => {
+    calendar.events = [weekly("weekly_1", { start: at(20 * MINUTE), end: at(50 * MINUTE) }), event("other")];
+    await sync();
+    const planned = (await upcoming()).find((meeting) => meeting.event?.ref === "google:weekly_1")!;
+    expect(planned.event?.seriesRef).toBe("google:weekly");
+    expect(await mailbox("scheduled")).toHaveLength(1);
+
+    const result = await call("setMeetingSeriesExcluded", { meetingId: planned.id, excluded: true });
+
+    expect(result.excludedSeries).toEqual([{ ref: "google:weekly", title: "정기배포", excludedAt: at(0) }]);
+    expect((await upcoming()).map((meeting) => meeting.event?.ref)).toEqual(["google:other"]);
+    expect(await mailbox("scheduled")).toEqual([]);
+
+    // Next week's occurrence has another event id and the same series.
+    calendar.events = [weekly("weekly_1", { start: at(20 * MINUTE), end: at(50 * MINUTE) }), weekly("weekly_2", { start: at(30 * HOUR), end: at(31 * HOUR) }), event("other")];
+    expect(await sync()).toMatchObject({ created: 0 });
+    expect((await upcoming()).map((meeting) => meeting.event?.ref)).toEqual(["google:other"]);
+    expect(briefer.requests).toHaveLength(1);
+  });
+
+  it("is marked in the calendar listing at once, can still be planned one occurrence at a time, and is planned again once taken back", async () => {
+    calendar.events = [weekly("weekly_1"), event("other")];
+    const range = { from: at(-HOUR), to: at(24 * HOUR) };
+    expect((await call("listCalendarEvents", range)).calendarEvents!.events.map((item) => item.seriesExcluded)).toEqual([undefined, undefined]);
+
+    await call("setMeetingSeriesExcluded", { seriesRef: "google:weekly", title: "정기배포", excluded: true });
+
+    // The same range is still answered from memory; the mark is not.
+    expect((await call("listCalendarEvents", range)).calendarEvents!.events.map((item) => [item.ref, item.seriesExcluded])).toEqual([["google:weekly_1", true], ["google:other", undefined]]);
+    await sync();
+    expect((await upcoming()).map((meeting) => meeting.event?.ref)).toEqual(["google:other"]);
+
+    // The user wants this one occurrence after all: the next sync keeps it.
+    await call("planMeeting", { event: { title: "정기배포", start: at(2 * HOUR), end: at(3 * HOUR), attendees: [], origin: "google", ref: "google:weekly_1", seriesRef: "google:weekly" } });
+    await sync();
+    expect((await upcoming()).map((meeting) => meeting.event?.ref).sort()).toEqual(["google:other", "google:weekly_1"]);
+    expect(await excluded()).toHaveLength(1);
+
+    calendar.events = [weekly("weekly_1"), weekly("weekly_2", { start: at(30 * HOUR), end: at(31 * HOUR) }), event("other")];
+    expect((await call("setMeetingSeriesExcluded", { seriesRef: "google:weekly", excluded: false })).excludedSeries).toEqual([]);
+    expect(await sync()).toMatchObject({ created: 1 });
+    expect((await upcoming()).map((meeting) => meeting.event?.ref).sort()).toEqual(["google:other", "google:weekly_1", "google:weekly_2"]);
+  });
+
+  it("is refused for a meeting whose event happens once", async () => {
+    calendar.events = [event("once")];
+    await sync();
+    expect(await code(call("setMeetingSeriesExcluded", { meetingId: (await upcoming())[0]!.id, excluded: true }))).toBe("meetingInvalid");
+    expect(await excluded()).toEqual([]);
+  });
+});
+
 describe("calendar listing", () => {
   const list = async (from: string, to: string) => (await call("listCalendarEvents", { from, to })).calendarEvents!;
   const rangeCalls = (from: string) => calendar.calls.filter((input) => input.from === from).length;

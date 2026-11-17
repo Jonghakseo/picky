@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks the memory index model in four modes: every turn rebuilds the list (old), the list is frozen in the process
-# (memory), the first design (proposed), and the code as it is (fixed). Not product code.
+# Checks the memory index model in three modes: the section rebuilt every turn (live), the first rule on sections
+# (marker), and the code as it is (fixed). Not product code.
 # Needs Java 11+ and tla2tools.jar (TLA_JAR, default ~/.cache/tla/tla2tools-1.7.4.jar).
 # Every invariant runs on its own: TLC stops at the first one it finds broken.
 set -u
@@ -15,7 +15,7 @@ check() {
     echo "SPECIFICATION Spec"
     echo "CONSTANTS"
     echo "  N_TITLES = ${TLA_TITLES:-2}"
-    echo "  MAX_LOG = ${TLA_LOG:-7}"
+    echo "  MAX_LOG = ${TLA_LOG:-8}"
     echo "  MAX_CHANGES = ${TLA_CHANGES:-2}"
     echo "  MODE = \"$mode\""
     echo "INVARIANT TypeOK"
@@ -29,6 +29,6 @@ check() {
   states=$(grep -E "distinct states found" "$OUT/$name.out" | tail -1 | sed -E 's/.* ([0-9,]+) distinct states found.*/\1 distinct/')
   echo "$mode $inv: ${verdict:-?} ($states)"
 }
-for mode in ${TLA_MODES:-old memory proposed fixed}; do
-  for inv in PromptStable BeliefMatches NoNoise; do check "$mode" "$inv"; done
+for mode in ${TLA_MODES:-live marker fixed}; do
+  for inv in BeliefMatches NoNoise ListOnlyWhenOwed; do check "$mode" "$inv"; done
 done

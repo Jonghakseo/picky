@@ -325,7 +325,7 @@ Important prompt builders:
 - `buildMainAgentPickleCompletionPrompt`: concise completion summary back to Picky.
 - `buildMainAgentBootstrapPair`: one-time persona reference and previous-epoch memo, not standing runtime rules.
 
-`agentd/src/domain/picky-runtime-contract.ts` owns the main agent's standing routing, CLI, visual-overlay, and reply rules. `runtime/picky-runtime-contract-extension.ts` supplies them in the system prompt on every turn. Keep these rules out of bootstrap transcript messages: compaction can remove those messages. Task input snapshots and worker instructions live under `agentd/src/runtime/task/`; the Task contract is maintained in Picky, not in the original extension package.
+`agentd/src/domain/picky-runtime-contract.ts` owns the main agent's standing routing, CLI, visual-overlay, and reply rules. `runtime/picky-runtime-contract-extension.ts` supplies them on every turn as the `picky_main_agent` section of the system prompt. Picky adds to the prompt only as named sections (`runtime/picky-prompt-sections.ts`), never by returning a replaced prompt: Pi then keeps the head of every request unchanged and appends a changed section to the conversation, which keeps the provider's prompt cache. Keep these rules out of bootstrap transcript messages: compaction can remove those messages. Task input snapshots and worker instructions live under `agentd/src/runtime/task/`; the Task contract is maintained in Picky, not in the original extension package.
 
 ## 9. Persistence and file locations
 

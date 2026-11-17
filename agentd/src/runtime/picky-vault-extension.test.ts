@@ -528,21 +528,27 @@ describe("the Vault index of a turn (16)", () => {
   const noted: VaultListedItem[] = [{ name: "ElevenLabs", kind: "token", hosts: [], approval: "notify", note: "나레이션을 만들 때" }];
 
   function startTurn(vault: VaultAccess) {
-    const handlers = new Map<string, (event: { systemPrompt: string }) => Promise<{ systemPrompt?: string } | undefined>>();
+    const handlers = new Map<string, (event: { systemPromptOptions: { sections: Record<string, string> } }) => Promise<unknown>>();
     const extension = createPickyVaultExtension(vault, "session-42");
     if (typeof extension === "function") throw new Error("The Vault extension is a named one.");
     void extension.factory({ registerTool: () => undefined, on: (event: string, handler: never) => { handlers.set(event, handler); } } as never);
-    return (systemPrompt = "BASE") => handlers.get("before_agent_start")!({ systemPrompt });
+    /** One turn: the Vault section of its prompt, or undefined when there is none. The handler must return nothing. */
+    return async (): Promise<string | undefined> => {
+      const event = { systemPromptOptions: { sections: {} as Record<string, string> } };
+      expect(await handlers.get("before_agent_start")!(event)).toBeUndefined();
+      expect(Object.keys(event.systemPromptOptions.sections).filter((name) => name !== "vault")).toEqual([]);
+      return event.systemPromptOptions.sections.vault;
+    };
   }
 
-  it("adds the items that carry a note after the prompt, and nothing when none does", async () => {
+  it("adds the items that carry a note as the prompt's vault section, and nothing when none does", async () => {
     const vault = new FakeVault();
     const turn = startTurn(vault);
     expect(await turn()).toBeUndefined();
 
     vault.listed = noted;
-    const prompt = (await turn())!.systemPrompt!;
-    expect(prompt.startsWith("BASE\n\n[Vault]\n")).toBe(true);
+    const prompt = (await turn())!;
+    expect(prompt.startsWith("[Vault]\n")).toBe(true);
     expect(prompt.endsWith('- "ElevenLabs" (token, any host or a command): 나레이션을 만들 때')).toBe(true);
   });
 
@@ -550,9 +556,9 @@ describe("the Vault index of a turn (16)", () => {
     const vault = new FakeVault();
     const turn = startTurn(vault);
     vault.listed = noted;
-    expect((await turn())!.systemPrompt).toContain("나레이션을 만들 때");
+    expect(await turn()).toContain("나레이션을 만들 때");
     vault.listed = [{ ...noted[0]!, note: "TTS가 필요할 때" }];
-    expect((await turn())!.systemPrompt).toContain("TTS가 필요할 때");
+    expect(await turn()).toContain("TTS가 필요할 때");
     vault.listed = [{ name: "ElevenLabs", kind: "token", hosts: [], approval: "notify" }];
     expect(await turn()).toBeUndefined();
   });

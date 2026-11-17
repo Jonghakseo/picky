@@ -39,7 +39,7 @@ const composeAgentdServices: typeof composeServices = (config, overrides = {}) =
   composeServices(config, { createPiSdkRuntime: capturePiSdkRuntime, ...overrides })
 );
 
-type BeforeAgentStartHandler = (event: { systemPrompt: string }) => { systemPrompt?: string } | undefined;
+type BeforeAgentStartHandler = (event: { systemPromptOptions: { sections: Record<string, string> } }) => unknown;
 
 async function beforeAgentStartHandlerFrom(options: PiSdkRuntimeOptions): Promise<BeforeAgentStartHandler> {
   const extension = options.resourceLoaderOptions?.extensionFactories?.[0];
@@ -54,6 +54,13 @@ async function beforeAgentStartHandlerFrom(options: PiSdkRuntimeOptions): Promis
   } as never);
   if (!handler) throw new Error("Picky contract extension did not register before_agent_start");
   return handler;
+}
+
+/** The main agent's rules in the prompt of a run that starts now. */
+function mainAgentRules(beforeAgentStart: BeforeAgentStartHandler): string {
+  const event = { systemPromptOptions: { sections: {} as Record<string, string> } };
+  beforeAgentStart(event);
+  return event.systemPromptOptions.sections.picky_main_agent ?? "";
 }
 
 function tmpAppSupportDir(): string {
@@ -332,7 +339,7 @@ describe("composeAgentdServices", () => {
     expect(mainOptions).toBeDefined();
 
     const beforeAgentStart = await beforeAgentStartHandlerFrom(mainOptions!);
-    const enabledPrompt = beforeAgentStart({ systemPrompt: "Pi base prompt" })?.systemPrompt ?? "";
+    const enabledPrompt = mainAgentRules(beforeAgentStart);
     expect(enabledPrompt).toContain("[RECT: x=<number>");
     expect(enabledPrompt).toContain("[LINE: x1=<number>");
     expect(enabledPrompt).toContain("[PATH: d=\"M <x> <y>");
@@ -341,7 +348,7 @@ describe("composeAgentdServices", () => {
 
     await result.supervisor.setDisabledBuiltinTools(["picky_screen_overlay"]);
 
-    const disabledPrompt = beforeAgentStart({ systemPrompt: "Pi base prompt" })?.systemPrompt ?? "";
+    const disabledPrompt = mainAgentRules(beforeAgentStart);
     expect(disabledPrompt).not.toContain("[RECT: x=<number>");
     expect(disabledPrompt).not.toContain("[LINE: x1=<number>");
     expect(disabledPrompt).not.toContain("[PATH: d=\"M <x> <y>");
@@ -358,7 +365,7 @@ describe("composeAgentdServices", () => {
     const beforeAgentStart = await beforeAgentStartHandlerFrom(mainOptions!);
     const nameLine = (prompt: string) => prompt.split("\n").find((line) => line.startsWith("Main agent display name"));
 
-    const firstTurn = beforeAgentStart({ systemPrompt: "Pi base prompt" })?.systemPrompt ?? "";
+    const firstTurn = mainAgentRules(beforeAgentStart);
     expect(nameLine(firstTurn)).toBe('Main agent display name (JSON string): "루미"');
 
     const port = await result.server.start();
@@ -382,7 +389,7 @@ describe("composeAgentdServices", () => {
 
     // The turn that already started keeps the prompt it was built with.
     expect(nameLine(firstTurn)).toBe('Main agent display name (JSON string): "루미"');
-    const nextTurn = beforeAgentStart({ systemPrompt: "Pi base prompt" })?.systemPrompt ?? "";
+    const nextTurn = mainAgentRules(beforeAgentStart);
     expect(nameLine(nextTurn)).toBe('Main agent display name (JSON string): "새 이름"');
     expect(result.supervisor.mainAgentDisplayName()).toBe("새 이름");
   });

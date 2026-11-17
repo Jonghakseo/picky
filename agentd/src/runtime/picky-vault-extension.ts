@@ -14,6 +14,7 @@ import {
 } from "../domain/vault.js";
 import { buildVaultIndex } from "../domain/vault-index.js";
 import { logAgentd } from "../local-log.js";
+import { setPromptSection, VAULT_SECTION } from "./picky-prompt-sections.js";
 import { resolveAskUserQuestion } from "./extension-ui-bridge.js";
 import { clampVaultCommandTimeout, runVaultCommand, VAULT_COMMAND_DEFAULT_TIMEOUT_SECONDS, VAULT_COMMAND_MAX_TIMEOUT_SECONDS, type VaultCommandResult, type VaultCommandRun } from "./vault-command-runner.js";
 
@@ -122,8 +123,7 @@ export function createPickyVaultExtension(access: VaultAccess, sessionId: string
       for (const tool of createPickyVaultTools(access, sessionId)) pi.registerTool(tool);
       const index = createVaultIndexSource(access, sessionId);
       pi.on("before_agent_start", async (event) => {
-        const text = await index();
-        return text ? { systemPrompt: `${event.systemPrompt}\n\n${text}` } : undefined;
+        return setPromptSection(event, VAULT_SECTION, await index());
       });
     },
   };

@@ -38,10 +38,10 @@ export function registerPickySystemPrompt(pi: ExtensionAPI): void {
 }
 
 /**
- * For sessions Picky creates in process, placed first among Picky's inline extensions so it runs
- * before the main agent's runtime contract renders `event.systemPrompt` into a forced prompt
- * (a forced prompt ignores later section edits). Pi runs extensions found on disk before inline
- * ones, so a user extension that forces its own prompt still wins.
+ * For sessions Picky creates in process, placed first among Picky's inline extensions. Picky's own
+ * extensions only set sections (`picky-prompt-sections.ts`), so their order does not matter to this
+ * one. Pi runs extensions found on disk before inline ones, so a user extension that replaces the
+ * prompt with its own still wins: Pi ignores section edits made after that.
  */
 export function createPickySystemPromptExtension(): InlineExtension {
   return { name: PICKY_SYSTEM_PROMPT_EXTENSION_NAME, hidden: true, factory: registerPickySystemPrompt };

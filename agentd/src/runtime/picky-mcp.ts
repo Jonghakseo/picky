@@ -29,6 +29,8 @@ import {
   type LoadedMcpConfig,
   type McpServerConfig,
 } from "@earendil-works/pi-coding-agent";
+import { logAgentd } from "../local-log.js";
+import { mcpServerSummariesPath, rememberMcpServerSummaries, withRememberedSummaries, type ConnectedServerInstructions } from "./mcp-server-summaries.js";
 import { createPickyMcpCredentials, type PickyMcpCredentials } from "./picky-mcp-credentials.js";
 
 export const PICKY_MCP_SCOPE_KEY = "pickyScope";
@@ -148,11 +150,46 @@ export async function pickyMcpExtensions(target: PickyMcpRuntimeTarget, agentDir
  */
 export async function pickyMcpServerExtension(target: PickyMcpRuntimeTarget, agentDir: string): Promise<ExtensionFactory> {
   const internals = await loadPiMcpInternals();
-  const { loadMcpConfig } = internals;
+  const { loadMcpConfig, mcpNamespace } = internals;
   const credentials = createPickyMcpCredentials(agentDir, internals);
-  const loadConfig = (ctx: ExtensionContext): LoadedMcpConfig => filterMcpConfigForTarget(
-    loadMcpConfig({ agentDir, cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() }),
-    target,
-  );
-  return createMcpExtension({ loadConfig, credentials });
+  const summaries = mcpServerSummariesPath(agentDir);
+  return (pi) => {
+    /** The session's servers as `mcp.json` has them, to tell which summaries are the servers' own words. */
+    let configured: LoadedMcpConfig["servers"] = [];
+    const loadConfig = (ctx: ExtensionContext): LoadedMcpConfig => {
+      const loaded = filterMcpConfigForTarget(loadMcpConfig({ agentDir, cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() }), target);
+      configured = loaded.servers;
+      // A server's line in the system prompt is the same before and after it connects (`mcp-server-summaries.ts`).
+      return withRememberedSummaries(loaded, summaries);
+    };
+    const result = createMcpExtension({ loadConfig, credentials })(pi);
+    // Pi keeps a connected server's instructions on the namespace of its tools. Read them when a run starts and
+    // ends, so what a server said is on disk before the next session loads its servers.
+    const remember = () => {
+      try {
+        rememberMcpServerSummaries(summaries, configured, connectedServerInstructions(pi.getAllTools(), configured, mcpNamespace));
+      } catch (error) {
+        logAgentd("mcp server summaries not saved", { error: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    pi.on("before_agent_start", () => { remember(); return undefined; });
+    pi.on("agent_end", remember);
+    return result;
+  };
+}
+
+/** The instructions of each configured server that has connected, read from the namespaces of the registered tools. */
+export function connectedServerInstructions(
+  tools: ReadonlyArray<{ namespace?: { name: string; instructions?: string } }>,
+  servers: LoadedMcpConfig["servers"],
+  mcpNamespace: (server: string) => string,
+): ConnectedServerInstructions[] {
+  const byNamespace = new Map<string, string>();
+  for (const tool of tools) {
+    if (tool.namespace?.instructions) byNamespace.set(tool.namespace.name, tool.namespace.instructions);
+  }
+  return servers.flatMap((server) => {
+    const instructions = byNamespace.get(mcpNamespace(server.name));
+    return instructions ? [{ name: server.name, instructions }] : [];
+  });
 }

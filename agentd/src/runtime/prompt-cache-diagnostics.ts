@@ -14,7 +14,10 @@ import { logAgentd, type LogField } from "../local-log.js";
  *
  * Anthropic names the part that changed, not the place. So the daemon also compares each request with the one
  * before it and logs where the system prompt first differs (`systemDiff`, the start of that line) and which
- * earlier message differs (`messagesDiff`, "index/count role"). Both stay on this Mac, in the local log.
+ * earlier message differs (`messagesDiff`, "index/count role"), with what stood at that place before and what
+ * stands there now (`messagesWas`, `messagesNow`: the role, the kinds of its blocks, and the start of its text).
+ * A message that comes and goes between requests shows as two different messages there. All of it stays on this
+ * Mac, in the local log.
  *
  * Left out: cache-warming calls and requests that ask for no caching (compaction summaries). They are not part
  * of the conversation's chain, and comparing a turn against one would report a change that is none.
@@ -66,7 +69,7 @@ export function instrumentPromptCacheDiagnostics(runtime: ModelRuntime | undefin
     let missedTokens: number | undefined;
     let streamModel: StreamModel | undefined;
     let shape: RequestShape | undefined;
-    let localDiff: { systemDiff?: string; messagesDiff?: string } = {};
+    let localDiff: RequestDiff = {};
     const callerPayload = callOptions?.onPayload;
     const callerEvent = callOptions?.onProviderStreamEvent;
     const tracked = {
@@ -140,7 +143,37 @@ function readComparison(diagnostics: unknown, hadPrevious: boolean): { compariso
 interface RequestShape {
   system: string;
   /** One hash and role per message, cache markers left out: Pi moves the marker to the newest message. */
-  messages: Array<{ hash: string; role: string }>;
+  messages: Array<{ hash: string; role: string; brief: string }>;
+}
+
+interface RequestDiff {
+  systemDiff?: string;
+  messagesDiff?: string;
+  messagesWas?: string;
+  messagesNow?: string;
+}
+
+const BRIEF_TEXT_CHARS = 60;
+
+/** A message in one short line: its role, the kinds of its blocks, and the start of its first text. */
+function briefOf(message: unknown): string {
+  if (!isRecord(message)) return "unknown";
+  const role = typeof message.role === "string" ? message.role : "unknown";
+  const blocks = typeof message.content === "string" ? [{ type: "text", text: message.content }] : Array.isArray(message.content) ? message.content.filter(isRecord) : [];
+  const kinds = blocks.map((block) => {
+    const kind = typeof block.type === "string" ? block.type : "?";
+    return kind === "tool_use" && typeof block.name === "string" ? `tool_use:${block.name}` : kind;
+  });
+  // Pi marks a change of reasoning effort with an empty system message.
+  const effort = isRecord(message.output_config) && typeof message.output_config.effort === "string" ? [`effort:${message.output_config.effort}`] : [];
+  const text = blocks.map((block) => {
+    if (typeof block.text === "string") return block.text;
+    // A tool result carries its text one level down.
+    if (typeof block.content === "string") return block.content;
+    return Array.isArray(block.content) ? block.content.filter(isRecord).map((part) => (typeof part.text === "string" ? part.text : "")).join(" ") : "";
+  }).find((value) => value.trim().length > 0) ?? "";
+  const head = `${role} [${[...effort, ...kinds].join(",")}]`;
+  return text ? `${head} ${text.trim().slice(0, BRIEF_TEXT_CHARS).replace(/\s+/g, " ")}` : head;
 }
 
 function requestShape(body: Record<string, unknown>): RequestShape {
@@ -155,12 +188,13 @@ function requestShape(body: Record<string, unknown>): RequestShape {
       return value;
     }) ?? "").digest("hex").slice(0, 12),
     role: isRecord(message) && typeof message.role === "string" ? message.role : "unknown",
+    brief: briefOf(message),
   }));
   return { system, messages };
 }
 
-function diffShapes(before: RequestShape, after: RequestShape): { systemDiff?: string; messagesDiff?: string } {
-  const result: { systemDiff?: string; messagesDiff?: string } = {};
+function diffShapes(before: RequestShape, after: RequestShape): RequestDiff {
+  const result: RequestDiff = {};
   if (before.system !== after.system) {
     let at = 0;
     while (at < before.system.length && at < after.system.length && before.system[at] === after.system[at]) at += 1;
@@ -170,8 +204,11 @@ function diffShapes(before: RequestShape, after: RequestShape): { systemDiff?: s
   }
   const shared = Math.min(before.messages.length, after.messages.length);
   const index = before.messages.slice(0, shared).findIndex((message, i) => message.hash !== after.messages[i]?.hash);
-  if (index >= 0) result.messagesDiff = `${index}/${before.messages.length} ${before.messages[index]?.role}`;
-  else if (after.messages.length < before.messages.length) result.messagesDiff = `${after.messages.length}/${before.messages.length} removed`;
+  if (index >= 0) {
+    result.messagesDiff = `${index}/${before.messages.length} ${before.messages[index]?.role}`;
+    result.messagesWas = before.messages[index]?.brief;
+    result.messagesNow = after.messages[index]?.brief;
+  } else if (after.messages.length < before.messages.length) result.messagesDiff = `${after.messages.length}/${before.messages.length} removed`;
   return result;
 }
 

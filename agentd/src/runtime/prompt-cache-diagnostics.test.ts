@@ -90,7 +90,27 @@ describe("prompt cache diagnostics", () => {
 
     expect(lines[1]?.fields).not.toHaveProperty("systemDiff");
     expect(lines[1]?.fields).not.toHaveProperty("messagesDiff");
-    expect(lines[2]?.fields).toMatchObject({ systemDiff: "23: - [memory] beta", messagesDiff: "1/3 assistant" });
+    expect(lines[2]?.fields).toMatchObject({ systemDiff: "23: - [memory] beta", messagesDiff: "1/3 assistant", messagesWas: "assistant [text] hi", messagesNow: "assistant [text] edited" });
+  });
+
+  it("shows a message that left its place as the two messages that stood there", async () => {
+    const { lines, request } = harness();
+    const body = (messages: unknown[]) => ({ onPayload: () => ({ system: "Rules.", messages }) }) as Partial<Options>;
+    const question = { role: "user", content: "run the build" };
+    const call = { role: "assistant", content: [{ type: "thinking", thinking: "..." }, { type: "tool_use", id: "t1", name: "bash", input: {} }] };
+    const result = { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: [{ type: "text", text: "exit 0" }] }] };
+    const reminder = { role: "user", content: "Still running or awaiting delivery: bash job 1" };
+    const effort = { role: "system", content: [], output_config: { effort: "medium" } };
+
+    await request({ id: "msg_1" }, 0, body([question, call, result, reminder, effort]));
+    await request({ id: "msg_2" }, 10, body([question, call, result, effort, { role: "assistant", content: [{ type: "text", text: "done" }] }]));
+
+    expect(lines[1]?.fields).toMatchObject({
+      messagesDiff: "3/5 user",
+      messagesWas: "user [text] Still running or awaiting delivery: bash job 1",
+      messagesNow: "system [effort:medium]",
+    });
+    expect(lines[0]?.fields).not.toHaveProperty("messagesWas");
   });
 
   it("keeps a change another extension made to the request", async () => {

@@ -44,6 +44,12 @@ enum PickyHUDFocusDiagnostics {
         let count = eventCounts[kind, default: 0] + 1
         eventCounts[kind] = count
         guard count <= maxEventsPerKind else { return }
+        note(event, panels: panels)
+    }
+
+    /// One line whether or not a recording window is open, for the rare events worth keeping every time
+    /// (a panel whose key state had to be repaired).
+    static func note(_ event: String, panels: [PickyHUDPanel] = []) {
         let panelStates = panels.map(describe).joined(separator: " ")
         PickyLog.notice(.hudFocus, prefix: "🔎", message: "\(event) | \(describeApp())\(panelStates.isEmpty ? "" : " | " + panelStates)")
     }

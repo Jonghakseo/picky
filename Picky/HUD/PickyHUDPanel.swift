@@ -233,9 +233,30 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
         return makeFirstResponder(responder)
     }
 
+    /// AppKit keeps a "key" mark in the window itself and skips `becomeKey` for a window that carries it.
+    /// `isKeyWindow` is that mark together with an active app, so a marked panel in an inactive app reads as
+    /// not key and no `makeKey()` changes that: clicks reach the panel, the composer never gets the caret,
+    /// and only switching apps and back helped (2026-11-18; `docs/known-issues/hud-stale-key-mark.md`).
+    /// `resignKey()` clears the mark, so one more `makeKey()` after it takes the keyboard again.
+    override func makeKey() {
+        super.makeKey()
+        guard canBecomeKey, !isKeyWindow else { return }
+        resignKey()
+        super.makeKey()
+        PickyHUDFocusDiagnostics.note("panel key repair: recovered=\(isKeyWindow)", panels: [self])
+    }
+
     override func becomeKey() {
         PickyHUDKeyboardLease.panelBecameKey()
         super.becomeKey()
+        guard isKeyWindow else {
+            // AppKit sets its mark here even when the WindowServer refused the key focus, which it does while
+            // Picky is already the front process and AppKit has not handled that activation yet. Left alone
+            // this is the stale mark `makeKey()` repairs, so take it back at once.
+            resignKey()
+            PickyHUDFocusDiagnostics.note("panel key refused", panels: [self])
+            return
+        }
         PickyHUDFocusDiagnostics.record("panel became key", panels: [self])
     }
 

@@ -15,6 +15,10 @@ struct PickyHUDDockGroupTileClickHost: NSViewRepresentable {
     var onActivate: () -> Void
     /// Color dot and hovered `+`, left to their SwiftUI buttons.
     var holes: PickyHUDDockClickHostHoles = .none
+    /// A list header carries hover actions (`+`, color) that have no use on a
+    /// block being dragged, so it drops its hover when a reorder begins. A
+    /// horizontal folder cell has only its hover tile and keeps it.
+    var dropsHoverWhenReordering = true
     var onReorderBegan: () -> Void
     var onReorderChanged: (CGSize) -> Void
     var onReorderEnded: (CGSize) -> Void
@@ -42,14 +46,15 @@ struct PickyHUDDockGroupTileClickHost: NSViewRepresentable {
         let view = PickyHUDDockGroupTileClickNSView()
         view.coordinator = context.coordinator
         view.holes = holes
+        view.dropsHoverWhenReordering = dropsHoverWhenReordering
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
         applyCallbacks(to: context.coordinator)
-        if let view = nsView as? PickyHUDDockGroupTileClickNSView, view.holes != holes {
-            view.holes = holes
-        }
+        guard let view = nsView as? PickyHUDDockGroupTileClickNSView else { return }
+        if view.holes != holes { view.holes = holes }
+        view.dropsHoverWhenReordering = dropsHoverWhenReordering
     }
 
     private func applyCallbacks(to coordinator: Coordinator) {
@@ -72,6 +77,7 @@ struct PickyHUDDockGroupTileClickHost: NSViewRepresentable {
 final class PickyHUDDockGroupTileClickNSView: NSView {
     weak var coordinator: PickyHUDDockGroupTileClickHost.Coordinator?
     var holes: PickyHUDDockClickHostHoles = .none
+    var dropsHoverWhenReordering = true
     private var hoverTracker: PickyHoverTracker!
     private var mouseDownPoint: NSPoint?
     private var isReordering = false
@@ -148,6 +154,10 @@ final class PickyHUDDockGroupTileClickNSView: NSView {
             let distance = hypot(translation.width, translation.height)
             guard distance > PickyHUDDockReorderPolicy.dragThreshold else { return }
             isReordering = true
+            // The pointer never leaves this view while the block follows the
+            // cursor, so nothing else ends the hover: without this the hover
+            // actions ride along on the dragged header.
+            if dropsHoverWhenReordering { hoverTracker.clearForDrag() }
             coordinator?.onReorderBegan?()
         }
         coordinator?.onReorderChanged?(translation)

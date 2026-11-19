@@ -360,6 +360,104 @@ System Trace in all-processes mode dropped most signposts in this round.
 hover and click delivery with Picky inactive as well as frontmost, and compare
 the two states before blaming rendering.
 
+## Case study: 2026-11 dock drag stutter
+
+**Symptom:** dragging a Pickle (or a group) in the dock stuttered; the
+floating row trailed the cursor in steps.
+
+**Measured in a VM, not guessed.** The user's dock was rebuilt in a
+throwaway Tart VM with the Debug build and the mock runtime: 38 visible
+Pickles in 9 groups, and a layout that still held 697 session ids because
+archived Pickles keep their place (the user's own `dock-layout.json` had 696).
+A VNC script held the mouse down on a row and swept it over the list at 60
+events a second for 10 s while `/usr/bin/sample` and
+`log stream --signpost` ran in the guest. The numbers are for a Debug build
+in a VM; a Release build on real hardware was not measured.
+
+| 10 s drag, layout with 697 ids | Before | After |
+|---|---:|---:|
+| Floating row position updates | about 9 a second | 41-45 a second |
+| `dock_rail_body` | 202 | 69-79 |
+| `dock_row_body` | 7,476 | about 2,600 |
+| Main thread busy | 96% | 50-57% |
+
+With no archived ids in the layout the same drag went from about 20 updates
+a second (92% busy) to 48 (35%). A group drag went from 14 updates a second
+(88%) to 51 (33%). Moving the pointer over the dock without a press never
+evaluated the rail body (24% busy), so the drag state was the cause, not
+pointer movement. At 10 events a second the old code was still 91% busy:
+one mouse event cost about 90 ms.
+
+**Cause 1: every mouse event re-evaluated the whole rail, twice.** The
+reorder controller published its phase (`@Published` on a `@StateObject`),
+which ran the rail body; `.onChange` of that phase then wrote the cursor
+translation into rail `@State`, which ran it again. 110 mouse events produced
+210 rail bodies and about 7,700 row bodies. Rows take closures, so SwiftUI
+cannot skip one whose inputs did not change. About 88% of the main thread was
+SwiftUI graph update under `NSHostingView.layout()`; drop resolution was 2.7%.
+
+**Cause 2: the render projection was recomputed for every row.** `projection`
+was a computed property read once per row, per group, and per
+`overflowLayout`, 55 to 60 times a body. During a drag each read copied the
+layout for the preview and walked every id in it, archived ones included. It
+was 12.5% of the main thread with 38 ids and 33-35% with 697.
+
+**Fix:**
+
+- The controller sends phases through `phaseChanges` and the rail takes them
+  with `.onReceive`, which does not invalidate the body.
+- The translation lives in `PickyHUDDockDragMotion` (`@Observable`). Only
+  `PickyHUDDockFloatingDragLayer` and the dragged group's
+  `PickyHUDDockGroupDragOffset` read it in a body. The rail body now runs when
+  the landing slot changes, not when the mouse moves.
+- `PickyHUDDockRenderProjectionCache` keeps the last projection, keyed by
+  everything it is computed from, with the `⌘` numbers as a dictionary.
+
+**What the old lag was hiding.** Two visible behaviors turned out to depend
+on the dock being laid out again on every mouse event, and the first build of
+the fix changed both:
+
+- A dragged list group lost its header hover (`+`, tint) only because the
+  header view lagged behind the pointer by more than its height. Once it
+  kept up, the hover actions rode along on the dragged header. The header now
+  drops its hover when a press becomes a reorder (`clearForDrag`); a
+  horizontal folder cell keeps its tile, as before.
+- In a horizontal dock a `+` slot that slid under the pointer took over the
+  preview row ("Start a Pickle in ..."), because hover updates were no longer
+  starved. The preview row now ignores hover while a drag is in flight.
+
+**Regression check:** the same scripted gestures ran on the build before and
+after, from the same restored state: reorder inside a group, group to top
+level, top level into a group, pull out to archive, pull out and return, a
+new Pickle arriving mid-drag (cancels the drag), group reorder, autoscroll to
+the end of the list, and a plain click, in a vertical and a horizontal dock.
+The dock layout after every gesture was identical, and so were the
+screenshots taken while each drag was held (a 3 px scroll offset during
+autoscroll in one run was the only difference seen). In the horizontal run a
+macOS notification covered the right third of the dock in the old build's
+screenshots; the comparison there covers the rest.
+
+**Left for later:** the rail still evaluates every row when the landing slot
+changes, about 35-60 ms each time in this VM (the p90 gap between floating-row
+updates is about 40 ms). Rows that can be compared, so that only the rows
+that moved are evaluated, would remove that.
+
+**Lessons:**
+
+- State that changes on every mouse event belongs in an observable object
+  read only by the view that follows the cursor. In `@State` or a published
+  property of a container it re-evaluates the container.
+- A computed property that walks a collection is fine once and expensive in a
+  `ForEach`. Count how many times a body reads it.
+- A fix that removes lag can change what the user sees. Compare behavior
+  frame for frame against the old build, not only timings.
+- Restoring a VM guest to a known state has to cover the app's defaults
+  (`PickyArchivedSessionIDs`, `PickyManuallyArchivedSessionIDs`) as well as the
+  support folder, or an archived Pickle stays hidden after its files are back.
+- `dock_drag_layer_body` and `dock_group_drag_offset_body` count the updates
+  of the dragged row and group; `dock_rail_body` during a drag should stay at
+  the number of slot changes.
+
 ## When the cleanup decision is "keep" vs "remove"
 
 - **Keep** signposts on functions whose perf you want to track over time

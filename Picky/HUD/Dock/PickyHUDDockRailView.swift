@@ -85,10 +85,13 @@ struct PickyHUDDockRailView: View {
     @State private var isResizeTabGraced = false
     @State private var resizeTabGraceTask: Task<Void, Never>?
     @State private var draggingSessionID: String?
-    /// Raw cursor translation since the drag began. Positions the floating
-    /// row; the in-flow slot is an invisible placeholder so the real row never
-    /// reparents across a group boundary.
-    @State private var dragTranslation: CGSize = .zero
+    /// Raw cursor translation since the drag began, for the session and the
+    /// group drag. It positions the floating row (the in-flow slot is an
+    /// invisible placeholder so the real row never reparents across a group
+    /// boundary) and the dragged group block. Read it in handlers only: a
+    /// body that reads it follows every mouse event.
+    @State private var dragMotion = PickyHUDDockDragMotion()
+    @State private var projectionCache = PickyHUDDockRenderProjectionCache()
     /// Frozen geometry the drop decision is computed against, captured once
     /// at drag start from the persisted layout. Hit-testing never reads the
     /// self-reflowing preview, which keeps the decision from oscillating.
@@ -112,7 +115,6 @@ struct PickyHUDDockRailView: View {
     /// Group header frames in rail coordinates: the "drop into group" target.
     @State private var groupDropFrames: [String: CGRect] = [:]
     @State private var draggingGroupID: String?
-    @State private var groupDragTranslation: CGSize = .zero
     @State private var groupDragStartCenter: CGFloat = 0
     @State private var groupDragStartLayoutIndex: Int = 0
     @State private var pendingGroupTopLevelIndex: Int?
@@ -148,34 +150,20 @@ struct PickyHUDDockRailView: View {
         PickyHUDDockRenderPolicy.persistedStructure(in: baseProjection)
     }
 
-    /// Live render projection. Top-level and expanded-group destinations move
-    /// the dragged row's clear placeholder; nothing persists until release.
-    var projection: PickyDockProjection {
-        let visibleSessionIDs = sessions.map(\.id)
-        if let draggingSessionID, let pendingDropContainer {
-            let preview = PickyHUDDockRenderPolicy.sessionPreviewLayout(
-                layout: layout,
-                draggedSessionID: draggingSessionID,
-                destination: pendingDropContainer
-            )
-            if preview != layout {
-                return PickyDockProjector.project(layout: preview, visibleSessionIDs: visibleSessionIDs)
-            }
-        }
-        if let draggingGroupID,
-           let pendingGroupTopLevelIndex,
-           layout.entries.firstIndex(where: {
-               guard case let .group(group) = $0 else { return false }
-               return group.id == draggingGroupID
-           }) != pendingGroupTopLevelIndex {
-            let preview = PickyHUDDockRenderPolicy.groupPreviewLayout(
-                layout: layout,
-                draggedGroupID: draggingGroupID,
-                toTopLevelIndex: pendingGroupTopLevelIndex
-            )
-            return PickyDockProjector.project(layout: preview, visibleSessionIDs: visibleSessionIDs)
-        }
-        return baseProjection
+    /// Live render projection: the persisted one with the drag in flight laid
+    /// over it. Nothing persists until release.
+    var projection: PickyDockProjection { renderProjection.projection }
+
+    private var renderProjection: PickyHUDDockRenderProjection {
+        projectionCache.value(for: PickyHUDDockRenderProjection.Inputs(
+            layout: layout,
+            baseProjection: baseProjection,
+            sessions: sessions,
+            draggingSessionID: draggingSessionID,
+            pendingDropContainer: pendingDropContainer,
+            draggingGroupID: draggingGroupID,
+            pendingGroupTopLevelIndex: pendingGroupTopLevelIndex
+        ))
     }
 
     private var activeSessionIDSet: Set<String> { Set(sessions.map(\.id)) }
@@ -244,8 +232,9 @@ struct PickyHUDDockRailView: View {
         }
         // Drive the reorder drag from the rail-level controller so handlers
         // keep firing with fresh layout state after the dragged row's view is
-        // recreated by a cross-group preview.
-        .onChange(of: reorderController.phase) { _, phase in
+        // recreated by a cross-group preview. A subscription, not an observed
+        // property: the rail must not re-evaluate on every mouse event.
+        .onReceive(reorderController.phaseChanges) { phase in
             handleReorderPhase(phase)
         }
         .onDisappear {
@@ -329,6 +318,9 @@ struct PickyHUDDockRailView: View {
 
     private func horizontalHover(_ target: PickyHUDDockPreviewTarget, inside: Bool) {
         guard orientation == .horizontal, inside else { return }
+        // The preview row names what is being dragged. A cell that slides
+        // under the pointer on the way does not take the row over.
+        guard draggingSessionID == nil, draggingGroupID == nil else { return }
         // Keep the last target while crossing into its name row. The rail's
         // outer exit owns collapse, not exits between adjacent icon cells.
         isDockHovered = true
@@ -560,27 +552,15 @@ struct PickyHUDDockRailView: View {
             }
         }
         let isDraggingGroup = draggingGroupID == group.id
-        let axisOrientation = orientation
-        let translation = groupDragTranslation
-        let startCenter = groupDragStartCenter
         block
             .id("group:\(group.id)")
             .opacity(isDraggingGroup && groupPullOutArmed ? 0.5 : 1)
-            .visualEffect { content, geometry in
-                // Keep the dragged block under the cursor even after the
-                // preview reorders it to a new home in the same layout pass.
-                let frame = geometry.frame(in: .named(PickyHUDDockRailCoordinateSpace))
-                let currentHomeCenter = axisOrientation == .horizontal ? frame.midX : frame.midY
-                let offset = isDraggingGroup
-                    ? PickyHUDDockDragGeometry.cursorLockedOffset(
-                        translation: translation,
-                        dragStartCenter: startCenter,
-                        currentHomeCenter: currentHomeCenter,
-                        orientation: axisOrientation
-                    )
-                    : .zero
-                return content.offset(x: offset.width, y: offset.height)
-            }
+            .modifier(PickyHUDDockGroupDragOffset(
+                motion: dragMotion,
+                isDragging: isDraggingGroup,
+                dragStartCenter: groupDragStartCenter,
+                orientation: orientation
+            ))
             .zIndex(draggingGroupID == group.id ? 220 : 0)
             .overlay(alignment: .top) {
                 if draggingGroupID == group.id && groupPullOutArmed {
@@ -731,7 +711,7 @@ struct PickyHUDDockRailView: View {
                 isOpened: openedSessionID == session.id,
                 isScreenContextArmed: screenContextTargetSessionID == session.id && !screenContextTargetSticky,
                 isScreenContextSticky: screenContextTargetSessionID == session.id && screenContextTargetSticky,
-                shortcutNumber: projection.shortcutNumber(forSessionID: session.id),
+                shortcutNumber: renderProjection.shortcutNumbers[session.id],
                 isCommandShortcutHintVisible: isCommandShortcutHintVisible,
                 shouldFlashCompletion: pendingDoneFlashSessionIDs.contains(session.id),
                 isUnread: unreadSessionIDs.contains(session.id),
@@ -774,7 +754,14 @@ struct PickyHUDDockRailView: View {
     @ViewBuilder
     private var draggedFloatingRowOverlay: some View {
         if let id = draggingSessionID, let session = session(withID: id) {
-            GeometryReader { geo in
+            PickyHUDDockFloatingDragLayer(
+                motion: dragMotion,
+                startCenter: dragStartSourceCenter,
+                fallbackAxisCenter: dragStartCenter,
+                orientation: orientation,
+                rowHeight: rowSize.height,
+                pullOutLabel: sessionPullOutArmed ? L10n.t("dock.drag.archive.label") : nil
+            ) {
                 PickyHUDDockSessionRow(
                     session: session,
                     orientation: orientation,
@@ -791,29 +778,8 @@ struct PickyHUDDockRailView: View {
                 )
                 .frame(width: rowSize.width)
                 .opacity(sessionPullOutArmed ? 0.5 : 1)
-                .position(floatingRowCenter(in: geo.size))
-
-                if sessionPullOutArmed {
-                    PickyHUDDockPullOutBadge(text: L10n.t("dock.drag.archive.label"))
-                        .position(
-                            x: floatingRowCenter(in: geo.size).x,
-                            y: floatingRowCenter(in: geo.size).y - (rowSize.height / 2 + 14)
-                        )
-                }
             }
-            .allowsHitTesting(false)
         }
-    }
-
-    private func floatingRowCenter(in overlaySize: CGSize) -> CGPoint {
-        let fallback = CGPoint(
-            x: orientation == .vertical ? overlaySize.width / 2 : dragStartCenter,
-            y: orientation == .vertical ? dragStartCenter : overlaySize.height / 2
-        )
-        return PickyHUDDockDragGeometry.floatingIconCenter(
-            dragStartCenter: dragStartSourceCenter ?? fallback,
-            translation: dragTranslation
-        )
     }
 
     private var slotShiftAnimation: Animation {
@@ -880,7 +846,7 @@ struct PickyHUDDockRailView: View {
         else { return false }
         draggingSessionID = sessionID
         pendingDropContainer = layout.container(forSessionID: sessionID)
-        dragTranslation = .zero
+        dragMotion.sessionTranslation = .zero
         dragStartCenter = orientation == .vertical ? sourceCenter.y : sourceCenter.x
         dragStartSourceCenter = sourceCenter
         dragReferenceSlots = baseProjection.slots
@@ -894,7 +860,7 @@ struct PickyHUDDockRailView: View {
 
     private func handleReorderChanged(sessionID: String, translation: CGSize) {
         guard draggingSessionID == sessionID else { return }
-        dragTranslation = translation
+        dragMotion.sessionTranslation = translation
 
         if PickyHUDDockDragGeometry.pullOutDistance(translation, dockSide: dockSide)
             > PickyHUDDockDragGeometry.pullOutThreshold(metrics: metrics, orientation: orientation, fontScale: fontScale) {
@@ -992,7 +958,7 @@ struct PickyHUDDockRailView: View {
         updateAutoScroll(railCursorAxis: nil)
         draggingSessionID = nil
         pendingDropContainer = nil
-        dragTranslation = .zero
+        dragMotion.sessionTranslation = .zero
         dragReferenceSlots = []
         dragReferenceTopEntryIDs = []
         dragReferenceCenters = [:]
@@ -1018,7 +984,7 @@ struct PickyHUDDockRailView: View {
         pendingGroupTopLevelIndex = layoutIndex
         groupDragReferenceTopEntryExtents = topEntryExtents
         groupDragReferenceTopEntryIDs = PickyHUDDockRenderPolicy.visibleTopEntryIDs(in: baseProjection.items)
-        groupDragTranslation = .zero
+        dragMotion.groupTranslation = .zero
         groupDragStartCenter = startCenter
         dragStartScrollOffset = listScrollOffset
     }
@@ -1030,14 +996,14 @@ struct PickyHUDDockRailView: View {
             if !groupPullOutArmed {
                 withAnimation(.easeOut(duration: 0.16)) { groupPullOutArmed = true }
             }
-            groupDragTranslation = translation
+            dragMotion.groupTranslation = translation
             updateAutoScroll(railCursorAxis: nil)
             return
         }
         if groupPullOutArmed {
             withAnimation(.easeOut(duration: 0.16)) { groupPullOutArmed = false }
         }
-        groupDragTranslation = translation
+        dragMotion.groupTranslation = translation
 
         let railCursorAxis = groupDragStartCenter + PickyHUDDockDragGeometry.axisDelta(translation, orientation: orientation)
         updateAutoScroll(railCursorAxis: railCursorAxis)
@@ -1083,7 +1049,7 @@ struct PickyHUDDockRailView: View {
     private func resetGroupDrag() {
         updateAutoScroll(railCursorAxis: nil)
         groupPullOutArmed = false
-        groupDragTranslation = .zero
+        dragMotion.groupTranslation = .zero
         draggingGroupID = nil
         pendingGroupTopLevelIndex = nil
         groupDragReferenceTopEntryExtents = [:]
@@ -1147,9 +1113,9 @@ struct PickyHUDDockRailView: View {
 
     private func reresolveDragAfterScroll() {
         if let draggingSessionID {
-            handleReorderChanged(sessionID: draggingSessionID, translation: dragTranslation)
+            handleReorderChanged(sessionID: draggingSessionID, translation: dragMotion.sessionTranslation)
         } else if let draggingGroupID {
-            handleGroupDragChanged(groupID: draggingGroupID, translation: groupDragTranslation)
+            handleGroupDragChanged(groupID: draggingGroupID, translation: dragMotion.groupTranslation)
         }
     }
 

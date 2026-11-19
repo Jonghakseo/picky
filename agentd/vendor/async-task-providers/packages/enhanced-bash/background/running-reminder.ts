@@ -131,6 +131,14 @@ export class ReminderAnchors {
 	}
 }
 
+/** The list holds Pi's system messages too (context_with_system). A reminder follows the conversation, not one of those. */
+function lastConversationMessage<T>(messages: readonly T[]): T | undefined {
+	for (let index = messages.length - 1; index >= 0; index--) {
+		if ((messages[index] as { role?: unknown } | undefined)?.role !== "system") return messages[index];
+	}
+	return undefined;
+}
+
 function recordAnchor<T>(
 	scope: AnchorScope,
 	messages: readonly T[],
@@ -138,7 +146,7 @@ function recordAnchor<T>(
 	now: number,
 ): void {
 	if (pending.ids.length === 0) return;
-	const last = messages.at(-1);
+	const last = lastConversationMessage(messages);
 	const key = anchorKey(last);
 	if (!key) return;
 	const continuesTurn = (last as { role?: unknown } | undefined)?.role === "toolResult";

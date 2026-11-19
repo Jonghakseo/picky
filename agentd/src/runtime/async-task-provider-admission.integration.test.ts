@@ -246,6 +246,26 @@ it("holds actual bash admission until the approval is durable and consumes its r
   console.log("W0B_DURABLE_TRACE", JSON.stringify({ disk, projections: f.projections, transactions: f.transactions, frames: f.frames }));
 }, 20000);
 
+it("keeps the earlier request as the prefix of one sent while a background job runs, after a prompt section changed", async () => {
+  // Turn 1 answers at once. Turn 2 starts a background job, so its second request carries the running reminder.
+  const f = await fixture(request => request === 2 ? [{ name: "bash", arguments: { runInBackground: true, title: "slow job", command: "sleep 0.4", timeout: 5 } }] : []);
+  let note = "first";
+  f.api.on("before_agent_start", (event) => { event.systemPromptOptions.sections.fixture_note = note; });
+  await f.supervisor.followUp("session-sdk", "First turn");
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
+  await f.session.waitForIdle(); await f.drainEvents();
+  note = "second";
+  await f.supervisor.followUp("session-sdk", "Second turn");
+  await vi.waitFor(() => expect(f.requests.length).toBeGreaterThanOrEqual(3));
+  const [, started, whileRunning] = (f.requests as Array<{ messages: Array<{ role: string }> }>).map(request => request.messages);
+  expect(JSON.stringify(whileRunning)).toContain("Still running or awaiting delivery");
+  // The changed section went into the conversation, and stays there: the provider's cache is keyed on this prefix.
+  expect(started!.filter(message => message.role === "system")).toHaveLength(2);
+  expect(whileRunning!.slice(0, started!.length)).toEqual(started);
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.[0]?.state).toBe("handled"), { timeout: 10000 });
+  await f.session.waitForIdle(); await f.drainEvents();
+}, 20000);
+
 it("records actual subagent validation rejection before any runner starts", async () => {
   const f = await fixture({ name: "subagent", arguments: { command: "subagent run w0b-nonexistent --isolated -- finite" } });
   await f.supervisor.followUp("session-sdk", "Reject the unknown agent");

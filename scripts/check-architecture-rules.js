@@ -1709,6 +1709,43 @@ function checkSystemPromptReplacers() {
   }
 }
 
+// A `context` handler sees the conversation without Pi's system messages. When it returns a changed
+// list, Pi folds every system message (prompt sections that changed since the session began, tools
+// added later) into one new head, so the request shares no cached prefix with the one before it. The
+// running reminders of background jobs and subagent runs did this until 2026-11-19: the first request
+// with a pending job in a session whose prompt had changed wrote its whole conversation to the cache
+// again. `context_with_system` hands the handler the full list and keeps what it returns.
+const legacyContextHandler = /\.on\(\s*["'`]context["'`]/;
+
+function registersLegacyContextHandler(source) {
+  return source
+    .split("\n")
+    .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+    .some((line) => legacyContextHandler.test(line));
+}
+
+function checkLegacyContextHandlers() {
+  for (const dir of ["agentd/src", "agentd/vendor", "pi-extensions"]) {
+    for (const file of walk(dir, (candidate) => /\.(ts|js|mjs)$/.test(candidate) && !/\.test\.[a-z]+$/.test(candidate) && !/\/(fixtures|node_modules|dist)\//.test(candidate))) {
+      if (!registersLegacyContextHandler(fs.readFileSync(file, "utf8"))) continue;
+      addError(
+        `${rel(file)}: handles Pi's "context" event. A context handler that changes the message list makes Pi fold its system ` +
+          "messages (changed prompt sections, tools added later) into a new head, and the session rewrites its whole prompt cache. " +
+          'Handle "context_with_system" instead and leave the system messages where they are.',
+      );
+    }
+  }
+  const blocked = ['pi.on("context", (event) => ({ messages: event.messages.slice(-10) }));', "api.on('context', handler);"];
+  const allowed = [
+    'pi.on("context_with_system", (event) => ({ messages: event.messages }));',
+    '// pi.on("context", handler)',
+    'emitter.on("contextmenu", open);',
+  ];
+  if (blocked.some((sample) => !registersLegacyContextHandler(sample)) || allowed.some(registersLegacyContextHandler)) {
+    addError("legacy context handler guard self-test failed.");
+  }
+}
+
 function checkRepeatForeverBoundary() {
   for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
     if (rel(file) === repeatForeverOwner) continue;
@@ -2215,6 +2252,7 @@ function main() {
     checkHubDockColorBoundary();
     checkMcpPrefixedToolNames();
     checkSystemPromptReplacers();
+    checkLegacyContextHandlers();
     finish();
     return;
   }
@@ -2300,6 +2338,7 @@ function main() {
     checkHubDockColorBoundary();
     checkMcpPrefixedToolNames();
     checkSystemPromptReplacers();
+    checkLegacyContextHandlers();
     checkTimeStepperBoundary();
     checkAppRunsNoGit();
     checkCursorRectBoundary();

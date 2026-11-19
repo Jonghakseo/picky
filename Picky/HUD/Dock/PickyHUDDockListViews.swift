@@ -875,6 +875,7 @@ struct PickyHUDDockGroupHeaderRow<AddButton: View>: View {
                     onHoverChanged: { updateHover($0) },
                     onActivate: onToggleCollapsed,
                     holes: clickHostHoles,
+                    dropsHoverWhenReordering: !isHorizontalCompact,
                     onReorderBegan: onReorderBegan,
                     onReorderChanged: onReorderChanged,
                     onReorderEnded: onReorderEnded

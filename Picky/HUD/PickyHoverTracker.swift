@@ -69,6 +69,15 @@ final class PickyHoverTracker: NSObject {
         onChange?(hovered)
     }
 
+    /// Drops hover for an owner that starts dragging its own view under the
+    /// pointer. AppKit reports no enter or exit during a mouse drag, so the
+    /// view stays unhovered until the drag ends; the tracking area is
+    /// installed again so the first pointer move after that enters afresh.
+    func clearForDrag() {
+        guard isHovered else { return }
+        clearStaleHover()
+    }
+
     /// Re-checks a hovered view against the live pointer and clears it when the
     /// pointer is no longer over the visible part of the view.
     func reconcileIfHovered() {

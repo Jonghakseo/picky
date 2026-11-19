@@ -23,7 +23,18 @@ final class PickyDockReorderDragController: ObservableObject {
     ) -> Any?
     typealias LocalEventMonitorRemover = (_ monitor: Any) -> Void
 
-    @Published private(set) var phase: Phase = .idle
+    /// Not `@Published`: the rail owns this object with `@StateObject`, and a
+    /// published phase re-evaluated the whole dock on every mouse event. The
+    /// rail takes each change from `phaseChanges` instead.
+    private(set) var phase: Phase = .idle {
+        didSet {
+            if phase != oldValue { phaseChanges.send(phase) }
+        }
+    }
+
+    /// Each new phase, sent after it is stored, so a receiver may reset this
+    /// controller while handling one.
+    let phaseChanges = PassthroughSubject<Phase, Never>()
 
     private let allowsUserEnvironmentEffects: Bool
     private let installLocalMonitor: LocalEventMonitorInstaller

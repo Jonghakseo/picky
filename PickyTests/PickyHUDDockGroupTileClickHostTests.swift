@@ -319,6 +319,28 @@ struct PickyHUDDockGroupTileClickHostTests {
         #expect(endings == [CGSize(width: 16, height: 0)])
     }
 
+    /// A dragged list group shows a plain header: the pointer stays over the
+    /// header for the whole drag, so the header drops its hover actions when
+    /// the press becomes a reorder. A horizontal folder cell keeps its tile.
+    @Test(arguments: [true, false])
+    func headerHostDropsHoverWhenAPressBecomesAReorder(dropsHover: Bool) throws {
+        var transitions: [Bool] = []
+        let coordinator = PickyHUDDockGroupTileClickHost.Coordinator()
+        coordinator.onHoverChanged = { transitions.append($0) }
+        let host = PickyHUDDockGroupTileClickNSView()
+        host.dropsHoverWhenReordering = dropsHover
+        host.coordinator = coordinator
+        host.mouseEntered(with: try mouseEvent(.mouseMoved, at: .zero))
+
+        host.beginInteraction(at: .zero)
+        host.dragInteraction(to: NSPoint(x: 1, y: 0))
+        #expect(transitions == [true], "a press that has not become a reorder keeps its hover")
+
+        host.dragInteraction(to: NSPoint(x: 12, y: 0))
+        host.dragInteraction(to: NSPoint(x: 40, y: 0))
+        #expect(transitions == (dropsHover ? [true, false] : [true]))
+    }
+
     @Test func headerHostConvertsWindowYTranslationToSwiftUIDragDirection() {
         var changes: [CGSize] = []
         var endings: [CGSize] = []

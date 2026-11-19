@@ -1,4 +1,4 @@
-import type { CalendarEvent, MeetingAttendee, MeetingBriefer, MeetingCalendar, MeetingCandidateFinder, MeetingEvent } from "../domain/meeting.js";
+import type { CalendarEvent, MeetingAttendee, MeetingBriefer, MeetingBriefingRequest, MeetingCalendar, MeetingCandidateFinder, MeetingEvent } from "../domain/meeting.js";
 import { briefingHasUserMaterial, meetingAttendees, meetingLocation, otherAttendees } from "../domain/meeting.js";
 import { promptMaterials, type MeetingBriefingSource, type MeetingPromptMaterial } from "../domain/meeting-material.js";
 import type { LogField } from "../local-log.js";
@@ -89,6 +89,12 @@ export interface MeetingPlannerOptions {
   log?: ((event: string, fields?: Record<string, LogField>) => void) | undefined;
 }
 
+interface BriefingOptions {
+  automatic: boolean;
+  deliverAt?: number | undefined;
+  note?: string | undefined;
+}
+
 interface LiveLine {
   atMs: number;
   speaker?: "me" | "them" | undefined;
@@ -120,7 +126,13 @@ export class MeetingPlanner {
   private maintaining = false;
   private syncing: Promise<CalendarSyncResult> | undefined;
   private readonly listings = new Map<string, { at: number; value: Promise<CalendarListing> }>();
-  private readonly briefings = new Map<string, AbortController>();
+  /** Briefings being written now, and since when: the meeting's summary shows it (`briefingWriting`). */
+  private readonly briefings = new Map<string, { controller: AbortController; since: number }>();
+  /**
+   * The last briefing run that failed, by meeting, until the next one starts or the meeting is no longer planned: the summary shows it
+   * (`briefingFailure`), so a briefing nobody waited for does not fail without a trace. Kept in memory only, like the run itself.
+   */
+  private readonly briefingFailures = new Map<string, { at: number; reason: string }>();
   private readonly briefingRetryAt = new Map<string, number>();
   /** Meetings a briefing check has taken and not finished: an overlapping check leaves them alone. */
   private readonly briefingClaims = new Set<string>();
@@ -164,8 +176,9 @@ export class MeetingPlanner {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
-    for (const controller of [...this.briefings.values(), ...this.finders.values()]) controller.abort();
+    for (const controller of [...[...this.briefings.values()].map((run) => run.controller), ...this.finders.values()]) controller.abort();
     this.briefings.clear();
+    this.briefingFailures.clear();
     this.briefingStale.clear();
     this.finders.clear();
     this.live.clear();
@@ -398,6 +411,7 @@ export class MeetingPlanner {
       }
       // A meeting that started, ended, or was deleted has no briefing left to write again.
       for (const id of [...this.briefingStale.keys()]) if (!planned.has(id)) this.briefingStale.delete(id);
+      for (const id of [...this.briefingFailures.keys()]) if (!planned.has(id)) this.briefingFailures.delete(id);
       return ids;
     });
     await Promise.all(due.map(async (meetingId) => {
@@ -453,11 +467,30 @@ export class MeetingPlanner {
   }
 
   /**
-   * `writeMeetingBriefing`, and the automatic briefing: asks the primary outside the line, then posts the result to arrive `briefingLeadMinutes`
-   * before the start (or at `deliverAt`; now when that time has passed). Writing again replaces the one that has not arrived yet, through the same key.
-   * With the user's context, memo, standing instructions, or `note`, the primary gathers for it with a Task, which takes minutes.
+   * Where a meeting's briefing run stands, for its summary: being written since when, or how the last run failed. Nothing for a meeting
+   * that has neither.
    */
-  async writeBriefing(meetingId: string, options: { automatic: boolean; deliverAt?: number | undefined; note?: string | undefined }): Promise<void> {
+  briefingProgress(meetingId: string): { writing?: { since: number }; failure?: { at: number; reason: string } } {
+    const run = this.briefings.get(meetingId);
+    if (run) return { writing: { since: run.since } };
+    const failure = this.briefingFailures.get(meetingId);
+    return failure ? { failure } : {};
+  }
+
+  /** The automatic briefing, and `writeMeetingBriefing --wait`: starts a run and waits for it to post (or fail). */
+  async writeBriefing(meetingId: string, options: BriefingOptions): Promise<void> {
+    const run = await this.startBriefing(meetingId, options);
+    await run.done;
+  }
+
+  /**
+   * `writeMeetingBriefing`: claims the meeting and resolves as soon as its summary shows the briefing being written. `done` settles when
+   * the run posts its briefing or fails; nothing needs to wait for it, because the failure stays on the summary (`briefingProgress`).
+   * The primary is asked outside the line; the result is posted to arrive `briefingLeadMinutes` before the start (or at `deliverAt`; now
+   * when that time has passed). Writing again replaces the one that has not arrived yet, through the same key. With the user's context,
+   * memo, standing instructions, or `note`, the primary gathers for it with a Task, which takes minutes.
+   */
+  async startBriefing(meetingId: string, options: BriefingOptions): Promise<{ done: Promise<void> }> {
     const briefer = this.options.briefer;
     const controller = new AbortController();
     const prepared = await this.port.line(() => {
@@ -469,7 +502,9 @@ export class MeetingPlanner {
       if (this.briefings.has(record.id)) throw new MeetingError("meetingWrongState", "A briefing is already being written for this meeting.");
       const event = this.store.getEvent(record.id);
       if (!event) throw new MeetingError("meetingWrongState", "The planned meeting has no event.");
-      this.briefings.set(record.id, controller);
+      this.briefings.set(record.id, { controller, since: this.now() });
+      this.briefingFailures.delete(record.id);
+      this.port.changed();
       const attendees = meetingAttendees(record.attendees, event);
       const location = meetingLocation(record.location, event);
       return {
@@ -490,41 +525,72 @@ export class MeetingPlanner {
         },
       };
     });
+    const done = this.finishBriefing(meetingId, controller, prepared, options);
+    // A caller that does not wait leaves `done` alone; its failure is on the summary, not an unhandled rejection.
+    done.catch(() => undefined);
+    return { done };
+  }
+
+  private async finishBriefing(
+    meetingId: string,
+    controller: AbortController,
+    prepared: { title: string; stale: { at: number } | undefined; request: MeetingBriefingRequest },
+    options: BriefingOptions,
+  ): Promise<void> {
     try {
+      const briefer = this.options.briefer;
       if (!briefer) throw new MeetingError("meetingWriteFailed", "The briefing writer is not available.");
       const { body, sources } = await briefer.brief(prepared.request, controller.signal);
       await this.port.line(async () => {
-        const record = this.store.getMeeting(meetingId);
-        const event = this.store.getEvent(meetingId);
-        // The meeting was cancelled, deleted, or started while the primary wrote: the briefing is dropped.
-        if (this.stopped || controller.signal.aborted || !record || record.status !== "planned" || !event) return;
-        const now = this.now();
-        const start = Date.parse(event.start);
-        if (options.automatic && start <= now) return;
-        const lead = this.store.settings().briefingLeadMinutes * 60_000;
-        const deliverAt = options.deliverAt ?? start - lead;
         try {
-          const { item } = await this.options.mailbox.post({
-            title: briefingMailTitle(prepared.title),
-            body,
-            key: briefingKey(record.id),
-            ...(deliverAt > now + 1_000 ? { deliverAt } : {}),
-            source: meetingSource(event.title, record.id),
-          });
-          this.port.patch(record, { briefingItemId: item.id });
-        } catch (error) {
-          throw new MeetingError("meetingWriteFailed", `The briefing could not be posted: ${errorText(error)}`);
+          const record = this.store.getMeeting(meetingId);
+          const event = this.store.getEvent(meetingId);
+          // The meeting was cancelled, deleted, or started while the primary wrote: the briefing is dropped.
+          if (this.stopped || controller.signal.aborted || !record || record.status !== "planned" || !event) return;
+          const now = this.now();
+          const start = Date.parse(event.start);
+          if (options.automatic && start <= now) return;
+          const lead = this.store.settings().briefingLeadMinutes * 60_000;
+          const deliverAt = options.deliverAt ?? start - lead;
+          try {
+            const { item } = await this.options.mailbox.post({
+              title: briefingMailTitle(prepared.title),
+              body,
+              key: briefingKey(record.id),
+              ...(deliverAt > now + 1_000 ? { deliverAt } : {}),
+              source: meetingSource(event.title, record.id),
+            });
+            this.port.patch(record, { briefingItemId: item.id });
+          } catch (error) {
+            throw new MeetingError("meetingWriteFailed", `The briefing could not be posted: ${errorText(error)}`);
+          }
+          this.briefingRetryAt.delete(record.id);
+          if (sources && sources.length > 0) this.options.foundSources?.(record, sources);
+          if (prepared.stale && this.briefingStale.get(record.id) === prepared.stale) this.briefingStale.delete(record.id);
+        } finally {
+          this.releaseBriefing(meetingId, controller);
         }
-        this.briefingRetryAt.delete(record.id);
-        if (sources && sources.length > 0) this.options.foundSources?.(record, sources);
-        if (prepared.stale && this.briefingStale.get(record.id) === prepared.stale) this.briefingStale.delete(record.id);
       });
     } catch (error) {
-      if (error instanceof MeetingError) throw error;
-      throw new MeetingError("meetingWriteFailed", `The briefing could not be written: ${errorText(error)}`);
+      const failure = error instanceof MeetingError ? error : new MeetingError("meetingWriteFailed", `The briefing could not be written: ${errorText(error)}`);
+      await this.port.line(() => {
+        this.releaseBriefing(meetingId, controller);
+        // A run that was taken back (the meeting left, the Host stopped) did not fail; nothing is kept for it.
+        if (this.stopped || controller.signal.aborted || this.store.getMeeting(meetingId)?.status !== "planned") return;
+        this.briefingFailures.set(meetingId, { at: this.now(), reason: failure.message });
+        this.port.changed();
+      }).catch(() => undefined);
+      throw failure;
     } finally {
-      if (this.briefings.get(meetingId) === controller) this.briefings.delete(meetingId);
+      this.releaseBriefing(meetingId, controller);
     }
+  }
+
+  /** The run is over: the summary no longer shows it being written. Inside the line, so the change is published with it. */
+  private releaseBriefing(meetingId: string, controller: AbortController): void {
+    if (this.briefings.get(meetingId)?.controller !== controller) return;
+    this.briefings.delete(meetingId);
+    this.port.changed();
   }
 
   /** Earlier meetings with an attendee in common or a similar title that have notes, newest first, up to five. */
@@ -576,8 +642,9 @@ export class MeetingPlanner {
    * A mailbox that fails is asked once more, so a briefing is not left to arrive for a meeting that no longer exists; a second failure is logged.
    */
   async withdrawBriefing(record: MeetingRecord): Promise<void> {
-    this.briefings.get(record.id)?.abort();
-    this.briefings.delete(record.id);
+    this.briefings.get(record.id)?.controller.abort();
+    if (this.briefings.delete(record.id)) this.port.changed();
+    this.briefingFailures.delete(record.id);
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
         const item = await this.scheduledBriefing(record);

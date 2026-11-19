@@ -741,8 +741,8 @@ registerGmailCommands(program, {
 });
 
 registerMeetingCommands(program, {
-  // A briefing waits for the primary to write it (up to 11 minutes on the Host's link when a Task gathers for it); everything else answers at once.
-  send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: command.type === "writeMeetingBriefing" ? MEETING_BRIEF_CLI_TIMEOUT_MS : 60_000 }),
+  // `meeting-brief --wait` waits for the primary to write it (up to 11 minutes on the Host's link when a Task gathers for it); everything else answers at once.
+  send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: command.type === "writeMeetingBriefing" && command.wait === true ? MEETING_BRIEF_CLI_TIMEOUT_MS : 60_000 }),
   run: runWithErrorHandling,
   fail,
 });

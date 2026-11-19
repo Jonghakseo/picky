@@ -517,10 +517,15 @@ export class MeetingService {
     return this.serialize(() => ({ calendar, meetings: this.list({ upcoming: true }) }));
   }
 
-  /** Writes the briefing outside the line (the primary takes seconds); the answer is the meeting as it is afterwards. */
+  /**
+   * Starts the briefing outside the line (the primary takes seconds, a Task minutes) and answers with the meeting showing it being written.
+   * With `wait` the answer comes after the briefing is posted, or as the run's error. A run nobody waits for leaves its failure on the meeting.
+   */
   private async writeBriefing(command: Extract<MeetingCommand, { type: "writeMeetingBriefing" }>): Promise<MeetingCommandResult> {
     const meetingId = await this.serialize(() => this.resolve(command.meetingId).id);
-    await this.planner.writeBriefing(meetingId, { automatic: false, deliverAt: command.deliverAt !== undefined ? Date.parse(command.deliverAt) : undefined, note: command.note });
+    const run = await this.planner.startBriefing(meetingId, { automatic: false, deliverAt: command.deliverAt !== undefined ? Date.parse(command.deliverAt) : undefined, note: command.note });
+    if (command.wait) await run.done;
+    else run.done.catch((error: unknown) => this.log("meeting briefing failed", { meetingId, error: error instanceof Error ? error.message : String(error) }));
     return this.serialize(() => ({ meeting: this.detail(this.resolve(meetingId)) }));
   }
 
@@ -656,10 +661,21 @@ export class MeetingService {
       hasNotes,
       autoRecord: record.autoRecord,
       ...(record.briefingItemId !== undefined ? { briefingItemId: record.briefingItemId } : {}),
+      ...this.briefingProgress(record),
       liveCandidates: record.liveCandidates ?? [],
       bytes: record.bytes,
       createdAt: iso(record.createdAt),
       updatedAt: iso(record.updatedAt),
+    };
+  }
+
+  /** A planned meeting's briefing run: being written now, or how the last one failed (`MeetingPlanner.briefingProgress`). */
+  private briefingProgress(record: MeetingRecord): Pick<MeetingSummary, "briefingWriting" | "briefingFailure"> {
+    if (record.status !== "planned") return {};
+    const progress = this.planner.briefingProgress(record.id);
+    return {
+      ...(progress.writing ? { briefingWriting: { since: iso(progress.writing.since) } } : {}),
+      ...(progress.failure ? { briefingFailure: { at: iso(progress.failure.at), reason: progress.failure.reason } } : {}),
     };
   }
 

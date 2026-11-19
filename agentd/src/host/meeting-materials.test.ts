@@ -299,7 +299,7 @@ describe("what reads the materials", () => {
       { url: NOTION, title: "같은 문서", text: "다시" },
     ];
 
-    await call("writeMeetingBriefing", { meetingId: meeting.id });
+    await call("writeMeetingBriefing", { meetingId: meeting.id, wait: true });
 
     expect(briefer.requests[0]!.materials).toEqual([
       { title: "2026 가격 인상안 v3", url: NOTION, text: "- 연간 요금제 12% 인상" },
@@ -319,7 +319,7 @@ describe("what reads the materials", () => {
   it("writes a briefing again a minute after a material is read or changed, and not for the documents the briefing itself found", async () => {
     const meeting = await planned();
     nowMs = NOW + 40 * MINUTE;
-    await call("writeMeetingBriefing", { meetingId: meeting.id });
+    await call("writeMeetingBriefing", { meetingId: meeting.id, wait: true });
     const sync = async (): Promise<void> => { await call("syncMeetingCalendar").catch(() => {}); };
 
     await call("addMeetingMaterial", { meetingId: meeting.id, content: JIRA });

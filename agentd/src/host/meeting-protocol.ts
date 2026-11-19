@@ -247,11 +247,14 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   /**
    * Write (or rewrite) the briefing of a planned meeting. Without `deliverAt` it arrives `briefingLeadMinutes` before the start. `note`
    * is what the user asks of this briefing ("also read this thread", "shorter"); it goes to the same Task that gathered for it before.
+   * The answer comes once the run has started (the meeting shows `briefingWriting`), because a run with a Task takes minutes; with
+   * `wait` it comes when the briefing is posted, or as the run's error.
    */
   CommandBaseSchema.extend({
     type: z.literal("writeMeetingBriefing"),
     meetingId: MeetingIdSchema,
     deliverAt: isoTimestamp.optional(),
+    wait: z.boolean().optional(),
     note: z.string().min(1).max(MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS).optional(),
   }),
   /** Record a planned meeting on its own when it starts. Refused for remote callers like `startMeetingRecording`. */

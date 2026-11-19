@@ -925,7 +925,7 @@ struct PickyHubMeetingPlannedPanel: View {
                     Image(systemName: "doc.text").pickyFont(size: 11, weight: .medium).accessibilityHidden(true)
                     Text(l10n: key)
                     Spacer(minLength: 0)
-                    PickyHubTextLink(title: "hub.meetings.briefing.open", action: onOpenBriefing)
+                    if briefing.canOpen { PickyHubTextLink(title: "hub.meetings.briefing.open", action: onOpenBriefing) }
                 }
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)

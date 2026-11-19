@@ -189,6 +189,13 @@ export const MeetingSummarySchema = z.object({
   autoRecord: z.boolean().default(false),
   /** The briefing post (scheduled or arrived) for this planned meeting. */
   briefingItemId: z.string().optional(),
+  /**
+   * A planned meeting's briefing is being written now (by the clock or `meeting-brief`), since this time. A run with a Task takes minutes;
+   * `briefingItemId` changes when it posts. Absent from older Hosts.
+   */
+  briefingWriting: z.object({ since: isoTimestamp }).optional(),
+  /** The last briefing run for this planned meeting failed, and why; gone when the next one starts. Absent from older Hosts. */
+  briefingFailure: z.object({ at: isoTimestamp, reason: z.string() }).optional(),
   /** While recording: promises the live transcript suggests so far, newest last (at most 20). Cleared when the notes are written. */
   liveCandidates: z.array(z.object({ atMs: z.number().int().nonnegative(), title: z.string().min(1).max(300) })).max(20).default([]),
   bytes: z.number().int().nonnegative(),

@@ -66,8 +66,11 @@ class FakeCalendar implements MeetingCalendar {
 class FakeBriefer implements MeetingBriefer {
   readonly requests: MeetingBriefingRequest[] = [];
   failWith: string | undefined;
+  /** While set, every briefing waits for it, as a Task that gathers for minutes does. */
+  gate: Promise<void> | undefined;
   async brief(request: MeetingBriefingRequest): Promise<{ body: string }> {
     this.requests.push(request);
+    if (this.gate) await this.gate;
     if (this.failWith) throw new Error(this.failWith);
     return { body: `## ${request.title}\n지난 회의 ${request.pastMeetings.length}건을 봤어요 (${this.requests.length}번째).` };
   }
@@ -576,11 +579,11 @@ describe("briefings", () => {
   it("is written now on request, and writing again replaces the one that has not arrived", async () => {
     const planned = (await call("planMeeting", { event: { title: "Kickoff", start: at(3 * HOUR), attendees: [{ name: "김지원" }], origin: "google", ref: "google:t1" } })).meeting!;
 
-    const first = (await call("writeMeetingBriefing", { meetingId: planned.id })).meeting!;
+    const first = (await call("writeMeetingBriefing", { meetingId: planned.id, wait: true })).meeting!;
     // The default arrival is the briefing lead before the start, whenever it was written.
     expect(await mailbox("scheduled")).toMatchObject([{ id: first.briefingItemId, title: "Kickoff 브리핑", deliverAt: at(3 * HOUR - 10 * MINUTE) }]);
 
-    const second = (await call("writeMeetingBriefing", { meetingId: planned.id, deliverAt: at(HOUR) })).meeting!;
+    const second = (await call("writeMeetingBriefing", { meetingId: planned.id, deliverAt: at(HOUR), wait: true })).meeting!;
     const scheduled = await mailbox("scheduled");
     expect(scheduled).toHaveLength(1);
     expect(scheduled[0]).toMatchObject({ id: second.briefingItemId, deliverAt: at(HOUR), updates: 1 });
@@ -591,6 +594,42 @@ describe("briefings", () => {
     expect(await mailbox("scheduled")).toEqual([]);
     expect(await code(call("writeMeetingBriefing", { meetingId: planned.id }))).toBe("meetingNotFound");
     expect(later.status).toBe("planned");
+  });
+
+  it("answers once it starts, shows it being written until it posts, and keeps a failure nobody waited for on the meeting", async () => {
+    const planned = (await call("planMeeting", { event: { title: "Kickoff", start: at(3 * HOUR), attendees: [{ name: "김지원" }], origin: "google", ref: "google:t1" } })).meeting!;
+    let release!: () => void;
+    briefer.gate = new Promise<void>((resolve) => { release = resolve; });
+
+    // The answer does not wait for the briefing (a Task gathers for minutes, longer than a caller's command timeout).
+    const started = (await call("writeMeetingBriefing", { meetingId: planned.id })).meeting!;
+    expect(started.briefingWriting).toEqual({ since: at(0) });
+    expect(started.briefingItemId).toBeUndefined();
+    expect((await upcoming())[0]!.briefingWriting).toEqual({ since: at(0) });
+    expect(await code(call("writeMeetingBriefing", { meetingId: planned.id }))).toBe("meetingWrongState");
+
+    release();
+    await expect.poll(async () => (await detail(planned.id)).briefingItemId).toBeDefined();
+    const written = await detail(planned.id);
+    expect(written.briefingWriting).toBeUndefined();
+    expect(await mailbox("scheduled")).toMatchObject([{ id: written.briefingItemId, title: "Kickoff 브리핑" }]);
+
+    // A run that fails with nobody waiting leaves why on the meeting; the next run clears it.
+    briefer.gate = undefined;
+    briefer.failWith = "The primary is busy.";
+    await call("writeMeetingBriefing", { meetingId: planned.id });
+    await expect.poll(async () => (await detail(planned.id)).briefingFailure?.reason).toContain("The primary is busy.");
+    expect((await detail(planned.id)).briefingWriting).toBeUndefined();
+    expect((await detail(planned.id)).briefingItemId).toBe(written.briefingItemId);
+
+    briefer.failWith = undefined;
+    const again = (await call("writeMeetingBriefing", { meetingId: planned.id, wait: true })).meeting!;
+    expect(again.briefingFailure).toBeUndefined();
+    expect(again.briefingWriting).toBeUndefined();
+
+    // With `wait`, the run's error is the answer, as before.
+    briefer.failWith = "The primary is busy.";
+    expect(await code(call("writeMeetingBriefing", { meetingId: planned.id, wait: true }))).toBe("meetingWriteFailed");
   });
 
   it("is refused for a meeting that is not planned, and a failure is logged and tried again at the next sync", async () => {
@@ -1058,8 +1097,8 @@ describe("the mailbox source of a meeting", () => {
   it("counts a meeting's posts together, apart from other meetings, and keeps the meeting id with the item", async () => {
     const one = (await call("planMeeting", { event: { title: "One", start: at(5 * HOUR), attendees: [{ name: "김지원" }], origin: "google", ref: "google:t4" } })).meeting!;
     const two = (await call("planMeeting", { event: { title: "Two", start: at(6 * HOUR), attendees: [{ name: "박민지" }], origin: "google", ref: "google:t5" } })).meeting!;
-    await call("writeMeetingBriefing", { meetingId: one.id });
-    await call("writeMeetingBriefing", { meetingId: two.id });
+    await call("writeMeetingBriefing", { meetingId: one.id, wait: true });
+    await call("writeMeetingBriefing", { meetingId: two.id, wait: true });
 
     // Another store on the same file reads the meeting ids back from the rows: they are saved, not just held in memory.
     const reopened = new InboxService({ store: new InboxStore(database), attachmentsDir: path.join(root, "Host", "inbox-attachments"), now: () => nowMs });

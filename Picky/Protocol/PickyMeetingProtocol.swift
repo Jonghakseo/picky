@@ -238,6 +238,11 @@ nonisolated struct PickyMeetingActionCounts: Codable, Equatable, Sendable {
     }
 }
 
+/// A planned meeting's briefing that is being written now (by the clock or `picky meeting-brief`).
+nonisolated struct PickyMeetingBriefingWriting: Codable, Equatable, Sendable {
+    let since: Date
+}
+
 /// One meeting as lists show it.
 nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendable {
     let id: String
@@ -275,6 +280,8 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
     let autoRecord: Bool?
     /// The briefing post (scheduled or arrived) for a planned meeting.
     let briefingItemId: String?
+    /// The briefing is being written now, since this time; `briefingItemId` changes when it posts. Absent from older Hosts.
+    let briefingWriting: PickyMeetingBriefingWriting?
     /// While recording: promises the live transcript suggests so far, newest last. Absent from older Hosts.
     let liveCandidates: [PickyMeetingLiveCandidate]?
     let bytes: Int
@@ -305,6 +312,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         hasNotes: Bool? = nil,
         autoRecord: Bool? = nil,
         briefingItemId: String? = nil,
+        briefingWriting: PickyMeetingBriefingWriting? = nil,
         liveCandidates: [PickyMeetingLiveCandidate]? = nil,
         bytes: Int = 0,
         createdAt: Date,
@@ -333,6 +341,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         self.hasNotes = hasNotes
         self.autoRecord = autoRecord
         self.briefingItemId = briefingItemId
+        self.briefingWriting = briefingWriting
         self.liveCandidates = liveCandidates
         self.bytes = bytes
         self.createdAt = createdAt

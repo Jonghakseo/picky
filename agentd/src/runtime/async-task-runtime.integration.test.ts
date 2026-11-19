@@ -1196,6 +1196,26 @@ it("renegotiates a fresh runtime identity after a real SDK resource reload", asy
 }, 15_000);
 
 
+it("keeps a completion the model already answered in every later request once the runtime identity changes", async () => {
+  const f = await fixture({ readyOnDiscovery: true });
+  await f.session.sendCustomMessage(await f.completion("answered"), { triggerTurn: true });
+  await f.session.waitForIdle(); await f.drainEvents();
+  expect(f.handle.asyncTasks!.snapshot().tickets[0]?.state).toBe("handled");
+  const previous = f.handle.asyncTasks!.coverage().runtimeInstanceId;
+  await f.handle.followUp({ text: "/reload", imagePaths: [] });
+  expect(f.handle.asyncTasks!.coverage().runtimeInstanceId).not.toBe(previous);
+  // The user's own turn, then a turn a later completion starts: both must send the same history.
+  await f.supervisor.followUp("session-sdk", "User turn after the reload");
+  await f.currentSession().waitForIdle(); await f.drainEvents();
+  await f.currentSession().sendCustomMessage(await f.completion("later"), { triggerTurn: true });
+  await f.currentSession().waitForIdle(); await f.drainEvents();
+  expect(f.requests).toHaveLength(3);
+  const sent = f.requests.map((request) => JSON.stringify(request));
+  expect(sent[1]).toContain("User turn after the reload");
+  expect(sent[2]).toContain("RESULT later");
+  for (const request of sent) expect(request).toContain("RESULT answered");
+}, 15_000);
+
 it("reports settlement save failure without acknowledging or replaying the model, then retries only persistence", async () => {
   const f = await fixture();
   const message = await f.completion("save-failure");

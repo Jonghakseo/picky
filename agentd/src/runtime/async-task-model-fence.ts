@@ -59,9 +59,14 @@ export class AsyncTaskModelFence {
           if (!parsed.success) { if (details !== undefined) invalid = true; return true; }
           const delivery = parsed.data;
           const current = delivery.sessionId === bridge.sessionId && delivery.runtimeInstanceId === bridge.runtimeInstanceId && delivery.controlGeneration === generation;
-          if (!current && authorized) return false;
           const tickets = bridge.snapshot().tickets.filter((ticket) => sameAsyncOwner(ticket, delivery) && delivery.completionIds.includes(ticket.completionId));
+          // A completion the model already answered is history, and history is the same in every request. This
+          // check comes before the stale one: a handled completion of an earlier runtime (the child slept and woke,
+          // the daemon restarted) used to be dropped from the user's own turns and kept in the turns a completion
+          // started, so the conversation changed at that message each time the two alternated, and the provider
+          // read none of its prompt cache past it.
           if (tickets.length > 0 && tickets.every((ticket) => ticket.state === "handled")) return true;
+          if (!current && authorized) return false;
           if (!current || tickets.length !== new Set(delivery.completionIds).size || tickets.some((ticket) => ticket.state === "suppressed" || ticket.target !== "model" || ticket.deliveryId !== delivery.deliveryId || ticket.controlGeneration !== delivery.controlGeneration) || !delivery.taskIds.every((id) => bridge.snapshot().tasks.some((task) => sameAsyncOwner(task, delivery) && task.taskId === id))) invalid = true;
           deliveries.push(delivery);
           return true;

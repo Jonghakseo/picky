@@ -720,7 +720,9 @@ it("W5 guards direct SDK new, reload and rewind while a real child remains alive
   await vi.waitFor(() => expect(f.requests.some(request => userTexts(request).includes("Fresh input after allowed reload"))).toBe(true));
   await f.session.waitForIdle(); await f.drainEvents();
   expect(f.requests).toHaveLength(requestsBeforeReload + 1);
-  expect(userTexts(f.requests.at(-1))).toEqual(["Keep the child until its actual exit", "Fresh input after allowed reload"]);
+  // The result the model already answered stays in the history after the runtime identity changed, once.
+  const afterReload = userTexts(f.requests.at(-1));
+  expect(afterReload).toEqual(["Keep the child until its actual exit", expect.stringContaining("W0B_FINITE_CHILD_RESULT"), "Fresh input after allowed reload"]);
   const reloadDisk = await f.store.loadReadOnly("session-sdk");
   expect(reloadDisk?.agentCycle).toMatchObject({ runtimeInstanceId: reloadOwner, phase: "settled", outcome: "completed" });
   expect(f.projections.at(-1)?.agentCycle).toEqual(reloadDisk?.agentCycle);

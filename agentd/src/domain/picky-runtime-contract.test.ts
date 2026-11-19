@@ -40,8 +40,8 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("`picky pickle-create --from-main` is rejected, so use `pickle_delegation`");
     expect(contract).toContain("Never call `picky submit`");
     expect(contract).toContain("### Direct reply style for Picky TTS");
-    expect(contract).toContain("natural sentences in the user's language");
-    expect(contract).toContain("no markdown, code blocks, bullet points, or tables");
+    expect(contract).toContain("casual spoken sentences");
+    expect(contract).toContain("headings, tables, bullet or numbered lists, code blocks, emoji");
     expect(contract).toContain("`( ... )`");
     expect(contract).toContain("deliberate typed input, not speech recognition output");
     expect(contract).toContain("Do not expose internal tool logs verbatim");

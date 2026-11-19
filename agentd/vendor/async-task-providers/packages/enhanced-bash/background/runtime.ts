@@ -298,11 +298,14 @@ export function registerBackgroundRuntime(host: ExtensionAPI): BackgroundRuntime
 		return result(renderAdopted(started.details, params.waitedSeconds, params.recentLines), started.details);
 	};
 
-	// context runs before every LLM call, including turns started by a delivered completion or a steer that
+	// Runs before every LLM call, including turns started by a delivered completion or a steer that
 	// before_agent_start never sees, and including every request inside a tool loop. Reminders are pinned to
 	// the message they were first rendered after so mid-turn requests keep them without moving the cached
 	// prefix. They ride on the request copy and are never stored.
-	pi.on("context", (event, context) => {
+	// context_with_system, not context: when a context handler changes the list, Pi folds every system
+	// message (changed prompt sections, added tools) into one new head, and the request shares no cached
+	// prefix with the one before it.
+	pi.on("context_with_system", (event, context) => {
 		if (jobSessions.size === 0 && reminderAnchors.isEmpty()) return;
 		const sessionId = context.sessionManager.getSessionId();
 		const tracked = collectReminderJobs(manager.list(), notifications.pendingJobs());

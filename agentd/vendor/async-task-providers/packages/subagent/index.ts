@@ -210,7 +210,10 @@ export default function (host: ExtensionAPI) {
 	// LLM call, including the ones inside a tool loop. Reminders are pinned to the message they were first
 	// rendered after, so mid-turn requests keep them without moving the cached prefix.
 	// No core means no run was ever started, so there is nothing to wait for.
-	pi.on("context", (event, ctx) => {
+	// context_with_system, not context: when a context handler changes the list, Pi folds every system
+	// message (changed prompt sections, added tools) into one new head, and the request shares no cached
+	// prefix with the one before it.
+	pi.on("context_with_system", (event, ctx) => {
 		if (!core || core.store.disposed) return;
 		let sessionFile: string | undefined;
 		try {

@@ -27,3 +27,13 @@ Local patch on top of those tarballs (re-apply or upstream it before re-vendorin
   register only the async-task provider handshake: no tool, command, shortcut, or prompt hook.
   Files: subagent/{agents.ts,starter-pack.ts,index.ts}. Not upstream as of subagent 0.6.1.
   Covered by tests/host-owned-agents.test.ts.
+- Running reminders and the delivery guard handle `context_with_system` instead of `context` (both packages), and a
+  reminder is pinned to the last message that is not a system message. When a `context` handler changes the message
+  list, Pi folds every system message (changed prompt sections, tools added later) into one new head. A session whose
+  prompt had changed since it began then sent a different head from the first request with a pending job on, and the
+  provider read none of its prompt cache: 5 `system_changed` requests, 1.16M tokens written again, in two days of log
+  (2026-11-17 to 19). With `context_with_system` the handlers see and keep the system messages where they are.
+  Files: enhanced-bash/background/{runtime.ts,running-reminder.ts,delivery-guard.ts},
+  subagent/{index.ts,running-reminder.ts,delivery-guard.ts}. Not upstream as of enhanced-bash 0.1.0 or subagent 0.6.1.
+  Covered by agentd/src/runtime/async-task-provider-admission.integration.test.ts ("keeps the earlier request as the
+  prefix ...").

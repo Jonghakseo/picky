@@ -678,7 +678,7 @@
         "agentd/vendor/async-task-providers/packages/enhanced-bash/"
       ],
       "watchFor": [
-        "New releases in packages/enhanced-bash; re-vendor from the npm tarball and re-apply the timing patch.",
+        "New releases in packages/enhanced-bash; re-vendor from the npm tarball and re-apply the local patches listed in PROVENANCE.txt (task timing, context_with_system handlers) or upstream them first, regenerate the lock.",
         "The timing patch (details.startedAt/finishedAt/elapsedMs) landing upstream."
       ],
       "security": {
@@ -718,7 +718,7 @@
         "agentd/vendor/async-task-providers/packages/subagent/"
       ],
       "watchFor": [
-        "New releases in packages/subagent; re-vendor from the npm tarball, re-apply the local patches listed in PROVENANCE.txt (task timing, host-owned agents and switch) or upstream them first, regenerate the lock.",
+        "New releases in packages/subagent; re-vendor from the npm tarball, re-apply the local patches listed in PROVENANCE.txt (task timing, host-owned agents and switch, context_with_system handlers) or upstream them first, regenerate the lock.",
         "Changed or new seed agents: Picky's built-in roles are read from seeds/agents (BUILTIN_ROLE_TIERS in agentd/src/domain/subagent-roles.ts), and the seed skills are copied into pi-skills/."
       ],
       "security": {

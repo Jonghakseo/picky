@@ -67,7 +67,8 @@ export function guardQueuedDeliveries(pi: ExtensionAPI): ExtensionAPI {
 			pi.sendMessage(message, { triggerTurn: false });
 		}
 	});
-	pi.on("context", (event) => {
+	// context_with_system: a context handler that changes the list makes Pi fold its system messages into a new head.
+	pi.on("context_with_system", (event) => {
 		if (restored.size === 0) return;
 		const seen = new Set<string>();
 		let dropped = false;

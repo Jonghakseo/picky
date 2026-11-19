@@ -40,13 +40,14 @@ struct PickyMeetingStepTwoProtocolTests {
         """
 
     @Test func aPlannedMeetingCarriesItsBriefingAutoRecordAndLiveCandidates() throws {
-        let meeting = "{\(baseMeeting),\"autoRecord\":true,\"briefingItemId\":\"inbox-9\",\"liveCandidates\":[{\"atMs\":61000,\"title\":\"마야 님에게 가격표 메일\"}]}"
+        let meeting = "{\(baseMeeting),\"autoRecord\":true,\"briefingItemId\":\"inbox-9\",\"briefingWriting\":{\"since\":\"2026-11-19T08:47:51.000Z\"},\"liveCandidates\":[{\"atMs\":61000,\"title\":\"마야 님에게 가격표 메일\"}]}"
         guard case .meeting(.snapshot(let snapshot)) = try decodeEvent(snapshotJSON(
             settings: "{\"transcriber\":\"apple\",\"calendarSync\":false,\"briefings\":true,\"briefingLeadMinutes\":15,\"detectCalls\":false,\"liveCandidates\":true}",
             meeting: meeting
         )) else { Issue.record("not a snapshot"); return }
         let planned = try #require(snapshot.meetings.first)
         #expect(planned.recordsAutomatically && planned.briefingItemId == "inbox-9")
+        #expect(planned.briefingWriting != nil)
         #expect(planned.liveCandidates == [PickyMeetingLiveCandidate(atMs: 61_000, title: "마야 님에게 가격표 메일")])
         #expect(snapshot.settings == PickyMeetingSettings(transcriber: "apple", calendarSync: false, briefings: true, briefingLeadMinutes: 15, detectCalls: false, liveCandidates: true))
     }
@@ -251,6 +252,14 @@ struct PickyMeetingStepTwoProtocolTests {
         #expect(PickyHubMeetingsPresentation.briefingState(of: withoutBriefing, postState: .new) == .none)
         let started = PickyMeetingSummary(id: "m3", title: "t", source: .recorded, status: .recording, briefingItemId: "brief", createdAt: Date(timeIntervalSince1970: 0))
         #expect(PickyHubMeetingsPresentation.briefingState(of: started, postState: .new) == .none, "a briefing is about the meeting before it starts")
+
+        // Being written (a Task takes minutes) wins over the post it will replace; the earlier post can still be opened meanwhile.
+        let writing = PickyMeetingBriefingWriting(since: Date(timeIntervalSince1970: 0))
+        let rewriting = PickyMeetingSummary(id: "m4", title: "t", source: .planned, status: .planned, briefingItemId: "brief", briefingWriting: writing, createdAt: Date(timeIntervalSince1970: 0))
+        #expect(PickyHubMeetingsPresentation.briefingState(of: rewriting, postState: .new) == .writing(hasPost: true))
+        let firstWrite = PickyMeetingSummary(id: "m5", title: "t", source: .planned, status: .planned, briefingWriting: writing, createdAt: Date(timeIntervalSince1970: 0))
+        #expect(PickyHubMeetingsPresentation.briefingState(of: firstWrite, postState: nil) == .writing(hasPost: false))
+        #expect(!PickyHubMeetingsPresentation.BriefingState.writing(hasPost: false).canOpen)
     }
 
     @Test func theBriefingLeadMenuListsTheHostsValueEvenWhenItIsNotAPreset() {

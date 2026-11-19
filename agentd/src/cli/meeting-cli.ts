@@ -430,7 +430,7 @@ export function parseBriefLead(value: string): number {
   return minutes;
 }
 
-/** `meeting-brief` outlasts the Host's wait for the primary (`DEFAULT_MEETING_BRIEFING_RESEARCH_TIMEOUT_MS`, 11 minutes), so the Host's own error is the one printed. */
+/** `meeting-brief --wait` outlasts the Host's wait for the primary (`DEFAULT_MEETING_BRIEFING_RESEARCH_TIMEOUT_MS`, 11 minutes), so the Host's own error is the one printed. */
 export const MEETING_BRIEF_CLI_TIMEOUT_MS = 12 * 60_000;
 
 /** Standing briefing instructions or a note to one briefing: at most `MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS` characters. */
@@ -468,7 +468,7 @@ export function buildMeetingSettingsCommand(options: MeetingSettingsOptions): Me
  * `meeting-brief`: write the briefing of a planned meeting now. `--at` is when it arrives (default: the briefing lead before the start);
  * `--note` is what the user asks of this briefing.
  */
-export function buildMeetingBriefCommand(meetingId: string, options: { at?: string; note?: string }, now: Date): MeetingFrame {
+export function buildMeetingBriefCommand(meetingId: string, options: { at?: string; note?: string; wait?: boolean }, now: Date): MeetingFrame {
   const note = options.note !== undefined ? parseBriefText(options.note, "--note") : "";
   if (options.note !== undefined && note === "") throw new MeetingCliInputError("--note needs some text");
   return {
@@ -476,7 +476,16 @@ export function buildMeetingBriefCommand(meetingId: string, options: { at?: stri
     meetingId,
     ...(options.at !== undefined ? { deliverAt: parseMeetingTime(options.at, now, "--at", { allowPast: false }).toISOString() } : {}),
     ...(note ? { note } : {}),
+    ...(options.wait ? { wait: true } : {}),
   };
+}
+
+/** What `meeting-brief` prints: started (the default), posted, or dropped because the meeting changed while it was written (`--wait`). */
+export function describeMeetingBriefResult(meeting: MeetingSummary | undefined, ref: string, waited: boolean): string {
+  if (!waited && meeting?.briefingWriting) {
+    return `Writing the briefing (${ref}). It arrives in the inbox when done, in a few minutes with a Task; meeting-show says "briefing: being written" until then, and why if it failed`;
+  }
+  return meeting?.briefingItemId ? `Briefing written (${ref}, inbox item ${meeting.briefingItemId})` : `No briefing was posted (${ref}): the meeting changed while it was written`;
 }
 
 /** `meeting-auto-record`: record a planned meeting on its own when it starts. The caller context lets the Host refuse turning it on from the phone. */
@@ -585,12 +594,21 @@ function describeMeetingOccasion(meeting: MeetingDetail): string[] {
   return lines;
 }
 
+/** A planned meeting's briefing: being written (since when, and the post it replaces), posted, and how the last run failed. */
+function describeBriefing(meeting: MeetingSummary): string[] {
+  const lines: string[] = [];
+  if (meeting.briefingWriting) lines.push(`briefing: being written since ${formatAlarmTime(meeting.briefingWriting.since)}${meeting.briefingItemId ? ` (replaces inbox item ${meeting.briefingItemId} if it has not arrived)` : ""}`);
+  else if (meeting.briefingItemId) lines.push(`briefing: inbox item ${meeting.briefingItemId}`);
+  if (meeting.briefingFailure) lines.push(`briefing failed at ${formatAlarmTime(meeting.briefingFailure.at)}: ${meeting.briefingFailure.reason}`);
+  return lines;
+}
+
 export function formatMeetingDetail(meeting: MeetingDetail): string {
   const lines = [describeMeeting(meeting), ...describeMeetingOccasion(meeting)];
   if (!meeting.textOnly) lines.push(`speakers: ${describeSpeakerCount(meeting)}`);
   if (meeting.transcriber) lines.push(`transcriber: ${meeting.transcriber}${meeting.visibleRunId ? ` (run ${meeting.visibleRunId})` : ""}`);
   if (meeting.textOnly) lines.push("text transcript: no audio, so it cannot be transcribed again");
-  if (meeting.briefingItemId) lines.push(`briefing: inbox item ${meeting.briefingItemId}`);
+  lines.push(...describeBriefing(meeting));
   if (meeting.liveCandidates.length > 0) lines.push("", "possible actions heard so far:", ...meeting.liveCandidates.map((candidate) => `- [${formatRecordingOffset(candidate.atMs)}] ${candidate.title}`));
   lines.push(`folder: ${meeting.folder}`);
   for (const file of meeting.audio) lines.push(`audio: ${file.role} ${file.path} (${file.bytes} bytes)`);
@@ -1114,13 +1132,14 @@ function registerPlanningCommands({ program, exec, caller }: MeetingCliKit): voi
 
   program
     .command("meeting-brief <meeting>")
-    .description("Write the briefing of a planned meeting now, from the earlier meetings with the same people or title. When the meeting has a memo or context, the settings hold briefing instructions, or --note is given, a Task gathers for it first: it opens the links the user left there (a Notion page, a Slack thread) with the user's own tools, which takes a few minutes. It arrives in the inbox before the meeting; writing again replaces one that has not arrived yet.")
+    .description("Write the briefing of a planned meeting now, from the earlier meetings with the same people or title. When the meeting has a memo or context, the settings hold briefing instructions, or --note is given, a Task gathers for it first: it opens the links the user left there (a Notion page, a Slack thread) with the user's own tools, which takes a few minutes. Returns once it has started (meeting-show says \"briefing: being written\" until it is done, and why if it failed); --wait returns when it is posted. It arrives in the inbox before the meeting; writing again replaces one that has not arrived yet.")
     .option("--at <time>", `When it arrives (default: the briefing lead before the start; now if that has passed): ${EVENT_TIME_HELP}`)
     .option("--note <text>", "What the user asks of this briefing, such as another thread to read or a shorter form. It goes to the Task that gathered for this meeting before, which still has what it read")
+    .option("--wait", "Return when the briefing is posted (up to 12 minutes) instead of as soon as it starts")
     .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
-    .action(async (meetingId: string, options: { at?: string; note?: string; json?: boolean }) => {
+    .action(async (meetingId: string, options: { at?: string; note?: string; wait?: boolean; json?: boolean }) => {
       await exec(options.json, () => buildMeetingBriefCommand(meetingId, options, new Date()), (result) =>
-        result.meeting?.briefingItemId ? `Briefing written (${meetingRef(result, meetingId)}, inbox item ${result.meeting.briefingItemId})` : `No briefing was posted (${meetingRef(result, meetingId)}): the meeting changed while it was written`);
+        describeMeetingBriefResult(result.meeting, meetingRef(result, meetingId), options.wait === true));
     });
 
   program

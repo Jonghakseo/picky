@@ -147,22 +147,37 @@ enum PickyHubMeetingsPresentation {
     /// the mailbox already.
     enum BriefingState: Equatable {
         case none
+        /// Being written now; `hasPost`: an earlier post is still in the mailbox and can be opened meanwhile.
+        case writing(hasPost: Bool)
         case scheduled
         case arrived
 
         var labelKey: PickyL10nKey? {
             switch self {
             case .none: nil
+            case .writing: "hub.meetings.briefing.writing"
             case .scheduled: "hub.meetings.briefing.scheduled"
             case .arrived: "hub.meetings.briefing.arrived"
             }
         }
+
+        /// There is a post to open.
+        var canOpen: Bool {
+            switch self {
+            case .none: false
+            case .writing(let hasPost): hasPost
+            case .scheduled, .arrived: true
+            }
+        }
     }
 
-    /// The meeting's briefing state from its post in the mailbox: `postState` is that post's state, nil when the Host names no post
-    /// or the post is not in the mailbox list (deleted).
+    /// The meeting's briefing state: being written (a Task can take minutes), else from its post in the mailbox. `postState` is that
+    /// post's state, nil when the Host names no post or the post is not in the mailbox list (deleted).
     static func briefingState(of meeting: PickyMeetingSummary, postState: PickyInboxItemState?) -> BriefingState {
-        guard meeting.status == .planned, meeting.briefingItemId != nil, let postState else { return .none }
+        guard meeting.status == .planned else { return .none }
+        let hasPost = meeting.briefingItemId != nil && postState != nil
+        if meeting.briefingWriting != nil { return .writing(hasPost: hasPost) }
+        guard hasPost, let postState else { return .none }
         return postState == .scheduled ? .scheduled : .arrived
     }
 

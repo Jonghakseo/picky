@@ -414,6 +414,7 @@ describe("meeting planning commands", () => {
     expect(buildMeetingBriefCommand("m_1", {}, NOW)).toEqual({ type: "writeMeetingBriefing", meetingId: "m_1" });
     expect(buildMeetingBriefCommand("m_1", { at: "2026-11-04 16:00" }, NOW)).toEqual({ type: "writeMeetingBriefing", meetingId: "m_1", deliverAt: local(16, 0) });
     expect(() => buildMeetingBriefCommand("m_1", { at: "2026-11-04 10:00" }, NOW)).toThrow(MeetingCliInputError);
+    expect(buildMeetingBriefCommand("m_1", { wait: true }, NOW)).toEqual({ type: "writeMeetingBriefing", meetingId: "m_1", wait: true });
   });
 
   it("adds a material from a link or a text, and writes a material's text, within their length", () => {

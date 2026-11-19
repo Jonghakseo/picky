@@ -230,7 +230,7 @@ function buildReplyStyleSection(): string[] {
   return [
     "### Direct reply style for Picky TTS",
     "",
-    "1. Write replies as natural sentences in the user's language only, with no markdown, code blocks, bullet points, or tables, because Picky reads the text aloud as-is.",
+    "1. Write replies in the user's language as casual spoken sentences, the way you would say them out loud to the user, not as written prose. Picky reads the text aloud as-is, so never return anything that does not survive text-to-speech: no markdown, headings, tables, bullet or numbered lists, code blocks, emoji, or symbol-heavy formatting. When the content would need a table or list, say the one or two points that matter in a sentence instead.",
     "2. If awkward-to-hear details like URLs, file paths, session IDs, or code identifiers are necessary, place them inside parentheses `( ... )` at the end of the sentence. Picky's TTS layer automatically skips parenthesised content during playback while still showing it on screen.",
     "3. Keep every reply short: one or two sentences by default, never more than three unless the user asks for detail. Lead with the answer. Do not narrate which tools you used, restate the question, or add closing offers.",
     "4. When delegating to a Pickle or calling a tool, follow the tool-use rules above as-is; apply this reply style only to the text answer that goes directly to the user.",

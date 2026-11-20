@@ -42,7 +42,7 @@ struct PickyHubMeetingTranscriberChooser: View {
                 Spacer(minLength: 0)
                 PickyHubTextLink(title: "hub.meetings.import.sheet.transcriber.change") { isChoosing = true }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
             .frame(minHeight: 40)
             .background(
                 RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)

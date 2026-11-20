@@ -36,6 +36,8 @@ SCAN_ROOTS = (
     # (`Picky/PointerOverlay` moved under `Picky/Overlay`, which already covers it.)
     "Picky/Hub/Settings",
     "Picky/Hub/Plugins",
+    # The meetings page joined after its spacing and glyph sizes moved onto tokens (2026-11-20); it has no baseline debt.
+    "Picky/Hub/Meetings",
     "Picky/MainAgent",
     "Picky/Sessions/Dock",
 )

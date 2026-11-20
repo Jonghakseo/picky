@@ -95,10 +95,10 @@ struct PickyHubMeetingImportSheet: View {
     private var fileRow: some View {
         HStack(spacing: 10) {
             Image(systemName: file.isText ? "doc.text" : "waveform")
-                .pickyFont(size: 16, weight: .semibold)
+                .pickyFont(size: 16, weight: .semibold) // design-token-exception: the file's icon inside its 34pt tile
                 .foregroundColor(PickyHubTheme.Colors.action)
                 .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(PickyHubTheme.Colors.actionTint))
+                .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.actionTint))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: file.name)
@@ -165,9 +165,9 @@ struct PickyHubMeetingImportRadio: View {
         Button(action: action) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: isOn ? "largecircle.fill.circle" : "circle")
-                    .pickyFont(size: 13)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                     .foregroundColor(isOn ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textTertiary)
-                    .padding(.top, 1)
+                    .padding(.top, 1) // design-token-exception: centers the radio circle on the first line of its title
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: title)
@@ -181,8 +181,8 @@ struct PickyHubMeetingImportRadio: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
+            .padding(.vertical, DS.Spacing.space2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)

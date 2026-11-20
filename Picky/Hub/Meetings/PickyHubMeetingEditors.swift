@@ -47,7 +47,7 @@ struct PickyHubMeetingTimeEditor: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     // A note about what already happened, not a state to toggle: a gray info glyph, never a blue check.
                     Image(systemName: "info.circle")
-                        .pickyFont(size: 11, weight: .medium)
+                        .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium)
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .accessibilityHidden(true)
                     Text(verbatim: L10n.t("hub.meetings.time.editor.fromEvent", filledFromEvent))
@@ -79,7 +79,7 @@ struct PickyHubMeetingTimeEditor: View {
             }), displayedComponents: [.date])
                 .labelsHidden()
                 .datePickerStyle(.graphical)
-                .padding(10)
+                .padding(DS.Spacing.space2)
         }
     }
 
@@ -165,7 +165,7 @@ struct PickyHubMeetingAttendeeEditor: View {
             .foregroundColor(PickyHubTheme.Colors.textPrimary)
             .focused($isFocused)
             .frame(width: draft.attendees.isEmpty ? 200 : 120)
-            .padding(.vertical, 4)
+            .padding(.vertical, DS.Spacing.space1)
             .onSubmit { draft.commitPendingAttendees() }
             .onChange(of: draft.pendingAttendees) { _, text in
                 if text.contains(",") || text.contains("\n") { draft.commitPendingAttendees() }
@@ -173,7 +173,7 @@ struct PickyHubMeetingAttendeeEditor: View {
             .accessibilityLabel(L10n.t("hub.meetings.attendees.editor.title"))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 4)
+        .padding(.vertical, DS.Spacing.space1)
         .contentShape(Rectangle())
         .onTapGesture { isFocused = true }
         .pickyHubInputChrome(isFocused: isFocused, isMultiline: true)
@@ -196,7 +196,7 @@ private struct PickyHubMeetingAttendeeChip: View {
                 .truncationMode(.middle)
             Button(action: onRemove) {
                 Image(systemName: "xmark")
-                    .pickyFont(size: 8, weight: .bold)
+                    .pickyFont(size: PickyHubTheme.Typography.glyphMark, weight: .bold)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .frame(width: 14, height: 14)
                     .contentShape(Rectangle())
@@ -204,9 +204,9 @@ private struct PickyHubMeetingAttendeeChip: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.t("hub.meetings.attendees.editor.remove", label))
         }
-        .padding(.leading, 9)
-        .padding(.trailing, 5)
-        .padding(.vertical, 4)
+        .padding(.leading, DS.Spacing.space2)
+        .padding(.trailing, DS.Spacing.space1)
+        .padding(.vertical, DS.Spacing.space1)
         .background(Capsule().fill(PickyHubTheme.Colors.navHighlight))
         .overlay(Capsule().strokeBorder(PickyHubTheme.Colors.borderSoft, lineWidth: 1))
         .frame(maxWidth: 260, alignment: .leading)
@@ -291,7 +291,7 @@ struct PickyHubMeetingEventPicker: View {
                 }), displayedComponents: [.date])
                     .labelsHidden()
                     .datePickerStyle(.graphical)
-                    .padding(10)
+                    .padding(DS.Spacing.space2)
             }
             Spacer(minLength: 0)
             stepButton("chevron.left", label: "hub.meetings.event.picker.previousDay", by: -1)
@@ -302,7 +302,7 @@ struct PickyHubMeetingEventPicker: View {
     private func stepButton(_ symbol: String, label: PickyL10nKey, by days: Int) -> some View {
         Button { day = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day } label: {
             Image(systemName: symbol)
-                .pickyFont(size: 11, weight: .semibold)
+                .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .frame(width: PickyHubTheme.Control.minimumHeight, height: PickyHubTheme.Control.minimumHeight)
                 .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.canvas, border: PickyHubTheme.Colors.border)
@@ -341,7 +341,7 @@ struct PickyHubMeetingEventPicker: View {
                         ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
                             PickyHubMeetingEventChoiceRow(choice: choice, isSelected: choice.id == selected) { selected = choice.id }
                             if index < choices.count - 1 {
-                                Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1).padding(.leading, 36)
+                                Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1).padding(.leading, PickyHubMeetingEventChoiceRow.titleIndent)
                             }
                         }
                     }
@@ -350,7 +350,7 @@ struct PickyHubMeetingEventPicker: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(4)
+        .padding(DS.Spacing.space1)
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
     }
 
@@ -387,6 +387,9 @@ struct PickyHubMeetingEventPicker: View {
 }
 
 private struct PickyHubMeetingEventChoiceRow: View {
+    /// The radio's column and the gap after it, inside the row's inset: where the title starts, and the rule between rows with it.
+    static let radioColumn: CGFloat = 20
+    static let titleIndent = DS.Spacing.space2 + radioColumn + DS.Spacing.space2
     let choice: PickyHubMeetingsPresentation.EventChoice
     let isSelected: Bool
     let action: () -> Void
@@ -407,11 +410,11 @@ private struct PickyHubMeetingEventChoiceRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: DS.Spacing.space2) {
                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                    .pickyFont(size: 14, weight: .regular)
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
                     .foregroundColor(isSelected ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textTertiary)
-                    .frame(width: 18)
+                    .frame(width: Self.radioColumn)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -421,10 +424,10 @@ private struct PickyHubMeetingEventChoiceRow: View {
                             .lineLimit(1)
                         if choice.overlapsRecording {
                             Text(l10n: "hub.meetings.event.picker.overlaps")
-                                .pickyFont(size: 10, weight: .semibold)
+                                .pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .semibold)
                                 .foregroundColor(PickyHubTheme.Colors.action)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1)
+                                .padding(.horizontal, DS.Spacing.space1)
+                                .padding(.vertical, 1) // design-token-exception: a one-line tag inside a title row; more would push the row taller than its neighbors
                                 .background(Capsule().fill(PickyHubTheme.Colors.actionTint))
                                 .fixedSize()
                         }
@@ -437,10 +440,10 @@ private struct PickyHubMeetingEventChoiceRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 8)
+            .padding(.horizontal, DS.Spacing.space2)
+            .padding(.vertical, DS.Spacing.space2)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
                     .fill(isSelected || (isHovering && choice.isPickable) ? PickyHubTheme.Colors.navHighlight : Color.clear)
             )
             .contentShape(Rectangle())
@@ -541,7 +544,7 @@ private struct PickyHubMeetingPickerFace: View {
         HStack(spacing: 7) {
             if let symbol {
                 Image(systemName: symbol)
-                    .pickyFont(size: 12, weight: .medium)
+                    .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .accessibilityHidden(true)
             }
@@ -551,11 +554,11 @@ private struct PickyHubMeetingPickerFace: View {
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .lineLimit(1)
             Image(systemName: indicator)
-                .pickyFont(size: 9, weight: .semibold)
+                .pickyFont(size: PickyHubTheme.Typography.glyphMark, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
         .frame(minHeight: PickyHubTheme.Control.minimumHeight)
         .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.canvas,
                       border: isOpen ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border)
@@ -589,7 +592,7 @@ private struct PickyHubMeetingTimeChoiceList: View {
                 if let selected = choices.first(where: \.isSelected) { proxy.scrollTo(selected.id, anchor: .center) }
             }
         }
-        .padding(5)
+        .padding(DS.Spacing.space1)
         .frame(width: 180)
         // The popover is its own hosting view; the Hub's type ramp does not reach it by itself.
         .environment(\.pickyHubTypographyEnabled, true)
@@ -606,7 +609,7 @@ private struct PickyHubMeetingTimeChoiceRow: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark")
-                    .pickyFont(size: 10, weight: .bold)
+                    .pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .bold)
                     .foregroundColor(PickyHubTheme.Colors.action)
                     .opacity(choice.isSelected ? 1 : 0)
                     .frame(width: 12)
@@ -618,10 +621,10 @@ private struct PickyHubMeetingTimeChoiceRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, DS.Spacing.space2)
             .frame(minHeight: 28)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
                     .fill(choice.isSelected || isHovering ? PickyHubTheme.Colors.navHighlight : Color.clear)
             )
             .contentShape(Rectangle())

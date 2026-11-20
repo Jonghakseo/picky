@@ -20,6 +20,15 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 
 fail() { echo "mockup render: $*" >&2; exit 1; }
 [ -f "$SOURCE" ] || fail "Swift source not found: $SOURCE"
+# A mockup is reviewed for its spacing, so it is held to the product's token rule: every raw padding, radius, font size, or
+# shadow names a token or carries a design-token-exception reason. Raw literals are also how an element gets pinned over a
+# production view instead of laid out with it, which hides the gaps a review is meant to judge.
+if [ "${PICKY_MOCKUP_ALLOW_RAW:-0}" = 1 ]; then
+  python3 "$ROOT/scripts/lint-ui-design-tokens.py" --root "$ROOT" --files "$SOURCE" >&2 || echo "mockup render: PICKY_MOCKUP_ALLOW_RAW=1, rendering a legacy mockup with raw values" >&2
+else
+  python3 "$ROOT/scripts/lint-ui-design-tokens.py" --root "$ROOT" --files "$SOURCE" >&2 \
+    || fail "the mockup uses raw design values (see above). Replace them with tokens; PICKY_MOCKUP_ALLOW_RAW=1 is only for re-rendering mockups made before this check."
+fi
 # A known, different DerivedData cannot mutate these products. Unknown paths
 # remain fail-closed; this harness never starts another xcodebuild.
 python3 - "$DD" <<'PY_BUILD_GUARD'

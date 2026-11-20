@@ -436,6 +436,26 @@ def lint(
     return failures
 
 
+def lint_files(root: Path, files: Iterable[Path]) -> list[str]:
+    """Checks files outside the product scan roots (SwiftUI mockups) with no baseline: every raw value needs a reason."""
+    failures: list[str] = []
+    for path in files:
+        resolved = path.resolve()
+        try:
+            relative = resolved.relative_to(root).as_posix()
+        except ValueError:
+            relative = str(resolved)
+        for occurrence in scan(resolved.parent, [resolved.name], aliases={}):
+            if valid_exception(occurrence.exception_reason):
+                continue
+            failures.append(
+                f"{relative}:{occurrence.line}: raw {occurrence.category}: {occurrence.normalized_expression}\n"
+                f"  Use DS / PickyHubTheme / PickyHUDTypography tokens or a documented component metric, or add "
+                f"`// {EXCEPTION_MARKER} <specific reason>` when the value copies a production fixture or is gallery chrome."
+            )
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
@@ -443,6 +463,7 @@ def main() -> int:
     parser.add_argument("--write-baseline", action="store_true")
     parser.add_argument("--verify-baseline", action="store_true")
     parser.add_argument("--baseline-commit", default="ce27595f")
+    parser.add_argument("--files", type=Path, nargs="+", help="lint these files (mockups) with no baseline instead of the scan roots")
     args = parser.parse_args()
 
     root = args.root.resolve()
@@ -461,6 +482,15 @@ def main() -> int:
     except (OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as error:
         print(f"UI design-token baseline error: {error}", file=sys.stderr)
         return 1
+
+    if args.files:
+        failures = lint_files(root, args.files)
+        if failures:
+            print("UI design-token check failed:", file=sys.stderr)
+            print("\n".join(failures), file=sys.stderr)
+            return 1
+        print("UI design-token check passed.")
+        return 0
 
     failures = check_aliases(root, baseline, BASELINE_PATH_ALIASES) + lint(root, baseline)
     if failures:

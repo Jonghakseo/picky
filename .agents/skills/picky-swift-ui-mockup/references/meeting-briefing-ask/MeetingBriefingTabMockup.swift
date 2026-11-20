@@ -489,7 +489,7 @@ struct SceneSpec {
 
     @MainActor static func render(_ spec: SceneSpec, light: Bool, fontScale: CGFloat, output: URL, manifest: inout [[String: Any]]) throws {
         let base = spec.view
-            .padding(24)
+            .padding(DS.Spacing.space6)
             .background(C.canvas)
             .environment(\.pickyAppFontScale, fontScale)
             .environment(\.locale, Locale(identifier: "ko"))

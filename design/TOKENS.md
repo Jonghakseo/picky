@@ -284,6 +284,8 @@ pnpm run lint:ui-design-tokens
 python3 -m unittest scripts.tests.test_lint_ui_design_tokens
 ```
 
+SwiftUI 제안 목업(`.agents/skills/picky-swift-ui-mockup/references/`)은 `python3 scripts/lint-ui-design-tokens.py --files <source>`로 baseline 없이 같은 규칙을 적용하며, 목업 렌더 스크립트가 렌더 전에 실행한다.
+
 새 component-level raw value가 정말 필요하면 해당 expression의 같은 줄에 구체적 이유를 남긴다.
 
 ```swift

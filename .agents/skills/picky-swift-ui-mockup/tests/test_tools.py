@@ -91,6 +91,17 @@ class MockupToolContracts(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(output.exists())
 
+    def test_render_refuses_a_mockup_with_raw_design_values_before_any_build_check(self):
+        source = self.root / "Pinned.swift"
+        source.write_text("Text(\"switch\").padding(.top, 51)\n")
+        output = self.root / "not-created"
+        env = {k: v for k, v in os.environ.items() if k != "PICKY_MOCKUP_ALLOW_RAW"}
+        result = subprocess.run(["bash", str(RENDER), str(source), str(output)], env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("raw padding", result.stderr)
+        self.assertIn("raw design values", result.stderr)
+        self.assertFalse(output.exists())
+
     def render_with_active_build(self, same_derived_data):
         # Fake only external process discovery/toolchain, not the guard logic.
         commands = self.root / "commands"

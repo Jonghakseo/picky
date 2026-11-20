@@ -159,10 +159,10 @@ struct ProposalButtons: View {
 func dockPanel<Content: View>(_ metrics: PickyHUDDockMetrics, @ViewBuilder _ content: () -> Content) -> some View {
     VStack(spacing: 4) { content() }
         .environment(\.pickyDockCompactLayout, PickyHUDDockCompactLayout(isExpanded: true, iconOnLeadingEdge: false))
-        .padding(6)
+        .padding(6) // design-token-exception: dock strip fixture copied from PickyMeetingHUDRenderGalleryTests.dockStrip
         .frame(width: metrics.listWidth + 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(DS.Colors.surface1))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(DS.Colors.surface1)) // design-token-exception: dock strip fixture copied from PickyMeetingHUDRenderGalleryTests.dockStrip
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1)) // design-token-exception: dock strip fixture copied from PickyMeetingHUDRenderGalleryTests.dockStrip
 }
 
 func caption(_ text: String) -> some View {
@@ -218,7 +218,7 @@ struct NoticeStackScene: View {
                         presentation: PickyHUDDockMailPresentation(
                             itemID: "b1", title: "디자인 리뷰 브리핑", sourceLabel: L10n.t("hub.inbox.source.meeting.briefing"), othersCount: 0),
                         metrics: metrics)
-                    Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1).padding(.horizontal, 8)
+                    Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1).padding(.horizontal, DS.Spacing.space2)
                     PickyHUDDockMeetingRow(presentation: productionUpcoming(minutes: 10, briefing: true), metrics: metrics)
                 }
             }
@@ -254,7 +254,7 @@ struct ProposalUpcomingCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: DS.Spacing.space2 + 2) {
                 Text(Image(systemName: "calendar"))
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold)) // design-token-exception: status glyph sized to the two-line title block, as PickyMeetingCardView does
                     .foregroundStyle(DS.Colors.accent)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: Fx.title).pickyFont(size: 14, weight: .semibold).foregroundStyle(DS.Colors.textPrimary)
@@ -268,7 +268,7 @@ struct ProposalUpcomingCard: View {
                 Text(verbatim: L10n.t("meeting.card.upcoming.briefing"))
                     .pickyFont(size: 11, weight: .semibold)
                     .foregroundStyle(DS.Colors.textTertiary)
-                    .padding(.top, 2)
+                    .padding(.top, 2) // design-token-exception: caption sits 2pt under the stack's 8pt spacing, as PickyMeetingCardView does
                 briefingSection
                 recordRow.padding(.top, DS.Spacing.space1)
             }
@@ -447,7 +447,7 @@ struct SceneSpec {
         let base = spec.view
             .environment(\.pickyHubContentWidth, hubWidth)
             .frame(width: spec.hub ? hubWidth : nil, alignment: .topLeading)
-            .padding(24)
+            .padding(DS.Spacing.space6)
             .background(spec.hub ? PickyHubTheme.Colors.canvas : (light ? Color(hex: "#E9ECF2") : Color(hex: "#0E1013")))
             .environment(\.pickyAppFontScale, fontScale)
             .environment(\.locale, Locale(identifier: "ko"))

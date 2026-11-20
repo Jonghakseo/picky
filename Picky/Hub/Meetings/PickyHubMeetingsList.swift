@@ -26,6 +26,10 @@ struct PickyHubMeetingsList: View {
     let onOpenHit: (PickyMeetingSearchHit) -> Void
     /// Where each planned meeting's briefing stands, by meeting id; a meeting not in it has none.
     var briefingStates: [String: PickyHubMeetingsPresentation.BriefingState] = [:]
+    /// The "자동 브리핑" switch on the upcoming heading: whether briefings are written by themselves. Nil hides it (briefings are off,
+    /// or the settings have not arrived).
+    var autoBriefing: Bool? = nil
+    var onSetAutoBriefing: (Bool) -> Void = { _ in }
     /// Opens the meeting and starts editing its title in the detail header.
     var onRename: (String) -> Void = { _ in }
     @FocusState private var isSearchFocused: Bool
@@ -75,12 +79,13 @@ struct PickyHubMeetingsList: View {
     @ViewBuilder private var sections: some View {
         let now = Date()
         ForEach(PickyHubMeetingsPresentation.sections(meetings, now: now)) { section in
-            Text(verbatim: PickyHubMeetingsPresentation.sectionTitle(section.kind, now: now))
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            let isUpcoming = section.kind == PickyHubMeetingsPresentation.SectionKind.upcoming
+            let switchValue = isUpcoming ? autoBriefing : nil
+            heading(PickyHubMeetingsPresentation.sectionTitle(section.kind, now: now), autoBriefing: switchValue)
                 .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
-                .padding(.top, section.kind == PickyHubMeetingsPresentation.SectionKind.upcoming ? 4 : 10)
-                .accessibilityAddTraits(.isHeader)
+                .padding(.top, isUpcoming ? DS.Spacing.space1 : DS.Spacing.space3)
+                // The switch is taller than the caption: the heading keeps a gap under it so the first row's fill does not touch it.
+                .padding(.bottom, switchValue == nil ? 0 : DS.Spacing.space2)
             ForEach(section.meetings) { meeting in
                 PickyHubMeetingRow(
                     meeting: meeting, isSelected: meeting.id == selectedID, now: now,
@@ -91,6 +96,49 @@ struct PickyHubMeetingsList: View {
                 }
             }
         }
+    }
+}
+
+extension PickyHubMeetingsList {
+    /// A section's caption, and for the upcoming meetings the "자동 브리핑" switch on the same line where it fits; in the 220pt list
+    /// of a narrow window the switch gets a line of its own instead of wrapping the caption.
+    @ViewBuilder fileprivate func heading(_ title: String, autoBriefing: Bool?) -> some View {
+        let caption = Text(verbatim: title)
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityAddTraits(.isHeader)
+        if let autoBriefing {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Spacing.space2) {
+                    caption
+                    Spacer(minLength: 0)
+                    autoBriefingSwitch(autoBriefing)
+                }
+                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                    caption
+                    HStack { Spacer(minLength: 0); autoBriefingSwitch(autoBriefing) }
+                }
+            }
+        } else {
+            caption
+        }
+    }
+
+    private func autoBriefingSwitch(_ isOn: Bool) -> some View {
+        HStack(spacing: DS.Spacing.space2) {
+            Text(l10n: "hub.meetings.autoBriefing")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize()
+            Toggle(L10n.t("hub.meetings.autoBriefing"), isOn: Binding(get: { isOn }, set: onSetAutoBriefing))
+                .labelsHidden()
+                .toggleStyle(.pickySwitch(.hub))
+                .controlSize(.mini)
+        }
+        .fixedSize()
+        .help(L10n.t("hub.meetings.autoBriefing.help"))
     }
 }
 

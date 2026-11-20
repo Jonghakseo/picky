@@ -28,7 +28,14 @@ extension PickyHUDOverlayManager {
                 },
                 sourceLabel: sourceLabel,
                 postBanner: postBanner,
-                openItem: openItem
+                openItem: openItem,
+                isToldByDock: { [weak self] item in
+                    guard let self, let meetingID = item.source.meetingId,
+                          let row = self.noticePanels.dockMeetingState.presentation, row.meetingID == meetingID,
+                          case .upcoming(_, _, let briefing, _) = row.phase else { return false }
+                    // The row is about to say the briefing is ready (or already does); the post is that briefing.
+                    return briefing == .ready || briefing == .preparing
+                }
             ),
             state: dockMailState
         )

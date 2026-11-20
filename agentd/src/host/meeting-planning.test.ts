@@ -284,6 +284,7 @@ describe("calendar sync", () => {
   });
 
   it("does not plan an event the user declined, and cancels the planned meeting (and its briefing) of one they decline later", async () => {
+    await call("setMeetingSettings", { briefingAuto: true });
     const declined = (response: string): CalendarEvent["attendees"] => [{ name: "나", self: true, response }, { name: "김지원", email: "jiwon@example.com" }];
     calendar.events = [event("said-no", { attendees: declined("declined") }), event("said-yes", { start: at(20 * MINUTE), end: at(50 * MINUTE), attendees: declined("accepted") })];
     expect(await sync()).toMatchObject({ created: 1 });
@@ -356,6 +357,7 @@ describe("a recurring event excluded from meetings", () => {
   const excluded = async () => (await call("listExcludedMeetingSeries")).excludedSeries!;
 
   it("loses its planned meetings and their briefings, and no later occurrence is planned, while other events are", async () => {
+    await call("setMeetingSettings", { briefingAuto: true });
     calendar.events = [weekly("weekly_1", { start: at(20 * MINUTE), end: at(50 * MINUTE) }), event("other")];
     await sync();
     const planned = (await upcoming()).find((meeting) => meeting.event?.ref === "google:weekly_1")!;
@@ -492,6 +494,11 @@ describe("calendar listing", () => {
 });
 
 describe("briefings", () => {
+  // Most of these are about the briefing Picky writes by itself, which the user turns on; the test after them covers it off.
+  beforeEach(async () => {
+    await call("setMeetingSettings", { briefingAuto: true });
+  });
+
   /** A meeting that started and ended earlier, with notes and one action left open. */
   function pastMeeting(id: string, title: string, attendees: Array<{ name: string; email?: string }>): void {
     const store = new MeetingStore(database);
@@ -815,6 +822,28 @@ describe("briefings", () => {
     await sync();
     expect(briefer.requests).toHaveLength(1);
   });
+
+  it("is written only when asked while automatic briefings are off, and one asked for is still written again when its memo changes", async () => {
+    await call("setMeetingSettings", { briefingAuto: false });
+    calendar.events = [event("soon", { start: at(20 * MINUTE), end: at(50 * MINUTE) })];
+    nowMs = NOW + 11 * MINUTE;
+    await sync();
+    const planned = (await upcoming())[0]!;
+    expect(briefer.requests).toEqual([]);
+    expect(await mailbox("scheduled")).toEqual([]);
+    expect(planned.briefingItemId).toBeUndefined();
+
+    // The dock's "브리핑 준비" asks for it to arrive now.
+    const asked = (await call("writeMeetingBriefing", { meetingId: planned.id, deliverAt: at(11 * MINUTE), wait: true })).meeting!;
+    expect(briefer.requests).toHaveLength(1);
+    expect((await mailbox("new")).map((item) => item.id)).toEqual([asked.briefingItemId]);
+
+    await call("setMeetingMemo", { meetingId: planned.id, text: "가격표 초안 확인" });
+    nowMs += 61_000;
+    await sync();
+    expect(briefer.requests).toHaveLength(2);
+    expect(briefer.requests[1]).toMatchObject({ memo: "가격표 초안 확인" });
+  });
 });
 
 describe("recording on its own", () => {
@@ -1027,14 +1056,14 @@ describe("meeting settings", () => {
     const snapshots: Array<{ settings: unknown }> = [];
     service.attach({ sendMeetingsSnapshot: (snapshot) => snapshots.push(snapshot) });
     expect((await call("getMeetingSettings")).settings).toEqual({
-      transcriber: "apple", calendarSync: true, briefings: true, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true,
+      transcriber: "apple", calendarSync: true, briefings: true, briefingAuto: false, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true,
     });
 
     const changed = (await call("setMeetingSettings", {
-      calendarSync: false, briefings: false, briefingLeadMinutes: 30, briefingInstructions: "  주간 회의는 #growth 채널을 훑어 줘  ", detectCalls: false, liveCandidates: false,
+      calendarSync: false, briefings: false, briefingAuto: true, briefingLeadMinutes: 30, briefingInstructions: "  주간 회의는 #growth 채널을 훑어 줘  ", detectCalls: false, liveCandidates: false,
     })).settings;
     expect(changed).toEqual({
-      transcriber: "apple", calendarSync: false, briefings: false, briefingLeadMinutes: 30, briefingInstructions: "주간 회의는 #growth 채널을 훑어 줘", detectCalls: false, liveCandidates: false,
+      transcriber: "apple", calendarSync: false, briefings: false, briefingAuto: true, briefingLeadMinutes: 30, briefingInstructions: "주간 회의는 #growth 채널을 훑어 줘", detectCalls: false, liveCandidates: false,
     });
     expect(snapshots.at(-1)?.settings).toEqual(changed);
 
@@ -1049,7 +1078,7 @@ describe("meeting settings", () => {
     const withExtras = (fields: object): MeetingCommand => ({ ...command("setMeetingSettings", fields), callerContext: { kind: "pickle", sessionId: "s1" }, note: "x" }) as unknown as MeetingCommand;
 
     const changed = (await service.handle(withExtras({ briefings: false }), {})).settings;
-    expect(changed).toEqual({ transcriber: "apple", calendarSync: true, briefings: false, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true });
+    expect(changed).toEqual({ transcriber: "apple", calendarSync: true, briefings: false, briefingAuto: false, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true });
     expect(new MeetingStore(database).settings()).toEqual(changed);
 
     const sent = snapshots.length;
@@ -1076,7 +1105,7 @@ describe("meeting settings", () => {
       ALTER TABLE meeting_settings DROP COLUMN detect_calls; ALTER TABLE meeting_settings DROP COLUMN live_candidates; ALTER TABLE meeting_events DROP COLUMN user_edited;
       ALTER TABLE meeting_events DROP COLUMN description; ALTER TABLE meetings DROP COLUMN live_candidates; ALTER TABLE meetings DROP COLUMN context; ALTER TABLE meetings DROP COLUMN notes_unread; ALTER TABLE meetings DROP COLUMN memo; DROP TABLE meeting_dismissed_events;
       CREATE TABLE meeting_memos (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, text TEXT NOT NULL, at_ms INTEGER, created_at INTEGER NOT NULL) STRICT;
-      ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; ALTER TABLE transcript_segments DROP COLUMN voice; ALTER TABLE transcript_runs DROP COLUMN voice_names; ALTER TABLE meetings DROP COLUMN attendees; ALTER TABLE github_followed_pr DROP COLUMN passed_ci_head; ALTER TABLE meetings DROP COLUMN speaker_count; ALTER TABLE github_followed_pr DROP COLUMN conflicted_head; ALTER TABLE meeting_settings DROP COLUMN briefing_instructions; ALTER TABLE meetings DROP COLUMN location; DELETE FROM schema_migrations WHERE version >= 11;
+      ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; ALTER TABLE transcript_segments DROP COLUMN voice; ALTER TABLE transcript_runs DROP COLUMN voice_names; ALTER TABLE meetings DROP COLUMN attendees; ALTER TABLE github_followed_pr DROP COLUMN passed_ci_head; ALTER TABLE meetings DROP COLUMN speaker_count; ALTER TABLE github_followed_pr DROP COLUMN conflicted_head; ALTER TABLE meeting_settings DROP COLUMN briefing_instructions; ALTER TABLE meetings DROP COLUMN location; ALTER TABLE meeting_settings DROP COLUMN briefing_auto; DELETE FROM schema_migrations WHERE version >= 11;
     `);
     expect(before.version()).toBe(10);
     before.close();
@@ -1084,7 +1113,7 @@ describe("meeting settings", () => {
     const after = new PickyDatabase(file);
     const migrated = new MeetingStore(after);
     expect(migrated.settings()).toEqual({
-      transcriber: "groq:whisper-large-v3-turbo", calendarSync: true, briefings: true, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true,
+      transcriber: "groq:whisper-large-v3-turbo", calendarSync: true, briefings: true, briefingAuto: false, briefingLeadMinutes: 10, briefingInstructions: "", detectCalls: true, liveCandidates: true,
     });
     expect(migrated.getMeeting("m_old")).toMatchObject({ title: "Old", autoRecord: false, notesUnread: false });
     expect(migrated.getEvent("m_old")).toMatchObject({ ref: "google:old", userEdited: false });

@@ -17,12 +17,15 @@ struct PickyMeetingUpcomingAndCandidatesTests {
 
     private func planned(
         _ id: String, startsIn: TimeInterval, status: PickyMeetingStatus = .planned, briefing: String? = nil, autoRecord: Bool? = nil,
-        candidates: [PickyMeetingLiveCandidate]? = nil
+        candidates: [PickyMeetingLiveCandidate]? = nil, writing: Bool = false, failed: Bool = false
     ) -> PickyMeetingSummary {
         PickyMeetingSummary(
             id: id, title: "Meeting \(id)", source: status == .planned ? .planned : .recorded, status: status,
             event: PickyMeetingCalendarEvent(title: "Meeting \(id)", start: now.addingTimeInterval(startsIn)),
-            autoRecord: autoRecord, briefingItemId: briefing, liveCandidates: candidates,
+            autoRecord: autoRecord, briefingItemId: briefing,
+            briefingWriting: writing ? PickyMeetingBriefingWriting(since: now) : nil,
+            briefingFailure: failed ? PickyMeetingBriefingFailure(at: now, reason: "timed out") : nil,
+            liveCandidates: candidates,
             createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 100)
         )
     }
@@ -78,8 +81,8 @@ struct PickyMeetingUpcomingAndCandidatesTests {
             PickyMeetingPresentationBuilder.dockPhase(for: .init(meeting: meeting, kind: .upcoming), live: nil, now: now)
         }
         let start = now.addingTimeInterval(10 * 60 - 20)
-        #expect(phase(planned("a", startsIn: 10 * 60 - 20, briefing: "item-1")) == .upcoming(minutes: 10, startsAt: start, hasBriefing: true, canRecordNow: true))
-        #expect(phase(planned("a", startsIn: 10 * 60 - 20)) == .upcoming(minutes: 10, startsAt: start, hasBriefing: false, canRecordNow: true))
+        #expect(phase(planned("a", startsIn: 10 * 60 - 20, briefing: "item-1")) == .upcoming(minutes: 10, startsAt: start, briefing: .ready, canRecordNow: true))
+        #expect(phase(planned("a", startsIn: 10 * 60 - 20)) == .upcoming(minutes: 10, startsAt: start, briefing: .off, canRecordNow: true))
         if case .upcoming(let minutes, _, _, _)? = phase(planned("a", startsIn: -120)) { #expect(minutes == 0) } else { Issue.record("past start") }
     }
 
@@ -100,7 +103,7 @@ struct PickyMeetingUpcomingAndCandidatesTests {
     }
 
     @Test func withABriefingTheRowOffersTheBriefingClosingAndRecording() {
-        let row = content(.upcoming(minutes: 10, startsAt: now, hasBriefing: true, canRecordNow: true))
+        let row = content(.upcoming(minutes: 10, startsAt: now, briefing: .ready, canRecordNow: true))
         #expect(row.glyph == .upcoming)
         // The row always carries "기록 안 함" so it can be closed from the dock (17d5d679c).
         #expect(row.buttons.map(\.role) == [.briefing, .decline, .start])
@@ -110,21 +113,61 @@ struct PickyMeetingUpcomingAndCandidatesTests {
     }
 
     @Test func withoutABriefingTheRowOffersClosingAndRecording() {
-        let row = content(.upcoming(minutes: 3, startsAt: now, hasBriefing: false, canRecordNow: true))
+        let row = content(.upcoming(minutes: 3, startsAt: now, briefing: .off, canRecordNow: true))
         #expect(row.buttons.map(\.role) == [.decline, .start])
         #expect(row.extraActions.map(\.role) == [.open])
         if case .text(let copy) = row.detail { #expect(copy.key == "meeting.dock.upcoming") } else { Issue.record("detail") }
-        if case .text(let due) = content(.upcoming(minutes: 0, startsAt: now, hasBriefing: false, canRecordNow: true)).detail { #expect(due.key == "meeting.dock.upcoming.now") } else { Issue.record("due") }
+        if case .text(let due) = content(.upcoming(minutes: 0, startsAt: now, briefing: .off, canRecordNow: true)).detail { #expect(due.key == "meeting.dock.upcoming.now") } else { Issue.record("due") }
+    }
+
+    /// Since 2026-11-20 a briefing is written by itself only with automatic briefings on: otherwise the row offers it, follows it while
+    /// it is written, and offers it again after a failure. Without the settings the offer is held back, and a briefing that exists still shows.
+    @Test func theRowOffersTheBriefingUnlessItIsWrittenByItself() {
+        func briefing(_ meeting: PickyMeetingSummary, _ settings: PickyMeetingSettings?) -> PickyMeetingBriefingStatus? {
+            let phase = PickyMeetingPresentationBuilder.dockPhase(for: .init(meeting: meeting, kind: .upcoming), live: nil, settings: settings, now: now)
+            if case .upcoming(_, _, let briefing, _)? = phase { return briefing }
+            return nil
+        }
+        let asking = PickyMeetingSettings(transcriber: "apple", briefingAuto: false)
+        let automatic = PickyMeetingSettings(transcriber: "apple", briefingAuto: true)
+        let off = PickyMeetingSettings(transcriber: "apple", briefings: false)
+        #expect(briefing(planned("a", startsIn: 300), asking) == .offered)
+        #expect(briefing(planned("a", startsIn: 300), automatic) == .off)
+        #expect(briefing(planned("a", startsIn: 300), off) == .off)
+        #expect(briefing(planned("a", startsIn: 300), nil) == .off)
+        #expect(briefing(planned("a", startsIn: 300, writing: true), asking) == .preparing)
+        #expect(briefing(planned("a", startsIn: 300, failed: true), asking) == .failed)
+        #expect(briefing(planned("a", startsIn: 300, briefing: "item-1"), nil) == .ready)
+        #expect(briefing(planned("a", startsIn: 300, briefing: "item-1", failed: true), asking) == .ready, "a failed rewrite keeps the post")
+    }
+
+    @Test func anOfferedBriefingTakesTheBriefingsPlaceAndAsksFirst() {
+        let inside = content(.upcoming(minutes: 10, startsAt: now, briefing: .offered, canRecordNow: true))
+        #expect(inside.buttons.map(\.role) == [.prepareBriefing, .decline, .start])
+        #expect(inside.buttons.map(\.isProminent) == [false, false, true])
+        if case .text(let copy) = inside.detail { #expect(copy.key == "meeting.dock.upcoming.offer" && copy.arguments == [.count(10)]) } else { Issue.record("detail") }
+        // Before the record window the offer is the row's answer: prominent, and last.
+        let early = content(.upcoming(minutes: 25, startsAt: now, briefing: .offered, canRecordNow: false))
+        #expect(early.buttons.map(\.role) == [.decline, .prepareBriefing])
+        #expect(early.buttons.last?.isProminent == true)
+        let preparing = content(.upcoming(minutes: 9, startsAt: now, briefing: .preparing, canRecordNow: true))
+        #expect(preparing.buttons.map(\.role) == [.decline, .start])
+        if case .text(let copy) = preparing.detail { #expect(copy.key == "meeting.dock.upcoming.preparing") } else { Issue.record("preparing") }
+        let failed = content(.upcoming(minutes: 0, startsAt: now, briefing: .failed, canRecordNow: true))
+        #expect(failed.tone == .caution)
+        #expect(failed.buttons.first?.title.key == "meeting.dock.briefing.retry")
+        if case .text(let copy) = failed.detail { #expect(copy.key == "meeting.dock.upcoming.now.failed") } else { Issue.record("failed") }
     }
 
     @Test func theUpcomingButtonsCallTheirOwnClosures() {
         var calls: [String] = []
         let presentation = PickyHUDDockMeetingPresentation(
-            meetingID: "m", title: "t", phase: .upcoming(minutes: 5, startsAt: now, hasBriefing: true, canRecordNow: true),
-            onDecline: { calls.append("decline") }, onStart: { calls.append("start") }, onBriefing: { calls.append("briefing") }
+            meetingID: "m", title: "t", phase: .upcoming(minutes: 5, startsAt: now, briefing: .ready, canRecordNow: true),
+            onDecline: { calls.append("decline") }, onStart: { calls.append("start") }, onBriefing: { calls.append("briefing") },
+            onPrepareBriefing: { calls.append("prepare") }
         )
-        for role: PickyHUDDockMeetingButtonRole in [.briefing, .start, .decline] { presentation.perform(role) }
-        #expect(calls == ["briefing", "start", "decline"])
+        for role: PickyHUDDockMeetingButtonRole in [.briefing, .start, .decline, .prepareBriefing] { presentation.perform(role) }
+        #expect(calls == ["briefing", "start", "decline", "prepare"])
     }
 
     // MARK: - Live lines to the Host
@@ -211,9 +254,10 @@ struct PickyMeetingUpcomingAndCandidatesTests {
 
     // MARK: - The card before and during the recording
 
-    private func upcoming(_ meeting: PickyMeetingSummary, briefingBody: String? = nil) -> PickyMeetingCardUpcoming? {
+    private func upcoming(_ meeting: PickyMeetingSummary, briefingBody: String? = nil, settings: PickyMeetingSettings? = nil) -> PickyMeetingCardUpcoming? {
         let card = PickyMeetingPresentationBuilder.card(
-            for: meeting, detail: nil, live: nil, groqFinishedMilliseconds: nil, pickleTitle: { _ in nil }, briefingBody: briefingBody, now: now
+            for: meeting, detail: nil, live: nil, groqFinishedMilliseconds: nil, pickleTitle: { _ in nil }, briefingBody: briefingBody,
+            settings: settings, now: now
         )
         guard case .upcoming(let upcoming)? = card?.phase else { return nil }
         return upcoming
@@ -238,7 +282,7 @@ struct PickyMeetingUpcomingAndCandidatesTests {
             .verbatim("마야, 하르샤"),
         ])
         var due = card
-        due.phase = .upcoming(PickyMeetingCardUpcoming(startsAt: start, minutes: 0, briefing: nil, canRecordNow: true, autoRecord: false))
+        due.phase = .upcoming(PickyMeetingCardUpcoming(startsAt: start, minutes: 0, briefing: .off, canRecordNow: true, autoRecord: false))
         #expect(PickyMeetingCardPolicy.metaParts(due).first == .copy(PickyMeetingCopy("meeting.card.meta.started", .string(PickyMeetingTimeFormat.clock(start)))))
     }
 
@@ -252,13 +296,15 @@ struct PickyMeetingUpcomingAndCandidatesTests {
     }
 
     @Test func theBriefingSectionNeedsAPostAndItsPreviewNeedsTheLoadedBody() throws {
-        #expect(upcoming(planned("a", startsIn: 300))?.briefing == nil)
-        #expect(try #require(upcoming(planned("a", startsIn: 300, briefing: "item-1"))).briefing == PickyMeetingCardUpcoming.Briefing(preview: nil))
+        #expect(upcoming(planned("a", startsIn: 300))?.briefing == .off)
+        #expect(upcoming(planned("a", startsIn: 300), settings: PickyMeetingSettings(transcriber: "apple"))?.briefing == .offered)
+        let ready = try #require(upcoming(planned("a", startsIn: 300, briefing: "item-1")))
+        #expect(ready.briefing == .ready && ready.briefingPreview == nil)
         let body = "지난 회의에서 정한 것:\n- 할인 15%\n\n- 재무팀 확인\n\n오늘 정할 것: 할인율\n참석: 마야"
-        #expect(try #require(upcoming(planned("a", startsIn: 300, briefing: "item-1"), briefingBody: body)).briefing?.preview
+        #expect(try #require(upcoming(planned("a", startsIn: 300, briefing: "item-1"), briefingBody: body)).briefingPreview
             == "지난 회의에서 정한 것:\n- 할인 15%\n- 재무팀 확인\n오늘 정할 것: 할인율")
         // An empty body shows only the link.
-        #expect(try #require(upcoming(planned("a", startsIn: 300, briefing: "item-1"), briefingBody: " \n\n")).briefing?.preview == nil)
+        #expect(try #require(upcoming(planned("a", startsIn: 300, briefing: "item-1"), briefingBody: " \n\n")).briefingPreview == nil)
     }
 
     @Test func aPlannedMeetingWithoutAnEventTimeHasNoCard() {

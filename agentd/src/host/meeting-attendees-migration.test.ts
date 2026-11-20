@@ -42,7 +42,7 @@ it("gives the attendees of an event Picky made by hand to its recorded or import
   before.close();
 
   const after = new PickyDatabase(file);
-  expect(after.version()).toBe(32);
+  expect(after.version()).toBe(33);
   const migrated = new MeetingStore(after);
   expect(migrated.getEvent("m_import")).toBeUndefined();
   expect(migrated.getMeeting("m_import")?.attendees).toEqual([{ name: "나", self: true }, { name: "공필선" }]);

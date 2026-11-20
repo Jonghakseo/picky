@@ -169,7 +169,7 @@ enum PickyMeetingPresentationBuilder {
 
     // MARK: - Dock row
 
-    static func dockPhase(for choice: DockChoice, live: PickyMeetingLiveSnapshot?, now: Date) -> PickyHUDDockMeetingPhase? {
+    static func dockPhase(for choice: DockChoice, live: PickyMeetingLiveSnapshot?, settings: PickyMeetingSettings? = nil, now: Date) -> PickyHUDDockMeetingPhase? {
         let meeting = choice.meeting
         if case .handover(let next) = choice.kind {
             return .handover(elapsed: elapsed(of: meeting, live: live, now: now), nextTitle: next.title)
@@ -179,7 +179,7 @@ enum PickyMeetingPresentationBuilder {
             // Whole minutes, rounded up: "10분 뒤" until the clock reaches the start, then "곧 시작해요".
             let minutes = max(0, Int((start.timeIntervalSince(now) / 60).rounded(.up)))
             return .upcoming(
-                minutes: minutes, startsAt: start, hasBriefing: meeting.briefingItemId != nil,
+                minutes: minutes, startsAt: start, briefing: PickyMeetingBriefingStatus.of(meeting, settings: settings),
                 canRecordNow: PickyMeetingRecordWindow.contains(meeting, now: now))
         }
         switch meeting.status {
@@ -231,6 +231,7 @@ enum PickyMeetingPresentationBuilder {
         pickleTitle: (String) -> String?,
         handoverNext: PickyMeetingSummary? = nil,
         briefingBody: String? = nil,
+        settings: PickyMeetingSettings? = nil,
         now: Date
     ) -> PickyMeetingCardPresentation? {
         let attendees = (detail?.summary.event ?? meeting.event)?.attendees.map { $0.name.isEmpty ? ($0.email ?? "") : $0.name }.filter { !$0.isEmpty } ?? []
@@ -283,8 +284,8 @@ enum PickyMeetingPresentationBuilder {
                 startsAt: start,
                 // Whole minutes, rounded up, as the dock's row counts: "10분 뒤" until the clock reaches the start.
                 minutes: max(0, Int((start.timeIntervalSince(now) / 60).rounded(.up))),
-                briefing: meeting.briefingItemId == nil
-                    ? nil : PickyMeetingCardUpcoming.Briefing(preview: briefingBody.flatMap(PickyMeetingCardPolicy.briefingPreview(of:))),
+                briefing: PickyMeetingBriefingStatus.of(meeting, settings: settings),
+                briefingPreview: briefingBody.flatMap(PickyMeetingCardPolicy.briefingPreview(of:)),
                 canRecordNow: PickyMeetingRecordWindow.contains(meeting, now: now),
                 autoRecord: meeting.recordsAutomatically
             )))

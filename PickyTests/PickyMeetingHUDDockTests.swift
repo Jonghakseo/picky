@@ -128,8 +128,8 @@ struct PickyMeetingHUDDockTests {
         let start = Date(timeIntervalSince1970: 1_777_777_800)
         let asking: [PickyHUDDockMeetingPhase] = [
             .handover(elapsed: 60, nextTitle: "디자인 리뷰"),
-            .upcoming(minutes: 3, startsAt: start, hasBriefing: false, canRecordNow: true),
-            .upcoming(minutes: 20, startsAt: start, hasBriefing: true, canRecordNow: false),
+            .upcoming(minutes: 3, startsAt: start, briefing: .off, canRecordNow: true),
+            .upcoming(minutes: 20, startsAt: start, briefing: .ready, canRecordNow: false),
             .detectedCall(appName: "Zoom"),
             .failed,
         ]
@@ -143,15 +143,15 @@ struct PickyMeetingHUDDockTests {
 
     @Test func theMeetingAboutToStartOffersTheBriefingAndRecordingOnlyInsideTheRecordWindow() {
         let start = Date(timeIntervalSince1970: 1_777_777_800)
-        func buttons(hasBriefing: Bool, canRecordNow: Bool) -> [PickyHUDDockMeetingButtonRole] {
-            content(.upcoming(minutes: 12, startsAt: start, hasBriefing: hasBriefing, canRecordNow: canRecordNow)).buttons.map(\.role)
+        func buttons(briefing: PickyMeetingBriefingStatus, canRecordNow: Bool) -> [PickyHUDDockMeetingButtonRole] {
+            content(.upcoming(minutes: 12, startsAt: start, briefing: briefing, canRecordNow: canRecordNow)).buttons.map(\.role)
         }
-        #expect(buttons(hasBriefing: true, canRecordNow: true) == [.briefing, .decline, .start])
-        #expect(buttons(hasBriefing: false, canRecordNow: true) == [.decline, .start])
+        #expect(buttons(briefing: .ready, canRecordNow: true) == [.briefing, .decline, .start])
+        #expect(buttons(briefing: .off, canRecordNow: true) == [.decline, .start])
         // Before the window "기록 시작" would attach the recording to a meeting that has not begun; the row can still be closed.
-        #expect(buttons(hasBriefing: true, canRecordNow: false) == [.briefing, .decline])
-        #expect(buttons(hasBriefing: false, canRecordNow: false) == [.decline])
-        let plain = content(.upcoming(minutes: 3, startsAt: start, hasBriefing: false, canRecordNow: true))
+        #expect(buttons(briefing: .ready, canRecordNow: false) == [.briefing, .decline])
+        #expect(buttons(briefing: .off, canRecordNow: false) == [.decline])
+        let plain = content(.upcoming(minutes: 3, startsAt: start, briefing: .off, canRecordNow: true))
         #expect(plain.buttons.map(\.title.key) == ["meeting.dock.decline", "meeting.dock.startRecording"])
         #expect(plain.buttons.map(\.isProminent) == [false, true])
     }
@@ -160,14 +160,16 @@ struct PickyMeetingHUDDockTests {
         let start = Date(timeIntervalSince1970: 1_777_777_800)
         let phases: [PickyHUDDockMeetingPhase] = [
             .handover(elapsed: 5, nextTitle: "x"), .detectedCall(appName: "Zoom"),
-            .upcoming(minutes: 3, startsAt: start, hasBriefing: false, canRecordNow: true),
-            .upcoming(minutes: 3, startsAt: start, hasBriefing: true, canRecordNow: true),
+            .upcoming(minutes: 3, startsAt: start, briefing: .off, canRecordNow: true),
+            .upcoming(minutes: 3, startsAt: start, briefing: .ready, canRecordNow: true),
+            .upcoming(minutes: 3, startsAt: start, briefing: .offered, canRecordNow: true),
+            .upcoming(minutes: 3, startsAt: start, briefing: .failed, canRecordNow: true),
         ]
         for phase in phases {
             let buttons = content(phase).buttons
-            // The primary button is the one that records; the other either says no or opens the briefing.
+            // The primary button is the one that records; the others say no, open the briefing, or prepare it.
             #expect(buttons.last?.symbol == "mic.fill", "\(phase)")
-            #expect(buttons.dropLast().allSatisfy { ["xmark", "doc.text"].contains($0.symbol) }, "\(phase)")
+            #expect(buttons.dropLast().allSatisfy { ["xmark", "doc.text", "sparkles", "arrow.clockwise"].contains($0.symbol) }, "\(phase)")
         }
     }
 

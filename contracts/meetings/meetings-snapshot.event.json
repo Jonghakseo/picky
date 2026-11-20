@@ -120,7 +120,11 @@
       "createdAt": "2026-11-04T09:30:00.000Z",
       "updatedAt": "2026-11-04T09:30:00.000Z",
       "autoRecord": true,
-      "briefingItemId": "inbox-brief-1"
+      "briefingItemId": "inbox-brief-1",
+      "briefingFailure": {
+        "at": "2026-11-06T06:16:00.000Z",
+        "reason": "The briefing could not be written: the primary did not answer"
+      }
     },
     {
       "id": "meeting-failed-1",
@@ -150,6 +154,7 @@
     "transcriber": "groq:whisper-large-v3-turbo",
     "calendarSync": true,
     "briefings": true,
+    "briefingAuto": true,
     "briefingLeadMinutes": 15,
     "briefingInstructions": "주간 회의는 #growth 채널의 최근 일주일을 훑어 줘",
     "detectCalls": false,

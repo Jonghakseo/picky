@@ -641,6 +641,16 @@ const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    // Briefings are written only when the user asks unless `briefing_auto` is on (2026-11-20). Off for everyone, existing users included:
+    // the user chose asking as the default.
+    version: 33,
+    sql: "",
+    then: (db) => {
+      const columns = db.prepare("PRAGMA table_info(meeting_settings)").all() as Array<{ name: string }>;
+      if (!columns.some((column) => column.name === "briefing_auto")) db.exec("ALTER TABLE meeting_settings ADD COLUMN briefing_auto INTEGER NOT NULL DEFAULT 0");
+    },
+  },
 ];
 
 export class PickyDatabase {

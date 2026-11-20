@@ -835,11 +835,12 @@ export class MeetingStore {
   // MARK: Settings
 
   settings(): MeetingSettings {
-    const row = this.db.prepare("SELECT transcriber, calendar_sync, briefings, briefing_lead_minutes, briefing_instructions, detect_calls, live_candidates FROM meeting_settings WHERE id = 1").get() as SqlRow;
+    const row = this.db.prepare("SELECT transcriber, calendar_sync, briefings, briefing_auto, briefing_lead_minutes, briefing_instructions, detect_calls, live_candidates FROM meeting_settings WHERE id = 1").get() as SqlRow;
     return {
       transcriber: text(row, "transcriber"),
       calendarSync: integer(row, "calendar_sync") === 1,
       briefings: integer(row, "briefings") === 1,
+      briefingAuto: integer(row, "briefing_auto") === 1,
       briefingLeadMinutes: integer(row, "briefing_lead_minutes"),
       briefingInstructions: text(row, "briefing_instructions"),
       detectCalls: integer(row, "detect_calls") === 1,
@@ -848,9 +849,9 @@ export class MeetingStore {
   }
 
   saveSettings(settings: MeetingSettings): void {
-    this.db.prepare("UPDATE meeting_settings SET transcriber = ?, calendar_sync = ?, briefings = ?, briefing_lead_minutes = ?, briefing_instructions = ?, detect_calls = ?, live_candidates = ? WHERE id = 1")
+    this.db.prepare("UPDATE meeting_settings SET transcriber = ?, calendar_sync = ?, briefings = ?, briefing_auto = ?, briefing_lead_minutes = ?, briefing_instructions = ?, detect_calls = ?, live_candidates = ? WHERE id = 1")
       .run(
-        settings.transcriber, settings.calendarSync ? 1 : 0, settings.briefings ? 1 : 0, settings.briefingLeadMinutes, settings.briefingInstructions,
+        settings.transcriber, settings.calendarSync ? 1 : 0, settings.briefings ? 1 : 0, settings.briefingAuto ? 1 : 0, settings.briefingLeadMinutes, settings.briefingInstructions,
         settings.detectCalls ? 1 : 0, settings.liveCandidates ? 1 : 0,
       );
   }

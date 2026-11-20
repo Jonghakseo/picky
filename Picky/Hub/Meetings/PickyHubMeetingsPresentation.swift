@@ -143,42 +143,75 @@ enum PickyHubMeetingsPresentation {
         return L10n.t("hub.meetings.row.actions.partial", counts.total, counts.total - counts.open)
     }
 
-    /// Where a planned meeting's briefing stands: none written, written and waiting for its time to arrive in the mailbox, or in
-    /// the mailbox already.
+    /// Where a planned meeting's briefing stands: not written (offered, or written by itself later), being written, waiting for its
+    /// time in the mailbox, in the mailbox already, or failed.
     enum BriefingState: Equatable {
         case none
+        /// Nothing written, and nothing will be unless the user asks: the dock offers it `leadMinutes` before the start.
+        case offered(leadMinutes: Int)
+        /// Nothing written yet; written by itself to arrive `leadMinutes` before the start.
+        case automatic(leadMinutes: Int)
         /// Being written now; `hasPost`: an earlier post is still in the mailbox and can be opened meanwhile.
         case writing(hasPost: Bool)
         case scheduled
         case arrived
+        /// The last run failed and there is no post.
+        case failed
 
+        /// The list row's line: only a briefing that exists, is being written, or failed. One that is merely offered or due adds
+        /// nothing to a row that already shows the time.
         var labelKey: PickyL10nKey? {
             switch self {
-            case .none: nil
+            case .none, .offered, .automatic: nil
             case .writing: "hub.meetings.briefing.writing"
             case .scheduled: "hub.meetings.briefing.scheduled"
             case .arrived: "hub.meetings.briefing.arrived"
+            case .failed: "hub.meetings.briefing.failed"
+            }
+        }
+
+        /// The planned panel's line, which also says what happens to a briefing not written yet.
+        var panelText: String? {
+            switch self {
+            case .none: nil
+            case .offered(let lead): L10n.t("hub.meetings.briefing.offered", Int64(lead))
+            case .automatic(let lead): L10n.t("hub.meetings.briefing.automatic", Int64(lead))
+            case .writing, .scheduled, .arrived, .failed: labelKey?.resolved
             }
         }
 
         /// There is a post to open.
         var canOpen: Bool {
             switch self {
-            case .none: false
+            case .none, .offered, .automatic, .failed: false
             case .writing(let hasPost): hasPost
             case .scheduled, .arrived: true
             }
         }
+
+        /// "지금 준비" (or "다시 준비" after a failure) has something to do.
+        var canPrepare: Bool {
+            switch self {
+            case .offered, .automatic, .failed: true
+            case .none, .writing, .scheduled, .arrived: false
+            }
+        }
     }
 
-    /// The meeting's briefing state: being written (a Task can take minutes), else from its post in the mailbox. `postState` is that
-    /// post's state, nil when the Host names no post or the post is not in the mailbox list (deleted).
-    static func briefingState(of meeting: PickyMeetingSummary, postState: PickyInboxItemState?) -> BriefingState {
+    /// The meeting's briefing state: being written (a Task can take minutes), else from its post in the mailbox, else a failed run, else
+    /// what the settings will do about it. `postState` is that post's state, nil when the Host names no post or the post is not in the
+    /// mailbox list (deleted). Without `settings` (not arrived yet) a briefing not written says nothing.
+    static func briefingState(of meeting: PickyMeetingSummary, postState: PickyInboxItemState?, settings: PickyMeetingSettings? = nil) -> BriefingState {
         guard meeting.status == .planned else { return .none }
         let hasPost = meeting.briefingItemId != nil && postState != nil
         if meeting.briefingWriting != nil { return .writing(hasPost: hasPost) }
-        guard hasPost, let postState else { return .none }
-        return postState == .scheduled ? .scheduled : .arrived
+        if hasPost, let postState { return postState == .scheduled ? .scheduled : .arrived }
+        if meeting.briefingFailure != nil { return .failed }
+        guard let settings, settings.briefings else { return .none }
+        // The Host writes by itself only for a meeting with someone else in it; any other is offered like one in the asking mode.
+        let hasGuests = meeting.people.contains { !$0.isSelf }
+        return settings.briefingAuto && hasGuests
+            ? .automatic(leadMinutes: settings.briefingLeadMinutes) : .offered(leadMinutes: settings.briefingLeadMinutes)
     }
 
     /// The row's second line, parts joined by a middle dot: "imported recording", the status or length, and the action progress.

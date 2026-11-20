@@ -49,7 +49,8 @@ struct PickyMeetingStepTwoProtocolTests {
         #expect(planned.recordsAutomatically && planned.briefingItemId == "inbox-9")
         #expect(planned.briefingWriting != nil)
         #expect(planned.liveCandidates == [PickyMeetingLiveCandidate(atMs: 61_000, title: "마야 님에게 가격표 메일")])
-        #expect(snapshot.settings == PickyMeetingSettings(transcriber: "apple", calendarSync: false, briefings: true, briefingLeadMinutes: 15, detectCalls: false, liveCandidates: true))
+        // A Host without `briefingAuto` writes every briefing by itself, so the value reads as on.
+        #expect(snapshot.settings == PickyMeetingSettings(transcriber: "apple", calendarSync: false, briefings: true, briefingAuto: true, briefingLeadMinutes: 15, detectCalls: false, liveCandidates: true))
     }
 
     @Test func aHostFromBeforeStepTwoStillDecodesAndReadsAsTheDefaults() throws {
@@ -59,7 +60,7 @@ struct PickyMeetingStepTwoProtocolTests {
         let planned = try #require(snapshot.meetings.first)
         #expect(!planned.recordsAutomatically && planned.briefingItemId == nil && planned.liveCandidates == nil)
         let settings = snapshot.settings
-        #expect(settings == PickyMeetingSettings(transcriber: PickyMeetingTranscriber.groqTurbo))
+        #expect(settings == PickyMeetingSettings(transcriber: PickyMeetingTranscriber.groqTurbo, briefingAuto: true))
         #expect(settings.calendarSync && settings.briefings && settings.detectCalls && settings.liveCandidates && settings.briefingLeadMinutes == 10)
     }
 
@@ -260,6 +261,30 @@ struct PickyMeetingStepTwoProtocolTests {
         let firstWrite = PickyMeetingSummary(id: "m5", title: "t", source: .planned, status: .planned, briefingWriting: writing, createdAt: Date(timeIntervalSince1970: 0))
         #expect(PickyHubMeetingsPresentation.briefingState(of: firstWrite, postState: nil) == .writing(hasPost: false))
         #expect(!PickyHubMeetingsPresentation.BriefingState.writing(hasPost: false).canOpen)
+    }
+
+    /// Not written yet, the panel says what will happen: the dock offers it (automatic briefings off, the default), or it arrives by
+    /// itself, which the Host does only for a meeting with someone else in it. A failed run with no post asks again.
+    @Test func aBriefingNotWrittenYetSaysWhetherItIsOfferedOrWrittenByItself() {
+        let guests = PickyMeetingCalendarEvent(title: "t", start: Date(timeIntervalSince1970: 0), attendees: [PickyMeetingAttendee(name: "나", isSelf: true), PickyMeetingAttendee(name: "마야")])
+        let alone = PickyMeetingCalendarEvent(title: "t", start: Date(timeIntervalSince1970: 0), attendees: [PickyMeetingAttendee(name: "나", isSelf: true)])
+        func meeting(_ event: PickyMeetingCalendarEvent, failed: Bool = false) -> PickyMeetingSummary {
+            PickyMeetingSummary(
+                id: "m", title: "t", source: .planned, status: .planned, event: event,
+                briefingFailure: failed ? PickyMeetingBriefingFailure(at: Date(timeIntervalSince1970: 0), reason: "x") : nil, createdAt: Date(timeIntervalSince1970: 0))
+        }
+        let asking = PickyMeetingSettings(transcriber: "apple", briefingLeadMinutes: 15)
+        let automatic = PickyMeetingSettings(transcriber: "apple", briefingAuto: true, briefingLeadMinutes: 15)
+        #expect(PickyHubMeetingsPresentation.briefingState(of: meeting(guests), postState: nil, settings: asking) == .offered(leadMinutes: 15))
+        #expect(PickyHubMeetingsPresentation.briefingState(of: meeting(guests), postState: nil, settings: automatic) == .automatic(leadMinutes: 15))
+        #expect(PickyHubMeetingsPresentation.briefingState(of: meeting(alone), postState: nil, settings: automatic) == .offered(leadMinutes: 15))
+        #expect(PickyHubMeetingsPresentation.briefingState(of: meeting(guests), postState: nil, settings: PickyMeetingSettings(transcriber: "apple", briefings: false)) == .none)
+        #expect(PickyHubMeetingsPresentation.briefingState(of: meeting(guests, failed: true), postState: nil, settings: automatic) == .failed)
+        // The list row adds a line only for a briefing that exists, is being written, or failed.
+        #expect(PickyHubMeetingsPresentation.BriefingState.offered(leadMinutes: 15).labelKey == nil)
+        #expect(PickyHubMeetingsPresentation.BriefingState.failed.labelKey != nil)
+        #expect(PickyHubMeetingsPresentation.BriefingState.offered(leadMinutes: 15).canPrepare)
+        #expect(!PickyHubMeetingsPresentation.BriefingState.arrived.canPrepare)
     }
 
     @Test func theBriefingLeadMenuListsTheHostsValueEvenWhenItIsNotAPreset() {

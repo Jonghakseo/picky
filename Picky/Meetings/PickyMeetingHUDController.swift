@@ -210,7 +210,8 @@ final class PickyMeetingHUDController {
         }
         switch row {
         case .meeting(let choice):
-            guard let phase = PickyMeetingPresentationBuilder.dockPhase(for: choice, live: liveSnapshot(for: choice.meeting.id), now: now) else {
+            guard let phase = PickyMeetingPresentationBuilder.dockPhase(
+                for: choice, live: liveSnapshot(for: choice.meeting.id), settings: store.settings, now: now) else {
                 clearDock()
                 return
             }
@@ -259,7 +260,8 @@ final class PickyMeetingHUDController {
             onBriefing: { [weak self] in
                 guard let briefingItemID else { return }
                 self?.environment.openInboxItem(briefingItemID)
-            }
+            },
+            onPrepareBriefing: { [weak self] in self?.prepareBriefing(id) }
         )
     }
 
@@ -369,7 +371,7 @@ final class PickyMeetingHUDController {
         let presentation = PickyMeetingPresentationBuilder.card(
             for: meeting, detail: store.details[id], live: liveSnapshot(for: id),
             groqFinishedMilliseconds: coordinator.groqFinishedMilliseconds[id],
-            pickleTitle: environment.pickleTitle, handoverNext: handoverNext, briefingBody: briefingBody, now: now
+            pickleTitle: environment.pickleTitle, handoverNext: handoverNext, briefingBody: briefingBody, settings: store.settings, now: now
         )
         guard let presentation else {
             // Failed meetings, or a finished one whose notes are still loading, have no card to show yet.
@@ -447,6 +449,10 @@ final class PickyMeetingHUDController {
             guard let id = self?.openCardMeetingID, let briefingID = self?.store.meeting(id: id)?.briefingItemId else { return }
             self?.environment.openInboxItem(briefingID)
         }
+        callbacks.onPrepareBriefing = { [weak self] in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.prepareBriefing(id)
+        }
         callbacks.onKeepRecording = { [weak self] nextID in self?.declineHandover(nextID) }
         callbacks.onSwitchRecording = { [weak self] nextID in self?.switchRecording(to: nextID) }
         return callbacks
@@ -459,6 +465,12 @@ final class PickyMeetingHUDController {
             let meeting = try await store.startRecording()
             self?.openCard(meeting.id)
         }
+    }
+
+    /// "브리핑 준비" or "다시 준비" on the upcoming row or the card: the Host writes it now; the row and the card follow the meeting's
+    /// `briefingWriting`, then its post (or `briefingFailure`).
+    private func prepareBriefing(_ id: String) {
+        run { try await $0.prepareBriefing(id) }
     }
 
     /// "기록 시작" on the upcoming row: records the planned meeting itself, so its notes and actions land on it.

@@ -234,6 +234,8 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     transcriber: MeetingTranscriberSchema.optional(),
     calendarSync: z.boolean().optional(),
     briefings: z.boolean().optional(),
+    /** Write each briefing by itself; off, a briefing is written only when the user asks. */
+    briefingAuto: z.boolean().optional(),
     briefingLeadMinutes: z.number().int().min(1).max(120).optional(),
     /** Replaces the standing briefing instructions; empty text clears them. */
     briefingInstructions: z.string().max(MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS).optional(),

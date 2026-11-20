@@ -148,25 +148,12 @@ struct PickyMeetingCardView: View {
 
     private func upcomingBody(_ upcoming: PickyMeetingCardUpcoming) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            if let briefing = upcoming.briefing {
+            if upcoming.briefing != .off {
                 Text(verbatim: L10n.t("meeting.card.upcoming.briefing"))
                     .pickyFont(size: 11, weight: .semibold)
                     .foregroundStyle(DS.Colors.textTertiary)
                     .padding(.top, 2) // design-token-exception: caption sits 2pt under the stack's 8pt spacing
-                if let preview = briefing.preview {
-                    PickyMainAgentMarkdownText(markdown: preview, density: .compact)
-                }
-                Button(action: callbacks.onOpenBriefing) {
-                    HStack(spacing: 4) {
-                        Text(verbatim: L10n.t("meeting.card.upcoming.openBriefing"))
-                        Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph beside 11pt link text.
-                    }
-                    .pickyFont(size: 11, weight: .semibold)
-                    .foregroundStyle(DS.Colors.accentText)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .hoverAffordance()
+                briefingSection(upcoming)
             }
             HStack(spacing: DS.Spacing.space2) {
                 switch PickyMeetingCardPolicy.recordControl(upcoming) {
@@ -190,6 +177,52 @@ struct PickyMeetingCardView: View {
             .padding(.top, DS.Spacing.space1)
         }
         .padding(DS.Spacing.space3 + 2)
+    }
+
+    /// The briefing under its caption: the first lines and a link once it is ready; what it gathers and "브리핑 준비" while it is only
+    /// offered; a line while it is written; why it could not be, with "다시 준비". Before the record window "브리핑 준비" is the card's
+    /// main answer, so it is the primary button; inside it, recording stays the primary one.
+    @ViewBuilder private func briefingSection(_ upcoming: PickyMeetingCardUpcoming) -> some View {
+        switch upcoming.briefing {
+        case .ready:
+            if let preview = upcoming.briefingPreview {
+                PickyMainAgentMarkdownText(markdown: preview, density: .compact)
+            }
+            Button(action: callbacks.onOpenBriefing) {
+                HStack(spacing: DS.Spacing.space1) {
+                    Text(verbatim: L10n.t("meeting.card.upcoming.openBriefing"))
+                    Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph beside 11pt link text.
+                }
+                .pickyFont(size: 11, weight: .semibold)
+                .foregroundStyle(DS.Colors.accentText)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .hoverAffordance()
+        case .offered:
+            briefingNote(L10n.t("meeting.card.upcoming.briefing.offer"), color: DS.Colors.textBody)
+            PickyMeetingCardButton(
+                title: L10n.t("meeting.dock.briefing.prepare"), symbol: "sparkles", role: upcoming.canRecordNow ? .secondary : .primary,
+                action: callbacks.onPrepareBriefing)
+        case .preparing:
+            HStack(spacing: DS.Spacing.space2) {
+                ProgressView().controlSize(.small)
+                briefingNote(L10n.t("meeting.card.upcoming.briefing.preparing"), color: DS.Colors.textBody)
+            }
+        case .failed:
+            briefingNote(L10n.t("meeting.card.upcoming.briefing.failed"), color: DS.Colors.cautionText)
+            PickyMeetingCardButton(
+                title: L10n.t("meeting.dock.briefing.retry"), symbol: "arrow.clockwise", role: .secondary, action: callbacks.onPrepareBriefing)
+        case .off:
+            EmptyView()
+        }
+    }
+
+    private func briefingNote(_ text: String, color: Color) -> some View {
+        Text(verbatim: text)
+            .pickyFont(size: 12.5)
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var callBody: some View {

@@ -57,6 +57,8 @@ struct PickyHubMeetingDetailView: View {
         var startRecording: () -> Void = {}
         /// A planned meeting: open its briefing post in the mailbox.
         var openBriefing: () -> Void = {}
+        /// A planned meeting: write its briefing now ("지금 준비", "다시 준비").
+        var prepareBriefing: () -> Void = {}
         /// A meeting being recorded: open its card in the dock. Nil where the app cannot (renders, tests): the button is left out.
         var openMeetingCard: (() -> Void)? = nil
         /// A meeting being recorded: the capture's own recording time, the clock the dock and the card show. Nil where the app has no
@@ -336,7 +338,9 @@ struct PickyHubMeetingDetailView: View {
                             control: PickyHubMeetingsPresentation.plannedRecordControl(summary, now: now ?? timeline.date),
                             autoRecord: summary.recordsAutomatically,
                             isStarting: busy.contains(PickyHubMeetingsBusy.start),
+                            isPreparingBriefing: busy.contains(PickyHubMeetingsBusy.briefing),
                             onOpenBriefing: actions.openBriefing,
+                            onPrepareBriefing: actions.prepareBriefing,
                             onSetAutoRecord: actions.setAutoRecord,
                             onStart: actions.startRecording
                         )
@@ -729,6 +733,7 @@ enum PickyHubMeetingsBusy {
     static let materials = "materials"
     static let rename = "rename"
     static let voiceName = "voiceName"
+    static let briefing = "briefing"
 }
 
 // MARK: - Pieces
@@ -902,33 +907,42 @@ private struct PickyHubMeetingBanner: View {
     }
 }
 
-/// What a planned meeting offers before it starts: its briefing (a link to the post) and one way to record it. Inside the record
-/// window that is the button to start now; before it, the switch that records the meeting by itself when it starts.
+/// What a planned meeting offers before it starts: its briefing and one way to record it. The briefing line says what will happen to
+/// it (offered in the dock, written by itself) or where it is, with "지금 준비" while it is not written, the link once it is, and "다시
+/// 준비" after a failure. Inside the record window the recording is the button to start now; before it, the switch that records the
+/// meeting by itself when it starts.
 struct PickyHubMeetingPlannedPanel: View {
     let briefing: PickyHubMeetingsPresentation.BriefingState
     let control: PickyHubMeetingsPresentation.PlannedRecordControl
     let autoRecord: Bool
     let isStarting: Bool
+    var isPreparingBriefing = false
     let onOpenBriefing: () -> Void
+    var onPrepareBriefing: () -> Void = {}
     let onSetAutoRecord: (Bool) -> Void
     let onStart: () -> Void
 
     var body: some View {
         // A meeting that is over with no briefing has nothing left to offer, so the panel is not drawn at all.
-        if control != .none || briefing.labelKey != nil { panel }
+        if control != .none || briefing.panelText != nil { panel }
     }
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let key = briefing.labelKey {
-                HStack(spacing: 8) {
-                    Image(systemName: "doc.text").pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium).accessibilityHidden(true)
-                    Text(l10n: key)
-                    Spacer(minLength: 0)
-                    if briefing.canOpen { PickyHubTextLink(title: "hub.meetings.briefing.open", action: onOpenBriefing) }
+            if let text = briefing.panelText {
+                // One line where it fits; in a narrow pane the button goes under the sentence instead of breaking it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: DS.Spacing.space2) {
+                        briefingLine(text).fixedSize()
+                        Spacer(minLength: 0)
+                        briefingAction
+                    }
+                    VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+                        briefingLine(text)
+                        briefingAction
+                    }
                 }
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .frame(minHeight: PickyHubTheme.Control.minimumHeight)
                 .padding(.vertical, PickyHubTheme.Panel.rowVertical)
                 if control != .none { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
             }
@@ -959,6 +973,40 @@ struct PickyHubMeetingPlannedPanel: View {
         }
         .padding(.horizontal, PickyHubTheme.Panel.inset)
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+    }
+}
+
+extension PickyHubMeetingPlannedPanel {
+    fileprivate func briefingLine(_ text: String) -> some View {
+        HStack(spacing: DS.Spacing.space2) {
+            Image(systemName: briefingSymbol)
+                .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium)
+                .accessibilityHidden(true)
+            Text(verbatim: text)
+        }
+        .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+        .foregroundColor(briefing == .failed ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.textSecondary)
+    }
+
+    private var briefingSymbol: String {
+        switch briefing {
+        case .writing: "hourglass"
+        case .failed: "exclamationmark.triangle"
+        default: "doc.text"
+        }
+    }
+
+    @ViewBuilder fileprivate var briefingAction: some View {
+        if briefing.canPrepare {
+            PickyHubButton(
+                title: briefing == .failed ? "hub.meetings.briefing.retry" : "hub.meetings.briefing.prepare",
+                role: .secondary, systemImage: briefing == .failed ? "arrow.clockwise" : "sparkles",
+                isBusy: isPreparingBriefing, action: onPrepareBriefing
+            )
+            .fixedSize()
+        } else if briefing.canOpen {
+            PickyHubTextLink(title: "hub.meetings.briefing.open", action: onOpenBriefing)
+        }
     }
 }
 

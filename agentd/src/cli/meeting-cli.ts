@@ -460,6 +460,7 @@ export interface MeetingSettingsOptions {
   transcriber?: string;
   calendarSync?: string;
   briefings?: string;
+  briefAuto?: string;
   briefLead?: string;
   briefInstructions?: string;
   detectCalls?: string;
@@ -472,6 +473,7 @@ export function buildMeetingSettingsCommand(options: MeetingSettingsOptions): Me
     ...(options.transcriber !== undefined ? { transcriber: parseMeetingTranscriber(options.transcriber) } : {}),
     ...(options.calendarSync !== undefined ? { calendarSync: parseOnOff(options.calendarSync, "--calendar-sync") } : {}),
     ...(options.briefings !== undefined ? { briefings: parseOnOff(options.briefings, "--briefings") } : {}),
+    ...(options.briefAuto !== undefined ? { briefingAuto: parseOnOff(options.briefAuto, "--brief-auto") } : {}),
     ...(options.briefLead !== undefined ? { briefingLeadMinutes: parseBriefLead(options.briefLead) } : {}),
     ...(options.briefInstructions !== undefined ? { briefingInstructions: parseBriefText(options.briefInstructions, "--brief-instructions") } : {}),
     ...(options.detectCalls !== undefined ? { detectCalls: parseOnOff(options.detectCalls, "--detect-calls") } : {}),
@@ -1050,7 +1052,8 @@ Examples:
     .option("--transcriber <name>", "Final transcriber for new meetings: apple, groq, or groq:<model>. The live text while recording is always Apple")
     .option("--calendar-sync <on|off>", "Read upcoming events from the connected Google Calendar into planned meetings")
     .option("--briefings <on|off>", "Write a briefing before planned meetings that have attendees")
-    .option("--brief-lead <duration>", "How long before the start a briefing arrives, 1 to 120 minutes, such as 10m or 1h")
+    .option("--brief-auto <on|off>", "Write each briefing by itself. Off (the default): the dock offers it before the meeting, and meeting-brief writes one now")
+    .option("--brief-lead <duration>", "How long before the start a briefing arrives (or, with --brief-auto off, is offered), 1 to 120 minutes, such as 10m or 1h")
     .option("--brief-instructions <text>", "What every briefing should look into or look like, in the user's words (an empty text \"\" clears it). With it, every briefing is gathered by a Task")
     .option("--detect-calls <on|off>", "The app asks whether to record when a call app starts using the microphone")
     .option("--live-candidates <on|off>", "While recording, look for promises in the live transcript about every two minutes")
@@ -1068,6 +1071,7 @@ export function describeSettings(settings: MeetingSettings | undefined): string 
     `transcriber: ${settings.transcriber}`,
     `calendar-sync: ${onOff(settings.calendarSync)}`,
     `briefings: ${onOff(settings.briefings)}`,
+    `brief-auto: ${onOff(settings.briefingAuto)}`,
     `brief-lead: ${settings.briefingLeadMinutes}m`,
     `brief-instructions: ${settings.briefingInstructions.trim() === "" ? "(none)" : settings.briefingInstructions.trim()}`,
     `detect-calls: ${onOff(settings.detectCalls)}`,

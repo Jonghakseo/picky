@@ -477,6 +477,7 @@ struct CompanionPanelSettingsView: View {
                 PickyHubMeetingTranscriberSettingsCard(store: meetings)
                     .id(PickyHubSettingsLeaf.meetingTranscriber.scrollTargetID)
                 PickyHubMeetingAutomationSettingsCard(store: meetings)
+                    .id(PickyHubSettingsLeaf.meetingHelpers.scrollTargetID)
             }
 
             PickyHubSettingsCard("settings.voice.card.tts") {

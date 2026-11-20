@@ -129,7 +129,12 @@ private struct PickyHubMeetingsContent: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: PickyHubTheme.Spacing.related) {
-                PickyHubMeetingSettingsButton { navigator.showSettings(group: PickyHubSettingsLeaf.meetingTranscriber.group, leaf: .meetingTranscriber) }
+                PickyHubMeetingSettingsButton(title: "hub.meetings.helpers", systemImage: "wand.and.stars", showsTitle: !isCompact) {
+                    navigator.showSettings(group: PickyHubSettingsLeaf.meetingHelpers.group, leaf: .meetingHelpers)
+                }
+                PickyHubMeetingSettingsButton(title: "hub.meetings.settings", systemImage: "gearshape", showsTitle: !isCompact) {
+                    navigator.showSettings(group: PickyHubSettingsLeaf.meetingTranscriber.group, leaf: .meetingTranscriber)
+                }
                 // While the list is empty the empty state carries the import button; two of the same would only compete.
                 if !store.meetings.isEmpty {
                     PickyHubButton(
@@ -732,8 +737,13 @@ private struct PickyHubMeetingsContent: View {
     }
 }
 
-/// "회의 설정" in the page header: quiet, because the settings are not the page's job. It opens Settings at the meeting transcriber card.
+/// "회의 도우미" and "회의 설정" in the page header: quiet, because the settings are not the page's job. Each opens Settings at its card
+/// (the meeting helpers, the meeting transcriber). In a narrow window only the symbols show, with the name as help and for VoiceOver,
+/// so the header keeps room for its subtitle.
 private struct PickyHubMeetingSettingsButton: View {
+    let title: PickyL10nKey
+    let systemImage: String
+    var showsTitle = true
     let action: () -> Void
     @State private var isHovering = false
     @FocusState private var isFocused: Bool
@@ -741,12 +751,14 @@ private struct PickyHubMeetingSettingsButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: "gearshape")
+                Image(systemName: systemImage)
                     .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium)
                     .accessibilityHidden(true)
-                Text(l10n: "hub.meetings.settings")
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                    .fixedSize(horizontal: false, vertical: true)
+                if showsTitle {
+                    Text(l10n: title)
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .foregroundColor(isHovering ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
             .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
@@ -761,6 +773,8 @@ private struct PickyHubMeetingSettingsButton: View {
         .focused($isFocused)
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
         .onHover { isHovering = $0 }
+        .help(showsTitle ? "" : title.resolved)
+        .accessibilityLabel(title.resolved)
         .fixedSize()
     }
 }

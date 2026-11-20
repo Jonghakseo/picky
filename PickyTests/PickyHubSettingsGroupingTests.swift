@@ -99,9 +99,9 @@ struct PickyHubSettingsGroupingTests {
         )
     }
 
-    @Test func theMeetingsSettingsButtonReachesTheMeetingTranscriberCardInTheVoiceGroup() throws {
+    @Test(arguments: [PickyHubSettingsLeaf.meetingTranscriber, .meetingHelpers])
+    func theMeetingsPageButtonsReachTheirMeetingCardInTheVoiceGroup(_ leaf: PickyHubSettingsLeaf) throws {
         let navigator = PickyHubNavigator()
-        let leaf = PickyHubSettingsLeaf.meetingTranscriber
         navigator.showSettings(group: leaf.group, leaf: leaf)
 
         #expect(navigator.selectedPage == .settings)
@@ -111,8 +111,8 @@ struct PickyHubSettingsGroupingTests {
         var renderedState = PickyHubSettingsNavigationState()
         #expect(renderedState.apply(request) == leaf.scrollTargetID)
         // Its anchor is its own: no other leaf and no group scrolls to the same place.
-        let others: [PickyHubSettingsLeaf] = [.cursorBubbles, .notifications, .builtinTools, .mainAgentName]
-        #expect(!others.map(\.scrollTargetID).contains(leaf.scrollTargetID))
+        let all: [PickyHubSettingsLeaf] = [.cursorBubbles, .notifications, .builtinTools, .mainAgentName, .meetingTranscriber, .meetingHelpers, .taskModels]
+        #expect(!all.filter { $0 != leaf }.map(\.scrollTargetID).contains(leaf.scrollTargetID))
         #expect(!PickyHubSettingsGroup.allCases.map(\.id).contains(leaf.scrollTargetID))
     }
 

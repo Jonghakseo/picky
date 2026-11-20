@@ -46,7 +46,10 @@ enum PickyHUDKeyboardLease {
 
     /// The panel gave up typing (its card closed, or the dock was minimized).
     static func yield(from panel: NSPanel) {
-        guard let app = previousApp else { return }
+        guard let app = previousApp else {
+            handKeyToOrdinaryWindow(from: panel)
+            return
+        }
         // The user works in another Picky window, or already went to another app.
         if let key = NSApp.keyWindow, key !== panel { return }
         previousPID.withLock { $0 = nil }
@@ -56,7 +59,23 @@ enum PickyHUDKeyboardLease {
         PickyHUDFocusDiagnostics.record("keyboard returned to \(app.bundleIdentifier ?? "?"): accepted=\(activated)")
     }
 
-    /// The lease ends when the user leaves Picky, or starts working in one of its ordinary windows (the Hub).
+    /// An ordinary Picky window: the Hub, or a titled viewer at the normal level (review, report, tool history).
+    /// The viewers are panels that cannot become main, so `canBecomeMain` alone misses them. HUD panels and the
+    /// popovers they open are neither titled nor main, and keep the lease.
+    static func isOrdinaryWindow(_ window: NSWindow) -> Bool {
+        if window is PickyHUDPanel { return false }
+        return window.canBecomeMain || (window.level == .normal && window.styleMask.contains(.titled))
+    }
+
+    /// The card closed with nobody to return to because the user opened an ordinary Picky window from it. The
+    /// HUD panel would keep the keyboard and typed keys would go nowhere, so that window takes it.
+    private static func handKeyToOrdinaryWindow(from panel: NSPanel) {
+        guard frontmostIsPicky, NSApp.keyWindow === panel else { return }
+        NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeKey && isOrdinaryWindow($0) }?.makeKey()
+    }
+
+    /// The lease ends when the user leaves Picky, or starts working in one of its ordinary windows (the Hub, the
+    /// review window). Handing activation back after that would push the window behind the other app.
     private static func observeEndOfLeaseIfNeeded() {
         guard observers.isEmpty else { return }
         let center = NotificationCenter.default
@@ -66,7 +85,7 @@ enum PickyHUDKeyboardLease {
             },
             center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { notification in
                 MainActor.assumeIsolated {
-                    guard let window = notification.object as? NSWindow, window.canBecomeMain else { return }
+                    guard let window = notification.object as? NSWindow, isOrdinaryWindow(window) else { return }
                     previousPID.withLock { $0 = nil }
                 }
             },

@@ -3,7 +3,6 @@ import { rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
   MeetingAction,
-  MeetingActionOwner,
   MeetingAttendee,
   MeetingAudioRole,
   MeetingBriefer,
@@ -31,20 +30,11 @@ import {
   removeMeetingFolder,
   type MeetingFolder,
 } from "./meeting-folders.js";
-import {
-  defaultMeetingTitle,
-  handoffInstructions,
-  handoffTitle,
-  HANDOFF_CONTEXT_MAX_CHARS,
-  movedMeetingStart,
-  HANDOFF_CONTEXT_WINDOW_MS,
-  transcriptionVocabulary,
-  transcriptText,
-  type HandoffAction,
-} from "./meeting-policy.js";
+import { defaultMeetingTitle, movedMeetingStart, transcriptionVocabulary, transcriptText } from "./meeting-policy.js";
+import { actionOwner, MeetingActions, type MeetingPickles } from "./meeting-actions.js";
 import { MeetingError } from "./meeting-error.js";
 import { MeetingImporter, TEXT_TRANSCRIBER } from "./meeting-import.js";
-import { longestDuration, toAction, toEvent, toRun } from "./meeting-mappers.js";
+import { longestDuration, toEvent, toRun } from "./meeting-mappers.js";
 import { contextTerms, meetingContext } from "../domain/meeting-context.js";
 import type { MeetingMaterialReader } from "../domain/meeting-material.js";
 import { MeetingDocuments } from "./meeting-documents.js";
@@ -55,7 +45,6 @@ import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
 import { flagUnclearSegments, readableSegments, type UnclearTextContext } from "./meeting-transcript-quality.js";
 import { RemoteTurnOrigins } from "./remote-turn-origins.js";
 import {
-  type MeetingActionRecord,
   type MeetingAudioRecord,
   type MeetingEventRecord,
   type MeetingPatch,
@@ -65,7 +54,7 @@ import {
 } from "./meeting-store.js";
 
 export { MeetingError };
-export type { CalendarSyncResult, MeetingMailbox };
+export type { CalendarSyncResult, MeetingMailbox, MeetingPickles };
 
 export interface MeetingsSnapshot {
   revision: number;
@@ -114,13 +103,6 @@ export interface MeetingCommandResult {
   excludedSeries?: MeetingExcludedSeries[];
 }
 
-/** How the Host starts a Pickle for meeting actions (`PickleCreator.create` in the real Host). */
-export interface MeetingPickles {
-  create(request: { title: string; instructions: string; cwd: string }): Promise<{ sessionId: string }>;
-  /** The folder a Pickle starts in when the command names none. */
-  defaultCwd(): string;
-}
-
 export interface MeetingServiceOptions {
   store: MeetingStore;
   /** `<appSupportDir>/Host/meetings`. */
@@ -161,12 +143,6 @@ const canSummarizeAgain = (record: MeetingRecord): boolean =>
   record.visibleRunId !== undefined && (record.status === "ready" || record.status === "failed" || record.status === "summarizing");
 
 const normalizeTitle = (title: string): string => title.replace(/\s+/g, " ").trim().toLowerCase();
-
-/** An action's owner fields: a name only for someone else. */
-function actionOwner(owner: MeetingActionOwner, ownerName: string | undefined): { owner: MeetingActionOwner; ownerName?: string } {
-  const name = owner === "other" ? ownerName?.trim() : undefined;
-  return name ? { owner, ownerName: name } : { owner };
-}
 
 /** Every command but the handoff, the import, the calendar sync, and the briefing runs inside the line of changes (those do their slow work outside it). */
 type LineCommandType = Exclude<MeetingCommand["type"], "handOffMeetingActions" | "importMeeting" | "syncMeetingCalendar" | "listCalendarEvents" | "writeMeetingBriefing">;
@@ -222,6 +198,8 @@ export class MeetingService {
   private readonly documents: MeetingDocuments;
   /** The recurring events the user took out of meeting mode (`meeting-series.ts`). */
   private readonly series: MeetingSeriesExclusions;
+  /** A meeting's action list and handing actions to Pickles (`meeting-actions.ts`). */
+  private readonly actionList: MeetingActions;
 
   constructor(private readonly options: MeetingServiceOptions) {
     this.now = options.now ?? Date.now;
@@ -262,6 +240,15 @@ export class MeetingService {
         patch: (record, patch) => this.patch(record, patch),
         detail: (record) => this.detail(record),
         briefingMaterialChanged: (record) => this.planner.materialChanged(record),
+      },
+    });
+    this.actionList = new MeetingActions({
+      store: options.store, pickles: options.pickles, folderExists: options.folderExists, now: this.now,
+      port: {
+        line: (work) => this.serialize(work),
+        patch: (record, patch) => this.patch(record, patch),
+        detail: (record) => this.detail(record),
+        resolve: (reference) => this.resolve(reference),
       },
     });
     this.importer = new MeetingImporter({
@@ -424,7 +411,7 @@ export class MeetingService {
       return Promise.reject(new MeetingError("meetingCallerRejected", `${command.type} may be sent only by the meeting worker that registered meetingWorker.`));
     }
     // A handoff makes Pickles, which takes seconds: it claims inside the line of changes and applies inside it, but waits for the Pickles outside.
-    if (command.type === "handOffMeetingActions") return this.handOff(command);
+    if (command.type === "handOffMeetingActions") return this.actionList.handOff(command);
     // An import hashes and copies a file that may be gigabytes, so only its commit runs inside the line.
     if (command.type === "importMeeting") return this.importer.importFile(command, context.remote === true);
     // The calendar and the briefing writer are the primary's: they are asked outside the line, and only their results come back through it.
@@ -471,11 +458,11 @@ export class MeetingService {
     setMeetingMemo: (command) => ({ meeting: this.documents.setMemo(this.resolve(command.meetingId), command) }),
     finishMeetingTranscriptWithApple: (command) => ({ meeting: this.finishWithApple(this.resolve(command.meetingId)) }),
 
-    listMeetingActions: (command) => ({ actions: this.actions(this.resolve(command.meetingId).id) }),
-    addMeetingAction: (command) => ({ actions: this.addAction(this.resolve(command.meetingId), command) }),
-    editMeetingAction: (command) => ({ actions: this.editAction(this.resolve(command.meetingId), command) }),
-    setMeetingActionDone: (command) => ({ actions: this.setActionDone(this.resolve(command.meetingId), command.number, command.done) }),
-    removeMeetingAction: (command) => ({ actions: this.removeAction(this.resolve(command.meetingId), command.number) }),
+    listMeetingActions: (command) => ({ actions: this.actionList.list(this.resolve(command.meetingId).id) }),
+    addMeetingAction: (command) => ({ actions: this.actionList.add(this.resolve(command.meetingId), command) }),
+    editMeetingAction: (command) => ({ actions: this.actionList.edit(this.resolve(command.meetingId), command) }),
+    setMeetingActionDone: (command) => ({ actions: this.actionList.setDone(this.resolve(command.meetingId), command.number, command.done) }),
+    removeMeetingAction: (command) => ({ actions: this.actionList.remove(this.resolve(command.meetingId), command.number) }),
 
     deleteMeeting: async (command) => this.deleteMeeting(this.resolve(command.meetingId)),
     deleteMeetingAudio: async (command) => ({ meeting: await this.deleteAudio(this.resolve(command.meetingId)) }),
@@ -612,10 +599,6 @@ export class MeetingService {
     return this.detail(this.store.getMeeting(record.id)!);
   }
 
-  private actions(meetingId: string): MeetingAction[] {
-    return this.store.actionsFor(meetingId).map(toAction);
-  }
-
   /** `latest` is the most recently started recorded or imported meeting. A pasted `picky://meeting/<id>` link names its meeting. */
   private resolve(reference: string): MeetingRecord {
     const record = this.store.meetingByReference(reference);
@@ -700,7 +683,7 @@ export class MeetingService {
       })),
       folder: folder.root,
       ...(notes ? { notes: { summary: notes.summary, decisions: notes.decisions, runId: notes.runId, createdAt: iso(notes.createdAt) } } : {}),
-      actions: this.actions(record.id),
+      actions: this.actionList.list(record.id),
       runs: this.store.runsFor(record.id).map(toRun),
       ...(record.memo ? { memo: record.memo } : {}),
       ...(record.context ? { context: record.context } : {}),
@@ -1248,172 +1231,14 @@ export class MeetingService {
   }
 
 
-  // MARK: Actions
-
-  private addAction(record: MeetingRecord, command: Extract<MeetingCommand, { type: "addMeetingAction" }>): MeetingAction[] {
-    const number = record.nextActionNumber;
-    this.store.transaction(() => {
-      this.store.saveAction({
-        meetingId: record.id, number, title: command.title, ...actionOwner(command.owner ?? "me", command.ownerName), status: "open", updatedAt: this.now(),
-        ...(command.evidenceMs !== undefined ? { evidenceMs: command.evidenceMs } : {}),
-      });
-      this.store.updateMeeting(record.id, { nextActionNumber: number + 1 });
-    });
-    this.patch(record, {});
-    return this.actions(record.id);
-  }
-
-  private editAction(record: MeetingRecord, command: Extract<MeetingCommand, { type: "editMeetingAction" }>): MeetingAction[] {
-    const action = this.requireAction(record.id, command.number);
-    if (action.status !== "open") throw new MeetingError("meetingActionBusy", `Action ${action.number} is ${action.status}; only an open action can be edited.`);
-    const { ownerName: _previousName, ...rest } = action;
-    const owner = command.owner !== undefined ? actionOwner(command.owner, command.ownerName) : actionOwner(action.owner, action.ownerName);
-    this.store.saveAction({ ...rest, title: command.title ?? action.title, ...owner, updatedAt: this.now() });
-    this.patch(record, {});
-    return this.actions(record.id);
-  }
-
-  private setActionDone(record: MeetingRecord, number: number, done: boolean): MeetingAction[] {
-    const action = this.requireAction(record.id, number);
-    if (action.status === "handing") throw new MeetingError("meetingActionBusy", `Action ${action.number} is being handed off.`);
-    if (done && action.status !== "done") {
-      this.store.saveAction({ ...action, status: "done", updatedAt: this.now() });
-    } else if (!done && action.status === "done") {
-      const { pickleSessionId: _pickle, reason: _reason, ...rest } = action;
-      this.store.saveAction({ ...rest, status: "open", updatedAt: this.now() });
-    }
-    this.patch(record, {});
-    return this.actions(record.id);
-  }
-
-  /** `removeMeetingAction`: the action leaves the list for good. One a Pickle has, or is about to get, stays until that ends. */
-  private removeAction(record: MeetingRecord, number: number): MeetingAction[] {
-    const action = this.requireAction(record.id, number);
-    if (action.status === "handing") throw new MeetingError("meetingActionBusy", `Action ${action.number} is being handed off.`);
-    if (action.status === "running") throw new MeetingError("meetingActionBusy", `A Pickle is working on action ${action.number}. Mark it done, or remove it once the Pickle has finished.`);
-    this.store.removeAction(record.id, number, this.now());
-    this.patch(record, {});
-    return this.actions(record.id);
-  }
-
-  private requireAction(meetingId: string, number: number): MeetingActionRecord {
-    const action = this.store.getAction(meetingId, number);
-    if (!action) throw new MeetingError("meetingNotFound", `Action ${number} was not found in this meeting.`);
-    return action;
-  }
-
-  // MARK: Handoff
-
-  /**
-   * Claims the actions at once (`handing`), so a second click or a CLI call at the same moment finds them taken, then makes the
-   * Pickles outside the line of changes, writing each one's actions down as its Pickle appears. A Pickle that cannot be made sends its
-   * actions back to `open` with the reason; a Host that stops midway sends the unfinished ones back at its next start.
-   */
-  private async handOff(command: Extract<MeetingCommand, { type: "handOffMeetingActions" }>): Promise<MeetingCommandResult> {
-    const claim = await this.serialize(() => this.claimActions(command));
-    const cwd = command.cwd ?? this.options.pickles.defaultCwd();
-    const groups = command.mode === "each" ? claim.actions.map((action) => [action]) : [claim.actions];
-
-    // The Pickles are made one after the other, outside the line of changes: each takes seconds and other commands must not wait for them.
-    // Each group is written down inside the line as soon as its Pickle exists, so a completion or deletion that arrives while the later
-    // Pickles are still being made already finds its actions `running` with their session.
-    const outcomes: Array<{ numbers: number[]; sessionId?: string; error?: string }> = [];
-    for (const group of groups) {
-      const numbers = group.map((action) => action.number);
-      let outcome: { numbers: number[]; sessionId?: string; error?: string };
-      try {
-        // The sentence the app recognizes (`PickyMeetingFailureCopy`): it shows the folder by name and offers another one.
-        if (this.options.folderExists?.(cwd) === false) throw new Error(`Working folder does not exist: ${cwd}`);
-        const created = await this.options.pickles.create({
-          title: handoffTitle(claim.title, group),
-          instructions: handoffInstructions({ id: claim.meetingId, title: claim.title, ...(claim.notes ? { summary: claim.notes.summary, decisions: claim.notes.decisions } : {}) }, group),
-          cwd,
-        });
-        outcome = { numbers, sessionId: created.sessionId };
-      } catch (error) {
-        outcome = { numbers, error: error instanceof Error ? error.message : String(error) };
-      }
-      outcomes.push(outcome);
-      await this.serialize(() => this.commitHandoffGroup(claim.meetingId, outcome));
-    }
-    const started = outcomes.filter((outcome): outcome is { numbers: number[]; sessionId: string } => outcome.sessionId !== undefined);
-    if (started.length === 0) {
-      throw new MeetingError("meetingWriteFailed", `The Pickle could not be created: ${outcomes[0]?.error ?? "unknown error"}`);
-    }
-    return this.serialize(() => {
-      const current = this.store.getMeeting(claim.meetingId);
-      return {
-        pickles: started.map((outcome) => ({ numbers: outcome.numbers, sessionId: outcome.sessionId })),
-        ...(current ? { meeting: this.detail(current), actions: this.actions(claim.meetingId) } : {}),
-      };
-    });
-  }
-
-  /** One group's actions leave `handing`: `running` with the Pickle's session, or `open` again with the reason it could not be made. */
-  private commitHandoffGroup(meetingId: string, outcome: { numbers: number[]; sessionId?: string; error?: string }): void {
-    const at = this.now();
-    this.store.transaction(() => {
-      for (const number of outcome.numbers) {
-        const action = this.store.getAction(meetingId, number);
-        if (!action || action.status !== "handing") continue;
-        const { pickleSessionId: _pickle, reason: _reason, ...rest } = action;
-        this.store.saveAction(outcome.sessionId !== undefined
-          ? { ...rest, status: "running", pickleSessionId: outcome.sessionId, updatedAt: at }
-          : { ...rest, status: "open", reason: (outcome.error ?? "The Pickle could not be created.").slice(0, 500), updatedAt: at });
-      }
-    });
-    const current = this.store.getMeeting(meetingId);
-    if (current) this.patch(current, {});
-  }
-
-  /** Takes the actions: all must be `open`, and they become `handing` together or not at all. */
-  private async claimActions(command: Extract<MeetingCommand, { type: "handOffMeetingActions" }>): Promise<{ meetingId: string; title: string; notes: { summary: string; decisions: string[] } | undefined; actions: HandoffAction[] }> {
-    const record = this.resolve(command.meetingId);
-    const numbers = [...new Set(command.numbers)].sort((a, b) => a - b);
-    const actions = numbers.map((number) => this.requireAction(record.id, number));
-    const taken = actions.find((action) => action.status !== "open");
-    if (taken) throw new MeetingError("meetingActionBusy", `Action ${taken.number} is ${taken.status}, not open. Nothing was handed off.`);
-    const now = this.now();
-    this.store.transaction(() => {
-      for (const action of actions) this.store.saveAction({ ...action, status: "handing", updatedAt: now });
-    });
-    this.patch(record, {});
-    const notes = this.store.getNotes(record.id);
-    return {
-      meetingId: record.id,
-      title: this.store.getEvent(record.id)?.title ?? record.title,
-      notes: notes ? { summary: notes.summary, decisions: notes.decisions } : undefined,
-      actions: actions.map((action) => this.handoffAction(record, action)),
-    };
-  }
-
-  private handoffAction(record: MeetingRecord, action: MeetingActionRecord): HandoffAction {
-    let nearby: string | undefined;
-    if (action.evidenceMs !== undefined && record.visibleRunId !== undefined) {
-      const segments = this.store.segments(record.visibleRunId, { fromMs: Math.max(0, action.evidenceMs - HANDOFF_CONTEXT_WINDOW_MS), toMs: action.evidenceMs + HANDOFF_CONTEXT_WINDOW_MS });
-      const text = transcriptText(readableSegments(segments));
-      nearby = text.length > HANDOFF_CONTEXT_MAX_CHARS ? `${text.slice(0, HANDOFF_CONTEXT_MAX_CHARS)}…` : text;
-    }
-    return {
-      number: action.number, title: action.title, ...actionOwner(action.owner, action.ownerName),
-      ...(action.evidenceMs !== undefined ? { evidenceMs: action.evidenceMs } : {}),
-      ...(action.quote !== undefined ? { quote: action.quote } : {}),
-      ...(nearby ? { nearby } : {}),
-    };
-  }
+  // MARK: Pickles of meeting actions
 
   /** A Pickle finished: the actions it was running are done. Called by the Host's completion routing, before the completion goes anywhere else. */
   pickleCompleted(sessionId: string): Promise<void> {
     return this.serialize(async () => {
       // The turn is over, so it no longer came from the phone.
       this.remoteTurns.forget(sessionId);
-      const running = this.store.runningActionsOfPickle(sessionId);
-      if (running.length === 0) return;
-      const now = this.now();
-      this.store.transaction(() => {
-        for (const action of running) this.store.saveAction({ ...action, status: "done", updatedAt: now });
-      });
-      this.dirty = true;
+      if (this.actionList.pickleCompleted(sessionId)) this.dirty = true;
     });
   }
 
@@ -1421,16 +1246,7 @@ export class MeetingService {
   sessionDeleted(sessionId: string): Promise<void> {
     return this.serialize(async () => {
       this.remoteTurns.forget(sessionId);
-      const running = this.store.runningActionsOfPickle(sessionId);
-      if (running.length === 0) return;
-      const now = this.now();
-      this.store.transaction(() => {
-        for (const action of running) {
-          const { pickleSessionId: _pickle, ...rest } = action;
-          this.store.saveAction({ ...rest, status: "open", reason: "The Pickle was deleted.", updatedAt: now });
-        }
-      });
-      this.dirty = true;
+      if (this.actionList.sessionDeleted(sessionId)) this.dirty = true;
     });
   }
 

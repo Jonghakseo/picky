@@ -151,7 +151,7 @@ export interface MeetingServiceOptions {
 }
 
 const SEARCH_LIMIT = 200;
-const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "calendarSync", "briefings", "briefingLeadMinutes", "briefingInstructions", "detectCalls", "liveCandidates"];
+const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "calendarSync", "briefings", "briefingAuto", "briefingLeadMinutes", "briefingInstructions", "detectCalls", "liveCandidates"];
 /** The `host_meta` key of the one-time pass that marks unclear lines in transcripts stored before the policy existed. */
 const UNCLEAR_TEXT_PASS_KEY = "meeting-unclear-text-pass-v1";
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -504,6 +504,7 @@ export class MeetingService {
       transcriber: command.transcriber ?? before.transcriber,
       calendarSync: command.calendarSync ?? before.calendarSync,
       briefings: command.briefings ?? before.briefings,
+      briefingAuto: command.briefingAuto ?? before.briefingAuto,
       briefingLeadMinutes: command.briefingLeadMinutes ?? before.briefingLeadMinutes,
       briefingInstructions: command.briefingInstructions?.trim() ?? before.briefingInstructions,
       detectCalls: command.detectCalls ?? before.detectCalls,

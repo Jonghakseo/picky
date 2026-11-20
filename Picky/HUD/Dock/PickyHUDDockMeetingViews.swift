@@ -48,9 +48,9 @@ enum PickyHUDDockMeetingPhase: Equatable {
     /// step and offers the retry.
     case failed
     /// A planned meeting is about to start (or just did). `minutes` is how many whole minutes remain, 0 once it is due or past;
-    /// `hasBriefing` says its briefing post exists, so the row can open it. `canRecordNow` is the record window
-    /// (`PickyMeetingRecordWindow`): before it the row cannot start the recording.
-    case upcoming(minutes: Int, startsAt: Date, hasBriefing: Bool, canRecordNow: Bool)
+    /// `briefing` says whether the row opens the briefing, offers to prepare it, or shows it being prepared. `canRecordNow` is the
+    /// record window (`PickyMeetingRecordWindow`): before it the row cannot start the recording.
+    case upcoming(minutes: Int, startsAt: Date, briefing: PickyMeetingBriefingStatus, canRecordNow: Bool)
     /// A call app started using the microphone while nothing records: asks whether to record it. `appName` is the app's name.
     case detectedCall(appName: String)
 }
@@ -72,6 +72,8 @@ struct PickyHUDDockMeetingPresentation {
     let onStart: () -> Void
     /// Upcoming: open the briefing post in the mailbox.
     let onBriefing: () -> Void
+    /// Upcoming: "브리핑 준비" (or "다시 준비" after a failure) asks the Host to write the briefing now.
+    let onPrepareBriefing: () -> Void
 
     init(
         meetingID: String,
@@ -83,7 +85,8 @@ struct PickyHUDDockMeetingPresentation {
         onContinue: @escaping () -> Void = {},
         onSwitch: @escaping () -> Void = {},
         onStart: @escaping () -> Void = {},
-        onBriefing: @escaping () -> Void = {}
+        onBriefing: @escaping () -> Void = {},
+        onPrepareBriefing: @escaping () -> Void = {}
     ) {
         self.meetingID = meetingID
         self.title = title
@@ -95,6 +98,7 @@ struct PickyHUDDockMeetingPresentation {
         self.onSwitch = onSwitch
         self.onStart = onStart
         self.onBriefing = onBriefing
+        self.onPrepareBriefing = onPrepareBriefing
     }
 
     /// The row asks for a decision, so its second line shows at every size and the row is taller at S and M.
@@ -109,6 +113,7 @@ struct PickyHUDDockMeetingPresentation {
         case .switchRecording: onSwitch()
         case .start: onStart()
         case .briefing: onBriefing()
+        case .prepareBriefing: onPrepareBriefing()
         }
     }
 }
@@ -144,6 +149,7 @@ enum PickyHUDDockMeetingButtonRole: Equatable {
     case switchRecording
     case start
     case briefing
+    case prepareBriefing
 }
 
 struct PickyHUDDockMeetingButton: Equatable {
@@ -248,17 +254,25 @@ enum PickyHUDDockMeetingPolicy {
                 tone: .warning, glyph: .failed, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.failed")), compactTimer: nil, buttons: [],
                 needsDetailLine: true, extraActions: [open])
-        case .upcoming(let minutes, _, let hasBriefing, let canRecordNow):
-            let detail = Self.upcomingDetail(minutes: minutes, hasBriefing: hasBriefing)
+        case .upcoming(let minutes, _, let briefing, let canRecordNow):
+            let detail = Self.upcomingDetail(minutes: minutes, briefing: briefing)
             // "기록 시작" only inside the record window: earlier it would attach whatever is recorded now to a meeting that has not
-            // begun. "기록 안 함" is always there, so the row can be closed from the dock whether or not a briefing came.
+            // begun. "기록 안 함" is always there, so the row can be closed from the dock whether or not a briefing came. The briefing's
+            // button takes the first place, the one "브리핑" has once it is ready, so the row keeps its shape as the briefing moves on.
+            // Before the record window, "브리핑 준비" is the row's real answer, so it is the prominent one and comes last.
+            let prepare: PickyHUDDockMeetingButton? = briefing.canPrepare
+                ? button(
+                    .prepareBriefing, briefing == .failed ? "meeting.dock.briefing.retry" : "meeting.dock.briefing.prepare",
+                    symbol: briefing == .failed ? "arrow.clockwise" : "sparkles", prominent: !canRecordNow)
+                : nil
             var buttons: [PickyHUDDockMeetingButton] = []
-            if hasBriefing { buttons.append(button(.briefing, "meeting.dock.briefing", symbol: "doc.text", prominent: false)) }
+            if briefing == .ready { buttons.append(button(.briefing, "meeting.dock.briefing", symbol: "doc.text", prominent: false)) }
+            if canRecordNow, let prepare { buttons.append(prepare) }
             buttons.append(decline)
-            if canRecordNow { buttons.append(start) }
+            if canRecordNow { buttons.append(start) } else if let prepare { buttons.append(prepare) }
             return PickyHUDDockMeetingContent(
-                tone: .accent, glyph: .upcoming, title: title, detail: .text(detail), compactTimer: nil, buttons: buttons,
-                needsDetailLine: true, extraActions: [open])
+                tone: briefing == .failed ? .caution : .accent, glyph: .upcoming, title: title, detail: .text(detail), compactTimer: nil,
+                buttons: buttons, needsDetailLine: true, extraActions: [open])
         case .detectedCall(let appName):
             return PickyHUDDockMeetingContent(
                 tone: .accent, glyph: .call, title: PickyMeetingCopy("meeting.dock.detected.title", .string(appName)).text,
@@ -273,10 +287,18 @@ enum PickyHUDDockMeetingPolicy {
         }
     }
 
-    /// "10분 뒤 시작 · 브리핑 있어요": how long until the meeting, and whether it has a briefing.
-    static func upcomingDetail(minutes: Int, hasBriefing: Bool) -> PickyMeetingCopy {
-        if minutes <= 0 { return PickyMeetingCopy(hasBriefing ? "meeting.dock.upcoming.now.briefing" : "meeting.dock.upcoming.now") }
-        return PickyMeetingCopy(hasBriefing ? "meeting.dock.upcoming.briefing" : "meeting.dock.upcoming", .count(minutes))
+    /// "10분 뒤 시작 · 브리핑 있어요": how long until the meeting, and where its briefing stands. While the briefing asks for something
+    /// (prepare it, it is being prepared, it failed) the briefing comes first ("브리핑 준비할까요? · 10분 뒤"), so a narrow row cuts the
+    /// time and keeps the question.
+    static func upcomingDetail(minutes: Int, briefing: PickyMeetingBriefingStatus) -> PickyMeetingCopy {
+        let due = minutes <= 0
+        switch briefing {
+        case .off: return due ? PickyMeetingCopy("meeting.dock.upcoming.now") : PickyMeetingCopy("meeting.dock.upcoming", .count(minutes))
+        case .ready: return due ? PickyMeetingCopy("meeting.dock.upcoming.now.briefing") : PickyMeetingCopy("meeting.dock.upcoming.briefing", .count(minutes))
+        case .offered: return due ? PickyMeetingCopy("meeting.dock.upcoming.now.offer") : PickyMeetingCopy("meeting.dock.upcoming.offer", .count(minutes))
+        case .preparing: return due ? PickyMeetingCopy("meeting.dock.upcoming.now.preparing") : PickyMeetingCopy("meeting.dock.upcoming.preparing", .count(minutes))
+        case .failed: return due ? PickyMeetingCopy("meeting.dock.upcoming.now.failed") : PickyMeetingCopy("meeting.dock.upcoming.failed", .count(minutes))
+        }
     }
 
     /// Live words as one line: runs of whitespace collapse, empty text is no text.

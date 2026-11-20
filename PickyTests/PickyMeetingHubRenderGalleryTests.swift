@@ -331,6 +331,46 @@ struct PickyMeetingHubRenderGalleryTests {
                 .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
                 .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
             try write(listView, name: "list-upcoming", size: CGSize(width: 280, height: 300), dark: false, to: output)
+            // The "자동 브리핑" switch on the upcoming heading, at the list's width in a wide and a narrow window. The list sorts by the
+            // clock, so these meetings are planned from now to land in its upcoming section.
+            let fromNow = Date().addingTimeInterval(3_600)
+            let upcomingList = [
+                planned("p1", "디자인 리뷰", fromNow, briefing: "b1", auto: true),
+                planned("p2", "주간 1:1", fromNow.addingTimeInterval(86_400), briefing: "b2", auto: false),
+                planned("p3", "채용 면접", fromNow.addingTimeInterval(90_000), briefing: nil, auto: false),
+                summary(),
+            ]
+            for (name, listWidth) in [("list-auto-briefing", CGFloat(280)), ("list-auto-briefing-narrow", CGFloat(220))] {
+                for dark in [false, true] {
+                    let switchList = PickyHubMeetingsList(
+                        meetings: upcomingList, selectedID: "p1", searchText: .constant(""), searchPhase: .idle, onSelect: { _ in }, onOpenHit: { _ in },
+                        briefingStates: ["p1": .arrived, "p2": .scheduled], autoBriefing: false)
+                        .frame(width: listWidth, height: 300, alignment: .topLeading)
+                        .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+                        .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+                    try write(switchList, name: name, size: CGSize(width: listWidth, height: 300), dark: dark, to: output)
+                }
+            }
+            // The planned panel's briefing line in each state, at the pane width of a 1020pt and a 760pt window.
+            let states: [(String, PickyHubMeetingsPresentation.BriefingState, PickyHubMeetingsPresentation.PlannedRecordControl)] = [
+                ("offered", .offered(leadMinutes: 10), .autoRecordSwitch), ("automatic", .automatic(leadMinutes: 10), .autoRecordSwitch),
+                ("writing", .writing(hasPost: false), .autoRecordSwitch), ("scheduled", .scheduled, .autoRecordSwitch),
+                ("arrived", .arrived, .startNow), ("failed", .failed, .startNow),
+            ]
+            for pane in Self.panes {
+                let width = Self.paneWidth(pane) - PickyHubTheme.Spacing.cardInset * 2
+                let panels = VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Array(states.enumerated()), id: \.offset) { _, state in
+                        PickyHubMeetingPlannedPanel(
+                            briefing: state.1, control: state.2, autoRecord: false, isStarting: false,
+                            onOpenBriefing: {}, onSetAutoRecord: { _ in }, onStart: {})
+                    }
+                }
+                .frame(width: width)
+                .padding(PickyHubTheme.Spacing.cardInset)
+                .background(PickyHubTheme.Colors.canvas)
+                try write(panels, name: "planned-briefing-\(pane.name)", size: CGSize(width: width + PickyHubTheme.Spacing.cardInset * 2, height: 760), dark: false, to: output)
+            }
 
             let paneWidth = Self.paneWidth(spec)
             // Before the record window the panel offers the switch; from ten minutes before the start, the button.

@@ -295,16 +295,13 @@ struct PickyMeetingGroqWaitProgress: Equatable {
 
 /// A planned meeting that has not started: what its card shows before the recording (B-U3).
 struct PickyMeetingCardUpcoming: Equatable {
-    struct Briefing: Equatable {
-        /// The briefing's first lines, once the mailbox has loaded its body; nil until then (the card offers only "브리핑 열기").
-        var preview: String?
-    }
-
     var startsAt: Date
     /// Whole minutes until the start, rounded up; 0 once it is time.
     var minutes: Int
-    /// Nil when the meeting has no briefing post.
-    var briefing: Briefing?
+    /// Where the briefing stands: the card offers to prepare it, shows it being prepared or failed, or shows it.
+    var briefing: PickyMeetingBriefingStatus
+    /// The briefing's first lines, once the mailbox has loaded its body; nil until then (a ready briefing offers only "브리핑 열기").
+    var briefingPreview: String? = nil
     /// Inside the record window (`PickyMeetingRecordWindow`): "기록 시작" shows. Outside it a switch shows instead.
     var canRecordNow: Bool
     var autoRecord: Bool
@@ -384,6 +381,8 @@ struct PickyMeetingCardCallbacks {
     /// The planned meeting's "시작하면 바로 기록" switch.
     var onSetAutoRecord: (Bool) -> Void = { _ in }
     var onOpenBriefing: () -> Void = {}
+    /// "브리핑 준비" and "다시 준비": the Host writes the briefing now.
+    var onPrepareBriefing: () -> Void = {}
     /// "계속 기록" and "다음 회의 기록" on the next-meeting banner, with that meeting's id.
     var onKeepRecording: (String) -> Void = { _ in }
     var onSwitchRecording: (String) -> Void = { _ in }

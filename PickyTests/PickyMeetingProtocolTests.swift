@@ -163,7 +163,7 @@ struct PickyMeetingProtocolTests {
             "set-meeting-series-excluded.command.json": .setMeetingSeriesExcluded("google:weekly-release", excluded: true, title: "정기배포", id: "meeting-cmd-series-excluded-001"),
             "set-meeting-settings-step2.command.json": .setMeetingSettings(
                 PickyMeetingSettingsChange(
-                    calendarSync: false, briefings: true, briefingLeadMinutes: 20, briefingInstructions: "주간 회의는 #growth 채널의 최근 일주일을 훑어 줘",
+                    calendarSync: false, briefings: true, briefingAuto: true, briefingLeadMinutes: 20, briefingInstructions: "주간 회의는 #growth 채널의 최근 일주일을 훑어 줘",
                     detectCalls: false, liveCandidates: true
                 ),
                 id: "meeting-cmd-settings-002"
@@ -212,7 +212,7 @@ struct PickyMeetingProtocolTests {
         guard case .snapshot(let snapshot) = try decodeEvent("meetings-snapshot.event.json") else { Issue.record("not a snapshot"); return }
         #expect(snapshot.revision == 12)
         #expect(snapshot.settings == PickyMeetingSettings(
-            transcriber: PickyMeetingTranscriber.groqTurbo, briefingLeadMinutes: 15, briefingInstructions: "주간 회의는 #growth 채널의 최근 일주일을 훑어 줘", detectCalls: false
+            transcriber: PickyMeetingTranscriber.groqTurbo, briefingAuto: true, briefingLeadMinutes: 15, briefingInstructions: "주간 회의는 #growth 채널의 최근 일주일을 훑어 줘", detectCalls: false
         ))
         #expect(snapshot.meetings.map(\.id) == ["meeting-recording-1", "meeting-ready-1", "meeting-imported-1", "meeting-planned-1", "meeting-failed-1"])
         #expect(snapshot.meetings.map(\.status) == [.recording, .ready, .waitingApp, .planned, .failed])
@@ -234,6 +234,7 @@ struct PickyMeetingProtocolTests {
 
         let planned = snapshot.meetings[3]
         #expect(planned.startedAt == nil && planned.event?.origin == .screen && planned.event?.attendees == [])
+        #expect(planned.briefingFailure == PickyMeetingBriefingFailure(at: try date("2026-11-06T06:16:00.000Z"), reason: "The briefing could not be written: the primary did not answer"))
 
         let failed = snapshot.meetings[4]
         #expect(failed.failure == "summary timed out" && failed.interrupted)
@@ -297,7 +298,7 @@ struct PickyMeetingProtocolTests {
         let hit = try #require(result.hits?.first)
         #expect(hit.meetingId == "meeting-ready-1" && hit.runId == "run-groq-1" && hit.segment.startMs == 238_000)
         #expect(result.actions?.count == 4)
-        #expect(result.settings == PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple))
+        #expect(result.settings == PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple, briefingAuto: true), "a fixture without briefingAuto is an older Host's")
         #expect(result.pickles == [PickyMeetingHandedOffPickle(numbers: [2, 3], sessionId: "session-group-1")])
         #expect(result.duplicate == true)
         #expect(result.meeting?.id == "meeting-ready-1")

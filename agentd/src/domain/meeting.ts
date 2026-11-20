@@ -313,7 +313,12 @@ export const MeetingSettingsSchema = z.object({
   calendarSync: z.boolean().default(true),
   /** Write a briefing post before planned meetings that have attendees. */
   briefings: z.boolean().default(true),
-  /** How long before the start the briefing arrives. */
+  /**
+   * Write each briefing by itself (2026-11-20). Off, the default: nothing is written until the user asks, from the dock's upcoming row,
+   * the meeting card, the Hub, or `meeting-brief`; a briefing the user asked for is still written again when the meeting's documents change.
+   */
+  briefingAuto: z.boolean().default(false),
+  /** How long before the start the briefing arrives when written by itself, and the dock starts offering it when not. */
   briefingLeadMinutes: z.number().int().min(1).max(120).default(10),
   /** What the user wants every briefing to look into or look like, in their own words. Empty: nothing more than the default. */
   briefingInstructions: z.string().max(MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS).default(""),

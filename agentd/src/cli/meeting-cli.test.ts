@@ -415,6 +415,7 @@ describe("meeting planning commands", () => {
       type: "setMeetingSettings", calendarSync: false, briefings: true, briefingLeadMinutes: 20, detectCalls: false, liveCandidates: true,
     });
     expect(buildMeetingSettingsCommand({ briefLead: "1h" })).toEqual({ type: "setMeetingSettings", briefingLeadMinutes: 60 });
+    expect(buildMeetingSettingsCommand({ briefAuto: "on" })).toEqual({ type: "setMeetingSettings", briefingAuto: true });
     expect(parseBriefLead("15")).toBe(15);
     for (const bad of ["", "0m", "3h", "soon", "10x"]) expect(() => parseBriefLead(bad), bad).toThrow(MeetingCliInputError);
     expect(() => buildMeetingSettingsCommand({ briefings: "maybe" })).toThrow(MeetingCliInputError);
@@ -519,7 +520,7 @@ describe("meeting planning commands", () => {
     it("prints every setting, and the briefing it wrote", async () => {
       const settings = { transcriber: "apple", calendarSync: true, briefings: false, briefingLeadMinutes: 15, detectCalls: true, liveCandidates: false };
       expect(await run(["meeting-settings"], { settings })).toBe(
-        "transcriber: apple\ncalendar-sync: on\nbriefings: off\nbrief-lead: 15m\nbrief-instructions: (none)\ndetect-calls: on\nlive-candidates: off\n",
+        "transcriber: apple\ncalendar-sync: on\nbriefings: off\nbrief-auto: off\nbrief-lead: 15m\nbrief-instructions: (none)\ndetect-calls: on\nlive-candidates: off\n",
       );
       expect(await run(["meeting-settings"], { settings: { ...settings, briefingInstructions: "주간 회의는 #growth 채널을 훑어 줘" } })).toContain("brief-instructions: 주간 회의는 #growth 채널을 훑어 줘\n");
       expect(await run(["meeting-brief", "m_9"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [] } })).toBe("Briefing written (m_9, inbox item inbox-1)\n");

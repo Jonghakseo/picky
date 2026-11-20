@@ -1900,13 +1900,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is also when the upcoming meeting shows in the dock."
+            "value": "With Auto briefing, when the briefing arrives; otherwise when the dock offers to prepare it. Also when the upcoming meeting shows in the dock."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "도크에 다가오는 회의가 보이는 시점이기도 해요."
+            "value": "자동 브리핑이면 브리핑이 도착하고, 아니면 도크에서 준비할지 묻는 시각이에요. 도크에 다가오는 회의가 보이는 시점이기도 해요."
           }
         }
       }
@@ -1917,13 +1917,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Briefing arrives"
+            "value": "Briefing time"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "브리핑 도착 시각"
+            "value": "브리핑 시각"
           }
         }
       }
@@ -1985,13 +1985,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Before a meeting with attendees, puts earlier meetings and open actions into your inbox. It also reads the meeting's Context, Memo, and Materials."
+            "value": "Before a meeting with attendees, puts earlier meetings and open actions into your inbox. It also reads the meeting's Context, Memo, and Materials. Whether Picky writes it on its own is the Auto briefing switch on the Meetings page."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해서 수신함에 넣어요. 회의의 맥락, 메모, 자료도 읽어요."
+            "value": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해 수신함에 넣어요. 회의의 맥락, 메모, 자료도 읽어요. 알아서 쓸지는 회의 페이지의 자동 브리핑에서 정해요."
           }
         }
       }
@@ -2138,13 +2138,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Writing briefing"
+            "value": "Preparing briefing"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "브리핑 쓰는 중"
+            "value": "브리핑 준비 중"
           }
         }
       }
@@ -64112,6 +64112,312 @@
           "stringUnit": {
             "state": "translated",
             "value": "회의 설정"
+          }
+        }
+      }
+    },
+    "meeting.dock.briefing.prepare": {
+      "comment": "Dock upcoming-meeting row and meeting card: button that asks Picky to write the briefing now.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare Briefing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 준비"
+          }
+        }
+      }
+    },
+    "meeting.dock.briefing.retry": {
+      "comment": "Dock row, meeting card, and Hub planned panel: button that asks again after the briefing could not be written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 준비"
+          }
+        }
+      }
+    },
+    "meeting.dock.upcoming.offer": {
+      "comment": "Dock upcoming-meeting row, second line: the briefing is not written yet and Picky offers to prepare it; then the minutes until the start. The question comes first so a narrow row cuts the time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare a briefing? · in %lld min"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 준비할까요? · %lld분 뒤"
+          }
+        }
+      }
+    },
+    "meeting.dock.upcoming.now.offer": {
+      "comment": "Dock upcoming-meeting row, second line, at the start time: Picky offers to prepare the briefing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare a briefing? · Starting now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 준비할까요? · 곧 시작"
+          }
+        }
+      }
+    },
+    "meeting.dock.upcoming.preparing": {
+      "comment": "Dock upcoming-meeting row, second line: the briefing is being written; then the minutes until the start.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing briefing · in %lld min"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 준비 중 · %lld분 뒤"
+          }
+        }
+      }
+    },
+    "meeting.dock.upcoming.now.preparing": {
+      "comment": "Dock upcoming-meeting row, second line, at the start time: the briefing is being written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing briefing · Starting now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 준비 중 · 곧 시작"
+          }
+        }
+      }
+    },
+    "meeting.dock.upcoming.failed": {
+      "comment": "Dock upcoming-meeting row, second line: the briefing could not be written; then the minutes until the start.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Briefing failed · in %lld min"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 못 만듦 · %lld분 뒤"
+          }
+        }
+      }
+    },
+    "meeting.dock.upcoming.now.failed": {
+      "comment": "Dock upcoming-meeting row, second line, at the start time: the briefing could not be written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Briefing failed · Starting now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 못 만듦 · 곧 시작"
+          }
+        }
+      }
+    },
+    "meeting.card.upcoming.briefing.offer": {
+      "comment": "Meeting card of a planned meeting, briefing section: what the briefing would gather, above the Prepare Briefing button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier meetings, open actions, and this meeting's Memo and Materials, gathered into something to read before it starts."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지난 회의와 남은 할 일, 이 회의의 메모와 자료를 모아 회의 전에 읽을 거리로 정리해요."
+          }
+        }
+      }
+    },
+    "meeting.card.upcoming.briefing.preparing": {
+      "comment": "Meeting card of a planned meeting, briefing section: the briefing is being written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing it. Reading the materials can take a few minutes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "준비하는 중이에요. 자료를 읽느라 몇 분 걸릴 수 있어요."
+          }
+        }
+      }
+    },
+    "meeting.card.upcoming.briefing.failed": {
+      "comment": "Meeting card of a planned meeting, briefing section: the briefing could not be written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't prepare the briefing. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑을 만들지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.briefing.offered": {
+      "comment": "Hub planned-meeting panel: no briefing is written by itself; the dock offers it this many minutes before the start.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Briefing · Offered %lld min before"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 · %lld분 전에 물어봐요"
+          }
+        }
+      }
+    },
+    "hub.meetings.briefing.automatic": {
+      "comment": "Hub planned-meeting panel: the briefing will be written by itself and arrive this many minutes before the start.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Briefing · Arrives %lld min before"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 · %lld분 전에 도착해요"
+          }
+        }
+      }
+    },
+    "hub.meetings.briefing.failed": {
+      "comment": "Hub meeting list row and planned-meeting panel: the briefing could not be written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't prepare the briefing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑을 못 만들었어요"
+          }
+        }
+      }
+    },
+    "hub.meetings.briefing.prepare": {
+      "comment": "Hub planned-meeting panel: button that writes the briefing now and has it arrive as soon as it is written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare Now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 준비"
+          }
+        }
+      }
+    },
+    "hub.meetings.briefing.retry": {
+      "comment": "Hub planned-meeting panel: button that asks again after the briefing could not be written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 준비"
+          }
+        }
+      }
+    },
+    "hub.meetings.autoBriefing": {
+      "comment": "Hub meetings list, upcoming heading: switch that has Picky write each briefing by itself.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto briefing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동 브리핑"
+          }
+        }
+      }
+    },
+    "hub.meetings.autoBriefing.help": {
+      "comment": "Hub meetings list: help text of the Auto briefing switch.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On: Picky writes each briefing before the meeting and puts it in your inbox. Off: the dock asks first."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 회의 전에 브리핑을 알아서 써서 수신함에 넣어요. 끄면 도크에서 준비할지 먼저 물어봐요."
           }
         }
       }

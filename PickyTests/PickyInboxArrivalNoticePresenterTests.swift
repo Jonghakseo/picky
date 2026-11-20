@@ -56,7 +56,7 @@ struct PickyInboxArrivalNoticePresenterTests {
         var shown: PickyHUDDockMailPresentation? { presenter.state.presentation }
     }
 
-    private func makeRig(enabled: Bool = true, dockShown: Bool = true) -> Rig {
+    private func makeRig(enabled: Bool = true, dockShown: Bool = true, toldByDock: Set<String> = []) -> Rig {
         let arrivals = PassthroughSubject<PickyInboxItemSummary, Never>()
         let countdown = ManualCountdown()
         let effects = Effects()
@@ -67,6 +67,7 @@ struct PickyInboxArrivalNoticePresenterTests {
             sourceLabel: { "from \($0.label ?? "?")" },
             postBanner: { effects.banners.append($0) },
             openItem: { effects.opened.append($0) },
+            isToldByDock: { toldByDock.contains($0.id) },
             now: { effects.now },
             sleep: { try await countdown.sleep($0) }
         ))
@@ -92,6 +93,20 @@ struct PickyInboxArrivalNoticePresenterTests {
 
     /// Gives a countdown that must not fire the time it would need to.
     private func letPass() async { try? await Task.sleep(for: .milliseconds(60)) }
+
+    @Test func anArrivalTheDockAlreadyTellsShowsNoNoticeButOthersStillDo() async {
+        // A briefing whose meeting row in the dock says "브리핑 있어요" is not told twice; with every dock hidden it is still a banner.
+        let rig = makeRig(toldByDock: ["briefing"])
+        rig.arrivals.send(item("briefing"))
+        #expect(rig.shown == nil)
+        rig.arrivals.send(item("other"))
+        #expect(rig.shown?.itemID == "other")
+        #expect(rig.shown?.othersCount == 0)
+
+        let hidden = makeRig(dockShown: false, toldByDock: ["briefing"])
+        hidden.arrivals.send(item("briefing"))
+        #expect(hidden.effects.banners.map(\.identifier) == [PickyInboxArrivalBanner.identifierPrefix + "briefing"])
+    }
 
     @Test func anArrivalShowsTheItemAndGoesAwayAfterEightSeconds() async {
         let rig = makeRig()

@@ -69,9 +69,13 @@ struct PickyMeetingHUDRenderGalleryTests {
         ("groq", .groqWait(resumeAt: Date(timeIntervalSince1970: 1_777_784_400))),
         ("ready", .ready(actionCount: 4)),
         ("failed", .failed),
-        ("upcoming-briefing", .upcoming(minutes: 10, startsAt: Date(timeIntervalSince1970: 1_777_777_800), hasBriefing: true, canRecordNow: true)),
-        ("upcoming-briefing-early", .upcoming(minutes: 25, startsAt: Date(timeIntervalSince1970: 1_777_777_800), hasBriefing: true, canRecordNow: false)),
-        ("upcoming", .upcoming(minutes: 3, startsAt: Date(timeIntervalSince1970: 1_777_777_800), hasBriefing: false, canRecordNow: true)),
+        ("upcoming-briefing", .upcoming(minutes: 10, startsAt: Date(timeIntervalSince1970: 1_777_777_800), briefing: .ready, canRecordNow: true)),
+        ("upcoming-briefing-early", .upcoming(minutes: 25, startsAt: Date(timeIntervalSince1970: 1_777_777_800), briefing: .ready, canRecordNow: false)),
+        ("upcoming", .upcoming(minutes: 3, startsAt: Date(timeIntervalSince1970: 1_777_777_800), briefing: .off, canRecordNow: true)),
+        ("upcoming-offer", .upcoming(minutes: 10, startsAt: Date(timeIntervalSince1970: 1_777_777_800), briefing: .offered, canRecordNow: true)),
+        ("upcoming-offer-early", .upcoming(minutes: 15, startsAt: Date(timeIntervalSince1970: 1_777_777_800), briefing: .offered, canRecordNow: false)),
+        ("upcoming-preparing", .upcoming(minutes: 9, startsAt: Date(timeIntervalSince1970: 1_777_777_800), briefing: .preparing, canRecordNow: true)),
+        ("upcoming-failed", .upcoming(minutes: 6, startsAt: Date(timeIntervalSince1970: 1_777_777_800), briefing: .failed, canRecordNow: true)),
         ("detected-call", .detectedCall(appName: "Zoom")),
     ]
 
@@ -260,8 +264,8 @@ struct PickyMeetingHUDRenderGalleryTests {
         scenes.append(Scene(id: "dock-button-steps") {
             let phases: [(String, PickyHUDDockMeetingPhase)] = [
                 ("handover", handoverPhase),
-                ("upcoming-briefing", .upcoming(minutes: 10, startsAt: Self.start, hasBriefing: true, canRecordNow: true)),
-                ("upcoming", .upcoming(minutes: 3, startsAt: Self.start, hasBriefing: false, canRecordNow: true)),
+                ("upcoming-briefing", .upcoming(minutes: 10, startsAt: Self.start, briefing: .ready, canRecordNow: true)),
+                ("upcoming", .upcoming(minutes: 3, startsAt: Self.start, briefing: .off, canRecordNow: true)),
                 ("call", .detectedCall(appName: "Zoom")),
             ]
             return AnyView(VStack(alignment: .leading, spacing: 10) {
@@ -296,14 +300,22 @@ struct PickyMeetingHUDRenderGalleryTests {
             return AnyView(preStartCard(PickyMeetingCardPresentation(
                 meetingID: "m2", title: "디자인 리뷰", startedAt: nil, endedAt: nil, attendees: ["마야", "하르샤"], elapsed: 0,
                 phase: .upcoming(PickyMeetingCardUpcoming(
-                    startsAt: start, minutes: 10, briefing: .init(preview: Self.briefingPreview), canRecordNow: true, autoRecord: false)))))
+                    startsAt: start, minutes: 10, briefing: .ready, briefingPreview: Self.briefingPreview, canRecordNow: true, autoRecord: false)))))
         })
         scenes.append(Scene(id: "card-upcoming-early") {
             let start = Self.start.addingTimeInterval(3_600)
             return AnyView(preStartCard(PickyMeetingCardPresentation(
                 meetingID: "m2", title: "디자인 리뷰", startedAt: nil, endedAt: nil, attendees: ["마야", "하르샤"], elapsed: 0,
-                phase: .upcoming(PickyMeetingCardUpcoming(startsAt: start, minutes: 30, briefing: nil, canRecordNow: false, autoRecord: true)))))
+                phase: .upcoming(PickyMeetingCardUpcoming(startsAt: start, minutes: 30, briefing: .offered, canRecordNow: false, autoRecord: true)))))
         })
+        for (name, briefing, minutes) in [("offer", PickyMeetingBriefingStatus.offered, 10), ("preparing", .preparing, 9), ("failed", .failed, 6)] {
+            scenes.append(Scene(id: "card-upcoming-\(name)") {
+                let start = Self.start.addingTimeInterval(3_600)
+                return AnyView(preStartCard(PickyMeetingCardPresentation(
+                    meetingID: "m2", title: "디자인 리뷰", startedAt: nil, endedAt: nil, attendees: ["마야", "하르샤"], elapsed: 0,
+                    phase: .upcoming(PickyMeetingCardUpcoming(startsAt: start, minutes: minutes, briefing: briefing, canRecordNow: true, autoRecord: false)))))
+            })
+        }
         scenes.append(Scene(id: "card-call") {
             AnyView(preStartCard(PickyMeetingPresentationBuilder.callCard(for: PickyDetectedCall(id: "zoom", appName: "Zoom", bundleID: "us.zoom.xos"))))
         })

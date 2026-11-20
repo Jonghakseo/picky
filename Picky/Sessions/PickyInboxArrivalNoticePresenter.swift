@@ -66,6 +66,9 @@ final class PickyInboxArrivalNoticePresenter {
         var postBanner: (PickyInboxArrivalBanner) -> Void
         /// Opens the inbox page with this item selected, the way `picky://inbox/<id>` does.
         var openItem: (String) -> Void
+        /// The dock already tells this arrival in a row of its own: a planned meeting's briefing, while that meeting's upcoming row
+        /// says "브리핑 있어요" with a button that opens it. The notice would say the same thing twice, so it is left out.
+        var isToldByDock: (PickyInboxItemSummary) -> Bool = { _ in false }
         var duration: Duration = PickyInboxArrivalNoticePresenter.defaultDuration
         var now: () -> Date = Date.init
         /// Banners that follow one another within this many seconds merge into one.
@@ -109,6 +112,7 @@ final class PickyInboxArrivalNoticePresenter {
             postBanner(for: arrival)
             return
         }
+        if environment.isToldByDock(arrival) { return }
         lastBanner = nil
         othersCount = item == nil ? 0 : othersCount + 1
         item = arrival

@@ -199,6 +199,8 @@ private struct PickyHubMeetingsContent: View {
                 onSelect: { select($0) },
                 onOpenHit: openHit,
                 briefingStates: briefingStates,
+                autoBriefing: store.settings.flatMap { $0.briefings ? $0.briefingAuto : nil },
+                onSetAutoBriefing: { store.changeSettings(PickyMeetingSettingsChange(briefingAuto: $0)) },
                 onRename: { id in
                     select(id)
                     renamingMeetingID = id
@@ -249,7 +251,8 @@ private struct PickyHubMeetingsContent: View {
     private var briefingStates: [String: PickyHubMeetingsPresentation.BriefingState] {
         var states: [String: PickyHubMeetingsPresentation.BriefingState] = [:]
         for meeting in store.meetings where meeting.status == .planned {
-            states[meeting.id] = PickyHubMeetingsPresentation.briefingState(of: meeting, postState: meeting.briefingItemId.flatMap { inbox.item(id: $0)?.state })
+            states[meeting.id] = PickyHubMeetingsPresentation.briefingState(
+                of: meeting, postState: meeting.briefingItemId.flatMap { inbox.item(id: $0)?.state }, settings: store.settings)
         }
         return states
     }
@@ -434,6 +437,8 @@ private struct PickyHubMeetingsContent: View {
             connectGoogle: { navigator.select(.integrations) },
             startRecording: { run(busyKey: PickyHubMeetingsBusy.start) { _ = try await store.startRecording(meetingID: id) } },
             openBriefing: { if let itemID = summary.briefingItemId { navigator.showInbox(itemID: itemID) } },
+            // "지금 준비" means now: the briefing arrives as soon as it is written, not at the lead time.
+            prepareBriefing: { run(busyKey: PickyHubMeetingsBusy.briefing) { try await store.prepareBriefing(id) } },
             openMeetingCard: dependencies.onOpenMeetingCard.map { open in { open(id) } },
             liveElapsed: dependencies.liveElapsed.map { elapsed in { elapsed(id) } },
             setAutoRecord: { on in run { _ = try await store.setAutoRecord(id, on: on) } },

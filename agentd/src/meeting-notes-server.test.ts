@@ -61,7 +61,7 @@ it("answers the daemon's summarize command to the asking connection only", async
   host.send(ASK);
   expect(await host.result()).toMatchObject({
     type: "meetingSummaryResult", commandId: "cmd-1", ok: true,
-    result: { actions: [{ title: "send the deck", kind: "mine", evidenceMs: 130_000 }] },
+    result: { actions: [{ title: "send the deck", owner: "unknown", evidenceMs: 130_000 }] },
   });
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(other.events.some((event) => event.type === "meetingSummaryResult")).toBe(false);

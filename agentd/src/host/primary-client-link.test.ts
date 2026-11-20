@@ -272,7 +272,7 @@ describe("the user's default Pickle folder", () => {
 
 describe("the meeting summarizer over the primary link", () => {
   const request: MeetingSummaryRequest = { meetingId: "meeting-1", title: "Weekly sync", attendees: ["Minji Kim"], transcript: "[00:12] them: I will send the sheet.", keptActions: ["Book the room"] };
-  const notes = { summary: "A short sync.", decisions: [], actions: [{ title: "Send the sheet", kind: "draft", evidenceMs: 12_000, quote: "I will send the sheet." }] };
+  const notes = { summary: "A short sync.", decisions: [], actions: [{ title: "Send the sheet", owner: "me", evidenceMs: 12_000, quote: "I will send the sheet." }] };
 
   function summarizerSetup() {
     const connections: PrimaryConnection[] = [];

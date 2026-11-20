@@ -3,7 +3,7 @@ import { rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
   MeetingAction,
-  MeetingActionKind,
+  MeetingActionOwner,
   MeetingAttendee,
   MeetingAudioRole,
   MeetingBriefer,
@@ -161,6 +161,12 @@ const canSummarizeAgain = (record: MeetingRecord): boolean =>
   record.visibleRunId !== undefined && (record.status === "ready" || record.status === "failed" || record.status === "summarizing");
 
 const normalizeTitle = (title: string): string => title.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** An action's owner fields: a name only for someone else. */
+function actionOwner(owner: MeetingActionOwner, ownerName: string | undefined): { owner: MeetingActionOwner; ownerName?: string } {
+  const name = owner === "other" ? ownerName?.trim() : undefined;
+  return name ? { owner, ownerName: name } : { owner };
+}
 
 /** Every command but the handoff, the import, the calendar sync, and the briefing runs inside the line of changes (those do their slow work outside it). */
 type LineCommandType = Exclude<MeetingCommand["type"], "handOffMeetingActions" | "importMeeting" | "syncMeetingCalendar" | "listCalendarEvents" | "writeMeetingBriefing">;
@@ -1160,7 +1166,7 @@ export class MeetingService {
       if (seen.has(key)) continue;
       seen.add(key);
       this.store.saveAction({
-        meetingId: record.id, number: next, title: action.title, kind: action.kind, status: "open", updatedAt: now,
+        meetingId: record.id, number: next, title: action.title, ...actionOwner(action.owner, action.ownerName), status: "open", updatedAt: now,
         ...(action.evidenceMs !== undefined ? { evidenceMs: action.evidenceMs } : {}),
         ...(action.quote !== undefined ? { quote: action.quote } : {}),
       });
@@ -1247,7 +1253,7 @@ export class MeetingService {
     const number = record.nextActionNumber;
     this.store.transaction(() => {
       this.store.saveAction({
-        meetingId: record.id, number, title: command.title, kind: command.kind ?? "mine", status: "open", updatedAt: this.now(),
+        meetingId: record.id, number, title: command.title, ...actionOwner(command.owner ?? "me", command.ownerName), status: "open", updatedAt: this.now(),
         ...(command.evidenceMs !== undefined ? { evidenceMs: command.evidenceMs } : {}),
       });
       this.store.updateMeeting(record.id, { nextActionNumber: number + 1 });
@@ -1259,7 +1265,9 @@ export class MeetingService {
   private editAction(record: MeetingRecord, command: Extract<MeetingCommand, { type: "editMeetingAction" }>): MeetingAction[] {
     const action = this.requireAction(record.id, command.number);
     if (action.status !== "open") throw new MeetingError("meetingActionBusy", `Action ${action.number} is ${action.status}; only an open action can be edited.`);
-    this.store.saveAction({ ...action, title: command.title ?? action.title, kind: command.kind ?? action.kind, updatedAt: this.now() });
+    const { ownerName: _previousName, ...rest } = action;
+    const owner = command.owner !== undefined ? actionOwner(command.owner, command.ownerName) : actionOwner(action.owner, action.ownerName);
+    this.store.saveAction({ ...rest, title: command.title ?? action.title, ...owner, updatedAt: this.now() });
     this.patch(record, {});
     return this.actions(record.id);
   }
@@ -1386,7 +1394,7 @@ export class MeetingService {
       nearby = text.length > HANDOFF_CONTEXT_MAX_CHARS ? `${text.slice(0, HANDOFF_CONTEXT_MAX_CHARS)}…` : text;
     }
     return {
-      number: action.number, title: action.title, kind: action.kind,
+      number: action.number, title: action.title, ...actionOwner(action.owner, action.ownerName),
       ...(action.evidenceMs !== undefined ? { evidenceMs: action.evidenceMs } : {}),
       ...(action.quote !== undefined ? { quote: action.quote } : {}),
       ...(nearby ? { nearby } : {}),

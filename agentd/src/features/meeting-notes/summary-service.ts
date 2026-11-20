@@ -1,6 +1,6 @@
 import {
-  briefingHasUserMaterial, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingSummaryResultSchema,
-  type CalendarEvent, type MeetingBriefingRequest, type MeetingBriefingResult, type MeetingCalendar, type MeetingCandidateRequest,
+  briefingHasUserMaterial, MeetingActionOwnerSchema, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingSummaryResultSchema,
+  type CalendarEvent, type MeetingActionOwner, type MeetingBriefingRequest, type MeetingBriefingResult, type MeetingCalendar, type MeetingCandidateRequest,
   type MeetingCandidateResult, type MeetingSummaryRequest, type MeetingSummaryResult,
 } from "../../domain/meeting.js";
 import type { MemorySnapshot } from "../memory/types.js";
@@ -272,14 +272,22 @@ function readNotes(reply: string, request: MeetingSummaryRequest): MeetingSummar
 }
 
 /** One action as the model wrote it, with its quote checked against the transcript and its evidence time settled. */
-function readAction(entry: unknown, lines: readonly TimedLine[]): { title: string; kind: unknown; evidenceMs?: number; quote?: string } | undefined {
+function readAction(entry: unknown, lines: readonly TimedLine[]): { title: string; owner: MeetingActionOwner; ownerName?: string; evidenceMs?: number; quote?: string } | undefined {
   if (typeof entry !== "object" || entry === null) return undefined;
-  const item = entry as { title?: unknown; kind?: unknown; time?: unknown; quote?: unknown };
+  const item = entry as { title?: unknown; owner?: unknown; ownerName?: unknown; time?: unknown; quote?: unknown };
   const title = typeof item.title === "string" ? item.title.trim() : "";
   if (title === "") return undefined;
   const located = locateQuote(item.quote, lines);
   const evidenceMs = located?.ms ?? parseTimestamp(item.time);
-  return { title, kind: item.kind, ...(evidenceMs !== undefined ? { evidenceMs } : {}), ...(located ? { quote: located.quote } : {}) };
+  return { title, ...readOwner(item.owner, item.ownerName), ...(evidenceMs !== undefined ? { evidenceMs } : {}), ...(located ? { quote: located.quote } : {}) };
+}
+
+/** An owner the model got wrong counts as not known; a name stays only with `other`, cut to the schema's length. */
+function readOwner(owner: unknown, ownerName: unknown): { owner: MeetingActionOwner; ownerName?: string } {
+  const parsed = MeetingActionOwnerSchema.safeParse(owner);
+  if (!parsed.success) return { owner: "unknown" };
+  const name = parsed.data === "other" && typeof ownerName === "string" ? ownerName.trim().slice(0, 100) : "";
+  return name !== "" ? { owner: parsed.data, ownerName: name } : { owner: parsed.data };
 }
 
 function normalize(text: string): string {

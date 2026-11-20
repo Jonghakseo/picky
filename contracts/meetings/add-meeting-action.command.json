@@ -4,6 +4,5 @@
   "type": "addMeetingAction",
   "meetingId": "meeting-ready-1",
   "title": "견적서 다시 보내기",
-  "kind": "draft",
   "evidenceMs": 252000
 }

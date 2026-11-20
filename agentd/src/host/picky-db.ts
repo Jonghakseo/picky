@@ -609,6 +609,38 @@ const MIGRATIONS: readonly Migration[] = [
       if (!columns.some((column) => column.name === "series_ref")) db.exec("ALTER TABLE meeting_events ADD COLUMN series_ref TEXT");
     },
   },
+  {
+    // An action says who does it (`owner`, and `owner_name` for someone else) instead of a `kind` that mixed the doer with how a Pickle
+    // works. The old kinds say nothing reliable about the doer, so every action written earlier is `unknown`. SQLite cannot drop a column
+    // with a CHECK, so the table is built again.
+    version: 32,
+    sql: "",
+    then: (db) => {
+      const columns = db.prepare("PRAGMA table_info(meeting_actions)").all() as Array<{ name: string }>;
+      if (columns.some((column) => column.name === "owner")) return;
+      db.exec(`
+        CREATE TABLE meeting_actions_owned (
+          meeting_id TEXT NOT NULL REFERENCES meetings (id) ON DELETE CASCADE,
+          number INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          owner TEXT NOT NULL CHECK (owner IN ('me', 'other', 'unknown')),
+          owner_name TEXT,
+          status TEXT NOT NULL CHECK (status IN ('open', 'handing', 'running', 'done')),
+          evidence_ms INTEGER,
+          quote TEXT,
+          pickle_session_id TEXT,
+          reason TEXT,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (meeting_id, number)
+        ) STRICT;
+        INSERT INTO meeting_actions_owned (meeting_id, number, title, owner, status, evidence_ms, quote, pickle_session_id, reason, updated_at)
+          SELECT meeting_id, number, title, 'unknown', status, evidence_ms, quote, pickle_session_id, reason, updated_at FROM meeting_actions;
+        DROP TABLE meeting_actions;
+        ALTER TABLE meeting_actions_owned RENAME TO meeting_actions;
+        CREATE INDEX IF NOT EXISTS meeting_actions_pickle ON meeting_actions (pickle_session_id) WHERE pickle_session_id IS NOT NULL;
+      `);
+    },
+  },
 ];
 
 export class PickyDatabase {

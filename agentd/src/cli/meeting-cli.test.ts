@@ -2,6 +2,7 @@ import { Command } from "commander";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildMeetingActionAddCommand,
+  buildMeetingActionEditCommand,
   buildMeetingAutoRecordCommand,
   buildMeetingSeriesCommand,
   buildMeetingBriefCommand,
@@ -157,10 +158,18 @@ describe("picky meeting-edit and actions", () => {
   });
 
   it("reads --at as a position in the recording", () => {
-    expect(buildMeetingActionAddCommand("m_1", "Send the quote", { at: "04:12", kind: "draft" })).toEqual({
-      type: "addMeetingAction", meetingId: "m_1", title: "Send the quote", kind: "draft", evidenceMs: 252_000,
+    expect(buildMeetingActionAddCommand("m_1", "Send the quote", { at: "04:12" })).toEqual({
+      type: "addMeetingAction", meetingId: "m_1", title: "Send the quote", evidenceMs: 252_000,
     });
     expect(() => buildMeetingActionAddCommand("m_1", "x", { at: "4m" })).toThrow(MeetingCliInputError);
+  });
+
+  it("reads --owner as me, unknown, other, or a person's name, and the old --kind as the user's own", () => {
+    expect(buildMeetingActionAddCommand("m_1", "x", { owner: "ME" })).toMatchObject({ owner: "me" });
+    expect(buildMeetingActionAddCommand("m_1", "x", { owner: "unknown" })).toMatchObject({ owner: "unknown" });
+    expect(buildMeetingActionAddCommand("m_1", "x", { owner: " kuanyu.chen " })).toMatchObject({ owner: "other", ownerName: "kuanyu.chen" });
+    expect(buildMeetingActionEditCommand("m_1", "2", { kind: "draft" })).toEqual({ type: "editMeetingAction", meetingId: "m_1", number: 2, owner: "me" });
+    expect(() => buildMeetingActionAddCommand("m_1", "x", { owner: " " })).toThrow(MeetingCliInputError);
     expect(() => buildMeetingActionAddCommand("m_1", "x", { kind: "later" })).toThrow(MeetingCliInputError);
   });
 
@@ -374,6 +383,7 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
       [["meeting-memo-set", "m_1", "--", "- [x] Deck"], "setMeetingMemo"],
       [["meeting-actions", "m_1"], "listMeetingActions"],
       [["meeting-action-add", "m_1", "Call back"], "addMeetingAction"],
+      [["meeting-action-edit", "m_1", "2", "--owner", "Minji"], "editMeetingAction"],
       [["meeting-action-edit", "m_1", "2", "--kind", "mine"], "editMeetingAction"],
       [["meeting-action-done", "m_1", "2", "--undo"], "setMeetingActionDone"],
       [["meeting-action-remove", "m_1", "2"], "removeMeetingAction"],

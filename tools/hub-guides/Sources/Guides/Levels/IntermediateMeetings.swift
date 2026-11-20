@@ -70,41 +70,42 @@ extension IntermediateGuides {
         struct Action {
             let number: Int
             let title: String
-            let kind: PickyMeetingActionKind
+            let owner: PickyMeetingActionOwner
+            var ownerName: String? = nil
             let evidenceMs: Int
             let quote: String
         }
 
         static var actions: [Action] { [
-            Action(number: 1, title: tr("랜딩 페이지 가격표 고치기", "Fix the landing page pricing table"), kind: .pickle, evidenceMs: 252_000,
+            Action(number: 1, title: tr("랜딩 페이지 가격표 고치기", "Fix the landing page pricing table"), owner: .me, evidenceMs: 252_000,
                    quote: tr("가격표는 제가 이번 주 안에 고칠게요", "I'll fix the pricing table on the landing page this week")),
-            Action(number: 2, title: tr("결제 실패 로그에서 환불 대상 뽑기", "Pull refund targets from failed payment logs"), kind: .pickle, evidenceMs: 1_060_000,
+            Action(number: 2, title: tr("결제 실패 로그에서 환불 대상 뽑기", "Pull refund targets from failed payment logs"), owner: .me, evidenceMs: 1_060_000,
                    quote: tr("환불 대상은 결제 로그에서 뽑아서 공유할게요", "I'll pull the refund list from the payment logs and share it")),
-            Action(number: 3, title: tr("파트너사에 출시 일정 메일 초안 쓰기", "Draft the launch schedule email to partners"), kind: .draft, evidenceMs: 1_865_000,
+            Action(number: 3, title: tr("파트너사에 출시 일정 메일 초안 쓰기", "Draft the launch schedule email to partners"), owner: .me, evidenceMs: 1_865_000,
                    quote: tr("파트너사에는 출시 일정 메일 한 번 보내 주세요", "Please email the launch schedule to our partners")),
-            Action(number: 4, title: tr("법무팀에 약관 변경 검토 요청", "Ask legal to review the terms change"), kind: .mine, evidenceMs: 2_302_000,
+            Action(number: 4, title: tr("법무팀에 약관 변경 검토 요청", "Ask legal to review the terms change"), owner: .other, ownerName: tr("마야", "Maya"), evidenceMs: 2_302_000,
                    quote: tr("약관은 제가 법무팀에 직접 물어볼게요", "I'll ask legal about the terms myself")),
         ] }
 
-        /// Where the action items stand: all open, the three Pickle items with one Pickle at work, that Pickle finished, and the
-        /// user's own item checked off too.
+        /// Where the action items stand: all open, the user's three items with one Pickle at work, that Pickle finished, and
+        /// Maya's item checked off too.
         enum Progress { case open, handed, finished, allDone }
 
         /// The card's rows at `progress`.
         static func rows(_ progress: Progress) -> [PickyMeetingActionRow] {
             actions.map { action in
-                let state: PickyMeetingActionState = switch (progress, action.kind == .mine) {
+                let state: PickyMeetingActionState = switch (progress, action.owner == .other) {
                 case (.open, _), (.handed, true), (.finished, true): .open
                 case (.handed, false): .running(pickleTitle: handoffTitle)
                 case (.finished, false), (.allDone, false): .done(pickleTitle: handoffTitle)
                 case (.allDone, true): .doneWithoutPickle
                 }
-                let kind: PickyMeetingActionRowKind = switch action.kind {
-                case .draft: .draft
-                case .mine: .mine
-                default: .pickle
+                let owner: PickyMeetingActionRowOwner = switch action.owner {
+                case .me: .me
+                case .other: .other(name: action.ownerName)
+                case .unknown: .unknown
                 }
-                return PickyMeetingActionRow(number: action.number, title: action.title, kind: kind, state: state,
+                return PickyMeetingActionRow(number: action.number, title: action.title, owner: owner, state: state,
                                              evidenceMs: action.evidenceMs, quote: action.quote)
             }
         }
@@ -162,9 +163,9 @@ extension IntermediateGuides {
         static var detail: PickyMeetingDetail {
             let rows = actions.map { action in
                 PickyMeetingAction(
-                    meetingId: id, number: action.number, title: action.title, kind: action.kind,
+                    meetingId: id, number: action.number, title: action.title, owner: action.owner, ownerName: action.ownerName,
                     status: .done, evidenceMs: action.evidenceMs, quote: action.quote,
-                    pickleSessionId: action.kind == .mine ? nil : handoffSessionID, updatedAt: end)
+                    pickleSessionId: action.owner == .other ? nil : handoffSessionID, updatedAt: end)
             }
             return PickyMeetingDetail(
                 summary: summary, folder: "/Users/you/Library/Application Support/Picky/Host/meetings/\(id)",
@@ -254,7 +255,7 @@ extension IntermediateGuides {
         try renderFloating("im-card-done") { PickyMeetingCardView(presentation: M.presentation(M.done(.open), ended: true), callbacks: M.callbacks) }
 
         // meeting-handoff
-        let items = M.actions.filter { $0.kind != .mine }.map { PickyMeetingHandoffItem(number: $0.number, title: $0.title, isDraft: $0.kind == .draft) }
+        let items = M.actions.filter { $0.owner != .other }.map { PickyMeetingHandoffItem(number: $0.number, title: $0.title, owner: .me) }
         try renderFloating("im-handoff") {
             PickyMeetingHandoffSheet(
                 presentation: PickyMeetingHandoffPresentation(items: items, initiallyChecked: Set(items.map(\.number)), initialFolder: NSHomeDirectory() + "/shop"),

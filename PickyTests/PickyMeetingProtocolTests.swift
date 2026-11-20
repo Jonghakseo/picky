@@ -123,7 +123,7 @@ struct PickyMeetingProtocolTests {
                 location: "3층 회의실", startedAt: try date("2026-11-04T07:00:00.000Z"), speakerCount: 3, id: "meeting-cmd-edit-001"
             ),
             "retranscribe-meeting.command.json": .retranscribeMeeting("meeting-ready-1", transcriber: PickyMeetingTranscriber.groqTurbo, id: "meeting-cmd-retranscribe-001"),
-            "add-meeting-action.command.json": .addMeetingAction("meeting-ready-1", title: "견적서 다시 보내기", kind: .draft, evidenceMs: 252_000, id: "meeting-cmd-add-action-001"),
+            "add-meeting-action.command.json": .addMeetingAction("meeting-ready-1", title: "견적서 다시 보내기", evidenceMs: 252_000, id: "meeting-cmd-add-action-001"),
             "set-meeting-action-done.command.json": .setMeetingActionDone("meeting-ready-1", number: 3, done: true, id: "meeting-cmd-done-001"),
             "remove-meeting-action.command.json": .removeMeetingAction("meeting-ready-1", number: 3, id: "meeting-cmd-remove-action-001"),
             "hand-off-meeting-actions.command.json": .handOffMeetingActions("meeting-ready-1", numbers: [2, 3], mode: .group, cwd: "/Users/me/work/billing", id: "meeting-cmd-handoff-001"),
@@ -253,7 +253,8 @@ struct PickyMeetingProtocolTests {
         #expect(meeting.notes?.decisions.count == 2 && meeting.notes?.runId == "run-groq-1")
         #expect(meeting.notes?.summary.hasPrefix("연간 요금제") == true)
         #expect(meeting.actions.map(\.status) == [.done, .running, .open, .done])
-        #expect(meeting.actions.map(\.kind) == [.draft, .pickle, .pickle, .mine])
+        #expect(meeting.actions.map(\.owner) == [.me, .unknown, .unknown, .other])
+        #expect(meeting.actions.map(\.ownerName) == [nil, nil, nil, "마야"])
         #expect(meeting.actions[1].pickleSessionId == "session-refund-1")
         #expect(meeting.actions[2].reason == "피클을 만들지 못했어요" && meeting.actions[2].quote == nil)
         #expect(meeting.actions[0].evidenceMs == 252_000 && meeting.actions[0].quote?.hasPrefix("가격표는") == true)

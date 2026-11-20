@@ -3266,36 +3266,53 @@
         }
       }
     },
-    "meeting.action.chip.mine": {
-      "comment": "Quiet tag on the right of an action the user does themselves, on the meeting card and in the Hub.",
+    "meeting.action.owner.me": {
+      "comment": "Quiet tag on the right of an open action the user said they would do, on the meeting card, in the Hub, and in the hand-off confirmation.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yours"
+            "value": "Me"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "직접"
+            "value": "나"
           }
         }
       }
     },
-    "meeting.action.chip.draft": {
-      "comment": "Quiet tag on the right of an open draft action (a Pickle leaves an unsent Gmail draft), on the meeting card, in the Hub, and in the hand-off confirmation.",
+    "meeting.action.owner.someone": {
+      "comment": "Quiet tag on the right of an open action someone else in the meeting said they would do, when the notes do not know who.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Draft"
+            "value": "Someone else"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "초안"
+            "value": "다른 사람"
+          }
+        }
+      }
+    },
+    "meeting.action.owner.named": {
+      "comment": "Quiet tag on the right of an open action someone else in the meeting said they would do: that person's name as the notes wrote it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@"
           }
         }
       }
@@ -64758,18 +64775,18 @@
       }
     },
     "meeting.handoff.draftNote": {
-      "comment": "Note in the hand-off confirmation, shown only while a draft action is checked.",
+      "comment": "Note in the hand-off confirmation: a Pickle leaves any email it writes as an unsent Gmail draft.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drafts stay in Gmail. Nothing is sent."
+            "value": "Emails stay as Gmail drafts. Nothing is sent."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "초안은 Gmail에 만들어 두기만 하고 보내지 않아요."
+            "value": "메일은 Gmail 초안으로만 만들고 보내지 않아요."
           }
         }
       }

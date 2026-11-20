@@ -10,7 +10,7 @@
     "summary": "The team agreed to share the pricing sheet this week.",
     "decisions": ["Send the pricing sheet before the weekend."],
     "actions": [
-      { "title": "Minji sends the pricing sheet by Friday", "kind": "draft", "evidenceMs": 12000, "quote": "I will send the pricing sheet by Friday." }
+      { "title": "Send the pricing sheet by Friday", "owner": "other", "ownerName": "Minji", "evidenceMs": 12000, "quote": "I will send the pricing sheet by Friday." }
     ]
   }
 }

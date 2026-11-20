@@ -186,9 +186,9 @@ const NOTES: MeetingSummaryResult = {
   summary: "가격표와 계약서 일정을 맞췄어요.",
   decisions: ["다음 주 화요일에 다시 만난다"],
   actions: [
-    { title: "가격표 보내기", kind: "draft", evidenceMs: 1_000, quote: "가격표를 보내드릴게요" },
-    { title: "계약서 정리", kind: "pickle", evidenceMs: 6_000, quote: "계약서는 제가 정리할게요" },
-    { title: "회의록 공유", kind: "mine" },
+    { title: "가격표 보내기", owner: "other", ownerName: "민지", evidenceMs: 1_000, quote: "가격표를 보내드릴게요" },
+    { title: "계약서 정리", owner: "me", evidenceMs: 6_000, quote: "계약서는 제가 정리할게요" },
+    { title: "회의록 공유", owner: "unknown" },
   ],
 };
 
@@ -664,8 +664,8 @@ describe("the summary", () => {
     const ready = await untilStatus(meeting.id, "ready");
 
     expect(ready.notes).toMatchObject({ summary: NOTES.summary, decisions: NOTES.decisions });
-    expect(ready.actions.map((action) => [action.number, action.title, action.kind, action.status])).toEqual([
-      [1, "가격표 보내기", "draft", "open"], [2, "계약서 정리", "pickle", "open"], [3, "회의록 공유", "mine", "open"],
+    expect(ready.actions.map((action) => [action.number, action.title, action.owner, action.status])).toEqual([
+      [1, "가격표 보내기", "other", "open"], [2, "계약서 정리", "me", "open"], [3, "회의록 공유", "unknown", "open"],
     ]);
     expect(ready.actionCounts).toMatchObject({ total: 3, open: 3 });
     // The notes stay with the meeting: nothing goes to the mailbox, and they count as unread until the user opens them in the app.
@@ -723,9 +723,11 @@ describe("OnePicklePerAction", () => {
     expect(pickles.created.map((created) => created.cwd)).toEqual(["/Users/me/deals", "/Users/me/deals"]);
     expect(pickles.created[0]!.instructions).toContain("가격표 보내기");
     expect(pickles.created[0]!.instructions).toContain("가격표를 보내드릴게요");
-    expect(pickles.created[0]!.instructions).toContain("create a Gmail draft only");
-    expect(pickles.created[0]!.instructions).toContain("Never send it");
-    expect(pickles.created[1]!.instructions).not.toContain("Gmail draft");
+    // Any Pickle may write an email, and every one is told to leave it as an unsent draft.
+    for (const created of pickles.created) expect(created.instructions).toContain("create a Gmail draft only. Never send it");
+    // Someone else's promise is for following up, not for doing in their place; the user's own carries no such line.
+    expect(pickles.created[0]!.instructions).toContain("This was 민지's promise, not the user's.");
+    expect(pickles.created[1]!.instructions).not.toContain("promise, not the user's");
     // The Pickle can read the rest of the meeting through the same link the app copies.
     expect(pickles.created[0]!.instructions).toContain(`picky meeting-show picky://meeting/${meeting.id}`);
 
@@ -894,8 +896,8 @@ describe("NoLostPickle", () => {
     summarizer.answer({
       summary: "다시 정리한 요약", decisions: [],
       actions: [
-        { title: "가격표 보내기", kind: "draft" },
-        { title: "새 할 일", kind: "pickle" },
+        { title: "가격표 보내기", owner: "me" },
+        { title: "새 할 일", owner: "unknown" },
       ],
     });
     const again = await untilStatus(meeting.id, "ready");
@@ -926,7 +928,7 @@ describe("removing an action", () => {
     await expect.poll(() => summarizer.requests.length).toBe(2);
     expect(summarizer.requests[1]!.keptActions).toEqual(["가격표 보내기", "회의록 공유"]);
     // The summarizer writes the removed one again anyway, in other letter case and spacing.
-    summarizer.answer({ ...NOTES, actions: [{ title: " 가격표  보내기", kind: "draft" }, { title: "계약서 정리", kind: "pickle" }, { title: "새 할 일", kind: "mine" }] });
+    summarizer.answer({ ...NOTES, actions: [{ title: " 가격표  보내기", owner: "me" }, { title: "계약서 정리", owner: "unknown" }, { title: "새 할 일", owner: "me" }] });
     const again = await untilStatus(meeting.id, "ready");
     expect(again.actions.map((action) => [action.number, action.title, action.status])).toEqual([[4, "계약서 정리", "open"], [5, "새 할 일", "open"]]);
   });
@@ -1536,7 +1538,7 @@ describe("unclear transcript lines", () => {
     expect((await call("searchMeetings", { query: "면담을 통해" })).hits).toEqual([]);
     expect((await call("searchMeetings", { query: "계약서는" })).hits).toHaveLength(1);
 
-    summarizer.answer({ ...NOTES, actions: [{ title: "계약서 정리", kind: "pickle", evidenceMs: 120_000 }] });
+    summarizer.answer({ ...NOTES, actions: [{ title: "계약서 정리", owner: "unknown", evidenceMs: 120_000 }] });
     await untilStatus(meeting.id, "ready");
     await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
     expect(pickles.created[0]!.instructions).toContain("계약서는 제가 정리할게요");

@@ -62,18 +62,18 @@ struct PickyMeetingHubRenderGalleryTests {
 
     /// Every state an action row can be in, for the Hub's rows (the card shows the same ones in its own gallery).
     private func everyActionState() -> [PickyMeetingAction] {
-        func make(_ number: Int, _ title: String, _ kind: PickyMeetingActionKind, _ status: PickyMeetingActionStatus, ms: Int?, quote: String?, session: String? = nil, reason: String? = nil) -> PickyMeetingAction {
-            PickyMeetingAction(meetingId: "meeting-1", number: number, title: title, kind: kind, status: status, evidenceMs: ms, quote: quote, pickleSessionId: session, reason: reason, updatedAt: Self.start)
+        func make(_ number: Int, _ title: String, _ owner: PickyMeetingActionOwner, _ status: PickyMeetingActionStatus, ms: Int?, quote: String?, session: String? = nil, reason: String? = nil, name: String? = nil) -> PickyMeetingAction {
+            PickyMeetingAction(meetingId: "meeting-1", number: number, title: title, owner: owner, ownerName: name, status: status, evidenceMs: ms, quote: quote, pickleSessionId: session, reason: reason, updatedAt: Self.start)
         }
         return [
-            make(1, "결제 실패 로그에서 환불 건 추리기", .pickle, .open, ms: 190_000, quote: "경쟁사가 18%까지 내려서"),
-            make(2, "마야 님에게 가격표 메일 보내기", .draft, .open, ms: 52_000, quote: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요."),
-            make(3, "연간 요금 할인율, 재무팀과 확인", .mine, .open, ms: 520_000, quote: "재무팀 확인이 남아 있어요."),
-            make(4, "월간 결제 약관 초안 정리", .pickle, .handing, ms: 700_000, quote: nil),
-            make(5, "환불 정책 문서 갱신", .pickle, .running, ms: 410_000, quote: nil, session: "s-5"),
-            make(6, "가격표 PDF 만들기", .pickle, .done, ms: 252_000, quote: nil, session: "s-6"),
-            make(7, "청구서 양식 점검", .pickle, .open, ms: 600_000, quote: "청구서 양식은 다시 봐야 해요.", reason: "Working folder does not exist: \(NSHomeDirectory())/work/billing"),
-            make(8, "고객사 일정 메일 초안", .draft, .open, ms: 640_000, quote: nil, reason: "The Pickle was deleted."),
+            make(1, "결제 실패 로그에서 환불 건 추리기", .me, .open, ms: 190_000, quote: "경쟁사가 18%까지 내려서"),
+            make(2, "가격표 메일 보내기", .other, .open, ms: 52_000, quote: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.", name: "마야"),
+            make(3, "연간 요금 할인율, 재무팀과 확인", .unknown, .open, ms: 520_000, quote: "재무팀 확인이 남아 있어요."),
+            make(4, "월간 결제 약관 초안 정리", .me, .handing, ms: 700_000, quote: nil),
+            make(5, "환불 정책 문서 갱신", .me, .running, ms: 410_000, quote: nil, session: "s-5"),
+            make(6, "가격표 PDF 만들기", .me, .done, ms: 252_000, quote: nil, session: "s-6"),
+            make(7, "청구서 양식 점검", .me, .open, ms: 600_000, quote: "청구서 양식은 다시 봐야 해요.", reason: "Working folder does not exist: \(NSHomeDirectory())/work/billing"),
+            make(8, "고객사 일정 메일 초안", .other, .open, ms: 640_000, quote: nil, reason: "The Pickle was deleted."),
         ]
     }
 
@@ -103,8 +103,8 @@ struct PickyMeetingHubRenderGalleryTests {
                 summary: "연간 요금제 할인 폭과 출시 일정을 정했어요.\n\n- 할인율은 연간 결제에만 20%\n- 출시는 12월 첫째 주",
                 decisions: ["온보딩 화면은 B안"], runId: "run-1", createdAt: Self.start),
             actions: actions ?? [
-                PickyMeetingAction(meetingId: "meeting-1", number: 1, title: "마야 님에게 가격표 메일", kind: .draft, status: .open, evidenceMs: 3_715_000, quote: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.", updatedAt: Self.start),
-                PickyMeetingAction(meetingId: "meeting-1", number: 2, title: "환불 정책 문서 갱신", kind: .pickle, status: .done, evidenceMs: 790_000, updatedAt: Self.start),
+                PickyMeetingAction(meetingId: "meeting-1", number: 1, title: "가격표 메일 보내기", owner: .other, ownerName: "마야", status: .open, evidenceMs: 3_715_000, quote: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.", updatedAt: Self.start),
+                PickyMeetingAction(meetingId: "meeting-1", number: 2, title: "환불 정책 문서 갱신", owner: .me, status: .done, evidenceMs: 790_000, updatedAt: Self.start),
             ],
             runs: [PickyMeetingTranscriptRun(id: "run-1", meetingId: "meeting-1", transcriber: textOnly ? PickyMeetingTranscriber.file : PickyMeetingTranscriber.groqTurbo, state: .done, createdAt: Self.start, finishedAt: Self.start, voiceNames: voiceNames)],
             memo: "- 04:12 견적서에 **부가세** 표시 확인\n- 끝나고 쓴 메모: 마야 님 일정 확인\n  - 다음 주 화요일 오후\n- [ ] 환불 정책 초안 받기\n- [x] 가격표 공유",
@@ -252,9 +252,9 @@ struct PickyMeetingHubRenderGalleryTests {
             let handoff = PickyMeetingHandoffSheet(
                 presentation: PickyMeetingHandoffPresentation(
                     items: [
-                        PickyMeetingHandoffItem(number: 1, title: "결제 실패 로그에서 환불 건 추리기", isDraft: false),
-                        PickyMeetingHandoffItem(number: 2, title: "마야 님에게 가격표 메일 보내기", isDraft: true),
-                        PickyMeetingHandoffItem(number: 7, title: "청구서 양식 점검", isDraft: false),
+                        PickyMeetingHandoffItem(number: 1, title: "결제 실패 로그에서 환불 건 추리기", owner: .me),
+                        PickyMeetingHandoffItem(number: 2, title: "가격표 메일 보내기", owner: .other(name: "마야")),
+                        PickyMeetingHandoffItem(number: 7, title: "청구서 양식 점검", owner: .me),
                     ], initiallyChecked: [1, 2, 7], initialFolder: NSHomeDirectory() + "/work/billing"),
                 hosting: .hubModal, onConfirm: { _ in }, onCancel: {})
                 .frame(width: 400)

@@ -27,7 +27,7 @@ function notes(overrides: Record<string, unknown> = {}): string {
     suggestedTitle: null,
     summary: "Pricing and the review room.",
     decisions: ["Share pricing by Friday."],
-    actions: [{ title: "Send the pricing sheet to Minji by Friday", kind: "draft", time: "00:12", quote: "I will send the pricing sheet to Minji by Friday." }],
+    actions: [{ title: "Send the pricing sheet to Minji by Friday", owner: "me", ownerName: null, time: "00:12", quote: "I will send the pricing sheet to Minji by Friday." }],
     ...overrides,
   });
 }
@@ -64,33 +64,47 @@ describe("summarizeMeetingTranscript", () => {
   it("answers the asking socket with validated notes, an action's evidence taken from the line it quotes", async () => {
     const [event, ...rest] = await ask(new MeetingNotesService({ completer: fixedCompleter(notes({ actions: [
       // The model's time is wrong; the quote really is on the 00:12 line, so that line's time wins.
-      { title: "Send the pricing sheet to Minji by Friday", kind: "draft", time: "09:99", quote: "I will send the pricing sheet to Minji by Friday." },
+      { title: "Send the pricing sheet to Minji by Friday", owner: "me", time: "09:99", quote: "I will send the pricing sheet to Minji by Friday." },
     ] })) }));
     expect(rest).toEqual([]);
     expect(event).toMatchObject({ type: "meetingSummaryResult", commandId: "cmd-1", ok: true });
     const result = MeetingSummaryResultSchema.parse((event as { result: unknown }).result);
-    expect(result.actions).toEqual([{ title: "Send the pricing sheet to Minji by Friday", kind: "draft", evidenceMs: 12_000, quote: "I will send the pricing sheet to Minji by Friday." }]);
+    expect(result.actions).toEqual([{ title: "Send the pricing sheet to Minji by Friday", owner: "me", evidenceMs: 12_000, quote: "I will send the pricing sheet to Minji by Friday." }]);
     expect(result.suggestedTitle).toBeUndefined();
   });
 
   it("keeps an action whose quote is not in the transcript, but drops the invented quote", async () => {
     const [event] = await ask(new MeetingNotesService({ completer: fixedCompleter(notes({ actions: [
-      { title: "Send the pricing sheet", kind: "pickle", time: "1:02:03", quote: "Something nobody said." },
+      { title: "Send the pricing sheet", owner: "unknown", time: "1:02:03", quote: "Something nobody said." },
     ] })) }));
-    expect((event as { result: { actions: unknown[] } }).result.actions).toEqual([{ title: "Send the pricing sheet", kind: "pickle", evidenceMs: 3_723_000 }]);
+    expect((event as { result: { actions: unknown[] } }).result.actions).toEqual([{ title: "Send the pricing sheet", owner: "unknown", evidenceMs: 3_723_000 }]);
+  });
+
+  it("keeps who does each action: a name only for someone else, and an owner outside the contract as not known", async () => {
+    const [event] = await ask(new MeetingNotesService({ completer: fixedCompleter(notes({ actions: [
+      { title: "Send the pricing sheet", owner: "other", ownerName: " Minji ", time: null, quote: null },
+      { title: "Book the venue", owner: "me", ownerName: "Minji", time: null, quote: null },
+      { title: "Check the budget", owner: "email", ownerName: null, time: null, quote: null },
+      { title: "Call the vendor", owner: "other", ownerName: null, time: null, quote: null },
+    ] })) }));
+    expect((event as { result: { actions: unknown[] } }).result.actions).toEqual([
+      { title: "Send the pricing sheet", owner: "other", ownerName: "Minji" },
+      { title: "Book the venue", owner: "me" },
+      { title: "Check the budget", owner: "unknown" },
+      { title: "Call the vendor", owner: "other" },
+    ]);
   });
 
   it("does not repeat an action the Host already keeps, even when the model lists it again", async () => {
     const [event] = await ask(new MeetingNotesService({ completer: fixedCompleter(notes({ actions: [
-      { title: "book the review  room", kind: "mine", time: "01:30", quote: "Please book the review room for next week." },
-      { title: "Send the pricing sheet", kind: "draft", time: null, quote: null },
+      { title: "book the review  room", owner: "me", time: "01:30", quote: "Please book the review room for next week." },
+      { title: "Send the pricing sheet", owner: "me", time: null, quote: null },
     ] })) }));
     expect((event as { result: { actions: Array<{ title: string }> } }).result.actions.map((action) => action.title)).toEqual(["Send the pricing sheet"]);
   });
 
   it.each([
     ["prose instead of tool arguments", "Here are your notes!", /not valid JSON/],
-    ["an action kind outside the contract", notes({ actions: [{ title: "Do it", kind: "email", time: null, quote: null }] }), /expected shape/],
     ["a reply without a summary", JSON.stringify({ decisions: [], actions: [] }), /expected shape/],
   ])("answers ok: false for %s", async (_name, reply, message) => {
     const [event] = await ask(new MeetingNotesService({ completer: fixedCompleter(reply) }));
@@ -228,7 +242,7 @@ describe("the mock runtime's notes", () => {
     const request = { ...REQUEST, keptActions: [], transcript: "[00:05] me: hello\n[02:10] them: action: send the deck" };
     const first = await service.summarize(request);
     expect(await service.summarize(request)).toEqual(first);
-    expect(first.actions).toEqual([{ title: "send the deck", kind: "mine", evidenceMs: 130_000, quote: "action: send the deck" }]);
+    expect(first.actions).toEqual([{ title: "send the deck", owner: "unknown", evidenceMs: 130_000, quote: "action: send the deck" }]);
   });
 });
 

@@ -35,7 +35,7 @@ struct PickyHubMeetingsList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             searchField
-                .padding(.bottom, 8)
+                .padding(.bottom, DS.Spacing.space2)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 2) {
                     if isSearching {
@@ -46,13 +46,13 @@ struct PickyHubMeetingsList: View {
                 }
             }
         }
-        .padding(8)
+        .padding(DS.Spacing.space2)
     }
 
     private var searchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .pickyFont(size: 11)
+                .pickyFont(size: PickyHubTheme.Typography.glyph)
                 .accessibilityHidden(true)
             TextField(L10n.t("hub.meetings.search.placeholder"), text: $searchText)
                 .textFieldStyle(.plain)
@@ -62,7 +62,7 @@ struct PickyHubMeetingsList: View {
                 .accessibilityLabel(Text(l10n: "hub.meetings.search.placeholder"))
             if isSearching {
                 Button { searchText = "" } label: {
-                    Image(systemName: "xmark.circle.fill").pickyFont(size: 11)
+                    Image(systemName: "xmark.circle.fill").pickyFont(size: PickyHubTheme.Typography.glyph)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(l10n: "hub.meetings.search.clear"))
@@ -78,7 +78,7 @@ struct PickyHubMeetingsList: View {
             Text(verbatim: PickyHubMeetingsPresentation.sectionTitle(section.kind, now: now))
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
                 .padding(.top, section.kind == PickyHubMeetingsPresentation.SectionKind.upcoming ? 4 : 10)
                 .accessibilityAddTraits(.isHeader)
             ForEach(section.meetings) { meeting in
@@ -118,15 +118,15 @@ struct PickyHubMeetingRow: View {
     /// "시작하면 바로 기록": a blue mic, only while it is on. It marks the row and is not a button; a click on it opens the meeting.
     private var autoRecordMark: some View {
         Image(systemName: "mic.fill")
-            .pickyFont(size: 11, weight: .semibold)
+            .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .semibold)
             .foregroundColor(PickyHubTheme.Colors.action)
             .frame(width: 24, height: 24)
             .contentShape(Rectangle())
             .onTapGesture(perform: onSelect)
             .help(L10n.t("hub.meetings.autoRecord"))
             .accessibilityLabel(L10n.t("hub.meetings.autoRecord"))
-            .padding(.trailing, 6)
-            .padding(.bottom, 4)
+            .padding(.trailing, DS.Spacing.space1)
+            .padding(.bottom, DS.Spacing.space1)
     }
 
     private var rowButton: some View {
@@ -138,7 +138,7 @@ struct PickyHubMeetingRow: View {
                             // The inbox's new-item dot: notes the user has not opened yet.
                             Circle().fill(PickyHubTheme.Colors.action).frame(width: 7, height: 7).accessibilityHidden(true)
                         }
-                        if let symbol { symbol }
+                        symbol
                         Text(verbatim: meeting.title)
                             .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: isSelected || meeting.hasUnreadNotes ? .semibold : .medium)
                             .foregroundColor(meeting.status == .planned ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textPrimary)
@@ -154,7 +154,7 @@ struct PickyHubMeetingRow: View {
                     if let key = briefing.labelKey {
                         // Its own line: the time range above is long, and the briefing is the one thing the row adds.
                         HStack(spacing: 4) {
-                            Image(systemName: "doc.text").pickyFont(size: 9, weight: .medium).accessibilityHidden(true)
+                            Image(systemName: "doc.text").pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .medium).accessibilityHidden(true)
                             Text(l10n: key).lineLimit(1)
                         }
                         .pickyFont(size: PickyHubTheme.Typography.caption)
@@ -169,8 +169,8 @@ struct PickyHubMeetingRow: View {
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize()
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
+            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
+            .padding(.vertical, DS.Spacing.space2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
@@ -186,14 +186,20 @@ struct PickyHubMeetingRow: View {
     }
 
     /// The small mark before the title: a calendar for a planned meeting, the red dot of a recording, the download arrow of an import.
-    private var symbol: Text? {
+    @ViewBuilder private var symbol: some View {
         switch (meeting.status, meeting.source) {
-        case (.recording, _): Text(Image(systemName: "record.circle.fill")).font(.system(size: 10, weight: .semibold)).foregroundColor(PickyHubTheme.Colors.danger)
-        case (.paused, _): Text(Image(systemName: "pause.circle.fill")).font(.system(size: 10, weight: .semibold)).foregroundColor(PickyHubTheme.Colors.textTertiary)
-        case (.planned, _): Text(Image(systemName: "calendar")).font(.system(size: 10, weight: .semibold)).foregroundColor(PickyHubTheme.Colors.textTertiary)
-        case (_, .imported): Text(Image(systemName: "square.and.arrow.down")).font(.system(size: 10, weight: .semibold)).foregroundColor(PickyHubTheme.Colors.textTertiary)
-        default: nil
+        case (.recording, _): rowGlyph("record.circle.fill", PickyHubTheme.Colors.danger)
+        case (.paused, _): rowGlyph("pause.circle.fill", PickyHubTheme.Colors.textTertiary)
+        case (.planned, _): rowGlyph("calendar", PickyHubTheme.Colors.textTertiary)
+        case (_, .imported): rowGlyph("square.and.arrow.down", PickyHubTheme.Colors.textTertiary)
+        default: EmptyView()
         }
+    }
+
+    private func rowGlyph(_ name: String, _ color: Color) -> some View {
+        Image(systemName: name)
+            .pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .semibold)
+            .foregroundColor(color)
     }
 }
 
@@ -212,27 +218,27 @@ struct PickyHubMeetingSearchResults: View {
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
             }
-            .padding(10)
+            .padding(PickyHubTheme.Control.horizontalInset)
         case .failed:
             Text(l10n: "hub.meetings.search.failed")
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .padding(10)
+                .padding(PickyHubTheme.Control.horizontalInset)
         case .results(let hits):
             if hits.isEmpty {
                 Text(verbatim: L10n.t("hub.meetings.search.none", query.trimmingCharacters(in: .whitespacesAndNewlines)))
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(10)
+                    .padding(PickyHubTheme.Control.horizontalInset)
             } else {
                 ForEach(Self.groups(hits), id: \.meetingID) { group in
                     Text(verbatim: group.title)
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .lineLimit(1)
-                        .padding(.horizontal, 10)
-                        .padding(.top, 10)
+                        .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
+                        .padding(.top, DS.Spacing.space3)
                     ForEach(group.hits) { hit in
                         PickyHubMeetingSearchHitRow(hit: hit, query: query) { onOpen(hit) }
                     }
@@ -283,8 +289,8 @@ private struct PickyHubMeetingSearchHitRow: View {
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
+            .padding(.vertical, DS.Spacing.space2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)

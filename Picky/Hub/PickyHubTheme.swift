@@ -77,6 +77,14 @@ enum PickyHubTheme {
         static let bodySmall: CGFloat = 13
         static let caption: CGFloat = 12
         static let nav: CGFloat = 13
+        /// An SF Symbol that is a button by itself: a toolbar button, a `...` menu.
+        static let glyphButton: CGFloat = 12
+        /// An SF Symbol beside body-small text.
+        static let glyph: CGFloat = 11
+        /// An SF Symbol beside a caption.
+        static let glyphSmall: CGFloat = 10
+        /// A mark that only points at something: a disclosure chevron, a remove x.
+        static let glyphMark: CGFloat = 9
     }
 
     enum Spacing {
@@ -86,6 +94,14 @@ enum PickyHubTheme {
         static let cardInset = DS.Spacing.space5
         static let rowHorizontal = DS.Spacing.space4
         static let rowVertical = DS.Spacing.space3
+    }
+
+    /// Rows grouped on a `surface` fill with the control radius inside a detail pane: a meeting's info and planned panels, its
+    /// materials, and the banners above them. Every row of a panel uses the same insets, so rows of text, switches, and buttons
+    /// line up whichever panel they are in.
+    enum Panel {
+        static let inset = DS.Spacing.space3
+        static let rowVertical = DS.Spacing.space2
     }
 
     enum Control {

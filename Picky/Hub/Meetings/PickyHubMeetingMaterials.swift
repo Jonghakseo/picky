@@ -144,6 +144,9 @@ enum PickyHubMeetingMaterialsPresentation {
 // MARK: - Section
 
 struct PickyHubMeetingMaterialsSection: View {
+    /// The icon column of a row and the gap after it: the lines under a title start this far in, and so does the rule between rows.
+    static let iconColumn: CGFloat = 20
+    static let titleIndent = iconColumn + DS.Spacing.space2
     struct Actions {
         /// Adds a link or a text. Answers whether the Host took it, so the field keeps the words when not.
         var add: (String) async -> Bool = { _ in false }
@@ -202,7 +205,7 @@ struct PickyHubMeetingMaterialsSection: View {
                     ForEach(Array(materials.enumerated()), id: \.element.id) { index, material in
                         row(material)
                         if index < materials.count - 1 {
-                            Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1).padding(.leading, 40)
+                            Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1).padding(.leading, PickyHubTheme.Panel.inset + Self.titleIndent)
                         }
                     }
                 }
@@ -233,23 +236,23 @@ struct PickyHubMeetingMaterialsSection: View {
                 header(material, isOpen: false)
             }
             if writingID == material.id {
-                textForm(material).padding(.leading, 28)
+                textForm(material).padding(.leading, Self.titleIndent)
             } else if material.state == .failed {
-                links(material).padding(.leading, 28)
+                links(material).padding(.leading, Self.titleIndent)
             } else if hasText, isOpen {
-                detail(material).padding(.leading, 28)
+                detail(material).padding(.leading, Self.titleIndent)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, PickyHubTheme.Panel.inset)
+        .padding(.vertical, PickyHubTheme.Panel.rowVertical)
     }
 
     private func header(_ material: PickyMeetingMaterial, isOpen: Bool) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: DS.Spacing.space2) {
             Image(systemName: PickyHubMeetingMaterialsPresentation.symbol(of: material))
-                .pickyFont(size: 13)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .frame(width: 18)
+                .frame(width: Self.iconColumn)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: material.title)
@@ -265,7 +268,7 @@ struct PickyHubMeetingMaterialsSection: View {
                     .lineLimit(1)
                 if material.state == .failed {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Image(systemName: "exclamationmark.triangle.fill").pickyFont(size: 10, weight: .semibold).accessibilityHidden(true)
+                        Image(systemName: "exclamationmark.triangle.fill").pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .semibold).accessibilityHidden(true)
                         Text(verbatim: PickyHubMeetingMaterialsPresentation.failureMessage(material.failure))
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
@@ -285,9 +288,9 @@ struct PickyHubMeetingMaterialsSection: View {
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
             case .read:
                 Image(systemName: isOpen ? "chevron.down" : "chevron.right")
-                    .pickyFont(size: 10, weight: .semibold)
+                    .pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .semibold)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .padding(.top, 3)
+                    .padding(.top, 3) // design-token-exception: centers the chevron on the first line of the title
                     .accessibilityHidden(true)
             case .failed:
                 EmptyView()

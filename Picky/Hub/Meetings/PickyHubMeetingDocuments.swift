@@ -78,7 +78,7 @@ struct PickyHubMeetingDocumentsToggleRow: View {
         Button(action: onToggle) {
             HStack(spacing: 8) {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .pickyFont(size: 10, weight: .semibold)
+                    .pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .semibold)
                     .frame(width: 10)
                     .accessibilityHidden(true)
                 Text(l10n: "hub.meetings.docs.title")
@@ -94,7 +94,7 @@ struct PickyHubMeetingDocumentsToggleRow: View {
                 Spacer(minLength: 0)
                 if !isExpanded, unreadMaterials > 0 {
                     HStack(spacing: 4) {
-                        Image(systemName: "exclamationmark.triangle.fill").pickyFont(size: 10, weight: .semibold).accessibilityHidden(true)
+                        Image(systemName: "exclamationmark.triangle.fill").pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .semibold).accessibilityHidden(true)
                         Text(verbatim: L10n.t("hub.meetings.materials.unread", Int64(unreadMaterials)))
                     }
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
@@ -129,7 +129,7 @@ struct PickyHubMeetingDocumentOffer: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle")
-                .pickyFont(size: 11, weight: .medium)
+                .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .accessibilityHidden(true)
             Text(l10n: kind.changedKey)
@@ -140,8 +140,8 @@ struct PickyHubMeetingDocumentOffer: View {
             PickyHubButton(title: "hub.meetings.context.resummarize", role: .secondary, systemImage: "text.badge.checkmark", isBusy: isBusy, action: onSummarizeAgain)
                 .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.horizontal, PickyHubTheme.Panel.inset)
+        .padding(.vertical, PickyHubTheme.Panel.rowVertical)
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
     }
 }
@@ -206,7 +206,7 @@ struct PickyHubMeetingDocumentSection: View {
                     guard let toggled = PickyMarkdownDocument.togglingTask(in: saved, line: line) else { return }
                     Task { _ = await onSave(toggled, kind == .memo ? saved : nil) }
                 })
-                .padding(12)
+                .padding(PickyHubTheme.Panel.inset)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
             }
@@ -253,10 +253,10 @@ struct PickyHubMeetingDocumentSection: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .padding(.vertical, 10)
+                .padding(.vertical, DS.Spacing.space2)
                 .accessibilityLabel(Text(l10n: kind.titleKey))
                 if editState != .unchanged {
-                    editNotice.padding(.bottom, 10)
+                    editNotice.padding(.bottom, DS.Spacing.space2)
                 }
             }
             .pickyHubInputChrome(isFocused: true, isMultiline: true)
@@ -311,15 +311,15 @@ private struct PickyHubMeetingDocumentNotice: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: symbol).pickyFont(size: 11, weight: .semibold).accessibilityHidden(true)
+            Image(systemName: symbol).pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .semibold).accessibilityHidden(true)
             Text(verbatim: message).fixedSize(horizontal: false, vertical: true)
         }
         .pickyFont(size: PickyHubTheme.Typography.caption)
         .foregroundColor(color)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.horizontal, DS.Spacing.space2)
+        .padding(.vertical, DS.Spacing.space2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(color.opacity(0.1)))
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous).fill(color.opacity(0.1)))
     }
 }
 
@@ -335,23 +335,23 @@ private struct PickyMarkdownToolbar: View {
             button("list.bullet", "markdown.toolbar.list") { controller.perform(.style(.bullet)) }
             button("checklist", "markdown.toolbar.task") { controller.perform(.style(.task)) }
             if let currentTime {
-                Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(width: 1, height: 14).padding(.horizontal, 4)
+                Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(width: 1, height: 14).padding(.horizontal, DS.Spacing.space1)
                 button("clock", "markdown.toolbar.time") {
                     if let time = currentTime() { controller.perform(.insertTime(time)) }
                 }
             }
             Spacer(minLength: 0)
             Text(l10n: "markdown.badge")
-                .pickyFont(size: 11)
+                .pickyFont(size: PickyHubTheme.Typography.glyph)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, DS.Spacing.space1)
     }
 
     private func button(_ symbol: String, _ label: PickyL10nKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .pickyFont(size: 12, weight: .medium)
+                .pickyFont(size: PickyHubTheme.Typography.glyphButton, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .frame(width: 26, height: 22)
                 .contentShape(Rectangle())

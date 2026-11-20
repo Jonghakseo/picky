@@ -101,7 +101,7 @@ struct PickyHubMeetingTranscriptView: View {
     /// transcript, or some voice has no name yet.
     @ViewBuilder private var speakerNotice: some View {
         if isRewritingNotes, summary.status == .summarizing {
-            PickyHubMeetingRewritingLine().padding(.bottom, 8)
+            PickyHubMeetingRewritingLine().padding(.bottom, DS.Spacing.space2)
         } else if isRewritingNotes {
             speakerNoticeRow("hub.meetings.speaker.pending")
         } else if let namingRun, case .loaded(let segments) = loadState,
@@ -113,7 +113,7 @@ struct PickyHubMeetingTranscriptView: View {
     private func speakerNoticeRow(_ key: PickyL10nKey) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle")
-                .pickyFont(size: 11, weight: .medium)
+                .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .accessibilityHidden(true)
             Text(l10n: key)
@@ -121,7 +121,7 @@ struct PickyHubMeetingTranscriptView: View {
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, DS.Spacing.space2)
     }
 
     private var isShowingVisibleRun: Bool {
@@ -131,12 +131,12 @@ struct PickyHubMeetingTranscriptView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            findRow.padding(.vertical, 10)
+            findRow.padding(.vertical, DS.Spacing.space2)
             playerBar
             runStatus
             speakerNotice
             transcript
-            footer.padding(.top, 8)
+            footer.padding(.top, DS.Spacing.space2)
         }
         .task(id: LoadKey(runID: shownRun?.id, updatedAt: summary.updatedAt)) { await reload() }
         .onChange(of: audioPaths, initial: true) { _, paths in player.load(paths: paths) }
@@ -154,7 +154,7 @@ struct PickyHubMeetingTranscriptView: View {
     private var findRow: some View {
         HStack(spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").pickyFont(size: 11).accessibilityHidden(true)
+                Image(systemName: "magnifyingglass").pickyFont(size: PickyHubTheme.Typography.glyph).accessibilityHidden(true)
                 TextField(L10n.t("hub.meetings.transcript.find"), text: $query)
                     .textFieldStyle(.plain)
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall)
@@ -182,7 +182,7 @@ struct PickyHubMeetingTranscriptView: View {
             // Computed here, where a tick of the player does not redraw: only new lines, find words, or length change the marks.
             let marks = PickyHubMeetingsPresentation.hitMarks(segments, query: query, durationMs: playerDurationMs)
             PickyHubMeetingPlayerBar(player: player, marks: marks)
-                .padding(.bottom, 10)
+                .padding(.bottom, DS.Spacing.space2)
         }
     }
 
@@ -206,7 +206,7 @@ struct PickyHubMeetingTranscriptView: View {
                     EmptyView()
                 }
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, DS.Spacing.space2)
         }
     }
 
@@ -459,7 +459,7 @@ private struct PickyHubMeetingSegmentRow: View {
             }
             ForEach(tags) { action in
                 HStack(spacing: 4) {
-                    Image(systemName: "checklist").font(.system(size: 9.5, weight: .semibold)).accessibilityHidden(true)
+                    Image(systemName: "checklist").pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .semibold).accessibilityHidden(true)
                     Text(verbatim: L10n.t("hub.meetings.transcript.actionTag", action.title)).lineLimit(1).truncationMode(.tail)
                 }
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
@@ -467,9 +467,9 @@ private struct PickyHubMeetingSegmentRow: View {
                 .padding(.leading, tagIndent)
             }
         }
-        .padding(.vertical, 7)
-        .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 6).fill(isEmphasized || !tags.isEmpty ? PickyHubTheme.Colors.actionTint : Color.clear))
+        .padding(.vertical, DS.Spacing.space2)
+        .padding(.horizontal, DS.Spacing.space2)
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous).fill(isEmphasized || !tags.isEmpty ? PickyHubTheme.Colors.actionTint : Color.clear))
         .onHover { isHovering = $0 }
     }
 
@@ -489,7 +489,7 @@ private struct PickyHubMeetingSegmentRow: View {
     @ViewBuilder private var suspectMark: some View {
         if segment.suspect == true {
             Image(systemName: "questionmark.circle")
-                .pickyFont(size: 11)
+                .pickyFont(size: PickyHubTheme.Typography.glyph)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .help(L10n.t("hub.meetings.transcript.suspect"))
                 .accessibilityLabel(Text(l10n: "hub.meetings.transcript.suspect"))
@@ -514,7 +514,7 @@ private struct PickyHubMeetingSegmentRow: View {
                     text.underline(isHoveringSpeaker, color: PickyHubTheme.Colors.textTertiary)
                     if isUnnamed {
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 8, weight: .semibold))
+                            .pickyFont(size: PickyHubTheme.Typography.glyphMark, weight: .semibold)
                             .foregroundColor(PickyHubTheme.Colors.textTertiary)
                             .accessibilityHidden(true)
                     }
@@ -554,7 +554,7 @@ private struct PickyHubMeetingSegmentRow: View {
             }
         } label: {
             Image(systemName: didCopyLink ? "checkmark" : "link")
-                .font(.system(size: 10.5, weight: .medium))
+                .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .frame(width: 18, height: 18)
                 .contentShape(Rectangle())
@@ -619,7 +619,7 @@ private struct PickyHubMeetingPlayerBar: View {
             HStack(spacing: 10) {
                 Button { player.togglePlay() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .pickyFont(size: 11, weight: .semibold)
+                        .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .semibold)
                         .foregroundColor(PickyHubTheme.Colors.textOnAction)
                         .frame(width: 26, height: 26)
                         .background(Circle().fill(PickyHubTheme.Colors.action))
@@ -691,8 +691,8 @@ struct PickyHubMeetingVoiceNameMenu: View {
             Text(l10n: "hub.meetings.speaker.name.title")
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, DS.Spacing.space2)
+                .padding(.vertical, DS.Spacing.space1)
             row(L10n.t("hub.meetings.speaker.me"), isCurrent: current?.isMe == true) { onPick(nil, true) }
             ForEach(choices, id: \.self) { name in
                 row(name, isCurrent: current?.isMe != true && current?.name == name) { onPick(name, false) }
@@ -704,11 +704,11 @@ struct PickyHubMeetingVoiceNameMenu: View {
                 .focused($isFieldFocused)
                 .onSubmit { if !trimmed.isEmpty { onPick(trimmed, false) } }
                 .pickyHubInputChrome(isFocused: isFieldFocused)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 4)
+                .padding(.horizontal, DS.Spacing.space1)
+                .padding(.vertical, DS.Spacing.space1)
                 .accessibilityLabel(Text(l10n: "hub.meetings.speaker.name.other"))
             if current != nil {
-                Divider().padding(.vertical, 2)
+                Divider().padding(.vertical, DS.Spacing.space1)
                 row(L10n.t("hub.meetings.speaker.name.clear"), isCurrent: false, isQuiet: true) { onPick(nil, false) }
             }
             if rewritesNotes {
@@ -716,12 +716,12 @@ struct PickyHubMeetingVoiceNameMenu: View {
                     .pickyFont(size: PickyHubTheme.Typography.caption)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 4)
-                    .padding(.bottom, 2)
+                    .padding(.horizontal, DS.Spacing.space2)
+                    .padding(.top, DS.Spacing.space1)
+                    .padding(.bottom, DS.Spacing.space1)
             }
         }
-        .padding(6)
+        .padding(DS.Spacing.space1)
         .frame(width: 240)
         .onAppear { if current?.isMe != true, let name = current?.name, !choices.contains(name) { typed = name } }
     }
@@ -737,12 +737,12 @@ struct PickyHubMeetingVoiceNameMenu: View {
                 Spacer(minLength: 12)
                 if isCurrent {
                     Image(systemName: "checkmark")
-                        .pickyFont(size: 11, weight: .semibold)
+                        .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .semibold)
                         .foregroundColor(PickyHubTheme.Colors.action)
                         .accessibilityLabel(Text(l10n: "hub.meetings.speaker.name.current"))
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, DS.Spacing.space2)
             .frame(minHeight: PickyHubTheme.Control.minimumHeight)
             .contentShape(Rectangle())
         }

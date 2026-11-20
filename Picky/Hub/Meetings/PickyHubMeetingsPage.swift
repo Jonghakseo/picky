@@ -742,7 +742,7 @@ private struct PickyHubMeetingSettingsButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: "gearshape")
-                    .pickyFont(size: 11, weight: .medium)
+                    .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium)
                     .accessibilityHidden(true)
                 Text(l10n: "hub.meetings.settings")
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)

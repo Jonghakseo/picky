@@ -196,8 +196,8 @@ struct PickyHubMeetingDetailView: View {
                         if !focused, isRenaming.wrappedValue { commitTitle() }
                     }
                     .onAppear { isTitleFieldFocused = true }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, 6) // design-token-exception: the rename field's inset, undone by the -6 below so the title text does not move
+                    .padding(.vertical, 2) // design-token-exception: the rename field's inset, undone by the -2 below
                     .background(shape.fill(PickyHubTheme.Colors.canvas))
                     .overlay(shape.stroke(PickyHubTheme.Colors.border, lineWidth: 1))
                     .pickyHubFocusRing(isFocused: isTitleFieldFocused, cornerRadius: PickyHubTheme.Radius.control - 2, always: true)
@@ -212,8 +212,8 @@ struct PickyHubMeetingDetailView: View {
                         .foregroundColor(PickyHubTheme.Colors.textPrimary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 6) // design-token-exception: the hover fill's inset, undone by the -6 below so the title text does not move
+                        .padding(.vertical, 2) // design-token-exception: the hover fill's inset, undone by the -2 below
                         .background(shape.fill(isHoveringTitle ? PickyHubTheme.Colors.navHighlight : .clear))
                         .contentShape(shape)
                 }
@@ -225,8 +225,8 @@ struct PickyHubMeetingDetailView: View {
             }
         }
         // The text stays where a plain title would sit; the hover fill and the field's border reach past it.
-        .padding(.horizontal, -6)
-        .padding(.vertical, -2)
+        .padding(.horizontal, -6) // design-token-exception: puts the title text back where a plain title sits
+        .padding(.vertical, -2) // design-token-exception: puts the title text back where a plain title sits
         .onChange(of: summary.title) { _, _ in savedTitle = nil }
     }
 
@@ -247,7 +247,7 @@ struct PickyHubMeetingDetailView: View {
     private var meta: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "calendar")
-                .pickyFont(size: 11, weight: .medium)
+                .pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .medium)
                 .accessibilityHidden(true)
             Text(verbatim: PickyHubMeetingsPresentation.headerMeta(summary))
                 .fixedSize(horizontal: false, vertical: true)
@@ -470,7 +470,7 @@ struct PickyHubMeetingDetailView: View {
                     }
                     infoRow("hub.meetings.info.size", value: sizeValue, showsDivider: false)
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, PickyHubTheme.Panel.inset)
                 .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
                 eventSection
                 deleteButtons
@@ -510,7 +510,7 @@ struct PickyHubMeetingDetailView: View {
                 }
                 if PickyHubMeetingsPresentation.canEditEvent(summary) { eventButtons }
             }
-            .padding(12)
+            .padding(PickyHubTheme.Panel.inset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
         }
@@ -629,7 +629,7 @@ struct PickyHubMeetingDetailView: View {
                 Spacer(minLength: 8)
                 accessory()
             }
-            .padding(.vertical, 9)
+            .padding(.vertical, PickyHubTheme.Panel.rowVertical)
             if showsDivider { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
         }
     }
@@ -646,7 +646,7 @@ struct PickyHubMeetingDetailView: View {
     private func infoEditLabel(_ title: PickyL10nKey) -> some View {
         HStack(spacing: 4) {
             Image(systemName: "pencil")
-                .pickyFont(size: 10, weight: .medium)
+                .pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .medium)
                 .accessibilityHidden(true)
             if !isCompact {
                 Text(l10n: title)
@@ -654,7 +654,7 @@ struct PickyHubMeetingDetailView: View {
             }
         }
         .foregroundColor(PickyHubTheme.Colors.textSecondary)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, DS.Spacing.space2)
         .frame(minHeight: 24)
         .contentShape(Rectangle())
     }
@@ -757,7 +757,7 @@ private struct PickyHubMeetingMoreMenu: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .pickyFont(size: 12, weight: .medium)
+                .pickyFont(size: PickyHubTheme.Typography.glyphButton, weight: .medium)
                 .foregroundColor(isHovering ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textTertiary)
                 .frame(width: PickyHubTheme.Control.minimumHeight, height: PickyHubTheme.Control.minimumHeight)
                 .background(
@@ -788,7 +788,7 @@ private struct PickyHubMeetingTabButton: View {
             Text(l10n: titleKey)
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: isSelected ? .semibold : .regular)
                 .foregroundColor(isSelected ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
                 .frame(minHeight: PickyHubTheme.Control.minimumHeight)
                 .background(
                     RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
@@ -826,7 +826,7 @@ private struct PickyHubMeetingAskField: View {
                     .accessibilityLabel(Text(l10n: "hub.meetings.ask.placeholder"))
                 Button(action: send) {
                     Image(systemName: "arrow.up")
-                        .pickyFont(size: 11, weight: .semibold)
+                        .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .semibold)
                         .foregroundColor(canSend ? PickyHubTheme.Colors.textOnAction : PickyHubTheme.Colors.textTertiary)
                         .frame(width: 22, height: 22)
                         .background(Circle().fill(canSend ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.navHighlight))
@@ -872,7 +872,7 @@ private struct PickyHubMeetingBanner: View {
                 ProgressView().controlSize(.small)
             } else {
                 Image(systemName: isFailure ? "exclamationmark.circle" : "info.circle")
-                    .pickyFont(size: 12, weight: .semibold)
+                    .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .semibold)
                     .accessibilityHidden(true)
             }
             Text(verbatim: message)
@@ -894,8 +894,8 @@ private struct PickyHubMeetingBanner: View {
             }
         }
         .foregroundColor(isFailure ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.action)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.horizontal, PickyHubTheme.Panel.inset)
+        .padding(.vertical, PickyHubTheme.Panel.rowVertical)
         .frame(minHeight: PickyHubTheme.Control.minimumHeight)
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(isFailure ? PickyHubTheme.Colors.surface : PickyHubTheme.Colors.actionTint))
         .accessibilityElement(children: .contain)
@@ -922,14 +922,14 @@ struct PickyHubMeetingPlannedPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             if let key = briefing.labelKey {
                 HStack(spacing: 8) {
-                    Image(systemName: "doc.text").pickyFont(size: 11, weight: .medium).accessibilityHidden(true)
+                    Image(systemName: "doc.text").pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium).accessibilityHidden(true)
                     Text(l10n: key)
                     Spacer(minLength: 0)
                     if briefing.canOpen { PickyHubTextLink(title: "hub.meetings.briefing.open", action: onOpenBriefing) }
                 }
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .padding(.vertical, 10)
+                .padding(.vertical, PickyHubTheme.Panel.rowVertical)
                 if control != .none { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
             }
             switch control {
@@ -939,10 +939,10 @@ struct PickyHubMeetingPlannedPanel: View {
                         .fixedSize()
                     Spacer(minLength: 0)
                 }
-                .padding(.vertical, 10)
+                .padding(.vertical, PickyHubTheme.Panel.rowVertical)
             case .autoRecordSwitch:
                 HStack(spacing: 8) {
-                    Image(systemName: "mic").pickyFont(size: 11, weight: .medium).accessibilityHidden(true)
+                    Image(systemName: "mic").pickyFont(size: PickyHubTheme.Typography.glyph, weight: .medium).accessibilityHidden(true)
                     Text(l10n: "hub.meetings.autoRecord")
                     Spacer(minLength: 0)
                     Toggle(L10n.t("hub.meetings.autoRecord"), isOn: Binding(get: { autoRecord }, set: onSetAutoRecord))
@@ -952,12 +952,12 @@ struct PickyHubMeetingPlannedPanel: View {
                 }
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .padding(.vertical, 8)
+                .padding(.vertical, PickyHubTheme.Panel.rowVertical)
             case .none:
                 EmptyView()
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, PickyHubTheme.Panel.inset)
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
     }
 }
@@ -987,7 +987,7 @@ struct PickyHubMeetingActionList: View {
             },
             onRetry: onRetry
         )
-        .padding(.horizontal, 12)
+        .padding(.horizontal, PickyHubTheme.Panel.inset)
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
     }
 

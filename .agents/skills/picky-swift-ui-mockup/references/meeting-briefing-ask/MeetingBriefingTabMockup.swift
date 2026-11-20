@@ -258,6 +258,61 @@ struct SectionHeadingSwitch: View {
     }
 }
 
+/// `PickyHubMeetingsList` with the switch laid out in the "다가오는 회의" heading row instead of drawn over it. The heading row is as
+/// tall as the switch and keeps space2 under it, so the first meeting's selection fill does not touch the switch. The search field
+/// is a static face; rows are the production `PickyHubMeetingRow`.
+struct ProposalMeetingsList: View {
+    let meetings: [PickyMeetingSummary]
+    let selectedID: String
+    let briefingStates: [String: PickyHubMeetingsPresentation.BriefingState]
+    let auto: Bool
+
+    var body: some View {
+        let now = Date()
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(Image(systemName: "magnifyingglass")).pickyFont(size: Ty.glyph)
+                Text(verbatim: L10n.t("hub.meetings.search.placeholder")).pickyFont(size: Ty.bodySmall)
+                Spacer(minLength: 0)
+            }
+            .foregroundColor(C.textTertiary)
+            .pickyHubInputChrome(isFocused: false)
+            .padding(.bottom, DS.Spacing.space2)
+            ForEach(PickyHubMeetingsPresentation.sections(meetings, now: now)) { section in
+                let isUpcoming = section.kind == PickyHubMeetingsPresentation.SectionKind.upcoming
+                let title = Text(verbatim: PickyHubMeetingsPresentation.sectionTitle(section.kind, now: now))
+                    .pickyFont(size: Ty.caption, weight: .semibold)
+                    .foregroundColor(C.textTertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+                // One line where the list is wide enough; in the 220pt list of a narrow window the switch gets a line of its own.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: DS.Spacing.space2) {
+                        title
+                        Spacer(minLength: 0)
+                        if isUpcoming { SectionHeadingSwitch(isOn: auto) }
+                    }
+                    VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                        title
+                        if isUpcoming {
+                            HStack { Spacer(minLength: 0); SectionHeadingSwitch(isOn: auto) }
+                        }
+                    }
+                }
+                .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
+                .padding(.top, isUpcoming ? DS.Spacing.space1 : DS.Spacing.space3)
+                .padding(.bottom, isUpcoming ? DS.Spacing.space2 : 0)
+                ForEach(section.meetings) { meeting in
+                    PickyHubMeetingRow(meeting: meeting, isSelected: meeting.id == selectedID, now: now,
+                                       briefing: briefingStates[meeting.id] ?? .none) {}
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(DS.Spacing.space2)
+    }
+}
+
 enum Placement { case header, listHeading }
 
 struct PageScene: View {
@@ -289,14 +344,17 @@ struct PageScene: View {
             }
             .padding(.bottom, PickyHubTheme.Spacing.group)
             HStack(spacing: 0) {
-                PickyHubMeetingsList(
-                    meetings: Fx.meetings(selected: selected), selectedID: selected.id, searchText: .constant(""), searchPhase: .idle,
-                    onSelect: { _ in }, onOpenHit: { _ in }, briefingStates: [selected.id: briefing.listState])
-                    .frame(width: compact ? 220 : 280)
-                    .overlay(alignment: .topTrailing) {
-                        // Drawn over the production list at its "다가오는 회의" heading; trailing edge on the rows' text (list inset + row inset).
-                        if placement == .listHeading { SectionHeadingSwitch(isOn: auto).padding(.top, 51).padding(.trailing, DS.Spacing.space2 + PickyHubTheme.Control.horizontalInset) }
+                Group {
+                    if placement == .listHeading {
+                        ProposalMeetingsList(meetings: Fx.meetings(selected: selected), selectedID: selected.id,
+                                             briefingStates: [selected.id: briefing.listState], auto: auto)
+                    } else {
+                        PickyHubMeetingsList(
+                            meetings: Fx.meetings(selected: selected), selectedID: selected.id, searchText: .constant(""), searchPhase: .idle,
+                            onSelect: { _ in }, onOpenHit: { _ in }, briefingStates: [selected.id: briefing.listState])
                     }
+                }
+                .frame(width: compact ? 220 : 280)
                 Rectangle().fill(C.borderSoft).frame(width: 1)
                 ProposalDetailPane(summary: selected, briefing: briefing, canRecordNow: canRecordNow)
             }
@@ -389,7 +447,7 @@ struct SceneSpec {
         let soon = Fx.planned("p1", "디자인 리뷰", in: 6 * 60, briefing: "b1")
         let specs: [SceneSpec] = [
             .init(id: "01-page-ask", title: "회의 페이지: 자동 브리핑 꺼짐 (기본, 추천 배치)",
-                  note: "목록의 '다가오는 회의' 머리에 '자동 브리핑' 스위치를 둡니다. 영향을 받는 회의 바로 위에 있고 머리글을 붐비게 하지 않습니다. 예정 회의를 고르면 패널 첫 줄이 '10분 전에 물어봐요'와 '지금 준비'를 보여 줍니다. 1020pt 창, 사이드바 제외.",
+                  note: "목록의 '다가오는 회의' 머리 줄에 '자동 브리핑' 스위치를 둡니다. 머리 줄을 스위치 높이로 잡고 아래에 8pt를 둬서 첫 회의의 선택 배경과 붙지 않습니다. 영향을 받는 회의 바로 위에 있고 머리글을 붐비게 하지 않습니다. 예정 회의를 고르면 패널 첫 줄이 '10분 전에 물어봐요'와 '지금 준비'를 보여 줍니다. 1020pt 창, 사이드바 제외.",
                   view: AnyView(PageScene(window: 1020, auto: false, selected: tomorrow, briefing: .willAsk))),
             .init(id: "02-page-auto", title: "회의 페이지: 자동 브리핑 켬",
                   note: "켜면 지금처럼 묻지 않고 씁니다. 패널은 '시작 10분 전에 도착해요'. 미리 받고 싶으면 '지금 준비'.",
@@ -398,7 +456,7 @@ struct SceneSpec {
                   note: "준비된 뒤는 지금 화면과 같습니다(목록의 '브리핑 있어요', 패널의 열기).",
                   view: AnyView(PageScene(window: 1020, auto: false, selected: soon, briefing: .ready, canRecordNow: true))),
             .init(id: "04-page-ask-760", title: "회의 페이지: 좁은 창 (760pt)",
-                  note: "목록이 220pt로 좁아져도 머리 줄에 들어갑니다.",
+                  note: "목록이 220pt로 좁아지면 스위치가 머리 아래 줄로 내려갑니다. 제목이 두 줄로 꺾이지 않습니다.",
                   view: AnyView(PageScene(window: 760, auto: false, selected: tomorrow, briefing: .willAsk))),
             .init(id: "05-page-header-option", title: "다른 배치: 페이지 머리글 (비교용)",
                   note: "머리글 오른쪽, '회의 설정' 옆에 두는 안. 눈에 잘 띄지만 760pt 창에서는 부제가 세 줄로 밀립니다.",

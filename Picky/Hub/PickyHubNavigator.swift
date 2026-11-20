@@ -59,6 +59,9 @@ enum PickyHubSettingsLeaf: Equatable {
     /// The "회의 받아쓰기" card of the voice settings, which the meetings page's settings button opens. Reached from the Hub, not from a
     /// `picky://` path.
     case meetingTranscriber
+    /// The "회의 도우미" card under it (calendar import, briefings, call detection, action candidates), which the meetings page's
+    /// helpers button opens. Reached from the Hub, not from a `picky://` path.
+    case meetingHelpers
     /// The "작업 모델" settings, where each Task level's model is chosen. The subagent roles dialog links here.
     case taskModels
 
@@ -67,7 +70,7 @@ enum PickyHubSettingsLeaf: Equatable {
         case .cursorBubbles: .overlay
         case .notifications: .privacy
         case .mainAgentName: .agents
-        case .meetingTranscriber: .voice
+        case .meetingTranscriber, .meetingHelpers: .voice
         case .taskModels: .agents
         case .builtinTools: .advanced
         }
@@ -80,6 +83,7 @@ enum PickyHubSettingsLeaf: Equatable {
         case .builtinTools: "hub.settings.leaf.builtinTools"
         case .mainAgentName: "hub.settings.leaf.mainAgentName"
         case .meetingTranscriber: "hub.settings.leaf.meetingTranscriber"
+        case .meetingHelpers: "hub.settings.leaf.meetingHelpers"
         case .taskModels: "hub.settings.leaf.taskModels"
         }
     }
@@ -87,7 +91,7 @@ enum PickyHubSettingsLeaf: Equatable {
     var disclosure: PickyHubSettingsDisclosureTarget? {
         switch self {
         case .builtinTools: .builtinTools
-        case .cursorBubbles, .notifications, .mainAgentName, .meetingTranscriber, .taskModels: nil
+        case .cursorBubbles, .notifications, .mainAgentName, .meetingTranscriber, .meetingHelpers, .taskModels: nil
         }
     }
 }

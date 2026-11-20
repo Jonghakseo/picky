@@ -64116,6 +64116,23 @@
         }
       }
     },
+    "hub.meetings.helpers": {
+      "comment": "Meetings page header: quiet button that opens Settings at the Meeting helpers card (calendar import, briefings, call detection, action candidates).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting Helpers"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 도우미"
+          }
+        }
+      }
+    },
     "hub.meetings.docs.planned.hint": {
       "comment": "Meeting notes tab of a planned meeting, above its context, memo, and materials: the briefing before the meeting and the notes after it read them.",
       "localizations": {

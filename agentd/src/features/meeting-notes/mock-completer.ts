@@ -2,7 +2,7 @@ import type { MeetingNotesCompleter } from "./summary-service.js";
 
 /**
  * The mock runtime's answer (`PICKY_AGENTD_RUNTIME=mock`): deterministic, no model. Every transcript line of the form
- * `[mm:ss] speaker: ... action: <title>` becomes one `mine` action quoted from that line (or one live candidate); the summary names the line count.
+ * `[mm:ss] speaker: ... action: <title>` becomes one action quoted from that line, the user's (`me`) when "me" said it and `unknown` otherwise (or one live candidate); the summary names the line count.
  * A briefing names the meeting title and the number of earlier meetings.
  */
 export const mockMeetingNotesCompleter: MeetingNotesCompleter = {
@@ -18,7 +18,8 @@ export const mockMeetingNotesCompleter: MeetingNotesCompleter = {
       const match = /^\[(\d+:\d{2}(?::\d{2})?)\][^\n]*?action:\s*(.+)$/i.exec(line);
       if (!match) return [];
       const quote = /^\[[^\]]*\]\s*(?:[^\s:]{1,20}:\s*)?(.*)$/.exec(line)?.[1] ?? match[2];
-      return [{ title: (match[2] as string).trim(), kind: "mine", time: match[1], quote }];
+      const owner = /^\[[^\]]*\]\s*me:/.test(line) ? "me" : "unknown";
+      return [{ title: (match[2] as string).trim(), owner, ownerName: null, time: match[1], quote }];
     });
     if (input.tool?.name === "submit_action_candidates") {
       return JSON.stringify({ candidates: actions.map((action) => ({ time: action.time, title: action.title })) });

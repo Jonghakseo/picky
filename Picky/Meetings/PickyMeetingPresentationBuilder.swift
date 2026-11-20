@@ -362,12 +362,12 @@ enum PickyMeetingPresentationBuilder {
         case .running: state = .running(pickleTitle: title)
         case .done: state = action.pickleSessionId == nil ? .doneWithoutPickle : .done(pickleTitle: title)
         }
-        let kind: PickyMeetingActionRowKind = switch action.kind {
-        case .draft: .draft
-        case .pickle: .pickle
-        case .mine: .mine
+        let owner: PickyMeetingActionRowOwner = switch action.owner {
+        case .me: .me
+        case .other: .other(name: action.ownerName)
+        case .unknown: .unknown
         }
-        return PickyMeetingActionRow(number: action.number, title: action.title, kind: kind, state: state, evidenceMs: action.evidenceMs, quote: action.quote)
+        return PickyMeetingActionRow(number: action.number, title: action.title, owner: owner, state: state, evidenceMs: action.evidenceMs, quote: action.quote)
     }
 
     // MARK: - Hand-off
@@ -387,7 +387,7 @@ enum PickyMeetingPresentationBuilder {
     ) -> PickyMeetingHandoffPresentation {
         let rows = actions.map { actionRow($0, pickleTitle: { _ in nil }) }
         let items = rows.filter { PickyMeetingHandoffSelectionPolicy.isHandable($0) }
-            .map { PickyMeetingHandoffItem(number: $0.number, title: $0.title, isDraft: $0.kind == .draft) }
+            .map { PickyMeetingHandoffItem(number: $0.number, title: $0.title, owner: $0.owner) }
         return PickyMeetingHandoffPresentation(
             items: items,
             initiallyChecked: number.map { PickyMeetingHandoffSelectionPolicy.checked(only: $0, in: rows) } ?? PickyMeetingHandoffSelectionPolicy.defaultChecked(rows),

@@ -11,7 +11,7 @@ import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
 import { parseMeetingOffset, parseMeetingReference } from "../domain/meeting-reference.js";
 import type {
   MeetingAction,
-  MeetingActionKind,
+  MeetingActionOwner,
   MeetingAttendee,
   MeetingDetail,
   MeetingEvent,
@@ -28,7 +28,8 @@ type MeetingFrame = { type: string; [key: string]: unknown };
 type MeetingCommandResult = z.infer<typeof MeetingCommandResultEventSchema>;
 
 const DEFAULT_GROQ_MODEL = "whisper-large-v3-turbo";
-const ACTION_KINDS: readonly MeetingActionKind[] = ["draft", "pickle", "mine"];
+/** The `--kind` values of the builds before actions had owners. `--kind` is a hidden alias now, and each of them means the user's own. */
+const LEGACY_ACTION_KINDS = ["draft", "pickle", "mine"];
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Arguments
@@ -88,10 +89,25 @@ export function parseActionNumber(value: string): number {
   return Number(value);
 }
 
-export function parseActionKind(value: string): MeetingActionKind {
-  const kind = value.trim().toLowerCase() as MeetingActionKind;
-  if (!ACTION_KINDS.includes(kind)) throw new MeetingCliInputError(`Invalid --kind "${value}". Use draft, pickle, or mine`);
-  return kind;
+/** `--owner`: `me`, `unknown`, `other`, or a person's name (someone else, named). */
+export function parseActionOwner(value: string): { owner: MeetingActionOwner; ownerName?: string } {
+  const trimmed = value.trim();
+  const word = trimmed.toLowerCase();
+  if (word === "") throw new MeetingCliInputError("Empty --owner. Use me, unknown, other, or the person's name");
+  if (word === "me" || word === "unknown" || word === "other") return { owner: word };
+  if ([...trimmed].length > 100) throw new MeetingCliInputError("The owner's name is at most 100 characters");
+  return { owner: "other", ownerName: trimmed };
+}
+
+function parseLegacyActionKind(value: string): { owner: MeetingActionOwner } {
+  if (!LEGACY_ACTION_KINDS.includes(value.trim().toLowerCase())) throw new MeetingCliInputError(`Invalid --kind "${value}". Use --owner me, unknown, other, or a name`);
+  return { owner: "me" };
+}
+
+function actionOwnerOption(options: { owner?: string; kind?: string }): { owner?: MeetingActionOwner; ownerName?: string } {
+  if (options.owner !== undefined) return parseActionOwner(options.owner);
+  if (options.kind !== undefined) return parseLegacyActionKind(options.kind);
+  return {};
 }
 
 function parseLimit(value: string): number {
@@ -362,24 +378,24 @@ export function buildMeetingSpeakerCommand(meetingId: string, voice: string, nam
   };
 }
 
-export function buildMeetingActionAddCommand(meetingId: string, title: string, options: { at?: string; kind?: string }): MeetingFrame {
+export function buildMeetingActionAddCommand(meetingId: string, title: string, options: { at?: string; owner?: string; kind?: string }): MeetingFrame {
   return {
     type: "addMeetingAction",
     meetingId,
     title: requireText(title, "<action>"),
-    ...(options.kind !== undefined ? { kind: parseActionKind(options.kind) } : {}),
+    ...actionOwnerOption(options),
     ...(options.at !== undefined ? { evidenceMs: parseRecordingOffset(options.at, "--at") } : {}),
   };
 }
 
-export function buildMeetingActionEditCommand(meetingId: string, number: string, options: { title?: string; kind?: string }): MeetingFrame {
-  if (options.title === undefined && options.kind === undefined) throw new MeetingCliInputError("Nothing to change: pass --title or --kind");
+export function buildMeetingActionEditCommand(meetingId: string, number: string, options: { title?: string; owner?: string; kind?: string }): MeetingFrame {
+  if (options.title === undefined && options.owner === undefined && options.kind === undefined) throw new MeetingCliInputError("Nothing to change: pass --title or --owner");
   return {
     type: "editMeetingAction",
     meetingId,
     number: parseActionNumber(number),
     ...(options.title !== undefined ? { title: requireText(options.title, "--title") } : {}),
-    ...(options.kind !== undefined ? { kind: parseActionKind(options.kind) } : {}),
+    ...actionOwnerOption(options),
   };
 }
 
@@ -573,7 +589,8 @@ function describeAttendee(attendee: MeetingAttendee): string {
 }
 
 export function describeMeetingAction(action: MeetingAction): string {
-  let line = `#${action.number}  ${action.status}  ${action.kind}  ${action.title}`;
+  const owner = action.owner === "other" ? action.ownerName ?? "other" : action.owner;
+  let line = `#${action.number}  ${action.status}  ${owner}  ${action.title}`;
   if (action.pickleSessionId) line += `  -> ${action.pickleSessionId}`;
   if (action.reason) line += `  (${action.reason})`;
   return line;
@@ -1174,7 +1191,7 @@ function registerPlanningCommands({ program, exec, caller }: MeetingCliKit): voi
 function registerActionCommands({ program, exec, caller }: MeetingCliKit): void {
   program
     .command("meeting-actions <meeting>")
-    .description("List a meeting's actions as `#number status kind title`. Statuses: open, handing, running, done.")
+    .description("List a meeting's actions as `#number status owner title`. Statuses: open, handing, running, done. Owner: me, unknown, other, or the other person's name.")
     .option("--json", "Emit { schemaVersion: 1, actions } to stdout")
     .action(async (meetingId: string, options: { json?: boolean }) => {
       await exec(options.json, () => ({ type: "listMeetingActions", meetingId }), (result) => {
@@ -1187,19 +1204,21 @@ function registerActionCommands({ program, exec, caller }: MeetingCliKit): void 
     .command("meeting-action-add <meeting> <action>")
     .description("Add an action the summary missed.")
     .option("--at <mm:ss>", "Where in the recording it was said, such as 04:12")
-    .option("--kind <kind>", "draft (an email draft), pickle (work for a Pickle), or mine (the user's own)")
+    .option("--owner <who>", "Who does it: me (the default), unknown, other, or the person's name")
+    .addOption(program.createOption("--kind <kind>").hideHelp())
     .option("--json", "Emit { schemaVersion: 1, actions } to stdout")
-    .action(async (meetingId: string, title: string, options: { at?: string; kind?: string; json?: boolean }) => {
+    .action(async (meetingId: string, title: string, options: { at?: string; owner?: string; kind?: string; json?: boolean }) => {
       await exec(options.json, () => buildMeetingActionAddCommand(meetingId, title, options), (result) => `Action added (${meetingRef(result, meetingId)})`);
     });
 
   program
     .command("meeting-action-edit <meeting> <number>")
-    .description("Change an action's title or kind.")
+    .description("Change an action's title or who does it.")
     .option("--title <title>", "New title")
-    .option("--kind <kind>", "draft, pickle, or mine")
+    .option("--owner <who>", "me, unknown, other, or the person's name")
+    .addOption(program.createOption("--kind <kind>").hideHelp())
     .option("--json", "Emit { schemaVersion: 1, actions } to stdout")
-    .action(async (meetingId: string, number: string, options: { title?: string; kind?: string; json?: boolean }) => {
+    .action(async (meetingId: string, number: string, options: { title?: string; owner?: string; kind?: string; json?: boolean }) => {
       await exec(options.json, () => buildMeetingActionEditCommand(meetingId, number, options), () => `Action #${number} updated (${meetingId})`);
     });
 

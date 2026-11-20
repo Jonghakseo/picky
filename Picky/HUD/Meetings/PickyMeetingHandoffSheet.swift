@@ -4,7 +4,7 @@
 //
 //  The confirmation "피클에 맡기기…" opens, on the meeting card and in the Hub. It lists the actions that can be handed off as
 //  checkboxes, asks in which folder the Pickle works, and says what context travels along. Everything checked goes to one Pickle,
-//  drafts included (it writes the Gmail draft and leaves it unsent). The sheet draws `PickyMeetingHandoffPresentation` and
+//  which leaves any email it writes as an unsent Gmail draft. The sheet draws `PickyMeetingHandoffPresentation` and
 //  reports the numbers and the folder through `onConfirm`; the card hosts it in a small window beside itself
 //  (`PickyMeetingHandoffWindowController`), the Hub in its modal host (`PickyHubModalHost`).
 //
@@ -14,8 +14,8 @@ import SwiftUI
 struct PickyMeetingHandoffItem: Identifiable, Equatable {
     let number: Int
     let title: String
-    /// The Pickle ends in an unsent Gmail draft.
-    let isDraft: Bool
+    /// Who does it, shown as the row's tag.
+    let owner: PickyMeetingActionRowOwner
 
     var id: Int { number }
 }
@@ -48,11 +48,6 @@ enum PickyMeetingHandoffPolicy {
 
     static func canConfirm(checkedCount: Int) -> Bool {
         checkedCount > 0
-    }
-
-    /// The line about Gmail shows only while a draft is among the checked.
-    static func showsDraftNote(_ presentation: PickyMeetingHandoffPresentation, checked: Set<Int>) -> Bool {
-        presentation.items.contains { $0.isDraft && checked.contains($0.number) }
     }
 
     /// What the sheet reports; nil while nothing is checked.
@@ -158,9 +153,7 @@ struct PickyMeetingHandoffSheet: View {
             folderRow
             VStack(alignment: .leading, spacing: 4) { // design-token-exception: two note lines read as one block
                 Text(verbatim: L10n.t("meeting.handoff.context"))
-                if PickyMeetingHandoffPolicy.showsDraftNote(presentation, checked: checked) {
-                    Text(verbatim: L10n.t("meeting.handoff.draftNote"))
-                }
+                Text(verbatim: L10n.t("meeting.handoff.draftNote"))
             }
             .pickyFont(size: 11)
             .foregroundStyle(palette.textTertiary)
@@ -221,10 +214,10 @@ struct PickyMeetingHandoffSheet: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
-                if item.isDraft {
+                if let ownerTag = PickyMeetingActionRowPolicy.ownerTag(item.owner) {
                     HStack(spacing: 4) { // design-token-exception: glyph and word of a quiet tag
-                        Image(systemName: "envelope").font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph beside caption-size tag text.
-                        Text(verbatim: L10n.t("meeting.action.chip.draft"))
+                        Image(systemName: "person").font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph beside caption-size tag text.
+                        Text(verbatim: ownerTag.text)
                     }
                     .pickyFont(size: 10.5, weight: .semibold)
                     .foregroundStyle(palette.textTertiary)

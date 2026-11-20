@@ -12,10 +12,12 @@ import Foundation
 
 // MARK: - Actions
 
-enum PickyMeetingActionRowKind: Equatable {
-    case draft
-    case pickle
-    case mine
+/// Who does the action, as its row names it.
+enum PickyMeetingActionRowOwner: Equatable {
+    case me
+    /// Someone else; nil when the notes do not know the name.
+    case other(name: String?)
+    case unknown
 }
 
 /// One action's state as its row shows it. The Host keeps `open` with a `reason` for a failed handoff and for a deleted
@@ -27,7 +29,7 @@ enum PickyMeetingActionState: Equatable {
     case running(pickleTitle: String?)
     /// A Pickle finished it. The title is nil when the dock no longer knows that Pickle.
     case done(pickleTitle: String?)
-    /// Checked off with no Pickle: the user marked it done, whatever its kind.
+    /// Checked off with no Pickle: the user marked it done, whoever it belonged to.
     case doneWithoutPickle
     /// Back to open because the Pickle could not be created.
     case failed(reason: String)
@@ -38,7 +40,7 @@ enum PickyMeetingActionState: Equatable {
 struct PickyMeetingActionRow: Identifiable, Equatable {
     let number: Int
     let title: String
-    let kind: PickyMeetingActionRowKind
+    let owner: PickyMeetingActionRowOwner
     let state: PickyMeetingActionState
     /// Where in the recording the promise was made.
     let evidenceMs: Int?
@@ -60,7 +62,7 @@ enum PickyMeetingActionLeading: Equatable {
 /// What an action's row says on the right: only where the action stands.
 enum PickyMeetingActionTrailing: Equatable {
     case none
-    /// A quiet word (no background): a draft, the user's own, a Pickle being created, done without a Pickle.
+    /// A quiet word (no background): who does it, a Pickle being created, done without a Pickle.
     case tag(title: PickyMeetingCopy, symbol: String?)
     /// "진행 중 ↗" and "끝남 ↗": goes to the Pickle. Its name, when known, is the help text.
     case pickleLink(title: PickyMeetingCopy, pickleTitle: String?, isFinished: Bool)
@@ -132,11 +134,7 @@ enum PickyMeetingActionRowPolicy {
     static func trailing(_ row: PickyMeetingActionRow) -> PickyMeetingActionTrailing {
         switch row.state {
         case .open, .pickleDeleted:
-            switch row.kind {
-            case .draft: .tag(title: PickyMeetingCopy("meeting.action.chip.draft"), symbol: "envelope")
-            case .mine: .tag(title: PickyMeetingCopy("meeting.action.chip.mine"), symbol: "person")
-            case .pickle: .none
-            }
+            ownerTag(row.owner).map { .tag(title: $0, symbol: "person") } ?? .none
         case .handing:
             .tag(title: PickyMeetingCopy("meeting.action.chip.handing"), symbol: nil)
         case .running(let name):
@@ -150,6 +148,23 @@ enum PickyMeetingActionRowPolicy {
         }
     }
 
+    /// Who does the action, for the tag on an open row and in the hand-off confirmation: 나, the person's name, or 다른 사람. Nil when
+    /// nobody is certain. A long name is cut so the tag never pushes the title aside.
+    static func ownerTag(_ owner: PickyMeetingActionRowOwner) -> PickyMeetingCopy? {
+        switch owner {
+        case .me:
+            return PickyMeetingCopy("meeting.action.owner.me")
+        case .other(let name):
+            guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return PickyMeetingCopy("meeting.action.owner.someone") }
+            let shown = name.count > ownerNameLimit ? String(name.prefix(ownerNameLimit - 1)) + "…" : name
+            return PickyMeetingCopy("meeting.action.owner.named", .string(shown))
+        case .unknown:
+            return nil
+        }
+    }
+
+    static let ownerNameLimit = 20
+
     /// Whether the dock still knows the Pickle: a finished one that was deleted has nowhere to go. A running one always does.
     static func dockKnowsPickle(_ row: PickyMeetingActionRow) -> Bool {
         switch row.state {
@@ -161,12 +176,12 @@ enum PickyMeetingActionRowPolicy {
 }
 
 /// Which actions "피클에 맡기기…" can take. The Host keeps a failed hand-off and a deleted Pickle as `open`, so they can go again.
-/// The user's own actions are never handed off (the Host does not take them), and a Pickle that is working or finished already has
-/// its action.
+/// A Pickle that is working or finished already has its action. Someone else's action can go too (the Pickle helps follow it up),
+/// but it does not start checked.
 enum PickyMeetingHandoffSelectionPolicy {
     static func isHandable(_ row: PickyMeetingActionRow) -> Bool {
         switch row.state {
-        case .open, .failed, .pickleDeleted: row.kind != .mine
+        case .open, .failed, .pickleDeleted: true
         case .handing, .running, .done, .doneWithoutPickle: false
         }
     }
@@ -176,9 +191,14 @@ enum PickyMeetingHandoffSelectionPolicy {
         rows.contains { isHandable($0) }
     }
 
-    /// Today's default: every action that can be handed off starts checked.
+    /// The default: every action that can be handed off starts checked, except someone else's.
     static func defaultChecked(_ rows: [PickyMeetingActionRow]) -> Set<Int> {
-        Set(rows.filter { isHandable($0) }.map(\.number))
+        Set(rows.filter { isHandable($0) && !isSomeoneElses($0.owner) }.map(\.number))
+    }
+
+    private static func isSomeoneElses(_ owner: PickyMeetingActionRowOwner) -> Bool {
+        if case .other = owner { return true }
+        return false
     }
 
     /// "다시 맡기기": only that action starts checked. Anything that cannot be handed off is not checked.
@@ -352,7 +372,7 @@ struct PickyMeetingCardCallbacks {
     var onHandOff: () -> Void = {}
     /// "다시 맡기기" on a failed action: the same confirmation with only that action checked.
     var onRetryAction: (Int) -> Void = { _ in }
-    /// The done circle: sets the action done (true) or open again (false), whatever its kind.
+    /// The done circle: sets the action done (true) or open again (false), whoever it belongs to.
     var onSetActionDone: (Int, Bool) -> Void = { _, _ in }
     /// The row's delete button: the action leaves the list for good.
     var onRemoveAction: (Int) -> Void = { _ in }

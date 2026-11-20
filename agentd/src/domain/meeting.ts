@@ -116,12 +116,24 @@ export const MeetingWaitSchema = z.object({
   resumeAt: isoTimestamp.optional(),
 });
 
-export const MeetingActionKindSchema = z.enum(["draft", "pickle", "mine"]);
-export type MeetingActionKind = z.infer<typeof MeetingActionKindSchema>;
+/**
+ * Who said they would do an action: the user (`me`), someone else (`other`, with `ownerName` when the notes know the name), or
+ * nobody certain (`unknown`). How a Pickle carries it out is the Pickle's call; an email is always left as an unsent Gmail draft.
+ */
+export const MeetingActionOwnerSchema = z.enum(["me", "other", "unknown"]);
+export type MeetingActionOwner = z.infer<typeof MeetingActionOwnerSchema>;
+export const MeetingActionOwnerNameSchema = z.string().min(1).max(100);
+
+/** An action as one line of a model's prompt: the title, and who does it when that is known. */
+export function describeOwnedAction(action: { title: string; owner: MeetingActionOwner; ownerName?: string }): string {
+  if (action.owner === "me") return `${action.title} (the user)`;
+  if (action.owner === "other") return `${action.title} (${action.ownerName ?? "someone else"})`;
+  return action.title;
+}
 
 /**
  * `open`: not handed off. `handing`: the Host claimed it and is creating its Pickle (plan 4.7). `running`: a Pickle works on it.
- * `done`: finished (by the Pickle or marked by the user). `draft` actions are handed to a Pickle too, told to leave a draft unsent.
+ * `done`: finished (by the Pickle or marked by the user).
  */
 export const MeetingActionStatusSchema = z.enum(["open", "handing", "running", "done"]);
 export type MeetingActionStatus = z.infer<typeof MeetingActionStatusSchema>;
@@ -131,7 +143,9 @@ export const MeetingActionSchema = z.object({
   /** 1-based, stable for the meeting. New actions get the next number; numbers are never reused. */
   number: z.number().int().positive(),
   title: z.string().min(1).max(500),
-  kind: MeetingActionKindSchema,
+  owner: MeetingActionOwnerSchema,
+  /** The other person's name, only with `owner: "other"`. */
+  ownerName: MeetingActionOwnerNameSchema.optional(),
   status: MeetingActionStatusSchema,
   /** Where in the recording the promise was made, and the words. Absent for an action the user added without one. */
   evidenceMs: z.number().int().nonnegative().optional(),
@@ -334,7 +348,8 @@ export interface MeetingSummaryRequest {
 
 export const MeetingSummaryActionSchema = z.object({
   title: z.string().min(1).max(500),
-  kind: MeetingActionKindSchema,
+  owner: MeetingActionOwnerSchema,
+  ownerName: MeetingActionOwnerNameSchema.optional(),
   evidenceMs: z.number().int().nonnegative().optional(),
   quote: z.string().max(500).optional(),
 });

@@ -383,13 +383,14 @@ struct PickyMeetingHubPresentationTests {
 
     private func action(
         _ number: Int,
-        kind: PickyMeetingActionKind = .pickle,
+        owner: PickyMeetingActionOwner = .unknown,
+        ownerName: String? = nil,
         status: PickyMeetingActionStatus = .open,
         evidenceMs: Int? = nil,
         session: String? = nil,
         reason: String? = nil
     ) -> PickyMeetingAction {
-        PickyMeetingAction(meetingId: "m", number: number, title: "action \(number)", kind: kind, status: status, evidenceMs: evidenceMs, pickleSessionId: session, reason: reason, updatedAt: Date(timeIntervalSince1970: 0))
+        PickyMeetingAction(meetingId: "m", number: number, title: "action \(number)", owner: owner, ownerName: ownerName, status: status, evidenceMs: evidenceMs, pickleSessionId: session, reason: reason, updatedAt: Date(timeIntervalSince1970: 0))
     }
 
     @Test func theHubRowsReadTheSameStatesTheCardDoes() {
@@ -402,13 +403,15 @@ struct PickyMeetingHubPresentationTests {
         let deleted = row(action(4, reason: "The Pickle was deleted."))
         #expect(PickyMeetingActionRowPolicy.trailing(deleted) == .none)
         #expect(PickyMeetingActionRowPolicy.leading(deleted) == .toggle(isDone: false))
-        #expect(PickyMeetingActionRowPolicy.trailing(row(action(5, kind: .mine))) == .tag(title: PickyMeetingCopy("meeting.action.chip.mine"), symbol: "person"))
+        #expect(PickyMeetingActionRowPolicy.trailing(row(action(5, owner: .me))) == .tag(title: PickyMeetingCopy("meeting.action.owner.me"), symbol: "person"))
+        #expect(PickyMeetingActionRowPolicy.trailing(row(action(5, owner: .other, ownerName: "민지")))
+            == .tag(title: PickyMeetingCopy("meeting.action.owner.named", .string("민지")), symbol: "person"))
         #expect(PickyMeetingActionRowPolicy.leading(row(action(6, status: .handing))) == .progress(isFaint: true))
         #expect(PickyMeetingActionRowPolicy.leading(row(action(7, status: .running, session: "s-7"))) == .progress(isFaint: false))
         // A Pickle's name is not known here: the link stays and the window decides whether it opens.
         #expect(PickyMeetingActionRowPolicy.trailing(row(action(8, status: .done, session: "s-8")))
             == .pickleLink(title: PickyMeetingCopy("meeting.action.chip.done"), pickleTitle: nil, isFinished: true))
-        #expect(PickyMeetingActionRowPolicy.trailing(row(action(9, kind: .mine, status: .done)))
+        #expect(PickyMeetingActionRowPolicy.trailing(row(action(9, owner: .me, status: .done)))
             == .tag(title: PickyMeetingCopy("meeting.action.chip.doneMine"), symbol: nil))
     }
 

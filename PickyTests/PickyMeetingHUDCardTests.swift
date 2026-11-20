@@ -9,17 +9,18 @@ import Testing
 @Suite(.serialized)
 struct PickyMeetingHUDCardTests {
     private func action(
-        _ number: Int, kind: PickyMeetingActionRowKind = .pickle, state: PickyMeetingActionState = .open, evidenceMs: Int? = nil
+        _ number: Int, owner: PickyMeetingActionRowOwner = .unknown, state: PickyMeetingActionState = .open, evidenceMs: Int? = nil
     ) -> PickyMeetingActionRow {
-        PickyMeetingActionRow(number: number, title: "할 일 \(number)", kind: kind, state: state, evidenceMs: evidenceMs, quote: nil)
+        PickyMeetingActionRow(number: number, title: "할 일 \(number)", owner: owner, state: state, evidenceMs: evidenceMs, quote: nil)
     }
 
     // MARK: Which actions can be handed off
 
-    @Test func everyOpenActionButTheUsersOwnCanBeHandedOffAndStartsChecked() {
-        let rows = [action(1, kind: .draft), action(2), action(3, kind: .mine)]
+    @Test func everyOpenActionCanBeHandedOffAndAllButSomeoneElsesStartChecked() {
+        let rows = [action(1, owner: .me), action(2), action(3, owner: .other(name: "kuanyu.chen")), action(4, owner: .other(name: nil))]
         #expect(PickyMeetingHandoffSelectionPolicy.defaultChecked(rows) == [1, 2])
-        #expect(PickyMeetingHandoffSelectionPolicy.offersHandoff(rows))
+        #expect(rows.allSatisfy(PickyMeetingHandoffSelectionPolicy.isHandable))
+        #expect(PickyMeetingHandoffSelectionPolicy.offersHandoff([action(3, owner: .other(name: "kuanyu.chen"))]))
     }
 
     @Test func aFailedHandoffAndADeletedPickleCanGoAgainAndStartChecked() {
@@ -27,10 +28,10 @@ struct PickyMeetingHUDCardTests {
         #expect(PickyMeetingHandoffSelectionPolicy.defaultChecked(rows) == [1, 2])
     }
 
-    @Test func aPickleThatIsWorkingOrFinishedAndTheUsersOwnActionsAreNeverOffered() {
+    @Test func anActionAPickleIsWorkingOnOrFinishedIsNeverOffered() {
         let rows = [
-            action(1, state: .handing), action(2, state: .running(pickleTitle: "환불")), action(3, state: .done(pickleTitle: nil)),
-            action(4, state: .doneWithoutPickle), action(5, kind: .mine), action(6, kind: .mine, state: .failed(reason: "x")),
+            action(1, owner: .me, state: .handing), action(2, state: .running(pickleTitle: "환불")), action(3, state: .done(pickleTitle: nil)),
+            action(4, owner: .me, state: .doneWithoutPickle),
         ]
         #expect(PickyMeetingHandoffSelectionPolicy.defaultChecked(rows).isEmpty)
         // Nothing to hand off: no button, and so no counter either.
@@ -43,7 +44,9 @@ struct PickyMeetingHUDCardTests {
         #expect(PickyMeetingHandoffSelectionPolicy.checked(only: 2, in: rows) == [2])
         // An action that cannot be handed off is not checked, whatever asked.
         #expect(PickyMeetingHandoffSelectionPolicy.checked(only: 9, in: rows).isEmpty)
-        #expect(PickyMeetingHandoffSelectionPolicy.checked(only: 4, in: rows + [action(4, kind: .mine)]).isEmpty)
+        #expect(PickyMeetingHandoffSelectionPolicy.checked(only: 4, in: rows + [action(4, state: .running(pickleTitle: nil))]).isEmpty)
+        // Asked for by name, someone else's action is checked like any other.
+        #expect(PickyMeetingHandoffSelectionPolicy.checked(only: 5, in: rows + [action(5, owner: .other(name: "민지"))]) == [5])
     }
 
     // MARK: Action rows
@@ -85,11 +88,16 @@ struct PickyMeetingHUDCardTests {
         #expect(PickyMeetingActionRowPolicy.trailing(row) == .none)
     }
 
-    @Test func everyKindOfOpenActionHasADoneCircleAndOnlyTheDraftAndTheUsersOwnCarryAQuietTag() {
-        #expect(PickyMeetingActionRowPolicy.leading(action(1, kind: .mine)) == .toggle(isDone: false))
-        #expect(PickyMeetingActionRowPolicy.trailing(action(1, kind: .pickle)) == .none)
-        #expect(PickyMeetingActionRowPolicy.trailing(action(1, kind: .draft)) == .tag(title: PickyMeetingCopy("meeting.action.chip.draft"), symbol: "envelope"))
-        #expect(PickyMeetingActionRowPolicy.trailing(action(1, kind: .mine)) == .tag(title: PickyMeetingCopy("meeting.action.chip.mine"), symbol: "person"))
+    @Test func everyOpenActionHasADoneCircleAndATagThatSaysWhoDoesItWhenThatIsKnown() {
+        #expect(PickyMeetingActionRowPolicy.leading(action(1, owner: .other(name: "민지"))) == .toggle(isDone: false))
+        #expect(PickyMeetingActionRowPolicy.trailing(action(1, owner: .unknown)) == .none)
+        #expect(PickyMeetingActionRowPolicy.trailing(action(1, owner: .me)) == .tag(title: PickyMeetingCopy("meeting.action.owner.me"), symbol: "person"))
+        #expect(PickyMeetingActionRowPolicy.trailing(action(1, owner: .other(name: " kuanyu.chen ")))
+            == .tag(title: PickyMeetingCopy("meeting.action.owner.named", .string("kuanyu.chen")), symbol: "person"))
+        #expect(PickyMeetingActionRowPolicy.trailing(action(1, owner: .other(name: nil))) == .tag(title: PickyMeetingCopy("meeting.action.owner.someone"), symbol: "person"))
+        // A long name is cut so the tag cannot push the title aside.
+        let long = String(repeating: "가", count: 40)
+        #expect(PickyMeetingActionRowPolicy.ownerTag(.other(name: long)) == PickyMeetingCopy("meeting.action.owner.named", .string(String(repeating: "가", count: 19) + "…")))
         #expect(PickyMeetingActionRowPolicy.reason(action(1)) == nil)
     }
 
@@ -108,7 +116,7 @@ struct PickyMeetingHUDCardTests {
         #expect(PickyMeetingActionRowPolicy.dockKnowsPickle(done))
         #expect(!PickyMeetingActionRowPolicy.dockKnowsPickle(action(4, state: .done(pickleTitle: nil))))
         // A Pickle item the user checked off without handing it says just "끝남" and has nowhere to go.
-        let checkedOff = action(5, kind: .pickle, state: .doneWithoutPickle)
+        let checkedOff = action(5, owner: .me, state: .doneWithoutPickle)
         #expect(PickyMeetingActionRowPolicy.trailing(checkedOff) == .tag(title: PickyMeetingCopy("meeting.action.chip.doneMine"), symbol: nil))
         #expect(PickyMeetingActionRowPolicy.leading(checkedOff) == .toggle(isDone: true))
         #expect(PickyMeetingActionRowPolicy.isFinished(checkedOff))
@@ -267,8 +275,8 @@ struct PickyMeetingHUDCardTests {
     // MARK: Handoff
 
     private func handoff(drafts: Int, pickles: Int, checked: Set<Int>? = nil, folder: String? = nil) -> PickyMeetingHandoffPresentation {
-        let items = (0..<drafts).map { PickyMeetingHandoffItem(number: $0 + 1, title: "초안 \($0 + 1)", isDraft: true) }
-            + (0..<pickles).map { PickyMeetingHandoffItem(number: $0 + 10, title: "피클 \($0 + 1)", isDraft: false) }
+        let items = (0..<drafts).map { PickyMeetingHandoffItem(number: $0 + 1, title: "초안 \($0 + 1)", owner: .other(name: "민지")) }
+            + (0..<pickles).map { PickyMeetingHandoffItem(number: $0 + 10, title: "피클 \($0 + 1)", owner: .me) }
         return PickyMeetingHandoffPresentation(items: items, initiallyChecked: checked ?? Set(items.map(\.number)), initialFolder: folder)
     }
 
@@ -295,13 +303,6 @@ struct PickyMeetingHUDCardTests {
         let choice = PickyMeetingHandoffPolicy.choice(presentation, checked: [11, 10, 99], folder: "/work/billing")
         #expect(choice == PickyMeetingHandoffChoice(numbers: [10, 11], folder: "/work/billing"))
         #expect(PickyMeetingHandoffPolicy.choice(presentation, checked: [1], folder: nil) == PickyMeetingHandoffChoice(numbers: [1], folder: nil))
-    }
-
-    @Test func theGmailNoteShowsOnlyWhileADraftIsChecked() {
-        let presentation = handoff(drafts: 1, pickles: 2)
-        #expect(PickyMeetingHandoffPolicy.showsDraftNote(presentation, checked: [1, 10]))
-        #expect(!PickyMeetingHandoffPolicy.showsDraftNote(presentation, checked: [10, 11]))
-        #expect(!PickyMeetingHandoffPolicy.showsDraftNote(presentation, checked: []))
     }
 
     // MARK: Handoff placement
@@ -370,7 +371,7 @@ struct PickyMeetingHUDCardTests {
             .groqBudgetWait(PickyMeetingGroqWaitProgress(savedMinutes: 88, doneMinutes: 80, remainingMinutes: 8, resumeAt: Date())),
             .done(PickyMeetingCardDone(
                 summaryMarkdown: "연간 요금제 할인 폭을 정했어요.\n\n**정한 것**\n- 온보딩은 B안",
-                actions: [action(1, kind: .draft), action(2, state: .failed(reason: "폴더가 없어요")), action(3, state: .pickleDeleted), action(4, kind: .mine)])),
+                actions: [action(1, owner: .me), action(2, state: .failed(reason: "폴더가 없어요")), action(3, state: .pickleDeleted), action(4, owner: .other(name: "민지"))])),
         ]
         for phase in phases {
             var callbacks = PickyMeetingCardCallbacks()

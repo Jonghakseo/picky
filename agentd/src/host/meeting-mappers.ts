@@ -1,4 +1,4 @@
-import type { MeetingAction, MeetingActionKind, MeetingEvent, MeetingTranscriptRun } from "../domain/meeting.js";
+import type { MeetingAction, MeetingEvent, MeetingTranscriptRun } from "../domain/meeting.js";
 import type { MeetingMaterial } from "../domain/meeting-material.js";
 import type { MeetingActionRecord, MeetingEventRecord, MeetingMaterialRecord, TranscriptRunRecord } from "./meeting-store.js";
 
@@ -27,7 +27,8 @@ export function toAction(record: MeetingActionRecord): MeetingAction {
     meetingId: record.meetingId,
     number: record.number,
     title: record.title,
-    kind: record.kind as MeetingActionKind,
+    owner: record.owner,
+    ...(record.owner === "other" && record.ownerName !== undefined ? { ownerName: record.ownerName } : {}),
     status: record.status,
     ...(record.evidenceMs !== undefined ? { evidenceMs: record.evidenceMs } : {}),
     ...(record.quote !== undefined ? { quote: record.quote } : {}),

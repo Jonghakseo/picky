@@ -1,5 +1,5 @@
 import type {
-  MeetingActionKind,
+  MeetingActionOwner,
   MeetingActionStatus,
   MeetingAttendee,
   MeetingAudioRole,
@@ -180,7 +180,9 @@ export interface MeetingActionRecord {
   meetingId: string;
   number: number;
   title: string;
-  kind: MeetingActionKind;
+  owner: MeetingActionOwner;
+  /** Only with `owner: "other"`. */
+  ownerName?: string;
   status: MeetingActionStatus;
   evidenceMs?: number;
   quote?: string;
@@ -403,11 +405,13 @@ function actionFromRow(row: SqlRow): MeetingActionRecord {
   const quote = optionalText(row, "quote");
   const pickleSessionId = optionalText(row, "pickle_session_id");
   const reason = optionalText(row, "reason");
+  const ownerName = optionalText(row, "owner_name");
   return {
     meetingId: text(row, "meeting_id"),
     number: integer(row, "number"),
     title: text(row, "title"),
-    kind: text(row, "kind") as MeetingActionKind,
+    owner: text(row, "owner") as MeetingActionOwner,
+    ...(ownerName !== undefined ? { ownerName } : {}),
     status: text(row, "status") as MeetingActionStatus,
     ...(evidenceMs !== undefined ? { evidenceMs } : {}),
     ...(quote !== undefined ? { quote } : {}),
@@ -763,12 +767,12 @@ export class MeetingStore {
   }
 
   saveAction(action: MeetingActionRecord): void {
-    this.db.prepare(`INSERT INTO meeting_actions (meeting_id, number, title, kind, status, evidence_ms, quote, pickle_session_id, reason, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (meeting_id, number) DO UPDATE SET title = excluded.title, kind = excluded.kind, status = excluded.status, evidence_ms = excluded.evidence_ms,
-      quote = excluded.quote, pickle_session_id = excluded.pickle_session_id, reason = excluded.reason, updated_at = excluded.updated_at`)
-      .run(action.meetingId, action.number, action.title, action.kind, action.status, action.evidenceMs ?? null, action.quote ?? null,
-        action.pickleSessionId ?? null, action.reason ?? null, action.updatedAt);
+    this.db.prepare(`INSERT INTO meeting_actions (meeting_id, number, title, owner, owner_name, status, evidence_ms, quote, pickle_session_id, reason, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (meeting_id, number) DO UPDATE SET title = excluded.title, owner = excluded.owner, owner_name = excluded.owner_name, status = excluded.status,
+      evidence_ms = excluded.evidence_ms, quote = excluded.quote, pickle_session_id = excluded.pickle_session_id, reason = excluded.reason, updated_at = excluded.updated_at`)
+      .run(action.meetingId, action.number, action.title, action.owner, action.owner === "other" ? action.ownerName ?? null : null, action.status,
+        action.evidenceMs ?? null, action.quote ?? null, action.pickleSessionId ?? null, action.reason ?? null, action.updatedAt);
   }
 
   deleteOpenActions(meetingId: string): void {

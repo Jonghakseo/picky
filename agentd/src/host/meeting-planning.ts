@@ -1,5 +1,5 @@
 import type { CalendarEvent, MeetingAttendee, MeetingBriefer, MeetingBriefingRequest, MeetingCalendar, MeetingCandidateFinder, MeetingEvent } from "../domain/meeting.js";
-import { briefingHasUserMaterial, meetingAttendees, meetingLocation, otherAttendees } from "../domain/meeting.js";
+import { briefingHasUserMaterial, describeOwnedAction, meetingAttendees, meetingLocation, otherAttendees } from "../domain/meeting.js";
 import { promptMaterials, type MeetingBriefingSource, type MeetingPromptMaterial } from "../domain/meeting-material.js";
 import type { LogField } from "../local-log.js";
 import type { InboxItem, InboxSource } from "./inbox-protocol.js";
@@ -608,7 +608,7 @@ export class MeetingPlanner {
         at: other.startedAt ?? (otherEvent ? Date.parse(otherEvent.start) : other.createdAt),
         title,
         summary: notes.summary.slice(0, 2_000),
-        openActions: this.store.actionsFor(other.id).filter((action) => action.status !== "done").slice(0, 10).map((action) => action.title),
+        openActions: this.store.actionsFor(other.id).filter((action) => action.status !== "done").slice(0, 10).map(describeOwnedAction),
       });
     }
     return found.sort((a, b) => b.at - a.at).slice(0, BRIEFING_PAST_MEETINGS).map(({ at, ...rest }) => ({ ...rest, date: iso(at) }));

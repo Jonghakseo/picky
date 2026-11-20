@@ -7,7 +7,8 @@ import {
   MEETING_SPEAKER_COUNT_MAX,
   CalendarEventSchema,
   GoogleMeetingEventSchema,
-  MeetingActionKindSchema,
+  MeetingActionOwnerNameSchema,
+  MeetingActionOwnerSchema,
   MeetingActionSchema,
   MeetingAttendeeSchema,
   MeetingAudioFileSchema,
@@ -188,7 +189,9 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     type: z.literal("addMeetingAction"),
     meetingId: MeetingIdSchema,
     title: z.string().min(1).max(500),
-    kind: MeetingActionKindSchema.optional(),
+    /** Absent: the user's own (`me`). `ownerName` counts only with `other`. */
+    owner: MeetingActionOwnerSchema.optional(),
+    ownerName: MeetingActionOwnerNameSchema.optional(),
     evidenceMs: z.number().int().nonnegative().optional(),
   }),
   CommandBaseSchema.extend({
@@ -196,7 +199,9 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     meetingId: MeetingIdSchema,
     number: Number1,
     title: z.string().min(1).max(500).optional(),
-    kind: MeetingActionKindSchema.optional(),
+    /** Sets who does it; `ownerName` counts only with `other`, and any other owner clears the name. */
+    owner: MeetingActionOwnerSchema.optional(),
+    ownerName: MeetingActionOwnerNameSchema.optional(),
   }),
   CommandBaseSchema.extend({ type: z.literal("setMeetingActionDone"), meetingId: MeetingIdSchema, number: Number1, done: z.boolean() }),
   /**

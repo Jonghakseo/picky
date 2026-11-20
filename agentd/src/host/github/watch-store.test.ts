@@ -45,7 +45,7 @@ describe("the watch row in picky.db", () => {
     before.close();
 
     const after = new PickyDatabase(file);
-    expect(after.version()).toBe(31);
+    expect(after.version()).toBe(32);
     expect(new SqliteGithubWatchStore(after).read().enabled).toBe(true);
     expect(after.db.prepare("SELECT value FROM inbox_meta WHERE key = 'probe'").get()).toEqual({ value: 7 });
     after.close();
@@ -58,7 +58,7 @@ describe("the watch row in picky.db", () => {
     before.close();
 
     const after = new PickyDatabase(file);
-    expect(after.version()).toBe(31);
+    expect(after.version()).toBe(32);
     expect(after.db.prepare("SELECT name FROM sqlite_master WHERE name = 'github_own_comment'").get()).toBeUndefined();
     after.close();
   });

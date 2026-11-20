@@ -125,8 +125,8 @@ struct PickyMeetingPresentationBuilderTests {
 
     // MARK: - Actions
 
-    private func action(_ status: PickyMeetingActionStatus, kind: PickyMeetingActionKind = .pickle, reason: String? = nil, session: String? = nil) -> PickyMeetingAction {
-        PickyMeetingAction(meetingId: "m", number: 1, title: "Send the price list", kind: kind, status: status, pickleSessionId: session, reason: reason, updatedAt: now)
+    private func action(_ status: PickyMeetingActionStatus, reason: String? = nil, session: String? = nil) -> PickyMeetingAction {
+        PickyMeetingAction(meetingId: "m", number: 1, title: "Send the price list", owner: .me, status: status, pickleSessionId: session, reason: reason, updatedAt: now)
     }
 
     @Test func anActionBackInOpenShowsWhyItCameBack() {
@@ -145,7 +145,7 @@ struct PickyMeetingPresentationBuilderTests {
         #expect(row.state == .running(pickleTitle: "Refund summary"))
         let unknown = PickyMeetingPresentationBuilder.actionRow(action(.done, session: "gone"), pickleTitle: { titles[$0] })
         #expect(unknown.state == .done(pickleTitle: nil))
-        // Checked off by the user: no Pickle ever held it, whatever its kind.
+        // Checked off by the user: no Pickle ever held it.
         let checkedOff = PickyMeetingPresentationBuilder.actionRow(action(.done), pickleTitle: { titles[$0] })
         #expect(checkedOff.state == .doneWithoutPickle)
     }
@@ -153,26 +153,27 @@ struct PickyMeetingPresentationBuilderTests {
     // MARK: - Hand-off
 
     private func handoffActions() -> [PickyMeetingAction] {
-        func make(_ number: Int, _ kind: PickyMeetingActionKind, _ status: PickyMeetingActionStatus = .open, reason: String? = nil) -> PickyMeetingAction {
-            PickyMeetingAction(meetingId: "m", number: number, title: "Item \(number)", kind: kind, status: status, reason: reason, updatedAt: now)
+        func make(_ number: Int, _ owner: PickyMeetingActionOwner, _ status: PickyMeetingActionStatus = .open, reason: String? = nil, name: String? = nil) -> PickyMeetingAction {
+            PickyMeetingAction(meetingId: "m", number: number, title: "Item \(number)", owner: owner, ownerName: name, status: status, reason: reason, updatedAt: now)
         }
         return [
-            make(1, .draft), make(2, .pickle), make(3, .mine), make(4, .pickle, .running), make(5, .pickle),
-            make(6, .pickle, reason: "Working folder does not exist: /work/gone"), make(7, .pickle, reason: "The Pickle was deleted."),
+            make(1, .me), make(2, .unknown), make(3, .other, name: "Minji"), make(4, .me, .running), make(5, .me),
+            make(6, .me, reason: "Working folder does not exist: /work/gone"), make(7, .unknown, reason: "The Pickle was deleted."),
         ]
     }
 
-    @Test func theHandoffListsEveryOpenActionThatCanGoAndLeavesOutTheUsersOwnAndTheOnesAPickleHolds() {
+    @Test func theHandoffListsEveryOpenActionAndLeavesSomeoneElsesUnchecked() {
         let sheet = PickyMeetingPresentationBuilder.handoff(actions: handoffActions(), pinnedFolders: [], recentFolders: [])
-        // A failed hand-off and a deleted Pickle are open again on the Host, so they are listed and start checked.
-        #expect(sheet.items.map(\.number) == [1, 2, 5, 6, 7])
-        #expect(sheet.items.map(\.isDraft) == [true, false, false, false, false])
+        // A failed hand-off and a deleted Pickle are open again on the Host, so they are listed and start checked. Someone else's
+        // promise is listed with its owner, for a follow-up, but starts unchecked; the one a Pickle holds is not listed.
+        #expect(sheet.items.map(\.number) == [1, 2, 3, 5, 6, 7])
+        #expect(sheet.items.first { $0.number == 3 }?.owner == .other(name: "Minji"))
         #expect(sheet.initiallyChecked == [1, 2, 5, 6, 7])
     }
 
     @Test func retryingOneActionStartsTheSheetWithOnlyThatOneChecked() {
         let sheet = PickyMeetingPresentationBuilder.handoff(actions: handoffActions(), only: 6, pinnedFolders: [], recentFolders: [])
-        #expect(sheet.items.map(\.number) == [1, 2, 5, 6, 7])
+        #expect(sheet.items.map(\.number) == [1, 2, 3, 5, 6, 7])
         #expect(sheet.initiallyChecked == [6])
     }
 

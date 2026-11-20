@@ -501,8 +501,8 @@ describe("briefings", () => {
     });
     store.setEvent(id, { title, start: at(-24 * HOUR), attendees, origin: "manual" });
     store.saveNotes({ meetingId: id, summary: `${title}에서 가격을 정했어요.`, decisions: [], runId: "run-x", createdAt: NOW - 23 * HOUR });
-    store.saveAction({ meetingId: id, number: 1, title: "가격표 보내기", kind: "draft", status: "open", updatedAt: NOW });
-    store.saveAction({ meetingId: id, number: 2, title: "끝난 일", kind: "mine", status: "done", updatedAt: NOW });
+    store.saveAction({ meetingId: id, number: 1, title: "가격표 보내기", owner: "me", status: "open", updatedAt: NOW });
+    store.saveAction({ meetingId: id, number: 2, title: "끝난 일", owner: "me", status: "done", updatedAt: NOW });
   }
 
   it("is written for a planned meeting with guests that starts soon, from earlier meetings with the same people or title, and arrives at the lead time", async () => {
@@ -518,7 +518,7 @@ describe("briefings", () => {
       title: "Partner sync: Q4", start: at(20 * MINUTE), attendees: ["김지원"], description: "가격 협의", location: "3층 회의실", conferenceUrl: "https://meet.example.com/abc",
     });
     expect(briefer.requests[0]!.pastMeetings.map((past) => past.title).sort()).toEqual(["Partner sync", "다른 제목의 지난 회의"]);
-    expect(briefer.requests[0]!.pastMeetings[0]).toMatchObject({ summary: expect.stringContaining("가격을 정했어요"), openActions: ["가격표 보내기"] });
+    expect(briefer.requests[0]!.pastMeetings[0]).toMatchObject({ summary: expect.stringContaining("가격을 정했어요"), openActions: ["가격표 보내기 (the user)"] });
 
     const [item] = await mailbox("scheduled");
     expect(item).toMatchObject({ title: "Partner sync: Q4 브리핑", state: "scheduled", deliverAt: at(10 * MINUTE) });
@@ -1015,7 +1015,7 @@ describe("live candidates", () => {
       meetingId: id, generation: request.generation, runId: request.runId, durationMs: 60_000,
       segments: [{ startMs: 1_000, endMs: 5_000, speaker: "me", text: "가격표 보낼게요" }],
     });
-    await summarizer.answer({ summary: "정리", decisions: [], actions: [{ title: "가격표 보내기", kind: "draft" }] });
+    await summarizer.answer({ summary: "정리", decisions: [], actions: [{ title: "가격표 보내기", owner: "me" }] });
 
     await expect.poll(async () => (await detail(id)).status).toBe("ready");
     expect(await candidatesOf(id)).toEqual([]);

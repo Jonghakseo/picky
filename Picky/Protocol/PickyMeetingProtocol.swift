@@ -170,8 +170,14 @@ nonisolated struct PickyMeetingWait: Codable, Equatable, Sendable {
     }
 }
 
-nonisolated enum PickyMeetingActionKind: String, Codable, Equatable, Sendable {
-    case draft, pickle, mine
+/// Who said they would do an action: the user, someone else (named in `ownerName` when the notes know it), or nobody certain.
+nonisolated enum PickyMeetingActionOwner: String, Codable, Equatable, Sendable {
+    case me, other, unknown
+
+    /// A value a later Host adds reads as not known instead of failing the whole meeting.
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
 }
 
 /// `open`: not handed off. `handing`: the Host claimed it and is creating its Pickle. `running`: a Pickle works on it.
@@ -185,7 +191,9 @@ nonisolated struct PickyMeetingAction: Codable, Equatable, Identifiable, Sendabl
     /// 1-based, stable for the meeting; numbers are never reused.
     let number: Int
     let title: String
-    let kind: PickyMeetingActionKind
+    let owner: PickyMeetingActionOwner
+    /// The other person's name, only with `owner == .other`.
+    let ownerName: String?
     let status: PickyMeetingActionStatus
     /// Where in the recording the promise was made, and the words. Absent for an action the user added without one.
     let evidenceMs: Int?
@@ -201,7 +209,8 @@ nonisolated struct PickyMeetingAction: Codable, Equatable, Identifiable, Sendabl
         meetingId: String,
         number: Int,
         title: String,
-        kind: PickyMeetingActionKind,
+        owner: PickyMeetingActionOwner,
+        ownerName: String? = nil,
         status: PickyMeetingActionStatus,
         evidenceMs: Int? = nil,
         quote: String? = nil,
@@ -212,7 +221,8 @@ nonisolated struct PickyMeetingAction: Codable, Equatable, Identifiable, Sendabl
         self.meetingId = meetingId
         self.number = number
         self.title = title
-        self.kind = kind
+        self.owner = owner
+        self.ownerName = ownerName
         self.status = status
         self.evidenceMs = evidenceMs
         self.quote = quote
@@ -1157,10 +1167,10 @@ extension PickyCommandEnvelope {
         meetingCommand(.listMeetingActions, meetingId: meetingId, id: id)
     }
 
-    static func addMeetingAction(_ meetingId: String, title: String, kind: PickyMeetingActionKind? = nil, evidenceMs: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+    /// The Host keeps an action added this way as the user's own.
+    static func addMeetingAction(_ meetingId: String, title: String, evidenceMs: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.addMeetingAction, meetingId: meetingId, id: id)
         command.title = title
-        if let kind { command.kind = PickyCommandKind(kind) }
         command.evidenceMs = evidenceMs
         return command
     }
@@ -1365,17 +1375,7 @@ nonisolated enum PickyMeetingCaptureState: String, Codable, Equatable, Sendable 
     case started, paused, resumed, finished, failed
 }
 
-// The shared `kind` and `mode` fields of the command envelope also carry the meeting action kinds and hand-off modes.
-extension PickyCommandKind {
-    init(_ kind: PickyMeetingActionKind) {
-        switch kind {
-        case .draft: self = .draft
-        case .pickle: self = .pickle
-        case .mine: self = .mine
-        }
-    }
-}
-
+// The shared `mode` field of the command envelope also carries the hand-off modes.
 extension PickyCommandMode {
     init(_ mode: PickyMeetingHandOffMode) {
         switch mode {

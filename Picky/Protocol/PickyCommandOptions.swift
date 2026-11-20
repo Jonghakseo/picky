@@ -12,13 +12,11 @@ enum PickyQueueClearKind: String, Codable, Equatable {
     case steering, followUp, all
 }
 
-/// The envelope's `kind`: `clearQueue` names a `PickyQueueClearKind`, `githubAction` a `PickyGithubActionKind`, the meeting action
-/// commands a `PickyMeetingActionKind`. The wire has one field for all, so this holds every vocabulary (the spellings are the
-/// commands' own).
+/// The envelope's `kind`: `clearQueue` names a `PickyQueueClearKind`, `githubAction` a `PickyGithubActionKind`. The wire has one
+/// field for both, so this holds every vocabulary (the spellings are the commands' own).
 enum PickyCommandKind: String, Codable, Equatable {
     case steering, followUp, all
     case merge, enableAutoMerge, disableAutoMerge, updateBranch, addReviewer
-    case draft, pickle, mine
 
     init(_ kind: PickyQueueClearKind) {
         switch kind {

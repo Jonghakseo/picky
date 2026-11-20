@@ -1,4 +1,4 @@
-import type { MeetingActionKind, MeetingSegment } from "../domain/meeting.js";
+import type { MeetingActionOwner, MeetingSegment } from "../domain/meeting.js";
 import { meetingSegmentSpeakerLabel } from "../domain/meeting.js";
 
 import { formatMeetingTime, meetingLink } from "../domain/meeting-reference.js";
@@ -69,7 +69,8 @@ export function transcriptionVocabulary(attendeeNames: readonly string[], userTe
 export interface HandoffAction {
   number: number;
   title: string;
-  kind: MeetingActionKind;
+  owner: MeetingActionOwner;
+  ownerName?: string;
   evidenceMs?: number;
   quote?: string;
   /** The transcript around the promise, already cut to size. */
@@ -82,7 +83,7 @@ export const HANDOFF_CONTEXT_MAX_CHARS = 2_500;
 
 /**
  * The first message of a Pickle that takes meeting actions (docs/meeting-mode-plan.md 4.5). It carries the meeting's summary and the
- * words each promise came from, so the Pickle needs no other context. An action of kind `draft` is a Gmail draft that is never sent.
+ * words each promise came from, so the Pickle needs no other context. Any email it writes stays an unsent Gmail draft.
  */
 export function handoffInstructions(meeting: { id?: string; title: string; summary?: string; decisions?: readonly string[] }, actions: readonly HandoffAction[]): string {
   const lines: string[] = [];
@@ -91,11 +92,15 @@ export function handoffInstructions(meeting: { id?: string; title: string; summa
   if (meeting.id) lines.push(`The whole meeting: \`picky meeting-show ${meetingLink(meeting.id)}\`, and \`picky meeting-transcript <link>\` for what was said.`);
   if (meeting.summary?.trim()) lines.push("", "Meeting summary:", meeting.summary.trim());
   if (meeting.decisions && meeting.decisions.length > 0) lines.push("", "Decisions:", ...meeting.decisions.map((decision) => `- ${decision}`));
+  lines.push("", "When a task means writing to someone, create a Gmail draft only. Never send it; the user reviews and sends it.");
   lines.push("", actions.length === 1 ? "Task:" : "Tasks:");
   for (const action of actions) {
     const at = action.evidenceMs !== undefined ? ` (said at ${formatMeetingTime(action.evidenceMs)})` : "";
     lines.push(`${action.number}. ${action.title}${at}`);
-    if (action.kind === "draft") lines.push("   This task is an email: create a Gmail draft only. Never send it; the user reviews and sends it.");
+    if (action.owner === "other") {
+      const who = action.ownerName ? action.ownerName : "someone else in the meeting";
+      lines.push(`   This was ${who}'s promise, not the user's. Help the user follow it up; do not do it in their place.`);
+    }
     if (action.quote?.trim()) lines.push(`   What was said: "${action.quote.trim()}"`);
     if (action.nearby?.trim()) lines.push("   Transcript around it:", ...action.nearby.trim().split("\n").map((line) => `   ${line}`));
     if (meeting.id && action.evidenceMs !== undefined) lines.push(`   Link to that moment: ${meetingLink(meeting.id, action.evidenceMs)}`);

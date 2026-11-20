@@ -132,6 +132,22 @@ class UIDesignTokenLintTests(unittest.TestCase):
                 self.assertEqual(len(failures), 1)
                 self.assertIn("invalid design-token-exception: reason", failures[0])
 
+    def test_files_mode_checks_a_mockup_outside_the_scan_roots_without_a_baseline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            mockup = root / ".agents" / "mockup" / "Proposal.swift"
+            mockup.parent.mkdir(parents=True)
+            mockup.write_text(
+                "Text(\"a\").padding(.top, 51)\n"
+                "Text(\"b\").padding(DS.Spacing.space2)\n"
+                "Text(\"c\").padding(24) // design-token-exception: gallery canvas margin around the scene\n"
+            )
+
+            failures = lint_ui_design_tokens.lint_files(root, [mockup])
+
+            self.assertEqual(len(failures), 1)
+            self.assertIn(".agents/mockup/Proposal.swift:1: raw padding", failures[0])
+
     def test_semantic_token_usage_passes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

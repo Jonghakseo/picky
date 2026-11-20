@@ -35,7 +35,8 @@ Picky UI 시안을 SwiftUI로 만들고, 앱을 실행하지 않은 채 상태�
 ## 3. 제안 목업 작성
 
 - 소스·시나리오·시간·ID를 고정한다. `Date.now`로 화면이 매번 달라지는 타이머 대신 정적 fixture를 사용하고 이를 설명한다.
-- 프로덕션의 `DS`, `PickyHUDTypography`, 해당 layout policy를 재사용한다. 외부 배경 등 fixture 예외는 좁게 표시한다.
+- 프로덕션의 `DS`, `PickyHubTheme`, `PickyHUDTypography`, 해당 layout policy를 재사용한다. 간격·모서리·폰트 크기·그림자에 숫자를 직접 쓰지 않는다. `render-mockup.sh`가 렌더 전에 `scripts/lint-ui-design-tokens.py --files`로 소스를 검사해, 토큰도 `design-token-exception:` 이유도 없는 값이 있으면 렌더하지 않는다. production 픽스처를 그대로 옮긴 값이나 갤러리 바탕 여백은 같은 줄에 그 사실을 이유로 적는다. `PICKY_MOCKUP_ALLOW_RAW=1`은 이 검사 전에 만든 목업을 다시 렌더할 때만 쓴다.
+- 새 요소는 production 뷰 위에 `overlay`나 위치 숫자로 얹지 않고 레이아웃 안에 넣는다. 얹은 요소는 주변이 그 크기를 모르므로 간격이 실제와 다르게 나온다(2026-11-20, 회의 목록 머리에 덧그린 자동 브리핑 스위치가 첫 회의의 선택 배경에 1pt 간격으로 붙었다). production 뷰의 일부만 바뀌면 그 부분을 같은 하위 컴포넌트로 다시 조립한다.
 - 기본 상태, 접힘/펼침, 실행/대기/완료/실패, 여러 작업 혼합, 결과 처리, 확인 불가를 실제 모델에 있는 범위에서 포함한다. 알 수 없는 상태를 실패나 성공으로 단정하지 않는다.
 - dark/light, 일반 폭, 좁은 폭 또는 긴 CJK 텍스트, 130% 글자 크기를 필요한 범위에서 포함한다. env 폰트 배율을 바꿨다고 모든 production static font가 커졌다고 가정하지 않고 PNG로 확인한다.
 - 에이전트 개수는 `개`를 사용한다. 에이전트 수와 비동기 명령 수를 하나의 총개수로 섞지 않는다.
@@ -102,7 +103,7 @@ Swift 소스는 `@main` entry point를 가지며 첫 인자로 출력 디렉터�
 
 1. PNG 개수·manifest·pixel dimensions·논리 치수를 확인한다. stale manifest나 이전 실행 PNG를 새 결과로 보고하지 않는다.
 2. 실제 PNG를 직접 읽는다. 관심 장면의 dark/light, 실패, 긴 제목, 좁은 폭/큰 글자를 확인한다. 모음 이미지는 보조 자료이고 작은 글자의 상세 검수를 대체하지 않는다.
-3. clipping·줄바꿈·상태/시간 정렬·완료 항목 유지·입력창 가시성·색 대비를 확인한다. OCR은 문구 누락을 찾는 보조 수단이지 시각 품질의 판정이 아니다.
+3. clipping·줄바꿈·상태/시간 정렬·완료 항목 유지·입력창 가시성·색 대비를 확인한다. 새 요소와 바로 옆 요소 사이 간격이 토큰 값으로 떨어져 있는지, 좁은 폭과 130%에서 제목이 꺾이거나 요소가 겹치지 않는지 본다. OCR은 문구 누락을 찾는 보조 수단이지 시각 품질의 판정이 아니다.
 4. 전체 완료 장면에서 막대와 불필요한 여백이 사라지는지, 확인 불가·실패가 조용히 사라지지 않는지 확인한다.
 5. 사용자가 열어 달라고 요청한 경우 다음으로 갤러리를 연다.
 
@@ -130,7 +131,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
   -s .agents/skills/picky-swift-ui-mockup/tests -v
 ```
 
-이 검사는 논리 크기 표시, PNG/manifest 치수 불일치, 출력 폴더 밖 파일, 빈/중복 장면, 문구 escaping, 없는 소스의 조기 실패, 동일·별도 DerivedData의 충돌 판정을 확인한다. 예제 렌더와 직접 PNG 검수는 별도다.
+이 검사는 논리 크기 표시, PNG/manifest 치수 불일치, 출력 폴더 밖 파일, 빈/중복 장면, 문구 escaping, 없는 소스와 raw 디자인 값의 조기 실패, 동일·별도 DerivedData의 충돌 판정을 확인한다. 예제 렌더와 직접 PNG 검수는 별도다.
 
 ## 참고
 

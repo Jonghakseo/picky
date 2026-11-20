@@ -285,13 +285,13 @@ struct ProposalUpcomingCard: View {
             para("지난 회의와 남은 할 일, 이 회의의 메모와 자료를 모아 회의 전에 읽을 거리로 정리해요.")
             PickyMeetingCardButton(title: "브리핑 준비", symbol: "sparkles", role: canRecordNow ? .secondary : .primary, action: {})
         case .preparing:
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Spacing.space1) {
                 Text(Image(systemName: "hourglass")).pickyFont(size: 11, weight: .semibold).foregroundStyle(DS.Colors.accentText)
                 para("준비하는 중이에요. 자료를 읽느라 몇 분 걸릴 수 있어요.")
             }
         case .failed:
             Text(verbatim: "브리핑을 만들지 못했어요. 메인 모델 연결을 확인한 뒤 다시 시도해 주세요.")
-                .pickyFont(size: 12)
+                .pickyFont(size: 12.5)
                 .foregroundStyle(DS.Colors.cautionText)
                 .fixedSize(horizontal: false, vertical: true)
             PickyMeetingCardButton(title: "다시 준비", symbol: "arrow.clockwise", role: .secondary, action: {})
@@ -299,7 +299,7 @@ struct ProposalUpcomingCard: View {
     }
 
     private func para(_ text: String) -> some View {
-        Text(verbatim: text).pickyFont(size: 12).foregroundStyle(DS.Colors.textBody).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: text).pickyFont(size: 12.5).foregroundStyle(DS.Colors.textBody).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var recordRow: some View {

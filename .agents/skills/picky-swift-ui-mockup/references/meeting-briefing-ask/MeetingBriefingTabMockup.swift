@@ -77,39 +77,39 @@ struct ProposalPlannedPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            briefingRow.padding(.vertical, 8)
+            briefingRow.padding(.vertical, PickyHubTheme.Panel.rowVertical)
             Rectangle().fill(C.borderSoft).frame(height: 1)
             if canRecordNow {
                 HStack {
                     PickyHubButton(title: "hub.meetings.startRecording", role: .primary, systemImage: "record.circle", action: {}).fixedSize()
                     Spacer(minLength: 0)
                 }
-                .padding(.vertical, 10)
+                .padding(.vertical, PickyHubTheme.Panel.rowVertical)
             } else {
-                HStack(spacing: 8) {
-                    Text(Image(systemName: "mic")).pickyFont(size: 11, weight: .medium)
+                HStack(spacing: DS.Spacing.space2) {
+                    Text(Image(systemName: "mic")).pickyFont(size: Ty.glyph, weight: .medium)
                     Text(verbatim: L10n.t("hub.meetings.autoRecord"))
                     Spacer(minLength: 0)
                     Toggle("", isOn: .constant(false)).labelsHidden().toggleStyle(.pickySwitch(.hub)).controlSize(.small)
                 }
                 .pickyFont(size: Ty.bodySmall)
                 .foregroundColor(C.textSecondary)
-                .padding(.vertical, 8)
+                .padding(.vertical, PickyHubTheme.Panel.rowVertical)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, PickyHubTheme.Panel.inset)
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(C.surface))
     }
 
     /// One line where it fits; in a narrow pane the button goes under the sentence instead of breaking it.
     @ViewBuilder private var briefingRow: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Spacing.space2) {
                 labelLine.fixedSize()
                 Spacer(minLength: 0)
                 trailing
             }
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
                 labelLine
                 trailing
             }
@@ -120,8 +120,8 @@ struct ProposalPlannedPanel: View {
     }
 
     private var labelLine: some View {
-        HStack(spacing: 8) {
-            Text(Image(systemName: icon)).pickyFont(size: 11, weight: .medium).foregroundColor(iconColor)
+        HStack(spacing: DS.Spacing.space2) {
+            Text(Image(systemName: icon)).pickyFont(size: Ty.glyph, weight: .medium).foregroundColor(iconColor)
             Text(verbatim: label).foregroundColor(briefing == .failed ? C.warning : C.textSecondary)
         }
     }
@@ -172,10 +172,10 @@ struct ProposalDetailPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
                 Text(verbatim: summary.title).pickyFont(size: Ty.cardTitle, weight: .semibold).foregroundColor(C.textPrimary)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(Image(systemName: "calendar")).pickyFont(size: 11, weight: .medium)
+                    Text(Image(systemName: "calendar")).pickyFont(size: Ty.glyphSmall, weight: .medium)
                     Text(verbatim: PickyHubMeetingsPresentation.headerMeta(summary)).fixedSize(horizontal: false, vertical: true)
                 }
                 .pickyFont(size: Ty.caption)
@@ -185,7 +185,7 @@ struct ProposalDetailPane: View {
                         Text(verbatim: L10n.t(tab.titleKey.key))
                             .pickyFont(size: Ty.bodySmall, weight: tab == .notes ? .semibold : .regular)
                             .foregroundColor(tab == .notes ? C.textPrimary : C.textSecondary)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
                             .frame(minHeight: PickyHubTheme.Control.minimumHeight)
                             .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
                                 .fill(tab == .notes ? C.navHighlight : .clear))
@@ -216,7 +216,7 @@ struct ProposalDetailPane: View {
 struct QuietSettingsButton: View {
     var body: some View {
         HStack(spacing: 6) {
-            Text(Image(systemName: "gearshape")).pickyFont(size: 11, weight: .medium)
+            Text(Image(systemName: "gearshape")).pickyFont(size: Ty.glyph, weight: .medium)
             Text(verbatim: L10n.t("hub.meetings.settings")).pickyFont(size: Ty.bodySmall, weight: .medium)
         }
         .fixedSize()
@@ -232,13 +232,13 @@ struct AutoBriefingSwitch: View {
     var compact = false
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Spacing.space2) {
             Text(verbatim: compact ? "브리핑 자동" : "브리핑 자동 준비").pickyFont(size: Ty.bodySmall, weight: .medium).fixedSize()
             Toggle("", isOn: .constant(isOn)).labelsHidden().toggleStyle(.pickySwitch(.hub)).controlSize(.small)
         }
         .foregroundColor(C.textSecondary)
         .padding(.leading, PickyHubTheme.Control.horizontalInset)
-        .padding(.trailing, 6)
+        .padding(.trailing, DS.Spacing.space1)
         .frame(minHeight: PickyHubTheme.Control.minimumHeight)
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).stroke(C.borderSoft, lineWidth: 1))
         .fixedSize()
@@ -250,7 +250,7 @@ struct SectionHeadingSwitch: View {
     let isOn: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DS.Spacing.space2) {
             Text(verbatim: "자동 브리핑").pickyFont(size: Ty.caption, weight: .medium).foregroundColor(C.textTertiary).fixedSize()
             Toggle("", isOn: .constant(isOn)).labelsHidden().toggleStyle(.pickySwitch(.hub)).controlSize(.mini)
         }
@@ -294,8 +294,8 @@ struct PageScene: View {
                     onSelect: { _ in }, onOpenHit: { _ in }, briefingStates: [selected.id: briefing.listState])
                     .frame(width: compact ? 220 : 280)
                     .overlay(alignment: .topTrailing) {
-                        // Drawn over the production list at its "다가오는 회의" heading (search field 8 + 32 + 8, heading top 4).
-                        if placement == .listHeading { SectionHeadingSwitch(isOn: auto).padding(.top, 51).padding(.trailing, 18) }
+                        // Drawn over the production list at its "다가오는 회의" heading; trailing edge on the rows' text (list inset + row inset).
+                        if placement == .listHeading { SectionHeadingSwitch(isOn: auto).padding(.top, 51).padding(.trailing, DS.Spacing.space2 + PickyHubTheme.Control.horizontalInset) }
                     }
                 Rectangle().fill(C.borderSoft).frame(width: 1)
                 ProposalDetailPane(summary: selected, briefing: briefing, canRecordNow: canRecordNow)

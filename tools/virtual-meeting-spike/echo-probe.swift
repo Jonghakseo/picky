@@ -44,6 +44,8 @@ struct RunResult {
     var channels: UInt32
     var ambientDB: Double
     var playbackDB: Double
+    /// Playback level of every microphone channel. Voice processing turns a MacBook's microphone into 9 channels.
+    var channelPlaybackDB: [Double]
     var file: URL
 }
 
@@ -64,14 +66,27 @@ func run(speech: URL, vpio: Bool, out: URL) throws -> RunResult {
     engine.attach(player)
     let file = try AVAudioFile(forReading: speech)
     engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
+    if vpio {
+        // With voice processing the output unit fails to initialize (-10875) on the mixer's default stereo
+        // connection, although the output node still reports stereo. A mono connection starts (MacBook Pro
+        // speakers, macOS 27, 2026-11-21).
+        log("vpio: output format \(engine.outputNode.outputFormat(forBus: 0)), microphone format \(input.outputFormat(forBus: 0))")
+        let mono = AVAudioFormat(standardFormatWithSampleRate: input.outputFormat(forBus: 0).sampleRate, channels: 1)!
+        engine.connect(engine.mainMixerNode, to: engine.outputNode, format: mono)
+    }
 
     let format = input.outputFormat(forBus: 0)
+    let channelCount = Int(format.channelCount)
     let lock = NSLock()
     var samples: [Float] = []
+    var others = [[Float]](repeating: [], count: max(channelCount - 1, 0))
     input.installTap(onBus: 0, bufferSize: 4_096, format: format) { buffer, _ in
         guard let data = buffer.floatChannelData else { return }
-        let chunk = UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength))
-        lock.lock(); samples.append(contentsOf: chunk); lock.unlock()
+        let count = Int(buffer.frameLength)
+        lock.lock()
+        samples.append(contentsOf: UnsafeBufferPointer(start: data[0], count: count))
+        for channel in 1..<max(channelCount, 1) { others[channel - 1].append(contentsOf: UnsafeBufferPointer(start: data[channel], count: count)) }
+        lock.unlock()
     }
     try engine.start()
     log("\(name): engine started, microphone format \(format)")
@@ -88,7 +103,7 @@ func run(speech: URL, vpio: Bool, out: URL) throws -> RunResult {
     engine.stop()
     if vpio { try? input.setVoiceProcessingEnabled(false) }
 
-    lock.lock(); let heard = samples; lock.unlock()
+    lock.lock(); let heard = samples; let otherChannels = others; lock.unlock()
     let settle = min(Int(settleSeconds * format.sampleRate), playbackStart)
     let url = out.appendingPathComponent("mic-\(name).wav")
     let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)!
@@ -104,6 +119,7 @@ func run(speech: URL, vpio: Bool, out: URL) throws -> RunResult {
         name: name, sampleRate: format.sampleRate, channels: format.channelCount,
         ambientDB: level(heard[settle..<playbackStart]),
         playbackDB: level(heard[playbackStart..<min(playbackEnd, heard.count)]),
+        channelPlaybackDB: ([heard] + otherChannels).map { level($0[min(playbackStart, $0.count)..<min(playbackEnd, $0.count)]) },
         file: url
     )
 }
@@ -126,6 +142,9 @@ do {
     for r in results {
         print(String(format: "%@: ambient %.1f dBFS, during playback %.1f dBFS (%.0f Hz, %d ch) -> %@",
                      r.name, r.ambientDB, r.playbackDB, r.sampleRate, r.channels, r.file.path))
+        if r.channelPlaybackDB.count > 1 {
+            print("  channels during playback: " + r.channelPlaybackDB.map { String(format: "%.1f", $0) }.joined(separator: ", "))
+        }
     }
     if results.count == 2 {
         print(String(format: "voice processing lowered the playback level by %.1f dB; it sits %.1f dB above its own ambient level",

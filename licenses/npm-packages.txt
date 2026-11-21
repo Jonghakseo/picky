@@ -522,24 +522,24 @@ Apache License
 
 ------------------------------------------------------------------------------
 [5] Applies to:
-    @earendil-works/pi-agent-core@1.5.2
-    @earendil-works/pi-ai@1.5.2
-    @earendil-works/pi-codemode@1.5.2
-    @earendil-works/pi-coding-agent@1.5.2
-    @earendil-works/pi-mcp@1.5.2
-    @earendil-works/pi-schema@1.5.2
-    @earendil-works/pi-telemetry@1.5.2
-    @earendil-works/pi-tui@1.5.2
+    @earendil-works/pi-agent-core@1.6.0
+    @earendil-works/pi-ai@1.6.0
+    @earendil-works/pi-codemode@1.6.0
+    @earendil-works/pi-coding-agent@1.6.0
+    @earendil-works/pi-mcp@1.6.0
+    @earendil-works/pi-schema@1.6.0
+    @earendil-works/pi-telemetry@1.6.0
+    @earendil-works/pi-tui@1.6.0
 
 No license file in the published package; the text below comes from:
-    @earendil-works/pi-agent-core@1.5.2: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-ai@1.5.2: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-codemode@1.5.2: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-coding-agent@1.5.2: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-mcp@1.5.2: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-schema@1.5.2: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-telemetry@1.5.2: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-tui@1.5.2: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-agent-core@1.6.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-ai@1.6.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-codemode@1.6.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-coding-agent@1.6.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-mcp@1.6.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-schema@1.6.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-telemetry@1.6.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-tui@1.6.0: the LICENSE of the upstream repository github.com/earendil-works/pi
 
 
 MIT License
@@ -566,7 +566,7 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 [6] Applies to:
-    @google/genai@2.21.0
+    @google/genai@2.32.0
     chrome-devtools-mcp@1.12.0
     gaxios@7.3.0
     gcp-metadata@8.1.2
@@ -1661,7 +1661,7 @@ THE SOFTWARE.
 ------------------------------------------------------------------------------
 [24] Applies to:
     undici-types@7.18.2
-    undici@8.12.3
+    undici@8.12.4
 
 
 MIT License
@@ -4065,7 +4065,7 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 [80] Applies to:
-    openai@7.19.0
+    openai@7.59.0
 
 
 Apache License

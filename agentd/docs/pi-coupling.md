@@ -784,6 +784,37 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
 - lockfile 변화는 Pi 계열 패키지 8개뿐이다.
 - async task 특성 테스트의 SDK 버전 가드를 `1.5.2`로 바꾼다. 기대 동작은 그대로다.
 
+### 1.5.2 -> 1.6.0
+
+2026-11-21. 계기는 GPT-6.2의 캐시 변화다. OpenAI는 GPT-6.2부터 Responses API의 최상위 `instructions`를
+`input` 뒤에 붙이고 매 요청 정가로 과금한다(공식 문서 Prompt caching, openai/codex #62312). Pi 1.5.2의
+`openai-codex` 경로는 시스템 프롬프트를 `instructions`에 넣었으므로, Picky에서 GPT-6.2를 고르면 프롬프트
+크기만큼 매 턴 캐시를 놓친다.
+
+- "Fixed the `openai-codex` provider getting almost no prompt cache hits for the system prompt on GPT-6.2
+  models" (#12273): `dist/api/openai-codex-responses.js`가 시스템 프롬프트를 `input` 맨 앞 `developer`
+  항목으로 보내고 `instructions`를 보내지 않는다. 모델을 가리지 않는 변경이라 GPT-6.1 요청의 모양도 바뀐다.
+  `openai`(API 키) 경로의 `openai-responses.js`에는 `instructions`가 없다.
+- "Fixed changing the thinking level on the `openai-codex` provider invalidating the prompt cache on GPT-6
+  models" (#12269): Picky 코드 변경 없이 들어온다.
+- `openai`, `azure`, `openai-codex`의 기본 모델이 `gpt-6.2-sol`이 됐다. Picky는 모델을 직접 고르므로
+  (`domain/model-bundles.ts`, `runtime/task/routing/config.ts`) 영향이 없다. 이 두 곳의 `gpt-6.1-sol`을
+  6.2로 올리는 것은 제품 결정이라 이 bump에 넣지 않았다.
+- Breaking: 확장 컴포넌트의 `render()`가 `readonly string[]`을 돌려준다. `tsc`가 통과해 Picky 쪽 수정은 없다.
+- `AgentSession.reload()`가 `bindExtensions({})`로 묶인 호스트에서도 `session_start`를 내보낸다. Picky의
+  reload 뒤 async task provider 재협상 테스트(`async-task-runtime.integration.test.ts`)가 그대로 통과한다.
+- Esc로 끊긴 도구 호출 묶음에서 시작하지 못한 호출도 "Operation aborted" 결과를 받는다(#9986).
+  `repairDanglingToolCalls`는 그대로 둔다. 결과가 이미 있으면 아무것도 하지 않는다.
+- `find` 도구의 경로 패턴이 검색 폴더 기준이 됐다(#12066). 모델이 쓰는 도구의 동작 변화이고 Picky 코드는
+  `find`를 부르지 않는다.
+- `dist/core/tools/bash.js`와 `dist/core/auth-storage.js`가 1.5.2와 달라져 패치를 다시 만들었다
+  (`patches/pi-coding-agent@1.6.0.patch`). 내용은 같다: cwd 검사 뒤 abort 재확인, `auth.json` 경로 네 곳의
+  `PI_CODING_AGENT_AUTH_PATH`. 번들 청크는 `chunk-NV3NPOPF.js`로 이름이 바뀌었다. 두 문제 모두 upstream에
+  그대로다.
+- `claudeCodeVersion`은 `2.1.322` 그대로라 `CLAUDE_USER_AGENT`를 바꾸지 않는다.
+- lockfile 변화는 Pi 계열 패키지 9개와 그 의존성 `openai`, `@google/genai`, `undici`다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.6.0`으로 바꾼다. 기대 동작은 그대로다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

@@ -143,15 +143,15 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @aws-sdk/xml-builder | 3.972.40 | Apache-2.0 | agentd runtime |
 | @aws/lambda-invoke-store | 0.3.0 | Apache-2.0 | agentd runtime |
 | @babel/runtime | 7.29.7 | MIT | agentd runtime |
-| @earendil-works/pi-agent-core | 1.5.2 | MIT | agentd runtime |
-| @earendil-works/pi-ai | 1.5.2 | MIT | agentd runtime |
-| @earendil-works/pi-codemode | 1.5.2 | MIT | agentd runtime |
-| @earendil-works/pi-coding-agent | 1.5.2 | MIT | agentd runtime |
-| @earendil-works/pi-mcp | 1.5.2 | MIT | agentd runtime |
-| @earendil-works/pi-schema | 1.5.2 | MIT | agentd runtime |
-| @earendil-works/pi-telemetry | 1.5.2 | MIT | agentd runtime |
-| @earendil-works/pi-tui | 1.5.2 | MIT | agentd runtime |
-| @google/genai | 2.21.0 | Apache-2.0 | agentd runtime |
+| @earendil-works/pi-agent-core | 1.6.0 | MIT | agentd runtime |
+| @earendil-works/pi-ai | 1.6.0 | MIT | agentd runtime |
+| @earendil-works/pi-codemode | 1.6.0 | MIT | agentd runtime |
+| @earendil-works/pi-coding-agent | 1.6.0 | MIT | agentd runtime |
+| @earendil-works/pi-mcp | 1.6.0 | MIT | agentd runtime |
+| @earendil-works/pi-schema | 1.6.0 | MIT | agentd runtime |
+| @earendil-works/pi-telemetry | 1.6.0 | MIT | agentd runtime |
+| @earendil-works/pi-tui | 1.6.0 | MIT | agentd runtime |
+| @google/genai | 2.32.0 | Apache-2.0 | agentd runtime |
 | @isaacs/nonrecursive-glob-match | 1.0.3 | BlueOak-1.0.0 | agentd runtime |
 | @preact/signals-core | 1.14.4 | MIT | phone web app bundle |
 | @preact/signals | 2.11.3 | MIT | phone web app bundle |
@@ -255,7 +255,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | msedge-tts | 2.1.1 | MIT | agentd runtime |
 | node-domexception | 1.0.0 | MIT | agentd runtime |
 | node-fetch | 3.3.2 | MIT | agentd runtime |
-| openai | 7.19.0 | Apache-2.0 | agentd runtime |
+| openai | 7.59.0 | Apache-2.0 | agentd runtime |
 | p-retry | 4.6.2 | MIT | agentd runtime |
 | partial-json | 0.1.7 | MIT | agentd runtime |
 | path-key | 3.1.1 | MIT | agentd runtime |
@@ -281,7 +281,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | typebox | 1.3.7 | MIT | agentd runtime |
 | typebox | 1.3.27 | MIT | agentd runtime |
 | undici-types | 7.18.2 | MIT | agentd runtime |
-| undici | 8.12.3 | MIT | agentd runtime |
+| undici | 8.12.4 | MIT | agentd runtime |
 | util-deprecate | 1.0.2 | MIT | agentd runtime |
 | web-streams-polyfill | 3.3.3 | MIT | agentd runtime |
 | which | 2.0.2 | ISC | agentd runtime |

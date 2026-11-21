@@ -2,4 +2,4 @@ packages:
   - agentd
 
 patchedDependencies:
-  "@earendil-works/pi-coding-agent@1.5.2": patches/pi-coding-agent@1.5.2.patch
+  "@earendil-works/pi-coding-agent@1.6.0": patches/pi-coding-agent@1.6.0.patch

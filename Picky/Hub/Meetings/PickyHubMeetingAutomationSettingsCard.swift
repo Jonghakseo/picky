@@ -2,8 +2,8 @@
 //  PickyHubMeetingAutomationSettingsCard.swift
 //  Picky
 //
-//  The "회의 도우미" card, under the meeting transcriber card: reading meetings from the calendar, the briefing before them, how
-//  early it comes and what the user wants of every one, asking about calls, and looking for promises while a meeting records. The Host keeps the values
+//  The "회의 도우미" card, under the meeting transcriber card: reading meetings from the calendar, the briefing before them, whether
+//  Picky writes it on its own (the same value as the switch on the Meetings page), how early it comes and what the user wants of every one, asking about calls, and looking for promises while a meeting records. The Host keeps the values
 //  (`setMeetingSettings`), so the card and `picky meeting-settings` change the same ones. Asking about calls is the app's own
 //  behavior (the Host only keeps the switch); the rest the Host acts on.
 //
@@ -35,6 +35,9 @@ struct PickyHubMeetingAutomationSettingsCard: View {
                 store.changeSettings(PickyMeetingSettingsChange(briefings: $0))
             }
             if current.briefings {
+                switchRow("settings.meetings.briefingAuto", detail: "settings.meetings.briefingAuto.detail", isOn: current.briefingAuto) {
+                    store.changeSettings(PickyMeetingSettingsChange(briefingAuto: $0))
+                }
                 PickyHubSettingsRow(
                     title: "settings.meetings.briefingLead",
                     detail: "settings.meetings.briefingLead.detail",

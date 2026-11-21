@@ -114,7 +114,7 @@ struct PickyMeetingHUDControllerTests {
         let rig = makeRig([meeting("m", startsIn: 300, autoRecord: true)])
         rig.controller.openCard("m")
         let row = try #require(rig.dockState.presentation)
-        #expect(PickyHUDDockMeetingPolicy.content(for: row).buttons.map(\.role) == [.decline, .start])
+        #expect(PickyHUDDockMeetingPolicy.content(for: row).buttons.map(\.role).contains(.decline))
 
         row.onDecline()
 

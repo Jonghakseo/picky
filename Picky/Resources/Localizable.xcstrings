@@ -1979,19 +1979,53 @@
         }
       }
     },
+    "settings.meetings.briefingAuto": {
+      "comment": "Settings row title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto briefing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동 브리핑"
+          }
+        }
+      }
+    },
+    "settings.meetings.briefingAuto.detail": {
+      "comment": "Settings row note.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On: Picky writes each briefing before the meeting and puts it in your inbox. Off: the dock asks first. Same as the switch on the Meetings page."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 회의 전에 브리핑을 알아서 써서 수신함에 넣어요. 끄면 도크에서 준비할지 먼저 물어봐요. 회의 페이지의 스위치와 같은 설정이에요."
+          }
+        }
+      }
+    },
     "settings.meetings.briefings.detail": {
       "comment": "Settings row note.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Before a meeting with attendees, puts earlier meetings and open actions into your inbox. It also reads the meeting's Context, Memo, and Materials. Whether Picky writes it on its own is the Auto briefing switch on the Meetings page."
+            "value": "Before a meeting with attendees, puts earlier meetings and open actions into your inbox. It also reads the meeting's Context, Memo, and Materials."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해 수신함에 넣어요. 회의의 맥락, 메모, 자료도 읽어요. 알아서 쓸지는 회의 페이지의 자동 브리핑에서 정해요."
+            "value": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해 수신함에 넣어요. 회의의 맥락, 메모, 자료도 읽어요."
           }
         }
       }

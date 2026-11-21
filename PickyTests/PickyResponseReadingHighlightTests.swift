@@ -10,17 +10,23 @@ import Testing
 
 @MainActor
 struct PickyResponseReadingHighlightTests {
-    /// The text the bubble colors as being read, paragraph by paragraph.
-    private func emphasizedText(
+    /// The text the bubble shows in a given color, paragraph by paragraph.
+    private func textShown(
         _ source: String,
-        reading: PickyResponseReadingPosition?
+        reading: PickyResponseReadingPosition?,
+        in color: Color = DS.Colors.overlayCursorReadingText
     ) -> [String] {
         PickyCursorResponseBubbleLayout(sourceText: source).emphasizing(reading).paragraphs.map { paragraph in
             paragraph.runs
-                .filter { $0.foregroundColor != nil }
+                .filter { $0.foregroundColor == color }
                 .map { String(paragraph[$0.range].characters) }
                 .joined()
         }
+    }
+
+    /// The text the bubble sets apart as being read, paragraph by paragraph.
+    private func emphasizedText(_ source: String, reading: PickyResponseReadingPosition?) -> [String] {
+        textShown(source, reading: reading)
     }
 
     @Test func onlyTheSentenceBeingReadIsColored() {
@@ -32,6 +38,11 @@ struct PickyResponseReadingHighlightTests {
         )
 
         #expect(emphasized == ["둘째 문장이에요."])
+        #expect(textShown(
+            text,
+            reading: PickyResponseReadingPosition(current: "둘째 문장이에요.", upcoming: ["셋째 문장이에요."]),
+            in: DS.Colors.overlayCursorUnreadText
+        ) == ["첫 문장이에요.  셋째 문장이에요."])
     }
 
     // The final reply replaces the joined sentences with its own Markdown and line
@@ -103,7 +114,7 @@ struct PickyResponseReadingHighlightTests {
 
     private func coloredText(_ layout: PickyCursorResponseBubbleLayout) -> String {
         layout.paragraphs.flatMap { paragraph in
-            paragraph.runs.filter { $0.foregroundColor != nil }.map { String(paragraph[$0.range].characters) }
+            paragraph.runs.filter { $0.foregroundColor == DS.Colors.overlayCursorReadingText }.map { String(paragraph[$0.range].characters) }
         }.joined()
     }
 

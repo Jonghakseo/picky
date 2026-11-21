@@ -123,8 +123,8 @@ struct PickyCursorResponseBubbleLayout {
         showing(fromLine: firstLine, reading: nil)
     }
 
-    /// The same reply with the sentence being read in karaoke yellow, the rest left
-    /// white, and the window moved so that sentence is on screen: it sits on the second
+    /// The same reply with the sentence being read in full white, the rest dimmed, and
+    /// the window moved so that sentence is on screen: it sits on the second
     /// line, with one line of what was just read above it, until the reply's end pins
     /// the window. Color and window only, so the wrap points do not move. Returns the
     /// layout unchanged when that sentence is not in the reply or is all of it.
@@ -203,6 +203,9 @@ struct PickyCursorResponseBubbleLayout {
                 // silently dropping the rest.
                 slice = cut(slice + AttributedString("\n") + allParagraphs[index + 1], toLines: upper - lower)
             }
+            if reading != nil {
+                slice.foregroundColor = DS.Colors.overlayCursorUnreadText
+            }
             if let range = reading?[index] {
                 let length = slice.characters.count
                 let lowerOffset = min(max(range.lowerBound - sliceStart, 0), length)
@@ -210,7 +213,7 @@ struct PickyCursorResponseBubbleLayout {
                 if lowerOffset < upperOffset {
                     let start = slice.characters.index(slice.startIndex, offsetBy: lowerOffset)
                     let end = slice.characters.index(slice.startIndex, offsetBy: upperOffset)
-                    slice[start..<end].foregroundColor = DS.Colors.overlayCursorReadingYellow
+                    slice[start..<end].foregroundColor = DS.Colors.overlayCursorReadingText
                 }
             }
             visible.append(slice)
@@ -249,7 +252,7 @@ final class PickyCursorResponseBubbleLayoutCache: ObservableObject {
     /// is safe. `reading` is nil once the voice stopped and the window stays where it was.
     private var followed: (reading: PickyResponseReadingPosition?, sourceText: String, textSize: PickyCursorBubbleTextSize, layout: PickyCursorResponseBubbleLayout)?
 
-    /// `layout(for:)` with the sentence the voice is reading in yellow and on screen. When
+    /// `layout(for:)` with the sentence the voice is reading set apart and on screen. When
     /// the voice stops, the same reply keeps the window it had instead of jumping back to
     /// its first line; a reply nobody read aloud shows from its first line.
     func layout(

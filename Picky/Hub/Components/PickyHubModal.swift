@@ -6,7 +6,9 @@
 //  confirmations). One host per window: pages call `present`, the root view
 //  draws the backdrop + dialog above everything, and the page beneath is
 //  disabled so keyboard focus cannot escape the dialog. `Esc`, backdrop click,
-//  and the dialog's own buttons all funnel through `dismiss()` so the
+//  and the dialog's own buttons all funnel through `dismiss()` (Esc and the
+//  backdrop through `requestDismiss()`, which a dialog shown in another's
+//  place can turn into going back) so the
 //  `onDismiss` restores focus after SwiftUI re-enables the trigger. Replacing
 //  a dialog suppresses prior restoration, while `onWillDismiss` still cleans up.
 //
@@ -25,6 +27,9 @@ final class PickyHubModalHost: ObservableObject {
         let canDismiss: () -> Bool
         let onWillDismiss: () -> Void
         let onDismiss: () -> Void
+        /// What Esc and a click outside the dialog do. Nil closes it; a dialog shown in another's place (상대 관리 over the virtual
+        /// meeting sheet) goes back to that one instead, so what was written there is not lost.
+        let onRequestDismiss: (() -> Void)?
     }
 
     /// Logical ownership clears immediately; SwiftUI observes the render phase.
@@ -49,6 +54,7 @@ final class PickyHubModalHost: ObservableObject {
         canDismiss: @escaping () -> Bool = { true },
         onWillDismiss: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void = {},
+        onRequestDismiss: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content
     ) -> UUID {
         if let current = presentation {
@@ -62,7 +68,8 @@ final class PickyHubModalHost: ObservableObject {
             content: AnyView(content()),
             canDismiss: canDismiss,
             onWillDismiss: onWillDismiss,
-            onDismiss: onDismiss
+            onDismiss: onDismiss,
+            onRequestDismiss: onRequestDismiss
         )
         presentation = next
         // The overlay supplies the insertion animation, including Reduce Motion;
@@ -75,6 +82,12 @@ final class PickyHubModalHost: ObservableObject {
         }
         installEscapeMonitor()
         return next.id
+    }
+
+    /// Esc or a click on the backdrop: the dialog's own way back when it has one, else `dismiss()`.
+    func requestDismiss() {
+        guard let current = presentation else { return }
+        if let back = current.onRequestDismiss { back() } else { dismiss() }
     }
 
     func dismiss(ifPresenting presentationID: UUID?) {
@@ -127,7 +140,7 @@ final class PickyHubModalHost: ObservableObject {
             guard let self, self.presentation != nil else { return event }
             guard event.keyCode == 53 else { return event }
             if let window = self.window, let eventWindow = event.window, eventWindow !== window { return event }
-            self.dismiss()
+            self.requestDismiss()
             return nil
         }
     }
@@ -156,7 +169,7 @@ struct PickyHubModalOverlay<Content: View>: View {
                 PickyHubTheme.Colors.modalBackdrop
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
-                    .onTapGesture { host.dismiss() }
+                    .onTapGesture { host.requestDismiss() }
                     .accessibilityHidden(true)
                     .transition(.opacity)
 
@@ -182,7 +195,7 @@ struct PickyHubModalOverlay<Content: View>: View {
                         y: PickyHubTheme.Shadow.modalY
                     )
                     .padding(PickyHubTheme.Spacing.group)
-                    .onExitCommand { host.dismiss() }
+                    .onExitCommand { host.requestDismiss() }
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
                     .accessibilityLabel(presentation.accessibilityLabel)

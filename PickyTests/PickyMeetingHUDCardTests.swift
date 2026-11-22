@@ -275,10 +275,10 @@ struct PickyMeetingHUDCardTests {
     // MARK: Virtual meeting
 
     private func conversation(
-        _ floor: PickyVirtualMeetingFloor, mode: PickyVirtualMeetingMode = .handsFree, materials: Int = 0, replyFailed: Bool = false
+        _ floor: PickyVirtualMeetingFloor, mode: PickyVirtualMeetingMode = .handsFree, materials: Int = 0, failure: PickyMeetingCardConversationFailure? = nil
     ) -> PickyMeetingCardConversation {
         PickyMeetingCardConversation(
-            personaName: "악마의 대변인", mode: mode, floor: floor, lines: [line(1), line(2)], materialsReading: materials, replyFailed: replyFailed)
+            personaName: "악마의 대변인", mode: mode, floor: floor, lines: [line(1), line(2)], materialsReading: materials, failure: failure)
     }
 
     @Test func aConversationsHeaderNamesThePersonaAndHowTheUserSpeaks() {
@@ -311,12 +311,12 @@ struct PickyMeetingHUDCardTests {
 
     @Test func aFailedAnswerTakesTheStatusLineUntilThePause() {
         for floor: PickyVirtualMeetingFloor in [.listening, .waitingForKey] {
-            let status = PickyVirtualMeetingPolicy.status(conversation(floor, mode: .pushToTalk, replyFailed: true))
-            #expect(status.copy.key == "meeting.virtual.status.replyFailed", "\(floor)")
+            let status = PickyVirtualMeetingPolicy.status(conversation(floor, mode: .pushToTalk, failure: .reply))
+            #expect(status.copy.key == "meeting.virtual.failure.reply", "\(floor)")
             #expect(status.isWarning, "\(floor)")
         }
         // Paused, the line says how to go on; the failure is not what the user acts on there.
-        let paused = PickyVirtualMeetingPolicy.status(conversation(.paused(bySilence: false), replyFailed: true))
+        let paused = PickyVirtualMeetingPolicy.status(conversation(.paused(bySilence: false), failure: .reply))
         #expect(paused.copy.key == "meeting.virtual.status.paused" && !paused.isWarning)
     }
 
@@ -466,7 +466,7 @@ struct PickyMeetingHUDCardTests {
                 summaryMarkdown: "연간 요금제 할인 폭을 정했어요.\n\n**정한 것**\n- 온보딩은 B안",
                 actions: [action(1, owner: .me), action(2, state: .failed(reason: "폴더가 없어요")), action(3, state: .pickleDeleted), action(4, owner: .other(name: "민지"))])),
             .conversation(conversation(.listening, materials: 2)),
-            .conversation(conversation(.paused(bySilence: true), replyFailed: true)),
+            .conversation(conversation(.paused(bySilence: true), failure: .reply)),
             // A persona name far longer than the speaker column must not push the card wider.
             .conversation(PickyMeetingCardConversation(
                 personaName: String(repeating: "아주 긴 상대 이름 ", count: 8), mode: .pushToTalk, floor: .waitingForKey, lines: [line(1), line(2)])),

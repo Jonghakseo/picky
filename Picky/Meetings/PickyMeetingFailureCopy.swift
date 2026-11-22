@@ -18,6 +18,10 @@ enum PickyMeetingFailureCopy {
         static let speechPermissionDenied = "Speech Recognition is off for Picky. Turn it on in System Settings > Privacy & Security > Speech Recognition, then transcribe again."
         static let groqKeyMissing = "No Groq API key is saved. Add one in Picky's settings, or transcribe with Apple instead."
         static let nothingRecovered = "Nothing could be recovered from this recording."
+        /// A virtual meeting in hands-free could not start: this Mac cannot hear the end of speech by itself.
+        static let handsFreeNeedsNewerMacOS = "Hands-free needs macOS 26 or later. Use push to talk instead."
+        /// A virtual meeting in hands-free could not start: the on-device recognizer has no model for the app's language.
+        static let speechLanguageUnsupported = "Speech recognition does not support this language on this Mac."
     }
 
     /// The meeting failures a user can do something about, keyed by the reason the Host keeps.
@@ -33,6 +37,18 @@ enum PickyMeetingFailureCopy {
         AppReason.groqKeyMissing: "hub.meetings.failure.groqKey",
     ]
 
+    /// The same reasons for a virtual meeting, which is talked rather than recorded or transcribed: the way on is "이어서 대화", or a
+    /// new meeting when the way of talking itself cannot work on this Mac.
+    private static let virtualReasons: [String: String] = [
+        AppReason.microphoneDenied: "hub.meetings.virtual.failure.microphone",
+        AppReason.speechPermissionDenied: "hub.meetings.virtual.failure.speechRecognition",
+        AppReason.handsFreeNeedsNewerMacOS: "hub.meetings.virtual.failure.handsFree",
+        AppReason.speechLanguageUnsupported: "hub.meetings.virtual.failure.language",
+    ]
+
+    /// The recorded meetings' sentences that read true for a conversation as well.
+    private static let sharedWithVirtual: Set<String> = ["hub.meetings.failure.hostStopped", "hub.meetings.failure.noAudio"]
+
     /// The step a failed meeting stopped in, which is the one its retry button runs.
     enum Step {
         case summarize, transcribe
@@ -40,7 +56,13 @@ enum PickyMeetingFailureCopy {
 
     /// The banner of a failed meeting: the reason when the user can act on it, otherwise that the step it stopped in could not be
     /// finished (the retry button next to it names the same step). Only a meeting whose step is unknown gets the general line.
-    static func meetingFailure(_ reason: String?, step: Step? = nil) -> PickyMeetingCopy {
+    /// A virtual meeting (`isVirtual`) never says to record or transcribe again, and its general line is about the conversation.
+    static func meetingFailure(_ reason: String?, step: Step? = nil, isVirtual: Bool = false) -> PickyMeetingCopy {
+        if isVirtual {
+            if let key = reason.flatMap({ virtualReasons[$0] }) { return PickyMeetingCopy(key) }
+            if let key = reason.flatMap({ meetingReasons[$0] }), sharedWithVirtual.contains(key) { return PickyMeetingCopy(key) }
+            return step == .summarize ? PickyMeetingCopy("hub.meetings.banner.failed.summarize") : PickyMeetingCopy("hub.meetings.virtual.banner.failed")
+        }
         if let key = reason.flatMap({ meetingReasons[$0] }) { return PickyMeetingCopy(key) }
         return switch step {
         case .summarize: PickyMeetingCopy("hub.meetings.banner.failed.summarize")

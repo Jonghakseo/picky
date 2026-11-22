@@ -182,4 +182,56 @@ struct PickyMeetingHubVirtualTests {
         #expect(Presentation.recordingValue(bytes: 9_856_000) == L10n.t("hub.meetings.virtual.info.recording.value", PickyHubMeetingsPresentation.sizeText(9_856_000)))
         #expect(PickyHubMeetingsPresentation.transcriberName(PickyMeetingTranscriber.virtual) == L10n.t("hub.meetings.virtual.transcriber"))
     }
+
+    // MARK: - Limits, empty notes, failures
+
+    /// A box over the Host's limit turns the start button off, and the line under it says why with the numbers; nothing shows while
+    /// the words fit.
+    @Test func aBoxOverItsLimitSaysWhyTheButtonIsOff() {
+        let agenda = String(repeating: "가", count: Presentation.titleMaxLength + 1)
+        #expect(arguments(agenda: agenda) == nil)
+        #expect(Presentation.tooLong(agenda, .agenda) == L10n.t("hub.meetings.virtual.sheet.tooLong", Int64(300), Int64(301)))
+        #expect(Presentation.tooLong(String(agenda.dropLast()), .agenda) == nil)
+
+        let context = String(repeating: "a", count: Presentation.contextMaxLength + 5)
+        #expect(arguments(context: context) == nil)
+        #expect(Presentation.tooLong("  " + context + "\n", .context) == L10n.t("hub.meetings.virtual.sheet.tooLong", Int64(4000), Int64(4005)))
+
+        let description = String(repeating: "b", count: PickyMeetingPersonaLimits.descriptionMaxLength + 1)
+        #expect(arguments(choice: .custom, description: description) == nil)
+        #expect(Presentation.tooLong(description, .personaDescription) != nil)
+
+        let name = String(repeating: "c", count: PickyMeetingPersonaLimits.nameMaxLength + 1)
+        #expect(arguments(choice: .custom, description: "설명", saves: true, name: name) == nil)
+        #expect(Presentation.tooLong(name, .personaName) != nil)
+
+        // The persona editor: the same boxes, and the feedback.
+        let feedback = String(repeating: "d", count: PickyMeetingPersonaLimits.feedbackMaxLength + 1)
+        #expect(Presentation.personaInput(name: "면접관", description: "설명", opens: .persona, feedback: feedback) == nil)
+        #expect(Presentation.tooLong(feedback, .personaFeedback) != nil)
+    }
+
+    @Test func aConversationWithoutNotesSaysTheUserSaidNothing() {
+        #expect(Presentation.emptyNotesKey(meeting(.ready)) == "hub.meetings.virtual.notes.empty")
+        #expect(Presentation.emptyNotesKey(meeting(.ready, source: .recorded)) == "hub.meetings.notes.empty")
+    }
+
+    /// A virtual meeting that could not start never asks to record or transcribe again, and the reasons only a conversation has get a
+    /// sentence of their own instead of the general line.
+    @Test func aConversationThatCouldNotStartSaysWhyInTheConversationsWords() {
+        func banner(_ error: Error, source: PickyMeetingSource = .virtual) -> String? {
+            let failed = PickyMeetingSummary(
+                id: "v1", title: "모의면접", source: source, status: .failed, failure: PickyMeetingCoordinator.plainText(error),
+                virtual: source == .virtual ? PickyMeetingVirtual(personaName: "면접관", mode: .handsFree) : nil,
+                createdAt: Date(timeIntervalSince1970: 0))
+            return source == .virtual ? Presentation.banner(failed) : PickyHubMeetingsPresentation.banner(failed)
+        }
+        #expect(banner(PickyMeetingCaptureError.microphoneDenied) == L10n.t("hub.meetings.virtual.failure.microphone"))
+        #expect(banner(PickyConversationError.speechRecognitionDenied) == L10n.t("hub.meetings.virtual.failure.speechRecognition"))
+        #expect(banner(PickyConversationError.handsFreeNeedsNewerMacOS) == L10n.t("hub.meetings.virtual.failure.handsFree"))
+        #expect(banner(PickyConversationError.languageUnsupported) == L10n.t("hub.meetings.virtual.failure.language"))
+        #expect(banner(PickyMeetingCaptureError.notRecording) == L10n.t("hub.meetings.virtual.banner.failed"))
+        // A recorded meeting keeps its own sentences.
+        #expect(banner(PickyMeetingCaptureError.microphoneDenied, source: .recorded) == L10n.t("hub.meetings.failure.microphone"))
+    }
 }

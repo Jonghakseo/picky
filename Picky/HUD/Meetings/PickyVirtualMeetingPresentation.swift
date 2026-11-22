@@ -84,8 +84,17 @@ struct PickyMeetingCardConversation: Equatable {
     var lines: [PickyMeetingCardLine]
     /// Materials (links) still being read when the conversation started: the card says how many until they are in.
     var materialsReading: Int = 0
-    /// The last answer failed (the Host sent `error` for the turn): the status line says so and asks the user to say it again.
-    var replyFailed: Bool = false
+    /// The user did not hear the last answer: it failed (the Host sent `error` for the turn), or it came and no voice could speak it.
+    /// The status line says which and asks the user to say it again.
+    var failure: PickyMeetingCardConversationFailure?
+}
+
+/// Why the user did not hear the last answer.
+enum PickyMeetingCardConversationFailure: Equatable {
+    /// No answer came back.
+    case reply
+    /// The answer came, and no voice could play it.
+    case voice
 }
 
 /// What a finished virtual meeting adds to the done card.
@@ -95,6 +104,10 @@ struct PickyMeetingCardVirtualDone: Equatable {
     var minutes: Int
     /// The notes' feedback (markdown), shown between the summary and the actions. Nil or blank hides the section.
     var feedbackMarkdown: String?
+    /// False when the conversation ended with nothing from the user, so no notes were written: the card says so instead.
+    var hasNotes = true
+    /// "이어서 대화" was pressed and the Host has not answered yet: the button waits and takes no second press.
+    var isContinuing = false
 }
 
 /// One line of the conversation card that sits under the lines: what the card says about the floor.
@@ -120,13 +133,16 @@ struct PickyVirtualMeetingBanner: Equatable {
 }
 
 extension PickyVirtualMeetingPolicy {
-    /// The status line under the conversation. A failed answer takes the line until the user speaks again (the integration clears
-    /// `replyFailed` with the next turn); a pause says how to go on.
+    /// The status line under the conversation. An answer the user did not hear takes the line until the user speaks again (the
+    /// integration clears `failure` with the next turn); a pause says how to go on.
     static func status(_ conversation: PickyMeetingCardConversation) -> PickyVirtualMeetingStatus {
         let floor = conversation.floor
-        if conversation.replyFailed, !floor.isPaused {
-            return PickyVirtualMeetingStatus(
-                symbol: "exclamationmark.triangle.fill", copy: PickyMeetingCopy("meeting.virtual.status.replyFailed"), isWarning: true)
+        if let failure = conversation.failure, !floor.isPaused {
+            let key = switch failure {
+            case .reply: "meeting.virtual.failure.reply"
+            case .voice: "meeting.virtual.failure.voice"
+            }
+            return PickyVirtualMeetingStatus(symbol: "exclamationmark.triangle.fill", copy: PickyMeetingCopy(key), isWarning: true)
         }
         let key: String = switch floor {
         case .listening: "meeting.virtual.status.listening"

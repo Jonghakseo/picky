@@ -203,10 +203,10 @@ struct PickyMeetingHUDRenderGalleryTests {
 
     private func conversation(
         _ floor: PickyVirtualMeetingFloor, _ mode: PickyVirtualMeetingMode = .handsFree, lines: [PickyMeetingCardLine] = PickyMeetingHUDRenderGalleryTests.virtualLines,
-        materials: Int = 0, replyFailed: Bool = false
+        materials: Int = 0, failure: PickyMeetingCardConversationFailure? = nil
     ) -> PickyMeetingCardPhase {
         .conversation(PickyMeetingCardConversation(
-            personaName: Self.persona, mode: mode, floor: floor, lines: lines, materialsReading: materials, replyFailed: replyFailed))
+            personaName: Self.persona, mode: mode, floor: floor, lines: lines, materialsReading: materials, failure: failure))
     }
 
     private static let virtualSummary = "가격 20% 인상 가설을 반대 입장에서 따져 봤어요.\n\n- 인터뷰 응답자가 만족 고객에 치우쳤다는 반론에 답하지 못했어요.\n- 해지 설문으로 보완하기로 했어요."
@@ -491,7 +491,18 @@ struct PickyMeetingHUDRenderGalleryTests {
         })
         // Not in the mockup: the answer failed, and the status line asks the user to say it again.
         scenes.append(Scene(id: "virtual-card-reply-failed") {
-            AnyView(virtualCard(conversation(.waitingForKey, .pushToTalk, replyFailed: true)))
+            AnyView(virtualCard(conversation(.waitingForKey, .pushToTalk, failure: .reply)))
+        })
+        // Not in the mockup: the answer came and no voice could play it.
+        scenes.append(Scene(id: "virtual-card-voice-failed") {
+            AnyView(virtualCard(conversation(.listening, failure: .voice)))
+        })
+        // Not in the mockup: the user ended the conversation without a word, and "이어서 대화" was pressed and waits for the Host.
+        scenes.append(Scene(id: "virtual-card-finished-no-notes") {
+            AnyView(virtualCard(.done(PickyMeetingCardDone(
+                summaryMarkdown: "", actions: [],
+                virtual: PickyMeetingCardVirtualDone(personaName: Self.persona, minutes: 1, feedbackMarkdown: nil, hasNotes: false, isContinuing: true))))
+                .fixedSize(horizontal: false, vertical: true))
         })
     }
 }

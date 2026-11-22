@@ -584,12 +584,14 @@ enum PickyMeetingCardPolicy {
         }
     }
 
-    /// A paused conversation hides its field: a typed sentence would start a turn nobody answers until it goes on.
+    /// A paused conversation hides its field: a typed sentence would start a turn nobody answers until it goes on. So does one still
+    /// getting ready, whose engine takes no sentence yet.
     static func composerPlaceholder(for phase: PickyMeetingCardPhase) -> PickyMeetingCopy? {
         switch phase {
         case .live, .liveUnavailable: PickyMeetingCopy("meeting.card.composer.memo")
         case .done: PickyMeetingCopy("meeting.card.composer.ask")
-        case .conversation(let conversation): conversation.floor.isPaused ? nil : PickyMeetingCopy("meeting.virtual.composer")
+        case .conversation(let conversation):
+            conversation.floor.isPaused || conversation.floor == .preparing ? nil : PickyMeetingCopy("meeting.virtual.composer")
         case .summarizing, .groqBudgetWait, .upcoming, .detectedCall: nil
         }
     }

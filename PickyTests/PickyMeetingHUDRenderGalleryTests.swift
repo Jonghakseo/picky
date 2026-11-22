@@ -182,6 +182,9 @@ struct PickyMeetingHUDRenderGalleryTests {
         ("auto-paused", talk(.paused(bySilence: true))),
         ("summarizing", .summarizing),
         ("ready", .ready(actionCount: 2)),
+        // Not in the mockup (self-healing cycle 2): the engine getting ready, and a conversation that could not be finished.
+        ("preparing", talk(.preparing)),
+        ("failed", .conversationFailed),
     ]
 
     private static let virtualLines: [PickyMeetingCardLine] = [
@@ -503,6 +506,10 @@ struct PickyMeetingHUDRenderGalleryTests {
                 summaryMarkdown: "", actions: [],
                 virtual: PickyMeetingCardVirtualDone(personaName: Self.persona, minutes: 1, feedbackMarkdown: nil, hasNotes: false, isContinuing: true))))
                 .fixedSize(horizontal: false, vertical: true))
+        })
+        // Not in the mockup: the Host started the conversation and the engine is still getting ready (no lines, no field yet).
+        scenes.append(Scene(id: "virtual-card-preparing") {
+            AnyView(virtualCard(conversation(.preparing, lines: [])))
         })
     }
 }

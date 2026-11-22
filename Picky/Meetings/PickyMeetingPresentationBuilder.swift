@@ -75,7 +75,8 @@ enum PickyMeetingPresentationBuilder {
     /// Virtual meetings continued after they had notes (`continueVirtualMeeting`), seen talking since the app started. Their notes are
     /// written again when the talk ends, and the Host keeps the notes' read state for a rewrite, so this set is what brings "정리하는
     /// 중" and "정리됐어요" back to the dock for them (`continuedConversations` of `dockChoice`). The controller takes a meeting out once
-    /// the user saw its new notes on the card; a meeting the Host no longer lists leaves by itself.
+    /// the user saw its new notes: on its card (closed, or moved to another meeting) or in the Hub; a meeting the Host no longer lists
+    /// leaves by itself.
     static func continuedConversations(_ continued: Set<String>, after meetings: [PickyMeetingSummary]) -> Set<String> {
         var next = continued.intersection(meetings.map(\.id))
         for meeting in meetings where meeting.isVirtual && meeting.hasNotes == true && (meeting.status == .recording || meeting.status == .paused) {
@@ -261,8 +262,8 @@ enum PickyMeetingPresentationBuilder {
     // MARK: - Virtual meetings
 
     /// A virtual meeting's dock phase while it talks or is paused, and "정리하는 중" from the end of the talk until the notes are written:
-    /// the Host keeps it `transcribing` for a moment while it waits for the recording's files, but nothing is transcribed. Nil for the
-    /// states every meeting shares (ready, failed).
+    /// the Host keeps it `transcribing` for a moment while it waits for the recording's files, but nothing is transcribed. A failed one
+    /// says the conversation could not be finished. Nil for ready, which every meeting shares.
     static func virtualDockPhase(_ meeting: PickyMeetingSummary, conversation: PickyMeetingConversationSnapshot?, now: Date) -> PickyHUDDockMeetingPhase? {
         switch meeting.status {
         case .recording, .paused:
@@ -272,7 +273,10 @@ enum PickyMeetingPresentationBuilder {
                 elapsed: virtualElapsed(meeting, conversation: conversation, now: now), mode: virtualMode(meeting), floor: floor, spokenWords: spoken)
         case .transcribing, .waitingApp, .summarizing:
             return .summarizing
-        case .planned, .ready, .failed:
+        case .failed:
+            // The conversation's own words: a recorded meeting's "정리하지 못했어요" does not fit a talk that could not be finished.
+            return .conversationFailed
+        case .planned, .ready:
             return nil
         }
     }
@@ -281,10 +285,12 @@ enum PickyMeetingPresentationBuilder {
         meeting.virtual?.mode == .handsFree ? .handsFree : .pushToTalk
     }
 
-    /// Whose turn it is. The Host's pause wins (the engine follows it a moment later); without the engine's state (another app runs the
-    /// conversation, or it has not started yet) the row waits for the user.
+    /// Whose turn it is. The Host's pause wins (the engine follows it a moment later); while this app's engine is still getting ready
+    /// the row says so (`isPreparing`); without the engine's state (another app runs the conversation, or it has not started yet) the
+    /// row waits for the user.
     static func virtualFloor(_ meeting: PickyMeetingSummary, conversation: PickyMeetingConversationSnapshot?) -> PickyVirtualMeetingFloor {
         if meeting.status == .paused { return .paused(bySilence: meeting.virtual?.isPausedBySilence == true) }
+        if isPreparing(meeting, conversation: conversation) { return .preparing }
         let waiting: PickyVirtualMeetingFloor = virtualMode(meeting) == .pushToTalk ? .waitingForKey : .listening
         switch conversation?.floor {
         case .listening?: return .listening
@@ -293,6 +299,14 @@ enum PickyMeetingPresentationBuilder {
         case .speaking?: return .speaking
         case .paused?, .off?, nil: return waiting
         }
+    }
+
+    /// The one place that decides "준비하는 중이에요": the Host records the conversation and this app's engine took it but has not
+    /// started talking yet (it waits for speech recognition, which downloads its model the first time hands-free is used). The engine
+    /// does not say so itself yet, so its floor staying `.off` while the Host records stands for it; once `PickyConversationLive`
+    /// carries the engine's own preparing state, read that here instead.
+    static func isPreparing(_ meeting: PickyMeetingSummary, conversation: PickyMeetingConversationSnapshot?) -> Bool {
+        meeting.status == .recording && conversation?.floor == .off
     }
 
     /// The conversation's clock in whole seconds, so the dock and the card change once a second rather than on each engine tick.
@@ -305,11 +319,14 @@ enum PickyMeetingPresentationBuilder {
     static func conversationCard(
         _ meeting: PickyMeetingSummary, detail: PickyMeetingDetail?, conversation: PickyMeetingConversationSnapshot?
     ) -> PickyMeetingCardConversation {
-        let current = (conversation?.lines ?? []).map { line in
+        // A getting-ready engine has not cleared what it showed for the last conversation (its lines and failure).
+        let preparing = isPreparing(meeting, conversation: conversation)
+        let liveLines = preparing ? [] : conversation?.lines ?? []
+        let current = liveLines.map { line in
             PickyMeetingCardLine(id: "live-\(line.id)", speaker: line.speaker == .me ? .me : .them, text: line.text, isFinal: line.isFinal)
         }
         // The user did not hear an answer either way; the status line says which and asks to say it again until the next turn clears it.
-        let failure: PickyMeetingCardConversationFailure? = switch conversation?.failure {
+        let failure: PickyMeetingCardConversationFailure? = switch preparing ? nil : conversation?.failure {
         case .replyFailed?: .reply
         case .voiceFailed?: .voice
         default: nil

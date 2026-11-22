@@ -1,0 +1,95 @@
+{
+  "id": "meeting-event-result-virtual-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-21T12:20:00.000Z",
+  "type": "meetingCommandResult",
+  "commandId": "meeting-cmd-get-virtual-001",
+  "meeting": {
+    "id": "m_virtual02",
+    "title": "이직 고민",
+    "source": "virtual",
+    "status": "ready",
+    "startedAt": "2026-11-21T12:00:00.000Z",
+    "endedAt": "2026-11-21T12:18:00.000Z",
+    "durationMs": 1080000,
+    "attendees": [],
+    "interrupted": false,
+    "visibleRunId": "run-virtual-02",
+    "transcriber": "virtual",
+    "actionCounts": {
+      "total": 1,
+      "open": 1,
+      "handing": 0,
+      "running": 0,
+      "done": 0
+    },
+    "notesUnread": true,
+    "hasNotes": true,
+    "autoRecord": false,
+    "virtual": {
+      "personaName": "Picky",
+      "mode": "pushToTalk"
+    },
+    "liveCandidates": [],
+    "bytes": 20971520,
+    "createdAt": "2026-11-21T12:00:00.000Z",
+    "updatedAt": "2026-11-21T12:19:00.000Z",
+    "audio": [
+      {
+        "role": "system",
+        "path": "/Users/me/Library/Application Support/Picky/Host/meetings/m_virtual02/audio/system.m4a",
+        "bytes": 10485760,
+        "durationMs": 1080000
+      },
+      {
+        "role": "mic",
+        "path": "/Users/me/Library/Application Support/Picky/Host/meetings/m_virtual02/audio/mic.m4a",
+        "bytes": 10485760,
+        "durationMs": 1080000
+      }
+    ],
+    "folder": "/Users/me/Library/Application Support/Picky/Host/meetings/m_virtual02",
+    "notes": {
+      "summary": "이직을 고민하는 이유를 셋으로 나눠 봤어요.",
+      "decisions": [
+        "이번 달 안에 지금 팀장과 이야기한다"
+      ],
+      "feedback": "- 잘한 점: 이유를 구체적인 사건으로 말했어요.\n- 바꿀 점: 결론을 미루는 말이 반복됐어요.",
+      "runId": "run-virtual-02",
+      "createdAt": "2026-11-21T12:19:00.000Z"
+    },
+    "actions": [
+      {
+        "meetingId": "m_virtual02",
+        "number": 1,
+        "title": "팀장과 1:1 잡기",
+        "owner": "me",
+        "status": "open",
+        "updatedAt": "2026-11-21T12:19:00.000Z"
+      }
+    ],
+    "runs": [
+      {
+        "id": "run-virtual-02",
+        "meetingId": "m_virtual02",
+        "transcriber": "virtual",
+        "state": "done",
+        "createdAt": "2026-11-21T12:00:00.000Z",
+        "finishedAt": "2026-11-21T12:18:00.000Z",
+        "voiceNames": [
+          {
+            "voice": 1,
+            "name": "Picky"
+          }
+        ]
+      }
+    ],
+    "context": "지금 회사 3년차, 팀 이동도 고려 중",
+    "materials": [],
+    "persona": {
+      "description": "",
+      "opens": "me",
+      "feedback": ""
+    }
+  }
+}

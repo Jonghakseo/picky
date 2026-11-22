@@ -1,0 +1,100 @@
+{
+  "id": "meeting-event-snapshot-virtual-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-22T06:05:00.500Z",
+  "type": "meetingsSnapshot",
+  "revision": 40,
+  "meetings": [
+    {
+      "id": "m_virtual01",
+      "title": "시니어 백엔드 면접 연습",
+      "source": "virtual",
+      "status": "paused",
+      "startedAt": "2026-11-22T06:00:00.000Z",
+      "attendees": [],
+      "interrupted": false,
+      "visibleRunId": "run-virtual-01",
+      "transcriber": "virtual",
+      "actionCounts": {
+        "total": 0,
+        "open": 0,
+        "handing": 0,
+        "running": 0,
+        "done": 0
+      },
+      "notesUnread": false,
+      "hasNotes": false,
+      "autoRecord": false,
+      "virtual": {
+        "personaName": "까다로운 면접관",
+        "mode": "handsFree",
+        "pausedBySilence": true
+      },
+      "liveCandidates": [],
+      "bytes": 0,
+      "createdAt": "2026-11-22T06:00:00.000Z",
+      "updatedAt": "2026-11-22T06:05:00.000Z"
+    },
+    {
+      "id": "m_virtual02",
+      "title": "이직 고민",
+      "source": "virtual",
+      "status": "ready",
+      "startedAt": "2026-11-21T12:00:00.000Z",
+      "endedAt": "2026-11-21T12:18:00.000Z",
+      "durationMs": 1080000,
+      "attendees": [],
+      "interrupted": false,
+      "visibleRunId": "run-virtual-02",
+      "transcriber": "virtual",
+      "actionCounts": {
+        "total": 1,
+        "open": 1,
+        "handing": 0,
+        "running": 0,
+        "done": 0
+      },
+      "notesUnread": true,
+      "hasNotes": true,
+      "autoRecord": false,
+      "virtual": {
+        "personaName": "Picky",
+        "mode": "pushToTalk"
+      },
+      "liveCandidates": [],
+      "bytes": 20971520,
+      "createdAt": "2026-11-21T12:00:00.000Z",
+      "updatedAt": "2026-11-21T12:19:00.000Z"
+    }
+  ],
+  "settings": {
+    "transcriber": "apple",
+    "calendarSync": true,
+    "briefings": true,
+    "briefingAuto": false,
+    "briefingLeadMinutes": 10,
+    "briefingInstructions": "",
+    "detectCalls": true,
+    "liveCandidates": true
+  },
+  "personas": [
+    {
+      "id": "p_interview1",
+      "name": "까다로운 면접관",
+      "description": "시니어 채용 면접관. 답의 근거를 끝까지 파고들고, 모호한 답에는 구체적인 예를 다시 묻는다.",
+      "opens": "persona",
+      "feedback": "답의 구조와 근거, 말의 길이를 봐 줘",
+      "createdAt": "2026-11-22T06:00:00.000Z",
+      "updatedAt": "2026-11-22T06:00:00.000Z"
+    },
+    {
+      "id": "p_thinking01",
+      "name": "생각 정리 상대",
+      "description": "주제를 듣고 질문으로 생각을 정리하게 돕는다. 결론을 대신 내리지 않는다.",
+      "opens": "me",
+      "feedback": "",
+      "createdAt": "2026-11-22T06:00:00.000Z",
+      "updatedAt": "2026-11-22T07:10:00.000Z"
+    }
+  ]
+}

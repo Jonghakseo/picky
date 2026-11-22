@@ -1,0 +1,18 @@
+{
+  "id": "meeting-event-capture-virtual-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-22T06:40:00.000Z",
+  "type": "meetingCaptureRequested",
+  "meetingId": "m_virtual01",
+  "generation": 2,
+  "action": "pause",
+  "folder": "/Users/me/Library/Application Support/Picky/Host/meetings/m_virtual01",
+  "title": "시니어 백엔드 면접 연습",
+  "conversation": {
+    "mode": "handsFree",
+    "personaName": "까다로운 면접관",
+    "turn": 5,
+    "replyPending": false,
+    "offsetMs": 0
+  }
+}

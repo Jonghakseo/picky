@@ -11,6 +11,7 @@ import {
   MeetingCommandResultEventSchema,
   MeetingCommandSchema,
   MeetingRecoveryRequestedEventSchema,
+  MeetingReplyChunkEventSchema,
   MeetingsSnapshotEventSchema,
   MeetingTranscriptionCancelledEventSchema,
   MeetingTranscriptionRequestedEventSchema,
@@ -26,6 +27,7 @@ const EVENT_SCHEMAS = {
   meetingTranscriptionRequested: MeetingTranscriptionRequestedEventSchema,
   meetingTranscriptionCancelled: MeetingTranscriptionCancelledEventSchema,
   meetingRecoveryRequested: MeetingRecoveryRequestedEventSchema,
+  meetingReplyChunk: MeetingReplyChunkEventSchema,
 } as const;
 
 describe("contracts/meetings fixtures", () => {

@@ -1,0 +1,12 @@
+{
+  "id": "meeting-event-reply-003",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-22T06:02:10.000Z",
+  "type": "meetingReplyChunk",
+  "meetingId": "m_virtual01",
+  "generation": 1,
+  "turn": 4,
+  "index": 0,
+  "kind": "error",
+  "text": "The conversation model is not connected."
+}

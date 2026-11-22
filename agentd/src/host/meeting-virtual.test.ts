@@ -319,6 +319,17 @@ describe("starting a virtual meeting", () => {
     expect((await start()).status).toBe("recording");
   });
 
+  it("does not keep a persona saved with a start whose materials were refused, so trying again saves it once", async () => {
+    const coach = { persona: { name: "코치", description: "짧게 묻는다", opens: "me" }, savePersona: true };
+    expect(await code(start({ ...coach, materials: ["   "] }))).toBe("meetingInvalid");
+    expect((await call("listMeetingPersonas")).personas).toEqual([]);
+
+    const meeting = await start({ ...coach, materials: ["이력서 요약"] });
+    const personas = (await call("listMeetingPersonas")).personas!;
+    expect(personas.map((persona) => persona.name)).toEqual(["코치"]);
+    expect(meeting.persona?.id).toBe(personas[0]!.id);
+  });
+
   it("fails every reply at once with an error chunk when no conversation model is connected", async () => {
     service.stop();
     service = build({ replier: null });

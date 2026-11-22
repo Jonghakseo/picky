@@ -15,7 +15,7 @@ function message(stopReason: AssistantMessage["stopReason"], errorMessage?: stri
 }
 
 /** A fake `streamSimple` that plays `events` and records what it was given; `gate` holds the stream after its first event. */
-function services(events: AssistantMessageEvent[], seen: Array<{ context: Context; options: Record<string, unknown> }>, gate?: Promise<void>) {
+function services(events: AssistantMessageEvent[], seen: Array<{ context: Context; options: Record<string, unknown> }>, gate?: Promise<void>, model: object = MODEL) {
   const streamSimple = vi.fn((_model: unknown, context: Context, options: Record<string, unknown>) => {
     seen.push({ context, options });
     const stream = new AssistantMessageEventStream();
@@ -29,7 +29,7 @@ function services(events: AssistantMessageEvent[], seen: Array<{ context: Contex
   });
   return {
     settingsManager: { getEnabledModels: () => undefined },
-    modelRuntime: { getAvailable: vi.fn().mockResolvedValue([MODEL]), hasConfiguredAuth: () => true, streamSimple },
+    modelRuntime: { getAvailable: vi.fn().mockResolvedValue([model]), hasConfiguredAuth: () => true, streamSimple },
   } as unknown as AgentSessionServices;
 }
 
@@ -60,6 +60,22 @@ describe("PiTextStreamer", () => {
     expect(context.messages[1]).toMatchObject({ role: "assistant", content: [{ type: "text", text: "Tell me about you." }], provider: "anthropic", model: "fast-model" });
     expect(options).toMatchObject({ maxTokens: 800, reasoning: "low", sessionId: "picky-virtual-meeting-m1" });
     expect(usage).toHaveBeenCalledWith(expect.objectContaining({ provider: "anthropic", model: "fast-model", inputTokens: 10, outputTokens: 5, cacheReadTokens: 7 }));
+  });
+
+  it("turns thinking off when asked, and asks a model that cannot turn it off for its lowest level", async () => {
+    const done = { type: "done", reason: "stop", message: message("stop") } as const;
+    const reasoningOf = async (model: object, thinking: "off" | undefined) => {
+      const seen: Array<{ context: Context; options: Record<string, unknown> }> = [];
+      const streamer = new PiTextStreamer({ createServices: async () => services([delta("Hi."), done], seen, undefined, model), modelSelection: () => ({ pattern: "anthropic/fast-model", ...(thinking ? { thinking } : {}) }) });
+      await streamer.stream({ system: "s", messages: [{ role: "user", text: "Hi" }] }, () => {});
+      return seen[0]!.options.reasoning;
+    };
+    const thinker = { ...MODEL, reasoning: true, thinkingLevelMap: { off: "none", minimal: "low" } };
+    const alwaysThinks = { ...MODEL, reasoning: true, thinkingLevelMap: { off: null, minimal: null } };
+    expect(await reasoningOf(thinker, "off")).toBeUndefined();
+    expect(await reasoningOf(MODEL, "off")).toBeUndefined();
+    expect(await reasoningOf(alwaysThinks, "off")).toBe("minimal");
+    expect(await reasoningOf(alwaysThinks, undefined)).toBe("minimal");
   });
 
   it("gives the first piece before the reply ends", async () => {

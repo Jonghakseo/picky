@@ -2459,7 +2459,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Answers for the other side in a Meeting with Picky. Follows the Fast task level unless you choose a model."
+            "value": "The model the persona answers with in a Meeting with Picky. Follows the Fast task level unless you choose a model."
           }
         },
         "ko": {
@@ -6517,13 +6517,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meetings you record show up here. Start recording from New in the dock."
+            "value": "Meetings you record or have with Picky show up here. Start recording from New in the dock, or a conversation from Meeting with Picky above."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "회의를 기록하면 여기에 모여요. 도크의 새로 만들기에서 기록을 시작할 수 있어요."
+            "value": "회의를 기록하거나 가상 회의를 하면 여기에 모여요. 기록은 도크의 새로 만들기에서, 가상 회의는 위의 가상 회의 버튼에서 시작해요."
           }
         }
       }
@@ -6653,7 +6653,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your meetings and talks with Picky."
+            "value": "Your meetings and conversations with Picky."
           }
         },
         "ko": {
@@ -75104,13 +75104,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't play the voice."
+            "value": "Couldn't play the voice. Try saying it again."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "목소리를 재생하지 못했어요."
+            "value": "목소리를 재생하지 못했어요. 다시 말해 보세요."
           }
         }
       }
@@ -75200,7 +75200,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Talk with"
+            "value": "Persona"
           }
         },
         "ko": {
@@ -75239,6 +75239,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "+ 직접 만들기"
+          }
+        }
+      }
+    },
+    "hub.meetings.virtual.sheet.custom.accessibility": {
+      "comment": "VoiceOver name of the start sheet's '+ 직접 만들기' chip, without the plus sign.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write your own"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 만들기"
           }
         }
       }
@@ -75313,7 +75330,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Links are read as the talk starts. Related memories are added too."
+            "value": "Links are read as the conversation starts. Related memories are added too."
           }
         },
         "ko": {
@@ -75372,6 +75389,23 @@
         }
       }
     },
+    "hub.meetings.virtual.notes.empty": {
+      "comment": "Hub meeting detail, notes tab of a finished virtual meeting in which the user said nothing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You didn't say anything, so there are no notes. Continue the conversation and notes are written when it ends."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내가 한 말이 없어서 정리하지 않았어요. 이어서 대화하면 끝난 뒤 정리해요."
+          }
+        }
+      }
+    },
     "hub.meetings.virtual.mode.handsFree": {
       "localizations": {
         "en": {
@@ -75393,7 +75427,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listens while you hold the voice shortcut. During the talk, the shortcut goes to the meeting."
+            "value": "Listens while you hold the voice shortcut. During the conversation, the shortcut goes to the meeting."
           }
         },
         "ko": {
@@ -75409,7 +75443,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When you stop talking, the other side answers. Start talking while it speaks and it stops to listen."
+            "value": "When you stop talking, the persona answers. Start talking while it speaks and it stops to listen."
           }
         },
         "ko": {
@@ -75441,7 +75475,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The talk is recorded. When it ends, Picky writes notes and feedback."
+            "value": "The conversation is recorded. When it ends, Picky writes notes and feedback."
           }
         },
         "ko": {
@@ -75457,7 +75491,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start Talking"
+            "value": "Start Conversation"
           }
         },
         "ko": {
@@ -75468,12 +75502,29 @@
         }
       }
     },
+    "hub.meetings.virtual.sheet.tooLong": {
+      "comment": "Virtual meeting start sheet and persona editor: the line under a box that holds too much, which is why the button is off. %1$lld is the limit, %2$lld how many are written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %1$lld characters. This has %2$lld."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld자까지 쓸 수 있어요. 지금 %2$lld자예요."
+          }
+        }
+      }
+    },
     "hub.meetings.virtual.personas.title": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manage Personas"
+            "value": "Personas"
           }
         },
         "ko": {
@@ -75841,7 +75892,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Talking"
+            "value": "In conversation"
           }
         },
         "ko": {
@@ -75873,7 +75924,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Talking · %@"
+            "value": "In conversation · %@"
           }
         },
         "ko": {
@@ -75889,13 +75940,98 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The talk is paused."
+            "value": "The conversation is paused."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
             "value": "대화를 잠시 멈췄어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.virtual.banner.failed": {
+      "comment": "Hub banner of a failed virtual meeting whose reason the app has no sentence for.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish this conversation."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화를 마치지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.virtual.failure.microphone": {
+      "comment": "Hub banner of a virtual meeting that failed because the Microphone permission is off.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone access is off for Picky. Turn it on in System Settings > Privacy & Security > Microphone, then continue the conversation."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky의 마이크 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 켠 뒤 이어서 대화해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.virtual.failure.speechRecognition": {
+      "comment": "Hub banner of a virtual meeting that failed because the Speech Recognition permission is off.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech Recognition is off for Picky. Turn it on in System Settings > Privacy & Security > Speech Recognition, then continue the conversation."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky의 음성 인식 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 음성 인식에서 켠 뒤 이어서 대화해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.virtual.failure.handsFree": {
+      "comment": "Hub banner of a hands-free virtual meeting that could not start on a Mac before macOS 26.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hands-free needs macOS 26 or later. Start a new one with Push to Talk."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "핸즈프리는 macOS 26부터 쓸 수 있어요. 눌러서 말하기로 새 가상 회의를 시작해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.virtual.failure.language": {
+      "comment": "Hub banner of a hands-free virtual meeting that could not start: the on-device recognizer has no model for the language.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech recognition on this Mac doesn't support this language. Start a new one with Push to Talk."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac의 음성 인식이 지금 언어를 알아듣지 못해요. 눌러서 말하기로 새 가상 회의를 시작해 주세요."
           }
         }
       }
@@ -75921,7 +76057,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue Talking"
+            "value": "Continue Conversation"
           }
         },
         "ko": {
@@ -75953,7 +76089,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Talked with"
+            "value": "Persona"
           }
         },
         "ko": {
@@ -76017,7 +76153,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only your words are transcribed. The other side's words are its own text."
+            "value": "Only your words are transcribed. The persona's words are its own text."
           }
         },
         "ko": {
@@ -76065,7 +76201,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A meeting in progress can't be deleted. End the talk first."
+            "value": "A meeting in progress can't be deleted. End the conversation first."
           }
         },
         "ko": {
@@ -76081,7 +76217,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Written while talking"
+            "value": "Written during the conversation"
           }
         },
         "ko": {
@@ -76385,7 +76521,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue Talking"
+            "value": "Continue Conversation"
           }
         },
         "ko": {
@@ -76401,7 +76537,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · They're speaking"
+            "value": "%@ · The persona is speaking"
           }
         },
         "ko": {
@@ -76481,7 +76617,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "They're speaking. Start talking and they stop to listen."
+            "value": "The persona is speaking. Start talking and it stops to listen."
           }
         },
         "ko": {
@@ -76497,7 +76633,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "They're speaking. Press the shortcut and they stop to listen."
+            "value": "The persona is speaking. Press the shortcut and it stops to listen."
           }
         },
         "ko": {
@@ -76545,29 +76681,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue talking to pick up from here"
+            "value": "Continue the conversation to pick up from here"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
             "value": "이어서 대화하면 여기서부터 다시 시작해요"
-          }
-        }
-      }
-    },
-    "meeting.virtual.status.replyFailed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No answer came back. Try saying it again."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "답을 받지 못했어요. 다시 말해 보세요."
           }
         }
       }
@@ -76636,6 +76756,23 @@
         }
       }
     },
+    "meeting.virtual.card.noNotes": {
+      "comment": "Finished virtual meeting card: the user said nothing, so no notes were written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You didn't say anything, so there are no notes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내가 한 말이 없어서 정리하지 않았어요."
+          }
+        }
+      }
+    },
     "meeting.virtual.card.feedback": {
       "localizations": {
         "en": {
@@ -76657,7 +76794,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Talk more and the notes are written again when you finish."
+            "value": "Continue the conversation and the notes are written again when it ends."
           }
         },
         "ko": {

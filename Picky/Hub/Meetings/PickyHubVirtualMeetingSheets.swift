@@ -36,6 +36,7 @@ struct PickyHubVirtualMeetingStartSheet: View {
                 PickyHubVirtualMeetingTextArea(
                     text: $draft.agenda, placeholder: L10n.t("hub.meetings.virtual.sheet.agenda.placeholder"), lines: 1...3,
                     accessibilityLabel: L10n.t("hub.meetings.virtual.sheet.agenda"), focus: $focus, field: .agenda)
+                PickyHubVirtualMeetingLimitLine(text: draft.agenda, field: .agenda)
             }
             personaSection
             if draft.choice == .custom { customPersona }
@@ -43,6 +44,7 @@ struct PickyHubVirtualMeetingStartSheet: View {
                 PickyHubVirtualMeetingTextArea(
                     text: $draft.context, placeholder: L10n.t("hub.meetings.virtual.sheet.context.placeholder"), lines: 2...6,
                     accessibilityLabel: L10n.t("hub.meetings.virtual.sheet.context"), focus: $focus, field: .context)
+                PickyHubVirtualMeetingLimitLine(text: draft.context, field: .context)
             }
             PickyHubVaultField(
                 title: L10n.t("hub.meetings.virtual.sheet.mode"),
@@ -51,9 +53,12 @@ struct PickyHubVirtualMeetingStartSheet: View {
                 PickyHubVaultSegmentedControl(
                     options: [
                         .init(value: PickyMeetingTalkMode.pushToTalk, title: PickyHubVirtualMeetingPresentation.modeName(.pushToTalk)),
-                        .init(value: PickyMeetingTalkMode.handsFree, title: PickyHubVirtualMeetingPresentation.modeName(.handsFree)),
+                        // A Mac before macOS 26 cannot hear the end of speech by itself: hands-free is drawn off, VoiceOver says it is
+                        // unavailable, and the hint says why.
+                        .init(
+                            value: PickyMeetingTalkMode.handsFree, title: PickyHubVirtualMeetingPresentation.modeName(.handsFree),
+                            isEnabled: handsFreeAvailable),
                     ],
-                    // A Mac before macOS 26 cannot hear the end of speech by itself: hands-free stays unchosen, and the hint says why.
                     selection: Binding(get: { draft.mode }, set: { if $0 == .pushToTalk || handsFreeAvailable { draft.mode = $0 } }),
                     accessibilityLabel: L10n.t("hub.meetings.virtual.sheet.mode")
                 )
@@ -85,7 +90,10 @@ struct PickyHubVirtualMeetingStartSheet: View {
                 ForEach(personas) { persona in
                     PickyHubPersonaChip(title: persona.name, isSelected: draft.choice == .saved(persona.id)) { draft.choice = .saved(persona.id) }
                 }
-                PickyHubPersonaChip(title: L10n.t("hub.meetings.virtual.sheet.custom"), isSelected: draft.choice == .custom) {
+                PickyHubPersonaChip(
+                    title: L10n.t("hub.meetings.virtual.sheet.custom"), accessibilityTitle: L10n.t("hub.meetings.virtual.sheet.custom.accessibility"),
+                    isSelected: draft.choice == .custom
+                ) {
                     draft.choice = .custom
                     focus = .description
                 }
@@ -102,25 +110,29 @@ struct PickyHubVirtualMeetingStartSheet: View {
 
     /// "직접 만들기": the persona's description, and its name when it is to be kept in the list.
     private var customPersona: some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.description"), hint: L10n.t("hub.meetings.virtual.persona.description.hint")) {
                 PickyHubVirtualMeetingTextArea(
                     text: $draft.customDescription, placeholder: "", lines: 3...6,
                     accessibilityLabel: L10n.t("hub.meetings.virtual.persona.description"), focus: $focus, field: .description)
+                PickyHubVirtualMeetingLimitLine(text: draft.customDescription, field: .personaDescription)
             }
-            HStack(spacing: PickyHubTheme.Spacing.field) {
-                Toggle(isOn: $draft.savesCustom) {
-                    Text(l10n: "hub.meetings.virtual.sheet.savePersona")
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                HStack(spacing: PickyHubTheme.Spacing.field) {
+                    Toggle(isOn: $draft.savesCustom) {
+                        Text(l10n: "hub.meetings.virtual.sheet.savePersona")
+                            .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                            .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    }
+                    .toggleStyle(.pickyCheckbox(.hub))
+                    .fixedSize()
+                    PickyHubVaultTextField(
+                        text: $draft.customName, placeholder: L10n.t("hub.meetings.virtual.persona.name"),
+                        accessibilityLabel: L10n.t("hub.meetings.virtual.persona.name"))
+                        .disabled(!draft.savesCustom)
+                        .opacity(draft.savesCustom ? 1 : PickyHubTheme.Control.disabledOpacity)
                 }
-                .toggleStyle(.pickyCheckbox(.hub))
-                .fixedSize()
-                PickyHubVaultTextField(
-                    text: $draft.customName, placeholder: L10n.t("hub.meetings.virtual.persona.name"),
-                    accessibilityLabel: L10n.t("hub.meetings.virtual.persona.name"))
-                    .disabled(!draft.savesCustom)
-                    .opacity(draft.savesCustom ? 1 : PickyHubTheme.Control.disabledOpacity)
+                if draft.savesCustom { PickyHubVirtualMeetingLimitLine(text: draft.customName, field: .personaName) }
             }
         }
     }
@@ -149,6 +161,8 @@ struct PickyHubVirtualMeetingStartSheet: View {
 /// A rounded rectangle as in the mockup rather than the plugin chip's capsule.
 struct PickyHubPersonaChip: View {
     let title: String
+    /// What VoiceOver reads when the title has a sign in it ("+ 직접 만들기" is read "직접 만들기").
+    var accessibilityTitle: String?
     let isSelected: Bool
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -174,7 +188,22 @@ struct PickyHubPersonaChip: View {
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityLabel(Text(verbatim: accessibilityTitle ?? title))
+    }
+}
+
+/// The line under a box that holds more than the Host takes: the reason its dialog's button is off. Nothing while it fits.
+struct PickyHubVirtualMeetingLimitLine: View {
+    let text: String
+    let field: PickyHubVirtualMeetingPresentation.LimitedField
+
+    var body: some View {
+        if let reason = PickyHubVirtualMeetingPresentation.tooLong(text, field) {
+            Text(verbatim: reason)
+                .pickyFont(size: PickyHubTheme.Typography.caption)
+                .foregroundColor(PickyHubTheme.Colors.danger)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -205,6 +234,8 @@ struct PickyHubVirtualMeetingTextArea<Field: Hashable>: View {
 /// Every persona in one list. The ones the list started with are the user's like any other: each row edits or deletes.
 struct PickyHubMeetingPersonaManagerSheet: View {
     let personas: [PickyMeetingPersona]
+    /// Why the last delete failed.
+    var failure: String?
     let onEdit: (PickyMeetingPersona) -> Void
     let onDelete: (PickyMeetingPersona) -> Void
     let onAdd: () -> Void
@@ -220,6 +251,9 @@ struct PickyHubMeetingPersonaManagerSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 list
+            }
+            if let failure {
+                PickyHubInlineStatus(tone: .error, message: failure)
             }
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 PickyHubButton(title: "hub.meetings.virtual.personas.add", role: .secondary, systemImage: "plus", action: onAdd)
@@ -314,11 +348,13 @@ struct PickyHubMeetingPersonaEditorSheet: View {
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.name")) {
                 PickyHubVirtualMeetingTextArea(
                     text: $name, placeholder: "", lines: 1...1, accessibilityLabel: L10n.t("hub.meetings.virtual.persona.name"), focus: $focus, field: .name)
+                PickyHubVirtualMeetingLimitLine(text: name, field: .personaName)
             }
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.description"), hint: L10n.t("hub.meetings.virtual.persona.description.hint")) {
                 PickyHubVirtualMeetingTextArea(
                     text: $description, placeholder: "", lines: 3...8,
                     accessibilityLabel: L10n.t("hub.meetings.virtual.persona.description"), focus: $focus, field: .description)
+                PickyHubVirtualMeetingLimitLine(text: description, field: .personaDescription)
             }
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.opens"), hint: L10n.t("hub.meetings.virtual.persona.opens.hint")) {
                 PickyHubVaultSegmentedControl(
@@ -332,6 +368,7 @@ struct PickyHubMeetingPersonaEditorSheet: View {
                 PickyHubVirtualMeetingTextArea(
                     text: $feedback, placeholder: "", lines: 2...6,
                     accessibilityLabel: L10n.t("hub.meetings.virtual.persona.feedback"), focus: $focus, field: .feedback)
+                PickyHubVirtualMeetingLimitLine(text: feedback, field: .personaFeedback)
             }
             if failed {
                 PickyHubInlineStatus(tone: .error, message: L10n.t("hub.meetings.virtual.persona.saveFailed"))

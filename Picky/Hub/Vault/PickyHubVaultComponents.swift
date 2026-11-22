@@ -16,6 +16,8 @@ struct PickyHubVaultSegmentedControl<Value: Hashable>: View {
     struct Option: Identifiable {
         let value: Value
         let title: String
+        /// False draws the segment off and VoiceOver reads it as unavailable; it cannot be chosen.
+        var isEnabled = true
         var id: String { title }
     }
 
@@ -54,6 +56,8 @@ struct PickyHubVaultSegmentedControl<Value: Hashable>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!option.isEnabled)
+        .opacity(option.isEnabled ? 1 : PickyHubTheme.Control.disabledOpacity)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }

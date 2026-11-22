@@ -628,6 +628,10 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
             PickyMeetingFailureCopy.AppReason.groqKeyMissing
         case PickyConversationError.speechRecognitionDenied:
             PickyMeetingFailureCopy.AppReason.speechPermissionDenied
+        case PickyConversationError.handsFreeNeedsNewerMacOS:
+            PickyMeetingFailureCopy.AppReason.handsFreeNeedsNewerMacOS
+        case PickyConversationError.languageUnsupported:
+            PickyMeetingFailureCopy.AppReason.speechLanguageUnsupported
         default:
             error.localizedDescription
         }

@@ -126,7 +126,7 @@ private struct PickyHubMeetingsContent: View {
             onHelpers: { navigator.showSettings(group: PickyHubSettingsLeaf.meetingHelpers.group, leaf: .meetingHelpers) },
             onSettings: { navigator.showSettings(group: PickyHubSettingsLeaf.meetingTranscriber.group, leaf: .meetingTranscriber) },
             onImport: presentImportPanel,
-            onVirtualMeeting: { presentVirtualMeetingStart() }
+            onVirtualMeeting: { virtualMeetingFlow.presentStart() }
         )
     }
 
@@ -467,108 +467,24 @@ private struct PickyHubMeetingsContent: View {
 
     // MARK: - Virtual meetings
 
-    /// Opens the start sheet, on the draft it had when 상대 관리 took its place, or on the choices the user started with last.
-    private func presentVirtualMeetingStart(_ existing: PickyHubVirtualMeetingStartDraft? = nil) {
-        let modalHost = dependencies.modalHost
-        let store = store
-        let draft = existing ?? PickyHubVirtualMeetingStartDraft(
-            remembered: dependencies.settingsViewModel.settings.virtualMeeting, personas: store.personas,
-            handsFreeAvailable: PickyHubVirtualMeetingPresentation.handsFreeAvailable)
-        modalHost.present(width: 520, accessibilityLabel: L10n.t("hub.meetings.virtual.title")) {
-            PickyHubMeetingPersonasReader(store: store) { personas in
-                PickyHubVirtualMeetingStartSheet(
-                    draft: draft,
-                    personas: personas,
-                    onManagePersonas: { presentPersonaManager(returningTo: draft) },
-                    onCancel: { modalHost.dismiss() },
-                    onStart: { arguments in startVirtualMeeting(arguments, draft: draft) }
-                )
-            }
-        }
-    }
-
-    private func startVirtualMeeting(_ arguments: PickyHubVirtualMeetingPresentation.StartArguments, draft: PickyHubVirtualMeetingStartDraft) {
-        let modalHost = dependencies.modalHost
+    /// The start sheet and the persona dialogs opened from it. A refusal that arrives after the sheet closed lands in the page's notice.
+    private var virtualMeetingFlow: PickyHubVirtualMeetingFlow {
         let settingsViewModel = dependencies.settingsViewModel
-        draft.isStarting = true
-        draft.failure = nil
-        Task { @MainActor in
-            defer { draft.isStarting = false }
-            do {
-                let meeting = try await store.startVirtual(
-                    title: arguments.title, personaID: arguments.personaID, persona: arguments.persona, savePersona: arguments.savePersona,
-                    context: arguments.context, mode: arguments.mode)
-                let remembered = PickyHubVirtualMeetingPresentation.rememberedChoice(arguments)
-                if settingsViewModel.settings.virtualMeeting != remembered {
+        return PickyHubVirtualMeetingFlow(
+            modalHost: dependencies.modalHost, store: store,
+            environment: .init(
+                remembered: { settingsViewModel.settings.virtualMeeting },
+                remember: { remembered in
                     settingsViewModel.settings.virtualMeeting = remembered
                     settingsViewModel.save()
-                }
-                modalHost.dismiss()
-                searchText = ""
-                select(meeting.id)
-            } catch {
-                draft.failure = PickyHubMeetingsPresentation.errorMessage(error)
-            }
-        }
-    }
-
-    /// 상대 관리, in the start sheet's place; closing it brings the sheet back with what was written in it.
-    private func presentPersonaManager(returningTo draft: PickyHubVirtualMeetingStartDraft) {
-        let modalHost = dependencies.modalHost
-        let store = store
-        modalHost.present(width: 520, accessibilityLabel: L10n.t("hub.meetings.virtual.personas.title")) {
-            PickyHubMeetingPersonasReader(store: store) { personas in
-                PickyHubMeetingPersonaManagerSheet(
-                    personas: personas,
-                    onEdit: { presentPersonaEditor($0, returningTo: draft) },
-                    onDelete: { presentPersonaDelete($0, returningTo: draft) },
-                    onAdd: { presentPersonaEditor(nil, returningTo: draft) },
-                    onClose: { presentVirtualMeetingStart(draft) }
-                )
-            }
-        }
-    }
-
-    private func presentPersonaEditor(_ persona: PickyMeetingPersona?, returningTo draft: PickyHubVirtualMeetingStartDraft) {
-        let modalHost = dependencies.modalHost
-        let store = store
-        modalHost.present(width: 520, accessibilityLabel: L10n.t(persona == nil ? "hub.meetings.virtual.persona.new.title" : "hub.meetings.virtual.persona.edit.title")) {
-            PickyHubMeetingPersonaEditorSheet(
-                persona: persona,
-                onCancel: { presentPersonaManager(returningTo: draft) },
-                onSave: { input in
-                    do {
-                        _ = try await store.savePersona(input, personaID: persona?.id)
-                        presentPersonaManager(returningTo: draft)
-                        return true
-                    } catch {
-                        return false
-                    }
                 },
-                onDelete: persona.map { persona in { presentPersonaDelete(persona, returningTo: draft) } }
+                started: { id in
+                    searchText = ""
+                    select(id)
+                },
+                notice: { message in notice = .error(message) }
             )
-        }
-    }
-
-    private func presentPersonaDelete(_ persona: PickyMeetingPersona, returningTo draft: PickyHubVirtualMeetingStartDraft) {
-        let modalHost = dependencies.modalHost
-        let store = store
-        modalHost.present(width: 420, accessibilityLabel: L10n.t("hub.meetings.virtual.persona.delete.confirm.title", persona.name)) {
-            PickyHubMeetingPersonaDeleteDialog(
-                persona: persona,
-                onCancel: { presentPersonaManager(returningTo: draft) },
-                onConfirm: {
-                    Task { @MainActor in
-                        do {
-                            _ = try await store.deletePersona(persona.id)
-                        } catch {
-                            notice = .error(PickyHubMeetingsPresentation.errorMessage(error))
-                        }
-                        presentPersonaManager(returningTo: draft)
-                    }
-                }
-            )
-        }
+        )
     }
 
     /// Says who a voice is. A name that changes the voice makes the Host write the notes again when the user leaves the transcript;
@@ -827,14 +743,6 @@ private struct PickyHubMeetingsContent: View {
             do { try await work() } catch { notice = .error(PickyHubMeetingsPresentation.errorMessage(error)) }
         }
     }
-}
-
-/// The store's personas as they change, for a dialog the modal host holds: its content is made once, so it reads them here.
-private struct PickyHubMeetingPersonasReader<Content: View>: View {
-    @ObservedObject var store: PickyMeetingStore
-    @ViewBuilder let content: ([PickyMeetingPersona]) -> Content
-
-    var body: some View { content(store.personas) }
 }
 
 /// The page's title and its buttons: the two quiet ones that open settings, the file import, and "가상 회의", the one button of the page

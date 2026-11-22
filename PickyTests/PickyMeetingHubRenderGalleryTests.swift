@@ -508,9 +508,13 @@ extension PickyMeetingHubRenderGalleryTests {
             ask: { _ in true }, linkEvent: {}, unlinkEvent: {})
     }
 
-    private func virtualDetail(_ tab: PickyHubMeetingDetailTab, summary: PickyMeetingSummary, compact: Bool, audioPath: String?) -> some View {
-        PickyHubMeetingDetailView(
-            summary: summary, detail: VirtualFixture.detail(summary, audioPath: audioPath), tab: .constant(tab), transcriptFocus: .constant(nil),
+    private func virtualDetail(
+        _ tab: PickyHubMeetingDetailTab, summary: PickyMeetingSummary, compact: Bool, audioPath: String?, withoutNotes: Bool = false
+    ) -> some View {
+        let full = VirtualFixture.detail(summary, audioPath: audioPath)
+        let detail = withoutNotes ? PickyMeetingDetail(summary: summary, folder: full.folder, runs: full.runs, persona: full.persona) : full
+        return PickyHubMeetingDetailView(
+            summary: summary, detail: detail, tab: .constant(tab), transcriptFocus: .constant(nil),
             isCompact: compact, busy: [], actions: virtualActions())
     }
 
@@ -560,8 +564,14 @@ extension PickyMeetingHubRenderGalleryTests {
                 let failed = PickyHubVirtualMeetingStartDraft(choice: .saved("interviewer"), mode: .handsFree)
                 failed.agenda = "프론트엔드 리드 모의면접"
                 failed.failure = "다른 회의를 기록하고 있어요."
+                let tooLong = PickyHubVirtualMeetingStartDraft(choice: .custom, mode: .pushToTalk)
+                tooLong.agenda = String(repeating: "가격 인상 가설을 검증하고 싶어요. ", count: 18)
+                tooLong.customDescription = "숫자와 현금흐름만 본다."
+                tooLong.savesCustom = true
+                tooLong.customName = String(repeating: "깐깐한 CFO ", count: 8)
                 return [
                     ("10-sheet-default", plain, VirtualFixture.personas, true),
+                    ("15-sheet-too-long", tooLong, VirtualFixture.personas, true),
                     ("11-sheet-filled", filled, VirtualFixture.personas + [VirtualFixture.cfo], true),
                     ("12-sheet-custom", custom, VirtualFixture.personas, true),
                     ("13-sheet-no-handsfree", PickyHubVirtualMeetingStartDraft(choice: .picky, mode: .pushToTalk), VirtualFixture.personas, false),
@@ -609,6 +619,15 @@ extension PickyMeetingHubRenderGalleryTests {
                 }
             }
 
+            // 45: a conversation the user ended without a word: no notes.
+            let silent = virtualDetail(.notes, summary: VirtualFixture.virtual("v6", "아무 말 없이 끝낸 대화", hoursAgo: 1, total: 0, now: now), compact: false, audioPath: nil, withoutNotes: true)
+                .frame(width: paneWidth, height: 300, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+                .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+            for dark in [false, true] {
+                try write(silent, name: "45-detail-no-notes", size: CGSize(width: paneWidth, height: 300), dark: dark, to: output)
+            }
+
             // 44: a virtual meeting in each state among the list's other meetings.
             let states = [
                 VirtualFixture.virtual("v3", "온보딩 개편 방향", status: .recording, hoursAgo: 0.2, persona: "생각 정리 상대", now: now),
@@ -636,6 +655,18 @@ extension PickyMeetingHubRenderGalleryTests {
             try writeFitted(newPersona, name: "51-persona-new", width: 520, to: output)
             let delete = modal(PickyHubMeetingPersonaDeleteDialog(persona: VirtualFixture.cfo, onCancel: {}, onConfirm: {}), width: 420)
             try writeFitted(delete, name: "52-persona-delete", width: 420, to: output)
+            let deleting = modal(PickyHubMeetingPersonaDeleteDialog(persona: VirtualFixture.cfo, isBusy: true, onCancel: {}, onConfirm: {}), width: 420)
+            try writeFitted(deleting, name: "52-persona-delete-busy", width: 420, to: output)
+            let managerFailed = modal(PickyHubMeetingPersonaManagerSheet(
+                personas: VirtualFixture.personas, failure: L10n.t("hub.meetings.error.disconnected"),
+                onEdit: { _ in }, onDelete: { _ in }, onAdd: {}, onClose: {}), width: 520)
+            try writeFitted(managerFailed, name: "53-persona-manager-failed", width: 520, to: output)
+            let editorTooLong = modal(PickyHubMeetingPersonaEditorSheet(
+                persona: PickyMeetingPersona(
+                    id: "long", name: "깐깐한 CFO", description: "숫자만 본다.", feedback: String(repeating: "답변마다 근거를 따진다. ", count: 80),
+                    createdAt: Date(timeIntervalSince1970: 0)),
+                onCancel: {}, onSave: { _ in true }), width: 520)
+            try writeFitted(editorTooLong, name: "54-persona-editor-too-long", width: 520, to: output)
         }
     }
 }

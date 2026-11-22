@@ -16,13 +16,17 @@ import Testing
 private final class Recording: PickyConversationRecording {
     var onUnexpectedStop: ((String) -> Void)?
     var positionMs = 0
+    /// Starting the audio again after a pause fails (the device went away while paused).
+    var resumeError: Error?
+    private(set) var stops = 0
 
     func start(folder: URL, offsetMs: Int) async throws { positionMs = offsetMs }
     func pause() async {}
-    func resume() async throws {}
+    func resume() async throws { if let resumeError { throw resumeError } }
 
     func stop() async throws -> PickyMeetingCaptureResult {
-        PickyMeetingCaptureResult(
+        stops += 1
+        return PickyMeetingCaptureResult(
             files: [PickyMeetingTrackFile(role: .mic, url: URL(fileURLWithPath: "/tmp/m-v/audio/mic.m4a"), bytes: 10, durationMs: positionMs)],
             startedAt: Date(timeIntervalSince1970: 0), endedAt: Date(timeIntervalSince1970: 60), durationMs: positionMs, interrupted: false)
     }
@@ -34,7 +38,7 @@ private final class Speaker: PickyConversationSpeaking {
     var finished: [(Bool) -> Void] = []
     var texts: [String] = []
 
-    func speak(_ text: String, turn: Int, onStarted: @escaping () -> Void, onFinish: @escaping (Bool) -> Void) {
+    func speak(_ text: String, turn: Int, onStarted: @escaping () -> Void, onCut: @escaping () -> Void, onFinish: @escaping (Bool) -> Void) {
         texts.append(text)
         started.append(onStarted)
         finished.append(onFinish)
@@ -61,10 +65,15 @@ private final class Listener: PickyConversationListening {
     func pause() { listening = false }
     func stop() { listening = false }
     func pushToTalk(_ isDown: Bool) { presses.append(isDown) }
+    func settle(within limit: Duration) async {}
 }
+
+private struct ConnectionGone: Error {}
 
 private final class Sent {
     var commands: [PickyCommandEnvelope] = []
+    /// The next capture report of this state cannot be sent.
+    var failCapture: PickyMeetingCaptureState?
 }
 
 @MainActor
@@ -98,7 +107,13 @@ struct PickyMeetingCoordinatorConversationTests {
 
     private func makeRig() -> Rig {
         let sent = Sent()
-        let store = PickyMeetingStore(environment: .init(send: { sent.commands.append($0) }, log: { _ in }))
+        let store = PickyMeetingStore(environment: .init(send: { command in
+            if command.type == .reportMeetingCapture, let failing = sent.failCapture, command.state == failing {
+                sent.failCapture = nil
+                throw ConnectionGone()
+            }
+            sent.commands.append(command)
+        }, log: { _ in }))
         let recording = Recording()
         let speaker = Speaker()
         let listener = Listener()
@@ -146,6 +161,8 @@ struct PickyMeetingCoordinatorConversationTests {
         rig.speaker.started[0]()
         rig.recording.positionMs = 3_000
         rig.speaker.finished[0](true)
+        // The reply's end rides the capture line too: the floor is the user's once it is in.
+        try await waitUntil(rig) { rig.engine.live.floor == .waitingForKey }
         rig.listener.onBegan?()
         rig.listener.onEnded?(PickyTalkMachine.Heard(text: "인터뷰 열 건이요.", startMs: 4_000, endMs: 6_000))
         try await waitUntil(rig) { rig.sent.commands.count == 3 }
@@ -250,5 +267,76 @@ struct PickyMeetingCoordinatorConversationTests {
         let typed = rig.sent.commands[1]
         #expect(typed.type == .submitMeetingUtterance && typed.typed == true && typed.turn == 4 && typed.text == "글로 보낸 말")
         #expect(typed.startMs == 9_000 && typed.endMs == 9_000)
+    }
+
+    // MARK: A conversation never outlives what the Host knows
+
+    @Test func aResumeThatFailsEndsTheConversationSoTheNextMeetingCanStartAndTheShortcutIsTheMainPickys() async throws {
+        let rig = makeRig()
+        rig.coordinator.meetingCaptureRequested(request(.start))
+        rig.coordinator.meetingCaptureRequested(request(.pause))
+        try await waitUntil(rig) { rig.sent.commands.count == 2 }
+        rig.recording.resumeError = PickyMeetingCaptureError.captureFailed("no output device")
+
+        rig.coordinator.meetingCaptureRequested(request(.resume))
+        try await waitUntil(rig) { rig.sent.commands.count == 3 }
+
+        // The tracks are kept: the meeting ends early instead of staying open with nothing running.
+        #expect(rig.sent.commands[2].state == .finished && rig.sent.commands[2].interrupted == true)
+        #expect(rig.engine.activeMeetingID == nil && rig.recording.stops == 1)
+        #expect(rig.coordinator.shortcutConversation == .none)
+        rig.coordinator.meetingCaptureRequested(request(.start, meetingID: "m-next"))
+        try await waitUntil(rig) { rig.sent.commands.count == 4 }
+        #expect(rig.sent.commands[3].meetingId == "m-next" && rig.sent.commands[3].state == .started)
+    }
+
+    @Test func aStartWhoseReportFailsDoesNotLeaveTheMicrophoneOpen() async throws {
+        let rig = makeRig()
+        rig.sent.failCapture = .started
+
+        rig.coordinator.meetingCaptureRequested(request(.start, mode: .handsFree))
+        try await waitUntil(rig) { rig.sent.commands.count == 1 }
+
+        #expect(rig.sent.commands[0].state == .finished && rig.sent.commands[0].interrupted == true)
+        #expect(rig.engine.activeMeetingID == nil && !rig.listener.listening)
+        rig.coordinator.meetingCaptureRequested(request(.start, meetingID: "m-next"))
+        try await waitUntil(rig) { rig.sent.commands.count == 2 }
+        #expect(rig.sent.commands[1].meetingId == "m-next" && rig.sent.commands[1].state == .started)
+    }
+
+    @Test func aLostConnectionStopsTheConversationAtOnceAndTheHostsRecoveryGetsItsTracks() async throws {
+        let rig = makeRig()
+        rig.coordinator.meetingCaptureRequested(request(.start, mode: .handsFree))
+        try await waitUntil(rig) { rig.sent.commands.count == 1 }
+        rig.listener.onEnded?(PickyTalkMachine.Heard(text: "질문이에요", startMs: 1_000, endMs: 2_000))
+        try await waitUntil(rig) { rig.sent.commands.count == 2 }
+        // Thinking: the Host was writing the reply when the connection ended, and will never finish it.
+        #expect(rig.engine.live.floor == .thinking)
+
+        rig.store.connectionLost()
+        try await waitUntil(rig) { rig.engine.activeMeetingID == nil }
+        #expect(!rig.listener.listening)
+        #expect(rig.coordinator.shortcutConversation == .none)
+
+        rig.store.connectionStarted()
+        rig.store.apply(.recoveryRequested(PickyMeetingRecoveryRequest(meetings: [PickyMeetingRecoveryItem(meetingId: "m-v", generation: 2, folder: "/tmp/m-v")])))
+        try await waitUntil(rig) { rig.sent.commands.count == 3 }
+
+        let recovered = rig.sent.commands[2]
+        #expect(recovered.state == .finished && recovered.interrupted == true && recovered.generation == 2)
+        #expect(recovered.files?.map(\.role) == [.mic])
+        #expect(rig.recording.stops == 1)
+    }
+
+    @Test func aRecoveryRequestForTheConversationStillRunningEndsItAsIfTheAppHadDied() async throws {
+        let rig = makeRig()
+        rig.coordinator.meetingCaptureRequested(request(.start, replyPending: true))
+        try await waitUntil(rig) { rig.sent.commands.count == 1 }
+
+        rig.store.apply(.recoveryRequested(PickyMeetingRecoveryRequest(meetings: [PickyMeetingRecoveryItem(meetingId: "m-v", generation: 2, folder: "/tmp/m-v")])))
+        try await waitUntil(rig) { rig.sent.commands.count == 2 }
+
+        #expect(rig.sent.commands[1].state == .finished && rig.sent.commands[1].interrupted == true)
+        #expect(rig.engine.activeMeetingID == nil && rig.engine.live.floor == .off)
     }
 }

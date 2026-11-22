@@ -21,6 +21,7 @@ private final class Detector {
 
     func check(at now: TimeInterval) -> PickyConversationTurnDetector.Outcome { value.check(at: now) }
     func checkOrAbandon(at now: TimeInterval) -> PickyConversationTurnDetector.Outcome { value.checkOrAbandon(at: now) }
+    func finishNow() -> PickyConversationTurnDetector.Outcome { value.finishNow() }
 }
 
 private final class Silence {
@@ -75,6 +76,16 @@ struct PickyConversationTimingTests {
 
         #expect(detector.checkOrAbandon(at: 5) == .none)
         #expect(detector.checkOrAbandon(at: 8) == .nothing)
+    }
+
+    @Test func pausingOrEndingInTheMiddleOfWordsKeepsWhatWasHeardSoFar() {
+        // The user stopped talking less than 1.2 s ago (or is still talking) when the meeting pauses or ends.
+        let detector = Detector()
+        _ = detector.observe(text: "가격은", isFinal: true, start: 1.0, end: 1.6, at: 10)
+        _ = detector.observe(text: "그대로 둘게요", isFinal: false, start: 1.7, end: 2.4, at: 10.5)
+
+        #expect(detector.finishNow() == .words(text: "가격은 그대로 둘게요", start: 1.0, end: 2.4))
+        #expect(detector.finishNow() == PickyConversationTurnDetector.Outcome.none)
     }
 
     @Test func onlyTheFirstResultOfAnUtteranceCountsAsItsStart() {

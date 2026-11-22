@@ -25,6 +25,9 @@ nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
     private(set) var inProgress = false
     private var settled: [String] = []
     private var unsettled = false
+
+    /// The recognizer's latest words may still change.
+    var hasUnsettledWords: Bool { inProgress && unsettled }
     private var lastActivity: TimeInterval = 0
     private var start: TimeInterval?
     private var end: TimeInterval?
@@ -72,6 +75,15 @@ nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
         guard outcome == .none, inProgress, unsettled, now - lastActivity >= Self.abandonAfter else { return outcome }
         unsettled = false
         return check(at: now)
+    }
+
+    /// Ends the utterance now, whatever its state (the meeting pauses or ends): the settled words with an unsettled tail.
+    mutating func finishNow() -> Outcome {
+        guard inProgress else { return .none }
+        let text = hearing.trimmingCharacters(in: .whitespacesAndNewlines)
+        let outcome: Outcome = text.isEmpty ? .nothing : .words(text: text, start: start, end: end)
+        reset()
+        return outcome
     }
 
     mutating func reset() {

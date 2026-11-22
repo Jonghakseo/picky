@@ -4,7 +4,8 @@
 //
 //  The meeting card: what the dock's meeting row opens. It is as wide as a conversation card
 //  and shows one phase at a time: the live transcript while recording, the steps while
-//  the recording becomes notes, and the notes with their action list afterwards. It draws
+//  the recording becomes notes, and the notes with their action list afterwards. A virtual meeting shows its conversation
+//  instead of the live transcript, and its finished card adds the feedback and "이어서 대화". It draws
 //  `PickyMeetingCardPresentation` and calls `PickyMeetingCardCallbacks`; the app integration
 //  owns the meeting store, the engines, and the panel that hosts it.
 //
@@ -46,6 +47,7 @@ struct PickyMeetingCardView: View {
         switch presentation.phase {
         case .live, .liveUnavailable: callbacks.onSubmitMemo
         case .done: callbacks.onAsk
+        case .conversation: callbacks.onSubmitTyped
         case .summarizing, .groqBudgetWait, .upcoming, .detectedCall: nil
         }
     }
@@ -96,7 +98,16 @@ struct PickyMeetingCardView: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 15, weight: .semibold)) // design-token-exception: status glyph sized to the two-line title block.
                 .foregroundStyle(DS.Colors.success)
+        case .conversation(let conversation):
+            Image(systemName: PickyVirtualMeetingPolicy.symbol(for: conversation.floor))
+                .font(.system(size: 15, weight: .semibold)) // design-token-exception: status glyph sized to the two-line title block.
+                .foregroundStyle(isMicOpen(conversation) ? DS.Colors.destructive : DS.Colors.textSecondary)
+                .frame(minWidth: 18) // design-token-exception: keeps the title in place as the glyph changes between mic, waveform, and dots.
         }
+    }
+
+    private func isMicOpen(_ conversation: PickyMeetingCardConversation) -> Bool {
+        PickyVirtualMeetingPolicy.isMicOpen(floor: conversation.floor, mode: conversation.mode)
     }
 
     @ViewBuilder private var headerTrailing: some View {
@@ -106,6 +117,12 @@ struct PickyMeetingCardView: View {
                 .pickyFont(size: 13, weight: .semibold)
                 .monospacedDigit()
                 .foregroundStyle(DS.Colors.destructiveText)
+        case .conversation(let conversation):
+            // Red only while the microphone is open, like the glyph and the dock row.
+            Text(verbatim: PickyMeetingTimeFormat.elapsed(presentation.elapsed))
+                .pickyFont(size: 13, weight: .semibold)
+                .monospacedDigit()
+                .foregroundStyle(isMicOpen(conversation) ? DS.Colors.destructiveText : DS.Colors.textSecondary)
         case .summarizing, .groqBudgetWait, .upcoming, .detectedCall:
             EmptyView()
         case .done:
@@ -141,6 +158,7 @@ struct PickyMeetingCardView: View {
             stepsBody(PickyMeetingCardPolicy.steps(for: progress), note: PickyMeetingCopy("meeting.card.summarizing.note"),
                       shortcut: PickyMeetingCardPolicy.shortcut(for: progress), onShortcut: callbacks.onFinishRestWithApple)
         case .done(let done): doneBody(done)
+        case .conversation(let conversation): conversationBody(conversation)
         }
     }
 
@@ -439,9 +457,41 @@ struct PickyMeetingCardView: View {
     }
 
     private func doneBody(_ done: PickyMeetingCardDone) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            doneScroll(done)
+            if done.virtual != nil {
+                divider
+                continueConversationRow
+            }
+        }
+    }
+
+    /// A finished virtual meeting can go on: the notes are written again once it ends a second time.
+    private var continueConversationRow: some View {
+        HStack(spacing: DS.Spacing.space2) {
+            Text(verbatim: L10n.t("meeting.virtual.card.continue.note"))
+                .pickyFont(size: 11)
+                .foregroundStyle(DS.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DS.Spacing.space2)
+            PickyMeetingCardButton(
+                title: L10n.t("meeting.virtual.resume"), symbol: "bubble.left.and.bubble.right", role: .secondary,
+                action: callbacks.onContinueConversation)
+        }
+        .padding(.horizontal, DS.Spacing.space3 + 2)
+        .padding(.vertical, DS.Spacing.space2 + 2)
+    }
+
+    private func doneScroll(_ done: PickyMeetingCardDone) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: DS.Spacing.space2 + 2) {
                 PickyMainAgentMarkdownText(markdown: done.summaryMarkdown, density: .compact)
+                if let feedback = PickyVirtualMeetingPolicy.feedback(done.virtual) {
+                    Text(verbatim: L10n.t("meeting.virtual.card.feedback"))
+                        .pickyFont(size: 11.5, weight: .semibold)
+                        .foregroundStyle(DS.Colors.textPrimary)
+                    PickyMainAgentMarkdownText(markdown: feedback, density: .compact)
+                }
                 if !done.actions.isEmpty {
                     // The one hand-off button sits on the list's header line, so it stays in view however long the summary or the
                     // list is (the Hub puts it in the same place). It shows only when something can be handed off.
@@ -469,6 +519,121 @@ struct PickyMeetingCardView: View {
             .padding(DS.Spacing.space3 + 2)
         }
         .frame(maxHeight: 480)
+    }
+}
+
+// MARK: - Conversation
+
+extension PickyMeetingCardView {
+    /// A virtual meeting's live card: notices, the newest lines with the other side named after the persona, what the floor is doing,
+    /// and the buttons. The field under it (or none while paused) comes from the card's composer policy.
+    func conversationBody(_ conversation: PickyMeetingCardConversation) -> some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            ForEach(Array(PickyVirtualMeetingPolicy.banners(conversation).enumerated()), id: \.offset) { _, banner in
+                conversationBanner(banner)
+            }
+            conversationLines(PickyMeetingCardPolicy.visibleLines(conversation.lines), personaName: conversation.personaName)
+            conversationStatus(PickyVirtualMeetingPolicy.status(conversation))
+            HStack(spacing: DS.Spacing.space2) {
+                Spacer()
+                ForEach(Array(PickyVirtualMeetingPolicy.controls(floor: conversation.floor).enumerated()), id: \.offset) { _, control in
+                    PickyMeetingCardButton(title: control.title.text, symbol: control.symbol, role: control.role) {
+                        switch control.action {
+                        case .togglePause: callbacks.onTogglePause()
+                        case .stop: callbacks.onStop()
+                        }
+                    }
+                }
+            }
+            .padding(.top, DS.Spacing.space1)
+        }
+        .padding(DS.Spacing.space3 + 2)
+    }
+
+    /// The speaker column is as wide as the longer of "나" and the persona's name, up to a cap where a long name is cut.
+    private func conversationLines(_ lines: [PickyMeetingCardLine], personaName: String) -> some View {
+        let me = L10n.t("meeting.card.speaker.me")
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(lines) { line in
+                HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+                    PickyCappedWidthLayout(cap: Self.speakerColumnLimit) {
+                        ZStack(alignment: .leading) {
+                            Text(verbatim: me).hidden()
+                            Text(verbatim: personaName).hidden()
+                            Text(verbatim: line.speaker == .me ? me : personaName)
+                                .foregroundStyle(line.speaker == .me ? DS.Colors.accentText : DS.Colors.textSecondary)
+                        }
+                        .pickyFont(size: 10.5, weight: .semibold)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    }
+                    Text(verbatim: line.text)
+                        .pickyFont(size: 12.5)
+                        .foregroundStyle(line.isFinal ? DS.Colors.textBody : DS.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// Where a long persona name is cut in the speaker column.
+    static let speakerColumnLimit: CGFloat = 96
+
+    private func conversationStatus(_ status: PickyVirtualMeetingStatus) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space1) {
+            Image(systemName: status.symbol).pickyFont(size: 10, weight: .semibold)
+            Text(verbatim: status.copy.text).pickyFont(size: 11.5).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(status.isWarning ? DS.Colors.cautionText : DS.Colors.textSecondary)
+        .padding(.top, DS.Spacing.space1)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The shape of the recording's health banner.
+    private func conversationBanner(_ banner: PickyVirtualMeetingBanner) -> some View {
+        let text = banner.tone == .accent ? DS.Colors.accentText : DS.Colors.cautionText
+        let fill = banner.tone == .accent ? DS.Colors.accent : DS.Colors.caution
+        return HStack(alignment: .top, spacing: 6) {
+            Image(systemName: banner.symbol).font(.system(size: 10, weight: .semibold)) // design-token-exception: glyph beside 11pt notice text.
+            Text(verbatim: banner.copy.text).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .pickyFont(size: 11, weight: .medium)
+        .foregroundStyle(text)
+        .padding(.horizontal, DS.Spacing.space2 + 2)
+        .padding(.vertical, 6) // design-token-exception: two-line banner inset
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(fill.opacity(0.12)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Gives its one subview its natural width up to `cap`, and no more: a short persona name keeps the column narrow, a long one is cut.
+/// A `frame(maxWidth:)` would instead stretch the column to the cap whatever the name.
+private struct PickyCappedWidthLayout: Layout {
+    let cap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        return subview.sizeThatFits(capped(subview))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        subview.place(at: bounds.origin, anchor: .topLeading, proposal: capped(subview))
+    }
+
+    /// Keeps the row's first-text-baseline alignment: the name and the line's text sit on one baseline.
+    func explicitAlignment(
+        of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) -> CGFloat? {
+        guard let subview = subviews.first else { return nil }
+        return bounds.minY + subview.dimensions(in: capped(subview))[guide]
+    }
+
+    private func capped(_ subview: LayoutSubview) -> ProposedViewSize {
+        ProposedViewSize(width: min(subview.sizeThatFits(.unspecified).width, cap), height: nil)
     }
 }
 

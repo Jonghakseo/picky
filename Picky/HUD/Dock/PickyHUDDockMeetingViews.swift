@@ -14,7 +14,9 @@
 //  the presenter that sets `pickyDockMeeting` belongs to the app integration.
 //
 //  Only the rows that need an answer right now carry buttons (a meeting about to start, a detected call, the next meeting's time
-//  during a recording); every other row only says where the meeting is, and a click opens what handles it. No row has a context
+//  during a recording); every other row only says where the meeting is, and a click opens what handles it. A virtual meeting's
+//  conversation is the exception: its row has "대화 끝내기" and "잠시 멈추기" (or "이어서 대화"), because while the voice shortcut
+//  goes to the conversation the user has to pause it here to talk to the main Picky, and an ended one can be continued. No row has a context
 //  menu: every action is a button or lives on the screen the row opens, and VoiceOver gets them as actions.
 //
 //  Colors follow the phase: recording is red (the timer stays visible, and the
@@ -53,6 +55,10 @@ enum PickyHUDDockMeetingPhase: Equatable {
     case upcoming(minutes: Int, startsAt: Date, briefing: PickyMeetingBriefingStatus, canRecordNow: Bool)
     /// A call app started using the microphone while nothing records: asks whether to record it. `appName` is the app's name.
     case detectedCall(appName: String)
+    /// A virtual meeting's conversation (recording or paused). `elapsed` is the conversation's clock without its pauses; `spokenWords`
+    /// is the end of what the other side is saying, shown only while `floor` is `.speaking`. Summarizing and ready virtual meetings use
+    /// `.summarizing` and `.ready` like any meeting.
+    case conversation(elapsed: TimeInterval, mode: PickyVirtualMeetingMode, floor: PickyVirtualMeetingFloor, spokenWords: String?)
 }
 
 /// What the dock shows for the current meeting.
@@ -61,6 +67,7 @@ struct PickyHUDDockMeetingPresentation {
     let title: String
     let phase: PickyHUDDockMeetingPhase
     let onOpen: () -> Void
+    /// Ends the recording; on a virtual meeting's row, "대화 끝내기".
     let onStop: () -> Void
     /// Upcoming meeting and detected call: "기록 안 함".
     let onDecline: () -> Void
@@ -74,6 +81,10 @@ struct PickyHUDDockMeetingPresentation {
     let onBriefing: () -> Void
     /// Upcoming: "브리핑 준비" (or "다시 준비" after a failure) asks the Host to write the briefing now.
     let onPrepareBriefing: () -> Void
+    /// Conversation: "잠시 멈추기" (the user's pause, `pauseMeetingRecording`).
+    let onPause: () -> Void
+    /// Conversation, paused: "이어서 대화" (`resumeMeetingRecording`).
+    let onResume: () -> Void
 
     init(
         meetingID: String,
@@ -86,7 +97,9 @@ struct PickyHUDDockMeetingPresentation {
         onSwitch: @escaping () -> Void = {},
         onStart: @escaping () -> Void = {},
         onBriefing: @escaping () -> Void = {},
-        onPrepareBriefing: @escaping () -> Void = {}
+        onPrepareBriefing: @escaping () -> Void = {},
+        onPause: @escaping () -> Void = {},
+        onResume: @escaping () -> Void = {}
     ) {
         self.meetingID = meetingID
         self.title = title
@@ -99,6 +112,8 @@ struct PickyHUDDockMeetingPresentation {
         self.onStart = onStart
         self.onBriefing = onBriefing
         self.onPrepareBriefing = onPrepareBriefing
+        self.onPause = onPause
+        self.onResume = onResume
     }
 
     /// The row asks for a decision, so its second line shows at every size and the row is taller at S and M.
@@ -114,6 +129,8 @@ struct PickyHUDDockMeetingPresentation {
         case .start: onStart()
         case .briefing: onBriefing()
         case .prepareBriefing: onPrepareBriefing()
+        case .pause: onPause()
+        case .resume: onResume()
         }
     }
 }
@@ -139,6 +156,14 @@ enum PickyHUDDockMeetingGlyphKind: Equatable {
     case failed
     case upcoming
     case call
+    /// Conversation: the microphone listens (mic with the live dot).
+    case listening
+    /// Conversation: the other side speaks (waveform).
+    case speaking
+    /// Conversation: the answer is being written (three dots).
+    case thinking
+    /// Conversation, push to talk: the microphone waits for the key (empty mic).
+    case waitingForKey
 }
 
 enum PickyHUDDockMeetingButtonRole: Equatable {
@@ -150,6 +175,10 @@ enum PickyHUDDockMeetingButtonRole: Equatable {
     case start
     case briefing
     case prepareBriefing
+    /// Conversation: pause it.
+    case pause
+    /// Conversation: go on after a pause.
+    case resume
 }
 
 struct PickyHUDDockMeetingButton: Equatable {
@@ -166,6 +195,9 @@ struct PickyHUDDockMeetingButton: Equatable {
 enum PickyHUDDockMeetingDetail: Equatable {
     /// "23:41 · words": the timer keeps its width, the words truncate at the head.
     case live(timer: String, words: String?)
+    /// "12:41 · …객은 어떻게 볼 건가요?": what the other side of a virtual meeting is saying. Like `.live`, but the timer keeps the
+    /// row's detail color: the row is red for an open microphone, not for the words.
+    case said(timer: String, words: String)
     case text(PickyMeetingCopy)
 }
 
@@ -284,6 +316,54 @@ enum PickyHUDDockMeetingPolicy {
                 : PickyMeetingCopy("meeting.dock.ready.none")
             return PickyHUDDockMeetingContent(
                 tone: .success, glyph: .ready, title: title, detail: .text(detail), compactTimer: nil, buttons: [], extraActions: [open])
+        case .conversation(let elapsed, let mode, let floor, let spokenWords):
+            return conversationContent(title: title, elapsed: elapsed, mode: mode, floor: floor, spokenWords: spokenWords, open: open)
+        }
+    }
+
+    /// A virtual meeting's row. Its color follows the microphone: red while it is open, gray while it is closed, caution when the
+    /// conversation paused by itself; the glyph says whose turn it is. Both buttons are neutral while it runs ("대화 끝내기" folds to an
+    /// icon first in a narrow row, "잠시 멈추기" keeps its words); once paused, "이어서 대화" is the prominent one. The row that paused
+    /// by itself leads its second line with "잠시 멈춤", so a cut S row still says it stopped, and shows that line at every size.
+    private static func conversationContent(
+        title: String, elapsed: TimeInterval, mode: PickyVirtualMeetingMode, floor: PickyVirtualMeetingFloor, spokenWords: String?,
+        open: PickyHUDDockMeetingButton
+    ) -> PickyHUDDockMeetingContent {
+        let timer = PickyMeetingTimeFormat.elapsed(elapsed)
+        let end = button(.stop, "meeting.virtual.end", symbol: "stop.fill", prominent: false)
+        let tone: PickyHUDDockMeetingTone = PickyVirtualMeetingPolicy.isMicOpen(floor: floor, mode: mode) ? .recording : .neutral
+        switch floor {
+        case .paused(let bySilence):
+            let resume = button(.resume, "meeting.virtual.resume", symbol: "play.fill", prominent: true)
+            if bySilence {
+                return PickyHUDDockMeetingContent(
+                    tone: .caution, glyph: .paused, title: title, detail: .text(PickyMeetingCopy("meeting.virtual.dock.pausedBySilence")),
+                    compactTimer: nil, buttons: [end, resume], needsDetailLine: true, extraActions: [open])
+            }
+            return PickyHUDDockMeetingContent(
+                tone: .neutral, glyph: .paused, title: title, detail: .text(PickyMeetingCopy("meeting.dock.paused", .string(timer))),
+                compactTimer: timer, buttons: [end, resume], extraActions: [open])
+        case .listening, .speaking, .thinking, .waitingForKey:
+            let pause = button(.pause, "meeting.virtual.pause", symbol: "pause.fill", prominent: false)
+            let detail: PickyHUDDockMeetingDetail
+            let glyph: PickyHUDDockMeetingGlyphKind
+            switch floor {
+            case .speaking:
+                glyph = .speaking
+                detail = normalizedWords(spokenWords).map { .said(timer: timer, words: $0) }
+                    ?? .text(PickyMeetingCopy("meeting.virtual.dock.speaking", .string(timer)))
+            case .thinking:
+                glyph = .thinking
+                detail = .text(PickyMeetingCopy("meeting.virtual.dock.thinking", .string(timer)))
+            case .waitingForKey:
+                glyph = .waitingForKey
+                detail = .text(PickyMeetingCopy("meeting.virtual.dock.waitingForKey", .string(timer)))
+            default:
+                glyph = .listening
+                detail = .text(PickyMeetingCopy("meeting.dock.listening", .string(timer)))
+            }
+            return PickyHUDDockMeetingContent(
+                tone: tone, glyph: glyph, title: title, detail: detail, compactTimer: timer, buttons: [end, pause], extraActions: [open])
         }
     }
 
@@ -317,6 +397,7 @@ enum PickyHUDDockMeetingPolicy {
     static func detailText(_ detail: PickyHUDDockMeetingDetail) -> String {
         switch detail {
         case .live(let timer, let words): "\(timer) · \(words ?? "")"
+        case .said(let timer, let words): "\(timer) · \(words)"
         case .text(let copy): copy.text
         }
     }
@@ -475,8 +556,11 @@ struct PickyHUDDockMeetingGlyph: View {
 
     private var symbol: String {
         switch content.glyph {
-        case .recording, .attention: "mic.fill"
+        case .recording, .attention, .listening: "mic.fill"
         case .paused: "pause.fill"
+        case .speaking: "waveform"
+        case .thinking: "ellipsis"
+        case .waitingForKey: "mic"
         case .summarizing: "sparkles"
         case .waiting: "clock"
         case .ready: "checklist"
@@ -492,7 +576,7 @@ struct PickyHUDDockMeetingGlyph: View {
             .foregroundStyle(content.tone.glyphColor)
             .overlay(alignment: .topTrailing) {
                 switch content.glyph {
-                case .recording:
+                case .recording, .listening:
                     // A fading dot says "live"; it rests at full opacity under Reduce Motion.
                     Circle().fill(DS.Colors.destructive).frame(width: 6, height: 6)
                         .pickyRepeatingPulse(dimmedOpacity: 0.35, halfPeriod: 0.8)
@@ -613,6 +697,14 @@ struct PickyHUDDockMeetingDetailLine: View {
             .font(PickyHUDTypography.meta)
             .monospacedDigit()
             .foregroundStyle(DS.Colors.textSecondary)
+        case .said(let timer, let words):
+            HStack(spacing: 3) {
+                Text(verbatim: "\(timer) ·").fixedSize()
+                Text(verbatim: words).lineLimit(1).truncationMode(.head).frame(maxWidth: maxWordsWidth, alignment: .leading)
+            }
+            .font(PickyHUDTypography.meta)
+            .monospacedDigit()
+            .foregroundStyle(content.tone.detailColor)
         case .text(let copy):
             Text(verbatim: copy.text)
                 .font(PickyHUDTypography.meta)

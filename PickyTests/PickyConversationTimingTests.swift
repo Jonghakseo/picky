@@ -15,8 +15,8 @@ private final class Detector {
     private var value = PickyConversationTurnDetector()
     var hearing: String { value.hearing }
 
-    func observe(text: String, isFinal: Bool, start: TimeInterval?, end: TimeInterval?, at now: TimeInterval) -> Bool {
-        value.observe(text: text, isFinal: isFinal, start: start, end: end, at: now)
+    func observe(text: String, isFinal: Bool, start: TimeInterval?, end: TimeInterval?, heardAt: TimeInterval? = nil, at now: TimeInterval) -> Bool {
+        value.observe(text: text, isFinal: isFinal, start: start, end: end, heardAt: heardAt, at: now)
     }
 
     func check(at now: TimeInterval) -> PickyConversationTurnDetector.Outcome { value.check(at: now) }
@@ -96,6 +96,30 @@ struct PickyConversationTimingTests {
         _ = detector.check(at: 2)
 
         #expect(detector.observe(text: "셋", isFinal: false, start: 3, end: 3.2, at: 3))
+    }
+
+    /// The recognizer answers faint sound with a lone "." (meeting m_5479cb75d5: twice in three minutes, each one cut the
+    /// other side off and was answered as if the user had gone quiet).
+    @Test func punctuationAloneIsNotAnUtterance() {
+        let detector = Detector()
+        #expect(!detector.observe(text: ".", isFinal: false, start: 0, end: 0.2, at: 0))
+        #expect(!detector.observe(text: " . ", isFinal: true, start: 0, end: 0.2, at: 0.1))
+        #expect(detector.check(at: 5) == PickyConversationTurnDetector.Outcome.none)
+
+        #expect(detector.observe(text: "맞아", isFinal: false, start: 6, end: 6.3, at: 6))
+        _ = detector.observe(text: "맞아", isFinal: true, start: 6, end: 6.3, at: 6.2)
+        _ = detector.observe(text: "?", isFinal: true, start: 6.3, end: 6.5, at: 6.4)
+        #expect(detector.check(at: 8) == .words(text: "맞아", start: 6, end: 6.5))
+    }
+
+    /// The recognizer's range opens where the previous utterance ended, long before an answer given after the other side's
+    /// reply (m_5479cb75d5: an answer begun at 0:50 was written at 0:42, the start of the reply's last sentence).
+    @Test func anUtteranceStartsNoEarlierThanShortlyBeforeItsFirstWordsArrived() {
+        let detector = Detector()
+        #expect(detector.observe(text: "지금은", isFinal: false, start: 26, end: 51.4, heardAt: 51.5, at: 0))
+        _ = detector.observe(text: "지금은 싸인테일러", isFinal: true, start: 26, end: 54, heardAt: 54.2, at: 0.5)
+
+        #expect(detector.check(at: 2) == .words(text: "지금은 싸인테일러", start: 50, end: 54))
     }
 
     // MARK: Five quiet minutes (hands-free)

@@ -8,6 +8,14 @@
 
 import Foundation
 
+/// What a recognizer heard counts as words only with a letter or a digit in it. A recognizer also answers faint sound (the
+/// other side's voice left over after echo cancellation, a breath, a key) with a lone "." or "?", which is nothing said.
+nonisolated enum PickyConversationSpeech {
+    static func hasWords(_ text: String) -> Bool {
+        text.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) }
+    }
+}
+
 /// Hands-free: decides from the recognizer's results when the user started and finished saying something. Words are done
 /// when a settled result is in and neither new words nor unsettled ones came for `endSilence` seconds.
 nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
@@ -31,16 +39,28 @@ nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
     private var lastActivity: TimeInterval = 0
     private var start: TimeInterval?
     private var end: TimeInterval?
+    /// The earliest the utterance can have started: `leadIn` before its first words arrived.
+    private var earliestStart: TimeInterval?
+
+    /// How long before its first result an utterance can have started. The recognizer times a result from the start of its
+    /// audio range, which opens where the previous utterance ended, so without this bound the words of an answer are placed
+    /// at the start of the other side's whole reply.
+    static let leadIn: TimeInterval = 1.5
 
     /// The text the user sees while speaking: the settled words and the unsettled tail.
     private(set) var hearing = ""
 
-    /// One recognizer result. True when it is the first sign of a new utterance.
-    mutating func observe(text: String, isFinal: Bool, start resultStart: TimeInterval?, end resultEnd: TimeInterval?, at now: TimeInterval) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// One recognizer result. True when it is the first sign of a new utterance. `heardAt` is the recording position at which
+    /// the result arrived, on the clock of `start` and `end`.
+    mutating func observe(
+        text: String, isFinal: Bool, start resultStart: TimeInterval?, end resultEnd: TimeInterval?, heardAt: TimeInterval? = nil, at now: TimeInterval
+    ) -> Bool {
+        // Punctuation alone is no words: it neither starts an utterance (so it does not interrupt the other side) nor adds to one.
+        let trimmed = PickyConversationSpeech.hasWords(text) ? text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         // An empty settled result only settles what was unsettled; an empty unsettled one says nothing.
         guard !trimmed.isEmpty || (isFinal && inProgress) else { return false }
         let began = !inProgress
+        if began { earliestStart = heardAt.map { max(0, $0 - Self.leadIn) } }
         inProgress = true
         lastActivity = now
         if let resultStart { start = min(start ?? resultStart, resultStart) }
@@ -61,9 +81,16 @@ nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
         guard inProgress, !unsettled, now - lastActivity >= Self.endSilence else { return .none }
         let outcome: Outcome = settled.isEmpty
             ? .nothing
-            : .words(text: settled.joined(separator: " "), start: start, end: end)
+            : .words(text: settled.joined(separator: " "), start: boundedStart, end: end)
         reset()
         return outcome
+    }
+
+    /// The recognizer's start, no earlier than `earliestStart` and no later than the end.
+    private var boundedStart: TimeInterval? {
+        guard let earliestStart else { return start }
+        let bounded = max(start ?? earliestStart, earliestStart)
+        return end.map { min(bounded, $0) } ?? bounded
     }
 
     /// An unsettled result that never settles (the recognizer lost it) ends as nothing after this long.
@@ -81,7 +108,7 @@ nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
     mutating func finishNow() -> Outcome {
         guard inProgress else { return .none }
         let text = hearing.trimmingCharacters(in: .whitespacesAndNewlines)
-        let outcome: Outcome = text.isEmpty ? .nothing : .words(text: text, start: start, end: end)
+        let outcome: Outcome = text.isEmpty ? .nothing : .words(text: text, start: boundedStart, end: end)
         reset()
         return outcome
     }
@@ -92,6 +119,7 @@ nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
         unsettled = false
         start = nil
         end = nil
+        earliestStart = nil
         hearing = ""
     }
 }

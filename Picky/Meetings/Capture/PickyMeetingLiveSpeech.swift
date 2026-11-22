@@ -31,6 +31,7 @@ nonisolated final class PickyMeetingLiveFeed: @unchecked Sendable {
     private var pending: [(start: Int, samples: [Float])] = []
     private var pendingCount = 0
     private var originSamples: Int?
+    private var latestSamples = 0
     private var closed = false
 
     /// Recording position of the recognizer's time zero, seconds.
@@ -39,9 +40,16 @@ nonisolated final class PickyMeetingLiveFeed: @unchecked Sendable {
         return Double(originSamples ?? 0) / PickyMeetingAudio.sampleRate
     }
 
+    /// Recording position of the end of the latest audio handed in, seconds: "now" on the recording's timeline.
+    var latestSeconds: TimeInterval {
+        lock.lock(); defer { lock.unlock() }
+        return Double(latestSamples) / PickyMeetingAudio.sampleRate
+    }
+
     func feed(start: Int, samples: [Float]) {
         lock.lock()
         guard !closed else { lock.unlock(); return }
+        latestSamples = max(latestSamples, start + samples.count)
         if let sink {
             if originSamples == nil { originSamples = start }
             lock.unlock()

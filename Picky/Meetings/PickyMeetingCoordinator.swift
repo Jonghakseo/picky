@@ -324,6 +324,9 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
                 generations[id] = request.generation
                 conversationMode = mode
                 conversationOffsets[id] = talk.offsetMs
+                // The Host drops a reply cancel that reaches it before this report (it was sent before the start was handled), so
+                // everything the engine reported until now goes first.
+                await conversationReports?.value
                 try await report(id, request.generation, .started)
             case .pause:
                 guard conversation.activeMeetingID == id else { throw PickyMeetingCaptureError.notRecording }
@@ -333,6 +336,9 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
             case .resume:
                 guard conversation.activeMeetingID == id else { throw PickyMeetingCaptureError.notRecording }
                 try await conversation.resume(turn: talk.turn, replyPending: talk.replyPending)
+                // As with `started`: a cancel from before the pause must not reach the Host after this report, or the Host would
+                // take it for a cancel of the reply it just started again.
+                await conversationReports?.value
                 try await report(id, request.generation, .resumed)
             case .stop:
                 try await stopConversation(request)

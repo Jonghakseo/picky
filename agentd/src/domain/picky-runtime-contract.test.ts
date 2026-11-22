@@ -80,6 +80,14 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("Never pass `--yes`");
   });
 
+  it("starts a virtual meeting through the CLI and carries what the separate conversation needs in --context", () => {
+    const contract = buildPickyRuntimeContract(new Set());
+
+    expect(contract).toContain("`picky meeting-virtual-start");
+    expect(contract).toContain("sees nothing of this conversation, so always write into `--context`");
+    expect(contract).toContain("`picky meeting-personas --from-main`");
+  });
+
   it("keeps spoken narration mandatory even when a RECT callout carries the translation", () => {
     const contract = buildPickyRuntimeContract(new Set());
 

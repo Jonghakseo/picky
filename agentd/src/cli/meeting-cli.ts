@@ -20,12 +20,13 @@ import type {
   MeetingSummary,
 } from "../domain/meeting.js";
 import { MEETING_SPEAKER_COUNT_MAX, meetingSegmentSpeakerLabel } from "../domain/meeting.js";
+import { describeVirtualFeedback, describeVirtualMeeting, describeVirtualPersona, registerVirtualMeetingCommands } from "./meeting-virtual-cli.js";
 
 /** `picky meeting-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
 export class MeetingCliInputError extends Error {}
 
-type MeetingFrame = { type: string; [key: string]: unknown };
-type MeetingCommandResult = z.infer<typeof MeetingCommandResultEventSchema>;
+export type MeetingFrame = { type: string; [key: string]: unknown };
+export type MeetingCommandResult = z.infer<typeof MeetingCommandResultEventSchema>;
 
 const DEFAULT_GROQ_MODEL = "whisper-large-v3-turbo";
 /** The `--kind` values of the builds before actions had owners. `--kind` is a hidden alias now, and each of them means the user's own. */
@@ -115,7 +116,7 @@ function parseLimit(value: string): number {
   return Number(value);
 }
 
-function requireText(value: string | undefined, flag: string): string {
+export function requireText(value: string | undefined, flag: string): string {
   const text = value?.trim();
   if (!text) throw new MeetingCliInputError(`${flag} must not be empty`);
   return text;
@@ -571,6 +572,7 @@ export function describeMeeting(meeting: MeetingSummary): string {
   parts.push(meeting.title);
   let line = parts.join("  ");
   if (meeting.source === "imported") line += meeting.textOnly ? "  [imported text]" : "  [imported]";
+  line += describeVirtualMeeting(meeting);
   if (meeting.interrupted) line += "  [interrupted]";
   if (meeting.autoRecord && meeting.status === "planned") line += "  [records on its own]";
   if (meeting.actionCounts.total > 0) line += `  [actions ${meeting.actionCounts.open}/${meeting.actionCounts.total} open]`;
@@ -623,8 +625,8 @@ function describeBriefing(meeting: MeetingSummary): string[] {
 }
 
 export function formatMeetingDetail(meeting: MeetingDetail): string {
-  const lines = [describeMeeting(meeting), ...describeMeetingOccasion(meeting)];
-  if (!meeting.textOnly) lines.push(`speakers: ${describeSpeakerCount(meeting)}`);
+  const lines = [describeMeeting(meeting), ...describeMeetingOccasion(meeting), ...describeVirtualPersona(meeting)];
+  if (!meeting.textOnly && !meeting.virtual) lines.push(`speakers: ${describeSpeakerCount(meeting)}`);
   if (meeting.transcriber) lines.push(`transcriber: ${meeting.transcriber}${meeting.visibleRunId ? ` (run ${meeting.visibleRunId})` : ""}`);
   if (meeting.textOnly) lines.push("text transcript: no audio, so it cannot be transcribed again");
   lines.push(...describeBriefing(meeting));
@@ -636,6 +638,7 @@ export function formatMeetingDetail(meeting: MeetingDetail): string {
     lines.push("", "summary:", meeting.notes.summary.trim());
     if (meeting.notes.decisions.length > 0) lines.push("", "decisions:", ...meeting.notes.decisions.map((decision) => `- ${decision}`));
   }
+  lines.push(...describeVirtualFeedback(meeting));
   if (meeting.actions.length > 0) lines.push("", "actions:", ...meeting.actions.map(describeMeetingAction));
   if (meeting.memo) lines.push("", "memo:", meeting.memo);
   if (meeting.context) lines.push("", "context:", meeting.context);
@@ -681,10 +684,20 @@ function collect(value: string, previous: string[]): string[] {
 
 const EVENT_TIME_HELP = 'HH:MM today, "YYYY-MM-DD HH:MM" (local time), or an ISO timestamp with an offset';
 
-interface MeetingCliKit {
+export interface MeetingCliKit {
   program: Command;
   /** Builds the frame (input errors exit 64), sends it, and prints the answer. */
   exec(json: boolean | undefined, build: () => MeetingFrame, render: (result: MeetingCommandResult) => string): Promise<void>;
+  /**
+   * For a command that asks the Host more than once: `read` checks the input first (errors exit 64, nothing sent), then `run` asks
+   * with `ask` as often as it needs and returns the answer to print.
+   */
+  steps<T>(
+    json: boolean | undefined,
+    read: () => T,
+    run: (input: T, ask: (frame: MeetingFrame) => Promise<MeetingCommandResult>) => Promise<MeetingCommandResult>,
+    render: (result: MeetingCommandResult) => string,
+  ): Promise<void>;
   /** The caller context of a Picky session, for the commands the Host checks it on. */
   caller(): { callerContext?: PickyCliCallerContext };
 }
@@ -700,12 +713,20 @@ export function registerMeetingCommands(program: Command, deps: MeetingCliDeps):
       throw error;
     }
   };
+  const print = (json: boolean | undefined, result: MeetingCommandResult, render: (result: MeetingCommandResult) => string): void => {
+    process.stdout.write(json ? `${JSON.stringify({ schemaVersion: 1, ...meetingResultPayload(result) }, null, 2)}\n` : `${render(result)}\n`);
+  };
   const kit: MeetingCliKit = {
     program,
     exec: async (json, build, render) => {
       await deps.run(async () => {
-        const result = await deps.send(input(build), matchMeetingCommandResult);
-        process.stdout.write(json ? `${JSON.stringify({ schemaVersion: 1, ...meetingResultPayload(result) }, null, 2)}\n` : `${render(result)}\n`);
+        print(json, await deps.send(input(build), matchMeetingCommandResult), render);
+      });
+    },
+    steps: async (json, read, run, render) => {
+      await deps.run(async () => {
+        const given = input(read);
+        print(json, await run(given, (frame) => deps.send(frame, matchMeetingCommandResult)), render);
       });
     },
     caller: () => {
@@ -720,6 +741,7 @@ export function registerMeetingCommands(program: Command, deps: MeetingCliDeps):
   registerTranscriptCommands(kit);
   registerActionCommands(kit);
   registerMaterialCommands(kit);
+  registerVirtualMeetingCommands(kit);
 }
 
 function registerMaterialCommands({ program, exec }: MeetingCliKit): void {

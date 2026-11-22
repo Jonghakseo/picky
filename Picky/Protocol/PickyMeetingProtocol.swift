@@ -15,6 +15,8 @@
 //  The TypeScript side is agentd/src/domain/meeting.ts and agentd/src/host/meeting-protocol.ts. Fixtures:
 //  contracts/meetings/*.json.
 //
+//  Virtual meetings (a spoken 1:1 with a persona) add their types and commands in PickyMeetingVirtualProtocol.swift.
+//
 
 import Foundation
 
@@ -27,8 +29,10 @@ nonisolated enum PickyMeetingStatus: String, Codable, Equatable, Sendable {
     case planned, recording, paused, transcribing, waitingApp, summarizing, ready, failed
 }
 
+/// `virtual`: a spoken conversation with Picky wearing a persona (docs/virtual-meeting-plan.md). It records like a recorded meeting
+/// (`recording`, `paused`), its transcript is written while it runs, and it goes from the end of the capture straight to `summarizing`.
 nonisolated enum PickyMeetingSource: String, Codable, Equatable, Sendable {
-    case recorded, imported, planned
+    case recorded, imported, planned, virtual
 }
 
 /// The meeting a message to the main agent asks about (`agentd/src/protocol-meeting-reference.ts`). The context packet
@@ -52,6 +56,8 @@ nonisolated struct PickyMeetingReference: Codable, Equatable, Sendable {
 nonisolated enum PickyMeetingTranscriber {
     static let apple = "apple"
     static let file = "file"
+    /// The run of a virtual meeting: the user's words as the app heard them while talking, the persona's as the model wrote them.
+    static let virtual = "virtual"
     static let groqTurbo = "groq:whisper-large-v3-turbo"
     static let groqAccurate = "groq:whisper-large-v3"
 
@@ -302,6 +308,8 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
     let briefingFailure: PickyMeetingBriefingFailure?
     /// While recording: promises the live transcript suggests so far, newest last. Absent from older Hosts.
     let liveCandidates: [PickyMeetingLiveCandidate]?
+    /// Only on a virtual meeting: who the user talks with and how.
+    let virtual: PickyMeetingVirtual?
     let bytes: Int
     let createdAt: Date
     let updatedAt: Date
@@ -333,6 +341,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         briefingWriting: PickyMeetingBriefingWriting? = nil,
         briefingFailure: PickyMeetingBriefingFailure? = nil,
         liveCandidates: [PickyMeetingLiveCandidate]? = nil,
+        virtual: PickyMeetingVirtual? = nil,
         bytes: Int = 0,
         createdAt: Date,
         updatedAt: Date? = nil
@@ -363,6 +372,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         self.briefingWriting = briefingWriting
         self.briefingFailure = briefingFailure
         self.liveCandidates = liveCandidates
+        self.virtual = virtual
         self.bytes = bytes
         self.createdAt = createdAt
         self.updatedAt = updatedAt ?? createdAt
@@ -395,8 +405,18 @@ nonisolated struct PickyMeetingNotes: Codable, Equatable, Sendable {
     /// Markdown: a short summary, then what was decided.
     let summary: String
     let decisions: [String]
+    /// Markdown, only for a virtual meeting: how the user did, as the persona's feedback instructions ask.
+    let feedback: String?
     let runId: String
     let createdAt: Date
+
+    init(summary: String, decisions: [String], feedback: String? = nil, runId: String, createdAt: Date) {
+        self.summary = summary
+        self.decisions = decisions
+        self.feedback = feedback
+        self.runId = runId
+        self.createdAt = createdAt
+    }
 }
 
 nonisolated enum PickyMeetingRunState: String, Codable, Equatable, Sendable {
@@ -549,16 +569,19 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
     let context: String?
     /// The meeting's materials, oldest first. Empty from a Host that has none.
     let materials: [PickyMeetingMaterial]
+    /// Only on a virtual meeting: the persona as the meeting has it.
+    let persona: PickyMeetingVirtualPersona?
 
     var id: String { summary.id }
 
-    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs, memo, context, materials }
+    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs, memo, context, materials, persona }
 
     init(
         summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile] = [], folder: String = "", notes: PickyMeetingNotes? = nil,
         actions: [PickyMeetingAction] = [], runs: [PickyMeetingTranscriptRun] = [], memo: String? = nil, context: String? = nil,
-        materials: [PickyMeetingMaterial] = []
+        materials: [PickyMeetingMaterial] = [], persona: PickyMeetingVirtualPersona? = nil
     ) {
+        self.persona = persona
         self.summary = summary
         self.audio = audio
         self.folder = folder
@@ -581,6 +604,7 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
         memo = try container.decodeIfPresent(String.self, forKey: .memo)
         context = try container.decodeIfPresent(String.self, forKey: .context)
         materials = try container.decodeIfPresent([PickyMeetingMaterial].self, forKey: .materials) ?? []
+        persona = try container.decodeIfPresent(PickyMeetingVirtualPersona.self, forKey: .persona)
     }
 }
 
@@ -703,6 +727,25 @@ nonisolated struct PickyMeetingsSnapshot: Decodable, Equatable, Sendable {
     let revision: Int
     let meetings: [PickyMeetingSummary]
     let settings: PickyMeetingSettings
+    /// The personas a virtual meeting can be started with, oldest first. Empty from older Hosts.
+    let personas: [PickyMeetingPersona]
+
+    init(revision: Int, meetings: [PickyMeetingSummary], settings: PickyMeetingSettings, personas: [PickyMeetingPersona] = []) {
+        self.revision = revision
+        self.meetings = meetings
+        self.settings = settings
+        self.personas = personas
+    }
+
+    private enum CodingKeys: String, CodingKey { case revision, meetings, settings, personas }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        revision = try container.decode(Int.self, forKey: .revision)
+        meetings = try container.decode([PickyMeetingSummary].self, forKey: .meetings)
+        settings = try container.decode(PickyMeetingSettings.self, forKey: .settings)
+        personas = try container.decodeIfPresent([PickyMeetingPersona].self, forKey: .personas) ?? []
+    }
 }
 
 /// A Pickle `handOffMeetingActions` started, for the action numbers it covers.
@@ -725,6 +768,8 @@ nonisolated struct PickyMeetingCommandResult: Decodable, Equatable, Sendable {
     let duplicate: Bool?
     /// `listCalendarEvents`: the calendar's events in the range.
     let calendarEvents: PickyCalendarListing?
+    /// `listMeetingPersonas`, `saveMeetingPersona`, `deleteMeetingPersona`, `seedMeetingPersonas`: every persona, in the list's order.
+    let personas: [PickyMeetingPersona]?
 
     init(
         commandId: String,
@@ -736,8 +781,10 @@ nonisolated struct PickyMeetingCommandResult: Decodable, Equatable, Sendable {
         settings: PickyMeetingSettings? = nil,
         pickles: [PickyMeetingHandedOffPickle]? = nil,
         duplicate: Bool? = nil,
-        calendarEvents: PickyCalendarListing? = nil
+        calendarEvents: PickyCalendarListing? = nil,
+        personas: [PickyMeetingPersona]? = nil
     ) {
+        self.personas = personas
         self.commandId = commandId
         self.meeting = meeting
         self.meetings = meetings
@@ -848,6 +895,17 @@ nonisolated struct PickyMeetingCaptureRequest: Decodable, Equatable, Sendable {
     let action: PickyMeetingCaptureAction
     let folder: String
     let title: String
+    /// The meeting is a virtual one: run its conversation instead of capturing the system's sound. Sent with every action.
+    let conversation: PickyMeetingConversationRequest?
+
+    init(meetingId: String, generation: Int, action: PickyMeetingCaptureAction, folder: String, title: String, conversation: PickyMeetingConversationRequest? = nil) {
+        self.meetingId = meetingId
+        self.generation = generation
+        self.action = action
+        self.folder = folder
+        self.title = title
+        self.conversation = conversation
+    }
 }
 
 nonisolated enum PickyMeetingTranscriptionRemainder: String, Decodable, Equatable, Sendable {
@@ -913,11 +971,13 @@ nonisolated enum PickyMeetingEvent: Equatable, Sendable {
     case transcriptionRequested(PickyMeetingTranscriptionRequest)
     case transcriptionCancelled(PickyMeetingTranscriptionCancelRequest)
     case recoveryRequested(PickyMeetingRecoveryRequest)
+    /// A sentence (or the end) of a virtual meeting's reply, for the worker's conversation engine.
+    case replyChunk(PickyMeetingReplyChunk)
 }
 
 /// Decodes the meeting events of the wire (`PickyEvent` calls this for each of their type names).
 nonisolated enum PickyMeetingEventDecoding {
-    /// The meeting event named `type`, or nil when `type` is not one of the six.
+    /// The meeting event named `type`, or nil when `type` is not one of the seven.
     static func decodeIfMeeting(type: String, from decoder: Decoder) throws -> PickyEvent? {
         switch type {
         case "meetingsSnapshot": return .meeting(.snapshot(try PickyMeetingsSnapshot(from: decoder)))
@@ -926,6 +986,7 @@ nonisolated enum PickyMeetingEventDecoding {
         case "meetingTranscriptionRequested": return .meeting(.transcriptionRequested(try PickyMeetingTranscriptionRequest(from: decoder)))
         case "meetingTranscriptionCancelled": return .meeting(.transcriptionCancelled(try PickyMeetingTranscriptionCancelRequest(from: decoder)))
         case "meetingRecoveryRequested": return .meeting(.recoveryRequested(try PickyMeetingRecoveryRequest(from: decoder)))
+        case "meetingReplyChunk": return .meeting(.replyChunk(try PickyMeetingReplyChunk(from: decoder)))
         default: return nil
         }
     }
@@ -950,6 +1011,8 @@ nonisolated enum PickyMeetingErrorCode: String, Equatable, Sendable {
     case meetingMemoChanged
     case meetingImportInvalid, meetingCallerRejected, meetingWriteFailed
     case meetingsUnavailable
+    /// `startVirtualMeeting` or a persona command named a persona that is not in the list.
+    case meetingPersonaNotFound
 }
 
 /// Why a meeting command did not produce a result: the Host refused it, the connection dropped, or nothing answered in time.
@@ -982,7 +1045,8 @@ nonisolated enum PickyMeetingCommandID {
 }
 
 extension PickyCommandEnvelope {
-    private static func meetingCommand(_ type: PickyCommandType, meetingId: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+    /// One meeting command; PickyMeetingVirtualProtocol.swift builds the virtual meeting ones with it too.
+    static func meetingCommand(_ type: PickyCommandType, meetingId: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = PickyCommandEnvelope(id: id, type: type)
         command.meetingId = meetingId
         return command
@@ -1028,8 +1092,11 @@ extension PickyCommandEnvelope {
         return command
     }
 
-    static func pauseMeetingRecording(_ meetingId: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
-        meetingCommand(.pauseMeetingRecording, meetingId: meetingId, id: id)
+    /// `reason: .silence`: a hands-free virtual meeting pauses itself after a long silence, and the meeting shows it.
+    static func pauseMeetingRecording(_ meetingId: String? = nil, reason: PickyMeetingPauseReason? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.pauseMeetingRecording, meetingId: meetingId, id: id)
+        command.reason = reason?.rawValue
+        return command
     }
 
     static func resumeMeetingRecording(_ meetingId: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {

@@ -216,6 +216,7 @@ enum PickyHubMeetingsPresentation {
 
     /// The row's second line, parts joined by a middle dot: "imported recording", the status or length, and the action progress.
     static func rowMeta(_ meeting: PickyMeetingSummary, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        if meeting.isVirtual { return PickyHubVirtualMeetingPresentation.rowMeta(meeting) }
         var parts: [String] = []
         if meeting.status == .planned {
             parts.append(timeRange(start: referenceDate(meeting), end: meeting.event?.end, calendar: calendar, locale: locale))
@@ -294,7 +295,8 @@ enum PickyHubMeetingsPresentation {
     /// A text transcript carries its speakers' names and is never diarized, so it has no count to set. Neither has a meeting whose
     /// recording was deleted after it was transcribed: nothing can be transcribed again, so a count would never be used.
     static func showsSpeakerCount(_ meeting: PickyMeetingSummary, detail: PickyMeetingDetail?) -> Bool {
-        if meeting.isTextOnly { return false }
+        // A virtual meeting's two voices are known as they are spoken: it is never diarized.
+        if meeting.isTextOnly || meeting.isVirtual { return false }
         if let detail, detail.audio.isEmpty, meeting.visibleRunId != nil { return false }
         return true
     }
@@ -359,6 +361,7 @@ enum PickyHubMeetingsPresentation {
         switch transcriber {
         case PickyMeetingTranscriber.apple: return "Apple"
         case PickyMeetingTranscriber.file: return L10n.t("hub.meetings.transcriber.file")
+        case PickyMeetingTranscriber.virtual: return L10n.t("hub.meetings.virtual.transcriber")
         case PickyMeetingTranscriber.groqTurbo: return L10n.t("hub.meetings.transcriber.groqFast")
         case PickyMeetingTranscriber.groqAccurate: return L10n.t("hub.meetings.transcriber.groqAccurate")
         default:
@@ -574,6 +577,8 @@ enum PickyHubMeetingsPresentation {
 
     static func retry(for meeting: PickyMeetingSummary) -> Retry? {
         guard meeting.status == .failed else { return nil }
+        // A virtual meeting has nothing to transcribe: without a transcript, "이어서 대화" is the way on.
+        if meeting.isVirtual { return meeting.visibleRunId != nil ? .summarize : nil }
         return meeting.visibleRunId != nil ? .summarize : .retranscribe
     }
 
@@ -658,6 +663,7 @@ enum PickyHubMeetingsPresentation {
             case .meetingImportInvalid: return L10n.t("hub.meetings.error.importInvalid")
             case .meetingWriteFailed: return L10n.t("hub.meetings.error.writeFailed")
             case .meetingsUnavailable: return L10n.t("hub.meetings.error.unavailable")
+            case .meetingPersonaNotFound: return L10n.t("hub.meetings.virtual.error.personaNotFound")
             case .meetingInvalid, .meetingRemoteRefused, .meetingCallerRejected, .none: return L10n.t("hub.meetings.error.generic")
             }
         }
@@ -970,7 +976,7 @@ enum PickyHubMeetingsPresentation {
 
     /// Whether the event on the info tab can be linked, changed, or unlinked. A planned meeting is its event: the Host refuses.
     static func canEditEvent(_ meeting: PickyMeetingSummary) -> Bool {
-        meeting.status != .planned
+        meeting.status != .planned && !meeting.isVirtual
     }
 
     /// Whether the transcript tab can play and transcribe again: a meeting imported as text has no audio.
@@ -986,7 +992,8 @@ enum PickyHubMeetingsPresentation {
     /// "다시 받아쓰기" in the detail's menu: a finished (or failed) meeting whose recording is still there. Text imports and meetings
     /// that are recording, waiting, or being worked on have nothing to transcribe again.
     static func canTranscribeAgain(_ meeting: PickyMeetingSummary, detail: PickyMeetingDetail?) -> Bool {
-        (meeting.status == .ready || meeting.status == .failed) && hasAudio(meeting, detail: detail)
+        // A virtual meeting's transcript was written as it was spoken; the Host refuses to transcribe it again.
+        !meeting.isVirtual && (meeting.status == .ready || meeting.status == .failed) && hasAudio(meeting, detail: detail)
     }
 
     /// The "보고 있는 받아쓰기" line and its picker only matter when there is a run to pick besides the one shown.

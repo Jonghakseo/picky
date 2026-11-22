@@ -31,6 +31,8 @@ struct PickyHubMeetingTranscriptView: View {
     @Binding var focus: PickyHubMeetingTranscriptFocus?
     let isCompact: Bool
     let busy: Set<String>
+    /// Whether the run's voices can be named here. A virtual meeting's two voices are named as they speak (the user and the persona).
+    var namesVoices = true
     let load: (String?) async throws -> [PickyMeetingSegment]
     let onUseTranscript: (String) -> Void
     /// Copies the `picky://meeting/<id>?t=` link to the moment a line starts.
@@ -94,7 +96,8 @@ struct PickyHubMeetingTranscriptView: View {
 
     /// The run the lines belong to, once it is the loaded, finished one: only then can its voices be named.
     private var namingRun: PickyMeetingTranscriptRun? {
-        shownRun.flatMap { run in run.state == .done && run.id == loadedRunID ? run : nil }
+        guard namesVoices else { return nil }
+        return shownRun.flatMap { run in run.state == .done && run.id == loadedRunID ? run : nil }
     }
 
     /// What the lines say about their speakers: the notes are being written again with the names, wait for the user to leave the

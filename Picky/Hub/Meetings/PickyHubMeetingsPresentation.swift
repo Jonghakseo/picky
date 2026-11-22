@@ -537,7 +537,7 @@ enum PickyHubMeetingsPresentation {
             case .retranscribe: .transcribe
             case nil: nil
             }
-            return PickyMeetingFailureCopy.meetingFailure(meeting.failure, step: step).text
+            return PickyMeetingFailureCopy.meetingFailure(meeting.failure, step: step, isVirtual: meeting.isVirtual).text
         case .planned, .ready: return nil
         }
     }

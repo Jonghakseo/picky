@@ -82,6 +82,11 @@ final class PickyMeetingHUDController {
 
     /// Meetings seen recording or processing since the app started; only these show "정리됨" in the dock.
     private var observed: Set<String> = []
+    /// Virtual meetings continued after they had notes, until the user saw the new notes on the card
+    /// (`PickyMeetingPresentationBuilder.continuedConversations`).
+    private var continuedConversations: Set<String> = []
+    /// Finished conversations whose "이어서 대화" the Host has not answered yet: the card's button waits and takes no second press.
+    private var continuingMeetingIDs: Set<String> = []
     /// Failed meetings whose dock row the user opened: the row has no dismiss button, so opening it retires it.
     private var openedFailures: Set<String> = []
     private var handoverDeclined: Set<String> = []
@@ -99,7 +104,7 @@ final class PickyMeetingHUDController {
     /// A continued conversation's transcript before the run that is going on now, by meeting id, with the offset it was read up to.
     private var earlierLines: [String: (offset: Int, lines: [PickyMeetingCardLine])] = [:]
     private var earlierLinesRequests: [String: Int] = [:]
-    /// The listening failure last said outside the card, so it is said once.
+    /// The listening or audio failure last said outside the card, so it is said once.
     private var reportedConversationFailure: PickyConversationFailure?
 
     private struct DockKey: Equatable {
@@ -189,6 +194,7 @@ final class PickyMeetingHUDController {
         let now = environment.now()
         let meetings = store.meetings
         observed = PickyMeetingPresentationBuilder.observedMeetings(observed, after: meetings)
+        continuedConversations = PickyMeetingPresentationBuilder.continuedConversations(continuedConversations, after: meetings)
         let recording = meetings.first { $0.status == .recording || $0.status == .paused }
         // Listening for calls waits for the Host's settings: before them nothing says whether the user turned it off.
         callDetector?.setEnabled(store.settings?.detectCalls == true)
@@ -245,12 +251,17 @@ final class PickyMeetingHUDController {
         }
     }
 
-    /// A listening failure has no place on the card's status line; it is said outside the card once.
+    /// A listening failure, or the audio device stopping, has no place on the card's status line; it is said outside the card once.
     private func reportConversationFailure() {
         let failure = coordinator.conversation.activeMeetingID == nil ? nil : coordinator.conversation.live.failure
         guard failure != reportedConversationFailure else { return }
         reportedConversationFailure = failure
-        if case .listeningFailed? = failure, let failure { environment.reportProblem(failure.copy.text) }
+        switch failure {
+        case .listeningFailed?, .audioStopped?:
+            if let failure { environment.reportProblem(failure.copy.text) }
+        case .replyFailed?, .voiceFailed?, nil:
+            break
+        }
     }
 
     /// The dock's row says the notes are ready. With every dock hidden or minimized it has nowhere to show, so a banner stands in.
@@ -260,7 +271,8 @@ final class PickyMeetingHUDController {
         for meeting in meetings {
             statuses[meeting.id] = meeting.status
             // Only first notes: rewritten ones belong to a meeting the user is already looking at (`observedMeetings`).
-            guard meeting.hasUnreadNotes, observed.contains(meeting.id), let before = lastStatuses[meeting.id], before != .ready else { continue }
+            let isNew = meeting.hasUnreadNotes || (meeting.status == .ready && continuedConversations.contains(meeting.id))
+            guard isNew, observed.contains(meeting.id), let before = lastStatuses[meeting.id], before != .ready else { continue }
             if !environment.isDockShown() { environment.postNotesBanner(PickyMeetingNotesBanner(meeting: meeting)) }
         }
         lastStatuses = statuses
@@ -273,7 +285,7 @@ final class PickyMeetingHUDController {
         guard let row = PickyMeetingPresentationBuilder.dockRow(
             meetings: meetings, observed: observed, openedFailures: openedFailures, handoverDeclined: handoverDeclined,
             upcomingDismissed: upcomingDismissed, upcomingLead: lead, openCardMeetingID: openCardMeetingID,
-            detectedCall: callDetector?.call, dismissedCalls: dismissedCalls, now: now
+            continuedConversations: continuedConversations, detectedCall: callDetector?.call, dismissedCalls: dismissedCalls, now: now
         ) else {
             clearDock()
             return
@@ -409,6 +421,8 @@ final class PickyMeetingHUDController {
     }
 
     private func closeCard() {
+        // A continued conversation's new notes were seen on the card: its "정리됐어요" row retires as first notes' does once read.
+        if let id = openCardMeetingID, store.meeting(id: id)?.status == .ready { continuedConversations.remove(id) }
         openCardMeetingID = nil
         lastCard = nil
         cardPanel.model.presentation = nil
@@ -446,7 +460,7 @@ final class PickyMeetingHUDController {
             for: meeting, detail: store.details[id], live: liveSnapshot(for: id),
             groqFinishedMilliseconds: coordinator.groqFinishedMilliseconds[id],
             pickleTitle: environment.pickleTitle, handoverNext: handoverNext, briefingBody: briefingBody, settings: store.settings,
-            conversation: conversationSnapshot(for: id), now: now
+            conversation: conversationSnapshot(for: id), isContinuing: continuingMeetingIDs.contains(id), now: now
         )
         guard let presentation else {
             // Failed meetings, or a finished one whose notes are still loading, have no card to show yet.
@@ -536,7 +550,7 @@ final class PickyMeetingHUDController {
         }
         callbacks.onContinueConversation = { [weak self] in
             guard let id = self?.openCardMeetingID else { return }
-            self?.run { _ = try await $0.continueVirtual(id) }
+            self?.continueConversation(id)
         }
         callbacks.onKeepRecording = { [weak self] nextID in self?.declineHandover(nextID) }
         callbacks.onSwitchRecording = { [weak self] nextID in self?.switchRecording(to: nextID) }
@@ -614,6 +628,22 @@ final class PickyMeetingHUDController {
             let meeting = try await store.startRecording(meetingID: plannedID, switchRecording: true)
             self?.handoverDeclined.insert(plannedID)
             self?.openCard(meeting.id)
+        }
+    }
+
+    /// "이어서 대화" on a finished conversation's card. One press at a time; a refusal is said in the app's words, not the Host's.
+    private func continueConversation(_ id: String) {
+        guard !continuingMeetingIDs.contains(id) else { return }
+        continuingMeetingIDs.insert(id)
+        refresh()
+        Task { @MainActor [weak self, store, environment] in
+            do {
+                _ = try await store.continueVirtual(id)
+            } catch {
+                environment.reportProblem(PickyHubMeetingsPresentation.errorMessage(error))
+            }
+            self?.continuingMeetingIDs.remove(id)
+            self?.refresh()
         }
     }
 

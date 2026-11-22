@@ -195,7 +195,44 @@ enum PickyHubVirtualMeetingPresentation {
         PickyVirtualMeetingSettings(personaID: arguments.personaID, mode: arguments.mode)
     }
 
-    private static func oneLine(_ text: String) -> String {
+    /// A box of the start sheet or the persona editor whose words the Host takes only up to a length.
+    enum LimitedField {
+        case agenda, context, personaName, personaDescription, personaFeedback
+
+        var maxLength: Int {
+            switch self {
+            case .agenda: titleMaxLength
+            case .context: contextMaxLength
+            case .personaName: PickyMeetingPersonaLimits.nameMaxLength
+            case .personaDescription: PickyMeetingPersonaLimits.descriptionMaxLength
+            case .personaFeedback: PickyMeetingPersonaLimits.feedbackMaxLength
+            }
+        }
+
+        /// Counted as the command sends it: an agenda or a name on one line, the rest without the space around it.
+        func length(of text: String) -> Int {
+            switch self {
+            case .agenda, .personaName: PickyHubVirtualMeetingPresentation.oneLine(text).count
+            case .context, .personaDescription, .personaFeedback: text.trimmingCharacters(in: .whitespacesAndNewlines).count
+            }
+        }
+    }
+
+    /// The line under a box that holds too much, which is why its dialog's button is off: "300자까지 쓸 수 있어요. 지금 312자예요."
+    static func tooLong(_ text: String, _ field: LimitedField) -> String? {
+        let length = field.length(of: text)
+        guard length > field.maxLength else { return nil }
+        return L10n.t("hub.meetings.virtual.sheet.tooLong", Int64(field.maxLength), Int64(length))
+    }
+
+    // MARK: - Notes
+
+    /// The notes tab of a finished conversation without notes: the user said nothing, so there was nothing to write up.
+    static func emptyNotesKey(_ meeting: PickyMeetingSummary) -> PickyL10nKey {
+        meeting.isVirtual ? "hub.meetings.virtual.notes.empty" : "hub.meetings.notes.empty"
+    }
+
+    fileprivate static func oneLine(_ text: String) -> String {
         text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -228,6 +265,11 @@ final class PickyHubVirtualMeetingStartDraft: ObservableObject {
     @Published var isStarting = false
     /// Why the last start was refused, shown in the sheet until the next try.
     @Published var failure: String?
+    /// Why the last persona command of 상대 관리 failed, shown there until the next one.
+    @Published var personaFailure: String?
+    /// The start sheet and 상대 관리 as last shown for this draft, to tell whether a late answer has a dialog to land in.
+    var sheetPresentationID: UUID?
+    var managerPresentationID: UUID?
 
     init(choice: PickyHubVirtualMeetingPresentation.PersonaChoice = .picky, mode: PickyMeetingTalkMode = .pushToTalk) {
         self.choice = choice

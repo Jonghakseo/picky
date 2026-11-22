@@ -386,7 +386,7 @@ struct PickyHubMeetingDetailView: View {
                         }
                     }
                 } else if summary.status == .ready {
-                    emptyNote("hub.meetings.notes.empty")
+                    emptyNote(PickyHubVirtualMeetingPresentation.emptyNotesKey(summary))
                 } else if summary.status == .planned {
                     emptyNote("hub.meetings.notes.planned")
                 }

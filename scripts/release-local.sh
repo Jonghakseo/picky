@@ -296,8 +296,15 @@ PY
   # Submit, then poll. notarytool 1.0.0's own --wait overflowed its stack and died
   # with SIGBUS about five minutes into a slow Apple queue (2026-10-24, twice).
   submission_id="$(xcrun notarytool submit "${final_dmg}" --keychain-profile "${PICKY_NOTARY_KEYCHAIN_PROFILE}" \
-    --output-format json | jq -r .id)"
-  [[ -n "${submission_id}" && "${submission_id}" != null ]] || die "DMG notarization submit returned no id"
+    --output-format json | jq -r .id || true)"
+  if [[ -z "${submission_id}" || "${submission_id}" == null ]]; then
+    # notarytool 1.1.3 died with the same SIGBUS inside `submit`, after the upload had reached Apple
+    # (2026-11-22). The DMG name carries the build label, so the history has at most one entry for it.
+    log "notarytool submit returned no id; looking the upload up in the notary history"
+    submission_id="$(xcrun notarytool history --keychain-profile "${PICKY_NOTARY_KEYCHAIN_PROFILE}" --output-format json \
+      | jq -r --arg name "$(basename "${final_dmg}")" '[.history[] | select(.name == $name)][0].id // empty' || true)"
+  fi
+  [[ -n "${submission_id}" ]] || die "DMG notarization submit returned no id, and the notary history has no upload of this DMG"
   log "Notary submission ${submission_id}; polling until Apple finishes"
   notary_deadline=$((SECONDS + 3600))
   while :; do

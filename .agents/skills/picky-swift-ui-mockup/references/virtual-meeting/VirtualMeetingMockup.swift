@@ -14,7 +14,7 @@ import SwiftUI
 //   Hub page: PickyHubMeetingRow (the other meetings), PickyHubMeetingsPresentation (sections, row time, durations),
 //         PickyHubMeetingTranscriptView (the whole transcript tab with its player), PickyReadingText, PickyHubMeetingActionList,
 //         PickyHubConfirmDialog, PickyHubInboxQuietIconButton.
-//   Horizontal dock: PickyHUDDockMeetingNameRow (the summarizing and ready rows, unchanged).
+//   Horizontal dock: PickyHUDDockMeetingNameRow (the ready row, unchanged).
 // Drawn for this proposal: the start sheet (its chips copy the face of PickyHubPluginCategoryChip), the conversing and paused dock rows (the layout of PickyHUDDockMeetingRow with new
 // glyphs, copy, and the pause and end buttons), the conversation card, and the finished card's feedback and "이어서 대화" row.
 
@@ -657,9 +657,10 @@ struct FinishedCard: View {
 
 // MARK: - Hub: persona management
 
-/// "상대 관리": the presets and the personas the user saved. A preset is copied to change it; a saved one is edited or deleted.
+/// "상대 관리": every persona in one list. The six presets are only what the list starts with: each can be edited or deleted like one
+/// the user made.
 struct PersonaManagerSheet: View {
-    private let saved = [
+    private let people = presets + [
         Persona(id: "cfo", name: "깐깐한 CFO", line: "숫자와 현금흐름만 본다. 근거 없는 낙관에는 바로 되묻는다."),
         Persona(id: "mentor", name: "첫 직장 사수", line: "다정하지만 결론부터 말하라고 한다."),
     ]
@@ -667,29 +668,25 @@ struct PersonaManagerSheet: View {
     var body: some View {
         ModalChrome {
             PickyHubModalHeader(title: "상대 관리", onClose: {})
-            VStack(alignment: .leading, spacing: Sp.related) {
-                groupTitle("내가 만든 상대")
-                VStack(spacing: 0) {
-                    ForEach(Array(saved.enumerated()), id: \.element.id) { index, persona in
-                        row(persona, isLast: index == saved.count - 1) {
+            VStack(spacing: 0) {
+                ForEach(Array(people.enumerated()), id: \.element.id) { index, persona in
+                    VStack(spacing: 0) {
+                        HStack(alignment: .center, spacing: Sp.related) {
+                            VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                                Tx(persona.name, weight: .semibold, lines: 1)
+                                Tx(persona.line, size: Ty.caption, color: C.textTertiary, lines: 1)
+                            }
+                            Spacer(minLength: Sp.related)
                             PickyHubButton(title: "고치기", role: .secondary, titleIsLiteral: true, action: {}).fixedSize()
                             PickyHubInboxQuietIconButton(title: "삭제", systemImage: "trash", action: {})
                         }
+                        .padding(.horizontal, Sp.rowHorizontal)
+                        .padding(.vertical, Sp.rowVertical)
+                        if index < people.count - 1 { Rectangle().fill(C.borderSoft).frame(height: 1) }
                     }
                 }
-                .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: C.surface)
             }
-            VStack(alignment: .leading, spacing: Sp.related) {
-                groupTitle("기본 상대")
-                VStack(spacing: 0) {
-                    ForEach(Array(presets.enumerated()), id: \.element.id) { index, persona in
-                        row(persona, isLast: index == presets.count - 1) {
-                            PickyHubButton(title: "복사해서 고치기", role: .secondary, titleIsLiteral: true, action: {}).fixedSize()
-                        }
-                    }
-                }
-                .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: C.surface)
-            }
+            .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: C.surface)
             HStack(spacing: Sp.related) {
                 PickyHubButton(title: "새 상대", role: .secondary, systemImage: "plus", titleIsLiteral: true, action: {})
                 Spacer(minLength: 0)
@@ -697,29 +694,9 @@ struct PersonaManagerSheet: View {
             }
         }
     }
-
-    private func groupTitle(_ text: String) -> some View {
-        Tx(text, size: Ty.caption, weight: .semibold, color: C.textTertiary)
-    }
-
-    private func row<Trailing: View>(_ persona: Persona, isLast: Bool, @ViewBuilder trailing: () -> Trailing) -> some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: Sp.related) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-                    Tx(persona.name, weight: .semibold, lines: 1)
-                    Tx(persona.line, size: Ty.caption, color: C.textTertiary, lines: 1)
-                }
-                Spacer(minLength: Sp.related)
-                trailing()
-            }
-            .padding(.horizontal, Sp.rowHorizontal)
-            .padding(.vertical, Sp.rowVertical)
-            if !isLast { Rectangle().fill(C.borderSoft).frame(height: 1) }
-        }
-    }
 }
 
-/// Editing one saved persona. The start sheet's quick form asks only for the description; this one has everything.
+/// Editing one persona, a preset or the user's own. The start sheet's quick form asks only for the description; this one has everything.
 struct PersonaEditorSheet: View {
     var body: some View {
         ModalChrome {
@@ -1226,102 +1203,6 @@ struct HorizontalDockScene: View {
     }
 }
 
-// MARK: - Dock: New menu
-
-/// The top of the dock's New popover (`PickyRecentPickleFolderPickerView`) with the virtual meeting entry under the recording one.
-/// The folder rows copy the private `PickyRecentPickleFolderRow`.
-struct NewMenuScene: View {
-    /// A virtual meeting is running: its entry opens it, and the recording entry is off, since only one of the two uses the microphone.
-    let isTalking: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: "새로 만들기").pickyFont(size: 14, weight: .medium).foregroundStyle(DS.Colors.textPrimary)
-            entry(symbol: "mic", title: L10n.t("dock.newMenu.meeting.start"), dimmed: isTalking)
-            if isTalking {
-                entry(symbol: "bubble.left.and.bubble.right.fill", title: "가상 회의 열기", timer: Fx.timer, live: true)
-            } else {
-                entry(symbol: "bubble.left.and.bubble.right", title: "가상 회의 시작")
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: "폴더를 고르면 그 폴더에서 피클이 시작돼요").pickyFont(size: 11).foregroundStyle(DS.Colors.textTertiary)
-                group("pin.fill", "고정됨")
-                folder("picky", "/Users/me/work", pinned: true)
-                Divider()
-                group("clock", "최근")
-                folder("billing", "/Users/me/work", pinned: false)
-                folder("landing", "/Users/me/work", pinned: false)
-            }
-            Divider()
-            entry(symbol: "folder.badge.plus", title: L10n.t("dock.recentFolders.chooseFolder"))
-            entry(symbol: "square.stack.3d.up", title: L10n.t("dock.recentFolders.newGroup"))
-        }
-        .padding(14) // design-token-exception: the popover's inset, as PickyRecentPickleFolderPickerView has it
-        .frame(width: 286)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Colors.surface1)) // design-token-exception: popover fixture copied from PickyMeetingHUDRenderGalleryTests.newMenu
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1)) // design-token-exception: popover fixture copied from PickyMeetingHUDRenderGalleryTests.newMenu
-    }
-
-    private func entry(symbol: String, title: String, timer: String? = nil, live: Bool = false, dimmed: Bool = false) -> some View {
-        HStack(spacing: 6) {
-            Text(Image(systemName: symbol)).foregroundStyle(live ? DS.Colors.destructive : DS.Colors.accentText)
-            Text(verbatim: title).foregroundStyle(DS.Colors.accentText)
-            if let timer { Text(verbatim: timer).monospacedDigit().foregroundStyle(DS.Colors.destructiveText) }
-        }
-        .pickyFont(size: 13)
-        .frame(maxWidth: .infinity, minHeight: 28)
-        .padding(.vertical, 2) // design-token-exception: the entry's inset, as PickyRecentPickleFolderPickerView has it
-        .opacity(dimmed ? 0.4 : 1)
-    }
-
-    private func group(_ symbol: String, _ title: String) -> some View {
-        HStack(spacing: 6) {
-            Text(Image(systemName: symbol))
-            Text(verbatim: title)
-        }
-        .pickyFont(size: 11, weight: .medium)
-        .foregroundStyle(DS.Colors.textTertiary)
-    }
-
-    private func folder(_ name: String, _ parent: String, pinned: Bool) -> some View {
-        HStack(spacing: 9) {
-            Text(Image(systemName: pinned ? "folder.fill" : "folder"))
-                .pickyFont(size: 14, weight: .medium)
-                .foregroundStyle(DS.Colors.accentText)
-                .frame(width: 22, height: 22)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: name).pickyFont(size: 13, weight: .medium).foregroundStyle(DS.Colors.textPrimary)
-                Text(verbatim: parent).pickyFont(size: 11).foregroundStyle(DS.Colors.textSecondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.leading, 8) // design-token-exception: the folder row's inset, as PickyRecentPickleFolderRow has it
-        .padding(.vertical, 7) // design-token-exception: the folder row's inset, as PickyRecentPickleFolderRow has it
-    }
-}
-
-struct NewMenuPairScene: View {
-    var body: some View {
-        HStack(alignment: .top, spacing: 24) {
-            VStack(alignment: .leading, spacing: 6) {
-                caption("지금 화면")
-                PickyRecentPickleFolderPickerView(
-                    isPresented: .constant(true), pinnedPickleCwds: ["/Users/me/work/picky"],
-                    recentPickleCwds: ["/Users/me/work/billing", "/Users/me/work/landing"],
-                    onCreatePickleInRecentFolder: { _ in }, onChooseFolder: {}, onRemoveRecentPickleFolder: { _ in },
-                    onPinPickleFolder: { _ in }, onUnpinPickleFolder: { _ in }, onReorderPinnedPickleFolders: { _ in },
-                    availableSessionsForGroupCreation: [], onCreateGroup: { _, _, _ in },
-                    meetingEntry: PickyNewMenuMeetingEntry(state: .idle))
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Colors.surface1)) // design-token-exception: popover fixture copied from PickyMeetingHUDRenderGalleryTests.newMenu
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1)) // design-token-exception: popover fixture copied from PickyMeetingHUDRenderGalleryTests.newMenu
-            }
-            VStack(alignment: .leading, spacing: 6) { caption("제안: 평소"); NewMenuScene(isTalking: false) }
-            VStack(alignment: .leading, spacing: 6) { caption("제안: 가상 회의 중"); NewMenuScene(isTalking: true) }
-        }
-    }
-}
-
 // MARK: - Render
 
 struct SceneSpec {
@@ -1353,7 +1234,7 @@ struct SceneSpec {
                   note: "아젠다만 쓰면 시작할 수 있습니다. 상대는 '생각 정리 상대'가 기본이고, 말하는 방식은 마지막에 쓴 것을 기억합니다.",
                   view: AnyView(StartSheet(selected: "partner", mode: .pushToTalk, agenda: "유료 플랜 가격을 20% 올려도 되는지", context: nil)), hub: true),
             .init(id: "11-sheet-filled", title: "시작 시트: 상대와 자료를 정했을 때",
-                  note: "고른 상대가 어떻게 말하는지 칩 아래 한 줄로 보입니다. 저장해 둔 상대('깐깐한 CFO')는 프리셋 뒤에 나옵니다. 링크는 대화를 시작하면서 읽고, 다 읽기 전에도 대화는 시작됩니다.",
+                  note: "고른 상대가 어떻게 말하는지 칩 아래 한 줄로 보입니다. 새로 만든 상대('깐깐한 CFO')는 목록 끝에 나옵니다. 링크는 대화를 시작하면서 읽고, 다 읽기 전에도 대화는 시작됩니다.",
                   view: AnyView(StartSheet(
                     selected: "devil", mode: .handsFree, agenda: "유료 플랜 가격을 20% 올려도 되는지",
                     context: "지난 분기 고객 인터뷰 10건을 근거로 삼고 있어요.\nhttps://www.notion.so/orbitlab/pricing-interviews-q3",
@@ -1383,9 +1264,6 @@ struct SceneSpec {
             .init(id: "23-dock-horizontal", title: "가로 도크: 가상 회의 칸과 이름 줄",
                   note: "가로 도크에서는 맨 앞 칸에 아이콘만 서고, 칸에 포인터를 올리면 위 이름 줄에 제목, 상태, 버튼이 나옵니다. 이름 줄은 이미 포인터에 답한 것이라 버튼이 바로 보입니다.",
                   view: AnyView(HorizontalDockScene()), hub: false),
-            .init(id: "24-dock-new-menu", title: "도크 '새로 만들기': 가상 회의 항목",
-                  note: "'회의 기록 시작' 아래에 '가상 회의 시작'을 둡니다. 누르면 Hub의 시작 시트가 열립니다. 가상 회의 중에는 같은 자리가 '가상 회의 열기'가 되고, 마이크를 함께 쓸 수 없는 회의 기록은 흐려집니다.",
-                  view: AnyView(NewMenuPairScene()), hub: false),
             .init(id: "34-card-finished", title: "회의 카드: 끝난 뒤",
                   note: "정리와 할 일은 지금 회의 카드와 같고, 그 사이에 피드백이 들어갑니다. '이어서 대화'로 끝난 회의를 다시 엽니다.",
                   view: AnyView(FinishedCard()), hub: false),
@@ -1405,7 +1283,7 @@ struct SceneSpec {
                   note: "대화 중(빨간 말풍선), 잠시 멈춤, 정리하는 중, 안 읽은 정리(파란 점), 읽은 정리. 마지막 줄은 녹음한 회의입니다.",
                   view: AnyView(ListStatesScene()), hub: true, sized: true),
             .init(id: "50-persona-manager", title: "상대 관리",
-                  note: "시작 시트의 '상대 관리'로 엽니다. 내가 만든 상대는 고치거나 지우고, 기본 상대는 복사해서 고칩니다.",
+                  note: "시작 시트의 '상대 관리'로 엽니다. 처음 들어 있는 여섯 상대도 내가 만든 상대와 똑같이 고치고 지울 수 있습니다. 새로 만든 상대는 목록 끝에 붙습니다.",
                   view: AnyView(PersonaManagerSheet()), hub: true),
             .init(id: "51-persona-editor", title: "상대 고치기",
                   note: "시작 시트의 빠른 만들기는 설명만 묻고, 여기서는 대화를 여는 쪽과 피드백에서 볼 것까지 정합니다.",

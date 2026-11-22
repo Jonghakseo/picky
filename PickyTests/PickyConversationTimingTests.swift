@@ -112,14 +112,23 @@ struct PickyConversationTimingTests {
         #expect(detector.check(at: 8) == .words(text: "맞아", start: 6, end: 6.5))
     }
 
-    /// The recognizer's range opens where the previous utterance ended, long before an answer given after the other side's
-    /// reply (m_5479cb75d5: an answer begun at 0:50 was written at 0:42, the start of the reply's last sentence).
-    @Test func anUtteranceStartsNoEarlierThanShortlyBeforeItsFirstWordsArrived() {
+    /// An unsettled result's range opens where the previous utterance ended, long before an answer given after the other
+    /// side's reply; a settled one starts at its words (m_5479cb75d5: an answer begun at 0:50 was written at 0:42, the start
+    /// of the reply's last sentence; the numbers are the recognizer's for that answer).
+    @Test func anUtteranceStartsWhereItsSettledWordsBegin() {
         let detector = Detector()
-        #expect(detector.observe(text: "지금은", isFinal: false, start: 26, end: 51.4, heardAt: 51.5, at: 0))
-        _ = detector.observe(text: "지금은 싸인테일러", isFinal: true, start: 26, end: 54, heardAt: 54.2, at: 0.5)
+        #expect(detector.observe(text: "지금은", isFinal: false, start: 25.44, end: 51.4, heardAt: 51.5, at: 0))
+        _ = detector.observe(text: "지금은 싸인테일러 가 봤고", isFinal: true, start: 50.46, end: 57.6, heardAt: 58, at: 0.5)
+        _ = detector.observe(text: "맞고", isFinal: true, start: 57.84, end: 65.52, heardAt: 66, at: 0.9)
 
-        #expect(detector.check(at: 2) == .words(text: "지금은 싸인테일러", start: 50, end: 54))
+        #expect(detector.check(at: 3) == .words(text: "지금은 싸인테일러 가 봤고 맞고", start: 50.46, end: 65.52))
+    }
+
+    @Test func wordsCutOffBeforeTheySettleStartShortlyBeforeTheyArrived() {
+        let detector = Detector()
+        #expect(detector.observe(text: "지금은", isFinal: false, start: 25.44, end: 51.4, heardAt: 51.5, at: 0))
+
+        #expect(detector.finishNow() == .words(text: "지금은", start: 50, end: 51.4))
     }
 
     // MARK: Five quiet minutes (hands-free)

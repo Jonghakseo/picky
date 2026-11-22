@@ -26,3 +26,27 @@ swiftc -O tools/meeting-spike/probes.swift -o /tmp/vmspike/probes
 ```
 
 이 도구가 재지 않는 것: 내가 말하는 동안 Picky가 같이 말할 때 내 목소리가 얼마나 남는지(사람이 필요하다), 말의 끝을 찾는 데 걸리는 시간, 내 말이 끝난 뒤 첫 소리까지의 시간.
+
+## 녹음으로 듣기 다시 돌리기 (`listen-probe`)
+
+핸즈프리가 무엇을 들었을지를 마이크 없이 본다. 가상 회의의 마이크 트랙(`<회의 폴더>/audio/mic.m4a`)을 리스너와 같은 설정의 `SpeechAnalyzer`에 넣고, 확정 결과 전부와 글자가 없는 결과를 찍는다. 소리를 내지 않고 마이크도 열지 않는다.
+
+```bash
+swiftc -parse-as-library -O tools/virtual-meeting-spike/listen-probe.swift -o /tmp/vmspike/listen-probe
+/tmp/vmspike/listen-probe "<mic.m4a>" none     # 인식기만
+/tmp/vmspike/listen-probe "<mic.m4a>" high     # 음성 감지기(SpeechDetector)를 앞에 둠: low | medium | high
+```
+
+2026-11-22, 회의 `m_5479cb75d5`(핸즈프리 3분 26초, macOS 27.0.1, 내장 마이크와 스피커)의 결과. 속도 3배와 8배에서 같았다.
+
+| 음성 감지기 | 글자 없는 확정 결과(".") | 사용자의 말 |
+| --- | --- | --- |
+| 없음 | 2 (실제 회의에 찍힌 두 줄과 같은 구간) | 모두 받아 적음 |
+| low | 3 | "네" 한 마디가 빠짐 |
+| medium (Apple 권장) | 1 | "네 아니" 두 마디가 빠짐 |
+| high | 0 | "네" 한 마디가 빠짐 |
+
+"."의 구간은 두 번 모두 상대의 문장이 끝난 시각에서 끝난다. 음성 처리가 지우고 남은 상대 목소리(-41dB 아래)를 인식기가 받아 적으려다 구두점만 낸 것이다. [`SensitivityLevel`](https://developer.apple.com/documentation/speech/speechdetector/sensitivitylevel)은 높을수록 말이 아닌 소리를 더 많이 버린다. 리스너는 `high`를 쓴다. Apple은 감지기가 말이 든 소리를 버리면 받아쓰기가 나빠질 수 있다고 적었다([SpeechDetector](https://developer.apple.com/documentation/speech/speechdetector)). 이 표는 한 사람, 한 방, 한 번의 녹음이다.
+
+같은 출력에서, 확정 결과의 구간은 말이 시작한 곳에서 시작하고(0:50.46) 확정 전 결과의 구간은 앞 확정 결과가 끝난 곳에서 시작한다(0:25.44).
+

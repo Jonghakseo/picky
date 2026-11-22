@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-virtual-start-003",
+  "protocolVersion": "2026-08-25",
+  "type": "startVirtualMeeting",
+  "title": "이직 고민",
+  "mode": "pushToTalk"
+}

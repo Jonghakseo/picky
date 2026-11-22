@@ -1,0 +1,11 @@
+{
+  "id": "meeting-cmd-utterance-001",
+  "protocolVersion": "2026-08-25",
+  "type": "submitMeetingUtterance",
+  "meetingId": "m_virtual01",
+  "generation": 1,
+  "turn": 3,
+  "text": "결제 시스템을 다시 설계할 때 가장 먼저 본 건 장애가 어디서 났는지였어요.",
+  "startMs": 95000,
+  "endMs": 101200
+}

@@ -4,10 +4,13 @@ import type {
   MeetingAttendee,
   MeetingAudioRole,
   MeetingEvent,
+  MeetingPersona,
   MeetingSegment,
   MeetingSettings,
   MeetingSource,
   MeetingStatus,
+  MeetingTalkMode,
+  MeetingVirtualPersona,
   MeetingVoiceName,
 } from "../domain/meeting.js";
 import { MeetingVoiceNameSchema } from "../domain/meeting.js";
@@ -19,6 +22,16 @@ import { parseMeetingReference } from "../domain/meeting-reference.js";
 export interface LiveCandidate {
   atMs: number;
   title: string;
+}
+
+/** What a virtual meeting keeps beside a recorded one's fields: the persona it started with, how the user talks, and where the talk is. */
+export interface MeetingVirtualRecord extends MeetingVirtualPersona {
+  mode: MeetingTalkMode;
+  personaName: string;
+  /** Paused because nobody spoke for a while, not by the user. */
+  pausedBySilence: boolean;
+  /** The last turn the Host wrote an utterance for (0: none yet). */
+  lastTurn: number;
 }
 
 /** One row of `meetings`, with times as epoch milliseconds. */
@@ -60,6 +73,8 @@ export interface MeetingRecord {
   location?: string;
   /** The number of voices the user chose for the diarizer, 0 for "count them yourself"; absent while the attendee list decides. */
   speakerCount?: number;
+  /** Only on a virtual meeting (`source: "virtual"`). */
+  virtual?: MeetingVirtualRecord;
   createdAt: number;
   updatedAt: number;
 }
@@ -93,6 +108,10 @@ export type MeetingPatch = Partial<{
   attendees: MeetingAttendee[] | null;
   location: string | null;
   speakerCount: number | null;
+  /** A virtual meeting's talk mode, its silence pause, and its last turn. */
+  talkMode: MeetingTalkMode;
+  pausedBySilence: boolean;
+  lastTurn: number;
   updatedAt: number;
 }>;
 
@@ -124,8 +143,14 @@ const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" |
   attendees: { column: "attendees", kind: "json" },
   location: { column: "location", kind: "text" },
   speakerCount: { column: "speaker_count", kind: "number" },
+  talkMode: { column: "virtual_mode", kind: "text" },
+  pausedBySilence: { column: "paused_by_silence", kind: "boolean" },
+  lastTurn: { column: "last_turn", kind: "number" },
   updatedAt: { column: "updated_at", kind: "number" },
 };
+
+/** `meetings.source` has a CHECK older than `virtual`: a virtual meeting is stored as `recorded` and told apart by `virtual_mode`. */
+const storedSource = (source: MeetingSource): MeetingSource => (source === "virtual" ? "recorded" : source);
 
 export interface MeetingEventRecord extends MeetingEvent {
   version: number;
@@ -172,6 +197,8 @@ export interface MeetingNotesRecord {
   meetingId: string;
   summary: string;
   decisions: string[];
+  /** A virtual meeting's feedback to the user (Markdown). */
+  feedback?: string;
   runId: string;
   createdAt: number;
 }
@@ -296,7 +323,48 @@ function meetingFromRow(row: SqlRow): MeetingRecord {
   if (location !== undefined) record.location = location;
   const speakerCount = optionalInteger(row, "speaker_count");
   if (speakerCount !== undefined) record.speakerCount = speakerCount;
-  return record;
+  return Object.assign(record, virtualFields(row));
+}
+
+/** What a virtual meeting's row adds: its source and its `virtual` fields. Nothing for any other meeting. */
+function virtualFields(row: SqlRow): Pick<MeetingRecord, "source" | "virtual"> | Record<string, never> {
+  const virtual = virtualFromRow(row);
+  return virtual ? { source: "virtual", virtual } : {};
+}
+
+/** A row with `virtual_mode` is a virtual meeting's. */
+function virtualFromRow(row: SqlRow): MeetingVirtualRecord | undefined {
+  const mode = optionalText(row, "virtual_mode");
+  if (mode === undefined) return undefined;
+  const personaId = optionalText(row, "persona_id");
+  return {
+    mode: mode as MeetingTalkMode,
+    personaName: optionalText(row, "persona_name") ?? "Picky",
+    ...(personaId !== undefined ? { id: personaId } : {}),
+    description: optionalText(row, "persona_description") ?? "",
+    opens: optionalText(row, "persona_opens") === "persona" ? "persona" : "me",
+    feedback: optionalText(row, "persona_feedback") ?? "",
+    pausedBySilence: integer(row, "paused_by_silence") === 1,
+    lastTurn: integer(row, "last_turn"),
+  };
+}
+
+/** The virtual columns of `insertMeeting`, in its order; all empty for a meeting that is not virtual. */
+function virtualColumns(virtual: MeetingVirtualRecord | undefined): Array<string | number | null> {
+  if (!virtual) return [null, null, null, null, null, null, 0, 0];
+  return [virtual.mode, virtual.id ?? null, virtual.personaName, virtual.description, virtual.opens, virtual.feedback, virtual.pausedBySilence ? 1 : 0, virtual.lastTurn];
+}
+
+function personaFromRow(row: SqlRow): MeetingPersona {
+  return {
+    id: text(row, "id"),
+    name: text(row, "name"),
+    description: text(row, "description"),
+    opens: text(row, "opens") === "me" ? "me" : "persona",
+    feedback: text(row, "feedback"),
+    createdAt: new Date(integer(row, "created_at")).toISOString(),
+    updatedAt: new Date(integer(row, "updated_at")).toISOString(),
+  };
 }
 
 function eventFromRow(row: SqlRow): MeetingEventRecord {
@@ -448,13 +516,15 @@ export class MeetingStore {
   insertMeeting(record: MeetingRecord): void {
     this.db.prepare(`INSERT INTO meetings (
       id, title, title_set, source, status, generation, started_at, ended_at, duration_ms, content_hash, bytes, interrupted, awaiting_capture,
-      wait_reason, wait_resume_at, failure, visible_run_id, transcriber, notes_unread, next_action_number, auto_record, briefing_item_id, live_candidates, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-      record.id, record.title, record.titleSet ? 1 : 0, record.source, record.status, record.generation,
+      wait_reason, wait_resume_at, failure, visible_run_id, transcriber, notes_unread, next_action_number, auto_record, briefing_item_id, live_candidates, created_at, updated_at,
+      virtual_mode, persona_id, persona_name, persona_description, persona_opens, persona_feedback, paused_by_silence, last_turn
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      record.id, record.title, record.titleSet ? 1 : 0, storedSource(record.source), record.status, record.generation,
       record.startedAt ?? null, record.endedAt ?? null, record.durationMs ?? null, record.contentHash ?? null, record.bytes,
       record.interrupted ? 1 : 0, record.awaitingCapture ? 1 : 0, record.waitReason ?? null, record.waitResumeAt ?? null,
       record.failure ?? null, record.visibleRunId ?? null, record.transcriber ?? null, record.notesUnread ? 1 : 0,
       record.nextActionNumber, record.autoRecord ? 1 : 0, record.briefingItemId ?? null, JSON.stringify(record.liveCandidates ?? []), record.createdAt, record.updatedAt,
+      ...virtualColumns(record.virtual),
     );
   }
 
@@ -465,7 +535,8 @@ export class MeetingStore {
       if (value === undefined) continue;
       const spec = PATCH_COLUMNS[field];
       assignments.push(`${spec.column} = ?`);
-      values.push(spec.kind === "boolean" ? (value ? 1 : 0) : spec.kind === "json" ? (value === null ? null : JSON.stringify(value)) : (value as string | number | null));
+      values.push(spec.kind === "boolean" ? (value ? 1 : 0) : spec.kind === "json" ? (value === null ? null : JSON.stringify(value))
+        : field === "source" ? storedSource(value as MeetingSource) : (value as string | number | null));
     }
     if (assignments.length === 0) return;
     this.db.prepare(`UPDATE meetings SET ${assignments.join(", ")} WHERE id = ?`).run(...values, id);
@@ -722,6 +793,7 @@ export class MeetingStore {
       meetingId,
       summary: text(row, "summary"),
       decisions: JSON.parse(text(row, "decisions")) as string[],
+      ...(optionalText(row, "feedback") !== undefined ? { feedback: optionalText(row, "feedback")! } : {}),
       runId: text(row, "run_id"),
       createdAt: integer(row, "created_at"),
     };
@@ -733,10 +805,34 @@ export class MeetingStore {
   }
 
   saveNotes(notes: MeetingNotesRecord): void {
-    this.db.prepare(`INSERT INTO meeting_notes (meeting_id, summary, decisions, run_id, created_at) VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT (meeting_id) DO UPDATE SET summary = excluded.summary, decisions = excluded.decisions, run_id = excluded.run_id,
-      created_at = excluded.created_at`)
-      .run(notes.meetingId, notes.summary, JSON.stringify(notes.decisions), notes.runId, notes.createdAt);
+    this.db.prepare(`INSERT INTO meeting_notes (meeting_id, summary, decisions, feedback, run_id, created_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (meeting_id) DO UPDATE SET summary = excluded.summary, decisions = excluded.decisions, feedback = excluded.feedback,
+      run_id = excluded.run_id, created_at = excluded.created_at`)
+      .run(notes.meetingId, notes.summary, JSON.stringify(notes.decisions), notes.feedback ?? null, notes.runId, notes.createdAt);
+  }
+
+  // MARK: Personas
+
+  /** Every persona, oldest first: the order the user added them in. */
+  personas(): MeetingPersona[] {
+    return (this.db.prepare("SELECT * FROM meeting_personas ORDER BY created_at, rowid").all() as SqlRow[]).map(personaFromRow);
+  }
+
+  getPersona(id: string): MeetingPersona | undefined {
+    const row = this.db.prepare("SELECT * FROM meeting_personas WHERE id = ?").get(id) as SqlRow | undefined;
+    return row ? personaFromRow(row) : undefined;
+  }
+
+  /** Adds the persona or replaces the one with its id; `createdAt` of an existing one stays. */
+  savePersona(persona: { id: string; name: string; description: string; opens: "persona" | "me"; feedback: string; createdAt: number; updatedAt: number }): void {
+    this.db.prepare(`INSERT INTO meeting_personas (id, name, description, opens, feedback, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET name = excluded.name, description = excluded.description, opens = excluded.opens, feedback = excluded.feedback,
+      updated_at = excluded.updated_at`)
+      .run(persona.id, persona.name, persona.description, persona.opens, persona.feedback, persona.createdAt, persona.updatedAt);
+  }
+
+  deletePersona(id: string): boolean {
+    return Number(this.db.prepare("DELETE FROM meeting_personas WHERE id = ?").run(id).changes) > 0;
   }
 
   // MARK: Actions

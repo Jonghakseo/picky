@@ -1,0 +1,25 @@
+{
+  "id": "meeting-cmd-virtual-start-001",
+  "protocolVersion": "2026-08-25",
+  "type": "startVirtualMeeting",
+  "title": "시니어 백엔드 면접 연습",
+  "persona": {
+    "name": "까다로운 면접관",
+    "description": "시니어 채용 면접관. 답의 근거를 끝까지 파고든다.",
+    "opens": "persona",
+    "feedback": "답의 구조와 근거를 봐 줘"
+  },
+  "savePersona": true,
+  "context": "다음 주 화요일 2차 면접. 지원 회사 채용 공고: https://example.com/jobs/123",
+  "materials": [
+    "https://example.com/my-resume",
+    "지난 프로젝트: 결제 시스템 재설계, 장애율 40% 감소"
+  ],
+  "mode": "handsFree",
+  "callerContext": {
+    "bindingId": "binding-main-1",
+    "sessionId": "main",
+    "piSessionId": "pi-main-1",
+    "generation": 3
+  }
+}

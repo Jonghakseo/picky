@@ -595,12 +595,15 @@ export class MeetingPlanner {
     this.port.changed();
   }
 
-  /** Earlier meetings with an attendee in common or a similar title that have notes, newest first, up to five. */
+  /**
+   * Earlier meetings with an attendee in common or a similar title that have notes, newest first, up to five. A virtual meeting is a
+   * practice talk with a persona, not a meeting held: its notes would read as decisions the attendees made.
+   */
   private pastMeetings(record: MeetingRecord, event: { title: string; attendees: MeetingAttendee[] }): Array<{ title: string; date: string; summary: string; openActions: string[] }> {
     const events = this.store.allEvents();
     const found: Array<{ at: number; title: string; summary: string; openActions: string[] }> = [];
     for (const other of this.store.listMeetings()) {
-      if (other.id === record.id || other.source === "planned") continue;
+      if (other.id === record.id || other.source === "planned" || other.virtual) continue;
       const notes = this.store.getNotes(other.id);
       if (!notes) continue;
       const otherEvent = events.get(other.id);

@@ -26,7 +26,8 @@ CONSTANTS
 \*           user asked to end, the Host takes no more reports; a resume or a continue never starts a reply.
 \* "tagged": sentences carry their turn and the app drops another turn's; a pause cancels the reply being written; reports
 \*           are taken until the app says the capture finished.
-\* "full":   "tagged", and a resume or a continue answers the user's last utterance when nothing answered it.
+\* "full":   "tagged", and a resume or a continue answers the user's last utterance when nothing answered it, or asks again for
+\*           the persona's opening when it opens the meeting and nothing is in the transcript yet.
 TurnTag == MODE # "draft"
 CancelOnPause == MODE # "draft"
 ReportsWhileStopping == MODE # "draft"
@@ -43,23 +44,26 @@ VARIABLES
   aQueued,    \* sentences of the reply that arrived and are not played to the end yet (the one playing included)
   aDone,      \* the reply's end arrived
   aErr,       \* the turn whose reply failed in front of the user (0: none; the opening's failure counts as none)
+  oErr,       \* ghost: the opening's reply failed in front of the user
   toHost, toApp,
   heard,      \* ghost: per turn, how many sentences the user heard (to the end, or until cut)
   pauses, conts, crashes,
   stale       \* ghost: the app played a sentence that answers another turn
 
-vars == <<hStatus, hGen, hTurn, hOn, hRTurn, hRSent, tr, aState, aGen, aTurn, aQueued, aDone, aErr, toHost, toApp, heard, pauses, conts, crashes, stale>>
+vars == <<hStatus, hGen, hTurn, hOn, hRTurn, hRSent, tr, aState, aGen, aTurn, aQueued, aDone, aErr, oErr, toHost, toApp, heard, pauses, conts, crashes, stale>>
 
 Turns == 0..MAX_TURN
 Msg(k, g, t, x) == [k |-> k, g |-> g, t |-> t, x |-> x]
 Pending == tr # <<>> /\ tr[Len(tr)].who = "me"
+\* A reply is owed: to the user's last words, or the opening of a persona that opens and was not heard yet.
+Owed == Pending \/ (OPENS /\ tr = <<>>)
 Live == hStatus \in {"recording", "paused", "stopping"}
 
 Init ==
   /\ hStatus = "recording" /\ hGen = 1 /\ hTurn = 0
   /\ hOn = OPENS /\ hRTurn = 0 /\ hRSent = 0
   /\ tr = <<>>
-  /\ aState = "off" /\ aGen = 0 /\ aTurn = 0 /\ aQueued = 0 /\ aDone = FALSE /\ aErr = 0
+  /\ aState = "off" /\ aGen = 0 /\ aTurn = 0 /\ aQueued = 0 /\ aDone = FALSE /\ aErr = 0 /\ oErr = FALSE
   /\ toHost = <<>> /\ toApp = <<Msg("start", 1, 0, OPENS)>>
   /\ heard = [t \in Turns |-> 0]
   /\ pauses = 0 /\ conts = 0 /\ crashes = 0 /\ stale = FALSE
@@ -68,7 +72,7 @@ Init ==
 HostTake(k) == toHost # <<>> /\ Head(toHost).k = k
 Rest == Tail(toHost)
 hUnchangedReply == UNCHANGED <<hOn, hRTurn, hRSent>>
-aUnchanged == UNCHANGED <<aState, aGen, aTurn, aQueued, aDone, aErr, heard, stale>>
+aUnchanged == UNCHANGED <<aState, aGen, aTurn, aQueued, aDone, aErr, oErr, heard, stale>>
 counters == <<pauses, conts, crashes>>
 
 \* submitMeetingUtterance: the words are kept whenever the meeting is still live (they are in the recording); a reply is
@@ -118,7 +122,7 @@ HResume ==
   /\ HostTake("resume")
   /\ toHost' = Rest
   /\ IF hStatus = "paused" THEN
-       LET answer == PendingOnResume /\ Pending IN
+       LET answer == PendingOnResume /\ Owed IN
        /\ hStatus' = "recording"
        /\ IF answer THEN hOn' = TRUE /\ hRTurn' = hTurn /\ hRSent' = 0 ELSE hUnchangedReply
        /\ toApp' = Append(toApp, Msg("resumeReq", hGen, hTurn, answer))
@@ -146,7 +150,7 @@ HContinue ==
   /\ HostTake("continue")
   /\ toHost' = Rest
   /\ IF hStatus = "ready" THEN
-       LET answer == PendingOnResume /\ Pending IN
+       LET answer == PendingOnResume /\ Owed IN
        /\ hStatus' = "recording" /\ hGen' = hGen + 1
        /\ IF answer THEN hOn' = TRUE /\ hRTurn' = hTurn /\ hRSent' = 0 ELSE hUnchangedReply
        /\ toApp' = Append(toApp, Msg("start", hGen + 1, hTurn, answer))
@@ -190,7 +194,7 @@ AStart ==
   /\ LET m == Head(toApp) IN
      /\ aGen' = m.g /\ aTurn' = m.t
      /\ aState' = IF m.x THEN "thinking" ELSE "listening"
-  /\ aQueued' = 0 /\ aDone' = FALSE /\ aErr' = 0
+  /\ aQueued' = 0 /\ aDone' = FALSE /\ aErr' = 0 /\ oErr' = FALSE
   /\ toApp' = Tail(toApp)
   /\ UNCHANGED <<toHost, heard, stale, counters>> /\ hUnchanged
 
@@ -201,7 +205,7 @@ APauseReq ==
        /\ toHost' = toHost \o CutReport /\ heard' = CutHeard
        /\ aState' = "paused" /\ aQueued' = 0 /\ aDone' = FALSE
      ELSE UNCHANGED <<toHost, heard, aState, aQueued, aDone>>
-  /\ UNCHANGED <<aGen, aTurn, aErr, stale, counters>> /\ hUnchanged
+  /\ UNCHANGED <<aGen, aTurn, aErr, oErr, stale, counters>> /\ hUnchanged
 
 AResumeReq ==
   /\ AppTake("resumeReq")
@@ -211,7 +215,7 @@ AResumeReq ==
        /\ aTurn' = m.t /\ aState' = IF m.x THEN "thinking" ELSE "listening"
        /\ aQueued' = 0 /\ aDone' = FALSE
      ELSE UNCHANGED <<aTurn, aState, aQueued, aDone>>
-  /\ UNCHANGED <<aGen, aErr, toHost, heard, stale, counters>> /\ hUnchanged
+  /\ UNCHANGED <<aGen, aErr, oErr, toHost, heard, stale, counters>> /\ hUnchanged
 
 AStopReq ==
   /\ AppTake("stopReq")
@@ -221,7 +225,7 @@ AStopReq ==
        /\ heard' = CutHeard
        /\ aState' = "off" /\ aQueued' = 0 /\ aDone' = FALSE
      ELSE UNCHANGED <<toHost, heard, aState, aQueued, aDone>>
-  /\ UNCHANGED <<aGen, aTurn, aErr, stale, counters>> /\ hUnchanged
+  /\ UNCHANGED <<aGen, aTurn, aErr, oErr, stale, counters>> /\ hUnchanged
 
 Accepts(m) == m.g = aGen /\ Talking /\ (~TurnTag \/ m.t = aTurn)
 
@@ -233,7 +237,7 @@ AText ==
        /\ aState' = "speaking" /\ aQueued' = aQueued + 1
        /\ stale' = (stale \/ m.t # aTurn)
      ELSE UNCHANGED <<aState, aQueued, stale>>
-  /\ UNCHANGED <<aGen, aTurn, aDone, aErr, toHost, heard, counters>> /\ hUnchanged
+  /\ UNCHANGED <<aGen, aTurn, aDone, aErr, oErr, toHost, heard, counters>> /\ hUnchanged
 
 ADone ==
   /\ AppTake("done")
@@ -242,7 +246,7 @@ ADone ==
      IF Accepts(m) THEN
        IF aQueued = 0 THEN aState' = "listening" /\ aDone' = FALSE ELSE aDone' = TRUE /\ aState' = aState
      ELSE UNCHANGED <<aState, aDone>>
-  /\ UNCHANGED <<aGen, aTurn, aQueued, aErr, toHost, heard, stale, counters>> /\ hUnchanged
+  /\ UNCHANGED <<aGen, aTurn, aQueued, aErr, oErr, toHost, heard, stale, counters>> /\ hUnchanged
 
 \* The reply failed. With nothing left to play the user gets their turn back and sees the failure; otherwise that happens when the
 \* last sentence that did arrive has played.
@@ -252,8 +256,9 @@ AErr ==
   /\ LET m == Head(toApp) IN
      IF Accepts(m) THEN
        /\ aErr' = aTurn
+       /\ oErr' = (oErr \/ aTurn = 0)
        /\ IF aQueued = 0 THEN aState' = "listening" /\ aDone' = FALSE ELSE aDone' = TRUE /\ aState' = aState
-     ELSE UNCHANGED <<aState, aDone, aErr>>
+     ELSE UNCHANGED <<aState, aDone, aErr, oErr>>
   /\ UNCHANGED <<aGen, aTurn, aQueued, toHost, heard, stale, counters>> /\ hUnchanged
 
 \* A sentence played to its end.
@@ -263,7 +268,7 @@ ASentenceEnds ==
   /\ heard' = [heard EXCEPT ![aTurn] = @ + 1]
   /\ toHost' = Append(toHost, Msg("spoken", aGen, aTurn, FALSE))
   /\ IF aQueued = 1 /\ aDone THEN aState' = "listening" /\ aDone' = FALSE ELSE UNCHANGED <<aState, aDone>>
-  /\ UNCHANGED <<aGen, aTurn, aErr, toApp, stale, counters>> /\ hUnchanged
+  /\ UNCHANGED <<aGen, aTurn, aErr, oErr, toApp, stale, counters>> /\ hUnchanged
 
 \* The user finished saying something (the key came up, the end of speech was found, or a typed line was sent). While the
 \* persona is thinking or speaking this is talking over it: the reply is cancelled first.
@@ -274,7 +279,7 @@ USpeak ==
                 \o <<Msg("utter", aGen, aTurn + 1, FALSE)>>
   /\ heard' = CutHeard
   /\ aTurn' = aTurn + 1 /\ aState' = "thinking" /\ aQueued' = 0 /\ aDone' = FALSE
-  /\ UNCHANGED <<aGen, aErr, toApp, stale, counters>> /\ hUnchanged
+  /\ UNCHANGED <<aGen, aErr, oErr, toApp, stale, counters>> /\ hUnchanged
 
 \* The user started to speak over the persona and the speech stopped (hands-free); what they say comes later, or never.
 UCutIn ==
@@ -282,7 +287,7 @@ UCutIn ==
   /\ toHost' = toHost \o CutReport \o <<Msg("cancel", aGen, aTurn, FALSE)>>
   /\ heard' = CutHeard
   /\ aState' = "listening" /\ aQueued' = 0 /\ aDone' = FALSE
-  /\ UNCHANGED <<aGen, aTurn, aErr, toApp, stale, counters>> /\ hUnchanged
+  /\ UNCHANGED <<aGen, aTurn, aErr, oErr, toApp, stale, counters>> /\ hUnchanged
 
 \* Buttons, the CLI, and the silence timer all send the same commands.
 UPause ==
@@ -308,7 +313,7 @@ UCrash ==
   /\ crashes' = crashes + 1
   /\ aState' = "off" /\ aQueued' = 0 /\ aDone' = FALSE
   /\ toApp' = <<>> /\ toHost' = Append(toHost, Msg("workerBack", 0, 0, FALSE))
-  /\ UNCHANGED <<pauses, conts, aGen, aTurn, aErr, heard, stale>> /\ hUnchanged
+  /\ UNCHANGED <<pauses, conts, aGen, aTurn, aErr, oErr, heard, stale>> /\ hUnchanged
 
 Next ==
   \/ HUtter \/ HSpoken \/ HCancel \/ HPause \/ HResume \/ HStop \/ HFinished \/ HContinue \/ HWorkerBack
@@ -332,9 +337,11 @@ NoStuckWaiting ==
             /\ ~(aState = "speaking" /\ aQueued = 0)
             /\ hStatus # "stopping"
 
-\* While the meeting records and the app listens, the user's last utterance was answered, unless its reply failed in front of them.
+\* While the meeting records and the app listens, the user's last utterance was answered, unless its reply failed in front of them;
+\* and a persona that opens the meeting was heard, unless its opening failed in front of them.
 NoUnanswered ==
-  (AtRest /\ hStatus = "recording" /\ aState = "listening" /\ Pending) => aErr = tr[Len(tr)].turn
+  /\ (AtRest /\ hStatus = "recording" /\ aState = "listening" /\ Pending) => aErr = tr[Len(tr)].turn
+  /\ (AtRest /\ hStatus = "recording" /\ aState = "listening" /\ OPENS) => (tr # <<>> \/ oErr)
 
 \* When the notes are written, the transcript holds every sentence the user heard.
 HeardIsWritten ==

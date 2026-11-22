@@ -500,17 +500,29 @@ describe("briefings", () => {
   });
 
   /** A meeting that started and ended earlier, with notes and one action left open. */
-  function pastMeeting(id: string, title: string, attendees: Array<{ name: string; email?: string }>): void {
+  function pastMeeting(id: string, title: string, attendees: Array<{ name: string; email?: string }>, options: { virtual?: boolean } = {}): void {
     const store = new MeetingStore(database);
     store.insertMeeting({
-      id, title, titleSet: true, source: "recorded", status: "ready", generation: 1, startedAt: NOW - 24 * HOUR, bytes: 0, interrupted: false, awaitingCapture: false,
+      id, title, titleSet: true, source: options.virtual ? "virtual" : "recorded", status: "ready", generation: 1, startedAt: NOW - 24 * HOUR, bytes: 0, interrupted: false, awaitingCapture: false,
       nextActionNumber: 3, autoRecord: false, notesUnread: false, createdAt: NOW - 24 * HOUR, updatedAt: NOW - 23 * HOUR,
+      ...(options.virtual ? { virtual: { mode: "pushToTalk" as const, personaName: "파트너", description: "까다로운 파트너", opens: "me" as const, feedback: "", pausedBySilence: false, lastTurn: 3 } } : {}),
     });
-    store.setEvent(id, { title, start: at(-24 * HOUR), attendees, origin: "manual" });
+    if (!options.virtual) store.setEvent(id, { title, start: at(-24 * HOUR), attendees, origin: "manual" });
     store.saveNotes({ meetingId: id, summary: `${title}에서 가격을 정했어요.`, decisions: [], runId: "run-x", createdAt: NOW - 23 * HOUR });
     store.saveAction({ meetingId: id, number: 1, title: "가격표 보내기", owner: "me", status: "open", updatedAt: NOW });
     store.saveAction({ meetingId: id, number: 2, title: "끝난 일", owner: "me", status: "done", updatedAt: NOW });
   }
+
+  it("does not count a virtual meeting's practice talk among the earlier meetings", async () => {
+    pastMeeting("m_real", "Partner sync", [{ name: "누군가" }]);
+    pastMeeting("m_practice", "Partner sync", [], { virtual: true });
+    calendar.events = [event("soon", { title: "Partner sync: Q4", start: at(20 * MINUTE), end: at(50 * MINUTE) })];
+
+    await sync();
+
+    expect(briefer.requests).toHaveLength(1);
+    expect(briefer.requests[0]!.pastMeetings).toHaveLength(1);
+  });
 
   it("is written for a planned meeting with guests that starts soon, from earlier meetings with the same people or title, and arrives at the lead time", async () => {
     pastMeeting("m_same_person", "다른 제목의 지난 회의", [{ name: "김지원", email: "jiwon@example.com" }]);

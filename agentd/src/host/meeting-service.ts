@@ -23,6 +23,7 @@ import type {
   MeetingVoiceName,
 } from "../domain/meeting.js";
 import { meetingAttendees, meetingLocation, meetingSpeakerCount, otherAttendees } from "../domain/meeting.js";
+import { parseMeetingReference } from "../domain/meeting-reference.js";
 import type { LogField } from "../local-log.js";
 import {
   createMeetingFolder,
@@ -275,6 +276,7 @@ export class MeetingService {
         startSummary: (record) => this.startSummary(record),
         abortSummary: (meetingId) => this.abortSummary(meetingId),
         changed: () => { this.dirty = true; },
+        discard: (record) => this.remove(record, { dismiss: false }),
       },
     });
     this.importer = new MeetingImporter({
@@ -510,10 +512,9 @@ export class MeetingService {
 
     // Virtual meetings (`meeting-virtual.ts`): pause, resume, and end are the recording commands above.
     startVirtualMeeting: async (command, context) => ({ meeting: await this.virtual.start(command, context.remote === true) }),
-    continueVirtualMeeting: (command, context) => ({ meeting: this.virtual.continue(command, this.resolve(command.meetingId), context.remote === true) }),
+    continueVirtualMeeting: (command, context) => ({ meeting: this.virtual.continue(command, this.resolveVirtual(command.meetingId), context.remote === true) }),
     listMeetingPersonas: () => ({ personas: this.virtual.personas.list() }),
-    // The contract names the persona `id`, which is also the command's own id: every command carries one, so an id that is not a
-    // persona's adds one. Editing and deleting work when the client sends the persona's id as the command id (reported for unit T1).
+    // `personaId` names the persona to change or delete; `id` is the command's own.
     saveMeetingPersona: (command) => this.personasChanged(() => this.virtual.personas.save(command.persona, command.personaId)),
     deleteMeetingPersona: (command) => this.personasChanged(() => this.virtual.personas.delete(command.personaId)),
     seedMeetingPersonas: (command) => this.personasChanged(() => this.virtual.personas.seed(command.personas)),
@@ -652,6 +653,14 @@ export class MeetingService {
   private resolve(reference: string): MeetingRecord {
     const record = this.store.meetingByReference(reference);
     if (!record) throw new MeetingError("meetingNotFound", reference === "latest" ? "There is no recorded or imported meeting yet." : `Meeting not found: ${reference}`);
+    return record;
+  }
+
+  /** `latest` for `continueVirtualMeeting` is the most recently started virtual meeting; anything else resolves as `resolve` does. */
+  private resolveVirtual(reference: string): MeetingRecord {
+    if (parseMeetingReference(reference).meetingId !== "latest") return this.resolve(reference);
+    const record = this.store.latestVirtualMeeting();
+    if (!record) throw new MeetingError("meetingNotFound", "There is no virtual meeting yet.");
     return record;
   }
 
@@ -814,7 +823,7 @@ export class MeetingService {
     if (action === "pause") this.virtual.stopReply(record.id);
     const answer = action === "resume" && this.virtual.pending(updated);
     worker.sendWorkerEvent(this.captureEvent(updated, action, { replyPending: answer, offsetMs: 0 }));
-    if (answer) this.virtual.startReply(updated, updated.virtual!.lastTurn, false);
+    if (answer) this.virtual.answerPending(updated);
     return this.detail(this.store.getMeeting(record.id)!);
   }
 

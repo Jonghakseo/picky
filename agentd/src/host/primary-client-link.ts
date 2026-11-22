@@ -268,7 +268,8 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
   /**
    * Asks the primary for a virtual meeting's next words (`replyVirtualMeeting`) and hands each sentence to `onSentence` in order as
    * it arrives. Resolves after the primary says the reply is complete. Rejects at once when there is no connection or `signal` is
-   * already aborted; when the connection drops, the primary answers `ok: false`, or nothing arrives for `meetingReplyIdleTimeoutMs`.
+   * already aborted; when the connection drops, the primary answers `ok: false` or refuses the command (an `error` naming it), or
+   * nothing arrives for `meetingReplyIdleTimeoutMs`, which also sends `cancelVirtualMeetingReply`.
    * Aborting `signal` sends `cancelVirtualMeetingReply`, which stops the model call in the primary; no sentence is handed over after
    * it, and the promise rejects with an error named `AbortError`.
    */
@@ -288,7 +289,11 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
       };
       const arm = (): void => {
         clearTimeout(timer);
-        timer = setTimeout(() => settle(() => reject(new Error(`The primary sent nothing of the reply for ${Math.round(idleMs / 1000)} seconds.`))), idleMs);
+        timer = setTimeout(() => {
+          // Given up on: the model call still running in the primary is stopped too.
+          if (this.meetingReplies.has(id)) this.sendCommand({ type: "cancelVirtualMeetingReply", replyId: id });
+          settle(() => reject(new Error(`The primary sent nothing of the reply for ${Math.round(idleMs / 1000)} seconds.`)));
+        }, idleMs);
         timer.unref?.();
       };
       const onAbort = (): void => {
@@ -398,6 +403,21 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     else if (text.includes('"type":"pickleCreationRequested"')) this.readCreationRequest(text);
     else if (MEETING_REPLY_TYPES.some((type) => text.includes(`"type":"${type}"`))) this.readMeetingReply(text);
     else if (text.includes('"type":"virtualMeetingReply')) this.readVirtualMeetingReply(text);
+    else if (text.includes('"type":"error"')) this.readError(text);
+  }
+
+  /** The primary refused a command: a virtual meeting reply it names fails now instead of after the idle limit. */
+  private readError(text: string): void {
+    let frame: Record<string, unknown>;
+    try {
+      frame = JSON.parse(text) as typeof frame;
+    } catch {
+      return;
+    }
+    if (frame.type !== "error" || typeof frame.commandId !== "string") return;
+    const pending = this.meetingReplies.get(frame.commandId);
+    if (!pending) return;
+    pending.reject(new Error(typeof frame.message === "string" && frame.message ? `The primary refused the reply: ${frame.message}` : "The primary refused the reply."));
   }
 
   private readVirtualMeetingReply(text: string): void {

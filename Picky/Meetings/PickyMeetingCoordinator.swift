@@ -13,6 +13,13 @@
 //  a cancelled run reports nothing. The Host drops reports of an older generation (a deleted or
 //  re-transcribed meeting); this class does not second-guess that.
 //
+//  A capture request that carries `conversation` is a virtual meeting's (docs/virtual-meeting-implementation.md 6.6): it goes to the
+//  conversation engine instead of the recorder, on the same line, and is reported the same way. The Host's reply sentences join
+//  that line too, so a sentence never reaches an engine that has not started yet. What the engine hears and plays goes back to the
+//  Host in the order the engine produced it, and before the `finished` report (the model's `TranscriptInOrder` and `HeardIsWritten`).
+//  The Host lets one meeting use the microphone at a time; the coordinator still refuses a recording while a conversation runs and the
+//  other way round.
+//
 
 import Combine
 import Foundation
@@ -24,6 +31,16 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     nonisolated deinit {}
 
     let capture: any PickyMeetingCapturing
+    /// The virtual meeting's conversation engine.
+    let conversation: any PickyMeetingConversing
+
+    /// Where the running conversation's recording began, by meeting id: more than zero when a finished conversation was continued,
+    /// and the card shows the transcript's lines before it.
+    @Published private(set) var conversationOffsets: [String: Int] = [:]
+    /// How the running conversation talks; nil while none runs.
+    private(set) var conversationMode: PickyConversationMode?
+    /// The engine's utterances, heard sentences, and cancels on their way to the Host, one after another.
+    private var conversationReports: Task<Void, Never>?
 
     /// How far Groq got before its share ran out, by meeting id, for the card's "first N minutes done".
     @Published private(set) var groqFinishedMilliseconds: [String: Int] = [:]
@@ -50,18 +67,21 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         capture: any PickyMeetingCapturing,
         transcriber: any PickyMeetingTranscribing,
         groqProgress: PickyGroqProgressStore,
+        conversation: (any PickyMeetingConversing)? = nil,
         log: @escaping (String) -> Void = { _ in },
         now: @escaping () -> Date = { Date() },
         liveTextCheckInterval: Duration = .seconds(20)
     ) {
         self.store = store
         self.capture = capture
+        self.conversation = conversation ?? PickyMeetingConversation()
         self.transcriber = transcriber
         self.groqProgress = groqProgress
         self.log = log
         self.now = now
         self.liveTextCheckInterval = liveTextCheckInterval
         capture.onUnexpectedStop = { [weak self] error in self?.captureStoppedUnexpectedly(error) }
+        wireConversation()
         store.worker = self
     }
 
@@ -79,7 +99,20 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     // MARK: - PickyMeetingWorkerHandling
 
     func meetingCaptureRequested(_ request: PickyMeetingCaptureRequest) {
-        enqueueCapture { [self] in await handle(request) }
+        if request.conversation != nil {
+            enqueueCapture { [self] in await handleConversation(request) }
+        } else {
+            enqueueCapture { [self] in await handle(request) }
+        }
+    }
+
+    /// Waits behind the capture requests, so the sentences of a reply that started with a `start` or a `resume` reach the engine after it.
+    func meetingReplyChunk(_ chunk: PickyMeetingReplyChunk) {
+        enqueueCapture { [self] in
+            guard conversation.activeMeetingID == chunk.meetingId else { return }
+            conversation.receive(PickyConversationReplyChunk(
+                generation: chunk.generation, turn: chunk.turn, index: chunk.index, kind: PickyConversationReplyChunk.Kind(chunk.kind), text: chunk.text))
+        }
     }
 
     func meetingTranscriptionRequested(_ request: PickyMeetingTranscriptionRequest) {
@@ -134,6 +167,7 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         do {
             switch request.action {
             case .start:
+                if let talking = conversation.activeMeetingID { throw PickyMeetingCaptureError.alreadyRecording(meetingID: talking) }
                 finished.remove(Self.key(id, request.generation))
                 try await capture.start(meetingID: id, folder: URL(fileURLWithPath: request.folder, isDirectory: true))
                 generations[id] = request.generation
@@ -215,6 +249,148 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         }
     }
 
+    // MARK: - Virtual meetings
+
+    private func handleConversation(_ request: PickyMeetingCaptureRequest) async {
+        guard let talk = request.conversation else { return }
+        let id = request.meetingId
+        do {
+            switch request.action {
+            case .start:
+                if let recording = capture.activeMeetingID { throw PickyMeetingCaptureError.alreadyRecording(meetingID: recording) }
+                finished.remove(Self.key(id, request.generation))
+                let mode = PickyConversationMode(talk.mode)
+                try await conversation.start(PickyConversationStart(
+                    meetingID: id, generation: request.generation, folder: URL(fileURLWithPath: request.folder, isDirectory: true), mode: mode,
+                    personaName: talk.personaName, turn: talk.turn, replyPending: talk.replyPending, offsetMs: talk.offsetMs))
+                generations[id] = request.generation
+                conversationMode = mode
+                conversationOffsets[id] = talk.offsetMs
+                try await report(id, request.generation, .started)
+            case .pause:
+                guard conversation.activeMeetingID == id else { throw PickyMeetingCaptureError.notRecording }
+                await conversation.pause()
+                await conversationReports?.value
+                try await report(id, request.generation, .paused)
+            case .resume:
+                guard conversation.activeMeetingID == id else { throw PickyMeetingCaptureError.notRecording }
+                try await conversation.resume(turn: talk.turn, replyPending: talk.replyPending)
+                try await report(id, request.generation, .resumed)
+            case .stop:
+                try await stopConversation(request)
+            }
+        } catch {
+            log("meeting conversation \(request.action.rawValue) failed meeting=\(id): \(error)")
+            await reportFailure(id, request.generation, error)
+        }
+    }
+
+    private func stopConversation(_ request: PickyMeetingCaptureRequest) async throws {
+        let id = request.meetingId
+        guard !finished.contains(Self.key(id, request.generation)) else {
+            log("meeting conversation stop ignored, already finished meeting=\(id)")
+            return
+        }
+        let result: PickyMeetingCaptureResult
+        if conversation.activeMeetingID == id {
+            defer { endConversation(id) }
+            result = try await conversation.stop()
+        } else if let rebuilt = try await Self.recoverable(folder: URL(fileURLWithPath: request.folder, isDirectory: true)) {
+            result = rebuilt
+        } else {
+            throw PickyMeetingCaptureError.notRecording
+        }
+        // The sentence cut by the stop is reported before the Host hears that the recording ended.
+        await conversationReports?.value
+        try await reportFinished(id, request.generation, result)
+    }
+
+    /// The audio stopped and could not start again: keep what was recorded and end the meeting early, as a recording that lost its stream.
+    private func conversationStoppedUnexpectedly(_ error: Error) {
+        guard let id = conversation.activeMeetingID, let generation = generations[id] else { return }
+        log("meeting conversation stopped unexpectedly meeting=\(id): \(error)")
+        enqueueCapture { [self] in
+            guard conversation.activeMeetingID == id else { return }
+            do {
+                defer { endConversation(id) }
+                var result = try await conversation.stop()
+                result.interrupted = true
+                await conversationReports?.value
+                try await reportFinished(id, generation, result)
+            } catch {
+                log("meeting conversation could not be saved after stopping early meeting=\(id): \(error)")
+                await reportFailure(id, generation, error)
+            }
+        }
+    }
+
+    private func endConversation(_ id: String) {
+        conversationMode = nil
+        conversationOffsets[id] = nil
+    }
+
+    private func wireConversation() {
+        conversation.onUtterance = { [weak self] utterance in
+            guard let self, let id = conversation.activeMeetingID else { return }
+            sendConversationReport("utterance") {
+                try await $0.submitUtterance(
+                    id, generation: utterance.generation, turn: utterance.turn, text: utterance.text,
+                    startMs: utterance.startMs, endMs: utterance.endMs, typed: utterance.typed)
+            }
+        }
+        conversation.onSpoken = { [weak self] spoken in
+            guard let self, let id = conversation.activeMeetingID else { return }
+            sendConversationReport("spoken sentence") {
+                try await $0.reportSpoken(
+                    id, generation: spoken.generation, turn: spoken.turn, text: spoken.text,
+                    startMs: spoken.startMs, endMs: spoken.endMs, interrupted: spoken.interrupted)
+            }
+        }
+        conversation.onCancelReply = { [weak self] cancel in
+            guard let self, let id = conversation.activeMeetingID else { return }
+            sendConversationReport("cancel") { try await $0.cancelReply(id, generation: cancel.generation, turn: cancel.turn) }
+        }
+        // The engine never pauses by itself: it asks the Host, whose pause comes back as a capture request (`AgreeAtRest`). It is
+        // not queued behind the engine's messages: it waits for the Host's answer, and the Host may answer only once the capture
+        // request it sends has been reported. Five quiet minutes leave nothing of the engine's on its way.
+        conversation.onSilence = { [weak self] in
+            guard let self, let id = conversation.activeMeetingID else { return }
+            Task { @MainActor [store, log] in
+                do { try await store.pauseRecording(id, reason: .silence) } catch { log("meeting conversation silence pause refused meeting=\(id): \(error)") }
+            }
+        }
+        conversation.onUnexpectedStop = { [weak self] error in self?.conversationStoppedUnexpectedly(error) }
+    }
+
+    /// Sends one of the engine's messages after the ones before it.
+    private func sendConversationReport(_ what: String, _ work: @escaping @MainActor (PickyMeetingStore) async throws -> Void) {
+        let previous = conversationReports
+        conversationReports = Task { @MainActor [store, log] in
+            await previous?.value
+            do { try await work(store) } catch { log("meeting conversation \(what) not sent: \(error)") }
+        }
+    }
+
+    /// A sentence typed on the conversation card. Ignored unless that meeting's conversation runs here.
+    func submitTyped(meetingID: String, text: String) {
+        guard conversation.activeMeetingID == meetingID else { return }
+        conversation.submitTyped(text)
+    }
+
+    /// What the voice shortcut may do with the conversation now: a push-to-talk one takes the key, a hands-free one stops listening
+    /// while the main Picky has it. Nothing while none runs here or it is paused.
+    var shortcutConversation: PickyVoiceShortcutRoutePolicy.Conversation {
+        guard conversation.activeMeetingID != nil, let conversationMode else { return .none }
+        switch conversation.live.floor {
+        case .off, .paused: return .none
+        case .listening, .waitingForKey, .thinking, .speaking: return conversationMode == .pushToTalk ? .pushToTalk : .handsFree
+        }
+    }
+
+    func conversationPushToTalk(_ isDown: Bool) { conversation.pushToTalk(isDown) }
+
+    func conversationHoldListening(_ held: Bool) { conversation.holdListening(held) }
+
     // MARK: - Live text for the Host's candidate finder
 
     private var liveTextMeetingID: String?
@@ -252,7 +428,7 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     // MARK: - Recovery
 
     private func recover(_ item: PickyMeetingRecoveryItem) async {
-        guard capture.activeMeetingID != item.meetingId else { return }
+        guard capture.activeMeetingID != item.meetingId, conversation.activeMeetingID != item.meetingId else { return }
         do {
             guard let result = try await Self.recoverable(folder: URL(fileURLWithPath: item.folder, isDirectory: true)) else {
                 try await store.reportCapture(item.meetingId, generation: item.generation, state: .failed, error: PickyMeetingFailureCopy.AppReason.nothingRecovered)
@@ -390,6 +566,8 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
             PickyMeetingFailureCopy.AppReason.speechPermissionDenied
         case PickyMeetingTranscriptionError.groqKeyMissing:
             PickyMeetingFailureCopy.AppReason.groqKeyMissing
+        case PickyConversationError.speechRecognitionDenied:
+            PickyMeetingFailureCopy.AppReason.speechPermissionDenied
         default:
             error.localizedDescription
         }
@@ -401,4 +579,23 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     }
 
     private nonisolated static func key(_ meetingID: String, _ generation: Int) -> String { "\(meetingID)#\(generation)" }
+}
+
+extension PickyConversationMode {
+    nonisolated init(_ mode: PickyMeetingTalkMode) {
+        switch mode {
+        case .pushToTalk: self = .pushToTalk
+        case .handsFree: self = .handsFree
+        }
+    }
+}
+
+extension PickyConversationReplyChunk.Kind {
+    nonisolated init(_ kind: PickyMeetingReplyChunkKind) {
+        switch kind {
+        case .text: self = .text
+        case .done: self = .done
+        case .error: self = .error
+        }
+    }
 }

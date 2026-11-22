@@ -139,7 +139,7 @@ struct PickyMeetingStoreVirtualTests {
         }
         let start = try await nextCommand(store, sent, after: 0)
         #expect(start.type == .startVirtualMeeting)
-        #expect(start.title == "모의면접" && start.personaId == "p1" && start.$context == "채용 공고 링크" && start.mode == .handsFree)
+        #expect(start.title == "모의면접" && start.personaId == "p1" && start.contextText == "채용 공고 링크" && start.mode == .handsFree)
         store.apply(.commandResult(PickyMeetingCommandResult(commandId: start.id, meeting: PickyMeetingDetail(summary: virtualMeeting("v1")))))
         #expect(try await starting.value.id == "v1")
     }

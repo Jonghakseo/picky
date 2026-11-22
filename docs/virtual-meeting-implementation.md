@@ -180,6 +180,45 @@ flowchart LR
 - `agentd/src/host/main.ts`: 회의 서비스에 `createMeetingReplier(link)`를 넘긴다.
 - 문구 파일을 `Localizable.xcstrings`에 합치고 `./scripts/check-localizations.sh`를 돌린다.
 
+S4에서 정한 것 (2026-11-22):
+
+- Host의 답 문장(`meetingReplyChunk`)은 캡처 요청과 같은 줄을 탄다. 상대가 여는 회의는 `start`와 함께 턴 0의 답이 시작되므로, 엔진이 준비(받아쓰기 권한, 언어 모델)를 마치기 전에 첫 문장이 올 수 있다. 줄을 따로 두면 그 문장과 `done`이 꺼진 엔진에 떨어져 엔진이 끝없이 기다린다(`NoStuckWaiting`).
+- 엔진이 내는 발화, 들은 문장, 취소는 한 줄로 차례대로 보낸다. `paused`와 `finished` 보고는 그 줄이 빈 뒤에 보낸다(`TranscriptInOrder`, `HeardIsWritten`).
+- 음성 단축키의 갈림은 `PickyVoiceShortcutRoutePolicy` 하나다. 누름이 길을 정하고 뗌은 그 길을 따른다(누른 사이 회의가 멈추거나 끝나도). 눌러서 말하기 회의로 간 누름은 메인 Picky의 음성 상태를 건드리지 않는다. 핸즈프리 회의 중의 누름은 메인 Picky로 가고, 그동안 엔진은 듣기를 멈춘다(듣던 말은 버리고, 그 말 때문에 기다리던 답은 재생한다). 녹음 트랙은 계속 받는다.
+- 끝내기 뒤 `finished`를 기다리는 동안의 `transcribing`은 도크, 카드, Hub 목록과 배너 모두 "정리하는 중"으로 보인다. 카드의 단계에는 받아쓰기 단계가 없다.
+- 이어서 대화로 다시 연 회의의 카드는 대화가 시작된 위치(`offsetMs`)까지의 전사를 읽어 대화 줄 앞에 둔다.
+- 답이 실패하거나(`replyFailed`) 목소리를 낼 수 없으면(`voiceFailed`) 카드의 상태 줄이 "다시 말해 보세요"를 말한다. 받아쓰기가 멈추면(`listeningFailed`) 카드 밖의 알림으로 한 번 알린다.
+- "직접 만들기"를 저장하지 않고 쓰면 이름 "상대"(영어 "Counterpart")를 보낸다. 이름이 없으면 Host가 `Picky`라고 부르기 때문이다.
+- Settings > Models의 "가상 회의" 모델 줄은 모델 묶음(bundle)에 들지 않는다. 비우면 작업 모델의 빠름 단계를 따른다.
+
+## 8. 시안 대조
+
+2026-11-22, S4. production 렌더 갤러리 두 개(`PickyMeetingHubRenderGalleryTests.writesVirtualMeetingHubGalleryWhenOutputDirectoryIsRequested`, `PickyMeetingHUDRenderGalleryTests.writesMeetingHUDGalleryWhenOutputDirectoryIsRequested`의 `virtual-*` 장면)를 시안 PNG(`build/render-gallery/virtual-meeting/`, main 체크아웃)와 장면마다 dark를 기준으로, 일부는 light까지 열어 대조했다. 렌더 결과는 `/private/tmp/vm-crosscheck/hub`와 `/private/tmp/vm-crosscheck/hud`에 있다. 갤러리는 presentation 값을 직접 만들어 그리므로, 저장소와 엔진에서 그 값을 만드는 길(`PickyMeetingPresentationBuilder`)은 `PickyMeetingPresentationBuilderVirtualTests`가 따로 본다.
+
+| 장면 | 결과 | 다른 점 | 조치 |
+| --- | --- | --- | --- |
+| 01 페이지 머리 | 다름(의도) | 부제가 "회의 기록과 가상 회의예요." | S2가 고친 문구. 둔다. |
+| 10 시작 시트 기본 | 다름 → 고침 | ① 칩 맨 앞에 "Picky" ② "미리 알려 줄 것"의 안내 글이 입력한 글처럼 흰색 ③ "상대" 제목과 칩 사이가 8pt 넓음 ④ 아젠다 칸의 포커스 테두리 없음 | ① 의도(기획 6절, 시안보다 나중 결정) ② 안내 글에 3차 글자색을 따로 줌 ③ "상대 관리" 링크의 28pt 누름 영역이 제목 줄을 키움: 링크를 제목 위에 겹쳐 두고 누름 영역은 그대로 ④ 오프스크린 렌더에는 포커스가 없다 |
+| 11 시작 시트 채움 | 다름 → 고침 | ①, ③과 같음 | 10과 같음 |
+| 12 직접 만들기 | 다름 → 고침 | 설명 칸이 두 줄 높이이고 글의 윗부분이 잘림(시안은 세 줄) | 설명 칸을 세 줄부터로(`3...6`). 다시 렌더해 잘림이 없어진 것을 봤다 |
+| 40 페이지와 정리 탭 | 같음 | 부제(01), 정리 탭 아래 "맥락 · 메모 · 자료" 줄(시안이 그리지 않은 production 부분), 시각 | 둔다 |
+| 41 좁은 창 | 같음 | "이어서 대화"가 ⋯ 메뉴로 들어감은 시안대로 | 없음 |
+| 42 전사 탭 | 다름(렌더 한계) | 재생 막대가 없음. "할 일 ·" 줄이 08:12 줄 아래에 있음 | 재생 막대는 오디오를 비동기로 연 뒤에 나타나 오프스크린 렌더에 잡히지 않는다(녹음한 회의와 같은 코드). 할 일 줄은 production 기능 |
+| 43 정보 탭 | 다름(의도) | 표면 패널 안, "녹음 파일 지우기", 시간 줄의 길이, "회의 지우기" 버튼, 9.9MB(10진 표기) | S2 보고의 의도한 차이. 크기 표기는 production의 공용 함수 |
+| 44 목록 상태 | 같음 | 대화 중 빨간 말풍선, 잠시 멈춤, 정리하는 중, 안읽음 점 모두 같음 | 없음 |
+| 50 상대 관리 | 같음 | 긴 설명이 한 줄에서 잘림(픽스처가 시안보다 김) | 없음 |
+| 51 상대 고치기 | 다름 → 고침 | 설명 칸이 두 줄 높이(시안은 세 줄) | `3...8`로 |
+| 52 삭제 확인 | 다름(의도) | 제목 "'%@' 상대를 삭제할까요?", production 확인 대화상자의 여백 | S2 보고의 의도한 차이(이름에 따라 조사가 바뀌지 않게) |
+| 20~22 도크 행 S·M·L | 같음 | 듣는 중의 빨간 점이 어두움 | S3의 깜박임이 렌더 순간에 잡힘 |
+| 23 가로 도크 | 같음 | 칸이 더 큼, 빈 칸 자리 없음 | 갤러리가 L 크기로 칸 하나만 그림. 실제 레일(`virtual-rail-horizontal-large`)은 기존 회의 칸 그대로 |
+| 30 듣는 중 카드 | 같음 | 없음 | 없음 |
+| 31 말하는 중 카드 | 같음 | 없음 | 없음 |
+| 32 시작 카드(자료 읽는 중) | 같음 | light도 같음 | 없음 |
+| 33 스스로 멈춤 | 같음 | 없음 | 없음 |
+| 34 끝난 카드 | 다름 → 고침(갤러리) | 할 일과 "이어서 대화" 줄 사이에 약 170pt 빈 곳 | 정리의 스크롤 영역(최대 480pt)을 갤러리가 최대 높이로 쟀다. 카드 패널은 세로 `fixedSize`로 내용 높이만 쓴다: 갤러리 장면도 그렇게 고쳐 다시 렌더했다 |
+
+시안에 없는 장면(Hub 13·14·51-new, HUD `virtual-card-long-name`, `virtual-card-reply-failed`)은 문구와 색만 봤다. 시안의 글자 130% 두 장(11, 30)은 production 갤러리가 그리지 않아 대조하지 못했다.
+
 ## 7. 공통 규칙
 
 - 시작 전에 이 문서, 기획서, 시안의 README, `AGENTS.md`를 읽는다. 실행 중인 Picky 앱을 띄우거나 끝내거나 다시 시작하지 않는다. push하지 않는다.

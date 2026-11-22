@@ -477,10 +477,12 @@ struct PickyMeetingHUDRenderGalleryTests {
             AnyView(virtualCard(conversation(.waitingForKey, .pushToTalk, lines: Array(Self.virtualLines.prefix(1)), materials: 2)))
         })
         scenes.append(Scene(id: "virtual-card-auto-paused") { AnyView(virtualCard(conversation(.paused(bySilence: true)))) })
+        // Sized as the card panel sizes it (`fixedSize` vertically): the notes' scroll view takes its content's height, not its 480pt cap.
         scenes.append(Scene(id: "virtual-card-finished") {
             AnyView(virtualCard(.done(PickyMeetingCardDone(
                 summaryMarkdown: Self.virtualSummary, actions: Self.virtualActions,
-                virtual: PickyMeetingCardVirtualDone(personaName: Self.persona, minutes: 18, feedbackMarkdown: Self.virtualFeedback)))))
+                virtual: PickyMeetingCardVirtualDone(personaName: Self.persona, minutes: 18, feedbackMarkdown: Self.virtualFeedback))))
+                .fixedSize(horizontal: false, vertical: true))
         })
         // Not in the mockup: a persona name longer than the speaker column, which is cut there.
         scenes.append(Scene(id: "virtual-card-long-name") {

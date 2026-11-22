@@ -267,4 +267,7 @@ protocol PickyMeetingConversing: AnyObject {
     func submitTyped(_ text: String)
     /// The voice shortcut, while a push-to-talk meeting runs.
     func pushToTalk(_ isDown: Bool)
+    /// Hands-free: the voice shortcut went to the main Picky. While held the meeting stops listening (words it had begun to hear are
+    /// dropped); the persona's voice and the recording go on.
+    func holdListening(_ held: Bool)
 }

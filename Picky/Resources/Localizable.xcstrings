@@ -2438,6 +2438,72 @@
         }
       }
     },
+    "settings.models.virtualMeeting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting with Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가상 회의"
+          }
+        }
+      }
+    },
+    "settings.models.virtualMeeting.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answers for the other side in a Meeting with Picky. Follows the Fast task level unless you choose a model."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가상 회의에서 상대가 답할 때 쓰는 모델이에요. 정해 두지 않으면 작업 모델의 빠름 단계를 따라가요."
+          }
+        }
+      }
+    },
+    "settings.models.virtualMeeting.taskFast": {
+      "comment": "Menu title when no model is chosen",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow Fast level"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠름 단계 따르기"
+          }
+        }
+      }
+    },
+    "settings.models.virtualMeeting.taskFastValue": {
+      "comment": "Menu title when no model is chosen; %@ is the Fast level's model",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow Fast level (%@)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠름 단계 따르기 (%@)"
+          }
+        }
+      }
+    },
     "settings.models.meetingNotes.taskFast": {
       "comment": "Menu title when no model is chosen and the Fast level's model is not known yet",
       "localizations": {
@@ -75193,6 +75259,23 @@
         }
       }
     },
+    "hub.meetings.virtual.persona.oneTimeName": {
+      "comment": "Name of a persona written for one virtual meeting and not saved; the transcript labels its lines with it",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counterpart"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상대"
+          }
+        }
+      }
+    },
     "hub.meetings.virtual.sheet.savePersona": {
       "localizations": {
         "en": {
@@ -76302,7 +76385,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep Talking"
+            "value": "Continue Talking"
           }
         },
         "ko": {
@@ -76366,7 +76449,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused · Nobody spoke"
+            "value": "Paused · No one spoke"
           }
         },
         "ko": {
@@ -76446,7 +76529,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listens while you hold the voice shortcut"
+            "value": "Hold the voice shortcut to talk"
           }
         },
         "ko": {
@@ -76462,7 +76545,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep talking to pick up from here"
+            "value": "Continue talking to pick up from here"
           }
         },
         "ko": {
@@ -76494,7 +76577,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reading materials (%lld). They join the conversation once read."
+            "value": "Reading materials (%lld). Picky uses them once they're read."
           }
         },
         "ko": {
@@ -76510,7 +76593,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused after 5 minutes with nobody speaking."
+            "value": "Paused after 5 minutes of silence."
           }
         },
         "ko": {
@@ -76526,7 +76609,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Type to say it"
+            "value": "Type instead of speaking"
           }
         },
         "ko": {

@@ -137,6 +137,8 @@ struct PickyMeetingHubVirtualTests {
             PickyHubMeetingsPresentation.actionProgressText(PickyMeetingActionCounts(total: 2, open: 2)),
         ].joined(separator: " · "))
         #expect(PickyHubMeetingsPresentation.rowMeta(meeting(.summarizing)) == "\(persona) · \(L10n.t("hub.meetings.status.summarizing"))")
+        // From the end of the talk until the recording's files arrive the Host says `transcribing`; nothing is transcribed.
+        #expect(PickyHubMeetingsPresentation.rowMeta(meeting(.transcribing)) == "\(persona) · \(L10n.t("hub.meetings.status.summarizing"))")
         // A virtual meeting from a Host that sent no persona name talks with Picky.
         let unnamed = PickyMeetingSummary(id: "v2", title: "주제", source: .virtual, status: .recording, createdAt: Date(timeIntervalSince1970: 0))
         #expect(PickyHubMeetingsPresentation.rowMeta(unnamed).hasPrefix("Picky · "))
@@ -167,6 +169,7 @@ struct PickyMeetingHubVirtualTests {
         #expect(Presentation.banner(silent) == L10n.t("hub.meetings.virtual.banner.pausedBySilence"))
         #expect(Presentation.banner(meeting(.paused)) == L10n.t("hub.meetings.virtual.banner.paused"))
         #expect(Presentation.banner(meeting(.ready)) == nil)
+        #expect(Presentation.banner(meeting(.transcribing)) == L10n.t("hub.meetings.banner.summarizing"))
     }
 
     @Test func theInfoTabSaysWhoWroteTheTranscriptAndWhatWasRecorded() {

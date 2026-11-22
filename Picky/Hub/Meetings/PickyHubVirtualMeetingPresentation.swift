@@ -38,6 +38,8 @@ enum PickyHubVirtualMeetingPresentation {
         switch meeting.status {
         case .recording: parts.append(L10n.t("hub.meetings.virtual.status.talking"))
         case .paused: parts.append(L10n.t("hub.meetings.virtual.status.paused"))
+        // The Host stays `transcribing` for a moment after the end while it waits for the recording's files; nothing is transcribed.
+        case .transcribing, .summarizing: parts.append(L10n.t("hub.meetings.status.summarizing"))
         case .ready:
             if let duration = meeting.durationMs { parts.append(PickyHubMeetingsPresentation.durationText(milliseconds: duration)) }
             parts.append(PickyHubMeetingsPresentation.actionProgressText(meeting.actionCounts))
@@ -72,6 +74,8 @@ enum PickyHubVirtualMeetingPresentation {
         case .paused:
             return meeting.virtual?.isPausedBySilence == true
                 ? L10n.t("hub.meetings.virtual.banner.pausedBySilence") : L10n.t("hub.meetings.virtual.banner.paused")
+        case .transcribing:
+            return L10n.t("hub.meetings.banner.summarizing")
         default:
             return PickyHubMeetingsPresentation.banner(meeting, now: now, liveElapsed: liveElapsed)
         }

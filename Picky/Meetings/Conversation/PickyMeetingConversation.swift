@@ -38,6 +38,8 @@ final class PickyMeetingConversation: PickyMeetingConversing {
     private var speechToken = 0
     private var pendingEvents: [PickyTalkMachine.Event] = []
     private var handling = false
+    /// Hands-free: the voice shortcut went to the main Picky, so the meeting does not listen until it is released.
+    private var listeningHeld = false
 
     init(
         makeParts: @escaping @MainActor (PickyConversationMode) -> Parts = PickyMeetingConversation.liveParts,
@@ -81,6 +83,7 @@ final class PickyMeetingConversation: PickyMeetingConversing {
         mode = request.mode
         personaName = request.personaName
         machine = PickyTalkMachine()
+        listeningHeld = false
         live.reset()
         silence = PickyConversationSilenceClock(now: uptime())
         handle(.start(generation: request.generation, turn: request.turn, replyPending: request.replyPending))
@@ -103,7 +106,7 @@ final class PickyMeetingConversation: PickyMeetingConversing {
         try await parts.recording.resume()
         handle(.resumeRequested(turn: turn, replyPending: replyPending))
         silence.activity(at: uptime())
-        parts.listener.listen()
+        if !listeningHeld { parts.listener.listen() }
         refresh()
     }
 
@@ -117,6 +120,7 @@ final class PickyMeetingConversation: PickyMeetingConversing {
         defer {
             self.parts = nil
             activeMeetingID = nil
+            listeningHeld = false
             live.setFloor(.off)
             live.setMicOpen(false)
         }
@@ -142,6 +146,22 @@ final class PickyMeetingConversation: PickyMeetingConversing {
         guard let parts, mode == .pushToTalk else { return }
         guard machine.isLive || !isDown else { return }
         parts.listener.pushToTalk(isDown)
+    }
+
+    func holdListening(_ held: Bool) {
+        guard let parts, mode == .handsFree, held != listeningHeld else { return }
+        listeningHeld = held
+        if held {
+            parts.listener.pause()
+            // Words the user had begun are dropped: they were meant for the main Picky. A reply that waited for them plays.
+            live.clearHearing()
+            if machine.holding { handle(.userEnded(nil)) }
+        } else {
+            // The time spent talking to the main Picky is not the meeting's silence.
+            silence.activity(at: uptime())
+            if machine.phase != .paused, machine.phase != .off { parts.listener.listen() }
+        }
+        refresh()
     }
 
     // MARK: Wiring
@@ -251,7 +271,8 @@ final class PickyMeetingConversation: PickyMeetingConversing {
         guard parts != nil else { return }
         refresh()
         guard mode == .handsFree else { return }
-        let quiet = machine.phase == .listening && !machine.holding
+        if listeningHeld { silence.activity(at: uptime()) }
+        let quiet = machine.phase == .listening && !machine.holding && !listeningHeld
         if silence.check(at: uptime(), quiet: quiet) { onSilence?() }
     }
 

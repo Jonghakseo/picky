@@ -118,6 +118,31 @@ describe("a virtual meeting's reply", () => {
     expect(three.messages.filter((message) => message.text.includes("Churn rose"))).toHaveLength(1);
   });
 
+  it("tells the model of a renamed agenda and a talk mode changed for a continued conversation, keeping the first system prompt", async () => {
+    const calls: StreamCall[] = [];
+    const service = new VirtualMeetingReplyService({ streamer: scriptedStreamer("Okay. Go on please.", calls) });
+    await collect(service, REQUEST);
+    const continued: MeetingReplyRequest = {
+      ...REQUEST,
+      title: "Pro 요금제 20달러안",
+      mode: "handsFree",
+      history: [...REQUEST.history, { speaker: "persona", text: "Okay. Go on please." }, { speaker: "me", text: "20달러도 봐요." }],
+    };
+    await collect(service, continued);
+    await collect(service, { ...continued, history: [...continued.history, { speaker: "persona", text: "Okay. Go on please." }, { speaker: "me", text: "네." }] });
+
+    const [one, two, three] = calls as [StreamCall, StreamCall, StreamCall];
+    expect(one.system).toContain("holds a key while speaking");
+    expect(two.system).toBe(one.system);
+    const noted = two.messages.at(-1)?.text ?? "";
+    expect(noted).toContain("Pro 요금제 20달러안");
+    expect(noted).toContain("hands-free");
+    expect(noted.endsWith("20달러도 봐요.")).toBe(true);
+    // Noted once, on the line it came with, and kept there.
+    expect(three.messages.slice(0, two.messages.length)).toEqual(two.messages);
+    expect(three.messages.filter((message) => message.text.includes("hands-free"))).toHaveLength(1);
+  });
+
   it("asks the model to go on after a line of the persona's that nothing answered", async () => {
     const calls: StreamCall[] = [];
     const service = new VirtualMeetingReplyService({ streamer: scriptedStreamer("Still there? Take your time.", calls) });
@@ -137,6 +162,16 @@ describe("a virtual meeting's reply", () => {
     await collect(service, REQUEST);
     expect(calls[0]?.system).toContain("지난번엔 12달러 안이 거절됐다.");
     expect(calls[0]?.system).not.toContain("noodles");
+  });
+
+  it("does not search the memories for Picky when the meeting has no persona", async () => {
+    const calls: StreamCall[] = [];
+    const service = new VirtualMeetingReplyService({
+      streamer: scriptedStreamer("Okay. Go on please.", calls),
+      memory: { list: async () => ({ entries: [{ title: "Picky release", content: "Picky ships on Fridays." }] as never }) },
+    });
+    await collect(service, { ...REQUEST, persona: { name: "Picky", description: "" } });
+    expect(calls[0]?.system).not.toContain("Fridays");
   });
 
   it("stops at once when cancelled: no sentence after it, the model call is aborted, and the reply rejects", async () => {

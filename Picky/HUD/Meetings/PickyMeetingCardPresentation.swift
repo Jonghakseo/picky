@@ -256,6 +256,9 @@ struct PickyMeetingCardLive: Equatable {
 struct PickyMeetingCardDone: Equatable {
     var summaryMarkdown: String
     var actions: [PickyMeetingActionRow]
+    /// Set for a virtual meeting: the header names the persona and the length, the feedback sits between the summary and the actions,
+    /// and a row offers "이어서 대화".
+    var virtual: PickyMeetingCardVirtualDone? = nil
 }
 
 enum PickyMeetingFinalTranscriber: Equatable {
@@ -323,6 +326,8 @@ enum PickyMeetingCardPhase: Equatable {
     case summarizing(PickyMeetingSummarizingProgress)
     case groqBudgetWait(PickyMeetingGroqWaitProgress)
     case done(PickyMeetingCardDone)
+    /// A virtual meeting while it records or is paused: the conversation, whose turn it is, and the field to type a sentence.
+    case conversation(PickyMeetingCardConversation)
 }
 
 struct PickyMeetingCardPresentation: Equatable {
@@ -331,7 +336,7 @@ struct PickyMeetingCardPresentation: Equatable {
     var startedAt: Date?
     var endedAt: Date?
     var attendees: [String]
-    /// The recording timer; live phases only.
+    /// The recording timer; live phases and the conversation only.
     var elapsed: TimeInterval
     var phase: PickyMeetingCardPhase
     /// Live phases only: the next meeting's time came, and the card asks whether to switch to it.
@@ -354,7 +359,9 @@ struct PickyMeetingCardPresentation: Equatable {
 
 /// The card's closures. Every one defaults to a no-op so a render fixture can leave them out.
 struct PickyMeetingCardCallbacks {
+    /// Pause or resume the recording; on a virtual meeting, "잠시 멈추기" and "이어서 대화".
     var onTogglePause: () -> Void = {}
+    /// End the recording; on a virtual meeting, "대화 끝내기".
     var onStop: () -> Void = {}
     /// A note typed while recording. Nil hides the field.
     var onSubmitMemo: ((String) -> Void)?
@@ -386,6 +393,11 @@ struct PickyMeetingCardCallbacks {
     /// "계속 기록" and "다음 회의 기록" on the next-meeting banner, with that meeting's id.
     var onKeepRecording: (String) -> Void = { _ in }
     var onSwitchRecording: (String) -> Void = { _ in }
+    /// A sentence typed into a virtual meeting's conversation: it counts as the user's turn, and the other side answers aloud. Nil hides
+    /// the field.
+    var onSubmitTyped: ((String) -> Void)?
+    /// "이어서 대화" on a finished virtual meeting's card (`continueVirtualMeeting`).
+    var onContinueConversation: () -> Void = {}
 }
 
 /// "기다리지 않고 바로 정리": the button that stops waiting for Groq and has this Mac transcribe, and the line beside it that says
@@ -452,8 +464,17 @@ enum PickyMeetingCardPolicy {
             parts.append(contentsOf: rangeParts(presentation))
             parts.append(.copy(PickyMeetingCopy("meeting.card.meta.recorded", .count(progress.savedMinutes))))
         case .done(let done):
-            parts.append(contentsOf: rangeParts(presentation))
-            if !attendees.isEmpty { parts.append(.verbatim(attendees)) }
+            if let virtual = done.virtual {
+                // A conversation has no attendees and its clock range would count the pauses: who it was with, and how long it ran.
+                parts.append(.verbatim(virtual.personaName))
+                parts.append(.copy(PickyMeetingCopy("meeting.virtual.card.minutes", .count(virtual.minutes))))
+            } else {
+                parts.append(contentsOf: rangeParts(presentation))
+                if !attendees.isEmpty { parts.append(.verbatim(attendees)) }
+            }
+        case .conversation(let conversation):
+            parts.append(.verbatim(conversation.personaName))
+            parts.append(.copy(PickyVirtualMeetingPolicy.modeTitle(conversation.mode)))
         }
         return parts
     }
@@ -548,18 +569,21 @@ enum PickyMeetingCardPolicy {
     static let handoffButtonTitle = PickyMeetingCopy("meeting.card.process")
 
     /// What the field says for a moment after a send: the memo is kept, or the question went to Picky.
+    /// A typed sentence in a conversation needs no confirmation: it shows up as the user's line at once.
     static func composerConfirmation(for phase: PickyMeetingCardPhase) -> PickyMeetingCopy? {
         switch phase {
         case .live, .liveUnavailable: PickyMeetingCopy("meeting.card.composer.memo.done")
         case .done: PickyMeetingCopy("meeting.card.composer.ask.done")
-        case .summarizing, .groqBudgetWait, .upcoming, .detectedCall: nil
+        case .summarizing, .groqBudgetWait, .upcoming, .detectedCall, .conversation: nil
         }
     }
 
+    /// A paused conversation hides its field: a typed sentence would start a turn nobody answers until it goes on.
     static func composerPlaceholder(for phase: PickyMeetingCardPhase) -> PickyMeetingCopy? {
         switch phase {
         case .live, .liveUnavailable: PickyMeetingCopy("meeting.card.composer.memo")
         case .done: PickyMeetingCopy("meeting.card.composer.ask")
+        case .conversation(let conversation): conversation.floor.isPaused ? nil : PickyMeetingCopy("meeting.virtual.composer")
         case .summarizing, .groqBudgetWait, .upcoming, .detectedCall: nil
         }
     }

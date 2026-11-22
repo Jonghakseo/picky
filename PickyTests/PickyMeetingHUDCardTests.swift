@@ -272,6 +272,96 @@ struct PickyMeetingHUDCardTests {
         }
     }
 
+    // MARK: Virtual meeting
+
+    private func conversation(
+        _ floor: PickyVirtualMeetingFloor, mode: PickyVirtualMeetingMode = .handsFree, materials: Int = 0, replyFailed: Bool = false
+    ) -> PickyMeetingCardConversation {
+        PickyMeetingCardConversation(
+            personaName: "악마의 대변인", mode: mode, floor: floor, lines: [line(1), line(2)], materialsReading: materials, replyFailed: replyFailed)
+    }
+
+    @Test func aConversationsHeaderNamesThePersonaAndHowTheUserSpeaks() {
+        #expect(PickyMeetingCardPolicy.metaParts(card(.conversation(conversation(.listening))))
+            == [.verbatim("악마의 대변인"), .copy(PickyMeetingCopy("meeting.virtual.mode.handsFree"))])
+        #expect(PickyMeetingCardPolicy.metaParts(card(.conversation(conversation(.waitingForKey, mode: .pushToTalk))))
+            == [.verbatim("악마의 대변인"), .copy(PickyMeetingCopy("meeting.virtual.mode.pushToTalk"))])
+        // Finished: who it was with and how long it ran, not a clock range that would count the pauses or an empty attendee list.
+        let done = PickyMeetingCardDone(
+            summaryMarkdown: "", actions: [],
+            virtual: PickyMeetingCardVirtualDone(personaName: "악마의 대변인", minutes: 18, feedbackMarkdown: "- 버틴 논점"))
+        #expect(PickyMeetingCardPolicy.metaParts(card(.done(done)))
+            == [.verbatim("악마의 대변인"), .copy(PickyMeetingCopy("meeting.virtual.card.minutes", .count(18)))])
+    }
+
+    @Test func theStatusLineSaysWhatTheFloorIsDoingAndHowToCutIn() {
+        func key(_ floor: PickyVirtualMeetingFloor, _ mode: PickyVirtualMeetingMode = .handsFree) -> String {
+            PickyVirtualMeetingPolicy.status(conversation(floor, mode: mode)).copy.key
+        }
+        #expect(key(.listening) == "meeting.virtual.status.listening")
+        #expect(key(.thinking) == "meeting.virtual.status.thinking")
+        #expect(key(.waitingForKey, .pushToTalk) == "meeting.virtual.status.waitingForKey")
+        #expect(key(.paused(bySilence: false)) == "meeting.virtual.status.paused")
+        #expect(key(.paused(bySilence: true)) == "meeting.virtual.status.paused")
+        // Cutting in is by voice in hands-free and by the key in push to talk.
+        #expect(key(.speaking, .handsFree) == "meeting.virtual.status.speaking.handsFree")
+        #expect(key(.speaking, .pushToTalk) == "meeting.virtual.status.speaking.pushToTalk")
+        #expect(PickyVirtualMeetingPolicy.status(conversation(.speaking)).symbol == "waveform")
+    }
+
+    @Test func aFailedAnswerTakesTheStatusLineUntilThePause() {
+        for floor: PickyVirtualMeetingFloor in [.listening, .waitingForKey] {
+            let status = PickyVirtualMeetingPolicy.status(conversation(floor, mode: .pushToTalk, replyFailed: true))
+            #expect(status.copy.key == "meeting.virtual.status.replyFailed", "\(floor)")
+            #expect(status.isWarning, "\(floor)")
+        }
+        // Paused, the line says how to go on; the failure is not what the user acts on there.
+        let paused = PickyVirtualMeetingPolicy.status(conversation(.paused(bySilence: false), replyFailed: true))
+        #expect(paused.copy.key == "meeting.virtual.status.paused" && !paused.isWarning)
+    }
+
+    @Test func theConversationCardTellsAboutMaterialsBeingReadAndAPauseItMadeByItself() {
+        #expect(PickyVirtualMeetingPolicy.banners(conversation(.listening)).isEmpty)
+        #expect(PickyVirtualMeetingPolicy.banners(conversation(.paused(bySilence: false))).isEmpty)
+        let both = PickyVirtualMeetingPolicy.banners(conversation(.paused(bySilence: true), materials: 2))
+        #expect(both.map(\.copy) == [
+            PickyMeetingCopy("meeting.virtual.banner.materials", .count(2)), PickyMeetingCopy("meeting.virtual.banner.silence"),
+        ])
+        #expect(both.map(\.tone) == [.accent, .caution])
+    }
+
+    @Test func aRunningConversationOffersPauseAndEndAndAPausedOneOffersEndAndKeepTalking() {
+        let running = PickyVirtualMeetingPolicy.controls(floor: .listening)
+        #expect(running.map(\.action) == [.togglePause, .stop])
+        #expect(running.map(\.title.key) == ["meeting.virtual.pause", "meeting.virtual.end"])
+        #expect(running.map(\.role) == [.secondary, .destructive])
+        for floor: PickyVirtualMeetingFloor in [.paused(bySilence: false), .paused(bySilence: true)] {
+            let paused = PickyVirtualMeetingPolicy.controls(floor: floor)
+            #expect(paused.map(\.action) == [.stop, .togglePause])
+            #expect(paused.map(\.title.key) == ["meeting.virtual.end", "meeting.virtual.resume"])
+            #expect(paused.map(\.role) == [.secondary, .primary])
+        }
+    }
+
+    @Test func theConversationTakesTypedSentencesExceptWhilePaused() {
+        let running = PickyMeetingCardPhase.conversation(conversation(.speaking))
+        #expect(PickyMeetingCardPolicy.composerPlaceholder(for: running)?.key == "meeting.virtual.composer")
+        // The sentence shows up as the user's line, so the field has nothing to confirm.
+        #expect(PickyMeetingCardPolicy.composerConfirmation(for: running) == nil)
+        #expect(PickyMeetingCardPolicy.composerPlaceholder(for: .conversation(conversation(.paused(bySilence: false)))) == nil)
+        #expect(PickyMeetingCardPolicy.composerPlaceholder(for: .conversation(conversation(.paused(bySilence: true)))) == nil)
+    }
+
+    @Test func theFeedbackShowsOnlyWhenTheNotesHaveSome() {
+        func virtual(_ feedback: String?) -> PickyMeetingCardVirtualDone {
+            PickyMeetingCardVirtualDone(personaName: "Picky", minutes: 3, feedbackMarkdown: feedback)
+        }
+        #expect(PickyVirtualMeetingPolicy.feedback(virtual("- 버틴 논점\n")) == "- 버틴 논점")
+        #expect(PickyVirtualMeetingPolicy.feedback(virtual(" \n ")) == nil)
+        #expect(PickyVirtualMeetingPolicy.feedback(virtual(nil)) == nil)
+        #expect(PickyVirtualMeetingPolicy.feedback(nil) == nil)
+    }
+
     // MARK: Handoff
 
     private func handoff(drafts: Int, pickles: Int, checked: Set<Int>? = nil, folder: String? = nil) -> PickyMeetingHandoffPresentation {
@@ -375,11 +465,20 @@ struct PickyMeetingHUDCardTests {
             .done(PickyMeetingCardDone(
                 summaryMarkdown: "연간 요금제 할인 폭을 정했어요.\n\n**정한 것**\n- 온보딩은 B안",
                 actions: [action(1, owner: .me), action(2, state: .failed(reason: "폴더가 없어요")), action(3, state: .pickleDeleted), action(4, owner: .other(name: "민지"))])),
+            .conversation(conversation(.listening, materials: 2)),
+            .conversation(conversation(.paused(bySilence: true), replyFailed: true)),
+            // A persona name far longer than the speaker column must not push the card wider.
+            .conversation(PickyMeetingCardConversation(
+                personaName: String(repeating: "아주 긴 상대 이름 ", count: 8), mode: .pushToTalk, floor: .waitingForKey, lines: [line(1), line(2)])),
+            .done(PickyMeetingCardDone(
+                summaryMarkdown: "가격 인상 가설을 따져 봤어요.", actions: [action(1, owner: .me)],
+                virtual: PickyMeetingCardVirtualDone(personaName: "악마의 대변인", minutes: 18, feedbackMarkdown: "- **버틴 논점**: 연동 기능"))),
         ]
         for phase in phases {
             var callbacks = PickyMeetingCardCallbacks()
             callbacks.onSubmitMemo = { _ in }
             callbacks.onAsk = { _ in }
+            callbacks.onSubmitTyped = { _ in }
             let size = NSHostingView(rootView: PickyMeetingCardView(presentation: card(phase), callbacks: callbacks)
                 .environment(\.pickyAppFontScale, 1)).fittingSize
             #expect(size.width == PickyHUDDockLayout.detailWidth, "\(phase)")

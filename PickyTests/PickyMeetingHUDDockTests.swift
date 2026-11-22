@@ -12,12 +12,12 @@ struct PickyMeetingHUDDockTests {
         _ phase: PickyHUDDockMeetingPhase, title: String = "11월 가격 정책 회의",
         onOpen: @escaping () -> Void = {}, onStop: @escaping () -> Void = {}, onDecline: @escaping () -> Void = {},
         onContinue: @escaping () -> Void = {}, onSwitch: @escaping () -> Void = {}, onStart: @escaping () -> Void = {},
-        onBriefing: @escaping () -> Void = {}
+        onBriefing: @escaping () -> Void = {}, onPause: @escaping () -> Void = {}, onResume: @escaping () -> Void = {}
     ) -> PickyHUDDockMeetingPresentation {
         PickyHUDDockMeetingPresentation(
             meetingID: "m1", title: title, phase: phase,
             onOpen: onOpen, onStop: onStop, onDecline: onDecline, onContinue: onContinue, onSwitch: onSwitch, onStart: onStart,
-            onBriefing: onBriefing)
+            onBriefing: onBriefing, onPause: onPause, onResume: onResume)
     }
 
     private func content(_ phase: PickyHUDDockMeetingPhase) -> PickyHUDDockMeetingContent {
@@ -187,11 +187,99 @@ struct PickyMeetingHUDDockTests {
             .recording(elapsed: 1, lastWords: nil),
             onOpen: { calls.append("open") }, onStop: { calls.append("stop") }, onDecline: { calls.append("decline") },
             onContinue: { calls.append("continue") }, onSwitch: { calls.append("switch") }, onStart: { calls.append("start") },
-            onBriefing: { calls.append("briefing") })
-        for role: PickyHUDDockMeetingButtonRole in [.open, .stop, .decline, .continueRecording, .switchRecording, .start, .briefing] {
+            onBriefing: { calls.append("briefing") }, onPause: { calls.append("pause") }, onResume: { calls.append("resume") })
+        for role: PickyHUDDockMeetingButtonRole in [.open, .stop, .decline, .continueRecording, .switchRecording, .start, .briefing, .pause, .resume] {
             presentation.perform(role)
         }
-        #expect(calls == ["open", "stop", "decline", "continue", "switch", "start", "briefing"])
+        #expect(calls == ["open", "stop", "decline", "continue", "switch", "start", "briefing", "pause", "resume"])
+    }
+
+    // MARK: Virtual meeting
+
+    private func talk(
+        _ floor: PickyVirtualMeetingFloor, mode: PickyVirtualMeetingMode = .handsFree, words: String? = nil, elapsed: TimeInterval = 12 * 60 + 41
+    ) -> PickyHUDDockMeetingContent {
+        content(.conversation(elapsed: elapsed, mode: mode, floor: floor, spokenWords: words))
+    }
+
+    /// The row is red exactly while the microphone is open: all along in hands-free, only while the key is held in push to talk.
+    @Test func aConversationRowIsRedOnlyWhileTheMicrophoneIsOpen() {
+        let running: [PickyVirtualMeetingFloor] = [.listening, .speaking, .thinking]
+        for floor in running {
+            #expect(talk(floor, mode: .handsFree).tone == .recording, "\(floor) hands-free")
+        }
+        #expect(talk(.listening, mode: .pushToTalk).tone == .recording)
+        #expect(talk(.speaking, mode: .pushToTalk).tone == .neutral)
+        #expect(talk(.thinking, mode: .pushToTalk).tone == .neutral)
+        #expect(talk(.waitingForKey, mode: .pushToTalk).tone == .neutral)
+        #expect(talk(.paused(bySilence: false)).tone == .neutral)
+        // Stopping by itself is something to notice, not an open microphone.
+        #expect(talk(.paused(bySilence: true)).tone == .caution)
+    }
+
+    /// In hands-free the color stays while the turn moves, so the glyph is what says whose turn it is.
+    @Test func theConversationGlyphSaysWhoseTurnItIs() {
+        #expect(talk(.listening).glyph == .listening)
+        #expect(talk(.speaking).glyph == .speaking)
+        #expect(talk(.thinking).glyph == .thinking)
+        #expect(talk(.waitingForKey, mode: .pushToTalk).glyph == .waitingForKey)
+        #expect(talk(.paused(bySilence: false)).glyph == .paused)
+        #expect(talk(.paused(bySilence: true)).glyph == .paused)
+    }
+
+    @Test func theConversationsSecondLineTellsTheFloorAndShowsWhatTheOtherSideSays() {
+        #expect(talk(.listening).detail == .text(PickyMeetingCopy("meeting.dock.listening", .string("12:41"))))
+        #expect(talk(.thinking).detail == .text(PickyMeetingCopy("meeting.virtual.dock.thinking", .string("12:41"))))
+        #expect(talk(.waitingForKey, mode: .pushToTalk).detail == .text(PickyMeetingCopy("meeting.virtual.dock.waitingForKey", .string("12:41"))))
+        // The other side's words give up their start, like a recording's; the timer is not red for them.
+        #expect(talk(.speaking, words: " 응하지 않은 고객은\n 어떻게 볼 건가요? ").detail
+            == .said(timer: "12:41", words: "응하지 않은 고객은 어떻게 볼 건가요?"))
+        #expect(talk(.speaking, words: "  ").detail == .text(PickyMeetingCopy("meeting.virtual.dock.speaking", .string("12:41"))))
+        // Words only show while the other side speaks.
+        #expect(talk(.listening, words: "남은 말").detail == .text(PickyMeetingCopy("meeting.dock.listening", .string("12:41"))))
+        #expect(talk(.paused(bySilence: false)).detail == .text(PickyMeetingCopy("meeting.dock.paused", .string("12:41"))))
+    }
+
+    @Test func aConversationThatPausedByItselfSaysSoFirstAtEverySize() {
+        let auto = talk(.paused(bySilence: true))
+        // "잠시 멈춤" leads, so a cut S row still says it stopped; the line shows at every size, and has no timer to make room for.
+        #expect(auto.detail == .text(PickyMeetingCopy("meeting.virtual.dock.pausedBySilence")))
+        #expect(auto.needsDetailLine)
+        #expect(auto.compactTimer == nil)
+        for floor: PickyVirtualMeetingFloor in [.listening, .speaking, .thinking, .waitingForKey, .paused(bySilence: false)] {
+            #expect(!talk(floor).needsDetailLine, "\(floor)")
+            #expect(talk(floor).compactTimer == "12:41", "\(floor)")
+        }
+    }
+
+    /// The exception to "a recording row has no buttons": while the voice shortcut goes to the conversation, the user pauses it here to
+    /// talk to the main Picky, and an ended one can be continued.
+    @Test func aConversationRowOffersEndAndPauseThenEndAndKeepTalking() {
+        for floor: PickyVirtualMeetingFloor in [.listening, .speaking, .thinking, .waitingForKey] {
+            let row = talk(floor, mode: floor == .waitingForKey ? .pushToTalk : .handsFree)
+            #expect(row.buttons.map(\.role) == [.stop, .pause], "\(floor)")
+            #expect(row.buttons.map(\.title.key) == ["meeting.virtual.end", "meeting.virtual.pause"], "\(floor)")
+            // Both neutral: neither is the answer the row waits for, and ending is not drawn red where a stray click lands.
+            #expect(row.buttons.allSatisfy { !$0.isProminent && !$0.isDestructive }, "\(floor)")
+        }
+        for floor: PickyVirtualMeetingFloor in [.paused(bySilence: false), .paused(bySilence: true)] {
+            let row = talk(floor)
+            #expect(row.buttons.map(\.role) == [.stop, .resume], "\(floor)")
+            #expect(row.buttons.map(\.title.key) == ["meeting.virtual.end", "meeting.virtual.resume"], "\(floor)")
+            #expect(row.buttons.map(\.isProminent) == [false, true], "\(floor)")
+        }
+    }
+
+    @Test func voiceOverGetsTheConversationButtonsAndOpenWithTheirIcons() {
+        let running = talk(.speaking, words: "근거가 뭔가요?")
+        #expect(running.allActions.map(\.role) == [.stop, .pause, .open])
+        #expect(running.buttons.map(\.symbol) == ["stop.fill", "pause.fill"])
+        #expect(talk(.paused(bySilence: false)).allActions.map(\.role) == [.stop, .resume, .open])
+        #expect(talk(.paused(bySilence: false)).buttons.last?.symbol == "play.fill")
+        // The label reads the title and the words the row shows.
+        let label = PickyHUDDockMeetingPolicy.accessibilityLabel(presentation(
+            .conversation(elapsed: 761, mode: .handsFree, floor: .speaking, spokenWords: "근거가 뭔가요?"), title: "가격 인상 가설 검증"))
+        #expect(label.contains("가격 인상 가설 검증") && label.contains("12:41 · 근거가 뭔가요?"))
     }
 
     // MARK: Rail
@@ -210,6 +298,8 @@ struct PickyMeetingHUDDockTests {
             presentation(.recording(elapsed: 90, lastWords: "가격표는 오늘 보낼게요")),
             presentation(.handover(elapsed: 90, nextTitle: "디자인 리뷰")),
             presentation(.failed),
+            presentation(.conversation(elapsed: 90, mode: .handsFree, floor: .speaking, spokenWords: "근거가 뭔가요?")),
+            presentation(.conversation(elapsed: 90, mode: .handsFree, floor: .paused(bySilence: true), spokenWords: nil)),
         ]
         let list: CGFloat = 100
         for meeting in meetings {

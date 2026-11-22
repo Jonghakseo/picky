@@ -1,0 +1,18 @@
+{
+  "meeting.virtual.failure.reply": {
+    "ko": "답을 받지 못했어요. 다시 말해 보세요.",
+    "en": "Couldn't get a reply. Try saying it again."
+  },
+  "meeting.virtual.failure.voice": {
+    "ko": "목소리를 재생하지 못했어요.",
+    "en": "Couldn't play the voice."
+  },
+  "meeting.virtual.failure.listening": {
+    "ko": "받아쓰기가 멈췄어요. 글로 입력해 보세요.",
+    "en": "Transcription stopped. Try typing instead."
+  },
+  "meeting.virtual.failure.audio": {
+    "ko": "소리 장치가 멈췄어요. 대화를 끝낸 뒤 이어서 대화해 보세요.",
+    "en": "The audio device stopped. End the conversation, then continue it."
+  }
+}

@@ -48,14 +48,14 @@ flowchart LR
 
 ## 3. 상태 규칙 (TLA+ 모델의 불변식)
 
-`tools/virtual-meeting/tla/VirtualTalk.tla`를 `draft`(첫 설계), `tagged`, `full`(지금 규칙) 세 모드로 검사했다. `full`은 여섯 불변식을 모두 지킨다(상한: 턴 2, 문장 2, 일시정지 1, 이어서 대화 1, 앱 죽음 1, 큐 4). 규칙을 바꾸면 모델을 같이 바꾸고 다시 돌린다.
+`tools/virtual-meeting/tla/VirtualTalk.tla`를 `draft`(첫 설계), `tagged`, `settled`(멈추기 전에 듣던 말을 마무리하되 다시 시작의 턴은 옛 규칙), `full`(지금 규칙) 네 모드로 검사했다(상한: 턴 2, 문장 2, 일시정지 1, 다시 시작 1, 이어서 대화 1, 앱 죽음 1, 큐 4). `full`은 `NoStuckWaiting` 하나만 깨진다: 멈추기 요청이 앱에 닿기 전에 다시 시작하고 끼어들면, 끼어들기의 `cancel`이 다시 시작한 답을 멈춘다(아래 표, 고치지 않음). 다시 시작 버튼은 Host 상태를 보고 켜지므로 모델은 Host가 `paused`이면 앱이 아직 멈추는 중이어도 다시 시작을 누를 수 있게 둔다. 규칙을 바꾸면 모델을 같이 바꾸고 다시 돌린다. 모드별 결과와 반례는 `tools/virtual-meeting/tla/README.md`에 있다.
 
 | 불변식 | 뜻 | 지키는 규칙 | `draft`에서 깨진 시나리오 |
 | --- | --- | --- | --- |
 | `NoStaleSpeech` | 방금 한 말의 답으로 예전 말의 답을 듣지 않는다 | 답의 문장은 턴 번호를 달고, 앱은 지금 턴이 아닌 문장을 버린다. Host는 새 발화나 `cancelMeetingReply`를 받으면 쓰던 답을 멈춘다 | 말하고, 답이 오기 전에 다시 말하면 첫 말의 답이 둘째 말의 답으로 재생됨 |
 | `NoUnanswered` | 녹음 중이고 앱이 듣는 중이면, 사용자의 마지막 발화는 답을 받았거나 답이 실패했다고 알렸다. 상대가 여는 회의면 전사가 비어 있지 않거나 여는 말이 실패했다고 알렸다 | 다시 시작(`resume`)과 이어서 대화(`continue`)는 전사가 사용자의 말로 끝나 있으면 그 턴의 답을, 상대가 여는 회의에서 전사가 비어 있으면 턴 0의 여는 말을 시작하고 앱에 `replyPending`으로 알린다 | 말하고, 답이 오기 전에 앱이 죽고, 이어서 대화하면 질문이 답 없이 남음. 답을 기다리다 일시정지해도 같음. 상대가 여는 회의에서 첫 말 전에 멈추거나 앱이 죽어도 같음(셀프힐링 1사이클) |
 | `HeardIsWritten` | 정리를 쓸 때 전사에는 사용자가 들은 문장이 모두 있다 | 문장마다 보고한다. Host는 끝내기를 받은 뒤에도 `reportMeetingCapture finished`가 올 때까지 발화와 들은 문장을 받는다 | 상대가 말하는 중에 끝내면, 잘린 문장의 보고가 버려짐 |
-| `NoStuckWaiting` | 오지 않을 메시지를 기다리는 쪽이 없다 | 답은 `done`이나 `error`로 반드시 끝난다. 일시정지와 끝내기는 쓰던 답을 멈춘다 | |
+| `NoStuckWaiting` | 오지 않을 메시지를 기다리는 쪽이 없다 | 답은 `done`이나 `error`로 반드시 끝난다. 일시정지와 끝내기는 쓰던 답을 멈춘다. 앱은 다시 시작(`resume`)과 이어서 대화(`start`)를 받을 때 자기 턴이 Host가 준 `turn`보다 크면(멈추며 마무리해 보낸 발화가 Host에 늦게 닿음) 자기 턴을 지키고 `thinking`으로 간다. 그 밖에는 Host의 `turn`과 `replyPending`을 따른다(셀프힐링 2사이클) | (`settled`) 듣는 중에 멈추기, 앱이 멈추기를 받기 전에 다시 시작: 앱이 마무리한 발화 N+1이 Host에 닿기 전에 Host가 `turn: N`으로 다시 시작을 보내고, 앱이 N으로 돌아가 N+1의 답을 버림(`NoUnanswered`, 다음 발화가 다시 N+1이라 `TranscriptInOrder`도). (`full`, 남음) 말하는 중에 멈추기, 곧바로 다시 시작, 앱이 멈추기를 받기 전에 끼어듦: 끼어들기의 턴 N `cancel`이 Host가 다시 시작한 턴 N의 답을 멈추고 앱은 `thinking`에 남음. `cancel`이 턴만 달아 생긴다. 고치려면 Host가 바뀌어야 한다 |
 | `TranscriptInOrder` | 전사는 말한 순서대로다 | 앱은 잘린 문장의 보고, 취소, 새 발화를 이 순서로 보낸다. Host는 가상 회의의 줄을 쓸 때 `startMs`를 그 run에서 마지막으로 쓴 줄의 `startMs` 이상으로 올린다(`endMs`도 그 이상). 끼어든 발화의 시작은 인식기가 잡은 말 시작이라 잘린 문장보다 앞설 수 있고, 전사는 `startMs`로 읽기 때문이다 | (모델 밖, 셀프힐링 1사이클) A 보고, 잘린 B 보고, 취소, B보다 앞선 `startMs`의 발화: 전사와 답의 history가 B로 끝나 방금 한 말이 답을 받지 못함 |
 | `AgreeAtRest` | 오가는 메시지가 없으면 Host와 앱이 일시정지와 종료에 대해 같은 상태다 | 상태를 바꾸는 것은 Host뿐이다. 앱의 무음 타이머도 `pauseMeetingRecording`을 보낼 뿐 스스로 멈추지 않는다 | |
 
@@ -114,7 +114,7 @@ flowchart LR
 
 - `features/virtual-meeting/`: Host의 `replyVirtualMeeting` 명령을 받아 문장을 이벤트로 흘려보내고 끝이나 실패를 알린다. 취소 명령을 받으면 모델 호출을 멈춘다. 이름과 모양은 `features/meeting-notes/`의 관례를 따른다.
 - 스트리밍: `runtime/`에 `modelRuntime.streamSimple`을 쓰는 스트리머를 더하고 `runtime/types.ts`에 그 인터페이스를 둔다(`@earendil-works/*`는 `runtime/`와 `bootstrap.ts`만 import한다). 글 조각을 문장으로 끊는 일은 순수 함수로 두고 테스트한다(한국어와 영어의 문장 끝, 너무 짧은 조각은 다음과 합침, 끝에서 남은 것을 내보냄).
-- 모델: core 설정 `virtualMeeting.model`, 없으면 Task의 빠른 등급(`features/meeting-notes/model.ts`를 본다). thinking은 어느 쪽이든 가장 낮은 수준(`minimal`)으로 고정한다(`features/pickle-titles/model.ts`의 관례, 셀프힐링 1사이클). 묶음의 빠른 등급은 `high`라 첫 문장이 늦고, reasoning을 출력 상한(800)에 세는 모델은 글 없이 끝날 수 있다. 설정은 모델만 담으므로 따를 사용자 thinking이 없다. 설정 키와 데몬 명령을 더할 때 걸리는 가드와 픽스처 규칙을 확인한다(`scripts/check-architecture-rules.js`, `contracts/`).
+- 모델: core 설정 `virtualMeeting.model`, 없으면 Task의 빠른 등급(`features/meeting-notes/model.ts`를 본다). thinking은 어느 쪽이든 끈다(`off`, 묶음의 메인 에이전트와 같다, 셀프힐링 2사이클). `minimal`은 가장 적은 생각이 아니다: 제공자가 실제 단계(`low` 등)로 옮기거나 모델의 가장 낮은 단계로 올린다. 끌 수 없는 모델(`thinkingLevelMap.off === null`)만 `PiTextStreamer`가 `minimal`을 보내 그 모델의 가장 낮은 단계를 받는다. reasoning을 빼면 그런 모델은 제공자 기본값이 되기 때문이다. 묶음의 빠른 등급은 `high`라 첫 문장이 늦고, reasoning을 출력 상한(800)에 세는 모델은 글 없이 끝날 수 있다. 설정은 모델만 담으므로 따를 사용자 thinking이 없다. 설정 키와 데몬 명령을 더할 때 걸리는 가드와 픽스처 규칙을 확인한다(`scripts/check-architecture-rules.js`, `contracts/`).
 - 프롬프트: 시스템 프롬프트는 회의 하나에서 바뀌지 않게 한다(페르소나, 아젠다, 맥락, 메모, 자료, 메모리). 대화는 메시지로 쌓는다. 말투 규칙: 사용자의 언어로, 한 번에 두세 문장, 목록과 마크다운 금지, 질문은 한 번에 하나, 소리 내어 읽을 글. 페르소나의 설명이 비면 Picky 자신으로 말한다. `opening`이면 아젠다를 받아 먼저 말을 연다. 메모리는 정리가 찾는 방식(`summary-service.ts`)을 따른다.
 - Host 쪽: `PrimaryClientLink`에 답을 청하고 문장 이벤트를 받아 넘기는 메서드, `host/meeting-reply-link.ts`의 `createMeetingReplier(link)`. `signal`이 멈추면 primary에 취소를 보낸다. 60초 동안 아무것도 오지 않아 포기할 때도 취소를 보내고, primary가 요청을 거절하면(`commandId`가 맞는 `error` 프레임) 기다리지 않고 바로 실패한다.
 - 정리: 요청의 `virtual`을 받아 프롬프트에 상대와 피드백 지침을 넣고 결과에 `feedback`(마크다운)을 받는다. 가상 회의가 아니면 달라지지 않는다.

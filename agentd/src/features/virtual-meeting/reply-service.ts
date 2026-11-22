@@ -1,9 +1,9 @@
-import type { MeetingReplyRequest } from "../../domain/meeting.js";
+import { MEETING_NO_PERSONA_NAME, type MeetingReplyRequest } from "../../domain/meeting.js";
 import { contextTerms } from "../../domain/meeting-context.js";
 import type { RuntimeTextStreamer } from "../../runtime/types.js";
 import type { MemorySnapshot } from "../memory/types.js";
 import { relevantMeetingMemories } from "../meeting-notes/summary-service.js";
-import { backgroundOf, buildConversationMessages, buildConversationSystemPrompt, noteNewBackground, type ConversationFrame } from "./prompt.js";
+import { backgroundOf, buildConversationMessages, newConversationFrame, noteChanges, type ConversationFrame } from "./prompt.js";
 import { SentenceSplitter } from "./sentences.js";
 
 /** Two or three spoken sentences need far less; the cap only stops a model that will not stop. */
@@ -63,23 +63,25 @@ export class VirtualMeetingReplyService {
     if (delivered === 0) throw new Error("The model's reply was empty.");
   }
 
-  /** The meeting's kept frame with any new background noted, or a new frame from this request. */
+  /** The meeting's kept frame with any change noted (agenda, talk mode, background), or a new frame from this request. */
   private async frameFor(request: MeetingReplyRequest): Promise<ConversationFrame> {
     const kept = this.frames.get(request.meetingId);
     if (kept) {
       // Most recently used last, so the oldest is the one let go.
       this.frames.delete(request.meetingId);
       this.frames.set(request.meetingId, kept);
-      noteNewBackground(kept, request);
+      noteChanges(kept, request);
       return kept;
     }
+    // A meeting without a persona is named Picky: as a search word it would bring in every memory that mentions Picky.
+    const persona = request.persona.name === MEETING_NO_PERSONA_NAME ? [] : [request.persona.name];
     const memories = await relevantMeetingMemories(this.options.memory, {
       title: request.title,
-      attendees: [request.persona.name, ...contextTerms(request.context)],
+      attendees: [...persona, ...contextTerms(request.context)],
     });
     if (memories.length > 0) this.options.log?.("virtual meeting reads memories", { count: memories.length });
     const background = backgroundOf(request);
-    const frame: ConversationFrame = { system: buildConversationSystemPrompt(request, background, memories), background, notes: [] };
+    const frame = newConversationFrame(request, background, memories);
     this.frames.set(request.meetingId, frame);
     while (this.frames.size > KEPT_FRAMES) this.frames.delete(this.frames.keys().next().value as string);
     return frame;

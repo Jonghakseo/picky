@@ -27,5 +27,6 @@ export function defaultCoreSettings(appSupportDir: string): CoreSettingsValues {
     "meetingNotes.model": "",
     "pickleAgent.autoName": true,
     "pickleAgent.autoNameModel": "",
+    "virtualMeeting.model": "",
   };
 }

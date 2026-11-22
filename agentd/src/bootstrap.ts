@@ -62,6 +62,10 @@ import { CANDIDATE_MAX_TOKENS } from "./features/meeting-notes/candidates-prompt
 import { createMeetingCalendarReader } from "./features/connectors/google-calendar-events.js";
 import { mockMeetingNotesCompleter } from "./features/meeting-notes/mock-completer.js";
 import { meetingNotesModel } from "./features/meeting-notes/model.js";
+import { PiTextStreamer } from "./runtime/pi-text-streamer.js";
+import { VirtualMeetingReplyService } from "./features/virtual-meeting/reply-service.js";
+import { mockVirtualMeetingStreamer } from "./features/virtual-meeting/mock-streamer.js";
+import { virtualMeetingModel } from "./features/virtual-meeting/model.js";
 import { HubStatisticsService } from "./application/hub-statistics-service.js";
 import { memoryCleanupUsageJournalPath, memoryCleanupUsageRecorder } from "./application/memory-cleanup-usage-journal.js";
 import { PickleClassifier } from "./application/pickle-classifier.js";
@@ -448,6 +452,30 @@ function createMeetingNotes(
 }
 
 /**
+ * Primary daemon only: the Host asks it for a virtual meeting's spoken replies (docs/virtual-meeting-implementation.md, unit T2). The
+ * mock runtime answers without a model. Like meeting notes, it leaves no transcript, so its tokens go to the Hub's usage journal.
+ */
+function createVirtualMeetings(
+  config: AgentdConfig,
+  coreSettings: CoreSettingsStore | undefined,
+  mainTasks: MainTaskBundle | undefined,
+  memory: MemoryFileStore,
+): VirtualMeetingReplyService | undefined {
+  if (config.mode !== "primary") return undefined;
+  const log = (event: string, fields?: Record<string, string | number | boolean>): void => logAgentd(event, fields);
+  if (config.useMockRuntime) return new VirtualMeetingReplyService({ streamer: mockVirtualMeetingStreamer, log });
+  return new VirtualMeetingReplyService({
+    streamer: new PiTextStreamer({
+      cwd: config.mainAgentCwd,
+      modelSelection: () => virtualMeetingModel(coreSettings, mainTasks),
+      onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
+    }),
+    memory,
+    log,
+  });
+}
+
+/**
  * Where a Pickle asks for its name. A child asks the primary over the Host's session endpoint; the primary asks its own service,
  * which it composes after the core settings and Tasks it reads (`attach`).
  */
@@ -723,7 +751,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     connectors: connectors.service,
     coreSettings,
     memory,
-    memoryDreaming, meetingNotes: createMeetingNotes(config, coreSettings, mainTaskBundle, connectors.access, memory),
+    memoryDreaming, meetingNotes: createMeetingNotes(config, coreSettings, mainTaskBundle, connectors.access, memory), virtualMeetings: createVirtualMeetings(config, coreSettings, mainTaskBundle, memory),
     pickleTitles: pickleTitles.attach(createPickleTitles(config, coreSettings, mainTaskBundle)), subagents: createSubagentRoles(config, mainTaskBundle),
     ...mainTaskServerOptions(mainTaskBundle),
   });

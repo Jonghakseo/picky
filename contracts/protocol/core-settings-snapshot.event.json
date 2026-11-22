@@ -29,7 +29,8 @@
     "memory.cleanupModel": "",
     "meetingNotes.model": "",
     "pickleAgent.autoName": true,
-    "pickleAgent.autoNameModel": ""
+    "pickleAgent.autoNameModel": "",
+    "virtualMeeting.model": ""
   },
   "unsetKeys": [],
   "commandId": "cmd-update-core-settings-001"

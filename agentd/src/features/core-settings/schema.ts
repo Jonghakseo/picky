@@ -72,6 +72,8 @@ export const CoreSettingsValuesSchema = z.object({
   "pickleAgent.autoName": z.boolean(),
   /** The model that names Pickles (`provider/id`). Empty follows the Task fast tier's model. */
   "pickleAgent.autoNameModel": z.string().max(500),
+  /** The model a virtual meeting talks with (`provider/id`). Empty follows the Task fast tier's model. Its thinking level is the fast tier's either way. */
+  "virtualMeeting.model": z.string().max(500),
 }).strict();
 export type CoreSettingsValues = z.infer<typeof CoreSettingsValuesSchema>;
 export type CoreSettingKey = keyof CoreSettingsValues;

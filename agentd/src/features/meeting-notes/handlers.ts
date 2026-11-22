@@ -66,6 +66,7 @@ export function meetingNotesCommandHandlers(ctx: MeetingNotesFeatureContext): Co
         ...(command.memo ? { memo: command.memo } : {}),
         ...(command.context ? { context: command.context } : {}),
         ...(command.materials && command.materials.length > 0 ? { materials: command.materials.map(promptMaterial) } : {}),
+        ...(command.virtual ? { virtual: command.virtual } : {}),
       }, signal),
       (result) => ({ type: "meetingSummaryResult", commandId: command.id, ok: true, result }),
       (error) => ({ type: "meetingSummaryResult", commandId: command.id, ok: false, error }),

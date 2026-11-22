@@ -1,0 +1,26 @@
+{
+  "id": "host-link-7",
+  "protocolVersion": "2026-08-25",
+  "type": "replyVirtualMeeting",
+  "meetingId": "meeting-1",
+  "title": "Pro 요금제 가격 인상",
+  "persona": {
+    "name": "악마의 대변인",
+    "description": "내 주장에 반대 입장을 맡아 근거를 요구한다."
+  },
+  "mode": "pushToTalk",
+  "context": "Pro 요금제를 10달러에서 15달러로 올리려 한다.",
+  "memo": "- 지난 인상 때 이탈 2%",
+  "materials": [
+    {
+      "title": "Churn report",
+      "url": "https://example.com/churn",
+      "text": "Churn rose 2% after the last increase."
+    }
+  ],
+  "history": [
+    { "speaker": "persona", "text": "가격 이야기부터 하죠. 왜 15달러인가요?" },
+    { "speaker": "me", "text": "경쟁사가 모두 15달러 이상이에요." }
+  ],
+  "opening": false
+}

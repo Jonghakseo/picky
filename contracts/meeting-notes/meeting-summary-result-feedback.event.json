@@ -1,0 +1,14 @@
+{
+  "id": "event-meeting-summary-result-feedback",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-22T07:00:00.000Z",
+  "type": "meetingSummaryResult",
+  "commandId": "cmd-summarize-virtual-meeting-transcript",
+  "ok": true,
+  "result": {
+    "summary": "결제 시스템 이전 경험으로 면접을 연습했다.",
+    "decisions": [],
+    "actions": [],
+    "feedback": "- [00:12] 성과를 숫자로 말하면 더 설득력이 있습니다."
+  }
+}

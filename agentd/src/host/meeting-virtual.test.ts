@@ -296,7 +296,7 @@ describe("starting a virtual meeting", () => {
     expect(kept.persona?.id).toBe(personas[0]!.id);
   });
 
-  it("is refused from the phone, without the app, while another meeting records, and for a persona that is gone", async () => {
+  it("is refused from the phone, without the app, and while another meeting records", async () => {
     expect(await code(call("startVirtualMeeting", { title: "x", mode: "handsFree" }, { remote: true }))).toBe("meetingRemoteRefused");
     await start();
     expect(await code(start())).toBe("meetingRecordingBusy");
@@ -306,6 +306,17 @@ describe("starting a virtual meeting", () => {
 
   it("names a missing persona with meetingPersonaNotFound", async () => {
     expect(await code(start({ personaId: "p_gone" }))).toBe("meetingPersonaNotFound");
+  });
+
+  it("leaves no meeting behind when its context or materials are refused, so the next start is not busy", async () => {
+    expect(await code(start({ materials: ["   "] }))).toBe("meetingInvalid");
+    const links = Array.from({ length: 11 }, (_, index) => `https://example.com/doc-${index}`).join("\n");
+    const texts = Array.from({ length: 10 }, (_, index) => `메모 ${index}`);
+    expect(await code(start({ contextText: links, materials: texts }))).toBe("meetingInvalid");
+
+    expect((await call("listMeetings")).meetings).toEqual([]);
+    expect(worker.captures()).toEqual([]);
+    expect((await start()).status).toBe("recording");
   });
 
   it("fails every reply at once with an error chunk when no conversation model is connected", async () => {
@@ -383,6 +394,68 @@ describe("the talk", () => {
     await expect.poll(() => back.ofType("meetingRecoveryRequested").length).toBe(1);
   });
 
+  it("TranscriptInOrder: words that cut in before the cut sentence's start are written after it, so the reply and a resume answer them", async () => {
+    const meeting = await start();
+    const report = (type: string, fields: object) => asWorker(type, { meetingId: meeting.id, generation: 1, ...fields });
+    await report("submitMeetingUtterance", { turn: 1, text: "첫 말", startMs: 9_000, endMs: 9_800 });
+    await report("reportMeetingSpoken", { turn: 1, text: "문장 A.", startMs: 10_000, endMs: 14_000 });
+    await report("reportMeetingSpoken", { turn: 1, text: "문장 B", startMs: 14_300, endMs: 14_900, interrupted: true });
+    await report("cancelMeetingReply", { turn: 1 });
+    // The recognizer heard the user start before B began to play; the cut-in was noticed only after.
+    await report("submitMeetingUtterance", { turn: 2, text: "두 번째 말", startMs: 14_100, endMs: 16_000 });
+
+    expect(await transcript(meeting.id)).toEqual(["me: 첫 말", "voice-1: 문장 A.", "voice-1: 문장 B", "me: 두 번째 말"]);
+    const segments = (await call("getMeetingTranscript", { meetingId: meeting.id })).segments!;
+    expect(segments.at(-1)).toMatchObject({ startMs: 14_300, endMs: 16_000 });
+    expect(replier.last().request.history.at(-1)).toEqual({ speaker: "me", text: "두 번째 말" });
+
+    await call("pauseMeetingRecording", { meetingId: meeting.id });
+    await call("resumeMeetingRecording", { meetingId: meeting.id });
+    expect(worker.captures().at(-1)).toMatchObject({ action: "resume", conversation: { turn: 2, replyPending: true } });
+    expect(replier.last().request.history.at(-1)).toEqual({ speaker: "me", text: "두 번째 말" });
+  });
+
+  it("sends the primary history lines within its limits, keeping the latest words of a long stretch", async () => {
+    const meeting = await start();
+    await call("pauseMeetingRecording", { meetingId: meeting.id });
+    for (let turn = 1; turn <= 6; turn += 1) await say(meeting, turn, `${String(turn)}`.repeat(7_000));
+    await call("resumeMeetingRecording", { meetingId: meeting.id });
+
+    const history = replier.last().request.history;
+    expect(history).toHaveLength(1);
+    expect(history[0]!.text.length).toBeLessThanOrEqual(40_000);
+    expect(history[0]!.text.endsWith("6".repeat(7_000))).toBe(true);
+  });
+
+  it("NoUnanswered: a persona that opens is asked again on resume when the pause came before its first words", async () => {
+    const saved = (await call("saveMeetingPersona", { persona: { name: "면접관", description: "파고든다", opens: "persona" } })).personas![0]!;
+    const meeting = await start({ personaId: saved.id });
+    const opening = replier.last();
+    await call("pauseMeetingRecording", { meetingId: meeting.id });
+    expect(opening.signal?.aborted).toBe(true);
+
+    await call("resumeMeetingRecording", { meetingId: meeting.id });
+    expect(worker.captures().at(-1)).toMatchObject({ action: "resume", conversation: { turn: 0, replyPending: true } });
+    expect(replier.calls).toHaveLength(2);
+    expect(replier.last().request).toMatchObject({ opening: true, history: [] });
+    replier.last().say("자기소개 부탁드립니다.");
+    replier.last().end();
+    await replyFlushed();
+    expect(worker.chunks(0)).toEqual(["0:자기소개 부탁드립니다.", "0:done"]);
+  });
+
+  it("NoUnanswered: a persona that opens is asked again when a meeting it never spoke in is continued", async () => {
+    const saved = (await call("saveMeetingPersona", { persona: { name: "면접관", description: "파고든다", opens: "persona" } })).personas![0]!;
+    const meeting = await start({ personaId: saved.id });
+    await call("stopMeetingRecording", { meetingId: meeting.id });
+    await finish(meeting);
+    expect((await detail(meeting.id)).status).toBe("ready");
+
+    await call("continueVirtualMeeting", { meetingId: meeting.id });
+    expect(worker.captures().at(-1)).toMatchObject({ action: "start", generation: 2, conversation: { turn: 0, replyPending: true } });
+    expect(replier.last().request).toMatchObject({ opening: true, history: [] });
+  });
+
   it("only the worker may report the talk", async () => {
     const meeting = await start();
     expect(await code(call("submitMeetingUtterance", { meetingId: meeting.id, generation: 1, turn: 1, text: "x", startMs: 0, endMs: 1 }))).toBe("meetingCallerRejected");
@@ -439,6 +512,20 @@ describe("after the talk", () => {
     expect(await transcript(meeting.id)).toEqual(["me: 첫 말", "voice-1: 답", "me: 이어서요"]);
   });
 
+  it("continues the latest virtual meeting for `latest`, even when a recorded meeting is newer", async () => {
+    const meeting = await start();
+    await call("stopMeetingRecording", { meetingId: meeting.id });
+    await finish(meeting);
+    const store = new MeetingStore(database);
+    store.insertMeeting({
+      id: "m_recorded", title: "주간 회의", titleSet: true, source: "recorded", status: "ready", generation: 1, startedAt: nowMs + 60_000, bytes: 0,
+      interrupted: false, awaitingCapture: false, nextActionNumber: 1, autoRecord: false, notesUnread: false, createdAt: nowMs + 60_000, updatedAt: nowMs + 60_000,
+    });
+
+    expect((await call("continueVirtualMeeting", { meetingId: "latest" })).meeting).toMatchObject({ id: meeting.id, status: "recording" });
+    expect((await detail("latest")).id).toBe("m_recorded");
+  });
+
   it("recording again an ordinary meeting is refused until the virtual one ends", async () => {
     await start();
     expect(await code(call("startMeetingRecording", {}))).toBe("meetingRecordingBusy");
@@ -457,6 +544,19 @@ describe("personas", () => {
     const again = (await call("seedMeetingPersonas", { personas: seeds })).personas!;
     expect(again.map((persona) => persona.name)).toEqual(["생각 정리 상대"]);
     expect(snapshots.at(-1)!.personas.map((persona) => persona.name)).toEqual(["생각 정리 상대"]);
+  });
+
+  it("keeps at most 50 personas, and still lets one of them be changed", async () => {
+    let last = "";
+    for (let index = 0; index < 50; index += 1) {
+      last = (await call("saveMeetingPersona", { persona: { name: `상대 ${String(index)}`, description: "질문한다" } })).personas!.at(-1)!.id;
+    }
+    expect(await code(call("saveMeetingPersona", { persona: { name: "하나 더", description: "질문한다" } }))).toBe("meetingInvalid");
+    expect(await code(start({ persona: { name: "하나 더", description: "질문한다", opens: "me" }, savePersona: true }))).toBe("meetingInvalid");
+    expect((await call("listMeetings")).meetings).toEqual([]);
+    const changed = (await call("saveMeetingPersona", { personaId: last, persona: { name: "바뀐 상대", description: "질문한다" } })).personas!;
+    expect(changed).toHaveLength(50);
+    expect(changed.some((persona) => persona.name === "바뀐 상대")).toBe(true);
   });
 
   it("refuses to change a persona that is not in the list instead of adding one", async () => {

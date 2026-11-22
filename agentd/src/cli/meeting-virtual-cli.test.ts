@@ -163,3 +163,14 @@ describe("virtual meetings in meeting-list and meeting-show", () => {
     expect(text.indexOf("feedback:\n- 숫자로 답하세요.")).toBeLessThan(text.indexOf("actions:"));
   });
 });
+
+describe("picky meeting-record-stop on a virtual meeting", () => {
+  it("says the conversation ended instead of promising a transcription", async () => {
+    const run = await runCli(["meeting-record-stop"], { stopMeetingRecording: { meeting: { ...DETAIL, status: "transcribing" } } });
+    expect(run.out).toContain("Virtual meeting ended (m_v1)");
+    expect(run.out).not.toContain("transcription");
+
+    const recorded = await runCli(["meeting-record-stop"], { stopMeetingRecording: { meeting: { ...DETAIL, source: "recorded", virtual: undefined } } });
+    expect(recorded.out).toContain("Recording stopped; transcription follows (m_v1)");
+  });
+});

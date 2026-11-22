@@ -109,6 +109,28 @@ describe("the Host's replier for virtual meetings", () => {
     await expect(quiet.reply(REQUEST, () => {})).rejects.toThrow(/sent nothing/);
   });
 
+  it("stops the primary's model call when it gives up on a quiet reply", async () => {
+    let modelSignal: AbortSignal | undefined;
+    const quiet = await primaryWith({
+      stream: (input) => {
+        modelSignal = input.signal;
+        return new Promise((_, reject) => input.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+      },
+    }, { replyIdleMs: 200 });
+    await expect(quiet.reply(REQUEST, () => {})).rejects.toThrow(/sent nothing/);
+    await expect.poll(() => modelSignal?.aborted).toBe(true);
+  });
+
+  it("fails at once when the primary refuses the request, instead of waiting for the idle limit", async () => {
+    const stream = vi.fn(async () => {});
+    const replier = await primaryWith({ stream });
+    const tooLong = { ...REQUEST, history: [{ speaker: "me" as const, text: "x".repeat(40_001) }] };
+    const started = Date.now();
+    await expect(replier.reply(tooLong, vi.fn())).rejects.toThrow(/history/);
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(stream).not.toHaveBeenCalled();
+  });
+
   it("rejects at once when the primary cannot be reached", async () => {
     const link = new PrimaryClientLink({ connector: createWsUpstreamConnector("test-token"), primaryPort: () => undefined });
     await expect(createMeetingReplier(link).reply(REQUEST, vi.fn())).rejects.toThrow(/not reachable/);

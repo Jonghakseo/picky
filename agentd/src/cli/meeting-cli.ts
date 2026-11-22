@@ -904,10 +904,14 @@ function registerRecordingCommands({ program, exec, caller }: MeetingCliKit): vo
   ] as const) {
     program
       .command(`${name} [meeting]`)
-      .description(`${verb} the recording${name === "meeting-record-stop" ? " and hand it to transcription" : ""}. Without [meeting] it is the one recording now.`)
+      .description(`${verb} the recording${name === "meeting-record-stop" ? " and hand it to transcription (a virtual meeting's conversation goes to its notes)" : ""}. Without [meeting] it is the one recording now.`)
       .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
       .action(async (meetingId: string | undefined, options: { json?: boolean }) => {
-        await exec(options.json, () => ({ type, ...(meetingId !== undefined ? { meetingId } : {}), ...caller() }), (result) => `Recording ${past} (${meetingRef(result, meetingId)})`);
+        await exec(options.json, () => ({ type, ...(meetingId !== undefined ? { meetingId } : {}), ...caller() }), (result) =>
+          // A virtual meeting is never transcribed: its transcript is the conversation, written while it ran.
+          name === "meeting-record-stop" && result.meeting?.source === "virtual"
+            ? `Virtual meeting ended (${meetingRef(result, meetingId)})`
+            : `Recording ${past} (${meetingRef(result, meetingId)})`);
       });
   }
 

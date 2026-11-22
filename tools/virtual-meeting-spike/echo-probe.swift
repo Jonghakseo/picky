@@ -1,11 +1,13 @@
 // Virtual meeting stage 0 probe (docs/virtual-meeting-plan.md section 4). Not product code.
 //
-//   echo-probe <speech-file> [--out <dir>] [--only plain|vpio]
+//   echo-probe <speech-file> [--out <dir>] [--only plain|vpio] [--external]
 //
 // Plays the file through the default output and records the default microphone from the same AVAudioEngine, once
 // as dictation does today (`plain`) and once with voice processing on (`vpio`). It prints how loud the microphone
 // was before and during playback in each run, and writes what the microphone heard (`mic-plain.wav`, `mic-vpio.wav`).
 // The difference between the two playback levels is how much of Picky's own voice voice processing removes.
+// With `--external` another process (`afplay`) plays the file and the engine only listens: that tells whether
+// voice processing also removes sound the engine did not play.
 // It makes sound and opens the microphone: run it only when the user expects it.
 
 import AVFoundation
@@ -55,7 +57,7 @@ let leadSeconds = 2.0
 let settleSeconds = 0.8
 let tailSeconds = 0.6
 
-func run(speech: URL, vpio: Bool, out: URL) throws -> RunResult {
+func run(speech: URL, vpio: Bool, external: Bool, out: URL) throws -> RunResult {
     let name = vpio ? "vpio" : "plain"
     let engine = AVAudioEngine()
     let input = engine.inputNode
@@ -63,10 +65,12 @@ func run(speech: URL, vpio: Bool, out: URL) throws -> RunResult {
     // the echo canceller subtracts.
     if vpio { try input.setVoiceProcessingEnabled(true) }
     let player = AVAudioPlayerNode()
-    engine.attach(player)
     let file = try AVAudioFile(forReading: speech)
-    engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
-    if vpio {
+    if !external {
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
+    }
+    if vpio, !external {
         // With voice processing the output unit fails to initialize (-10875) on the mixer's default stereo
         // connection, although the output node still reports stereo. A mono connection starts (MacBook Pro
         // speakers, macOS 27, 2026-11-21).
@@ -93,10 +97,18 @@ func run(speech: URL, vpio: Bool, out: URL) throws -> RunResult {
     Thread.sleep(forTimeInterval: leadSeconds)
     lock.lock(); let playbackStart = samples.count; lock.unlock()
 
-    let done = DispatchSemaphore(value: 0)
-    player.scheduleFile(file, at: nil, completionCallbackType: .dataPlayedBack) { _ in done.signal() }
-    player.play()
-    done.wait()
+    if external {
+        let afplay = Process()
+        afplay.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
+        afplay.arguments = [speech.path]
+        try afplay.run()
+        afplay.waitUntilExit()
+    } else {
+        let done = DispatchSemaphore(value: 0)
+        player.scheduleFile(file, at: nil, completionCallbackType: .dataPlayedBack) { _ in done.signal() }
+        player.play()
+        done.wait()
+    }
     lock.lock(); let playbackEnd = samples.count; lock.unlock()
     Thread.sleep(forTimeInterval: tailSeconds)
     input.removeTap(onBus: 0)
@@ -126,7 +138,7 @@ func run(speech: URL, vpio: Bool, out: URL) throws -> RunResult {
 
 let args = Array(CommandLine.arguments.dropFirst())
 guard let first = args.first, !first.hasPrefix("--") else {
-    print("usage: echo-probe <speech-file> [--out <dir>] [--only plain|vpio]")
+    print("usage: echo-probe <speech-file> [--out <dir>] [--only plain|vpio] [--external]")
     exit(2)
 }
 let out = URL(fileURLWithPath: argValue("--out", args) ?? FileManager.default.currentDirectoryPath)
@@ -136,7 +148,7 @@ do {
     log("output: \(defaultDeviceName(kAudioHardwarePropertyDefaultOutputDevice)), input: \(defaultDeviceName(kAudioHardwarePropertyDefaultInputDevice))")
     var results: [RunResult] = []
     for vpio in [false, true] where only == nil || only == (vpio ? "vpio" : "plain") {
-        results.append(try run(speech: URL(fileURLWithPath: first), vpio: vpio, out: out))
+        results.append(try run(speech: URL(fileURLWithPath: first), vpio: vpio, external: args.contains("--external"), out: out))
         Thread.sleep(forTimeInterval: 1)
     }
     for r in results {

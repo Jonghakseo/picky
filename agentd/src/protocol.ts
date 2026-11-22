@@ -10,6 +10,8 @@ import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp,
 import { PickyGithubActivityReferenceSchema } from "./protocol-github-activity.js";
 import { PickyInboxItemReferenceSchema } from "./protocol-inbox-item.js";
 import { PickyMeetingReferenceSchema } from "./protocol-meeting-reference.js";
+import { BrowserMetadataSchema } from "./protocol-browser-metadata.js";
+export { BrowserMetadataSchema } from "./protocol-browser-metadata.js";
 import { PickyMessagePresentationSchema, type PickyMessagePresentation } from "./protocol-message-presentation.js";
 import { isClearableMetaPatchField, metaPatchFields, type ClearableMetaPatchField, type MetaPatchField } from "./protocol-session-fields.js";
 import { settingsCommandSchemas, settingsEventSchemas } from "./features/settings/schema.js";
@@ -87,12 +89,6 @@ const ScreenshotSchema = z.object({
   screenshotHeightInPixels: z.number().int().positive().optional(),
   isCursorScreen: z.boolean().optional(),
   cursor: CursorContextSchema.optional(),
-});
-
-export const BrowserMetadataSchema = z.object({
-  url: z.string().url().optional(),
-  title: z.string().optional(),
-  selectedText: z.string().optional(),
 });
 
 /**

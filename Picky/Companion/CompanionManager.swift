@@ -971,6 +971,7 @@ final class CompanionManager: ObservableObject {
         globalPushToTalkShortcutMonitor.eventTapDidReset = { [weak self] in
             MainActor.assumeIsolated {
                 self?.globalShortcutArbiter.reset()
+                self?.resetVoiceShortcutRoute()
             }
         }
         quickInputPanelManager.onSubmit = { [weak self] text, recipient in
@@ -1217,14 +1218,11 @@ final class CompanionManager: ObservableObject {
         case .none:
             [.main]
         }
-        for effect in effects {
-            switch effect {
-            case .main: handleMainShortcutTransition(transition)
-            case .meetingKey(let down): virtualMeetingShortcut?.conversationPushToTalk(down)
-            case .holdMeetingListening(let held): virtualMeetingShortcut?.conversationHoldListening(held)
-            }
-        }
+        PickyVoiceShortcutRoutePolicy.perform(effects, meeting: virtualMeetingShortcut) { handleMainShortcutTransition(transition) }
     }
+
+    /// The shortcut monitor forgot the key: a press the virtual meeting had is released there, so the next press is routed afresh.
+    func resetVoiceShortcutRoute() { PickyVoiceShortcutRoutePolicy.perform(PickyVoiceShortcutRoutePolicy.reset(&voiceShortcutRoute), meeting: virtualMeetingShortcut) {} }
 
     private func handleMainShortcutTransition(_ transition: BuddyPushToTalkShortcut.ShortcutTransition) {
         switch transition {

@@ -30,6 +30,9 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
         var micBuffer: @Sendable (AVAudioPCMBuffer) -> Void = { _ in }
         /// The audio stopped and could not start again.
         var stopped: @Sendable (String) -> Void = { _ in }
+        /// Buffers that were queued for the player were dropped by the engine itself (it restarted after a device change);
+        /// their `onPlayed` never runs. Called on the engine's queue.
+        var playbackDropped: @Sendable () -> Void = {}
     }
 
     struct Stopped: Sendable {
@@ -51,8 +54,12 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
     private var micEngine: AVAudioEngine?
     private var clock: PickyConversationRecordingClock
     private var writers: [PickyMeetingTrackRole: PickyMeetingTrackWriter] = [:]
+    /// One converter per source format, kept across buffers so a sentence's pieces join without a click; reset only when the
+    /// sound is cut or the engine restarts.
     private var converters: [AVAudioFormat: AVAudioConverter] = [:]
     private var scheduleEpoch = 0
+    /// Buffers of the current epoch not heard yet.
+    private var unplayed = 0
     private var paused = false
     private var failed = false
     private var startedAt = Date()
@@ -180,7 +187,7 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
     // MARK: Playback
 
     /// Plays `buffer` after what is already queued. `onPlayed` runs once it was heard, never for a buffer dropped by
-    /// `interrupt()`. Called from any thread.
+    /// `interrupt()` or by a restart after a device change (that one calls `Hooks.playbackDropped`). Called from any thread.
     func schedule(_ buffer: AVAudioPCMBuffer, onPlayed: @escaping @Sendable () -> Void) {
         queue.async { [self] in
             guard engine != nil, let converted = convertForPlayer(buffer) else {
@@ -188,9 +195,11 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
                 return
             }
             let epoch = scheduleEpoch
+            unplayed += 1
             player.scheduleBuffer(converted, completionCallbackType: .dataPlayedBack) { [weak self] _ in
                 self?.queue.async {
                     guard let self, epoch == self.scheduleEpoch else { return }
+                    unplayed -= 1
                     onPlayed()
                 }
             }
@@ -202,6 +211,8 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
     func interrupt() {
         queue.async { [self] in
             scheduleEpoch += 1
+            unplayed = 0
+            resetConverters()
             guard engine != nil else { return }
             player.stop()
             if !paused { player.play() }
@@ -300,14 +311,14 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
             converters[buffer.format] = made
             converter = made
         }
-        converter.reset()
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * target.sampleRate / buffer.format.sampleRate) + 64
         guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return nil }
         var supplied = false
         var conversionError: NSError?
+        // `.noDataNow`, not `.endOfStream`: the converter keeps its state, so the next piece of the sentence continues this one.
         let status = converter.convert(to: output, error: &conversionError) { _, inputStatus in
             if supplied {
-                inputStatus.pointee = .endOfStream
+                inputStatus.pointee = .noDataNow
                 return nil
             }
             supplied = true
@@ -316,6 +327,10 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
         }
         guard status != .error, output.frameLength > 0 else { return nil }
         return output
+    }
+
+    private func resetConverters() {
+        for converter in converters.values { converter.reset() }
     }
 
     private func closeMicOnQueue() {
@@ -333,6 +348,7 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
         }
         guard let engine else { return }
         scheduleEpoch += 1
+        unplayed = 0
         player.removeTap(onBus: 0)
         if handsFree { engine.inputNode.removeTap(onBus: 0) }
         player.stop()
@@ -356,7 +372,10 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
 
     private func restartAfterConfigurationChange() {
         guard let engine, !paused, !failed, !engine.isRunning else { return }
+        let dropped = unplayed > 0
         scheduleEpoch += 1
+        unplayed = 0
+        resetConverters()
         player.stop()
         let rate = handsFree ? engine.inputNode.outputFormat(forBus: 0).sampleRate : engine.outputNode.outputFormat(forBus: 0).sampleRate
         if rate > 0, let mono = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1), mono != playerFormat {
@@ -373,6 +392,8 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
         } catch {
             fail(error.localizedDescription)
         }
+        // The sentence those buffers belonged to ends where its sound did; without this it would wait for them forever.
+        if dropped { hooks.playbackDropped() }
     }
 
     private func fail(_ message: String) {

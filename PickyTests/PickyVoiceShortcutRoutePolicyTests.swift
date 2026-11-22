@@ -53,4 +53,17 @@ struct PickyVoiceShortcutRoutePolicyTests {
         #expect(Policy.press(&state, conversation: .none).isEmpty)
         #expect(Policy.release(&state) == [.meetingKey(down: false)])
     }
+
+    @Test func aResetReleasesTheMeetingsSideAndTheNextPressIsRoutedAfresh() {
+        // The shortcut changed (or its recording in Settings started) while the key was down in the meeting.
+        var meeting = Policy.State()
+        _ = Policy.press(&meeting, conversation: .pushToTalk)
+        #expect(Policy.reset(&meeting) == [.meetingKey(down: false)])
+        #expect(Policy.press(&meeting, conversation: .none) == [.main])
+
+        var waiting = Policy.State()
+        _ = Policy.press(&waiting, conversation: .handsFree)
+        #expect(Policy.reset(&waiting) == [.holdMeetingListening(false)])
+        #expect(!waiting.isHeld)
+    }
 }

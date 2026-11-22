@@ -36,6 +36,9 @@ protocol PickyConversationListening: AnyObject {
     func stop()
     /// Push-to-talk only.
     func pushToTalk(_ isDown: Bool)
+    /// Before a pause or the end: words still being heard end now, within `limit`, and come out through `onEnded` (what was
+    /// understood so far when the recognizer is slower than that). Returns at once when nothing is being heard.
+    func settle(within limit: Duration) async
 }
 
 // MARK: Hands-free
@@ -93,6 +96,16 @@ final class PickyConversationHandsFreeListener: PickyConversationListening {
     }
 
     func pushToTalk(_ isDown: Bool) {}
+
+    func settle(within limit: Duration) async {
+        guard detector.inProgress else { return }
+        // Words still unsettled get a moment to settle, so the turn is the recognizer's last word on them.
+        let deadline = ContinuousClock.now + limit
+        while detector.inProgress, detector.hasUnsettledWords, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+        deliver(detector.finishNow())
+    }
 
     // MARK: Private
 
@@ -173,7 +186,11 @@ final class PickyConversationHandsFreeListener: PickyConversationListening {
     }
 
     private func checkEnd() {
-        switch detector.checkOrAbandon(at: ProcessInfo.processInfo.systemUptime) {
+        deliver(detector.checkOrAbandon(at: ProcessInfo.processInfo.systemUptime))
+    }
+
+    private func deliver(_ outcome: PickyConversationTurnDetector.Outcome) {
+        switch outcome {
         case .none:
             return
         case .nothing:
@@ -237,6 +254,17 @@ nonisolated final class PickyConversationDictationRelay: @unchecked Sendable {
     }
 }
 
+/// What push-to-talk needs of the meeting's audio: the recording position and the microphone it opens while the key is down.
+@MainActor
+protocol PickyConversationPushToTalkAudio: AnyObject {
+    var positionMs: Int { get }
+    var mic: PickyConversationMicSink { get }
+    func openMic() async throws
+    func closeMic() async
+}
+
+extension PickyConversationAudio: PickyConversationPushToTalkAudio {}
+
 @MainActor
 final class PickyConversationPushToTalkListener: PickyConversationListening {
     /// A press shorter than this is a slip of the finger.
@@ -248,7 +276,7 @@ final class PickyConversationPushToTalkListener: PickyConversationListening {
     var onMicOpen: ((Bool) -> Void)?
     var onFailure: ((PickyConversationFailure) -> Void)?
 
-    private let audio: PickyConversationAudio
+    private let audio: any PickyConversationPushToTalkAudio
     private let makeProvider: @MainActor () -> any BuddyTranscriptionProvider
     private var provider: (any BuddyTranscriptionProvider)?
     private var listening = false
@@ -272,7 +300,7 @@ final class PickyConversationPushToTalkListener: PickyConversationListening {
         }
     }
 
-    init(audio: PickyConversationAudio, makeProvider: @escaping @MainActor () -> any BuddyTranscriptionProvider = { BuddyTranscriptionProviderFactory.makeDefaultProvider() }) {
+    init(audio: any PickyConversationPushToTalkAudio, makeProvider: @escaping @MainActor () -> any BuddyTranscriptionProvider = { BuddyTranscriptionProviderFactory.makeDefaultProvider() }) {
         self.audio = audio
         self.makeProvider = makeProvider
     }
@@ -301,6 +329,19 @@ final class PickyConversationPushToTalkListener: PickyConversationListening {
 
     func pushToTalk(_ isDown: Bool) {
         if isDown { keyDown() } else { keyUp() }
+    }
+
+    func settle(within limit: Duration) async {
+        guard let press else { return }
+        let id = press.id
+        // A key still down counts as released now.
+        if !press.finalizing { keyUp() }
+        let deadline = ContinuousClock.now + limit
+        while self.press?.id == id, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        // The final text did not come in time: the words heard so far are the turn.
+        finish(id: id, heard: true)
     }
 
     // MARK: Private
@@ -346,7 +387,7 @@ final class PickyConversationPushToTalkListener: PickyConversationListening {
                 current.relay.attach(session)
                 if current.finalizing { self.requestFinal(current) }
             } catch {
-                self?.failed(id: id, error: error)
+                self?.sessionDidNotStart(id: id, error: error)
             }
         }
     }
@@ -402,6 +443,13 @@ final class PickyConversationPushToTalkListener: PickyConversationListening {
         }
         onFailure?(.listeningFailed(error.localizedDescription))
         if press.finalizing { finish(id: id, heard: false) }
+    }
+
+    /// Nothing will hear this press: it ends here, with nothing heard, so the key's next press starts a new one.
+    private func sessionDidNotStart(id: UUID, error: Error) {
+        guard let press, press.id == id else { return }
+        onFailure?(.listeningFailed(error.localizedDescription))
+        finish(id: id, heard: false)
     }
 
     private func finish(id: UUID, heard: Bool) {

@@ -67,7 +67,7 @@ export function readVirtualStart(agenda: string, options: VirtualStartOptions, c
       title: limited(agenda, "<agenda>", AGENDA_MAX_CHARS),
       ...(persona ? { persona } : {}),
       ...(options.savePersona !== undefined ? { savePersona: true } : {}),
-      ...(options.context !== undefined ? { context: limited(options.context, "--context", CONTEXT_MAX_CHARS) } : {}),
+      ...(options.context !== undefined ? { contextText: limited(options.context, "--context", CONTEXT_MAX_CHARS) } : {}),
       ...(materials.length > 0 ? { materials } : {}),
       mode: options.mode !== undefined ? parseTalkMode(options.mode) : "pushToTalk",
       ...(callerContext ? { callerContext } : {}),
@@ -120,7 +120,7 @@ export function readPersonaFields(name: string, options: PersonaSaveOptions): Pe
 export function buildPersonaSaveCommand(fields: PersonaFields, existing?: MeetingPersona): MeetingFrame {
   return {
     type: "saveMeetingPersona",
-    ...(existing ? { id: existing.id } : {}),
+    ...(existing ? { personaId: existing.id } : {}),
     persona: {
       name: fields.name,
       description: fields.description ?? existing?.description ?? "",
@@ -266,7 +266,7 @@ Examples:
     .action(async (ref: string, options: { json?: boolean }) => {
       await steps(options.json, () => requireText(ref, "<persona>"), async (given, ask) => {
         const persona = findPersona(personasOf(await ask({ type: "listMeetingPersonas" })), given);
-        return await ask({ type: "deleteMeetingPersona", id: persona.id });
+        return await ask({ type: "deleteMeetingPersona", personaId: persona.id });
       }, (result) => `Persona removed\n${describePersonas(personasOf(result))}`);
     });
 }

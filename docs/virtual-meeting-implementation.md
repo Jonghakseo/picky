@@ -68,6 +68,7 @@ flowchart LR
 - `MeetingSummary.source`: `virtual`이 더해졌다. `MeetingSummary.virtual`(`personaName`, `mode`, `pausedBySilence`), `MeetingDetail.persona`(`id`, `description`, `opens`, `feedback`: 회의가 시작될 때 복사한 것), `MeetingNotes.feedback`.
 - 전사: 사용자의 줄은 `speaker: "me"`, 상대의 줄은 `voice: 1`(`MEETING_PERSONA_VOICE`)이고 run의 `voiceNames`가 그 목소리를 상대의 이름으로 부른다. run의 `transcriber`는 `"virtual"`이다. 시각은 회의 녹음의 위치(ms)다.
 - 사용자 명령: `startVirtualMeeting`, `continueVirtualMeeting`, `listMeetingPersonas`, `saveMeetingPersona`, `deleteMeetingPersona`, `seedMeetingPersonas`. 일시정지·다시 시작·끝내기는 `pauseMeetingRecording`(무음이면 `reason: "silence"`), `resumeMeetingRecording`, `stopMeetingRecording`.
+- 필드 이름: 명령 envelope가 이미 쓰는 키는 피한다. 페르소나의 id는 `personaId`다(`saveMeetingPersona`는 선택이고 없는 id면 `meetingPersonaNotFound`로 거절, `deleteMeetingPersona`는 필수). `id`는 명령 자신의 id이고 결과의 `commandId`가 된다. `startVirtualMeeting`의 사전 맥락은 `contextText`다(`context`는 앱 envelope의 컨텍스트 패킷 키).
 - 워커 명령: `submitMeetingUtterance`, `reportMeetingSpoken`, `cancelMeetingReply`, 그리고 기존 `reportMeetingCapture`.
 - Host → 워커: `meetingCaptureRequested`에 `conversation`(`mode`, `personaName`, `turn`, `replyPending`, `offsetMs`)이 붙으면 가상 회의다. `meetingReplyChunk`(`turn`, `index`, `kind: text | done | error`).
 - 스냅샷: `meetingsSnapshot.personas`.
@@ -95,7 +96,7 @@ flowchart LR
 
 - `picky.db` 마이그레이션 하나: `meetings`에 가상 회의 열(말하는 방식, 페르소나의 id·이름·설명·여는 쪽·피드백, 무음으로 멈춤, 마지막 턴), `meeting_notes.feedback`, `meeting_personas` 표, 씨앗을 넣었는지의 표시. `meetings.source`에는 CHECK가 있어 `'virtual'`을 넣으려면 표를 다시 만들어야 한다. 그러지 말고 DB에는 `'recorded'`로 두고 가상 회의 열이 있으면 mapper가 `source: "virtual"`로 내보낸다.
 - 새 파일에 둔다(`meeting-service.ts`는 줄 수 한도에 가깝다): 페르소나(목록, 저장, 삭제, 한 번만 받는 씨앗), 시작과 이어서 대화, 발화·들은 문장·취소, 답 중계.
-- `startVirtualMeeting`: 원격 거절, 워커 없음 거절, 다른 회의가 `recording`/`paused`면 `meetingRecordingBusy`. 페르소나를 풀어 회의에 복사한다(없으면 `Picky`, 설명은 빈 글, 여는 쪽은 `me`). `savePersona`면 목록에도 넣는다. 제목은 아젠다이고 정리의 `suggestedTitle`로 바꾸지 않는다. `context`는 `setMeetingContext`와 같은 길로(링크는 자료가 된다), `materials`는 `addMeetingMaterial`과 같은 길로 넣는다. run을 `transcriber: "virtual"`로 만들어 보이는 run으로 삼고 `voiceNames`에 상대의 이름을 넣는다. 워커에 `meetingCaptureRequested`(`start`, `conversation`)를 보낸다. 상대가 여는 회의면 턴 0의 답을 바로 시작하고 `replyPending: true`다.
+- `startVirtualMeeting`: 원격 거절, 워커 없음 거절, 다른 회의가 `recording`/`paused`면 `meetingRecordingBusy`. 페르소나를 풀어 회의에 복사한다(없으면 `Picky`, 설명은 빈 글, 여는 쪽은 `me`). `savePersona`면 목록에도 넣는다. 제목은 아젠다이고 정리의 `suggestedTitle`로 바꾸지 않는다. `contextText`는 `setMeetingContext`와 같은 길로(링크는 자료가 된다), `materials`는 `addMeetingMaterial`과 같은 길로 넣는다. run을 `transcriber: "virtual"`로 만들어 보이는 run으로 삼고 `voiceNames`에 상대의 이름을 넣는다. 워커에 `meetingCaptureRequested`(`start`, `conversation`)를 보낸다. 상대가 여는 회의면 턴 0의 답을 바로 시작하고 `replyPending: true`다.
 - `submitMeetingUtterance`, `reportMeetingSpoken`: `generation`이 맞고 회의가 `recording`, `paused`, 또는 끝내기를 받고 `finished`를 기다리는 중이면 전사에 쓴다(검색 색인 포함). 그 밖에는 버린다. 발화는 `recording`일 때만 쓰던 답을 멈추고 그 턴의 답을 시작한다.
 - 답 중계: `MeetingReplier.reply`를 `AbortController`와 함께 부른다. 요청은 전사에서 만든다(같은 쪽의 이어진 줄은 합친다). 문장은 `meetingReplyChunk`로 워커에 보내고, 끝나면 `done`, 실패하면 `error`를 보낸다. 멈춘 답의 문장은 보내지 않는다. 한 회의에 쓰는 답은 하나다.
 - 멈추는 때: 새 발화, `cancelMeetingReply`, 일시정지, 끝내기, 워커 연결이 끊김, 회의 삭제.

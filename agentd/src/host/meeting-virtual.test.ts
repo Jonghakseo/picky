@@ -254,7 +254,7 @@ describe("the counterexamples of the first design", () => {
 describe("starting a virtual meeting", () => {
   it("copies the persona, keeps the agenda as the title, and lets a persona that opens speak first at turn 0", async () => {
     const saved = (await call("saveMeetingPersona", { persona: { name: "면접관", description: "근거를 파고든다", opens: "persona", feedback: "구조를 봐 줘" } })).personas![0]!;
-    const meeting = await start({ personaId: saved.id, context: "2차 면접", materials: ["이력서 요약: 결제 5년"] });
+    const meeting = await start({ personaId: saved.id, contextText: "2차 면접", materials: ["이력서 요약: 결제 5년"] });
 
     expect(meeting).toMatchObject({
       title: "면접 연습", source: "virtual", status: "recording", transcriber: "virtual",
@@ -270,8 +270,9 @@ describe("starting a virtual meeting", () => {
     await replyFlushed();
     expect(worker.chunks(0)).toEqual(["0:자기소개 부탁드립니다.", "0:done"]);
 
-    // Changing the persona later leaves the meeting as it started. (The persona's id travels as the command's own `id`: see saveOrAdd.)
-    await call("saveMeetingPersona", { id: saved.id, persona: { name: "다정한 면접관", description: "격려한다", opens: "me" } });
+    // Changing the persona later leaves the meeting as it started.
+    const changed = (await call("saveMeetingPersona", { personaId: saved.id, persona: { name: "다정한 면접관", description: "격려한다", opens: "me" } })).personas!;
+    expect(changed.map((persona) => [persona.id, persona.name])).toEqual([[saved.id, "다정한 면접관"]]);
     expect((await detail(meeting.id)).virtual?.personaName).toBe("면접관");
   });
 
@@ -435,9 +436,15 @@ describe("personas", () => {
     const first = (await call("seedMeetingPersonas", { personas: seeds })).personas!;
     expect(first.map((persona) => [persona.name, persona.opens])).toEqual([["면접관", "persona"], ["생각 정리 상대", "me"]]);
 
-    await call("deleteMeetingPersona", { id: first[0]!.id });
+    await call("deleteMeetingPersona", { personaId: first[0]!.id });
     const again = (await call("seedMeetingPersonas", { personas: seeds })).personas!;
     expect(again.map((persona) => persona.name)).toEqual(["생각 정리 상대"]);
     expect(snapshots.at(-1)!.personas.map((persona) => persona.name)).toEqual(["생각 정리 상대"]);
+  });
+
+  it("refuses to change a persona that is not in the list instead of adding one", async () => {
+    const result = call("saveMeetingPersona", { personaId: "p_gone", persona: { name: "코치", description: "짧게 묻는다" } });
+    expect(await code(result)).toBe("meetingPersonaNotFound");
+    expect((await call("listMeetingPersonas")).personas).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 {
-  "id": "p_interview1",
+  "id": "meeting-cmd-persona-delete-001",
   "protocolVersion": "2026-08-25",
-  "type": "deleteMeetingPersona"
+  "type": "deleteMeetingPersona",
+  "personaId": "p_interview1"
 }

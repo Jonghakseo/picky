@@ -29,6 +29,9 @@ enum PickyHubVirtualMeetingPresentation {
 
     static var noPersonaLine: String { L10n.t("hub.meetings.virtual.persona.picky.line") }
 
+    /// The name of a persona written for one talk and not kept.
+    static var oneTimePersonaName: String { L10n.t("hub.meetings.virtual.persona.oneTimeName") }
+
     // MARK: - List and header
 
     /// The list row's second line: the other side first, then where the conversation stands, or its length and actions once written.
@@ -173,7 +176,8 @@ enum PickyHubVirtualMeetingPresentation {
         case .custom:
             let description = customDescription.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !description.isEmpty, description.count <= PickyMeetingPersonaLimits.descriptionMaxLength else { return nil }
-            var name: String?
+            // A persona written for this talk only is called "상대" in the transcript; without a name the Host would call it Picky.
+            var name = oneTimePersonaName
             if savesCustom {
                 let trimmedName = oneLine(customName)
                 guard !trimmedName.isEmpty, trimmedName.count <= PickyMeetingPersonaLimits.nameMaxLength else { return nil }

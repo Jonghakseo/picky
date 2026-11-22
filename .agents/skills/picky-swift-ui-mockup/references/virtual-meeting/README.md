@@ -14,9 +14,8 @@ bash "$SKILL/scripts/render-mockup.sh" \
 |---|---|
 | 회의 페이지 | 머리에 "가상 회의" 버튼. 누르면 시작 시트가 열린다. 목록에서 가상 회의는 말풍선 표시와 상대 이름으로 구분된다. |
 | 시작 시트 | 아젠다만 쓰면 시작한다. 상대는 칩에서 고르고, 고른 상대가 어떻게 말하는지 칩 아래 한 줄로 보인다. "직접 만들기"는 설명 칸을 열고, "다음에도 쓰게 저장"을 켜면 이름을 붙여 상대 목록에 남긴다. |
-| 상대 관리 | 시작 시트의 "상대 관리"로 연다. 내가 만든 상대는 고치거나 지우고, 기본 상대는 복사해서 고친다. 고치는 화면에서는 대화를 여는 쪽과 끝난 뒤 피드백에서 볼 것까지 정한다. |
+| 상대 관리 | 시작 시트의 "상대 관리"로 연다. 목록은 하나다. 처음 들어 있는 여섯 상대는 첫 실행 때 넣어 둔 것일 뿐이라, 내가 만든 상대와 똑같이 고치고 지운다(2026-11-22 사용자 결정). 고치는 화면에서는 대화를 여는 쪽과 끝난 뒤 피드백에서 볼 것까지 정한다. |
 | 도크 행 | 진행 중인 가상 회의는 도크 맨 위에 뜬다. 포인터를 올리면 "대화 끝내기"와 "잠시 멈추기"(멈춘 뒤에는 "이어서 대화")가 나온다. 가로 도크에서는 맨 앞 칸의 아이콘이고, 칸에 포인터를 올리면 이름 줄에 상태와 버튼이 나온다. |
-| 도크 "새로 만들기" | "회의 기록 시작" 아래에 "가상 회의 시작". 가상 회의 중에는 같은 자리가 "가상 회의 열기"가 되고 회의 기록은 흐려진다. |
 | 회의 카드 | 지금까지의 대화, 지금 누가 말하는지 한 줄, 글 입력 칸. 글로 보낸 말도 내 말로 남고 상대는 목소리로 답한다. |
 | 끝난 카드와 상세 | 정리와 할 일 사이에 피드백. "이어서 대화"로 끝난 회의를 다시 연다. 전사 탭은 재생 막대로 두 목소리를 함께 다시 듣는다. |
 
@@ -34,7 +33,7 @@ bash "$SKILL/scripts/render-mockup.sh" \
 |---|---|---|
 | Hub 시트 | `PickyHubButton`, `PickyHubModalHeader`, `PickyHubVaultField`, `PickyHubVaultSegmentedControl`, `pickyCheckbox(.hub)`, `pickyHubInputChrome`, `PickyHubConfirmDialog`, `PickyHubInboxQuietIconButton` | 시작 시트, 상대 칩, 상대 관리와 고치기, 페이지 머리의 버튼 배치 |
 | Hub 페이지 | `PickyHubMeetingRow`(다른 회의의 행), `PickyHubMeetingsPresentation`(구역, 시각, 길이), `PickyHubMeetingTranscriptView`(전사 탭 전체), `PickyReadingText`, `PickyHubMeetingActionList` | 가상 회의의 목록 행, 상세 머리("이어서 대화"), 정리 탭의 피드백 자리, 정보 탭 |
-| 도크 | `PickyHUDDockMeetingRow`(정리하는 중, 정리됨 행), `PickyHUDDockMeetingNameRow`(가로 도크의 정리됨), `PickyRecentPickleFolderPickerView`(비교용 "지금 화면"), `PickyHUDDockCompactLanes`, `PickyHUDDockMeetingLayout`, 행 치수와 톤 | 대화 중과 멈춤 행, 가로 도크의 칸과 이름 줄, "새로 만들기"의 가상 회의 항목. 레이아웃과 버튼 단계는 production을 그대로 따랐다 |
+| 도크 | `PickyHUDDockMeetingRow`(정리하는 중, 정리됨 행), `PickyHUDDockMeetingNameRow`(가로 도크의 정리됨), `PickyHUDDockCompactLanes`, `PickyHUDDockMeetingLayout`, 행 치수와 톤 | 대화 중과 멈춤 행, 가로 도크의 칸과 이름 줄. 레이아웃과 버튼 단계는 production을 그대로 따랐다 |
 | 카드 | `PickyMeetingCardButton`, `PickyMeetingCardComposer`, `PickyMainAgentMarkdownText`, `PickyMeetingActionListView` | 대화 카드, 끝난 카드의 피드백과 "이어서 대화" 줄 |
 
 ## 장면
@@ -42,19 +41,19 @@ bash "$SKILL/scripts/render-mockup.sh" \
 - `01` 회의 페이지 머리.
 - `10`~`12` 시작 시트: 기본, 상대와 자료를 정했을 때, 상대 직접 만들기.
 - `20`~`22` 도크 행 S·M·L, 평소와 포인터를 올렸을 때.
-- `23` 가로 도크의 칸과 이름 줄. `24` 도크 "새로 만들기": 지금 화면, 제안(평소, 가상 회의 중).
+- `23` 가로 도크의 칸과 이름 줄.
 - `30`~`34` 회의 카드: 듣는 중, 상대가 말하는 중, 막 시작했을 때(눌러서 말하기, 자료 읽는 중), 스스로 멈춤, 끝난 뒤.
 - `40`~`41` 회의 페이지(1020pt, 760pt 창): 목록과 끝난 가상 회의의 정리 탭. `42` 전사 탭. `43` 정보 탭. `44` 목록에서의 상태.
 - `50`~`52` 상대 관리, 상대 고치기, 삭제 확인.
 
-22개 장면 × dark/light 44장에 글자 130% 2장(시작 시트, 듣는 중 카드)을 더해 46장이다.
+21개 장면 × dark/light 42장에 글자 130% 2장(시작 시트, 듣는 중 카드)을 더해 44장이다.
 
 ## 그리지 않은 것과 한계
 
 - 상세의 맥락·메모·자료 줄(production 그대로 붙는다), ⋯ 메뉴를 연 모습, 새 상대를 만드는 화면(고치기와 같은 칸이다).
 - 상대 칩은 production `PickyHubPluginCategoryChip`의 색과 크기를 쓰되 캡슐 대신 둥근 사각형으로 그렸다. 오프스크린 렌더가 캡슐 양 끝에 자국을 남긴다. 줄바꿈도 `PickyHubWrappingHStack` 대신 네 개씩 끊었다.
 - 회의 페이지의 정리 탭은 production 부품을 다시 조립한 것이다. 스크롤하지 않으므로 760pt 장면은 내용이 다 보이도록 창을 길게 그렸다.
-- "새로 만들기" 제안 쪽의 폴더 행은 고정·삭제 단추를 생략한 그림이다. 왼쪽 "지금 화면"이 production이다.
+- 도크 "새로 만들기"에는 가상 회의를 넣지 않는다(2026-11-22 사용자 결정). 시작하는 길은 Hub의 버튼과 메인 Picky 둘이다.
 - 가상 회의의 `source`는 아직 없어서 픽스처는 `recorded`를 쓴다. 전사의 "다시 정리" 버튼처럼 녹음한 회의의 것이 그대로 보이는 곳이 있다.
 - 글 입력 칸은 정적이다. 진행 표시(받아쓰는 중인 말, 파형)는 정지 화면이다.
 - hover, 상태 전이, 도크 패널 배치, 시트의 스크롤은 검증하지 않았다. 상대 직접 만들기 시트는 747pt라 기본 Hub 창(720pt)에서는 스크롤된다. 대화 카드의 상대 이름 칸은 이름 길이만큼 넓어지고, 아주 긴 이름을 어디서 자를지는 정하지 않았다.

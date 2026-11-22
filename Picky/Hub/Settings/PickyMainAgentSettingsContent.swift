@@ -44,6 +44,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     @Binding var taskModelPresets: PickyTaskModelPresetSettings
     @Binding var memoryCleanupModelPattern: String
     @Binding var meetingNotesModelPattern: String
+    @Binding var virtualMeetingModelPattern: String
     @Binding var pickleAutoNameEnabled: Bool
     @Binding var pickleAutoNameModelPattern: String
     @Binding var pickleAgentModelPattern: String
@@ -93,6 +94,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         _taskModelPresets = settings.taskModelPresets
         _memoryCleanupModelPattern = settings.memoryCleanupModelPattern
         _meetingNotesModelPattern = settings.meetingNotesModelPattern
+        _virtualMeetingModelPattern = settings.virtualMeetingModelPattern
         _pickleAutoNameEnabled = settings.pickleAutoNameEnabled
         _pickleAutoNameModelPattern = settings.pickleAutoNameModelPattern
         _pickleAgentModelPattern = settings.pickleAgentModelPattern
@@ -249,6 +251,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             PickyHubSettingsSubheading("settings.models.section.background")
             memoryCleanupModelRow
             meetingNotesModelRow
+            virtualMeetingModelRow
             pickleNamesRow
 
             PickyHubSettingsDetails(details: [
@@ -294,6 +297,24 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             modelMenu(title: L10n.t("settings.models.meetingNotes"), selection: $meetingNotesModelPattern, automaticTitle: presetTitle)
                 .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
                 .onChange(of: meetingNotesModelPattern) { _, _ in save() }
+        }
+    }
+
+    /// The model a virtual meeting's other side answers with. Unset follows the Task fast level, which the option names; the
+    /// conversation never waits for a slower model unless the user picks one. Not part of a model bundle.
+    private var virtualMeetingModelRow: some View {
+        let chosenFast = taskModelPresets[.fast].modelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fastPattern = chosenFast.isEmpty ? automaticTaskModels?[.fast]?.pattern : chosenFast
+        let presetTitle = fastPattern.map { L10n.t("settings.models.virtualMeeting.taskFastValue", $0) }
+            ?? L10n.t("settings.models.virtualMeeting.taskFast")
+        return PickyHubSettingsRow(
+            titleText: Text(l10n: "settings.models.virtualMeeting"),
+            detailText: Text(l10n: "settings.models.virtualMeeting.detail"),
+            controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
+        ) {
+            modelMenu(title: L10n.t("settings.models.virtualMeeting"), selection: $virtualMeetingModelPattern, automaticTitle: presetTitle)
+                .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
+                .onChange(of: virtualMeetingModelPattern) { _, _ in save() }
         }
     }
 

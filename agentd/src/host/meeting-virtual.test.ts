@@ -370,6 +370,55 @@ describe("the talk", () => {
     expect(worker.chunks()).toEqual([]);
   });
 
+  it("NoStuckWaiting: a cancel the app sent before it handled a resume does not stop the reply the resume started", async () => {
+    const meeting = await start();
+    const report = (type: string, fields: object) => asWorker(type, { meetingId: meeting.id, generation: 1, ...fields });
+    await say(meeting, 1, "첫 질문");
+    replier.last().say("좋은 질문이에요.");
+    // Paused while the persona speaks turn 1, then resumed at once: the Host writes turn 1's reply again and asks the app to wait for it.
+    await call("pauseMeetingRecording", { meetingId: meeting.id });
+    await call("resumeMeetingRecording", { meetingId: meeting.id });
+    expect(worker.captures().at(-1)).toMatchObject({ action: "resume", conversation: { turn: 1, replyPending: true } });
+    const again = replier.last();
+
+    // The app had not seen the pause yet: the user talked over the old reply, and its cancel of turn 1 comes before the app's reports.
+    await report("reportMeetingSpoken", { turn: 1, text: "좋은", startMs: 2_000, endMs: 2_400, interrupted: true });
+    await report("cancelMeetingReply", { turn: 1 });
+    expect(again.signal?.aborted).toBe(false);
+    await report("reportMeetingCapture", { state: "paused" });
+    await report("reportMeetingCapture", { state: "resumed" });
+    again.say("다시 답할게요.");
+    await replyFlushed();
+    expect(worker.chunks()).toEqual(["1:좋은 질문이에요.", "1:다시 답할게요."]);
+
+    // Once the app reported the resume, a cancel of turn 1 is about this reply.
+    await report("cancelMeetingReply", { turn: 1 });
+    expect(again.signal?.aborted).toBe(true);
+  });
+
+  it("NoStuckWaiting: a resumed report of an earlier resume does not end the wait for a later one", async () => {
+    const meeting = await start();
+    const report = (type: string, fields: object) => asWorker(type, { meetingId: meeting.id, generation: 1, ...fields });
+    await say(meeting, 1, "첫 질문");
+    replier.last().end();
+    await call("pauseMeetingRecording", { meetingId: meeting.id });
+    await call("resumeMeetingRecording", { meetingId: meeting.id });
+    await call("pauseMeetingRecording", { meetingId: meeting.id });
+    await call("resumeMeetingRecording", { meetingId: meeting.id });
+    const again = replier.last();
+    expect(again.request.history.at(-1)).toEqual({ speaker: "me", text: "첫 질문" });
+
+    // The app reports the first pause and resume; it has not handled the second pause and resume yet.
+    await report("reportMeetingCapture", { state: "paused" });
+    await report("reportMeetingCapture", { state: "resumed" });
+    await report("cancelMeetingReply", { turn: 1 });
+    expect(again.signal?.aborted).toBe(false);
+    await report("reportMeetingCapture", { state: "paused" });
+    await report("reportMeetingCapture", { state: "resumed" });
+    await report("cancelMeetingReply", { turn: 1 });
+    expect(again.signal?.aborted).toBe(true);
+  });
+
   it("TranscriptInOrder: words said while paused are written but not answered, and reports of an older generation are dropped", async () => {
     const meeting = await start();
     await call("pauseMeetingRecording", { meetingId: meeting.id });

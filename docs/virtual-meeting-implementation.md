@@ -48,14 +48,14 @@ flowchart LR
 
 ## 3. 상태 규칙 (TLA+ 모델의 불변식)
 
-`tools/virtual-meeting/tla/VirtualTalk.tla`를 `draft`(첫 설계), `tagged`, `settled`(멈추기 전에 듣던 말을 마무리하되 다시 시작의 턴은 옛 규칙), `full`(지금 규칙) 네 모드로 검사했다(상한: 턴 2, 문장 2, 일시정지 1, 다시 시작 1, 이어서 대화 1, 앱 죽음 1, 큐 4). `full`은 `NoStuckWaiting` 하나만 깨진다: 멈추기 요청이 앱에 닿기 전에 다시 시작하고 끼어들면, 끼어들기의 `cancel`이 다시 시작한 답을 멈춘다(아래 표, 고치지 않음). 다시 시작 버튼은 Host 상태를 보고 켜지므로 모델은 Host가 `paused`이면 앱이 아직 멈추는 중이어도 다시 시작을 누를 수 있게 둔다. 규칙을 바꾸면 모델을 같이 바꾸고 다시 돌린다. 모드별 결과와 반례는 `tools/virtual-meeting/tla/README.md`에 있다.
+`tools/virtual-meeting/tla/VirtualTalk.tla`를 `draft`(첫 설계), `tagged`, `settled`(멈추기 전에 듣던 말을 마무리하되 다시 시작의 턴은 옛 규칙), `turned`(다시 시작에서 앱이 자기 턴을 지킴), `full`(지금 규칙) 다섯 모드로 검사했다(상한: 턴 2, 문장 2, 일시정지 1, 다시 시작 1, 이어서 대화 1, 앱 죽음 1, 큐 4). `full`은 여섯 불변식을 모두 지킨다. `turned`는 `NoStuckWaiting`이 깨진다: 멈추기 요청이 앱에 닿기 전에 다시 시작하고 끼어들면, 끼어들기의 `cancel`이 다시 시작한 답을 멈춘다(아래 표, 셀프힐링 2사이클에서 고침). 다시 시작 버튼은 Host 상태를 보고 켜지므로 모델은 Host가 `paused`이면 앱이 아직 멈추는 중이어도 다시 시작을 누를 수 있게 둔다. 규칙을 바꾸면 모델을 같이 바꾸고 다시 돌린다. 모드별 결과와 반례는 `tools/virtual-meeting/tla/README.md`에 있다.
 
 | 불변식 | 뜻 | 지키는 규칙 | `draft`에서 깨진 시나리오 |
 | --- | --- | --- | --- |
 | `NoStaleSpeech` | 방금 한 말의 답으로 예전 말의 답을 듣지 않는다 | 답의 문장은 턴 번호를 달고, 앱은 지금 턴이 아닌 문장을 버린다. Host는 새 발화나 `cancelMeetingReply`를 받으면 쓰던 답을 멈춘다 | 말하고, 답이 오기 전에 다시 말하면 첫 말의 답이 둘째 말의 답으로 재생됨 |
 | `NoUnanswered` | 녹음 중이고 앱이 듣는 중이면, 사용자의 마지막 발화는 답을 받았거나 답이 실패했다고 알렸다. 상대가 여는 회의면 전사가 비어 있지 않거나 여는 말이 실패했다고 알렸다 | 다시 시작(`resume`)과 이어서 대화(`continue`)는 전사가 사용자의 말로 끝나 있으면 그 턴의 답을, 상대가 여는 회의에서 전사가 비어 있으면 턴 0의 여는 말을 시작하고 앱에 `replyPending`으로 알린다 | 말하고, 답이 오기 전에 앱이 죽고, 이어서 대화하면 질문이 답 없이 남음. 답을 기다리다 일시정지해도 같음. 상대가 여는 회의에서 첫 말 전에 멈추거나 앱이 죽어도 같음(셀프힐링 1사이클) |
 | `HeardIsWritten` | 정리를 쓸 때 전사에는 사용자가 들은 문장이 모두 있다 | 문장마다 보고한다. Host는 끝내기를 받은 뒤에도 `reportMeetingCapture finished`가 올 때까지 발화와 들은 문장을 받는다 | 상대가 말하는 중에 끝내면, 잘린 문장의 보고가 버려짐 |
-| `NoStuckWaiting` | 오지 않을 메시지를 기다리는 쪽이 없다 | 답은 `done`이나 `error`로 반드시 끝난다. 일시정지와 끝내기는 쓰던 답을 멈춘다. 앱은 다시 시작(`resume`)과 이어서 대화(`start`)를 받을 때 자기 턴이 Host가 준 `turn`보다 크면(멈추며 마무리해 보낸 발화가 Host에 늦게 닿음) 자기 턴을 지키고 `thinking`으로 간다. 그 밖에는 Host의 `turn`과 `replyPending`을 따른다(셀프힐링 2사이클) | (`settled`) 듣는 중에 멈추기, 앱이 멈추기를 받기 전에 다시 시작: 앱이 마무리한 발화 N+1이 Host에 닿기 전에 Host가 `turn: N`으로 다시 시작을 보내고, 앱이 N으로 돌아가 N+1의 답을 버림(`NoUnanswered`, 다음 발화가 다시 N+1이라 `TranscriptInOrder`도). (`full`, 남음) 말하는 중에 멈추기, 곧바로 다시 시작, 앱이 멈추기를 받기 전에 끼어듦: 끼어들기의 턴 N `cancel`이 Host가 다시 시작한 턴 N의 답을 멈추고 앱은 `thinking`에 남음. `cancel`이 턴만 달아 생긴다. 고치려면 Host가 바뀌어야 한다 |
+| `NoStuckWaiting` | 오지 않을 메시지를 기다리는 쪽이 없다 | 답은 `done`이나 `error`로 반드시 끝난다. 일시정지와 끝내기는 쓰던 답을 멈춘다. 앱은 다시 시작(`resume`)과 이어서 대화(`start`)를 받을 때 자기 턴이 Host가 준 `turn`보다 크면(멈추며 마무리해 보낸 발화가 Host에 늦게 닿음) 자기 턴을 지키고 `thinking`으로 간다. 그 밖에는 Host의 `turn`과 `replyPending`을 따른다(셀프힐링 2사이클). Host는 `replyPending: true`인 캡처 요청(`resume`, 상대가 여는 회의나 이어서 대화의 `start`)을 보낸 뒤 앱이 그 요청을 처리했다고 보고할 때(`reportMeetingCapture`의 `resumed`, `started`)까지 온 `cancelMeetingReply`를 버린다. 한 연결은 순서를 지키므로 그 취소는 앱이 요청을 처리하기 전에, 그 전의 답을 두고 보낸 것이다. 보고는 종류별로 센다: 앞선 다시 시작의 `resumed`가 늦게 닿아도 뒤의 다시 시작을 기다리는 것은 끝나지 않는다. 그 사이의 발화는 평소처럼 쓰던 답을 멈추고 새 턴의 답을 시작한다. 일시정지, 끝내기, 워커 교체, 캡처의 끝은 기다림을 푼다(셀프힐링 2사이클) | (`settled`) 듣는 중에 멈추기, 앱이 멈추기를 받기 전에 다시 시작: 앱이 마무리한 발화 N+1이 Host에 닿기 전에 Host가 `turn: N`으로 다시 시작을 보내고, 앱이 N으로 돌아가 N+1의 답을 버림(`NoUnanswered`, 다음 발화가 다시 N+1이라 `TranscriptInOrder`도). (`full`, 남음) 말하는 중에 멈추기, 곧바로 다시 시작, 앱이 멈추기를 받기 전에 끼어듦: 끼어들기의 턴 N `cancel`이 Host가 다시 시작한 턴 N의 답을 멈추고 앱은 `thinking`에 남음. `cancel`이 턴만 달아 생긴다(`turned`. `full`은 보고 전의 취소를 버려 지킨다) |
 | `TranscriptInOrder` | 전사는 말한 순서대로다 | 앱은 잘린 문장의 보고, 취소, 새 발화를 이 순서로 보낸다. Host는 가상 회의의 줄을 쓸 때 `startMs`를 그 run에서 마지막으로 쓴 줄의 `startMs` 이상으로 올린다(`endMs`도 그 이상). 끼어든 발화의 시작은 인식기가 잡은 말 시작이라 잘린 문장보다 앞설 수 있고, 전사는 `startMs`로 읽기 때문이다 | (모델 밖, 셀프힐링 1사이클) A 보고, 잘린 B 보고, 취소, B보다 앞선 `startMs`의 발화: 전사와 답의 history가 B로 끝나 방금 한 말이 답을 받지 못함 |
 | `AgreeAtRest` | 오가는 메시지가 없으면 Host와 앱이 일시정지와 종료에 대해 같은 상태다 | 상태를 바꾸는 것은 Host뿐이다. 앱의 무음 타이머도 `pauseMeetingRecording`을 보낼 뿐 스스로 멈추지 않는다 | |
 
@@ -103,14 +103,14 @@ flowchart LR
 - `startVirtualMeeting`: 원격 거절(폰의 연결, 그리고 폰에서 시작된 턴의 `picky meeting-virtual-*`: relay가 `callerContext`를 확인한다), 워커 없음 거절, 다른 회의가 `recording`/`paused`면 `meetingRecordingBusy`. 페르소나를 풀어 회의에 복사한다(없으면 `Picky`, 설명은 빈 글, 여는 쪽은 `me`). `savePersona`면 목록에도 넣는다. 제목은 아젠다이고 정리의 `suggestedTitle`로 바꾸지 않는다. `contextText`는 `setMeetingContext`와 같은 길로(링크는 자료가 된다), `materials`는 `addMeetingMaterial`과 같은 길로 넣는다. run을 `transcriber: "virtual"`로 만들어 보이는 run으로 삼고 `voiceNames`에 상대의 이름을 넣는다. 맥락이나 자료가 거절되면(빈 자료, 링크와 자료가 20개를 넘음) 만든 회의를 지우고 실패한다. 워커에 `meetingCaptureRequested`(`start`, `conversation`)를 보낸다. 상대가 여는 회의면 턴 0의 답을 바로 시작하고 `replyPending: true`다.
 - `submitMeetingUtterance`, `reportMeetingSpoken`: `generation`이 맞고 회의가 `recording`, `paused`, 또는 끝내기를 받고 `finished`를 기다리는 중이면 전사에 쓴다(검색 색인 포함). 쓸 때 `startMs`를 그 run의 마지막 줄의 `startMs` 이상으로 올린다(3절 `TranscriptInOrder`). 그 밖에는 버린다. 발화는 `recording`일 때만 쓰던 답을 멈추고 그 턴의 답을 시작한다.
 - 답 중계: `MeetingReplier.reply`를 `AbortController`와 함께 부른다. 요청은 전사에서 만든다(같은 쪽의 이어진 줄은 합친다). history는 primary 스키마의 상한 안으로 자른다: 한 줄은 끝의 40,000자, 줄은 마지막 5,000개. 문장은 `meetingReplyChunk`로 워커에 보내고, 끝나면 `done`, 실패하면 `error`를 보낸다. 멈춘 답의 문장은 보내지 않는다. 한 회의에 쓰는 답은 하나다.
-- 멈추는 때: 새 발화, `cancelMeetingReply`, 일시정지, 끝내기, 워커 연결이 끊김, 회의 삭제.
+- 멈추는 때: 새 발화, `cancelMeetingReply`, 일시정지, 끝내기, 워커 연결이 끊김, 회의 삭제. 단 `replyPending: true`인 `resume`이나 `start`를 보낸 뒤 워커가 `resumed`/`started`를 보고하기 전에 온 `cancelMeetingReply`는 버린다(3절 `NoStuckWaiting`).
 - 다시 시작과 이어서 대화: 전사가 사용자의 말로 끝나 있으면 그 턴의 답을, 상대가 여는 회의에서 전사가 비어 있으면 턴 0의 여는 말을 시작하고 `conversation.replyPending: true`로 알린다. `continueVirtualMeeting`은 `ready`나 `failed`인 가상 회의만 받고(`latest`는 가장 최근의 가상 회의다. 다른 명령의 `latest`는 녹음하거나 가져온 회의 그대로), `generation`을 올리고, `offsetMs`에 지금까지의 길이를 준다.
 - `pauseMeetingRecording`의 `reason: "silence"`는 `virtual.pausedBySilence`를 켠다. 다시 시작하거나 끝내면 꺼진다.
 - `reportMeetingCapture finished`: 가상 회의는 받아쓰기를 청하지 않는다. 파일을 기록하고 run을 `done`으로 하고 정리로 간다(사용자의 줄이 하나도 없으면 정리 없이 `ready`). 정리 요청에 `virtual`을 싣고 결과의 `feedback`을 `meeting_notes`에 둔다. `interrupted`도 같은 길이다.
 - 가상 회의에는 `retranscribeMeeting`을 `meetingWrongState`로 거절한다. `meetingRecoveryRequested`는 가상 회의도 포함한다.
 - 스냅샷에 `personas`를 싣고, 페르소나가 바뀌면 스냅샷을 다시 보낸다. 목록은 50개까지다(넘는 새 상대는 `meetingInvalid`, 있는 상대를 고치는 것은 된다).
 - 가상 회의는 연습 대화다. 브리핑이 읽는 "지난 회의"에 들지 않는다.
-- 테스트 이름에 3절의 불변식 이름을 드러낸다. 모델의 반례 넷(3절 표의 시나리오)은 그 순서 그대로 테스트로 둔다.
+- 테스트 이름에 3절의 불변식 이름을 드러낸다. 모델의 반례 넷(3절 표의 시나리오)은 그 순서 그대로 테스트로 둔다. `turned`의 반례(다시 시작 직후의 낡은 취소)도 같다.
 
 ### 6.2 T2 primary와 CLI
 

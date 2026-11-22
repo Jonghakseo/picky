@@ -3,30 +3,61 @@
 //  PickyTests
 //
 //  The virtual meeting messages of agentd/src/domain/meeting.ts ("Virtual meetings") and agentd/src/host/meeting-protocol.ts, from
-//  the app's side: the bytes the app sends, and the events and records the Host sends with every field and without the optional ones.
-//  The JSON here has the shape of the zod schemas; when contracts/meetings/ gains its virtual meeting fixtures, they replace it.
+//  the app's side, pinned by the fixtures in contracts/meetings/: the bytes the app sends match them, and the events the Host sends
+//  decode with every field. A few cases without a fixture check what an older or newer Host may send.
 //
 
 import Foundation
 import Testing
 @testable import Picky
 
+/// The virtual meeting fixtures; `PickyMeetingProtocolTests.everyFixtureIsExercised` counts them with the others.
+let virtualMeetingCommandFixtures = [
+    "start-virtual-meeting.command.json",
+    "start-virtual-meeting-saved-persona.command.json",
+    "start-virtual-meeting-no-persona.command.json",
+    "continue-virtual-meeting.command.json",
+    "list-meeting-personas.command.json",
+    "save-meeting-persona.command.json",
+    "delete-meeting-persona.command.json",
+    "seed-meeting-personas.command.json",
+    "pause-meeting-recording-silence.command.json",
+    "submit-meeting-utterance.command.json",
+    "submit-meeting-utterance-typed.command.json",
+    "report-meeting-spoken.command.json",
+    "report-meeting-spoken-interrupted.command.json",
+    "cancel-meeting-reply.command.json",
+]
+let virtualMeetingEventFixtures = [
+    "meetings-snapshot-virtual.event.json",
+    "meeting-command-result-virtual.event.json",
+    "meeting-command-result-personas.event.json",
+    "meeting-capture-requested-conversation.event.json",
+    "meeting-capture-requested-conversation-pause.event.json",
+    "meeting-reply-chunk-text.event.json",
+    "meeting-reply-chunk-done.event.json",
+    "meeting-reply-chunk-error.event.json",
+]
+
 struct PickyMeetingProtocolVirtualTests {
+    private func fixtureData(_ name: String) throws -> Data {
+        let url = try #require(try fixtureURLs(in: "contracts/meetings").first { $0.lastPathComponent == name }, "Missing fixture \(name)")
+        return try Data(contentsOf: url)
+    }
+
     private func object(_ data: Data) throws -> NSDictionary {
         try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
     }
 
-    private func object(_ json: String) throws -> NSDictionary { try object(Data(json.utf8)) }
-
-    private func encoded(_ command: PickyCommandEnvelope) throws -> NSDictionary {
-        try object(JSONEncoder.pickyAgentProtocolEncoder().encode(command))
-    }
-
-    private func decodeEvent(_ json: String) throws -> PickyMeetingEvent {
-        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(json.utf8))
+    private func decodeEvent(_ data: Data) throws -> PickyMeetingEvent {
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: data)
         guard case .meeting(let event) = envelope.event else { throw Failure.notAMeetingEvent }
         return event
     }
+
+    private func decodeEvent(fixture name: String) throws -> PickyMeetingEvent { try decodeEvent(fixtureData(name)) }
+
+    private func decodeEvent(_ json: String) throws -> PickyMeetingEvent { try decodeEvent(Data(json.utf8)) }
 
     private enum Failure: Error { case notAMeetingEvent }
 
@@ -38,129 +69,80 @@ struct PickyMeetingProtocolVirtualTests {
 
     // MARK: - Commands
 
-    @Test func startVirtualMeetingSendsItsContextAsTextUnderTheEnvelopesContextKey() throws {
-        let command = PickyCommandEnvelope.startVirtualMeeting(
-            title: "가격 인상 가설 검증", persona: PickyMeetingPersonaInput(name: "깐깐한 CFO", description: "숫자와 현금흐름만 본다."), savePersona: true,
-            context: "지난 분기 인터뷰 10건\nhttps://www.notion.so/team/pricing", materials: ["https://example.com/deck"], mode: .handsFree,
-            id: "meeting-cmd-virtual-start-001")
-        #expect(try encoded(command) == object("""
-        {"id":"meeting-cmd-virtual-start-001","protocolVersion":"\(pickyAgentProtocolVersion)","type":"startVirtualMeeting",
-         "title":"가격 인상 가설 검증","persona":{"name":"깐깐한 CFO","description":"숫자와 현금흐름만 본다.","opens":"persona","feedback":""},
-         "savePersona":true,"context":"지난 분기 인터뷰 10건\\nhttps://www.notion.so/team/pricing","materials":["https://example.com/deck"],"mode":"handsFree"}
-        """))
-    }
-
-    @Test func startVirtualMeetingWithASavedPersonaOrNoneSendsOnlyWhatIsSet() throws {
-        let saved = PickyCommandEnvelope.startVirtualMeeting(title: "모의면접", personaId: "persona-interviewer", mode: .pushToTalk, id: "meeting-cmd-virtual-start-002")
-        #expect(try encoded(saved) == object("""
-        {"id":"meeting-cmd-virtual-start-002","protocolVersion":"\(pickyAgentProtocolVersion)","type":"startVirtualMeeting",
-         "title":"모의면접","personaId":"persona-interviewer","mode":"pushToTalk"}
-        """))
-        let picky = PickyCommandEnvelope.startVirtualMeeting(title: "생각 정리", mode: .pushToTalk, id: "meeting-cmd-virtual-start-003")
-        #expect(try encoded(picky) == object("""
-        {"id":"meeting-cmd-virtual-start-003","protocolVersion":"\(pickyAgentProtocolVersion)","type":"startVirtualMeeting","title":"생각 정리","mode":"pushToTalk"}
-        """))
-    }
-
-    /// The text `context` of a virtual meeting shares the envelope's key with the context packet every other command carries; a
-    /// command without either leaves the key out, and a packet still encodes as the object it was.
-    @Test func theEnvelopesContextKeyStillCarriesAPacketAndIsLeftOutWhenEmpty() throws {
-        let plain = PickyCommandEnvelope.getMeeting("meeting-1", id: "meeting-cmd-get-001")
-        #expect(try encoded(plain)["context"] == nil)
-
-        let packet = PickyContextPacket(
-            id: "ctx-1", source: "text", capturedAt: try date("2026-11-22T01:00:00.000Z"), transcript: "안녕", selectedText: nil, cwd: nil,
-            activeApp: nil, activeWindow: nil, browser: nil, screenshots: [], warnings: [])
-        let submit = PickyCommandEnvelope(id: "cmd-1", type: .followUp, context: packet, sessionId: "s-1", text: "안녕")
-        let context = try #require(try encoded(submit)["context"] as? NSDictionary)
-        #expect(context["id"] as? String == "ctx-1")
-        #expect(context["transcript"] as? String == "안녕")
-
-        // Both forms come back as they were sent.
-        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
-        let encoder = JSONEncoder.pickyAgentProtocolEncoder()
-        #expect(try decoder.decode(PickyCommandEnvelope.self, from: encoder.encode(submit)) == submit)
-        let start = PickyCommandEnvelope.startVirtualMeeting(title: "주제", context: "맥락", mode: .pushToTalk)
-        let decodedStart = try decoder.decode(PickyCommandEnvelope.self, from: encoder.encode(start))
-        #expect(decodedStart.$context == "맥락")
-        #expect(decodedStart.context == nil)
-        #expect(try decoder.decode(PickyCommandEnvelope.self, from: encoder.encode(plain)) == plain)
-    }
-
-    @Test func continueAndPersonaCommandsMatchTheHostsShapes() throws {
-        let persona = PickyMeetingPersonaInput(name: "면접관", description: "자료를 바탕으로 묻고 꼬리 질문을 해요.", opens: .persona, feedback: "답변마다 평가한다.")
-        let commands: [(PickyCommandEnvelope, String)] = [
-            (.continueVirtualMeeting("meeting-v1", id: "c-1"), #"{"id":"c-1","type":"continueVirtualMeeting","meetingId":"meeting-v1"}"#),
-            (.continueVirtualMeeting("meeting-v1", mode: .handsFree, id: "c-2"), #"{"id":"c-2","type":"continueVirtualMeeting","meetingId":"meeting-v1","mode":"handsFree"}"#),
-            (.listMeetingPersonas(id: "c-3"), #"{"id":"c-3","type":"listMeetingPersonas"}"#),
-            (.saveMeetingPersona(persona, id: "c-4"), #"{"id":"c-4","type":"saveMeetingPersona","persona":{"name":"면접관","description":"자료를 바탕으로 묻고 꼬리 질문을 해요.","opens":"persona","feedback":"답변마다 평가한다."}}"#),
-            (.saveMeetingPersona(persona, personaId: "persona-1", id: "c-5"), #"{"id":"c-5","type":"saveMeetingPersona","personaId":"persona-1","persona":{"name":"면접관","description":"자료를 바탕으로 묻고 꼬리 질문을 해요.","opens":"persona","feedback":"답변마다 평가한다."}}"#),
-            (.deleteMeetingPersona("persona-1", id: "c-6"), #"{"id":"c-6","type":"deleteMeetingPersona","personaId":"persona-1"}"#),
-            (.seedMeetingPersonas([persona], id: "c-7"), #"{"id":"c-7","type":"seedMeetingPersonas","personas":[{"name":"면접관","description":"자료를 바탕으로 묻고 꼬리 질문을 해요.","opens":"persona","feedback":"답변마다 평가한다."}]}"#),
-            (.pauseMeetingRecording("meeting-v1", reason: .silence, id: "c-8"), #"{"id":"c-8","type":"pauseMeetingRecording","meetingId":"meeting-v1","reason":"silence"}"#),
-            (.pauseMeetingRecording("meeting-v1", id: "c-9"), #"{"id":"c-9","type":"pauseMeetingRecording","meetingId":"meeting-v1"}"#),
+    @Test func commandsTheAppBuildsMatchTheirFixtures() throws {
+        var started = PickyCommandEnvelope.startVirtualMeeting(
+            title: "시니어 백엔드 면접 연습",
+            persona: PickyMeetingPersonaInput(
+                name: "까다로운 면접관", description: "시니어 채용 면접관. 답의 근거를 끝까지 파고든다.", opens: .persona, feedback: "답의 구조와 근거를 봐 줘"),
+            savePersona: true,
+            context: "다음 주 화요일 2차 면접. 지원 회사 채용 공고: https://example.com/jobs/123",
+            materials: ["https://example.com/my-resume", "지난 프로젝트: 결제 시스템 재설계, 장애율 40% 감소"],
+            mode: .handsFree, id: "meeting-cmd-virtual-start-001")
+        // The CLI's command names the main agent that asked; the app's own commands carry no caller.
+        started.callerContext = PickyCliCallerContext(bindingId: "binding-main-1", sessionId: "main", piSessionId: "pi-main-1", generation: 3)
+        let thinking = PickyMeetingPersonaInput(name: "생각 정리 상대", description: "주제를 듣고 질문으로 생각을 정리하게 돕는다.", opens: .me)
+        let seeds = [
+            PickyMeetingPersonaInput(
+                name: "까다로운 면접관", description: "시니어 채용 면접관. 답의 근거를 끝까지 파고들고, 모호한 답에는 구체적인 예를 다시 묻는다.",
+                opens: .persona, feedback: "답의 구조와 근거, 말의 길이를 봐 줘"),
+            PickyMeetingPersonaInput(name: "생각 정리 상대", description: "주제를 듣고 질문으로 생각을 정리하게 돕는다. 결론을 대신 내리지 않는다.", opens: .me),
         ]
-        for (command, json) in commands {
-            let expected = try object(json).mutableCopy() as! NSMutableDictionary
-            expected["protocolVersion"] = pickyAgentProtocolVersion
-            #expect(try encoded(command) == expected, "\(command.type) differs")
+        let built: [String: PickyCommandEnvelope] = [
+            "start-virtual-meeting.command.json": started,
+            "start-virtual-meeting-saved-persona.command.json": .startVirtualMeeting(
+                title: "3분기 회고 생각 정리", personaId: "p_thinking01", mode: .pushToTalk, id: "meeting-cmd-virtual-start-002"),
+            "start-virtual-meeting-no-persona.command.json": .startVirtualMeeting(title: "이직 고민", mode: .pushToTalk, id: "meeting-cmd-virtual-start-003"),
+            "continue-virtual-meeting.command.json": .continueVirtualMeeting("m_virtual01", mode: .pushToTalk, id: "meeting-cmd-virtual-continue-001"),
+            "list-meeting-personas.command.json": .listMeetingPersonas(id: "meeting-cmd-personas-001"),
+            "save-meeting-persona.command.json": .saveMeetingPersona(thinking, personaId: "p_thinking01", id: "meeting-cmd-persona-save-001"),
+            "delete-meeting-persona.command.json": .deleteMeetingPersona("p_interview1", id: "meeting-cmd-persona-delete-001"),
+            "seed-meeting-personas.command.json": .seedMeetingPersonas(seeds, id: "meeting-cmd-persona-seed-001"),
+            "pause-meeting-recording-silence.command.json": .pauseMeetingRecording("m_virtual01", reason: .silence, id: "meeting-cmd-pause-silence-001"),
+            "submit-meeting-utterance.command.json": .submitMeetingUtterance(
+                "m_virtual01", generation: 1, turn: 3, text: "결제 시스템을 다시 설계할 때 가장 먼저 본 건 장애가 어디서 났는지였어요.",
+                startMs: 95_000, endMs: 101_200, id: "meeting-cmd-utterance-001"),
+            "submit-meeting-utterance-typed.command.json": .submitMeetingUtterance(
+                "m_virtual01", generation: 1, turn: 4, text: "잠깐, 질문을 다시 말해 주시겠어요?", startMs: 130_500, endMs: 130_500, typed: true,
+                id: "meeting-cmd-utterance-002"),
+            "report-meeting-spoken.command.json": .reportMeetingSpoken(
+                "m_virtual01", generation: 1, turn: 3, text: "그 장애 원인은 어떻게 찾으셨어요?", startMs: 103_000, endMs: 105_400, id: "meeting-cmd-spoken-001"),
+            "report-meeting-spoken-interrupted.command.json": .reportMeetingSpoken(
+                "m_virtual01", generation: 1, turn: 3, text: "그리고 그 수치는 누가", startMs: 105_600, endMs: 106_900, interrupted: true,
+                id: "meeting-cmd-spoken-002"),
+            "cancel-meeting-reply.command.json": .cancelMeetingReply("m_virtual01", generation: 1, turn: 3, id: "meeting-cmd-cancel-reply-001"),
+        ]
+        #expect(Set(built.keys) == Set(virtualMeetingCommandFixtures))
+        for (name, command) in built {
+            let encoded = try JSONEncoder.pickyAgentProtocolEncoder().encode(command)
+            #expect(try object(encoded) == object(fixtureData(name)), "\(name) differs from what the app sends")
         }
     }
 
-    @Test func theWorkersConversationReportsCarryTheTurnAndTimes() throws {
-        let commands: [(PickyCommandEnvelope, String)] = [
-            (.submitMeetingUtterance("meeting-v1", generation: 2, turn: 3, text: "지난 분기 인터뷰에서요.", startMs: 11_000, endMs: 15_500, id: "w-1"),
-             #"{"id":"w-1","type":"submitMeetingUtterance","meetingId":"meeting-v1","generation":2,"turn":3,"text":"지난 분기 인터뷰에서요.","startMs":11000,"endMs":15500}"#),
-            (.submitMeetingUtterance("meeting-v1", generation: 2, turn: 4, text: "글로 보낸 말", startMs: 20_000, endMs: 20_000, typed: true, id: "w-2"),
-             #"{"id":"w-2","type":"submitMeetingUtterance","meetingId":"meeting-v1","generation":2,"turn":4,"text":"글로 보낸 말","startMs":20000,"endMs":20000,"typed":true}"#),
-            (.reportMeetingSpoken("meeting-v1", generation: 2, turn: 0, text: "근거가 뭔가요?", startMs: 2_000, endMs: 4_100, id: "w-3"),
-             #"{"id":"w-3","type":"reportMeetingSpoken","meetingId":"meeting-v1","generation":2,"turn":0,"text":"근거가 뭔가요?","startMs":2000,"endMs":4100}"#),
-            (.reportMeetingSpoken("meeting-v1", generation: 2, turn: 3, text: "응하지 않은 고객은", startMs: 16_000, endMs: 17_200, interrupted: true, id: "w-4"),
-             #"{"id":"w-4","type":"reportMeetingSpoken","meetingId":"meeting-v1","generation":2,"turn":3,"text":"응하지 않은 고객은","startMs":16000,"endMs":17200,"interrupted":true}"#),
-            (.cancelMeetingReply("meeting-v1", generation: 2, turn: 3, id: "w-5"),
-             #"{"id":"w-5","type":"cancelMeetingReply","meetingId":"meeting-v1","generation":2,"turn":3}"#),
-        ]
-        for (command, json) in commands {
-            let expected = try object(json).mutableCopy() as! NSMutableDictionary
-            expected["protocolVersion"] = pickyAgentProtocolVersion
-            #expect(try encoded(command) == expected, "\(command.type) differs")
-        }
+    /// The persona's id and the meeting's context text have keys of their own: the envelope's `id` stays the command's and its
+    /// `context` stays a context packet.
+    @Test func thePersonaIdAndTheContextTextDoNotShareTheEnvelopesKeys() throws {
+        let save = try object(JSONEncoder.pickyAgentProtocolEncoder().encode(
+            PickyCommandEnvelope.saveMeetingPersona(PickyMeetingPersonaInput(name: "면접관", description: "꼬리 질문"), personaId: "p1", id: "cmd-1")))
+        #expect(save["id"] as? String == "cmd-1" && save["personaId"] as? String == "p1")
+        let start = try object(JSONEncoder.pickyAgentProtocolEncoder().encode(
+            PickyCommandEnvelope.startVirtualMeeting(title: "주제", context: "맥락", mode: .pushToTalk, id: "cmd-2")))
+        #expect(start["contextText"] as? String == "맥락" && start["context"] == nil)
     }
 
     // MARK: - Events
 
-    private static let virtualSummaryJSON = """
-    "id":"meeting-v1","title":"가격 인상 가설 검증","source":"virtual","status":"ready",
-    "startedAt":"2026-11-22T03:31:00.000Z","endedAt":"2026-11-22T03:49:05.000Z","durationMs":1085000,
-    "attendees":[],"interrupted":false,"visibleRunId":"run-v1","transcriber":"virtual",
-    "actionCounts":{"total":2,"open":2,"handing":0,"running":0,"done":0},"notesUnread":true,"hasNotes":true,"autoRecord":false,
-    "virtual":{"personaName":"악마의 대변인","mode":"handsFree"},"liveCandidates":[],"bytes":9856000,
-    "createdAt":"2026-11-22T03:31:00.000Z","updatedAt":"2026-11-22T03:50:00.000Z"
-    """
-
     @Test func aSnapshotCarriesVirtualMeetingsAndThePersonas() throws {
-        let event = try decodeEvent("""
-        {"id":"e-1","protocolVersion":"\(pickyAgentProtocolVersion)","timestamp":"2026-11-22T04:00:00.000Z","type":"meetingsSnapshot","revision":7,
-         "meetings":[{\(Self.virtualSummaryJSON)},
-           {"id":"meeting-v2","title":"시리즈 A 피치","source":"virtual","status":"paused","attendees":[],"interrupted":false,
-            "actionCounts":{"total":0,"open":0,"handing":0,"running":0,"done":0},
-            "virtual":{"personaName":"Picky","mode":"handsFree","pausedBySilence":true},"bytes":0,
-            "createdAt":"2026-11-22T03:00:00.000Z","updatedAt":"2026-11-22T03:10:00.000Z"}],
-         "settings":{"transcriber":"apple"},
-         "personas":[{"id":"persona-devil","name":"악마의 대변인","description":"내 주장의 반대편에서 근거를 요구해요.","opens":"persona","feedback":"버틴 논점과 무너진 논점",
-                      "createdAt":"2026-11-22T00:00:00.000Z","updatedAt":"2026-11-22T00:00:00.000Z"},
-                     {"id":"persona-mine","name":"첫 직장 사수","description":"결론부터 말하라고 한다.","createdAt":"2026-11-22T01:00:00.000Z","updatedAt":"2026-11-22T01:00:00.000Z"}]}
-        """)
-        guard case .snapshot(let snapshot) = event else { Issue.record("not a snapshot"); return }
-        let ready = snapshot.meetings[0]
-        #expect(ready.source == .virtual && ready.isVirtual)
-        #expect(ready.virtual == PickyMeetingVirtual(personaName: "악마의 대변인", mode: .handsFree))
-        #expect(ready.virtualPersonaName == "악마의 대변인")
-        #expect(ready.transcriber == PickyMeetingTranscriber.virtual)
-        #expect(snapshot.meetings[1].virtual?.isPausedBySilence == true)
-        #expect(snapshot.personas.map(\.id) == ["persona-devil", "persona-mine"])
-        // The Host's defaults for a persona's optional fields.
-        #expect(snapshot.personas[1].opens == .persona && snapshot.personas[1].feedback.isEmpty)
+        guard case .snapshot(let snapshot) = try decodeEvent(fixture: "meetings-snapshot-virtual.event.json") else { Issue.record("not a snapshot"); return }
+        let paused = snapshot.meetings[0]
+        #expect(paused.source == .virtual && paused.isVirtual && paused.status == .paused)
+        #expect(paused.virtual == PickyMeetingVirtual(personaName: "까다로운 면접관", mode: .handsFree, pausedBySilence: true))
+        #expect(paused.virtual?.isPausedBySilence == true)
+        #expect(paused.transcriber == PickyMeetingTranscriber.virtual)
+        let ready = snapshot.meetings[1]
+        #expect(ready.virtualPersonaName == "Picky" && ready.virtual?.mode == .pushToTalk && ready.virtual?.isPausedBySilence == false)
+        #expect(snapshot.personas.map(\.id) == ["p_interview1", "p_thinking01"])
+        #expect(snapshot.personas[1].opens == .me && snapshot.personas[1].feedback.isEmpty)
+        #expect(snapshot.personas[1].updatedAt == (try date("2026-11-22T07:10:00.000Z")))
     }
 
     @Test func aSnapshotFromAnOlderHostHasNoPersonasAndAMeetingWithoutVirtualFieldsIsNotVirtual() throws {
@@ -176,44 +158,54 @@ struct PickyMeetingProtocolVirtualTests {
         #expect(snapshot.meetings[0].virtual == nil && !snapshot.meetings[0].isVirtual && snapshot.meetings[0].virtualPersonaName == nil)
     }
 
-    @Test func aVirtualMeetingsDetailCarriesItsPersonaAndTheNotesFeedback() throws {
-        let event = try decodeEvent("""
-        {"id":"e-3","protocolVersion":"\(pickyAgentProtocolVersion)","timestamp":"2026-11-22T04:00:00.000Z","type":"meetingCommandResult",
-         "commandId":"meeting-cmd-get-001",
-         "meeting":{\(Self.virtualSummaryJSON),"audio":[],"folder":"/tmp/meeting-v1","actions":[],"runs":[],"materials":[],
-           "notes":{"summary":"반대 입장에서 따져 봤어요.","decisions":[],"feedback":"- **버틴 논점**: 연동 기능","runId":"run-v1","createdAt":"2026-11-22T03:50:00.000Z"},
-           "persona":{"id":"persona-devil","description":"내 주장의 반대편에서 근거를 요구해요.","opens":"persona","feedback":""}},
-         "personas":[]}
-        """)
-        guard case .commandResult(let result) = event, let meeting = result.meeting else { Issue.record("no meeting"); return }
-        #expect(meeting.persona == PickyMeetingVirtualPersona(id: "persona-devil", description: "내 주장의 반대편에서 근거를 요구해요.", opens: .persona))
-        #expect(meeting.notes?.shownFeedback == "- **버틴 논점**: 연동 기능")
-        #expect(result.personas == [])
+    @Test func aVirtualMeetingsDetailCarriesItsPersonaTheNotesFeedbackAndThePersonasVoice() throws {
+        guard case .commandResult(let result) = try decodeEvent(fixture: "meeting-command-result-virtual.event.json"),
+              let meeting = result.meeting else { Issue.record("no meeting"); return }
+        #expect(meeting.summary.isVirtual && meeting.summary.virtualPersonaName == "Picky")
+        #expect(meeting.persona == PickyMeetingVirtualPersona(description: "", opens: .me))
+        #expect(meeting.notes?.shownFeedback == "- 잘한 점: 이유를 구체적인 사건으로 말했어요.\n- 바꿀 점: 결론을 미루는 말이 반복됐어요.")
+        #expect(meeting.runs.first?.voiceName(PickyMeetingPersonaLimits.personaVoice)?.name == "Picky")
+        #expect(meeting.audio.map(\.role) == [.system, .mic])
+    }
+
+    @Test func aPersonaListAnswerCarriesEveryPersona() throws {
+        guard case .commandResult(let result) = try decodeEvent(fixture: "meeting-command-result-personas.event.json") else { Issue.record("no result"); return }
+        #expect(result.commandId == "meeting-cmd-personas-001")
+        #expect(result.personas?.map(\.name) == ["까다로운 면접관", "생각 정리 상대"])
+        #expect(result.personas?.first?.feedback == "답의 구조와 근거, 말의 길이를 봐 줘")
     }
 
     @Test func aCaptureRequestWithAConversationIsAVirtualMeetings() throws {
-        let event = try decodeEvent("""
-        {"id":"e-4","protocolVersion":"\(pickyAgentProtocolVersion)","timestamp":"2026-11-22T04:00:00.000Z","type":"meetingCaptureRequested",
-         "meetingId":"meeting-v1","generation":2,"action":"start","folder":"/tmp/meeting-v1","title":"가격 인상 가설 검증",
-         "conversation":{"mode":"pushToTalk","personaName":"악마의 대변인","turn":4,"replyPending":true,"offsetMs":1085000}}
-        """)
-        guard case .captureRequested(let request) = event else { Issue.record("not a capture request"); return }
-        #expect(request.conversation == PickyMeetingConversationRequest(mode: .pushToTalk, personaName: "악마의 대변인", turn: 4, replyPending: true, offsetMs: 1_085_000))
+        guard case .captureRequested(let start) = try decodeEvent(fixture: "meeting-capture-requested-conversation.event.json") else {
+            Issue.record("not a capture request"); return
+        }
+        #expect(start.action == .start && start.generation == 2)
+        #expect(start.conversation == PickyMeetingConversationRequest(mode: .handsFree, personaName: "까다로운 면접관", turn: 4, replyPending: true, offsetMs: 612_000))
+        guard case .captureRequested(let pause) = try decodeEvent(fixture: "meeting-capture-requested-conversation-pause.event.json") else {
+            Issue.record("not a capture request"); return
+        }
+        #expect(pause.action == .pause && pause.conversation?.turn == 5 && pause.conversation?.replyPending == false)
     }
 
-    @Test func replyChunksDecodeEachKindAndAnUnknownKindEndsTheReplyAsAFailure() throws {
-        func chunk(_ body: String) throws -> PickyMeetingReplyChunk {
-            let event = try decodeEvent("""
-            {"id":"e-5","protocolVersion":"\(pickyAgentProtocolVersion)","timestamp":"2026-11-22T04:00:00.000Z","type":"meetingReplyChunk",
-             "meetingId":"meeting-v1","generation":2,"turn":3,\(body)}
-            """)
-            guard case .replyChunk(let chunk) = event else { throw Failure.notAMeetingEvent }
+    @Test func replyChunksDecodeEachKind() throws {
+        func chunk(_ name: String) throws -> PickyMeetingReplyChunk? {
+            guard case .replyChunk(let chunk) = try decodeEvent(fixture: name) else { return nil }
             return chunk
         }
-        #expect(try chunk(#""index":0,"kind":"text","text":"근거가 뭔가요?""#) == PickyMeetingReplyChunk(meetingId: "meeting-v1", generation: 2, turn: 3, index: 0, kind: .text, text: "근거가 뭔가요?"))
-        #expect(try chunk(#""index":2,"kind":"done""#).kind == .done)
-        #expect(try chunk(#""index":1,"kind":"error","text":"model unavailable""#).text == "model unavailable")
-        #expect(try chunk(#""index":1,"kind":"thinking""#).kind == .error)
+        #expect(try chunk("meeting-reply-chunk-text.event.json")
+            == PickyMeetingReplyChunk(meetingId: "m_virtual01", generation: 1, turn: 3, index: 0, kind: .text, text: "그 장애 원인은 어떻게 찾으셨어요?"))
+        #expect(try chunk("meeting-reply-chunk-done.event.json") == PickyMeetingReplyChunk(meetingId: "m_virtual01", generation: 1, turn: 3, index: 2, kind: .done))
+        #expect(try chunk("meeting-reply-chunk-error.event.json")
+            == PickyMeetingReplyChunk(meetingId: "m_virtual01", generation: 1, turn: 4, index: 0, kind: .error, text: "The conversation model is not connected."))
+    }
+
+    @Test func anUnknownReplyKindEndsTheReplyAsAFailure() throws {
+        let event = try decodeEvent("""
+        {"id":"e-5","protocolVersion":"\(pickyAgentProtocolVersion)","timestamp":"2026-11-22T04:00:00.000Z","type":"meetingReplyChunk",
+         "meetingId":"meeting-v1","generation":2,"turn":3,"index":1,"kind":"thinking"}
+        """)
+        guard case .replyChunk(let chunk) = event else { Issue.record("not a reply chunk"); return }
+        #expect(chunk.kind == .error)
     }
 
     @Test func aRefusalForAMissingPersonaIsAKnownCode() {

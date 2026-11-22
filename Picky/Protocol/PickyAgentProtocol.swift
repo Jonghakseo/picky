@@ -40,8 +40,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     let id: String
     let protocolVersion: String
     let type: PickyCommandType
-    /// A context packet; `startVirtualMeeting` sends the meeting's context text under the same key (`$context`, PickyMeetingProtocol.swift).
-    @PickyCommandContextField var context: PickyContextPacket?
+    var context: PickyContextPacket?
     var caller: String?
     var sessionId: String?
     var text: String?
@@ -156,7 +155,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var meetingId: String?, runId: String?, since: Date?, upcoming: Bool?, imported: Bool?, limit: Int?, fromMs: Int?, toMs: Int?, switchRecording: Bool?, path: String?, at: Date?, event: PickyMeetingCalendarEvent?, transcriber: String?, attendees: [PickyMeetingAttendee]?, numbers: [Int]?, evidenceMs: Int?, atMs: Int?, base: String?, voice: Int?, me: Bool?, scheduledOnly: Bool?, speakerCount: Int?, location: String?, seriesRef: String?, excluded: Bool?
     var calendarSync: Bool?, briefings: Bool?, briefingAuto: Bool?, briefingLeadMinutes: Int?, briefingInstructions: String?, detectCalls: Bool?, liveCandidates: Bool?, from: Date?, to: Date?, materialId: String?, content: String? // `setMeetingSettings` (step 2); `from`/`to`: `listCalendarEvents`; a meeting's materials: `materialId` names one, `content` is the link or text `addMeetingMaterial` adds
     var state: PickyMeetingCaptureState?, files: [PickyMeetingAudioFile]?, interrupted: Bool?, startedAt: Date?, endedAt: Date?, error: String?, durationMs: Int?, sentSeconds: Double?, segments: [PickyMeetingSegment]?, retryAt: Date? // the worker's reports
-    var personaId: String?, persona: PickyMeetingPersonaInput?, savePersona: Bool?, materials: [String]?, personas: [PickyMeetingPersonaInput]?, reason: String?, turn: Int?, startMs: Int?, endMs: Int?, typed: Bool? // virtual meetings: `startVirtualMeeting` and the persona commands, `pauseMeetingRecording`'s `reason`, the worker's utterance, spoken sentence, and cancel (`interrupted`, `text`, `generation` are shared)
+    var personaId: String?, persona: PickyMeetingPersonaInput?, savePersona: Bool?, contextText: String?, materials: [String]?, personas: [PickyMeetingPersonaInput]?, reason: String?, turn: Int?, startMs: Int?, endMs: Int?, typed: Bool? // virtual meetings: `startVirtualMeeting` (`contextText` is the meeting's context) and the persona commands, `pauseMeetingRecording`'s `reason`, the worker's utterance, spoken sentence, and cancel (`interrupted`, `text`, `generation` are shared)
     var styleId: String?, note: String?, instruction: String?, language: PickyGithubStyleLanguage?, makeDefault: Bool?, patch: PickyVaultItemPatch?, noticeId: String?, secret: PickyVaultSecret?, expiresInSeconds: Int?, issuer: String?, account: String?, items: [PickyVaultItemDraft]?, itemIds: [String]? // GitHub styles: PickyGithubResponseStyleProtocol.swift (`name` is shared); Vault commands: PickyVaultProtocol.swift.
 
     init(

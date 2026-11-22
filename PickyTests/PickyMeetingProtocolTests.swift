@@ -90,7 +90,7 @@ struct PickyMeetingProtocolTests {
     /// Every fixture in the folder is covered here, so a message added on the TypeScript side cannot slip past the app.
     @Test func everyFixtureIsExercised() throws {
         let names = try fixtureURLs(in: "contracts/meetings").map(\.lastPathComponent)
-        #expect(names == (commandFixtures + eventFixtures).sorted())
+        #expect(names == (commandFixtures + eventFixtures + virtualMeetingCommandFixtures + virtualMeetingEventFixtures).sorted())
     }
 
     // MARK: - Commands

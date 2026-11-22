@@ -43,7 +43,7 @@ private final class FakeSpeaker: PickyConversationSpeaking {
     var prefetched: [String] = []
     var stops = 0
 
-    func speak(_ text: String, turn: Int, onStarted: @escaping () -> Void, onFinish: @escaping (Bool) -> Void) {
+    func speak(_ text: String, turn: Int, onStarted: @escaping () -> Void, onCut: @escaping () -> Void, onFinish: @escaping (Bool) -> Void) {
         speeches.append(Speech(text: text, started: onStarted, finished: onFinish))
     }
 
@@ -67,6 +67,7 @@ private final class FakeListener: PickyConversationListening {
     func pause() { isListening = false }
     func stop() { isListening = false }
     func pushToTalk(_ isDown: Bool) { presses.append(isDown) }
+    func settle(within limit: Duration) async {}
 }
 
 @MainActor
@@ -230,5 +231,34 @@ struct PickyConversationEngineTests {
         // Going on after the pause listens again; a hold still in place would keep it quiet.
         try await engine.resume(turn: 0, replyPending: false)
         #expect(listener.isListening)
+    }
+
+    @Test func aSentenceWhoseQueuedSoundTheOutputDroppedEndsCutAndTheFloorComesBack() async throws {
+        // The real voice and clip player on a fake output: the engine restarted after a device change and threw its queue away, so
+        // the queued buffers never report that they played.
+        let output = PickyConversationOutput()
+        var queued: [@Sendable () -> Void] = []
+        output.sink = PickyConversationOutput.Sink(schedule: { _, played in queued.append(played) }, interrupt: { queued.removeAll() })
+        let clip = PickyPCMClip(samples: Array(repeating: 0.1, count: 4_800), sampleRate: 24_000)
+        let voice = PickyConversationVoice(provider: PickyConversationClipVoice(displayName: "Test", output: output) { _ in clip }, output: output)
+        let parts = PickyMeetingConversation.Parts(recording: recording, speaker: voice, listener: listener)
+        let engine = PickyMeetingConversation(makeParts: { _ in parts }, tickInterval: .seconds(3_600))
+        var spoken: [PickyConversationSpoken] = []
+        engine.onSpoken = { spoken.append($0) }
+        try await engine.start(request(turn: 0, replyPending: true))
+
+        recording.positionMs = 500
+        engine.receive(chunk(0, 0, "장치가 바뀌는 중의 문장."))
+        engine.receive(PickyConversationReplyChunk(generation: 1, turn: 0, index: 1, kind: .done, text: nil))
+        for _ in 0..<200 where queued.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(!queued.isEmpty)
+        #expect(engine.live.floor == .speaking)
+
+        recording.positionMs = 1_700
+        queued.removeAll()
+        output.playbackDropped()
+
+        #expect(spoken == [PickyConversationSpoken(generation: 1, turn: 0, text: "장치가 바뀌는 중의 문장.", startMs: 500, endMs: 1_700, interrupted: true)])
+        #expect(engine.live.floor == .waitingForKey)
     }
 }

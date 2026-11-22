@@ -122,4 +122,30 @@ struct PickyConversationTracksTests {
             _ = try PickyConversationTracks.openSynchronously(layout, offset: 0)
         }
     }
+
+    @Test func aLeftoverRecordingIsArchivedFirstAndTheConversationGoesOnAfterIt() async throws {
+        // A continued conversation died (or failed to archive) after 1.5 s more; the Host still counts the 2 s it knew of.
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let layout = PickyMeetingFolderLayout(folder: folder)
+        try await recordFirstPart(in: folder, seconds: 2)
+        let crashed = try PickyConversationTracks.openSynchronously(layout, offset: 2)
+        for writer in crashed.values {
+            _ = try writer.append(tone(seconds: 1.5), position: 2)
+            writer.close()
+        }
+
+        let opened = try await PickyConversationTracks.open(layout, offset: 2)
+
+        #expect(abs(opened.offset - 3.5) < codecSlack, "starts at \(opened.offset) s")
+        for writer in opened.writers.values {
+            _ = try writer.append(tone(seconds: 1), position: opened.offset)
+            writer.close()
+        }
+        let files = try await PickyMeetingCaptureArchive.archiveRecording(layout)
+        for file in files {
+            let length = try seconds(of: file.url)
+            #expect(abs(length - (opened.offset + 1)) < codecSlack, "\(file.role) is \(length) s")
+        }
+    }
 }

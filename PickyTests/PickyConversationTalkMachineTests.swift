@@ -66,9 +66,13 @@ struct PickyConversationTalkMachineTests {
         }
     }
 
-    // MARK: NoStaleSpeech
+    // MARK: Counterexamples of the first design
+
+    // The four scenarios in which VirtualTalk.tla's "draft" mode broke an invariant, in the order of
+    // docs/virtual-meeting-implementation.md 3. Each one runs here against the rules that fixed it.
 
     @Test func noStaleSpeech_speakingAgainBeforeTheReplyDropsTheFirstReply() {
+        // Draft scenario 1 (NoStaleSpeech): the user speaks, then speaks again before the reply came.
         let machine = listening()
         _ = machine.handle(say("가격을 올려야 할까요?"), at: 1_000)
         let second = machine.handle(say("아니, 먼저 해지율부터요."), at: 3_000)
@@ -82,6 +86,49 @@ struct PickyConversationTalkMachineTests {
         let answer = machine.handle(text(2, 0, "해지율은 지난달 3%였어요."), at: 4_000)
         #expect(answer == [.speak(Machine.Sentence(turn: 2, index: 0, text: "해지율은 지난달 3%였어요."))])
     }
+
+    @Test func noUnanswered_aMeetingStartedWithAReplyPendingWaitsForThatReply() {
+        // Draft scenario 2 (NoUnanswered): the user speaks, the app dies before the reply, the meeting is continued.
+        // The persona opens (turn 0), or a continued meeting ends with the user's unanswered words (turn 3).
+        for turn in [0, 3] {
+            let machine = Talk()
+            _ = machine.handle(.start(generation: 1, turn: turn, replyPending: true), at: 0)
+
+            #expect(machine.phase == .thinking)
+            #expect(machine.handle(text(turn, 0, "답입니다."), at: 10) == [.speak(Machine.Sentence(turn: turn, index: 0, text: "답입니다."))])
+        }
+    }
+
+    @Test func noUnanswered_resumingWhileAReplyWasPendingWaitsForItAgain() {
+        // Draft scenario 3 (NoUnanswered): the user speaks, then pauses while waiting for the reply.
+        let machine = listening()
+        _ = machine.handle(say("질문"), at: 1_000)
+        _ = machine.handle(.pauseRequested, at: 1_200)
+        #expect(machine.phase == .paused)
+        // Nothing arrives while paused: the Host stopped writing the reply.
+        #expect(machine.handle(text(1, 0, "늦은 문장."), at: 1_300).isEmpty)
+
+        _ = machine.handle(.resumeRequested(turn: 1, replyPending: true), at: 1_400)
+
+        #expect(machine.phase == .thinking)
+        #expect(machine.handle(text(1, 0, "다시 쓴 답."), at: 1_500).count == 1)
+    }
+
+    @Test func heardIsWritten_endingWhileTheAnswerPlaysReportsTheCutSentence() {
+        // Draft scenario 4 (HeardIsWritten): the meeting ends while a sentence of the reply plays.
+        let machine = listening()
+        _ = machine.handle(say("질문"), at: 0)
+        _ = machine.handle(text(1, 0, "첫 문장이에요."), at: 100)
+        _ = machine.handle(.sentenceStarted, at: 200)
+
+        let effects = machine.handle(.stopRequested, at: 900)
+
+        #expect(effects.first == .stopSpeaking)
+        #expect(effects.contains(.spoken(PickyConversationSpoken(generation: 1, turn: 1, text: "첫 문장이에요.", startMs: 200, endMs: 900, interrupted: true))))
+        #expect(machine.phase == .off)
+    }
+
+    // MARK: NoStaleSpeech
 
     @Test func noStaleSpeech_aReplyOfAnEarlierGenerationIsDropped() {
         let machine = Talk()
@@ -102,31 +149,6 @@ struct PickyConversationTalkMachineTests {
 
     // MARK: NoUnanswered
 
-    @Test func noUnanswered_aMeetingStartedWithAReplyPendingWaitsForThatReply() {
-        // The persona opens (turn 0), or a continued meeting ends with the user's unanswered words (turn 3).
-        for turn in [0, 3] {
-            let machine = Talk()
-            _ = machine.handle(.start(generation: 1, turn: turn, replyPending: true), at: 0)
-
-            #expect(machine.phase == .thinking)
-            #expect(machine.handle(text(turn, 0, "답입니다."), at: 10) == [.speak(Machine.Sentence(turn: turn, index: 0, text: "답입니다."))])
-        }
-    }
-
-    @Test func noUnanswered_resumingWhileAReplyWasPendingWaitsForItAgain() {
-        let machine = listening()
-        _ = machine.handle(say("질문"), at: 1_000)
-        _ = machine.handle(.pauseRequested, at: 1_200)
-        #expect(machine.phase == .paused)
-        // Nothing arrives while paused: the Host stopped writing the reply.
-        #expect(machine.handle(text(1, 0, "늦은 문장."), at: 1_300).isEmpty)
-
-        _ = machine.handle(.resumeRequested(turn: 1, replyPending: true), at: 1_400)
-
-        #expect(machine.phase == .thinking)
-        #expect(machine.handle(text(1, 0, "다시 쓴 답."), at: 1_500).count == 1)
-    }
-
     @Test func noUnanswered_aFailedReplyGivesTheFloorBackAndSaysSo() {
         let machine = listening()
         _ = machine.handle(say("질문"), at: 0)
@@ -142,19 +164,6 @@ struct PickyConversationTalkMachineTests {
     }
 
     // MARK: HeardIsWritten
-
-    @Test func heardIsWritten_endingWhileTheAnswerPlaysReportsTheCutSentence() {
-        let machine = listening()
-        _ = machine.handle(say("질문"), at: 0)
-        _ = machine.handle(text(1, 0, "첫 문장이에요."), at: 100)
-        _ = machine.handle(.sentenceStarted, at: 200)
-
-        let effects = machine.handle(.stopRequested, at: 900)
-
-        #expect(effects.first == .stopSpeaking)
-        #expect(effects.contains(.spoken(PickyConversationSpoken(generation: 1, turn: 1, text: "첫 문장이에요.", startMs: 200, endMs: 900, interrupted: true))))
-        #expect(machine.phase == .off)
-    }
 
     @Test func heardIsWritten_pausingWhileTheAnswerPlaysReportsTheCutSentence() {
         let machine = listening()
@@ -271,6 +280,19 @@ struct PickyConversationTalkMachineTests {
 
         #expect(effects == [.failed(.voiceFailed), .speak(Machine.Sentence(turn: 1, index: 1, text: "둘."))])
         #expect(spokenTexts(effects).isEmpty)
+    }
+
+    @Test func noStuckWaiting_aSentenceWhoseSoundWasDroppedEndsCutAndTheReplyGoesOn() {
+        let machine = listening()
+        _ = machine.handle(say("질문"), at: 0)
+        _ = machine.handle(text(1, 0, "하나."), at: 100)
+        _ = machine.handle(.sentenceStarted, at: 200)
+        _ = machine.handle(done(1), at: 250)
+
+        let effects = machine.handle(.sentenceCut, at: 700)
+
+        #expect(effects == [.spoken(PickyConversationSpoken(generation: 1, turn: 1, text: "하나.", startMs: 200, endMs: 700, interrupted: true))])
+        #expect(machine.phase == .listening)
     }
 
     // MARK: AgreeAtRest

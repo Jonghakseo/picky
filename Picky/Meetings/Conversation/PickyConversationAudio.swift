@@ -50,24 +50,40 @@ nonisolated final class PickyConversationMicSink: @unchecked Sendable {
 /// the microphone and the system track records it.
 @MainActor
 final class PickyConversationOutput {
+    /// Where the buffers go: the meeting's engine while it runs.
+    struct Sink {
+        /// Queues a buffer; the callback runs (on any thread) once it was heard, never for a dropped one.
+        var schedule: (AVAudioPCMBuffer, @escaping @Sendable () -> Void) -> Void
+        /// Drops everything queued or playing.
+        var interrupt: () -> Void
+    }
+
     /// Runs each time audio is handed to the engine; the voice uses it to learn when a sentence's sound starts.
     var onAudio: (() -> Void)?
-    fileprivate var engine: PickyConversationAudioEngine?
+    /// Runs when the engine dropped what it had queued by itself (the output device changed and it restarted); those buffers'
+    /// `onPlayed` never runs.
+    var onDropped: (() -> Void)?
+    var sink: Sink?
 
-    /// `onPlayed` runs on the main actor once the buffer was heard; never for a buffer dropped by `interrupt()`.
+    /// `onPlayed` runs on the main actor once the buffer was heard; never for a buffer dropped by `interrupt()` or by the engine.
     func schedule(_ buffer: AVAudioPCMBuffer, onPlayed: @escaping @MainActor () -> Void) {
-        guard let engine else {
+        guard let sink else {
             onPlayed()
             return
         }
         onAudio?()
-        engine.schedule(buffer) {
+        sink.schedule(buffer) {
             Task { @MainActor in onPlayed() }
         }
     }
 
     func interrupt() {
-        engine?.interrupt()
+        sink?.interrupt()
+    }
+
+    /// The engine dropped its queue.
+    func playbackDropped() {
+        onDropped?()
     }
 }
 
@@ -91,7 +107,9 @@ final class PickyConversationAudio: PickyConversationRecording {
     func start(folder: URL, offsetMs: Int) async throws {
         try await Self.requireMicrophone()
         let layout = PickyMeetingFolderLayout(folder: folder)
-        let writers = try await PickyConversationTracks.open(layout, offset: Double(offsetMs) / 1_000)
+        let opened = try await PickyConversationTracks.open(layout, offset: Double(offsetMs) / 1_000)
+        // Longer than the Host's length when an unfinished recording had to be archived first.
+        let offsetMs = Int((opened.offset * 1_000).rounded())
         let engine = PickyConversationAudioEngine(layout: layout, handsFree: handsFree, offsetMs: offsetMs)
         let mic = mic
         let hooks = PickyConversationAudioEngine.Hooks(
@@ -99,10 +117,13 @@ final class PickyConversationAudio: PickyConversationRecording {
             micBuffer: { buffer in mic.buffer(buffer) },
             stopped: { [weak self] message in
                 Task { @MainActor in self?.onUnexpectedStop?(message) }
+            },
+            playbackDropped: { [weak self] in
+                Task { @MainActor in self?.output.playbackDropped() }
             }
         )
         do {
-            try await engine.start(hooks: hooks, writers: writers)
+            try await engine.start(hooks: hooks, writers: opened.writers)
         } catch {
             _ = await engine.stop()
             for role in PickyMeetingFolderLayout.capturedRoles { try? FileManager.default.removeItem(at: layout.adts(role)) }
@@ -112,7 +133,10 @@ final class PickyConversationAudio: PickyConversationRecording {
         self.layout = layout
         self.offsetMs = offsetMs
         self.engine = engine
-        output.engine = engine
+        output.sink = PickyConversationOutput.Sink(
+            schedule: { buffer, played in engine.schedule(buffer, onPlayed: played) },
+            interrupt: { engine.interrupt() }
+        )
     }
 
     func pause() async {
@@ -126,7 +150,7 @@ final class PickyConversationAudio: PickyConversationRecording {
 
     func stop() async throws -> PickyMeetingCaptureResult {
         guard let engine, let layout else { throw PickyMeetingCaptureError.notRecording }
-        output.engine = nil
+        output.sink = nil
         self.engine = nil
         self.layout = nil
         let stopped = await engine.stop()

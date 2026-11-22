@@ -81,6 +81,33 @@ nonisolated enum PickyVoiceShortcutRoutePolicy {
     }
 }
 
+extension PickyVoiceShortcutRoutePolicy {
+    /// The shortcut monitor lost track of the key (the shortcut changed, its recording in Settings started, the event tap was
+    /// re-enabled): the press still down counts as released. Only the meeting's side comes back; the main Picky's side is reset by
+    /// the shortcut arbiter, as before meetings.
+    static func reset(_ state: inout State) -> [Effect] {
+        let route = state.pressRoute
+        state.pressRoute = nil
+        switch route {
+        case .meeting: return [.meetingKey(down: false)]
+        case .mainWhileMeetingWaits: return [.holdMeetingListening(false)]
+        case .main, nil: return []
+        }
+    }
+
+    /// Carries out `effects` in order: the meeting's on `meeting`, the main Picky's through `main`.
+    @MainActor
+    static func perform(_ effects: [Effect], meeting: (any PickyVirtualMeetingShortcutTarget)?, main: () -> Void) {
+        for effect in effects {
+            switch effect {
+            case .main: main()
+            case .meetingKey(let down): meeting?.conversationPushToTalk(down)
+            case .holdMeetingListening(let held): meeting?.conversationHoldListening(held)
+            }
+        }
+    }
+}
+
 /// The meeting side of the voice shortcut: the coordinator of the virtual meeting's conversation.
 @MainActor
 protocol PickyVirtualMeetingShortcutTarget: AnyObject {

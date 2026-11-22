@@ -350,6 +350,29 @@ struct PickyMeetingHUDCardTests {
         #expect(PickyMeetingCardPolicy.composerConfirmation(for: running) == nil)
         #expect(PickyMeetingCardPolicy.composerPlaceholder(for: .conversation(conversation(.paused(bySilence: false)))) == nil)
         #expect(PickyMeetingCardPolicy.composerPlaceholder(for: .conversation(conversation(.paused(bySilence: true)))) == nil)
+        // Getting ready, the engine drops a typed sentence: the field waits for it.
+        #expect(PickyMeetingCardPolicy.composerPlaceholder(for: .conversation(conversation(.preparing))) == nil)
+    }
+
+    /// The first hands-free talk downloads speech recognition before it listens: the card says it is getting ready, with the
+    /// microphone closed, instead of "듣는 중".
+    @Test func aConversationGettingReadySaysSoWithTheMicrophoneClosed() {
+        for mode: PickyVirtualMeetingMode in [.handsFree, .pushToTalk] {
+            let status = PickyVirtualMeetingPolicy.status(conversation(.preparing, mode: mode))
+            #expect(status.copy.key == "meeting.virtual.status.preparing", "\(mode)")
+            #expect(!status.isWarning)
+            #expect(!PickyVirtualMeetingPolicy.isMicOpen(floor: .preparing, mode: mode), "\(mode)")
+        }
+        #expect(PickyVirtualMeetingPolicy.controls(floor: .preparing).map(\.action) == [.togglePause, .stop])
+    }
+
+    /// A conversation that ended with nothing from the user has no notes to write "again".
+    @Test func theContinueLineOfADoneCardSaysAgainOnlyWhenThereAreNotes() {
+        let withNotes = PickyMeetingCardVirtualDone(personaName: "Picky", minutes: 3, feedbackMarkdown: nil, hasNotes: true)
+        let without = PickyMeetingCardVirtualDone(personaName: "Picky", minutes: 0, feedbackMarkdown: nil, hasNotes: false)
+        #expect(PickyVirtualMeetingPolicy.continueNote(withNotes).key == "meeting.virtual.card.continue.note")
+        #expect(PickyVirtualMeetingPolicy.continueNote(without).key == "meeting.virtual.card.continue.note.first")
+        #expect(PickyVirtualMeetingPolicy.continueNote(without).text == L10n.t("meeting.virtual.card.continue.note.first"))
     }
 
     @Test func theFeedbackShowsOnlyWhenTheNotesHaveSome() {

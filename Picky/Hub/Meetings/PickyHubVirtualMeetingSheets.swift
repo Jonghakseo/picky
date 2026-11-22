@@ -82,7 +82,10 @@ struct PickyHubVirtualMeetingStartSheet: View {
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .trailing) {
+                    // Off while the start is on its way: the sheet would not be there to close once it went through.
                     PickyHubTextLink(title: "hub.meetings.virtual.sheet.managePersonas", action: onManagePersonas)
+                        .disabled(draft.isStarting)
+                        .opacity(draft.isStarting ? PickyHubTheme.Control.disabledOpacity : 1)
                         .offset(x: DS.Spacing.space1)
                 }
             PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
@@ -108,8 +111,15 @@ struct PickyHubVirtualMeetingStartSheet: View {
         }
     }
 
-    /// "직접 만들기": the persona's description, and its name when it is to be kept in the list.
+    /// "직접 만들기": the persona's description, and its name when it is to be kept in the list. A full list keeps no more: the box is
+    /// off and the line under it says why.
     private var customPersona: some View {
+        let limitLine = PickyHubVirtualMeetingPresentation.personaLimitLine(personas)
+        let saves = draft.savesCustom && limitLine == nil
+        return customPersonaFields(limitLine: limitLine, saves: saves)
+    }
+
+    private func customPersonaFields(limitLine: String?, saves: Bool) -> some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.description"), hint: L10n.t("hub.meetings.virtual.persona.description.hint")) {
                 PickyHubVirtualMeetingTextArea(
@@ -119,20 +129,26 @@ struct PickyHubVirtualMeetingStartSheet: View {
             }
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
                 HStack(spacing: PickyHubTheme.Spacing.field) {
-                    Toggle(isOn: $draft.savesCustom) {
+                    Toggle(isOn: Binding(get: { saves }, set: { draft.savesCustom = $0 })) {
                         Text(l10n: "hub.meetings.virtual.sheet.savePersona")
                             .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                             .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     }
                     .toggleStyle(.pickyCheckbox(.hub))
                     .fixedSize()
+                    .disabled(limitLine != nil)
+                    .opacity(limitLine == nil ? 1 : PickyHubTheme.Control.disabledOpacity)
                     PickyHubVaultTextField(
                         text: $draft.customName, placeholder: L10n.t("hub.meetings.virtual.persona.name"),
                         accessibilityLabel: L10n.t("hub.meetings.virtual.persona.name"))
-                        .disabled(!draft.savesCustom)
-                        .opacity(draft.savesCustom ? 1 : PickyHubTheme.Control.disabledOpacity)
+                        .disabled(!saves)
+                        .opacity(saves ? 1 : PickyHubTheme.Control.disabledOpacity)
                 }
-                if draft.savesCustom { PickyHubVirtualMeetingLimitLine(text: draft.customName, field: .personaName) }
+                if let limitLine {
+                    PickyHubVirtualMeetingReasonLine(text: limitLine)
+                } else if saves {
+                    PickyHubVirtualMeetingLimitLine(text: draft.customName, field: .personaName)
+                }
             }
         }
     }
@@ -199,11 +215,20 @@ struct PickyHubVirtualMeetingLimitLine: View {
 
     var body: some View {
         if let reason = PickyHubVirtualMeetingPresentation.tooLong(text, field) {
-            Text(verbatim: reason)
-                .pickyFont(size: PickyHubTheme.Typography.caption)
-                .foregroundColor(PickyHubTheme.Colors.danger)
-                .fixedSize(horizontal: false, vertical: true)
+            PickyHubVirtualMeetingReasonLine(text: reason)
         }
+    }
+}
+
+/// One line saying why a control of the virtual meeting dialogs is off.
+struct PickyHubVirtualMeetingReasonLine: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .pickyFont(size: PickyHubTheme.Typography.caption)
+            .foregroundColor(PickyHubTheme.Colors.danger)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -234,7 +259,7 @@ struct PickyHubVirtualMeetingTextArea<Field: Hashable>: View {
 /// Every persona in one list. The ones the list started with are the user's like any other: each row edits or deletes.
 struct PickyHubMeetingPersonaManagerSheet: View {
     let personas: [PickyMeetingPersona]
-    /// Why the last delete failed.
+    /// Why the last delete, or a save answered after its editor closed, failed.
     var failure: String?
     let onEdit: (PickyMeetingPersona) -> Void
     let onDelete: (PickyMeetingPersona) -> Void
@@ -255,8 +280,13 @@ struct PickyHubMeetingPersonaManagerSheet: View {
             if let failure {
                 PickyHubInlineStatus(tone: .error, message: failure)
             }
+            if let limitLine = PickyHubVirtualMeetingPresentation.personaLimitLine(personas) {
+                PickyHubVirtualMeetingReasonLine(text: limitLine)
+            }
             HStack(spacing: PickyHubTheme.Spacing.related) {
-                PickyHubButton(title: "hub.meetings.virtual.personas.add", role: .secondary, systemImage: "plus", action: onAdd)
+                PickyHubButton(
+                    title: "hub.meetings.virtual.personas.add", role: .secondary, systemImage: "plus",
+                    isEnabled: !PickyHubVirtualMeetingPresentation.personaLimitReached(personas), action: onAdd)
                     .fixedSize()
                 Spacer(minLength: 0)
                 PickyHubButton(title: "common.close", role: .primary, keyboardShortcut: .defaultAction, action: onClose)

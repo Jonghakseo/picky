@@ -74,7 +74,8 @@ struct PickyMeetingHUDControllerTests {
 
     private func makeRig(
         _ meetings: [PickyMeetingSummary], openedPages: OpenedPages = OpenedPages(), problems: Problems = Problems(),
-        commandTimeout: Duration = .milliseconds(50), conversation: (any PickyMeetingConversing)? = nil
+        commandTimeout: Duration = .milliseconds(50), conversation: (any PickyMeetingConversing)? = nil,
+        notesSeenInHub: AnyPublisher<String, Never> = Empty<String, Never>(completeImmediately: false).eraseToAnyPublisher()
     ) -> Rig {
         let sent = Sent()
         let store = PickyMeetingStore(environment: .init(send: { sent.commands.append($0) }, log: { _ in }, commandTimeout: commandTimeout))
@@ -94,7 +95,7 @@ struct PickyMeetingHUDControllerTests {
             store: store, coordinator: coordinator, dockState: dockState, cardPanel: cardPanel, handoffWindow: handoffWindow,
             environment: .init(
                 pickleTitle: { _ in nil }, focusPickle: { _ in }, openMeetingPage: { openedPages.ids.append($0) },
-                reportProblem: { problems.said.append($0) }, now: { now })
+                reportProblem: { problems.said.append($0) }, notesSeenInHub: notesSeenInHub, now: { now })
         )
         store.apply(PickyMeetingsSnapshot(revision: 1, meetings: meetings, settings: PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple)))
         controller.refresh()
@@ -317,6 +318,43 @@ struct PickyMeetingHUDControllerTests {
         #expect(rig.dockState.presentation == nil)
     }
 
+    /// Brings a continued conversation through another talk to its rewritten notes, whose "정리됐어요" row the dock then shows.
+    private func continuedToReadyNotes(_ rig: Rig, extra: [PickyMeetingSummary] = []) {
+        for (revision, status) in [(2, PickyMeetingStatus.recording), (3, .summarizing), (4, .ready)] {
+            rig.store.apply(PickyMeetingsSnapshot(
+                revision: revision, meetings: [conversation(status)] + extra, settings: PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple)))
+            rig.controller.refresh()
+        }
+    }
+
+    @Test func aContinuedConversationsNotesSeenInTheHubLeaveTheDock() async throws {
+        let seen = PassthroughSubject<String, Never>()
+        let rig = makeRig([conversation(.ready)], notesSeenInHub: seen.eraseToAnyPublisher())
+        continuedToReadyNotes(rig)
+        guard case .ready? = rig.dockState.presentation?.phase else { Issue.record("expected the ready row"); return }
+
+        seen.send("other")
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(rig.dockState.presentation != nil)
+        seen.send("v")
+        for _ in 0..<200 where rig.dockState.presentation != nil {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(rig.dockState.presentation == nil)
+    }
+
+    @Test func aContinuedConversationsNotesLeaveTheDockWhenTheCardMovesToAnotherMeeting() {
+        let other = PickyMeetingSummary(
+            id: "w", title: "다른 회의", source: .recorded, status: .ready, createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 50))
+        let rig = makeRig([conversation(.ready), other])
+        continuedToReadyNotes(rig, extra: [other])
+        rig.controller.openCard("v")
+        #expect(rig.dockState.presentation?.meetingID == "v")
+
+        rig.controller.openCard("w")
+        #expect(rig.dockState.presentation == nil)
+    }
+
     /// "이어서 대화" on a finished card goes once while the Host has not answered, and a refusal is said in the app's words.
     @Test func continuingAFinishedConversationSendsOnceAndARefusalIsSaidInTheAppsWords() async throws {
         let problems = Problems()
@@ -360,6 +398,22 @@ struct PickyMeetingHUDControllerTests {
         engine.live.setElapsed(3)
         rig.controller.refresh()
         try await Task.sleep(for: .milliseconds(20))
+        #expect(problems.said.filter { $0 == said }.count == 1)
+    }
+
+    /// The audio stopping ends the conversation at once; the stop may be done before the HUD looks, and it is still said.
+    @Test func theAudioStoppingIsSaidEvenWhenTheStopFinishedFirst() async throws {
+        let problems = Problems()
+        let engine = TalkingEngine()
+        engine.activeMeetingID = "v"
+        let rig = makeRig([conversation(.recording)], problems: problems, conversation: engine)
+        engine.live.setFailure(.audioStopped("device changed"))
+        engine.activeMeetingID = nil
+        let said = L10n.t("meeting.virtual.failure.audio")
+        for _ in 0..<200 where !problems.said.contains(said) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        rig.controller.refresh()
         #expect(problems.said.filter { $0 == said }.count == 1)
     }
 }

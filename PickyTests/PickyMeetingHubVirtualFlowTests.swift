@@ -145,6 +145,67 @@ struct PickyMeetingHubVirtualFlowTests {
         #expect(rig.shown == "Other dialog")
     }
 
+    /// The start sheet was not on screen while its persona was deleted in 상대 관리: it comes back on Picky, and the start it would
+    /// send talks as Picky, matching the chip that is selected.
+    @Test func theSheetComesBackOnPickyWhenItsPersonaWasDeletedMeanwhile() async throws {
+        let rig = makeRig()
+        rig.page.remembered = PickyVirtualMeetingSettings(personaID: persona.id, mode: .pushToTalk)
+        let draft = rig.flow.presentStart()
+        #expect(draft.choice == .saved(persona.id))
+        rig.flow.presentPersonaManager(returningTo: draft)
+        rig.store.apply(PickyMeetingsSnapshot(
+            revision: 2, meetings: [], settings: PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple), personas: []))
+
+        rig.host.requestDismiss()
+        #expect(rig.shown == startTitle)
+        #expect(draft.choice == .picky)
+    }
+
+    /// "상대 관리" waits while the start is on its way: the sheet has to be there to close once it goes through.
+    @Test func thePersonaManagerDoesNotOpenWhileTheStartIsOnItsWay() async throws {
+        let rig = makeRig()
+        let draft = rig.flow.presentStart()
+        rig.flow.start(arguments(), draft: draft)
+        _ = try await nextCommand(rig, .startVirtualMeeting)
+        #expect(draft.isStarting)
+        rig.flow.managePersonas(from: draft)
+        #expect(rig.shown == startTitle)
+    }
+
+    /// A save answered after the editor was left (Esc back to 상대 관리) is not lost: 상대 관리 says it failed.
+    @Test func aSaveThatFailsAfterTheEditorClosedIsSaidInThePersonaList() async throws {
+        let rig = makeRig()
+        let draft = rig.flow.presentStart()
+        rig.flow.presentPersonaManager(returningTo: draft)
+        rig.flow.presentPersonaEditor(persona, returningTo: draft)
+        let saving = Task { await rig.flow.saveEditedPersona(PickyMeetingPersonaInput(name: "면접관", description: "꼬리 질문을 해요.")) }
+        let command = try await nextCommand(rig, .saveMeetingPersona)
+        rig.host.requestDismiss()
+        #expect(rig.shown == managerTitle)
+
+        #expect(rig.store.handleError(commandID: command.id, code: "meetingsUnavailable", message: "The meetings store is unavailable."))
+        #expect(await saving.value == false)
+        #expect(draft.personaFailure == L10n.t("hub.meetings.virtual.persona.saveFailed"))
+        #expect(rig.page.notices.isEmpty)
+    }
+
+    /// While a delete runs its Cancel is off, and Esc or a click outside does not go back either.
+    @Test func escDoesNothingWhileADeleteRuns() async throws {
+        let rig = makeRig()
+        let draft = rig.flow.presentStart()
+        rig.flow.presentPersonaManager(returningTo: draft)
+        rig.flow.presentPersonaDelete(persona, returningTo: draft)
+        let confirmation = rig.shown
+        rig.flow.confirmDelete()
+        let command = try await nextCommand(rig, .deleteMeetingPersona)
+        rig.host.requestDismiss()
+        #expect(rig.shown == confirmation)
+
+        #expect(rig.store.handleError(commandID: command.id, code: "meetingsUnavailable", message: "The meetings store is unavailable."))
+        try await waitUntil { rig.shown == managerTitle }
+        #expect(rig.shown == managerTitle)
+    }
+
     @Test func aDeleteGoesOnceAndItsFailureIsSaidInThePersonaList() async throws {
         let rig = makeRig()
         let draft = rig.flow.presentStart()

@@ -569,7 +569,18 @@ extension PickyMeetingHubRenderGalleryTests {
                 tooLong.customDescription = "숫자와 현금흐름만 본다."
                 tooLong.savesCustom = true
                 tooLong.customName = String(repeating: "깐깐한 CFO ", count: 8)
+                // Self-healing cycle 2: a full persona list turns keeping a written persona off, and a start on its way turns 상대 관리 off.
+                let full = PickyHubVirtualMeetingStartDraft(choice: .custom, mode: .pushToTalk)
+                full.agenda = "내년 예산안 리허설"
+                full.customDescription = "숫자와 현금흐름만 본다."
+                full.savesCustom = true
+                full.customName = "깐깐한 CFO"
+                let starting = PickyHubVirtualMeetingStartDraft(choice: .saved("devil"), mode: .handsFree)
+                starting.agenda = "유료 플랜 가격을 20% 올려도 되는지"
+                starting.isStarting = true
                 return [
+                    ("16-sheet-custom-full", full, Self.fullPersonaList, true),
+                    ("17-sheet-starting", starting, VirtualFixture.personas, true),
                     ("10-sheet-default", plain, VirtualFixture.personas, true),
                     ("15-sheet-too-long", tooLong, VirtualFixture.personas, true),
                     ("11-sheet-filled", filled, VirtualFixture.personas + [VirtualFixture.cfo], true),
@@ -667,6 +678,19 @@ extension PickyMeetingHubRenderGalleryTests {
                     createdAt: Date(timeIntervalSince1970: 0)),
                 onCancel: {}, onSave: { _ in true }), width: 520)
             try writeFitted(editorTooLong, name: "54-persona-editor-too-long", width: 520, to: output)
+            // Self-healing cycle 2: a full list, and a save that failed after its editor was left.
+            let managerFull = modal(PickyHubMeetingPersonaManagerSheet(
+                personas: Self.fullPersonaList, onEdit: { _ in }, onDelete: { _ in }, onAdd: {}, onClose: {}), width: 520)
+            try writeFitted(managerFull, name: "55-persona-manager-full", width: 520, to: output)
+            let managerSaveFailed = modal(PickyHubMeetingPersonaManagerSheet(
+                personas: VirtualFixture.personas, failure: L10n.t("hub.meetings.virtual.persona.saveFailed"),
+                onEdit: { _ in }, onDelete: { _ in }, onAdd: {}, onClose: {}), width: 520)
+            try writeFitted(managerSaveFailed, name: "56-persona-manager-save-failed", width: 520, to: output)
         }
+    }
+
+    /// As many personas as the Host keeps.
+    private static let fullPersonaList: [PickyMeetingPersona] = VirtualFixture.personas + (VirtualFixture.personas.count..<PickyHubVirtualMeetingPresentation.personaMaxCount).map {
+        PickyMeetingPersona(id: "extra-\($0)", name: "연습 상대 \($0 + 1)", description: "질문을 이어서 던져요.", createdAt: Date(timeIntervalSince1970: 0))
     }
 }

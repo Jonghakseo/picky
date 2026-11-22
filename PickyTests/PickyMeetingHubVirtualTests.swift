@@ -211,6 +211,44 @@ struct PickyMeetingHubVirtualTests {
         #expect(Presentation.tooLong(feedback, .personaFeedback) != nil)
     }
 
+    /// The Host's limits count UTF-16 code units (zod's `.max`), so an emoji counts as two: the sheet counts the same way, in its check
+    /// and in the numbers it shows.
+    @Test func lengthsAreCountedAsTheHostCountsThem() {
+        let emoji = "👍"
+        let agenda = String(repeating: emoji, count: Presentation.titleMaxLength / 2) + "가"
+        #expect(agenda.count == 151)
+        #expect(arguments(agenda: agenda) == nil)
+        #expect(Presentation.tooLong(agenda, .agenda) == L10n.t("hub.meetings.virtual.sheet.tooLong", Int64(300), Int64(301)))
+        #expect(arguments(agenda: String(agenda.dropLast())) != nil)
+
+        let name = String(repeating: emoji, count: PickyMeetingPersonaLimits.nameMaxLength / 2 + 1)
+        #expect(arguments(choice: .custom, description: "설명", saves: true, name: name) == nil)
+        #expect(Presentation.personaInput(name: name, description: "설명", opens: .persona, feedback: "") == nil)
+        let description = String(repeating: emoji, count: PickyMeetingPersonaLimits.descriptionMaxLength / 2 + 1)
+        #expect(arguments(choice: .custom, description: description) == nil)
+        let feedback = String(repeating: emoji, count: PickyMeetingPersonaLimits.feedbackMaxLength / 2 + 1)
+        #expect(Presentation.personaInput(name: "면접관", description: "설명", opens: .persona, feedback: feedback) == nil)
+        #expect(Presentation.tooLong(feedback, .personaFeedback) != nil)
+    }
+
+    /// The Host keeps 50 personas and refuses a new one past that: "새 상대" and keeping a written persona are off, with the reason,
+    /// and a written persona still talks once without being kept.
+    @Test func aFullPersonaListTakesNoNewOneAndSaysWhy() {
+        let full = (0..<Presentation.personaMaxCount).map {
+            PickyMeetingPersona(id: "p\($0)", name: "상대 \($0)", description: "설명", createdAt: Date(timeIntervalSince1970: 0))
+        }
+        #expect(Presentation.personaLimitReached(full))
+        #expect(Presentation.personaLimitLine(full) == L10n.t("hub.meetings.virtual.personas.limit", Int64(50)))
+        #expect(!Presentation.personaLimitReached(Array(full.dropLast())))
+        #expect(Presentation.personaLimitLine(Array(full.dropLast())) == nil)
+
+        let once = Presentation.startArguments(
+            agenda: "모의면접", choice: .custom, customDescription: "꼬리 질문을 한다.", savesCustom: true, customName: "면접관", context: "",
+            mode: .pushToTalk, personas: full, handsFreeAvailable: true)
+        #expect(once?.savePersona == false)
+        #expect(once?.persona?.name == L10n.t("hub.meetings.virtual.persona.oneTimeName"))
+    }
+
     @Test func aConversationWithoutNotesSaysTheUserSaidNothing() {
         #expect(Presentation.emptyNotesKey(meeting(.ready)) == "hub.meetings.virtual.notes.empty")
         #expect(Presentation.emptyNotesKey(meeting(.ready, source: .recorded)) == "hub.meetings.notes.empty")

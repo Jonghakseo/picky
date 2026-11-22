@@ -61,6 +61,8 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
     /// Buffers of the current epoch not heard yet.
     private var unplayed = 0
     private var paused = false
+    /// The devices changed while paused: the engine is rebuilt for them before it starts again.
+    private var configurationChangedWhilePaused = false
     private var failed = false
     private var startedAt = Date()
     private var configurationObserver: NSObjectProtocol?
@@ -125,6 +127,11 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
         try await onQueue { [self] in
             guard paused else { return }
             guard let engine else { throw PickyMeetingCaptureError.notRecording }
+            if configurationChangedWhilePaused {
+                configurationChangedWhilePaused = false
+                if reconfigure(engine) { hooks.playbackDropped() }
+                engine.prepare()
+            }
             do {
                 try engine.start()
                 player.play()
@@ -371,7 +378,28 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
     }
 
     private func restartAfterConfigurationChange() {
-        guard let engine, !paused, !failed, !engine.isRunning else { return }
+        guard let engine, !failed else { return }
+        // A paused engine is stopped on purpose; `resume()` rebuilds it for the devices there are then.
+        if paused {
+            configurationChangedWhilePaused = true
+            return
+        }
+        guard !engine.isRunning else { return }
+        let dropped = reconfigure(engine)
+        do {
+            engine.prepare()
+            try engine.start()
+            player.play()
+        } catch {
+            fail(error.localizedDescription)
+        }
+        // The sentence those buffers belonged to ends where its sound did; without this it would wait for them forever.
+        if dropped { hooks.playbackDropped() }
+    }
+
+    /// Fits the stopped engine to the current devices: the queued sound is dropped, the converters start over, and the player is
+    /// connected again when the sample rate changed. Returns whether queued sound was dropped.
+    private func reconfigure(_ engine: AVAudioEngine) -> Bool {
         let dropped = unplayed > 0
         scheduleEpoch += 1
         unplayed = 0
@@ -385,15 +413,7 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
             if handsFree { engine.disconnectNodeOutput(engine.mainMixerNode) }
             connect(engine, format: mono)
         }
-        do {
-            engine.prepare()
-            try engine.start()
-            player.play()
-        } catch {
-            fail(error.localizedDescription)
-        }
-        // The sentence those buffers belonged to ends where its sound did; without this it would wait for them forever.
-        if dropped { hooks.playbackDropped() }
+        return dropped
     }
 
     private func fail(_ message: String) {

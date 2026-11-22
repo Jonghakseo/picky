@@ -461,21 +461,22 @@ struct PickyMeetingCardView: View {
             doneScroll(done)
             if let virtual = done.virtual {
                 divider
-                continueConversationRow(isContinuing: virtual.isContinuing)
+                continueConversationRow(virtual)
             }
         }
     }
 
-    /// A finished virtual meeting can go on: the notes are written again once it ends a second time.
-    private func continueConversationRow(isContinuing: Bool) -> some View {
+    /// A finished virtual meeting can go on: the notes are written again once it ends a second time, or for the first time when the
+    /// user said nothing before.
+    private func continueConversationRow(_ virtual: PickyMeetingCardVirtualDone) -> some View {
         HStack(spacing: DS.Spacing.space2) {
-            Text(verbatim: L10n.t("meeting.virtual.card.continue.note"))
+            Text(verbatim: PickyVirtualMeetingPolicy.continueNote(virtual).text)
                 .pickyFont(size: 11)
                 .foregroundStyle(DS.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: DS.Spacing.space2)
             PickyMeetingCardButton(
-                title: L10n.t("meeting.virtual.resume"), symbol: "bubble.left.and.bubble.right", role: .secondary, isBusy: isContinuing,
+                title: L10n.t("meeting.virtual.resume"), symbol: "bubble.left.and.bubble.right", role: .secondary, isBusy: virtual.isContinuing,
                 action: callbacks.onContinueConversation)
         }
         .padding(.horizontal, DS.Spacing.space3 + 2)

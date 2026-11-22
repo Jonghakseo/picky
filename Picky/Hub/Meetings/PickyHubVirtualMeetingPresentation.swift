@@ -161,9 +161,9 @@ enum PickyHubVirtualMeetingPresentation {
         mode: PickyMeetingTalkMode, personas: [PickyMeetingPersona], handsFreeAvailable: Bool
     ) -> StartArguments? {
         let title = oneLine(agenda)
-        guard !title.isEmpty, title.count <= titleMaxLength else { return nil }
+        guard !title.isEmpty, hostLength(title) <= titleMaxLength else { return nil }
         let trimmedContext = context.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmedContext.count <= contextMaxLength else { return nil }
+        guard hostLength(trimmedContext) <= contextMaxLength else { return nil }
         let mode = handsFreeAvailable ? mode : .pushToTalk
         var personaID: String?
         var persona: PickyMeetingPersonaInput?
@@ -175,12 +175,13 @@ enum PickyHubVirtualMeetingPresentation {
             if personas.contains(where: { $0.id == id }) { personaID = id }
         case .custom:
             let description = customDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !description.isEmpty, description.count <= PickyMeetingPersonaLimits.descriptionMaxLength else { return nil }
+            guard !description.isEmpty, hostLength(description) <= PickyMeetingPersonaLimits.descriptionMaxLength else { return nil }
             // A persona written for this talk only is called "상대" in the transcript; without a name the Host would call it Picky.
             var name = oneTimePersonaName
-            if savesCustom {
+            // A full list takes no new persona: the box is off then, and the talk goes on with this one unsaved.
+            if savesCustom, !personaLimitReached(personas) {
                 let trimmedName = oneLine(customName)
-                guard !trimmedName.isEmpty, trimmedName.count <= PickyMeetingPersonaLimits.nameMaxLength else { return nil }
+                guard !trimmedName.isEmpty, hostLength(trimmedName) <= PickyMeetingPersonaLimits.nameMaxLength else { return nil }
                 name = trimmedName
                 save = true
             }
@@ -209,11 +210,13 @@ enum PickyHubVirtualMeetingPresentation {
             }
         }
 
-        /// Counted as the command sends it: an agenda or a name on one line, the rest without the space around it.
+        /// Counted as the command sends it, and as the Host counts (`hostLength`): an agenda or a name on one line, the rest without
+        /// the space around it.
         func length(of text: String) -> Int {
             switch self {
-            case .agenda, .personaName: PickyHubVirtualMeetingPresentation.oneLine(text).count
-            case .context, .personaDescription, .personaFeedback: text.trimmingCharacters(in: .whitespacesAndNewlines).count
+            case .agenda, .personaName: PickyHubVirtualMeetingPresentation.hostLength(PickyHubVirtualMeetingPresentation.oneLine(text))
+            case .context, .personaDescription, .personaFeedback:
+                PickyHubVirtualMeetingPresentation.hostLength(text.trimmingCharacters(in: .whitespacesAndNewlines))
             }
         }
     }
@@ -232,20 +235,37 @@ enum PickyHubVirtualMeetingPresentation {
         meeting.isVirtual ? "hub.meetings.virtual.notes.empty" : "hub.meetings.notes.empty"
     }
 
+    /// A length as the Host's limits count it: zod's `.max` on a string counts UTF-16 code units, so an emoji is two or more.
+    static func hostLength(_ text: String) -> Int {
+        text.utf16.count
+    }
+
     fileprivate static func oneLine(_ text: String) -> String {
         text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: - Persona editor
 
+    /// How many personas the Host keeps (`meeting-personas.ts`): a new one past it is refused, changing one in the list is not.
+    static let personaMaxCount = 50
+
+    static func personaLimitReached(_ personas: [PickyMeetingPersona]) -> Bool {
+        personas.count >= personaMaxCount
+    }
+
+    /// Why "새 상대" and saving a "직접 만들기" persona are off, or nil while the list has room.
+    static func personaLimitLine(_ personas: [PickyMeetingPersona]) -> String? {
+        personaLimitReached(personas) ? L10n.t("hub.meetings.virtual.personas.limit", Int64(personaMaxCount)) : nil
+    }
+
     /// The persona the editor sends, or nil while its name or description is missing or too long.
     static func personaInput(name: String, description: String, opens: PickyMeetingPersonaOpens, feedback: String) -> PickyMeetingPersonaInput? {
         let name = oneLine(name)
         let description = description.trimmingCharacters(in: .whitespacesAndNewlines)
         let feedback = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name.count <= PickyMeetingPersonaLimits.nameMaxLength,
-              !description.isEmpty, description.count <= PickyMeetingPersonaLimits.descriptionMaxLength,
-              feedback.count <= PickyMeetingPersonaLimits.feedbackMaxLength else { return nil }
+        guard !name.isEmpty, hostLength(name) <= PickyMeetingPersonaLimits.nameMaxLength,
+              !description.isEmpty, hostLength(description) <= PickyMeetingPersonaLimits.descriptionMaxLength,
+              hostLength(feedback) <= PickyMeetingPersonaLimits.feedbackMaxLength else { return nil }
         return PickyMeetingPersonaInput(name: name, description: description, opens: opens, feedback: feedback)
     }
 }

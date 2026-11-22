@@ -24,6 +24,9 @@ enum PickyVirtualMeetingMode: Equatable {
 
 /// Where the conversation is: whose turn it is, or that it is paused.
 enum PickyVirtualMeetingFloor: Equatable {
+    /// The Host started the conversation and the engine is still getting ready (the first hands-free talk downloads the speech model
+    /// first). The microphone is still closed.
+    case preparing
     /// The microphone is open and the user may speak (hands-free between turns, or push to talk while the key is held).
     case listening
     /// The other side's voice is playing.
@@ -46,7 +49,7 @@ enum PickyVirtualMeetingPolicy {
     static func isMicOpen(floor: PickyVirtualMeetingFloor, mode: PickyVirtualMeetingMode) -> Bool {
         switch floor {
         case .listening: true
-        case .waitingForKey, .paused: false
+        case .preparing, .waitingForKey, .paused: false
         case .speaking, .thinking: mode == .handsFree
         }
     }
@@ -54,6 +57,7 @@ enum PickyVirtualMeetingPolicy {
     /// The glyph for the floor, shared by the dock row, the horizontal dock's cell, the card's header, and its status line.
     static func symbol(for floor: PickyVirtualMeetingFloor) -> String {
         switch floor {
+        case .preparing: "clock"
         case .listening: "mic.fill"
         case .speaking: "waveform"
         case .thinking: "ellipsis"
@@ -145,6 +149,7 @@ extension PickyVirtualMeetingPolicy {
             return PickyVirtualMeetingStatus(symbol: "exclamationmark.triangle.fill", copy: PickyMeetingCopy(key), isWarning: true)
         }
         let key: String = switch floor {
+        case .preparing: "meeting.virtual.status.preparing"
         case .listening: "meeting.virtual.status.listening"
         case .speaking: conversation.mode == .handsFree ? "meeting.virtual.status.speaking.handsFree" : "meeting.virtual.status.speaking.pushToTalk"
         case .thinking: "meeting.virtual.status.thinking"
@@ -167,6 +172,11 @@ extension PickyVirtualMeetingPolicy {
                 symbol: "pause.circle.fill", copy: PickyMeetingCopy("meeting.virtual.banner.silence"), tone: .caution))
         }
         return banners
+    }
+
+    /// The line beside the done card's "이어서 대화": going on writes the notes again, or writes them at all when there were none.
+    static func continueNote(_ virtual: PickyMeetingCardVirtualDone) -> PickyMeetingCopy {
+        PickyMeetingCopy(virtual.hasNotes ? "meeting.virtual.card.continue.note" : "meeting.virtual.card.continue.note.first")
     }
 
     /// The feedback section shows only when the notes have some.

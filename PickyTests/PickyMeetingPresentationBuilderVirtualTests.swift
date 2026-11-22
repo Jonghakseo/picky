@@ -60,6 +60,30 @@ struct PickyMeetingPresentationBuilderVirtualTests {
         #expect(phase(virtual(.ready)) == .ready(actionCount: 0))
     }
 
+    /// The Host records the conversation while this app's engine is still getting ready (the first hands-free talk downloads speech
+    /// recognition): the row says so instead of "듣는 중", and the card does not show what the engine kept from the last talk.
+    @Test func aConversationTheEngineIsStillGettingReadyForSaysSo() throws {
+        let stale = PickyMeetingConversationSnapshot(
+            lines: [line(0, .persona, "지난 대화의 마지막 말")], floor: .off, elapsed: 0, failure: .replyFailed(reason: nil))
+        for mode: PickyMeetingTalkMode in [.handsFree, .pushToTalk] {
+            #expect(phase(virtual(.recording, mode: mode), stale)
+                == .conversation(elapsed: 0, mode: mode == .handsFree ? .handsFree : .pushToTalk, floor: .preparing, spokenWords: nil))
+        }
+        let card = try #require(Builder.card(
+            for: virtual(.recording), detail: nil, live: nil, groqFinishedMilliseconds: nil, pickleTitle: { _ in nil },
+            conversation: stale, now: now))
+        guard case .conversation(let talk) = card.phase else { Issue.record("not a conversation card"); return }
+        #expect(talk.floor == .preparing && talk.lines.isEmpty && talk.failure == nil)
+        // The Host's pause still wins, and an engine that runs follows its own floor.
+        #expect(phase(virtual(.paused), stale) == .conversation(elapsed: 0, mode: .handsFree, floor: .paused(bySilence: false), spokenWords: nil))
+        let running = PickyMeetingConversationSnapshot(lines: [], floor: .listening, elapsed: 3, failure: nil)
+        #expect(phase(virtual(.recording), running) == .conversation(elapsed: 3, mode: .handsFree, floor: .listening, spokenWords: nil))
+    }
+
+    @Test func aFailedConversationsRowSaysTheConversationCouldNotBeFinished() {
+        #expect(phase(virtual(.failed)) == .conversationFailed)
+    }
+
     @Test func theNextMeetingsTimeDoesNotAskAboutAVirtualMeeting() {
         let event = PickyMeetingCalendarEvent(title: "Next", start: now.addingTimeInterval(30))
         let planned = PickyMeetingSummary(id: "next", title: "Next", source: .planned, status: .planned, event: event, createdAt: Date(timeIntervalSince1970: 0))

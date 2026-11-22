@@ -42,6 +42,23 @@ struct PickyMeetingNotesBanner: Equatable {
     }
 }
 
+/// The Hub's meetings page showing a virtual meeting's finished notes. A continued conversation's notes keep their read state when
+/// they are written again, so this, and not `notesUnread`, is how the dock learns the user saw them in the Hub.
+enum PickyMeetingNotesSeen {
+    static let hubNotification = Notification.Name("PickyMeetingNotesSeenInHub")
+    private static let meetingIDKey = "meetingID"
+
+    static func postFromHub(_ meetingID: String) {
+        NotificationCenter.default.post(name: hubNotification, object: nil, userInfo: [meetingIDKey: meetingID])
+    }
+
+    static var inHub: AnyPublisher<String, Never> {
+        NotificationCenter.default.publisher(for: hubNotification)
+            .compactMap { $0.userInfo?[meetingIDKey] as? String }
+            .eraseToAnyPublisher()
+    }
+}
+
 @MainActor
 final class PickyMeetingHUDController {
     struct Environment {
@@ -68,6 +85,8 @@ final class PickyMeetingHUDController {
         var postNotesBanner: (PickyMeetingNotesBanner) -> Void = { _ in }
         /// Sends a message to the main agent: the card's "이 회의에 물어보기".
         var submitToMainAgent: (PickyAgentSubmission) async throws -> Void = { _ in }
+        /// The id of a meeting whose finished notes the Hub shows (`PickyMeetingNotesSeen`).
+        var notesSeenInHub: AnyPublisher<String, Never> = PickyMeetingNotesSeen.inHub
         var now: () -> Date = { Date() }
     }
 
@@ -82,7 +101,7 @@ final class PickyMeetingHUDController {
 
     /// Meetings seen recording or processing since the app started; only these show "정리됨" in the dock.
     private var observed: Set<String> = []
-    /// Virtual meetings continued after they had notes, until the user saw the new notes on the card
+    /// Virtual meetings continued after they had notes, until the user saw the new notes on the card or in the Hub
     /// (`PickyMeetingPresentationBuilder.continuedConversations`).
     private var continuedConversations: Set<String> = []
     /// Finished conversations whose "이어서 대화" the Host has not answered yet: the card's button waits and takes no second press.
@@ -159,6 +178,11 @@ final class PickyMeetingHUDController {
         Publishers.MergeMany(triggers)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.refresh() }
+            .store(in: &cancellables)
+        // Posted from a view update; the next turn changes the dock.
+        environment.notesSeenInHub
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] id in self?.retireContinuedNotes(of: id) }
             .store(in: &cancellables)
         observeConversation()
     }
@@ -252,8 +276,10 @@ final class PickyMeetingHUDController {
     }
 
     /// A listening failure, or the audio device stopping, has no place on the card's status line; it is said outside the card once.
+    /// The engine keeps its failure until the next conversation starts, so one that ended the conversation is still said when the
+    /// stop finished before this looked (the audio stopping ends the conversation at once).
     private func reportConversationFailure() {
-        let failure = coordinator.conversation.activeMeetingID == nil ? nil : coordinator.conversation.live.failure
+        let failure = coordinator.conversation.live.failure
         guard failure != reportedConversationFailure else { return }
         reportedConversationFailure = failure
         switch failure {
@@ -409,8 +435,17 @@ final class PickyMeetingHUDController {
     // MARK: - Card
 
     func openCard(_ meetingID: String) {
+        // The card moves to another meeting: the one it showed was seen, as if its card had closed.
+        if let shown = openCardMeetingID, shown != meetingID { retireContinuedNotes(of: shown, refreshing: false) }
         openCardMeetingID = meetingID
         refresh()
+    }
+
+    /// A continued conversation's new notes were seen (on its card, or in the Hub): its "정리됐어요" row retires as first notes' does
+    /// once read. Notes still being written are not seen yet.
+    private func retireContinuedNotes(of meetingID: String, refreshing: Bool = true) {
+        guard store.meeting(id: meetingID)?.status == .ready, continuedConversations.remove(meetingID) != nil else { return }
+        if refreshing, !isRefreshing { refresh() }
     }
 
     /// The dock row's open button. The card belongs to the display it was opened on, so the row on another display's dock
@@ -421,8 +456,7 @@ final class PickyMeetingHUDController {
     }
 
     private func closeCard() {
-        // A continued conversation's new notes were seen on the card: its "정리됐어요" row retires as first notes' does once read.
-        if let id = openCardMeetingID, store.meeting(id: id)?.status == .ready { continuedConversations.remove(id) }
+        if let id = openCardMeetingID { retireContinuedNotes(of: id, refreshing: false) }
         openCardMeetingID = nil
         lastCard = nil
         cardPanel.model.presentation = nil

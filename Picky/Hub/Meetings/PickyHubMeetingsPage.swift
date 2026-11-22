@@ -103,6 +103,8 @@ private struct PickyHubMeetingsContent: View {
         }
         // Notes count as read once the user has the meeting open on a visible page, the way opening a mail item does.
         .onChange(of: unreadNotesInView, initial: true) { _, id in if let id { store.markNotesRead(id) } }
+        // A continued conversation's rewritten notes keep their read state, so the dock is told directly that they were seen.
+        .onChange(of: conversationNotesInView, initial: true) { _, id in if let id { PickyMeetingNotesSeen.postFromHub(id) } }
         .task(id: trimmedSearch) { await runSearch() }
         .task(id: isActive && tab == .info) { if isActive && tab == .info { await readCalendarConnection() } }
     }
@@ -224,6 +226,12 @@ private struct PickyHubMeetingsContent: View {
     /// The selected meeting while the page is on screen, when its finished notes are unread.
     private var unreadNotesInView: String? {
         guard isActive, let summary = store.selectedSummary, summary.hasUnreadNotes else { return nil }
+        return summary.id
+    }
+
+    /// The selected virtual meeting while the page is on screen, once its notes are written.
+    private var conversationNotesInView: String? {
+        guard isActive, let summary = store.selectedSummary, summary.isVirtual, summary.status == .ready else { return nil }
         return summary.id
     }
 

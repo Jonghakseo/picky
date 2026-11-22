@@ -49,6 +49,9 @@ enum PickyHUDDockMeetingPhase: Equatable {
     /// The last step failed (writing the notes or transcribing). The row says so; the Hub's meeting page, which a click opens, says which
     /// step and offers the retry.
     case failed
+    /// A virtual meeting that failed: the conversation could not be finished (its recording, or its notes). Opens the Hub's page like
+    /// `.failed`.
+    case conversationFailed
     /// A planned meeting is about to start (or just did). `minutes` is how many whole minutes remain, 0 once it is due or past;
     /// `briefing` says whether the row opens the briefing, offers to prepare it, or shows it being prepared. `canRecordNow` is the
     /// record window (`PickyMeetingRecordWindow`): before it the row cannot start the recording.
@@ -286,6 +289,11 @@ enum PickyHUDDockMeetingPolicy {
                 tone: .warning, glyph: .failed, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.failed")), compactTimer: nil, buttons: [],
                 needsDetailLine: true, extraActions: [open])
+        case .conversationFailed:
+            return PickyHUDDockMeetingContent(
+                tone: .warning, glyph: .failed, title: title,
+                detail: .text(PickyMeetingCopy("meeting.virtual.dock.failed")), compactTimer: nil, buttons: [],
+                needsDetailLine: true, extraActions: [open])
         case .upcoming(let minutes, _, let briefing, let canRecordNow):
             let detail = Self.upcomingDetail(minutes: minutes, briefing: briefing)
             // "기록 시작" only inside the record window: earlier it would attach whatever is recorded now to a meeting that has not
@@ -343,6 +351,13 @@ enum PickyHUDDockMeetingPolicy {
             return PickyHUDDockMeetingContent(
                 tone: .neutral, glyph: .paused, title: title, detail: .text(PickyMeetingCopy("meeting.dock.paused", .string(timer))),
                 compactTimer: timer, buttons: [end, resume], extraActions: [open])
+        case .preparing:
+            // The microphone is still closed (gray, a clock); ending and pausing stay on the row, the Host takes them at once.
+            let pause = button(.pause, "meeting.virtual.pause", symbol: "pause.fill", prominent: false)
+            return PickyHUDDockMeetingContent(
+                tone: .neutral, glyph: .waiting, title: title,
+                detail: .text(PickyMeetingCopy("meeting.virtual.dock.preparing", .string(timer))),
+                compactTimer: timer, buttons: [end, pause], extraActions: [open])
         case .listening, .speaking, .thinking, .waitingForKey:
             let pause = button(.pause, "meeting.virtual.pause", symbol: "pause.fill", prominent: false)
             let detail: PickyHUDDockMeetingDetail

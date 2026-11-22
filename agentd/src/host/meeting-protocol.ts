@@ -15,10 +15,13 @@ import {
   MeetingDetailSchema,
   MeetingExcludedSeriesSchema,
   MeetingIdSchema,
+  MeetingPersonaInputSchema,
+  MeetingPersonaSchema,
   MeetingSearchHitSchema,
   MeetingSegmentSchema,
   MeetingSettingsSchema,
   MeetingSummarySchema,
+  MeetingTalkModeSchema,
   MeetingTranscriberSchema,
   MeetingVoiceNameSchema,
 } from "../domain/meeting.js";
@@ -73,9 +76,56 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     callerContext: PickyCliCallerContextSchema.optional(),
   }),
   // Only a resume is verified against the caller's origin (it captures the Mac's audio again); pause and stop stay allowed from the phone.
-  CommandBaseSchema.extend({ type: z.literal("pauseMeetingRecording"), meetingId: MeetingIdSchema.optional(), callerContext: PickyCliCallerContextSchema.optional() }),
+  CommandBaseSchema.extend({
+    type: z.literal("pauseMeetingRecording"),
+    meetingId: MeetingIdSchema.optional(),
+    /** A virtual meeting pauses itself after a long silence in hands-free: the meeting then shows `virtual.pausedBySilence`. */
+    reason: z.literal("silence").optional(),
+    callerContext: PickyCliCallerContextSchema.optional(),
+  }),
   CommandBaseSchema.extend({ type: z.literal("resumeMeetingRecording"), meetingId: MeetingIdSchema.optional(), callerContext: PickyCliCallerContextSchema.optional() }),
   CommandBaseSchema.extend({ type: z.literal("stopMeetingRecording"), meetingId: MeetingIdSchema.optional(), callerContext: PickyCliCallerContextSchema.optional() }),
+
+  // Virtual meetings (docs/virtual-meeting-plan.md): a spoken conversation with a persona. They use the recording commands above
+  // to pause, resume, and end, and the same rule: one meeting at a time uses the microphone.
+  /**
+   * Starts a virtual meeting now. `title` is the agenda. The other side is a saved persona (`personaId`), a one-time persona
+   * (`persona`; `savePersona` also adds it to the list), or with neither Picky as itself. `context` becomes the meeting's context,
+   * and a link in it a material, as with any meeting; each of `materials` is added like `addMeetingMaterial`. Refused for a turn that
+   * began on the phone (`meetingRemoteRefused`), without the worker (`meetingNoWorker`), and while another meeting records
+   * (`meetingRecordingBusy`; there is no switch).
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("startVirtualMeeting"),
+    title: z.string().min(1).max(300),
+    personaId: z.string().min(1).max(64).optional(),
+    persona: MeetingPersonaInputSchema.partial({ name: true }).optional(),
+    savePersona: z.boolean().optional(),
+    context: z.string().max(4000).optional(),
+    materials: z.array(z.string().min(1).max(MEETING_MATERIAL_TEXT_MAX_CHARS)).max(10).optional(),
+    mode: MeetingTalkModeSchema,
+    callerContext: PickyCliCallerContextSchema.optional(),
+  }),
+  /**
+   * Opens a finished virtual meeting again (`ready` or `failed`): it records again as a new generation, the conversation goes on
+   * from its transcript, and ending it writes the notes again. Refused like `startVirtualMeeting`.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("continueVirtualMeeting"),
+    meetingId: MeetingIdSchema,
+    /** Absent: the mode the meeting had. */
+    mode: MeetingTalkModeSchema.optional(),
+    callerContext: PickyCliCallerContextSchema.optional(),
+  }),
+  CommandBaseSchema.extend({ type: z.literal("listMeetingPersonas") }),
+  /** Adds a persona, or with `id` changes one. Meetings already held keep the persona they had. */
+  CommandBaseSchema.extend({ type: z.literal("saveMeetingPersona"), id: z.string().min(1).max(64).optional(), persona: MeetingPersonaInputSchema }),
+  CommandBaseSchema.extend({ type: z.literal("deleteMeetingPersona"), id: z.string().min(1).max(64) }),
+  /**
+   * The app's starting personas, in the user's language. The Host takes them once, the first time this is sent, and never again:
+   * the list is the user's from then on. Later sends change nothing.
+   */
+  CommandBaseSchema.extend({ type: z.literal("seedMeetingPersonas"), personas: z.array(MeetingPersonaInputSchema).min(1).max(20) }),
 
   // Importing one file. The Host copies it into the meeting folder (the user's file is left alone); the same content imports once.
   // Audio and video are transcribed; a text transcript (txt, md, srt, vtt) is read as it is and goes straight to summarizing.
@@ -313,6 +363,46 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     generation: z.number().int().nonnegative(),
     lines: z.array(z.object({ atMs: z.number().int().nonnegative(), speaker: z.enum(["me", "them"]).optional(), text: z.string().max(2000) })).max(400),
   }),
+  // Worker, virtual meetings. The app owns the turn counter: each utterance of the user is a turn, numbered from 1 and going on
+  // across pauses and continues, and the persona's reply to it carries the same number (the opening reply is turn 0).
+  // tools/virtual-meeting/tla/VirtualTalk.tla is the model of these rules.
+  /**
+   * The user said (or typed) something. The Host writes it to the transcript whenever the meeting is still live, a paused or ending
+   * one included, since the words are in the recording. While the meeting records it also cancels the reply being written and starts
+   * the reply to this turn.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("submitMeetingUtterance"),
+    meetingId: MeetingIdSchema,
+    generation: z.number().int().nonnegative(),
+    turn: z.number().int().positive(),
+    text: z.string().min(1).max(8000),
+    /** Where in the meeting's recording it was said. A typed line has the moment it was sent as both. */
+    startMs: z.number().int().nonnegative(),
+    endMs: z.number().int().nonnegative(),
+    typed: z.boolean().optional(),
+  }),
+  /**
+   * One sentence of the persona the user heard, to its end or until it was cut (`interrupted`). The Host writes each to the
+   * transcript as it comes, until the capture is reported finished: what the transcript holds is what the recording holds.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("reportMeetingSpoken"),
+    meetingId: MeetingIdSchema,
+    generation: z.number().int().nonnegative(),
+    turn: z.number().int().nonnegative(),
+    text: z.string().min(1).max(4000),
+    startMs: z.number().int().nonnegative(),
+    endMs: z.number().int().nonnegative(),
+    interrupted: z.boolean().optional(),
+  }),
+  /** The user talked over the reply to `turn`: the Host stops writing it. Nothing is sent back. */
+  CommandBaseSchema.extend({
+    type: z.literal("cancelMeetingReply"),
+    meetingId: MeetingIdSchema,
+    generation: z.number().int().nonnegative(),
+    turn: z.number().int().nonnegative(),
+  }),
   CommandBaseSchema.extend({
     type: z.literal("failMeetingTranscript"),
     meetingId: MeetingIdSchema,
@@ -329,7 +419,10 @@ export const MEETING_COMMAND_TYPES: ReadonlySet<string> = new Set(
   MeetingCommandSchema.options.map((option) => option.shape.type.value as string),
 );
 /** The commands only the registered worker may send. */
-export const MEETING_WORKER_COMMAND_TYPES: ReadonlySet<string> = new Set(["reportMeetingCapture", "submitMeetingTranscript", "failMeetingTranscript", "reportMeetingLiveText"]);
+export const MEETING_WORKER_COMMAND_TYPES: ReadonlySet<string> = new Set([
+  "reportMeetingCapture", "submitMeetingTranscript", "failMeetingTranscript", "reportMeetingLiveText",
+  "submitMeetingUtterance", "reportMeetingSpoken", "cancelMeetingReply",
+]);
 
 /** The answer to one command, sent to the client that asked and followed by its `ack`. */
 export const MeetingCommandResultEventSchema = EventBaseSchema.extend({
@@ -367,6 +460,8 @@ export const MeetingCommandResultEventSchema = EventBaseSchema.extend({
   }).optional(),
   /** `setMeetingSeriesExcluded`, `listExcludedMeetingSeries`: the recurring events out of meeting mode, newest first. */
   excludedSeries: z.array(MeetingExcludedSeriesSchema).optional(),
+  /** `listMeetingPersonas`, `saveMeetingPersona`, `deleteMeetingPersona`, `seedMeetingPersonas`: every persona, in the list's order. */
+  personas: z.array(MeetingPersonaSchema).optional(),
 });
 
 /** Every meeting without transcripts, to clients that registered `meetings`. Recording first, then newest first. */
@@ -375,6 +470,8 @@ export const MeetingsSnapshotEventSchema = EventBaseSchema.extend({
   revision: z.number().int().nonnegative(),
   meetings: z.array(MeetingSummarySchema),
   settings: MeetingSettingsSchema,
+  /** The personas a virtual meeting can be started with, oldest first. Absent from older Hosts. */
+  personas: z.array(MeetingPersonaSchema).default([]),
 });
 
 /** Host → worker: start, pause, resume, or stop capture. `folder` is the meeting's folder; the app writes under `folder/recording/`. */
@@ -385,6 +482,38 @@ export const MeetingCaptureRequestedEventSchema = EventBaseSchema.extend({
   action: z.enum(["start", "pause", "resume", "stop"]),
   folder: z.string(),
   title: z.string(),
+  /**
+   * The meeting is a virtual one: the worker runs its conversation engine instead of capturing the system's sound, and reports with
+   * `reportMeetingCapture` as for any capture. Sent with every action.
+   */
+  conversation: z.object({
+    mode: MeetingTalkModeSchema,
+    personaName: z.string(),
+    /** The last turn the Host has an utterance for; the app counts on from it (`start` and `resume`). */
+    turn: z.number().int().nonnegative(),
+    /**
+     * `start` and `resume`: a reply to `turn` is being written now, so the app waits for it instead of listening. True when the
+     * persona opens a new meeting (`turn` 0), and when the transcript ends with an utterance nothing answered.
+     */
+    replyPending: z.boolean(),
+    /** `start`: how long the meeting's recording already is (a continued meeting); the new recording and its times go on from there. */
+    offsetMs: z.number().int().nonnegative(),
+  }).optional(),
+});
+
+/**
+ * Host → worker: the persona's reply to `turn`, a sentence at a time in order (`index` from 0), then `done`, or `error` when the model
+ * failed. The app plays only the sentences of its current turn and drops any other's.
+ */
+export const MeetingReplyChunkEventSchema = EventBaseSchema.extend({
+  type: z.literal("meetingReplyChunk"),
+  meetingId: MeetingIdSchema,
+  generation: z.number().int().nonnegative(),
+  turn: z.number().int().nonnegative(),
+  index: z.number().int().nonnegative(),
+  kind: z.enum(["text", "done", "error"]),
+  /** `text`: the sentence. `error`: why, for the card. */
+  text: z.string().max(4000).optional(),
 });
 
 /** Host → worker: transcribe these files with this transcriber and answer with `submitMeetingTranscript` or `failMeetingTranscript`. */
@@ -439,6 +568,8 @@ export const MeetingErrorCodeSchema = z.enum([
   /** `setMeetingMemo` carried a `base` that is no longer the memo: it changed elsewhere while the editor was open. */
   "meetingMemoChanged",
   "meetingImportInvalid",
+  /** `startVirtualMeeting` or `saveMeetingPersona` named a persona that is not in the list. */
+  "meetingPersonaNotFound",
   "meetingCallerRejected",
   "meetingWriteFailed",
   "meetingsUnavailable",

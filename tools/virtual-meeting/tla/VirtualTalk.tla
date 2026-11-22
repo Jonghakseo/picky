@@ -1,0 +1,354 @@
+----------------------------- MODULE VirtualTalk -----------------------------
+(***************************************************************************)
+(* The virtual meeting's talk loop (docs/virtual-meeting-plan.md 3.2, 3.4; *)
+(* docs/virtual-meeting-implementation.md): one meeting, the app's talk    *)
+(* machine, the Host's meeting service, and the two ordered message queues *)
+(* between them (one WebSocket, so each direction is first in, first out). *)
+(*                                                                         *)
+(* The app owns the turn counter: every utterance of the user is one turn, *)
+(* and the persona's reply to it carries the same number. The Host owns    *)
+(* the meeting's status and the transcript. The primary is folded into the *)
+(* Host: while a reply is being written it emits sentences one at a time,  *)
+(* then its end, or an error.                                              *)
+(*                                                                         *)
+(* What is one step here is one synchronous stretch in the code: the Host  *)
+(* takes one command from its queue (its meeting changes are serialized),  *)
+(* the app handles one event on the main actor.                            *)
+(***************************************************************************)
+EXTENDS Naturals, Sequences
+
+CONSTANTS
+  MODE,        \* "draft" | "tagged" | "full", see below
+  OPENS,       \* the persona speaks first
+  MAX_TURN, MAX_SENT, MAX_PAUSE, MAX_CONT, MAX_CRASH, MAX_QUEUE
+
+\* "draft":  the first design. A reply's sentences carry no turn; the Host keeps writing a reply through a pause; after the
+\*           user asked to end, the Host takes no more reports; a resume or a continue never starts a reply.
+\* "tagged": sentences carry their turn and the app drops another turn's; a pause cancels the reply being written; reports
+\*           are taken until the app says the capture finished.
+\* "full":   "tagged", and a resume or a continue answers the user's last utterance when nothing answered it.
+TurnTag == MODE # "draft"
+CancelOnPause == MODE # "draft"
+ReportsWhileStopping == MODE # "draft"
+PendingOnResume == MODE = "full"
+
+VARIABLES
+  hStatus,    \* "recording" | "paused" | "stopping" | "ready"
+  hGen,       \* the meeting's generation: a continue starts a new one
+  hTurn,      \* the last turn the Host has an utterance for
+  hOn, hRTurn, hRSent,   \* the reply being written: is there one, for which turn, how many sentences were sent
+  tr,         \* the transcript, oldest first: [who |-> "me" | "p", turn |-> n]; one "p" entry per sentence heard
+  aState,     \* "off" | "listening" | "thinking" | "speaking" | "paused"
+  aGen, aTurn,
+  aQueued,    \* sentences of the reply that arrived and are not played to the end yet (the one playing included)
+  aDone,      \* the reply's end arrived
+  aErr,       \* the turn whose reply failed in front of the user (0: none; the opening's failure counts as none)
+  toHost, toApp,
+  heard,      \* ghost: per turn, how many sentences the user heard (to the end, or until cut)
+  pauses, conts, crashes,
+  stale       \* ghost: the app played a sentence that answers another turn
+
+vars == <<hStatus, hGen, hTurn, hOn, hRTurn, hRSent, tr, aState, aGen, aTurn, aQueued, aDone, aErr, toHost, toApp, heard, pauses, conts, crashes, stale>>
+
+Turns == 0..MAX_TURN
+Msg(k, g, t, x) == [k |-> k, g |-> g, t |-> t, x |-> x]
+Pending == tr # <<>> /\ tr[Len(tr)].who = "me"
+Live == hStatus \in {"recording", "paused", "stopping"}
+
+Init ==
+  /\ hStatus = "recording" /\ hGen = 1 /\ hTurn = 0
+  /\ hOn = OPENS /\ hRTurn = 0 /\ hRSent = 0
+  /\ tr = <<>>
+  /\ aState = "off" /\ aGen = 0 /\ aTurn = 0 /\ aQueued = 0 /\ aDone = FALSE /\ aErr = 0
+  /\ toHost = <<>> /\ toApp = <<Msg("start", 1, 0, OPENS)>>
+  /\ heard = [t \in Turns |-> 0]
+  /\ pauses = 0 /\ conts = 0 /\ crashes = 0 /\ stale = FALSE
+
+\* ---------------------------------------------------------------- the Host
+HostTake(k) == toHost # <<>> /\ Head(toHost).k = k
+Rest == Tail(toHost)
+hUnchangedReply == UNCHANGED <<hOn, hRTurn, hRSent>>
+aUnchanged == UNCHANGED <<aState, aGen, aTurn, aQueued, aDone, aErr, heard, stale>>
+counters == <<pauses, conts, crashes>>
+
+\* submitMeetingUtterance: the words are kept whenever the meeting is still live (they are in the recording); a reply is
+\* started only while it records.
+HUtter ==
+  /\ HostTake("utter")
+  /\ LET m == Head(toHost) IN
+     IF m.g = hGen /\ (hStatus \in {"recording", "paused"} \/ (hStatus = "stopping" /\ ReportsWhileStopping)) THEN
+       /\ tr' = Append(tr, [who |-> "me", turn |-> m.t])
+       /\ hTurn' = m.t
+       /\ IF hStatus = "recording" THEN hOn' = TRUE /\ hRTurn' = m.t /\ hRSent' = 0
+          ELSE IF hStatus = "paused" /\ ~CancelOnPause THEN hUnchangedReply
+          ELSE hOn' = FALSE /\ UNCHANGED <<hRTurn, hRSent>>
+     ELSE UNCHANGED <<tr, hTurn, hOn, hRTurn, hRSent>>
+  /\ toHost' = Rest
+  /\ UNCHANGED <<hStatus, hGen, toApp, counters>> /\ aUnchanged
+
+\* reportMeetingSpoken: one sentence the user heard.
+HSpoken ==
+  /\ HostTake("spoken")
+  /\ LET m == Head(toHost) IN
+     IF m.g = hGen /\ (hStatus \in {"recording", "paused"} \/ (hStatus = "stopping" /\ ReportsWhileStopping))
+     THEN tr' = Append(tr, [who |-> "p", turn |-> m.t])
+     ELSE tr' = tr
+  /\ toHost' = Rest
+  /\ UNCHANGED <<hStatus, hGen, hTurn, toApp, counters>> /\ hUnchangedReply /\ aUnchanged
+
+\* cancelMeetingReply: the user talked over the reply.
+HCancel ==
+  /\ HostTake("cancel")
+  /\ LET m == Head(toHost) IN
+     IF m.g = hGen /\ hOn /\ hRTurn = m.t THEN hOn' = FALSE ELSE hOn' = hOn
+  /\ toHost' = Rest
+  /\ UNCHANGED <<hStatus, hGen, hTurn, hRTurn, hRSent, tr, toApp, counters>> /\ aUnchanged
+
+HPause ==
+  /\ HostTake("pause")
+  /\ toHost' = Rest
+  /\ IF hStatus = "recording" THEN
+       /\ hStatus' = "paused"
+       /\ hOn' = IF CancelOnPause THEN FALSE ELSE hOn
+       /\ toApp' = Append(toApp, Msg("pauseReq", hGen, hTurn, FALSE))
+     ELSE UNCHANGED <<hStatus, hOn, toApp>>
+  /\ UNCHANGED <<hGen, hTurn, hRTurn, hRSent, tr, counters>> /\ aUnchanged
+
+HResume ==
+  /\ HostTake("resume")
+  /\ toHost' = Rest
+  /\ IF hStatus = "paused" THEN
+       LET answer == PendingOnResume /\ Pending IN
+       /\ hStatus' = "recording"
+       /\ IF answer THEN hOn' = TRUE /\ hRTurn' = hTurn /\ hRSent' = 0 ELSE hUnchangedReply
+       /\ toApp' = Append(toApp, Msg("resumeReq", hGen, hTurn, answer))
+     ELSE UNCHANGED <<hStatus, hOn, hRTurn, hRSent, toApp>>
+  /\ UNCHANGED <<hGen, hTurn, tr, counters>> /\ aUnchanged
+
+HStop ==
+  /\ HostTake("stop")
+  /\ toHost' = Rest
+  /\ IF hStatus \in {"recording", "paused"} THEN
+       /\ hStatus' = "stopping" /\ hOn' = FALSE
+       /\ toApp' = Append(toApp, Msg("stopReq", hGen, hTurn, FALSE))
+     ELSE UNCHANGED <<hStatus, hOn, toApp>>
+  /\ UNCHANGED <<hGen, hTurn, hRTurn, hRSent, tr, counters>> /\ aUnchanged
+
+\* reportMeetingCapture finished: the notes are written next. "ready" stands for that and everything after it.
+HFinished ==
+  /\ HostTake("finished")
+  /\ toHost' = Rest
+  /\ IF Head(toHost).g = hGen /\ Live THEN hStatus' = "ready" /\ hOn' = FALSE ELSE UNCHANGED <<hStatus, hOn>>
+  /\ UNCHANGED <<hGen, hTurn, hRTurn, hRSent, tr, toApp, counters>> /\ aUnchanged
+
+\* continueVirtualMeeting: a finished meeting records again, as a new generation.
+HContinue ==
+  /\ HostTake("continue")
+  /\ toHost' = Rest
+  /\ IF hStatus = "ready" THEN
+       LET answer == PendingOnResume /\ Pending IN
+       /\ hStatus' = "recording" /\ hGen' = hGen + 1
+       /\ IF answer THEN hOn' = TRUE /\ hRTurn' = hTurn /\ hRSent' = 0 ELSE hUnchangedReply
+       /\ toApp' = Append(toApp, Msg("start", hGen + 1, hTurn, answer))
+     ELSE UNCHANGED <<hStatus, hGen, hOn, hRTurn, hRSent, toApp>>
+  /\ UNCHANGED <<hTurn, tr, counters>> /\ aUnchanged
+
+\* The worker registered again after the app went away: a meeting still live is finished from what its recording kept.
+HWorkerBack ==
+  /\ HostTake("workerBack")
+  /\ toHost' = Rest
+  /\ IF Live THEN hStatus' = "ready" /\ hOn' = FALSE ELSE UNCHANGED <<hStatus, hOn>>
+  /\ UNCHANGED <<hGen, hTurn, hRTurn, hRSent, tr, toApp, counters>> /\ aUnchanged
+
+\* The primary writes the reply: a sentence, then its end (after at least one sentence), or an error at any point.
+PSentence ==
+  /\ hOn /\ hRSent < MAX_SENT /\ (hStatus = "recording" \/ ~CancelOnPause)
+  /\ hRSent' = hRSent + 1
+  /\ toApp' = Append(toApp, Msg("text", hGen, hRTurn, FALSE))
+  /\ UNCHANGED <<hStatus, hGen, hTurn, hOn, hRTurn, tr, toHost, counters>> /\ aUnchanged
+PEnd ==
+  /\ hOn /\ hRSent > 0
+  /\ hOn' = FALSE
+  /\ toApp' = Append(toApp, Msg("done", hGen, hRTurn, FALSE))
+  /\ UNCHANGED <<hStatus, hGen, hTurn, hRTurn, hRSent, tr, toHost, counters>> /\ aUnchanged
+PError ==
+  /\ hOn
+  /\ hOn' = FALSE
+  /\ toApp' = Append(toApp, Msg("err", hGen, hRTurn, FALSE))
+  /\ UNCHANGED <<hStatus, hGen, hTurn, hRTurn, hRSent, tr, toHost, counters>> /\ aUnchanged
+
+\* ----------------------------------------------------------------- the app
+AppTake(k) == toApp # <<>> /\ Head(toApp).k = k
+hUnchanged == UNCHANGED <<hStatus, hGen, hTurn, hOn, hRTurn, hRSent, tr>>
+Talking == aState \in {"thinking", "speaking"}
+\* The sentence playing when the reply is cut counts as heard and is reported, so the transcript says what the recording holds.
+CutReport == IF aState = "speaking" /\ aQueued > 0 THEN <<Msg("spoken", aGen, aTurn, TRUE)>> ELSE <<>>
+CutHeard == IF aState = "speaking" /\ aQueued > 0 THEN [heard EXCEPT ![aTurn] = @ + 1] ELSE heard
+
+AStart ==
+  /\ AppTake("start")
+  /\ LET m == Head(toApp) IN
+     /\ aGen' = m.g /\ aTurn' = m.t
+     /\ aState' = IF m.x THEN "thinking" ELSE "listening"
+  /\ aQueued' = 0 /\ aDone' = FALSE /\ aErr' = 0
+  /\ toApp' = Tail(toApp)
+  /\ UNCHANGED <<toHost, heard, stale, counters>> /\ hUnchanged
+
+APauseReq ==
+  /\ AppTake("pauseReq")
+  /\ toApp' = Tail(toApp)
+  /\ IF aState \in {"listening", "thinking", "speaking"} THEN
+       /\ toHost' = toHost \o CutReport /\ heard' = CutHeard
+       /\ aState' = "paused" /\ aQueued' = 0 /\ aDone' = FALSE
+     ELSE UNCHANGED <<toHost, heard, aState, aQueued, aDone>>
+  /\ UNCHANGED <<aGen, aTurn, aErr, stale, counters>> /\ hUnchanged
+
+AResumeReq ==
+  /\ AppTake("resumeReq")
+  /\ toApp' = Tail(toApp)
+  /\ IF aState = "paused" THEN
+       LET m == Head(toApp) IN
+       /\ aTurn' = m.t /\ aState' = IF m.x THEN "thinking" ELSE "listening"
+       /\ aQueued' = 0 /\ aDone' = FALSE
+     ELSE UNCHANGED <<aTurn, aState, aQueued, aDone>>
+  /\ UNCHANGED <<aGen, aErr, toHost, heard, stale, counters>> /\ hUnchanged
+
+AStopReq ==
+  /\ AppTake("stopReq")
+  /\ toApp' = Tail(toApp)
+  /\ IF aState # "off" THEN
+       /\ toHost' = toHost \o CutReport \o <<Msg("finished", aGen, aTurn, FALSE)>>
+       /\ heard' = CutHeard
+       /\ aState' = "off" /\ aQueued' = 0 /\ aDone' = FALSE
+     ELSE UNCHANGED <<toHost, heard, aState, aQueued, aDone>>
+  /\ UNCHANGED <<aGen, aTurn, aErr, stale, counters>> /\ hUnchanged
+
+Accepts(m) == m.g = aGen /\ Talking /\ (~TurnTag \/ m.t = aTurn)
+
+AText ==
+  /\ AppTake("text")
+  /\ toApp' = Tail(toApp)
+  /\ LET m == Head(toApp) IN
+     IF Accepts(m) THEN
+       /\ aState' = "speaking" /\ aQueued' = aQueued + 1
+       /\ stale' = (stale \/ m.t # aTurn)
+     ELSE UNCHANGED <<aState, aQueued, stale>>
+  /\ UNCHANGED <<aGen, aTurn, aDone, aErr, toHost, heard, counters>> /\ hUnchanged
+
+ADone ==
+  /\ AppTake("done")
+  /\ toApp' = Tail(toApp)
+  /\ LET m == Head(toApp) IN
+     IF Accepts(m) THEN
+       IF aQueued = 0 THEN aState' = "listening" /\ aDone' = FALSE ELSE aDone' = TRUE /\ aState' = aState
+     ELSE UNCHANGED <<aState, aDone>>
+  /\ UNCHANGED <<aGen, aTurn, aQueued, aErr, toHost, heard, stale, counters>> /\ hUnchanged
+
+\* The reply failed. With nothing left to play the user gets their turn back and sees the failure; otherwise that happens when the
+\* last sentence that did arrive has played.
+AErr ==
+  /\ AppTake("err")
+  /\ toApp' = Tail(toApp)
+  /\ LET m == Head(toApp) IN
+     IF Accepts(m) THEN
+       /\ aErr' = aTurn
+       /\ IF aQueued = 0 THEN aState' = "listening" /\ aDone' = FALSE ELSE aDone' = TRUE /\ aState' = aState
+     ELSE UNCHANGED <<aState, aDone, aErr>>
+  /\ UNCHANGED <<aGen, aTurn, aQueued, toHost, heard, stale, counters>> /\ hUnchanged
+
+\* A sentence played to its end.
+ASentenceEnds ==
+  /\ aState = "speaking" /\ aQueued > 0
+  /\ aQueued' = aQueued - 1
+  /\ heard' = [heard EXCEPT ![aTurn] = @ + 1]
+  /\ toHost' = Append(toHost, Msg("spoken", aGen, aTurn, FALSE))
+  /\ IF aQueued = 1 /\ aDone THEN aState' = "listening" /\ aDone' = FALSE ELSE UNCHANGED <<aState, aDone>>
+  /\ UNCHANGED <<aGen, aTurn, aErr, toApp, stale, counters>> /\ hUnchanged
+
+\* The user finished saying something (the key came up, the end of speech was found, or a typed line was sent). While the
+\* persona is thinking or speaking this is talking over it: the reply is cancelled first.
+USpeak ==
+  /\ aState \in {"listening", "thinking", "speaking"} /\ aTurn < MAX_TURN
+  /\ toHost' = toHost \o CutReport
+                \o (IF Talking THEN <<Msg("cancel", aGen, aTurn, FALSE)>> ELSE <<>>)
+                \o <<Msg("utter", aGen, aTurn + 1, FALSE)>>
+  /\ heard' = CutHeard
+  /\ aTurn' = aTurn + 1 /\ aState' = "thinking" /\ aQueued' = 0 /\ aDone' = FALSE
+  /\ UNCHANGED <<aGen, aErr, toApp, stale, counters>> /\ hUnchanged
+
+\* The user started to speak over the persona and the speech stopped (hands-free); what they say comes later, or never.
+UCutIn ==
+  /\ aState = "speaking" /\ aQueued > 0
+  /\ toHost' = toHost \o CutReport \o <<Msg("cancel", aGen, aTurn, FALSE)>>
+  /\ heard' = CutHeard
+  /\ aState' = "listening" /\ aQueued' = 0 /\ aDone' = FALSE
+  /\ UNCHANGED <<aGen, aTurn, aErr, toApp, stale, counters>> /\ hUnchanged
+
+\* Buttons, the CLI, and the silence timer all send the same commands.
+UPause ==
+  /\ pauses < MAX_PAUSE /\ aState \in {"listening", "thinking", "speaking"}
+  /\ pauses' = pauses + 1 /\ toHost' = Append(toHost, Msg("pause", 0, 0, FALSE))
+  /\ UNCHANGED <<conts, crashes, toApp>> /\ aUnchanged /\ hUnchanged
+UResume ==
+  /\ aState = "paused" /\ toHost = <<>>
+  /\ toHost' = Append(toHost, Msg("resume", 0, 0, FALSE))
+  /\ UNCHANGED <<counters, toApp>> /\ aUnchanged /\ hUnchanged
+UStop ==
+  /\ aState # "off" /\ hStatus \in {"recording", "paused"} /\ toHost = <<>>
+  /\ toHost' = Append(toHost, Msg("stop", 0, 0, FALSE))
+  /\ UNCHANGED <<counters, toApp>> /\ aUnchanged /\ hUnchanged
+UContinue ==
+  /\ conts < MAX_CONT /\ hStatus = "ready" /\ aState = "off" /\ toHost = <<>> /\ toApp = <<>>
+  /\ conts' = conts + 1 /\ toHost' = Append(toHost, Msg("continue", 0, 0, FALSE))
+  /\ UNCHANGED <<pauses, crashes, toApp>> /\ aUnchanged /\ hUnchanged
+
+\* The app goes away. What it had sent still arrives; what was on its way to it is lost. When it is back it registers as the worker.
+UCrash ==
+  /\ crashes < MAX_CRASH /\ aState # "off"
+  /\ crashes' = crashes + 1
+  /\ aState' = "off" /\ aQueued' = 0 /\ aDone' = FALSE
+  /\ toApp' = <<>> /\ toHost' = Append(toHost, Msg("workerBack", 0, 0, FALSE))
+  /\ UNCHANGED <<pauses, conts, aGen, aTurn, aErr, heard, stale>> /\ hUnchanged
+
+Next ==
+  \/ HUtter \/ HSpoken \/ HCancel \/ HPause \/ HResume \/ HStop \/ HFinished \/ HContinue \/ HWorkerBack
+  \/ PSentence \/ PEnd \/ PError
+  \/ AStart \/ APauseReq \/ AResumeReq \/ AStopReq \/ AText \/ ADone \/ AErr \/ ASentenceEnds
+  \/ USpeak \/ UCutIn \/ UPause \/ UResume \/ UStop \/ UContinue \/ UCrash
+
+Spec == Init /\ [][Next]_vars
+QueueBound == Len(toHost) <= MAX_QUEUE /\ Len(toApp) <= MAX_QUEUE
+
+\* -------------------------------------------------------------- invariants
+AtRest == toHost = <<>> /\ toApp = <<>> /\ ~hOn
+Count(who, t) == LET F[i \in 0..Len(tr)] == IF i = 0 THEN 0 ELSE F[i - 1] + (IF tr[i].who = who /\ tr[i].turn = t THEN 1 ELSE 0) IN F[Len(tr)]
+
+\* The user never hears, as the answer to what they just said, a sentence written for something they said earlier.
+NoStaleSpeech == ~stale
+
+\* Nothing is left waiting for a message that will not come: not the app for a reply, not the Host for the end of the capture.
+NoStuckWaiting ==
+  AtRest => /\ aState # "thinking"
+            /\ ~(aState = "speaking" /\ aQueued = 0)
+            /\ hStatus # "stopping"
+
+\* While the meeting records and the app listens, the user's last utterance was answered, unless its reply failed in front of them.
+NoUnanswered ==
+  (AtRest /\ hStatus = "recording" /\ aState = "listening" /\ Pending) => aErr = tr[Len(tr)].turn
+
+\* When the notes are written, the transcript holds every sentence the user heard.
+HeardIsWritten ==
+  (hStatus = "ready" /\ toHost = <<>>) => \A t \in Turns : Count("p", t) = heard[t]
+
+\* The transcript reads in the order things were said: turns never go back, each utterance is there once, and no reply stands
+\* before the utterance it answers.
+TranscriptInOrder ==
+  /\ \A i, j \in 1..Len(tr) : i < j => tr[i].turn <= tr[j].turn
+  /\ \A t \in Turns : Count("me", t) <= 1
+  /\ \A i, j \in 1..Len(tr) : (tr[i].who = "p" /\ tr[j].who = "me" /\ tr[i].turn = tr[j].turn) => j < i
+
+\* With nothing on the way, both sides agree on whether the meeting is paused or over.
+AgreeAtRest ==
+  AtRest => /\ (hStatus = "paused") = (aState = "paused")
+            /\ (hStatus = "ready") = (aState = "off")
+=============================================================================

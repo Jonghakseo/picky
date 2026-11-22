@@ -1,0 +1,189 @@
+# 가상 회의 구현 계획
+
+- 작성일: 2026-11-22 (KST)
+- 상태: 구현 중. 이 문서는 작업 단위가 함께 쓰는 정본이다.
+- 기획: [virtual-meeting-plan.md](./virtual-meeting-plan.md) (결정 2절, 설계 3절, 스파이크 7절)
+- 시안: `.agents/skills/picky-swift-ui-mockup/references/virtual-meeting/` (README와 `VirtualMeetingMockup.swift`). 화면과 문구의 기준이다.
+- 계약 코드: `agentd/src/domain/meeting.ts`의 "Virtual meetings" 절, `agentd/src/host/meeting-protocol.ts`의 새 명령과 이벤트. 이 둘은 단위들이 함께 쓰는 정본이고, 바꿔야 하면 보고에 적는다(직접 바꾸지 않는다).
+- 상태 규칙의 모델: `tools/virtual-meeting/tla/VirtualTalk.tla` (`run.sh`로 검사)
+
+## 1. 범위
+
+넣는 것: 눌러서 말하기와 핸즈프리, 페르소나(처음 여섯 개를 한 번 넣고 그 뒤로는 모두 사용자의 것), 상대 없이 Picky와 대화, 사전 맥락과 자료, 글 입력, 두 목소리 녹음, 일시정지(사용자, 5분 무음), 끝내기, 끝난 회의 이어서 대화, 피드백이 붙은 정리, Hub 화면(시작 시트, 상대 관리, 목록 행, 상세), 도크 행과 회의 카드, `picky meeting-virtual-*`와 `picky meeting-persona-*`, 메인 에이전트 규칙.
+
+넣지 않는 것: 페르소나별 목소리, 다자 회의, 폰(PWA) 화면, 대화 중 도구 사용, 도크 "새로 만들기"의 항목(2026-11-22 결정).
+
+기획과 달라진 것:
+
+- 상태 `conversing`을 새로 두지 않는다. 가상 회의는 녹음하는 회의이므로 `recording`과 `paused`를 그대로 쓰고, `source: "virtual"`로 구분한다. "마이크를 쓰는 회의는 하나"라는 규칙과 일시정지·끝내기 명령이 그대로 적용된다.
+- 앱이 죽으면 `paused`가 되지 않는다. 녹음한 회의와 같은 복구를 탄다: 앱이 다시 뜨면 남은 트랙을 살려 `finished`(`interrupted`)를 보고하고 회의는 정리로 간다. 사용자는 "이어서 대화"로 다시 연다.
+- 상대가 말한 것은 답 하나가 끝난 뒤가 아니라 문장마다 전사에 쓴다(`reportMeetingSpoken`). 죽어도 들은 데까지 남는다.
+- 상대를 고르지 않으면 페르소나 없이 Picky가 제 말투로 대화하고, 그때 상대의 이름은 `Picky`다(`MEETING_NO_PERSONA_NAME`). 시작 시트 맨 앞에 지울 수 없는 "Picky" 칩을 둔다(기획 6절의 추천안).
+
+## 2. 구조
+
+```mermaid
+flowchart LR
+  subgraph App[Picky.app]
+    ENG[대화 엔진 S1<br/>말 기계, 오디오, 받아쓰기, TTS, 녹음]
+    CO[PickyMeetingCoordinator S4]
+    ST[PickyMeetingStore S2] --> HUB[Hub 화면 S2]
+    ST --> HUD[도크 행, 회의 카드 S3]
+    CO --- ENG
+    CO --- ST
+  end
+  subgraph Host
+    MS[회의 서비스 + meeting-virtual T1] --> DB[(picky.db)]
+  end
+  CLI[picky meeting-virtual-* T2] --> MS
+  CO <-->|meetingWorker| MS
+  ST <-->|meetings| MS
+  MS -->|MeetingReplier| P[primary: features/virtual-meeting T2]
+  MS -->|MeetingSummarizer| P
+```
+
+- Host가 회의, 전사, 페르소나의 유일한 writer다.
+- 턴 번호는 앱이 센다. 사용자의 발화 하나가 턴 하나이고(1부터, 일시정지와 이어서 대화를 건너 이어진다), 그 발화에 대한 상대의 답이 같은 번호를 가진다. 상대가 여는 첫 말은 턴 0이다.
+- 흐름: 앱이 `submitMeetingUtterance(turn)` → Host가 전사에 쓰고 primary에 답을 청함 → primary가 문장 단위로 흘려보냄 → Host가 `meetingReplyChunk(turn, index, text)`로 앱에 전달 → 앱이 재생하고 문장이 끝날 때마다 `reportMeetingSpoken` → Host가 전사에 씀.
+
+## 3. 상태 규칙 (TLA+ 모델의 불변식)
+
+`tools/virtual-meeting/tla/VirtualTalk.tla`를 `draft`(첫 설계), `tagged`, `full`(지금 규칙) 세 모드로 검사했다. `full`은 여섯 불변식을 모두 지킨다(상한: 턴 2, 문장 2, 일시정지 1, 이어서 대화 1, 앱 죽음 1, 큐 4). 규칙을 바꾸면 모델을 같이 바꾸고 다시 돌린다.
+
+| 불변식 | 뜻 | 지키는 규칙 | `draft`에서 깨진 시나리오 |
+| --- | --- | --- | --- |
+| `NoStaleSpeech` | 방금 한 말의 답으로 예전 말의 답을 듣지 않는다 | 답의 문장은 턴 번호를 달고, 앱은 지금 턴이 아닌 문장을 버린다. Host는 새 발화나 `cancelMeetingReply`를 받으면 쓰던 답을 멈춘다 | 말하고, 답이 오기 전에 다시 말하면 첫 말의 답이 둘째 말의 답으로 재생됨 |
+| `NoUnanswered` | 녹음 중이고 앱이 듣는 중이면, 사용자의 마지막 발화는 답을 받았거나 답이 실패했다고 알렸다 | 다시 시작(`resume`)과 이어서 대화(`continue`)는 전사가 사용자의 말로 끝나 있으면 그 턴의 답을 시작하고 앱에 `replyPending`으로 알린다 | 말하고, 답이 오기 전에 앱이 죽고, 이어서 대화하면 질문이 답 없이 남음. 답을 기다리다 일시정지해도 같음 |
+| `HeardIsWritten` | 정리를 쓸 때 전사에는 사용자가 들은 문장이 모두 있다 | 문장마다 보고한다. Host는 끝내기를 받은 뒤에도 `reportMeetingCapture finished`가 올 때까지 발화와 들은 문장을 받는다 | 상대가 말하는 중에 끝내면, 잘린 문장의 보고가 버려짐 |
+| `NoStuckWaiting` | 오지 않을 메시지를 기다리는 쪽이 없다 | 답은 `done`이나 `error`로 반드시 끝난다. 일시정지와 끝내기는 쓰던 답을 멈춘다 | |
+| `TranscriptInOrder` | 전사는 말한 순서대로다 | 앱은 잘린 문장의 보고, 취소, 새 발화를 이 순서로 보낸다 | |
+| `AgreeAtRest` | 오가는 메시지가 없으면 Host와 앱이 일시정지와 종료에 대해 같은 상태다 | 상태를 바꾸는 것은 Host뿐이다. 앱의 무음 타이머도 `pauseMeetingRecording`을 보낼 뿐 스스로 멈추지 않는다 | |
+
+모델에 넣지 않은 것: 회의 삭제, 여러 회의, 자료가 대화 중에 도착하는 것, primary 연결이 끊기는 것(답의 `error`로 본다), 메시지 유실(WebSocket은 순서대로 전달하거나 끊긴다. 끊기면 앱 죽음과 같다).
+
+## 4. 계약 요약
+
+코드가 정본이다. 여기는 길잡이다.
+
+- `MeetingSummary.source`: `virtual`이 더해졌다. `MeetingSummary.virtual`(`personaName`, `mode`, `pausedBySilence`), `MeetingDetail.persona`(`id`, `description`, `opens`, `feedback`: 회의가 시작될 때 복사한 것), `MeetingNotes.feedback`.
+- 전사: 사용자의 줄은 `speaker: "me"`, 상대의 줄은 `voice: 1`(`MEETING_PERSONA_VOICE`)이고 run의 `voiceNames`가 그 목소리를 상대의 이름으로 부른다. run의 `transcriber`는 `"virtual"`이다. 시각은 회의 녹음의 위치(ms)다.
+- 사용자 명령: `startVirtualMeeting`, `continueVirtualMeeting`, `listMeetingPersonas`, `saveMeetingPersona`, `deleteMeetingPersona`, `seedMeetingPersonas`. 일시정지·다시 시작·끝내기는 `pauseMeetingRecording`(무음이면 `reason: "silence"`), `resumeMeetingRecording`, `stopMeetingRecording`.
+- 워커 명령: `submitMeetingUtterance`, `reportMeetingSpoken`, `cancelMeetingReply`, 그리고 기존 `reportMeetingCapture`.
+- Host → 워커: `meetingCaptureRequested`에 `conversation`(`mode`, `personaName`, `turn`, `replyPending`, `offsetMs`)이 붙으면 가상 회의다. `meetingReplyChunk`(`turn`, `index`, `kind: text | done | error`).
+- 스냅샷: `meetingsSnapshot.personas`.
+- Host → primary: `MeetingReplier.reply(request, onSentence, signal)`(`MeetingReplyRequest`), `MeetingSummaryRequest.virtual`과 `MeetingSummaryResult.feedback`.
+- 원격(폰)에서 시작된 요청은 `startVirtualMeeting`과 `continueVirtualMeeting`을 거절한다(`meetingRemoteRefused`).
+
+## 5. 작업 단위와 파일 소유
+
+각 단위는 자기 git worktree(`~/.worktrees/picky/vm-<단위>`)와 브랜치(`vm/<단위>`)에서 일한다. `/Users/orbitlab/Documents/picky`(main)는 건드리지 않는다. 소유하지 않은 파일은 고치지 않고, 고쳐야 하면 보고에 적는다.
+
+| 단위 | 내용 | 소유 파일 |
+| --- | --- | --- |
+| T1 Host | 6.1 | `agentd/src/host/meeting-virtual*.ts`, `meeting-personas*.ts`(새 파일), `meeting-service.ts`, `meeting-store.ts`, `meeting-mappers.ts`, `meeting-policy.ts`, `picky-db.ts`, `session-relay-meetings.ts`와 스냅샷·워커 이벤트 연결에 필요한 Host 파일, `contracts/meetings/`의 새 픽스처, 자기 테스트 |
+| T2 primary와 CLI | 6.2 | `agentd/src/features/virtual-meeting/**`(새 슬라이스), `agentd/src/features/meeting-notes/**`(피드백), `agentd/src/runtime/`의 스트리밍 추가분, `agentd/src/host/primary-client-link.ts`, `agentd/src/host/meeting-reply-link.ts`(새 파일), 슬라이스 등록에 필요한 `protocol.ts`·`server.ts`·`bootstrap.ts` 부분, core 설정 키, `agentd/src/cli/meeting-cli.ts`와 `cli.ts`, `agentd/src/domain/picky-runtime-contract.ts`, 자기 테스트 |
+| S1 대화 엔진 | 6.3 | `Picky/Meetings/Conversation/**`(새 폴더), TTS 소리를 PCM으로 얻는 데 필요한 `Picky/Companion/Speech/`와 제공자 파일의 추가분, `PickyTests/PickyConversation*Tests.swift` |
+| S2 프로토콜, 저장소, Hub | 6.4 | `Picky/Protocol/PickyMeetingProtocol.swift`, `Picky/Meetings/Store/**`, `Picky/Hub/Meetings/**`, 페이지 연결에 필요한 Hub 파일, `PickyTests/PickyMeeting{Protocol,Store}*Tests.swift`와 Hub 회의 테스트 |
+| S3 HUD | 6.5 | `Picky/HUD/Meetings/**`, `Picky/HUD/Dock/PickyHUDDockMeetingViews.swift`, `PickyTests/PickyMeetingHUD*Tests.swift` |
+| S4 통합 (병합 뒤) | 6.6 | `Picky/Meetings/PickyMeetingCoordinator.swift`, `PickyMeetingPresentationBuilder.swift`, `PickyMeetingHUDController.swift`, 음성 단축키 연결(`Picky/Companion/`), `agentd/src/host/main.ts`의 한 줄 연결 |
+
+문구: Swift 단위는 `Picky/Resources/Localizable.xcstrings`를 고치지 않는다. 쓰는 키를 `tools/virtual-meeting/strings/<단위>.json`에 `{"키": {"ko": "…", "en": "…"}}` 형식으로 적어 커밋하면 통합 때 카탈로그에 합친다. 키는 `meeting.virtual.`(HUD)와 `hub.meetings.virtual.`(Hub)로 시작한다. 문구는 시안과 `design/UX_WRITING.md`를 따른다: 눌러서 말하기, 핸즈프리, 상대, 잠시 멈추기, 이어서 대화, 대화 끝내기. 영어 이름은 "Meeting with Picky"다.
+
+## 6. 단위별 내용
+
+### 6.1 T1 Host
+
+- `picky.db` 마이그레이션 하나: `meetings`에 가상 회의 열(말하는 방식, 페르소나의 id·이름·설명·여는 쪽·피드백, 무음으로 멈춤, 마지막 턴), `meeting_notes.feedback`, `meeting_personas` 표, 씨앗을 넣었는지의 표시. `meetings.source`에는 CHECK가 있어 `'virtual'`을 넣으려면 표를 다시 만들어야 한다. 그러지 말고 DB에는 `'recorded'`로 두고 가상 회의 열이 있으면 mapper가 `source: "virtual"`로 내보낸다.
+- 새 파일에 둔다(`meeting-service.ts`는 줄 수 한도에 가깝다): 페르소나(목록, 저장, 삭제, 한 번만 받는 씨앗), 시작과 이어서 대화, 발화·들은 문장·취소, 답 중계.
+- `startVirtualMeeting`: 원격 거절, 워커 없음 거절, 다른 회의가 `recording`/`paused`면 `meetingRecordingBusy`. 페르소나를 풀어 회의에 복사한다(없으면 `Picky`, 설명은 빈 글, 여는 쪽은 `me`). `savePersona`면 목록에도 넣는다. 제목은 아젠다이고 정리의 `suggestedTitle`로 바꾸지 않는다. `context`는 `setMeetingContext`와 같은 길로(링크는 자료가 된다), `materials`는 `addMeetingMaterial`과 같은 길로 넣는다. run을 `transcriber: "virtual"`로 만들어 보이는 run으로 삼고 `voiceNames`에 상대의 이름을 넣는다. 워커에 `meetingCaptureRequested`(`start`, `conversation`)를 보낸다. 상대가 여는 회의면 턴 0의 답을 바로 시작하고 `replyPending: true`다.
+- `submitMeetingUtterance`, `reportMeetingSpoken`: `generation`이 맞고 회의가 `recording`, `paused`, 또는 끝내기를 받고 `finished`를 기다리는 중이면 전사에 쓴다(검색 색인 포함). 그 밖에는 버린다. 발화는 `recording`일 때만 쓰던 답을 멈추고 그 턴의 답을 시작한다.
+- 답 중계: `MeetingReplier.reply`를 `AbortController`와 함께 부른다. 요청은 전사에서 만든다(같은 쪽의 이어진 줄은 합친다). 문장은 `meetingReplyChunk`로 워커에 보내고, 끝나면 `done`, 실패하면 `error`를 보낸다. 멈춘 답의 문장은 보내지 않는다. 한 회의에 쓰는 답은 하나다.
+- 멈추는 때: 새 발화, `cancelMeetingReply`, 일시정지, 끝내기, 워커 연결이 끊김, 회의 삭제.
+- 다시 시작과 이어서 대화: 전사가 사용자의 말로 끝나 있으면 그 턴의 답을 시작하고 `conversation.replyPending: true`로 알린다. `continueVirtualMeeting`은 `ready`나 `failed`인 가상 회의만 받고, `generation`을 올리고, `offsetMs`에 지금까지의 길이를 준다.
+- `pauseMeetingRecording`의 `reason: "silence"`는 `virtual.pausedBySilence`를 켠다. 다시 시작하거나 끝내면 꺼진다.
+- `reportMeetingCapture finished`: 가상 회의는 받아쓰기를 청하지 않는다. 파일을 기록하고 run을 `done`으로 하고 정리로 간다(사용자의 줄이 하나도 없으면 정리 없이 `ready`). 정리 요청에 `virtual`을 싣고 결과의 `feedback`을 `meeting_notes`에 둔다. `interrupted`도 같은 길이다.
+- 가상 회의에는 `retranscribeMeeting`을 `meetingWrongState`로 거절한다. `meetingRecoveryRequested`는 가상 회의도 포함한다.
+- 스냅샷에 `personas`를 싣고, 페르소나가 바뀌면 스냅샷을 다시 보낸다.
+- 테스트 이름에 3절의 불변식 이름을 드러낸다. 모델의 반례 넷(3절 표의 시나리오)은 그 순서 그대로 테스트로 둔다.
+
+### 6.2 T2 primary와 CLI
+
+- `features/virtual-meeting/`: Host의 `replyVirtualMeeting` 명령을 받아 문장을 이벤트로 흘려보내고 끝이나 실패를 알린다. 취소 명령을 받으면 모델 호출을 멈춘다. 이름과 모양은 `features/meeting-notes/`의 관례를 따른다.
+- 스트리밍: `runtime/`에 `modelRuntime.streamSimple`을 쓰는 스트리머를 더하고 `runtime/types.ts`에 그 인터페이스를 둔다(`@earendil-works/*`는 `runtime/`와 `bootstrap.ts`만 import한다). 글 조각을 문장으로 끊는 일은 순수 함수로 두고 테스트한다(한국어와 영어의 문장 끝, 너무 짧은 조각은 다음과 합침, 끝에서 남은 것을 내보냄).
+- 모델: core 설정 `virtualMeeting.model`, 없으면 Task의 빠른 등급(`features/meeting-notes/model.ts`를 본다). 설정 키와 데몬 명령을 더할 때 걸리는 가드와 픽스처 규칙을 확인한다(`scripts/check-architecture-rules.js`, `contracts/`).
+- 프롬프트: 시스템 프롬프트는 회의 하나에서 바뀌지 않게 한다(페르소나, 아젠다, 맥락, 메모, 자료, 메모리). 대화는 메시지로 쌓는다. 말투 규칙: 사용자의 언어로, 한 번에 두세 문장, 목록과 마크다운 금지, 질문은 한 번에 하나, 소리 내어 읽을 글. 페르소나의 설명이 비면 Picky 자신으로 말한다. `opening`이면 아젠다를 받아 먼저 말을 연다. 메모리는 정리가 찾는 방식(`summary-service.ts`)을 따른다.
+- Host 쪽: `PrimaryClientLink`에 답을 청하고 문장 이벤트를 받아 넘기는 메서드, `host/meeting-reply-link.ts`의 `createMeetingReplier(link)`. `signal`이 멈추면 primary에 취소를 보낸다.
+- 정리: 요청의 `virtual`을 받아 프롬프트에 상대와 피드백 지침을 넣고 결과에 `feedback`(마크다운)을 받는다. 가상 회의가 아니면 달라지지 않는다.
+- CLI: `picky meeting-virtual-start "<아젠다>" [--persona <이름|id>] [--persona-prompt "<글>"] [--save-persona "<이름>"] [--context "<글>"] [--material <링크|글>]… [--mode ptt|handsfree]`, `picky meeting-virtual-continue <id|latest>`, `picky meeting-personas`, `picky meeting-persona-save "<이름>" --description "<글>" [--opens persona|me] [--feedback "<글>"] [--id <id>]`, `picky meeting-persona-remove <이름|id>`. 일시정지와 끝내기는 기존 녹음 명령이다. `meeting-list`와 `meeting-show`는 가상 회의의 상대와 피드백을 보여 준다. 메인 에이전트 규칙에 한 단락을 더한다: 사용자가 가상 회의를 하자고 하면 지금까지의 대화에서 필요한 맥락을 `--context`로 옮겨 적고 시작한다(별도 세션에는 메인 대화가 보이지 않는다).
+- mock 런타임에서도 답이 흘러나오게 한다(테스트와 스모크).
+
+### 6.3 S1 대화 엔진
+
+`Picky/Meetings/Conversation/`. 앱의 다른 곳은 아래 파사드만 쓴다.
+
+```swift
+@MainActor protocol PickyMeetingConversing: AnyObject {
+    var activeMeetingID: String? { get }
+    var live: PickyConversationLive { get }              // @Observable: lines, floor, elapsed, isMicOpen, failure
+    var onUtterance: ((PickyConversationUtterance) -> Void)? { get set }   // turn, text, startMs, endMs, typed
+    var onSpoken: ((PickyConversationSpoken) -> Void)? { get set }         // turn, text, startMs, endMs, interrupted
+    var onCancelReply: ((Int) -> Void)? { get set }                        // turn
+    var onSilence: (() -> Void)? { get set }                               // hands-free: nobody spoke for 5 minutes
+    func start(_ request: PickyConversationStart) async throws             // meetingID, folder, mode, personaName, turn, replyPending, offsetMs
+    func pause() async
+    func resume(turn: Int, replyPending: Bool) async throws
+    func stop() async throws -> PickyMeetingCaptureResult                   // the archived tracks, as the recording engine returns them
+    func receive(_ chunk: PickyConversationReplyChunk)                      // turn, index, kind, text
+    func submitTyped(_ text: String)
+    func pushToTalk(_ isDown: Bool)                                         // the voice shortcut, while a push-to-talk meeting runs
+}
+```
+
+- 말 기계(`PickyTalkMachine`): 상태와 사건에서 다음 상태와 효과를 내는 순수한 reducer. `VirtualTalk.tla`의 앱 쪽 동작(`AStart`, `APauseReq`, `AResumeReq`, `AStopReq`, `AText`, `ADone`, `AErr`, `ASentenceEnds`, `USpeak`, `UCutIn`)과 한 대 한으로 맞춘다. 잘린 문장의 보고, 취소, 새 발화의 순서를 지킨다. 테스트 이름에 3절의 불변식 이름을 드러낸다.
+- 오디오: 회의 하나에 `AVAudioEngine` 하나. 받아쓰기의 엔진과 따로 둔다. 핸즈프리에서는 음성 처리를 켠다(`setVoiceProcessingEnabled`). 기획 7.1의 셋을 지킨다: 음성 처리를 켜면 믹서에서 출력으로 가는 연결을 모노로 주고, 표본율은 마이크 쪽에서 읽고, 마이크는 0번 채널만 쓴다. 눌러서 말하기에서는 음성 처리를 켜지 않고 키를 누른 동안만 마이크를 받는다.
+- 녹음: 두 트랙을 회의 폴더의 `recording/`에 쓴다. 회의 기록의 트랙 쓰기와 보관(`PickyMeetingTrackWriter`, `PickyMeetingCaptureArchive`, `PickyMeetingCaptureRecovery`)을 그대로 쓴다. 마이크 트랙에는 내 목소리, 시스템 트랙 자리에는 상대의 목소리가 실제로 재생된 만큼, 같은 시간축으로 들어간다(말이 없는 구간은 무음). 일시정지한 시간은 두 트랙에서 뺀다. `offsetMs`가 있으면(이어서 대화) 보관된 트랙 뒤에 이어 붙이고 시각도 거기서부터 센다.
+- 받아쓰기: 눌러서 말하기는 사용자가 고른 받아쓰기 제공자(`BuddyTranscriptionProvider`)를 쓴다. 핸즈프리는 macOS 26의 `SpeechAnalyzer`와 `SpeechDetector`를 쓰고(회의의 실시간 전사 `PickyMeetingLiveSpeech`를 본다), 확정 결과 뒤 무음 1.2초로 말의 끝을 정한다. macOS 26 미만에서는 핸즈프리를 시작하지 않고 실패로 알린다.
+- 끼어들기: 핸즈프리에서는 상대가 말하는 중에 내 말이 시작되면 재생을 멈춘다. 눌러서 말하기에서는 키를 누르면 멈춘다.
+- TTS: 설정의 제공자와 음성으로 문장을 PCM으로 얻어 엔진의 플레이어 노드로 내보낸다. ElevenLabs, OpenAI, Azure는 이미 PCM 스트림을 받는다. Edge는 받은 오디오를 PCM으로 푼다. 시스템 음성은 파일로 합성한 뒤 읽는다. TTS가 꺼져 있어도 가상 회의에서는 시스템 음성으로 말한다. 다음 문장은 지금 문장이 나오는 동안 미리 받는다.
+- 무음: 핸즈프리에서 5분 동안 누구도 말하지 않으면 `onSilence`를 부른다. 스스로 멈추지 않는다.
+- `live.lines`: 지금까지의 대화(누가, 글, 확정 여부). 받아쓰는 중인 내 말은 확정 전 줄이다.
+- 오디오, 받아쓰기, TTS 어댑터는 단위 테스트로 증명할 수 없다. 프로토콜 뒤에 두어 말 기계와 시간축 계산을 가짜로 테스트하고, 어댑터는 컴파일과 코드 검토로 남긴다는 사실을 보고에 적는다.
+
+### 6.4 S2 프로토콜, 저장소, Hub
+
+- Swift 전송 모델을 계약과 같은 이름으로 더한다(`PickyMeetingProtocol.swift`): `virtual` source, `PickyMeetingVirtual`, `PickyMeetingVirtualPersona`, `PickyMeetingPersona`, 새 명령과 이벤트, `feedback`. `contracts/meetings/`의 픽스처(T1이 만든다. 없으면 계약 코드에서 직접 만든 JSON)로 디코딩 테스트를 둔다. 모르는 필드는 무시하고 없는 필드는 기본값으로 읽는다.
+- `PickyMeetingStore`: 페르소나 목록(스냅샷), 명령 함수(시작, 이어서 대화, 페르소나 저장·삭제·씨앗, 발화·들은 문장·취소), 워커 이벤트 `meetingReplyChunk`와 `conversation`이 붙은 캡처 요청을 넘길 콜백.
+- 씨앗: 시안의 여섯 상대(이름과 설명, 한국어와 영어)를 문구로 두고, 저장소가 연결될 때 `seedMeetingPersonas`를 보낸다(Host가 처음 한 번만 받는다).
+- Hub: 시안의 `01`, `10`~`12`, `40`~`44`, `50`~`52`를 구현한다.
+  - 회의 페이지 머리의 "가상 회의" 버튼, 시작 시트(아젠다, 상대 칩과 그 아래 한 줄, "직접 만들기"와 "다음에도 쓰게 저장", 미리 알려 줄 것, 말하는 방식, 취소와 "대화 시작"). 칩 맨 앞은 지울 수 없는 "Picky"다. 상대와 말하는 방식은 마지막에 쓴 것으로 연다(앱 설정에 둔다. `@AppStorage`는 쓰지 않는다). macOS 26 미만에서는 핸즈프리를 고를 수 없고 이유를 한 줄로 말한다.
+  - 상대 관리(목록 하나, 모든 행에 고치기와 삭제, "새 상대"), 상대 고치기(이름, 설명, 대화를 여는 쪽, 끝난 뒤 피드백), 삭제 확인.
+  - 목록 행: 가상 회의는 말풍선 표시와 상대 이름(대화 중이면 빨간 말풍선).
+  - 상세: 머리에 "이어서 대화"(가장 좁은 창에서는 ⋯ 메뉴의 첫 항목), 정리 탭의 피드백(정리와 할 일 사이), 전사 탭은 가상 회의면 어느 폭에서나 시각과 화자를 말 위 한 줄에 두는 배치, 정보 탭은 상대·말하는 방식·시간·받아쓰기·녹음. 가상 회의에는 다시 받아쓰기, 화자 수, 일정 연결, 참석자를 보이지 않는다.
+- 페이지 부제 같은 기존 문구가 가상 회의와 어긋나면 고친 안을 문구 파일에 적는다.
+
+### 6.5 S3 HUD
+
+표시만 하는 뷰다(입력은 presentation 값과 클로저). 시안의 `20`~`23`, `30`~`34`를 구현한다.
+
+- 도크 행(`PickyHUDDockMeetingPhase`에 가상 회의의 단계를 더한다): 듣는 중, 상대가 말하는 중(마지막 말), 생각하는 중, 눌러서 말하기 대기, 잠시 멈춤, 말이 없어 멈춤. 색은 마이크를 따른다(열려 있으면 `recording` 톤, 아니면 `neutral`, 스스로 멈춤은 `caution`). 아이콘은 마이크, 파형, 점 세 개, 빈 마이크, 일시정지. 포인터를 올리면 "대화 끝내기"와 "잠시 멈추기"(멈춘 행은 "대화 끝내기"와 "이어서 대화", 뒤의 것이 주 버튼). 이 행은 "녹음 중인 행에는 버튼이 없다"는 규칙의 예외다. 가로 도크의 칸과 이름 줄도 같다. 정리하는 중과 정리됨은 기존 단계를 쓴다.
+- 회의 카드: 대화 단계(머리의 아이콘·제목·"상대 · 말하는 방식"·시간, 자료 읽는 중과 스스로 멈춤 배너, 대화 줄, 상태 줄, 잠시 멈추기와 대화 끝내기, 글 입력 칸. 멈춘 동안에는 글 입력 칸을 숨기고 버튼은 대화 끝내기와 이어서 대화). 대화 줄에서 상대의 이름은 페르소나 이름이다. 답이 실패하면 상태 줄이 그 사실과 "다시 말해 보세요"를 말한다.
+- 끝난 카드: 가상 회의면 정리와 할 일 사이에 "피드백", 그리고 "이어서 대화" 줄.
+- VoiceOver 이름과 동작을 기존 회의 행처럼 둔다.
+- `PickyMeetingHUDRenderGalleryTests`에 가상 회의 장면을 더한다(시안의 장면과 같은 상태). 통합 뒤 이 갤러리를 시안과 대조한다.
+
+### 6.6 S4 통합
+
+- `PickyMeetingCoordinator`: `conversation`이 붙은 캡처 요청을 대화 엔진으로 보낸다(시작, 일시정지, 다시 시작, 끝). `meetingReplyChunk`를 엔진에 넘기고, 엔진의 발화·들은 문장·취소·무음을 저장소 명령으로 보낸다. 캡처 보고(`started`, `paused`, `resumed`, `finished`, `failed`)는 녹음과 같다. 앱이 죽었다 뜨면 기존 복구가 가상 회의의 트랙도 살린다.
+- `PickyMeetingPresentationBuilder`와 `PickyMeetingHUDController`: 가상 회의의 도크 단계와 카드, 버튼 명령(잠시 멈추기, 이어서 대화, 대화 끝내기, 글 입력, 끝난 회의 이어서 대화). 다음 회의 시각이 와도 가상 회의 행은 넘어갈지 묻지 않는다.
+- 음성 단축키: 눌러서 말하기 가상 회의가 `recording`인 동안 단축키의 누름과 뗌은 엔진으로 가고 메인 Picky의 받아쓰기는 시작하지 않는다. 일시정지하면 원래대로 돌아간다. 핸즈프리 가상 회의 중의 단축키는 평소대로 메인 Picky로 간다(엔진은 그동안 듣기를 멈춘다).
+- `agentd/src/host/main.ts`: 회의 서비스에 `createMeetingReplier(link)`를 넘긴다.
+- 문구 파일을 `Localizable.xcstrings`에 합치고 `./scripts/check-localizations.sh`를 돌린다.
+
+## 7. 공통 규칙
+
+- 시작 전에 이 문서, 기획서, 시안의 README, `AGENTS.md`를 읽는다. 실행 중인 Picky 앱을 띄우거나 끝내거나 다시 시작하지 않는다. push하지 않는다.
+- 커밋은 자기 브랜치에, `.agents/skills/picky-commit/SKILL.md` 형식(영어, Origin 문단)으로 한다. worktree에는 `node_modules`와 `agentd/node_modules`가 main의 것으로 연결돼 있다. 커밋에 넣지 않는다.
+- TS 검증: 자기 테스트를 `pnpm --dir agentd exec vitest run <파일>`로, 그리고 `pnpm --dir agentd exec tsc --noEmit`. 전체 suite는 병합 뒤에 돌린다.
+- Swift 검증: 자기 worktree 전용 DerivedData(`mktemp -d /private/tmp/PickyVM<단위>DD.XXXXXX`, 단위가 끝날 때까지 같은 것을 쓴다)로 `xcodebuild build`와 자기 테스트(`-only-testing`). Xcode 27.1(`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`). 두 빌드가 동시에 돌지 않게 `/Users/orbitlab/Documents/picky/tools/meeting-spike/xcode-lock.sh <명령>`으로 감싼다. 끝나면 DerivedData 경로를 보고에 적는다(지우지 않는다. 통합 때 다시 쓰고 마지막에 정리한다).
+- 행동 테스트만 쓴다(`AGENTS.md`의 "Behavior-focused validation"). 가드에 걸리는 것(`@AppStorage`, 시스템 스위치, `repeatForever`, 테마 색의 `static let`, 점선의 hit testing)을 피한다.
+- 보고: 한 일, 커밋 해시, 돌린 검증과 결과, 돌리지 못한 검증과 이유, 계약이나 다른 단위에 바라는 것, 남은 위험.

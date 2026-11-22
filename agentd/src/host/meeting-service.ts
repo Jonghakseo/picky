@@ -477,7 +477,22 @@ export class MeetingService {
     reportMeetingCapture: (command) => this.captureReport(command),
     submitMeetingTranscript: (command) => this.transcriptSubmitted(command),
     failMeetingTranscript: (command) => this.transcriptFailed(command),
+
+    // Virtual meetings: placeholders of the contract commit; unit T1 (docs/virtual-meeting-implementation.md) replaces them.
+    startVirtualMeeting: () => this.virtualNotBuilt(),
+    continueVirtualMeeting: () => this.virtualNotBuilt(),
+    listMeetingPersonas: () => this.virtualNotBuilt(),
+    saveMeetingPersona: () => this.virtualNotBuilt(),
+    deleteMeetingPersona: () => this.virtualNotBuilt(),
+    seedMeetingPersonas: () => this.virtualNotBuilt(),
+    submitMeetingUtterance: () => this.virtualNotBuilt(),
+    reportMeetingSpoken: () => this.virtualNotBuilt(),
+    cancelMeetingReply: () => this.virtualNotBuilt(),
   };
+
+  private virtualNotBuilt(): never {
+    throw new MeetingError("meetingInvalid", "Virtual meetings are not built yet.");
+  }
 
   private searchTranscripts(command: Extract<MeetingCommand, { type: "searchMeetings" }>): MeetingSearchHit[] {
     const meetingId = command.meetingId !== undefined ? this.resolve(command.meetingId).id : undefined;

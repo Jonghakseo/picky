@@ -121,10 +121,11 @@ final class PickyConversationHandsFreeListener: PickyConversationListening {
                 locale: locale(),
                 onResult: { [weak self] result in
                     let origin = feed.originSeconds
+                    let heardAt = feed.latestSeconds
                     let now = ProcessInfo.processInfo.systemUptime
                     Task { @MainActor [weak self] in
                         guard let self, self.stretch == current else { return }
-                        self.observe(result, origin: origin, now: now)
+                        self.observe(result, origin: origin, heardAt: heardAt, now: now)
                     }
                 },
                 onFailure: { [weak self] error in
@@ -162,12 +163,13 @@ final class PickyConversationHandsFreeListener: PickyConversationListening {
         speech = nil
     }
 
-    private func observe(_ result: PickyMeetingLiveSpeechResult, origin: TimeInterval, now: TimeInterval) {
+    private func observe(_ result: PickyMeetingLiveSpeechResult, origin: TimeInterval, heardAt: TimeInterval, now: TimeInterval) {
         let began = detector.observe(
             text: result.text,
             isFinal: result.isFinal,
             start: result.start.map { origin + $0 },
             end: result.end.map { origin + $0 },
+            heardAt: heardAt,
             at: now
         )
         if began { onBegan?() }
@@ -464,7 +466,7 @@ final class PickyConversationPushToTalkListener: PickyConversationListening {
             Task { [audio] in await audio.closeMic() }
         }
         let text = (press.finalText ?? press.latest).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard heard, !text.isEmpty else {
+        guard heard, PickyConversationSpeech.hasWords(text) else {
             onEnded?(nil)
             return
         }

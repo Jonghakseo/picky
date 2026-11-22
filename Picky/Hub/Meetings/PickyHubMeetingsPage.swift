@@ -8,6 +8,9 @@
 //  (build/render-gallery/meeting-final-src/MeetingFinalMockup.swift, scenes 09 to 12). docs/meeting-mode-plan.md 4.5 and 4.6
 //  describe the behavior.
 //
+//  The header's "가상 회의" starts a conversation with a persona (docs/virtual-meeting-implementation.md 6.4): the start sheet,
+//  상대 관리, and the persona editor take turns in the Hub's one modal, and the start sheet's draft waits while the others are shown.
+//
 
 import AppKit
 import SwiftUI
@@ -115,39 +118,16 @@ private struct PickyHubMeetingsContent: View {
     // MARK: - Header
 
     private func header(isCompact: Bool) -> some View {
-        HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
-            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                Text("hub.nav.meetings")
-                    .pickyFont(size: PickyHubTheme.Typography.pageTitle, weight: .semibold)
-                    .tracking(-0.8)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Text(isCompact ? "hub.meetings.subtitle.compact" : "hub.meetings.subtitle")
-                    .pickyFont(size: PickyHubTheme.Typography.body)
-                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                PickyHubMeetingSettingsButton(title: "hub.meetings.helpers", systemImage: "wand.and.stars", showsTitle: !isCompact) {
-                    navigator.showSettings(group: PickyHubSettingsLeaf.meetingHelpers.group, leaf: .meetingHelpers)
-                }
-                PickyHubMeetingSettingsButton(title: "hub.meetings.settings", systemImage: "gearshape", showsTitle: !isCompact) {
-                    navigator.showSettings(group: PickyHubSettingsLeaf.meetingTranscriber.group, leaf: .meetingTranscriber)
-                }
-                // While the list is empty the empty state carries the import button; two of the same would only compete.
-                if !store.meetings.isEmpty {
-                    PickyHubButton(
-                        title: "hub.meetings.import",
-                        role: .secondary,
-                        systemImage: "square.and.arrow.down",
-                        isBusy: busy.contains(Self.importKey),
-                        action: presentImportPanel
-                    )
-                    .fixedSize()
-                }
-            }
-        }
+        PickyHubMeetingsPageHeader(
+            isCompact: isCompact,
+            // While the list is empty the empty state carries the import button; two of the same would only compete.
+            showsImport: !store.meetings.isEmpty,
+            isImporting: busy.contains(Self.importKey),
+            onHelpers: { navigator.showSettings(group: PickyHubSettingsLeaf.meetingHelpers.group, leaf: .meetingHelpers) },
+            onSettings: { navigator.showSettings(group: PickyHubSettingsLeaf.meetingTranscriber.group, leaf: .meetingTranscriber) },
+            onImport: presentImportPanel,
+            onVirtualMeeting: { presentVirtualMeetingStart() }
+        )
     }
 
     private func noticeView(_ notice: Notice) -> some View {
@@ -480,8 +460,115 @@ private struct PickyHubMeetingsContent: View {
                     notesFollowUp.didLeaveTranscript(of: id, status: status)
                 }
             },
-            rename: { title in await attempt(busyKey: PickyHubMeetingsBusy.rename) { _ = try await store.edit(id, title: title) } }
+            rename: { title in await attempt(busyKey: PickyHubMeetingsBusy.rename) { _ = try await store.edit(id, title: title) } },
+            continueVirtual: { run(busyKey: PickyHubMeetingsBusy.continueVirtual) { _ = try await store.continueVirtual(id) } }
         )
+    }
+
+    // MARK: - Virtual meetings
+
+    /// Opens the start sheet, on the draft it had when 상대 관리 took its place, or on the choices the user started with last.
+    private func presentVirtualMeetingStart(_ existing: PickyHubVirtualMeetingStartDraft? = nil) {
+        let modalHost = dependencies.modalHost
+        let store = store
+        let draft = existing ?? PickyHubVirtualMeetingStartDraft(
+            remembered: dependencies.settingsViewModel.settings.virtualMeeting, personas: store.personas,
+            handsFreeAvailable: PickyHubVirtualMeetingPresentation.handsFreeAvailable)
+        modalHost.present(width: 520, accessibilityLabel: L10n.t("hub.meetings.virtual.title")) {
+            PickyHubMeetingPersonasReader(store: store) { personas in
+                PickyHubVirtualMeetingStartSheet(
+                    draft: draft,
+                    personas: personas,
+                    onManagePersonas: { presentPersonaManager(returningTo: draft) },
+                    onCancel: { modalHost.dismiss() },
+                    onStart: { arguments in startVirtualMeeting(arguments, draft: draft) }
+                )
+            }
+        }
+    }
+
+    private func startVirtualMeeting(_ arguments: PickyHubVirtualMeetingPresentation.StartArguments, draft: PickyHubVirtualMeetingStartDraft) {
+        let modalHost = dependencies.modalHost
+        let settingsViewModel = dependencies.settingsViewModel
+        draft.isStarting = true
+        draft.failure = nil
+        Task { @MainActor in
+            defer { draft.isStarting = false }
+            do {
+                let meeting = try await store.startVirtual(
+                    title: arguments.title, personaID: arguments.personaID, persona: arguments.persona, savePersona: arguments.savePersona,
+                    context: arguments.context, mode: arguments.mode)
+                let remembered = PickyHubVirtualMeetingPresentation.rememberedChoice(arguments)
+                if settingsViewModel.settings.virtualMeeting != remembered {
+                    settingsViewModel.settings.virtualMeeting = remembered
+                    settingsViewModel.save()
+                }
+                modalHost.dismiss()
+                searchText = ""
+                select(meeting.id)
+            } catch {
+                draft.failure = PickyHubMeetingsPresentation.errorMessage(error)
+            }
+        }
+    }
+
+    /// 상대 관리, in the start sheet's place; closing it brings the sheet back with what was written in it.
+    private func presentPersonaManager(returningTo draft: PickyHubVirtualMeetingStartDraft) {
+        let modalHost = dependencies.modalHost
+        let store = store
+        modalHost.present(width: 520, accessibilityLabel: L10n.t("hub.meetings.virtual.personas.title")) {
+            PickyHubMeetingPersonasReader(store: store) { personas in
+                PickyHubMeetingPersonaManagerSheet(
+                    personas: personas,
+                    onEdit: { presentPersonaEditor($0, returningTo: draft) },
+                    onDelete: { presentPersonaDelete($0, returningTo: draft) },
+                    onAdd: { presentPersonaEditor(nil, returningTo: draft) },
+                    onClose: { presentVirtualMeetingStart(draft) }
+                )
+            }
+        }
+    }
+
+    private func presentPersonaEditor(_ persona: PickyMeetingPersona?, returningTo draft: PickyHubVirtualMeetingStartDraft) {
+        let modalHost = dependencies.modalHost
+        let store = store
+        modalHost.present(width: 520, accessibilityLabel: L10n.t(persona == nil ? "hub.meetings.virtual.persona.new.title" : "hub.meetings.virtual.persona.edit.title")) {
+            PickyHubMeetingPersonaEditorSheet(
+                persona: persona,
+                onCancel: { presentPersonaManager(returningTo: draft) },
+                onSave: { input in
+                    do {
+                        _ = try await store.savePersona(input, personaID: persona?.id)
+                        presentPersonaManager(returningTo: draft)
+                        return true
+                    } catch {
+                        return false
+                    }
+                },
+                onDelete: persona.map { persona in { presentPersonaDelete(persona, returningTo: draft) } }
+            )
+        }
+    }
+
+    private func presentPersonaDelete(_ persona: PickyMeetingPersona, returningTo draft: PickyHubVirtualMeetingStartDraft) {
+        let modalHost = dependencies.modalHost
+        let store = store
+        modalHost.present(width: 420, accessibilityLabel: L10n.t("hub.meetings.virtual.persona.delete.confirm.title", persona.name)) {
+            PickyHubMeetingPersonaDeleteDialog(
+                persona: persona,
+                onCancel: { presentPersonaManager(returningTo: draft) },
+                onConfirm: {
+                    Task { @MainActor in
+                        do {
+                            _ = try await store.deletePersona(persona.id)
+                        } catch {
+                            notice = .error(PickyHubMeetingsPresentation.errorMessage(error))
+                        }
+                        presentPersonaManager(returningTo: draft)
+                    }
+                }
+            )
+        }
     }
 
     /// Says who a voice is. A name that changes the voice makes the Host write the notes again when the user leaves the transcript;
@@ -738,6 +825,53 @@ private struct PickyHubMeetingsContent: View {
         Task { @MainActor in
             defer { if let busyKey { busy.remove(busyKey) } }
             do { try await work() } catch { notice = .error(PickyHubMeetingsPresentation.errorMessage(error)) }
+        }
+    }
+}
+
+/// The store's personas as they change, for a dialog the modal host holds: its content is made once, so it reads them here.
+private struct PickyHubMeetingPersonasReader<Content: View>: View {
+    @ObservedObject var store: PickyMeetingStore
+    @ViewBuilder let content: ([PickyMeetingPersona]) -> Content
+
+    var body: some View { content(store.personas) }
+}
+
+/// The page's title and its buttons: the two quiet ones that open settings, the file import, and "가상 회의", the one button of the page
+/// that starts something now.
+struct PickyHubMeetingsPageHeader: View {
+    let isCompact: Bool
+    let showsImport: Bool
+    var isImporting = false
+    let onHelpers: () -> Void
+    let onSettings: () -> Void
+    let onImport: () -> Void
+    let onVirtualMeeting: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                Text("hub.nav.meetings")
+                    .pickyFont(size: PickyHubTheme.Typography.pageTitle, weight: .semibold)
+                    .tracking(-0.8)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(isCompact ? "hub.meetings.subtitle.compact" : "hub.meetings.subtitle")
+                    .pickyFont(size: PickyHubTheme.Typography.body)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubMeetingSettingsButton(title: "hub.meetings.helpers", systemImage: "wand.and.stars", showsTitle: !isCompact, action: onHelpers)
+                PickyHubMeetingSettingsButton(title: "hub.meetings.settings", systemImage: "gearshape", showsTitle: !isCompact, action: onSettings)
+                if showsImport {
+                    PickyHubButton(title: "hub.meetings.import", role: .secondary, systemImage: "square.and.arrow.down", isBusy: isImporting, action: onImport)
+                        .fixedSize()
+                }
+                PickyHubButton(title: "hub.meetings.virtual.title", role: .primary, systemImage: "bubble.left.and.bubble.right", action: onVirtualMeeting)
+                    .fixedSize()
+            }
         }
     }
 }

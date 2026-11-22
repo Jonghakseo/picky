@@ -112,13 +112,13 @@ struct PickyMeetingHubRenderGalleryTests {
     }
 
     /// A silent file as long as the meeting, so the player has the meeting's real duration.
-    private func silentAudio(in directory: URL) throws -> String {
+    private func silentAudio(in directory: URL, durationMs: Int = Self.durationMs) throws -> String {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent("system.caf")
         let rate = 8_000.0
         let format = try #require(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: 1, interleaved: true))
         let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatInt16, interleaved: true)
-        let frames = AVAudioFrameCount(rate * Double(Self.durationMs) / 1_000)
+        let frames = AVAudioFrameCount(rate * Double(durationMs) / 1_000)
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
         buffer.frameLength = frames
         try file.write(from: buffer)
@@ -409,6 +409,233 @@ struct PickyMeetingHubRenderGalleryTests {
             let card = PickyHubMeetingAutomationSettingsCard(store: store).frame(width: 620)
             let fit = NSHostingView(rootView: card).fittingSize
             try write(card, name: "settings-helpers", size: CGSize(width: 620, height: ceil(fit.height)), dark: false, to: output)
+        }
+    }
+}
+
+// MARK: - Virtual meetings
+
+/// The production Hub pieces of a virtual meeting, in the states of the approved mockup
+/// (.agents/skills/picky-swift-ui-mockup/references/virtual-meeting/, scenes 01, 10 to 12, 40 to 44, 50 to 52), under the same scene
+/// numbers so the two galleries can be compared side by side.
+extension PickyMeetingHubRenderGalleryTests {
+    private enum VirtualFixture {
+        static let start = Date(timeIntervalSince1970: 1_779_420_660) // a Sunday noon, KST
+        static let persona = "악마의 대변인"
+
+        static func virtual(
+            _ id: String, _ title: String, status: PickyMeetingStatus = .ready, hoursAgo: Double, minutes: Int = 18, total: Int = 2, done: Int = 0,
+            unread: Bool = false, persona: String = persona, mode: PickyMeetingTalkMode = .handsFree, now: Date
+        ) -> PickyMeetingSummary {
+            let started = now.addingTimeInterval(-hoursAgo * 3_600)
+            let finished = status == .ready
+            return PickyMeetingSummary(
+                id: id, title: title, source: .virtual, status: status, startedAt: started,
+                endedAt: finished ? started.addingTimeInterval(Double(minutes) * 60) : nil, durationMs: finished ? minutes * 60_000 : nil,
+                visibleRunId: "run-1", transcriber: PickyMeetingTranscriber.virtual,
+                actionCounts: PickyMeetingActionCounts(total: total, open: total - done, handing: 0, running: 0, done: done),
+                notesUnread: unread ? true : nil, virtual: PickyMeetingVirtual(personaName: persona, mode: mode), bytes: 9_856_000,
+                createdAt: started, updatedAt: started)
+        }
+
+        static func recorded(now: Date) -> PickyMeetingSummary {
+            let started = now.addingTimeInterval(-27 * 3_600)
+            return PickyMeetingSummary(
+                id: "r1", title: "11월 가격 정책 회의", source: .recorded, status: .ready, startedAt: started, endedAt: started.addingTimeInterval(4_085),
+                durationMs: 4_085_000, actionCounts: PickyMeetingActionCounts(total: 4, open: 3, handing: 0, running: 0, done: 1),
+                createdAt: started, updatedAt: started)
+        }
+
+        static func planned(now: Date) -> PickyMeetingSummary {
+            let starts = now.addingTimeInterval(20 * 3_600)
+            return PickyMeetingSummary(
+                id: "p1", title: "디자인 리뷰", source: .planned, status: .planned,
+                event: PickyMeetingCalendarEvent(title: "디자인 리뷰", start: starts, end: starts.addingTimeInterval(3_600), attendees: [PickyMeetingAttendee(name: "마야"), PickyMeetingAttendee(name: "하르샤")]),
+                createdAt: now)
+        }
+
+        static let personas: [PickyMeetingPersona] = [
+            ("partner", "생각 정리 상대", "들은 말을 정리해 돌려주고 빠진 것을 물어요."),
+            ("devil", "악마의 대변인", "내 주장의 반대편에서 근거를 요구해요."),
+            ("socrates", "소크라테스식 질문자", "답을 주지 않고 질문만 이어 가요."),
+            ("interviewer", "면접관", "자료를 바탕으로 묻고 꼬리 질문을 해요."),
+            ("investor", "투자자", "숫자와 위험을 캐물어요."),
+            ("customer", "까다로운 고객", "불만과 요구를 들고 와요."),
+        ].map { PickyMeetingPersona(id: $0.0, name: $0.1, description: $0.2, createdAt: start) }
+        static let cfo = PickyMeetingPersona(
+            id: "cfo", name: "깐깐한 CFO", description: "숫자와 현금흐름만 본다. 근거 없는 낙관에는 바로 되묻는다. 말은 짧고 건조하게 한다.",
+            feedback: "숫자 근거가 약했던 대목과, 질문에 바로 답하지 못한 대목을 짚어 준다.", createdAt: start)
+        static let mentor = PickyMeetingPersona(id: "mentor", name: "첫 직장 사수", description: "다정하지만 결론부터 말하라고 한다.", createdAt: start)
+
+        static let notes = PickyMeetingNotes(
+            summary: "가격 20% 인상 가설을 반대 입장에서 따져 봤어요.\n\n- 인터뷰 응답자가 만족 고객에 치우쳤다는 반론에 답하지 못했어요.\n- 연동 기능이 가격보다 먼저라는 주장은 수치로 받아냈어요.",
+            decisions: ["해지 설문으로 표본의 치우침을 확인한다"],
+            feedback: "- **버틴 논점**: 연동 기능이 가격보다 먼저라는 주장은 수치로 받아냈어요.\n- **무너진 논점**: 표본이 치우쳤다는 지적에는 근거가 없었어요.\n- **다음에는**: 반론을 듣고 바로 답하기보다, 어떤 데이터로 확인할지 먼저 말해 보세요.",
+            runId: "run-1", createdAt: start)
+
+        static func actions(_ id: String) -> [PickyMeetingAction] {
+            [
+                PickyMeetingAction(meetingId: id, number: 1, title: "해지 설문에서 가격을 이유로 든 비율 뽑기", owner: .me, status: .open, evidenceMs: 492_000, quote: "그 부분은 해지 설문 데이터를 봐야 할 것 같아요.", updatedAt: start),
+                PickyMeetingAction(meetingId: id, number: 2, title: "인터뷰에 응하지 않은 고객 10명 추가 섭외", owner: .me, status: .open, evidenceMs: 655_000, updatedAt: start),
+            ]
+        }
+
+        static let segments: [PickyMeetingSegment] = [
+            (2_000, false, "가격을 20% 올려도 이탈이 없을 거라고 하셨죠. 근거가 뭔가요?"),
+            (11_000, true, "지난 분기 인터뷰에서 열 명 중 여덟 명이 가격보다 연동 기능을 먼저 꼽았어요."),
+            (24_000, false, "인터뷰에 응한 고객은 이미 만족한 고객일 가능성이 높습니다. 응하지 않은 고객은 어떻게 볼 건가요?"),
+            (492_000, true, "그 부분은 해지 설문 데이터를 봐야 할 것 같아요. 가격을 이유로 든 비율이 따로 있어요."),
+            (505_000, false, "그 비율이 얼마면 인상을 미루겠습니까? 기준을 먼저 정하시죠."),
+            (655_000, true, "15%를 넘으면 미룰게요. 그리고 응하지 않은 고객 열 명을 더 만나 보겠습니다."),
+        ].map { PickyMeetingSegment(startMs: $0.0, endMs: $0.0 + 8_000, speaker: $0.1 ? .me : nil, voice: $0.1 ? nil : 1, text: $0.2) }
+
+        static func detail(_ summary: PickyMeetingSummary, audioPath: String?) -> PickyMeetingDetail {
+            PickyMeetingDetail(
+                summary: summary,
+                audio: audioPath.map { [PickyMeetingAudioFile(role: .mic, path: $0, bytes: 9_856_000, durationMs: 1_085_000)] } ?? [],
+                folder: "/tmp/\(summary.id)", notes: notes, actions: actions(summary.id),
+                runs: [PickyMeetingTranscriptRun(
+                    id: "run-1", meetingId: summary.id, transcriber: PickyMeetingTranscriber.virtual, state: .done, createdAt: start, finishedAt: start,
+                    voiceNames: [PickyMeetingVoiceName(voice: 1, name: summary.virtualPersonaName ?? persona)])],
+                persona: PickyMeetingVirtualPersona(id: "devil", description: "내 주장의 반대편에서 근거를 요구해요.", opens: .persona))
+        }
+    }
+
+    private func virtualActions() -> PickyHubMeetingDetailView.Actions {
+        .init(
+            retry: { _ in }, setActionDone: { _, _ in }, beginHandOff: { _ in }, openPickle: { _ in }, canOpenPickle: { _ in false },
+            loadTranscript: { _ in VirtualFixture.segments }, retranscribe: { _ in }, useTranscript: { _ in }, deleteMeeting: {}, deleteAudio: {},
+            ask: { _ in true }, linkEvent: {}, unlinkEvent: {})
+    }
+
+    private func virtualDetail(_ tab: PickyHubMeetingDetailTab, summary: PickyMeetingSummary, compact: Bool, audioPath: String?) -> some View {
+        PickyHubMeetingDetailView(
+            summary: summary, detail: VirtualFixture.detail(summary, audioPath: audioPath), tab: .constant(tab), transcriptFocus: .constant(nil),
+            isCompact: compact, busy: [], actions: virtualActions())
+    }
+
+    private func modal(_ content: some View, width: CGFloat) -> some View {
+        content
+            .frame(width: width)
+            .pickyHubCard(radius: PickyHubTheme.Radius.modal, fill: PickyHubTheme.Colors.modal, shadow: true)
+    }
+
+    private func writeFitted(_ content: some View, name: String, width: CGFloat, to output: URL) throws {
+        let fit = NSHostingView(rootView: content).fittingSize
+        for dark in [false, true] {
+            try write(content, name: name, size: CGSize(width: width, height: ceil(fit.height)), dark: dark, to: output)
+        }
+    }
+
+    @Test func writesVirtualMeetingHubGalleryWhenOutputDirectoryIsRequested() throws {
+        guard let rawOutput = ProcessInfo.processInfo.environment["PICKY_MEETING_HUB_GALLERY_OUTPUT"], !rawOutput.isEmpty else { return }
+        let output = URL(fileURLWithPath: rawOutput, isDirectory: true).appendingPathComponent("virtual", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let audioDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("PickyVirtualMeetingHubGallery-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: audioDirectory) }
+        let audio = try silentAudio(in: audioDirectory, durationMs: 1_085_000)
+        // The list sorts by the clock, so the meetings are placed from now.
+        let now = Date()
+        let selected = VirtualFixture.virtual("v1", "가격 인상 가설 검증", hoursAgo: 3, now: now)
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            // 01: the page header, in the narrowest window and a wide one.
+            for (name, compact, width) in [("01-page-header", true, CGFloat(760 - 190 - 60)), ("01-page-header-wide", false, CGFloat(1020 - 190 - 60))] {
+                let header = PickyHubMeetingsPageHeader(isCompact: compact, showsImport: true, onHelpers: {}, onSettings: {}, onImport: {}, onVirtualMeeting: {})
+                    .frame(width: width)
+                try writeFitted(header, name: name, width: width, to: output)
+            }
+
+            // 10 to 12: the start sheet.
+            let sheets: [(String, PickyHubVirtualMeetingStartDraft, [PickyMeetingPersona], Bool)] = {
+                let plain = PickyHubVirtualMeetingStartDraft(choice: .picky, mode: .pushToTalk)
+                plain.agenda = "유료 플랜 가격을 20% 올려도 되는지"
+                let filled = PickyHubVirtualMeetingStartDraft(choice: .saved("devil"), mode: .handsFree)
+                filled.agenda = "유료 플랜 가격을 20% 올려도 되는지"
+                filled.context = "지난 분기 고객 인터뷰 10건을 근거로 삼고 있어요.\nhttps://www.notion.so/orbitlab/pricing-interviews-q3"
+                let custom = PickyHubVirtualMeetingStartDraft(choice: .custom, mode: .pushToTalk)
+                custom.agenda = "내년 예산안 리허설"
+                custom.customDescription = "숫자와 현금흐름만 본다. 근거 없는 낙관에는 바로 되묻는다. 말은 짧고 건조하게 한다."
+                custom.savesCustom = true
+                custom.customName = "깐깐한 CFO"
+                let failed = PickyHubVirtualMeetingStartDraft(choice: .saved("interviewer"), mode: .handsFree)
+                failed.agenda = "프론트엔드 리드 모의면접"
+                failed.failure = "다른 회의를 기록하고 있어요."
+                return [
+                    ("10-sheet-default", plain, VirtualFixture.personas, true),
+                    ("11-sheet-filled", filled, VirtualFixture.personas + [VirtualFixture.cfo], true),
+                    ("12-sheet-custom", custom, VirtualFixture.personas, true),
+                    ("13-sheet-no-handsfree", PickyHubVirtualMeetingStartDraft(choice: .picky, mode: .pushToTalk), VirtualFixture.personas, false),
+                    ("14-sheet-refused", failed, VirtualFixture.personas, true),
+                ]
+            }()
+            for (name, draft, personas, handsFree) in sheets {
+                let sheet = modal(PickyHubVirtualMeetingStartSheet(
+                    draft: draft, personas: personas, handsFreeAvailable: handsFree, onManagePersonas: {}, onCancel: {}, onStart: { _ in }), width: 520)
+                try writeFitted(sheet, name: name, width: 520, to: output)
+            }
+
+            // 40 and 41: the page with a finished virtual meeting's notes, in a 1020pt and a 760pt window.
+            let page = [VirtualFixture.planned(now: now), selected, VirtualFixture.virtual("v2", "프론트엔드 리드 모의면접", hoursAgo: 26, minutes: 41, total: 3, done: 1, persona: "면접관", now: now), VirtualFixture.recorded(now: now)]
+            for (name, spec, height) in [("40-page-notes", Self.panes[0], CGFloat(760)), ("41-page-notes-compact", Self.panes[1], CGFloat(1_000))] {
+                let width = spec.window - PickyHubTheme.Layout.sidebarWidth - PickyHubTheme.Layout.contentHorizontalPadding * 2
+                let scene = VStack(alignment: .leading, spacing: 0) {
+                    PickyHubMeetingsPageHeader(isCompact: spec.compact, showsImport: true, onHelpers: {}, onSettings: {}, onImport: {}, onVirtualMeeting: {})
+                        .padding(.bottom, PickyHubTheme.Spacing.group)
+                    HStack(spacing: 0) {
+                        PickyHubMeetingsList(meetings: page, selectedID: "v1", searchText: .constant(""), searchPhase: .idle, onSelect: { _ in }, onOpenHit: { _ in })
+                            .frame(width: spec.list)
+                        Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(width: 1)
+                        virtualDetail(.notes, summary: selected, compact: spec.compact, audioPath: audio)
+                    }
+                    .frame(maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+                    .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+                }
+                .frame(width: width, height: height, alignment: .topLeading)
+                for dark in [false, true] {
+                    try write(scene, name: name, size: CGSize(width: width, height: height), dark: dark, to: output)
+                }
+            }
+
+            // 42 and 43: the transcript and info tabs, at the pane width of a 1020pt window.
+            let paneWidth = Self.paneWidth(Self.panes[0])
+            for (name, tab, height) in [("42-detail-transcript", PickyHubMeetingDetailTab.transcript, CGFloat(520)), ("43-detail-info", .info, CGFloat(470))] {
+                let pane = virtualDetail(tab, summary: selected, compact: false, audioPath: audio)
+                    .frame(width: paneWidth, height: height, alignment: .topLeading)
+                    .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+                    .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+                for dark in [false, true] {
+                    try write(pane, name: name, size: CGSize(width: paneWidth, height: height), dark: dark, to: output)
+                }
+            }
+
+            // 44: a virtual meeting in each state among the list's other meetings.
+            let states = [
+                VirtualFixture.virtual("v3", "온보딩 개편 방향", status: .recording, hoursAgo: 0.2, persona: "생각 정리 상대", now: now),
+                VirtualFixture.virtual("v4", "시리즈 A 피치 리허설", status: .paused, hoursAgo: 1, persona: "투자자", now: now),
+                VirtualFixture.virtual("v5", "내년 예산안 리허설", status: .summarizing, hoursAgo: 2, persona: "깐깐한 CFO", now: now),
+                VirtualFixture.virtual("v1", "가격 인상 가설 검증", hoursAgo: 3, unread: true, now: now),
+                VirtualFixture.virtual("v2", "프론트엔드 리드 모의면접", hoursAgo: 26, minutes: 41, total: 3, done: 1, persona: "면접관", now: now),
+                VirtualFixture.recorded(now: now),
+            ]
+            let list = PickyHubMeetingsList(meetings: states, selectedID: nil, searchText: .constant(""), searchPhase: .idle, onSelect: { _ in }, onOpenHit: { _ in })
+                .frame(width: 280, height: 440, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+                .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+            for dark in [false, true] {
+                try write(list, name: "44-list-states", size: CGSize(width: 280, height: 440), dark: dark, to: output)
+            }
+
+            // 50 to 52: 상대 관리, the editor, and the delete confirmation.
+            let manager = modal(PickyHubMeetingPersonaManagerSheet(
+                personas: VirtualFixture.personas + [VirtualFixture.cfo, VirtualFixture.mentor], onEdit: { _ in }, onDelete: { _ in }, onAdd: {}, onClose: {}), width: 520)
+            try writeFitted(manager, name: "50-persona-manager", width: 520, to: output)
+            let editor = modal(PickyHubMeetingPersonaEditorSheet(persona: VirtualFixture.cfo, onCancel: {}, onSave: { _ in true }, onDelete: {}), width: 520)
+            try writeFitted(editor, name: "51-persona-editor", width: 520, to: output)
+            let newPersona = modal(PickyHubMeetingPersonaEditorSheet(persona: nil, onCancel: {}, onSave: { _ in true }), width: 520)
+            try writeFitted(newPersona, name: "51-persona-new", width: 520, to: output)
+            let delete = modal(PickyHubMeetingPersonaDeleteDialog(persona: VirtualFixture.cfo, onCancel: {}, onConfirm: {}), width: 420)
+            try writeFitted(delete, name: "52-persona-delete", width: 420, to: output)
         }
     }
 }

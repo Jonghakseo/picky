@@ -23,7 +23,8 @@ struct PickyVoiceShortcutRoutePolicyTests {
 
     @Test func aPushToTalkConversationTakesTheKeyAndTheMainPickyHearsNothing() {
         var state = Policy.State()
-        #expect(Policy.press(&state, conversation: .pushToTalk) == [.meetingKey(down: true)])
+        // The main Picky stops speaking before the meeting's microphone opens; its voice input is not touched.
+        #expect(Policy.press(&state, conversation: .pushToTalk) == [.stopMainSpeech, .meetingKey(down: true)])
         #expect(Policy.release(&state) == [.meetingKey(down: false)])
     }
 
@@ -44,7 +45,7 @@ struct PickyVoiceShortcutRoutePolicyTests {
         var main = Policy.State()
         _ = Policy.press(&main, conversation: .none)
         #expect(Policy.release(&main) == [.main])
-        #expect(Policy.press(&main, conversation: .pushToTalk) == [.meetingKey(down: true)])
+        #expect(Policy.press(&main, conversation: .pushToTalk) == [.stopMainSpeech, .meetingKey(down: true)])
     }
 
     @Test func aSecondPressWithoutAReleaseKeepsTheFirstRoute() {

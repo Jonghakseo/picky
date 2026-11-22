@@ -114,6 +114,44 @@ struct PickyConversationTalkMachineTests {
         #expect(machine.handle(text(1, 0, "다시 쓴 답."), at: 1_500).count == 1)
     }
 
+    @Test func noUnanswered_wordsFinishedWhileThePauseSettledAreAnsweredWhenTheResumeNamesAnEarlierTurn() {
+        // The user is speaking at turn 3 when the pause comes; the words are finished and sent as turn 4 before the engine
+        // pauses. The user resumes at once, so the Host built the resume before turn 4 reached it: `turn: 3`, nothing pending.
+        let machine = listening(turn: 3)
+        #expect(messages(machine.handle(say("마지막으로 하나만요", from: 1_000, to: 2_000), at: 2_000)) == ["utter 4"])
+        _ = machine.handle(.pauseRequested, at: 2_100)
+
+        _ = machine.handle(.resumeRequested(turn: 3, replyPending: false), at: 2_400)
+
+        // The Host answers turn 4 once it arrives: the engine waits for that answer and plays it.
+        #expect(machine.phase == .thinking)
+        #expect(machine.handle(text(4, 0, "좋아요, 들어 볼게요."), at: 2_600) == [.speak(Machine.Sentence(turn: 4, index: 0, text: "좋아요, 들어 볼게요."))])
+        _ = machine.handle(.sentenceStarted, at: 2_700)
+        #expect(spokenTexts(machine.handle(.sentenceEnded(played: true), at: 3_500)) == ["좋아요, 들어 볼게요."])
+        _ = machine.handle(done(4), at: 3_600)
+        #expect(machine.phase == .listening)
+        #expect(messages(machine.handle(say("그럼 다음 안건"), at: 4_000)) == ["utter 5"])
+    }
+
+    @Test func noUnanswered_pausingDuringTheOpeningAndResumingWithItPendingPlaysTheOpeningAgain() {
+        let machine = Talk()
+        _ = machine.handle(.start(generation: 1, turn: 0, replyPending: true), at: 0)
+        _ = machine.handle(text(0, 0, "오늘 아젠다부터 볼까요?"), at: 100)
+        _ = machine.handle(.sentenceStarted, at: 200)
+        _ = machine.handle(.pauseRequested, at: 600)
+
+        _ = machine.handle(.resumeRequested(turn: 0, replyPending: true), at: 700)
+
+        #expect(machine.phase == .thinking)
+        // The Host writes the opening again from its first sentence.
+        #expect(machine.handle(text(0, 0, "오늘 아젠다부터 볼까요?"), at: 800) == [.speak(Machine.Sentence(turn: 0, index: 0, text: "오늘 아젠다부터 볼까요?"))])
+        _ = machine.handle(.sentenceStarted, at: 900)
+        _ = machine.handle(done(0), at: 950)
+        #expect(spokenTexts(machine.handle(.sentenceEnded(played: true), at: 1_500)) == ["오늘 아젠다부터 볼까요?"])
+        #expect(machine.phase == .listening)
+        #expect(messages(machine.handle(say("네, 첫 번째는요"), at: 2_000)) == ["utter 1"])
+    }
+
     @Test func heardIsWritten_endingWhileTheAnswerPlaysReportsTheCutSentence() {
         // Draft scenario 4 (HeardIsWritten): the meeting ends while a sentence of the reply plays.
         let machine = listening()

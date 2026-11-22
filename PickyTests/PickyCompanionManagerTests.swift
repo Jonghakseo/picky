@@ -973,6 +973,7 @@ struct PickyCompanionManagerTests {
     @MainActor
     private final class FakeMeetingShortcut: PickyVirtualMeetingShortcutTarget {
         var shortcutConversation: PickyVoiceShortcutRoutePolicy.Conversation = .none
+        var onConversationStarts: (() -> Void)?
         var keys: [Bool] = []
         var holds: [Bool] = []
         func conversationPushToTalk(_ isDown: Bool) { keys.append(isDown) }
@@ -994,6 +995,55 @@ struct PickyCompanionManagerTests {
         manager.controlPushToTalkFromExternal(action: .release)
         #expect(meeting.keys == [true, false])
         #expect(!manager.isPushToTalkShortcutHeld && manager.voiceState == .idle)
+    }
+
+    /// The main Picky saying something aloud, with a virtual meeting attached.
+    private func mainPickySpeaking() async throws -> (CompanionManager, FakeVoiceClient, FakeSpeechPlaybackProvider, FakeMeetingShortcut) {
+        let providerFactory = FakeVoiceProviderFactory()
+        let client = FakeVoiceClient()
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: FakeVoiceSelectionStore(),
+            initialSettings: deterministicVoiceSettings(),
+            transcriptionProviderFactory: { providerFactory.makeTranscriptionProvider(settings: $0) },
+            speechPlaybackProviderFactory: { providerFactory.makeSpeechPlaybackProvider(settings: $0) },
+            interactionTimerScheduler: FakeInteractionTimerScheduler()
+        )
+        let speech = try #require(providerFactory.speechProviders.first)
+        let meeting = FakeMeetingShortcut()
+        manager.virtualMeetingShortcut = meeting
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(
+            contextId: "context-meeting", text: "가상 회의를 시작했어요.", originSource: .cli, replyKind: .main
+        )))
+        try await waitUntil { speech.isSpeaking }
+        return (manager, client, speech, meeting)
+    }
+
+    @Test func aVirtualMeetingThatStartsStopsTheMainPickysSpokenReply() async throws {
+        // "메인 Picky에게 말로 시켜 시작": the main Picky is still saying that it started the meeting when the persona opens.
+        let (manager, client, speech, meeting) = try await mainPickySpeaking()
+        defer { manager.stop() }
+
+        meeting.onConversationStarts?()
+
+        #expect(!speech.isSpeaking)
+        #expect(!client.calls.contains("send:abortMainAgent"))
+    }
+
+    @Test func aPressIntoAPushToTalkVirtualMeetingStopsTheMainPickysSpeechOnly() async throws {
+        let (manager, client, speech, meeting) = try await mainPickySpeaking()
+        defer { manager.stop() }
+        meeting.shortcutConversation = .pushToTalk
+
+        manager.handleShortcutTransition(.pressed)
+
+        #expect(!speech.isSpeaking)
+        #expect(meeting.keys == [true])
+        // Only the sound stopped: the main Picky's input was not opened and its turn was not cancelled.
+        #expect(!manager.isPushToTalkShortcutHeld && manager.interactionVoiceInputID == nil)
+        #expect(!client.calls.contains("send:abortMainAgent"))
+        manager.handleShortcutTransition(.released)
+        #expect(meeting.keys == [true, false])
     }
 
     @Test func aHandsFreeVirtualMeetingLeavesTheShortcutToTheMainPickyAndStopsListeningMeanwhile() {

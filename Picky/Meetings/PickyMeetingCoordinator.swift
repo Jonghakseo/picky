@@ -23,7 +23,12 @@
 //  A conversation never outlives what the Host knows of it. When a step fails, the engine stops and keeps its tracks (`finished`,
 //  interrupted) or the meeting fails. When the connection to the Host ends, the engine stops at once, so the microphone is not open while
 //  nobody answers, and keeps the result for the Host's recovery request once it is back: a lost connection is the app dying
-//  (docs/virtual-meeting-implementation.md 3).
+//  (docs/virtual-meeting-implementation.md 3). What the engine says while it stops (the words the user was finishing, the sentence the stop
+//  cut) is kept too and sent before that result. Tracks that were archived but whose `finished` could not be sent wait the same way, instead
+//  of failing the meeting.
+//
+//  An engine still getting ready for a start (the first hands-free meeting downloads the recognizer's language model) gives up when the Host
+//  ends that meeting or the connection ends, so the end is not held up behind the download.
 //
 
 import Combine
@@ -44,11 +49,19 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     @Published private(set) var conversationOffsets: [String: Int] = [:]
     /// How the running conversation talks; nil while none runs.
     private(set) var conversationMode: PickyConversationMode?
+    /// A conversation is about to start: the main Picky stops speaking (`CompanionManager.virtualMeetingShortcut`).
+    var onConversationStarts: (() -> Void)?
     /// The engine's utterances, heard sentences, and cancels on their way to the Host, one after another.
     private var conversationReports: Task<Void, Never>?
-    /// Conversations stopped because the connection to the Host ended, by meeting id, with the generation they ran as. Their tracks are
-    /// archived; the result is reported when the Host asks to recover that meeting.
+    /// Conversations whose tracks are archived but whose `finished` the Host has not had: stopped because the connection to the Host ended,
+    /// or the report could not be sent. By meeting id, with the generation they ran as; reported when the Host asks to recover that meeting,
+    /// or stops it again.
     private var disconnectedConversations: [String: (generation: Int, result: PickyMeetingCaptureResult)] = [:]
+    /// The engine's messages that could not reach the Host because the connection ended, by meeting id, in the order the engine sent them.
+    /// A meeting has an entry from the moment its conversation is stopped for the lost connection; the messages go out before its `finished`.
+    private var heldConversationReports: [String: [ConversationReport]] = [:]
+    /// Starts given up while the engine was getting ready, so the Host's stop that gave them up reports an empty `finished`.
+    private var abandonedStarts: Set<String> = []
 
     /// How far Groq got before its share ran out, by meeting id, for the card's "first N minutes done".
     @Published private(set) var groqFinishedMilliseconds: [String: Int] = [:]
@@ -107,6 +120,12 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     // MARK: - PickyMeetingWorkerHandling
 
     func meetingCaptureRequested(_ request: PickyMeetingCaptureRequest) {
+        if request.conversation != nil, request.action == .stop, conversation.preparingMeetingID == request.meetingId {
+            // The engine is still getting ready for this meeting: the end does not wait behind it.
+            log("meeting conversation start given up, the meeting ended while getting ready meeting=\(request.meetingId)")
+            abandonedStarts.insert(Self.key(request.meetingId, request.generation))
+            conversation.cancelPreparation()
+        }
         if request.conversation != nil {
             enqueueCapture { [self] in await handleConversation(request) }
         } else {
@@ -161,10 +180,18 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     }
 
     /// The Host stopped the reply it was writing and hears nothing from here until it reconnects: a conversation would wait forever with
-    /// the microphone open. It stops now; what it sends meanwhile (the cut sentence, an utterance) is lost with the connection.
+    /// the microphone open. It stops now; what it sends meanwhile (the cut sentence, an utterance) is held and sent before its result when
+    /// the Host asks to recover the meeting.
     func meetingWorkerDisconnected() {
+        if let preparing = conversation.preparingMeetingID {
+            // Nothing was recorded yet; the Host's recovery request finds nothing and says so.
+            log("meeting conversation start given up, the connection to the Host ended meeting=\(preparing)")
+            conversation.cancelPreparation()
+        }
         guard let id = conversation.activeMeetingID, let generation = generations[id] else { return }
         log("meeting conversation stopped, the connection to the Host ended meeting=\(id)")
+        // From here every message of this meeting waits for the recovery, the ones already on their way included.
+        if heldConversationReports[id] == nil { heldConversationReports[id] = [] }
         enqueueCapture { [self] in
             guard conversation.activeMeetingID == id else { return }
             generations[id] = nil
@@ -288,7 +315,9 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
                 if let recording = capture.activeMeetingID { throw PickyMeetingCaptureError.alreadyRecording(meetingID: recording) }
                 finished.remove(Self.key(id, request.generation))
                 disconnectedConversations[id] = nil
+                heldConversationReports[id] = nil
                 let mode = PickyConversationMode(talk.mode)
+                onConversationStarts?()
                 try await conversation.start(PickyConversationStart(
                     meetingID: id, generation: request.generation, folder: URL(fileURLWithPath: request.folder, isDirectory: true), mode: mode,
                     personaName: talk.personaName, turn: talk.turn, replyPending: talk.replyPending, offsetMs: talk.offsetMs))
@@ -308,6 +337,9 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
             case .stop:
                 try await stopConversation(request)
             }
+        } catch is CancellationError where request.action == .start {
+            // Given up while getting ready, by the Host's stop or a lost connection: those report what happened.
+            log("meeting conversation start given up meeting=\(id)")
         } catch {
             log("meeting conversation \(request.action.rawValue) failed meeting=\(id): \(error)")
             await endConversationEarly(id, request.generation, failure: error)
@@ -323,16 +355,30 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
             await reportFailure(id, generation, failure)
             return
         }
+        var result: PickyMeetingCaptureResult
         do {
             defer { endConversation(id) }
-            var result = try await conversation.stop()
-            result.interrupted = true
-            await conversationReports?.value
-            try await reportFinished(id, generation, result)
+            result = try await conversation.stop()
         } catch {
             log("meeting conversation could not be saved after it ended early meeting=\(id): \(error)")
             await conversationReports?.value
             await reportFailure(id, generation, failure)
+            return
+        }
+        result.interrupted = true
+        await conversationReports?.value
+        await reportConversationFinished(id, generation, result)
+    }
+
+    /// The tracks are archived: the meeting is not failed when only the report cannot be sent. The result waits for the Host's recovery
+    /// request (or its next stop), as a conversation stopped by a lost connection does.
+    private func reportConversationFinished(_ id: String, _ generation: Int, _ result: PickyMeetingCaptureResult) async {
+        do {
+            try await reportFinished(id, generation, result)
+        } catch {
+            log("meeting conversation finished not sent, kept for the Host's recovery meeting=\(id): \(error)")
+            finished.remove(Self.key(id, generation))
+            disconnectedConversations[id] = (generation, result)
         }
     }
 
@@ -342,12 +388,18 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
             log("meeting conversation stop ignored, already finished meeting=\(id)")
             return
         }
-        // Stopped when the connection ended: the folder holds the archived tracks.
-        disconnectedConversations[id] = nil
+        // Stopped when the connection ended, or its report was not sent: the result kept for this generation is the one to report.
+        let kept = disconnectedConversations.removeValue(forKey: id)
+        let abandoned = abandonedStarts.remove(Self.key(id, request.generation)) != nil
         let result: PickyMeetingCaptureResult
         if conversation.activeMeetingID == id {
             defer { endConversation(id) }
             result = try await conversation.stop()
+        } else if let kept, kept.generation == request.generation {
+            result = kept.result
+        } else if abandoned {
+            // Ended while the engine was still getting ready: nothing was recorded, and the meeting keeps the audio it had.
+            result = PickyMeetingCaptureResult(files: [], startedAt: now(), endedAt: now(), durationMs: 0, interrupted: false)
         } else if let rebuilt = try await Self.recoverable(folder: URL(fileURLWithPath: request.folder, isDirectory: true)) {
             result = rebuilt
         } else {
@@ -355,7 +407,11 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         }
         // The sentence cut by the stop is reported before the Host hears that the recording ended.
         await conversationReports?.value
-        try await reportFinished(id, request.generation, result)
+        guard await sendHeldReports(id) else {
+            disconnectedConversations[id] = (request.generation, result)
+            return
+        }
+        await reportConversationFinished(id, request.generation, result)
     }
 
     /// The audio stopped and could not start again: keep what was recorded and end the meeting early, as a recording that lost its stream.
@@ -376,23 +432,25 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     private func wireConversation() {
         conversation.onUtterance = { [weak self] utterance in
             guard let self, let id = conversation.activeMeetingID else { return }
-            sendConversationReport("utterance") {
+            sendConversationReport(ConversationReport(meetingID: id, what: "utterance") {
                 try await $0.submitUtterance(
                     id, generation: utterance.generation, turn: utterance.turn, text: utterance.text,
                     startMs: utterance.startMs, endMs: utterance.endMs, typed: utterance.typed)
-            }
+            })
         }
         conversation.onSpoken = { [weak self] spoken in
             guard let self, let id = conversation.activeMeetingID else { return }
-            sendConversationReport("spoken sentence") {
+            sendConversationReport(ConversationReport(meetingID: id, what: "spoken sentence") {
                 try await $0.reportSpoken(
                     id, generation: spoken.generation, turn: spoken.turn, text: spoken.text,
                     startMs: spoken.startMs, endMs: spoken.endMs, interrupted: spoken.interrupted)
-            }
+            })
         }
         conversation.onCancelReply = { [weak self] cancel in
             guard let self, let id = conversation.activeMeetingID else { return }
-            sendConversationReport("cancel") { try await $0.cancelReply(id, generation: cancel.generation, turn: cancel.turn) }
+            sendConversationReport(ConversationReport(meetingID: id, what: "cancel") {
+                try await $0.cancelReply(id, generation: cancel.generation, turn: cancel.turn)
+            })
         }
         // The engine never pauses by itself: it asks the Host, whose pause comes back as a capture request (`AgreeAtRest`). It is
         // not queued behind the engine's messages: it waits for the Host's answer, and the Host may answer only once the capture
@@ -406,13 +464,51 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         conversation.onUnexpectedStop = { [weak self] error in self?.conversationStoppedUnexpectedly(error) }
     }
 
-    /// Sends one of the engine's messages after the ones before it.
-    private func sendConversationReport(_ what: String, _ work: @escaping @MainActor (PickyMeetingStore) async throws -> Void) {
+    /// One of the engine's messages to the Host.
+    private struct ConversationReport {
+        let meetingID: String
+        let what: String
+        let send: @MainActor (PickyMeetingStore) async throws -> Void
+    }
+
+    /// Sends one of the engine's messages after the ones before it. While the meeting's messages are held (its conversation stopped for a
+    /// lost connection), it joins them instead; one that fails once they are held joins them too.
+    private func sendConversationReport(_ report: ConversationReport) {
         let previous = conversationReports
-        conversationReports = Task { @MainActor [store, log] in
+        conversationReports = Task { @MainActor [weak self, store, log] in
             await previous?.value
-            do { try await work(store) } catch { log("meeting conversation \(what) not sent: \(error)") }
+            guard let self else { return }
+            if heldConversationReports[report.meetingID] != nil {
+                heldConversationReports[report.meetingID]?.append(report)
+                return
+            }
+            do {
+                try await report.send(store)
+            } catch {
+                if heldConversationReports[report.meetingID] != nil {
+                    heldConversationReports[report.meetingID]?.append(report)
+                } else {
+                    log("meeting conversation \(report.what) not sent: \(error)")
+                }
+            }
         }
+    }
+
+    /// Sends the meeting's held messages in order. False when one could not be sent: it and the rest stay held, for the next recovery.
+    private func sendHeldReports(_ id: String) async -> Bool {
+        guard var held = heldConversationReports[id] else { return true }
+        while let next = held.first {
+            do {
+                try await next.send(store)
+            } catch {
+                log("meeting conversation \(next.what) still not sent meeting=\(id): \(error)")
+                heldConversationReports[id] = held
+                return false
+            }
+            held.removeFirst()
+        }
+        heldConversationReports[id] = nil
+        return true
     }
 
     /// A sentence typed on the conversation card. Ignored unless that meeting's conversation runs here.
@@ -473,14 +569,20 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
 
     private func recover(_ item: PickyMeetingRecoveryItem) async {
         let id = item.meetingId
+        // Messages the engine produced while it stopped may still be on their way into the held ones.
+        await conversationReports?.value
         if let stopped = disconnectedConversations.removeValue(forKey: id), stopped.generation == item.generation {
-            do {
-                try await reportFinished(id, item.generation, stopped.result)
-            } catch {
-                log("meeting conversation recovery not reported meeting=\(id): \(error)")
-                await reportFailure(id, item.generation, error)
+            // What the engine said while it stopped goes first: the Host still records the meeting, so it takes those messages.
+            guard await sendHeldReports(id) else {
+                disconnectedConversations[id] = stopped
+                return
             }
+            await reportConversationFinished(id, item.generation, stopped.result)
             return
+        }
+        if conversation.activeMeetingID != id, heldConversationReports[id] != nil {
+            // The tracks could not be archived when the connection ended; they are rebuilt below, after the held messages.
+            guard await sendHeldReports(id) else { return }
         }
         if conversation.activeMeetingID == id {
             // The Host lost this conversation (its connection ended, unseen here) and asks for it back: it ends as if the app had died.

@@ -7,6 +7,9 @@
 //  touched. A hands-free conversation leaves the key to the main Picky as usual, and stops listening while it is held so the words
 //  for the main Picky do not become a turn of the meeting. Without a running conversation nothing changes.
 //
+//  The main Picky stops speaking when a conversation starts and when a press goes to a push-to-talk one, so its voice does not talk
+//  over the persona or over the user. Only the sound stops: its turn, its voice input, and its other state stay as they were.
+//
 //  The press decides: its release goes the same way even if the meeting paused or ended in between, so a key that went down in the
 //  meeting never comes up in the main Picky's dictation, or the other way round. `CompanionManager.handleShortcutTransition` is the one
 //  place that asks; the main Picky's voice machine stays the only writer of its own state.
@@ -26,6 +29,9 @@ nonisolated enum PickyVoiceShortcutRoutePolicy {
     enum Effect: Equatable, Sendable {
         /// The main Picky's voice input handles the transition, as it does without a meeting.
         case main
+        /// The main Picky stops speaking; nothing else of it changes. Unlike a press that talks over it
+        /// (`CompanionManager.interruptSpokenResponseForVoiceInput`), its turn is not cancelled and its voice input is not touched.
+        case stopMainSpeech
         /// The meeting's push to talk: the key went down or up.
         case meetingKey(down: Bool)
         /// The hands-free meeting stops listening (true) while the main Picky hears the user, or listens again (false).
@@ -60,7 +66,8 @@ nonisolated enum PickyVoiceShortcutRoutePolicy {
             return [.main]
         case .pushToTalk:
             state.pressRoute = .meeting
-            return [.meetingKey(down: true)]
+            // The user takes the floor in the meeting: the main Picky's reply is not spoken over them.
+            return [.stopMainSpeech, .meetingKey(down: true)]
         case .handsFree:
             state.pressRoute = .mainWhileMeetingWaits
             // The meeting stops listening before the main Picky opens its microphone.
@@ -95,12 +102,15 @@ extension PickyVoiceShortcutRoutePolicy {
         }
     }
 
-    /// Carries out `effects` in order: the meeting's on `meeting`, the main Picky's through `main`.
+    /// Carries out `effects` in order: the meeting's on `meeting`, the main Picky's through `main` and `stopMainSpeech`.
     @MainActor
-    static func perform(_ effects: [Effect], meeting: (any PickyVirtualMeetingShortcutTarget)?, main: () -> Void) {
+    static func perform(
+        _ effects: [Effect], meeting: (any PickyVirtualMeetingShortcutTarget)?, stopMainSpeech: () -> Void, main: () -> Void
+    ) {
         for effect in effects {
             switch effect {
             case .main: main()
+            case .stopMainSpeech: stopMainSpeech()
             case .meetingKey(let down): meeting?.conversationPushToTalk(down)
             case .holdMeetingListening(let held): meeting?.conversationHoldListening(held)
             }
@@ -112,6 +122,8 @@ extension PickyVoiceShortcutRoutePolicy {
 @MainActor
 protocol PickyVirtualMeetingShortcutTarget: AnyObject {
     var shortcutConversation: PickyVoiceShortcutRoutePolicy.Conversation { get }
+    /// Called when a conversation is about to start on this Mac: the main Picky stops speaking, as for `Effect.stopMainSpeech`.
+    var onConversationStarts: (() -> Void)? { get set }
     func conversationPushToTalk(_ isDown: Bool)
     func conversationHoldListening(_ held: Bool)
 }

@@ -50,9 +50,17 @@ export const MEETING_SUMMARY_TOOL: MeetingSummaryTool = {
 /** The feedback a virtual meeting's notes carry, at most this long (`MeetingSummaryResultSchema`). */
 export const MAX_FEEDBACK_CHARS = 4000;
 
-/** The notes tool of a virtual meeting: the same fields and `feedback`, required like the others for strict providers. */
+/**
+ * Whether these notes carry feedback: only a virtual meeting whose persona says what the feedback looks at. Without instructions
+ * the model had nothing to judge by and filled the section with praise and general advice (2026-11-22), so none is asked.
+ */
+export function asksForFeedback(request: Pick<MeetingSummaryRequest, "virtual">): boolean {
+  return request.virtual !== undefined && request.virtual.feedback.trim() !== "";
+}
+
+/** The notes tool of a virtual meeting whose persona asks for feedback: the same fields and `feedback`, required like the others for strict providers. */
 export const MEETING_SUMMARY_TOOL_WITH_FEEDBACK: MeetingSummaryTool = {
-  ...MEETING_SUMMARY_TOOL,
+  name: MEETING_SUMMARY_TOOL.name,
   description: "Submit the notes of the practice conversation: a summary, the decisions, the action items, and feedback to the user. Call it once. Do not answer in text.",
   parameters: {
     ...MEETING_SUMMARY_TOOL.parameters,
@@ -61,24 +69,27 @@ export const MEETING_SUMMARY_TOOL_WITH_FEEDBACK: MeetingSummaryTool = {
       ...(MEETING_SUMMARY_TOOL.parameters.properties as Record<string, unknown>),
       feedback: {
         type: "string",
-        description: "Feedback to the user on how they did in the conversation, in Markdown, in the transcript's language, written as the feedback instructions ask. A few short bullets or paragraphs; point at moments with their [mm:ss].",
+        description: "Feedback to the user on what they said, in plain Markdown (no XML or HTML tags), in the transcript's language, written as the feedback instructions ask. A few short bullets; point at moments with their [mm:ss]. An empty string when the conversation gives nothing worth pointing out.",
       },
     },
   },
 };
 
-/** What the system prompt adds for a virtual meeting: who the other side is, what counts as an action, and the feedback. */
+/** What the system prompt adds for a virtual meeting: who the other side is and what counts as an action. */
 const VIRTUAL_MEETING_RULES = [
   "Virtual meeting: this transcript is not a meeting between people. The user (\"me\") practiced or thought something through out loud with a role Picky played, an AI conversation partner described under \"The other side\". Its lines are the voice named there (speaker-1 in the transcript).",
   "- Summary and decisions: what the user worked through, where they ended up, and what they concluded. The other side's opinions are not decisions.",
   "- Actions: only what the user said they will do in their real work after the conversation (owner \"me\"). The other side is not a person: what it says it will do is never an action, and neither is an exercise inside the role play.",
-  "- Feedback: write it to the user, as the feedback instructions ask; without instructions, what went well and what to change next time. Be specific and honest: name the moment ([mm:ss]) and say what would have been stronger. Keep it short enough to read in a minute.",
 ].join("\n");
+
+/** Added when the persona asks for feedback (`asksForFeedback`). */
+const VIRTUAL_FEEDBACK_RULE = "- Feedback: write it to the user, as the feedback instructions ask, about the substance of what they said. Every point names the moment ([mm:ss]) and says what would have been stronger or what is still missing. Leave out praise that changes nothing, general advice that would fit any conversation, and remarks on how the conversation ran (pauses, short answers, who asked what). Fewer points are better than filler; with nothing worth pointing out, give an empty string. Keep it short enough to read in a minute.";
 
 /** The system prompt for one request: the meeting rules, and for a virtual meeting the rules of its practice conversation. */
 export function meetingSummarySystemPrompt(request: Pick<MeetingSummaryRequest, "virtual">): string {
   if (!request.virtual) return MEETING_SUMMARY_SYSTEM_PROMPT;
-  return MEETING_SUMMARY_SYSTEM_PROMPT.replace("Submit the result by calling submit_meeting_notes exactly once.", `${VIRTUAL_MEETING_RULES}\n\nSubmit the result by calling submit_meeting_notes exactly once.`);
+  const rules = asksForFeedback(request) ? `${VIRTUAL_MEETING_RULES}\n${VIRTUAL_FEEDBACK_RULE}` : VIRTUAL_MEETING_RULES;
+  return MEETING_SUMMARY_SYSTEM_PROMPT.replace("Submit the result by calling submit_meeting_notes exactly once.", `${rules}\n\nSubmit the result by calling submit_meeting_notes exactly once.`);
 }
 
 export const MEETING_SUMMARY_SYSTEM_PROMPT = [
@@ -125,14 +136,14 @@ function cutText(text: string, max: number): string {
   return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max - 1)}…`;
 }
 
-/** A virtual meeting's other side and what its feedback looks at; nothing for any other meeting. */
+/** A virtual meeting's other side and, when it asks for feedback, what the feedback looks at; nothing for any other meeting. */
 function virtualMeetingSections(virtual: MeetingSummaryRequest["virtual"]): string[] {
   if (!virtual) return [];
   const description = virtual.description.trim();
   const feedback = virtual.feedback.trim();
   return [
     `The other side (a role Picky played; its lines are ${JSON.stringify(virtual.personaName)}, speaker-1):\n${description ? `<role>\n${cutText(description, 2000)}\n</role>` : "Picky as itself, a thinking partner for the agenda."}`,
-    feedback ? `Feedback instructions (from the user):\n<feedback_instructions>\n${cutText(feedback, 1000)}\n</feedback_instructions>` : "Feedback instructions: none given; say what went well and what to change next time.",
+    ...(feedback ? [`Feedback instructions (from the user):\n<feedback_instructions>\n${cutText(feedback, 1000)}\n</feedback_instructions>`] : []),
   ];
 }
 

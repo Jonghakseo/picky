@@ -56,7 +56,7 @@ export const MeetingPersonaInputSchema = z.object({
   /** Character, way of speaking, what it presses on. It becomes part of the conversation's system prompt. */
   description: z.string().min(1).max(MEETING_PERSONA_DESCRIPTION_MAX_CHARS),
   opens: MeetingPersonaOpensSchema.default("persona"),
-  /** What the feedback after the meeting looks at. Empty: what went well and what to change. */
+  /** What the feedback in the notes looks at. Empty: the notes of its meetings carry no feedback. */
   feedback: z.string().max(MEETING_PERSONA_FEEDBACK_MAX_CHARS).default(""),
 });
 export type MeetingPersonaInput = z.infer<typeof MeetingPersonaInputSchema>;
@@ -427,7 +427,7 @@ export interface MeetingSummaryRequest {
   materials?: MeetingPromptMaterial[];
   /**
    * A virtual meeting: the transcript is the user talking with this persona (`speaker-1`), and the result carries `feedback` written
-   * as `feedback` asks (empty: what went well and what to change).
+   * as `feedback` asks (empty: no feedback is asked for or kept).
    */
   virtual?: { personaName: string; description: string; feedback: string };
 }

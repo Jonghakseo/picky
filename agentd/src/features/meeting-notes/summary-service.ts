@@ -16,7 +16,7 @@ import {
   buildMeetingCandidatesPrompt, CANDIDATE_MAX_TOKENS, MAX_CANDIDATES, MEETING_CANDIDATES_SYSTEM_PROMPT, MEETING_CANDIDATES_TOOL,
 } from "./candidates-prompt.js";
 import {
-  buildMeetingSummaryPrompt, MAX_FEEDBACK_CHARS, MEETING_SUMMARY_TOOL, MEETING_SUMMARY_TOOL_WITH_FEEDBACK, meetingSummarySystemPrompt, type MeetingSummaryTool,
+  asksForFeedback, buildMeetingSummaryPrompt, MAX_FEEDBACK_CHARS, MEETING_SUMMARY_TOOL, MEETING_SUMMARY_TOOL_WITH_FEEDBACK, meetingSummarySystemPrompt, type MeetingSummaryTool,
 } from "./summary-prompt.js";
 import { budgetTranscript, DEFAULT_TRANSCRIPT_TOKEN_BUDGET } from "./transcript-budget.js";
 import { contextTerms } from "../../domain/meeting-context.js";
@@ -77,7 +77,7 @@ export class MeetingNotesService {
       system: meetingSummarySystemPrompt(request),
       prompt: buildMeetingSummaryPrompt(request, transcript, memories),
       ...(signal ? { signal } : {}),
-      tool: request.virtual ? MEETING_SUMMARY_TOOL_WITH_FEEDBACK : MEETING_SUMMARY_TOOL,
+      tool: asksForFeedback(request) ? MEETING_SUMMARY_TOOL_WITH_FEEDBACK : MEETING_SUMMARY_TOOL,
     });
     return readNotes(reply, request);
   }
@@ -274,8 +274,8 @@ function readNotes(reply: string, request: MeetingSummaryRequest): MeetingSummar
     actions.push(action);
   }
   const title = typeof raw.suggestedTitle === "string" ? raw.suggestedTitle.trim() : "";
-  // Feedback is asked of a virtual meeting only; a model that adds it to other notes is not listened to.
-  const feedback = request.virtual && typeof raw.feedback === "string" ? raw.feedback.trim().slice(0, MAX_FEEDBACK_CHARS) : "";
+  // Feedback is read only when it was asked for; a model that adds it to other notes is not listened to.
+  const feedback = asksForFeedback(request) && typeof raw.feedback === "string" ? withoutFieldTags(raw.feedback, "feedback").slice(0, MAX_FEEDBACK_CHARS) : "";
   const parsed = MeetingSummaryResultSchema.safeParse({
     ...(title !== "" ? { suggestedTitle: title.slice(0, 200) } : {}),
     ...(feedback !== "" ? { feedback } : {}),
@@ -285,6 +285,14 @@ function readNotes(reply: string, request: MeetingSummaryRequest): MeetingSummar
   });
   if (!parsed.success) throw new Error(`The model's meeting notes did not match the expected shape: ${parsed.error.issues[0]?.message ?? "invalid"}`);
   return parsed.data;
+}
+
+/**
+ * A text field without the field's own name as a tag around it: a model that read the prompt's `<feedback_instructions>` block
+ * closed its answer with `</feedback>`, and the notes showed it (2026-11-22).
+ */
+function withoutFieldTags(text: string, field: string): string {
+  return text.trim().replace(new RegExp(`^<${field}>\\s*`, "i"), "").replace(new RegExp(`\\s*</${field}>$`, "i"), "").trim();
 }
 
 /** One action as the model wrote it, with its quote checked against the transcript and its evidence time settled. */

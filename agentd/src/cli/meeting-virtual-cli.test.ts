@@ -86,6 +86,9 @@ describe("picky meeting-virtual-start", () => {
 
     const saved = await runCli(["meeting-virtual-start", "Mock interview", "--persona-prompt", "A strict CFO", "--save-persona", "CFO"], { startVirtualMeeting: { meeting: DETAIL } });
     expect(saved.frames[0]).toMatchObject({ persona: { description: "A strict CFO", name: "CFO" }, savePersona: true });
+
+    const judged = await runCli(["meeting-virtual-start", "Mock interview", "--persona-prompt", "A strict CFO", "--persona-feedback", "How well each number was defended"], { startVirtualMeeting: { meeting: DETAIL } });
+    expect(judged.frames[0]).toMatchObject({ persona: { description: "A strict CFO", feedback: "How well each number was defended" } });
   });
 
   it("exits 64 and sends nothing for a mistake in its flags", async () => {
@@ -93,6 +96,7 @@ describe("picky meeting-virtual-start", () => {
       ["meeting-virtual-start", "x", "--persona", "a", "--persona-prompt", "b"],
       ["meeting-virtual-start", "x", "--save-persona", "a"],
       ["meeting-virtual-start", "x", "--persona-name", "a"],
+      ["meeting-virtual-start", "x", "--persona", "a", "--persona-feedback", "b"],
       ["meeting-virtual-start", "x", "--persona-prompt", "b", "--persona-name", "a", "--save-persona", "c"],
       ["meeting-virtual-start", "x", "--mode", "loud"],
       ["meeting-virtual-start", "   "],

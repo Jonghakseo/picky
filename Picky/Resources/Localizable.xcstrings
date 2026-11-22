@@ -75475,13 +75475,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The conversation is recorded. When it ends, Picky writes notes and feedback."
+            "value": "The conversation is recorded. When it ends, Picky writes notes."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대화는 녹음하고, 끝나면 정리와 피드백을 써요."
+            "value": "대화는 녹음하고, 끝나면 정리를 써요."
           }
         }
       }
@@ -75780,13 +75780,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave empty to get what went well and what to change."
+            "value": "Say what the feedback should look at. Leave empty for no feedback."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "비워 두면 잘한 점과 고칠 점을 정리해요."
+            "value": "무엇을 짚어 줄지 적어 주세요. 비워 두면 피드백을 쓰지 않아요."
           }
         }
       }

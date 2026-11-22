@@ -295,16 +295,18 @@ PY
   /usr/bin/codesign --verify --verbose=2 "${final_dmg}"
   # Submit, then poll. notarytool 1.0.0's own --wait overflowed its stack and died
   # with SIGBUS about five minutes into a slow Apple queue (2026-10-24, twice).
-  submission_id="$(xcrun notarytool submit "${final_dmg}" --keychain-profile "${PICKY_NOTARY_KEYCHAIN_PROFILE}" \
-    --output-format json | jq -r .id || true)"
-  if [[ -z "${submission_id}" || "${submission_id}" == null ]]; then
-    # notarytool 1.1.3 died with the same SIGBUS inside `submit`, after the upload had reached Apple
-    # (2026-11-22). The DMG name carries the build label, so the history has at most one entry for it.
-    log "notarytool submit returned no id; looking the upload up in the notary history"
-    submission_id="$(xcrun notarytool history --keychain-profile "${PICKY_NOTARY_KEYCHAIN_PROFILE}" --output-format json \
-      | jq -r --arg name "$(basename "${final_dmg}")" '[.history[] | select(.name == $name)][0].id // empty' || true)"
-  fi
-  [[ -n "${submission_id}" ]] || die "DMG notarization submit returned no id, and the notary history has no upload of this DMG"
+  # notarytool 1.1.3 died the same way inside `submit`, 26 and 47 seconds in
+  # (2026-11-22, twice): the upload was cut off, and its entry in the notary history
+  # stays "In Progress" for good, so that entry must never be polled. With
+  # --no-progress the same DMG uploaded in 22 seconds and was accepted in 4 minutes.
+  submission_id=""
+  for submit_attempt in 1 2 3; do
+    submission_id="$(xcrun notarytool submit "${final_dmg}" --keychain-profile "${PICKY_NOTARY_KEYCHAIN_PROFILE}" \
+      --no-progress --output-format json | jq -r '.id // empty' || true)"
+    [[ -z "${submission_id}" ]] || break
+    log "notarytool submit returned no id (attempt ${submit_attempt} of 3)"
+  done
+  [[ -n "${submission_id}" ]] || die "DMG notarization submit returned no id"
   log "Notary submission ${submission_id}; polling until Apple finishes"
   notary_deadline=$((SECONDS + 3600))
   while :; do

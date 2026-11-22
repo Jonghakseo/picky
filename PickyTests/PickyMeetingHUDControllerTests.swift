@@ -32,6 +32,25 @@ struct PickyMeetingHUDControllerTests {
         func stop() async throws -> PickyMeetingCaptureResult { throw PickyMeetingCaptureError.notRecording }
     }
 
+    /// A conversation engine that runs one meeting and does nothing; the test sets what its live state shows.
+    private final class TalkingEngine: PickyMeetingConversing {
+        let live = PickyConversationLive()
+        var activeMeetingID: String?
+        var onUtterance: ((PickyConversationUtterance) -> Void)?
+        var onSpoken: ((PickyConversationSpoken) -> Void)?
+        var onCancelReply: ((PickyConversationCancel) -> Void)?
+        var onSilence: (() -> Void)?
+        var onUnexpectedStop: ((Error) -> Void)?
+        func start(_ request: PickyConversationStart) async throws {}
+        func pause() async {}
+        func resume(turn: Int, replyPending: Bool) async throws {}
+        func stop() async throws -> PickyMeetingCaptureResult { throw PickyMeetingCaptureError.notRecording }
+        func receive(_ chunk: PickyConversationReplyChunk) {}
+        func submitTyped(_ text: String) {}
+        func pushToTalk(_ isDown: Bool) {}
+        func holdListening(_ held: Bool) {}
+    }
+
     private struct NoTranscriber: PickyMeetingTranscribing {
         func transcribe(_ job: PickyMeetingTranscriptionJob) async throws -> PickyMeetingTranscriptionOutput {
             throw PickyMeetingTranscriptionError.failed("unused")
@@ -51,12 +70,17 @@ struct PickyMeetingHUDControllerTests {
     }
 
     private final class OpenedPages { var ids: [String] = [] }
+    private final class Problems { var said: [String] = [] }
 
-    private func makeRig(_ meetings: [PickyMeetingSummary], openedPages: OpenedPages = OpenedPages()) -> Rig {
+    private func makeRig(
+        _ meetings: [PickyMeetingSummary], openedPages: OpenedPages = OpenedPages(), problems: Problems = Problems(),
+        commandTimeout: Duration = .milliseconds(50), conversation: (any PickyMeetingConversing)? = nil
+    ) -> Rig {
         let sent = Sent()
-        let store = PickyMeetingStore(environment: .init(send: { sent.commands.append($0) }, log: { _ in }, commandTimeout: .milliseconds(50)))
+        let store = PickyMeetingStore(environment: .init(send: { sent.commands.append($0) }, log: { _ in }, commandTimeout: commandTimeout))
         let progress = PickyGroqProgressStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("PickyMeetingHUDControllerTests-\(UUID().uuidString)"))
-        let coordinator = PickyMeetingCoordinator(store: store, capture: IdleCapture(), transcriber: NoTranscriber(), groqProgress: progress)
+        let coordinator = PickyMeetingCoordinator(
+            store: store, capture: IdleCapture(), transcriber: NoTranscriber(), groqProgress: progress, conversation: conversation)
         let dockState = PickyHUDDockMeetingState()
         let cardPanel = PickyMeetingCardPanelController(environment: .init(
             openingDisplay: { nil },
@@ -68,7 +92,9 @@ struct PickyMeetingHUDControllerTests {
         let now = now
         let controller = PickyMeetingHUDController(
             store: store, coordinator: coordinator, dockState: dockState, cardPanel: cardPanel, handoffWindow: handoffWindow,
-            environment: .init(pickleTitle: { _ in nil }, focusPickle: { _ in }, openMeetingPage: { openedPages.ids.append($0) }, reportProblem: { _ in }, now: { now })
+            environment: .init(
+                pickleTitle: { _ in nil }, focusPickle: { _ in }, openMeetingPage: { openedPages.ids.append($0) },
+                reportProblem: { problems.said.append($0) }, now: { now })
         )
         store.apply(PickyMeetingsSnapshot(revision: 1, meetings: meetings, settings: PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple)))
         controller.refresh()
@@ -256,5 +282,84 @@ struct PickyMeetingHUDControllerTests {
         rig.dockState.presentation?.onOpen()
         #expect(rig.card?.meetingID == "rec")
         #expect(rig.card?.handover?.nextMeetingID == "next")
+    }
+
+    // MARK: - Virtual meetings
+
+    private func conversation(_ status: PickyMeetingStatus, notesUnread: Bool = false) -> PickyMeetingSummary {
+        PickyMeetingSummary(
+            id: "v", title: "모의면접", source: .virtual, status: status, notesUnread: notesUnread, hasNotes: true,
+            virtual: PickyMeetingVirtual(personaName: "면접관", mode: .pushToTalk),
+            createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 100))
+    }
+
+    /// A conversation continued after it had notes keeps them while it talks, and the Host keeps their read state when it writes them
+    /// again. The dock still says the new notes are being written, then that they are ready, until the user saw them on the card.
+    @Test func aContinuedConversationsNewNotesShowInTheDockUntilTheirCardCloses() {
+        let rig = makeRig([conversation(.ready)])
+        #expect(rig.dockState.presentation == nil)
+
+        settle(rig, conversation(.recording), revision: 2)
+        guard case .conversation? = rig.dockState.presentation?.phase else { Issue.record("expected the conversation row"); return }
+        settle(rig, conversation(.summarizing), revision: 3)
+        guard case .summarizing? = rig.dockState.presentation?.phase else {
+            Issue.record("expected the summarizing row, got \(String(describing: rig.dockState.presentation?.phase))")
+            return
+        }
+        settle(rig, conversation(.ready), revision: 4)
+        guard case .ready? = rig.dockState.presentation?.phase else {
+            Issue.record("expected the ready row, got \(String(describing: rig.dockState.presentation?.phase))")
+            return
+        }
+
+        rig.controller.openCard("v")
+        rig.cardPanel.onClose?()
+        #expect(rig.dockState.presentation == nil)
+    }
+
+    /// "이어서 대화" on a finished card goes once while the Host has not answered, and a refusal is said in the app's words.
+    @Test func continuingAFinishedConversationSendsOnceAndARefusalIsSaidInTheAppsWords() async throws {
+        let problems = Problems()
+        let rig = makeRig([conversation(.ready)], problems: problems, commandTimeout: .seconds(30))
+        rig.controller.openCard("v")
+        rig.callbacks.onContinueConversation()
+        rig.callbacks.onContinueConversation()
+        let sent = await commands(rig, .continueVirtualMeeting)
+        try await Task.sleep(for: .milliseconds(20))
+        await rig.store.settleForTesting()
+        #expect(rig.sent.commands.filter { $0.type == .continueVirtualMeeting }.count == 1)
+
+        let command = try #require(sent.first)
+        #expect(rig.store.handleError(commandID: command.id, code: "meetingWrongState", message: "Meeting is not finished."))
+        for _ in 0..<200 where !problems.said.contains(L10n.t("hub.meetings.error.wrongState")) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(problems.said.contains(L10n.t("hub.meetings.error.wrongState")))
+        #expect(!problems.said.contains("Meeting is not finished."))
+
+        // Answered: the button takes a press again.
+        rig.callbacks.onContinueConversation()
+        for _ in 0..<200 where rig.sent.commands.filter({ $0.type == .continueVirtualMeeting }).count < 2 {
+            await rig.store.settleForTesting()
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(rig.sent.commands.filter { $0.type == .continueVirtualMeeting }.count == 2)
+    }
+
+    /// The audio device stopping has no place on the card's status line: it is said outside the card, once.
+    @Test func theAudioStoppingIsSaidOnceOutsideTheCard() async throws {
+        let problems = Problems()
+        let engine = TalkingEngine()
+        engine.activeMeetingID = "v"
+        let rig = makeRig([conversation(.recording)], problems: problems, conversation: engine)
+        engine.live.setFailure(.audioStopped("device changed"))
+        let said = L10n.t("meeting.virtual.failure.audio")
+        for _ in 0..<200 where !problems.said.contains(said) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        engine.live.setElapsed(3)
+        rig.controller.refresh()
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(problems.said.filter { $0 == said }.count == 1)
     }
 }

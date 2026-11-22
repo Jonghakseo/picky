@@ -459,15 +459,15 @@ struct PickyMeetingCardView: View {
     private func doneBody(_ done: PickyMeetingCardDone) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             doneScroll(done)
-            if done.virtual != nil {
+            if let virtual = done.virtual {
                 divider
-                continueConversationRow
+                continueConversationRow(isContinuing: virtual.isContinuing)
             }
         }
     }
 
     /// A finished virtual meeting can go on: the notes are written again once it ends a second time.
-    private var continueConversationRow: some View {
+    private func continueConversationRow(isContinuing: Bool) -> some View {
         HStack(spacing: DS.Spacing.space2) {
             Text(verbatim: L10n.t("meeting.virtual.card.continue.note"))
                 .pickyFont(size: 11)
@@ -475,7 +475,7 @@ struct PickyMeetingCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: DS.Spacing.space2)
             PickyMeetingCardButton(
-                title: L10n.t("meeting.virtual.resume"), symbol: "bubble.left.and.bubble.right", role: .secondary,
+                title: L10n.t("meeting.virtual.resume"), symbol: "bubble.left.and.bubble.right", role: .secondary, isBusy: isContinuing,
                 action: callbacks.onContinueConversation)
         }
         .padding(.horizontal, DS.Spacing.space3 + 2)
@@ -485,7 +485,15 @@ struct PickyMeetingCardView: View {
     private func doneScroll(_ done: PickyMeetingCardDone) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: DS.Spacing.space2 + 2) {
-                PickyMainAgentMarkdownText(markdown: done.summaryMarkdown, density: .compact)
+                if done.virtual?.hasNotes == false {
+                    // The user said nothing, so nothing was written up; going on with the conversation writes the notes.
+                    Text(verbatim: L10n.t("meeting.virtual.card.noNotes"))
+                        .pickyFont(size: 12)
+                        .foregroundStyle(DS.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    PickyMainAgentMarkdownText(markdown: done.summaryMarkdown, density: .compact)
+                }
                 if let feedback = PickyVirtualMeetingPolicy.feedback(done.virtual) {
                     Text(verbatim: L10n.t("meeting.virtual.card.feedback"))
                         .pickyFont(size: 11.5, weight: .semibold)
@@ -672,13 +680,20 @@ struct PickyMeetingCardButton: View {
     let symbol: String?
     let role: Role
     var isEnabled = true
+    /// The command is on its way: a small spinner stands in for the glyph and the button takes no second press.
+    var isBusy = false
     let action: () -> Void
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
+        let isActive = isEnabled && !isBusy
         Button(action: action) {
             HStack(spacing: 4) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .semibold)) } // design-token-exception: glyph beside 11.5pt button text.
+                if isBusy {
+                    ProgressView().controlSize(.mini).accessibilityHidden(true)
+                } else if let symbol {
+                    Image(systemName: symbol).font(.system(size: 10, weight: .semibold)) // design-token-exception: glyph beside 11.5pt button text.
+                }
                 Text(verbatim: title).lineLimit(1)
             }
             .pickyFont(size: 11.5, weight: .semibold)
@@ -688,10 +703,10 @@ struct PickyMeetingCardButton: View {
             .frame(height: 26)
             .background(shape.fill(fill))
             .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.5)
+            .opacity(isActive ? 1 : 0.5)
         }
         .buttonStyle(.plain)
-        .disabled(!isEnabled)
+        .disabled(!isActive)
         .hoverAffordance()
         .accessibilityLabel(title)
     }

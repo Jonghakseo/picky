@@ -18,11 +18,11 @@ struct PickyMeetingPresentationBuilderVirtualTests {
 
     private func virtual(
         _ status: PickyMeetingStatus, mode: PickyMeetingTalkMode = .handsFree, bySilence: Bool = false, durationMs: Int? = nil,
-        startedAt: Date? = nil
+        startedAt: Date? = nil, hasNotes: Bool? = nil
     ) -> PickyMeetingSummary {
         PickyMeetingSummary(
             id: "v1", title: "가격 인상 가설 검증", source: .virtual, status: status, startedAt: startedAt, durationMs: durationMs,
-            transcriber: PickyMeetingTranscriber.virtual,
+            transcriber: PickyMeetingTranscriber.virtual, notesUnread: false, hasNotes: hasNotes,
             virtual: PickyMeetingVirtual(personaName: "악마의 대변인", mode: mode, pausedBySilence: bySilence),
             createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 100))
     }
@@ -88,7 +88,7 @@ struct PickyMeetingPresentationBuilderVirtualTests {
         #expect(talk.lines.map(\.speaker) == [.them, .me, .me])
         #expect(talk.lines.last?.isFinal == false)
         #expect(talk.personaName == "악마의 대변인" && talk.mode == .handsFree && talk.floor == .listening)
-        #expect(talk.materialsReading == 1 && talk.replyFailed)
+        #expect(talk.materialsReading == 1 && talk.failure == .reply)
         #expect(card.elapsed == 400)
     }
 
@@ -109,5 +109,56 @@ struct PickyMeetingPresentationBuilderVirtualTests {
         let steps = PickyMeetingCardPolicy.steps(for: progress)
         #expect(steps.count == 2 && steps.last?.state == .running)
         #expect(steps.last?.title == PickyMeetingCopy("meeting.card.step.summarize.running"))
+    }
+
+    /// The Host keeps a continued conversation's earlier notes and their read state until the new ones are written: the dock reads the
+    /// meetings it saw talking again as notes on their way, then as notes to read.
+    @Test func aContinuedConversationIsSummarizedAndReadyInTheDockLikeItsFirstNotes() {
+        func choose(_ meeting: PickyMeetingSummary, observed: inout Set<String>, continued: inout Set<String>) -> Builder.DockChoice? {
+            observed = Builder.observedMeetings(observed, after: [meeting])
+            continued = Builder.continuedConversations(continued, after: [meeting])
+            return Builder.dockChoice(
+                meetings: [meeting], observed: observed, openedFailures: [], handoverDeclined: [], continuedConversations: continued, now: now)
+        }
+        var observed: Set<String> = []
+        var continued: Set<String> = []
+        #expect(choose(virtual(.ready, hasNotes: true), observed: &observed, continued: &continued) == nil)
+        #expect(choose(virtual(.recording, hasNotes: true), observed: &observed, continued: &continued)?.meeting.status == .recording)
+
+        let summarizing = choose(virtual(.summarizing, hasNotes: true), observed: &observed, continued: &continued)
+        #expect(summarizing.flatMap { phase($0.meeting) } == .summarizing)
+        let ready = choose(virtual(.ready, hasNotes: true), observed: &observed, continued: &continued)
+        #expect(ready.flatMap { phase($0.meeting) } == .ready(actionCount: 0))
+
+        // Notes written again from the Hub for a conversation that did not talk in this run stay out of the dock.
+        var fresh: Set<String> = []
+        var none: Set<String> = []
+        #expect(choose(virtual(.summarizing, hasNotes: true), observed: &fresh, continued: &none) == nil)
+    }
+
+    /// An answer that came but could not be spoken is not "no answer came back": the status line says the voice failed.
+    @Test func theStatusLineSaysWhetherTheAnswerOrItsVoiceFailed() throws {
+        func status(_ failure: PickyConversationFailure) throws -> PickyVirtualMeetingStatus {
+            let conversation = PickyMeetingConversationSnapshot(lines: [], floor: .listening, elapsed: 10, failure: failure)
+            let card = try #require(Builder.card(
+                for: virtual(.recording), detail: nil, live: nil, groqFinishedMilliseconds: nil, pickleTitle: { _ in nil },
+                conversation: conversation, now: now))
+            guard case .conversation(let talk) = card.phase else { throw CardError.notAConversation }
+            return PickyVirtualMeetingPolicy.status(talk)
+        }
+        #expect(try status(.replyFailed(reason: "timeout")).copy.key == "meeting.virtual.failure.reply")
+        #expect(try status(.voiceFailed).copy.key == "meeting.virtual.failure.voice")
+        #expect(try status(.listeningFailed("x")).copy.key == "meeting.virtual.status.listening")
+    }
+
+    private enum CardError: Error { case notAConversation }
+
+    /// A conversation the user ended without a word has no notes: the done card says so instead of an empty body.
+    @Test func aConversationWithoutNotesSaysSoOnItsDoneCard() throws {
+        let summary = virtual(.ready, durationMs: 60_000)
+        let card = try #require(Builder.card(
+            for: summary, detail: PickyMeetingDetail(summary: summary), live: nil, groqFinishedMilliseconds: nil, pickleTitle: { _ in nil }, now: now))
+        guard case .done(let done) = card.phase else { Issue.record("not a done card"); return }
+        #expect(done.virtual?.hasNotes == false)
     }
 }

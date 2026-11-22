@@ -63,10 +63,23 @@ enum PickyMeetingPresentationBuilder {
             case .recording, .paused:
                 next.insert(meeting.id)
             case .transcribing, .waitingApp, .summarizing:
-                if meeting.hasNotes == true { next.remove(meeting.id) } else { next.insert(meeting.id) }
+                // A continued conversation keeps its earlier notes until the new ones replace them; it is not a rewrite.
+                if meeting.hasNotes != true { next.insert(meeting.id) } else if !meeting.isVirtual { next.remove(meeting.id) }
             case .planned, .ready, .failed:
                 break
             }
+        }
+        return next
+    }
+
+    /// Virtual meetings continued after they had notes (`continueVirtualMeeting`), seen talking since the app started. Their notes are
+    /// written again when the talk ends, and the Host keeps the notes' read state for a rewrite, so this set is what brings "정리하는
+    /// 중" and "정리됐어요" back to the dock for them (`continuedConversations` of `dockChoice`). The controller takes a meeting out once
+    /// the user saw its new notes on the card; a meeting the Host no longer lists leaves by itself.
+    static func continuedConversations(_ continued: Set<String>, after meetings: [PickyMeetingSummary]) -> Set<String> {
+        var next = continued.intersection(meetings.map(\.id))
+        for meeting in meetings where meeting.isVirtual && meeting.hasNotes == true && (meeting.status == .recording || meeting.status == .paused) {
+            next.insert(meeting.id)
         }
         return next
     }
@@ -82,6 +95,8 @@ enum PickyMeetingPresentationBuilder {
     ///   - upcomingLead: how long before its start a planned meeting shows (the settings' briefing lead time).
     ///   - openCardMeetingID: the meeting whose card is open. Its finished notes stay in the dock until the card closes, even
     ///     though opening the card read them; any other ready meeting leaves the dock once its notes are read.
+    ///   - continuedConversations: continued virtual meetings (`continuedConversations(_:after:)`): their notes being written again
+    ///     and the notes once written show like first notes.
     static func dockChoice(
         meetings: [PickyMeetingSummary],
         observed: Set<String>,
@@ -90,6 +105,7 @@ enum PickyMeetingPresentationBuilder {
         upcomingDismissed: Set<String> = [],
         upcomingLead: TimeInterval = TimeInterval(PickyMeetingSettings.defaultBriefingLeadMinutes * 60),
         openCardMeetingID: String? = nil,
+        continuedConversations: Set<String> = [],
         now: Date
     ) -> DockChoice? {
         if let recording = meetings.first(where: { $0.status == .recording || $0.status == .paused }) {
@@ -105,7 +121,7 @@ enum PickyMeetingPresentationBuilder {
             return DockChoice(meeting: upcoming, kind: .upcoming)
         }
         let processing = meetings
-            .filter { [.transcribing, .waitingApp, .summarizing].contains($0.status) && $0.hasNotes != true }
+            .filter { [.transcribing, .waitingApp, .summarizing].contains($0.status) && ($0.hasNotes != true || continuedConversations.contains($0.id)) }
             .max { $0.updatedAt < $1.updatedAt }
         if let processing { return DockChoice(meeting: processing, kind: .meeting) }
         // A failure asks for a retry, so it comes before notes that are only waiting to be read.
@@ -114,7 +130,10 @@ enum PickyMeetingPresentationBuilder {
             .max { $0.updatedAt < $1.updatedAt }
         if let failed { return DockChoice(meeting: failed, kind: .meeting) }
         let ready = meetings
-            .filter { $0.status == .ready && observed.contains($0.id) && ($0.hasUnreadNotes || $0.id == openCardMeetingID) }
+            .filter { meeting in
+                meeting.status == .ready && observed.contains(meeting.id)
+                    && (meeting.hasUnreadNotes || meeting.id == openCardMeetingID || continuedConversations.contains(meeting.id))
+            }
             .max { $0.updatedAt < $1.updatedAt }
         return ready.map { DockChoice(meeting: $0, kind: .meeting) }
     }
@@ -145,13 +164,15 @@ enum PickyMeetingPresentationBuilder {
         upcomingDismissed: Set<String> = [],
         upcomingLead: TimeInterval = TimeInterval(PickyMeetingSettings.defaultBriefingLeadMinutes * 60),
         openCardMeetingID: String? = nil,
+        continuedConversations: Set<String> = [],
         detectedCall: PickyDetectedCall?,
         dismissedCalls: Set<String>,
         now: Date
     ) -> DockRow? {
         let choice = dockChoice(
             meetings: meetings, observed: observed, openedFailures: openedFailures, handoverDeclined: handoverDeclined,
-            upcomingDismissed: upcomingDismissed, upcomingLead: upcomingLead, openCardMeetingID: openCardMeetingID, now: now
+            upcomingDismissed: upcomingDismissed, upcomingLead: upcomingLead, openCardMeetingID: openCardMeetingID,
+            continuedConversations: continuedConversations, now: now
         )
         if let choice, isLiveOrUpcoming(choice) { return .meeting(choice) }
         if let detectedCall, !dismissedCalls.contains(detectedCall.id) { return .detectedCall(detectedCall) }
@@ -287,10 +308,11 @@ enum PickyMeetingPresentationBuilder {
         let current = (conversation?.lines ?? []).map { line in
             PickyMeetingCardLine(id: "live-\(line.id)", speaker: line.speaker == .me ? .me : .them, text: line.text, isFinal: line.isFinal)
         }
-        let failed: Bool = switch conversation?.failure {
-        // The user did not hear an answer either way; the status line asks to say it again until the next turn clears it.
-        case .replyFailed?, .voiceFailed?: true
-        default: false
+        // The user did not hear an answer either way; the status line says which and asks to say it again until the next turn clears it.
+        let failure: PickyMeetingCardConversationFailure? = switch conversation?.failure {
+        case .replyFailed?: .reply
+        case .voiceFailed?: .voice
+        default: nil
         }
         return PickyMeetingCardConversation(
             personaName: meeting.virtualPersonaName ?? PickyMeetingPersonaLimits.noPersonaName,
@@ -298,7 +320,7 @@ enum PickyMeetingPresentationBuilder {
             floor: virtualFloor(meeting, conversation: conversation),
             lines: (conversation?.earlierLines ?? []) + current,
             materialsReading: detail?.materials.filter { $0.state == .reading }.count ?? 0,
-            replyFailed: failed
+            failure: failure
         )
     }
 
@@ -329,6 +351,7 @@ enum PickyMeetingPresentationBuilder {
         briefingBody: String? = nil,
         settings: PickyMeetingSettings? = nil,
         conversation: PickyMeetingConversationSnapshot? = nil,
+        isContinuing: Bool = false,
         now: Date
     ) -> PickyMeetingCardPresentation? {
         let attendees = (detail?.summary.event ?? meeting.event)?.attendees.map { $0.name.isEmpty ? ($0.email ?? "") : $0.name }.filter { !$0.isEmpty } ?? []
@@ -389,7 +412,9 @@ enum PickyMeetingPresentationBuilder {
             let virtual = meeting.isVirtual ? PickyMeetingCardVirtualDone(
                 personaName: meeting.virtualPersonaName ?? PickyMeetingPersonaLimits.noPersonaName,
                 minutes: virtualMinutes(meeting),
-                feedbackMarkdown: detail.notes?.shownFeedback
+                feedbackMarkdown: detail.notes?.shownFeedback,
+                hasNotes: detail.notes != nil,
+                isContinuing: isContinuing
             ) : nil
             return make(.done(PickyMeetingCardDone(
                 summaryMarkdown: summaryMarkdown(detail.notes),

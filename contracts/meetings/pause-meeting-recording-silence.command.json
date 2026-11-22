@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-pause-silence-001",
+  "protocolVersion": "2026-08-25",
+  "type": "pauseMeetingRecording",
+  "meetingId": "m_virtual01",
+  "reason": "silence"
+}

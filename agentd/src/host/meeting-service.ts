@@ -11,6 +11,8 @@ import type {
   MeetingDetail,
   MeetingEvent,
   MeetingExcludedSeries,
+  MeetingPersona,
+  MeetingReplier,
   MeetingSearchHit,
   MeetingSegment,
   MeetingSettings,
@@ -40,6 +42,7 @@ import type { MeetingMaterialReader } from "../domain/meeting-material.js";
 import { MeetingDocuments } from "./meeting-documents.js";
 import { MeetingPlanner, meetingSource, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
 import { MeetingSeriesExclusions, type MarkedCalendarListing } from "./meeting-series.js";
+import { MeetingVirtual } from "./meeting-virtual.js";
 import type { MeetingCommand } from "./meeting-protocol.js";
 import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
 import { flagUnclearSegments, readableSegments, type UnclearTextContext } from "./meeting-transcript-quality.js";
@@ -60,6 +63,8 @@ export interface MeetingsSnapshot {
   revision: number;
   meetings: MeetingSummary[];
   settings: MeetingSettings;
+  /** The personas a virtual meeting can be started with, oldest first. */
+  personas: MeetingPersona[];
 }
 
 /** One session connection that registered `meetings`. */
@@ -101,6 +106,8 @@ export interface MeetingCommandResult {
   calendarEvents?: MarkedCalendarListing;
   /** `setMeetingSeriesExcluded`, `listExcludedMeetingSeries`: the recurring events out of meeting mode. */
   excludedSeries?: MeetingExcludedSeries[];
+  /** The persona commands: every persona, in the list's order. */
+  personas?: MeetingPersona[];
 }
 
 export interface MeetingServiceOptions {
@@ -121,6 +128,8 @@ export interface MeetingServiceOptions {
   candidateFinder?: MeetingCandidateFinder;
   /** Reads a link a meeting's materials name, with a Task in the primary. Without it a link material says it could not be read. */
   materialReader?: MeetingMaterialReader;
+  /** Writes a virtual meeting's replies in the primary. Without it every reply fails at once with an `error` chunk. */
+  replier?: MeetingReplier;
   /** How long after `start` the links a stopped Host left unread are read again. */
   materialResumeDelayMs?: number;
   /** How often the calendar is read while the Host runs. */
@@ -200,6 +209,8 @@ export class MeetingService {
   private readonly series: MeetingSeriesExclusions;
   /** A meeting's action list and handing actions to Pickles (`meeting-actions.ts`). */
   private readonly actionList: MeetingActions;
+  /** Virtual meetings: personas, the talk's transcript, and the persona's replies (`meeting-virtual.ts`). */
+  private readonly virtual: MeetingVirtual;
 
   constructor(private readonly options: MeetingServiceOptions) {
     this.now = options.now ?? Date.now;
@@ -249,6 +260,21 @@ export class MeetingService {
         patch: (record, patch) => this.patch(record, patch),
         detail: (record) => this.detail(record),
         resolve: (reference) => this.resolve(reference),
+      },
+    });
+    this.virtual = new MeetingVirtual({
+      store: options.store, documents: this.documents, rootDir: options.rootDir, replier: options.replier, now: this.now, log: options.log,
+      port: {
+        worker: () => this.worker,
+        requireWorker: () => this.requireWorker(),
+        patch: (record, patch) => this.patch(record, patch),
+        detail: (record) => this.detail(record),
+        newId: () => this.newId(),
+        folder: (meetingId) => this.folderOf(meetingId).root,
+        captureEvent: (record, action, conversation) => this.captureEvent(record, action, conversation),
+        startSummary: (record) => this.startSummary(record),
+        abortSummary: (meetingId) => this.abortSummary(meetingId),
+        changed: () => { this.dirty = true; },
       },
     });
     this.importer = new MeetingImporter({
@@ -343,6 +369,7 @@ export class MeetingService {
     this.timer = undefined;
     this.planner.stop();
     this.documents.stop();
+    this.virtual.stopAll();
     for (const pending of this.summaries.values()) pending.controller.abort();
     this.summaries.clear();
     this.scheduledSummaries.clear();
@@ -361,7 +388,7 @@ export class MeetingService {
   }
 
   snapshot(): MeetingsSnapshot {
-    return { revision: this.store.revision(), meetings: this.sortedSummaries(this.store.listMeetings()), settings: this.store.settings() };
+    return { revision: this.store.revision(), meetings: this.sortedSummaries(this.store.listMeetings()), settings: this.store.settings(), personas: this.virtual.personas.list() };
   }
 
   /**
@@ -369,6 +396,8 @@ export class MeetingService {
    * being captured, so it can recover what a crash left, and gets the transcription it was missing.
    */
   attachWorker(worker: MeetingWorkerClient): void {
+    // Replies were being sent to the worker that went away; the app that registers now recovers its meetings instead.
+    if (this.worker !== worker) this.virtual.stopAll();
     this.worker = worker;
     void this.serialize(async () => {
       if (this.worker !== worker) return;
@@ -394,6 +423,7 @@ export class MeetingService {
   detachWorker(worker: MeetingWorkerClient): void {
     if (this.worker !== worker) return;
     this.worker = undefined;
+    this.virtual.stopAll();
     void this.serialize(async () => {
       if (this.worker) return;
       for (const record of this.store.meetingsWithStatus("transcribing")) {
@@ -434,7 +464,7 @@ export class MeetingService {
     searchMeetings: (command) => ({ hits: this.searchTranscripts(command) }),
 
     startMeetingRecording: async (command, context) => ({ meeting: await this.startRecording(command, context) }),
-    pauseMeetingRecording: (command, context) => ({ meeting: this.pauseOrResume(command.meetingId, "pause", context) }),
+    pauseMeetingRecording: (command, context) => ({ meeting: this.pauseOrResume(command.meetingId, "pause", context, command.reason) }),
     resumeMeetingRecording: (command, context) => ({ meeting: this.pauseOrResume(command.meetingId, "resume", context) }),
     stopMeetingRecording: (command) => ({ meeting: this.stopRecording(command.meetingId) }),
 
@@ -478,20 +508,24 @@ export class MeetingService {
     submitMeetingTranscript: (command) => this.transcriptSubmitted(command),
     failMeetingTranscript: (command) => this.transcriptFailed(command),
 
-    // Virtual meetings: placeholders of the contract commit; unit T1 (docs/virtual-meeting-implementation.md) replaces them.
-    startVirtualMeeting: () => this.virtualNotBuilt(),
-    continueVirtualMeeting: () => this.virtualNotBuilt(),
-    listMeetingPersonas: () => this.virtualNotBuilt(),
-    saveMeetingPersona: () => this.virtualNotBuilt(),
-    deleteMeetingPersona: () => this.virtualNotBuilt(),
-    seedMeetingPersonas: () => this.virtualNotBuilt(),
-    submitMeetingUtterance: () => this.virtualNotBuilt(),
-    reportMeetingSpoken: () => this.virtualNotBuilt(),
-    cancelMeetingReply: () => this.virtualNotBuilt(),
+    // Virtual meetings (`meeting-virtual.ts`): pause, resume, and end are the recording commands above.
+    startVirtualMeeting: async (command, context) => ({ meeting: await this.virtual.start(command, context.remote === true) }),
+    continueVirtualMeeting: (command, context) => ({ meeting: this.virtual.continue(command, this.resolve(command.meetingId), context.remote === true) }),
+    listMeetingPersonas: () => ({ personas: this.virtual.personas.list() }),
+    // The contract names the persona `id`, which is also the command's own id: every command carries one, so an id that is not a
+    // persona's adds one. Editing and deleting work when the client sends the persona's id as the command id (reported for unit T1).
+    saveMeetingPersona: (command) => this.personasChanged(() => this.virtual.personas.saveOrAdd(command.persona, command.id)),
+    deleteMeetingPersona: (command) => this.personasChanged(() => this.virtual.personas.delete(command.id)),
+    seedMeetingPersonas: (command) => this.personasChanged(() => this.virtual.personas.seed(command.personas)),
+    submitMeetingUtterance: (command) => { this.virtual.utterance(command); return {}; },
+    reportMeetingSpoken: (command) => { this.virtual.spoken(command); return {}; },
+    cancelMeetingReply: (command) => { this.virtual.cancel(command); return {}; },
   };
 
-  private virtualNotBuilt(): never {
-    throw new MeetingError("meetingInvalid", "Virtual meetings are not built yet.");
+  /** A persona command: the snapshot carries the list again when it changed, and the answer is the whole list. */
+  private personasChanged(change: () => unknown): MeetingCommandResult {
+    if (change() !== false) this.dirty = true;
+    return { personas: this.virtual.personas.list() };
   }
 
   private searchTranscripts(command: Extract<MeetingCommand, { type: "searchMeetings" }>): MeetingSearchHit[] {
@@ -667,6 +701,7 @@ export class MeetingService {
       autoRecord: record.autoRecord,
       ...(record.briefingItemId !== undefined ? { briefingItemId: record.briefingItemId } : {}),
       ...this.briefingProgress(record),
+      ...MeetingVirtual.summary(record),
       liveCandidates: record.liveCandidates ?? [],
       bytes: record.bytes,
       createdAt: iso(record.createdAt),
@@ -697,12 +732,13 @@ export class MeetingService {
         ...(audio.durationMs !== undefined ? { durationMs: audio.durationMs } : {}),
       })),
       folder: folder.root,
-      ...(notes ? { notes: { summary: notes.summary, decisions: notes.decisions, runId: notes.runId, createdAt: iso(notes.createdAt) } } : {}),
+      ...(notes ? { notes: { summary: notes.summary, decisions: notes.decisions, ...(notes.feedback !== undefined ? { feedback: notes.feedback } : {}), runId: notes.runId, createdAt: iso(notes.createdAt) } } : {}),
       actions: this.actionList.list(record.id),
       runs: this.store.runsFor(record.id).map(toRun),
       ...(record.memo ? { memo: record.memo } : {}),
       ...(record.context ? { context: record.context } : {}),
       materials: this.documents.materials(record.id),
+      ...MeetingVirtual.persona(record),
     };
   }
 
@@ -758,12 +794,12 @@ export class MeetingService {
       });
       this.dirty = true;
     }
-    worker.sendWorkerEvent({ type: "meetingCaptureRequested", meetingId: record.id, generation: record.generation, action: "start", folder: this.folderOf(record.id).root, title: record.title });
+    worker.sendWorkerEvent(this.captureEvent(record, "start"));
     this.log("meeting recording requested", { meetingId: record.id });
     return this.detail(record);
   }
 
-  private pauseOrResume(meetingId: string | undefined, action: "pause" | "resume", context: MeetingCommandContext): MeetingDetail {
+  private pauseOrResume(meetingId: string | undefined, action: "pause" | "resume", context: MeetingCommandContext, reason?: "silence"): MeetingDetail {
     // Resuming captures the Mac's audio again, so it is refused for the phone like a start.
     if (action === "resume" && context.remote) throw new MeetingError("meetingRemoteRefused", "A request from the phone cannot resume recording on the Mac. Resume it on the Mac.");
     const worker = this.requireWorker();
@@ -772,8 +808,13 @@ export class MeetingService {
     if (record.status !== "recording" && record.status !== "paused") throw new MeetingError("meetingWrongState", `The meeting is ${record.status}; only a recording meeting can be ${action}d.`);
     if (record.status === target) return this.detail(record);
     // The status follows the command at once; the worker's own `paused` and `resumed` reports only confirm it, so a late one cannot undo a newer command.
-    this.patch(record, { status: target });
-    worker.sendWorkerEvent({ type: "meetingCaptureRequested", meetingId: record.id, generation: record.generation, action, folder: this.folderOf(record.id).root, title: record.title });
+    // A virtual meeting's reply stops with a pause, and a resume answers the user's last words if nothing did (`NoUnanswered`).
+    this.patch(record, { status: target, ...(record.virtual ? { pausedBySilence: action === "pause" && reason === "silence" } : {}) });
+    const updated = this.store.getMeeting(record.id)!;
+    if (action === "pause") this.virtual.stopReply(record.id);
+    const answer = action === "resume" && this.virtual.pending(updated);
+    worker.sendWorkerEvent(this.captureEvent(updated, action, { replyPending: answer, offsetMs: 0 }));
+    if (answer) this.virtual.startReply(updated, updated.virtual!.lastTurn, false);
     return this.detail(this.store.getMeeting(record.id)!);
   }
 
@@ -790,8 +831,15 @@ export class MeetingService {
 
   /** The recording is handed to transcription: its status says so now, and the tracks follow with the worker's `finished` report. */
   private beginStop(record: MeetingRecord, worker: MeetingWorkerClient): void {
-    this.patch(record, { status: "transcribing", awaitingCapture: true, endedAt: this.now(), failure: null, waitReason: null, waitResumeAt: null });
-    worker.sendWorkerEvent({ type: "meetingCaptureRequested", meetingId: record.id, generation: record.generation, action: "stop", folder: this.folderOf(record.id).root, title: record.title });
+    this.virtual.stopReply(record.id);
+    this.patch(record, { status: "transcribing", awaitingCapture: true, endedAt: this.now(), failure: null, waitReason: null, waitResumeAt: null, ...(record.virtual ? { pausedBySilence: false } : {}) });
+    worker.sendWorkerEvent(this.captureEvent(this.store.getMeeting(record.id)!, "stop"));
+  }
+
+  /** `meetingCaptureRequested`; a virtual meeting's carries the `conversation` with every action. */
+  private captureEvent(record: MeetingRecord, action: "start" | "pause" | "resume" | "stop", conversation: { replyPending: boolean; offsetMs: number } = { replyPending: false, offsetMs: 0 }): Record<string, unknown> {
+    const talk = this.virtual.conversation(record, conversation.replyPending, conversation.offsetMs);
+    return { type: "meetingCaptureRequested", meetingId: record.id, generation: record.generation, action, folder: this.folderOf(record.id).root, title: record.title, ...(talk ? { conversation: talk } : {}) };
   }
 
   private activeOrNamed(meetingId: string | undefined): MeetingRecord {
@@ -819,10 +867,12 @@ export class MeetingService {
     if (record.status !== "recording" && record.status !== "paused" && !record.awaitingCapture) return {};
     switch (command.state) {
       case "started":
-        if (command.startedAt !== undefined) this.patch(record, { startedAt: Date.parse(command.startedAt) });
+        // A continued virtual meeting keeps the start of its first conversation.
+        if (command.startedAt !== undefined && !(record.virtual && record.generation > 1)) this.patch(record, { startedAt: Date.parse(command.startedAt) });
         break;
       case "failed":
-        this.patch(record, { status: "failed", awaitingCapture: false, failure: command.error ?? "The recording failed.", endedAt: record.endedAt ?? this.now() });
+        this.virtual.ended(record);
+        this.patch(record, { status: "failed", awaitingCapture: false, failure: command.error ?? "The recording failed.", endedAt: record.endedAt ?? this.now(), ...(record.virtual ? { pausedBySilence: false } : {}) });
         break;
       case "finished":
         await this.captureFinished(record, command);
@@ -840,6 +890,11 @@ export class MeetingService {
     const startedAt = command.startedAt !== undefined ? Date.parse(command.startedAt) : record.startedAt;
     const endedAt = command.endedAt !== undefined ? Date.parse(command.endedAt) : record.endedAt ?? this.now();
     const interrupted = command.interrupted === true;
+    // A virtual meeting's transcript was written while it ran: it goes to its notes, not to a transcriber.
+    if (record.virtual) {
+      this.virtual.finished(record, files, { startedAt, endedAt, interrupted });
+      return;
+    }
     if (files.length === 0) {
       this.patch(record, { status: "failed", awaitingCapture: false, failure: "No audio was captured.", endedAt, interrupted, ...(startedAt !== undefined ? { startedAt } : {}) });
       return;
@@ -1011,6 +1066,7 @@ export class MeetingService {
   }
 
   private retranscribe(record: MeetingRecord, transcriber: string): MeetingDetail {
+    if (record.virtual) throw new MeetingError("meetingWrongState", "A virtual meeting's transcript is the conversation itself. It cannot be transcribed again.");
     if (record.transcriber === TEXT_TRANSCRIBER) throw new MeetingError("meetingWrongState", "The meeting was imported as a text transcript. It has no audio to transcribe again.");
     if (record.status === "planned" || record.status === "recording" || record.status === "paused" || record.awaitingCapture) {
       throw new MeetingError("meetingWrongState", "The meeting has no finished recording to transcribe again.");
@@ -1087,6 +1143,7 @@ export class MeetingService {
       ...(record.memo ? { memo: record.memo } : {}),
       ...(record.context ? { context: record.context } : {}),
       ...this.documents.promptMaterials(record.id, { readOnly: true }),
+      ...this.virtual.summaryRequest(record),
     };
     this.abortSummary(record.id);
     const pending: PendingSummary = { token: (this.summaryCounter += 1), controller: new AbortController() };
@@ -1128,7 +1185,8 @@ export class MeetingService {
         this.mergeActions(record, result);
         const event = this.store.getEvent(meetingId);
         const title = result.suggestedTitle?.replace(/\s+/g, " ").trim();
-        this.store.saveNotes({ meetingId, summary: result.summary, decisions: result.decisions, runId, createdAt: now });
+        const feedback = record.virtual ? result.feedback?.trim() : undefined;
+        this.store.saveNotes({ meetingId, summary: result.summary, decisions: result.decisions, ...(feedback ? { feedback } : {}), runId, createdAt: now });
         this.store.updateMeeting(meetingId, {
           status: "ready", failure: null, updatedAt: now, liveCandidates: [], notesUnread: isRewrite ? record.notesUnread : true,
           ...(title && !record.titleSet && !event ? { title: title.slice(0, 300) } : {}),
@@ -1269,6 +1327,7 @@ export class MeetingService {
 
   private async remove(record: MeetingRecord, removal: { dismiss: boolean } = { dismiss: true }): Promise<void> {
     this.abortSummary(record.id);
+    this.virtual.ended(record);
     this.planner.forget(record.id);
     this.documents.forget(record.id);
     // A briefing that has not arrived is taken back with its meeting; a Google event the user removed is not planned again by the next sync.

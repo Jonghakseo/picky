@@ -1,0 +1,27 @@
+{
+  "id": "meeting-event-result-personas-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-22T06:00:00.100Z",
+  "type": "meetingCommandResult",
+  "commandId": "meeting-cmd-personas-001",
+  "personas": [
+    {
+      "id": "p_interview1",
+      "name": "까다로운 면접관",
+      "description": "시니어 채용 면접관. 답의 근거를 끝까지 파고들고, 모호한 답에는 구체적인 예를 다시 묻는다.",
+      "opens": "persona",
+      "feedback": "답의 구조와 근거, 말의 길이를 봐 줘",
+      "createdAt": "2026-11-22T06:00:00.000Z",
+      "updatedAt": "2026-11-22T06:00:00.000Z"
+    },
+    {
+      "id": "p_thinking01",
+      "name": "생각 정리 상대",
+      "description": "주제를 듣고 질문으로 생각을 정리하게 돕는다. 결론을 대신 내리지 않는다.",
+      "opens": "me",
+      "feedback": "",
+      "createdAt": "2026-11-22T06:00:00.000Z",
+      "updatedAt": "2026-11-22T07:10:00.000Z"
+    }
+  ]
+}

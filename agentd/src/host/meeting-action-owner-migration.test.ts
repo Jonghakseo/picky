@@ -49,7 +49,7 @@ it("turns every action's kind into an unknown owner and keeps the rest of the ac
   before.close();
 
   const after = new PickyDatabase(file);
-  expect(after.version()).toBe(33);
+  expect(after.version()).toBe(34);
   const store = new MeetingStore(after);
   expect(store.actionsFor("m_a").map(({ number, title, owner, ownerName, status, evidenceMs, quote, pickleSessionId }) => ({ number, title, owner, ownerName, status, evidenceMs, quote, pickleSessionId }))).toEqual([
     { number: 1, title: "kuanyu.chen: 결과 확인 시트 연동 테스트", owner: "unknown", ownerName: undefined, status: "open", evidenceMs: 1_458_000, quote: "일단 테스트 해 보겠습니다.", pickleSessionId: undefined },

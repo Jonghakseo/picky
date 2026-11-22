@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-virtual-continue-001",
+  "protocolVersion": "2026-08-25",
+  "type": "continueVirtualMeeting",
+  "meetingId": "m_virtual01",
+  "mode": "pushToTalk"
+}

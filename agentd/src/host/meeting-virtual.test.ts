@@ -366,6 +366,23 @@ describe("the talk", () => {
     expect((await detail(meeting.id)).virtual?.pausedBySilence).toBeUndefined();
   });
 
+  it("HWorkerBack: words the app sent just before it went away are written, and the app that comes back is not answered them", async () => {
+    const meeting = await start();
+    // The utterance waits in the line of changes while the app goes away and registers again (the model's UCrash, then workerBack).
+    clock += 1_000;
+    const sent = asWorker("submitMeetingUtterance", { meetingId: meeting.id, generation: generationOf(meeting.id), turn: 1, text: "마지막 말", startMs: clock, endMs: clock + 500 });
+    service.detachWorker(worker);
+    const back = new FakeWorker();
+    workers.push(back);
+    service.attachWorker(back);
+    await sent;
+
+    expect(await transcript(meeting.id)).toEqual(["me: 마지막 말"]);
+    expect(replier.calls).toHaveLength(0);
+    // It is answered when the recovered meeting is continued (NoUnanswered).
+    await expect.poll(() => back.ofType("meetingRecoveryRequested").length).toBe(1);
+  });
+
   it("only the worker may report the talk", async () => {
     const meeting = await start();
     expect(await code(call("submitMeetingUtterance", { meetingId: meeting.id, generation: 1, turn: 1, text: "x", startMs: 0, endMs: 1 }))).toBe("meetingCallerRejected");

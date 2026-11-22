@@ -226,14 +226,18 @@ export class MeetingVirtual {
 
   // MARK: The worker's reports
 
-  /** The user said something. Written while the meeting is live; while it records, it also answers this turn instead of the last. */
-  utterance(command: Command<"submitMeetingUtterance">): void {
+  /**
+   * The user said something. Written while the meeting is live; while it records, it also answers this turn instead of the last.
+   * `fromWorker` is false when the app that sent it went away before its turn in the line came and another registered since: the
+   * words stay, but the app now recovering the meeting is not sent a reply (VirtualTalk.tla, HWorkerBack after UCrash).
+   */
+  utterance(command: Command<"submitMeetingUtterance">, fromWorker = true): void {
     const record = this.live(command.meetingId, command.generation, "utterance");
     if (!record) return;
     this.write(record, { startMs: command.startMs, endMs: Math.max(command.startMs, command.endMs), speaker: "me", text: command.text.trim() || command.text });
     if (command.turn > record.virtual!.lastTurn) this.store.updateMeeting(record.id, { lastTurn: command.turn });
     this.stopReply(record.id);
-    if (record.status === "recording") this.startReply(this.store.getMeeting(record.id)!, command.turn, false);
+    if (record.status === "recording" && fromWorker) this.startReply(this.store.getMeeting(record.id)!, command.turn, false);
   }
 
   /** One sentence the user heard, to its end or until it was cut. */

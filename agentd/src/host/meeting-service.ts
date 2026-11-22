@@ -517,7 +517,7 @@ export class MeetingService {
     saveMeetingPersona: (command) => this.personasChanged(() => this.virtual.personas.save(command.persona, command.personaId)),
     deleteMeetingPersona: (command) => this.personasChanged(() => this.virtual.personas.delete(command.personaId)),
     seedMeetingPersonas: (command) => this.personasChanged(() => this.virtual.personas.seed(command.personas)),
-    submitMeetingUtterance: (command) => { this.virtual.utterance(command); return {}; },
+    submitMeetingUtterance: (command, context) => { this.virtual.utterance(command, context.worker === this.worker); return {}; },
     reportMeetingSpoken: (command) => { this.virtual.spoken(command); return {}; },
     cancelMeetingReply: (command) => { this.virtual.cancel(command); return {}; },
   };

@@ -233,9 +233,12 @@ struct PickyHubMeetingRow: View {
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
-    /// The small mark before the title: a calendar for a planned meeting, the red dot of a recording, the download arrow of an import.
+    /// The small mark before the title: a calendar for a planned meeting, the red dot of a recording, the download arrow of an import,
+    /// and the speech bubbles of a virtual meeting (red while the conversation runs).
     @ViewBuilder private var symbol: some View {
         switch (meeting.status, meeting.source) {
+        case (.recording, .virtual): rowGlyph("bubble.left.and.bubble.right.fill", PickyHubTheme.Colors.danger)
+        case (_, .virtual): rowGlyph("bubble.left.and.bubble.right", PickyHubTheme.Colors.textTertiary)
         case (.recording, _): rowGlyph("record.circle.fill", PickyHubTheme.Colors.danger)
         case (.paused, _): rowGlyph("pause.circle.fill", PickyHubTheme.Colors.textTertiary)
         case (.planned, _): rowGlyph("calendar", PickyHubTheme.Colors.textTertiary)

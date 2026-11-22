@@ -8,6 +8,12 @@
 //  is the page's business; this view only draws and reports. Layout and tokens follow the approved mockup
 //  (build/render-gallery/meeting-final-src/MeetingFinalMockup.swift, scenes 09 to 12).
 //
+//  A virtual meeting (a conversation with a persona) has "이어서 대화" on the tab row (the first entry of the "…" menu in the narrowest
+//  window), its feedback between the notes and the actions, the transcript with time and speaker above each line at every width, and
+//  an info tab of its own: the persona, the way of talking, the time, the transcription, and the recording. Nothing that belongs to a
+//  meeting the Mac heard (transcribing again, the speaker count, the calendar event, the attendees) shows for it. The virtual meeting
+//  mockup (.agents/skills/picky-swift-ui-mockup/references/virtual-meeting/, scenes 40 to 43) is the reference.
+//
 
 import SwiftUI
 
@@ -83,6 +89,8 @@ struct PickyHubMeetingDetailView: View {
         var summarizeScheduled: () -> Void = {}
         /// Gives the meeting a new title. Answers whether the Host took it, so the header can go back to the old one when not.
         var rename: (String) async -> Bool = { _ in false }
+        /// A finished virtual meeting: open the conversation again ("이어서 대화").
+        var continueVirtual: () -> Void = {}
     }
 
     let summary: PickyMeetingSummary
@@ -140,6 +148,14 @@ struct PickyHubMeetingDetailView: View {
                     PickyHubMeetingTabButton(titleKey: candidate.titleKey, isSelected: tab == candidate) { tab = candidate }
                 }
                 Spacer(minLength: 0)
+                // The narrowest window has no room for a third control beside the tabs: there it is the first entry of the menu.
+                if canContinue && !isCompact {
+                    PickyHubButton(
+                        title: "hub.meetings.virtual.continue", role: .secondary, systemImage: "bubble.left.and.bubble.right",
+                        isBusy: busy.contains(PickyHubMeetingsBusy.continueVirtual), action: actions.continueVirtual
+                    )
+                    .fixedSize()
+                }
                 PickyHubInboxQuietIconButton(title: L10n.t("hub.meetings.copyLink"), systemImage: didCopyLink ? "checkmark" : "link") {
                     actions.copyLink(nil)
                     didCopyLink = true
@@ -157,16 +173,21 @@ struct PickyHubMeetingDetailView: View {
     @ViewBuilder private var moreMenu: some View {
         let canSummarize = PickyHubMeetingsPresentation.canSummarizeAgain(summary)
         let canTranscribe = PickyHubMeetingsPresentation.canTranscribeAgain(summary, detail: detail)
-        if canSummarize || canTranscribe {
+        let continues = canContinue && isCompact
+        if canSummarize || canTranscribe || continues {
             PickyHubMeetingMoreMenu(
                 canSummarizeAgain: canSummarize,
                 canTranscribeAgain: canTranscribe,
-                isBusy: busy.contains(PickyHubMeetingsBusy.retry) || busy.contains(PickyHubMeetingsBusy.retranscribe),
+                isBusy: busy.contains(PickyHubMeetingsBusy.retry) || busy.contains(PickyHubMeetingsBusy.retranscribe)
+                    || busy.contains(PickyHubMeetingsBusy.continueVirtual),
                 onSummarizeAgain: actions.summarizeAgain,
-                onTranscribeAgain: actions.retranscribe
+                onTranscribeAgain: actions.retranscribe,
+                onContinue: continues ? actions.continueVirtual : nil
             )
         }
     }
+
+    private var canContinue: Bool { PickyHubVirtualMeetingPresentation.canContinue(summary) }
 
     private var shownTitle: String { savedTitle ?? summary.title }
 
@@ -245,13 +266,13 @@ struct PickyHubMeetingDetailView: View {
         }
     }
 
-    /// When the meeting was and who was there, on one line that wraps at the narrowest window.
+    /// When the meeting was and who was there (a virtual meeting: with whom and how), on one line that wraps at the narrowest window.
     private var meta: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "calendar")
+            Image(systemName: summary.isVirtual ? "bubble.left.and.bubble.right" : "calendar")
                 .pickyFont(size: PickyHubTheme.Typography.glyphSmall, weight: .medium)
                 .accessibilityHidden(true)
-            Text(verbatim: PickyHubMeetingsPresentation.headerMeta(summary))
+            Text(verbatim: summary.isVirtual ? PickyHubVirtualMeetingPresentation.headerMeta(summary) : PickyHubMeetingsPresentation.headerMeta(summary))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .pickyFont(size: PickyHubTheme.Typography.caption)
@@ -270,8 +291,11 @@ struct PickyHubMeetingDetailView: View {
                 actions: detail?.actions ?? [],
                 audioPaths: PickyHubMeetingsPresentation.hasAudio(summary, detail: detail) ? (detail?.audio.map(\.path) ?? []) : [],
                 focus: $transcriptFocus,
-                isCompact: isCompact,
+                // A virtual meeting puts time and speaker above each line at every width: the wide pane's 64pt speaker column cuts
+                // a persona's name. Its two voices are named as they speak, so there is nothing to name either.
+                isCompact: isCompact || summary.isVirtual,
                 busy: busy,
+                namesVoices: !summary.isVirtual,
                 load: actions.loadTranscript,
                 onUseTranscript: actions.useTranscript,
                 onCopyLink: { actions.copyLink($0) },
@@ -280,7 +304,7 @@ struct PickyHubMeetingDetailView: View {
                 isRewritingNotes: isRewritingNotes,
                 onSummarizeAgain: actions.summarizeAgain
             )
-        case .info: infoTab
+        case .info: if summary.isVirtual { virtualInfoTab } else { infoTab }
         }
     }
 
@@ -300,11 +324,17 @@ struct PickyHubMeetingDetailView: View {
     @ViewBuilder private var banner: some View {
         if summary.status == .recording {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                meetingBanner(PickyHubMeetingsPresentation.banner(summary, now: now ?? timeline.date, liveElapsed: actions.liveElapsed?()))
+                meetingBanner(bannerText(now: now ?? timeline.date, liveElapsed: actions.liveElapsed?()))
             }
         } else {
-            meetingBanner(PickyHubMeetingsPresentation.banner(summary))
+            meetingBanner(bannerText(now: now ?? Date(), liveElapsed: nil))
         }
+    }
+
+    private func bannerText(now: Date, liveElapsed: TimeInterval?) -> String? {
+        summary.isVirtual
+            ? PickyHubVirtualMeetingPresentation.banner(summary, now: now, liveElapsed: liveElapsed)
+            : PickyHubMeetingsPresentation.banner(summary, now: now, liveElapsed: liveElapsed)
     }
 
     @ViewBuilder private func meetingBanner(_ message: String?) -> some View {
@@ -348,6 +378,13 @@ struct PickyHubMeetingDetailView: View {
                 }
                 if let notes = detail?.notes {
                     PickyReadingText(blocks: PickyHubMeetingsPresentation.notesBlocks(notes), style: .hubReading)
+                    // A virtual meeting's feedback, between what was said and what to do.
+                    if summary.isVirtual, let feedback = notes.shownFeedback {
+                        VStack(alignment: .leading, spacing: 6) {
+                            sectionLabel(L10n.t("hub.meetings.virtual.feedback"))
+                            PickyReadingText(blocks: PickyReadingBlock.blocks(markdown: feedback), style: .hubReading)
+                        }
+                    }
                 } else if summary.status == .ready {
                     emptyNote("hub.meetings.notes.empty")
                 } else if summary.status == .planned {
@@ -683,6 +720,64 @@ struct PickyHubMeetingDetailView: View {
         }
     }
 
+    // MARK: 정보 of a virtual meeting
+
+    /// The facts of a conversation: with whom (and what that persona is like, as the meeting has it), how, when, who wrote the
+    /// transcript, and the recording with the way to delete it. The meeting itself is deleted below, as any meeting is.
+    private var virtualInfoTab: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                VStack(spacing: 0) {
+                    infoRow("hub.meetings.virtual.info.persona", value: summary.virtualPersonaName ?? PickyMeetingPersonaLimits.noPersonaName) {
+                        Text(verbatim: PickyHubVirtualMeetingPresentation.personaLine(description: detail?.persona?.description)
+                            ?? PickyHubVirtualMeetingPresentation.noPersonaLine)
+                            .pickyFont(size: PickyHubTheme.Typography.caption)
+                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let mode = summary.virtual?.mode {
+                        infoRow("hub.meetings.virtual.info.mode", value: PickyHubVirtualMeetingPresentation.modeName(mode))
+                    }
+                    infoRow("hub.meetings.info.time", value: timeValue)
+                    infoRow("hub.meetings.info.transcriber", value: PickyHubVirtualMeetingPresentation.transcriberValue(summary.virtual?.mode)) {
+                        Text(l10n: "hub.meetings.virtual.info.transcriber.hint")
+                            .pickyFont(size: PickyHubTheme.Typography.caption)
+                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    infoRow(
+                        "hub.meetings.virtual.info.recording", value: PickyHubVirtualMeetingPresentation.recordingValue(bytes: summary.bytes),
+                        isPlaceholder: summary.bytes == 0, showsDivider: false, hint: { EmptyView() }
+                    ) {
+                        if !isCapturing, !(detail?.audio.isEmpty ?? true) {
+                            PickyHubTextLink(title: "hub.meetings.deleteAudio", action: actions.deleteAudio)
+                                .fixedSize()
+                        }
+                    }
+                }
+                .padding(.horizontal, PickyHubTheme.Panel.inset)
+                .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                    PickyHubButton(
+                        title: "hub.meetings.delete", role: .danger, systemImage: "trash", isBusy: busy.contains(PickyHubMeetingsBusy.delete),
+                        isEnabled: !isCapturing, action: actions.deleteMeeting
+                    )
+                    .fixedSize()
+                    if isCapturing {
+                        Text(l10n: "hub.meetings.virtual.delete.talkingNote")
+                            .pickyFont(size: PickyHubTheme.Typography.caption)
+                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, PickyHubTheme.Spacing.field)
+            .pickyHubFocusRingClearance()
+        }
+        .pickyHubFocusRingClearanceOutset()
+    }
+
     @ViewBuilder private var deleteButtons: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
             HStack(spacing: PickyHubTheme.Spacing.related) {
@@ -734,6 +829,7 @@ enum PickyHubMeetingsBusy {
     static let rename = "rename"
     static let voiceName = "voiceName"
     static let briefing = "briefing"
+    static let continueVirtual = "continueVirtual"
 }
 
 // MARK: - Pieces
@@ -746,10 +842,15 @@ private struct PickyHubMeetingMoreMenu: View {
     let isBusy: Bool
     let onSummarizeAgain: () -> Void
     let onTranscribeAgain: (String) -> Void
+    /// A virtual meeting in the narrowest window: "이어서 대화" leads the menu, since the tab row has no room for its button.
+    var onContinue: (() -> Void)? = nil
     @State private var isHovering = false
 
     var body: some View {
         Menu {
+            if let onContinue {
+                Button(L10n.t("hub.meetings.virtual.continue"), systemImage: "bubble.left.and.bubble.right", action: onContinue)
+            }
             if canSummarizeAgain {
                 Button(L10n.t("hub.meetings.context.resummarize"), systemImage: "text.badge.checkmark", action: onSummarizeAgain)
             }

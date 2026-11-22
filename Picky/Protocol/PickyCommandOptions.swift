@@ -43,6 +43,8 @@ enum PickyCommandKind: String, Codable, Equatable {
 enum PickyCommandMode: String, Codable, Equatable {
     case all, exact
     case each, group
+    /// A virtual meeting's way of talking.
+    case pushToTalk, handsFree
 
     init(_ mode: PickyRuntimeModelScopeMode) {
         switch mode {

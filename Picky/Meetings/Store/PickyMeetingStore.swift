@@ -15,6 +15,11 @@
 //  Like the inbox, the store reads the meeting events from the agent client itself, and the app owns one instance for the Hub
 //  page, the settings, and the dock.
 //
+//  Virtual meetings (docs/virtual-meeting-implementation.md 6.4) add the personas of the snapshot and their commands, the start and
+//  the continue of a conversation, and the worker's side of a conversation: its utterances, the sentences it heard, and the
+//  cancels go to the Host from here, and the Host's reply sentences (`meetingReplyChunk`) reach the worker handler like its other
+//  requests. On the first snapshot of each connection the store offers the Host the starting personas; the Host takes them once.
+//
 
 import Combine
 import Foundation
@@ -26,6 +31,13 @@ protocol PickyMeetingWorkerHandling: AnyObject {
     func meetingTranscriptionRequested(_ request: PickyMeetingTranscriptionRequest)
     func meetingTranscriptionCancelled(_ request: PickyMeetingTranscriptionCancelRequest)
     func meetingRecoveryRequested(_ request: PickyMeetingRecoveryRequest)
+    /// A sentence (or the end) of a virtual meeting's reply. The capture request that started the conversation carries `conversation`.
+    func meetingReplyChunk(_ chunk: PickyMeetingReplyChunk)
+}
+
+extension PickyMeetingWorkerHandling {
+    /// A worker without a conversation engine has nothing to play.
+    func meetingReplyChunk(_ chunk: PickyMeetingReplyChunk) {}
 }
 
 /// The Host's answer to `importMeeting`.
@@ -47,6 +59,8 @@ final class PickyMeetingStore: ObservableObject {
         var log: (String) -> Void
         /// How long a command waits for the Host's answer. Importing copies the file first, so this is not short.
         var commandTimeout: Duration = .seconds(90)
+        /// The personas offered to the Host on each connection's first snapshot (the Host takes them once). Empty sends nothing.
+        var personaSeeds: () -> [PickyMeetingPersonaInput] = { [] }
 
         /// Sends nothing: for a Hub that has no connection (unit tests, renders).
         static let inert = Environment(send: { _ in }, log: { _ in })
@@ -54,6 +68,8 @@ final class PickyMeetingStore: ObservableObject {
 
     /// The Host's list, in the order it sent: the recording one first, then newest first.
     @Published private(set) var meetings: [PickyMeetingSummary] = []
+    /// The personas a virtual meeting can be started with, in the Host's order.
+    @Published private(set) var personas: [PickyMeetingPersona] = []
     /// The Host's meeting settings; nil until its first snapshot.
     @Published private(set) var settings: PickyMeetingSettings?
     /// True once the Host's first snapshot of this connection arrived, so a page can tell "no meetings" from "not loaded yet".
@@ -71,6 +87,8 @@ final class PickyMeetingStore: ObservableObject {
 
     private let environment: Environment
     private var lastRevision = -1
+    /// The starting personas were offered on this connection.
+    private var offeredPersonaSeeds = false
     private var waitingWorkerEvents: [PickyMeetingEvent] = []
     private var pending: [String: PendingCommand] = [:]
     /// Meetings whose detail is being asked for, so one selection does not ask twice.
@@ -97,7 +115,7 @@ final class PickyMeetingStore: ObservableObject {
     /// A store that sends through `client` and follows its events. Subscribe before the connection starts: the Host sends
     /// the first snapshot as soon as the app registers.
     convenience init(client: any PickyAgentClient, log: @escaping (String) -> Void) {
-        self.init(environment: .init(send: { [client] in try await client.send($0) }, log: log))
+        self.init(environment: .init(send: { [client] in try await client.send($0) }, log: log, personaSeeds: { PickyMeetingPersonaSeeds.current() }))
         let events = client.events
         observation = Task { @MainActor [weak self] in
             for await event in events {
@@ -121,6 +139,8 @@ final class PickyMeetingStore: ObservableObject {
 
     /// The meeting being captured, recording or paused. The Host allows one.
     var recordingMeeting: PickyMeetingSummary? { meetings.first { $0.status == .recording || $0.status == .paused } }
+
+    func persona(id: String) -> PickyMeetingPersona? { personas.first { $0.id == id } }
 
     func meeting(id: String) -> PickyMeetingSummary? { meetings.first { $0.id == id } }
 
@@ -162,6 +182,8 @@ final class PickyMeetingStore: ObservableObject {
     private func reset() {
         failAllPending(.disconnected)
         meetings = []
+        personas = []
+        offeredPersonaSeeds = false
         settings = nil
         hasSnapshot = false
         details = [:]
@@ -176,7 +198,7 @@ final class PickyMeetingStore: ObservableObject {
         switch event {
         case .snapshot(let snapshot): apply(snapshot)
         case .commandResult(let result): apply(result)
-        case .captureRequested, .transcriptionRequested, .transcriptionCancelled, .recoveryRequested: deliverToWorker(event)
+        case .captureRequested, .transcriptionRequested, .transcriptionCancelled, .recoveryRequested, .replyChunk: deliverToWorker(event)
         }
     }
 
@@ -184,8 +206,10 @@ final class PickyMeetingStore: ObservableObject {
         guard snapshot.revision >= lastRevision else { return }
         lastRevision = snapshot.revision
         meetings = snapshot.meetings
+        personas = snapshot.personas
         settings = snapshot.settings
         hasSnapshot = true
+        offerPersonaSeedsIfNeeded()
         let known = Set(snapshot.meetings.map(\.id))
         details = details.filter { known.contains($0.key) }
         let unread = Set(snapshot.meetings.filter(\.hasUnreadNotes).map(\.id))
@@ -204,6 +228,7 @@ final class PickyMeetingStore: ObservableObject {
             }
         }
         if let settings = result.settings { self.settings = settings }
+        if let personas = result.personas { self.personas = personas }
         resolve(result.commandId, with: .success(result))
     }
 
@@ -228,6 +253,7 @@ final class PickyMeetingStore: ObservableObject {
         case .transcriptionRequested(let request): worker.meetingTranscriptionRequested(request)
         case .transcriptionCancelled(let request): worker.meetingTranscriptionCancelled(request)
         case .recoveryRequested(let request): worker.meetingRecoveryRequested(request)
+        case .replyChunk(let chunk): worker.meetingReplyChunk(chunk)
         case .snapshot, .commandResult: break
         }
     }
@@ -260,6 +286,22 @@ final class PickyMeetingStore: ObservableObject {
     /// The final live lines since the last report, for the Host to look for promises in. Only the worker sends it, about every two minutes.
     func reportLiveText(_ meetingID: String, generation: Int, lines: [PickyMeetingLiveTextLine]) async throws {
         try await enqueue(.reportMeetingLiveText(meetingID, generation: generation, lines: lines)).value
+    }
+
+    /// A virtual meeting's worker: the user said (or typed) something as `turn`. While the meeting records the Host stops the reply
+    /// it was writing and starts the reply to this turn.
+    func submitUtterance(_ meetingID: String, generation: Int, turn: Int, text: String, startMs: Int, endMs: Int, typed: Bool = false) async throws {
+        try await enqueue(.submitMeetingUtterance(meetingID, generation: generation, turn: turn, text: text, startMs: startMs, endMs: endMs, typed: typed)).value
+    }
+
+    /// A virtual meeting's worker: one sentence of the persona the user heard, to its end or until it was cut.
+    func reportSpoken(_ meetingID: String, generation: Int, turn: Int, text: String, startMs: Int, endMs: Int, interrupted: Bool = false) async throws {
+        try await enqueue(.reportMeetingSpoken(meetingID, generation: generation, turn: turn, text: text, startMs: startMs, endMs: endMs, interrupted: interrupted)).value
+    }
+
+    /// A virtual meeting's worker: the user talked over the reply to `turn`.
+    func cancelReply(_ meetingID: String, generation: Int, turn: Int) async throws {
+        try await enqueue(.cancelMeetingReply(meetingID, generation: generation, turn: turn)).value
     }
 
     /// `retryAt`: Groq's share is used up; the Host shows the wait and asks again at that time.
@@ -323,9 +365,10 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireMeeting(try await perform(.startMeetingRecording(meetingId: meetingID, title: title, event: event, switchRecording: switchRecording)))
     }
 
+    /// `reason: .silence`: a hands-free virtual meeting pauses itself after a long silence (only its worker sends this).
     @discardableResult
-    func pauseRecording(_ meetingID: String? = nil) async throws -> PickyMeetingDetail {
-        try Self.requireMeeting(try await perform(.pauseMeetingRecording(meetingID)))
+    func pauseRecording(_ meetingID: String? = nil, reason: PickyMeetingPauseReason? = nil) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.pauseMeetingRecording(meetingID, reason: reason)))
     }
 
     @discardableResult
@@ -336,6 +379,64 @@ final class PickyMeetingStore: ObservableObject {
     @discardableResult
     func stopRecording(_ meetingID: String? = nil) async throws -> PickyMeetingDetail {
         try Self.requireMeeting(try await perform(.stopMeetingRecording(meetingID)))
+    }
+
+    // MARK: - Virtual meetings
+
+    /// Starts a virtual meeting now with `title` as its agenda, with a saved persona, a one-time one (`savePersona` keeps it in the
+    /// list too), or with neither Picky as itself. The Host refuses while another meeting records (`meetingRecordingBusy`; there is no
+    /// switch) and without the worker (`meetingNoWorker`).
+    @discardableResult
+    func startVirtual(
+        title: String, personaID: String? = nil, persona: PickyMeetingPersonaInput? = nil, savePersona: Bool = false, context: String? = nil,
+        materials: [String] = [], mode: PickyMeetingTalkMode
+    ) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.startVirtualMeeting(
+            title: title, personaId: personaID, persona: persona, savePersona: savePersona, context: context, materials: materials, mode: mode)))
+    }
+
+    /// Opens a finished virtual meeting again; it records as a new generation and ending it writes the notes again.
+    @discardableResult
+    func continueVirtual(_ meetingID: String, mode: PickyMeetingTalkMode? = nil) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.continueVirtualMeeting(meetingID, mode: mode)))
+    }
+
+    @discardableResult
+    func listPersonas() async throws -> [PickyMeetingPersona] {
+        try Self.requirePersonas(try await perform(.listMeetingPersonas()))
+    }
+
+    /// Adds a persona, or with `personaID` changes one. Answers every persona.
+    @discardableResult
+    func savePersona(_ persona: PickyMeetingPersonaInput, personaID: String? = nil) async throws -> [PickyMeetingPersona] {
+        try Self.requirePersonas(try await perform(.saveMeetingPersona(persona, personaId: personaID)))
+    }
+
+    /// Deletes a persona. Meetings already held with it keep the persona they had.
+    @discardableResult
+    func deletePersona(_ personaID: String) async throws -> [PickyMeetingPersona] {
+        try Self.requirePersonas(try await perform(.deleteMeetingPersona(personaID)))
+    }
+
+    /// Offers the starting personas. The Host takes them the first time only.
+    @discardableResult
+    func seedPersonas(_ personas: [PickyMeetingPersonaInput]) async throws -> [PickyMeetingPersona] {
+        try Self.requirePersonas(try await perform(.seedMeetingPersonas(personas)))
+    }
+
+    private func offerPersonaSeedsIfNeeded() {
+        guard !offeredPersonaSeeds else { return }
+        offeredPersonaSeeds = true
+        let seeds = environment.personaSeeds()
+        guard !seeds.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            do {
+                _ = try await self?.seedPersonas(seeds)
+            } catch {
+                // The Host keeps its list; the next connection offers the seeds again.
+                self?.environment.log("meeting personas not seeded: \(error)")
+            }
+        }
     }
 
     // MARK: - Importing
@@ -590,6 +691,11 @@ final class PickyMeetingStore: ObservableObject {
     private static func requireMeeting(_ result: PickyMeetingCommandResult) throws -> PickyMeetingDetail {
         guard let meeting = result.meeting else { throw PickyMeetingCommandError.malformedResult }
         return meeting
+    }
+
+    private static func requirePersonas(_ result: PickyMeetingCommandResult) throws -> [PickyMeetingPersona] {
+        guard let personas = result.personas else { throw PickyMeetingCommandError.malformedResult }
+        return personas
     }
 
     private static func requireActions(_ result: PickyMeetingCommandResult) throws -> [PickyMeetingAction] {

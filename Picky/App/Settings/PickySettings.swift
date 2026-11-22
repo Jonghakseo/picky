@@ -743,6 +743,8 @@ struct PickySettings: Codable, Equatable {
     /// Inbox choices of this Mac; see `PickyInboxSettings`. Files from before the inbox decode to the defaults; files 0.20.7 and
     /// 0.20.8-beta.1 wrote keep them under `reminders` (`LegacyCodingKeys`).
     var inbox: PickyInboxSettings
+    /// The virtual meeting start sheet's last choices; see `PickyVirtualMeetingSettings`. Files from before decode to the defaults.
+    var virtualMeeting = PickyVirtualMeetingSettings.defaults
     /// User-chosen display name of the always-on main agent. Picky stays the
     /// product name; this value is display data only (never an identifier).
     /// Malformed stored values read as `Picky` without writing. An explicit
@@ -1224,6 +1226,7 @@ struct PickySettings: Codable, Equatable {
         case dockLayout
         case remoteAccess
         case inbox
+        case virtualMeeting
         case mainAgentDisplayName
         case mainAgentNameSetupCompleted
         case onboardingProgress
@@ -1356,6 +1359,7 @@ struct PickySettings: Codable, Equatable {
         inbox = (try? container.decodeIfPresent(PickyInboxSettings.self, forKey: .inbox))
             ?? (try? decoder.container(keyedBy: LegacyCodingKeys.self).decodeIfPresent(PickyInboxSettings.self, forKey: .reminders))
             ?? defaults.inbox
+        virtualMeeting = (try? container.decodeIfPresent(PickyVirtualMeetingSettings.self, forKey: .virtualMeeting)) ?? defaults.virtualMeeting
         // Only the name may be malformed without losing the rest of the file:
         // a missing, wrong-typed, or policy-violating value displays as `Picky`
         // and is never rewritten until the user saves a name.

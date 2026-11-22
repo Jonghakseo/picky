@@ -712,6 +712,7 @@ private extension PickyEventEnvelope {
             case .transcriptionRequested(let request): return "type=meetingTranscriptionRequested id=\(id) meeting=\(request.meetingId) generation=\(request.generation) run=\(request.runId) files=\(request.audio.count)"
             case .transcriptionCancelled(let request): return "type=meetingTranscriptionCancelled id=\(id) meeting=\(request.meetingId) run=\(request.runId ?? "all")"
             case .recoveryRequested(let request): return "type=meetingRecoveryRequested id=\(id) meetings=\(request.meetings.count)"
+            case .replyChunk(let chunk): return "type=meetingReplyChunk id=\(id) meeting=\(chunk.meetingId) generation=\(chunk.generation) turn=\(chunk.turn) index=\(chunk.index) kind=\(chunk.kind.rawValue)"
             }
         case .vault(let event):
             // Item names and targets are the user's own words, and the one event that carries a value (`valueStoreRequested`) must never

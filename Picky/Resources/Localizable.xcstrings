@@ -75136,13 +75136,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The audio device stopped. End the conversation, then continue it."
+            "value": "The audio device stopped, so the conversation ended. What you said so far is kept."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "소리 장치가 멈췄어요. 대화를 끝낸 뒤 이어서 대화해 보세요."
+            "value": "소리 장치가 멈춰서 대화를 끝냈어요. 지금까지 나눈 대화는 남아 있어요."
           }
         }
       }
@@ -76801,6 +76801,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "더 이야기하면 끝난 뒤 정리를 다시 써요."
+          }
+        }
+      }
+    },
+    "meeting.virtual.status.preparing": {
+      "comment": "Status line of a virtual meeting card while the conversation engine gets ready (the first hands-free talk downloads speech recognition first). The microphone is still closed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting ready"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "준비하는 중이에요"
+          }
+        }
+      }
+    },
+    "meeting.virtual.dock.preparing": {
+      "comment": "Dock row of a virtual meeting while the conversation engine gets ready. %@: elapsed time, e.g. 00:03.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Getting ready"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 준비하는 중이에요"
+          }
+        }
+      }
+    },
+    "meeting.virtual.dock.failed": {
+      "comment": "Dock row of a virtual meeting that failed. A click opens the Hub's meeting page, which says what failed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish the conversation"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화를 마치지 못했어요"
+          }
+        }
+      }
+    },
+    "meeting.virtual.card.continue.note.first": {
+      "comment": "Beside \"Continue Conversation\" on a finished virtual meeting card that has no notes because the user said nothing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue the conversation and notes are written when it ends."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이어서 대화하면 끝난 뒤 정리해요."
+          }
+        }
+      }
+    },
+    "hub.meetings.virtual.personas.limit": {
+      "comment": "Under the persona list and the start sheet's save checkbox when the list is full, so New Persona and saving are off. %lld: the most personas Picky keeps (50).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can keep up to %lld personas. Delete one to make a new one."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상대는 %lld개까지 둘 수 있어요. 하나를 지운 뒤 만들어 주세요."
           }
         }
       }

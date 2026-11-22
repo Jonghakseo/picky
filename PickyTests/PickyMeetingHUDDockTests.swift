@@ -270,6 +270,25 @@ struct PickyMeetingHUDDockTests {
         }
     }
 
+    /// Before the engine listens (the first hands-free talk downloads speech recognition), the row is gray with a clock and says it is
+    /// getting ready; ending and pausing are already there.
+    @Test func aConversationGettingReadyIsGrayAndSaysSo() {
+        for mode: PickyVirtualMeetingMode in [.handsFree, .pushToTalk] {
+            let row = talk(.preparing, mode: mode)
+            #expect(row.tone == .neutral, "\(mode)")
+            #expect(row.glyph == .waiting, "\(mode)")
+            #expect(row.detail == .text(PickyMeetingCopy("meeting.virtual.dock.preparing", .string("12:41"))), "\(mode)")
+            #expect(row.buttons.map(\.role) == [.stop, .pause], "\(mode)")
+        }
+    }
+
+    @Test func aFailedConversationsRowSpeaksOfTheConversation() {
+        let row = content(.conversationFailed)
+        #expect(row.detail == .text(PickyMeetingCopy("meeting.virtual.dock.failed")))
+        #expect(row.tone == content(.failed).tone && row.glyph == .failed)
+        #expect(row.buttons.isEmpty && row.allActions.map(\.role) == [.open])
+    }
+
     @Test func voiceOverGetsTheConversationButtonsAndOpenWithTheirIcons() {
         let running = talk(.speaking, words: "근거가 뭔가요?")
         #expect(running.allActions.map(\.role) == [.stop, .pause, .open])

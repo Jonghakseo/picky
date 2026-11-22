@@ -29,6 +29,13 @@ final class PickyHubVirtualMeetingFlow {
         var id: UUID?
     }
 
+    /// The persona editor last opened: which persona it changes (nil for a new one) and which dialog it is.
+    private struct PendingEdit {
+        let persona: PickyMeetingPersona?
+        let shown: Shown
+        let draft: PickyHubVirtualMeetingStartDraft
+    }
+
     /// The delete confirmation on screen: which persona, whether its command runs, and which dialog it is.
     private struct PendingDelete {
         let persona: PickyMeetingPersona
@@ -41,6 +48,7 @@ final class PickyHubVirtualMeetingFlow {
     private let store: PickyMeetingStore
     private let environment: Environment
     private var pendingDelete: PendingDelete?
+    private var pendingEdit: PendingEdit?
 
     init(modalHost: PickyHubModalHost, store: PickyMeetingStore, environment: Environment) {
         self.modalHost = modalHost
@@ -50,9 +58,11 @@ final class PickyHubVirtualMeetingFlow {
 
     // MARK: - Start sheet
 
-    /// Opens the start sheet, on the draft it had when 상대 관리 took its place, or on the choices the user started with last.
+    /// Opens the start sheet, on the draft it had when 상대 관리 took its place, or on the choices the user started with last. A persona
+    /// chosen in the draft and deleted in 상대 관리 meanwhile leaves the choice on Picky: the sheet was not on screen to see it go.
     @discardableResult
     func presentStart(_ existing: PickyHubVirtualMeetingStartDraft? = nil) -> PickyHubVirtualMeetingStartDraft {
+        existing?.reconcile(with: store.personas)
         let draft = existing ?? PickyHubVirtualMeetingStartDraft(
             remembered: environment.remembered(), personas: store.personas, handsFreeAvailable: environment.handsFreeAvailable)
         let store = store
@@ -63,10 +73,7 @@ final class PickyHubVirtualMeetingFlow {
                     draft: draft,
                     personas: personas,
                     handsFreeAvailable: handsFreeAvailable,
-                    onManagePersonas: { [self] in
-                        draft.personaFailure = nil
-                        presentPersonaManager(returningTo: draft)
-                    },
+                    onManagePersonas: { [self] in managePersonas(from: draft) },
                     onCancel: { [self] in modalHost.dismiss() },
                     onStart: { [self] arguments in start(arguments, draft: draft) }
                 )
@@ -102,6 +109,14 @@ final class PickyHubVirtualMeetingFlow {
 
     // MARK: - 상대 관리
 
+    /// The start sheet's "상대 관리". Off while the start is on its way: the sheet has to be there to close once it goes through, and
+    /// closing 상대 관리 would bring back the sheet of a conversation that already started.
+    func managePersonas(from draft: PickyHubVirtualMeetingStartDraft) {
+        guard !draft.isStarting else { return }
+        draft.personaFailure = nil
+        presentPersonaManager(returningTo: draft)
+    }
+
     /// 상대 관리, in the start sheet's place; closing it brings the sheet back with what was written in it.
     func presentPersonaManager(returningTo draft: PickyHubVirtualMeetingStartDraft) {
         let store = store
@@ -124,10 +139,11 @@ final class PickyHubVirtualMeetingFlow {
         }
     }
 
-    /// The persona editor, in 상대 관리's place. Saving goes back to 상대 관리 when the editor is still up.
+    /// The persona editor, in 상대 관리's place.
     func presentPersonaEditor(_ persona: PickyMeetingPersona?, returningTo draft: PickyHubVirtualMeetingStartDraft) {
         draft.personaFailure = nil
         let shown = Shown()
+        pendingEdit = PendingEdit(persona: persona, shown: shown, draft: draft)
         let back: () -> Void = { [self] in presentPersonaManager(returningTo: draft) }
         shown.id = modalHost.present(
             width: 520,
@@ -137,21 +153,33 @@ final class PickyHubVirtualMeetingFlow {
             PickyHubMeetingPersonaEditorSheet(
                 persona: persona,
                 onCancel: back,
-                onSave: { [self] input in
-                    do {
-                        _ = try await store.savePersona(input, personaID: persona?.id)
-                        if isShown(shown.id) { presentPersonaManager(returningTo: draft) }
-                        return true
-                    } catch {
-                        return false
-                    }
-                },
+                onSave: { [self] input in await saveEditedPersona(input) },
                 onDelete: persona.map { persona in { [self] in presentPersonaDelete(persona, returningTo: draft) } }
             )
         }
     }
 
-    /// The delete confirmation, in 상대 관리's place. While the command runs its button says so and takes no second press.
+    /// The editor's "저장". Back in 상대 관리 when the editor is still up. A failure is said by the editor while it is up; once it was left
+    /// (Esc back to 상대 관리), in 상대 관리, or on the page when that is gone too.
+    func saveEditedPersona(_ input: PickyMeetingPersonaInput) async -> Bool {
+        guard let pending = pendingEdit else { return false }
+        let shown = pending.shown, draft = pending.draft
+        do {
+            _ = try await store.savePersona(input, personaID: pending.persona?.id)
+            if isShown(shown.id) { presentPersonaManager(returningTo: draft) }
+            return true
+        } catch {
+            if !isShown(shown.id) {
+                let failure = L10n.t("hub.meetings.virtual.persona.saveFailed")
+                draft.personaFailure = failure
+                if !isShown(draft.managerPresentationID) { environment.notice(failure) }
+            }
+            return false
+        }
+    }
+
+    /// The delete confirmation, in 상대 관리's place. While the command runs its button says so and takes no second press, and Esc and a
+    /// click outside do nothing, as its Cancel is off.
     func presentPersonaDelete(_ persona: PickyMeetingPersona, returningTo draft: PickyHubVirtualMeetingStartDraft) {
         draft.personaFailure = nil
         let shown = Shown()
@@ -159,7 +187,8 @@ final class PickyHubVirtualMeetingFlow {
         pendingDelete = PendingDelete(persona: persona, progress: progress, shown: shown, draft: draft)
         let back: () -> Void = { [self] in presentPersonaManager(returningTo: draft) }
         shown.id = modalHost.present(
-            width: 420, accessibilityLabel: L10n.t("hub.meetings.virtual.persona.delete.confirm.title", persona.name), onRequestDismiss: back
+            width: 420, accessibilityLabel: L10n.t("hub.meetings.virtual.persona.delete.confirm.title", persona.name),
+            onRequestDismiss: { if !progress.isDeleting { back() } }
         ) {
             PickyHubVirtualMeetingDeleteProgressReader(progress: progress) { isDeleting in
                 PickyHubMeetingPersonaDeleteDialog(

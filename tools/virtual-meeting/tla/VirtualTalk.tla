@@ -18,20 +18,26 @@
 EXTENDS Naturals, Sequences
 
 CONSTANTS
-  MODE,        \* "draft" | "tagged" | "full", see below
+  MODE,        \* "draft" | "tagged" | "settled" | "full", see below
   OPENS,       \* the persona speaks first
-  MAX_TURN, MAX_SENT, MAX_PAUSE, MAX_CONT, MAX_CRASH, MAX_QUEUE
+  MAX_TURN, MAX_SENT, MAX_PAUSE, MAX_RESUME, MAX_CONT, MAX_CRASH, MAX_QUEUE
 
 \* "draft":  the first design. A reply's sentences carry no turn; the Host keeps writing a reply through a pause; after the
 \*           user asked to end, the Host takes no more reports; a resume or a continue never starts a reply.
 \* "tagged": sentences carry their turn and the app drops another turn's; a pause cancels the reply being written; reports
 \*           are taken until the app says the capture finished.
-\* "full":   "tagged", and a resume or a continue answers the user's last utterance when nothing answered it, or asks again for
-\*           the persona's opening when it opens the meeting and nothing is in the transcript yet.
+\* "settled": "tagged", a resume or a continue answers the user's last utterance when nothing answered it, or asks again for
+\*           the persona's opening when it opens the meeting and nothing is in the transcript yet; and the app, told to pause or
+\*           end while it listens, first finishes what it was hearing and sends it as an utterance (self-healing cycle 1). A
+\*           resume or a continue sets the app's turn to the Host's.
+\* "full":   "settled", and a resume or a continue keeps the app's own turn when it is past the Host's (an utterance finished
+\*           while pausing that the Host did not have yet when it sent the resume) and waits for that turn's reply.
 TurnTag == MODE # "draft"
 CancelOnPause == MODE # "draft"
 ReportsWhileStopping == MODE # "draft"
-PendingOnResume == MODE = "full"
+PendingOnResume == MODE \in {"settled", "full"}
+SettleOnPause == MODE \in {"settled", "full"}
+KeepOwnTurn == MODE = "full"
 
 VARIABLES
   hStatus,    \* "recording" | "paused" | "stopping" | "ready"
@@ -47,10 +53,10 @@ VARIABLES
   oErr,       \* ghost: the opening's reply failed in front of the user
   toHost, toApp,
   heard,      \* ghost: per turn, how many sentences the user heard (to the end, or until cut)
-  pauses, conts, crashes,
+  pauses, resumes, conts, crashes,
   stale       \* ghost: the app played a sentence that answers another turn
 
-vars == <<hStatus, hGen, hTurn, hOn, hRTurn, hRSent, tr, aState, aGen, aTurn, aQueued, aDone, aErr, oErr, toHost, toApp, heard, pauses, conts, crashes, stale>>
+vars == <<hStatus, hGen, hTurn, hOn, hRTurn, hRSent, tr, aState, aGen, aTurn, aQueued, aDone, aErr, oErr, toHost, toApp, heard, pauses, resumes, conts, crashes, stale>>
 
 Turns == 0..MAX_TURN
 Msg(k, g, t, x) == [k |-> k, g |-> g, t |-> t, x |-> x]
@@ -66,14 +72,14 @@ Init ==
   /\ aState = "off" /\ aGen = 0 /\ aTurn = 0 /\ aQueued = 0 /\ aDone = FALSE /\ aErr = 0 /\ oErr = FALSE
   /\ toHost = <<>> /\ toApp = <<Msg("start", 1, 0, OPENS)>>
   /\ heard = [t \in Turns |-> 0]
-  /\ pauses = 0 /\ conts = 0 /\ crashes = 0 /\ stale = FALSE
+  /\ pauses = 0 /\ resumes = 0 /\ conts = 0 /\ crashes = 0 /\ stale = FALSE
 
 \* ---------------------------------------------------------------- the Host
 HostTake(k) == toHost # <<>> /\ Head(toHost).k = k
 Rest == Tail(toHost)
 hUnchangedReply == UNCHANGED <<hOn, hRTurn, hRSent>>
 aUnchanged == UNCHANGED <<aState, aGen, aTurn, aQueued, aDone, aErr, oErr, heard, stale>>
-counters == <<pauses, conts, crashes>>
+counters == <<pauses, resumes, conts, crashes>>
 
 \* submitMeetingUtterance: the words are kept whenever the meeting is still live (they are in the recording); a reply is
 \* started only while it records.
@@ -189,30 +195,42 @@ Talking == aState \in {"thinking", "speaking"}
 CutReport == IF aState = "speaking" /\ aQueued > 0 THEN <<Msg("spoken", aGen, aTurn, TRUE)>> ELSE <<>>
 CutHeard == IF aState = "speaking" /\ aQueued > 0 THEN [heard EXCEPT ![aTurn] = @ + 1] ELSE heard
 
+\* The turn and state a resume or a continue leaves the app in. The app's own turn past the Host's is an utterance it finished while
+\* pausing that reached the Host after the Host sent this; the Host answers it when it arrives, so the app keeps that turn and waits.
+TakeTurn(m) ==
+  IF KeepOwnTurn /\ aTurn > m.t THEN aTurn' = aTurn /\ aState' = "thinking"
+  ELSE aTurn' = m.t /\ aState' = IF m.x THEN "thinking" ELSE "listening"
+
 AStart ==
   /\ AppTake("start")
   /\ LET m == Head(toApp) IN
-     /\ aGen' = m.g /\ aTurn' = m.t
-     /\ aState' = IF m.x THEN "thinking" ELSE "listening"
+     /\ aGen' = m.g /\ TakeTurn(m)
   /\ aQueued' = 0 /\ aDone' = FALSE /\ aErr' = 0 /\ oErr' = FALSE
   /\ toApp' = Tail(toApp)
   /\ UNCHANGED <<toHost, heard, stale, counters>> /\ hUnchanged
+
+\* Told to pause or end while listening, the app finishes what it was hearing first: the user may have been in the middle of a
+\* line, which goes out as an utterance before `rest` (or there was nothing, and nothing goes out).
+SettleThen(rest) ==
+  IF SettleOnPause /\ aState = "listening" /\ aTurn < MAX_TURN
+  THEN \/ aTurn' = aTurn + 1 /\ toHost' = toHost \o <<Msg("utter", aGen, aTurn + 1, FALSE)>> \o rest
+       \/ aTurn' = aTurn /\ toHost' = toHost \o rest
+  ELSE aTurn' = aTurn /\ toHost' = toHost \o rest
 
 APauseReq ==
   /\ AppTake("pauseReq")
   /\ toApp' = Tail(toApp)
   /\ IF aState \in {"listening", "thinking", "speaking"} THEN
-       /\ toHost' = toHost \o CutReport /\ heard' = CutHeard
+       /\ SettleThen(CutReport) /\ heard' = CutHeard
        /\ aState' = "paused" /\ aQueued' = 0 /\ aDone' = FALSE
-     ELSE UNCHANGED <<toHost, heard, aState, aQueued, aDone>>
-  /\ UNCHANGED <<aGen, aTurn, aErr, oErr, stale, counters>> /\ hUnchanged
+     ELSE UNCHANGED <<toHost, heard, aState, aTurn, aQueued, aDone>>
+  /\ UNCHANGED <<aGen, aErr, oErr, stale, counters>> /\ hUnchanged
 
 AResumeReq ==
   /\ AppTake("resumeReq")
   /\ toApp' = Tail(toApp)
   /\ IF aState = "paused" THEN
-       LET m == Head(toApp) IN
-       /\ aTurn' = m.t /\ aState' = IF m.x THEN "thinking" ELSE "listening"
+       /\ TakeTurn(Head(toApp))
        /\ aQueued' = 0 /\ aDone' = FALSE
      ELSE UNCHANGED <<aTurn, aState, aQueued, aDone>>
   /\ UNCHANGED <<aGen, aErr, oErr, toHost, heard, stale, counters>> /\ hUnchanged
@@ -221,11 +239,11 @@ AStopReq ==
   /\ AppTake("stopReq")
   /\ toApp' = Tail(toApp)
   /\ IF aState # "off" THEN
-       /\ toHost' = toHost \o CutReport \o <<Msg("finished", aGen, aTurn, FALSE)>>
+       /\ SettleThen(CutReport \o <<Msg("finished", aGen, 0, FALSE)>>)
        /\ heard' = CutHeard
        /\ aState' = "off" /\ aQueued' = 0 /\ aDone' = FALSE
-     ELSE UNCHANGED <<toHost, heard, aState, aQueued, aDone>>
-  /\ UNCHANGED <<aGen, aTurn, aErr, oErr, stale, counters>> /\ hUnchanged
+     ELSE UNCHANGED <<toHost, heard, aState, aTurn, aQueued, aDone>>
+  /\ UNCHANGED <<aGen, aErr, oErr, stale, counters>> /\ hUnchanged
 
 Accepts(m) == m.g = aGen /\ Talking /\ (~TurnTag \/ m.t = aTurn)
 
@@ -293,11 +311,12 @@ UCutIn ==
 UPause ==
   /\ pauses < MAX_PAUSE /\ aState \in {"listening", "thinking", "speaking"}
   /\ pauses' = pauses + 1 /\ toHost' = Append(toHost, Msg("pause", 0, 0, FALSE))
-  /\ UNCHANGED <<conts, crashes, toApp>> /\ aUnchanged /\ hUnchanged
+  /\ UNCHANGED <<resumes, conts, crashes, toApp>> /\ aUnchanged /\ hUnchanged
+\* The screen turns its resume button on from the Host's state, so the user can press it while the app is still pausing.
 UResume ==
-  /\ aState = "paused" /\ toHost = <<>>
-  /\ toHost' = Append(toHost, Msg("resume", 0, 0, FALSE))
-  /\ UNCHANGED <<counters, toApp>> /\ aUnchanged /\ hUnchanged
+  /\ resumes < MAX_RESUME /\ hStatus = "paused"
+  /\ resumes' = resumes + 1 /\ toHost' = Append(toHost, Msg("resume", 0, 0, FALSE))
+  /\ UNCHANGED <<pauses, conts, crashes, toApp>> /\ aUnchanged /\ hUnchanged
 UStop ==
   /\ aState # "off" /\ hStatus \in {"recording", "paused"} /\ toHost = <<>>
   /\ toHost' = Append(toHost, Msg("stop", 0, 0, FALSE))
@@ -305,7 +324,7 @@ UStop ==
 UContinue ==
   /\ conts < MAX_CONT /\ hStatus = "ready" /\ aState = "off" /\ toHost = <<>> /\ toApp = <<>>
   /\ conts' = conts + 1 /\ toHost' = Append(toHost, Msg("continue", 0, 0, FALSE))
-  /\ UNCHANGED <<pauses, crashes, toApp>> /\ aUnchanged /\ hUnchanged
+  /\ UNCHANGED <<pauses, resumes, crashes, toApp>> /\ aUnchanged /\ hUnchanged
 
 \* The app goes away. What it had sent still arrives; what was on its way to it is lost. When it is back it registers as the worker.
 UCrash ==
@@ -313,7 +332,7 @@ UCrash ==
   /\ crashes' = crashes + 1
   /\ aState' = "off" /\ aQueued' = 0 /\ aDone' = FALSE
   /\ toApp' = <<>> /\ toHost' = Append(toHost, Msg("workerBack", 0, 0, FALSE))
-  /\ UNCHANGED <<pauses, conts, aGen, aTurn, aErr, oErr, heard, stale>> /\ hUnchanged
+  /\ UNCHANGED <<pauses, resumes, conts, aGen, aTurn, aErr, oErr, heard, stale>> /\ hUnchanged
 
 Next ==
   \/ HUtter \/ HSpoken \/ HCancel \/ HPause \/ HResume \/ HStop \/ HFinished \/ HContinue \/ HWorkerBack

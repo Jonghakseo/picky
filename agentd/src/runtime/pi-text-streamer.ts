@@ -49,6 +49,16 @@ function contextMessages(model: StreamModel, messages: readonly RuntimeStreamMes
     : { role: "user", content: [{ type: "text", text: message.text }], timestamp: 0 });
 }
 
+/**
+ * The reasoning level to ask for. Left out, it means off: the providers then turn thinking off. A model that cannot turn it off
+ * (`thinkingLevelMap.off === null`) would instead get its provider's default, so it is asked for `minimal`, which Pi raises to the
+ * lowest level the model has.
+ */
+function reasoningFor(model: StreamModel, thinking: ThinkingLevel | undefined): Exclude<ThinkingLevel, "off"> | undefined {
+  if (thinking !== undefined && thinking !== "off") return thinking;
+  return model.reasoning && model.thinkingLevelMap?.off === null ? "minimal" : undefined;
+}
+
 type StreamInput = Parameters<RuntimeTextStreamer["stream"]>[0];
 
 /** What one reply did, for its log line and its ending. */
@@ -131,7 +141,7 @@ export class PiTextStreamer implements RuntimeTextStreamer {
       }
       const model = await modelFromServices(services, choice.pattern);
       if (model && services.modelRuntime.hasConfiguredAuth(model.provider)) {
-        return { services, model, reasoning: choice.thinking === "off" ? undefined : choice.thinking };
+        return { services, model, reasoning: reasoningFor(model, choice.thinking) };
       }
       this.services = undefined;
       if (attempt >= 1) throw new Error(`The model ${choice.pattern} is not available. Sign in to its provider or choose another model in Settings.`);

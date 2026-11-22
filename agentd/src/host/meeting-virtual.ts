@@ -182,8 +182,11 @@ export class MeetingVirtual {
       }
     } catch (error) {
       // A material refused (an empty one, or more than a meeting keeps) fails the start. The meeting was not started on the app yet; left
-      // `recording`, it would hold the microphone for every later start (`meetingRecordingBusy`).
+      // `recording`, it would hold the microphone for every later start (`meetingRecordingBusy`). A persona this start saved goes too:
+      // left, trying again would save a second one of the same name, and `--persona <name>` would no longer find one.
       await this.port.discard(this.store.getMeeting(id) ?? record);
+      const savedNow = command.savePersona && command.personaId === undefined ? persona.id : undefined;
+      if (savedNow !== undefined && this.personas.delete(savedNow)) this.port.changed();
       throw error;
     }
     record = this.store.getMeeting(id)!;

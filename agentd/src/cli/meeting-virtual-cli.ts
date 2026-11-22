@@ -36,6 +36,7 @@ function limited(value: string, flag: string, max: number): string {
 export interface VirtualStartOptions {
   persona?: string;
   personaPrompt?: string;
+  personaName?: string;
   savePersona?: string;
   context?: string;
   material?: string[];
@@ -49,25 +50,34 @@ export interface VirtualStartInput {
   personaRef?: string;
 }
 
+/** The one-time persona of `--persona-prompt`, named by `--persona-name` or `--save-persona` (without a name the Host calls it Picky). */
+function readOneTimePersona(options: VirtualStartOptions): { description: string; name?: string } | undefined {
+  if (options.persona !== undefined && options.personaPrompt !== undefined) throw new MeetingCliInputError("Pass --persona or --persona-prompt, not both");
+  if (options.personaPrompt === undefined) {
+    if (options.savePersona !== undefined) throw new MeetingCliInputError("--save-persona names the persona of --persona-prompt: pass both");
+    if (options.personaName !== undefined) throw new MeetingCliInputError("--persona-name names the persona of --persona-prompt: pass both");
+    return undefined;
+  }
+  if (options.personaName !== undefined && options.savePersona !== undefined) throw new MeetingCliInputError("--save-persona already names the persona: drop --persona-name");
+  const named = options.savePersona !== undefined ? { flag: "--save-persona", value: options.savePersona } : options.personaName !== undefined ? { flag: "--persona-name", value: options.personaName } : undefined;
+  return {
+    description: limited(options.personaPrompt, "--persona-prompt", MEETING_PERSONA_DESCRIPTION_MAX_CHARS),
+    ...(named ? { name: limited(named.value, named.flag, MEETING_PERSONA_NAME_MAX_CHARS) } : {}),
+  };
+}
+
 /** Checks every flag before anything is sent. */
 export function readVirtualStart(agenda: string, options: VirtualStartOptions, callerContext?: PickyCliCallerContext): VirtualStartInput {
-  if (options.persona !== undefined && options.personaPrompt !== undefined) throw new MeetingCliInputError("Pass --persona or --persona-prompt, not both");
-  if (options.savePersona !== undefined && options.personaPrompt === undefined) throw new MeetingCliInputError("--save-persona names the persona of --persona-prompt: pass both");
+  const persona = readOneTimePersona(options);
   const materials = (options.material ?? []).map((material) => limited(material, "--material", MEETING_MATERIAL_TEXT_MAX_CHARS));
   if (materials.length > MATERIALS_MAX) throw new MeetingCliInputError(`At most ${MATERIALS_MAX} --material`);
-  const persona = options.personaPrompt !== undefined
-    ? {
-      description: limited(options.personaPrompt, "--persona-prompt", MEETING_PERSONA_DESCRIPTION_MAX_CHARS),
-      ...(options.savePersona !== undefined ? { name: limited(options.savePersona, "--save-persona", MEETING_PERSONA_NAME_MAX_CHARS) } : {}),
-    }
-    : undefined;
   return {
     frame: {
       type: "startVirtualMeeting",
       title: limited(agenda, "<agenda>", AGENDA_MAX_CHARS),
       ...(persona ? { persona } : {}),
       ...(options.savePersona !== undefined ? { savePersona: true } : {}),
-      ...(options.context !== undefined ? { context: limited(options.context, "--context", CONTEXT_MAX_CHARS) } : {}),
+      ...(options.context !== undefined ? { contextText: limited(options.context, "--context", CONTEXT_MAX_CHARS) } : {}),
       ...(materials.length > 0 ? { materials } : {}),
       mode: options.mode !== undefined ? parseTalkMode(options.mode) : "pushToTalk",
       ...(callerContext ? { callerContext } : {}),
@@ -120,7 +130,7 @@ export function readPersonaFields(name: string, options: PersonaSaveOptions): Pe
 export function buildPersonaSaveCommand(fields: PersonaFields, existing?: MeetingPersona): MeetingFrame {
   return {
     type: "saveMeetingPersona",
-    ...(existing ? { id: existing.id } : {}),
+    ...(existing ? { personaId: existing.id } : {}),
     persona: {
       name: fields.name,
       description: fields.description ?? existing?.description ?? "",
@@ -203,6 +213,7 @@ export function registerVirtualMeetingCommands({ program, exec, steps, caller }:
     .description("Start a virtual meeting now: a spoken one-on-one conversation in the Picky app with a persona (or Picky as itself) about <agenda>. The conversation runs in a session of its own that sees nothing of the one starting it, so write what it needs to know into --context. Refused when it was asked for from the phone, without the Picky app, and while another meeting records. Pause, resume, and end it with meeting-record-pause, meeting-record-resume, and meeting-record-stop; the notes and feedback follow the end.")
     .option("--persona <name>", "Talk with this saved persona (a name or id from meeting-personas). Without it and --persona-prompt, Picky talks as itself")
     .option("--persona-prompt <text>", "A persona for this meeting only: who it is, how it talks, what it presses on")
+    .option("--persona-name <name>", "What the --persona-prompt persona is called in the app and the transcript (without it, Picky). Give one: \"Strict CFO\", not \"Picky\"")
     .option("--save-persona <name>", "Also keep the --persona-prompt persona in the list under this name")
     .option("--context <text>", "What the conversation should know beforehand: the situation, who is who, what the user wants out of it (at most 4000 characters). A link in it is read as a material")
     .option("--material <link or text>", "A material to read before and during the talk: a link Picky reads, or a text kept as written. Repeat for several", collect, [] as string[])
@@ -211,7 +222,7 @@ export function registerVirtualMeetingCommands({ program, exec, steps, caller }:
     .addHelpText("after", `
 Examples:
   $ picky meeting-virtual-start "Pricing hypothesis for the Pro plan" --persona "Devil's advocate" --context "We plan to raise Pro from 10 to 15 dollars because..."
-  $ picky meeting-virtual-start "Mock interview: backend engineer" --persona-prompt "A strict hiring manager who asks follow-up questions" --material https://example.com/job
+  $ picky meeting-virtual-start "Mock interview: backend engineer" --persona-prompt "A strict hiring manager who asks follow-up questions" --persona-name "Hiring manager" --material https://example.com/job
 `)
     .action(async (agenda: string, options: VirtualStartOptions & { json?: boolean }) => {
       await steps(options.json, () => readVirtualStart(agenda, options, caller().callerContext), async (start, ask) => {
@@ -266,7 +277,7 @@ Examples:
     .action(async (ref: string, options: { json?: boolean }) => {
       await steps(options.json, () => requireText(ref, "<persona>"), async (given, ask) => {
         const persona = findPersona(personasOf(await ask({ type: "listMeetingPersonas" })), given);
-        return await ask({ type: "deleteMeetingPersona", id: persona.id });
+        return await ask({ type: "deleteMeetingPersona", personaId: persona.id });
       }, (result) => `Persona removed\n${describePersonas(personasOf(result))}`);
     });
 }

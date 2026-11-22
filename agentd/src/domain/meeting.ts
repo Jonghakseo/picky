@@ -22,14 +22,84 @@ export const MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS = 2000;
 export const MeetingStatusSchema = z.enum(["planned", "recording", "paused", "transcribing", "waitingApp", "summarizing", "ready", "failed"]);
 export type MeetingStatus = z.infer<typeof MeetingStatusSchema>;
 
-export const MeetingSourceSchema = z.enum(["recorded", "imported", "planned"]);
+/**
+ * `virtual`: a spoken conversation with Picky wearing a persona (docs/virtual-meeting-plan.md). It records like a `recorded` meeting
+ * (`recording`/`paused`), its transcript is written while it runs, and it goes from the end of the capture straight to `summarizing`.
+ */
+export const MeetingSourceSchema = z.enum(["recorded", "imported", "planned", "virtual"]);
 export type MeetingSource = z.infer<typeof MeetingSourceSchema>;
 
 /** `apple` (on-device) or `groq:<model>`. */
 export const MeetingTranscriberSchema = z.string().regex(/^(apple|groq:[a-z0-9.\-]+)$/);
 
 /** Who made a transcript run: a transcriber, or `file` for a transcript the user imported as text (txt, md, srt, vtt). */
-export const MeetingRunTranscriberSchema = z.union([MeetingTranscriberSchema, z.literal("file")]);
+export const MeetingRunTranscriberSchema = z.union([MeetingTranscriberSchema, z.literal("file"), z.literal("virtual")]);
+
+// ---- Virtual meetings (docs/virtual-meeting-plan.md, docs/virtual-meeting-implementation.md) ----
+
+/** How the user talks in a virtual meeting: holding the voice shortcut, or just speaking (the app finds the end of speech). */
+export const MeetingTalkModeSchema = z.enum(["pushToTalk", "handsFree"]);
+export type MeetingTalkMode = z.infer<typeof MeetingTalkModeSchema>;
+
+export const MEETING_PERSONA_NAME_MAX_CHARS = 60;
+export const MEETING_PERSONA_DESCRIPTION_MAX_CHARS = 2000;
+export const MEETING_PERSONA_FEEDBACK_MAX_CHARS = 1000;
+/** The name a virtual meeting's other side has when the user chose no persona: Picky talks as itself. */
+export const MEETING_NO_PERSONA_NAME = "Picky";
+
+/** Who opens the conversation: the persona (it hears the agenda and asks first) or the user. */
+export const MeetingPersonaOpensSchema = z.enum(["persona", "me"]);
+
+/** What the user writes of a persona. */
+export const MeetingPersonaInputSchema = z.object({
+  name: z.string().min(1).max(MEETING_PERSONA_NAME_MAX_CHARS),
+  /** Character, way of speaking, what it presses on. It becomes part of the conversation's system prompt. */
+  description: z.string().min(1).max(MEETING_PERSONA_DESCRIPTION_MAX_CHARS),
+  opens: MeetingPersonaOpensSchema.default("persona"),
+  /** What the feedback after the meeting looks at. Empty: what went well and what to change. */
+  feedback: z.string().max(MEETING_PERSONA_FEEDBACK_MAX_CHARS).default(""),
+});
+export type MeetingPersonaInput = z.infer<typeof MeetingPersonaInputSchema>;
+
+/**
+ * A persona the user can talk with. The six the list starts with are only seeded once (`seedMeetingPersonas`): from then on every
+ * persona is the user's own to edit or delete, and a deleted one does not come back.
+ */
+export const MeetingPersonaSchema = MeetingPersonaInputSchema.extend({
+  id: z.string().min(1).max(64),
+  createdAt: isoTimestamp,
+  updatedAt: isoTimestamp,
+});
+export type MeetingPersona = z.infer<typeof MeetingPersonaSchema>;
+
+/** What lists show of a virtual meeting. */
+export const MeetingVirtualSchema = z.object({
+  /** The persona's name as it was when the meeting started, or `MEETING_NO_PERSONA_NAME`. Transcripts name the other side by it. */
+  personaName: z.string().min(1).max(MEETING_PERSONA_NAME_MAX_CHARS),
+  mode: MeetingTalkModeSchema,
+  /** The meeting is paused because nobody spoke for a while (hands-free), not because the user paused it. */
+  pausedBySilence: z.boolean().optional(),
+});
+export type MeetingVirtual = z.infer<typeof MeetingVirtualSchema>;
+
+/**
+ * The persona of one virtual meeting, copied when the meeting started: editing or deleting the persona later leaves the meeting as it
+ * was. `description` is empty when the user chose no persona.
+ */
+export const MeetingVirtualPersonaSchema = z.object({
+  /** The persona it was copied from; absent for a one-time persona and for no persona. */
+  id: z.string().max(64).optional(),
+  description: z.string().max(MEETING_PERSONA_DESCRIPTION_MAX_CHARS),
+  opens: MeetingPersonaOpensSchema,
+  feedback: z.string().max(MEETING_PERSONA_FEEDBACK_MAX_CHARS),
+});
+export type MeetingVirtualPersona = z.infer<typeof MeetingVirtualPersonaSchema>;
+
+/**
+ * A virtual meeting's transcript, by the fields a recorded meeting's has: the user's lines have `speaker: "me"`, the persona's have
+ * `voice: MEETING_PERSONA_VOICE`, and the run names that voice after the persona (`voiceNames`).
+ */
+export const MEETING_PERSONA_VOICE = 1;
 
 /** `self`: the user, as the calendar marks them on their own events. The Hub shows them as 나 and the summary knows the user by them. */
 export const MeetingAttendeeSchema = z.object({ name: z.string().min(1).max(200), email: z.string().max(320).optional(), self: z.boolean().optional() });
@@ -210,6 +280,8 @@ export const MeetingSummarySchema = z.object({
   briefingWriting: z.object({ since: isoTimestamp }).optional(),
   /** The last briefing run for this planned meeting failed, and why; gone when the next one starts. Absent from older Hosts. */
   briefingFailure: z.object({ at: isoTimestamp, reason: z.string() }).optional(),
+  /** Only on a `virtual` meeting: who the user talks with and how. */
+  virtual: MeetingVirtualSchema.optional(),
   /** While recording: promises the live transcript suggests so far, newest last (at most 20). Cleared when the notes are written. */
   liveCandidates: z.array(z.object({ atMs: z.number().int().nonnegative(), title: z.string().min(1).max(300) })).max(20).default([]),
   bytes: z.number().int().nonnegative(),
@@ -222,6 +294,8 @@ export const MeetingNotesSchema = z.object({
   /** Markdown: a short summary, then what was decided. */
   summary: z.string(),
   decisions: z.array(z.string()),
+  /** Markdown, only for a virtual meeting: how the user did, as the persona's feedback instructions ask. */
+  feedback: z.string().optional(),
   runId: z.string(),
   createdAt: isoTimestamp,
 });
@@ -294,6 +368,8 @@ export const MeetingDetailSchema = MeetingSummarySchema.extend({
   context: z.string().optional(),
   /** The meeting's materials (자료), oldest first: links Picky read and texts the user wrote, for its briefing and its notes (`meeting-material.ts`). */
   materials: z.array(MeetingMaterialSchema).default([]),
+  /** Only on a `virtual` meeting: the persona as the meeting has it. */
+  persona: MeetingVirtualPersonaSchema.optional(),
 });
 export type MeetingDetail = z.infer<typeof MeetingDetailSchema>;
 
@@ -349,6 +425,11 @@ export interface MeetingSummaryRequest {
   context?: string;
   /** The meeting's materials that have a text: background the notes may connect to what was said. */
   materials?: MeetingPromptMaterial[];
+  /**
+   * A virtual meeting: the transcript is the user talking with this persona (`speaker-1`), and the result carries `feedback` written
+   * as `feedback` asks (empty: what went well and what to change).
+   */
+  virtual?: { personaName: string; description: string; feedback: string };
 }
 
 export const MeetingSummaryActionSchema = z.object({
@@ -365,12 +446,41 @@ export const MeetingSummaryResultSchema = z.object({
   summary: z.string(),
   decisions: z.array(z.string()),
   actions: z.array(MeetingSummaryActionSchema),
+  /** Markdown feedback to the user; only asked of a virtual meeting's summary. */
+  feedback: z.string().max(4000).optional(),
 });
 export type MeetingSummaryResult = z.infer<typeof MeetingSummaryResultSchema>;
 
 /** The Host's way to the primary's summarizer (`host/meeting-summary-link.ts`). Rejects when the primary is not reachable. */
 export interface MeetingSummarizer {
   summarize(request: MeetingSummaryRequest, signal?: AbortSignal): Promise<MeetingSummaryResult>;
+}
+
+/** What the Host gives the primary to write the persona's next words in a virtual meeting (`replyVirtualMeeting`). */
+export interface MeetingReplyRequest {
+  meetingId: string;
+  /** The agenda. */
+  title: string;
+  persona: { name: string; description: string };
+  mode: MeetingTalkMode;
+  /** What the user told beforehand (`setMeetingContext`) and wrote down (`setMeetingMemo`). */
+  context?: string;
+  memo?: string;
+  /** The meeting's materials that have a text. One read after the conversation began joins the next request. */
+  materials?: MeetingPromptMaterial[];
+  /** The conversation so far, oldest first. Consecutive lines of one side are already joined. */
+  history: Array<{ speaker: "me" | "persona"; text: string }>;
+  /** The persona speaks first: `history` is empty and there is no utterance to answer. */
+  opening: boolean;
+}
+
+/**
+ * The Host's way to the primary's conversation model (`host/meeting-reply-link.ts`). `onSentence` gets the reply a sentence at a time,
+ * in order, as it is written; the promise resolves after the last one and rejects when the model fails or the primary is unreachable.
+ * Aborting `signal` stops the reply: nothing more is delivered, and the promise rejects with the abort.
+ */
+export interface MeetingReplier {
+  reply(request: MeetingReplyRequest, onSentence: (text: string) => void, signal?: AbortSignal): Promise<void>;
 }
 
 /** One event from the connected calendar, as the primary reads it (step 2 calendar sync). */

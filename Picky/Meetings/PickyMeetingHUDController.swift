@@ -255,7 +255,8 @@ final class PickyMeetingHUDController {
         if offset > 0 {
             if let held = earlierLines[meetingID], held.offset == offset { earlier = held.lines } else { loadEarlierLines(meetingID, before: offset) }
         }
-        return PickyMeetingConversationSnapshot(lines: live.lines, floor: live.floor, elapsed: live.elapsed, failure: live.failure, earlierLines: earlier)
+        return PickyMeetingConversationSnapshot(
+            lines: live.lines, floor: live.floor, elapsed: live.elapsed, failure: live.failure, earlierLines: earlier, isPreparing: live.isPreparing)
     }
 
     /// Reads the transcript up to where the continued conversation began, once per run.

@@ -26,6 +26,8 @@ struct PickyMeetingConversationSnapshot: Equatable {
     var failure: PickyConversationFailure?
     /// The transcript's lines from before this run of a continued conversation, oldest first.
     var earlierLines: [PickyMeetingCardLine] = []
+    /// The engine took the conversation and is still getting ready (`PickyConversationLive.isPreparing`).
+    var isPreparing = false
 }
 
 enum PickyMeetingPresentationBuilder {
@@ -303,10 +305,10 @@ enum PickyMeetingPresentationBuilder {
 
     /// The one place that decides "준비하는 중이에요": the Host records the conversation and this app's engine took it but has not
     /// started talking yet (it waits for speech recognition, which downloads its model the first time hands-free is used). The engine
-    /// does not say so itself yet, so its floor staying `.off` while the Host records stands for it; once `PickyConversationLive`
-    /// carries the engine's own preparing state, read that here instead.
+    /// says so itself (`isPreparing`); its floor staying `.off` while the Host records covers the moment before it does.
     static func isPreparing(_ meeting: PickyMeetingSummary, conversation: PickyMeetingConversationSnapshot?) -> Bool {
-        meeting.status == .recording && conversation?.floor == .off
+        guard meeting.status == .recording, let conversation else { return false }
+        return conversation.isPreparing || conversation.floor == .off
     }
 
     /// The conversation's clock in whole seconds, so the dock and the card change once a second rather than on each engine tick.

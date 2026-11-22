@@ -18,6 +18,7 @@ import { VaultService } from "./vault-service.js";
 import { createEngineVaultBrowser, prepareVaultTmp, vaultTmpDir } from "./vault-browser.js";
 import { answerAgentVaultRequest } from "./vault-agent-requests.js";
 import { MeetingStore } from "./meeting-store.js";
+import { createMeetingReplier } from "./meeting-reply-link.js";
 import { MeetingService } from "./meeting-service.js";
 import { meetingsDir } from "./meeting-folders.js";
 import { createMeetingBriefer, createMeetingCalendar, createMeetingCandidateFinder, createMeetingMaterialReader, createMeetingSummarizer } from "./meeting-summary-link.js";
@@ -227,6 +228,8 @@ try {
     store: new MeetingStore(pickyDatabase),
     rootDir: meetingsDir(appSupportDir),
     summarizer: createMeetingSummarizer(pickleAgentSettings),
+    // A virtual meeting's other side: the primary's conversation model, streamed a sentence at a time (docs/virtual-meeting-implementation.md).
+    replier: createMeetingReplier(pickleAgentSettings),
     // Step 2: the primary reads the calendar, writes the briefings, and finds promises in the live text. Briefings and summaries land in the mailbox.
     calendar: createMeetingCalendar(pickleAgentSettings),
     briefer: createMeetingBriefer(pickleAgentSettings),

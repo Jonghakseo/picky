@@ -125,8 +125,14 @@ nonisolated struct PickyTalkMachine: Equatable, Sendable {
 
         case .resumeRequested(let turn, let replyPending):
             guard phase == .paused else { return [] }
-            self.turn = turn
-            phase = replyPending ? .thinking : .listening
+            if self.turn > turn {
+                // The words the user finished while the pause settled reached the Host after it had built this resume: it
+                // answers them once they arrive (it records again by then), so this turn stays and its reply is awaited.
+                phase = .thinking
+            } else {
+                self.turn = turn
+                phase = replyPending ? .thinking : .listening
+            }
             clearReply()
             holding = false
             return []

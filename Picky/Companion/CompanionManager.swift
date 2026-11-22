@@ -363,8 +363,8 @@ final class CompanionManager: ObservableObject {
     private var shortcutTransitionCancellable: AnyCancellable?
     /// Where the voice shortcut's press that is still down went (`PickyVoiceShortcutRoutePolicy`).
     private var voiceShortcutRoute = PickyVoiceShortcutRoutePolicy.State()
-    /// The virtual meeting's conversation, which may take the voice shortcut while it runs.
-    weak var virtualMeetingShortcut: (any PickyVirtualMeetingShortcutTarget)?
+    /// The virtual meeting's conversation, which may take the voice shortcut while it runs; one that starts stops the main Picky's speech.
+    weak var virtualMeetingShortcut: (any PickyVirtualMeetingShortcutTarget)? { didSet { virtualMeetingShortcut?.onConversationStarts = { [weak self] in self?.stopSpeakingForVirtualMeeting() } } }
     private var quickInputDoubleTapCancellable: AnyCancellable?
     var focusPickleShortcutCancellable: AnyCancellable?
     private var mainQuestionPanelCancellable: AnyCancellable?
@@ -1218,11 +1218,14 @@ final class CompanionManager: ObservableObject {
         case .none:
             [.main]
         }
-        PickyVoiceShortcutRoutePolicy.perform(effects, meeting: virtualMeetingShortcut) { handleMainShortcutTransition(transition) }
+        PickyVoiceShortcutRoutePolicy.perform(effects, meeting: virtualMeetingShortcut, stopMainSpeech: stopSpeakingForVirtualMeeting) { handleMainShortcutTransition(transition) }
     }
 
     /// The shortcut monitor forgot the key: a press the virtual meeting had is released there, so the next press is routed afresh.
-    func resetVoiceShortcutRoute() { PickyVoiceShortcutRoutePolicy.perform(PickyVoiceShortcutRoutePolicy.reset(&voiceShortcutRoute), meeting: virtualMeetingShortcut) {} }
+    func resetVoiceShortcutRoute() { PickyVoiceShortcutRoutePolicy.perform(PickyVoiceShortcutRoutePolicy.reset(&voiceShortcutRoute), meeting: virtualMeetingShortcut, stopMainSpeech: {}) {} }
+
+    /// `PickyVoiceShortcutRoutePolicy.Effect.stopMainSpeech`: the reply being spoken is settled as a provider change settles it.
+    func stopSpeakingForVirtualMeeting() { if let id = interactionSpeechID, isCurrentInteractionSpeechOutput(id) { stopCurrentInteractionSpeech(speechID: id) } else { stopCurrentSpeech() } }
 
     private func handleMainShortcutTransition(_ transition: BuddyPushToTalkShortcut.ShortcutTransition) {
         switch transition {

@@ -197,7 +197,8 @@ describe("the virtual meeting CLI against the real Host", () => {
     expect(await picky(real, ["meeting-personas"])).toContain("면접관  (the user opens)");
 
     const started = JSON.parse(await picky(real, [
-      "meeting-virtual-start", "가격 가설", "--persona-prompt", "깐깐한 CFO. 숫자를 따진다.", "--persona-name", "CFO", "--context", "Pro를 15달러로 올린다", "--json",
+      "meeting-virtual-start", "가격 가설", "--persona-prompt", "깐깐한 CFO. 숫자를 따진다.", "--persona-name", "CFO", "--persona-feedback", "숫자를 얼마나 지켜 냈는지 봐 줘",
+      "--context", "Pro를 15달러로 올린다", "--json",
     ])) as { meeting: Detail & { context?: string } };
     expect(started.meeting).toMatchObject({ status: "recording", context: "Pro를 15달러로 올린다", virtual: { personaName: "CFO", mode: "pushToTalk" }, persona: { description: "깐깐한 CFO. 숫자를 따진다.", opens: "persona" } });
     expect(started.meeting.persona?.id).toBeUndefined();

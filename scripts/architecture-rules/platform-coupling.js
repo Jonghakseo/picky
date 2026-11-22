@@ -340,6 +340,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "The colors this Mac's app draws its windows with (picky ui-theme-apply, docs/ui-customization-plan.md). Only the Mac app draws SwiftUI and AppKit surfaces; the phone web app keeps its own stylesheet.",
   }],
+  ["settings:virtualMeeting", {
+    owner: "mac-app",
+    reason: "The persona and way of talking this Mac's Hub start sheet opens on (the ones used last). Only the sheet reads it; the Host keeps the personas and the meetings, and the CLI names its own.",
+  }],
   ["settings:inbox", {
     owner: "mac-app",
     reason: "Whether an arriving inbox item shows in this Mac's dock or as a macOS banner (inbox.arrivalNotices). Only the Mac app draws those notices; the Host keeps the items and the menu bar count does not depend on it.",

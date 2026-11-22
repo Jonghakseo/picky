@@ -240,6 +240,24 @@ describe("a recording asked for by a session whose turn began on the phone", () 
     expect(app.client.framesOfType("meetingCaptureRequested")).toEqual([]);
   });
 
+  it("refuses to start or continue a virtual meeting when the main agent's turn came from the phone", async () => {
+    vouches(primary, "picky", { remote: true });
+    const { app, cli } = await withApp();
+
+    cli.send(command("c1", "startVirtualMeeting", { title: "폰에서 시킨 연습", mode: "handsFree", callerContext: callerContext("picky") }));
+    await settled(cli.client, "c1");
+    expect(cli.client.framesOfType("error")).toMatchObject([{ commandId: "c1", code: "meetingRemoteRefused" }]);
+    expect(app.client.framesOfType("meetingCaptureRequested")).toEqual([]);
+
+    // One the Mac started: the phone's turn may not open it again (the refusal comes before its state is looked at).
+    app.send(command("a1", "startVirtualMeeting", { title: "Mac에서 연 연습", mode: "pushToTalk" }));
+    await settled(app.client, "a1");
+    const meetingId = (app.client.framesOfType("meetingCommandResult")[0]!.meeting as { id: string }).id;
+    cli.send(command("c2", "continueVirtualMeeting", { meetingId, callerContext: callerContext("picky") }));
+    await settled(cli.client, "c2");
+    expect(cli.client.framesOfType("error")).toMatchObject([{ commandId: "c1" }, { commandId: "c2", code: "meetingRemoteRefused" }]);
+  });
+
   it("starts when the main agent's turn came from the Mac", async () => {
     vouches(primary, "picky");
     const { app, cli } = await withApp();

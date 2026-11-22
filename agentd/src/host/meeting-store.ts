@@ -580,6 +580,12 @@ export class MeetingStore {
     return row ? meetingFromRow(row) : undefined;
   }
 
+  /** The most recently started virtual meeting: what `latest` names for `continueVirtualMeeting`. */
+  latestVirtualMeeting(): MeetingRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM meetings WHERE virtual_mode IS NOT NULL ORDER BY COALESCE(started_at, created_at) DESC, created_at DESC LIMIT 1").get() as SqlRow | undefined;
+    return row ? meetingFromRow(row) : undefined;
+  }
+
   /** An id, `latest`, or a pasted `picky://meeting/<id>` link (`domain/meeting-reference.ts`). */
   meetingByReference(reference: string): MeetingRecord | undefined {
     const { meetingId } = parseMeetingReference(reference);
@@ -761,6 +767,12 @@ export class MeetingStore {
 
   recordHostStep(key: string): void {
     this.db.prepare("INSERT OR IGNORE INTO host_meta (key, value) VALUES (?, 1)").run(key);
+  }
+
+  /** The latest start of a line the run has, or undefined for a run with none. */
+  lastSegmentStart(runId: string): number | undefined {
+    const row = this.db.prepare("SELECT MAX(start_ms) AS start FROM transcript_segments WHERE run_id = ?").get(runId) as { start: number | null } | undefined;
+    return row?.start ?? undefined;
   }
 
   segments(runId: string, range: { fromMs?: number; toMs?: number } = {}): MeetingSegment[] {

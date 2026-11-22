@@ -12,6 +12,7 @@ import type {
 } from "../domain/meeting.js";
 import { MEETING_NO_PERSONA_NAME, MEETING_PERSONA_VOICE } from "../domain/meeting.js";
 import { meetingContext } from "../domain/meeting-context.js";
+import { VIRTUAL_MEETING_HISTORY_LINE_MAX_CHARS, VIRTUAL_MEETING_HISTORY_MAX_LINES } from "../features/virtual-meeting/schema.js";
 import type { LogField } from "../local-log.js";
 import { createMeetingFolder } from "./meeting-folders.js";
 import { MeetingError } from "./meeting-error.js";
@@ -46,6 +47,8 @@ export interface MeetingVirtualPort {
   abortSummary(meetingId: string): void;
   /** The persona list changed: the snapshot carries it again. */
   changed(): void;
+  /** Takes away a meeting whose start failed halfway, with its folder, as deleting it does. */
+  discard(record: MeetingRecord): Promise<void>;
 }
 
 export interface MeetingVirtualOptions {
@@ -72,7 +75,11 @@ type CheckedFile = Omit<MeetingAudioRecord, "id" | "meetingId"> & { role: Meetin
 const NO_REPLIER = "The conversation model is not connected.";
 const EMPTY_REPLY = "The reply came back empty.";
 
-/** Consecutive lines of one side, joined: the history a reply request carries. */
+/**
+ * Consecutive lines of one side, joined: the history a reply request carries. It stays inside what the primary takes
+ * (`features/virtual-meeting/schema.ts`), which refuses the whole request otherwise: a line keeps its latest words, and the history its
+ * latest lines.
+ */
 export function replyHistory(segments: readonly MeetingSegment[]): MeetingReplyRequest["history"] {
   const history: MeetingReplyRequest["history"] = [];
   for (const segment of segments) {
@@ -83,7 +90,10 @@ export function replyHistory(segments: readonly MeetingSegment[]): MeetingReplyR
     if (last?.speaker === speaker) last.text = `${last.text} ${text}`;
     else history.push({ speaker, text });
   }
-  return history;
+  for (const line of history) {
+    if (line.text.length > VIRTUAL_MEETING_HISTORY_LINE_MAX_CHARS) line.text = line.text.slice(line.text.length - VIRTUAL_MEETING_HISTORY_LINE_MAX_CHARS).trimStart();
+  }
+  return history.slice(-VIRTUAL_MEETING_HISTORY_MAX_LINES);
 }
 
 /**
@@ -163,11 +173,18 @@ export class MeetingVirtual {
     });
     let record = this.store.getMeeting(id)!;
     this.port.patch(record, {});
-    const context = command.contextText !== undefined ? meetingContext(command.contextText) : null;
-    if (context !== null) this.options.documents.setContext(record, context);
-    for (const content of command.materials ?? []) {
-      record = this.store.getMeeting(id)!;
-      this.options.documents.addMaterial(record, { type: "addMeetingMaterial", id: command.id, protocolVersion: command.protocolVersion, meetingId: id, content });
+    try {
+      const context = command.contextText !== undefined ? meetingContext(command.contextText) : null;
+      if (context !== null) this.options.documents.setContext(record, context);
+      for (const content of command.materials ?? []) {
+        record = this.store.getMeeting(id)!;
+        this.options.documents.addMaterial(record, { type: "addMeetingMaterial", id: command.id, protocolVersion: command.protocolVersion, meetingId: id, content });
+      }
+    } catch (error) {
+      // A material refused (an empty one, or more than a meeting keeps) fails the start. The meeting was not started on the app yet; left
+      // `recording`, it would hold the microphone for every later start (`meetingRecordingBusy`).
+      await this.port.discard(this.store.getMeeting(id) ?? record);
+      throw error;
     }
     record = this.store.getMeeting(id)!;
     const opening = virtual.opens === "persona";
@@ -193,7 +210,7 @@ export class MeetingVirtual {
     const updated = this.store.getMeeting(record.id)!;
     const answer = this.pending(updated);
     worker.sendWorkerEvent(this.port.captureEvent(updated, "start", { replyPending: answer, offsetMs: updated.durationMs ?? 0 }));
-    if (answer) this.startReply(updated, updated.virtual!.lastTurn, false);
+    if (answer) this.answerPending(updated);
     this.log("virtual meeting continued", { meetingId: record.id, generation: updated.generation });
     return this.port.detail(updated);
   }
@@ -269,16 +286,34 @@ export class MeetingVirtual {
     return record;
   }
 
+  /**
+   * Writes one line after every line the run already has (`TranscriptInOrder`). The transcript is read by its start, and the app's
+   * times can go back: words the user began before the sentence they cut started playing are reported after it, with the earlier start.
+   * Such a line starts where the last one written did, so the transcript, the reply's history, and a resume read the order it was said in.
+   */
   private write(record: MeetingRecord, segment: MeetingSegment): void {
-    this.store.insertSegments(record.visibleRunId!, [segment]);
+    const runId = record.visibleRunId!;
+    const floor = this.store.lastSegmentStart(runId) ?? 0;
+    const startMs = Math.max(segment.startMs, floor);
+    this.store.insertSegments(runId, [{ ...segment, startMs, endMs: Math.max(segment.endMs, startMs) }]);
   }
 
   // MARK: Pause, resume, end
 
-  /** Whether the transcript ends with the user's words: nothing answered them yet (`NoUnanswered`). */
+  /**
+   * Whether a reply is owed (`NoUnanswered`): the transcript ends with the user's words, or the persona opens the meeting and has not
+   * been heard yet (a pause, an end, or the app going away before its first words).
+   */
   pending(record: MeetingRecord): boolean {
     if (!record.virtual || record.visibleRunId === undefined) return false;
-    return this.store.segments(record.visibleRunId).at(-1)?.speaker === "me";
+    const last = this.store.segments(record.visibleRunId).at(-1);
+    return last ? last.speaker === "me" : record.virtual.opens === "persona";
+  }
+
+  /** Starts the reply `pending` says is owed: to the user's last words, or the persona's opening (turn 0) when nothing was said. */
+  answerPending(record: MeetingRecord): void {
+    const opening = record.visibleRunId === undefined || this.store.segments(record.visibleRunId).length === 0;
+    this.startReply(record, record.virtual!.lastTurn, opening);
   }
 
   /**

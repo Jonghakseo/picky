@@ -5,6 +5,8 @@ import type { MeetingStore } from "./meeting-store.js";
 
 /** The `host_meta` key that says the app's starting personas were taken (`seedMeetingPersonas`). */
 const SEED_STEP_KEY = "meeting-personas-seeded-v1";
+/** The most personas the list keeps. Every meetings snapshot carries the whole list. */
+export const MEETING_PERSONAS_MAX = 50;
 
 export interface MeetingPersonasOptions {
   store: MeetingStore;
@@ -37,6 +39,9 @@ export class MeetingPersonas {
   /** Adds a persona, or with `id` changes that one (`meetingPersonaNotFound` when there is none). Returns the saved persona. */
   save(input: MeetingPersonaInput, id?: string): MeetingPersona {
     const existing = id !== undefined ? this.get(id) : undefined;
+    if (!existing && this.options.store.personas().length >= MEETING_PERSONAS_MAX) {
+      throw new MeetingError("meetingInvalid", `Picky keeps at most ${MEETING_PERSONAS_MAX} personas. Delete one first.`);
+    }
     const now = this.options.now();
     const saved = {
       id: existing?.id ?? this.newId(),

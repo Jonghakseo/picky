@@ -44,6 +44,8 @@ final class PickyMeetingConversation: PickyMeetingConversing {
     private var handling = false
     /// Hands-free: the voice shortcut went to the main Picky, so the meeting does not listen until it is released.
     private var listeningHeld = false
+    /// The start that is getting ready, so it can be given up.
+    private var preparation: Preparation?
 
     init(
         makeParts: @escaping @MainActor (PickyConversationMode) -> Parts = PickyMeetingConversation.liveParts,
@@ -73,27 +75,48 @@ final class PickyMeetingConversation: PickyMeetingConversing {
             guard #available(macOS 26.0, *) else { throw PickyConversationError.handsFreeNeedsNewerMacOS }
         }
         activeMeetingID = request.meetingID
+        live.reset()
+        live.setPreparing(true)
         let parts = makeParts(request.mode)
         wire(parts)
         do {
-            try await parts.listener.prepare()
+            try await prepare(parts.listener, meetingID: request.meetingID)
             try await parts.recording.start(folder: request.folder, offsetMs: request.offsetMs)
         } catch {
             parts.listener.stop()
             activeMeetingID = nil
+            live.setPreparing(false)
             throw error
         }
+        live.setPreparing(false)
         self.parts = parts
         mode = request.mode
         personaName = request.personaName
         machine = PickyTalkMachine()
         listeningHeld = false
-        live.reset()
         silence = PickyConversationSilenceClock(now: uptime())
         handle(.start(generation: request.generation, turn: request.turn, replyPending: request.replyPending))
         parts.listener.listen()
         startClock()
         refresh()
+    }
+
+    var preparingMeetingID: String? { preparation?.meetingID }
+
+    func cancelPreparation() {
+        preparation?.finish(.failure(CancellationError()))
+    }
+
+    /// The listener gets ready (the first hands-free meeting downloads the recognizer's language model) unless the preparation is
+    /// given up first: then `start` goes on at once, and the listener's late readiness is dropped by its `stop()`.
+    private func prepare(_ listener: any PickyConversationListening, meetingID: String) async throws {
+        let work = Task { @MainActor in try await listener.prepare() }
+        defer { preparation = nil }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let pending = Preparation(meetingID: meetingID, work: work, continuation: continuation)
+            preparation = pending
+            Task { @MainActor in pending.finish(await work.result) }
+        }
     }
 
     func pause() async {
@@ -295,6 +318,26 @@ final class PickyMeetingConversation: PickyMeetingConversing {
     private func refresh() {
         if let parts { live.setElapsed(Double(parts.recording.positionMs) / 1_000) }
         live.setFloor(floor)
+    }
+
+    /// One preparation of a start: it ends once, by the listener being ready, failing, or the preparation being given up.
+    private final class Preparation {
+        let meetingID: String
+        private let work: Task<Void, Error>
+        private var continuation: CheckedContinuation<Void, Error>?
+
+        init(meetingID: String, work: Task<Void, Error>, continuation: CheckedContinuation<Void, Error>) {
+            self.meetingID = meetingID
+            self.work = work
+            self.continuation = continuation
+        }
+
+        func finish(_ result: Result<Void, Error>) {
+            guard let continuation else { return }
+            self.continuation = nil
+            if case .failure = result { work.cancel() }
+            continuation.resume(with: result)
+        }
     }
 
     private var floor: PickyConversationFloor {

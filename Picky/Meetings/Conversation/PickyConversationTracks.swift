@@ -27,18 +27,21 @@ nonisolated enum PickyConversationTracks {
     /// Tracks an earlier run left in `recording/` (the app died, or their archive failed, and the Host never asked to recover
     /// them because the meeting had failed) are archived first, as recovery would, so the meeting can be continued. They can
     /// be longer than the Host knows; the new audio then starts after them instead of cutting them.
+    ///
+    /// The archived audio itself can be longer than the Host knows too, with no tracks left: the archive went through but the
+    /// `finished` report did not reach the Host, so its length is older (or none, for a first conversation). The new audio then
+    /// also starts after the archived audio.
     @concurrent
     static func open(_ layout: PickyMeetingFolderLayout, offset: TimeInterval) async throws -> Opened {
-        var offset = offset
         if hasLeftoverTracks(layout) {
             _ = try await PickyMeetingCaptureRecovery.recover(folder: layout.folder)
-            let archived = PickyMeetingFolderLayout.capturedRoles.compactMap { role -> TimeInterval? in
-                let url = layout.archived(role)
-                guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-                return try? PickyMeetingCaptureArchive.duration(of: url)
-            }
-            offset = max(offset, archived.max() ?? 0)
         }
+        let archived = PickyMeetingFolderLayout.capturedRoles.compactMap { role -> TimeInterval? in
+            let url = layout.archived(role)
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return try? PickyMeetingCaptureArchive.duration(of: url)
+        }
+        let offset = max(offset, archived.max() ?? 0)
         return Opened(writers: try openSynchronously(layout, offset: offset), offset: offset)
     }
 

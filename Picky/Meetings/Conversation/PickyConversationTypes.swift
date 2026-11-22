@@ -158,6 +158,9 @@ final class PickyConversationLive {
     private(set) var elapsed: TimeInterval = 0
     private(set) var isMicOpen = false
     private(set) var failure: PickyConversationFailure?
+    /// The engine is getting ready before the conversation starts: permissions, the dictation provider, or the recognizer's
+    /// language model (a one-time download the first time hands-free is used). `floor` is `.off` meanwhile.
+    private(set) var isPreparing = false
 
     @ObservationIgnored private var nextLineID = 0
 
@@ -167,6 +170,11 @@ final class PickyConversationLive {
         elapsed = 0
         isMicOpen = false
         failure = nil
+        isPreparing = false
+    }
+
+    func setPreparing(_ value: Bool) {
+        if isPreparing != value { isPreparing = value }
     }
 
     func setFloor(_ value: PickyConversationFloor) {
@@ -259,6 +267,11 @@ protocol PickyMeetingConversing: AnyObject {
     /// The audio stopped on its own and could not start again. The tracks written so far are kept; `stop()` still archives them.
     var onUnexpectedStop: ((Error) -> Void)? { get set }
     func start(_ request: PickyConversationStart) async throws
+    /// The meeting whose `start` is still getting ready (`live.isPreparing`); nil otherwise.
+    var preparingMeetingID: String? { get }
+    /// Gives up getting ready: the pending `start` throws `CancellationError` at once and leaves no meeting active. Nothing while
+    /// no start is getting ready.
+    func cancelPreparation()
     func pause() async
     func resume(turn: Int, replyPending: Bool) async throws
     /// The archived tracks, as the recording engine returns them. `durationMs` includes a continued meeting's earlier part.
@@ -270,4 +283,10 @@ protocol PickyMeetingConversing: AnyObject {
     /// Hands-free: the voice shortcut went to the main Picky. While held the meeting stops listening (words it had begun to hear are
     /// dropped); the persona's voice and the recording go on.
     func holdListening(_ held: Bool)
+}
+
+extension PickyMeetingConversing {
+    /// An engine that gets ready at once has nothing to give up.
+    var preparingMeetingID: String? { nil }
+    func cancelPreparation() {}
 }

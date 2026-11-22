@@ -59,13 +59,19 @@ private final class Listener: PickyConversationListening {
     var prepareDelay: Duration = .zero
     var listening = false
     var presses: [Bool] = []
+    /// Words the user is finishing when a pause or the end comes: they end as a turn while it settles.
+    var settleWith: PickyTalkMachine.Heard?
 
     func prepare() async throws { try await Task.sleep(for: prepareDelay) }
     func listen() { listening = true }
     func pause() { listening = false }
     func stop() { listening = false }
     func pushToTalk(_ isDown: Bool) { presses.append(isDown) }
-    func settle(within limit: Duration) async {}
+    func settle(within limit: Duration) async {
+        guard let heard = settleWith else { return }
+        settleWith = nil
+        onEnded?(heard)
+    }
 }
 
 private struct ConnectionGone: Error {}
@@ -74,6 +80,8 @@ private final class Sent {
     var commands: [PickyCommandEnvelope] = []
     /// The next capture report of this state cannot be sent.
     var failCapture: PickyMeetingCaptureState?
+    /// Nothing can be sent: the connection is gone.
+    var offline = false
 }
 
 @MainActor
@@ -108,6 +116,7 @@ struct PickyMeetingCoordinatorConversationTests {
     private func makeRig() -> Rig {
         let sent = Sent()
         let store = PickyMeetingStore(environment: .init(send: { command in
+            if sent.offline { throw ConnectionGone() }
             if command.type == .reportMeetingCapture, let failing = sent.failCapture, command.state == failing {
                 sent.failCapture = nil
                 throw ConnectionGone()
@@ -326,6 +335,75 @@ struct PickyMeetingCoordinatorConversationTests {
         #expect(recovered.state == .finished && recovered.interrupted == true && recovered.generation == 2)
         #expect(recovered.files?.map(\.role) == [.mic])
         #expect(rig.recording.stops == 1)
+    }
+
+    @Test func whatTheEngineSaidWhileTheLostConnectionStoppedItReachesTheHostBeforeTheRecoveredTracks() async throws {
+        let rig = makeRig()
+        rig.coordinator.meetingCaptureRequested(request(.start, mode: .handsFree, turn: 1, replyPending: true))
+        rig.coordinator.meetingReplyChunk(chunk(1, 0, .text, "그건 표본이 작아요."))
+        try await waitUntil(rig) { !rig.speaker.started.isEmpty && rig.sent.commands.count == 1 }
+        rig.recording.positionMs = 1_000
+        rig.speaker.started[0]()
+        // The user is talking over the answer when the connection ends: the stop settles those words.
+        rig.listener.settleWith = PickyTalkMachine.Heard(text: "그건 아니고요", startMs: 1_500, endMs: 2_000)
+        rig.recording.positionMs = 2_200
+
+        rig.sent.offline = true
+        rig.store.connectionLost()
+        try await waitUntil(rig) { rig.engine.activeMeetingID == nil }
+        rig.sent.offline = false
+        rig.store.connectionStarted()
+        rig.store.apply(.recoveryRequested(PickyMeetingRecoveryRequest(meetings: [PickyMeetingRecoveryItem(meetingId: "m-v", generation: 2, folder: "/tmp/m-v")])))
+        try await waitUntil(rig) { rig.sent.commands.count == 5 }
+
+        // `HeardIsWritten` and `TranscriptInOrder` across the lost connection: the cut sentence, the cancel, the words, then `finished`.
+        let commands = rig.sent.commands
+        #expect(commands.map(\.type) == [.reportMeetingCapture, .reportMeetingSpoken, .cancelMeetingReply, .submitMeetingUtterance, .reportMeetingCapture])
+        #expect(commands[1].interrupted == true && commands[1].startMs == 1_000 && commands[1].endMs == 2_200)
+        #expect(commands[3].turn == 2 && commands[3].text == "그건 아니고요" && commands[3].generation == 2)
+        #expect(commands[4].state == .finished && commands[4].interrupted == true)
+    }
+
+    @Test func archivedTracksWhoseFinishedCouldNotBeSentWaitForTheRecoveryInsteadOfFailingTheMeeting() async throws {
+        let rig = makeRig()
+        rig.coordinator.meetingCaptureRequested(request(.start))
+        try await waitUntil(rig) { rig.sent.commands.count == 1 }
+        rig.recording.positionMs = 42_000
+        rig.sent.failCapture = .finished
+
+        rig.coordinator.meetingCaptureRequested(request(.stop))
+        rig.store.apply(.recoveryRequested(PickyMeetingRecoveryRequest(meetings: [PickyMeetingRecoveryItem(meetingId: "m-v", generation: 2, folder: "/tmp/m-v")])))
+        try await waitUntil(rig) { rig.sent.commands.count == 2 }
+
+        let finished = rig.sent.commands[1]
+        #expect(finished.state == .finished && finished.files?.first?.durationMs == 42_000)
+        #expect(!rig.sent.commands.contains { $0.state == .failed })
+        #expect(rig.recording.stops == 1)
+    }
+
+    @Test func endingAMeetingWhileTheEngineIsStillGettingReadyDoesNotWaitForIt() async throws {
+        let rig = makeRig()
+        var mainSpeechStops = 0
+        rig.coordinator.onConversationStarts = { mainSpeechStops += 1 }
+        // The first hands-free meeting downloads the recognizer's language model before it can start.
+        rig.listener.prepareDelay = .seconds(600)
+
+        rig.coordinator.meetingCaptureRequested(request(.start, mode: .handsFree, replyPending: true))
+        try await waitUntil(rig) { rig.engine.live.isPreparing }
+        // The main Picky stopped speaking before the persona's turn; the dock can say the meeting is getting ready.
+        #expect(mainSpeechStops == 1)
+        #expect(rig.engine.live.floor == .off && rig.coordinator.shortcutConversation == .none)
+
+        rig.coordinator.meetingCaptureRequested(request(.stop, mode: .handsFree))
+        try await waitUntil(rig) { rig.sent.commands.count == 1 }
+
+        // Nothing was recorded: the meeting ends with what it had, not as a failure.
+        #expect(rig.sent.commands[0].state == .finished && rig.sent.commands[0].files?.isEmpty != false)
+        #expect(!rig.engine.live.isPreparing && rig.engine.activeMeetingID == nil && !rig.listener.listening)
+        rig.listener.prepareDelay = .zero
+        rig.coordinator.meetingCaptureRequested(request(.start, meetingID: "m-next"))
+        try await waitUntil(rig) { rig.sent.commands.count == 2 }
+        #expect(rig.sent.commands[1].meetingId == "m-next" && rig.sent.commands[1].state == .started)
     }
 
     @Test func aRecoveryRequestForTheConversationStillRunningEndsItAsIfTheAppHadDied() async throws {

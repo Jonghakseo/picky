@@ -1,7 +1,7 @@
 # 가상 회의 구현 계획
 
 - 작성일: 2026-11-22 (KST)
-- 상태: 구현 중. 이 문서는 작업 단위가 함께 쓰는 정본이다.
+- 상태: 구현하고 `main`에 병합했다(2026-11-22). 자동 검증은 통과했고, 실제 앱에서 마이크·받아쓰기·TTS·모델로 대화해 본 적은 없다(9절). 이 문서는 구현의 정본이다.
 - 기획: [virtual-meeting-plan.md](./virtual-meeting-plan.md) (결정 2절, 설계 3절, 스파이크 7절)
 - 시안: `.agents/skills/picky-swift-ui-mockup/references/virtual-meeting/` (README와 `VirtualMeetingMockup.swift`). 화면과 문구의 기준이다.
 - 계약 코드: `agentd/src/domain/meeting.ts`의 "Virtual meetings" 절, `agentd/src/host/meeting-protocol.ts`의 새 명령과 이벤트. 이 둘은 단위들이 함께 쓰는 정본이고, 바꿔야 하면 보고에 적는다(직접 바꾸지 않는다).
@@ -199,6 +199,15 @@ S4에서 정한 것 (2026-11-22):
 - "직접 만들기"를 저장하지 않고 쓰면 이름 "상대"(영어 "Counterpart")를 보낸다. 이름이 없으면 Host가 `Picky`라고 부르기 때문이다.
 - Settings > Models의 "가상 회의" 모델 줄은 모델 묶음(bundle)에 들지 않는다. 비우면 작업 모델의 빠름 단계를 따른다.
 
+## 7. 공통 규칙
+
+- 시작 전에 이 문서, 기획서, 시안의 README, `AGENTS.md`를 읽는다. 실행 중인 Picky 앱을 띄우거나 끝내거나 다시 시작하지 않는다. push하지 않는다.
+- 커밋은 자기 브랜치에, `.agents/skills/picky-commit/SKILL.md` 형식(영어, Origin 문단)으로 한다. worktree에는 `node_modules`와 `agentd/node_modules`가 main의 것으로 연결돼 있다. 커밋에 넣지 않는다.
+- TS 검증: 자기 테스트를 `pnpm --dir agentd exec vitest run <파일>`로, 그리고 `pnpm --dir agentd exec tsc --noEmit`. 전체 suite는 병합 뒤에 돌린다.
+- Swift 검증: 자기 worktree 전용 DerivedData(`mktemp -d /private/tmp/PickyVM<단위>DD.XXXXXX`, 단위가 끝날 때까지 같은 것을 쓴다)로 `xcodebuild build`와 자기 테스트(`-only-testing`). Xcode 27.1(`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`). 두 빌드가 동시에 돌지 않게 `/Users/creatrip/Documents/picky/tools/meeting-spike/xcode-lock.sh <명령>`으로 감싼다. 끝나면 DerivedData 경로를 보고에 적는다(지우지 않는다. 통합 때 다시 쓰고 마지막에 정리한다).
+- 행동 테스트만 쓴다(`AGENTS.md`의 "Behavior-focused validation"). 가드에 걸리는 것(`@AppStorage`, 시스템 스위치, `repeatForever`, 테마 색의 `static let`, 점선의 hit testing)을 피한다.
+- 보고: 한 일, 커밋 해시, 돌린 검증과 결과, 돌리지 못한 검증과 이유, 계약이나 다른 단위에 바라는 것, 남은 위험.
+
 ## 8. 시안 대조
 
 2026-11-22, S4. production 렌더 갤러리 두 개(`PickyMeetingHubRenderGalleryTests.writesVirtualMeetingHubGalleryWhenOutputDirectoryIsRequested`, `PickyMeetingHUDRenderGalleryTests.writesMeetingHUDGalleryWhenOutputDirectoryIsRequested`의 `virtual-*` 장면)를 시안 PNG(`build/render-gallery/virtual-meeting/`, main 체크아웃)와 장면마다 dark를 기준으로, 일부는 light까지 열어 대조했다. 렌더 결과는 `/private/tmp/vm-crosscheck/hub`와 `/private/tmp/vm-crosscheck/hud`에 있다. 갤러리는 presentation 값을 직접 만들어 그리므로, 저장소와 엔진에서 그 값을 만드는 길(`PickyMeetingPresentationBuilder`)은 `PickyMeetingPresentationBuilderVirtualTests`가 따로 본다.
@@ -244,11 +253,42 @@ S4에서 정한 것 (2026-11-22):
 
 준비 중의 판정은 `PickyMeetingPresentationBuilder.isPreparing` 한 곳이다. 엔진이 아직 준비 중을 따로 알리지 않아서, Host는 `recording`인데 이 앱의 엔진 `floor`가 `.off`인 동안을 준비 중으로 본다. 엔진이 `PickyConversationLive`에 준비 중을 더하면 이 함수만 바꾼다. 준비 중인 엔진은 앞 대화의 줄과 실패를 아직 지우지 않았으므로 카드는 그것을 보이지 않고, 글 입력 칸도 숨긴다(엔진이 그동안 들어온 글을 버린다).
 
-## 7. 공통 규칙
+## 9. 검증과 남은 것 (2026-11-22)
 
-- 시작 전에 이 문서, 기획서, 시안의 README, `AGENTS.md`를 읽는다. 실행 중인 Picky 앱을 띄우거나 끝내거나 다시 시작하지 않는다. push하지 않는다.
-- 커밋은 자기 브랜치에, `.agents/skills/picky-commit/SKILL.md` 형식(영어, Origin 문단)으로 한다. worktree에는 `node_modules`와 `agentd/node_modules`가 main의 것으로 연결돼 있다. 커밋에 넣지 않는다.
-- TS 검증: 자기 테스트를 `pnpm --dir agentd exec vitest run <파일>`로, 그리고 `pnpm --dir agentd exec tsc --noEmit`. 전체 suite는 병합 뒤에 돌린다.
-- Swift 검증: 자기 worktree 전용 DerivedData(`mktemp -d /private/tmp/PickyVM<단위>DD.XXXXXX`, 단위가 끝날 때까지 같은 것을 쓴다)로 `xcodebuild build`와 자기 테스트(`-only-testing`). Xcode 27.1(`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`). 두 빌드가 동시에 돌지 않게 `/Users/creatrip/Documents/picky/tools/meeting-spike/xcode-lock.sh <명령>`으로 감싼다. 끝나면 DerivedData 경로를 보고에 적는다(지우지 않는다. 통합 때 다시 쓰고 마지막에 정리한다).
-- 행동 테스트만 쓴다(`AGENTS.md`의 "Behavior-focused validation"). 가드에 걸리는 것(`@AppStorage`, 시스템 스위치, `repeatForever`, 테마 색의 `static let`, 점선의 hit testing)을 피한다.
-- 보고: 한 일, 커밋 해시, 돌린 검증과 결과, 돌리지 못한 검증과 이유, 계약이나 다른 단위에 바라는 것, 남은 위험.
+만드는 방식: 계약과 TLA+ 모델을 먼저 쓰고, 다섯 단위를 worktree별로 나란히 구현해 병합하고, 통합한 뒤 리뷰와 수정을 두 번 돌렸다(검증자 하나, 코드 리뷰어 셋, 반론자 하나가 읽고, 다른 작업자가 고침).
+
+돌린 검증 (마지막 커밋 기준):
+
+- agentd 전체 테스트(`pnpm --dir agentd run test:ci`), `tsc --noEmit`, lint, `scripts/check-architecture-rules.js`, `scripts/check-localizations.sh`, `scripts/lint-ui-design-tokens.py`.
+- Swift 전체 테스트(pre-push와 같은 조건, UI 효과 테스트 제외).
+- `tools/virtual-meeting/tla/run.sh`: `full`이 여섯 불변식을 통과하고, 앞선 네 모드는 README에 적은 대로 깨진다.
+- 실제 Host에 mock primary와 가짜 워커를 붙여 회의 한 편을 끝까지 돌리는 테스트(`agentd/src/host/virtual-meeting-e2e.test.ts`)와, 같은 Host에 실제 `picky` CLI를 붙이는 테스트.
+- 리뷰에서 고친 곳을 일부러 되돌려 해당 테스트가 실패하는지 확인(1사이클 6곳, 2사이클 8곳).
+- production 렌더와 시안의 장면별 대조(8절).
+
+증명되지 않은 것 (앱을 새 빌드로 띄워 사람이 확인해야 한다):
+
+- 실제 마이크와 `AVAudioEngine`: 음성 처리를 켠 연결, 두 트랙 녹음과 이어 붙이기, 장치가 바뀔 때의 재시작.
+- 받아쓰기: 눌러서 말하기의 제공자, 핸즈프리의 `SpeechAnalyzer`와 말의 끝 판정(1.2초), 받아쓰기 자산을 처음 받는 동안의 "준비하는 중".
+- TTS 다섯 제공자의 소리가 회의 엔진으로 나오는지, 다음 문장 미리 받기.
+- 실제 모델의 스트리밍, 첫 소리까지의 시간, 답의 품질.
+- 음성 단축키의 실제 키 입력, 5분 무음 일시정지, 메인 Picky의 음성을 멈추는 것.
+- hover, 키보드, VoiceOver, 시트의 스크롤.
+
+알려진 한계:
+
+- 말의 시작과 끝은 인식기의 결과만으로 정한다(`SpeechDetector`를 쓰지 않는다). 반응이 조금 늦을 수 있다.
+- 준비하는 동안의 "잠시 멈추기"는 준비가 끝날 때까지 밀린다("대화 끝내기"는 바로 된다).
+- 이어서 대화마다 녹음의 앞부분이 약 0.13초 밀리고(AAC 인코더의 여백), 긴 회의는 다시 여는 데 시간이 걸린다(앞부분을 다시 인코딩한다).
+- 핸즈프리의 모델 호출에 상한이 없다. 말이 1.2초 쉬면 발화가 끊기고, 소음이 말로 들리면 호출이 이어진다.
+- 연결이 끊긴 것을 앱이 알기 직전에 전송이 실패한 보고는 버려진다.
+- 핸즈프리 중 단축키로 메인 Picky에게 한 말이 회의 녹음의 마이크 트랙에 들어간다.
+
+사용자가 정할 것:
+
+- 상대를 고르지 않았을 때의 "Picky" 칩과 그 이름(메인 에이전트의 이름을 바꾼 사용자에게도 "Picky"로 보인다).
+- 가상 회의가 시작되거나 회의로 가는 키를 누르면 메인 Picky의 음성 답을 멈추는 것.
+- 브리핑의 "지난 회의"에서 가상 회의를 뺀 것.
+- 다시 쓴 정리(이어서 대화 뒤)를 안 읽음으로 칠지.
+- 승인된 시안의 문구 둘이 `design/UX_WRITING.md`와 어긋난다: "대화는 녹음하고"(녹음을 동사로), "음성 단축키를 누르고"(지금 단축키를 보여 주지 않음).
+- 좁은 창의 회의 페이지 부제에서 "가져온 녹음"이 빠졌다.

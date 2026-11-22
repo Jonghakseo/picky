@@ -28,6 +28,7 @@ const values: CoreSettingsValues = {
   "meetingNotes.model": "",
   "pickleAgent.autoName": true,
   "pickleAgent.autoNameModel": "",
+  "virtualMeeting.model": "",
 };
 const base = { protocolVersion: PROTOCOL_VERSION } as const;
 const socket = {} as WebSocket;

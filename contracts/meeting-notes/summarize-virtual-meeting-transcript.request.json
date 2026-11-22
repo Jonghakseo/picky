@@ -1,0 +1,16 @@
+{
+  "id": "cmd-summarize-virtual-meeting-transcript",
+  "protocolVersion": "2026-08-25",
+  "type": "summarizeMeetingTranscript",
+  "meetingId": "meeting-1",
+  "title": "모의 면접",
+  "attendees": [],
+  "voiceNames": [{ "voice": 1, "name": "면접관" }],
+  "transcript": "[00:05] speaker-1: 자기소개 부탁드립니다.\n[00:12] me: 결제 시스템 이전을 이끌었습니다.",
+  "keptActions": [],
+  "virtual": {
+    "personaName": "면접관",
+    "description": "까다로운 채용 담당자. 꼬리 질문을 한다.",
+    "feedback": "답변마다 구체성과 근거를 평가한다."
+  }
+}

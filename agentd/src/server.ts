@@ -8,8 +8,7 @@ import { ChildSessionRuntimeRefused, ExtensionUiQuestionExpired, NothingToStopEr
 import { SessionLeaseLentError } from "./session-store.js";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
-import { WebSocketServer } from "ws";
-import type { WebSocket } from "ws";
+import { WebSocketServer, type WebSocket } from "ws";
 import { isAuthorized } from "./auth.js";
 import { pickyCliCallerTurn, validatePickyCliContext } from "./runtime/picky-cli-context.js";
 import { isAsyncTracked } from "./domain/async-work-aggregate.js";
@@ -24,18 +23,16 @@ import type { ChildIdleReleasePort } from "./application/child-idle-release.js";
 import type { PickleCompletionForwardRequest } from "./application/pickle-completion-coordinator.js";
 export type { PickleCreationRequest, PickleCreationResult } from "./application/pickle-completion-bridge.js";
 import { ProjectionRecoveryRequestGate } from "./application/session-projection-recovery.js";
-import { SessionProjectionV2Broadcaster } from "./application/session-projection-v2-broadcaster.js";
+import { isSessionProjectionEventType, SessionProjectionV2Broadcaster } from "./application/session-projection-v2-broadcaster.js";
 import { assertProtocolVersion } from "./application/protocol-version-guard.js";
-import { isSessionProjectionEventType } from "./application/session-projection-v2-broadcaster.js";
 import type { SessionSupervisor } from "./session-supervisor.js";
 import { canDeliverEventToProfile, DEFAULT_CLIENT_PROFILE, resolveClientProfile, type PickyClientProfile } from "./domain/client-profile.js";
 import { commandLogFields, eventLogFields } from "./server-log-fields.js";
 import { sanitizeForJson } from "./domain/sanitize-for-json.js";
 import { logAgentd } from "./local-log.js";
 import { awaitPickleSessionTerminal } from "./application/pickle-terminal-waiter.js";
-import { EdgeTTSServiceError } from "./edge-tts-service.js";
+import { EdgeTTSServiceError, type EdgeTTSService } from "./edge-tts-service.js";
 import { workingDirectoryProblem } from "./application/working-directory.js";
-import type { EdgeTTSService } from "./edge-tts-service.js";
 import { McpServerAdmin } from "./runtime/mcp-server-admin.js";
 import { PackageOperations, type CronPackageLifecycleLike, type PackageManager, type PackageManagerFactoryOptions } from "./runtime/package-operations.js";
 export { createDefaultPackageManager, type DefaultPackageManagerDependencies } from "./runtime/package-operations.js";
@@ -70,6 +67,7 @@ import { memoryCommandHandlers, type MemoryPort } from "./features/memory/handle
 import { MemoryFileStore } from "./features/memory/memory-store.js";
 import { memoryDreamingCommandHandlers, type MemoryDreamingPort } from "./features/memory-dreaming/handlers.js";
 import { meetingNotesCommandHandlers, type MeetingNotesPort } from "./features/meeting-notes/handlers.js";
+import { virtualMeetingCommandHandlers, type VirtualMeetingPort } from "./features/virtual-meeting/handlers.js";
 import { pickleTitlesCommandHandlers } from "./features/pickle-titles/handlers.js";
 import { scheduledRunsCommandHandlers, type ScheduledRunsPort } from "./features/scheduled-runs/handlers.js";
 import { subagentsCommandHandlers, type SubagentsPort } from "./features/subagents/handlers.js";
@@ -148,6 +146,7 @@ export interface AgentdServerOptions {
   /** Primary daemon only: alarms that ring on the daemon's clock. */
   alarms?: AlarmsPort & { onChange(listener: (alarms: Alarm[]) => void): () => void };
   meetingNotes?: MeetingNotesPort; // Primary daemon only: summarizes a meeting transcript for the Host (meeting mode, unit T3).
+  virtualMeetings?: VirtualMeetingPort; // Primary daemon only: writes a virtual meeting's spoken replies for the Host (docs/virtual-meeting-implementation.md, unit T2).
   /** Primary daemon only: names a Pickle from its first message for the Pickle's daemon (`generatePickleTitle`). */
   pickleTitles?: PickleTitleSource; subagents?: SubagentsPort; scheduledTasks?: ScheduledRunsPort;
   /** Primary daemon only: memory cleanup (docs/memory-dreaming.md). */
@@ -1061,7 +1060,8 @@ export class AgentdServer {
         dreaming: this.options.memoryDreaming,
         send: (socket, event) => { this.send(socket, event); },
       }),
-      ...meetingNotesCommandHandlers({ socket: ws, meetingNotes: this.options.meetingNotes, send: (socket, event) => { this.send(socket, event); } }), ...scheduledRunsCommandHandlers({ socket: ws, scheduledTasks: this.options.scheduledTasks, send: (socket, event) => { this.send(socket, event); } }),
+      ...meetingNotesCommandHandlers({ socket: ws, meetingNotes: this.options.meetingNotes, send: (socket, event) => { this.send(socket, event); } }),
+      ...virtualMeetingCommandHandlers({ socket: ws, virtualMeetings: this.options.virtualMeetings, send: (socket, event) => { this.send(socket, event); } }), ...scheduledRunsCommandHandlers({ socket: ws, scheduledTasks: this.options.scheduledTasks, send: (socket, event) => { this.send(socket, event); } }),
       ...pickleTitlesCommandHandlers({ socket: ws, pickleTitles: this.options.pickleTitles, send: (socket, event) => { this.send(socket, event); } }), ...subagentsCommandHandlers({ socket: ws, subagents: this.options.subagents, send: (socket, event) => { this.send(socket, event); } }),
       ...mainTasksCommandHandlers({
         socket: ws,

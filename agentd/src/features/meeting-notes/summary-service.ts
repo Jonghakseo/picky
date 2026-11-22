@@ -15,7 +15,9 @@ import {
 import {
   buildMeetingCandidatesPrompt, CANDIDATE_MAX_TOKENS, MAX_CANDIDATES, MEETING_CANDIDATES_SYSTEM_PROMPT, MEETING_CANDIDATES_TOOL,
 } from "./candidates-prompt.js";
-import { buildMeetingSummaryPrompt, MEETING_SUMMARY_SYSTEM_PROMPT, MEETING_SUMMARY_TOOL, type MeetingSummaryTool } from "./summary-prompt.js";
+import {
+  buildMeetingSummaryPrompt, MAX_FEEDBACK_CHARS, MEETING_SUMMARY_TOOL, MEETING_SUMMARY_TOOL_WITH_FEEDBACK, meetingSummarySystemPrompt, type MeetingSummaryTool,
+} from "./summary-prompt.js";
 import { budgetTranscript, DEFAULT_TRANSCRIPT_TOKEN_BUDGET } from "./transcript-budget.js";
 import { contextTerms } from "../../domain/meeting-context.js";
 
@@ -55,6 +57,7 @@ export interface MeetingNotesServiceOptions {
 /** The model's arguments before nulls become absent and the time becomes milliseconds. */
 interface RawNotes {
   suggestedTitle?: string | null;
+  feedback?: unknown;
   summary?: unknown;
   decisions?: unknown;
   actions?: unknown;
@@ -71,10 +74,10 @@ export class MeetingNotesService {
     const memories = await this.relevantMemories({ title: request.title, attendees: [...request.attendees, ...contextTerms(request.context)] });
     if (memories.length > 0) this.options.log?.("meeting summary reads memories", { count: memories.length });
     const reply = await this.options.completer.complete({
-      system: MEETING_SUMMARY_SYSTEM_PROMPT,
+      system: meetingSummarySystemPrompt(request),
       prompt: buildMeetingSummaryPrompt(request, transcript, memories),
       ...(signal ? { signal } : {}),
-      tool: MEETING_SUMMARY_TOOL,
+      tool: request.virtual ? MEETING_SUMMARY_TOOL_WITH_FEEDBACK : MEETING_SUMMARY_TOOL,
     });
     return readNotes(reply, request);
   }
@@ -156,25 +159,35 @@ export class MeetingNotesService {
     return readCandidates(reply, recent, request.known);
   }
 
-  /** Memories that name an attendee (or a context term) in full or the meeting's title; a memory that cannot be read is no reason to skip. */
   private async relevantMemories(request: Pick<MeetingBriefingRequest, "title" | "attendees">): Promise<BriefingMemory[]> {
-    if (!this.options.memory) return [];
-    // Whole names and the whole title only: a first name or a common word would pull in every memory that happens to share it.
-    const needles = [...request.attendees, request.title].map((text) => normalize(text)).filter((text) => text.length >= 3);
-    if (needles.length === 0) return [];
-    const matchers = needles.map(wholeTextMatcher);
-    try {
-      const { entries } = await this.options.memory.list();
-      return entries
-        .filter((entry) => {
-          const haystack = normalize(`${entry.title}\n${entry.content}`);
-          return matchers.some((matches) => matches(haystack));
-        })
-        .slice(0, 6)
-        .map((entry) => ({ title: entry.title, content: entry.content }));
-    } catch {
-      return [];
-    }
+    return await relevantMeetingMemories(this.options.memory, request);
+  }
+}
+
+/**
+ * Memories that name an attendee (or a context term) in full or the meeting's title; a memory that cannot be read is no reason to skip.
+ * The virtual meeting's conversation reads the user's memory the same way (`features/virtual-meeting`).
+ */
+export async function relevantMeetingMemories(
+  memory: { list(): Promise<Pick<MemorySnapshot, "entries">> } | undefined,
+  request: Pick<MeetingBriefingRequest, "title" | "attendees">,
+): Promise<BriefingMemory[]> {
+  if (!memory) return [];
+  // Whole names and the whole title only: a first name or a common word would pull in every memory that happens to share it.
+  const needles = [...request.attendees, request.title].map((text) => normalize(text)).filter((text) => text.length >= 3);
+  if (needles.length === 0) return [];
+  const matchers = needles.map(wholeTextMatcher);
+  try {
+    const { entries } = await memory.list();
+    return entries
+      .filter((entry) => {
+        const haystack = normalize(`${entry.title}\n${entry.content}`);
+        return matchers.some((matches) => matches(haystack));
+      })
+      .slice(0, 6)
+      .map((entry) => ({ title: entry.title, content: entry.content }));
+  } catch {
+    return [];
   }
 }
 
@@ -261,8 +274,11 @@ function readNotes(reply: string, request: MeetingSummaryRequest): MeetingSummar
     actions.push(action);
   }
   const title = typeof raw.suggestedTitle === "string" ? raw.suggestedTitle.trim() : "";
+  // Feedback is asked of a virtual meeting only; a model that adds it to other notes is not listened to.
+  const feedback = request.virtual && typeof raw.feedback === "string" ? raw.feedback.trim().slice(0, MAX_FEEDBACK_CHARS) : "";
   const parsed = MeetingSummaryResultSchema.safeParse({
     ...(title !== "" ? { suggestedTitle: title.slice(0, 200) } : {}),
+    ...(feedback !== "" ? { feedback } : {}),
     summary: raw.summary,
     decisions: raw.decisions,
     actions,

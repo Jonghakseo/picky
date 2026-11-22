@@ -1,0 +1,9 @@
+{
+  "id": "event-virtual-meeting-reply-sentence",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-22T06:00:01.000Z",
+  "type": "virtualMeetingReplySentence",
+  "commandId": "host-link-7",
+  "index": 0,
+  "text": "경쟁사 가격이 근거라면, 우리 고객이 그 경쟁사를 대안으로 보나요?"
+}

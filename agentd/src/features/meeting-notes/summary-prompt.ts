@@ -47,6 +47,40 @@ export const MEETING_SUMMARY_TOOL: MeetingSummaryTool = {
   },
 };
 
+/** The feedback a virtual meeting's notes carry, at most this long (`MeetingSummaryResultSchema`). */
+export const MAX_FEEDBACK_CHARS = 4000;
+
+/** The notes tool of a virtual meeting: the same fields and `feedback`, required like the others for strict providers. */
+export const MEETING_SUMMARY_TOOL_WITH_FEEDBACK: MeetingSummaryTool = {
+  ...MEETING_SUMMARY_TOOL,
+  description: "Submit the notes of the practice conversation: a summary, the decisions, the action items, and feedback to the user. Call it once. Do not answer in text.",
+  parameters: {
+    ...MEETING_SUMMARY_TOOL.parameters,
+    required: [...(MEETING_SUMMARY_TOOL.parameters.required as string[]), "feedback"],
+    properties: {
+      ...(MEETING_SUMMARY_TOOL.parameters.properties as Record<string, unknown>),
+      feedback: {
+        type: "string",
+        description: "Feedback to the user on how they did in the conversation, in Markdown, in the transcript's language, written as the feedback instructions ask. A few short bullets or paragraphs; point at moments with their [mm:ss].",
+      },
+    },
+  },
+};
+
+/** What the system prompt adds for a virtual meeting: who the other side is, what counts as an action, and the feedback. */
+const VIRTUAL_MEETING_RULES = [
+  "Virtual meeting: this transcript is not a meeting between people. The user (\"me\") practiced or thought something through out loud with a role Picky played, an AI conversation partner described under \"The other side\". Its lines are the voice named there (speaker-1 in the transcript).",
+  "- Summary and decisions: what the user worked through, where they ended up, and what they concluded. The other side's opinions are not decisions.",
+  "- Actions: only what the user said they will do in their real work after the conversation (owner \"me\"). The other side is not a person: what it says it will do is never an action, and neither is an exercise inside the role play.",
+  "- Feedback: write it to the user, as the feedback instructions ask; without instructions, what went well and what to change next time. Be specific and honest: name the moment ([mm:ss]) and say what would have been stronger. Keep it short enough to read in a minute.",
+].join("\n");
+
+/** The system prompt for one request: the meeting rules, and for a virtual meeting the rules of its practice conversation. */
+export function meetingSummarySystemPrompt(request: Pick<MeetingSummaryRequest, "virtual">): string {
+  if (!request.virtual) return MEETING_SUMMARY_SYSTEM_PROMPT;
+  return MEETING_SUMMARY_SYSTEM_PROMPT.replace("Submit the result by calling submit_meeting_notes exactly once.", `${VIRTUAL_MEETING_RULES}\n\nSubmit the result by calling submit_meeting_notes exactly once.`);
+}
+
 export const MEETING_SUMMARY_SYSTEM_PROMPT = [
   "You turn one meeting transcript into notes for the person who attended (\"me\" in the transcript).",
   "",
@@ -91,10 +125,22 @@ function cutText(text: string, max: number): string {
   return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max - 1)}…`;
 }
 
+/** A virtual meeting's other side and what its feedback looks at; nothing for any other meeting. */
+function virtualMeetingSections(virtual: MeetingSummaryRequest["virtual"]): string[] {
+  if (!virtual) return [];
+  const description = virtual.description.trim();
+  const feedback = virtual.feedback.trim();
+  return [
+    `The other side (a role Picky played; its lines are ${JSON.stringify(virtual.personaName)}, speaker-1):\n${description ? `<role>\n${cutText(description, 2000)}\n</role>` : "Picky as itself, a thinking partner for the agenda."}`,
+    feedback ? `Feedback instructions (from the user):\n<feedback_instructions>\n${cutText(feedback, 1000)}\n</feedback_instructions>` : "Feedback instructions: none given; say what went well and what to change next time.",
+  ];
+}
+
 export function buildMeetingSummaryPrompt(request: MeetingSummaryRequest, transcript: BudgetedTranscript, memories: readonly BriefingMemory[] = []): string {
   const sections: string[] = [`Meeting title: ${request.title.trim() || "(none)"}`];
   sections.push(request.attendees.length > 0 ? `Attendees besides the user:\n${request.attendees.map((name) => `- ${name}`).join("\n")}` : "Attendees besides the user: (not known)");
   if (request.user && request.user.trim() !== "") sections.push(`The user: ${request.user.trim()}`);
+  sections.push(...virtualMeetingSections(request.virtual));
   const speakers = (request.voiceNames ?? []).map((entry) => `- speaker-${entry.voice}: ${entry.me ? `the user${request.user?.trim() ? ` (${request.user.trim()})` : ""}` : entry.name}`);
   if (speakers.length > 0) sections.push(`Who the speakers are (set by the user; certain):\n${speakers.join("\n")}`);
   if (request.context && request.context.trim() !== "") {

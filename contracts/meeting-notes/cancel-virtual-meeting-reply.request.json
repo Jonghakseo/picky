@@ -1,0 +1,6 @@
+{
+  "id": "host-link-8",
+  "protocolVersion": "2026-08-25",
+  "type": "cancelVirtualMeetingReply",
+  "replyId": "host-link-7"
+}

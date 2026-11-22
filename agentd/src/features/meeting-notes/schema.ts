@@ -4,7 +4,7 @@ import {
   MEETING_MATERIAL_TEXT_MAX_CHARS, MEETING_MATERIAL_TITLE_MAX_CHARS, MEETING_MATERIALS_MAX, MeetingMaterialReadResultSchema,
 } from "../../domain/meeting-material.js";
 import {
-  CalendarEventSchema, MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingIdSchema, MeetingSummaryResultSchema, MeetingVoiceNameSchema,
+  CalendarEventSchema, MEETING_BRIEFING_INSTRUCTIONS_MAX_CHARS, MEETING_PERSONA_DESCRIPTION_MAX_CHARS, MEETING_PERSONA_FEEDBACK_MAX_CHARS, MEETING_PERSONA_NAME_MAX_CHARS, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingIdSchema, MeetingSummaryResultSchema, MeetingVoiceNameSchema,
 } from "../../domain/meeting.js";
 
 const PromptMaterialSchema = z.object({
@@ -35,6 +35,12 @@ export const meetingNotesCommandSchemas = [
     context: z.string().max(4000).optional(),
     /** The meeting's materials that have a text. */
     materials: z.array(PromptMaterialSchema).max(MEETING_MATERIALS_MAX).optional(),
+    /** A virtual meeting: the user talked with this persona (`speaker-1`), and the notes carry feedback written as `feedback` asks. */
+    virtual: z.object({
+      personaName: z.string().min(1).max(MEETING_PERSONA_NAME_MAX_CHARS),
+      description: z.string().max(MEETING_PERSONA_DESCRIPTION_MAX_CHARS),
+      feedback: z.string().max(MEETING_PERSONA_FEEDBACK_MAX_CHARS),
+    }).optional(),
   }),
   /** Meeting mode step 2: the Host asks for the user's primary calendar between two instants (the Google connector, not a model tool). */
   CommandBaseSchema.extend({

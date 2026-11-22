@@ -2,7 +2,7 @@
 
 - 버전: 0.1 (초안)
 - 작성일: 2026-11-21 (KST)
-- 상태: 구현 중(2026-11-22). 작업 단위, 계약, 상태 규칙은 [virtual-meeting-implementation.md](./virtual-meeting-implementation.md)에 있고, 이 문서와 다른 곳은 그 1절에 적었다. 헤드폰과 지연 측정이 남았다(7.4).
+- 상태: 구현했다(2026-11-22, 1단계와 2단계를 함께). 실제 앱에서의 대화 확인은 남았다. 구현의 정본은 [virtual-meeting-implementation.md](./virtual-meeting-implementation.md)이고(이 문서와 다른 곳은 그 1절, 검증과 남은 것은 9절), 헤드폰과 지연 측정이 남았다(7.4).
 - 관련 문서: [meeting-mode-plan.md](./meeting-mode-plan.md)(회의 기록), [meeting-mode-implementation.md](./meeting-mode-implementation.md)
 
 이 문서는 Hub 회의 메뉴에 더할 "가상 회의"의 결정과 계획을 기록한다. 가상 회의는 사용자가 페르소나를 입힌 Picky와 아젠다 하나를 두고 목소리로 나누는 1:1 대화다.

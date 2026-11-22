@@ -109,8 +109,15 @@ nonisolated final class PickyMeetingLiveSpeech: @unchecked Sendable {
     private var resultsTask: Task<Void, Never>?
 
     /// Installs the language model when it is missing (a one-time download), then starts listening.
+    ///
+    /// `skipsNonSpeech` puts Apple's voice detector in front of the recognizer at its strictest level, so sound that is not
+    /// a voice close to the microphone is not transcribed at all. A virtual meeting asks for it: on its echo-cancelled
+    /// microphone the recognizer answered what was left of the other side's voice with a lone "." (2026-11-22; replayed
+    /// with tools/virtual-meeting-spike/listen-probe.swift: two without the detector, one at medium, none at high). It is
+    /// used from macOS 27, where that was measured; on macOS 26 the recognizer runs alone as before.
     static func start(
         locale: Locale,
+        skipsNonSpeech: Bool = false,
         onResult: @escaping @Sendable (PickyMeetingLiveSpeechResult) -> Void,
         onFailure: @escaping @Sendable (Error) -> Void
     ) async throws -> PickyMeetingLiveSpeech {
@@ -121,11 +128,15 @@ nonisolated final class PickyMeetingLiveSpeech: @unchecked Sendable {
             reportingOptions: [.volatileResults, .fastResults],
             attributeOptions: [.audioTimeRange]
         )
-        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+        var modules: [any SpeechModule] = [transcriber]
+        if skipsNonSpeech, #available(macOS 27.0, *) {
+            modules.append(SpeechDetector(detectionOptions: .init(sensitivityLevel: .high), reportResults: false))
+        }
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: modules) {
             try await request.downloadAndInstall()
         }
-        let analyzer = SpeechAnalyzer(modules: [transcriber])
-        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
+        let analyzer = SpeechAnalyzer(modules: modules)
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: modules) else {
             throw Failure.languageUnsupported
         }
         let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)

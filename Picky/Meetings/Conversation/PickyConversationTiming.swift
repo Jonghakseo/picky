@@ -37,14 +37,16 @@ nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
     /// The recognizer's latest words may still change.
     var hasUnsettledWords: Bool { inProgress && unsettled }
     private var lastActivity: TimeInterval = 0
-    private var start: TimeInterval?
+    /// Where the first settled words begin. A settled result's range starts at its words; an unsettled one's starts where
+    /// the previous settled result ended, which after the other side's reply is long before the user spoke.
+    private var settledStart: TimeInterval?
+    /// The earliest start among unsettled results, for an utterance that ends before anything settled.
+    private var unsettledStart: TimeInterval?
     private var end: TimeInterval?
-    /// The earliest the utterance can have started: `leadIn` before its first words arrived.
+    /// The earliest an utterance with no settled words can have started: `leadIn` before its first words arrived.
     private var earliestStart: TimeInterval?
 
-    /// How long before its first result an utterance can have started. The recognizer times a result from the start of its
-    /// audio range, which opens where the previous utterance ended, so without this bound the words of an answer are placed
-    /// at the start of the other side's whole reply.
+    /// How long before its first unsettled result an utterance can have started. Only used while nothing settled.
     static let leadIn: TimeInterval = 1.5
 
     /// The text the user sees while speaking: the settled words and the unsettled tail.
@@ -63,7 +65,13 @@ nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
         if began { earliestStart = heardAt.map { max(0, $0 - Self.leadIn) } }
         inProgress = true
         lastActivity = now
-        if let resultStart { start = min(start ?? resultStart, resultStart) }
+        if let resultStart {
+            if isFinal, !trimmed.isEmpty {
+                settledStart = min(settledStart ?? resultStart, resultStart)
+            } else if !isFinal {
+                unsettledStart = min(unsettledStart ?? resultStart, resultStart)
+            }
+        }
         if let resultEnd { end = max(end ?? resultEnd, resultEnd) }
         if isFinal {
             if !trimmed.isEmpty { settled.append(trimmed) }
@@ -86,10 +94,12 @@ nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
         return outcome
     }
 
-    /// The recognizer's start, no earlier than `earliestStart` and no later than the end.
+    /// Where the settled words begin; with none settled, the unsettled start, no earlier than `earliestStart` and no later
+    /// than the end.
     private var boundedStart: TimeInterval? {
-        guard let earliestStart else { return start }
-        let bounded = max(start ?? earliestStart, earliestStart)
+        if let settledStart { return settledStart }
+        guard let earliestStart else { return unsettledStart }
+        let bounded = max(unsettledStart ?? earliestStart, earliestStart)
         return end.map { min(bounded, $0) } ?? bounded
     }
 
@@ -117,7 +127,8 @@ nonisolated struct PickyConversationTurnDetector: Equatable, Sendable {
         inProgress = false
         settled = []
         unsettled = false
-        start = nil
+        settledStart = nil
+        unsettledStart = nil
         end = nil
         earliestStart = nil
         hearing = ""

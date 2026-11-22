@@ -8,8 +8,9 @@
 //
 //  Hands-free finds the start of speech from the recognizer's first unsettled result rather than from the sound level:
 //  in the first second of the persona's voice, voice processing still lets some of it through (plan 7.1), loud enough for a
-//  level threshold but never transcribed. `SpeechDetector` is not used: whether its module works the same on every macOS 26
-//  release could not be checked here, and the recognizer's results already tell when words start and stop.
+//  level threshold but never transcribed. Apple's voice detector (`SpeechDetector`) stands in front of the recognizer at
+//  its strictest level from macOS 27, so that leftover is not transcribed either; it only drops sound, and the
+//  recognizer's results still tell when words start and stop.
 //
 //  Neither listener is covered by unit tests (they need a microphone and a recognizer); the timing rule they use is.
 //
@@ -119,6 +120,7 @@ final class PickyConversationHandsFreeListener: PickyConversationListening {
         do {
             let speech = try await PickyMeetingLiveSpeech.start(
                 locale: locale(),
+                skipsNonSpeech: true,
                 onResult: { [weak self] result in
                     let origin = feed.originSeconds
                     let heardAt = feed.latestSeconds

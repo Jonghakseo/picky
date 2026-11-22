@@ -21,8 +21,9 @@ import Foundation
 @MainActor
 protocol PickyConversationSpeaking: AnyObject {
     /// Speaks `text` through the meeting's audio. `onStarted` runs when its first sound is out; `onFinish(true)` once it
-    /// played to the end, `onFinish(false)` when no voice could play it. Neither runs after `stop()`.
-    func speak(_ text: String, turn: Int, onStarted: @escaping () -> Void, onFinish: @escaping (Bool) -> Void)
+    /// played to the end, `onFinish(false)` when no voice could play it; `onCut` instead of either when the audio dropped its
+    /// sound before the end (the output device changed). None runs after `stop()`.
+    func speak(_ text: String, turn: Int, onStarted: @escaping () -> Void, onCut: @escaping () -> Void, onFinish: @escaping (Bool) -> Void)
     /// Warms the voice for a sentence that plays after the current one.
     func prefetch(_ text: String)
     func stop()
@@ -324,22 +325,27 @@ final class PickyConversationVoice: PickyConversationSpeaking {
     private let output: PickyConversationOutput
     private var token = 0
     private var awaitingSound: (() -> Void)?
+    /// The sentence being spoken, told when the audio drops its sound.
+    private var awaitingCut: (() -> Void)?
 
     init(provider: any PickySpeechPlaybackProvider, output: PickyConversationOutput) {
         self.provider = provider
         self.output = output
         output.onAudio = { [weak self] in self?.soundStarted() }
+        output.onDropped = { [weak self] in self?.soundDropped() }
     }
 
-    func speak(_ text: String, turn: Int, onStarted: @escaping () -> Void, onFinish: @escaping (Bool) -> Void) {
+    func speak(_ text: String, turn: Int, onStarted: @escaping () -> Void, onCut: @escaping () -> Void, onFinish: @escaping (Bool) -> Void) {
         token += 1
         let token = token
         awaitingSound = onStarted
+        awaitingCut = onCut
         var finished = false
         let complete: (Bool) -> Void = { [weak self] played in
             guard let self, self.token == token, !finished else { return }
             finished = true
             self.awaitingSound = nil
+            self.awaitingCut = nil
             onFinish(played)
         }
         // One reply keeps one voice: a provider that fails falls back for the rest of this turn only.
@@ -355,7 +361,19 @@ final class PickyConversationVoice: PickyConversationSpeaking {
     func stop() {
         token += 1
         awaitingSound = nil
+        awaitingCut = nil
         provider.stopSpeaking()
+    }
+
+    /// The buffers of the sentence that never played will not call back, so the provider would wait for them forever: it is
+    /// stopped, and the sentence ends where the sound did.
+    private func soundDropped() {
+        guard let cut = awaitingCut else { return }
+        token += 1
+        awaitingSound = nil
+        awaitingCut = nil
+        provider.stopSpeaking()
+        cut()
     }
 
     private func soundStarted() {

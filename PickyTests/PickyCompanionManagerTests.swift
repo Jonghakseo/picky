@@ -1011,6 +1011,24 @@ struct PickyCompanionManagerTests {
         #expect(!manager.isPushToTalkShortcutHeld)
     }
 
+    @Test func aShortcutResetReleasesTheKeyTheVirtualMeetingHadSoTheNextPressGoesToTheMainPicky() {
+        let manager = CompanionManager(agentClient: FakeVoiceClient(), selectionStore: FakeVoiceSelectionStore())
+        defer { manager.stop() }
+        let meeting = FakeMeetingShortcut()
+        meeting.shortcutConversation = .pushToTalk
+        manager.virtualMeetingShortcut = meeting
+        manager.handleShortcutTransition(.pressed)
+
+        // The shortcut monitor forgot the key (the user started recording a new shortcut); the meeting ended meanwhile.
+        manager.resetVoiceShortcutRoute()
+        meeting.shortcutConversation = .none
+        #expect(meeting.keys == [true, false])
+
+        manager.handleShortcutTransition(.pressed)
+        #expect(manager.isPushToTalkShortcutHeld && meeting.keys == [true, false])
+        manager.handleShortcutTransition(.released)
+    }
+
     @Test func productionPTTPreservesDisplayOverridesAcrossReleaseAndFallbackCapture() async throws {
         let client = FakeVoiceClient()
         var capturedOverrides: PickyScreenContextDisplayOverrides = [:]

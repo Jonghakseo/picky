@@ -25,6 +25,10 @@ final class PickyMeetingConversation: PickyMeetingConversing {
     var onUnexpectedStop: ((Error) -> Void)?
     private(set) var activeMeetingID: String?
 
+    /// How long pausing or ending waits for the words the user is finishing (a released key's final text, the end of a sentence
+    /// in hands-free), so they are sent before the pause or the end instead of being dropped.
+    static let settleLimit: Duration = .milliseconds(1_500)
+
     private let makeParts: @MainActor (PickyConversationMode) -> Parts
     private let uptime: () -> TimeInterval
     private let tickInterval: Duration
@@ -93,6 +97,7 @@ final class PickyMeetingConversation: PickyMeetingConversing {
     }
 
     func pause() async {
+        await settleWords()
         guard let parts else { return }
         handle(.pauseRequested)
         parts.listener.pause()
@@ -111,6 +116,7 @@ final class PickyMeetingConversation: PickyMeetingConversing {
     }
 
     func stop() async throws -> PickyMeetingCaptureResult {
+        await settleWords()
         guard let parts else { throw PickyMeetingCaptureError.notRecording }
         handle(.stopRequested)
         parts.listener.stop()
@@ -162,6 +168,12 @@ final class PickyMeetingConversation: PickyMeetingConversing {
             if machine.phase != .paused, machine.phase != .off { parts.listener.listen() }
         }
         refresh()
+    }
+
+    /// The words being heard become the user's turn before the floor is taken away: the utterance leaves before the pause or the end.
+    private func settleWords() async {
+        guard let parts, machine.isLive else { return }
+        await parts.listener.settle(within: Self.settleLimit)
     }
 
     // MARK: Wiring
@@ -224,6 +236,10 @@ final class PickyMeetingConversation: PickyMeetingConversing {
                 onStarted: { [weak self] in
                     guard let self, speechToken == token else { return }
                     handle(.sentenceStarted)
+                },
+                onCut: { [weak self] in
+                    guard let self, speechToken == token else { return }
+                    handle(.sentenceCut)
                 },
                 onFinish: { [weak self] played in
                     guard let self, speechToken == token else { return }

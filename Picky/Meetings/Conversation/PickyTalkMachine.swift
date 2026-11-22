@@ -11,7 +11,7 @@
 //    AResumeReq      .resumeRequested
 //    AStopReq        .stopRequested           (the capture's `finished` report is the coordinator's, after `stop()`)
 //    AText/ADone/AErr .reply
-//    ASentenceEnds   .sentenceEnded
+//    ASentenceEnds   .sentenceEnded, .sentenceCut
 //    USpeak          .userEnded with words
 //    UCutIn          .userBegan while a sentence is playing
 //
@@ -56,6 +56,9 @@ nonisolated struct PickyTalkMachine: Equatable, Sendable {
         case sentenceStarted
         /// The sentence at the head of the queue ended. `played` is false when no voice could speak it.
         case sentenceEnded(played: Bool)
+        /// The sound of the sentence at the head of the queue was dropped before its end (the output device changed and the
+        /// audio restarted). It counts as heard up to now, cut, and the reply goes on with the next sentence.
+        case sentenceCut
         /// The user started to speak (hands-free) or pressed the key (push-to-talk).
         case userBegan
         /// The user stopped: what was understood, or nil when nothing was.
@@ -157,18 +160,19 @@ nonisolated struct PickyTalkMachine: Equatable, Sendable {
                 failedTurn = turn
                 effects.append(.failed(.voiceFailed))
             }
-            queue.removeFirst()
-            headStartedAtMs = nil
-            headRequested = false
-            if queue.isEmpty {
-                if replyEnded {
-                    phase = .listening
-                    replyEnded = false
-                }
-            } else if !holding {
-                effects += speakHead()
+            return effects + advance()
+
+        case .sentenceCut:
+            guard phase == .speaking, headRequested, let head = queue.first else { return [] }
+            var effects: [Effect] = []
+            // Like a cut by the user: a sentence none of which sounded is not reported.
+            if let started = headStartedAtMs {
+                effects.append(.spoken(PickyConversationSpoken(
+                    generation: generation, turn: head.turn, text: head.text,
+                    startMs: started, endMs: max(now, started), interrupted: true
+                )))
             }
-            return effects
+            return effects + advance()
 
         case .userBegan:
             guard isLive else { return [] }
@@ -245,6 +249,21 @@ nonisolated struct PickyTalkMachine: Equatable, Sendable {
             replyEnded = true
         }
         return []
+    }
+
+    /// The head sentence is done with: the next one plays, or the floor goes back to the user once the reply has ended.
+    private mutating func advance() -> [Effect] {
+        queue.removeFirst()
+        headStartedAtMs = nil
+        headRequested = false
+        if queue.isEmpty {
+            if replyEnded {
+                phase = .listening
+                replyEnded = false
+            }
+            return []
+        }
+        return holding ? [] : speakHead()
     }
 
     private mutating func speakHead() -> [Effect] {

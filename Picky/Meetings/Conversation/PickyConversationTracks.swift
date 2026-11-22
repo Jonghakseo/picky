@@ -13,18 +13,42 @@ import AVFoundation
 import Foundation
 
 nonisolated enum PickyConversationTracks {
+    nonisolated struct Opened {
+        var writers: [PickyMeetingTrackRole: PickyMeetingTrackWriter]
+        /// Where the new audio starts, seconds: the offset asked for, or the archived length when that is longer.
+        var offset: TimeInterval
+    }
+
     /// Creates a writer for each captured role. With `offset` > 0, each track first gets the archived audio of the meeting
     /// (at most `offset` seconds of it, then silence up to `offset`), so new audio written at `offset` lines up with it.
     /// The prefilled file only takes its ADTS name when it is complete: a crash while copying leaves the old m4a as it was.
     /// A writer's `url` may name that staging file; the track is always `layout.adts(role)`.
+    ///
+    /// Tracks an earlier run left in `recording/` (the app died, or their archive failed, and the Host never asked to recover
+    /// them because the meeting had failed) are archived first, as recovery would, so the meeting can be continued. They can
+    /// be longer than the Host knows; the new audio then starts after them instead of cutting them.
     @concurrent
-    static func open(_ layout: PickyMeetingFolderLayout, offset: TimeInterval) async throws -> [PickyMeetingTrackRole: PickyMeetingTrackWriter] {
-        try openSynchronously(layout, offset: offset)
+    static func open(_ layout: PickyMeetingFolderLayout, offset: TimeInterval) async throws -> Opened {
+        var offset = offset
+        if hasLeftoverTracks(layout) {
+            _ = try await PickyMeetingCaptureRecovery.recover(folder: layout.folder)
+            let archived = PickyMeetingFolderLayout.capturedRoles.compactMap { role -> TimeInterval? in
+                let url = layout.archived(role)
+                guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+                return try? PickyMeetingCaptureArchive.duration(of: url)
+            }
+            offset = max(offset, archived.max() ?? 0)
+        }
+        return Opened(writers: try openSynchronously(layout, offset: offset), offset: offset)
+    }
+
+    private static func hasLeftoverTracks(_ layout: PickyMeetingFolderLayout) -> Bool {
+        PickyMeetingFolderLayout.capturedRoles.contains { FileManager.default.fileExists(atPath: layout.adts($0).path) }
     }
 
     static func openSynchronously(_ layout: PickyMeetingFolderLayout, offset: TimeInterval) throws -> [PickyMeetingTrackRole: PickyMeetingTrackWriter] {
         let fileManager = FileManager.default
-        if PickyMeetingFolderLayout.capturedRoles.contains(where: { fileManager.fileExists(atPath: layout.adts($0).path) }) {
+        if hasLeftoverTracks(layout) {
             throw PickyMeetingCaptureError.folderUnavailable("an earlier recording was not finished; recover it first")
         }
         do {

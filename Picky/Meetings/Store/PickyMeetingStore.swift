@@ -33,11 +33,16 @@ protocol PickyMeetingWorkerHandling: AnyObject {
     func meetingRecoveryRequested(_ request: PickyMeetingRecoveryRequest)
     /// A sentence (or the end) of a virtual meeting's reply. The capture request that started the conversation carries `conversation`.
     func meetingReplyChunk(_ chunk: PickyMeetingReplyChunk)
+    /// The connection to the Host ended. The Host has stopped the replies it was writing and drops what the worker sends until it
+    /// connects again; then it asks to recover the meetings that were recording (`meetingRecoveryRequested`).
+    func meetingWorkerDisconnected()
 }
 
 extension PickyMeetingWorkerHandling {
     /// A worker without a conversation engine has nothing to play.
     func meetingReplyChunk(_ chunk: PickyMeetingReplyChunk) {}
+    /// A recording goes on through a lost connection; the Host's recovery request decides what becomes of it.
+    func meetingWorkerDisconnected() {}
 }
 
 /// The Host's answer to `importMeeting`.
@@ -176,7 +181,10 @@ final class PickyMeetingStore: ObservableObject {
     // MARK: - Host connection and events
 
     func connectionStarted() { reset() }
-    func connectionLost() { reset() }
+    func connectionLost() {
+        reset()
+        worker?.meetingWorkerDisconnected()
+    }
 
     /// Nothing the Host said before the connection ended is still true, and no command sent on it will be answered.
     private func reset() {

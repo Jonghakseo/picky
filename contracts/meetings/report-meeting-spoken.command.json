@@ -1,0 +1,11 @@
+{
+  "id": "meeting-cmd-spoken-001",
+  "protocolVersion": "2026-08-25",
+  "type": "reportMeetingSpoken",
+  "meetingId": "m_virtual01",
+  "generation": 1,
+  "turn": 3,
+  "text": "그 장애 원인은 어떻게 찾으셨어요?",
+  "startMs": 103000,
+  "endMs": 105400
+}

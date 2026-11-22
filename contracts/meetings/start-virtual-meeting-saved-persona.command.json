@@ -1,0 +1,8 @@
+{
+  "id": "meeting-cmd-virtual-start-002",
+  "protocolVersion": "2026-08-25",
+  "type": "startVirtualMeeting",
+  "title": "3분기 회고 생각 정리",
+  "personaId": "p_thinking01",
+  "mode": "pushToTalk"
+}

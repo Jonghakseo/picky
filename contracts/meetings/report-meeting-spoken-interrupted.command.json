@@ -1,0 +1,12 @@
+{
+  "id": "meeting-cmd-spoken-002",
+  "protocolVersion": "2026-08-25",
+  "type": "reportMeetingSpoken",
+  "meetingId": "m_virtual01",
+  "generation": 1,
+  "turn": 3,
+  "text": "그리고 그 수치는 누가",
+  "startMs": 105600,
+  "endMs": 106900,
+  "interrupted": true
+}

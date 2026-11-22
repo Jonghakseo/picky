@@ -1,0 +1,11 @@
+{
+  "id": "meeting-event-reply-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-22T06:01:44.000Z",
+  "type": "meetingReplyChunk",
+  "meetingId": "m_virtual01",
+  "generation": 1,
+  "turn": 3,
+  "index": 2,
+  "kind": "done"
+}

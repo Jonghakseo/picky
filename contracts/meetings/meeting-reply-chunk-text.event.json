@@ -1,0 +1,12 @@
+{
+  "id": "meeting-event-reply-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-22T06:01:42.000Z",
+  "type": "meetingReplyChunk",
+  "meetingId": "m_virtual01",
+  "generation": 1,
+  "turn": 3,
+  "index": 0,
+  "kind": "text",
+  "text": "그 장애 원인은 어떻게 찾으셨어요?"
+}

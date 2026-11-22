@@ -651,6 +651,39 @@ const MIGRATIONS: readonly Migration[] = [
       if (!columns.some((column) => column.name === "briefing_auto")) db.exec("ALTER TABLE meeting_settings ADD COLUMN briefing_auto INTEGER NOT NULL DEFAULT 0");
     },
   },
+  {
+    // Virtual meetings (docs/virtual-meeting-implementation.md 6.1). A meeting with `virtual_mode` is a virtual one: `meetings.source` keeps
+    // `recorded` (its CHECK predates `virtual`, and building the table again is not worth it) and the store reads it back as `virtual`. The
+    // persona columns hold the persona as the meeting started with it; `last_turn` is the last utterance the Host wrote. A virtual meeting's
+    // notes carry the persona's `feedback`. `meeting_personas` is the user's list; whether its starting six were taken is in `host_meta`.
+    version: 34,
+    sql: `
+      CREATE TABLE IF NOT EXISTS meeting_personas (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL,
+        opens TEXT NOT NULL CHECK (opens IN ('persona', 'me')),
+        feedback TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      ) STRICT;
+    `,
+    then: (db) => {
+      const add = (table: string, column: string, definition: string): void => {
+        const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+        if (!columns.some((existing) => existing.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+      };
+      add("meetings", "virtual_mode", "TEXT CHECK (virtual_mode IN ('pushToTalk', 'handsFree'))");
+      add("meetings", "persona_id", "TEXT");
+      add("meetings", "persona_name", "TEXT");
+      add("meetings", "persona_description", "TEXT");
+      add("meetings", "persona_opens", "TEXT");
+      add("meetings", "persona_feedback", "TEXT");
+      add("meetings", "paused_by_silence", "INTEGER NOT NULL DEFAULT 0");
+      add("meetings", "last_turn", "INTEGER NOT NULL DEFAULT 0");
+      add("meeting_notes", "feedback", "TEXT");
+    },
+  },
 ];
 
 export class PickyDatabase {

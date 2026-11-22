@@ -1,0 +1,11 @@
+{
+  "id": "p_thinking01",
+  "protocolVersion": "2026-08-25",
+  "type": "saveMeetingPersona",
+  "persona": {
+    "name": "생각 정리 상대",
+    "description": "주제를 듣고 질문으로 생각을 정리하게 돕는다.",
+    "opens": "me",
+    "feedback": ""
+  }
+}

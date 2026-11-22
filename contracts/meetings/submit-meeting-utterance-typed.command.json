@@ -1,0 +1,12 @@
+{
+  "id": "meeting-cmd-utterance-002",
+  "protocolVersion": "2026-08-25",
+  "type": "submitMeetingUtterance",
+  "meetingId": "m_virtual01",
+  "generation": 1,
+  "turn": 4,
+  "text": "잠깐, 질문을 다시 말해 주시겠어요?",
+  "startMs": 130500,
+  "endMs": 130500,
+  "typed": true
+}

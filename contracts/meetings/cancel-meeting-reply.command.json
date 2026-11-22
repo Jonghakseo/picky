@@ -1,0 +1,8 @@
+{
+  "id": "meeting-cmd-cancel-reply-001",
+  "protocolVersion": "2026-08-25",
+  "type": "cancelMeetingReply",
+  "meetingId": "m_virtual01",
+  "generation": 1,
+  "turn": 3
+}

@@ -1,0 +1,9 @@
+{
+  "id": "event-virtual-meeting-reply-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-22T06:00:02.000Z",
+  "type": "virtualMeetingReplyResult",
+  "commandId": "host-link-7",
+  "ok": true,
+  "sentences": 2
+}

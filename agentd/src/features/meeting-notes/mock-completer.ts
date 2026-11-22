@@ -3,7 +3,7 @@ import type { MeetingNotesCompleter } from "./summary-service.js";
 /**
  * The mock runtime's answer (`PICKY_AGENTD_RUNTIME=mock`): deterministic, no model. Every transcript line of the form
  * `[mm:ss] speaker: ... action: <title>` becomes one action quoted from that line, the user's (`me`) when "me" said it and `unknown` otherwise (or one live candidate); the summary names the line count.
- * A briefing names the meeting title and the number of earlier meetings.
+ * A briefing names the meeting title and the number of earlier meetings. A virtual meeting's notes carry feedback that names the line count.
  */
 export const mockMeetingNotesCompleter: MeetingNotesCompleter = {
   async complete(input) {
@@ -24,6 +24,10 @@ export const mockMeetingNotesCompleter: MeetingNotesCompleter = {
     if (input.tool?.name === "submit_action_candidates") {
       return JSON.stringify({ candidates: actions.map((action) => ({ time: action.time, title: action.title })) });
     }
-    return JSON.stringify({ suggestedTitle: null, summary: `Mock summary of ${lines.length} transcript lines.`, decisions: [], actions });
+    const asksFeedback = Array.isArray(input.tool?.parameters.required) && (input.tool.parameters.required as unknown[]).includes("feedback");
+    return JSON.stringify({
+      suggestedTitle: null, summary: `Mock summary of ${lines.length} transcript lines.`, decisions: [], actions,
+      ...(asksFeedback ? { feedback: `Mock feedback on ${lines.length} transcript lines.` } : {}),
+    });
   },
 };

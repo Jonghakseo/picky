@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   briefingHasUserMaterial, CalendarEventSchema, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingSummaryResultSchema,
   type CalendarEvent, type MeetingBriefingRequest, type MeetingBriefingResult, type MeetingCandidateRequest, type MeetingCandidateResult,
-  type MeetingSummaryRequest, type MeetingSummaryResult,
+  type MeetingReplyRequest, type MeetingSummaryRequest, type MeetingSummaryResult,
 } from "../domain/meeting.js";
 import { MeetingMaterialReadResultSchema, type MeetingMaterialReadRequest, type MeetingMaterialReadResult } from "../domain/meeting-material.js";
 import type { PickleCreationRequest, PickleCreationResult } from "../application/pickle-completion-bridge.js";
@@ -78,6 +78,19 @@ export const DEFAULT_MEETING_MATERIAL_TIMEOUT_MS = 7 * 60_000;
 /** A small model call that repeats during a meeting; a slow answer is worth less than the next one. */
 export const DEFAULT_MEETING_CANDIDATES_TIMEOUT_MS = 45_000;
 
+/**
+ * A virtual meeting's reply streams sentence by sentence for a few seconds. A primary that sends nothing for this long is taken as
+ * gone: the reply fails and the meeting tells the user to say it again.
+ */
+export const DEFAULT_MEETING_REPLY_IDLE_TIMEOUT_MS = 60_000;
+
+/** One virtual meeting reply on its way: the sentences arrive one event at a time, then its result. */
+interface PendingMeetingReply {
+  sentence: (index: number, text: string) => void;
+  finish: (frame: Record<string, unknown>) => void;
+  reject: (error: Error) => void;
+}
+
 /** One request to the primary that waits for the answer event carrying its command id. */
 interface PendingMeetingRequest {
   /** The answer event's type; a frame of another type with the same id is not an answer. */
@@ -125,6 +138,8 @@ export interface PrimaryClientLinkOptions {
   meetingCandidatesTimeoutMs?: number;
   /** How long `readMeetingMaterial` waits. */
   meetingMaterialTimeoutMs?: number;
+  /** How long `replyVirtualMeeting` waits for the next sentence or the end. */
+  meetingReplyIdleTimeoutMs?: number;
   backoff?: BackoffOptions;
 }
 
@@ -144,6 +159,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
   private defaultsUnreadableLogged = false;
   private waiters: Array<() => void> = [];
   private readonly meetingRequests = new Map<string, PendingMeetingRequest>();
+  private readonly meetingReplies = new Map<string, PendingMeetingReply>();
   private commandCount = 0;
 
   constructor(private readonly options: PrimaryClientLinkOptions) {
@@ -250,6 +266,58 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
   }
 
   /**
+   * Asks the primary for a virtual meeting's next words (`replyVirtualMeeting`) and hands each sentence to `onSentence` in order as
+   * it arrives. Resolves after the primary says the reply is complete. Rejects at once when there is no connection or `signal` is
+   * already aborted; when the connection drops, the primary answers `ok: false`, or nothing arrives for `meetingReplyIdleTimeoutMs`.
+   * Aborting `signal` sends `cancelVirtualMeetingReply`, which stops the model call in the primary; no sentence is handed over after
+   * it, and the promise rejects with an error named `AbortError`.
+   */
+  replyVirtualMeeting(request: MeetingReplyRequest, onSentence: (text: string) => void, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(replyAborted());
+    if (!this.link.hasSocket) return Promise.reject(new Error("The primary is not reachable, so the reply cannot be written now."));
+    const idleMs = this.options.meetingReplyIdleTimeoutMs ?? DEFAULT_MEETING_REPLY_IDLE_TIMEOUT_MS;
+    return new Promise<void>((resolve, reject) => {
+      const id = this.nextCommandId();
+      let next = 0;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const settle = (finish: () => void): void => {
+        if (!this.meetingReplies.delete(id)) return;
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        finish();
+      };
+      const arm = (): void => {
+        clearTimeout(timer);
+        timer = setTimeout(() => settle(() => reject(new Error(`The primary sent nothing of the reply for ${Math.round(idleMs / 1000)} seconds.`))), idleMs);
+        timer.unref?.();
+      };
+      const onAbort = (): void => {
+        if (!this.meetingReplies.has(id)) return;
+        this.sendCommand({ type: "cancelVirtualMeetingReply", replyId: id });
+        settle(() => reject(replyAborted()));
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.meetingReplies.set(id, {
+        sentence: (index, text) => {
+          // The socket keeps the order; an index already passed is a repeat.
+          if (index < next) return;
+          next = index + 1;
+          arm();
+          onSentence(text);
+        },
+        finish: (frame) => {
+          if (frame.ok === true) settle(resolve);
+          else settle(() => reject(new Error(typeof frame.error === "string" && frame.error ? frame.error : frame.cancelled === true ? "The primary cancelled the reply." : "The primary could not write the reply.")));
+        },
+        reject: (error) => settle(() => reject(error)),
+      });
+      arm();
+      // Registered before the send: an answer may arrive inside it.
+      this.sendCommand({ type: "replyVirtualMeeting", ...request }, id);
+    });
+  }
+
+  /**
    * Sends one command to the primary and waits for the answer event that names it. Rejects at once when there is no connection or the
    * signal is already aborted, when the connection drops before the answer, when the primary answers `ok: false` or something `parse`
    * refuses, and after `timeoutMs`. The primary has no way to cancel a call; an aborted request only stops waiting for it.
@@ -329,6 +397,20 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     if (text.includes('"type":"coreSettingsSnapshot"')) this.readSettings(text);
     else if (text.includes('"type":"pickleCreationRequested"')) this.readCreationRequest(text);
     else if (MEETING_REPLY_TYPES.some((type) => text.includes(`"type":"${type}"`))) this.readMeetingReply(text);
+    else if (text.includes('"type":"virtualMeetingReply')) this.readVirtualMeetingReply(text);
+  }
+
+  private readVirtualMeetingReply(text: string): void {
+    let frame: Record<string, unknown>;
+    try {
+      frame = JSON.parse(text) as typeof frame;
+    } catch {
+      return;
+    }
+    const pending = typeof frame.commandId === "string" ? this.meetingReplies.get(frame.commandId) : undefined;
+    if (!pending) return;
+    if (frame.type === "virtualMeetingReplySentence" && typeof frame.index === "number" && typeof frame.text === "string") pending.sentence(frame.index, frame.text);
+    else if (frame.type === "virtualMeetingReplyResult") pending.finish(frame);
   }
 
   private readMeetingReply(text: string): void {
@@ -422,6 +504,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
   private connectionLost(reason: string): void {
     this.release();
     for (const pending of [...this.meetingRequests.values()]) pending.reject(new Error(reason));
+    for (const pending of [...this.meetingReplies.values()]) pending.reject(new Error(reason));
   }
 
   private release(): void {
@@ -429,4 +512,10 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     this.waiters = [];
     for (const resolve of waiting) resolve();
   }
+}
+
+function replyAborted(): Error {
+  const error = new Error("The virtual meeting reply was cancelled.");
+  error.name = "AbortError";
+  return error;
 }

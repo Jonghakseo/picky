@@ -34,7 +34,7 @@ export class MeetingPersonas {
     return persona;
   }
 
-  /** Adds a persona, or with `id` changes that one. Returns the saved persona. */
+  /** Adds a persona, or with `id` changes that one (`meetingPersonaNotFound` when there is none). Returns the saved persona. */
   save(input: MeetingPersonaInput, id?: string): MeetingPersona {
     const existing = id !== undefined ? this.get(id) : undefined;
     const now = this.options.now();
@@ -50,11 +50,6 @@ export class MeetingPersonas {
     if (saved.name === "" || saved.description === "") throw new MeetingError("meetingInvalid", "A persona needs a name and a description.");
     this.options.store.savePersona(saved);
     return this.get(saved.id);
-  }
-
-  /** Changes the persona `id` names, or adds one when no persona has that id. */
-  saveOrAdd(input: MeetingPersonaInput, id: string | undefined): MeetingPersona {
-    return this.save(input, id !== undefined && this.options.store.getPersona(id) ? id : undefined);
   }
 
   /** Deleting one that is already gone changes nothing. */

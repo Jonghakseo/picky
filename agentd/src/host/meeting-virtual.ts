@@ -163,7 +163,7 @@ export class MeetingVirtual {
     });
     let record = this.store.getMeeting(id)!;
     this.port.patch(record, {});
-    const context = command.context !== undefined ? meetingContext(command.context) : null;
+    const context = command.contextText !== undefined ? meetingContext(command.contextText) : null;
     if (context !== null) this.options.documents.setContext(record, context);
     for (const content of command.materials ?? []) {
       record = this.store.getMeeting(id)!;

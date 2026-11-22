@@ -90,7 +90,7 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   // to pause, resume, and end, and the same rule: one meeting at a time uses the microphone.
   /**
    * Starts a virtual meeting now. `title` is the agenda. The other side is a saved persona (`personaId`), a one-time persona
-   * (`persona`; `savePersona` also adds it to the list), or with neither Picky as itself. `context` becomes the meeting's context,
+   * (`persona`; `savePersona` also adds it to the list), or with neither Picky as itself. `contextText` becomes the meeting's context,
    * and a link in it a material, as with any meeting; each of `materials` is added like `addMeetingMaterial`. Refused for a turn that
    * began on the phone (`meetingRemoteRefused`), without the worker (`meetingNoWorker`), and while another meeting records
    * (`meetingRecordingBusy`; there is no switch).
@@ -101,7 +101,8 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     personaId: z.string().min(1).max(64).optional(),
     persona: MeetingPersonaInputSchema.partial({ name: true }).optional(),
     savePersona: z.boolean().optional(),
-    context: z.string().max(4000).optional(),
+    /** Not `context`: the app's envelope carries its context packet under that key. */
+    contextText: z.string().max(4000).optional(),
     materials: z.array(z.string().min(1).max(MEETING_MATERIAL_TEXT_MAX_CHARS)).max(10).optional(),
     mode: MeetingTalkModeSchema,
     callerContext: PickyCliCallerContextSchema.optional(),
@@ -118,9 +119,13 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     callerContext: PickyCliCallerContextSchema.optional(),
   }),
   CommandBaseSchema.extend({ type: z.literal("listMeetingPersonas") }),
-  /** Adds a persona, or with `id` changes one. Meetings already held keep the persona they had. */
-  CommandBaseSchema.extend({ type: z.literal("saveMeetingPersona"), id: z.string().min(1).max(64).optional(), persona: MeetingPersonaInputSchema }),
-  CommandBaseSchema.extend({ type: z.literal("deleteMeetingPersona"), id: z.string().min(1).max(64) }),
+  /**
+   * Adds a persona, or with `personaId` changes that one (`meetingPersonaNotFound` when it is not in the list). Meetings already held
+   * keep the persona they had. The persona's id is not `id`: that is the command's own.
+   */
+  CommandBaseSchema.extend({ type: z.literal("saveMeetingPersona"), personaId: z.string().min(1).max(64).optional(), persona: MeetingPersonaInputSchema }),
+  /** Deleting one that is already gone changes nothing. */
+  CommandBaseSchema.extend({ type: z.literal("deleteMeetingPersona"), personaId: z.string().min(1).max(64) }),
   /**
    * The app's starting personas, in the user's language. The Host takes them once, the first time this is sent, and never again:
    * the list is the user's from then on. Later sends change nothing.

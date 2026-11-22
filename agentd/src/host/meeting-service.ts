@@ -514,8 +514,8 @@ export class MeetingService {
     listMeetingPersonas: () => ({ personas: this.virtual.personas.list() }),
     // The contract names the persona `id`, which is also the command's own id: every command carries one, so an id that is not a
     // persona's adds one. Editing and deleting work when the client sends the persona's id as the command id (reported for unit T1).
-    saveMeetingPersona: (command) => this.personasChanged(() => this.virtual.personas.saveOrAdd(command.persona, command.id)),
-    deleteMeetingPersona: (command) => this.personasChanged(() => this.virtual.personas.delete(command.id)),
+    saveMeetingPersona: (command) => this.personasChanged(() => this.virtual.personas.save(command.persona, command.personaId)),
+    deleteMeetingPersona: (command) => this.personasChanged(() => this.virtual.personas.delete(command.personaId)),
     seedMeetingPersonas: (command) => this.personasChanged(() => this.virtual.personas.seed(command.personas)),
     submitMeetingUtterance: (command) => { this.virtual.utterance(command); return {}; },
     reportMeetingSpoken: (command) => { this.virtual.spoken(command); return {}; },

@@ -10,7 +10,7 @@
     "feedback": "답의 구조와 근거를 봐 줘"
   },
   "savePersona": true,
-  "context": "다음 주 화요일 2차 면접. 지원 회사 채용 공고: https://example.com/jobs/123",
+  "contextText": "다음 주 화요일 2차 면접. 지원 회사 채용 공고: https://example.com/jobs/123",
   "materials": [
     "https://example.com/my-resume",
     "지난 프로젝트: 결제 시스템 재설계, 장애율 40% 감소"

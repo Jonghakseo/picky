@@ -53,7 +53,7 @@ describe("picky meeting-virtual-start", () => {
       { startVirtualMeeting: { meeting: { ...DETAIL, virtual: { personaName: "Picky", mode: "pushToTalk" } } } },
     );
     expect(run.frames).toEqual([{
-      type: "startVirtualMeeting", title: "Pricing hypothesis", context: "We plan to raise Pro to 15 dollars.",
+      type: "startVirtualMeeting", title: "Pricing hypothesis", contextText: "We plan to raise Pro to 15 dollars.",
       materials: ["https://example.com/churn", "Last raise: churn +2%"], mode: "pushToTalk",
     }]);
     expect(run.out).toContain("Virtual meeting started (m_v1) with Picky, push-to-talk");
@@ -120,7 +120,7 @@ describe("picky meeting-virtual-continue and the persona commands", () => {
       listMeetingPersonas: { personas: PERSONAS }, saveMeetingPersona: { personas: PERSONAS },
     });
     expect(changed.frames[1]).toEqual({
-      type: "saveMeetingPersona", id: "p_interviewer",
+      type: "saveMeetingPersona", personaId: "p_interviewer",
       persona: { name: "면접관", description: "까다로운 채용 담당자.", opens: "me", feedback: "답변마다 근거를 평가한다." },
     });
 
@@ -131,7 +131,7 @@ describe("picky meeting-virtual-continue and the persona commands", () => {
 
   it("removes a persona named by its name", async () => {
     const run = await runCli(["meeting-persona-remove", "면접관"], { listMeetingPersonas: { personas: PERSONAS }, deleteMeetingPersona: { personas: [PERSONAS[0]] } });
-    expect(run.frames[1]).toEqual({ type: "deleteMeetingPersona", id: "p_interviewer" });
+    expect(run.frames[1]).toEqual({ type: "deleteMeetingPersona", personaId: "p_interviewer" });
     expect(run.out).toContain("Persona removed");
   });
 });

@@ -100,13 +100,8 @@ export class RelayMeetings {
    * relayed (`RemoteTurnOrigins`). Such a caller may not start or resume Mac capture or import a text file, the same as a phone's own connection.
    */
   private async verifyCaller(command: MeetingCommand): Promise<boolean> {
-    // Start and resume capture the Mac's audio, and so does recording on its own later (turning it on); a hand-off makes Pickles; a text import
-    // reads a file on the Mac. Pause, stop, and turning automatic recording off stay open to the phone.
-    const verified = command.type === "startMeetingRecording" || command.type === "resumeMeetingRecording" || command.type === "handOffMeetingActions"
-      || (command.type === "setMeetingAutoRecord" && command.on)
-      || (command.type === "importMeeting" && TEXT_IMPORT_EXTENSIONS.has(path.extname(command.path).slice(1).toLowerCase()));
-    if (!verified) return false;
-    const caller = PickyCliCallerContextSchema.optional().parse(command.callerContext);
+    if (!callerChecked(command)) return false;
+    const caller = PickyCliCallerContextSchema.optional().parse("callerContext" in command ? command.callerContext : undefined);
     if (!caller) return false;
     let reply: Frame;
     try {
@@ -120,6 +115,22 @@ export class RelayMeetings {
     }
     return identity.remote === true || this.meetings.remoteTurns.isRemote(caller.sessionId);
   }
+}
+
+/** Commands that capture or touch the Mac, which a caller from the phone's turn may not send. */
+const CALLER_CHECKED_TYPES: ReadonlySet<MeetingCommand["type"]> = new Set([
+  "startMeetingRecording", "resumeMeetingRecording", "handOffMeetingActions", "startVirtualMeeting", "continueVirtualMeeting",
+]);
+
+/**
+ * Whether the command's caller is checked. Start and resume capture the Mac's audio, and so do starting or continuing a virtual meeting
+ * and recording on its own later (turning it on); a hand-off makes Pickles; a text import reads a file on the Mac. Pause, stop, and
+ * turning automatic recording off stay open to the phone.
+ */
+function callerChecked(command: MeetingCommand): boolean {
+  if (CALLER_CHECKED_TYPES.has(command.type)) return true;
+  if (command.type === "setMeetingAutoRecord") return command.on;
+  return command.type === "importMeeting" && TEXT_IMPORT_EXTENSIONS.has(path.extname(command.path).slice(1).toLowerCase());
 }
 
 /**

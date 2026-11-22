@@ -4,16 +4,18 @@ import type { MainTaskEvaluationContext } from "../../runtime/task/picky-task-ru
 
 /**
  * The model a virtual meeting talks with: the one chosen in Picky's settings (`virtualMeeting.model`), or else the Task fast tier's
- * model. A conversation needs a quick first word more than a deep answer, so the fast tier is the default. The thinking level is the
- * fast tier's in both cases, as for meeting notes. Never Pi's default model.
+ * model. A conversation needs a quick first word more than a deep answer, so the fast tier is the default, and it always asks for the
+ * least thinking the model allows, as Pickle names do: the fast tier's own level is `high` in the bundles, which delays the first
+ * sentence, and a model that counts reasoning in its output budget (`REPLY_MAX_TOKENS`) can spend all of it before a word. The
+ * setting holds a model only, so there is no thinking level of the user's to follow. Never Pi's default model.
  */
 export function virtualMeetingModel(
   coreSettings: Pick<CoreSettingsStore, "snapshot"> | undefined,
   mainTasks: { evaluation: Pick<MainTaskEvaluationContext, "fastSelection"> } | undefined,
 ): TextCompletionModelChoice {
   const chosen = coreSettings?.snapshot().settings["virtualMeeting.model"].trim();
+  if (chosen) return { pattern: chosen, thinking: "minimal" };
   const fast = mainTasks?.evaluation.fastSelection();
-  if (chosen) return fast ? { pattern: chosen, thinking: fast.thinking } : { pattern: chosen };
   if (!fast) throw new Error("Picky's main model is not ready yet, so the Task fast model for the virtual meeting is unknown. Try again after the main agent starts.");
-  return { pattern: `${fast.provider}/${fast.model}`, thinking: fast.thinking };
+  return { pattern: `${fast.provider}/${fast.model}`, thinking: "minimal" };
 }

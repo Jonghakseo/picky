@@ -53,10 +53,10 @@ flowchart LR
 | 불변식 | 뜻 | 지키는 규칙 | `draft`에서 깨진 시나리오 |
 | --- | --- | --- | --- |
 | `NoStaleSpeech` | 방금 한 말의 답으로 예전 말의 답을 듣지 않는다 | 답의 문장은 턴 번호를 달고, 앱은 지금 턴이 아닌 문장을 버린다. Host는 새 발화나 `cancelMeetingReply`를 받으면 쓰던 답을 멈춘다 | 말하고, 답이 오기 전에 다시 말하면 첫 말의 답이 둘째 말의 답으로 재생됨 |
-| `NoUnanswered` | 녹음 중이고 앱이 듣는 중이면, 사용자의 마지막 발화는 답을 받았거나 답이 실패했다고 알렸다 | 다시 시작(`resume`)과 이어서 대화(`continue`)는 전사가 사용자의 말로 끝나 있으면 그 턴의 답을 시작하고 앱에 `replyPending`으로 알린다 | 말하고, 답이 오기 전에 앱이 죽고, 이어서 대화하면 질문이 답 없이 남음. 답을 기다리다 일시정지해도 같음 |
+| `NoUnanswered` | 녹음 중이고 앱이 듣는 중이면, 사용자의 마지막 발화는 답을 받았거나 답이 실패했다고 알렸다. 상대가 여는 회의면 전사가 비어 있지 않거나 여는 말이 실패했다고 알렸다 | 다시 시작(`resume`)과 이어서 대화(`continue`)는 전사가 사용자의 말로 끝나 있으면 그 턴의 답을, 상대가 여는 회의에서 전사가 비어 있으면 턴 0의 여는 말을 시작하고 앱에 `replyPending`으로 알린다 | 말하고, 답이 오기 전에 앱이 죽고, 이어서 대화하면 질문이 답 없이 남음. 답을 기다리다 일시정지해도 같음. 상대가 여는 회의에서 첫 말 전에 멈추거나 앱이 죽어도 같음(셀프힐링 1사이클) |
 | `HeardIsWritten` | 정리를 쓸 때 전사에는 사용자가 들은 문장이 모두 있다 | 문장마다 보고한다. Host는 끝내기를 받은 뒤에도 `reportMeetingCapture finished`가 올 때까지 발화와 들은 문장을 받는다 | 상대가 말하는 중에 끝내면, 잘린 문장의 보고가 버려짐 |
 | `NoStuckWaiting` | 오지 않을 메시지를 기다리는 쪽이 없다 | 답은 `done`이나 `error`로 반드시 끝난다. 일시정지와 끝내기는 쓰던 답을 멈춘다 | |
-| `TranscriptInOrder` | 전사는 말한 순서대로다 | 앱은 잘린 문장의 보고, 취소, 새 발화를 이 순서로 보낸다 | |
+| `TranscriptInOrder` | 전사는 말한 순서대로다 | 앱은 잘린 문장의 보고, 취소, 새 발화를 이 순서로 보낸다. Host는 가상 회의의 줄을 쓸 때 `startMs`를 그 run에서 마지막으로 쓴 줄의 `startMs` 이상으로 올린다(`endMs`도 그 이상). 끼어든 발화의 시작은 인식기가 잡은 말 시작이라 잘린 문장보다 앞설 수 있고, 전사는 `startMs`로 읽기 때문이다 | (모델 밖, 셀프힐링 1사이클) A 보고, 잘린 B 보고, 취소, B보다 앞선 `startMs`의 발화: 전사와 답의 history가 B로 끝나 방금 한 말이 답을 받지 못함 |
 | `AgreeAtRest` | 오가는 메시지가 없으면 Host와 앱이 일시정지와 종료에 대해 같은 상태다 | 상태를 바꾸는 것은 Host뿐이다. 앱의 무음 타이머도 `pauseMeetingRecording`을 보낼 뿐 스스로 멈추지 않는다 | |
 
 모델에 넣지 않은 것: 회의 삭제, 여러 회의, 자료가 대화 중에 도착하는 것, primary 연결이 끊기는 것(답의 `error`로 본다), 메시지 유실(WebSocket은 순서대로 전달하거나 끊긴다. 끊기면 앱 죽음과 같다).
@@ -96,24 +96,25 @@ flowchart LR
 
 - `picky.db` 마이그레이션 하나: `meetings`에 가상 회의 열(말하는 방식, 페르소나의 id·이름·설명·여는 쪽·피드백, 무음으로 멈춤, 마지막 턴), `meeting_notes.feedback`, `meeting_personas` 표, 씨앗을 넣었는지의 표시. `meetings.source`에는 CHECK가 있어 `'virtual'`을 넣으려면 표를 다시 만들어야 한다. 그러지 말고 DB에는 `'recorded'`로 두고 가상 회의 열이 있으면 mapper가 `source: "virtual"`로 내보낸다.
 - 새 파일에 둔다(`meeting-service.ts`는 줄 수 한도에 가깝다): 페르소나(목록, 저장, 삭제, 한 번만 받는 씨앗), 시작과 이어서 대화, 발화·들은 문장·취소, 답 중계.
-- `startVirtualMeeting`: 원격 거절, 워커 없음 거절, 다른 회의가 `recording`/`paused`면 `meetingRecordingBusy`. 페르소나를 풀어 회의에 복사한다(없으면 `Picky`, 설명은 빈 글, 여는 쪽은 `me`). `savePersona`면 목록에도 넣는다. 제목은 아젠다이고 정리의 `suggestedTitle`로 바꾸지 않는다. `contextText`는 `setMeetingContext`와 같은 길로(링크는 자료가 된다), `materials`는 `addMeetingMaterial`과 같은 길로 넣는다. run을 `transcriber: "virtual"`로 만들어 보이는 run으로 삼고 `voiceNames`에 상대의 이름을 넣는다. 워커에 `meetingCaptureRequested`(`start`, `conversation`)를 보낸다. 상대가 여는 회의면 턴 0의 답을 바로 시작하고 `replyPending: true`다.
-- `submitMeetingUtterance`, `reportMeetingSpoken`: `generation`이 맞고 회의가 `recording`, `paused`, 또는 끝내기를 받고 `finished`를 기다리는 중이면 전사에 쓴다(검색 색인 포함). 그 밖에는 버린다. 발화는 `recording`일 때만 쓰던 답을 멈추고 그 턴의 답을 시작한다.
-- 답 중계: `MeetingReplier.reply`를 `AbortController`와 함께 부른다. 요청은 전사에서 만든다(같은 쪽의 이어진 줄은 합친다). 문장은 `meetingReplyChunk`로 워커에 보내고, 끝나면 `done`, 실패하면 `error`를 보낸다. 멈춘 답의 문장은 보내지 않는다. 한 회의에 쓰는 답은 하나다.
+- `startVirtualMeeting`: 원격 거절(폰의 연결, 그리고 폰에서 시작된 턴의 `picky meeting-virtual-*`: relay가 `callerContext`를 확인한다), 워커 없음 거절, 다른 회의가 `recording`/`paused`면 `meetingRecordingBusy`. 페르소나를 풀어 회의에 복사한다(없으면 `Picky`, 설명은 빈 글, 여는 쪽은 `me`). `savePersona`면 목록에도 넣는다. 제목은 아젠다이고 정리의 `suggestedTitle`로 바꾸지 않는다. `contextText`는 `setMeetingContext`와 같은 길로(링크는 자료가 된다), `materials`는 `addMeetingMaterial`과 같은 길로 넣는다. run을 `transcriber: "virtual"`로 만들어 보이는 run으로 삼고 `voiceNames`에 상대의 이름을 넣는다. 맥락이나 자료가 거절되면(빈 자료, 링크와 자료가 20개를 넘음) 만든 회의를 지우고 실패한다. 워커에 `meetingCaptureRequested`(`start`, `conversation`)를 보낸다. 상대가 여는 회의면 턴 0의 답을 바로 시작하고 `replyPending: true`다.
+- `submitMeetingUtterance`, `reportMeetingSpoken`: `generation`이 맞고 회의가 `recording`, `paused`, 또는 끝내기를 받고 `finished`를 기다리는 중이면 전사에 쓴다(검색 색인 포함). 쓸 때 `startMs`를 그 run의 마지막 줄의 `startMs` 이상으로 올린다(3절 `TranscriptInOrder`). 그 밖에는 버린다. 발화는 `recording`일 때만 쓰던 답을 멈추고 그 턴의 답을 시작한다.
+- 답 중계: `MeetingReplier.reply`를 `AbortController`와 함께 부른다. 요청은 전사에서 만든다(같은 쪽의 이어진 줄은 합친다). history는 primary 스키마의 상한 안으로 자른다: 한 줄은 끝의 40,000자, 줄은 마지막 5,000개. 문장은 `meetingReplyChunk`로 워커에 보내고, 끝나면 `done`, 실패하면 `error`를 보낸다. 멈춘 답의 문장은 보내지 않는다. 한 회의에 쓰는 답은 하나다.
 - 멈추는 때: 새 발화, `cancelMeetingReply`, 일시정지, 끝내기, 워커 연결이 끊김, 회의 삭제.
-- 다시 시작과 이어서 대화: 전사가 사용자의 말로 끝나 있으면 그 턴의 답을 시작하고 `conversation.replyPending: true`로 알린다. `continueVirtualMeeting`은 `ready`나 `failed`인 가상 회의만 받고, `generation`을 올리고, `offsetMs`에 지금까지의 길이를 준다.
+- 다시 시작과 이어서 대화: 전사가 사용자의 말로 끝나 있으면 그 턴의 답을, 상대가 여는 회의에서 전사가 비어 있으면 턴 0의 여는 말을 시작하고 `conversation.replyPending: true`로 알린다. `continueVirtualMeeting`은 `ready`나 `failed`인 가상 회의만 받고(`latest`는 가장 최근의 가상 회의다. 다른 명령의 `latest`는 녹음하거나 가져온 회의 그대로), `generation`을 올리고, `offsetMs`에 지금까지의 길이를 준다.
 - `pauseMeetingRecording`의 `reason: "silence"`는 `virtual.pausedBySilence`를 켠다. 다시 시작하거나 끝내면 꺼진다.
 - `reportMeetingCapture finished`: 가상 회의는 받아쓰기를 청하지 않는다. 파일을 기록하고 run을 `done`으로 하고 정리로 간다(사용자의 줄이 하나도 없으면 정리 없이 `ready`). 정리 요청에 `virtual`을 싣고 결과의 `feedback`을 `meeting_notes`에 둔다. `interrupted`도 같은 길이다.
 - 가상 회의에는 `retranscribeMeeting`을 `meetingWrongState`로 거절한다. `meetingRecoveryRequested`는 가상 회의도 포함한다.
-- 스냅샷에 `personas`를 싣고, 페르소나가 바뀌면 스냅샷을 다시 보낸다.
+- 스냅샷에 `personas`를 싣고, 페르소나가 바뀌면 스냅샷을 다시 보낸다. 목록은 50개까지다(넘는 새 상대는 `meetingInvalid`, 있는 상대를 고치는 것은 된다).
+- 가상 회의는 연습 대화다. 브리핑이 읽는 "지난 회의"에 들지 않는다.
 - 테스트 이름에 3절의 불변식 이름을 드러낸다. 모델의 반례 넷(3절 표의 시나리오)은 그 순서 그대로 테스트로 둔다.
 
 ### 6.2 T2 primary와 CLI
 
 - `features/virtual-meeting/`: Host의 `replyVirtualMeeting` 명령을 받아 문장을 이벤트로 흘려보내고 끝이나 실패를 알린다. 취소 명령을 받으면 모델 호출을 멈춘다. 이름과 모양은 `features/meeting-notes/`의 관례를 따른다.
 - 스트리밍: `runtime/`에 `modelRuntime.streamSimple`을 쓰는 스트리머를 더하고 `runtime/types.ts`에 그 인터페이스를 둔다(`@earendil-works/*`는 `runtime/`와 `bootstrap.ts`만 import한다). 글 조각을 문장으로 끊는 일은 순수 함수로 두고 테스트한다(한국어와 영어의 문장 끝, 너무 짧은 조각은 다음과 합침, 끝에서 남은 것을 내보냄).
-- 모델: core 설정 `virtualMeeting.model`, 없으면 Task의 빠른 등급(`features/meeting-notes/model.ts`를 본다). 설정 키와 데몬 명령을 더할 때 걸리는 가드와 픽스처 규칙을 확인한다(`scripts/check-architecture-rules.js`, `contracts/`).
+- 모델: core 설정 `virtualMeeting.model`, 없으면 Task의 빠른 등급(`features/meeting-notes/model.ts`를 본다). thinking은 어느 쪽이든 가장 낮은 수준(`minimal`)으로 고정한다(`features/pickle-titles/model.ts`의 관례, 셀프힐링 1사이클). 묶음의 빠른 등급은 `high`라 첫 문장이 늦고, reasoning을 출력 상한(800)에 세는 모델은 글 없이 끝날 수 있다. 설정은 모델만 담으므로 따를 사용자 thinking이 없다. 설정 키와 데몬 명령을 더할 때 걸리는 가드와 픽스처 규칙을 확인한다(`scripts/check-architecture-rules.js`, `contracts/`).
 - 프롬프트: 시스템 프롬프트는 회의 하나에서 바뀌지 않게 한다(페르소나, 아젠다, 맥락, 메모, 자료, 메모리). 대화는 메시지로 쌓는다. 말투 규칙: 사용자의 언어로, 한 번에 두세 문장, 목록과 마크다운 금지, 질문은 한 번에 하나, 소리 내어 읽을 글. 페르소나의 설명이 비면 Picky 자신으로 말한다. `opening`이면 아젠다를 받아 먼저 말을 연다. 메모리는 정리가 찾는 방식(`summary-service.ts`)을 따른다.
-- Host 쪽: `PrimaryClientLink`에 답을 청하고 문장 이벤트를 받아 넘기는 메서드, `host/meeting-reply-link.ts`의 `createMeetingReplier(link)`. `signal`이 멈추면 primary에 취소를 보낸다.
+- Host 쪽: `PrimaryClientLink`에 답을 청하고 문장 이벤트를 받아 넘기는 메서드, `host/meeting-reply-link.ts`의 `createMeetingReplier(link)`. `signal`이 멈추면 primary에 취소를 보낸다. 60초 동안 아무것도 오지 않아 포기할 때도 취소를 보내고, primary가 요청을 거절하면(`commandId`가 맞는 `error` 프레임) 기다리지 않고 바로 실패한다.
 - 정리: 요청의 `virtual`을 받아 프롬프트에 상대와 피드백 지침을 넣고 결과에 `feedback`(마크다운)을 받는다. 가상 회의가 아니면 달라지지 않는다.
 - CLI: `picky meeting-virtual-start "<아젠다>" [--persona <이름|id>] [--persona-prompt "<글>"] [--save-persona "<이름>"] [--context "<글>"] [--material <링크|글>]… [--mode ptt|handsfree]`, `picky meeting-virtual-continue <id|latest>`, `picky meeting-personas`, `picky meeting-persona-save "<이름>" --description "<글>" [--opens persona|me] [--feedback "<글>"] [--id <id>]`, `picky meeting-persona-remove <이름|id>`. 일시정지와 끝내기는 기존 녹음 명령이다. `meeting-list`와 `meeting-show`는 가상 회의의 상대와 피드백을 보여 준다. 메인 에이전트 규칙에 한 단락을 더한다: 사용자가 가상 회의를 하자고 하면 지금까지의 대화에서 필요한 맥락을 `--context`로 옮겨 적고 시작한다(별도 세션에는 메인 대화가 보이지 않는다).
 - mock 런타임에서도 답이 흘러나오게 한다(테스트와 스모크).

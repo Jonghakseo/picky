@@ -7,9 +7,14 @@
 //  and turns the buttons on them into store commands. What each view shows is decided by `PickyMeetingPresentationBuilder`;
 //  this class owns the state the user changes (which card is open, which rows were closed) and the commands.
 //
+//  A virtual meeting (docs/virtual-meeting-implementation.md 6.6) reads the conversation engine's live state instead of the
+//  recorder's, and its row and card have the conversation's commands: pause, go on, end, a typed sentence, and continuing a finished
+//  conversation. A continued conversation's card starts with the transcript's earlier lines, which the engine does not keep.
+//
 
 import Combine
 import Foundation
+import Observation
 
 /// A macOS banner for notes that finished while no dock was on screen to show the "정리됐어요" row. A click opens the meeting in the Hub.
 struct PickyMeetingNotesBanner: Equatable {
@@ -91,6 +96,11 @@ final class PickyMeetingHUDController {
     private var lastCard: PickyMeetingCardPresentation?
     /// Each meeting's status at the last refresh, to see notes that just finished.
     private var lastStatuses: [String: PickyMeetingStatus] = [:]
+    /// A continued conversation's transcript before the run that is going on now, by meeting id, with the offset it was read up to.
+    private var earlierLines: [String: (offset: Int, lines: [PickyMeetingCardLine])] = [:]
+    private var earlierLinesRequests: [String: Int] = [:]
+    /// The listening failure last said outside the card, so it is said once.
+    private var reportedConversationFailure: PickyConversationFailure?
 
     private struct DockKey: Equatable {
         var meetingID: String
@@ -131,6 +141,7 @@ final class PickyMeetingHUDController {
             live.$lines.map { _ in }.eraseToAnyPublisher(),
             live.$health.map { _ in }.eraseToAnyPublisher(),
             live.$elapsed.map { _ in }.eraseToAnyPublisher(),
+            coordinator.$conversationOffsets.map { _ in }.eraseToAnyPublisher(),
             // The settings say whether to listen for calls and how early the upcoming row shows.
             store.$settings.map { _ in }.eraseToAnyPublisher(),
             // A planned meeting's card shows its briefing once the mailbox has loaded the body.
@@ -144,6 +155,23 @@ final class PickyMeetingHUDController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.refresh() }
             .store(in: &cancellables)
+        observeConversation()
+    }
+
+    /// The conversation engine's live state is `@Observable`; each change refreshes once and watches again.
+    private func observeConversation() {
+        let live = coordinator.conversation.live
+        withObservationTracking {
+            _ = live.lines
+            _ = live.floor
+            _ = live.elapsed
+            _ = live.failure
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.refresh()
+                self?.observeConversation()
+            }
+        }
     }
 
     private var detectorCancellable: AnyCancellable?
@@ -165,6 +193,7 @@ final class PickyMeetingHUDController {
         // Listening for calls waits for the Host's settings: before them nothing says whether the user turned it off.
         callDetector?.setEnabled(store.settings?.detectCalls == true)
         announceFinishedNotes(meetings)
+        reportConversationFailure()
         // The card first: closing it changes what the dock keeps (finished notes stay while their card is open).
         refreshCard(meetings: meetings, now: now)
         refreshDock(meetings: meetings, now: now)
@@ -178,9 +207,50 @@ final class PickyMeetingHUDController {
     }
 
     private func liveSnapshot(for meetingID: String) -> PickyMeetingLiveSnapshot? {
+        if let conversation = conversationSnapshot(for: meetingID) {
+            // The Hub's banner and a memo's position read the conversation's clock.
+            return PickyMeetingLiveSnapshot(lines: [], health: .listening, elapsed: conversation.elapsed)
+        }
         guard coordinator.capture.activeMeetingID == meetingID else { return nil }
         let live = coordinator.capture.live
         return PickyMeetingLiveSnapshot(lines: live.lines, health: live.health, elapsed: live.elapsed)
+    }
+
+    /// The conversation this app runs for the meeting, with a continued conversation's earlier lines once they are read.
+    private func conversationSnapshot(for meetingID: String) -> PickyMeetingConversationSnapshot? {
+        guard coordinator.conversation.activeMeetingID == meetingID else { return nil }
+        let live = coordinator.conversation.live
+        let offset = coordinator.conversationOffsets[meetingID] ?? 0
+        var earlier: [PickyMeetingCardLine] = []
+        if offset > 0 {
+            if let held = earlierLines[meetingID], held.offset == offset { earlier = held.lines } else { loadEarlierLines(meetingID, before: offset) }
+        }
+        return PickyMeetingConversationSnapshot(lines: live.lines, floor: live.floor, elapsed: live.elapsed, failure: live.failure, earlierLines: earlier)
+    }
+
+    /// Reads the transcript up to where the continued conversation began, once per run.
+    private func loadEarlierLines(_ meetingID: String, before offset: Int) {
+        guard earlierLinesRequests[meetingID] != offset else { return }
+        earlierLinesRequests[meetingID] = offset
+        Task { @MainActor [weak self, store] in
+            do {
+                let segments = try await store.transcript(meetingID, toMs: offset)
+                let lines = PickyMeetingPresentationBuilder.conversationLines(segments.filter { $0.startMs < offset })
+                self?.earlierLines[meetingID] = (offset, Array(lines.suffix(PickyConversationLive.maximumLines)))
+                self?.refresh()
+            } catch {
+                self?.earlierLinesRequests[meetingID] = nil
+                self?.environment.reportProblem(Self.describe(error))
+            }
+        }
+    }
+
+    /// A listening failure has no place on the card's status line; it is said outside the card once.
+    private func reportConversationFailure() {
+        let failure = coordinator.conversation.activeMeetingID == nil ? nil : coordinator.conversation.live.failure
+        guard failure != reportedConversationFailure else { return }
+        reportedConversationFailure = failure
+        if case .listeningFailed? = failure, let failure { environment.reportProblem(failure.copy.text) }
     }
 
     /// The dock's row says the notes are ready. With every dock hidden or minimized it has nowhere to show, so a banner stands in.
@@ -211,7 +281,8 @@ final class PickyMeetingHUDController {
         switch row {
         case .meeting(let choice):
             guard let phase = PickyMeetingPresentationBuilder.dockPhase(
-                for: choice, live: liveSnapshot(for: choice.meeting.id), settings: store.settings, now: now) else {
+                for: choice, live: liveSnapshot(for: choice.meeting.id), conversation: conversationSnapshot(for: choice.meeting.id),
+                settings: store.settings, now: now) else {
                 clearDock()
                 return
             }
@@ -261,7 +332,9 @@ final class PickyMeetingHUDController {
                 guard let briefingItemID else { return }
                 self?.environment.openInboxItem(briefingItemID)
             },
-            onPrepareBriefing: { [weak self] in self?.prepareBriefing(id) }
+            onPrepareBriefing: { [weak self] in self?.prepareBriefing(id) },
+            onPause: { [weak self] in self?.run { _ = try await $0.pauseRecording(id) } },
+            onResume: { [weak self] in self?.run { _ = try await $0.resumeRecording(id) } }
         )
     }
 
@@ -358,8 +431,9 @@ final class PickyMeetingHUDController {
         ensureDetail(of: meeting)
         // Finished notes on a card the user can see count as read, the way opening them in the Hub does.
         defer { if meeting.hasUnreadNotes, cardPanel.isVisible { store.markNotesRead(id) } }
-        // While this meeting records, a planned one whose time came is offered as the next recording (the dock's question).
-        let recording = meeting.status == .recording || meeting.status == .paused
+        // While this meeting records, a planned one whose time came is offered as the next recording (the dock's question). A
+        // virtual meeting is not asked about.
+        let recording = !meeting.isVirtual && (meeting.status == .recording || meeting.status == .paused)
         let handoverNext = recording
             ? PickyMeetingPresentationBuilder.handoverCandidate(meetings: meetings, excluding: handoverDeclined, now: now) : nil
         var briefingBody: String?
@@ -371,7 +445,8 @@ final class PickyMeetingHUDController {
         let presentation = PickyMeetingPresentationBuilder.card(
             for: meeting, detail: store.details[id], live: liveSnapshot(for: id),
             groqFinishedMilliseconds: coordinator.groqFinishedMilliseconds[id],
-            pickleTitle: environment.pickleTitle, handoverNext: handoverNext, briefingBody: briefingBody, settings: store.settings, now: now
+            pickleTitle: environment.pickleTitle, handoverNext: handoverNext, briefingBody: briefingBody, settings: store.settings,
+            conversation: conversationSnapshot(for: id), now: now
         )
         guard let presentation else {
             // Failed meetings, or a finished one whose notes are still loading, have no card to show yet.
@@ -392,7 +467,9 @@ final class PickyMeetingHUDController {
     /// `getMeeting` carries.
     private func ensureDetail(of meeting: PickyMeetingSummary) {
         let needsRuns = meeting.status == .transcribing && PickyMeetingTranscriber.isGroq(meeting.transcriber ?? "")
-        guard meeting.status == .ready || needsRuns else { return }
+        // A conversation's card counts the materials still being read.
+        let needsMaterials = meeting.isVirtual && (meeting.status == .recording || meeting.status == .paused)
+        guard meeting.status == .ready || needsRuns || needsMaterials else { return }
         if let held = store.details[meeting.id], held.summary.updatedAt >= meeting.updatedAt { return }
         guard detailRequests[meeting.id] != meeting.updatedAt else { return }
         detailRequests[meeting.id] = meeting.updatedAt
@@ -452,6 +529,14 @@ final class PickyMeetingHUDController {
         callbacks.onPrepareBriefing = { [weak self] in
             guard let id = self?.openCardMeetingID else { return }
             self?.prepareBriefing(id)
+        }
+        callbacks.onSubmitTyped = { [weak self] text in
+            guard let self, let id = openCardMeetingID else { return }
+            coordinator.submitTyped(meetingID: id, text: text)
+        }
+        callbacks.onContinueConversation = { [weak self] in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.run { _ = try await $0.continueVirtual(id) }
         }
         callbacks.onKeepRecording = { [weak self] nextID in self?.declineHandover(nextID) }
         callbacks.onSwitchRecording = { [weak self] nextID in self?.switchRecording(to: nextID) }

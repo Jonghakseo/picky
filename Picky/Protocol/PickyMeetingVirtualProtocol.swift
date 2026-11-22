@@ -207,7 +207,7 @@ extension PickyMeetingNotes {
 
 extension PickyCommandEnvelope {
     /// Starts a virtual meeting now with `title` as its agenda. The other side is a saved persona (`personaId`), a one-time persona
-    /// (`persona`, which `savePersona` also adds to the list), or with neither Picky as itself. `context` becomes the meeting's
+    /// (`persona`, which `savePersona` also adds to the list), or with neither Picky as itself. `context` (sent as `contextText`) becomes the meeting's
     /// context (a link in it a material), and each of `materials` is added like `addMeetingMaterial`.
     static func startVirtualMeeting(
         title: String, personaId: String? = nil, persona: PickyMeetingPersonaInput? = nil, savePersona: Bool = false, context: String? = nil,
@@ -218,8 +218,7 @@ extension PickyCommandEnvelope {
         command.personaId = personaId
         command.persona = persona
         if savePersona { command.savePersona = true }
-        // The envelope's `context` is a context packet; this command's is text, sent under the same key.
-        command.$context = context
+        command.contextText = context
         command.materials = materials.isEmpty ? nil : materials
         command.mode = PickyCommandMode(mode)
         return command
@@ -302,61 +301,6 @@ extension PickyCommandEnvelope {
 /// Why a meeting pauses when the user did not ask: `silence`, nobody spoke for a while in a hands-free virtual meeting.
 nonisolated enum PickyMeetingPauseReason: String, Equatable, Sendable {
     case silence
-}
-
-/// The envelope's `context`: a context packet for every command but `startVirtualMeeting`, whose `context` is the meeting's context
-/// as text. The wire has one key for both, so the envelope keeps both here and writes whichever is set; with neither the key is left
-/// out, as an absent optional is. `$context` on the envelope is the text.
-@propertyWrapper
-struct PickyCommandContextField: Codable, Equatable {
-    var wrappedValue: PickyContextPacket?
-    private var text: String?
-
-    init(wrappedValue: PickyContextPacket?) {
-        self.wrappedValue = wrappedValue
-    }
-
-    var projectedValue: String? {
-        get { text }
-        set { text = newValue }
-    }
-
-    var isEmpty: Bool { wrappedValue == nil && text == nil }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let text = try? container.decode(String.self) {
-            self.text = text
-        } else {
-            wrappedValue = try container.decode(PickyContextPacket.self)
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        if let wrappedValue {
-            try container.encode(wrappedValue)
-        } else if let text {
-            try container.encode(text)
-        } else {
-            try container.encodeNil()
-        }
-    }
-}
-
-extension KeyedEncodingContainer {
-    /// Leaves `context` out when the envelope has none, the way an absent optional is left out.
-    mutating func encode(_ value: PickyCommandContextField, forKey key: Key) throws {
-        guard !value.isEmpty else { return }
-        try encodeIfPresent(value, forKey: key)
-    }
-}
-
-extension KeyedDecodingContainer {
-    /// A missing `context` is an empty field, not an error.
-    func decode(_ type: PickyCommandContextField.Type, forKey key: Key) throws -> PickyCommandContextField {
-        try decodeIfPresent(type, forKey: key) ?? PickyCommandContextField(wrappedValue: nil)
-    }
 }
 
 extension PickyCommandMode {

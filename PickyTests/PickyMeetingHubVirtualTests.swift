@@ -57,12 +57,15 @@ struct PickyMeetingHubVirtualTests {
     @Test func aWrittenPersonaNeedsItsDescriptionAndANameOnlyWhenItIsKept() {
         #expect(arguments(choice: .custom) == nil)
         let once = arguments(choice: .custom, description: " 숫자와 현금흐름만 본다. ")
-        #expect(once?.persona == PickyMeetingPersonaInput(name: nil, description: "숫자와 현금흐름만 본다.") && once?.savePersona == false)
+        // A persona written for this talk only is named "상대", so the transcript does not call it Picky.
+        #expect(once?.persona == PickyMeetingPersonaInput(name: L10n.t("hub.meetings.virtual.persona.oneTimeName"), description: "숫자와 현금흐름만 본다.")
+            && once?.savePersona == false)
         #expect(arguments(choice: .custom, description: "숫자만 본다.", saves: true) == nil)
         let kept = arguments(choice: .custom, description: "숫자만 본다.", saves: true, name: " 깐깐한 CFO ")
         #expect(kept?.persona?.name == "깐깐한 CFO" && kept?.savePersona == true)
         // A name typed while saving is off is not sent: the persona is for this talk only.
-        #expect(arguments(choice: .custom, description: "숫자만 본다.", saves: false, name: "깐깐한 CFO")?.persona?.name == nil)
+        #expect(arguments(choice: .custom, description: "숫자만 본다.", saves: false, name: "깐깐한 CFO")?.persona?.name
+            == L10n.t("hub.meetings.virtual.persona.oneTimeName"))
     }
 
     @Test func theContextIsSentTrimmedAndAMacWithoutHandsFreeTalksByPushToTalk() {
@@ -137,6 +140,8 @@ struct PickyMeetingHubVirtualTests {
             PickyHubMeetingsPresentation.actionProgressText(PickyMeetingActionCounts(total: 2, open: 2)),
         ].joined(separator: " · "))
         #expect(PickyHubMeetingsPresentation.rowMeta(meeting(.summarizing)) == "\(persona) · \(L10n.t("hub.meetings.status.summarizing"))")
+        // From the end of the talk until the recording's files arrive the Host says `transcribing`; nothing is transcribed.
+        #expect(PickyHubMeetingsPresentation.rowMeta(meeting(.transcribing)) == "\(persona) · \(L10n.t("hub.meetings.status.summarizing"))")
         // A virtual meeting from a Host that sent no persona name talks with Picky.
         let unnamed = PickyMeetingSummary(id: "v2", title: "주제", source: .virtual, status: .recording, createdAt: Date(timeIntervalSince1970: 0))
         #expect(PickyHubMeetingsPresentation.rowMeta(unnamed).hasPrefix("Picky · "))
@@ -167,6 +172,7 @@ struct PickyMeetingHubVirtualTests {
         #expect(Presentation.banner(silent) == L10n.t("hub.meetings.virtual.banner.pausedBySilence"))
         #expect(Presentation.banner(meeting(.paused)) == L10n.t("hub.meetings.virtual.banner.paused"))
         #expect(Presentation.banner(meeting(.ready)) == nil)
+        #expect(Presentation.banner(meeting(.transcribing)) == L10n.t("hub.meetings.banner.summarizing"))
     }
 
     @Test func theInfoTabSaysWhoWroteTheTranscriptAndWhatWasRecorded() {

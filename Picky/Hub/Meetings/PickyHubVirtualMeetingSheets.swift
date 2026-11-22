@@ -70,13 +70,16 @@ struct PickyHubVirtualMeetingStartSheet: View {
 
     private var personaSection: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(l10n: "hub.meetings.virtual.sheet.persona")
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                Spacer(minLength: PickyHubTheme.Spacing.related)
-                PickyHubTextLink(title: "hub.meetings.virtual.sheet.managePersonas", action: onManagePersonas)
-            }
+            // The link keeps its full-height hit area without making the heading taller than the other fields' titles, and its
+            // words line up with the fields' right edge.
+            Text(l10n: "hub.meetings.virtual.sheet.persona")
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .trailing) {
+                    PickyHubTextLink(title: "hub.meetings.virtual.sheet.managePersonas", action: onManagePersonas)
+                        .offset(x: DS.Spacing.space1)
+                }
             PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
                 PickyHubPersonaChip(title: PickyMeetingPersonaLimits.noPersonaName, isSelected: draft.choice == .picky) { draft.choice = .picky }
                 ForEach(personas) { persona in
@@ -102,7 +105,7 @@ struct PickyHubVirtualMeetingStartSheet: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.description"), hint: L10n.t("hub.meetings.virtual.persona.description.hint")) {
                 PickyHubVirtualMeetingTextArea(
-                    text: $draft.customDescription, placeholder: "", lines: 2...6,
+                    text: $draft.customDescription, placeholder: "", lines: 3...6,
                     accessibilityLabel: L10n.t("hub.meetings.virtual.persona.description"), focus: $focus, field: .description)
             }
             HStack(spacing: PickyHubTheme.Spacing.field) {
@@ -185,7 +188,8 @@ struct PickyHubVirtualMeetingTextArea<Field: Hashable>: View {
     let field: Field
 
     var body: some View {
-        TextField("", text: $text, prompt: Text(verbatim: placeholder), axis: .vertical)
+        // The prompt carries its own color: the field's text color would otherwise draw it like typed words.
+        TextField("", text: $text, prompt: Text(verbatim: placeholder).foregroundColor(PickyHubTheme.Colors.textTertiary), axis: .vertical)
             .lineLimit(lines)
             .textFieldStyle(.plain)
             .pickyFont(size: PickyHubTheme.Typography.bodySmall)
@@ -313,7 +317,7 @@ struct PickyHubMeetingPersonaEditorSheet: View {
             }
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.description"), hint: L10n.t("hub.meetings.virtual.persona.description.hint")) {
                 PickyHubVirtualMeetingTextArea(
-                    text: $description, placeholder: "", lines: 2...8,
+                    text: $description, placeholder: "", lines: 3...8,
                     accessibilityLabel: L10n.t("hub.meetings.virtual.persona.description"), focus: $focus, field: .description)
             }
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.opens"), hint: L10n.t("hub.meetings.virtual.persona.opens.hint")) {

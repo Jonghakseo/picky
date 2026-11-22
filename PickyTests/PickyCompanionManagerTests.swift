@@ -970,6 +970,47 @@ struct PickyCompanionManagerTests {
         manager.stop()
     }
 
+    @MainActor
+    private final class FakeMeetingShortcut: PickyVirtualMeetingShortcutTarget {
+        var shortcutConversation: PickyVoiceShortcutRoutePolicy.Conversation = .none
+        var keys: [Bool] = []
+        var holds: [Bool] = []
+        func conversationPushToTalk(_ isDown: Bool) { keys.append(isDown) }
+        func conversationHoldListening(_ held: Bool) { holds.append(held) }
+    }
+
+    @Test func aPushToTalkVirtualMeetingTakesTheShortcutAndTheMainVoiceStateIsUntouched() {
+        let manager = CompanionManager(agentClient: FakeVoiceClient(), selectionStore: FakeVoiceSelectionStore())
+        defer { manager.stop() }
+        let meeting = FakeMeetingShortcut()
+        meeting.shortcutConversation = .pushToTalk
+        manager.virtualMeetingShortcut = meeting
+
+        manager.handleShortcutTransition(.pressed)
+        #expect(meeting.keys == [true])
+        #expect(!manager.isPushToTalkShortcutHeld && manager.voiceState == .idle && manager.interactionVoiceInputID == nil)
+        // The meeting paused while the key was down: the release still goes to the meeting.
+        meeting.shortcutConversation = .none
+        manager.controlPushToTalkFromExternal(action: .release)
+        #expect(meeting.keys == [true, false])
+        #expect(!manager.isPushToTalkShortcutHeld && manager.voiceState == .idle)
+    }
+
+    @Test func aHandsFreeVirtualMeetingLeavesTheShortcutToTheMainPickyAndStopsListeningMeanwhile() {
+        let manager = CompanionManager(agentClient: FakeVoiceClient(), selectionStore: FakeVoiceSelectionStore())
+        defer { manager.stop() }
+        let meeting = FakeMeetingShortcut()
+        meeting.shortcutConversation = .handsFree
+        manager.virtualMeetingShortcut = meeting
+
+        manager.handleShortcutTransition(.pressed)
+        #expect(meeting.holds == [true] && meeting.keys.isEmpty)
+        #expect(manager.isPushToTalkShortcutHeld && manager.interactionVoiceInputID != nil)
+        manager.handleShortcutTransition(.released)
+        #expect(meeting.holds == [true, false])
+        #expect(!manager.isPushToTalkShortcutHeld)
+    }
+
     @Test func productionPTTPreservesDisplayOverridesAcrossReleaseAndFallbackCapture() async throws {
         let client = FakeVoiceClient()
         var capturedOverrides: PickyScreenContextDisplayOverrides = [:]

@@ -28,6 +28,7 @@ import { alarmsCommandSchemas, alarmsEventSchemas } from "./features/alarms/sche
 import { cronJobsCommandSchemas, cronJobsEventSchemas } from "./features/cron-jobs/schema.js";
 import { memoryDreamingCommandSchemas, memoryDreamingEventSchemas } from "./features/memory-dreaming/schema.js";
 import { meetingNotesCommandSchemas, meetingNotesEventSchemas } from "./features/meeting-notes/schema.js";
+import { virtualMeetingCommandSchemas, virtualMeetingEventSchemas } from "./features/virtual-meeting/schema.js";
 import { pickleTitlesCommandSchemas, pickleTitlesEventSchemas } from "./features/pickle-titles/schema.js";
 import { scheduledRunsCommandSchemas, scheduledRunsEventSchemas } from "./features/scheduled-runs/schema.js";
 import { subagentsCommandSchemas, subagentsEventSchemas } from "./features/subagents/schema.js";
@@ -1022,6 +1023,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...memoryCommandSchemas,
   ...memoryDreamingCommandSchemas,
   ...meetingNotesCommandSchemas,
+  ...virtualMeetingCommandSchemas,
   ...pickleTitlesCommandSchemas,
   ...scheduledRunsCommandSchemas,
   ...subagentsCommandSchemas,
@@ -1207,6 +1209,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   ...memoryEventSchemas,
   ...memoryDreamingEventSchemas,
   ...meetingNotesEventSchemas,
+  ...virtualMeetingEventSchemas,
   ...pickleTitlesEventSchemas,
   ...scheduledRunsEventSchemas,
   ...subagentsEventSchemas,

@@ -626,6 +626,8 @@ struct PickySettings: Codable, Equatable {
     var pickleAutoNameEnabled: Bool
     /// Model that names Pickles (`provider/id`). Empty follows the Task fast level.
     var pickleAutoNameModelPattern: String
+    /// Model a virtual meeting talks with (`provider/id`). Empty follows the Task fast level.
+    var virtualMeetingModelPattern: String
     var screenContextScope: PickyScreenContextScope
     var armedPickleDispatchMode: PickyArmedPickleDispatchMode
     var screenshotQuality: PickyScreenshotQuality
@@ -827,6 +829,7 @@ struct PickySettings: Codable, Equatable {
         meetingNotesModelPattern: String = "",
         pickleAutoNameEnabled: Bool = true,
         pickleAutoNameModelPattern: String = "",
+        virtualMeetingModelPattern: String = "",
         screenContextScope: PickyScreenContextScope = .focusedScreen,
         armedPickleDispatchMode: PickyArmedPickleDispatchMode = .followUp,
         screenshotQuality: PickyScreenshotQuality = .onePointFive,
@@ -921,6 +924,7 @@ struct PickySettings: Codable, Equatable {
         self.meetingNotesModelPattern = meetingNotesModelPattern
         self.pickleAutoNameEnabled = pickleAutoNameEnabled
         self.pickleAutoNameModelPattern = pickleAutoNameModelPattern
+        self.virtualMeetingModelPattern = virtualMeetingModelPattern
         self.screenContextScope = screenContextScope
         self.armedPickleDispatchMode = armedPickleDispatchMode
         self.screenshotQuality = screenshotQuality
@@ -1117,6 +1121,7 @@ struct PickySettings: Codable, Equatable {
         copy.memoryCleanupModelPattern = memoryCleanupModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.meetingNotesModelPattern = meetingNotesModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.pickleAutoNameModelPattern = pickleAutoNameModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.virtualMeetingModelPattern = virtualMeetingModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.hudCardSizes = hudCardSizes.mapValues { $0.clamped() }
         copy.pinnedPickleCwds = Self.normalizedPinnedPickleCwds(pinnedPickleCwds)
         copy.recentPickleCwds = Self.normalizedRecentPickleCwds(recentPickleCwds, excluding: copy.pinnedPickleCwds)
@@ -1181,6 +1186,7 @@ struct PickySettings: Codable, Equatable {
         case meetingNotesModelPattern
         case pickleAutoNameEnabled
         case pickleAutoNameModelPattern
+        case virtualMeetingModelPattern
         case screenContextScope
         case armedPickleDispatchMode
         case screenshotQuality
@@ -1292,6 +1298,7 @@ struct PickySettings: Codable, Equatable {
         meetingNotesModelPattern = try container.decodeIfPresent(String.self, forKey: .meetingNotesModelPattern) ?? defaults.meetingNotesModelPattern
         pickleAutoNameEnabled = try container.decodeIfPresent(Bool.self, forKey: .pickleAutoNameEnabled) ?? defaults.pickleAutoNameEnabled
         pickleAutoNameModelPattern = try container.decodeIfPresent(String.self, forKey: .pickleAutoNameModelPattern) ?? defaults.pickleAutoNameModelPattern
+        virtualMeetingModelPattern = try container.decodeIfPresent(String.self, forKey: .virtualMeetingModelPattern) ?? defaults.virtualMeetingModelPattern
         screenContextScope = try container.decodeIfPresent(PickyScreenContextScope.self, forKey: .screenContextScope) ?? defaults.screenContextScope
         armedPickleDispatchMode = try container.decodeIfPresent(PickyArmedPickleDispatchMode.self, forKey: .armedPickleDispatchMode) ?? defaults.armedPickleDispatchMode
         screenshotQuality = try container.decodeIfPresent(PickyScreenshotQuality.self, forKey: .screenshotQuality) ?? defaults.screenshotQuality

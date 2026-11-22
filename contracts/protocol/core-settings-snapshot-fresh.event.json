@@ -19,7 +19,8 @@
     "memory.cleanupModel": "",
     "meetingNotes.model": "",
     "pickleAgent.autoName": true,
-    "pickleAgent.autoNameModel": ""
+    "pickleAgent.autoNameModel": "",
+    "virtualMeeting.model": ""
   },
   "unsetKeys": [
     "mainAgent.model",
@@ -36,6 +37,7 @@
     "memory.cleanupModel",
     "meetingNotes.model",
     "pickleAgent.autoName",
-    "pickleAgent.autoNameModel"
+    "pickleAgent.autoNameModel",
+    "virtualMeeting.model"
   ]
 }

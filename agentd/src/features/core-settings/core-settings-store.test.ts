@@ -22,6 +22,7 @@ const appValues: CoreSettingsValues = {
   "meetingNotes.model": "",
   "pickleAgent.autoName": true,
   "pickleAgent.autoNameModel": "",
+  "virtualMeeting.model": "",
 };
 
 let dir: string;

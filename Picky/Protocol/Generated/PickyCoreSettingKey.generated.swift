@@ -22,4 +22,5 @@ enum PickyCoreSettingKey: String, CaseIterable, Sendable {
     case meetingNotesModel = "meetingNotes.model"
     case pickleAgentAutoName = "pickleAgent.autoName"
     case pickleAgentAutoNameModel = "pickleAgent.autoNameModel"
+    case virtualMeetingModel = "virtualMeeting.model"
 }

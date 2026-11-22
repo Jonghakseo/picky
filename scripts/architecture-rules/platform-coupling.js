@@ -316,6 +316,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "core-pending",
     reason: "Mirror of the core setting pickleAgent.autoNameModel, which the primary daemon owns and the Pickle naming service reads. The settings.json copy goes with the other core mirrors (taskModelPresets) when step 1c drops them.",
   }],
+  ["settings:virtualMeetingModelPattern", {
+    owner: "core-pending",
+    reason: "Mirror of the core setting virtualMeeting.model, which the primary daemon owns and the virtual meeting's conversation reads (docs/virtual-meeting-implementation.md). The settings.json copy goes with the other core mirrors (taskModelPresets) when step 1c drops them.",
+  }],
   ["settings:deviceControlBlockedBundleIDs", {
     owner: "mac-app",
     reason: "Apps this Mac's user never wants operated; bundle identifiers that only the Mac app's device control executor reads.",

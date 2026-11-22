@@ -125,6 +125,28 @@ export interface RuntimeTextCompleter {
   complete(input: { system: string; prompt: string; maxTokens?: number }): Promise<string>;
 }
 
+/** One message of a conversation a `RuntimeTextStreamer` continues. */
+export interface RuntimeStreamMessage {
+  role: "user" | "assistant";
+  text: string;
+}
+
+/**
+ * One model reply, handed over as it is written (`PiTextStreamer`): no session, no tools, no transcript. Used where the first words
+ * matter more than the whole, such as a virtual meeting's spoken reply.
+ */
+export interface RuntimeTextStreamer {
+  /**
+   * Continues `messages` (which end with a user message) and calls `onText` with each piece of the reply's text, in order. Resolves
+   * once the reply is complete, or stopped at its length limit (what was written stands); rejects when the model fails or `signal`
+   * aborts (an error named `AbortError`).
+   */
+  stream(
+    input: { system: string; messages: readonly RuntimeStreamMessage[]; maxTokens?: number; signal?: AbortSignal; cacheKey?: string },
+    onText: (text: string) => void,
+  ): Promise<void>;
+}
+
 export interface RuntimeModelIdentity {
   provider: string;
   modelId: string;

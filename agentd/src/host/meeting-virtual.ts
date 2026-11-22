@@ -69,6 +69,19 @@ interface Reply {
   controller: AbortController;
 }
 
+/**
+ * The capture requests of one meeting's generation that can carry a reply (`start`, `resume`), counted by kind as sent and as reported
+ * (`started`, `resumed`: one report each, in the order they were sent), and the one with a reply on its way whose report the Host waits
+ * for (VirtualTalk.tla, `hAwait`).
+ */
+interface Requests {
+  generation: number;
+  sent: { start: number; resume: number };
+  reported: { start: number; resume: number };
+  /** The request with `replyPending: true`: its kind and its number among that kind. Undefined when nothing is waited for. */
+  awaited?: { kind: "start" | "resume"; number: number } | undefined;
+}
+
 /** The files a capture report names, as the service checked them. */
 type CheckedFile = Omit<MeetingAudioRecord, "id" | "meetingId"> & { role: MeetingAudioRole };
 
@@ -103,13 +116,15 @@ export function replyHistory(segments: readonly MeetingSegment[]): MeetingReplyR
  *
  * The rules come from tools/virtual-meeting/tla/VirtualTalk.tla. A reply carries its turn; a new utterance, a cancel, a pause, an end,
  * the worker going away, and the meeting being deleted each stop the reply being written, and a stopped reply sends nothing more. A
- * resume and a continue answer the user's last words when the transcript ends with them. Words and heard sentences are written while
+ * resume and a continue answer the user's last words when the transcript ends with them, and a cancel that comes before the app reported
+ * that resume or start is dropped: the app sent it about the reply it played before. Words and heard sentences are written while
  * the meeting records, is paused, or has been told to end and waits for its capture to finish. Every method is called inside the meeting
  * service's line of changes; only a reply's sentences come later, from the primary, and they only send.
  */
 export class MeetingVirtual {
   readonly personas: MeetingPersonas;
   private readonly replies = new Map<string, Reply>();
+  private readonly requests = new Map<string, Requests>();
 
   constructor(private readonly options: MeetingVirtualOptions) {
     this.personas = new MeetingPersonas({ store: options.store, now: options.now });
@@ -267,11 +282,53 @@ export class MeetingVirtual {
     this.write(record, { startMs: command.startMs, endMs: Math.max(command.startMs, command.endMs), speaker: "them", voice: MEETING_PERSONA_VOICE, text: command.text });
   }
 
-  /** The user talked over the reply to `turn`. A cancel for another turn's reply changes nothing. */
+  /**
+   * The user talked over the reply to `turn`. A cancel for another turn's reply changes nothing, and neither does one that came before
+   * the worker reported the resume or start that asked it to wait for a reply (`NoStuckWaiting`): one connection keeps its order, so
+   * the app sent it before it handled that request, about the reply it played before, of the same turn number.
+   */
   cancel(command: Command<"cancelMeetingReply">): void {
     const record = this.store.getMeeting(command.meetingId);
     if (!record || record.generation !== command.generation) return;
+    if (this.waitingForWorker(record.id, record.generation)) {
+      this.log("virtual meeting cancel dropped", { meetingId: record.id, turn: command.turn, reason: "sent before the app handled the resume" });
+      return;
+    }
     if (this.replies.get(record.id)?.turn === command.turn) this.stopReply(record.id);
+  }
+
+  /**
+   * A capture request goes to the worker (the service builds every one, and sends it at once). A `start` begins its generation's count;
+   * one with `replyPending` is the one the Host waits for until the worker reports it. A pause stops the reply, so nothing is waited for
+   * until a resume asks again; a stop ends the talk.
+   */
+  captureRequested(record: MeetingRecord, action: "start" | "pause" | "resume" | "stop", replyPending: boolean): void {
+    if (!record.virtual) return;
+    let requests = this.requests.get(record.id);
+    if (action === "start" || requests?.generation !== record.generation) {
+      requests = { generation: record.generation, sent: { start: 0, resume: 0 }, reported: { start: 0, resume: 0 } };
+      this.requests.set(record.id, requests);
+    }
+    if (action === "pause" || action === "stop") {
+      requests.awaited = undefined;
+      return;
+    }
+    requests.sent[action] += 1;
+    if (replyPending) requests.awaited = { kind: action, number: requests.sent[action] };
+  }
+
+  /** The worker reported a `start` (`started`) or a `resume` (`resumed`) handled. */
+  captureReported(meetingId: string, generation: number, kind: "start" | "resume"): void {
+    const requests = this.requests.get(meetingId);
+    if (requests?.generation !== generation) return;
+    requests.reported[kind] += 1;
+    const awaited = requests.awaited;
+    if (awaited?.kind === kind && requests.reported[kind] >= awaited.number) requests.awaited = undefined;
+  }
+
+  private waitingForWorker(meetingId: string, generation: number): boolean {
+    const requests = this.requests.get(meetingId);
+    return requests?.generation === generation && requests.awaited !== undefined;
   }
 
   /**
@@ -325,6 +382,7 @@ export class MeetingVirtual {
    */
   finished(record: MeetingRecord, files: readonly CheckedFile[], times: { startedAt?: number | undefined; endedAt: number; interrupted: boolean }): void {
     this.stopReply(record.id);
+    this.requests.delete(record.id);
     const segments = record.visibleRunId !== undefined ? this.store.segments(record.visibleRunId) : [];
     const lastEnd = segments.reduce((end, segment) => Math.max(end, segment.endMs), 0);
     const durationMs = longestDuration(files) ?? Math.max(record.durationMs ?? 0, lastEnd);
@@ -348,6 +406,7 @@ export class MeetingVirtual {
   /** The capture failed or the meeting is being taken away: no reply goes on, and the transcript so far is the meeting's. */
   ended(record: MeetingRecord): void {
     this.stopReply(record.id);
+    this.requests.delete(record.id);
     if (record.visibleRunId !== undefined && this.store.getRun(record.visibleRunId)?.state === "running") {
       this.store.updateRun(record.visibleRunId, { state: "done", finishedAt: this.options.now() });
     }
@@ -413,9 +472,10 @@ export class MeetingVirtual {
     reply.controller.abort();
   }
 
-  /** The worker went away or the Host stops: every reply stops. */
+  /** The worker went away or the Host stops: every reply stops, and no report of the old worker is waited for. */
   stopAll(): void {
     for (const meetingId of [...this.replies.keys()]) this.stopReply(meetingId);
+    this.requests.clear();
   }
 
   private replyRequest(record: MeetingRecord, opening: boolean): MeetingReplyRequest {

@@ -68,7 +68,7 @@ flowchart LR
 - `MeetingSummary.source`: `virtual`이 더해졌다. `MeetingSummary.virtual`(`personaName`, `mode`, `pausedBySilence`), `MeetingDetail.persona`(`id`, `description`, `opens`, `feedback`: 회의가 시작될 때 복사한 것), `MeetingNotes.feedback`.
 - 전사: 사용자의 줄은 `speaker: "me"`, 상대의 줄은 `voice: 1`(`MEETING_PERSONA_VOICE`)이고 run의 `voiceNames`가 그 목소리를 상대의 이름으로 부른다. run의 `transcriber`는 `"virtual"`이다. 시각은 회의 녹음의 위치(ms)다.
 - 사용자 명령: `startVirtualMeeting`, `continueVirtualMeeting`, `listMeetingPersonas`, `saveMeetingPersona`, `deleteMeetingPersona`, `seedMeetingPersonas`. 일시정지·다시 시작·끝내기는 `pauseMeetingRecording`(무음이면 `reason: "silence"`), `resumeMeetingRecording`, `stopMeetingRecording`.
-- 필드 이름: 명령 envelope가 이미 쓰는 키는 피한다. 페르소나의 id는 `personaId`다(`saveMeetingPersona`는 선택이고 없는 id면 `meetingPersonaNotFound`로 거절, `deleteMeetingPersona`는 필수). `id`는 명령 자신의 id이고 결과의 `commandId`가 된다. `startVirtualMeeting`의 사전 맥락은 `contextText`다(`context`는 앱 envelope의 컨텍스트 패킷 키).
+- 필드 이름: 명령 envelope가 이미 쓰는 키는 피한다. 페르소나의 id는 `personaId`다(`saveMeetingPersona`는 선택이고 없는 id면 `meetingPersonaNotFound`로 거절, `deleteMeetingPersona`는 필수). `id`는 명령 자신의 id이고 결과의 `commandId`가 된다. `startVirtualMeeting`의 사전 맥락은 `contextText`다(`context`는 앱 envelope의 컨텍스트 패킷 키). 이름 없는 일회용 상대(`persona`에 `name`이 없음)는 `Picky`로 불리므로, CLI는 `--persona-name`을 받고 메인 에이전트 규칙은 이름을 붙이라고 한다.
 - 워커 명령: `submitMeetingUtterance`, `reportMeetingSpoken`, `cancelMeetingReply`, 그리고 기존 `reportMeetingCapture`.
 - Host → 워커: `meetingCaptureRequested`에 `conversation`(`mode`, `personaName`, `turn`, `replyPending`, `offsetMs`)이 붙으면 가상 회의다. `meetingReplyChunk`(`turn`, `index`, `kind: text | done | error`).
 - 스냅샷: `meetingsSnapshot.personas`.

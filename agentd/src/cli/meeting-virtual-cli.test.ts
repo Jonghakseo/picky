@@ -80,6 +80,10 @@ describe("picky meeting-virtual-start", () => {
     expect(once.frames[0]).toMatchObject({ persona: { description: "A strict CFO" } });
     expect(once.frames[0]).not.toHaveProperty("savePersona");
 
+    const named = await runCli(["meeting-virtual-start", "Mock interview", "--persona-prompt", "A strict CFO", "--persona-name", "CFO"], { startVirtualMeeting: { meeting: DETAIL } });
+    expect(named.frames[0]).toMatchObject({ persona: { description: "A strict CFO", name: "CFO" } });
+    expect(named.frames[0]).not.toHaveProperty("savePersona");
+
     const saved = await runCli(["meeting-virtual-start", "Mock interview", "--persona-prompt", "A strict CFO", "--save-persona", "CFO"], { startVirtualMeeting: { meeting: DETAIL } });
     expect(saved.frames[0]).toMatchObject({ persona: { description: "A strict CFO", name: "CFO" }, savePersona: true });
   });
@@ -88,6 +92,8 @@ describe("picky meeting-virtual-start", () => {
     for (const argv of [
       ["meeting-virtual-start", "x", "--persona", "a", "--persona-prompt", "b"],
       ["meeting-virtual-start", "x", "--save-persona", "a"],
+      ["meeting-virtual-start", "x", "--persona-name", "a"],
+      ["meeting-virtual-start", "x", "--persona-prompt", "b", "--persona-name", "a", "--save-persona", "c"],
       ["meeting-virtual-start", "x", "--mode", "loud"],
       ["meeting-virtual-start", "   "],
       ["meeting-virtual-start", "x", "--context", "a".repeat(4001)],

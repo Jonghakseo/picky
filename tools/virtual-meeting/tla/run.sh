@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks the virtual meeting's talk loop in four modes: the first design (draft), sentences tagged with their turn (tagged),
-# settling on pause with the old resume turn (settled), and the rules as built (full). Not product code. Needs Java 11+ and tla2tools.jar (TLA_JAR, default ~/.cache/tla/tla2tools-1.7.4.jar).
+# Checks the virtual meeting's talk loop in five modes: the first design (draft), sentences tagged with their turn (tagged),
+# settling on pause with the old resume turn (settled), keeping the app's own turn on resume (turned), and the rules as built (full). Not product code. Needs Java 11+ and tla2tools.jar (TLA_JAR, default ~/.cache/tla/tla2tools-1.7.4.jar).
 # TLC stops at the first invariant it finds broken, so each one runs on its own.
 set -u
 cd "$(dirname "$0")"
@@ -19,7 +19,7 @@ check() {
   states=$(grep -E "distinct states found" "$OUT/$name.out" | tail -1 | sed -E 's/.* ([0-9,]+) distinct states found.*/\1 distinct/')
   echo "$mode opens=$opens $inv: ${verdict:-?} ($states)"
 }
-for mode in ${TLA_MODES:-draft tagged settled full}; do
+for mode in ${TLA_MODES:-draft tagged settled turned full}; do
   for opens in ${TLA_OPENS:-TRUE FALSE}; do
     for inv in NoStaleSpeech NoStuckWaiting NoUnanswered HeardIsWritten TranscriptInOrder AgreeAtRest; do check "$mode" "$opens" "$inv"; done
   done

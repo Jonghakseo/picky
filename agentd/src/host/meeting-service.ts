@@ -845,9 +845,10 @@ export class MeetingService {
     worker.sendWorkerEvent(this.captureEvent(this.store.getMeeting(record.id)!, "stop"));
   }
 
-  /** `meetingCaptureRequested`; a virtual meeting's carries the `conversation` with every action. */
+  /** `meetingCaptureRequested`, sent at once by every caller; a virtual meeting's carries the `conversation` with every action. */
   private captureEvent(record: MeetingRecord, action: "start" | "pause" | "resume" | "stop", conversation: { replyPending: boolean; offsetMs: number } = { replyPending: false, offsetMs: 0 }): Record<string, unknown> {
     const talk = this.virtual.conversation(record, conversation.replyPending, conversation.offsetMs);
+    this.virtual.captureRequested(record, action, conversation.replyPending);
     return { type: "meetingCaptureRequested", meetingId: record.id, generation: record.generation, action, folder: this.folderOf(record.id).root, title: record.title, ...(talk ? { conversation: talk } : {}) };
   }
 
@@ -876,6 +877,7 @@ export class MeetingService {
     if (record.status !== "recording" && record.status !== "paused" && !record.awaitingCapture) return {};
     switch (command.state) {
       case "started":
+        this.virtual.captureReported(record.id, record.generation, "start");
         // A continued virtual meeting keeps the start of its first conversation.
         if (command.startedAt !== undefined && !(record.virtual && record.generation > 1)) this.patch(record, { startedAt: Date.parse(command.startedAt) });
         break;
@@ -886,8 +888,11 @@ export class MeetingService {
       case "finished":
         await this.captureFinished(record, command);
         break;
-      case "paused":
       case "resumed":
+        // A cancel that came before this report was sent before the app handled the resume (`NoStuckWaiting`).
+        this.virtual.captureReported(record.id, record.generation, "resume");
+        break;
+      case "paused":
         break;
     }
     return {};

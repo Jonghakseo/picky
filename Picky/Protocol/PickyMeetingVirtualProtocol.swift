@@ -50,7 +50,7 @@ nonisolated struct PickyMeetingPersonaInput: Codable, Equatable, Sendable {
     /// Character, way of speaking, what it presses on. It becomes part of the conversation's system prompt.
     let description: String
     let opens: PickyMeetingPersonaOpens
-    /// What the feedback after the meeting looks at. Empty: what went well and what to change.
+    /// What the feedback in the notes looks at. Empty: the notes of its meetings carry no feedback.
     let feedback: String
 
     init(name: String?, description: String, opens: PickyMeetingPersonaOpens = .persona, feedback: String = "") {

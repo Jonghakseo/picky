@@ -57,11 +57,23 @@ describe("a virtual meeting's notes", () => {
     expect(asked.system).toContain("what it says it will do is never an action");
   });
 
-  it("say what went well and what to change when the persona gives no feedback instructions", async () => {
+  it("carry no feedback when the persona gives no feedback instructions, even when a model adds some", async () => {
     const seen: Seen[] = [];
     const service = new MeetingNotesService({ completer: completer({ feedback: "Good start." }, seen) });
-    await summarize(service, { ...VIRTUAL, feedback: "" });
-    expect(seen[0]?.prompt).toContain("what went well and what to change");
+    const [answer] = await summarize(service, { ...VIRTUAL, feedback: " " });
+    expect(answer).toMatchObject({ ok: true });
+    expect((answer as { result?: Record<string, unknown> }).result).not.toHaveProperty("feedback");
+    expect(seen[0]?.tool?.parameters.required).not.toContain("feedback");
+    expect(seen[0]?.system).toContain("Virtual meeting");
+    expect(seen[0]?.system).not.toContain("Feedback");
+    expect(seen[0]?.prompt).not.toContain("Feedback instructions");
+  });
+
+  it("drop the field's own tag a model wrapped or closed the feedback with", async () => {
+    const closed = new MeetingNotesService({ completer: completer({ feedback: "- [00:12] 숫자가 없어 근거가 약했습니다.</feedback>" }, []) });
+    expect((await summarize(closed, VIRTUAL))[0]).toMatchObject({ ok: true, result: { feedback: "- [00:12] 숫자가 없어 근거가 약했습니다." } });
+    const wrapped = new MeetingNotesService({ completer: completer({ feedback: "<feedback>\n- 근거 <b>하나</b>가 빠졌습니다.\n</feedback>\n" }, []) });
+    expect((await summarize(wrapped, VIRTUAL))[0]).toMatchObject({ ok: true, result: { feedback: "- 근거 <b>하나</b>가 빠졌습니다." } });
   });
 
   it("come from the mock runtime with feedback too", async () => {

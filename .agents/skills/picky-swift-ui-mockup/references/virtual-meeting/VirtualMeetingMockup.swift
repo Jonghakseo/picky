@@ -211,7 +211,7 @@ struct StartSheet: View {
                     selection: .constant(mode), accessibilityLabel: "말하는 방식")
             }
             HStack(spacing: Sp.related) {
-                Tx("대화는 녹음하고, 끝나면 정리와 피드백을 써요.", size: Ty.caption, color: C.textTertiary)
+                Tx("대화는 녹음하고, 끝나면 정리를 써요.", size: Ty.caption, color: C.textTertiary)
                 Spacer(minLength: 0)
                 PickyHubButton(title: "common.cancel", role: .secondary, action: {})
                 PickyHubButton(title: "대화 시작", role: .primary, titleIsLiteral: true, action: {})
@@ -710,7 +710,7 @@ struct PersonaEditorSheet: View {
                     options: [.init(value: true, title: "상대"), .init(value: false, title: "나")],
                     selection: .constant(true), accessibilityLabel: "대화를 여는 쪽")
             }
-            PickyHubVaultField(title: "끝난 뒤 피드백", hint: "비워 두면 잘한 점과 고칠 점을 정리해요.") {
+            PickyHubVaultField(title: "끝난 뒤 피드백", hint: "무엇을 짚어 줄지 적어 주세요. 비워 두면 피드백을 쓰지 않아요.") {
                 StaticLines(text: "숫자 근거가 약했던 대목과, 질문에 바로 답하지 못한 대목을 짚어 준다.", minHeight: 40)
             }
             HStack(spacing: Sp.related) {

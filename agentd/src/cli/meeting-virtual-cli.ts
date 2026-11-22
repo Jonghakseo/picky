@@ -37,6 +37,7 @@ export interface VirtualStartOptions {
   persona?: string;
   personaPrompt?: string;
   personaName?: string;
+  personaFeedback?: string;
   savePersona?: string;
   context?: string;
   material?: string[];
@@ -51,11 +52,12 @@ export interface VirtualStartInput {
 }
 
 /** The one-time persona of `--persona-prompt`, named by `--persona-name` or `--save-persona` (without a name the Host calls it Picky). */
-function readOneTimePersona(options: VirtualStartOptions): { description: string; name?: string } | undefined {
+function readOneTimePersona(options: VirtualStartOptions): { description: string; name?: string; feedback?: string } | undefined {
   if (options.persona !== undefined && options.personaPrompt !== undefined) throw new MeetingCliInputError("Pass --persona or --persona-prompt, not both");
   if (options.personaPrompt === undefined) {
     if (options.savePersona !== undefined) throw new MeetingCliInputError("--save-persona names the persona of --persona-prompt: pass both");
     if (options.personaName !== undefined) throw new MeetingCliInputError("--persona-name names the persona of --persona-prompt: pass both");
+    if (options.personaFeedback !== undefined) throw new MeetingCliInputError("--persona-feedback belongs to the persona of --persona-prompt: pass both (a saved persona has its own, meeting-persona-save --feedback)");
     return undefined;
   }
   if (options.personaName !== undefined && options.savePersona !== undefined) throw new MeetingCliInputError("--save-persona already names the persona: drop --persona-name");
@@ -63,6 +65,7 @@ function readOneTimePersona(options: VirtualStartOptions): { description: string
   return {
     description: limited(options.personaPrompt, "--persona-prompt", MEETING_PERSONA_DESCRIPTION_MAX_CHARS),
     ...(named ? { name: limited(named.value, named.flag, MEETING_PERSONA_NAME_MAX_CHARS) } : {}),
+    ...(options.personaFeedback !== undefined ? { feedback: limited(options.personaFeedback, "--persona-feedback", MEETING_PERSONA_FEEDBACK_MAX_CHARS) } : {}),
   };
 }
 
@@ -210,10 +213,11 @@ function collect(value: string, previous: string[]): string[] {
 export function registerVirtualMeetingCommands({ program, exec, steps, caller }: MeetingCliKit): void {
   program
     .command("meeting-virtual-start <agenda>")
-    .description("Start a virtual meeting now: a spoken one-on-one conversation in the Picky app with a persona (or Picky as itself) about <agenda>. The conversation runs in a session of its own that sees nothing of the one starting it, so write what it needs to know into --context. Refused when it was asked for from the phone, without the Picky app, and while another meeting records. Pause, resume, and end it with meeting-record-pause, meeting-record-resume, and meeting-record-stop; the notes and feedback follow the end.")
+    .description("Start a virtual meeting now: a spoken one-on-one conversation in the Picky app with a persona (or Picky as itself) about <agenda>. The conversation runs in a session of its own that sees nothing of the one starting it, so write what it needs to know into --context. Refused when it was asked for from the phone, without the Picky app, and while another meeting records. Pause, resume, and end it with meeting-record-pause, meeting-record-resume, and meeting-record-stop; the notes follow the end, with feedback when the persona says what to look at.")
     .option("--persona <name>", "Talk with this saved persona (a name or id from meeting-personas). Without it and --persona-prompt, Picky talks as itself")
     .option("--persona-prompt <text>", "A persona for this meeting only: who it is, how it talks, what it presses on")
     .option("--persona-name <name>", "What the --persona-prompt persona is called in the app and the transcript (without it, Picky). Give one: \"Strict CFO\", not \"Picky\"")
+    .option("--persona-feedback <text>", "What the feedback in the notes looks at, for the --persona-prompt persona (\"how specific and well-founded each answer was\"). Without it the notes carry no feedback")
     .option("--save-persona <name>", "Also keep the --persona-prompt persona in the list under this name")
     .option("--context <text>", "What the conversation should know beforehand: the situation, who is who, what the user wants out of it (at most 4000 characters). A link in it is read as a material")
     .option("--material <link or text>", "A material to read before and during the talk: a link Picky reads, or a text kept as written. Repeat for several", collect, [] as string[])
@@ -259,7 +263,7 @@ Examples:
     .description("Add a persona, or change one with --id. Meetings already held keep the persona they had.")
     .option("--description <text>", "Who it is, how it talks, what it presses on (required for a new persona)")
     .option("--opens <who>", "persona (it hears the agenda and speaks first; the default) or me")
-    .option("--feedback <text>", "What the feedback after the meeting looks at (default: what went well and what to change)")
+    .option("--feedback <text>", "What the feedback in the notes looks at. Without it (or with an empty text) the notes of its meetings carry no feedback")
     .option("--id <persona>", "Change this persona (id or name) instead of adding one; what is not given stays")
     .option("--json", "Emit { schemaVersion: 1, personas } to stdout")
     .action(async (name: string, options: PersonaSaveOptions & { json?: boolean }) => {

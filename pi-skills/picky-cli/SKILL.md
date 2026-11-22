@@ -87,9 +87,10 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
   - The conversation runs in a session of its own and sees nothing of yours. Write what it has to know into `--context "<text>"` (at most 4000 characters): the situation, who is who, what the user wants out of it, what is already decided. A link inside it is read as a material.
   - `--material <link or text>` adds a document or a note the other side reads before and during the talk. Repeat it for several.
   - `--persona <name or id>` picks a saved persona (`picky meeting-personas` lists them). `--persona-prompt "<who it is and how it talks>" --persona-name "<short name>"` makes one for this meeting only; always give the name, or the app calls it Picky. `--save-persona "<name>"` in place of `--persona-name` also keeps it in the list. With none of them, Picky talks as itself.
+  - The notes carry feedback only when the persona says what to look at: a saved persona's own feedback instructions, or `--persona-feedback "<what to look at>"` with `--persona-prompt`. Add it for practice the user wants judged (a mock interview, a pitch); leave it out for thinking out loud.
   - `--mode ptt` (the default: the user holds the voice shortcut to speak) or `--mode handsfree` (the user just speaks; needs macOS 26). Pass `handsfree` only when the user asks for it.
   - Only the start is automatic: the user does the talking, by voice or by typing in the card. Starting is refused without the app and while another meeting records or talks.
-  - `picky meeting-record-pause`, `meeting-record-resume`, and `meeting-record-stop` pause, resume, and end it. Ending writes notes with feedback (`picky meeting-show <id>`), and `picky meeting-virtual-continue <id> [--mode ptt|handsfree]` opens a finished one again.
+  - `picky meeting-record-pause`, `meeting-record-resume`, and `meeting-record-stop` pause, resume, and end it. Ending writes notes (`picky meeting-show <id>`), and `picky meeting-virtual-continue <id> [--mode ptt|handsfree]` opens a finished one again.
   - `picky meeting-persona-save "<name>" --description "<text>" [--opens persona|me] [--feedback "<text>"]` adds a persona, with `--id <persona>` it changes one, and `picky meeting-persona-remove <persona>` removes one. Change the list only when the user asks.
 
   ```bash

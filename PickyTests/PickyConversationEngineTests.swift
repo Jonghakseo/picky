@@ -60,11 +60,12 @@ private final class FakeListener: PickyConversationListening {
     var onFailure: ((PickyConversationFailure) -> Void)?
     var presses: [Bool] = []
     var prepareError: Error?
+    var isListening = false
 
     func prepare() async throws { if let prepareError { throw prepareError } }
-    func listen() {}
-    func pause() {}
-    func stop() {}
+    func listen() { isListening = true }
+    func pause() { isListening = false }
+    func stop() { isListening = false }
     func pushToTalk(_ isDown: Bool) { presses.append(isDown) }
 }
 
@@ -196,5 +197,38 @@ struct PickyConversationEngineTests {
         }
         #expect(engine.activeMeetingID == nil)
         #expect(recording.calls.isEmpty)
+    }
+
+    @Test func handsFreeStopsListeningWhileTheMainPickyHasTheShortcutAndAWaitingAnswerPlays() async throws {
+        let engine = makeEngine()
+        var utterances: [PickyConversationUtterance] = []
+        engine.onUtterance = { utterances.append($0) }
+        try await engine.start(request(mode: .handsFree, turn: 1, replyPending: true))
+        #expect(listener.isListening)
+
+        // The user starts speaking, so the arriving answer waits; then the shortcut goes to the main Picky.
+        listener.onBegan?()
+        engine.receive(chunk(1, 0, "표본이 작아요."))
+        #expect(speaker.speeches.isEmpty)
+        engine.holdListening(true)
+        #expect(!listener.isListening)
+        // The words were for the main Picky: no turn of the meeting, and the answer that waited plays.
+        #expect(utterances.isEmpty)
+        #expect(speaker.speeches.map(\.text) == ["표본이 작아요."])
+
+        engine.holdListening(false)
+        #expect(listener.isListening)
+    }
+
+    @Test func aHoldOnAPausedConversationDoesNotStartListeningWhenItEnds() async throws {
+        let engine = makeEngine()
+        try await engine.start(request(mode: .handsFree))
+        engine.holdListening(true)
+        await engine.pause()
+        engine.holdListening(false)
+        #expect(!listener.isListening)
+        // Going on after the pause listens again; a hold still in place would keep it quiet.
+        try await engine.resume(turn: 0, replyPending: false)
+        #expect(listener.isListening)
     }
 }

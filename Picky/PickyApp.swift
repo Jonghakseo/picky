@@ -1245,6 +1245,8 @@ extension CompanionAppDelegate {
     /// notes arrive in the mailbox, which the arrival notice above already announces.
     fileprivate func attachMeetings() {
         let coordinator = meetingCoordinator
+        // A push-to-talk virtual meeting takes the voice shortcut while it runs (PickyVoiceShortcutRoutePolicy).
+        companionManager.virtualMeetingShortcut = coordinator
         let overlay = hudOverlayManager
         let sessions = hudSessionViewModel
         let appearance = appearanceStore

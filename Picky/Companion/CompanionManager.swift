@@ -361,6 +361,10 @@ final class CompanionManager: ObservableObject {
     }()
 
     private var shortcutTransitionCancellable: AnyCancellable?
+    /// Where the voice shortcut's press that is still down went (`PickyVoiceShortcutRoutePolicy`).
+    private var voiceShortcutRoute = PickyVoiceShortcutRoutePolicy.State()
+    /// The virtual meeting's conversation, which may take the voice shortcut while it runs.
+    weak var virtualMeetingShortcut: (any PickyVirtualMeetingShortcutTarget)?
     private var quickInputDoubleTapCancellable: AnyCancellable?
     var focusPickleShortcutCancellable: AnyCancellable?
     private var mainQuestionPanelCancellable: AnyCancellable?
@@ -1186,10 +1190,11 @@ final class CompanionManager: ObservableObject {
     func controlPushToTalkFromExternal(action: PickyPushToTalkControlAction) {
         switch action {
         case .press:
-            guard !isPushToTalkShortcutHeld else { return }
+            guard !isPushToTalkShortcutHeld, !voiceShortcutRoute.isHeld else { return }
             handleShortcutTransition(.pressed)
         case .release:
-            guard isPushToTalkShortcutHeld else { return }
+            // A press the virtual meeting took leaves the main Picky's held flag alone.
+            guard isPushToTalkShortcutHeld || voiceShortcutRoute.isHeld else { return }
             handleShortcutTransition(.released)
         }
     }
@@ -1201,6 +1206,27 @@ final class CompanionManager: ObservableObject {
         // its callback while paused, swallowing transitions here too keeps any
         // already-queued event from slipping through and dismissing the panel.
         if activeShortcutCaptureCount > 0 { return }
+        // A running virtual meeting may take the key (push to talk) or stop
+        // listening while the main Picky has it (hands-free). The press decides
+        // and its release follows it; only `.main` reaches the voice machine.
+        let effects: [PickyVoiceShortcutRoutePolicy.Effect] = switch transition {
+        case .pressed:
+            PickyVoiceShortcutRoutePolicy.press(&voiceShortcutRoute, conversation: virtualMeetingShortcut?.shortcutConversation ?? .none)
+        case .released:
+            PickyVoiceShortcutRoutePolicy.release(&voiceShortcutRoute)
+        case .none:
+            [.main]
+        }
+        for effect in effects {
+            switch effect {
+            case .main: handleMainShortcutTransition(transition)
+            case .meetingKey(let down): virtualMeetingShortcut?.conversationPushToTalk(down)
+            case .holdMeetingListening(let held): virtualMeetingShortcut?.conversationHoldListening(held)
+            }
+        }
+    }
+
+    private func handleMainShortcutTransition(_ transition: BuddyPushToTalkShortcut.ShortcutTransition) {
         switch transition {
         case .pressed:
             guard requestReadinessGate?() != false else { return }

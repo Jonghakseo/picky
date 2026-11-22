@@ -17,6 +17,17 @@ struct PickyMeetingLiveSnapshot: Equatable {
     var elapsed: TimeInterval
 }
 
+/// What the conversation engine shows right now for a virtual meeting, copied off `PickyConversationLive`.
+struct PickyMeetingConversationSnapshot: Equatable {
+    var lines: [PickyConversationLine]
+    var floor: PickyConversationFloor
+    /// Recorded time without the pauses, a continued conversation's earlier part included.
+    var elapsed: TimeInterval
+    var failure: PickyConversationFailure?
+    /// The transcript's lines from before this run of a continued conversation, oldest first.
+    var earlierLines: [PickyMeetingCardLine] = []
+}
+
 enum PickyMeetingPresentationBuilder {
     // MARK: - Which meeting the dock shows
 
@@ -83,7 +94,8 @@ enum PickyMeetingPresentationBuilder {
     ) -> DockChoice? {
         if let recording = meetings.first(where: { $0.status == .recording || $0.status == .paused }) {
             // The recording stays the row's subject; the next meeting is only what the second line and the buttons ask about.
-            if let next = nextPlanned(meetings: meetings, excluding: handoverDeclined, now: now) {
+            // A virtual meeting is a conversation the user chose to have now: the next meeting's time does not ask about it.
+            if !recording.isVirtual, let next = nextPlanned(meetings: meetings, excluding: handoverDeclined, now: now) {
                 return DockChoice(meeting: recording, kind: .handover(next: next))
             }
             return DockChoice(meeting: recording, kind: .meeting)
@@ -169,8 +181,12 @@ enum PickyMeetingPresentationBuilder {
 
     // MARK: - Dock row
 
-    static func dockPhase(for choice: DockChoice, live: PickyMeetingLiveSnapshot?, settings: PickyMeetingSettings? = nil, now: Date) -> PickyHUDDockMeetingPhase? {
+    static func dockPhase(
+        for choice: DockChoice, live: PickyMeetingLiveSnapshot?, conversation: PickyMeetingConversationSnapshot? = nil,
+        settings: PickyMeetingSettings? = nil, now: Date
+    ) -> PickyHUDDockMeetingPhase? {
         let meeting = choice.meeting
+        if meeting.isVirtual, let phase = virtualDockPhase(meeting, conversation: conversation, now: now) { return phase }
         if case .handover(let next) = choice.kind {
             return .handover(elapsed: elapsed(of: meeting, live: live, now: now), nextTitle: next.title)
         }
@@ -221,6 +237,86 @@ enum PickyMeetingPresentationBuilder {
         return meeting.startedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0
     }
 
+    // MARK: - Virtual meetings
+
+    /// A virtual meeting's dock phase while it talks or is paused, and "정리하는 중" from the end of the talk until the notes are written:
+    /// the Host keeps it `transcribing` for a moment while it waits for the recording's files, but nothing is transcribed. Nil for the
+    /// states every meeting shares (ready, failed).
+    static func virtualDockPhase(_ meeting: PickyMeetingSummary, conversation: PickyMeetingConversationSnapshot?, now: Date) -> PickyHUDDockMeetingPhase? {
+        switch meeting.status {
+        case .recording, .paused:
+            let floor = virtualFloor(meeting, conversation: conversation)
+            let spoken = floor == .speaking ? conversation?.lines.last(where: { $0.speaker == .persona })?.text : nil
+            return .conversation(
+                elapsed: virtualElapsed(meeting, conversation: conversation, now: now), mode: virtualMode(meeting), floor: floor, spokenWords: spoken)
+        case .transcribing, .waitingApp, .summarizing:
+            return .summarizing
+        case .planned, .ready, .failed:
+            return nil
+        }
+    }
+
+    static func virtualMode(_ meeting: PickyMeetingSummary) -> PickyVirtualMeetingMode {
+        meeting.virtual?.mode == .handsFree ? .handsFree : .pushToTalk
+    }
+
+    /// Whose turn it is. The Host's pause wins (the engine follows it a moment later); without the engine's state (another app runs the
+    /// conversation, or it has not started yet) the row waits for the user.
+    static func virtualFloor(_ meeting: PickyMeetingSummary, conversation: PickyMeetingConversationSnapshot?) -> PickyVirtualMeetingFloor {
+        if meeting.status == .paused { return .paused(bySilence: meeting.virtual?.isPausedBySilence == true) }
+        let waiting: PickyVirtualMeetingFloor = virtualMode(meeting) == .pushToTalk ? .waitingForKey : .listening
+        switch conversation?.floor {
+        case .listening?: return .listening
+        case .waitingForKey?: return .waitingForKey
+        case .thinking?: return .thinking
+        case .speaking?: return .speaking
+        case .paused?, .off?, nil: return waiting
+        }
+    }
+
+    /// The conversation's clock in whole seconds, so the dock and the card change once a second rather than on each engine tick.
+    private static func virtualElapsed(_ meeting: PickyMeetingSummary, conversation: PickyMeetingConversationSnapshot?, now: Date) -> TimeInterval {
+        if let conversation { return conversation.elapsed.rounded(.down) }
+        return elapsed(of: meeting, live: nil, now: now).rounded(.down)
+    }
+
+    /// The card of a virtual meeting that talks or is paused.
+    static func conversationCard(
+        _ meeting: PickyMeetingSummary, detail: PickyMeetingDetail?, conversation: PickyMeetingConversationSnapshot?
+    ) -> PickyMeetingCardConversation {
+        let current = (conversation?.lines ?? []).map { line in
+            PickyMeetingCardLine(id: "live-\(line.id)", speaker: line.speaker == .me ? .me : .them, text: line.text, isFinal: line.isFinal)
+        }
+        let failed: Bool = switch conversation?.failure {
+        // The user did not hear an answer either way; the status line asks to say it again until the next turn clears it.
+        case .replyFailed?, .voiceFailed?: true
+        default: false
+        }
+        return PickyMeetingCardConversation(
+            personaName: meeting.virtualPersonaName ?? PickyMeetingPersonaLimits.noPersonaName,
+            mode: virtualMode(meeting),
+            floor: virtualFloor(meeting, conversation: conversation),
+            lines: (conversation?.earlierLines ?? []) + current,
+            materialsReading: detail?.materials.filter { $0.state == .reading }.count ?? 0,
+            replyFailed: failed
+        )
+    }
+
+    /// The transcript's lines as the conversation card shows them: the user's words are `.me`, the persona's voice the other side.
+    static func conversationLines(_ segments: [PickyMeetingSegment]) -> [PickyMeetingCardLine] {
+        segments.enumerated().map { index, segment in
+            PickyMeetingCardLine(
+                id: "earlier-\(index)-\(segment.startMs)", speaker: segment.speaker == .me ? .me : .them, text: segment.text, isFinal: true)
+        }
+    }
+
+    /// Minutes of talk without the pauses, for the done card's header: the recording's length, rounded, at least one once it has any.
+    static func virtualMinutes(_ meeting: PickyMeetingSummary) -> Int {
+        let milliseconds = meeting.durationMs ?? 0
+        guard milliseconds > 0 else { return 0 }
+        return max(1, Int((Double(milliseconds) / 60_000).rounded()))
+    }
+
     // MARK: - Card
 
     static func card(
@@ -232,6 +328,7 @@ enum PickyMeetingPresentationBuilder {
         handoverNext: PickyMeetingSummary? = nil,
         briefingBody: String? = nil,
         settings: PickyMeetingSettings? = nil,
+        conversation: PickyMeetingConversationSnapshot? = nil,
         now: Date
     ) -> PickyMeetingCardPresentation? {
         let attendees = (detail?.summary.event ?? meeting.event)?.attendees.map { $0.name.isEmpty ? ($0.email ?? "") : $0.name }.filter { !$0.isEmpty } ?? []
@@ -243,6 +340,21 @@ enum PickyMeetingPresentationBuilder {
             )
         }
         let handover = handoverNext.map { PickyMeetingCardHandover(nextMeetingID: $0.id, nextTitle: $0.title) }
+        if meeting.isVirtual {
+            switch meeting.status {
+            case .recording, .paused:
+                return PickyMeetingCardPresentation(
+                    meetingID: meeting.id, title: meeting.title, startedAt: meeting.startedAt, endedAt: meeting.endedAt, attendees: [],
+                    elapsed: virtualElapsed(meeting, conversation: conversation, now: now),
+                    phase: .conversation(conversationCard(meeting, detail: detail, conversation: conversation)))
+            case .transcribing, .waitingApp, .summarizing:
+                // Nothing is transcribed: from the end of the talk until the notes are written, the card says it is summarizing.
+                return make(.summarizing(PickyMeetingSummarizingProgress(
+                    savedMinutes: (meeting.durationMs ?? 0) / 60_000, transcriber: .apple, stage: .summarizing, hasTranscriptAlready: true)))
+            case .ready, .planned, .failed:
+                break
+            }
+        }
         switch meeting.status {
         case .recording, .paused:
             let isPaused = meeting.status == .paused
@@ -274,9 +386,15 @@ enum PickyMeetingPresentationBuilder {
             )))
         case .ready:
             guard let detail else { return nil }
+            let virtual = meeting.isVirtual ? PickyMeetingCardVirtualDone(
+                personaName: meeting.virtualPersonaName ?? PickyMeetingPersonaLimits.noPersonaName,
+                minutes: virtualMinutes(meeting),
+                feedbackMarkdown: detail.notes?.shownFeedback
+            ) : nil
             return make(.done(PickyMeetingCardDone(
                 summaryMarkdown: summaryMarkdown(detail.notes),
-                actions: detail.actions.map { actionRow($0, pickleTitle: pickleTitle) }
+                actions: detail.actions.map { actionRow($0, pickleTitle: pickleTitle) },
+                virtual: virtual
             )))
         case .planned:
             guard let start = (detail?.summary.event ?? meeting.event)?.start else { return nil }

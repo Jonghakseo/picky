@@ -279,12 +279,15 @@ struct PickyMeetingSummarizingProgress: Equatable {
     /// When the Groq transcription that is running was handed to the transcriber (the Host's run `createdAt`); nil while it is not
     /// known, and for Apple's. The card offers "기다리지 않고 바로 정리" only once this is 30 seconds old.
     var groqStartedAt: Date?
+    /// A virtual meeting: its transcript was written while it talked, so there is no transcription step.
+    var hasTranscriptAlready: Bool
 
-    init(savedMinutes: Int, transcriber: PickyMeetingFinalTranscriber, stage: Stage, groqStartedAt: Date? = nil) {
+    init(savedMinutes: Int, transcriber: PickyMeetingFinalTranscriber, stage: Stage, groqStartedAt: Date? = nil, hasTranscriptAlready: Bool = false) {
         self.savedMinutes = savedMinutes
         self.transcriber = transcriber
         self.stage = stage
         self.groqStartedAt = groqStartedAt
+        self.hasTranscriptAlready = hasTranscriptAlready
     }
 }
 
@@ -512,6 +515,9 @@ enum PickyMeetingCardPolicy {
     // MARK: Steps
 
     static func steps(for progress: PickyMeetingSummarizingProgress) -> [PickyMeetingStep] {
+        if progress.hasTranscriptAlready {
+            return [savedStep, PickyMeetingStep(state: .running, title: PickyMeetingCopy("meeting.card.step.summarize.running"), detail: nil)]
+        }
         let transcribing = progress.stage == .transcribing
         let refineKey = progress.transcriber == .groq ? "meeting.card.step.groq" : "meeting.card.step.apple"
         return [

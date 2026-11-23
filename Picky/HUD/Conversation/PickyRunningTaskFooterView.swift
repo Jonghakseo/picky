@@ -60,6 +60,8 @@ struct PickyRunningTaskFooterView: View {
             }
             .pickyFont(size: PickyHUDTypography.labelSemiboldNSFont(fontScale: 1).pointSize)
             .padding(.bottom, bottomSpacing)
+            // The footer leaves once its work is done; the next work arrives collapsed.
+            .onDisappear { expanded = false }
         }
     }
 

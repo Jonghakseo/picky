@@ -114,7 +114,13 @@ final class PickyComposerScheduledModel: ObservableObject {
     /// Ends an edit whose row is gone: the Pickle took the follow-up, or the timer
     /// fired. What the user typed stays in the composer so it can be sent as a new
     /// message, and the note says why the edit stopped.
+    /// When the last row goes, the bar goes with it and the panel closes, so the
+    /// next scheduled message brings the bar back collapsed.
     func reconcile(with presentation: PickyScheduledMessagesPresentation) {
+        if !presentation.isVisible {
+            isPanelExpanded = false
+            pendingDeleteRowID = nil
+        }
         guard let editing, presentation.row(id: editing.id) == nil else { return }
         self.editing = nil
         actionErrorRowID = nil

@@ -270,6 +270,26 @@ struct PickyScheduledMessageCommandTests {
         #expect(model.composerVisibleError(isSurfaceVisible: false) != nil)
     }
 
+    /// Sending or deleting the last row from the open panel removes the bar.
+    /// The next scheduled message must bring it back collapsed.
+    @Test func panelClosesWhenTheLastRowIsGoneAndStaysOpenWhileRowsRemain() {
+        let model = PickyComposerScheduledModel()
+        model.togglePanel()
+        let oneLeft = PickyScheduledMessagesPresentation(
+            followUps: [PickyQueueItem(text: "next", enqueuedAt: Date(), id: "q-2")],
+            scheduledMessages: []
+        )
+
+        model.reconcile(with: oneLeft)
+        #expect(model.isPanelExpanded)
+
+        model.reconcile(with: PickyScheduledMessagesPresentation(followUps: [], scheduledMessages: []))
+        #expect(!model.isPanelExpanded)
+
+        model.reconcile(with: oneLeft)
+        #expect(!model.isPanelExpanded)
+    }
+
     @Test func editModeSurvivesWhileTheEditedRowIsStillScheduled() async throws {
         let (viewModel, _) = makeViewModel()
         let model = PickyComposerScheduledModel()

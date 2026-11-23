@@ -47,6 +47,31 @@ struct PickyRunningTaskFooterTests {
         }
     }
 
+    /// An open footer whose work all finished disappears. The next background work
+    /// must bring it back collapsed, not open where the user left it.
+    @Test func footerReturnsCollapsedAfterItsWorkFinished() throws {
+        let fixture = Fixture()
+        let task = PickyAsyncTaskShelfFixtures.task("bash")
+        func publish(running: Bool) throws {
+            fixture.session.asyncTasks = running ? [task] : []
+            fixture.session.completionTickets = []
+            fixture.session.asyncWorkSummary = PickyAsyncTaskShelfFixtures.summary(active: running ? 1 : 0)
+            try fixture.publish()
+        }
+        try publish(running: true)
+        let host = makeExpandedHost(fixture)
+        #expect(host.fittingSize.height >= 56, "Starts open with its row mounted")
+
+        try publish(running: false)
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.height == 0)
+
+        try publish(running: true)
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.height >= 28)
+        #expect(host.fittingSize.height < 56, "New work shows only the collapsed header")
+    }
+
     @Test func runningBatchKeepsFinishedMembersWithTheirOwnStates() throws {
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             let fixture = Fixture()

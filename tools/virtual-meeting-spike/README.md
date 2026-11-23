@@ -46,7 +46,7 @@ swiftc -parse-as-library -O tools/virtual-meeting-spike/listen-probe.swift -o /t
 | medium (Apple 권장) | 1 | "네 아니" 두 마디가 빠짐 |
 | high | 0 | "네" 한 마디가 빠짐 |
 
-"."의 구간은 두 번 모두 상대의 문장이 끝난 시각에서 끝난다. 음성 처리가 지우고 남은 상대 목소리(-41dB 아래)를 인식기가 받아 적으려다 구두점만 낸 것이다. [`SensitivityLevel`](https://developer.apple.com/documentation/speech/speechdetector/sensitivitylevel)은 높을수록 말이 아닌 소리를 더 많이 버린다. 리스너는 `high`를 쓴다. Apple은 감지기가 말이 든 소리를 버리면 받아쓰기가 나빠질 수 있다고 적었다([SpeechDetector](https://developer.apple.com/documentation/speech/speechdetector)). 이 표는 한 사람, 한 방, 한 번의 녹음이다.
+"."의 구간은 두 번 모두 상대의 문장이 끝난 시각에서 끝난다. 음성 처리가 지우고 남은 상대 목소리(-41dB 아래)를 인식기가 받아 적으려다 구두점만 낸 것이다. [`SensitivityLevel`](https://developer.apple.com/documentation/speech/speechdetector/sensitivitylevel)은 높을수록 말이 아닌 소리를 더 많이 버린다. 리스너는 Apple이 권하는 `medium`을 쓴다(사용자의 결정, 2026-11-23). `medium`에서 남는 "."은 리스너가 말로 치지 않아 버려진다. Apple은 감지기가 말이 든 소리를 버리면 받아쓰기가 나빠질 수 있다고 적었고([SpeechDetector](https://developer.apple.com/documentation/speech/speechdetector)), `high`는 그 위험이 더 크다. 이 표는 한 사람, 한 방, 한 번의 녹음이다.
 
 같은 출력에서, 확정 결과의 구간은 말이 시작한 곳에서 시작하고(0:50.46) 확정 전 결과의 구간은 앞 확정 결과가 끝난 곳에서 시작한다(0:25.44).
 

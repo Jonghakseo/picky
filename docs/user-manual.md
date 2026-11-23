@@ -318,6 +318,25 @@ The **Info** tab shows the linked calendar event, the time, the attendees, the l
 
 Recordings stay until you delete them, so a meeting can be transcribed again later. **Delete Recording File** removes the audio and keeps the transcript, notes, and action items; **Delete meeting** removes everything. Neither can be undone, and a meeting that is recording can't be deleted.
 
+#### Meeting with Picky
+
+A **Meeting with Picky** is a spoken one-on-one conversation with Picky about one agenda: to test a hypothesis against someone, think a problem through out loud, or practice an interview or a pitch. Picky can talk as a persona you pick. The conversation is kept like any other meeting, with a transcript, a recording of both voices, and notes.
+
+Click **Meeting with Picky** at the top of the Meetings page. The sheet asks:
+
+- **What do you want to talk about?** The agenda, which becomes the meeting's title.
+- **Persona**: who Picky talks as. The first chip, **Picky**, talks as itself. Six personas are there to start with (a thinking partner, a devil's advocate, a Socratic questioner, an interviewer, an investor, and a customer); they are yours to edit or delete. **+ Write your own** describes a persona for this meeting only, and **Save for next time** keeps it. **Manage** opens the list, where each persona has a name, a description of its character and what it presses on, **Who speaks first** (the persona opens with a question, or you do), and **Feedback afterward**.
+- **What it should know**: background, what is decided so far, links to read. The conversation knows only what you write here and the agenda. A link becomes one of the meeting's materials.
+- **How you talk**: **Push to Talk** (hold the voice shortcut while you speak) or **Hands-free** (just speak; Picky answers when you stop for a moment, and you can cut in while it is speaking). Hands-free needs macOS 26 or later.
+
+**Start Conversation** opens the meeting card and puts a row in the dock. The card shows the conversation as it goes and what Picky is doing (**Listening**, **Thinking**, or the persona speaking), and you can **Type instead of speaking**. **Pause** and **End Conversation** are on the card and on the dock row. While a Push to Talk conversation runs, the voice shortcut talks to the meeting; pause it and the shortcut goes back to Picky. A hands-free conversation pauses itself after 5 minutes in which nobody speaks. Only one meeting runs at a time, so a conversation can't start while a meeting records.
+
+The persona's voice is the one set under spoken replies ([13.6](#136-voice-stt--tts-voice-and-input)); with spoken replies off, the system voice speaks. Push to Talk uses your voice input transcriber, and Hands-free transcribes on this Mac.
+
+After **End Conversation**, Picky writes the notes: a summary, the decisions, and the things you said you will do. The notes carry **Feedback** only when the persona's **Feedback afterward** says what to look at (the devil's advocate and the interviewer do to start with); leave it empty for no feedback. **Continue Conversation** on a finished meeting opens it again where it ended, and ending it again rewrites the notes. A conversation in which you said nothing has no notes.
+
+From a conversation with Picky, ask it to start one ("talk this pricing idea through with me as a skeptical CFO"): Picky writes what matters from the conversation into the meeting's context and starts it. From a terminal or a Pickle, `picky meeting-virtual-start "<agenda>" --context "<text>"` does the same; `--persona`, `--persona-prompt`, `--material`, and `--mode handsfree` set the rest, and `picky meeting-virtual-start --help` lists them. A request from the phone cannot start one.
+
 #### Settings and privacy
 
 **Meeting Settings** at the top of the page opens these cards in **Hub → Settings → Voice and input**:
@@ -333,7 +352,7 @@ Recordings stay until you delete them, so a meeting can be transcribed again lat
 | Detect calls | On by default. Asks whether to record when a call app starts using the microphone. |
 | Find action candidates during meetings | On by default. Shows promises from the conversation on the meeting card while recording. |
 
-The notes are written with the **Meeting notes** model ([13.3](#133-main-agent-and-models-accounts-and-agents)). Recordings, transcripts, and notes are stored on this Mac under `~/Library/Application Support/Picky/Host/`; audio leaves the Mac only when you choose Groq, and the transcript goes to the model provider that writes the notes.
+The notes are written with the **Meeting notes** model, and a persona answers with the **Meeting with Picky** model ([13.3](#133-main-agent-and-models-accounts-and-agents)); what you say in a Meeting with Picky goes to that model's provider as text. Recordings, transcripts, and notes are stored on this Mac under `~/Library/Application Support/Picky/Host/`; audio leaves the Mac only when you choose Groq, and the transcript goes to the model provider that writes the notes.
 
 The phone page has no meeting screen yet, and a request from the phone cannot start a recording on the Mac.
 
@@ -1172,7 +1191,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 | Group | Cards |
 | --- | --- |
 | General | App language, **Open Picky at login**, appearance, text sizes, and **Updates**. |
-| Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, Task models, and the background-work models for memory cleanup, meeting notes, and Pickle names). |
+| Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, Task models, and the background-work models for memory cleanup, meeting notes, Meeting with Picky, and Pickle names). |
 | Voice and input | **Speech recognition**, **Meeting transcription**, **Meeting helpers**, **Spoken replies**, **Shortcuts**, and **Sending to a working Pickle**. |
 | Screen and overlays | **Screen capture**, **Cursor**, and **Bubbles**. |
 | Pickles and workspace | **Work folders** and **Archive**. |
@@ -1223,6 +1242,7 @@ The **Main agent** card holds the agent's name, its working folder, and its inst
 | Task models | One model and reasoning level for each Task level: **Fast** (simple, well-defined work), **Balanced** (most work), and **Powerful** (hard or broad work). The main agent picks the level when it starts the Task, and uses **Balanced** when it does not say. **Automatic** follows the account of Picky's own model, and the menu shows what it runs now. Fast, Balanced, and Powerful use Low, Medium, and High reasoning on gpt-6-luna, gpt-6.1-sol, and gpt-6-astra for ChatGPT and OpenAI accounts, or on Claude Haiku, Sonnet, and Opus for Anthropic; other accounts use Picky's own model and change only the reasoning level. Choosing only a model keeps the level's automatic reasoning. **Preset** above sets these levels together with the main agent and Pickle models. Changes apply to Tasks that start next. If you're signed out of a chosen model, Tasks at that level don't start and Picky says why. A Pickle's subagents run on the same levels; each role's level is set under **Hub → Plugins → Extensions → Subagents → Role settings**. |
 | Automatic memory cleanup | **Follow Fast level** (default) uses the Fast Task level's model and reasoning, or choose a model. It never falls back to Pi's default model; if the chosen model can't be used, the cleanup fails and the Memory page says why. |
 | Meeting notes | **Follow Fast level** (default) uses the Fast Task level's model, or choose a model. Under **Background work**, next to **Automatic memory cleanup**. This model writes a meeting's summary and action items when it ends; its reasoning level is always the Fast level's. It never falls back to Pi's default model. |
+| Meeting with Picky | **Follow Fast level** (default) uses the Fast Task level's model, or choose a model. Under **Background work**. This model writes what the persona says in a Meeting with Picky ([2.10](#210-meetings)), with reasoning off or at the lowest level the model allows so the answer starts quickly. |
 | Pickle names | On (default) or off, and the model that names Pickles: **Follow Fast level** (default) uses the Fast Task level's model, or choose a model. Under **Background work**. A new Pickle without a name gets one from its first message, written in that message's language with the least reasoning the model allows; the turn does not wait for it. A name you give (renaming, `/name`, a title a hand-off or the CLI sets) stays. If the model fails, Picky tries again on the Pickle's next message. This replaces the Auto name plugin, which Picky now leaves out of its sessions; Hub offers to remove an installed copy. |
 
 Screen capture settings are in **Screen and overlays** ([13.7](#137-screen-overlays-notifications-and-privacy)), the input-target delivery choice is in **Voice and input** ([13.6](#136-voice-stt--tts-voice-and-input)), and the Pi paths are in **Advanced and diagnostics** ([13.9](#139-advanced-and-diagnostics)).

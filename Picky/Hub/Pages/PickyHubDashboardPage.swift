@@ -123,7 +123,10 @@ struct PickyHubDashboardPage: View {
     private var greetingCard: some View {
         let now = Date()
         let locale = LocaleManager.shared.effectiveLocale
-        let base = PickyHubDashboardPresentation.greeting(date: now, locale: locale)
+        let base = PickyHubDashboardPresentation.greeting(
+            date: PickyHubDashboardPresentation.greetingClock(),
+            locale: locale
+        )
         let todayCount = statisticsStore.state.snapshot.map {
             PickyHubDashboardSummaryPolicy.todayCount(records: $0.records, now: now)
         } ?? 0
@@ -707,6 +710,11 @@ enum PickyHubDashboardPresentation {
     /// produce shipped images (tools/hub-guides) replace it so the local
     /// user's name never lands in an asset.
     static var userName: () -> String = { NSFullUserName() }
+
+    /// The time the greeting reads its hour from. Offscreen renderers that
+    /// produce shipped images replace it, so an image greets by the hour its
+    /// staged menu bar shows instead of the hour it was rendered at.
+    static var greetingClock: () -> Date = { Date() }
 
     static func greeting(date: Date, locale: Locale, name: String = userName(), calendar: Calendar = .current) -> Greeting {
         let hour = calendar.component(.hour, from: date)

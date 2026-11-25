@@ -185,7 +185,7 @@ struct PickyHubSidebarFooter: View {
     @EnvironmentObject private var updaterController: PickyUpdaterController
     @State private var isQuitConfirmationPresented = false
     @State private var isDockPickerPresented = false
-    @State private var screens = NSScreen.screens
+    @State private var screens = PickyHubDockControl.connectedScreens()
 
     private var requiresRestart: Bool { restartRequirement.isRequired }
 
@@ -242,7 +242,7 @@ struct PickyHubSidebarFooter: View {
                 focusID: "dock"
             ) {
                 PickyPerf.event("hub_dock_picker_click")
-                screens = PickyPerf.interval("hub_dock_screens") { NSScreen.screens }
+                screens = PickyPerf.interval("hub_dock_screens") { PickyHubDockControl.connectedScreens() }
                 isDockPickerPresented = dockControl.activate()
             }
             .pickyInstantPopover(isPresented: $isDockPickerPresented, arrowEdge: .trailing) {
@@ -283,7 +283,7 @@ struct PickyHubSidebarFooter: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-            screens = NSScreen.screens
+            screens = PickyHubDockControl.connectedScreens()
             if !dockControl.showsDisplayPicker { isDockPickerPresented = false }
         }
         .alert(L10n.t(requiresRestart ? "footer.restart.title" : "footer.quit.title"), isPresented: $isQuitConfirmationPresented) {

@@ -4,6 +4,12 @@ import SwiftUI
 /// The footer action and checkbox bindings share the existing per-display store.
 @MainActor
 struct PickyHubDockControl {
+    /// The displays the Hub's dock row counts. Offscreen renderers that produce
+    /// shipped images (tools/hub-guides, tools/product-content) replace it with one
+    /// display, so the row reads Hide Dock whatever monitors are attached while
+    /// they render.
+    static var connectedScreens: () -> [NSScreen] = { NSScreen.screens }
+
     let displayIDs: [CGDirectDisplayID]
     let targetDisplayID: CGDirectDisplayID?
     let visibilityStore: PickyHUDVisibilityStore

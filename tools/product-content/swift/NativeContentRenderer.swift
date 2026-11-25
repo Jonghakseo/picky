@@ -414,6 +414,8 @@ struct ContentPoster<Content:View>: View {
         for part in ["layers","frames","screenshots","guides"] { try FileManager.default.createDirectory(at:work.appendingPathComponent(part),withIntermediateDirectories:true) }
         _=NSApplication.shared; NSApp.setActivationPolicy(.prohibited)
         PickyHubDashboardPresentation.userName={""}
+        // The Hub sidebar's dock row follows the attached displays; keep it at one.
+        PickyHubDockControl.connectedScreens={ Array(NSScreen.screens.prefix(1)) }
         StageLayers.directory=work.appendingPathComponent("layers")
         StageLayers.pwaDirectory=root.appendingPathComponent("pwa/\(language)")
         ContentSaaSPage.sourceDirectory=root.appendingPathComponent("sheets/\(language)")

@@ -17704,7 +17704,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Screen Content"
+            "value": "Screen content"
           }
         },
         "ko": {
@@ -18121,13 +18121,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave empty to find it automatically. Used to install and remove Pi packages."
+            "value": "Leave empty to find it automatically. Picky runs the Pi that comes with it, so this path is only a fallback for scheduled jobs."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "비워두면 자동으로 찾아요. Pi 패키지를 설치하거나 제거할 때 써요."
+            "value": "비워두면 자동으로 찾아요. Picky는 함께 들어 있는 Pi를 쓰고, 이 경로는 예약 작업의 대체 경로로만 써요."
           }
         }
       }
@@ -27283,13 +27283,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose stable or preview updates."
+            "value": "Doesn't change which updates this app gets. To switch, install a Stable or Beta build."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "안정판 또는 미리 보기 업데이트를 선택하세요."
+            "value": "이 앱이 받는 업데이트는 바뀌지 않아요. 바꾸려면 안정판이나 베타 빌드를 설치하세요."
           }
         }
       }
@@ -37880,13 +37880,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn remote access on first."
+            "value": "Turn web access on first."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "원격 접속을 먼저 켜 주세요."
+            "value": "웹 접속을 먼저 켜 주세요."
           }
         }
       }
@@ -38456,13 +38456,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Another app is using port %@. Quit it, then turn remote access on again."
+            "value": "Another app is using port %@. Quit it, then turn web access on again."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 앱이 %@ 포트를 쓰고 있어요. 그 앱을 끈 뒤 원격 접속을 다시 켜 주세요."
+            "value": "다른 앱이 %@ 포트를 쓰고 있어요. 그 앱을 끈 뒤 웹 접속을 다시 켜 주세요."
           }
         }
       },
@@ -38525,13 +38525,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The %@ command wasn't found. Install it, then turn remote access on again."
+            "value": "The %@ command wasn't found. Install it, then turn web access on again."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 명령을 찾지 못했어요. 설치한 뒤 원격 접속을 다시 켜 주세요."
+            "value": "%@ 명령을 찾지 못했어요. 설치한 뒤 웹 접속을 다시 켜 주세요."
           }
         }
       }
@@ -38904,13 +38904,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You get a temporary address when remote access is on."
+            "value": "You get a temporary address when web access is on."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "원격 접속을 켜면 임시 주소를 받아요."
+            "value": "웹 접속을 켜면 임시 주소를 받아요."
           }
         }
       }
@@ -42740,13 +42740,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcribes on this Mac. No key needed."
+            "value": "Uses Apple's speech recognition: on this Mac when your language supports it, otherwise through Apple's servers. No key needed."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac에서 바로 받아 적어요. 키가 필요 없어요."
+            "value": "Apple 음성 인식을 써요. 언어가 지원하면 이 Mac에서, 아니면 Apple 서버를 거쳐 받아 적어요. 키가 필요 없어요."
           }
         }
       }
@@ -52052,13 +52052,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memories with the same topic are grouped together. Leave it empty to use general."
+            "value": "A short name for filing this memory with related ones, shown on its row in the list. Leave it empty to use general."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "같은 주제의 메모리는 함께 묶여요. 비워 두면 general에 저장해요."
+            "value": "관련된 메모리와 함께 정리할 짧은 이름이에요. 목록의 메모리 줄에 표시돼요. 비워 두면 general에 저장해요."
           }
         }
       }
@@ -52091,6 +52091,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "메모리를 삭제할까요?"
+          }
+        }
+      }
+    },
+    "hub.memory.delete.action": {
+      "comment": "Button that deletes one saved memory, in the confirmation and in the memory details.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제"
+          }
+        }
+      }
+    },
+    "hud.slashCommand.source.builtin": {
+      "comment": "Badge beside a slash command in the composer suggestions: where the command comes from.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 제공"
+          }
+        }
+      }
+    },
+    "hud.slashCommand.source.extension": {
+      "comment": "Badge beside a slash command in the composer suggestions: where the command comes from.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extension"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "익스텐션"
+          }
+        }
+      }
+    },
+    "hud.slashCommand.source.prompt": {
+      "comment": "Badge beside a slash command in the composer suggestions: where the command comes from.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프롬프트"
+          }
+        }
+      }
+    },
+    "hud.slashCommand.source.skill": {
+      "comment": "Badge beside a slash command in the composer suggestions: where the command comes from.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skill"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스킬"
           }
         }
       }
@@ -57170,13 +57255,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This signs out of Notion. The server entry stays in the MCP servers tab."
+            "value": "This signs out of Notion on this Mac. Agents can no longer use it until you connect again."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notion에서 로그아웃해요. 서버 항목은 MCP 서버 탭에 남아 있어요."
+            "value": "이 Mac에서 Notion 로그아웃해요. 다시 연결하기 전까지 에이전트가 Notion을 쓸 수 없어요."
           }
         }
       }
@@ -65203,13 +65288,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Emails stay as Gmail drafts. Nothing is sent."
+            "value": "The Pickle is told to leave emails as Gmail drafts, not to send them."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메일은 Gmail 초안으로만 만들고 보내지 않아요."
+            "value": "메일은 보내지 말고 Gmail 초안으로 남기라고 피클에게 전해요."
           }
         }
       }
@@ -66797,13 +66882,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memory is built into Picky, which no longer uses this plugin. You can remove it and keep your memories. Keep it if you also use the Pi CLI, which gets its memory tools from it."
+            "value": "Memory is built into Picky, so Picky does not use this plugin. You can remove it and keep your memories. Keep it if you also use the Pi CLI, which gets its memory tools from it."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메모리는 Picky에 기본으로 들어 있어서 이 플러그인은 더 쓰이지 않아요. 삭제해도 저장한 메모리는 그대로 남아요. Pi CLI도 함께 쓴다면 거기서는 이 플러그인이 메모리 도구를 제공하니 그대로 두세요."
+            "value": "메모리는 Picky에 기본으로 들어 있어서 Picky는 이 플러그인을 쓰지 않아요. 삭제해도 저장한 메모리는 그대로 남아요. Pi CLI도 함께 쓴다면 거기서는 이 플러그인이 메모리 도구를 제공하니 그대로 두세요."
           }
         }
       }

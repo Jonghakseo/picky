@@ -76,6 +76,7 @@ enum PickyHUDDockGroupDropCandidateBuilder {
                     fontScale: fontScale
                   )
             else { return nil }
+            let blockExtent = topEntryExtents["group:\(groupID)"]
             return .init(
                 groupID: groupID,
                 memberIndex: PickyDockGroupMemberIndexPolicy.fullMemberIndex(
@@ -84,7 +85,8 @@ enum PickyHUDDockGroupDropCandidateBuilder {
                     activeSessionIDs: activeSessionIDs
                 ),
                 center: axisGeometry.center,
-                halfExtent: axisGeometry.halfExtent
+                halfExtent: axisGeometry.halfExtent,
+                blockTrailingEdge: blockExtent.flatMap { $0.isFinite ? $0.upper : nil }
             )
         }
     }

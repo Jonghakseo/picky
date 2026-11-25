@@ -38,7 +38,6 @@ export class PickyCliAbortedError extends Error {
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
-const DEFAULT_REPLY_TIMEOUT_MS = 120_000;
 
 /**
  * Send a single command to picky-agentd and wait for the matching response event.
@@ -136,6 +135,10 @@ export async function sendCommand<T>(
  * return a follow-up command (such as `awaitPickleSessionTerminal`) that is sent
  * on the same socket; the reply matcher inspects every later event and returns
  * the assistant text once it recognises the matching context/session id.
+ *
+ * The reply has no deadline unless `replyTimeoutMs` sets one: a Pickle can work for
+ * hours, and `--wait` promises to stay until it finishes. The wait ends early only
+ * when the daemon reports an error or the connection closes (Picky quit).
  */
 export async function sendCommandAndWaitForReply<Ack>(
   connection: PickyCliConnection,
@@ -150,7 +153,7 @@ export async function sendCommandAndWaitForReply<Ack>(
 ): Promise<{ ack: Ack; replyText: string }> {
   const commandId = `cli-${randomUUID()}`;
   const ackTimeoutMs = options.ackTimeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const replyTimeoutMs = options.replyTimeoutMs ?? DEFAULT_REPLY_TIMEOUT_MS;
+  const replyTimeoutMs = options.replyTimeoutMs;
   const url = `${connection.url}?token=${encodeURIComponent(connection.token)}`;
   const ws = new WebSocket(url);
 
@@ -159,7 +162,7 @@ export async function sendCommandAndWaitForReply<Ack>(
     let sent = false;
     let ackPayload: Ack | undefined;
     let followUpCommandId: string | undefined;
-    let activeTimer = setTimeout(() => {
+    let activeTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
       finish(() => reject(new PickyCliTimeoutError(`${command.type} ack`, ackTimeoutMs)));
     }, ackTimeoutMs);
 
@@ -170,6 +173,12 @@ export async function sendCommandAndWaitForReply<Ack>(
       try { ws.close(); } catch { /* swallow */ }
       action();
     };
+
+    // Picky quit (or the Host in front of the daemon went away): no reply will come on this connection.
+    ws.on("close", () => {
+      const waitingFor = ackPayload === undefined ? "it answered" : "the reply to";
+      finish(() => reject(new PickyCliConnectionError(`The connection to picky-agentd at ${connection.url} closed before ${waitingFor} ${command.type}`, undefined, sent)));
+    });
 
     ws.on("error", (error) => {
       finish(() => reject(new PickyCliConnectionError(`Failed to talk to picky-agentd at ${connection.url}: ${(error as Error).message}`, error, sent)));
@@ -207,7 +216,7 @@ export async function sendCommandAndWaitForReply<Ack>(
         if (matched !== null) {
           ackPayload = matched;
           clearTimeout(activeTimer);
-          activeTimer = setTimeout(() => {
+          activeTimer = replyTimeoutMs === undefined ? undefined : setTimeout(() => {
             finish(() => reject(new PickyCliTimeoutError(`${command.type} reply`, replyTimeoutMs)));
           }, replyTimeoutMs);
           const followUp = options.afterAck?.(matched);

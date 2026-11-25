@@ -1,7 +1,7 @@
 ---
 name: self-healing
 description: Use when the user asks for self-healing, an automatic review-fix-recheck loop on a change.
-compatibility: Requires Picky's subagents and the `verifier`, `reviewer`, `challenger`, and `worker` roles. When one is missing, tell the user to bring it back under Hub > Plugins > Subagents > Roles.
+compatibility: Requires Picky's subagents and the `verifier`, `reviewer`, `challenger`, and `worker` roles. When one is missing, tell the user to bring it back under Hub > Plugins > Extensions > Subagents > Role settings.
 ---
 
 # self-healing
@@ -24,7 +24,7 @@ Never continue indefinitely.
 1. Restate the review target in one or two sentences, such as "the staged diff in `packages/subagent`" or "PR #142". This restated sentence is what you paste into every `--task` below. There is no `$ARGUMENTS` substitution in skills; the user text, if any, arrives after the skill instructions.
 2. Confirm the prerequisites once, before the first batch:
    - Call `subagent agents` and check that `verifier`, `reviewer`, `challenger`, and `worker` exist.
-   - If any are missing, tell the user to bring the role back under Hub > Plugins > Subagents > Roles. Do not fake the review with a single agent.
+   - If any are missing, tell the user to bring the role back under Hub > Plugins > Extensions > Subagents > Role settings. Do not fake the review with a single agent.
 3. Run the stress-interview workflow with one `subagent batch` containing `verifier`, `reviewer`, and `challenger`.
 4. Classify findings:
    - Fix now automatically: reproducible and narrowly actionable

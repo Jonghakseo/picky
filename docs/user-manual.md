@@ -447,7 +447,7 @@ Press `esc` while listening to cancel without changing the composer. If nothing 
 You can explicitly arm a Pickle as the target for the next Picky screen-context input:
 
 1. Open a Pickle card.
-2. Click the Pickle badge at the left of the header, or press `Cmd + K` while the text cursor is not in the composer. To arm a Pickle without opening it, right-click it in the dock and choose **Send Next Input to This Pickle**.
+2. Click the Pickle badge at the left of the header, or press `Cmd + K`. To arm a Pickle without opening it, right-click it in the dock and choose **Send Next Input to This Pickle**.
 3. The card closes. While the Pickle is armed, its composer shows: “The next voice or quick text input goes to this Pickle”.
 4. To keep targeting the Pickle until you clear it, press and hold that badge for about one second, or right-click / Control-click it in the dock and choose **Pin Input to This Pickle**.
 5. Use Push to Talk or Quick Input.
@@ -1092,7 +1092,7 @@ These work when a Pickle card/HUD panel is active.
 | Cmd + R | Open or close the latest agent response in the report side panel. |
 | Cmd + N | Toggle the Pickle's macOS completion notification only. |
 | Cmd + E | Toggle the **Local Terminal** panel below the card composer while the conversation stays visible above. It opens directly to a terminal in the Pickle cwd. It is not the Pi session; use it for ad-hoc commands. |
-| Cmd + K | Toggle screen-context target for the active Pickle when no text input is focused. |
+| Cmd + K | Toggle screen-context target for the active Pickle. |
 | Cmd + D | Start or stop dictating into the Pickle's composer while it has keyboard focus (see [4.2](#42-dictating-into-a-pickle)). |
 | Cmd + Delete | Archive the focused Pickle, including from its empty message composer. With draft text or text composition in progress, the composer keeps the key for editing instead. Other text fields and the terminal also keep the key. |
 
@@ -1535,7 +1535,7 @@ Commands exit with 0 on success, 1 when Picky answered with an error, 2 when Pic
 
 `picky mcp-add <name> '<config-json>'` adds an MCP server ([2.5](#25-integrations)); `--scope main` limits it to the main agent, and the default `all` includes Pickles. `picky mcp-list` lists your MCP servers with their connection state, scope, and tool count.
 
-`picky pickle-create --wait` keeps the terminal connection open until the Pickle completes, fails, or is cancelled, then prints its final answer. A `blocked` or `waiting_for_input` state does not finish the wait; resolve the request in Picky so the Pickle can continue. `--wait` gives up after 2 minutes and exits with code 3, for `picky submit --wait` as well; the Pickle or the reply carries on in Picky.
+`picky pickle-create --wait` keeps the terminal connection open until the Pickle completes, fails, or is cancelled, then prints its final answer. A `blocked` or `waiting_for_input` state does not finish the wait; resolve the request in Picky so the Pickle can continue. `--wait` has no time limit, for `picky submit --wait` as well; if Picky quits first, the command exits with code 2.
 
 `picky pickle-list --json` is the safe automation format. It returns `{ type: "pickleList", schemaVersion: 1, sessions: [...], total, nextCursor }`. Every session contains only `id`, `title`, `status`, `createdAt`, `updatedAt`, normalized `archived`, and compact `artifacts`; `cwd`, `archivedAt`, and `dockGroup` appear when available. Artifacts contain `id`, `kind`, `title`, optional `url`, and `updatedAt`. Dock groups contain `id`, `name`, `color`, and `collapsed`. Session messages, logs, tool previews, final answers, other local paths, queue text, changed files, and artifact paths are deliberately excluded.
 
@@ -1658,7 +1658,7 @@ The four cursor expressions fall back to the theme's `cursor.normal`; waiting, b
 ### 14.4 Send next screen context to a specific Pickle
 
 1. Open the Pickle card, or right-click / Control-click the Pickle in the dock.
-2. Click the Pickle badge, press `Cmd + K` while the text cursor is not in the composer, or choose **Send Next Input to This Pickle**.
+2. Click the Pickle badge, press `Cmd + K`, or choose **Send Next Input to This Pickle**.
 3. Trigger Push to Talk or Quick Input.
 4. Send the request.
 5. Picky routes that input directly to the Pickle and clears the target.

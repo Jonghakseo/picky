@@ -3,15 +3,17 @@
  * (`Picky/HUD/Conversation/PickyConversationComposerView+Policy.swift`).
  *
  * The phone's uploads land on the Mac as files, so a message with attachments
- * is the draft followed by their paths. The leading space matters: without it a
- * draft starting with `!` would hit agentd's shell shortcut and the appended
- * paths would become arguments to whatever the user typed.
+ * is the draft followed by their paths. A draft starting with `!` is the
+ * exception: it would hit agentd's shell shortcut and the appended paths would
+ * run as part of the command, so there the paths go first and the message no
+ * longer starts with `!`. A leading space cannot mark it instead, because
+ * `parseUserBashInput` and the hops before it trim the text.
  */
 export function submissionTextWithAttachments(draft: string, attachmentPaths: readonly string[]): string {
   const trimmedDraft = draft.trim();
-  const merged = appendAttachmentPaths(trimmedDraft, attachmentPaths);
-  if (attachmentPaths.length > 0 && merged.startsWith("!")) return ` ${merged}`;
-  return merged;
+  const paths = appendAttachmentPaths("", attachmentPaths);
+  if (paths.length > 0 && trimmedDraft.startsWith("!")) return `${paths}\n${trimmedDraft}`;
+  return appendAttachmentPaths(trimmedDraft, attachmentPaths);
 }
 
 /** Mirror of `draftText(afterAppendingDroppedFilePaths:to:)`. */

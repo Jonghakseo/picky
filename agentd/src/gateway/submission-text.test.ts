@@ -4,6 +4,7 @@
  * phone produce the same message for the same input.
  */
 import { describe, expect, it } from "vitest";
+import { parseUserBashInput } from "../domain/user-bash-format.js";
 import { appendAttachmentPaths, bashCommandIn, submissionTextWithAttachments } from "./submission-text.js";
 
 describe("submission text with attachments", () => {
@@ -21,18 +22,26 @@ describe("submission text with attachments", () => {
     expect(submissionTextWithAttachments("!ls", [])).toBe("!ls");
   });
 
-  it("prefixes a space so an attached `!` draft never becomes a shell command", () => {
-    // Without the leading space agentd would run `!중요` as a shell command with
-    // the image paths as its arguments.
-    expect(submissionTextWithAttachments("!중요", ["/tmp/a.png"])).toBe(" !중요\n/tmp/a.png");
-    expect(submissionTextWithAttachments("!!ls", ["/tmp/a.png"])).toBe(" !!ls\n/tmp/a.png");
+  it("puts the paths first so an attached `!` draft never becomes a shell command", () => {
+    expect(submissionTextWithAttachments("!중요", ["/tmp/a.png"])).toBe("/tmp/a.png\n!중요");
+    expect(submissionTextWithAttachments("!!ls", ["/tmp/a.png", "/tmp/b.txt"])).toBe("/tmp/a.png\n/tmp/b.txt\n!!ls");
+  });
+
+  it("is an ordinary message to agentd when a `!` draft carries attachments, however the text is trimmed on the way", () => {
+    // agentd decides with parseUserBashInput. Without the reordering it would run
+    // `ls` and then the attached file's path as a second command.
+    const sent = submissionTextWithAttachments("  !ls  ", ["/tmp/run-me.sh"]);
+    expect(parseUserBashInput(sent)).toBeUndefined();
+    expect(parseUserBashInput(sent.trim())).toBeUndefined();
+    expect(parseUserBashInput(`  ${sent}\n`)).toBeUndefined();
+    // The same draft without attachments is still a shell command.
+    expect(parseUserBashInput(submissionTextWithAttachments("!ls", []))).toEqual({ command: "ls", excludeFromContext: false });
   });
 
   it("ignores blank upload paths", () => {
     expect(submissionTextWithAttachments("보고서", ["  ", "/tmp/a.png", ""])).toBe("보고서\n/tmp/a.png");
-    // Parity with the Mac composer: the `!` guard keys off the attachment list
-    // the user picked, not off how many paths survived trimming.
-    expect(submissionTextWithAttachments("!ls", ["   "])).toBe(" !ls");
+    // With no path left there is no attachment, so the draft goes out as typed.
+    expect(submissionTextWithAttachments("!ls", ["   "])).toBe("!ls");
   });
 
   it("does not add a second newline when the draft already ends with one", () => {
@@ -51,8 +60,9 @@ describe("shell messages in the audit log", () => {
     expect(bashCommandIn("just a message")).toBeUndefined();
     expect(bashCommandIn("!")).toBeUndefined();
     expect(bashCommandIn("!!   ")).toBeUndefined();
-    // The audit log is deliberately permissive: it still records the intent of a
-    // draft the attachment rule disarmed with a leading space.
+    // Leading whitespace does not disarm the shortcut for agentd, so the log reports it too.
     expect(bashCommandIn(" !rm -rf build")).toBe("rm -rf build");
+    // A `!` draft sent with attachments is an ordinary message.
+    expect(bashCommandIn(submissionTextWithAttachments("!rm -rf build", ["/tmp/a.png"]))).toBeUndefined();
   });
 });

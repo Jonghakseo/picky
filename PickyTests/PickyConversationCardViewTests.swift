@@ -1951,20 +1951,18 @@ struct PickyConversationCardViewTests {
         #expect(PickyComposerPolicy.submissionText(draft: "!ls", attachmentPaths: []) == "!ls")
         #expect(PickyComposerPolicy.submissionText(draft: "!! pwd", attachmentPaths: []) == "!! pwd")
 
-        // With attachments present, the appended file paths must not be
-        // glued into a bash command. We prepend a single space so agentd's
-        // `parseUserBashInput` no longer sees `!` at the start.
-        #expect(
-            PickyComposerPolicy.submissionText(
-                draft: "!ls",
-                attachmentPaths: ["/tmp/a.png"]
-            ) == " !ls\n/tmp/a.png"
-        )
+        // With attachments present, the file paths must not become part of a
+        // bash command. The paths go first, so the message does not start
+        // with `!` however it is trimmed on the way to agentd.
+        let attached = PickyComposerPolicy.submissionText(draft: "  !ls  ", attachmentPaths: ["/tmp/a.png"])
+        #expect(attached == "/tmp/a.png\n!ls")
+        #expect(PickyComposerPolicy.bashMode(in: attached) == .none)
+        #expect(PickyComposerPolicy.bashMode(in: "  \(attached)\n") == .none)
         #expect(
             PickyComposerPolicy.submissionText(
                 draft: "!! rm -rf",
                 attachmentPaths: ["/tmp/a.png", "/tmp/b.txt"]
-            ) == " !! rm -rf\n/tmp/a.png\n/tmp/b.txt"
+            ) == "/tmp/a.png\n/tmp/b.txt\n!! rm -rf"
         )
         // Attachments-only (no `!` prefix) submit is unchanged.
         #expect(

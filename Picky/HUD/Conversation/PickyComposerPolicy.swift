@@ -58,19 +58,16 @@ enum PickyComposerPolicy {
 
     static func submissionText(draft: String, attachmentPaths: [String]) -> String {
         let trimmedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let merged = draftText(afterAppendingDroppedFilePaths: attachmentPaths, to: trimmedDraft)
-        // With attachments present we intentionally do NOT let the message
-        // trigger agentd's `!`/`!!` bash shortcut: the appended file paths
-        // would be silently glued onto the command line and either run as
-        // arguments to whatever bash command the user typed, or break out
-        // of the prompt entirely. Prepending a single space defeats the
-        // prefix check in `parseUserBashInput` without altering how Pi
-        // reads the message body, so the user gets a regular prompt with
-        // the attachments intact.
-        if !attachmentPaths.isEmpty && merged.hasPrefix("!") {
-            return " " + merged
+        // A message that starts with `!` is a shell command to agentd (`parseUserBashInput`).
+        // With attachments it must stay an ordinary message: the appended paths would
+        // otherwise run as part of the command. The paths go first in that case, so the
+        // message no longer starts with `!`. A leading space cannot mark it instead:
+        // the sender, scheduled messages, and agentd's own check all trim it away.
+        let paths = draftText(afterAppendingDroppedFilePaths: attachmentPaths, to: "")
+        if !paths.isEmpty && trimmedDraft.hasPrefix("!") {
+            return "\(paths)\n\(trimmedDraft)"
         }
-        return merged
+        return draftText(afterAppendingDroppedFilePaths: attachmentPaths, to: trimmedDraft)
     }
 
     static func returnKeyAction(for modifiers: EventModifiers) -> PickyConversationComposerReturnKeyAction {

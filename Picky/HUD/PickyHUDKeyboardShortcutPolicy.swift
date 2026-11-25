@@ -138,6 +138,15 @@ enum PickyHUDKeyboardShortcutPolicy {
         return charactersIgnoringModifiers?.lowercased() == "k"
     }
 
+    /// Cmd+K arms or disarms the open Pickle from its own composer too. Opening a
+    /// card puts the text cursor there, and the header badge shows the K hint
+    /// while Command is held, so the key has to work from that state. Other
+    /// editors (title rename, field editors) keep the key.
+    static func screenContextTargetShortcutReachesCard(firstResponder: NSResponder?) -> Bool {
+        guard isEditableTextInputFocused(firstResponder) else { return true }
+        return firstResponder is PickyIMENSTextView
+    }
+
     /// Matched on the key code alone because the delete key reports the
     /// non-printing U+007F, which no character fallback can widen.
     static func isArchiveSessionShortcut(

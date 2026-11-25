@@ -140,7 +140,8 @@ enum ContentRenderer {
         for (name, text) in [("quick",ContentFixtures.quickPrompt),("quick-delegate",ContentFixtures.delegatePrompt)] {
             let quick = QuickInputPanelViewModel(); quick.draftText = text; quick.beginPresentation()
             quick.screenContextIncludedCount = 1 // The screen button shows whenever Quick Input is open.
-            try StageLayers.render(name, pad: 8) { QuickInputPanelView(viewModel: quick, tasks: PickyMainTaskStore()) }
+            // The shared helper also removes the line the offscreen capture draws at each end of the capsule.
+            try StageLayers.renderQuickInput(name, quick)
         }
         let screen = CGRect(origin: .zero, size: pageSize)
         for (name, key, text) in [

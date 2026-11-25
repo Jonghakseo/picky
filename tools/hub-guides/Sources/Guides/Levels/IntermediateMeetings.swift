@@ -140,7 +140,7 @@ extension IntermediateGuides {
             return callbacks
         }
 
-        static var upcoming: PickyHUDDockMeetingPhase { .upcoming(minutes: 10, startsAt: start, hasBriefing: true, canRecordNow: true) }
+        static var upcoming: PickyHUDDockMeetingPhase { .upcoming(minutes: 10, startsAt: start, briefing: .ready, canRecordNow: true) }
 
         // Hub page
 

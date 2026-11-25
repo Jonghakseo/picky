@@ -76,7 +76,7 @@
 ### 3.4 직접 쓴 페이지 (다운로드, 시작하기, 개인정보 처리 안내)
 
 - en과 ko 파일을 **항상 함께** 고친다. 한쪽만 고치면 두 언어가 서로 다른 사실을 말하게 된다.
-- 앱 화면의 버튼·메뉴 이름은 `Picky/Resources/Localizable.xcstrings`의 실제 문자열과 같게 쓴다(예: Grant는 `허용하기`, Check Now는 `지금 확인`). 문구 규칙은 [design/UX_WRITING.md](../design/UX_WRITING.md)를 따른다.
+- 앱 화면의 버튼·메뉴 이름은 `Picky/Resources/Localizable.xcstrings`의 실제 문자열과 같게 쓴다(예: Grant는 `허용하기`, Check for updates는 `업데이트 확인`). 문구 규칙은 [design/UX_WRITING.md](../design/UX_WRITING.md)를 따른다.
 - frontmatter의 `description`을 빼먹지 않는다. 빠지면 `pnpm check`가 실패한다.
 
 ### 3.5 개인정보 처리 안내 (`privacy.md`, `ko/privacy.md`)

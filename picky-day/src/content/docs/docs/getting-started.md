@@ -3,7 +3,7 @@ title: Getting started
 description: Install Picky, grant permissions, and hand off your first request from the app you're in.
 ---
 
-Use Picky to hand off work from the app you're in and keep working while longer tasks run. Install it, set up permissions and an AI model, then send your first request by voice or text.
+Use Picky to hand off work from the app you're in and keep working while longer tasks run. Install it, connect an AI account and allow Mac permissions, then send your first request by voice or text.
 
 Picky lives in the macOS menu bar. Click its icon to open **Picky Hub**, the window where you set things up and review your work. Picky appears in the Dock and app switcher only while Hub is open.
 
@@ -11,22 +11,29 @@ Picky lives in the macOS menu bar. Click its icon to open **Picky Hub**, the win
 
 [Download Picky](/download/), open the disk image, and drag Picky into Applications. You need a Mac with Apple silicon running macOS 14.2 or later.
 
-## 2. Grant permissions
+## 2. Set up
 
-On first launch, Hub shows a setup card with the permissions Picky needs:
+On first launch, Hub opens a setup screen with three steps: **Connect AI**, **Mac permissions**, and **First request**. Until the first two are done, Picky sends no requests; the shortcuts bring you back to setup instead.
+
+**Connect AI**: choose **Connect** next to **ChatGPT account** (ChatGPT Plus or Pro) or **Claude account** (Claude Pro or Max), then sign in in your browser. You don't need a separate Picky account. Your requests and any screen you include are sent to the AI service you connect.
+
+**Mac permissions**: choose the button on each row (**Grant**, **Open System Settings**, or **Check**), then choose **Continue**.
 
 | Permission | What it is for |
 | --- | --- |
-| Microphone | Push-to-Talk voice input. |
-| Accessibility | Global shortcuts and capture interactions. |
-| Screen Recording | Screenshots that go with a request. |
-| Screen Content | Screen information included with your request. Appears after Screen Recording is granted. |
+| Microphone | Push to Talk voice input. |
+| Apple Speech Recognition | Turns what you say into text. |
+| Accessibility | Global shortcuts, capture interactions, and operating an app when you ask. Shown as **Device Control and Data Access** on macOS 27 or later. |
+| Screen Recording | Screenshots that go with a request. Shown as **Screen & System Audio Recording** on macOS 15 or later. |
+| Screen content | Checks that Picky can capture the screen. Its **Check** button becomes available after Screen Recording is allowed. |
 
-Choose **Grant** on each row. If Picky finds no AI model it can sign in to, the same card shows **Connect account**.
+If you just allowed Screen Recording and Picky still can't use it, choose **Reopen Picky**; setup continues where you left off.
+
+**First request**: choose **Open sample page** to practice on a page in your browser with Quick Input, or **Start using Picky** to skip. **Open Picky at login** is on for a new install; you can turn it off on this screen or in **Settings → General**.
 
 ## 3. Ask something
 
-With the default shortcuts:
+With the default shortcuts (change them in **Settings → Voice and input**):
 
 - **By voice**: open the app or page you care about, hold **Control + Option**, say what you need, and let go to send.
 - **By text**: double-tap **Control** to open a text box next to the cursor.

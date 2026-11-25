@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
-import { PickyCliAbortedError, PickyCliConnectionError, sendCommand } from "./ws-client.js";
+import { PickyCliAbortedError, PickyCliConnectionError, sendCommand, sendCommandAndWaitForReply } from "./ws-client.js";
 
 let server: WebSocketServer | undefined;
 afterEach(async () => {
@@ -53,5 +53,46 @@ describe("sendCommand", () => {
     const failure = await sendCommand(connection, { type: "whoami" }, anyReply).then(() => undefined, (error: unknown) => error);
     expect(failure).toBeInstanceOf(PickyCliConnectionError);
     expect((failure as PickyCliConnectionError).commandSent).toBe(true);
+  });
+});
+
+describe("sendCommandAndWaitForReply", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  const waitOptions = {
+    matchAck: (event: { type: string }) => (event.type === "ack" ? event : null),
+    matchReply: (event: { type: string; text?: string }) => (event.type === "reply" ? event.text ?? "" : null),
+  };
+
+  // `picky pickle-create --wait` promises to stay until the Pickle finishes; a Pickle can work for hours.
+  it("keeps waiting for the reply long after the ack, with no deadline of its own", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let acked!: (socket: WebSocket) => void;
+    const ackSent = new Promise<WebSocket>((resolve) => { acked = resolve; });
+    const { connection } = await listen((socket, command) => {
+      socket.send(JSON.stringify({ type: "ack", commandId: command.id }), () => acked(socket));
+    });
+
+    let settled = false;
+    const pending = sendCommandAndWaitForReply(connection, { type: "createPickleFromExternal" }, waitOptions).finally(() => { settled = true; });
+    const socket = await ackSent;
+    // Let the client read the ack before time moves, so the ack deadline is the one that gets cleared.
+    await vi.waitFor(() => { expect(vi.getTimerCount()).toBe(0); });
+
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000);
+    expect(settled).toBe(false);
+
+    socket.send(JSON.stringify({ type: "reply", text: "done after six hours" }));
+    await expect(pending).resolves.toMatchObject({ replyText: "done after six hours" });
+  });
+
+  it("stops waiting when Picky closes the connection before the reply", async () => {
+    const { connection } = await listen((socket, command) => {
+      socket.send(JSON.stringify({ type: "ack", commandId: command.id }), () => socket.close());
+    });
+    const failure = await sendCommandAndWaitForReply(connection, { type: "createPickleFromExternal" }, waitOptions)
+      .then(() => undefined, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(PickyCliConnectionError);
+    expect((failure as Error).message).toContain("closed before the reply to createPickleFromExternal");
   });
 });

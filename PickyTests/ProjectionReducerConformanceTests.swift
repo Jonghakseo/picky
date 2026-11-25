@@ -312,6 +312,7 @@ private indirect enum ConformanceJSON: Equatable {
             "fastModeSupported": encoded(metadata.fastModeSupported),
             "unread": encoded(metadata.unread),
             "runtimeRecovery": encoded(metadata.runtimeRecovery),
+            "promptCache": encoded(metadata.promptCache),
             "archived": encoded(metadata.archived),
             "archivedAt": encoded(metadata.archivedAt),
             "pinned": encoded(metadata.pinned),

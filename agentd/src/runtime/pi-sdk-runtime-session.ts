@@ -817,15 +817,15 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
 
   emitAsyncTaskEvent(event: RuntimeAsyncTaskEvent | { type: "log"; line: string }): void { this.emit(event); }
 
-  /**
-   * A model request of this session is waiting for the network (offline-model-wait.ts). Shown only during a turn:
-   * a request outside one, such as an idle compaction, must not make the Pickle look busy.
-   */
+  /** A model request is waiting for the network (offline-model-wait.ts). Shown only during a turn: a request
+   * outside one, such as an idle compaction, must not make the Pickle look busy. */
   reportNetworkWait(errorMessage: string): void {
     if (!this.isStreaming) return;
     this.emit(networkWaitStatusEvent(errorMessage));
   }
 
+  /** A model request wrote a prompt cache entry (prompt-cache-lifetime.ts); a cache warm while idle does too. */
+  reportPromptCache(event: Extract<RuntimeEvent, { type: "prompt_cache" }>): void { if (!this.disposed) this.emit(event); }
   reportDiagnostics(): void {
     if (this.transcriptRepairLogLine) this.emit({ type: "log", line: this.transcriptRepairLogLine });
     for (const diagnostic of this.runtime.diagnostics) {

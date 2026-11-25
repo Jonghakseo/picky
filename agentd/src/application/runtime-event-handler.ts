@@ -41,7 +41,7 @@ export type LiveOutputSignal = "replyWriting" | "toolCallPreparing";
 interface RuntimeEventHandlerDependencies {
   reconcileAsyncWork?(sessionId: string): Promise<void>;
   getSession(sessionId: string): PickyAgentSession;
-  patchSession(sessionId: string, patch: Partial<PickyAgentSession>, options?: { emitSession?: boolean }): Promise<void>;
+  patchSession(sessionId: string, patch: Partial<PickyAgentSession>, options?: { emitSession?: boolean; stampUpdatedAt?: boolean }): Promise<void>;
   /** Pi's own session name. Conditional inside the commit, so it never overwrites a user name. */
   applyAutoTitle(sessionId: string, name: string): Promise<void>;
   emitToolActivityUpdated(sessionId: string, tool: PickyToolActivity): void;
@@ -222,6 +222,8 @@ export class RuntimeEventHandler {
     // after the terminal status and after no-turn work such as `!bash`, so the late-turn guard
     // below would otherwise freeze the header on a stale value.
     if (event.type === "context_usage") return this.applyContextUsageEvent(sessionId, event.usage);
+    // Cache warms arrive while the Pickle is idle, so this too bypasses the late-turn guard.
+    if (event.type === "prompt_cache") return this.applyPromptCacheEvent(sessionId, event);
     const current = this.dependencies.getSession(sessionId);
     // Extension UI is not turn output. A no-turn extension command (e.g. `/delay-list`) on an
     // async-task Pickle runs while the session is aggregated back to `completed`; dropping its
@@ -399,6 +401,17 @@ export class RuntimeEventHandler {
     const current = this.dependencies.getSession(sessionId).contextUsage;
     if (sameContextUsage(current, usage)) return;
     await this.dependencies.patchSession(sessionId, { contextUsage: usage });
+  }
+
+  private async applyPromptCacheEvent(sessionId: string, event: Extract<RuntimeEvent, { type: "prompt_cache" }>): Promise<void> {
+    const current = this.dependencies.getSession(sessionId).promptCache;
+    const usedAt = new Date(event.usedAt).toISOString();
+    // The newest request decides, even when its model keeps entries for less time: the next message goes to it.
+    if (current && current.usedAt > usedAt) return;
+    const next = { usedAt, expiresAt: new Date(event.expiresAt).toISOString(), freeCompaction: event.freeCompaction };
+    if (current && current.usedAt === next.usedAt && current.expiresAt === next.expiresAt && current.freeCompaction === next.freeCompaction) return;
+    // A cache warm while the Pickle sits idle is not activity: it must not move the Pickle up as recently updated.
+    await this.dependencies.patchSession(sessionId, { promptCache: next }, { stampUpdatedAt: false });
   }
 
   private async applySessionInfoEvent(sessionId: string, name: string): Promise<void> {

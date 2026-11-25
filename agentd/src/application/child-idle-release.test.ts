@@ -99,6 +99,7 @@ describe("when the idle clock asks the Host", () => {
     idle.noteCommand({ type: "lendSessionLease", sessionId: SESSION });
     idle.noteCommand({ type: "followUp", sessionId: "another-pickle" });
     idle.noteRuntimeEvent({ type: "context_usage" });
+    idle.noteRuntimeEvent({ type: "prompt_cache" });
     await vi.advanceTimersByTimeAsync(minutes(1));
     expect(requests).toHaveLength(1);
     idle.stop();

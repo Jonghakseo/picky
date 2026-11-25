@@ -60,12 +60,14 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
     /// Present only while the daemon restarts this Pickle's runtime after a failed
     /// teardown, or just did or gave up. Cleared by the next accepted input.
     var runtimeRecovery: PickyRuntimeRecovery? = nil
+    /// Prompt cache entry of the Pickle's last model request; drives the cache-expiry notice.
+    var promptCache: PickyPromptCacheState? = nil
     enum CodingKeys: String, CodingKey {
         case id, title, titleOrigin, status, cwd, piSessionFilePath, createdAt, updatedAt, lastSummary, thinkingPreview, finalAnswer, logs, tools, todoState, subagentRuns, artifacts, changedFiles
         case agentCycle, asyncWorkSummary, asyncTasks, completionTickets, asyncControl
         case messages, messageJournalAvailable, queuedSteers, queuedFollowUps, scheduledMessages, steeringMode, followUpMode, activitySummary, contextUsage, currentAssistantRun
         case pendingExtensionUiRequest, notifyMainOnCompletion, notifyMacOSOnCompletion, muteCompletionUnread, archived, archivedAt, pinned, lastRequest
-        case fastMode, fastModeSupported, unread, runtimeRecovery
+        case fastMode, fastModeSupported, unread, runtimeRecovery, promptCache
     }
     init(
         id: String,
@@ -110,7 +112,8 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         archived: Bool? = nil, archivedAt: Date? = nil,
         pinned: Bool? = nil,
         lastRequest: PickySessionLastRequest? = nil,
-        runtimeRecovery: PickyRuntimeRecovery? = nil
+        runtimeRecovery: PickyRuntimeRecovery? = nil,
+        promptCache: PickyPromptCacheState? = nil
     ) {
         self.id = id
         self.title = title
@@ -156,6 +159,7 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         self.pinned = pinned
         self.lastRequest = lastRequest
         self.runtimeRecovery = runtimeRecovery
+        self.promptCache = promptCache
     }
 
     init(from decoder: Decoder) throws {
@@ -204,6 +208,7 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned)
         lastRequest = try container.decodeIfPresent(PickySessionLastRequest.self, forKey: .lastRequest)
         runtimeRecovery = try container.decodeIfPresent(PickyRuntimeRecovery.self, forKey: .runtimeRecovery)
+        promptCache = try container.decodeIfPresent(PickyPromptCacheState.self, forKey: .promptCache)
         if let asyncTasks, let completionTickets {
             try PickyAsyncTaskDetail(tasks: asyncTasks, tickets: completionTickets).validate(codingPath: decoder.codingPath)
             guard asyncTasks.allSatisfy({ $0.sessionId == id }) else {

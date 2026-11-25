@@ -45,6 +45,7 @@ export function minimalSessionForAppSnapshot(session: PickyAgentSessionParsed): 
     fastMode: session.fastMode,
     fastModeSupported: session.fastModeSupported,
     runtimeRecovery: session.runtimeRecovery,
+    promptCache: session.promptCache,
   });
 }
 

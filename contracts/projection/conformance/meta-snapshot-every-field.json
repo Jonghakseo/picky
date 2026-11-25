@@ -61,6 +61,7 @@
         "fastModeSupported": true,
         "unread": true,
         "runtimeRecovery": { "phase": "restarted", "updatedAt": "2026-05-01T00:00:00.000Z" },
+        "promptCache": { "usedAt": "2026-05-01T00:00:00.000Z", "expiresAt": "2026-05-01T00:05:00.000Z", "freeCompaction": true },
         "titleOrigin": "user"
       }
     }
@@ -124,6 +125,7 @@
           "fastModeSupported": true,
           "unread": true,
           "runtimeRecovery": { "phase": "restarted", "updatedAt": "2026-05-01T00:00:00.000Z" },
+          "promptCache": { "usedAt": "2026-05-01T00:00:00.000Z", "expiresAt": "2026-05-01T00:05:00.000Z", "freeCompaction": true },
           "titleOrigin": "user"
         }
       },

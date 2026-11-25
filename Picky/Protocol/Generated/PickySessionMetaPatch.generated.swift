@@ -33,6 +33,7 @@ struct PickySessionMetaPatch: Decodable, Equatable {
     let fastMode: FieldUpdate<Bool>
     let fastModeSupported: FieldUpdate<Bool>
     let runtimeRecovery: FieldUpdate<PickyRuntimeRecovery>
+    let promptCache: FieldUpdate<PickyPromptCacheState>
 
     enum CodingKeys: String, CodingKey, CaseIterable {
         case id
@@ -61,6 +62,7 @@ struct PickySessionMetaPatch: Decodable, Equatable {
         case fastMode
         case fastModeSupported
         case runtimeRecovery
+        case promptCache
     }
 
     init(from decoder: Decoder) throws {
@@ -101,6 +103,7 @@ struct PickySessionMetaPatch: Decodable, Equatable {
         fastMode = try FieldUpdate.decode(from: container, forKey: .fastMode, allowsClear: true)
         fastModeSupported = try FieldUpdate.decode(from: container, forKey: .fastModeSupported, allowsClear: true)
         runtimeRecovery = try FieldUpdate.decode(from: container, forKey: .runtimeRecovery, allowsClear: true)
+        promptCache = try FieldUpdate.decode(from: container, forKey: .promptCache, allowsClear: true)
     }
 }
 
@@ -140,6 +143,7 @@ extension PickySessionMetaPatch {
         fastMode.apply(to: &metadata.fastMode)
         fastModeSupported.apply(to: &metadata.fastModeSupported)
         runtimeRecovery.apply(to: &metadata.runtimeRecovery)
+        promptCache.apply(to: &metadata.promptCache)
     }
 }
 

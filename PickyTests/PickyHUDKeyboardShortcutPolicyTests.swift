@@ -122,4 +122,22 @@ struct PickyHUDKeyboardShortcutPolicyTests {
 
         #expect(PickyHUDKeyboardShortcutPolicy.archiveShortcutReachesCard(firstResponder: nil))
     }
+
+    /// Opening a card puts the text cursor in its composer, and the header badge
+    /// shows the K hint while Command is held: the key must work from there.
+    @MainActor @Test func screenContextTargetShortcutWorksFromTheComposerButNotFromOtherEditors() {
+        let composer = PickyIMENSTextView()
+        composer.isEditable = true
+        composer.string = "a draft in progress"
+        #expect(PickyHUDKeyboardShortcutPolicy.screenContextTargetShortcutReachesCard(firstResponder: composer))
+
+        let titleEditor = NSTextView()
+        titleEditor.isEditable = true
+        #expect(!PickyHUDKeyboardShortcutPolicy.screenContextTargetShortcutReachesCard(firstResponder: titleEditor))
+        let field = NSTextField()
+        field.isEditable = true
+        #expect(!PickyHUDKeyboardShortcutPolicy.screenContextTargetShortcutReachesCard(firstResponder: field))
+
+        #expect(PickyHUDKeyboardShortcutPolicy.screenContextTargetShortcutReachesCard(firstResponder: nil))
+    }
 }

@@ -1045,7 +1045,7 @@ struct PickyHUDView: View {
             charactersIgnoringModifiers: event.charactersIgnoringModifiers,
             modifiers: flags
         ), let activeCard,
-           !isEditableTextInputFocused(in: keyWindow) {
+           PickyHUDKeyboardShortcutPolicy.screenContextTargetShortcutReachesCard(firstResponder: keyWindow.firstResponder) {
             toggleScreenContextTarget(activeCard.id)
             return true
         }

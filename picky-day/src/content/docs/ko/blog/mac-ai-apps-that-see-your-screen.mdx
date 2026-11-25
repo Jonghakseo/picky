@@ -2,7 +2,7 @@
 title: "2026 Mac에서 화면 보고 답하는 AI 앱 4가지 비교"
 description: ChatGPT, Claude, Raycast, Picky는 모두 Mac 화면을 보고 답합니다. 같은 매출표로 화면을 넘기는 방법, 답이 뜨는 자리, 긴 작업을 맡기는 방식을 비교했습니다.
 publishedDate: 2026-10-28
-lastUpdated: 2026-10-28
+lastUpdated: 2026-11-25
 author: hyodol
 cover: 02-voice.jpg
 coverAlt: 매출표에서 거래처별 합계를 만드는 위치를 묻는 음성 질문이 커서 옆에 표시된 Picky 화면
@@ -55,7 +55,7 @@ AI한테 화면을 설명하는 것만큼 번거로운 일도 드뭅니다. “�
 
 ## Claude 데스크톱 앱
 
-Option을 두 번 누르면 quick entry라는 작은 Claude 창이 지금 쓰는 앱 위에 뜹니다. 이 창은 다른 앱으로 넘어가도 맨 앞에 남아 있습니다. 화면은 창 위에 마우스를 올려 그 창을 찍거나, 드래그해서 일부만 잘라 보낼 수 있습니다. 처음 한 번은 **Turn on screenshots**를 눌러 켜야 합니다.
+Option을 두 번 누르면 quick entry라는 작은 Claude 창이 지금 쓰는 앱 위에 뜹니다. 화면은 창 위에 마우스를 올려 그 창을 찍거나, 드래그해서 일부만 잘라 보낼 수 있습니다. 처음 한 번은 **Turn on screenshots**를 눌러 켜야 합니다.
 
 
 <Figure
@@ -93,7 +93,7 @@ Picky는 다른 세 앱과 방향이 조금 다릅니다. 시트를 그대로 �
 	Control + Option을 누른 채 묻고 손을 떼면, 답과 번호 카드가 시트 위에 뜹니다.
 </Figure>
 
-설정 화면처럼 단계가 많은 일은 한 단계씩 안내받을 수 있습니다. 누를 곳에 파란 고리가 뜨고, 제가 직접 누르면 바뀐 화면을 다시 보고 다음 단계를 알려 줍니다. 바쁠 때는 “이거 대신 해 줘”라고 하면 그 앱에서 대신 누르고 입력하는데, 처음 조작하기 전에 허락을 구하고 제 마우스 포인터는 건드리지 않습니다.
+설정 화면처럼 단계가 많은 일은 한 단계씩 안내받을 수 있습니다. 누를 곳에 파란 고리가 뜨고, 제가 직접 누르면 바뀐 화면을 다시 보고 다음 단계를 알려 줍니다. 바쁠 때는 “이거 대신 해 줘”라고 하면 그 앱에서 대신 누르고 입력하는데, 제 마우스 포인터는 건드리지 않습니다.
 
 화면은 포함하기로 한 화면을 통째로 보냅니다. 보내기 전에 해당 화면 가장자리가 파랗게 표시되니 어느 화면이 가는지 알 수 있고, 말하는 동안 화면에 동그라미를 그려 “여기”를 짚을 수도 있습니다.
 
@@ -106,7 +106,7 @@ Picky는 다른 세 앱과 방향이 조금 다릅니다. 시트를 그대로 �
 	</Figure>
 </FigureRow>
 
-오래 걸리는 일은 피클에 맡깁니다. 화면 오른쪽 위 도크에 실행 중인지, 제 답을 기다리는지, 끝났는지가 표시돼서, 다른 문서를 쓰면서 가끔 확인하면 됩니다. Picky에는 자체 모델이 없어서 쓰던 ChatGPT나 Claude 계정을 연결해서 씁니다.
+오래 걸리는 일은 백그라운드에서 계속 진행됩니다. 피클에 맡긴 일은 화면 오른쪽 위 도크에 실행 중인지, 제 답을 기다리는지, 끝났는지가 표시돼서, 다른 문서를 쓰면서 가끔 확인하면 됩니다. Picky에는 자체 모델이 없어서 쓰던 ChatGPT나 Claude 계정을 연결해서 씁니다.
 
 <Figure src="/images/blog/picky-vs-chatgpt-desktop/report-background-ko.png" alt="10월 매출 보고서 문서를 쓰는 동안 화면 오른쪽 위 도크 맨 위에 ‘월말 보고서 초안’ 피클이 실행 중으로 표시된 화면">
 	보고서 초안은 피클이 쓰고, 저는 문서 작업을 계속합니다.
@@ -116,7 +116,7 @@ Picky는 다른 세 앱과 방향이 조금 다릅니다. 시트를 그대로 �
 
 | | ChatGPT | Claude | Raycast AI | Picky |
 | --- | --- | --- | --- | --- |
-| 여는 방법 | Command 키 두 개(Appshot), Option + Space(채팅 바) | Option 두 번(quick entry) | 오른쪽 Command 두 번(기본값) | Control + Option 누른 채 말하기, Control 두 번 눌러 입력 |
+| 여는 방법 | Command 키 두 개(Appshot), Option + Space(채팅 바) | Option 두 번(quick entry) | 오른쪽 Command 두 번(기본값) | Control + Option 누른 채 말하기, Control 두 번 눌러 입력(기본값) |
 | 넘기는 범위 | 맨 앞 창 이미지와 텍스트 | 고른 창, 또는 드래그한 영역 | 보던 창의 이미지·텍스트·선택, 브라우저 URL. 영역이나 전체 화면도 가능 | 포함하기로 한 화면 전체, 앱·창, 브라우저 URL, 선택한 텍스트, 그린 표시 |
 | 답이 뜨는 자리 | ChatGPT 창 | Claude 앱 창 | AI Chat 창 | 커서 옆, 눌러야 할 곳 옆 번호 카드 |
 | “어디 눌러?” | 대화로 설명 | 대화로 설명 | 대화로 설명 | 위치를 짚고, 단계별 안내 |
@@ -159,4 +159,5 @@ ChatGPT 데스크톱 앱(Appshot), Claude 데스크톱 앱(quick entry), Raycast
 - Anthropic, [Use quick entry with Claude Desktop on Mac](https://support.claude.com/en/articles/12626668-use-quick-entry-with-claude-desktop-on-mac)
 - Anthropic, [Navigating the Claude desktop app](https://claude.com/resources/tutorials/navigating-the-claude-desktop-app)
 - Raycast, [Screen Awareness](https://manual.raycast.com/ai/screen-awareness)
+- Raycast, [Raycast for Windows](https://www.raycast.com/windows)
 - Picky 사용 설명서, [화면 표시와 단계별 안내](/docs/manual/drawing-screen-highlights/), [Mac 앱 조작](/docs/manual/operating-mac-apps/), [Task와 피클](/docs/manual/quick-input-text-input/#tasks-and-pickle-choices) (영어)

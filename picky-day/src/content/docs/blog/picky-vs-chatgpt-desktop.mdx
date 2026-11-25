@@ -2,7 +2,7 @@
 title: "Picky vs the ChatGPT desktop app: asking AI about your screen"
 description: Two ways to ask AI about your Mac screen. I gave the ChatGPT desktop app and Picky the same questions and compared where the answers show up.
 publishedDate: 2026-10-28
-lastUpdated: 2026-10-28
+lastUpdated: 2026-11-25
 author: hyodol
 cover: 03-annotate.jpg
 coverAlt: Picky on a Google Sheets-style sales sheet, with a numbered card beside Pivot table in the Insert menu and a bubble beside the cursor giving the next step
@@ -97,7 +97,7 @@ Finding one menu is quick. A settings flow that takes several screens is somethi
 
 I asked Picky "where do I turn on two-factor sign-in here?", and instead of explaining everything at once, it walked me through one step at a time. A blue ring marked the spot; after I clicked it, Picky looked at the new screen and showed the next step. By the end, the order had stuck.
 
-Some days there's no time to learn. Then I say "do this for me", and Picky clicks and types in that app itself. It asks before its first action and doesn't touch my pointer. When I want to learn, it guides me; when I'm busy, I hand it off. Both start from the same shortcut.
+Some days there's no time to learn. Then I say "do this for me", and Picky clicks and types in that app itself. It doesn't touch my pointer. When I want to learn, it guides me; when I'm busy, I hand it off. Both start from the same shortcut.
 
 ## How much of my screen goes along
 
@@ -120,7 +120,7 @@ I also circle a column heading while I talk. Then I don't have to describe which
 
 It would be nice if month-end ended with the pivot table. It doesn't. I still need to flag which clients went up or down from last month, pull out the payments still pending, and write a report draft.
 
-That part goes to a Pickle. I download the sales sheet as a CSV and send "summarize each client's change from last month and the pending payments, then draft a report." A Pickle is a separate job that runs inside Picky. Meanwhile I fill in next month's targets in the report document and glance at the dock at the top right now and then. It shows whether the Pickle is running, waiting for me, or done.
+That part goes to a Pickle. I download the sales sheet as a CSV and send "hand this to a Pickle: summarize each client's change from last month and the pending payments, then draft a report." A Pickle is a separate job that runs inside Picky. Meanwhile I fill in next month's targets in the report document and glance at the dock at the top right now and then. It shows whether the Pickle is running, waiting for me, or done.
 
 <Figure src="/images/blog/picky-vs-chatgpt-desktop/report-background-en.png" alt="An October sales report document being written while the top of the dock shows a running Month-end report draft Pickle">
 	The Pickle drafts the report while I keep filling in the document. Progress shows in the dock at the top right.
@@ -135,7 +135,7 @@ When the draft is done, the answer and the files it made are together in the Pic
 		Control + Option instead of both Command keys. The answer appears beside the spot, not in a chat window.
 	</Card>
 	<Card title="Have it operate an app">
-		Say "do this for me" and Picky clicks and types in that app itself. It asks once before it starts.
+		Say "do this for me" and Picky clicks and types in that app itself. It doesn't move your pointer.
 	</Card>
 	<Card title="Research and get a report">
 		Hand it to a Pickle and keep working. Open the result in a report window, and its files from the card.
@@ -151,12 +151,12 @@ No need to break up with ChatGPT, either. Picky has no model of its own, so I co
 
 | | ChatGPT desktop app | Picky |
 | --- | --- | --- |
-| How you share the screen | Both Command keys attach the front window as an appshot. Option + Space opens the Chat Bar | Hold Control + Option and speak, or press Control twice and type |
+| How you share the screen | Both Command keys attach the front window as an appshot. Option + Space opens the Chat Bar | Hold Control + Option and speak, or press Control twice and type (defaults) |
 | What gets shared | An image of the front window and the text that window makes available | Each screen you include, the current app and window, the browser URL, selected text, and marks you draw |
 | Where the answer appears | In a ChatGPT chat | In a bubble beside the cursor, with numbered cards beside the spot |
 | How it answers "where do I click?" | It explains in the chat | A step-by-step guide with a blue ring on the spot |
-| Operating apps for you | Computer Use, with Work and Codex in supported regions | App operation. Asks before its first action |
-| Longer work | Work and Codex | Tasks and Pickles, with status in the dock and results in a report window |
+| Operating apps for you | Computer Use, with Work and Codex in supported regions | App operation, without moving your pointer |
+| Longer work | Work and Codex | Tasks and Pickles, with Pickle status in the dock and results in a report window |
 | Following up from your phone | ChatGPT mobile app | With web access on, check and instruct Pickles from your phone |
 | AI models | OpenAI models | The models of the ChatGPT or Claude account you connect |
 | Conversation history | Appshots stored locally in the session file. Cloud Work chats sync with web and mobile | Stored on your Mac. What you send to a model is handled by that provider under its own terms |

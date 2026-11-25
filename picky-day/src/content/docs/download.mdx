@@ -17,17 +17,19 @@ import { LinkButton } from "@astrojs/starlight/components";
 ## Install
 
 1. Open `Picky.dmg` and drag Picky into the Applications folder.
-2. Open Picky. Its icon appears in the menu bar; click it to open Picky Hub.
-3. Follow the setup card in Hub to grant permissions and connect an AI account. [Getting started](/docs/getting-started/) walks through each step.
+2. Open Picky. Its icon appears in the menu bar, and Picky Hub opens with a setup screen.
+3. Follow the setup screen to connect an AI account and allow Mac permissions. [Getting started](/docs/getting-started/) walks through each step.
 
 ## Updates
 
-Picky checks for a newer version every 4 hours and shows it on the Hub Dashboard. Choose **Update** to download and install it; Picky asks before restarting if a Pickle is still working. What changed in each version is on the [updates page](/changelog/).
+While **Check for updates automatically** is on in **Settings → General**, Picky checks for a newer version every 4 hours and shows it on the Hub Dashboard. Choose **Update** to download it. When the download finishes, Picky asks before restarting, and tells you if a Pickle is still working; if you don't restart then, the update installs the next time you quit Picky. What changed in each version is on the [updates page](/changelog/).
 
 <details>
 <summary>Already use Pi?</summary>
 
-Picky works without a separate Pi installation. If you also use Pi in a terminal, Picky shares your Pi directory (`~/.pi/agent` by default) for sign-ins, plugins, and settings. Changes to those shared settings or plugins also affect Pi in your terminal.
+Picky works without a separate Pi installation. If you also use Pi in a terminal, Picky shares your Pi directory (`~/.pi/agent` by default) for plugins, settings, and MCP servers. Changes to those shared settings or plugins also affect Pi in your terminal.
+
+Sign-ins are kept apart. The first time Picky starts, it copies the sign-ins it finds in Pi; after that, signing in to Claude or ChatGPT in one does not change the other. Because both start from the same Claude sign-in, one of them may ask you to sign in to Claude again once.
 
 </details>
 

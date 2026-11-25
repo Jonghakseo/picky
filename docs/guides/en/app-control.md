@@ -42,12 +42,12 @@ Click in the window Picky is operating, or type while that app is in front, and 
 
 ## 6
 
-Chrome pages are operated in your own Chrome, signed in as you are. Turn on remote debugging at chrome://inspect/#remote-debugging; if it is off, Picky opens that page for you. When Chrome asks whether to allow the connection, Picky presses Allow after a 5-second countdown you can stop. The window showing the tab Picky acted on gets the same border for a few seconds. When it works in a tab you aren't looking at, there's no border and the chip says “Operating a background Google Chrome tab”.
+Chrome pages are operated in your own Chrome, signed in as you are. Turn on remote debugging at chrome://inspect/#remote-debugging; if it is off, Picky opens that page for you. When Chrome asks whether to allow the connection, Picky presses Allow after a 5-second countdown by default, and you can stop it. To wait a different time or deny instead, change “Auto-allow or deny Chrome connections” in the Operate apps settings. The window showing the tab Picky acted on gets the same border for a few seconds. When it works in a tab you aren't looking at, there's no border and the chip says “Operating a background Google Chrome tab”.
 
 ![Have Picky operate other apps (6)](../../../Picky/Resources/HubGuides/guide-app-control-6-en.gif)
 
 ## 7
 
-Operating apps needs Accessibility access. To find what to press, Picky reads the app's window or the page as text, such as button names and field contents, and sends it to your AI service. Add apps Picky must not touch to “Apps Picky won't operate” under Hub → Settings → Advanced and diagnostics → Operate apps; Picky then refuses even requests that only read them. To turn app control off, switch off “Operate apps” under Pi runtime → Built-in tools, also in Advanced and diagnostics. For Pickles to operate apps too, install the “Picky app control skill” and the “Picky Chrome skill” from Hub → Plugins → Skills.
+Operating apps needs Accessibility access. To find what to press, Picky reads the app's window or the page as text, such as button names and field contents, and sends it to your AI service. Add apps Picky must not touch to “Apps Picky won't operate” under Hub → Settings → Advanced and diagnostics → Operate apps; Picky then refuses even requests that only read them. Terminals, password managers, and similar apps are always left alone. To turn app control off, switch off “Operate apps” under Pi runtime → Built-in tools, also in Advanced and diagnostics. For Pickles to operate apps too, install the “Picky app control skill” and the “Picky Chrome skill” from Hub → Plugins → Skills.
 
 ![Have Picky operate other apps (7)](../../../Picky/Resources/HubGuides/guide-app-control-7-en.png)

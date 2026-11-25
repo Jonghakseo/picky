@@ -12,7 +12,7 @@ Create a recurring job by asking, then check its runs and plan in the Hub calend
 
 ## 1
 
-Ask Picky by voice or text, for example “Every day at 9 a.m., summarize open PRs.” A schedule stays active when Picky is closed, but the Mac must be on and awake for a job to run at its scheduled time.
+Ask Picky by voice or text, for example “Daily at 9am, summarize open PRs.” A schedule stays active when Picky is closed, but the Mac must be on and awake for a job to run at its scheduled time.
 
 ![Scheduled jobs (1)](../../../Picky/Resources/HubGuides/guide-scheduled-jobs-1-en.gif)
 

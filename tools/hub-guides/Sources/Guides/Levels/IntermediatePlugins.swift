@@ -8,22 +8,21 @@ extension IntermediateGuides {
     static let plugin = PickyCuratedPlugin.delayedAction
 
     /// Hub dependencies identical to the shared fixture except for the plugin catalog, whose install state
-    /// the guide controls. Nothing is installed or removed on disk: statuses come from a closure.
+    /// the guide controls. Nothing is installed or removed on disk: statuses come from a closure. The catalog is the
+    /// app's (`curatedDefaults`); Cron, part of Picky, is installed, and the guide's plugin only once `installed`.
     @MainActor
     private static func pluginDependencies(hub: StageHubFixture, installed: Bool) throws -> PickyHubDependencies {
         let d = hub.dependencies
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("IntermediatePlugins-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         let curated = PickyCuratedPluginsViewModel(
-            plugins: [.diffReview, .delayedAction, .cron],
+            plugins: PickyCuratedPlugin.curatedDefaults,
             statusForSource: { source in
-                if source == PickyCuratedPlugin.diffReview.source { return .installed(isPinned: false) }
+                if source == PickyCuratedPlugin.cron.source { return .installed(isPinned: false) }
                 if source == plugin.source, installed { return .installed(isPinned: false) }
                 return .notInstalled
             },
-            installedVersionForSource: { source in
-                source == PickyCuratedPlugin.diffReview.source ? "1.2.3" : (source == plugin.source && installed ? "1.0.2" : nil)
-            }
+            installedVersionForSource: { source in source == plugin.source && installed ? "1.0.2" : nil }
         )
         let catalog = PickyHubPluginCatalogViewModel(
             curated: curated, pluginReloadController: d.pluginReloadController,
@@ -37,8 +36,36 @@ extension IntermediateGuides {
             pluginCatalog: catalog, remoteAccess: d.remoteAccess)
     }
 
+    /// The catalogs before and after the install, built and settled by `preparePlugins`.
+    @MainActor private static var preparedPlugins: (before: PickyHubDependencies, after: PickyHubDependencies)?
+
+    /// Runs the catalog's update and duplicate checks to their answer (the stage client reports nothing to update), so the
+    /// page shows what it settles on instead of "Checking for plugin updates…". Async: the checks answer on later turns.
     @MainActor
-    private static func renderPlugins(_ name: String, hub: StageHubFixture, dependencies: PickyHubDependencies, detail: Bool) throws {
+    static func preparePlugins(hub: StageHubFixture) async throws {
+        try await settle(hub.dependencies.pluginCatalog)
+        let before = try pluginDependencies(hub: hub, installed: false)
+        let after = try pluginDependencies(hub: hub, installed: true)
+        try await settle(before.pluginCatalog)
+        try await settle(after.pluginCatalog)
+        preparedPlugins = (before, after)
+    }
+
+    @MainActor
+    private static func settle(_ catalog: PickyHubPluginCatalogViewModel) async throws {
+        catalog.refresh()
+        let deadline = Date().addingTimeInterval(2)
+        while !catalog.curated.hasCompletedUpdateCheck {
+            if Date() >= deadline { throw StageError.bitmap("plugin update check did not answer") }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        // One more turn for the duplicate check, which answers on the same path.
+        try await Task.sleep(nanoseconds: 20_000_000)
+    }
+
+    @MainActor
+    private static func renderPlugins(_ name: String, hub: StageHubFixture, dependencies: PickyHubDependencies, detail: Bool,
+                                      scrolledBy: CGFloat = 0) throws {
         let host = dependencies.modalHost
         host.dismiss()
         if detail, let item = dependencies.pluginCatalog.items.first(where: { $0.id == plugin.id }) {
@@ -51,7 +78,22 @@ extension IntermediateGuides {
         try StageLayers.render(name, size: PickyHubTheme.Layout.defaultWindowSize, pad: hubPad) {
             ZStack(alignment: .topLeading) {
                 PickyAppFontScaleRoot(store: hub.fontScaleStore) {
-                    PickyHubRootView(dependencies: dependencies, dockDisplayIDProvider: { nil })
+                    Group {
+                        if scrolledBy > 0 {
+                            // The Plugins page scrolled down (the root view cannot be scrolled offscreen): the production
+                            // page in the Hub's shell, its content moved up under a still sidebar.
+                            AdvHubShell(hub: hub) {
+                                GeometryReader { viewport in
+                                    PickyHubPluginsPage(dependencies: dependencies)
+                                        .frame(width: viewport.size.width, height: viewport.size.height + scrolledBy)
+                                        .offset(y: -scrolledBy)
+                                }
+                                .clipped()
+                            }
+                        } else {
+                            PickyHubRootView(dependencies: dependencies, dockDisplayIDProvider: { nil })
+                        }
+                    }
                         .environmentObject(hub.appearanceStore)
                         .environmentObject(hub.hudVisibilityStore)
                         .environmentObject(hub.updaterController)
@@ -68,22 +110,33 @@ extension IntermediateGuides {
     }
 
     static func renderPluginLayers(hub: StageHubFixture) throws {
-        let before = try pluginDependencies(hub: hub, installed: false)
+        guard let (before, after) = preparedPlugins else { throw StageError.bitmap("call preparePlugins() before rendering the plugins guide") }
         try renderPlugins("ia-pl-list", hub: hub, dependencies: before, detail: false)
         try renderPlugins("ia-pl-detail", hub: hub, dependencies: before, detail: true)
-        let after = try pluginDependencies(hub: hub, installed: true)
-        try renderPlugins("ia-pl-list-installed", hub: hub, dependencies: after, detail: false)
+        // Step 3: scrolled down to Installed extensions, where the plugin now is.
+        try renderPlugins("ia-pl-list-installed", hub: hub, dependencies: after, detail: false, scrolledBy: plInstalledScroll)
         try renderPlugins("ia-pl-detail-installed", hub: hub, dependencies: after, detail: true)
     }
 
     // MARK: Geometry (Hub-local points, read from the rendered layers)
 
-    static let plDetailButton = CGPoint(x: 276, y: 524)
-    static let plInstallButton = CGPoint(x: 736, y: 479)
+    /// Step 3's scroll: Installed extensions with the plugin in it, the page's end at the window's bottom as a real scroll stops.
+    static let plInstalledScroll: CGFloat = 700
+    /// "View details" on Delayed action, the first recommended card.
+    static let plDetailButton = CGPoint(x: 276, y: 508)
+    /// Just right of the dialog's Installed badge (window points, measured on the English layer).
+    static let plInstalledBadgeRest = CGPoint(x: 336, y: 441)
+    /// The detail dialog's Install button; the English dialog is one line taller.
+    static var plInstallButton: CGPoint { CGPoint(x: 736, y: StageLang.isEnglish ? 488 : 480) }
 
     private static func hubPoint(_ p: CGPoint) -> CGPoint { CGPoint(x: hubWindowOrigin.x + p.x, y: hubWindowOrigin.y + p.y) }
     private static var hubLayerOrigin: CGPoint { CGPoint(x: hubWindowOrigin.x - hubPad, y: hubWindowOrigin.y - hubPad) }
     private static var plCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 800, y: 440)) }
+    /// Step 3: the same zoom, 38 pt lower. At the page's end (the scroll a real window stops at) the window's top 32 pt,
+    /// traffic lights included, are out of the frame, so the frame starts in the gap between a card row's category line
+    /// and its buttons and ends just below the window's bottom edge, with the whole installed list in view (measured on a
+    /// full-height render).
+    private static var plInstalledCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 800, y: hubWindowOrigin.y + 32 + 300 / (600.0 / 900 * 1.3))) }
 
     // MARK: Clips
 
@@ -106,7 +159,9 @@ extension IntermediateGuides {
         s.mascot = nil
         s.showBrowser = false
         let target = hubPoint(plInstallButton)
-        s.cursor = lerp(hubPoint(plDetailButton), target, easeInOut(prog(t, 0.3, 0.9)))
+        // After the click the button turns into a red Remove; the pointer moves off it, beside the Installed badge.
+        s.cursor = t < 2.4 ? lerp(hubPoint(plDetailButton), target, easeInOut(prog(t, 0.3, 0.9)))
+                           : pointerPath(t, from: target, to: hubPoint(plInstalledBadgeRest), start: 2.4, duration: 0.8)
         if t >= 1.5 && t < 1.95 { s.clickRipple = (target, prog(t, 1.5, 0.45)) }
         s.windows = [StageOverlay(name: t >= 1.8 ? "ia-pl-detail-installed" : "ia-pl-detail", origin: hubLayerOrigin)]
         return GuideFrame(desktop: s, camera: plCamera)
@@ -119,6 +174,6 @@ extension IntermediateGuides {
         s.showBrowser = false
         s.showPointer = false
         s.windows = [StageOverlay(name: "ia-pl-list-installed", origin: hubLayerOrigin)]
-        return GuideFrame(desktop: s, camera: plCamera)
+        return GuideFrame(desktop: s, camera: plInstalledCamera)
     }
 }

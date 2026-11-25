@@ -274,7 +274,8 @@ struct StageWaitingDots: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 5.5)
         .background(Capsule(style: .continuous).fill(DS.Colors.surface1.opacity(0.88))
-            .shadow(color: Color.black.opacity(0.16), radius: 8, x: 0, y: 3))
+            .shadow(color: Color.black.opacity(0.16), radius: 8, x: 0, y: 3)
+            .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.18), radius: 6, x: 0, y: 0))
         .overlay(Capsule(style: .continuous).stroke(DS.Colors.overlayCursorBlue.opacity(0.26), lineWidth: 0.8))
         .fixedSize()
     }

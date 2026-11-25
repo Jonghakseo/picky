@@ -24,6 +24,6 @@ A paired device can open this Mac's Pickles and main conversation, send instruct
 
 ## 3
 
-Open a Pickle from the list on your paired phone to continue the same conversation you see on the Mac. For a question such as “Include travel costs in the comparison?”, choose an option in the question itself. Revoke devices you no longer use from the paired-device list on the Mac. A temporary address changes when the tunnel opens again, so add the new address to the Home Screen and pair again.
+Open a Pickle from the list on your paired phone to continue the same conversation you see on the Mac. For a question such as “Include travel costs in the comparison?”, choose an option in the question itself. Revoke devices you no longer use from the Paired devices list on the Mac. A temporary address changes when the tunnel opens again, so add the new address to the Home Screen and pair again.
 
 ![The Pickle list and a quote-comparison question, “Include travel costs in the comparison?”, with Include and Exclude options](../../../Picky/Resources/HubGuides/native-guide-phone-access-3-en.png)

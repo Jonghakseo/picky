@@ -81,9 +81,10 @@ extension BeginnerGuides {
 
     /// Row of the waiting Pickle in the six-row dock (third row).
     static let copyRow = CGPoint(x: dockRowX, y: 138)
-    /// Position of the "Friendly" option in the question bubble, relative to the card.
+    /// The "Friendly" option in the question bubble, relative to the card: the chip's lower right, so the pointer leaves
+    /// its label readable (measured on `bg-q-card-ask`; the chip spans y 343–366 in both languages).
     static var friendlyOption: CGPoint {
-        let local = tr("친근하게", "Friendly") == "친근하게" ? CGPoint(x: 129, y: 424) : CGPoint(x: 119, y: 443)
+        let local = StageLang.isEnglish ? CGPoint(x: 145, y: 361) : CGPoint(x: 150, y: 361)
         return CGPoint(x: cardOrigin.x + local.x, y: cardOrigin.y + local.y)
     }
 
@@ -114,13 +115,18 @@ extension BeginnerGuides {
     static let plusSlot = CGPoint(x: 1495, y: 270)
     static let popoverOrigin = CGPoint(x: 1346 - 326 + 14, y: 128)
     /// "New Group…" button inside the folder popover (layer-local points).
-    static let newGroupButton = CGPoint(x: 163, y: 232)
+    static let newGroupButton = CGPoint(x: 163, y: 305)
+    /// The creator's Name field, right of its placeholder (layer-local points on `bg-org-creator`). New Group… sits where the
+    /// creator draws Cancel, so the pointer moves here once the creator opens.
+    static let groupNameField = CGPoint(x: 240, y: 93)
 
     static let createGroupClip = GuideClip(duration: 7.4) { t in
         var s = blank(dock: "bg-org-dock-plain")
         var cursor = pointerPath(t, from: away, to: plusSlot, start: 0.3, duration: 1.0)
         let button = CGPoint(x: popoverOrigin.x + newGroupButton.x, y: popoverOrigin.y + newGroupButton.y)
         if t >= 3.0 { cursor = pointerPath(t, from: plusSlot, to: button, start: 3.0, duration: 0.9) }
+        let field = CGPoint(x: popoverOrigin.x + groupNameField.x, y: popoverOrigin.y + groupNameField.y)
+        if t >= 4.8 { cursor = pointerPath(t, from: button, to: field, start: 4.8, duration: 0.8) }
         s.cursor = cursor
         ripple(&s, t, at: 1.5, plusSlot)
         ripple(&s, t, at: 4.1, button)
@@ -233,7 +239,9 @@ extension BeginnerGuides {
     /// Settings chip in the composer toolbar, relative to the card.
     static var settingsChip: CGPoint { CGPoint(x: cardOrigin.x + 265, y: cardOrigin.y + 606) }
     static var menuOrigin: CGPoint { CGPoint(x: cardOrigin.x + 41, y: cardOrigin.y + 371) }
-    static var macOSRow: CGPoint { CGPoint(x: menuOrigin.x + 140, y: menuOrigin.y + 193) }
+    /// The "Send a macOS notification" switch (only the switch reacts to a click, not its label), measured on `bg-nt-menu-off`;
+    /// the English label wraps to two lines, so its row is taller.
+    static var macOSRow: CGPoint { CGPoint(x: menuOrigin.x + 256, y: menuOrigin.y + (StageLang.isEnglish ? 202 : 195)) }
 
     static let notifyToggleClip = GuideClip(duration: 7.0) { t in
         var s = blank(dock: "bg-nt-dock-run-open")
@@ -250,6 +258,8 @@ extension BeginnerGuides {
         return GuideFrame(desktop: s, camera: cardCamera)
     }
 
+    /// The banner's corner of the screen with the whole menu bar in the frame (the top edge of the screen is the frame's top).
+    static var notifyBannerCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 1240, y: 340)) }
     static let bannerOrigin = CGPoint(x: 1600 - 12 - 360 - 20, y: 34 - 20)
     static let bannerCenter = CGPoint(x: 1600 - 12 - 180, y: 34 + 38)
 
@@ -262,7 +272,7 @@ extension BeginnerGuides {
             s.top = [StageOverlay(name: "bg-nt-banner", origin: CGPoint(x: bannerOrigin.x, y: bannerOrigin.y - (1 - slide) * 30),
                                   opacity: slide)]
         }
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 1240, y: 360)))
+        return GuideFrame(desktop: s, camera: notifyBannerCamera)
     }
 
     static let notifyOpenClip = GuideClip(duration: 6.4) { t in
@@ -276,6 +286,6 @@ extension BeginnerGuides {
             s.card = "card-done"
             s.cardIn = prog(t, 1.8, 0.45)
         }
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 1240, y: 360)))
+        return GuideFrame(desktop: s, camera: notifyBannerCamera)
     }
 }

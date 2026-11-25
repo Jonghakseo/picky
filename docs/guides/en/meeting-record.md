@@ -12,7 +12,7 @@ Record right on your Mac, with no bot joining the call. When it ends, Picky writ
 
 ## 1
 
-With Google Calendar connected, a meeting appears in the Dock 10 minutes before it starts. Point at it and choose Record. If it has a briefing, Briefing shows earlier meetings and open action items first. For a meeting that isn't on your calendar, choose Record Meeting under New (+) in the Dock.
+With Google Calendar connected, a meeting appears in the Dock 10 minutes before it starts by default. Point at it and choose Record. Choose Prepare Briefing (the sparkles button) to have earlier meetings and open action items gathered, then open them with Briefing when it's ready. For a meeting that isn't on your calendar, choose Record Meeting under New (+) in the Dock.
 
 ![Record a meeting (1)](../../../Picky/Resources/HubGuides/guide-meeting-record-1-en.gif)
 

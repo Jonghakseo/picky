@@ -12,7 +12,7 @@ Keep working on something else. Turn on completion alerts per Pickle and macOS t
 
 ## 1
 
-Click the chip with the model name under the card to open Pickle settings, then turn on “Send a macOS notification” under “When done”. To also report completion to the main agent, turn on “Report to the main agent” as well.
+Click the chip with the model name under the card to open Pickle settings, then turn on “Send a macOS notification” under “When done”. To also report completion to the main agent, turn on “Report to the main agent” as well. To have it on for every new Pickle, turn on “macOS completion notification” under “Notifications, permissions, and privacy” in Hub Settings.
 
 ![Get notified when it's done (1)](../../../Picky/Resources/HubGuides/guide-notify-done-1-en.gif)
 

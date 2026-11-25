@@ -18,7 +18,7 @@ On the Plugins page in Hub, choose the Extensions or Skills tab to find a capabi
 
 ## 2
 
-Click Install. If you see Duplicate, check the listed paths to review the existing installation first. Remove duplicates uninstalls existing packages or moves local items to the Trash. Check whether you also use those items in Pi in your terminal. If you need the existing installation, you can keep it and skip the new install.
+Click Install. If you see Duplicate, check the listed paths to review the existing installation first. Remove duplicates uninstalls existing packages or moves local items to the Trash. Check whether you also use those items in Pi in your terminal. You can't install until the duplicates are gone. If you need the existing installation, keep it.
 
 ![Install a plugin (2)](../../../Picky/Resources/HubGuides/guide-plugins-2-en.gif)
 

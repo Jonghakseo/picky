@@ -59,6 +59,8 @@ trap cleanup EXIT
 HARNESS="$HARNESS_ROOT/Renderer.app"
 mkdir -p "$HARNESS/Contents/MacOS" "$HARNESS/Contents/Resources"
 cp -R "$APP/Contents/Resources/ko.lproj" "$APP/Contents/Resources/en.lproj" "$APP/Contents/Resources/Assets.car" "$HARNESS/Contents/Resources/"
+# The quick-start guides: a card recognizes a quick start's first instruction by its bundled guide's heading.
+cp "$APP"/Contents/Resources/quick-start-*.md "$HARNESS/Contents/Resources/"
 cat > "$HARNESS/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

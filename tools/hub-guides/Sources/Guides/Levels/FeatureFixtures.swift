@@ -70,6 +70,7 @@ enum GuideStores {
 @MainActor
 enum GuideFeatureFixtures {
     static func prepare(hub: StageHubFixture) async throws {
+        try await IntermediateGuides.preparePlugins(hub: hub)
         try await BeginnerGuides.prepareInbox()
         try await IntermediateGuides.prepareMeetings()
         try await AdvancedGuides.prepareMemory()
@@ -91,7 +92,11 @@ enum StageMountedRenderer {
         func updateNSView(_ nsView: NSHostingView<AnyView>, context: Context) {}
     }
 
-    static func render<V: View>(_ name: String, size: CGSize, dark: Bool = true, @ViewBuilder content: () -> V) async throws {
+    /// `inWindow` keeps the host in an offscreen window while it settles and captures it there. A view whose `.task`
+    /// sends a request starts it only once it is in a window; without one the request starts during the capture and the
+    /// picture shows it in flight (a disabled switch, a busy button).
+    static func render<V: View>(_ name: String, size: CGSize, dark: Bool = true, inWindow: Bool = false,
+                                @ViewBuilder content: () -> V) async throws {
         let body = content()
             .environment(\.pickyAppFontScale, 1)
             .environment(\.locale, StageLang.locale)
@@ -101,6 +106,10 @@ enum StageMountedRenderer {
         let host = NSHostingView(rootView: AnyView(body))
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.frame = CGRect(origin: .zero, size: size)
+        if inWindow {
+            try await renderInWindow(name, host: host, size: size)
+            return
+        }
         host.layoutSubtreeIfNeeded()
         for _ in 0..<8 {
             try await Task.sleep(nanoseconds: 50_000_000)
@@ -112,6 +121,34 @@ enum StageMountedRenderer {
         try png.write(to: StageLayers.directory.appendingPathComponent("\(name).png"), options: .atomic)
         StageLayers.images[name] = nil
         host.rootView = AnyView(EmptyView())
+    }
+
+    private static func renderInWindow(_ name: String, host: NSHostingView<AnyView>, size: CGSize) async throws {
+        let window = StageWindowRasterizer.ActiveLookingWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.appearance = host.appearance
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            window.close()
+            host.rootView = AnyView(EmptyView())
+        }
+        for _ in 0..<12 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+        }
+        guard let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int((size.width * StageLayers.scale).rounded(.up)),
+            pixelsHigh: Int((size.height * StageLayers.scale).rounded(.up)), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .calibratedRGB, bytesPerRow: 0, bitsPerPixel: 0) else { throw StageError.bitmap(name) }
+        bitmap.size = size
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else { throw StageError.bitmap(name) }
+        try png.write(to: StageLayers.directory.appendingPathComponent("\(name).png"), options: .atomic)
+        StageLayers.images[name] = nil
     }
 }
 

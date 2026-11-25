@@ -109,7 +109,7 @@ enum AdvancedGuides {
             sync: PickyTerminalSessionSyncOutcome(sessionId: "login", baselineFound: true, importedMessageCount: 2,
                                                   activeLastMessageId: "a-pr", baselinePiMessageId: "a3")))
         for (name, highlight) in [("adv-menu", nil), ("adv-menu-copy", "copy"), ("adv-menu-sync", "sync")] as [(String, String?)] {
-            try StageLayers.renderFixture(name, size: CGSize(width: 250 + AdvMacMenu.margin * 2, height: 392)) {
+            try StageLayers.renderFixture(name, size: AdvMacMenu.conversationMenuSize) {
                 AdvMacMenu.conversationMenu(highlight: highlight)
             }
         }
@@ -235,13 +235,14 @@ enum AdvancedGuides {
         s.mascot = nil
         s.showPointer = false
         s.windows = [StageOverlay(name: "adv-rule-editor", origin: CGPoint(x: 400, y: 190))]
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.4, focus: CGPoint(x: 800, y: 340)))
+        // The frame starts just below the menu bar (y 28.6), not through it.
+        return GuideFrame(desktop: s, camera: Camera(zoom: 1.4, focus: CGPoint(x: 800, y: 350)))
     }
 
     // MARK: terminal-resume
 
     /// Row centers inside the staged menu, in desktop points.
-    static var menuOrigin: CGPoint { CGPoint(x: ellipsis.x - 250 + 20 - AdvMacMenu.margin, y: ellipsis.y + 12 - AdvMacMenu.margin) }
+    static var menuOrigin: CGPoint { CGPoint(x: ellipsis.x - AdvMacMenu.conversationMenuWidth + 20 - AdvMacMenu.margin, y: ellipsis.y + 12 - AdvMacMenu.margin) }
     static var copyRow: CGPoint { CGPoint(x: menuOrigin.x + AdvMacMenu.margin + 90, y: menuOrigin.y + AdvMacMenu.margin + 42) }
     static var syncRow: CGPoint { CGPoint(x: menuOrigin.x + AdvMacMenu.margin + 90, y: menuOrigin.y + AdvMacMenu.margin + 68) }
 
@@ -366,8 +367,9 @@ enum AdvancedGuides {
         var s = DesktopState()
         s.showBrowser = false
         s.mascot = nil
-        // The new server's menu, where its scope is changed.
-        s.cursor = CGPoint(x: hubOrigin.x + 956, y: hubOrigin.y + 320)
+        // Beside the new server's ⋯ button (at 960, 324 on the layer), where its scope is changed: up and to the right of it,
+        // so neither the button nor the scope line under it is covered.
+        s.cursor = CGPoint(x: hubOrigin.x + 973, y: hubOrigin.y + 317)
         s.windows = [StageOverlay(name: "adv-hub-mcp-2", origin: hubOrigin)]
         return GuideFrame(desktop: s, camera: mcpCamera)
     }
@@ -419,10 +421,12 @@ enum AdvancedGuides {
         var s = DesktopState()
         s.showBrowser = false
         s.mascot = nil
-        s.cursor = CGPoint(x: 1010, y: 700)
+        s.cursor = CGPoint(x: 860, y: 620)
         s.dock = "adv-dock-handoff-open"
         s.card = "adv-card-handoff"
-        return GuideFrame(desktop: s, camera: cardCamera)
+        // Pulled back from `cardCamera` so the whole card, composer included, fits, and the frame starts just below the
+        // menu bar (y 28) instead of through it.
+        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: cardOrigin.x + 320, y: 28 + 300 / (600.0 / 900 * 1.3))))
     }
 }
 

@@ -110,7 +110,7 @@
       {
         "caption" : {
           "en" : "Send another instruction in the same card. After the first calculation, add the missing condition: “Compare the total for two revisions.”",
-          "ko" : "같은 카드에서 바로 후속 요청을 보낼 수 있어요. 첫 계산이 나온 뒤 “수정 2회 기준으로 비교해줘.”처럼 빠진 조건을 더해 요청해요."
+          "ko" : "같은 카드에서 바로 지시를 보낼 수 있어요. 첫 계산이 나온 뒤 “수정 2회 기준으로 비교해줘.”처럼 빠진 조건을 더해 요청해요."
         },
         "media" : {
           "en" : "native-guide-pickle-4-en.png",
@@ -473,8 +473,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Click the chip with the model name under the card to open Pickle settings, then turn on “Send a macOS notification” under “When done”. To also report completion to the main agent, turn on “Report to the main agent” as well.",
-          "ko" : "카드 아래 모델 이름이 적힌 칩을 눌러 ‘이 피클 설정’을 열고, ‘완료되면’에서 ‘macOS 알림 보내기’를 켜요. 완료 사실을 메인 에이전트에게도 전하려면 ‘메인 에이전트에 보고’를 함께 켤 수 있어요."
+          "en" : "Click the chip with the model name under the card to open Pickle settings, then turn on “Send a macOS notification” under “When done”. To also report completion to the main agent, turn on “Report to the main agent” as well. To have it on for every new Pickle, turn on “macOS completion notification” under “Notifications, permissions, and privacy” in Hub Settings.",
+          "ko" : "카드 아래 모델 이름이 적힌 칩을 눌러 ‘이 피클 설정’을 열고, ‘완료되면’에서 ‘macOS 알림 보내기’를 켜요. 완료 사실을 메인 에이전트에게도 전하려면 ‘메인 에이전트에 보고’를 함께 켤 수 있어요. 새 피클마다 처음부터 켜 두려면 Hub 설정의 ‘알림·권한 및 개인정보’에서 ‘macOS 작업 완료 알림’을 켜요."
         },
         "media" : {
           "en" : "guide-notify-done-1-en.gif",
@@ -539,8 +539,8 @@
       },
       {
         "caption" : {
-          "en" : "You can also right-click (or Control-click) a Pickle icon in the Dock. \"Pin Input to This Pickle\" keeps routing there, and \"Send Next Input to This Pickle\" does it once. To stop, choose \"Unpin Input\".",
-          "ko" : "도크에서 피클 아이콘을 오른쪽 클릭(또는 Control-클릭)해도 돼요. ‘입력을 이 피클에 고정’은 계속, ‘다음 입력을 이 피클로 보내기’는 한 번만 보내요. 고정을 풀 땐 ‘입력 고정 해제’를 골라요."
+          "en" : "You can also right-click (or Control-click) a Pickle in the Dock. \"Pin Input to This Pickle\" keeps routing there, and \"Send Next Input to This Pickle\" does it once. To stop, choose \"Unpin Input\".",
+          "ko" : "도크에서 피클을 오른쪽 클릭(또는 Control-클릭)해도 돼요. ‘입력을 이 피클에 고정’은 계속, ‘다음 입력을 이 피클로 보내기’는 한 번만 보내요. 고정을 풀 땐 ‘입력 고정 해제’를 골라요."
         },
         "media" : {
           "en" : "guide-arm-pickle-3-en.gif",
@@ -565,8 +565,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Drop files or screenshots onto a Pickle card, or pick them with the paperclip button, to attach them in the composer. Check which files you are sending and remove any unwanted attachments before sending.",
-          "ko" : "파일이나 스크린샷을 피클 카드 위에 끌어다 놓거나 입력창의 클립 버튼으로 고르면 입력창에 첨부돼요. 보낼 파일을 확인하고, 필요 없는 첨부는 전송 전에 지워요."
+          "en" : "Drop files or screenshots onto a Pickle card, or pick them with the paperclip button, to attach them in the composer. An image copied to the clipboard is attached when you paste it into the composer. Check which files you are sending and remove any unwanted attachments before sending.",
+          "ko" : "파일이나 스크린샷을 피클 카드 위에 끌어다 놓거나 입력창의 클립 버튼으로 고르면 입력창에 첨부돼요. 클립보드에 복사한 이미지는 입력창에 붙여 넣어도 첨부돼요. 보낼 파일을 확인하고, 필요 없는 첨부는 전송 전에 지워요."
         },
         "media" : {
           "en" : "guide-attach-mention-1-en.gif",
@@ -683,8 +683,8 @@
       },
       {
         "caption" : {
-          "en" : "Click Install. If you see Duplicate, check the listed paths to review the existing installation first. Remove duplicates uninstalls existing packages or moves local items to the Trash. Check whether you also use those items in Pi in your terminal. If you need the existing installation, you can keep it and skip the new install.",
-          "ko" : "‘설치’를 눌러요. ‘중복’이 보이면 표시된 경로에서 기존 설치를 먼저 확인해요. ‘중복 제거’는 기존 패키지를 삭제하거나 로컬 항목을 휴지통으로 옮기는 작업이에요. 터미널의 Pi에서도 쓰던 항목인지 확인해요. 기존 설치가 필요하다면 그대로 두고 새 설치를 진행하지 않아도 돼요."
+          "en" : "Click Install. If you see Duplicate, check the listed paths to review the existing installation first. Remove duplicates uninstalls existing packages or moves local items to the Trash. Check whether you also use those items in Pi in your terminal. You can't install until the duplicates are gone. If you need the existing installation, keep it.",
+          "ko" : "‘설치’를 눌러요. ‘중복’이 보이면 표시된 경로에서 기존 설치를 먼저 확인해요. ‘중복 제거’는 기존 패키지를 삭제하거나 로컬 항목을 휴지통으로 옮기는 작업이에요. 터미널의 Pi에서도 쓰던 항목인지 확인해요. 중복을 지우기 전에는 설치할 수 없어요. 기존 설치가 필요하다면 그대로 두세요."
         },
         "media" : {
           "en" : "guide-plugins-2-en.gif",
@@ -765,8 +765,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "After the Pickle finishes or is stopped, open the ⋯ menu at the top right of its card and choose Copy resume command. It copies a command that opens the working folder and continues the same conversation. The item is unavailable for a Pickle with no conversation yet.",
-          "ko" : "피클의 작업이 끝나거나 중지된 뒤, 카드 오른쪽 위 ⋯ 메뉴에서 ‘재개 명령 복사’를 눌러요. 작업 폴더를 열고 같은 대화를 이어가는 명령이 복사돼요. 대화를 아직 시작하지 않은 피클에서는 이 메뉴를 쓸 수 없어요."
+          "en" : "After the Pickle finishes or is stopped, open the ⋯ menu at the top right of its card and choose Copy resume command. It copies a command that opens the working folder and continues the same conversation.",
+          "ko" : "피클의 작업이 끝나거나 중지된 뒤, 카드 오른쪽 위 ⋯ 메뉴에서 ‘재개 명령 복사’를 눌러요. 작업 폴더를 열고 같은 대화를 이어가는 명령이 복사돼요."
         },
         "media" : {
           "en" : "guide-terminal-resume-1-en.gif",
@@ -811,7 +811,7 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Ask Picky by voice or text, for example “Every day at 9 a.m., summarize open PRs.” A schedule stays active when Picky is closed, but the Mac must be on and awake for a job to run at its scheduled time.",
+          "en" : "Ask Picky by voice or text, for example “Daily at 9am, summarize open PRs.” A schedule stays active when Picky is closed, but the Mac must be on and awake for a job to run at its scheduled time.",
           "ko" : "Picky에게 “매일 오전 9시에 열린 PR 목록을 요약해줘”처럼 말이나 글로 부탁해요. 예약은 Picky를 닫아도 유지되지만, 예정 시각에 실행하려면 Mac이 켜져 있고 깨어 있어야 해요."
         },
         "media" : {
@@ -867,8 +867,8 @@
       },
       {
         "caption" : {
-          "en" : "Check the new server's connection state. If it says “Sign-in required”, choose “Sign in” and approve access in your browser. If the connection fails, check the error on the card. Set Available to → Main agent only to keep Pickles from using this server. Changes apply automatically, after any in-progress reply or background task finishes.",
-          "ko" : "추가한 서버의 연결 상태를 확인해요. ‘로그인 필요’로 보이면 ‘로그인’을 눌러 브라우저에서 권한을 승인해요. 연결에 실패하면 카드에 표시된 오류를 확인해요. 사용 범위를 ‘메인 에이전트만’으로 바꾸면 피클에서는 이 서버를 쓰지 않아요. 변경은 자동으로 적용되며, 응답이나 백그라운드 작업이 진행 중이면 끝난 뒤 반영돼요."
+          "en" : "Check the new server's connection state. If it says “Sign-in required”, choose “Sign in” and approve access in your browser. If the connection fails, check the error on the card. In the ⋯ menu, set Available to → Main agent only to keep Pickles from using this server. Changes apply automatically, after any in-progress reply or background task finishes.",
+          "ko" : "추가한 서버의 연결 상태를 확인해요. ‘로그인 필요’로 보이면 ‘로그인’을 눌러 브라우저에서 권한을 승인해요. 연결에 실패하면 카드에 표시된 오류를 확인해요. ⋯ 메뉴의 ‘사용 범위’에서 ‘메인 에이전트만’을 고르면 피클에서는 이 서버를 쓰지 않아요. 변경은 자동으로 적용되며, 응답이나 백그라운드 작업이 진행 중이면 끝난 뒤 반영돼요."
         },
         "media" : {
           "en" : "guide-mcp-servers-2-en.png",
@@ -893,8 +893,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "In Hub, open Integrations and find the GitHub card. If this Mac has no GitHub tool (gh), press “Set up GitHub”, then “Sign in to GitHub”. Press “Copy code and open GitHub”, enter the one-time code from the card in your browser, and approve; the card connects by itself. With “Watch PRs” on, Picky watches the PR open for the branch in each Pickle's work folder. Turning the switch off stops new-activity alerts and auto-management.",
-          "ko" : "Hub의 통합에서 GitHub 카드를 열어요. 이 Mac에 GitHub 도구(gh)가 없으면 ‘GitHub 준비하기’를 누르고, 이어서 ‘GitHub 로그인’을 눌러요. ‘코드 복사하고 GitHub 열기’로 카드에 뜬 일회용 코드를 브라우저에 입력하고 승인하면 연결돼요. ‘PR 지켜보기’를 켜 두면 피클 작업 폴더의 브랜치로 열린 PR을 지켜봐요. 스위치를 끄면 새 활동 알림과 자동관리가 멈춰요."
+          "en" : "In Hub, open Integrations and find the GitHub card. If this Mac has no GitHub tool (gh), press “Set up GitHub”, then “Sign in to GitHub”. Press “Copy code and open GitHub”, enter the one-time code from the card in your browser, and approve; the card connects by itself. With “Watch PRs” on, Picky watches the PR open for the branch in each Pickle's work folder. Turning the switch off stops new-activity alerts and auto-management. While it is on, the Response style list under it lets you edit the instruction sent to the Pickle, or add one with “Add response style”.",
+          "ko" : "Hub의 통합에서 GitHub 카드를 찾아요. 이 Mac에 GitHub 도구(gh)가 없으면 ‘GitHub 준비하기’를 누르고, 이어서 ‘GitHub 로그인’을 눌러요. ‘코드 복사하고 GitHub 열기’로 카드에 뜬 일회용 코드를 브라우저에 입력하고 승인하면 연결돼요. ‘PR 지켜보기’를 켜 두면 피클 작업 폴더의 브랜치로 열린 PR을 지켜봐요. 스위치를 끄면 새 활동 알림과 자동관리가 멈춰요. 켜 둔 동안 아래 ‘대응 방식’ 목록에서 피클에게 보낼 지시를 고치거나 ‘대응 방식 추가’로 새로 만들 수 있어요."
         },
         "media" : {
           "en" : "guide-github-pr-1-en.png",
@@ -913,8 +913,8 @@
       },
       {
         "caption" : {
-          "en" : "A new review or CI failure appears in a box at the top of the badge's panel. Press “Hand to the Pickle” and the Pickle reads the new activity and responds. The line under the box says which response style is used; the arrow lets you pick another style or choose “Write one and hand over…” to give an instruction for this time only. To skip pressing it each time, turn on “Manage this PR automatically”. On a PR managed automatically, approvals and an all-green CI go to the Pickle too. Text in “Add for this PR only” goes along every time this PR is handed over.",
-          "ko" : "새 리뷰나 CI 실패는 배지를 누르면 창 맨 위 상자에 떠요. ‘피클에게 맡기기’를 누르면 그 피클이 새 활동을 읽고 대응해요. 상자 아래 줄이 쓰일 ‘대응 방식’을 알려 주고, 화살표를 누르면 다른 방식을 고르거나 ‘직접 써서 맡기기…’로 이번에만 쓸 지시를 적을 수 있어요. 매번 누르지 않으려면 ‘이 PR 자동관리’를 켜요. 자동관리를 켠 PR은 승인과 CI 전체 통과도 피클에게 전해요. ‘이 PR에만 덧붙일 말’을 적으면 이 PR을 맡길 때마다 함께 가요."
+          "en" : "A new review, comment, or CI failure appears in a box under the merge status line of the badge's panel. Press “Hand to the Pickle” and the Pickle reads the new activity and responds. The line above the buttons says which response style is used; the arrow lets you pick another style or choose “Write one and hand over…” to give an instruction for this time only. To skip pressing it each time, pick a response style under “Manage this PR automatically” and turn its switch on. On a PR managed automatically, approvals, an all-green CI, and conflicts with the base branch go to the Pickle too. Text you write in “Add for this PR only”, behind the settings button (Auto-management settings), goes along every time this PR is handed over.",
+          "ko" : "새 리뷰나 코멘트, CI 실패는 배지를 눌러 연 창의 병합 상태 줄 아래 상자에 떠요. ‘피클에게 맡기기’를 누르면 그 피클이 새 활동을 읽고 대응해요. 버튼 위 줄이 어떤 대응 방식으로 맡길지 알려 주고, 화살표를 누르면 다른 방식을 고르거나 ‘직접 써서 맡기기…’로 이번에만 쓸 지시를 적을 수 있어요. 매번 누르지 않으려면 ‘이 PR 자동관리’ 아래에서 대응 방식을 고르고 스위치를 켜요. 자동관리를 켠 PR은 승인, CI 전체 통과, 기준 브랜치와의 충돌도 피클에게 전해요. 설정 버튼(자동관리 설정)을 눌러 ‘이 PR에만 덧붙일 말’을 적으면 이 PR을 맡길 때마다 함께 가요."
         },
         "media" : {
           "en" : "guide-github-pr-3-en.png",
@@ -959,8 +959,8 @@
       },
       {
         "caption" : {
-          "en" : "Open a Pickle from the list on your paired phone to continue the same conversation you see on the Mac. For a question such as “Include travel costs in the comparison?”, choose an option in the question itself. Revoke devices you no longer use from the paired-device list on the Mac. A temporary address changes when the tunnel opens again, so add the new address to the Home Screen and pair again.",
-          "ko" : "연결한 폰에서 목록의 피클을 열면 Mac과 같은 대화를 이어갈 수 있어요. ‘출장비도 포함해서 비교할까요?’ 같은 질문은 질문 안에서 선택지를 골라 답해요. 쓰지 않는 기기는 Mac의 연결된 기기 목록에서 ‘연결 해제’를 눌러요. 임시 주소는 터널을 다시 열 때 바뀌므로, 새 주소에서 홈 화면 추가와 기기 연결을 다시 해요."
+          "en" : "Open a Pickle from the list on your paired phone to continue the same conversation you see on the Mac. For a question such as “Include travel costs in the comparison?”, choose an option in the question itself. Revoke devices you no longer use from the Paired devices list on the Mac. A temporary address changes when the tunnel opens again, so add the new address to the Home Screen and pair again.",
+          "ko" : "연결한 폰에서 목록의 피클을 열면 Mac과 같은 대화를 이어갈 수 있어요. ‘출장비도 포함해서 비교할까요?’ 같은 질문은 질문 안에서 선택지를 골라 답해요. 쓰지 않는 기기는 Mac의 ‘연결한 기기’ 목록에서 ‘연결 해제’를 눌러요. 임시 주소는 터널을 다시 열 때 바뀌므로, 새 주소에서 홈 화면 추가와 기기 연결을 다시 해요."
         },
         "media" : {
           "en" : "native-guide-phone-access-3-en.png",
@@ -1127,8 +1127,8 @@
       },
       {
         "caption" : {
-          "en" : "Chrome pages are operated in your own Chrome, signed in as you are. Turn on remote debugging at chrome://inspect/#remote-debugging; if it is off, Picky opens that page for you. When Chrome asks whether to allow the connection, Picky presses Allow after a 5-second countdown you can stop. The window showing the tab Picky acted on gets the same border for a few seconds. When it works in a tab you aren't looking at, there's no border and the chip says “Operating a background Google Chrome tab”.",
-          "ko" : "Chrome 페이지는 내가 로그인해 둔 Chrome에서 그대로 조작해요. chrome://inspect/#remote-debugging 에서 원격 디버깅을 켜 두세요. 꺼져 있으면 Picky가 그 페이지를 열어 줘요. Chrome이 연결을 허용할지 물으면 Picky가 5초 뒤 대신 허용하고, 그 전에 멈출 수 있어요. 조작한 탭이 보이는 창에는 몇 초 동안 같은 테두리가 붙어요. 보고 있지 않은 탭이면 테두리 없이 칩에 ‘Google Chrome 다른 탭에서 조작 중’이 떠요."
+          "en" : "Chrome pages are operated in your own Chrome, signed in as you are. Turn on remote debugging at chrome://inspect/#remote-debugging; if it is off, Picky opens that page for you. When Chrome asks whether to allow the connection, Picky presses Allow after a 5-second countdown by default, and you can stop it. To wait a different time or deny instead, change “Auto-allow or deny Chrome connections” in the Operate apps settings. The window showing the tab Picky acted on gets the same border for a few seconds. When it works in a tab you aren't looking at, there's no border and the chip says “Operating a background Google Chrome tab”.",
+          "ko" : "Chrome 페이지는 내가 로그인해 둔 Chrome에서 그대로 조작해요. chrome://inspect/#remote-debugging 에서 원격 디버깅을 켜 두세요. 꺼져 있으면 Picky가 그 페이지를 열어 줘요. Chrome이 연결을 허용할지 물으면 Picky가 기본값으로 5초 뒤 대신 허용하고, 그 전에 멈출 수 있어요. 기다리는 시간을 바꾸거나 거절하게 하려면 앱 조작 설정의 ‘Chrome 연결 자동 허용/거절’을 바꾸세요. 조작한 탭이 보이는 창에는 몇 초 동안 같은 테두리가 붙어요. 보고 있지 않은 탭이면 테두리 없이 칩에 ‘Google Chrome 다른 탭에서 조작 중’이 떠요."
         },
         "media" : {
           "en" : "guide-app-control-6-en.gif",
@@ -1137,8 +1137,8 @@
       },
       {
         "caption" : {
-          "en" : "Operating apps needs Accessibility access. To find what to press, Picky reads the app's window or the page as text, such as button names and field contents, and sends it to your AI service. Add apps Picky must not touch to “Apps Picky won't operate” under Hub → Settings → Advanced and diagnostics → Operate apps; Picky then refuses even requests that only read them. To turn app control off, switch off “Operate apps” under Pi runtime → Built-in tools, also in Advanced and diagnostics. For Pickles to operate apps too, install the “Picky app control skill” and the “Picky Chrome skill” from Hub → Plugins → Skills.",
-          "ko" : "앱 조작에는 손쉬운 사용 권한이 필요해요. 누를 곳을 찾으려고 Picky는 앱 창이나 페이지의 버튼 이름, 입력칸 내용 같은 글을 읽어 AI 서비스에 보내요. 조작하면 안 되는 앱은 Hub → 설정 → 고급 및 진단 → 앱 조작의 ‘조작하지 않을 앱’에 추가하세요. 그 앱은 보기만 하는 요청도 거절해요. 앱 조작을 아예 끄려면 같은 고급 및 진단의 Pi 실행 환경 → 내장 도구에서 ‘앱 조작’을 끄세요. 피클도 조작하게 하려면 Hub → 플러그인 → 스킬에서 ‘Picky 앱 조작 스킬’과 ‘Picky Chrome 스킬’을 설치하세요."
+          "en" : "Operating apps needs Accessibility access. To find what to press, Picky reads the app's window or the page as text, such as button names and field contents, and sends it to your AI service. Add apps Picky must not touch to “Apps Picky won't operate” under Hub → Settings → Advanced and diagnostics → Operate apps; Picky then refuses even requests that only read them. Terminals, password managers, and similar apps are always left alone. To turn app control off, switch off “Operate apps” under Pi runtime → Built-in tools, also in Advanced and diagnostics. For Pickles to operate apps too, install the “Picky app control skill” and the “Picky Chrome skill” from Hub → Plugins → Skills.",
+          "ko" : "앱 조작에는 손쉬운 사용 권한이 필요해요. 누를 곳을 찾으려고 Picky는 앱 창이나 페이지의 버튼 이름, 입력칸 내용 같은 글을 읽어 AI 서비스에 보내요. 조작하면 안 되는 앱은 Hub → 설정 → 고급 및 진단 → 앱 조작의 ‘조작하지 않을 앱’에 추가하세요. 그 앱은 보기만 하는 요청도 거절해요. 터미널과 비밀번호 관리자 같은 앱은 처음부터 조작하지 않아요. 앱 조작을 아예 끄려면 같은 고급 및 진단의 Pi 실행 환경 → 내장 도구에서 ‘앱 조작’을 끄세요. 피클도 조작하게 하려면 Hub → 플러그인 → 스킬에서 ‘Picky 앱 조작 스킬’과 ‘Picky Chrome 스킬’을 설치하세요."
         },
         "media" : {
           "en" : "guide-app-control-7-en.png",
@@ -1301,8 +1301,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "With Google Calendar connected, a meeting appears in the Dock 10 minutes before it starts. Point at it and choose Record. If it has a briefing, Briefing shows earlier meetings and open action items first. For a meeting that isn't on your calendar, choose Record Meeting under New (+) in the Dock.",
-          "ko" : "Google 캘린더를 연결해 두면 회의 10분 전에 도크에 회의가 떠요. 포인터를 올려 ‘기록 시작’을 눌러요. 브리핑이 있으면 ‘브리핑’에서 지난 회의와 남은 할 일을 먼저 볼 수 있어요. 캘린더에 없는 회의는 도크의 ‘새로 만들기’(+)에서 ‘회의 기록 시작’을 눌러요."
+          "en" : "With Google Calendar connected, a meeting appears in the Dock 10 minutes before it starts by default. Point at it and choose Record. Choose Prepare Briefing (the sparkles button) to have earlier meetings and open action items gathered, then open them with Briefing when it's ready. For a meeting that isn't on your calendar, choose Record Meeting under New (+) in the Dock.",
+          "ko" : "Google 캘린더를 연결해 두면 기본적으로 회의 10분 전에 도크에 회의가 떠요. 포인터를 올려 ‘기록 시작’을 눌러요. ‘브리핑 준비’(반짝이 아이콘)를 누르면 지난 회의와 남은 할 일을 정리한 브리핑을 만들고, 다 되면 ‘브리핑’에서 볼 수 있어요. 캘린더에 없는 회의는 도크의 ‘새로 만들기’(+)에서 ‘회의 기록 시작’을 눌러요."
         },
         "media" : {
           "en" : "guide-meeting-record-1-en.gif",
@@ -1357,8 +1357,8 @@
       },
       {
         "caption" : {
-          "en" : "While the Pickle works, handed-off items show a blue ring and In Progress; when it finishes, a green check and Done. Click In Progress or Done to open the Pickle. Mark your own items done with the circle on the left.",
-          "ko" : "맡긴 할 일은 피클이 일하는 동안 파란 고리와 ‘진행 중’이, 끝나면 초록 체크와 ‘끝남’이 붙어요. ‘진행 중’이나 ‘끝남’을 누르면 그 피클이 열려요. 직접 할 일은 왼쪽 동그라미를 눌러 끝냄으로 표시해요."
+          "en" : "While the Pickle works, handed-off items show a blue ring and In Progress; when it finishes, a green check and Done. Click In Progress or Done to open the Pickle. Mark items you didn't hand off as done with the circle on the left.",
+          "ko" : "맡긴 할 일은 피클이 일하는 동안 파란 고리와 ‘진행 중’이, 끝나면 초록 체크와 ‘끝남’이 붙어요. ‘진행 중’이나 ‘끝남’을 누르면 그 피클이 열려요. 맡기지 않은 할 일은 왼쪽 동그라미를 눌러 끝냄으로 표시해요."
         },
         "media" : {
           "en" : "guide-meeting-handoff-2-en.gif",
@@ -1393,8 +1393,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Memory in Hub lists the rules and decisions Picky and Pickles remember, and you can edit them. With Automatic memory cleanup on, Picky rereads the related memories while you're away and tidies them. Cleanup sends conversation summaries and memories to the cleanup model, which uses model quota.",
-          "ko" : "Hub의 ‘메모리’에서 Picky와 피클이 기억하는 규칙과 결정을 보고 고칠 수 있어요. ‘메모리 자동 정리’를 켜 두면 Picky를 쓰지 않는 동안 관련 메모리를 다시 읽고 정리해요. 정리할 때 대화 요약과 메모리를 정리용 모델에 보내서 그만큼 모델 사용량이 생겨요."
+          "en" : "Memory in Hub lists the rules and decisions Picky and Pickles remember, and you can edit them. With Automatic memory cleanup on, Picky rereads the related memories while you're away and tidies them. Cleanup sends conversation summaries, memories, and instruction files such as AGENTS.md to the memory cleanup model, which uses model quota.",
+          "ko" : "Hub의 ‘메모리’에서 Picky와 피클이 기억하는 규칙과 결정을 보고 고칠 수 있어요. ‘메모리 자동 정리’를 켜 두면 Picky를 쓰지 않는 동안 관련 메모리를 다시 읽고 정리해요. 정리할 때 대화 요약, 메모리, AGENTS.md 같은 지침 문서를 메모리 정리 모델에 보내서 그만큼 모델 사용량이 생겨요."
         },
         "media" : {
           "en" : "guide-memory-cleanup-1-en.png",

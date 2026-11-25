@@ -176,7 +176,10 @@ enum BeginnerGuides {
                     recentPickleCwds: ["/Users/you/shop", "/Users/you/blog"],
                     onCreatePickleInRecentFolder: { _ in }, onChooseFolder: {}, onRemoveRecentPickleFolder: { _ in },
                     onPinPickleFolder: { _ in }, onUnpinPickleFolder: { _ in }, onReorderPinnedPickleFolders: { _ in },
-                    availableSessionsForGroupCreation: B.dockSessions(), onCreateGroup: { _, _, _ in })
+                    availableSessionsForGroupCreation: B.dockSessions(), onCreateGroup: { _, _, _ in },
+                    // The dock's New menu always carries the meeting entry (`PickyMeetingHUDController`), idle here.
+                    // The folders are not git checkouts, so no row shows the worktree button.
+                    meetingEntry: PickyNewMenuMeetingEntry(state: .idle))
             }
         }
         try StageLayers.render("bg-org-creator") {

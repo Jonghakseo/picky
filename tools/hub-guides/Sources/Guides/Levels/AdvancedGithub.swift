@@ -14,8 +14,28 @@ enum AdvGithub {
     static let sessionID = "login"
     static let repo = "you/shop"
     static var prTitle: String { tr("로그인 테스트 고치기", "Fix login tests") }
-    /// The Host's response styles in the guide's language: the popover's caption names one.
-    static var styles: [PickyGithubResponseStyle] { F.styles(language: StageLang.isEnglish ? .en : .ko) }
+    /// The Host's response styles in the guide's language, as a user who added none has them: the three built-ins
+    /// (`BUILT_IN_DEFAULTS` in `agentd/src/host/github/response-styles.ts`), "Ask first" the default. The popover's caption names one.
+    static var styles: [PickyGithubResponseStyle] {
+        let boundary = tr("PR을 병합하거나 닫지 말고, force push나 기준 브랜치 변경도 하지 마세요. 리뷰 대화를 해결 처리하지 마세요. 설계 결정이 필요하거나 이 PR 밖의 작업을 요구하면 코드를 바꾸지 말고 사용자에게 물어보세요.",
+                          "Never merge the pull request, close it, force-push, or change its base branch. Do not resolve review threads. If a review needs a design decision or asks for work outside this pull request, ask the user instead of changing code.")
+        let boundaryButMerge = tr("PR을 닫거나 force push나 기준 브랜치 변경을 하지 마세요. 리뷰 대화를 해결 처리하지 마세요. 설계 결정이 필요하거나 이 PR 밖의 작업을 요구하면 코드를 바꾸지 말고 사용자에게 물어보세요.",
+                                  "Never close the pull request, force-push, or change its base branch. Do not resolve review threads. If a review needs a design decision or asks for work outside this pull request, ask the user instead of changing code.")
+        let mergeRule = tr("승인이 있고, CI가 모두 통과했고, 변경을 요청한 리뷰가 남아 있지 않고, gh로 확인한 병합 상태(mergeStateStatus)가 CLEAN일 때만 저장소의 기본 병합 방식으로 PR을 병합하세요. 그 밖에는 병합하지 마세요.",
+                           "Merge the pull request with the repository's default merge method only when it has an approval, every CI check passed, no review still requests changes, and gh reports its merge state (mergeStateStatus) as CLEAN. Otherwise do not merge.")
+        let ask = tr("리뷰와 코멘트를 읽은 뒤, 코드를 고치기 전에 ask_user_question으로 어떻게 대응할지 사용자에게 물어보세요. ",
+                     "Read it, then ask the user how to respond with ask_user_question before you change any code. ")
+        let act = tr("이 PR의 리뷰, CI, 병합 충돌 범위 안에서 처리하세요. 요청받은 내용을 고치고, 커밋하고, push하고, 고친 대화에는 답글을 남기고, 변경을 요청했거나 코멘트를 남긴 리뷰어에게만 리뷰를 다시 요청하세요. 이미 승인한 리뷰어에게는 다시 요청하지 마세요. 기준 브랜치와 충돌하면 기준 브랜치를 이 브랜치에 merge해서 충돌을 풀고 push하세요. ",
+                     "Handle it inside this pull request's review, CI, and merge-conflict scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review only from reviewers who requested changes or left comments. Never re-request review from a reviewer who already approved. If it conflicts with the base branch, merge the base branch into this branch, resolve the conflicts, and push. ")
+        return [
+            PickyGithubResponseStyle(id: "ask", name: askStyleName, instruction: ask + boundary, builtIn: .ask, isDefault: true),
+            PickyGithubResponseStyle(id: "act", name: tr("알아서 대응", "Act on its own"), instruction: act + boundary, builtIn: .act, isDefault: false),
+            PickyGithubResponseStyle(id: "actAndMerge", name: tr("알아서 대응하고 병합", "Act and merge"),
+                                     instruction: act + mergeRule + " " + boundaryButMerge, builtIn: .actAndMerge, isDefault: false),
+        ]
+    }
+    /// The GitHub card's response-style list (`PickyHubGithubCard` feeds it from the style store).
+    static var styleRows: [PickyHubGithubStyleRow] { styles.map(PickyHubGithubStyleRow.make) }
     static var askStyleName: String { tr("물어보고 대응", "Ask first") }
 
     // MARK: Summaries
@@ -59,7 +79,7 @@ enum AdvGithub {
                     columnCount: 2,
                     onAction: { _, _ in },
                     trailing: AnyView(PickyHubGithubCardContent(
-                        presentation: .make(update: update, now: F.now)))
+                        presentation: .make(update: update, now: F.now), styleRows: styleRows))
                 )
             }
         }
@@ -106,9 +126,31 @@ enum AdvGithub {
     // MARK: Popover
 
     /// The popover's content with every section drawn (nothing scrolls offscreen), on the popover frame the other guides use.
+    /// What the popover's own read answers (`githubPullRequestDetail`): the first three unresolved conversations (the Host lists
+    /// at most three) and the jobs that fail or still run. Without it the popover draws placeholder rows, as it does for a moment.
+    static func detail(for summary: PickyGithubPullRequestSummary) -> PickyGithubPullRequestDetail {
+        guard summary.threads.unresolved > 0 else {
+            return F.detail(sessionID: sessionID, for: summary, passedCount: summary.ci.passed)
+        }
+        let threads = [
+            F.thread("tests/e2e/login.spec.ts", line: 42, author: "lee-lead",
+                     preview: tr("세션 만료 케이스도 테스트에 넣어 주세요.", "Please cover the expired-session case too.")),
+            F.thread("tests/e2e/login.spec.ts", line: 87, author: "lee-lead",
+                     preview: tr("이 대기 시간은 고정값 말고 응답을 기다리게 바꿔 주세요.", "Wait for the response here instead of a fixed timeout."), replies: 1),
+            F.thread("tests/fixtures/session.ts", line: 12, author: "lee-lead",
+                     preview: tr("이 픽스처는 다른 테스트와 겹쳐요. 이름을 바꿔 주세요.", "This fixture clashes with another test. Please rename it.")),
+        ]
+        let jobs = [
+            PickyGithubCIJob(name: "e2e (chromium)", state: .failing, url: nil),
+            PickyGithubCIJob(name: "e2e (webkit)", state: .running, url: nil),
+        ]
+        return F.detail(sessionID: sessionID, for: summary, threads: threads, moreThreads: summary.threads.unresolved - threads.count,
+                        ciJobs: jobs, passedCount: summary.ci.passed)
+    }
+
     static func renderPopover(_ name: String, summary: PickyGithubPullRequestSummary) throws {
         let presentation = PickyGithubPopoverPresentation.make(summary, inputs: .init(
-            detail: nil, action: .idle, requestedAgain: [], laterActivityAt: nil, handOffFailure: nil, watching: true, styles: styles, now: F.now))
+            detail: detail(for: summary), action: .idle, requestedAgain: [], laterActivityAt: nil, handOffFailure: nil, watching: true, styles: styles, now: F.now))
         try StageLayers.render(name) {
             AdvPopoverFrame {
                 PickyGithubPopoverContent(summary: summary, presentation: presentation, scrollMaxHeight: .infinity)
@@ -138,8 +180,9 @@ enum AdvGithub {
     /// The English box is one line taller.
     static var handOffPoint: CGPoint { CGPoint(x: popoverOrigin.x + 285, y: popoverOrigin.y + (StageLang.isEnglish ? 254 : 241)) }
 
+    /// Tall enough for the response-style list, "Add response style", and the gh line under the switch.
     static let hubCard = GuideClip.still {
-        GuideFrame(replacement: AnyView(AdvCrop(layer: "adv-hub-github", rect: CGRect(x: 0, y: 0, width: 760, height: 475))))
+        GuideFrame(replacement: AnyView(AdvCrop(layer: "adv-hub-github", rect: CGRect(x: 0, y: 0, width: 920, height: 575))))
     }
 
     /// `zoom` and `focusY` keep the whole popover in view (and the staged menu bar out of it): the event popover also draws the PR's note field, and its English text

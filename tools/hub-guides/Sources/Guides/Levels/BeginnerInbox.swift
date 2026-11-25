@@ -48,8 +48,12 @@ extension BeginnerGuides {
 
     // MARK: Inbox
 
-    /// The Tuesday of the stage week, 6:00 PM: the time Picky said it would send the item.
-    static var inboxArrival: Date { CalStage.at(1, 18) }
+    /// 6:00 PM on the day of the render: the time Picky said it would send the item. The Hub names the day by the real
+    /// clock (today, yesterday, a weekday), so the item that arrives in step 2 reads as today's in step 3 whatever day the
+    /// guide is rendered; step 2's menu bar shows the same time.
+    static var inboxArrival: Date {
+        Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: StageClock.now) ?? StageClock.now
+    }
 
     static var inboxItems: [PickyInboxItemSummary] {
         let arrival = inboxArrival

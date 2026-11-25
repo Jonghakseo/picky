@@ -123,7 +123,12 @@ enum CalStage {
                        size: CGSize = PickyHubTheme.Layout.defaultWindowSize) throws {
         try StageLayers.renderHubWindow(name, hub: hub, page: .calendar, size: size, inWindow: true) {
             PickyHubPageScroll(page: .calendar) {
-                PickyHubPageHeader(title: "hub.nav.calendar", subtitle: "hub.calendar.subtitle")
+                // `PickyHubCalendarPage` puts its Refresh button beside the header.
+                HStack(alignment: .top) {
+                    PickyHubPageHeader(title: "hub.nav.calendar", subtitle: "hub.calendar.subtitle")
+                    Button(action: {}) { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.borderless)
+                }
                 PickyHubCronCalendarView(jobs: jobs, now: now, mode: .week, items: items, googleStatus: .listed,
                                          readPrompt: readPrompt, initialSelection: selection)
             }

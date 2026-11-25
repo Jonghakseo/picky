@@ -65,6 +65,13 @@ extension StarterGuides {
         // Screen-context capsule (included / left out) and the Clear annotations button.
         try StageLayers.render("ctx-capsule-in", pad: 8) { StageCaptureContextCapsule(isIncluded: true) }
         try StageLayers.render("ctx-capsule-out", pad: 8) { StageCaptureContextCapsule(isIncluded: false) }
+        // Quick Input on the same screen, its screen button on (this screen included) and off (none included).
+        for (name, count) in [("ctx-quick-on", 1), ("ctx-quick-off", 0)] {
+            let quick = QuickInputPanelViewModel()
+            quick.beginPresentation()
+            quick.screenContextIncludedCount = count
+            try StageLayers.renderQuickInput(name, quick)
+        }
         try StageLayers.render("clear-btn", pad: 24) { StageClearDrawingButton(isHovered: false) }
         try StageLayers.render("clear-btn-hover", pad: 24) { StageClearDrawingButton(isHovered: true) }
 
@@ -102,6 +109,31 @@ extension StarterGuides {
                 try StageLayers.renderHub("hub-raw-\(name)", hub: hub, page: page)
                 try StageLayers.renderFixture("hub-window-\(name)", size: hubWindowFrameSize) {
                     StageHubWindow(raw: "hub-raw-\(name)")
+                }
+            }
+            // The Dashboard scrolled down to its guides, Quick Start, and recommended plugins. The root view cannot be scrolled
+            // offscreen, so the production page sits in the Hub's shell with its content moved up under a still sidebar.
+            hub.navigator.select(.dashboard)
+            for (n, scroll) in hubDashboardScrolls.enumerated() {
+                try StageLayers.render("hub-raw-dashboard-scrolled-\(n)", size: PickyHubTheme.Layout.defaultWindowSize) {
+                    PickyAppFontScaleRoot(store: hub.fontScaleStore) {
+                        AdvHubShell(hub: hub) {
+                            GeometryReader { viewport in
+                                PickyHubDashboardPage(dependencies: hub.dependencies)
+                                    .frame(width: viewport.size.width, height: viewport.size.height + scroll)
+                                    .offset(y: -scroll)
+                            }
+                            .clipped()
+                        }
+                        .environmentObject(hub.appearanceStore)
+                        .environmentObject(hub.hudVisibilityStore)
+                        .environmentObject(hub.updaterController)
+                        .environmentObject(hub.pluginReloadController)
+                        .preferredColorScheme(.dark)
+                    }
+                }
+                try StageLayers.renderFixture("hub-window-dashboard-scrolled-\(n)", size: hubWindowFrameSize) {
+                    StageHubWindow(raw: "hub-raw-dashboard-scrolled-\(n)")
                 }
             }
         }
@@ -210,25 +242,54 @@ extension StarterGuides {
         return GuideFrame(desktop: s, camera: Camera.mix(Camera(), ctxCamera, push))
     }
 
-    static let ctxToggle = GuideClip(duration: 7.2) { t in
+    /// Where the pointer is when Quick Input opens, and the Quick Input layer's origin beside it (as `StageCompositor` places it).
+    static let ctxQuickAnchor = CGPoint(x: 560, y: 300)
+    static var ctxQuickOrigin: CGPoint { CGPoint(x: ctxQuickAnchor.x + 18, y: ctxQuickAnchor.y + 22) }
+    /// The screen button at the left of Quick Input's field (layer points, measured on `ctx-quick-on`).
+    static let ctxQuickButtonInLayer = CGPoint(x: 34, y: 34)
+    static var ctxQuickButton: CGPoint { CGPoint(x: ctxQuickOrigin.x + ctxQuickButtonInLayer.x, y: ctxQuickOrigin.y + ctxQuickButtonInLayer.y) }
+
+    /// Cancel and Include in the notice, then Quick Input on the same screen: its screen button replaces the notice there, and a
+    /// click on it leaves every screen out.
+    static let ctxToggle = GuideClip(duration: 8.2) { t in
         var s = DesktopState()
         let cancel = ctxButtonCenter(included: true)
         let include = ctxButtonCenter(included: false)
         var included = true
-        if t >= 1.9 && t < 4.7 { included = false }
-        // Pointer: to Cancel, click, to Include, click.
-        if t < 2.8 {
-            s.cursor = pointerPath(t, from: CGPoint(x: 940, y: 300), to: cancel, start: 0.4, duration: 1.1)
+        if t >= 1.4 && t < 3.3 { included = false }
+        // Pointer: to Cancel, click, to Include, click, then where Quick Input opens, and to its screen button.
+        if t < 1.8 {
+            s.cursor = pointerPath(t, from: CGPoint(x: 940, y: 300), to: cancel, start: 0.3, duration: 0.8)
+        } else if t < 3.8 {
+            s.cursor = pointerPath(t, from: cancel, to: include, start: 1.8, duration: 0.7)
+        } else if t < 5.0 {
+            s.cursor = pointerPath(t, from: include, to: ctxQuickAnchor, start: 3.8, duration: 0.6)
+        } else if t < 6.6 {
+            s.cursor = pointerPath(t, from: ctxQuickAnchor, to: ctxQuickButton, start: 5.0, duration: 0.7)
         } else {
-            s.cursor = pointerPath(t, from: cancel, to: include, start: 2.8, duration: 0.9)
+            // Off the button after the click, so its crossed-out icon shows.
+            s.cursor = pointerPath(t, from: ctxQuickButton, to: CGPoint(x: ctxQuickButton.x + 40, y: ctxQuickButton.y + 70), start: 6.6, duration: 0.5)
         }
-        if t >= 1.5 && t < 1.95 { s.clickRipple = (cancel, prog(t, 1.5, 0.45)) }
-        if t >= 4.2 && t < 4.65 { s.clickRipple = (include, prog(t, 4.2, 0.45)) }
+        if t >= 1.1 && t < 1.55 { s.clickRipple = (cancel, prog(t, 1.1, 0.45)) }
+        if t >= 2.8 && t < 3.25 { s.clickRipple = (include, prog(t, 2.8, 0.45)) }
+        if t >= 6.0 && t < 6.45 { s.clickRipple = (ctxQuickButton, prog(t, 6.0, 0.45)) }
+        let quickOpen = t >= 4.5
+        let quickOff = t >= 6.1
         s.mascotTime = t
-        s.mascot = .listening
-        s.captureBorder = included ? (t >= 4.7 ? prog(t, 4.7, 0.25) : 1) : 0
-        s.top = [centered(included ? "ctx-capsule-in" : "ctx-capsule-out", on: ctxCapsuleCenter)]
-        return GuideFrame(desktop: s, camera: ctxCamera)
+        s.mascot = quickOpen ? .idle : .listening
+        if quickOff {
+            s.captureBorder = 1 - prog(t, 6.1, 0.25)
+        } else {
+            s.captureBorder = included ? (t >= 3.3 ? prog(t, 3.3, 0.25) : 1) : 0
+        }
+        let notice = 1 - prog(t, 4.5, 0.25)
+        s.top = notice > 0 ? [centered(included ? "ctx-capsule-in" : "ctx-capsule-out", on: ctxCapsuleCenter, opacity: notice)] : []
+        if quickOpen {
+            let shown = easeOut(prog(t, 4.5, 0.25))
+            s.aboveHUD = [overlay(quickOff ? "ctx-quick-off" : "ctx-quick-on", at: ctxQuickOrigin, opacity: shown)]
+        }
+        // Down to Quick Input; the screen button's icon shows the change (the edge glow is hard to see on the blue wallpaper).
+        return GuideFrame(desktop: s, camera: Camera.mix(ctxCamera, Camera(zoom: 1.6, focus: CGPoint(x: 760, y: 340)), easeInOut(prog(t, 3.8, 0.6))))
     }
 
     // MARK: Clear annotations
@@ -330,15 +391,25 @@ extension StarterGuides {
     /// The Picky wordmark at the top of the sidebar, the only way to the Dashboard (desktop points).
     static let hubWordmark = CGPoint(x: hubOrigin.x + 60, y: hubOrigin.y + 47)
 
-    static let hubDashboard = GuideClip(duration: 4.8) { t in
+    /// Where step 2 scrolls the Dashboard, in points: to Guides and updates with Quick Start below it, then to the rest of Quick
+    /// Start and Recommended plugins (measured on a full-height render of the page; the window shows 720 points at a time).
+    static let hubDashboardScrolls: [CGFloat] = [680, 1260]
+    /// Where the pointer rests over the page while it scrolls (desktop points).
+    static var hubDashboardScrollPoint: CGPoint { CGPoint(x: hubOrigin.x + 600, y: hubOrigin.y + 420) }
+
+    /// The wordmark opens the Dashboard; the page then scrolls down to the guides, Quick Start, and recommended plugins.
+    static let hubDashboard = GuideClip(duration: 7.0) { t in
         var s = DesktopState()
         s.mascot = nil
         s.cursor = pointerPath(t, from: CGPoint(x: hubOrigin.x + 560, y: hubOrigin.y + 400), to: hubWordmark, start: 0.5, duration: 1.0)
+        if t >= 2.6 { s.cursor = pointerPath(t, from: hubWordmark, to: hubDashboardScrollPoint, start: 2.6, duration: 0.7) }
         if t >= 1.8 && t < 2.25 { s.clickRipple = (hubWordmark, prog(t, 1.8, 0.45)) }
         let mix = easeOut(prog(t, 1.9, 0.3))
         s.belowHUD = [
             overlay("hub-window-conversation", at: hubWindowOrigin),
             overlay("hub-window-dashboard", at: hubWindowOrigin, opacity: mix),
+            overlay("hub-window-dashboard-scrolled-0", at: hubWindowOrigin, opacity: easeInOut(prog(t, 3.4, 0.2))),
+            overlay("hub-window-dashboard-scrolled-1", at: hubWindowOrigin, opacity: easeInOut(prog(t, 5.0, 0.2))),
         ]
         return GuideFrame(desktop: s, camera: hubCamera)
     }

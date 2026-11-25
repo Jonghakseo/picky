@@ -18,7 +18,7 @@ On a meeting card whose notes are ready, choose Hand to a Pickle… and pick the
 
 ## 2
 
-While the Pickle works, handed-off items show a blue ring and In Progress; when it finishes, a green check and Done. Click In Progress or Done to open the Pickle. Mark your own items done with the circle on the left.
+While the Pickle works, handed-off items show a blue ring and In Progress; when it finishes, a green check and Done. Click In Progress or Done to open the Pickle. Mark items you didn't hand off as done with the circle on the left.
 
 ![Hand meeting action items to a Pickle (2)](../../../Picky/Resources/HubGuides/guide-meeting-handoff-2-en.gif)
 

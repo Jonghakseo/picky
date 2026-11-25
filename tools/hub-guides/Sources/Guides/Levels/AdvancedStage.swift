@@ -144,11 +144,16 @@ struct AdvEditorWindow: View {
 struct AdvMacMenu: View {
     enum Row {
         case header(String)
-        case item(String, highlighted: Bool = false, checked: Bool = false)
+        case item(String, highlighted: Bool = false, checked: Bool = false, disabled: Bool = false)
         case separator
     }
 
     static let margin: CGFloat = 24
+    /// Width of `conversationMenu`: a native menu is as wide as its longest item, and the English
+    /// "Report completion to the main agent" needs more room than 250 points to stay on one line.
+    static var conversationMenuWidth: CGFloat { StageLang.isEnglish ? 290 : 250 }
+    /// Layer size of `conversationMenu`, margins included.
+    static var conversationMenuSize: CGSize { CGSize(width: conversationMenuWidth + margin * 2, height: 416) }
     let rows: [Row]
     var width: CGFloat = 250
 
@@ -159,13 +164,13 @@ struct AdvMacMenu: View {
                 case .header(let text):
                     Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.45))
                         .padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 2)
-                case .item(let text, let highlighted, let checked):
+                case .item(let text, let highlighted, let checked, let disabled):
                     HStack(spacing: 6) {
                         Text(checked ? "✓" : "").font(.system(size: 12, weight: .semibold)).frame(width: 12)
                         Text(text).font(.system(size: 13))
                         Spacer(minLength: 0)
                     }
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Color.white.opacity(disabled ? 0.35 : 1))
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(highlighted ? Color(red: 0.04, green: 0.45, blue: 0.98) : Color.clear))
@@ -184,7 +189,8 @@ struct AdvMacMenu: View {
         .environment(\.colorScheme, .dark)
     }
 
-    /// The card's conversation menu (`PickyConversationMenu`), one row per item.
+    /// The card's conversation menu (`PickyConversationMenu`), one row per item, for a finished
+    /// Pickle with a session file: Stop task is disabled (`canStop`), the rest are enabled.
     static func conversationMenu(highlight: String?) -> AdvMacMenu {
         let copy = L10n.t("hud.menu.copyResume")
         let sync = L10n.t("hud.menu.syncFromPi")
@@ -196,14 +202,15 @@ struct AdvMacMenu: View {
             .header(L10n.t("hud.menu.section.settings")),
             .item(L10n.t("hud.menu.notifyMainOnCompletion"), checked: true),
             .item(L10n.t("hud.menu.notifyMacOSOnCompletion")),
+            .item(L10n.t("hud.menu.marksUnreadOnCompletion"), checked: true),
             .separator,
             .header(L10n.t("hud.menu.section.session")),
             .item(L10n.t("hud.menu.duplicate")),
             .item(L10n.t("hud.menu.rewind"), highlighted: highlight == "rewind"),
             .item(L10n.t("hud.menu.compact")),
-            .item(L10n.t("hud.menu.stopSession")),
+            .item(L10n.t("hud.menu.stopSession"), disabled: true),
             .item(L10n.t("hud.menu.archive")),
-        ])
+        ], width: conversationMenuWidth)
     }
 }
 
@@ -272,11 +279,11 @@ extension StageLayers {
 
     /// The same window, kept mounted while the page's own tasks finish (a list that refreshes when it appears).
     static func renderHubWindowMounted<Content: View>(_ name: String, hub: StageHubFixture, page: PickyHubPage, dark: Bool = true,
-                                                      size: CGSize = PickyHubTheme.Layout.defaultWindowSize,
+                                                      size: CGSize = PickyHubTheme.Layout.defaultWindowSize, inWindow: Bool = false,
                                                       @ViewBuilder _ content: () -> Content) async throws {
         hub.navigator.select(page)
         let shell = content()
-        try await StageMountedRenderer.render(name, size: size, dark: dark) {
+        try await StageMountedRenderer.render(name, size: size, dark: dark, inWindow: inWindow) {
             hubWindow(hub: hub, dark: dark, shell)
         }
     }

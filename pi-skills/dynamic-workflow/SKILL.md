@@ -1,7 +1,7 @@
 ---
 name: dynamic-workflow
 description: Use when a long, parallel, or large task should be split across subagents, with separate agents doing and checking the work.
-compatibility: Requires Picky's subagents and the `searcher`, `worker`, `verifier`, `reviewer`, and `challenger` roles. When one is missing, tell the user to bring it back under Hub > Plugins > Subagents > Roles.
+compatibility: Requires Picky's subagents and the `searcher`, `worker`, `verifier`, `reviewer`, and `challenger` roles. When one is missing, tell the user to bring it back under Hub > Plugins > Extensions > Subagents > Role settings.
 ---
 
 # dynamic-workflow

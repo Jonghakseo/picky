@@ -1,7 +1,7 @@
 ---
 name: stress-interview
 description: Use when the user wants a change pressure-tested from multiple angles before release.
-compatibility: Requires Picky's subagents and the `verifier`, `reviewer`, and `challenger` roles. When one is missing, tell the user to bring it back under Hub > Plugins > Subagents > Roles.
+compatibility: Requires Picky's subagents and the `verifier`, `reviewer`, and `challenger` roles. When one is missing, tell the user to bring it back under Hub > Plugins > Extensions > Subagents > Role settings.
 ---
 
 # stress-interview
@@ -19,7 +19,7 @@ Cross-review one target with `verifier`, `reviewer`, and `challenger` in paralle
 1. Restate the review target in one or two sentences, such as "the staged diff in `packages/subagent`" or "PR #142". This restated sentence is what you paste into every `--task` below. There is no `$ARGUMENTS` substitution in skills; the user text, if any, arrives after the skill instructions.
 2. Confirm the prerequisites once, before launching:
    - Call `subagent agents` and check that `verifier`, `reviewer`, and `challenger` exist.
-   - If any are missing, tell the user to bring the role back under Hub > Plugins > Subagents > Roles. Do not substitute a single agent for the three-way review.
+   - If any are missing, tell the user to bring the role back under Hub > Plugins > Extensions > Subagents > Role settings. Do not substitute a single agent for the three-way review.
    - If the tool interface is unclear, call `subagent help` first.
 3. Launch one parallel batch:
    - `verifier`: tests, type checking, builds, reproduction, and concrete evidence

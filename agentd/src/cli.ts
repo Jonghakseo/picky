@@ -1147,7 +1147,7 @@ async function ensureSessionIsSteerable(connection: Awaited<ReturnType<typeof lo
   const target = await fetchSessionByID(connection, sessionId);
   if (!target) fail(`Pickle session not found: ${sessionId}`, 1);
   if (target.archived === true && action !== "abort") {
-    fail(`Pickle session ${sessionId} is archived; un-archive it from the Picky dock before sending a ${action}.`, 1);
+    fail(`Pickle session ${sessionId} is archived; restore it from the Picky dock or with \`picky pickle-unarchive ${sessionId}\` before sending a ${action}.`, 1);
   }
 }
 

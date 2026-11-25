@@ -199,7 +199,7 @@ struct PickyHubMemorySection: View {
             PickyHubConfirmDialog(
                 title: L10n.t("hub.memory.delete.title"),
                 message: L10n.t("hub.memory.delete.message", entry.title),
-                confirmTitle: "hub.plugins.card.remove",
+                confirmTitle: "hub.memory.delete.action",
                 onCancel: { modalHost.dismiss() },
                 onConfirm: {
                     modalHost.dismiss()
@@ -396,7 +396,7 @@ struct PickyHubMemoryDetailDialog: View {
                     .pickyHubSelectableText()
             }
             HStack(spacing: PickyHubTheme.Spacing.related) {
-                PickyHubButton(title: "hub.plugins.card.remove", role: .danger, systemImage: "trash", action: onDelete)
+                PickyHubButton(title: "hub.memory.delete.action", role: .danger, systemImage: "trash", action: onDelete)
                 Spacer(minLength: 0)
                 PickyHubButton(title: "hub.memory.edit", role: .secondary, systemImage: "pencil", action: onEdit)
             }

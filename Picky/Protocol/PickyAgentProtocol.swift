@@ -859,10 +859,10 @@ enum PickySlashCommandSource: String, Codable, Equatable {
 
     var displayName: String {
         switch self {
-        case .extension: "Extension"
-        case .prompt: "Prompt"
-        case .skill: "Skill"
-        case .builtin: "Built-in"
+        case .extension: L10n.t("hud.slashCommand.source.extension")
+        case .prompt: L10n.t("hud.slashCommand.source.prompt")
+        case .skill: L10n.t("hud.slashCommand.source.skill")
+        case .builtin: L10n.t("hud.slashCommand.source.builtin")
         }
     }
 }

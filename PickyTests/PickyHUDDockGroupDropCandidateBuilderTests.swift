@@ -90,4 +90,47 @@ struct PickyHUDDockGroupDropCandidateBuilderTests {
         #expect(candidates.first?.halfExtent == headerHalf)
         #expect(destination == .group(id: "filled", memberIndex: 0))
     }
+
+    /// 2026-11-25 report: in the dock's last group, every drop below its header
+    /// left the group, so a member could neither be put back nor reordered.
+    @Test func membersOfTheLastGroupCanBeReorderedAndOnlyLeaveBelowTheBlock() {
+        let layout = PickyDockLayout(entries: [
+            .session(id: "loose"),
+            .group(PickyDockGroup(id: "last", memberSessionIDs: ["a", "b", "c"], isCollapsed: false)),
+        ])
+        let visible: Set<String> = ["loose", "a", "b", "c"]
+        let slots = PickyDockProjector.project(layout: layout, visibleSessionIDs: ["loose", "a", "b", "c"]).slots
+        let rowCenters: [String: CGFloat] = ["loose": 20, "a": 95, "b": 136, "c": 177]
+        let metrics = PickyHUDDockMetrics(preset: .large)
+        let candidates = PickyHUDDockGroupDropCandidateBuilder.nonEmptyCandidates(
+            slots: slots,
+            layout: layout,
+            activeSessionIDs: visible,
+            groupDropFrames: ["last": CGRect(x: 10, y: 50, width: 196, height: 24)],
+            topEntryExtents: ["group:last": .init(lower: 50, upper: 200)],
+            orientation: .vertical,
+            metrics: metrics,
+            fontScale: 1
+        )
+        func drop(_ cursorAxis: CGFloat) -> PickyDockContainer? {
+            PickyDockDropResolver.resolveDropContainer(
+                draggedSessionID: "b",
+                cursorAxis: cursorAxis,
+                slotCandidates: slots.compactMap { slot in
+                    guard let id = slot.sessionID, let container = slot.container, let center = rowCenters[id]
+                    else { return nil }
+                    return .init(container: container, center: center)
+                },
+                emptyGroupCandidates: [],
+                nonEmptyGroupCandidates: candidates,
+                layout: layout,
+                slotPitch: PickyHUDDockDragGeometry.slotPitch(orientation: .vertical, metrics: metrics, fontScale: 1),
+                visibleSessionIDs: visible
+            )
+        }
+
+        #expect(drop(136) == layout.container(forSessionID: "b"))
+        #expect(drop(177) == .group(id: "last", memberIndex: 2))
+        #expect(drop(230) == .topLevel(index: 2))
+    }
 }

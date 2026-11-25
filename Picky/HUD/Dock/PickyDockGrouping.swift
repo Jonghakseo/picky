@@ -220,17 +220,23 @@ enum PickyDockDropResolver {
         /// Exact visible badge half extent on the rail's primary axis. `nil`
         /// retains the resolver fallback for non-rail callers and older tests.
         let halfExtent: CGFloat?
+        /// Trailing edge of the whole group block (header and expanded
+        /// members). Dragging past the last group escapes only beyond it, so
+        /// its member rows stay drop targets. `nil` uses the header's edge.
+        let blockTrailingEdge: CGFloat?
 
         init(
             groupID: String,
             memberIndex: Int = 0,
             center: CGFloat,
-            halfExtent: CGFloat? = nil
+            halfExtent: CGFloat? = nil,
+            blockTrailingEdge: CGFloat? = nil
         ) {
             self.groupID = groupID
             self.memberIndex = memberIndex
             self.center = center
             self.halfExtent = halfExtent
+            self.blockTrailingEdge = blockTrailingEdge
         }
     }
 
@@ -268,6 +274,9 @@ enum PickyDockDropResolver {
         let resolvedGroupDropHalfExtent = max(0, groupDropHalfExtent ?? slotPitch * 0.5)
         func halfExtent(for candidate: EmptyGroupCandidate) -> CGFloat {
             max(0, candidate.halfExtent ?? resolvedGroupDropHalfExtent)
+        }
+        func trailingEdge(of candidate: EmptyGroupCandidate) -> CGFloat {
+            max(candidate.center + halfExtent(for: candidate), candidate.blockTrailingEdge ?? -.infinity)
         }
 
         for candidate in slotCandidates {
@@ -346,7 +355,7 @@ enum PickyDockDropResolver {
         switch lastEntry {
         case .group(let group):
             if let candidate = groupCandidates.first(where: { $0.groupID == group.id }),
-               cursorAxis > candidate.center + halfExtent(for: candidate) {
+               cursorAxis > trailingEdge(of: candidate) {
                 nearest = .topLevel(index: layout.entries.count)
             } else if groupCandidates.first(where: { $0.groupID == group.id }) == nil,
                       let maxCenter,

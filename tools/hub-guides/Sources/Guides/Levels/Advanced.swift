@@ -179,6 +179,13 @@ enum AdvancedGuides {
     // MARK: Shared geometry
 
     static let hubOrigin = CGPoint(x: 290, y: 90)
+    /// A Hub page at the default size: the frame starts 4 points below the window's top (the frame's top edge, 94) and shows
+    /// the window down to the sidebar's Quit row, cutting it 24 points above its bottom edge. The zoom follows the Hub's
+    /// height (1.3 for a 720-point window).
+    static func hubPageCamera(x: CGFloat = 800) -> Camera {
+        let shown = PickyHubTheme.Layout.defaultWindowSize.height - 28
+        return Camera(zoom: DesktopState.size.height / shown, focus: CGPoint(x: x, y: hubOrigin.y + 4 + shown / 2))
+    }
     static var cardOrigin: CGPoint { DesktopState.cardOrigin }
     /// The ⋯ button in the card header, in desktop points.
     static var ellipsis: CGPoint { CGPoint(x: cardOrigin.x + StageLayerSet.cardWidth - 50, y: cardOrigin.y + 23) }
@@ -347,7 +354,7 @@ enum AdvancedGuides {
 
     // MARK: mcp-servers
 
-    static var mcpCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 800, y: 440)) }
+    static var mcpCamera: Camera { hubPageCamera() }
 
     /// "Add server" in the MCP servers card (Hub points), then the dialog it opens.
     static var mcpAddButton: CGPoint { CGPoint(x: hubOrigin.x + 289, y: hubOrigin.y + 136) }

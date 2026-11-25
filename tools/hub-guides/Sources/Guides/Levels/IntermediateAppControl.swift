@@ -247,23 +247,39 @@ extension IntermediateGuides {
 
     // MARK: 6. Chrome
 
-    static let acChrome = GuideClip(duration: 8.0) { t in
+    /// Chrome asks whether to allow the connection: Picky's corner card counts down, presses Allow, and goes; then Picky works
+    /// in the front tab (its window gets the border) and in a background tab (only the chip says so). The countdown runs a
+    /// little faster than real seconds so the page part fits.
+    static let acChrome = GuideClip(duration: 8.6) { t in
         var s = DesktopState()
         s.showBrowser = false
+        // The card has the top-right corner to itself, as while the dock is hidden.
+        s.dock = "bg-al-none"
         s.menubar = "ac-menubar-chrome"
         s.cursor = CGPoint(x: 900, y: 590)
         s.mascot = .processing
         s.mascotTime = t
         let pad = AC.windowPad
-        let page = t < 0.5 ? "ac-chrome-1" : (t < 4.7 ? "ac-chrome-2" : "ac-chrome-3")
+        let tick = 0.6
+        let allowed = 0.3 + tick * Double(AC.autoAllowSeconds)
+        let work = allowed + 1.1
+        let page = t < work + 0.1 ? "ac-chrome-1" : (t < work + 2.4 ? "ac-chrome-2" : "ac-chrome-3")
         s.windows = [StageOverlay(name: page, origin: CGPoint(x: AC.chrome.minX - pad, y: AC.chrome.minY - pad))]
-        // A command on the front tab marks its window for 4 seconds; one on a background tab only changes the chip.
-        let front = window(t, 0.4, 4.4, fade: 0.2)
+        // A command on the front tab marks its window for 4 seconds (shortened here); one on a background tab only changes the chip.
+        let front = window(t, work, work + 2.3, fade: 0.2)
         if front > 0 { s.windows.append(StageOverlay(name: "ac-indicator-chrome", origin: AC.indicatorOrigin(AC.chrome), opacity: front)) }
-        if t >= 0.4 && t < 4.4 { s.chips = "ac-chip-chrome"; s.chipsOpacity = front }
-        if t >= 4.8 { s.chips = "ac-chip-chrome-bg"; s.chipsOpacity = window(t, 4.8, 8.8, fade: 0.2) }
+        if t >= work && t < work + 2.3 { s.chips = "ac-chip-chrome"; s.chipsOpacity = front }
+        if t >= work + 2.4 { s.chips = "ac-chip-chrome-bg"; s.chipsOpacity = window(t, work + 2.4, work + 5, fade: 0.2) }
         s.aboveHUD = [acStopPill(opacity: 1)]
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.2, focus: CGPoint(x: 640, y: 400)))
+        if t >= 0.2 && t < allowed + 1.0 {
+            let card = t < allowed ? "ac-autoallow-\(max(1, AC.autoAllowSeconds - Int((t - 0.3) / tick)))" : "ac-autoallow-allowed"
+            let appear = easeOut(prog(t, 0.2, 0.25))
+            s.aboveHUD.append(StageOverlay(name: card, origin: cornerPanelOrigin(card), opacity: appear * (1 - prog(t, allowed + 0.75, 0.25))))
+        }
+        // The card's corner first, then the page: a quick move, since every frame of a camera move is a new picture.
+        let toPage = easeInOut(prog(t, allowed + 0.55, 0.3))
+        return GuideFrame(desktop: s, camera: Camera.mix(Camera(zoom: 1.6, focus: CGPoint(x: 1180, y: 281)),
+                                                         Camera(zoom: 1.2, focus: CGPoint(x: 640, y: 400)), toPage))
     }
 
     // MARK: 7. Settings

@@ -340,7 +340,7 @@ extension IntermediateGuides {
     static let meetingHandoffSheetClip = GuideClip.still {
         var s = meetingDesktop(dock: "im-dock-ready")
         // The confirm button, measured on the rendered sheet (four items; the English note wraps longer).
-        s.cursor = CGPoint(x: handoffSheetOrigin.x + 30 + 305, y: handoffSheetOrigin.y + 30 + (StageLang.isEnglish ? 282 : 238))
+        s.cursor = CGPoint(x: handoffSheetOrigin.x + 30 + 305, y: handoffSheetOrigin.y + 30 + (StageLang.isEnglish ? 296 : 238))
         s.aboveHUD = [
             StageOverlay(name: "im-card-done", origin: CGPoint(x: GuideLargeDock.cardOrigin.x - 30, y: GuideLargeDock.cardOrigin.y - 30)),
             StageOverlay(name: "im-handoff", origin: handoffSheetOrigin),
@@ -381,7 +381,7 @@ extension IntermediateGuides {
     }
 
     static var meetingPageCamera: Camera {
-        guard StageLang.isEnglish else { return Camera(zoom: 1.3, focus: CGPoint(x: 820, y: 440)) }
+        guard StageLang.isEnglish else { return AdvancedGuides.hubPageCamera(x: 820) }
         // Frame top 2 pt above the window; 803 pt of the window in view, the ask box ending at 788.
         let zoom = 1.12
         return Camera(zoom: zoom, focus: CGPoint(x: 820, y: AdvancedGuides.hubOrigin.y - 2 + 300 / (600.0 / 900 * zoom)))

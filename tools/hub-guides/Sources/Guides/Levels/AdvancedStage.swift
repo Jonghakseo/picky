@@ -280,10 +280,11 @@ extension StageLayers {
     /// The same window, kept mounted while the page's own tasks finish (a list that refreshes when it appears).
     static func renderHubWindowMounted<Content: View>(_ name: String, hub: StageHubFixture, page: PickyHubPage, dark: Bool = true,
                                                       size: CGSize = PickyHubTheme.Layout.defaultWindowSize, inWindow: Bool = false,
+                                                      beforeCapture: ((NSWindow, NSView) async throws -> Void)? = nil,
                                                       @ViewBuilder _ content: () -> Content) async throws {
         hub.navigator.select(page)
         let shell = content()
-        try await StageMountedRenderer.render(name, size: size, dark: dark, inWindow: inWindow) {
+        try await StageMountedRenderer.render(name, size: size, dark: dark, inWindow: inWindow, beforeCapture: beforeCapture) {
             hubWindow(hub: hub, dark: dark, shell)
         }
     }

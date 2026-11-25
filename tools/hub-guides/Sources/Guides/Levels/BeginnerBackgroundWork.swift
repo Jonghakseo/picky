@@ -83,7 +83,11 @@ extension BeginnerGuides {
     // MARK: Clips
 
     private static var hub: CGPoint { StarterGuides.hubOrigin }
-    private static var workCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: hub.x + 510, y: hub.y + 362)) }
+    /// The window from 16 pt below its top down to 12 pt above its bottom edge, so the composer shows (zoom 1.3 at 720 pt).
+    private static var workCamera: Camera {
+        let shown = PickyHubTheme.Layout.defaultWindowSize.height - 28
+        return Camera(zoom: DesktopState.size.height / shown, focus: CGPoint(x: hub.x + 510, y: hub.y + 16 + shown / 2))
+    }
     /// Controls inside the Hub window (window points), found by looking at the rendered layers.
     private static var stopButton: CGPoint { CGPoint(x: hub.x + 269, y: hub.y + 314) }
     private static var handToPickle: CGPoint { CGPoint(x: hub.x + 705, y: hub.y + 480) }

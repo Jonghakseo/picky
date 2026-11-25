@@ -86,6 +86,10 @@ struct GuideRenderer {
         _ = NSApplication.shared
         // Guides ship in the app; keep this Mac's account name out of them.
         PickyHubDashboardPresentation.userName = { "" }
+        // The Hub sidebar's dock row follows the attached displays; keep it at one.
+        PickyHubDockControl.connectedScreens = { Array(NSScreen.screens.prefix(1)) }
+        // The Dashboard greets by the hour; keep it at the staged menu bar's 2:14 PM.
+        PickyHubDashboardPresentation.greetingClock = { Calendar.current.date(bySettingHour: 14, minute: 14, second: 0, of: Date()) ?? Date() }
         NSApp.setActivationPolicy(.prohibited)
 
         let layers = work.appendingPathComponent("layers", isDirectory: true)

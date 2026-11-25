@@ -186,11 +186,14 @@ extension AdvancedGuides {
             s.mascot = nil
             s.cursor = pointer
             s.windows = [StageOverlay(name: layer, origin: hubOrigin)]
-            return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 800, y: 440)))
+            return GuideFrame(desktop: s, camera: hubPageCamera())
         }
     }
 
     /// Desktop points measured on the rendered page: 검토하기 on the cleanup card, then the dialog's apply button.
     static var memoryPageClip: GuideClip { memoryScene("am-hub-memory", pointer: CGPoint(x: 1228, y: 330)) }
-    static var memoryReviewClip: GuideClip { memoryScene("am-hub-memory-review", pointer: CGPoint(x: 1046, y: 742)) }
+    /// The review dialog is centered in the window; its apply button is 292 points below the window's middle.
+    static var memoryReviewClip: GuideClip {
+        memoryScene("am-hub-memory-review", pointer: CGPoint(x: 1046, y: hubOrigin.y + PickyHubTheme.Layout.defaultWindowSize.height / 2 + 292))
+    }
 }

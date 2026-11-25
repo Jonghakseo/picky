@@ -153,7 +153,7 @@ extension IntermediateGuides {
         try CalStage.render("ic-hub-event", hub: hub, jobs: CalStage.quietJobs, items: items, selection: .item("event:google:visit"))
     }
 
-    static var calendarCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 800, y: 440)) }
+    static var calendarCamera: Camera { AdvancedGuides.hubPageCamera() }
 
     static func calendarScene(_ layer: String, pointer: CGPoint?) -> GuideClip {
         GuideClip.still {

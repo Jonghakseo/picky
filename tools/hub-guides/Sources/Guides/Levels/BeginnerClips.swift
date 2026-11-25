@@ -57,14 +57,38 @@ extension BeginnerGuides {
                           overlays: BeginnerKeys.overlay("ret", t, show: 3.0, press: 3.45, release: 3.75, hide: 5.2))
     }
 
-    static let followClip = GuideClip(duration: 7.4) { t in
+    /// Layer-local points on `bg-follow-open` (the panel spans x 24–445 with the row's text centered at y 59.5): where the
+    /// pointer rests on the queued message, right of its text, and the row's right end (the panel's 8-pt inset in), where
+    /// its toolbar sits space1 in.
+    static let scheduledRowInLayer = CGPoint(x: 320, y: 64)
+    static let scheduledRowTrailingInLayer = CGPoint(x: 437, y: 59.5)
+
+    /// Option + Return queues the follow-up in the scheduled bar; a click opens the bar, and the pointer on the message shows
+    /// its Send now, Edit, and Delete buttons.
+    static let followClip = GuideClip(duration: 8.0) { t in
         var s = blank(dock: "dock-open")
-        s.showPointer = false
-        let typing = BeginnerFixtures.typedLayer("bg-follow-draft", followText, prog(t, 0.8, 2.0))
-        let before = t < 3.9 ? typing : "bg-follow-option"
-        swapCard(&s, t, from: before, to: "bg-follow-sent", at: 4.5)
+        let typing = BeginnerFixtures.typedLayer("bg-follow-draft", followText, prog(t, 0.6, 1.5))
+        let before = t < 3.0 ? typing : "bg-follow-option"
+        swapCard(&s, t, from: before, to: "bg-follow-sent", at: 3.4)
+        let bar = CGPoint(x: cardOrigin.x + scheduledBarFrame.minX + 110, y: cardOrigin.y + scheduledBarFrame.midY)
+        let open = scheduledOpenOrigin
+        let row = CGPoint(x: open.x + scheduledRowInLayer.x, y: open.y + scheduledRowInLayer.y)
+        s.showPointer = t >= 4.1
+        s.cursor = t < 5.6 ? pointerPath(t, from: CGPoint(x: bar.x + 160, y: bar.y + 110), to: bar, start: 4.2, duration: 0.8)
+            : pointerPath(t, from: bar, to: row, start: 5.6, duration: 0.5)
+        ripple(&s, t, at: 5.1, bar)
+        if t >= 5.2 {
+            s.aboveHUD = [StageOverlay(name: "bg-follow-open", origin: open, opacity: easeOut(prog(t, 5.2, 0.15)))]
+        }
+        if t >= 6.1 {
+            let tools = StageLayers.load("bg-follow-row-tools").size
+            s.aboveHUD.append(StageOverlay(name: "bg-follow-row-tools",
+                                           origin: CGPoint(x: open.x + scheduledRowTrailingInLayer.x - tools.width + 4 - DS.Spacing.space1,
+                                                           y: open.y + scheduledRowTrailingInLayer.y - tools.height / 2),
+                                           opacity: easeOut(prog(t, 6.1, 0.1))))
+        }
         return GuideFrame(desktop: s, camera: cardCamera,
-                          overlays: BeginnerKeys.overlay("optret", t, show: 3.3, press: 3.9, release: 4.8, hide: 6.2))
+                          overlays: BeginnerKeys.overlay("optret", t, show: 2.5, press: 3.0, release: 3.6, hide: 4.3))
     }
 
     static let afterDoneClip = GuideClip(duration: 6.2) { t in

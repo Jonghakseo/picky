@@ -153,6 +153,25 @@ enum BeginnerFixtures {
 
 // MARK: - Staged chrome (not Picky UI)
 
+/// A copy of `PickyScheduledMessagesPanelView`'s private `rowToolbar`: the Send now, Edit, and Delete buttons a queued
+/// message shows while the pointer is on its row. Same symbols, font, colors, and chrome; a hover cannot be given to a view
+/// rendered offscreen, so this is drawn over the production panel's row.
+struct ScheduledRowToolbarCopy: View {
+    var body: some View {
+        HStack(spacing: DS.Spacing.space3) {
+            Image(systemName: "paperplane")
+            Image(systemName: "pencil")
+            Image(systemName: "trash")
+        }
+        .font(PickyHUDTypography.bodyCompact)
+        .foregroundColor(DS.Colors.textSecondary)
+        .padding(.horizontal, DS.Spacing.space2)
+        .padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.surface1))
+        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 0.5))
+    }
+}
+
 /// A macOS notification banner. Picky hands the banner to the system, so there
 /// is no Picky view to render; this matches the stock look at a fixed size.
 struct BeginnerNotificationBanner: View {

@@ -121,22 +121,26 @@ extension IntermediateGuides {
     // MARK: Geometry (Hub-local points, read from the rendered layers)
 
     /// Step 3's scroll: Installed extensions with the plugin in it, the page's end at the window's bottom as a real scroll stops.
-    static let plInstalledScroll: CGFloat = 700
+    static var plInstalledScroll: CGFloat { 1420 - PickyHubTheme.Layout.defaultWindowSize.height }
     /// "View details" on Delayed action, the first recommended card.
     static let plDetailButton = CGPoint(x: 276, y: 508)
-    /// Just right of the dialog's Installed badge (window points, measured on the English layer).
-    static let plInstalledBadgeRest = CGPoint(x: 336, y: 441)
+    /// Just right of the dialog's Installed badge (window points, measured on the English layer). The dialog is centered in
+    /// the window, so this and the Install button are measured from the window's middle.
+    static var plInstalledBadgeRest: CGPoint { CGPoint(x: 336, y: PickyHubTheme.Layout.defaultWindowSize.height / 2 + 81) }
     /// The detail dialog's Install button; the English dialog is one line taller.
-    static var plInstallButton: CGPoint { CGPoint(x: 736, y: StageLang.isEnglish ? 488 : 480) }
+    static var plInstallButton: CGPoint {
+        CGPoint(x: 736, y: PickyHubTheme.Layout.defaultWindowSize.height / 2 + (StageLang.isEnglish ? 128 : 120))
+    }
 
     private static func hubPoint(_ p: CGPoint) -> CGPoint { CGPoint(x: hubWindowOrigin.x + p.x, y: hubWindowOrigin.y + p.y) }
     private static var hubLayerOrigin: CGPoint { CGPoint(x: hubWindowOrigin.x - hubPad, y: hubWindowOrigin.y - hubPad) }
-    private static var plCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 800, y: 440)) }
-    /// Step 3: the same zoom, 38 pt lower. At the page's end (the scroll a real window stops at) the window's top 32 pt,
-    /// traffic lights included, are out of the frame, so the frame starts in the gap between a card row's category line
-    /// and its buttons and ends just below the window's bottom edge, with the whole installed list in view (measured on a
-    /// full-height render).
-    private static var plInstalledCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 800, y: hubWindowOrigin.y + 32 + 300 / (600.0 / 900 * 1.3))) }
+    private static var plCamera: Camera { AdvancedGuides.hubPageCamera() }
+    /// Step 3: zoom 1.3, ending 4 pt below the window's bottom edge. At the page's end (the scroll a real window stops at)
+    /// the frame then starts in the gap between a card row's category line and its buttons, with the whole installed list
+    /// in view (measured on a full-height render); the window's top, traffic lights included, is out of the frame.
+    private static var plInstalledCamera: Camera {
+        Camera(zoom: 1.3, focus: CGPoint(x: 800, y: hubWindowOrigin.y + PickyHubTheme.Layout.defaultWindowSize.height + 4 - 300 / (600.0 / 900 * 1.3)))
+    }
 
     // MARK: Clips
 

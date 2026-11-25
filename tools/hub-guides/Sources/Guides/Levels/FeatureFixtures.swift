@@ -76,6 +76,7 @@ enum GuideFeatureFixtures {
         try await AdvancedGuides.prepareMemory()
         // Layers with a Hub dialog, and the review window: they need this task to wait between steps.
         try await IntermediateGuides.renderConnectorLayers(hub: hub)
+        try await IntermediateGuides.renderVaultLayers(hub: hub)
         try await AdvancedGuides.renderMemoryLayers(hub: hub)
         try await AdvHub.renderMcpAddDialog(hub: hub)
         try await AdvancedGuides.renderReviewLayers()
@@ -95,7 +96,10 @@ enum StageMountedRenderer {
     /// `inWindow` keeps the host in an offscreen window while it settles and captures it there. A view whose `.task`
     /// sends a request starts it only once it is in a window; without one the request starts during the capture and the
     /// picture shows it in flight (a disabled switch, a busy button).
+    /// `beforeCapture` runs once the host has settled in its window, for a scene that needs input first (text typed into
+    /// a field, a click that opens a panel); it needs `inWindow`.
     static func render<V: View>(_ name: String, size: CGSize, dark: Bool = true, inWindow: Bool = false,
+                                beforeCapture: ((NSWindow, NSView) async throws -> Void)? = nil,
                                 @ViewBuilder content: () -> V) async throws {
         let body = content()
             .environment(\.pickyAppFontScale, 1)
@@ -107,9 +111,10 @@ enum StageMountedRenderer {
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.frame = CGRect(origin: .zero, size: size)
         if inWindow {
-            try await renderInWindow(name, host: host, size: size)
+            try await renderInWindow(name, host: host, size: size, beforeCapture: beforeCapture)
             return
         }
+        precondition(beforeCapture == nil, "beforeCapture needs inWindow")
         host.layoutSubtreeIfNeeded()
         for _ in 0..<8 {
             try await Task.sleep(nanoseconds: 50_000_000)
@@ -123,7 +128,8 @@ enum StageMountedRenderer {
         host.rootView = AnyView(EmptyView())
     }
 
-    private static func renderInWindow(_ name: String, host: NSHostingView<AnyView>, size: CGSize) async throws {
+    private static func renderInWindow(_ name: String, host: NSHostingView<AnyView>, size: CGSize,
+                                       beforeCapture: ((NSWindow, NSView) async throws -> Void)?) async throws {
         let window = StageWindowRasterizer.ActiveLookingWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.isOpaque = false
@@ -139,6 +145,14 @@ enum StageMountedRenderer {
             try await Task.sleep(nanoseconds: 50_000_000)
             window.layoutIfNeeded()
             host.layoutSubtreeIfNeeded()
+        }
+        if let beforeCapture {
+            try await beforeCapture(window, host)
+            for _ in 0..<8 {
+                try await Task.sleep(nanoseconds: 50_000_000)
+                window.layoutIfNeeded()
+                host.layoutSubtreeIfNeeded()
+            }
         }
         guard let bitmap = NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int((size.width * StageLayers.scale).rounded(.up)),
@@ -183,5 +197,70 @@ enum GuideClock {
         formatter.locale = StageLang.locale
         formatter.dateFormat = StageLang.isEnglish ? "EEE MMM d  h:mm a" : "M월 d일 (E) a h:mm"
         return formatter.string(from: date)
+    }
+}
+
+/// Typing into a view mounted in an offscreen window (`StageMountedRenderer`'s `beforeCapture`), the way a user does:
+/// through the field editor, so the view's binding sees each change. Clicks and pointer moves do not reach SwiftUI in a
+/// window that is never ordered in (tried: `NSWindow.sendEvent`, the hit-tested view, the hosting view; the accessibility
+/// tree is empty without an accessibility client), so a scene that needs one is composed from production parts instead.
+@MainActor
+enum GuideInput {
+    /// Every `T` under `root`, top to bottom on screen.
+    static func views<T: NSView>(_ type: T.Type, in root: NSView) -> [T] {
+        var found: [T] = []
+        func walk(_ view: NSView) {
+            if let match = view as? T { found.append(match) }
+            view.subviews.forEach(walk)
+        }
+        walk(root)
+        return found.sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+    }
+
+    /// `view`'s frame in its window, in points from the top-left.
+    static func frame(of view: NSView) -> CGRect {
+        let frame = view.convert(view.bounds, to: nil)
+        let height = view.window?.contentView?.bounds.height ?? 0
+        return CGRect(x: frame.minX, y: height - frame.maxY, width: frame.width, height: frame.height)
+    }
+
+    static func placeholder(_ field: NSTextField) -> String {
+        field.placeholderString ?? field.placeholderAttributedString?.string ?? ""
+    }
+
+    static func type(_ text: String, into view: NSView, window: NSWindow) async throws {
+        guard window.makeFirstResponder(view) else { throw StageError.bitmap("could not focus \(view)") }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        let editor: NSTextView?
+        if let textView = view as? NSTextView { editor = textView } else { editor = (view as? NSTextField)?.currentEditor() as? NSTextView }
+        guard let editor else { throw StageError.bitmap("no editor for \(view)") }
+        editor.insertText(text, replacementRange: editor.selectedRange())
+        try await Task.sleep(nanoseconds: 30_000_000)
+    }
+
+    /// The top of the content of the innermost scroll view holding `view`, in window points from the top-left: where a
+    /// dialog in the Hub's modal starts, scrolled or not (a dialog shorter than the window is centered in it).
+    static func contentTop(containing view: NSView) -> CGFloat? {
+        var ancestor = view.superview
+        while let current = ancestor, !(current is NSScrollView) { ancestor = current.superview }
+        guard let scroll = ancestor as? NSScrollView, let document = scroll.documentView,
+              let height = scroll.window?.contentView?.bounds.height else { return nil }
+        return height - document.convert(document.bounds, to: nil).maxY
+    }
+
+    /// Scrolls the innermost scroll view holding `view` by `fraction` of its overflow (0 the top, 1 the end), and returns the
+    /// scroll view's frame in window points from the top-left. Nil when there is no scroll view or nothing to scroll.
+    static func scroll(containing view: NSView, to fraction: Double) -> CGRect? {
+        var ancestor = view.superview
+        while let current = ancestor, !(current is NSScrollView) { ancestor = current.superview }
+        guard let scroll = ancestor as? NSScrollView, let document = scroll.documentView, let window = scroll.window else { return nil }
+        let clip = scroll.contentView
+        let overflow = document.bounds.height - clip.bounds.height
+        guard overflow > 0 else { return nil }
+        let offset = overflow * fraction
+        clip.scroll(to: NSPoint(x: 0, y: document.isFlipped ? offset : overflow - offset))
+        scroll.reflectScrolledClipView(clip)
+        let frame = scroll.convert(scroll.bounds, to: nil)
+        return CGRect(x: frame.minX, y: window.contentView!.bounds.height - frame.maxY, width: frame.width, height: frame.height)
     }
 }

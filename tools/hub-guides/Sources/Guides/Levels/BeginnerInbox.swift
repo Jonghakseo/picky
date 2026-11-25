@@ -190,6 +190,6 @@ extension BeginnerGuides {
         s.showPointer = false
         GuideLargeDock.place(&s, "bi-dock-collapsed")
         s.windows = [StageOverlay(name: "bi-hub-inbox", origin: AdvancedGuides.hubOrigin)]
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 820, y: 440)))
+        return GuideFrame(desktop: s, camera: AdvancedGuides.hubPageCamera(x: 820))
     }
 }

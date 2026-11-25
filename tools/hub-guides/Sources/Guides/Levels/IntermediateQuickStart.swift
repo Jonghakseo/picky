@@ -112,7 +112,7 @@ extension IntermediateGuides {
         s.cursor = lerp(CGPoint(x: 1000, y: 640), target, easeInOut(prog(t, 0.3, 1.0)))
         if t >= 1.6 && t < 2.05 { s.clickRipple = (target, prog(t, 1.6, 0.45)) }
         s.windows = [StageOverlay(name: "ia-hub-quickstart", origin: CGPoint(x: hubWindowOrigin.x - hubPad, y: hubWindowOrigin.y - hubPad))]
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 800, y: 440)))
+        return GuideFrame(desktop: s, camera: AdvancedGuides.hubPageCamera())
     }
 
     /// The new Pickle opens and asks its first question.

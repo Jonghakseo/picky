@@ -65,6 +65,9 @@ extension IntermediateGuides {
                                 styleRows: AdvGithub.styleRows))
                         )
                     }
+                    // The next section starts under the cards, as on the production page; a scrolled frame shows its heading.
+                    PickyHubIntegrationsSectionHeading(title: "hub.integrations.section.mcp", trailing: nil)
+                        .padding(.top, PickyHubTheme.Layout.sectionSpacing)
                 }
                 .offset(y: -scrolledBy)
             }
@@ -97,7 +100,7 @@ extension IntermediateGuides {
 
     // MARK: Clips
 
-    static var connectCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 800, y: 440)) }
+    static var connectCamera: Camera { AdvancedGuides.hubPageCamera() }
 
     static func connectScene(_ layer: String, pointer: CGPoint?, camera: Camera? = nil) -> GuideClip {
         GuideClip.still {
@@ -113,8 +116,11 @@ extension IntermediateGuides {
     /// Desktop points measured on the rendered page: Google's Connect, the dialog's continue button, and an example request.
     /// The English cards wrap one more line, so their buttons and examples sit lower.
     static var connectCardsClip: GuideClip { connectScene("ix-hub-off", pointer: StageLang.isEnglish ? CGPoint(x: 965, y: 601) : CGPoint(x: 946, y: 524)) }
-    static var connectGoogleClip: GuideClip { connectScene("ix-hub-google", pointer: CGPoint(x: 962, y: 622)) }
-    /// Step 3's scroll, in points, with the same camera as steps 1 and 2. The frame then shows 692 pt of the page, too
+    /// The dialog is centered in the window; its continue button is 172 points below the window's middle.
+    static var connectGoogleClip: GuideClip {
+        connectScene("ix-hub-google", pointer: CGPoint(x: 962, y: AdvancedGuides.hubOrigin.y + PickyHubTheme.Layout.defaultWindowSize.height / 2 + 172))
+    }
+    /// Step 3's scroll, in points, with the same camera as steps 1 and 2. The frame then shows about 700 pt of the page, too
     /// little for both a connected card's header and Gmail's Set Up (about 900 pt apart), so the page is scrolled until Set
     /// Up shows and the frame's top edge falls where neither column has a line of text: in Korean just above the example
     /// boxes, so their top edges show; in English, where no such line exists while an example and Set Up both show, between

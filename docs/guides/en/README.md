@@ -39,6 +39,7 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Hand meeting action items to a Pickle](meeting-handoff.md): Pick action items from a meeting, and a Pickle takes them on with the meeting's context.
 - [Rewind a message](rewind.md): Take a conversation back to the point you choose. A message you sent comes back to the input box so you can fix and resend it.
 - [See what a Pickle did](tool-history.md): Check the files a Pickle read, the commands it ran, and the edits it made, one by one, in the tool history.
+- [Keep an API token in the Vault](vault.md): Keep an API token in the Vault, and Picky and Pickles use it without seeing the value. You choose whether they tell you or ask first.
 
 ## Advanced
 

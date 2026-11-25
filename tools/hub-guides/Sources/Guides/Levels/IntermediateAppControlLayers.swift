@@ -62,6 +62,19 @@ extension IntermediateGuides {
         try chip("ac-chip-chrome-bg", PickyDeviceControlActivity(
             appName: "Google Chrome", label: L10n.t("deviceControl.activity.operatingOtherTab", "Google Chrome")))
 
+        // The corner card for Chrome's "Allow remote debugging?" dialog: the default 5-second countdown before Picky presses
+        // Allow, then what happened (`PickyChromeAutoAllowController`).
+        func autoAllow(_ name: String, _ phase: PickyChromeAutoAllowPresentation.Phase) throws {
+            try StageLayers.render(name) {
+                PickyHUDChromeAutoAllowPanelRoot(presentation: PickyChromeAutoAllowPresentation(phase: phase), onAction: { _ in })
+                    .frame(width: PickyHUDChromeAutoAllowPanelPolicy.panelWidth)
+            }
+        }
+        for remaining in 1...AC.autoAllowSeconds {
+            try autoAllow("ac-autoallow-\(remaining)", .countdown(remaining: remaining, total: AC.autoAllowSeconds))
+        }
+        try autoAllow("ac-autoallow-allowed", .allowed)
+
         for (n, prefix) in StageLayerSet.prefixes(of: AC.voice, words: false).enumerated() {
             try StageLayers.render("ac-voice-\(n + 1)", pad: 24) { StageVoicePromptBubble(text: prefix) }
         }
@@ -107,6 +120,8 @@ extension IntermediateGuides {
         static var page: CGPoint { CGPoint(x: safari.minX, y: safari.minY + safariToolbar) }
         static let notes = CGRect(x: 930, y: 330, width: 380, height: 300)
         static let chrome = CGRect(x: 150, y: 100, width: 880, height: 560)
+        /// Chrome connection auto-allow's default wait (Settings > Operate apps).
+        static let autoAllowSeconds = 5
         /// Where the user's pointer rests in the Notes window.
         static let pointerRest = CGPoint(x: 1090, y: 545)
 

@@ -98,6 +98,7 @@ enum BeginnerGuides {
         }
         try B.renderCard("bg-follow-option", B.store(loginSpec()), draft: followText, option: true)
         try B.renderCard("bg-follow-sent", B.store(loginSpec(followUps: [B.queueItem(followText, id: "q-follow")])))
+        try renderScheduledOpenLayers()
 
         // Return after it finished: follow-up.
         for index in 0...B.typedCount(afterDoneText) {
@@ -106,6 +107,40 @@ enum BeginnerGuides {
         }
         let sent = doneMessages + [F.message("u3", .userText, ago: 2, afterDoneText)]
         try B.renderCard("bg-done-sent", B.store(loginSpec(status: .running, messages: sent)))
+    }
+
+    /// The scheduled bar, opened: `PickyComposerScheduledSurface` draws the bar expanded and floats its panel above it. The
+    /// open state lives in the composer's own model, which a render cannot reach (a click does not reach a window that is
+    /// never ordered in), so the open bar is its production parts placed over the card's closed bar: the bar's frame was
+    /// measured on `bg-follow-sent` (card-local x 12–434, bottom 524, 4 pt above the composer box).
+    static let scheduledBarFrame = CGRect(x: 12, y: 496, width: 422, height: 28)
+    static let scheduledPad: CGFloat = 24
+
+    static var scheduledPresentation: PickyScheduledMessagesPresentation {
+        PickyScheduledMessagesPresentation(followUps: [B.queueItem(followText, id: "q-follow")], scheduledMessages: [],
+                                           now: PickyScheduledMessagesPresentation.currentMinute())
+    }
+
+    static func renderScheduledOpenLayers() throws {
+        let presentation = scheduledPresentation
+        try StageLayers.render("bg-follow-open", pad: scheduledPad) {
+            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+                PickyScheduledMessagesPanelView(
+                    presentation: presentation, maxHeight: 240, editingRowID: nil, pendingDeleteRowID: nil,
+                    actionErrorRowID: nil, actionError: nil, onAction: { _, _ in }, onConfirmDelete: { _ in }, onCancelDelete: {})
+                PickyScheduledMessagesBarView(presentation: presentation, isExpanded: true, onToggle: {})
+            }
+            .frame(width: scheduledBarFrame.width)
+        }
+        // The row's hover toolbar, a staged copy of the panel's private `rowToolbar`: Send now, Edit, Delete.
+        try StageLayers.render("bg-follow-row-tools", pad: 4) { ScheduledRowToolbarCopy() }
+    }
+
+    /// Where the open bar's layer goes so its bar sits on the card's bar.
+    static var scheduledOpenOrigin: CGPoint {
+        let size = StageLayers.load("bg-follow-open").size
+        return CGPoint(x: cardOrigin.x + scheduledBarFrame.minX - scheduledPad,
+                       y: cardOrigin.y + scheduledBarFrame.maxY + scheduledPad - size.height)
     }
 
     // MARK: answer-question

@@ -366,7 +366,9 @@ extension StarterGuides {
 
     // MARK: Hub tour
 
-    static let hubCamera = Camera(zoom: 1.2, focus: CGPoint(x: 800, y: 450))
+    /// The whole Hub window with 15 points of desktop above and below it.
+    static let hubCamera = Camera(zoom: DesktopState.size.height / (PickyHubTheme.Layout.defaultWindowSize.height + 30),
+                                  focus: CGPoint(x: 800, y: 450))
     static let hubWindowOrigin = CGPoint(x: hubOrigin.x - 40, y: hubOrigin.y - 40)
 
     static let hubOpen = GuideClip(duration: 4.4) { t in
@@ -392,8 +394,9 @@ extension StarterGuides {
     static let hubWordmark = CGPoint(x: hubOrigin.x + 60, y: hubOrigin.y + 47)
 
     /// Where step 2 scrolls the Dashboard, in points: to Guides and updates with Quick Start below it, then to the rest of Quick
-    /// Start and Recommended plugins (measured on a full-height render of the page; the window shows 720 points at a time).
-    static let hubDashboardScrolls: [CGFloat] = [680, 1260]
+    /// Start and Recommended plugins (measured on a full-height render of the page). The last one puts page point 1980 at the
+    /// window's bottom: the end of the Korean page, with its share line; the English page wraps longer and goes on below.
+    static var hubDashboardScrolls: [CGFloat] { [680, 1980 - PickyHubTheme.Layout.defaultWindowSize.height] }
     /// Where the pointer rests over the page while it scrolls (desktop points).
     static var hubDashboardScrollPoint: CGPoint { CGPoint(x: hubOrigin.x + 600, y: hubOrigin.y + 420) }
 

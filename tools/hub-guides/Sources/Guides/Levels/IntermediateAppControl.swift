@@ -131,6 +131,12 @@ extension IntermediateGuides {
 
     // MARK: 1. Ask
 
+    /// The English request is longer, and its bubble beside the pointer reaches x 1405; that camera pulls back a little so
+    /// the whole bubble and the Safari window's left edge both fit.
+    static var acAskCamera: Camera {
+        StageLang.isEnglish ? Camera(zoom: 1.05, focus: CGPoint(x: 740, y: 410)) : Camera(zoom: 1.15, focus: CGPoint(x: 720, y: 410))
+    }
+
     static let acAsk = GuideClip(duration: 8.0) { t in
         let run = acRun(t, acFirstActions, from: acBuddy)
         var s = acDesk(safari: "ac-safari-\(run.done)", indicator: easeOut(prog(t, 4.6, 0.25)))
@@ -150,8 +156,7 @@ extension IntermediateGuides {
             s.aboveHUD.append(acChip(chip, at: run.mascot, in: s, opacity: easeOut(prog(t, 4.6, 0.15))))
         }
         if t >= 4.75 { s.aboveHUD.append(acMascot("cursor-processing", at: run.mascot, scale: run.mascotScale)) }
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.15, focus: CGPoint(x: 720, y: 410)),
-                          keys: pushToTalkKeys(t, show: 0.3, press: 0.5, release: 3.3, hide: 3.8))
+        return GuideFrame(desktop: s, camera: acAskCamera, keys: pushToTalkKeys(t, show: 0.3, press: 0.5, release: 3.3, hide: 3.8))
     }
 
     // MARK: 2. Ring, flight, press
@@ -214,7 +219,8 @@ extension IntermediateGuides {
         above.append(acChip(chip, at: mascot, in: s, opacity: 1 - prog(t, ended, 0.2)))
         above.append(acMascot(t >= 5.9 ? "cursor-idle" : "cursor-processing", at: mascot, scale: t < 4.75 ? run.mascotScale : back.1))
         s.aboveHUD = above
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.4, focus: CGPoint(x: 610, y: 430)))
+        // High enough that the whole stop pill (y 64–116) is in the frame, not a sliver of its bottom edge.
+        return GuideFrame(desktop: s, camera: Camera(zoom: 1.4, focus: CGPoint(x: 610, y: 380)))
     }
 
     // MARK: 5. Take over
@@ -280,6 +286,7 @@ extension IntermediateGuides.AC {
     static let questionSubmit = CGPoint(x: 331, y: 232)
     /// The panel's height inside `questionLayerSize` (card plus shadow outset), for centering.
     static let questionCardHeight: CGFloat = 250
-    /// "Add app…" in the Hub settings layer (window-local points).
-    static let hubAddButton = CGPoint(x: 948, y: 324)
+    /// "Add app…" (window-local points) of Apps Picky won't operate, below the Chrome row (measured on `ac-hub-settings`; the English Chrome
+    /// description wraps one line longer).
+    static var hubAddButton: CGPoint { CGPoint(x: 962, y: StageLang.isEnglish ? 419 : 404) }
 }

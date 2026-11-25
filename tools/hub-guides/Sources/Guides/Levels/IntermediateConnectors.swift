@@ -33,45 +33,46 @@ extension IntermediateGuides {
          connectorStatus(.gmail, .disconnected, clientConfigured: false)]
     }
 
-    /// The page scrolled to its top: the header, the Services heading and intro, and the card grid with GitHub after it.
+    /// The page scrolled to its top: the header, the Services heading and intro, and the card grid with GitHub after it,
+    /// laid out as `PickyHubIntegrationsPage` and `PickyHubConnectorsSection` do. GitHub is drawn connected ("@you") with
+    /// Watch PRs on, so the page counts it with the services and its card lists the response styles.
     struct ConnectorsPage: View {
         let statuses: [PickyConnectorStatus]
+        /// How far the page is scrolled down, in points (a scroll position cannot be set offscreen, so the content moves up).
+        var scrolledBy: CGFloat = 0
 
         var body: some View {
             PickyHubPageScroll(page: .integrations) {
-                PickyHubPageHeader(title: PickyHubPage.integrations.titleKey, subtitle: "hub.page.integrations.subtitle")
-                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-                    heading
-                    Text("hub.connectors.intro")
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    PickyHubConnectorCardGrid(
-                        cards: statuses.map { .init(id: $0.id, presentation: .make($0, isConnecting: false, isSetupPickleWorking: false)) },
-                        columnCount: 2,
-                        onAction: { _, _ in },
-                        trailing: AnyView(PickyHubGithubCardContent(
-                            presentation: .make(update: PickyGithubConnectorUpdate(
-                                revision: 1, state: .connected, login: "you", tool: PickyGithubTool(source: .picky, version: "2.103.3"),
-                                install: nil, loginSession: nil, failure: nil, throttledUntil: nil, throttleMode: nil, accountChanged: nil),
-                                now: Date())))
-                    )
+                VStack(alignment: .leading, spacing: 0) {
+                    PickyHubPageHeader(title: PickyHubPage.integrations.titleKey, subtitle: "hub.page.integrations.subtitle")
+                    PickyHubIntegrationsSectionHeading(
+                        title: "hub.integrations.section.services",
+                        trailing: L10n.t("hub.integrations.services.connectedCount", Int64(connectedCount)))
+                    VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                        Text("hub.connectors.intro")
+                            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        PickyHubConnectorCardGrid(
+                            cards: statuses.map { .init(id: $0.id, presentation: .make($0, isConnecting: false, isSetupPickleWorking: false)) },
+                            columnCount: 2,
+                            onAction: { _, _ in },
+                            trailing: AnyView(PickyHubGithubCardContent(
+                                presentation: .make(update: PickyGithubConnectorUpdate(
+                                    revision: 1, state: .connected, login: "you", tool: PickyGithubTool(source: .picky, version: "2.103.3"),
+                                    install: nil, loginSession: nil, failure: nil, throttledUntil: nil, throttleMode: nil, accountChanged: nil),
+                                    now: Date()),
+                                styleRows: AdvGithub.styleRows))
+                        )
+                    }
                 }
+                .offset(y: -scrolledBy)
             }
         }
 
-        private var heading: some View {
-            let connected = statuses.filter { $0.state == .connected || $0.state == .partial }.count
-            return HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
-                Text("hub.integrations.section.services")
-                    .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                if connected > 0 {
-                    Text(L10n.t("hub.integrations.services.connectedCount", Int64(connected)))
-                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                }
-            }
+        /// `PickyHubServicesSectionHeading`: the services whose sign-in works, plus the connected GitHub.
+        private var connectedCount: Int {
+            statuses.filter { $0.state == .connected || $0.state == .partial }.count + 1
         }
     }
 
@@ -88,8 +89,9 @@ extension IntermediateGuides {
             ConnectorsPage(statuses: connectorsOff)
         }
         try await GuideStores.dismiss(modal)
+        // Scrolled so the Gmail card's Set Up button shows under the connected Google card's examples.
         try StageLayers.renderHubWindow("ix-hub-on", hub: hub, page: .integrations, settle: true) {
-            ConnectorsPage(statuses: connectorsOn)
+            ConnectorsPage(statuses: connectorsOn, scrolledBy: connectScroll)
         }
     }
 
@@ -97,14 +99,14 @@ extension IntermediateGuides {
 
     static var connectCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 800, y: 440)) }
 
-    static func connectScene(_ layer: String, pointer: CGPoint?) -> GuideClip {
+    static func connectScene(_ layer: String, pointer: CGPoint?, camera: Camera? = nil) -> GuideClip {
         GuideClip.still {
             var s = DesktopState()
             s.showBrowser = false
             s.mascot = nil
             if let pointer { s.cursor = pointer } else { s.showPointer = false }
             s.windows = [StageOverlay(name: layer, origin: AdvancedGuides.hubOrigin)]
-            return GuideFrame(desktop: s, camera: connectCamera)
+            return GuideFrame(desktop: s, camera: camera ?? connectCamera)
         }
     }
 
@@ -112,5 +114,16 @@ extension IntermediateGuides {
     /// The English cards wrap one more line, so their buttons and examples sit lower.
     static var connectCardsClip: GuideClip { connectScene("ix-hub-off", pointer: StageLang.isEnglish ? CGPoint(x: 965, y: 601) : CGPoint(x: 946, y: 524)) }
     static var connectGoogleClip: GuideClip { connectScene("ix-hub-google", pointer: CGPoint(x: 962, y: 622)) }
-    static var connectDoneClip: GuideClip { connectScene("ix-hub-on", pointer: StageLang.isEnglish ? CGPoint(x: 1120, y: 499) : CGPoint(x: 1070, y: 462)) }
+    /// Step 3's scroll, in points, with the same camera as steps 1 and 2. The frame then shows 692 pt of the page, too
+    /// little for both a connected card's header and Gmail's Set Up (about 900 pt apart), so the page is scrolled until Set
+    /// Up shows and the frame's top edge falls where neither column has a line of text: in Korean just above the example
+    /// boxes, so their top edges show; in English, where no such line exists while an example and Set Up both show, between
+    /// Notion's second example and the text of Google's second. Measured on a full-height render (the English cards wrap
+    /// longer).
+    static var connectScroll: CGFloat { StageLang.isEnglish ? 441 : 345 }
+    /// The pointer moves up with the page: Google's first example in Korean; in English its second, the first one that is
+    /// fully in view. It rests on the example's box right of its text, so the request stays readable.
+    static var connectDoneClip: GuideClip {
+        connectScene("ix-hub-on", pointer: StageLang.isEnglish ? CGPoint(x: 1218, y: 556 - connectScroll) : CGPoint(x: 1192, y: 462 - connectScroll))
+    }
 }

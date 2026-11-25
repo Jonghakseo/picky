@@ -24,6 +24,6 @@ To keep sending to this Pickle, hold the badge until a lock appears. The input t
 
 ## 3
 
-You can also right-click (or Control-click) a Pickle icon in the Dock. "Pin Input to This Pickle" keeps routing there, and "Send Next Input to This Pickle" does it once. To stop, choose "Unpin Input".
+You can also right-click (or Control-click) a Pickle in the Dock. "Pin Input to This Pickle" keeps routing there, and "Send Next Input to This Pickle" does it once. To stop, choose "Unpin Input".
 
 ![Send your next input to one Pickle (3)](../../../Picky/Resources/HubGuides/guide-arm-pickle-3-en.gif)

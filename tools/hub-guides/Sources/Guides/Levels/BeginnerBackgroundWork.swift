@@ -87,7 +87,8 @@ extension BeginnerGuides {
     /// Controls inside the Hub window (window points), found by looking at the rendered layers.
     private static var stopButton: CGPoint { CGPoint(x: hub.x + 269, y: hub.y + 314) }
     private static var handToPickle: CGPoint { CGPoint(x: hub.x + 705, y: hub.y + 480) }
-    private static var openPickle: CGPoint { CGPoint(x: hub.x + 299, y: hub.y + 482) }
+    /// Open Pickle, right of its label so the label stays readable; the English note above it wraps to two lines.
+    private static var openPickle: CGPoint { CGPoint(x: hub.x + (StageLang.isEnglish ? 350 : 345), y: hub.y + (StageLang.isEnglish ? 520 : 482)) }
 
     private static func hubWindow(_ name: String, opacity: Double = 1) -> StageOverlay {
         StarterGuides.overlay(name, at: StarterGuides.hubWindowOrigin, opacity: opacity)

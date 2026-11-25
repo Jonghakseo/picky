@@ -45,8 +45,9 @@ extension IntermediateGuides {
 
     // MARK: Clips
 
-    /// The running tool line in the card (card points), found by looking at the rendered layer.
-    static let runningToolRowInCard = CGPoint(x: 120, y: 374)
+    /// The running tool line in the card (card points), found by looking at the rendered layer. The English reply above it
+    /// wraps longer, so the line sits lower.
+    static var runningToolRowInCard: CGPoint { CGPoint(x: 120, y: StageLang.isEnglish ? 396 : 375) }
 
     private static var historyOrigin: CGPoint {
         CGPoint(x: resultsWindowOrigin.x - windowPad, y: resultsWindowOrigin.y - windowPad)

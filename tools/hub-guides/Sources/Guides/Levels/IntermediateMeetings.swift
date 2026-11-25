@@ -140,7 +140,8 @@ extension IntermediateGuides {
             return callbacks
         }
 
-        static var upcoming: PickyHUDDockMeetingPhase { .upcoming(minutes: 10, startsAt: start, briefing: .ready, canRecordNow: true) }
+        /// Auto briefing is off by default, so the row offers to prepare one (`PickyMeetingBriefingStatus`).
+        static var upcoming: PickyHUDDockMeetingPhase { .upcoming(minutes: 10, startsAt: start, briefing: .offered, canRecordNow: true) }
 
         // Hub page
 
@@ -255,10 +256,14 @@ extension IntermediateGuides {
         try renderFloating("im-card-done") { PickyMeetingCardView(presentation: M.presentation(M.done(.open), ended: true), callbacks: M.callbacks) }
 
         // meeting-handoff
-        let items = M.actions.filter { $0.owner != .other }.map { PickyMeetingHandoffItem(number: $0.number, title: $0.title, owner: .me) }
+        // As `PickyMeetingPresentationBuilder.handoff` builds it: every open item is listed, Maya's starts unchecked.
+        let openRows = M.rows(.open)
+        let items = openRows.filter(PickyMeetingHandoffSelectionPolicy.isHandable)
+            .map { PickyMeetingHandoffItem(number: $0.number, title: $0.title, owner: $0.owner) }
         try renderFloating("im-handoff") {
             PickyMeetingHandoffSheet(
-                presentation: PickyMeetingHandoffPresentation(items: items, initiallyChecked: Set(items.map(\.number)), initialFolder: NSHomeDirectory() + "/shop"),
+                presentation: PickyMeetingHandoffPresentation(items: items, initiallyChecked: PickyMeetingHandoffSelectionPolicy.defaultChecked(openRows),
+                                                              initialFolder: NSHomeDirectory() + "/shop"),
                 onConfirm: { _ in }, onCancel: {})
         }
         try renderFloating("im-card-handed") { PickyMeetingCardView(presentation: M.presentation(M.done(.handed), ended: true), callbacks: M.callbacks) }
@@ -276,7 +281,7 @@ extension IntermediateGuides {
         let inert = hub.dependencies.meetings
         hub.dependencies.meetings = store
         defer { hub.dependencies.meetings = inert }
-        try StageLayers.renderHubWindow("im-hub-meetings", hub: hub, page: .meetings, settle: true) {
+        try StageLayers.renderHubWindow("im-hub-meetings", hub: hub, page: .meetings, size: meetingPageWindowSize, settle: true) {
             PickyHubMeetingsPage(dependencies: hub.dependencies)
         }
     }
@@ -334,15 +339,17 @@ extension IntermediateGuides {
 
     static let meetingHandoffSheetClip = GuideClip.still {
         var s = meetingDesktop(dock: "im-dock-ready")
-        s.cursor = CGPoint(x: handoffSheetOrigin.x + 30 + 305, y: handoffSheetOrigin.y + 30 + 248)
+        // The confirm button, measured on the rendered sheet (four items; the English note wraps longer).
+        s.cursor = CGPoint(x: handoffSheetOrigin.x + 30 + 305, y: handoffSheetOrigin.y + 30 + (StageLang.isEnglish ? 282 : 238))
         s.aboveHUD = [
             StageOverlay(name: "im-card-done", origin: CGPoint(x: GuideLargeDock.cardOrigin.x - 30, y: GuideLargeDock.cardOrigin.y - 30)),
             StageOverlay(name: "im-handoff", origin: handoffSheetOrigin),
         ]
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 995, y: 300)))
+        // Right edge at the screen's, so the menu bar clock is whole; the sheet still starts 17 pt inside the left edge.
+        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 1050, y: 300)))
     }
 
-    /// The open circle of item 4 (the user's own) on the rendered card, in desktop points.
+    /// The open circle of item 4 (Maya's, which no Pickle took) on the rendered card, in desktop points.
     static var mineCircle: CGPoint { CGPoint(x: GuideLargeDock.cardOrigin.x + 24, y: GuideLargeDock.cardOrigin.y + 337) }
 
     /// The Pickle works on its three items (rings), finishes (checks), and the user checks off the item that is theirs.
@@ -365,10 +372,25 @@ extension IntermediateGuides {
         return GuideFrame(desktop: s, camera: meetingCardCamera)
     }
 
+    /// The English page header wraps its subtitle to four lines beside the toolbar, and two action items wrap to two lines,
+    /// so at the default size the fourth item is below the panel. The English window is taller, as if the user had
+    /// stretched it, and the camera pulls back to keep the window's top and the ask box in the frame.
+    static var meetingPageWindowSize: CGSize {
+        let size = PickyHubTheme.Layout.defaultWindowSize
+        return StageLang.isEnglish ? CGSize(width: size.width, height: 840) : size
+    }
+
+    static var meetingPageCamera: Camera {
+        guard StageLang.isEnglish else { return Camera(zoom: 1.3, focus: CGPoint(x: 820, y: 440)) }
+        // Frame top 2 pt above the window; 803 pt of the window in view, the ask box ending at 788.
+        let zoom = 1.12
+        return Camera(zoom: zoom, focus: CGPoint(x: 820, y: AdvancedGuides.hubOrigin.y - 2 + 300 / (600.0 / 900 * zoom)))
+    }
+
     static let meetingPageClip = GuideClip.still {
         var s = meetingDesktop(dock: "bg-al-none")
         s.showPointer = false
         s.windows = [StageOverlay(name: "im-hub-meetings", origin: AdvancedGuides.hubOrigin)]
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.3, focus: CGPoint(x: 820, y: 440)))
+        return GuideFrame(desktop: s, camera: meetingPageCamera)
     }
 }

@@ -60,7 +60,7 @@ extension IntermediateGuides {
             }
         }
         for (name, highlight) in [("ir-menu", nil), ("ir-menu-rewind", "rewind")] as [(String, String?)] {
-            try StageLayers.renderFixture(name, size: CGSize(width: 250 + AdvMacMenu.margin * 2, height: 392)) {
+            try StageLayers.renderFixture(name, size: AdvMacMenu.conversationMenuSize) {
                 AdvMacMenu.conversationMenu(highlight: highlight)
             }
         }
@@ -72,7 +72,7 @@ extension IntermediateGuides {
     private static var ellipsis: CGPoint { AdvancedGuides.ellipsis }
     private static var menuOrigin: CGPoint { AdvancedGuides.menuOrigin }
     /// "Rewind message…", the second entry under the menu's last heading.
-    private static var rewindRow: CGPoint { CGPoint(x: menuOrigin.x + AdvMacMenu.margin + 90, y: menuOrigin.y + AdvMacMenu.margin + 238) }
+    private static var rewindRow: CGPoint { CGPoint(x: menuOrigin.x + AdvMacMenu.margin + 90, y: menuOrigin.y + AdvMacMenu.margin + 264) }
     /// The sheet sits over the card, as a sheet attached to the HUD does. 20 is `BeginnerPopoverSurface`'s margin.
     private static var pickerOrigin: CGPoint { CGPoint(x: card.x + (StageLayerSet.cardWidth - 420) / 2 - 20, y: card.y + 70) }
     /// Inside the picker layer (layer points), found by looking at the rendered layer.

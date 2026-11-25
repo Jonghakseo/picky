@@ -32,7 +32,7 @@ enum AdvCopy {
     static var handoffCommand: String { "/handoff-to-picky \(handoffInstruction)" }
 
     // scheduled-jobs
-    static var scheduleAsk: String { tr("매일 오전 9시에 열린 PR 목록을 요약해줘", "Every day at 9, summarize open PRs") }
+    static var scheduleAsk: String { tr("매일 오전 9시에 열린 PR 목록을 요약해줘", "Daily at 9am, summarize open PRs") }
     static var scheduleReply: String {
         tr("매일 오전 9시에 실행하는 작업으로 예약했어요.", "I scheduled it to run every day at 9:00 AM.")
     }
@@ -69,7 +69,8 @@ enum AdvLayers {
             let quick = QuickInputPanelViewModel()
             quick.draftText = prefix
             quick.beginPresentation()
-            try StageLayers.render("\(base)-\(n)", pad: 8) { QuickInputPanelView(viewModel: quick, tasks: PickyMainTaskStore()) }
+            quick.screenContextIncludedCount = 1 // The screen button shows whenever Quick Input is open.
+            try StageLayers.renderQuickInput("\(base)-\(n)", quick)
         }
     }
 

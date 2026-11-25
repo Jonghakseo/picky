@@ -63,6 +63,72 @@ enum StageLayers {
         return image
     }
 
+    /// Quick Input, rendered like any layer, then with the stroke artifact at its two ends removed. The offscreen capture
+    /// draws the capsule's 0.8 pt border straight down each rounded end, a thin vertical line just outside the capsule
+    /// (a plain `Capsule(style: .continuous)` stroke shows the same line; `.circular` and `ImageRenderer` do not). The
+    /// app does not draw it. `ImageRenderer` draws the ends correctly but cannot draw the text field, so only the pixels
+    /// in the two end caps where the offscreen capture covers much more than `ImageRenderer` are replaced, by the shadow pixel
+    /// just outside them.
+    static func renderQuickInput(_ name: String, _ quick: QuickInputPanelViewModel) throws {
+        let pad: CGFloat = 8
+        let image = try render(name, pad: pad) { QuickInputPanelView(viewModel: quick, tasks: PickyMainTaskStore()) }
+        let logical = image.size
+        let renderer = ImageRenderer(content: QuickInputPanelView(viewModel: quick, tasks: PickyMainTaskStore())
+            .frame(width: logical.width - pad * 2, height: logical.height - pad * 2, alignment: .topLeading)
+            .padding(pad)
+            .environment(\.pickyAppFontScale, 1)
+            .environment(\.locale, StageLang.locale)
+            .environment(\.colorScheme, .dark))
+        renderer.scale = scale
+        guard let reference = renderer.cgImage,
+              let captured = (image.representations.first as? NSBitmapImageRep)?.cgImage else { throw StageError.bitmap(name) }
+        let width = captured.width, height = captured.height
+        guard reference.width == width, reference.height == height else { throw StageError.bitmap("\(name): reference size") }
+        // Both go into the capture's own color space, so the capture's pixels stay exactly as rendered.
+        let space = captured.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        func pixels(_ cg: CGImage) -> [UInt8] {
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            bytes.withUnsafeMutableBytes { buffer in
+                let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                        space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            }
+            return bytes
+        }
+        var out = pixels(captured)
+        let ref = pixels(reference)
+        // The capsule is the bottom row of the panel: its band in pixels, and the width of each end cap plus a margin.
+        let outset = (pad + QuickInputPanelLayout.shadowOutset) * scale
+        let capsule = QuickInputPanelLayout.capsuleHeight * scale
+        let rows = max(0, Int(CGFloat(height) - outset - capsule) - 4)..<min(height, Int(CGFloat(height) - outset) + 4)
+        let cap = Int(outset + capsule / 2)
+        // A pixel the capture covers well beyond the reference is the line: it takes the capture's own shadow from the
+        // pixel just outside it, so the shadow stays one smooth gradient.
+        for y in rows {
+            for columns in [Array(0..<cap), Array((max(cap, width - cap)..<width).reversed())] {
+                var outside: Int?
+                for x in columns {
+                    let i = (y * width + x) * 4
+                    if Int(out[i + 3]) - Int(ref[i + 3]) > 0x30, let source = outside {
+                        for k in 0..<4 { out[i + k] = out[source + k] }
+                    } else {
+                        outside = i
+                    }
+                }
+            }
+        }
+        let fixed: CGImage? = out.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+        guard let fixed else { throw StageError.bitmap(name) }
+        let rep = NSBitmapImageRep(cgImage: fixed)
+        rep.size = logical
+        guard let png = rep.representation(using: .png, properties: [:]) else { throw StageError.bitmap(name) }
+        try png.write(to: directory.appendingPathComponent("\(name).png"), options: .atomic)
+        images[name] = nil
+    }
+
     /// Pure-SwiftUI fixtures (blur needs ImageRenderer; the offscreen host drops it).
     static func renderFixture<V: View>(_ name: String, size: CGSize, @ViewBuilder _ content: () -> V) throws {
         let renderer = ImageRenderer(content: content().frame(width: size.width, height: size.height)
@@ -192,9 +258,8 @@ enum StageLayerSet {
             let quick = QuickInputPanelViewModel()
             quick.draftText = prefix
             quick.beginPresentation()
-            try StageLayers.render("quick-input-\(n)", pad: 8) {
-                QuickInputPanelView(viewModel: quick, tasks: PickyMainTaskStore())
-            }
+            quick.screenContextIncludedCount = 1 // The screen button shows whenever Quick Input is open.
+            try StageLayers.renderQuickInput("quick-input-\(n)", quick)
         }
 
         // Static desktop.
@@ -275,7 +340,7 @@ enum StageWindowRasterizer {
 
     /// Reports itself key and main so controls draw as in the front window (an inactive window draws switches and the
     /// selected segment gray). It is never ordered in and takes no input.
-    private final class ActiveLookingWindow: NSWindow {
+    final class ActiveLookingWindow: NSWindow {
         override var isKeyWindow: Bool { true }
         override var isMainWindow: Bool { true }
     }

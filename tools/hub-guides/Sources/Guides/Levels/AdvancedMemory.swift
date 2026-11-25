@@ -80,7 +80,7 @@ extension AdvancedGuides {
     }
 
     static var memorySnapshot: PickyMemorySnapshot {
-        PickyMemorySnapshot(baseDir: "/Users/you/.pi/agent/memory", entries: [
+        PickyMemorySnapshot(baseDir: "/Users/you/.pi/memory", entries: [
             memory("m-friday", .user, "release", tr("금요일 오후에는 배포하지 않기", "No deploys on Friday afternoons"),
                    tr("금요일 오후에는 배포하지 않는다. 급한 수정도 월요일 오전으로 미룬다.", "Never deploy on Friday afternoons. Even urgent fixes wait for Monday morning."), .profile),
             memory("m-pr", .user, "writing", tr("PR 설명 쓰는 방식", "How to write PR descriptions"),
@@ -98,8 +98,13 @@ extension AdvancedGuides {
         PickyMemoryDraft(scope: entry.scope, projectId: entry.projectId, topic: entry.topic, title: title ?? entry.title, content: content, tier: entry.tier)
     }
 
+    /// The review dialog prints this date, so it is fixed: both languages and every render show the same one.
+    static var proposalDate: Date {
+        Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 21, minute: 12)) ?? StageClock.now
+    }
+
     static var memoryProposal: PickyMemoryDreamProposal {
-        let created = ISO8601DateFormatter().string(from: StageClock.ago(40 * 60))
+        let created = ISO8601DateFormatter().string(from: proposalDate)
         return PickyMemoryDreamProposal(id: "proposal-1", createdAt: created, sessionsReviewed: 4, memoriesReviewed: 7, changes: [
             PickyMemoryDreamChange(
                 id: "c-cookie", kind: "merge", principle: "duplicate", title: tr("쿠키 이름 메모리 두 개를 하나로", "Merge the two cookie name memories"),
@@ -117,7 +122,7 @@ extension AdvancedGuides {
                 adds: [draft(launchDate, content: tr("11월 출시는 11월 19일(목)로 정했다.", "The November launch is set for Thursday, November 19."))],
                 stale: false),
             PickyMemoryDreamChange(
-                id: "c-staging", kind: "delete", principle: "obsolete", title: tr("옛 스테이징 주소 지우기", "Delete the old staging address"),
+                id: "c-staging", kind: "delete", principle: "stale", title: tr("옛 스테이징 주소 지우기", "Delete the old staging address"),
                 reason: tr("지난주 대화에서 스테이징을 새 서버로 옮겼다고 했어요.", "Last week's conversation said staging moved to a new server."),
                 evidence: tr("배포 파이프라인 정리 피클", "the Clean up the deploy pipeline Pickle"),
                 removes: [stagingOld], adds: [], stale: false),
@@ -145,8 +150,9 @@ extension AdvancedGuides {
 
     static func renderMemoryPage(_ name: String, hub: StageHubFixture) async throws {
         guard let models = memoryModels else { throw StageError.bitmap("call prepareMemory() before rendering \(name)") }
-        // Mounted: the section refreshes its list when it appears, and the capture waits for that answer.
-        try await StageLayers.renderHubWindowMounted(name, hub: hub, page: .memory) {
+        // Mounted in a window: the section and the cleanup card each send a request when they appear, and the capture
+        // waits for both answers, so the switch and the Refresh button are drawn at rest rather than mid-request.
+        try await StageLayers.renderHubWindowMounted(name, hub: hub, page: .memory, inWindow: true) {
             PickyHubPageScroll(page: .memory) {
                 VStack(alignment: .leading, spacing: 0) {
                     PickyHubPageHeader(title: PickyHubPage.memory.titleKey, subtitle: PickyL10nKey("hub.memory.intro", argument: "Picky"))

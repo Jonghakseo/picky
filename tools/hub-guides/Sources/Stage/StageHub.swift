@@ -145,15 +145,16 @@ final class StageHubFixture {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try packageSettings.write(to: directory.appendingPathComponent("settings.json"))
         }
+        // The app's catalog. Cron is part of Picky (the primary daemon installs it), so it is the one installed package.
         let curated = PickyCuratedPluginsViewModel(
-            plugins: packageSettings == nil ? [.diffReview, .askUserQuestion, .cron] : PickyCuratedPlugin.curatedDefaults,
+            plugins: PickyCuratedPlugin.curatedDefaults,
             statusForSource: { source in
                 if packageSettings != nil {
                     return PickyCuratedPluginInstaller.status(source: source, homeURL: packageHome)
                 }
-                return source == PickyCuratedPlugin.diffReview.source ? .installed(isPinned: false) : .notInstalled
+                return source == PickyCuratedPlugin.cron.source ? .installed(isPinned: false) : .notInstalled
             },
-            installedVersionForSource: { _ in packageSettings == nil ? "1.2.3" : nil }
+            installedVersionForSource: { _ in nil }
         )
         let bundledResourceURL = temporaryRoot.appendingPathComponent("bundle-resources", isDirectory: true)
         let bundledHomeURL = temporaryRoot.appendingPathComponent("bundled-home", isDirectory: true)
@@ -341,6 +342,21 @@ final class StageHubClient: PickyAgentClient, @unchecked Sendable {
 
     func send(_ command: PickyCommandEnvelope) async throws {
         await MainActor.run { sentCommandTypes.append(command.type) }
+        // The plugin catalog's background checks settle as they do once agentd answers: no update, no duplicate.
+        if command.type == .checkPackageUpdates {
+            emit(.protocolEvent(PickyEventEnvelope(
+                id: "hub-gallery-package-updates", protocolVersion: pickyAgentProtocolVersion,
+                timestamp: Date(timeIntervalSince1970: 1_784_000_120),
+                event: .packageUpdatesAvailable(PickyPackageUpdatesAvailableEvent(commandId: command.id, sources: [])))))
+            return
+        }
+        if command.type == .inspectPackageConflicts {
+            emit(.protocolEvent(PickyEventEnvelope(
+                id: "hub-gallery-package-conflicts", protocolVersion: pickyAgentProtocolVersion,
+                timestamp: Date(timeIntervalSince1970: 1_784_000_120),
+                event: .packageConflicts(PickyPackageConflictsEvent(commandId: command.id, conflicts: [], failed: nil)))))
+            return
+        }
         guard command.type == .getHubStatistics else { return }
         emit(.protocolEvent(PickyEventEnvelope(
             id: "hub-gallery-statistics-result",

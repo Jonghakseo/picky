@@ -44,17 +44,22 @@ extension IntermediateGuides {
         (mentionBase + "@src/checkout.ts ", nil, []),
     ] }
 
+    /// Picky's built-ins with Pi's own English descriptions, in both languages (`PICKY_BUILTIN_SLASH_COMMANDS` and `tree`, which
+    /// a Pickle with a session file has, in `agentd/src/runtime/pi-autocomplete-provider.ts`).
     static var slashCommands: [PickySlashCommand] { [
-        PickySlashCommand(name: "compact", description: tr("오래된 대화를 압축해요", "Compact older context"), source: .builtin),
-        PickySlashCommand(name: "name", description: tr("피클 이름을 바꿔요", "Rename this Pickle"), source: .builtin),
-        PickySlashCommand(name: "tree", description: tr("이전 메시지로 되돌아가요", "Rewind to an earlier message"), source: .builtin),
+        PickySlashCommand(name: "new", description: "Start a fresh Pi session in this Picky card", source: .builtin),
+        PickySlashCommand(name: "name", description: "Set the Pi session display name (usage: /name <session name>)", source: .builtin),
+        PickySlashCommand(name: "compact", description: "Manually compact the session context (optional: /compact <focus instructions>)", source: .builtin),
+        PickySlashCommand(name: "reload", description: "Reload Pi skills, extensions, prompts, and context files", source: .builtin),
+        PickySlashCommand(name: "tree", description: "Rewind to an earlier message", source: .builtin),
     ] }
+    /// What Pi's `CombinedAutocompleteProvider` answers: every command, in order, for `/`; its fuzzy match for `/c`.
     static var slashStates: [(draft: String, prefix: String?, items: [PickyAutocompleteItem])] {
         let all = slashCommands.map { PickyAutocompleteItem(value: $0.name, label: $0.name, description: $0.description) }
         return [
             ("", nil, []),
             ("/", "/", all),
-            ("/c", "/c", [all[0]]),
+            ("/c", "/c", all.filter { $0.value == "compact" }),
             ("/compact ", nil, []),
         ]
     }

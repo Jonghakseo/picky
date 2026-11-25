@@ -89,7 +89,7 @@ enum ContentFixtures {
         return store(for: session, responding: session.status == .running)
     }
 
-    private static var quoteTitle: String { tr("견적 비교", "Quote comparison") }
+    static var quoteTitle: String { tr("견적 비교", "Quote comparison") }
     private static let quoteCwd = "/Users/you/Documents/Quotes"
 
     private static func quoteSession(_ phase: QuotePhase) -> PickyAgentSession {
@@ -130,7 +130,7 @@ enum ContentFixtures {
             activity = PickyActivitySummary(read: 2)
         case .done:
             // Cmd + R opens the latest assistant message, not a different artifact.
-            let finalAnswer = message("q-a2", .agentText, ago: 20, reportMarkdown)
+            let finalAnswer = quoteFinalAnswer
             messages = [request, reading, firstAnswer, followUp, finalAnswer]
             status = .completed
             summary = tr("수정 2회 기준: A \(won(380_000)), B \(won(330_000))", "Two revisions: A \(won(380_000)), B \(won(330_000))")
@@ -141,6 +141,9 @@ enum ContentFixtures {
         return makeSession(id: "quote", title: quoteTitle, status: status, cwd: quoteCwd, summary: summary,
                            messages: messages, artifacts: artifacts, activity: activity, createdAgo: 240)
     }
+
+    /// The finished quote Pickle's last reply, the message Cmd + R opens as a report.
+    static var quoteFinalAnswer: PickySessionMessage { message("q-a2", .agentText, ago: 20, reportMarkdown) }
 
     // MARK: Folder cleanup Pickle
 
@@ -197,7 +200,8 @@ enum ContentFixtures {
             var question = PickySessionMessage(
                 id: "f-q1", kind: .agentQuestion, createdAt: StageClock.ago(90), originatedBy: nil, text: nil,
                 question: folderPlanRequest, cancelledAt: nil, activitySnapshot: nil, errorContext: nil, errorMessage: nil)
-            question.answerRows = [PickyQuestionAnswerRow(label: tr("선택", "Choice"), value: tr("계획대로 옮기기", "Move as planned"))]
+            // A single choice is recorded with an empty label, as the extension UI request mapper writes it.
+            question.answerRows = [PickyQuestionAnswerRow(label: "", value: tr("계획대로 옮기기", "Move as planned"))]
             let moving = message("f-act2", .agentActivity, ago: 40, nil, activity: PickyActivitySummary(bash: 2))
             let result = message("f-a2", .agentText, ago: 20, [
                 tr("파일 4개를 옮겼어요. 삭제는 하지 않았어요.", "Moved four files. Nothing was deleted."),

@@ -292,14 +292,14 @@ function buildLocale(locale, workDir) {
   script = replaceOnce(script, 'import { build, context } from "esbuild";', `import { build, context } from ${JSON.stringify(esbuildEntry)};`, "esbuild import");
   script = replaceOnce(script, "const webDir = dirname(fileURLToPath(import.meta.url));", `const webDir = ${JSON.stringify(webDir)};`, "webDir");
   script = replaceOnce(script, 'const generatedDir = join(webDir, ".generated");', `const generatedDir = ${JSON.stringify(join(dir, "generated"))};`, "generatedDir");
-  // The quotes folder is not a repository. The Host answers that with this error document, and the room then shows the folder name alone.
+  // The quotes folder is not a repository. The gateway answers that with this document (the code alone, no message), and the room then shows the folder name alone.
   const answersPath = join(webDir, "src/demo/demo-answers.ts");
   const answers = readFileSync(answersPath, "utf8");
   const gitAnswer = answers.match(/case "session\.gitSummary":\s*return \{[\s\S]*?\n      \};/g) ?? [];
   if (gitAnswer.length !== 1 || !gitAnswer[0].includes('kind: "summary"')) {
     throw new Error("demo-answers.ts changed: the session.gitSummary answer must match exactly once. Update tools/product-content/pwa/capture.mjs.");
   }
-  const answersSource = answers.replace(gitAnswer[0], 'case "session.gitSummary":\n      return { error: { code: "notGitRepository", message: "not a git repository" } };');
+  const answersSource = answers.replace(gitAnswer[0], 'case "session.gitSummary":\n      return { kind: "summary", error: { code: "notGitRepository" } };');
   const demoDir = JSON.stringify(join(webDir, "src/demo"));
   const plugin = `{ name: "picky-demo-fixtures-data-override", setup(b) { b.onLoad({ filter: /[\\\\/]src[\\\\/]demo[\\\\/]fixtures\\.ts$/ }, () => ({ contents: ${JSON.stringify(fixtureSource)}, loader: "js", resolveDir: ${demoDir} })); b.onLoad({ filter: /[\\\\/]src[\\\\/]demo[\\\\/]demo-answers\\.ts$/ }, () => ({ contents: ${JSON.stringify(answersSource)}, loader: "ts", resolveDir: ${demoDir} })); } }`;
   script = replaceOnce(script, "plugins: [seamPlugin()],", `plugins: [seamPlugin(), ${plugin}],`, "app plugins");

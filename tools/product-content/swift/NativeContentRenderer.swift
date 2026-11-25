@@ -179,9 +179,9 @@ enum ContentRenderer {
                 PickyConversationCardView(viewModel: commands, sessionStore: store, maxHeight: size.height, width: size.width, fixedHeight: size.height)
             }
         }
-        for (name, done, active, expanded) in [("dock-collapsed",false,Optional<String>.none,false),("dock-quote",false,"quote",true),("dock-background",false,Optional<String>.none,true),("dock-done",true,"quote",true),("dock-files",false,"files",true),("dock-files-done",false,"files",true)] {
+        for (name, done, active, expanded) in [("dock-collapsed",false,Optional<String>.none,false),("dock-quote",false,"quote",true),("dock-background",false,Optional<String>.none,true),("dock-background-done",false,Optional<String>.none,true),("dock-done",true,"quote",true),("dock-files",false,"files",true),("dock-files-done",false,"files",true)] {
             try StageLayers.render(name, pad: 24) {
-                stageDockRail(sessions: ContentFixtures.dockSessions(quoteDone: done, filesDone: name == "dock-files-done" || name == "dock-background"), layout: ContentFixtures.dockLayout, openedSessionID: active, expanded: expanded)
+                stageDockRail(sessions: ContentFixtures.dockSessions(quoteDone: done, filesDone: name == "dock-files-done" || name == "dock-background-done"), layout: ContentFixtures.dockLayout, openedSessionID: active, expanded: expanded)
             }
         }
         // Built the way PickySessionReportRouter opens a reply in its Pickle's window:
@@ -263,13 +263,15 @@ enum ContentRenderer {
             s = quoteScene(layer,done:done,notes:notes); states[id] = s
             try frame(id,tr("견적 비교 대화", "Quote comparison conversation"),s,camera:cardCamera,work:work)
         }
-        s = quoteScene("quote-working",notes:true); s.card = nil; s.dock = "dock-background"
+        // The poster's Dock has a finished Pickle beside the running and waiting ones, as its caption says.
+        // The guide keeps the folder Pickle waiting, the state its next steps show.
+        s = quoteScene("quote-working",notes:true); s.card = nil; s.dock = "dock-background-done"
         s.windows = [StageOverlay(name: "notes", origin: CGPoint(x: 56, y: 10))]
         states["quote-background"] = s
         // The guide frame is 960x600 over a 1600x900 desktop, so focus x 880 pins the
         // viewport to the right edge and keeps the expanded Dock whole. The notes
         // window moves right with it; posters use their own camera and the original state.
-        var guide = s; guide.windows = [StageOverlay(name: "notes", origin: CGPoint(x: 96, y: 10))]
+        var guide = s; guide.dock = "dock-background"; guide.windows = [StageOverlay(name: "notes", origin: CGPoint(x: 96, y: 10))]
         try frame("quote-background",tr("도크에 맡긴 일을 두고 문서 쓰기", "Keep writing while the Pickle works"),guide,camera:Camera(zoom:1.0,focus:CGPoint(x:880,y:450)),work:work)
         // Blog-only scene (picky-day/public/images/blog/picky-vs-chatgpt-desktop/),
         // framed like quote-background. Not listed in guide-scenes.json.

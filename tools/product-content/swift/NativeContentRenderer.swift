@@ -181,17 +181,33 @@ enum ContentRenderer {
         }
         for (name, done, active, expanded) in [("dock-collapsed",false,Optional<String>.none,false),("dock-quote",false,"quote",true),("dock-background",false,Optional<String>.none,true),("dock-done",true,"quote",true),("dock-files",false,"files",true),("dock-files-done",false,"files",true)] {
             try StageLayers.render(name, pad: 24) {
-                stageDockRail(sessions: ContentFixtures.dockSessions(quoteDone: done, filesDone: name == "dock-files-done"), layout: ContentFixtures.dockLayout, openedSessionID: active, expanded: expanded)
+                stageDockRail(sessions: ContentFixtures.dockSessions(quoteDone: done, filesDone: name == "dock-files-done" || name == "dock-background"), layout: ContentFixtures.dockLayout, openedSessionID: active, expanded: expanded)
             }
         }
-        let model = PickyReportViewerModel(title: tr("촬영 견적 비교", "Photo shoot quote comparison"),
+        // Built the way PickySessionReportRouter opens a reply in its Pickle's window:
+        // the tab is the reply's document title, the identity row is the Pickle's own title.
+        // The reply is stamped just before the staged menu bar clock (2:14 PM), so the
+        // tab's time agrees with the desktop and does not change from one render to the next.
+        let finalAnswer = ContentFixtures.quoteFinalAnswer
+        let stagedReply = PickySessionMessage(
+            id: finalAnswer.id, kind: finalAnswer.kind,
+            createdAt: Calendar.current.date(bySettingHour: 14, minute: 13, second: 40, of: StageClock.now) ?? finalAnswer.createdAt,
+            originatedBy: nil, text: finalAnswer.text, question: nil, cancelledAt: nil,
+            activitySnapshot: nil, errorContext: nil, errorMessage: nil)
+        let reportDocument = PickyReportDocument(
+            id: "quote-report", sessionID: "quote",
+            title: PickyGeneratedReportNaming.documentTitle(for: stagedReply),
+            summary: PickyReportDocumentNaming.summary(markdown: ContentFixtures.reportMarkdown),
             fileURL: URL(fileURLWithPath: ContentFixtures.reportPath), markdown: ContentFixtures.reportMarkdown)
-        let title = tr("촬영 견적 비교", "Photo shoot quote comparison")
-        let chrome = PickyReportViewerChrome.window(PickyReportWindowChrome(identity: .init(title: title, groupName: nil, color: .defaultColor),
-            tabs: [.init(id: "report", title: title)], selectedID: "report", onSelectTab: {_ in}, onCloseTab: {_ in}, onOpenPickle: {}))
+        let reportWindow = PickyReportWindowModel(
+            document: reportDocument,
+            identity: PickyReportPickleIdentity.resolve(sessionTitle: ContentFixtures.quoteTitle, sessionID: "quote", layout: ContentFixtures.dockLayout),
+            viewer: PickyReportViewerModel(title: reportDocument.tabTitle, fileURL: reportDocument.fileURL, markdown: reportDocument.markdown))
         let reportSize = CGSize(width: 860, height: 680)
         try StageLayers.render("quote-report", size: reportSize, pad: 24) {
-            IntermediateWindow(title: L10n.t("hud.report.windowTitle", title), size: reportSize) { PickyReportViewerWindowView(model: model, chrome: chrome) }
+            IntermediateTitlelessWindow(size: reportSize) {
+                PickyReportWindowRootView(windowModel: reportWindow, onOpenPickle: {}, onCloseLastTab: {})
+            }
         }
         for (name, page) in [("hub-statistics",PickyHubPage.statistics),("hub-quickstart",.quickStart)] {
             try StageLayers.renderHub(name, hub: hub, page: page)

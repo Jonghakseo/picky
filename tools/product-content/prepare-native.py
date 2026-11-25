@@ -5,7 +5,7 @@ Nothing in Picky/ or tools/ is modified. Two kinds of adapters are produced:
 
 * Verbatim copies of private production declarations that a separate module cannot
   reference (the cursor mascot and voice bubble in BlueCursorView.swift, the report
-  window frame in IntermediateResults.swift). Their signatures are looked up by text;
+  window frames in IntermediateResults.swift). Their signatures are looked up by text;
   if the source moves, this script fails instead of drawing a lookalike.
 * StageCompositor.generated.swift: the hub-guides stage compositor with a fixed list of
   exact-match substitutions (single shared wallpaper, spreadsheet browser content,
@@ -79,8 +79,10 @@ struct NativeVoicePrompt: View {
 
 report_file = ROOT / "tools/hub-guides/Sources/Guides/Levels/IntermediateResults.swift"
 (SRC / "NativeWindowSource.generated.swift").write_text(
-    "// Existing guide window frame; Picky report contents remain production.\nimport AppKit\nimport SwiftUI\n@testable import Picky\n"
+    "// Existing guide window frames; Picky report contents remain production.\nimport AppKit\nimport SwiftUI\n@testable import Picky\n"
     + declaration(report_file.read_text(), "struct IntermediateWindow<")
+    + "\n\n"
+    + declaration(report_file.read_text(), "struct IntermediateTitlelessWindow<")
 )
 
 # Adapt only the staged desktop, never a Picky component. Posters share one
@@ -128,7 +130,7 @@ extension View {
             "preparedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "cursorSource": str(cursor_file.relative_to(ROOT)),
             "cursorSourceSHA256": hashlib.sha256(cursor_file.read_bytes()).hexdigest(),
-            "extractedDeclarations": ["PickyCursorStyle", "PickyCursorMascotView", "PickyCursorMascotExpression", "VoicePromptCursorBubbleView", "IntermediateWindow"],
+            "extractedDeclarations": ["PickyCursorStyle", "PickyCursorMascotView", "PickyCursorMascotExpression", "VoicePromptCursorBubbleView", "IntermediateWindow", "IntermediateTitlelessWindow"],
             "privateViews": "Compiled verbatim from current production source; not manually redrawn.",
             "stagedOnly": ["single wallpaper", "quote and note documents", "macOS browser frame and pointer", "phone hardware bezel"],
             "externalScreen": "High-fidelity Google Sheets-style mockup (tools/product-content/sheets). Not a capture of the Google service.",

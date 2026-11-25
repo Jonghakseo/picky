@@ -139,3 +139,26 @@ struct IntermediateWindow<Content: View>: View {
         .shadow(color: .black.opacity(0.4), radius: 20, x: 0, y: 10)
     }
 }
+
+/// A macOS window whose title is hidden, as a Pickle's report window is: the
+/// production view draws its own 38pt identity row at the top and leaves
+/// `PickyReportChromeMetrics.windowButtonsInset` free at its leading edge, so
+/// this draws no title strip and only puts the traffic lights in that row.
+struct IntermediateTitlelessWindow<Content: View>: View {
+    let size: CGSize
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .frame(width: size.width, height: size.height)
+            .overlay(alignment: .topLeading) {
+                TrafficLights()
+                    .padding(.leading, 14)
+                    .padding(.top, (PickyReportChromeMetrics.minimumTitleBarHeight - 12) / 2)
+            }
+            .background(PickyAppearancePanelChrome.overlayBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .shadow(color: .black.opacity(0.4), radius: 20, x: 0, y: 10)
+    }
+}

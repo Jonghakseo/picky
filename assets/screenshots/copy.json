@@ -61,12 +61,12 @@
   },
   "07-hub": {
     "title": {
-      "ko": "설정과 AI 사용량",
-      "en": "Settings and AI usage"
+      "ko": "통계와 설정은 Hub에서",
+      "en": "Stats and settings in Hub"
     },
     "subtitle": {
-      "ko": "작업 이력과 AI 사용량을 확인하고, 플러그인·통합·메모리·설정을 한 창에서 관리해요.",
-      "en": "Review work history and AI usage, and manage plugins, integrations, memory, and settings in one window."
+      "ko": "작업 리듬과 AI 사용량을 확인하고, 플러그인·통합·메모리·설정을 한 창에서 관리해요.",
+      "en": "See your work rhythm and AI usage, and manage plugins, integrations, memory, and settings in one window."
     }
   },
   "08-phone": {

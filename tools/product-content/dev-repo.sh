@@ -17,12 +17,14 @@ if [ -e "$REPO" ]; then
   rm -rf "$REPO"
 fi
 mkdir -p "$REPO/src/payments"
-ORIGIN="$REPO/.git/demo-origin.git"
+# The chip names a repository after its origin's last path segment, so the remote is shop.git.
+ORIGIN="$REPO/.git/demo-remote/shop.git"
 cd "$REPO"
 export GIT_AUTHOR_NAME="You" GIT_AUTHOR_EMAIL="you@example.com" GIT_COMMITTER_NAME="You" GIT_COMMITTER_EMAIL="you@example.com"
 export GIT_AUTHOR_DATE="2026-10-12T10:00:00+09:00" GIT_COMMITTER_DATE="2026-10-12T10:00:00+09:00"
 git init -q -b main
 touch "$MARKER"
+mkdir -p "$(dirname "$ORIGIN")"
 git init -q --bare -b main "$ORIGIN"
 git config commit.gpgsign false
 

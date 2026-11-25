@@ -3,8 +3,19 @@
 // in src/content/docs/changelog/<version>.md with a `releaseDate`.
 import { getCollection, render } from "astro:content";
 
+// A release date has no time, so releases published on the same day are ordered by version.
+const versionParts = (version: string) => version.split(".").map((part) => Number.parseInt(part, 10) || 0);
+const compareVersions = (a: string, b: string) => {
+	const [left, right] = [versionParts(a), versionParts(b)];
+	for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+		const difference = (left[index] ?? 0) - (right[index] ?? 0);
+		if (difference !== 0) return difference;
+	}
+	return 0;
+};
+
 const entries = (await getCollection("docs", (entry) => entry.id.startsWith("changelog/") && entry.data.releaseDate))
-	.sort((a, b) => b.data.releaseDate!.getTime() - a.data.releaseDate!.getTime());
+	.sort((a, b) => b.data.releaseDate!.getTime() - a.data.releaseDate!.getTime() || compareVersions(b.data.title, a.data.title));
 const rendered = await Promise.all(entries.map(async (entry) => ({ entry, ...(await render(entry)) })));
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "Asia/Seoul" });
 ---

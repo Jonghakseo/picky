@@ -979,6 +979,41 @@ struct PickyConversationCardViewTests {
         #expect(presentation.actionLabel == L10n.t("hud.compact.running"))
     }
 
+    @Test func promptCacheExpiryNoticeOffersFreeCompactionOnlyOnceTheCacheLapsedOnAnIdleLongConversation() {
+        let usedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let cache = PickyPromptCacheState(usedAt: usedAt, expiresAt: usedAt.addingTimeInterval(300), freeCompaction: true)
+        let long = PickyContextUsage(tokens: 142_000, contextWindow: 200_000, percent: 71)
+        let later = usedAt.addingTimeInterval(3 * 3600)
+        func presentation(
+            cache: PickyPromptCacheState? = cache, usage: PickyContextUsage? = long,
+            status: PickySessionStatus = .completed, lastSummary: String = "Completed",
+            now: Date = later, dismissed: Date? = nil, requested: Date? = nil
+        ) -> PickyPromptCacheExpiryPresentation? {
+            PickyPromptCacheExpiryPresentation(
+                promptCache: cache, contextUsage: usage, status: status, lastSummary: lastSummary,
+                now: now, dismissedUsedAt: dismissed, compactRequestedUsedAt: requested)
+        }
+
+        let offer = presentation()
+        #expect(offer?.phase == .offer)
+        #expect(offer?.tokenText == "142k")
+
+        // Still cached, compaction would call the model, short or unknown context, busy, or closed by the user.
+        #expect(presentation(now: usedAt.addingTimeInterval(299)) == nil)
+        #expect(presentation(cache: PickyPromptCacheState(usedAt: usedAt, expiresAt: cache.expiresAt, freeCompaction: false)) == nil)
+        #expect(presentation(usage: PickyContextUsage(tokens: 49_999, contextWindow: 200_000, percent: 25)) == nil)
+        #expect(presentation(usage: PickyContextUsage(tokens: nil, contextWindow: 200_000, percent: nil)) == nil)
+        #expect(presentation(cache: nil) == nil)
+        #expect(presentation(status: .running, lastSummary: "Working") == nil)
+        #expect(presentation(dismissed: usedAt) == nil)
+        // A newer request makes a new entry, so a notice closed for the old one comes back when that lapses too.
+        #expect(presentation(dismissed: usedAt.addingTimeInterval(-600))?.phase == .offer)
+
+        // Compacting from the notice keeps it as progress; a compaction started elsewhere does not show it.
+        #expect(presentation(status: .running, lastSummary: "Compacting session…", requested: usedAt)?.phase == .compacting)
+        #expect(presentation(status: .running, lastSummary: "Compacting session…") == nil)
+    }
+
     @Test func focusStackWidthPolicyProjectsCompactDefaultAndExpandedCards() {
         #expect(PickyConversationFocusStackWidthTier(cardWidth: 360) == .compact)
         #expect(PickyConversationFocusStackWidthTier(cardWidth: 446) == .standard)

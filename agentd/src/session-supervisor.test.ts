@@ -3092,6 +3092,34 @@ describe("SessionSupervisor", () => {
     expect(updated.contextUsage).toEqual({ tokens: null, contextWindow: 200_000, percent: null });
   });
 
+  it("keeps the newest prompt cache expiry of an idle Pickle, persisted, without marking it recently updated", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
+    const store = new SessionStore(dir);
+    const runtime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(runtime, store);
+    await supervisor.load();
+    const pickle = await supervisor.createPickleFromHandoff(context("pickle request"), { title: "피클 조사", instructions: "Investigate the request" });
+    runtime.handle?.emit({ type: "status", status: "completed", summary: "Completed" });
+    await waitUntil(() => supervisor.get(pickle.id)?.status === "completed");
+    const updatedAt = supervisor.get(pickle.id)!.updatedAt;
+
+    const turn = Date.parse("2026-11-26T01:00:00.000Z");
+    runtime.handle?.emit({ type: "prompt_cache", usedAt: turn, expiresAt: turn + 300_000, freeCompaction: true });
+    // A cache warm after the turn moves the expiry, like a turn would.
+    runtime.handle?.emit({ type: "prompt_cache", usedAt: turn + 270_000, expiresAt: turn + 570_000, freeCompaction: true });
+    const expected = { usedAt: "2026-11-26T01:04:30.000Z", expiresAt: "2026-11-26T01:09:30.000Z", freeCompaction: true };
+    await waitUntil(() => supervisor.get(pickle.id)?.promptCache?.expiresAt === expected.expiresAt);
+    expect(supervisor.get(pickle.id)?.updatedAt).toBe(updatedAt);
+
+    // A request that started earlier but finished later does not move it back.
+    runtime.handle?.emit({ type: "prompt_cache", usedAt: turn + 10_000, expiresAt: turn + 310_000, freeCompaction: false });
+    // Runtime events apply in order, so once this later one lands the stale write above was handled.
+    runtime.handle?.emit({ type: "context_usage", usage: { tokens: 142_000, contextWindow: 200_000, percent: 71 } });
+    await waitUntil(() => supervisor.get(pickle.id)?.contextUsage?.percent === 71);
+    expect(supervisor.get(pickle.id)?.promptCache).toEqual(expected);
+    expect((await store.loadReadOnly(pickle.id))?.promptCache).toEqual(expected);
+  });
+
   it("records a compact failure system message after automatic threshold compaction fails", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
     const runtime = new ManualRuntime();

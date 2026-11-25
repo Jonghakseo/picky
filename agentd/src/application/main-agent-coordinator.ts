@@ -1148,6 +1148,8 @@ export class MainAgentCoordinator {
       if (sessionFilePath) await this.patchMainState({ sessionFilePath });
       return;
     }
+    // The cache-expiry notice is a Pickle card's; the main agent compacts itself when idle.
+    if (event.type === "prompt_cache") return;
     if (event.type === "context_usage") {
       await this.patchMainState({ contextUsage: event.usage });
       // Arm the idle timer if usage just crossed the threshold; no-ops mid-turn, re-armed on settle.

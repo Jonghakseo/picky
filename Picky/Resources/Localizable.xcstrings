@@ -22500,6 +22500,57 @@
         }
       }
     },
+    "hud.promptCacheExpiry.body": {
+      "comment": "Body of the prompt cache expiry notice. %@ is the conversation's context size, such as 142k. Shown only when compacting makes no model call.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your next message rereads all %@ tokens of this conversation. Compacting now shrinks it without a model call."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 메시지는 대화 %@ 토큰을 처음부터 다시 읽어요. 지금 압축하면 모델 호출 없이 바로 줄어요."
+          }
+        }
+      }
+    },
+    "hud.promptCacheExpiry.dismiss": {
+      "comment": "Button that hides the prompt cache expiry notice and keeps the conversation as it is.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue as is"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그대로 계속"
+          }
+        }
+      }
+    },
+    "hud.promptCacheExpiry.title": {
+      "comment": "Title of the notice above a Pickle's composer when the provider's prompt cache for the conversation has expired.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt cache expired"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캐시가 만료됐어요"
+          }
+        }
+      }
+    },
     "hud.queue.pending.steer": {
       "localizations": {
         "en": {

@@ -64,6 +64,7 @@ struct PickySessionCard: Equatable, Identifiable {
     /// Daemon-owned unread mark (`PickyAgentSession.unread`).
     var unread: Bool? = nil
     var runtimeRecovery: PickyRuntimeRecovery? = nil
+    var promptCache: PickyPromptCacheState? = nil
     var pinned: Bool
     /// Daemon-side archive flag mirrored from `PickyAgentSession.archived`.
     /// Snapshot hydration hoists this into the local `manuallyArchivedSessionIDs`
@@ -259,6 +260,7 @@ extension PickySessionCard {
         self.fastModeSupported = session.fastModeSupported
         self.unread = session.unread
         self.runtimeRecovery = session.runtimeRecovery
+        self.promptCache = session.promptCache
         self.pinned = session.pinned ?? false
         self.archived = session.archived ?? false
         self.archivedAt = session.archivedAt

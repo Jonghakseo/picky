@@ -48,6 +48,7 @@ struct PickySessionMetadata: Equatable {
     var fastModeSupported: Bool?
     var unread: Bool?
     var runtimeRecovery: PickyRuntimeRecovery?
+    var promptCache: PickyPromptCacheState?
     var archived: Bool?
     var archivedAt: Date?
     var pinned: Bool?
@@ -79,6 +80,7 @@ struct PickySessionMetadata: Equatable {
         fastModeSupported = session.fastModeSupported
         unread = session.unread
         runtimeRecovery = session.runtimeRecovery
+        promptCache = session.promptCache
         archived = session.archived
         self.archivedAt = session.archivedAt ?? archivedAt
         pinned = session.pinned
@@ -114,6 +116,7 @@ struct PickySessionMetadata: Equatable {
         fastModeSupported = card.fastModeSupported
         unread = card.unread
         runtimeRecovery = card.runtimeRecovery
+        promptCache = card.promptCache
         archived = card.archived
         self.archivedAt = card.archivedAt ?? archivedAt
         pinned = card.pinned

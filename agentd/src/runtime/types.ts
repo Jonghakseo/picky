@@ -244,7 +244,9 @@ export type RuntimeEvent =
   | { type: "resources_reloaded" }
   /** Adapter-only: a plugin reload's async replacement fence ended; idle admission may reopen. */
   | { type: "resource_reload_fence_released" }
-  | { type: "context_usage"; usage: { tokens: number | null; contextWindow: number; percent: number | null } | undefined };
+  | { type: "context_usage"; usage: { tokens: number | null; contextWindow: number; percent: number | null } | undefined }
+  /** A model request finished and wrote a prompt cache entry that lapses at `expiresAt` (epoch ms). */
+  | { type: "prompt_cache"; usedAt: number; expiresAt: number; freeCompaction: boolean };
 
 export interface RuntimeExtensionToolResult {
   isError: boolean;

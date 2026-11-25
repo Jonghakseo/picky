@@ -238,7 +238,7 @@ nonisolated struct PickySessionProjectionSnapshot: Decodable, Equatable {
         "subagentRuns", "artifacts", "changedFiles", "messages", "messageJournalAvailable",
         "queuedSteers", "queuedFollowUps", "scheduledMessages", "steeringMode", "followUpMode", "activitySummary",
         "contextUsage", "currentAssistantRun", "pendingExtensionUiRequest", "notifyMainOnCompletion", "notifyMacOSOnCompletion", "muteCompletionUnread",
-        "archived", "archivedAt", "pinned", "fastMode", "fastModeSupported", "unread", "runtimeRecovery",
+        "archived", "archivedAt", "pinned", "fastMode", "fastModeSupported", "unread", "runtimeRecovery", "promptCache",
     ]
 
     private enum CodingKeys: String, CodingKey {

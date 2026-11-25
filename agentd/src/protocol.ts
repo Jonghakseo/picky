@@ -605,6 +605,7 @@ export const PickyAgentSessionSchema = z.object({
   // Present only while the daemon recovers, or has just recovered or given up
   // recovering, this Pickle's runtime. Cleared by the next accepted user input.
   runtimeRecovery: PickyRuntimeRecoverySchema.optional(),
+  promptCache: z.object({ usedAt: isoTimestamp, expiresAt: isoTimestamp, freeCompaction: z.boolean() }).optional(), // runtime/prompt-cache-lifetime.ts
 });
 
 export type PickyAgentSessionParsed = z.infer<typeof PickyAgentSessionSchema>;

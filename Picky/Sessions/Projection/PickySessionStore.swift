@@ -167,6 +167,7 @@ final class PickySessionStore {
             fastModeSupported: metadata.fastModeSupported,
             unread: metadata.unread,
             runtimeRecovery: metadata.runtimeRecovery,
+            promptCache: metadata.promptCache,
             pinned: metadata.pinned ?? false,
             archived: metadata.archived ?? false,
             archivedAt: metadata.archivedAt
@@ -237,7 +238,8 @@ final class PickySessionStore {
             archivedAt: metadata.archivedAt,
             pinned: metadata.pinned,
             lastRequest: metadata.lastRequest,
-            runtimeRecovery: metadata.runtimeRecovery
+            runtimeRecovery: metadata.runtimeRecovery,
+            promptCache: metadata.promptCache
         )
     }
 

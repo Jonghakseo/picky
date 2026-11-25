@@ -26,6 +26,8 @@ import { instrumentPromptCacheDiagnostics } from "./prompt-cache-diagnostics.js"
 import { waitOutOfflineModelRequests } from "./offline-model-wait.js";
 import { applyMainAgentNetworkPolicy } from "./main-agent-network-policy.js";
 import { applyMainAgentPromptCacheRetention } from "./main-agent-prompt-cache.js";
+import { trackPromptCacheLifetime, type PromptCacheWrite } from "./prompt-cache-lifetime.js";
+import { promptCacheEvent } from "./vcc-ko-free-compaction.js";
 import { logAgentd } from "../local-log.js";
 import { openPiSessionForResume } from "./pi-session-resume.js";
 import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
@@ -149,8 +151,11 @@ function applyPickyServiceOverrides(
   mainAgentThinkingLevel?: () => ThinkingLevel | undefined,
   longPromptCacheRetention?: boolean,
   onNetworkWait?: (errorMessage: string) => void,
+  onPromptCacheWrite?: (write: PromptCacheWrite) => void,
 ): void {
   keepPickyImageInputEnabled(services.settingsManager);
+  // Innermost of all: the cache lifetime depends on the retention the outer wrappers settle on.
+  if (onPromptCacheWrite) trackPromptCacheLifetime(services.modelRuntime, onPromptCacheWrite);
   // Innermost: it sees the retention the wrappers above it chose and each attempt the offline wait repeats.
   instrumentPromptCacheDiagnostics(services.modelRuntime, { sessionId });
   instrumentProviderStreamTiming(services.modelRuntime, { sessionId });
@@ -285,7 +290,7 @@ export class PiSdkRuntime implements AgentRuntime {
     const agentDir = this.options.agentDir ?? (this.options.getAgentDir ?? getAgentDir)();
     const customTools = this.customTools;
 
-    let liveSession: { readonly thinkingLevel: ThinkingLevel } | undefined;
+    let liveSession: { readonly thinkingLevel: ThinkingLevel; readonly extensionRunner: { getRegisteredCommands(): Array<{ name: string }> } } | undefined;
     const mainAgentThinkingLevel = liveThinkingLevelReader(this.options.mainAgentNetworkPolicy, () => liveSession, thinkingLevel);
     const createRuntime: CreateAgentSessionRuntimeFactory = async ({ cwd: runtimeCwd, sessionManager, sessionStartEvent }) => {
       // Pi re-enters this factory for the initial session and for every replacement (/new,
@@ -340,7 +345,7 @@ export class PiSdkRuntime implements AgentRuntime {
         services.settingsManager = SettingsManager.create(runtimeCwd, agentDir);
         services.diagnostics.push(...ownedServices.diagnostics);
       }
-      applyPickyServiceOverrides(services, sessionId, mainAgentThinkingLevel, this.options.longPromptCacheRetention, (errorMessage) => sessionHandle?.reportNetworkWait(errorMessage));
+      applyPickyServiceOverrides(services, sessionId, mainAgentThinkingLevel, this.options.longPromptCacheRetention, (errorMessage) => sessionHandle?.reportNetworkWait(errorMessage), (write) => sessionHandle?.reportPromptCache(promptCacheEvent(write, liveSession)));
       await refreshModelCatalog(services);
       // Picky defaults establish only a brand-new Pickle. Pi transcript restoration
       // is authoritative when resuming, including its model and thinking level.

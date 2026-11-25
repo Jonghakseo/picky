@@ -115,7 +115,8 @@ enum PickyHubTheme {
     enum Layout {
         static let sidebarWidth: CGFloat = 190
         static let minimumWindowSize = CGSize(width: 760, height: 560)
-        static let defaultWindowSize = CGSize(width: 1020, height: 720)
+        /// Tall enough that the sidebar shows all thirteen rows above its footer without scrolling.
+        static let defaultWindowSize = CGSize(width: 1020, height: 760)
         /// Main column measure. Content is centered and never wider than this.
         static let contentMaxWidth: CGFloat = 780
         /// Long statistics tables scroll locally so offscreen interactive cells

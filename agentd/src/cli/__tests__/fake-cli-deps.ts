@@ -51,7 +51,8 @@ export interface FakeOptions {
   mainAgent?: boolean;
   env?: NodeJS.ProcessEnv;
   stdin?: string;
-  now?: Date;
+  /** A fixed time, or a clock read on every call. */
+  now?: Date | (() => Date);
   connection?: { appVersion?: string; startedAt?: string };
 }
 
@@ -102,7 +103,7 @@ export async function runFakeCli(register: (program: Command, deps: CliDeps) => 
     },
     readStdin: async () => options.stdin ?? "",
     env: options.env ?? {},
-    now: () => options.now ?? new Date(),
+    now: () => (typeof options.now === "function" ? options.now() : options.now ?? new Date()),
     write: (text) => {
       run.out += text;
     },

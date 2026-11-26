@@ -1,8 +1,8 @@
 import type { Command } from "commander";
-import { PickyCliIdentitySchema, type EventEnvelope, type PickyMainAgentMessage } from "../protocol.js";
+import type { EventEnvelope, PickyMainAgentMessage } from "../protocol.js";
 import { formatAlarmTime } from "./alarm-time.js";
-import { readOptionalCliCallerContext } from "./caller-context.js";
 import { printResult, type CliDeps } from "./cli-deps.js";
+import { refuseRemoteCaller } from "./mac-origin.js";
 import { findPickle } from "./pickle-lookup.js";
 
 /** `picky main-log`, `picky stop`, `picky main-new`, and `picky open`: the main conversation and the app's own surface. */
@@ -77,29 +77,6 @@ function matchAppControlResult(event: EventEnvelope, commandId: string): AppCont
 
 async function runAppControl(deps: CliDeps, action: "open" | "stopMain" | "newMainConversation", target?: string): Promise<AppControlResult> {
   return await deps.send({ type: "runAppControl", action, ...(target !== undefined ? { target } : {}) }, matchAppControlResult, { timeoutMs: APP_CONTROL_TIMEOUT_MS });
-}
-
-/**
- * A request that began on the phone must not change what the Mac shows. Inside a Picky session, ask the daemon whether the current
- * turn is remote, and refuse when it is or when it cannot say. A context this process cannot read (one a nested agent inherited)
- * counts as no context.
- */
-async function refuseRemoteCaller(deps: CliDeps): Promise<void> {
-  let callerContext;
-  try {
-    callerContext = readOptionalCliCallerContext(deps.env);
-  } catch {
-    return;
-  }
-  if (!callerContext) return;
-  let remote: boolean;
-  try {
-    const event = await deps.send({ type: "whoami", callerContext }, (candidate, commandId) => (candidate.type === "cliIdentity" && candidate.commandId === commandId ? candidate : null), { timeoutMs: 12_000 });
-    remote = PickyCliIdentitySchema.parse(event.identity).remote === true;
-  } catch (error) {
-    deps.fail(`Could not confirm that this request began on the Mac, so nothing was opened: ${(error as Error).message}`, 1);
-  }
-  if (remote) deps.fail("This request began on the phone, so it does not change what the Mac shows. Nothing was opened.", 1);
 }
 
 function mainLogLine(message: PickyMainAgentMessage, name: string, now: Date): string {
@@ -197,7 +174,7 @@ Examples:
           if (error instanceof OpenTargetError) deps.fail(error.message, 64);
           throw error;
         }
-        await refuseRemoteCaller(deps);
+        await refuseRemoteCaller(deps, "nothing was opened");
         const link = target.kind === "link" ? target.link : `picky://pickle/${encodeURIComponent((await findPickle(deps, target.reference)).id)}`;
         const result = await runAppControl(deps, "open", link);
         printResult(deps, options.json, { action: result.action, target: link, handledBy: result.handledBy }, `Opened ${link}`);

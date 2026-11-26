@@ -177,7 +177,7 @@ Examples:
   $ picky mcp-add sentry '{"url":"https://mcp.sentry.dev/mcp"}'
   $ picky status
   $ picky pickle-show latest --messages
-  $ picky pickle-answer pickle-abc yes
+  $ picky pickle-answer pickle-abc --request req-1 yes
   $ picky pickle-wait pickle-abc --timeout 30m
   $ picky open meetings
   $ picky device snapshot --app com.apple.TextEdit
@@ -190,8 +190,10 @@ Environment:
 
 Naming a Pickle:
   Commands that take <pickle> accept its session id, latest (the most recently
-  active Pickle that is not archived), or its title (exact, else a part of it,
-  ignoring case). Several matches is an error that lists them.
+  active Pickle that is not archived, never the Pickle the call comes from), or
+  its title (exact, else a part of it, ignoring case). Several matches is an
+  error that lists them. An archived Pickle is named by its session id only;
+  \`picky pickle-list --archived\` lists them.
 
 Exit codes:
   0   success

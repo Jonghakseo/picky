@@ -54,7 +54,7 @@ describe("picky pickle-show", () => {
       "Waiting for an answer:",
     ]);
     expect(result.out).toContain("  1) Staging\n");
-    expect(result.out).toContain("Answer: picky pickle-answer p-1 <option or number>");
+    expect(result.out).toContain("Answer: picky pickle-answer p-1 --request req-1 <option or number>");
     expect(result.out).toContain("todo: 1/2 done; now: Shipping\n");
     expect(result.out).toContain("changed files: 12\n");
     expect(result.out).toContain("  and 2 more\n");
@@ -106,7 +106,7 @@ describe("picky pickle-answer", () => {
   it("sends the answer as the app would and prints what was answered", async () => {
     const result = await run(["pickle-answer", "p-1", "2"], { answerExtensionUi: ack });
     expect(result.frames.at(-1)).toEqual({ type: "answerExtensionUi", sessionId: "p-1", requestId: "req-1", value: "Production" });
-    expect(result.out).toBe("Answered req-1 of p-1: Production\n");
+    expect(result.out).toBe("Answered req-1 of p-1 (Which environment?): Production\n");
     const json = await run(["pickle-answer", "p-1", "--cancel", "--json"], { answerExtensionUi: ack });
     expect(JSON.parse(json.out)).toEqual({ schemaVersion: 1, id: "p-1", requestId: "req-1", answered: { cancelled: true } });
   });
@@ -131,9 +131,22 @@ describe("picky pickle-answer", () => {
     const caller = { bindingId: "b", sessionId: "p-1", piSessionId: "pi-1", generation: 0 };
     const self = await runFakeCli(registerPickleShowCommands, ["pickle-answer", "p-1", "1"], handlers, { env: { PICKY_CLI_CONTEXT: JSON.stringify(caller), PI_SESSION_ID: "pi-1" } });
     expect(self.failure).toEqual({ code: 1, message: "A Pickle cannot answer its own question." });
-    // A context this process cannot read (inherited by a nested agent) is not the same session.
+    // A process the Pickle started (a subagent) inherits its binding, or only its daemon's session id: still the same Pickle.
     const inherited = await runFakeCli(registerPickleShowCommands, ["pickle-answer", "p-1", "1"], handlers, { env: { PICKY_CLI_CONTEXT: JSON.stringify(caller), PI_SESSION_ID: "pi-other" } });
-    expect(inherited.failure).toBeUndefined();
-    expect([...nothing.frames, ...vault.frames, ...self.frames].map((frame) => frame.type)).not.toContain("answerExtensionUi");
+    expect(inherited.failure).toEqual({ code: 1, message: "A Pickle cannot answer its own question." });
+    const owned = await runFakeCli(registerPickleShowCommands, ["pickle-answer", "p-1", "1"], handlers, { env: { PICKY_AGENTD_SESSION_ID: "p-1" } });
+    expect(owned.failure).toEqual({ code: 1, message: "A Pickle cannot answer its own question." });
+    const other = await runFakeCli(registerPickleShowCommands, ["pickle-answer", "p-1", "1"], handlers, { env: { PICKY_AGENTD_SESSION_ID: "p-other" } });
+    expect(other.failure).toBeUndefined();
+    expect([...nothing.frames, ...vault.frames, ...self.frames, ...inherited.frames, ...owned.frames].map((frame) => frame.type)).not.toContain("answerExtensionUi");
+  });
+
+  it("answers only the question --request names, and prints the one pending now when it changed", async () => {
+    const pinned = await run(["pickle-answer", "p-1", "--request", "req-1", "1"], { answerExtensionUi: ack });
+    expect(pinned.frames.at(-1)).toMatchObject({ type: "answerExtensionUi", requestId: "req-1", value: "Staging" });
+    const stale = await run(["pickle-answer", "p-1", "--request", "req-0", "1"], { answerExtensionUi: ack });
+    expect(stale.failure?.code).toBe(1);
+    expect(stale.failure?.message).toContain("Question req-1 (select): Which environment?");
+    expect(stale.frames.map((frame) => frame.type)).not.toContain("answerExtensionUi");
   });
 });

@@ -89,12 +89,12 @@ describe("picky pickle-create --model", () => {
     ...overrides,
   });
 
-  it("creates the Pickle empty without desktop context, sets the model and level, names it, then sends the instructions", async () => {
+  it("creates the Pickle empty without desktop context, names it, sets the model and level, then sends the instructions", async () => {
     const result = await runFakeCli(registerCreate, ["pickle-create", "Refactor", "--instructions", "Split the file", "--model", "Claude Opus 4.1", "--thinking", "high"], handlers());
-    expect(result.frames.map((frame) => frame.type)).toEqual(["listMainAgentModels", "createPickleFromExternal", "setSessionModel", "setSessionThinkingLevel", "renamePickle", "controlPickle"]);
+    expect(result.frames.map((frame) => frame.type)).toEqual(["listMainAgentModels", "createPickleFromExternal", "renamePickle", "setSessionModel", "setSessionThinkingLevel", "controlPickle"]);
     // A blank Pickle: the daemon starts no turn for it, so the first request it makes already uses the chosen model.
     expect(result.frames[1]).toMatchObject({ empty: true, captureContext: false });
-    expect(result.frames[4]).toEqual({ type: "renamePickle", sessionId: "p-new", title: "Refactor" });
+    expect(result.frames[2]).toEqual({ type: "renamePickle", sessionId: "p-new", title: "Refactor" });
     expect(result.frames[5]).toEqual({ type: "controlPickle", pickleAction: "followUp", sessionId: "p-new", text: "Split the file" });
     expect(result.out).toBe("Created Pickle (session=p-new)\nModel: anthropic/claude-opus-4-1  Thinking: high\n");
   });
@@ -111,12 +111,13 @@ describe("picky pickle-create --model", () => {
     }
   });
 
-  it("names the Pickle and the failed step, and says the instructions were not sent", async () => {
-    const result = await runFakeCli(registerCreate, ["pickle-create", "T", "--instructions", "I", "--model", "Claude Opus 4.1"], handlers({
+  it("leaves a named Pickle when a later step fails, and says what to run instead of creating it again", async () => {
+    const result = await runFakeCli(registerCreate, ["pickle-create", "T", "--instructions", "I", "--model", "Claude Opus 4.1", "--thinking", "high"], handlers({
       setSessionModel: () => new PickyCliServerError("runtime", "The model is not available"),
     }));
     expect(result.failure?.code).toBe(1);
-    expect(result.failure?.message).toBe("Created Pickle p-new, but setting the model and thinking level failed: The model is not available. The instructions were not sent; send them with `picky pickle-followup p-new --stdin`.");
+    expect(result.failure?.message).toBe("Created Pickle p-new, but setting the model and thinking level failed: The model is not available. The instructions were not sent. Instead of creating it again, run `picky pickle-model p-new --model anthropic/claude-opus-4-1 --thinking high`, then send the instructions with `picky pickle-followup p-new --stdin`.");
+    expect(result.frames.map((frame) => frame.type)).toContain("renamePickle");
     expect(result.frames.map((frame) => frame.type)).not.toContain("controlPickle");
   });
 });

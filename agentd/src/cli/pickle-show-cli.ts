@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import type { DockGroup, PickyAgentSession, PickyExtensionUiRequest, PickySessionMessage } from "../protocol.js";
 import { sliceUtf16Safe } from "../domain/safe-truncate.js";
 import { formatAlarmTime } from "./alarm-time.js";
-import { readOptionalCliCallerContext } from "./caller-context.js";
+import { readCallerSession } from "./caller-context.js";
 import { clip, matchAck, oneLine, printResult, type CliDeps } from "./cli-deps.js";
 import { AnswerInputError, answerHint, buildAnswerValue, describeQuestion } from "./pickle-answer.js";
 import { pickleQueue, type PickleQueue } from "./pickle-cli.js";
@@ -261,6 +261,7 @@ Examples:
     .command("pickle-answer <pickle> [answer...]")
     .description("Answer the question a Pickle waits on. <pickle> is a session id, latest, or a title.")
     .option("-q, --question <key=value>", "Answer one question of a form with several; repeat it for each question, and repeat a key for several checkboxes", (value: string, previous: string[] = []) => [...previous, value])
+    .option("--request <id>", "Answer only if this is still the question pending (the id pickle-show prints), not one asked since")
     .option("--cancel", "Dismiss the question without an answer")
     .option("--json", "Emit { schemaVersion: 1, id, requestId, answered } to stdout")
     .addHelpText("after", `
@@ -274,15 +275,15 @@ The answer depends on the question (\`picky pickle-show <pickle>\` prints it):
 An answer that does not fit prints the question with its options (exit 64).
 Approvals Picky itself asks for (a Vault use, a Gmail action) are answered in
 Picky, on the Pickle's card or the phone, not here. A Pickle cannot answer its
-own question.
+own question, and neither can a process it started (a subagent).
 
 Examples:
-  $ picky pickle-answer pickle-abc yes
+  $ picky pickle-answer pickle-abc --request req-1 yes
   $ picky pickle-answer latest 2
   $ picky pickle-answer pickle-abc -q target=staging -q checks=lint -q checks=tests
   $ picky pickle-answer pickle-abc --cancel
 `)
-    .action(async (reference: string, answers: string[], options: { question?: string[]; cancel?: boolean; json?: boolean }) => {
+    .action(async (reference: string, answers: string[], options: { question?: string[]; request?: string; cancel?: boolean; json?: boolean }) => {
       await deps.run(async () => {
         const session = await findPickle(deps, reference);
         const request = session.pendingExtensionUiRequest;
@@ -291,6 +292,9 @@ Examples:
           deps.fail(`Pickle ${session.id} waits for an approval Picky asks the user for (${request.presentation.code}). Answer it in Picky, on the Pickle's card or the phone; the CLI does not answer it.`, 1);
         }
         if (callerSessionId(deps.env) === session.id) deps.fail("A Pickle cannot answer its own question.", 1);
+        if (options.request !== undefined && options.request !== request.id) {
+          deps.fail([`Pickle ${session.id} no longer waits on ${options.request}; it asks this now:`, "", ...describeQuestion(request)].join("\n"), 1);
+        }
         let built;
         try {
           built = buildAnswerValue(request, { answers, questions: options.question ?? [], cancel: options.cancel === true });
@@ -299,16 +303,19 @@ Examples:
           throw error;
         }
         await deps.send({ type: "answerExtensionUi", sessionId: session.id, requestId: request.id, value: built.value }, matchAck, { timeoutMs: ANSWER_TIMEOUT_MS });
-        printResult(deps, options.json, { id: session.id, requestId: request.id, answered: built.value }, `Answered ${request.id} of ${session.id}: ${built.display}`);
+        printResult(deps, options.json, { id: session.id, requestId: request.id, answered: built.value }, answeredLine(session.id, request, built.display));
       });
     });
 }
 
-/** The Pickle this CLI runs inside, when its context can be read. An unreadable context counts as none. */
+/** The Pickle this call comes from: its own shell or a process it started. */
 function callerSessionId(env: NodeJS.ProcessEnv): string | undefined {
-  try {
-    return readOptionalCliCallerContext(env)?.sessionId;
-  } catch {
-    return undefined;
-  }
+  const caller = readCallerSession(env);
+  return caller.inside ? caller.sessionId : undefined;
+}
+
+/** `Answered <request> of <pickle> (<question>): <answer>`, the question left out when it has no words. */
+function answeredLine(sessionId: string, request: PickyExtensionUiRequest, answer: string): string {
+  const words = oneLine(request.title || request.prompt || "");
+  return `Answered ${request.id} of ${sessionId}${words ? ` (${clip(words, 80)})` : ""}: ${answer}`;
 }

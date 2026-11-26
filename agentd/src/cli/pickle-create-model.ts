@@ -20,8 +20,9 @@ import {
 
 /**
  * `picky pickle-create --model/--thinking`. The daemon cannot start a Pickle on a chosen model, so the CLI does what a user does in
- * the dock: it creates the Pickle empty (as `--empty` does, without desktop context), sets the model and thinking level, names it,
- * and sends the instructions as its first message.
+ * the dock: it creates the Pickle empty (as `--empty` does, without desktop context), names it, sets the model and thinking level,
+ * and sends the instructions as its first message. Naming comes first so a Pickle a later step leaves behind has its title in the
+ * dock.
  */
 
 /** Each step after creation acts on the new Pickle's runtime, which may still be starting. */
@@ -98,18 +99,29 @@ async function runSteps(
   worktree: PickleWorktree | undefined,
   createdAck: ExternalEntryAck,
 ): Promise<void> {
-  const step = async <T>(name: string, sent: "no" | "unknown", action: () => Promise<T>): Promise<T> => {
+  const step = async <T>(name: string, remedy: string, action: () => Promise<T>): Promise<T> => {
     try {
       return await action();
     } catch (error) {
-      const instructionsState = sent === "no"
-        ? `The instructions were not sent; send them with \`picky pickle-followup ${sessionId} --stdin\`.`
-        : `The instructions may not have been sent; check with \`picky pickle-show ${sessionId} --messages\`.`;
-      throw new CreationStepError(`Created Pickle ${sessionId}, but ${name} failed: ${(error as Error).message}. ${instructionsState}`);
+      throw new CreationStepError(`Created Pickle ${sessionId}, but ${name} failed: ${(error as Error).message}. ${remedy}`);
     }
   };
-  await step("setting the model and thinking level", "no", () => applySessionRuntimeChoice(deps, sessionId, choice));
-  await step("naming it", "no", () => deps.send({ type: "renamePickle", sessionId, title }, matchPickleSessionUpdated, { timeoutMs: STEP_TIMEOUT_MS }));
+  const sendInstructions = `\`picky pickle-followup ${sessionId} --stdin\``;
+  const setChoice = [
+    choice.model ? `--model ${choice.model.provider}/${choice.model.modelId}` : undefined,
+    choice.thinkingLevel ? `--thinking ${choice.thinkingLevel}` : undefined,
+  ].filter(Boolean).join(" ");
+  const setModel = `\`picky pickle-model ${sessionId} ${setChoice}\``;
+  await step(
+    "naming it",
+    `The instructions were not sent. Instead of creating it again, name it with \`picky pickle-rename ${sessionId} <title>\`, set the model with ${setModel}, then send the instructions with ${sendInstructions}.`,
+    () => deps.send({ type: "renamePickle", sessionId, title }, matchPickleSessionUpdated, { timeoutMs: STEP_TIMEOUT_MS }),
+  );
+  await step(
+    "setting the model and thinking level",
+    `The instructions were not sent. Instead of creating it again, run ${setModel}, then send the instructions with ${sendInstructions}.`,
+    () => applySessionRuntimeChoice(deps, sessionId, choice),
+  );
   const ack = withWorktree({
     ...createdAck,
     ...(choice.model ? { model: `${choice.model.provider}/${choice.model.modelId}` } : {}),
@@ -119,7 +131,7 @@ async function runSteps(
   const details = options.json ? [] : [runtimeLine, ...worktreeLines(worktree, options.json)];
   const followUp = { type: "controlPickle", pickleAction: "followUp", sessionId, text: instructions };
   if (!options.wait) {
-    await step("sending the instructions", "unknown", () => deps.send(followUp, matchPickleSessionUpdated, { timeoutMs: STEP_TIMEOUT_MS }));
+    await step("sending the instructions", `The instructions may not have been sent; check with \`picky pickle-show ${sessionId} --messages\`.`, () => deps.send(followUp, matchPickleSessionUpdated, { timeoutMs: STEP_TIMEOUT_MS }));
     printCreated(deps, ack, undefined, options.json, details);
     return;
   }

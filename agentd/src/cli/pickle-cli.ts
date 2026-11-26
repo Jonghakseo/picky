@@ -4,6 +4,7 @@ import { isFinalSessionStatus } from "../domain/session-status.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt, parseAlarmDuration } from "./alarm-time.js";
 import { clip, matchAck, matchPickleSessionUpdated, oneLine, printResult, type CliDeps } from "./cli-deps.js";
 import { findPickle } from "./pickle-lookup.js";
+import { PickyCliServerError } from "./ws-client.js";
 import { CliTextInputError, textFromArgumentOrStdin } from "./text-input.js";
 
 /**
@@ -16,6 +17,7 @@ const RUNTIME_ACTION_TIMEOUT_MS = 60_000;
 /** The first answer of `pickle-followup --wait`: a sleeping Pickle's daemon has to start. */
 const FOLLOW_UP_WAIT_ACK_TIMEOUT_MS = 60_000;
 const QUEUE_TEXT_MAX_CHARS = 200;
+const DELAYED_ACTION_MISSING = "Scheduled follow-ups need the delayed action plugin. Install it in Picky's Hub (Plugins > Extensions), then run this again.";
 
 export interface PickleTerminalResult {
   id: string;
@@ -40,6 +42,16 @@ export async function findSteerablePickle(deps: CliDeps, reference: string, acti
     deps.fail(`Pickle session ${target.id} is archived; restore it from the Picky dock or with \`picky pickle-unarchive ${target.id}\` before sending a ${action}.`, 1);
   }
   return target;
+}
+
+/** A command the daemon carries out through the delayed action plugin, with one line for when the plugin is missing. */
+async function sendDelayedActionCommand(deps: CliDeps, frame: { type: string; [key: string]: unknown }): Promise<void> {
+  try {
+    await deps.send(frame, matchAck, { timeoutMs: RUNTIME_ACTION_TIMEOUT_MS });
+  } catch (error) {
+    if (error instanceof PickyCliServerError && error.code === "delayedActionUnavailable") deps.fail(DELAYED_ACTION_MISSING, 1);
+    throw error;
+  }
 }
 
 async function sendPickleInput(deps: CliDeps, type: "steer" | "followUp", sessionId: string, text: string): Promise<void> {
@@ -115,7 +127,8 @@ export function registerPickleInputCommands(program: Command, deps: CliDeps): vo
     .option("--json", "With --wait: { schemaVersion: 1, id, status, reply }. With --at or --in: { schemaVersion: 1, id, dueAt }")
     .addHelpText("after", `
 A scheduled follow-up is kept by the Pickle and shows in \`picky pickle-queue\`,
-where it can be cancelled or sent at once. --wait cannot be combined with --at or --in.
+where it can be cancelled or sent at once. --at and --in need the delayed action
+plugin (Hub > Plugins > Extensions). --wait cannot be combined with --at or --in.
 
 Examples:
   $ picky pickle-followup pickle-abc "production 환경으로 다시"
@@ -127,12 +140,14 @@ Examples:
       await run(async () => {
         if (options.wait && deps.isMainAgent()) deps.fail("pickle-followup --wait cannot be called from the Picky main agent; Picky reports the Pickle's completion to you", 64);
         if (options.wait && (options.at !== undefined || options.in !== undefined)) deps.fail("--wait cannot be combined with --at or --in", 64);
-        const now = deps.now();
-        const delayMs = cliInput(deps, () => scheduledDelayMs(options, now));
+        // Checked before anything is read, and counted again just before sending: the daemon counts the delay from then.
+        const scheduled = cliInput(deps, () => scheduledDelayMs(options, deps.now())) !== undefined;
         const text = await readText(deps, argument, options.stdin);
         const target = await findSteerablePickle(deps, reference, "follow-up");
-        if (delayMs !== undefined) {
-          await deps.send({ type: "scheduleMessage", sessionId: target.id, text, delayMs }, matchAck, { timeoutMs: RUNTIME_ACTION_TIMEOUT_MS });
+        if (scheduled) {
+          const now = deps.now();
+          const delayMs = cliInput(deps, () => scheduledDelayMs(options, now))!;
+          await sendDelayedActionCommand(deps, { type: "scheduleMessage", sessionId: target.id, text, delayMs });
           const dueAt = new Date(now.getTime() + delayMs).toISOString();
           printResult(deps, options.json, { id: target.id, dueAt }, `Scheduled a follow-up for ${target.id} at ${formatAlarmTime(dueAt, now)}`);
           return;
@@ -215,7 +230,7 @@ Examples:
     .command("pickle-queue <pickle>")
     .description("List what waits for a Pickle: queued steers and follow-ups, and scheduled messages. <pickle> is a session id, latest, or a title.")
     .option("--cancel <item-id>", "Remove one queued input or cancel one scheduled message")
-    .option("--send-now <item-id>", "Send one queued follow-up or scheduled message now (a queued steer cannot be)")
+    .option("--send-now <item-id>", "Send one scheduled message now, or move one queued follow-up ahead so the Pickle takes it at its next step (a queued steer cannot be)")
     .option("--clear", "Remove every queued steer and follow-up; scheduled messages stay")
     .option("--json", "Emit { schemaVersion: 1, id, queuedSteers, queuedFollowUps, scheduledMessages } to stdout")
     .addHelpText("after", `
@@ -238,7 +253,8 @@ Examples:
           return;
         }
         const { frame, line } = queueAction(deps, session, options);
-        await deps.send(frame, matchAck, { timeoutMs: RUNTIME_ACTION_TIMEOUT_MS });
+        if (frame.type === "cancelScheduledMessage" || frame.type === "sendScheduledMessageNow") await sendDelayedActionCommand(deps, frame);
+        else await deps.send(frame, matchAck, { timeoutMs: RUNTIME_ACTION_TIMEOUT_MS });
         const itemId = options.cancel ?? options.sendNow;
         printResult(deps, options.json, { id: session.id, action: frame.type, ...(itemId !== undefined ? { itemId } : {}) }, line);
       });
@@ -297,5 +313,5 @@ function queueAction(deps: CliDeps, session: PickyAgentSession, options: QueueOp
   }
   if (scheduled) return { frame: { type: "sendScheduledMessageNow", sessionId, scheduledId: itemId }, line: `Sent scheduled message ${itemId} to ${sessionId} now` };
   if (!followUp) deps.fail(`${itemId} is a queued steer; it is sent at the Pickle's next steering point and cannot be sent now`, 64);
-  return { frame: { type: "sendQueuedFollowUpNow", sessionId, itemId }, line: `Sent queued follow-up ${itemId} to ${sessionId} now` };
+  return { frame: { type: "sendQueuedFollowUpNow", sessionId, itemId }, line: `Moved queued follow-up ${itemId} of ${sessionId} ahead; the Pickle takes it at its next step` };
 }

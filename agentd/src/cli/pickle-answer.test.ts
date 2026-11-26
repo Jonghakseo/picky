@@ -39,6 +39,19 @@ describe("buildAnswerValue", () => {
     expect(answer(request, ["a", "branch", "preview"]).value).toEqual({ value: { target: "a branch preview" } });
   });
 
+  it("sends a text answer trimmed, as the app does", () => {
+    const request = form([{ id: "note", type: "text", prompt: "Note" }]);
+    expect(answer(request, ["  ship", "it  "])).toEqual({ value: { value: { note: "ship it" } }, display: "ship it" });
+  });
+
+  it("reads a checkbox's unquoted words as one option first, and accepts at most one answer that is not an option", () => {
+    const request = form([{ id: "checks", type: "checkbox", prompt: "Checks", options: [{ value: "tests", label: "Run tests" }, { value: "lint", label: "Lint" }] }]);
+    expect(answer(request, ["Run", "tests"]).value).toEqual({ value: { checks: ["tests"] } });
+    expect(answer(request, ["lint", "1", "docs"]).value).toEqual({ value: { checks: ["lint", "tests", "docs"] } });
+    expect(() => answer(request, ["Write", "docs"])).toThrow(/at most one answer that is not an option[\s\S]*1\) Run tests/);
+    expect(() => answer(request, [], ["checks=a", "checks=b"])).toThrow(/at most one answer that is not an option/);
+  });
+
   it("keys a form of several questions by id or position and fills unanswered optional ones with empty values", () => {
     const request = form([
       { type: "checkbox", prompt: "Checks", options: [{ value: "lint", label: "Lint" }, { value: "test", label: "Tests" }], allowOther: false },

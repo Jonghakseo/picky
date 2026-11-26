@@ -51,9 +51,16 @@ describe("picky open", () => {
 
     const local = await runFakeCli(registerMainCommands, ["open", "meetings"], { ...handlers, whoami: identity(false) }, { env: insidePickle });
     expect(local.frames.map((frame) => frame.type)).toEqual(["whoami", "runAppControl"]);
-    // A context inherited from another Pi session is no context: nothing to ask.
-    const inherited = await runFakeCli(registerMainCommands, ["open"], handlers, { env: { ...insidePickle, PI_SESSION_ID: "pi-nested" } });
-    expect(inherited.frames).toEqual([{ type: "runAppControl", action: "open", target: "picky://hub" }]);
+    // A process the Pickle started (a subagent) asks with the binding it inherited, and is refused when it has none to ask with.
+    const inherited = await runFakeCli(registerMainCommands, ["open"], { ...handlers, whoami: identity(true) }, { env: { ...insidePickle, PI_SESSION_ID: "pi-nested" } });
+    expect(inherited.failure?.code).toBe(1);
+    expect(inherited.frames.map((frame) => frame.type)).toEqual(["whoami"]);
+    const unbound = await runFakeCli(registerMainCommands, ["open"], handlers, { env: { PICKY_AGENTD_SESSION_ID: "p-1" } });
+    expect(unbound.failure).toEqual({ code: 1, message: "Could not confirm that this request began on the Mac, so nothing was opened: this process has no Picky session binding to ask with." });
+    expect(unbound.frames).toEqual([]);
+    // A terminal or a script is not asked.
+    const outside = await runFakeCli(registerMainCommands, ["open"], handlers);
+    expect(outside.frames).toEqual([{ type: "runAppControl", action: "open", target: "picky://hub" }]);
   });
 
   it("prints the app's error and exits 64 for a target it cannot read", async () => {

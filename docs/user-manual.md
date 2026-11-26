@@ -989,7 +989,9 @@ Extension notices show up to four lines or 180 characters; **Expand** shows the 
 
 ### 8.13 Tool History viewer
 
-Click a tool/activity summary in a Pickle card to open **Tool History** in a separate window. Tool History helps inspect what the Pickle actually did. Its toolbar searches the calls (`Cmd + F`) and filters them by category or to **Failures only**. The record survives Picky restarts, and the menu beside the title switches between **This turn** and **Whole conversation**.
+An open activity summary in a Pickle card lists its tool calls, one line each. Click a line, or the presence line of a running turn, to open that call in the side panel beside the card, the same panel `Cmd + R` uses for reports. The panel shows the call's command or arguments, a line of facts (exit code, lines read, matches, diff size), and what the call produced, with notes Pi wrote for the model turned into those facts. The up and down buttons, or `Option + Up` and `Option + Down`, step through the block's calls; `Esc` or `Cmd + W` closes the panel. When there is no room beside the card, the calls open in the **Tool History** window instead, and the panel's window button (**Open in Tool History**) moves them there. A block whose calls are not stored shows a count per kind of tool; clicking it opens the window.
+
+The **Tool History** window helps inspect what the Pickle actually did. Its toolbar searches the calls (`Cmd + F`) and filters them by category or to **Failures only**. The record survives Picky restarts, and the menu beside the title switches between **This turn** and **Whole conversation**.
 
 It can show:
 

@@ -979,7 +979,7 @@ struct PickyConversationCardViewTests {
         #expect(presentation.actionLabel == L10n.t("hud.compact.running"))
     }
 
-    @Test func promptCacheExpiryNoticeOffersFreeCompactionOnlyOnceTheCacheLapsedOnAnIdleHalfFullContext() {
+    @Test func promptCacheExpiryNoticeOffersFreeCompactionOnlyOnceTheCacheLapsedOnAnIdleMostlyFullContext() {
         let usedAt = Date(timeIntervalSince1970: 1_800_000_000)
         let cache = PickyPromptCacheState(usedAt: usedAt, expiresAt: usedAt.addingTimeInterval(300), freeCompaction: true)
         let long = PickyContextUsage(tokens: 142_000, contextWindow: 200_000, percent: 71)
@@ -998,13 +998,13 @@ struct PickyConversationCardViewTests {
         #expect(offer?.phase == .offer)
         #expect(offer?.tokenText == "142k")
 
-        // Still cached, compaction would call the model, under half the window or unknown, busy, or closed by the user.
+        // Still cached, compaction would call the model, under 60% of the window or unknown, busy, or closed by the user.
         #expect(presentation(now: usedAt.addingTimeInterval(299)) == nil)
         #expect(presentation(cache: PickyPromptCacheState(usedAt: usedAt, expiresAt: cache.expiresAt, freeCompaction: false)) == nil)
         #expect(presentation(usage: PickyContextUsage(tokens: 60_000, contextWindow: 200_000, percent: 30)) == nil)
-        #expect(presentation(usage: PickyContextUsage(tokens: 300_000, contextWindow: 1_000_000, percent: 30)) == nil)
-        #expect(presentation(usage: PickyContextUsage(tokens: 100_000, contextWindow: 200_000, percent: nil))?.phase == .offer)
-        #expect(presentation(usage: PickyContextUsage(tokens: 99_999, contextWindow: 200_000, percent: nil)) == nil)
+        #expect(presentation(usage: PickyContextUsage(tokens: 590_000, contextWindow: 1_000_000, percent: 59)) == nil)
+        #expect(presentation(usage: PickyContextUsage(tokens: 120_000, contextWindow: 200_000, percent: nil))?.phase == .offer)
+        #expect(presentation(usage: PickyContextUsage(tokens: 119_999, contextWindow: 200_000, percent: nil)) == nil)
         #expect(presentation(usage: PickyContextUsage(tokens: nil, contextWindow: 200_000, percent: nil)) == nil)
         #expect(presentation(cache: nil) == nil)
         #expect(presentation(status: .running, lastSummary: "Working") == nil)

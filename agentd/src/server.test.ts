@@ -2029,6 +2029,94 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
+  it("tells a client that asks what the main agent is doing: its name, whether it works, and the question it waits on", async () => {
+    const { ws } = await connectWithHello();
+    ws.send(JSON.stringify({ id: "cmd-main-status", protocolVersion: PROTOCOL_VERSION, type: "getMainAgentStatus" }));
+    await expect(waitForEvent(ws, "mainAgentStatus")).resolves.toMatchObject({ commandId: "cmd-main-status", name: supervisor.mainAgentDisplayName(), working: false, tasks: [], decisions: [] });
+
+    vi.spyOn(supervisor, "mainActiveActivity").mockReturnValue({ kind: "thinking" });
+    vi.spyOn(supervisor, "mainPendingExtensionUi").mockReturnValue({ id: "main-ui-1", sessionId: "picky-main", method: "askUserQuestion", title: "Which branch?", createdAt: "2026-11-26T00:00:00.000Z" });
+    ws.send(JSON.stringify({ id: "cmd-main-status-busy", protocolVersion: PROTOCOL_VERSION, type: "getMainAgentStatus" }));
+    const busy = await waitForEvent(ws, "mainAgentStatus");
+    expect(busy).toMatchObject({ commandId: "cmd-main-status-busy", working: true, pendingQuestion: { requestId: "main-ui-1", method: "askUserQuestion", title: "Which branch?", askedAt: "2026-11-26T00:00:00.000Z" } });
+    ws.close();
+  });
+
+  it("carries an app control request to the app that holds appControl and returns its answer", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-app-control", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["appControl"] }));
+    await waitForRegisteredCapability("appControl");
+    const abortMainAgent = vi.spyOn(supervisor, "abortMainAgent");
+    const cli = await connectWithHello();
+
+    cli.ws.send(JSON.stringify({ id: "cmd-open", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "open", target: "picky://pickle/session-1" }));
+    const request = await waitForEvent(app.ws, "appControlRequested");
+    expect(request).toMatchObject({ action: "open", target: "picky://pickle/session-1" });
+    if (request.type !== "appControlRequested") throw new Error("expected an app control request");
+    app.ws.send(JSON.stringify({ id: "cmd-complete-open", protocolVersion: PROTOCOL_VERSION, type: "completeAppControl", requestId: request.requestId }));
+    await expect(waitForEvent(cli.ws, "appControlResult")).resolves.toMatchObject({ commandId: "cmd-open", action: "open", handledBy: "app" });
+
+    // The app's refusal reaches the CLI with the app's code.
+    cli.ws.send(JSON.stringify({ id: "cmd-open-gone", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "open", target: "picky://pickle/gone" }));
+    const refused = await waitForEvent(app.ws, "appControlRequested");
+    if (refused.type !== "appControlRequested") throw new Error("expected an app control request");
+    app.ws.send(JSON.stringify({ id: "cmd-complete-gone", protocolVersion: PROTOCOL_VERSION, type: "completeAppControl", requestId: refused.requestId, errorCode: "APP_CONTROL_TARGET_NOT_FOUND", errorMessage: "No Pickle with that id" }));
+    await expect(waitForEvent(cli.ws, "error")).resolves.toMatchObject({ commandId: "cmd-open-gone", code: "APP_CONTROL_TARGET_NOT_FOUND", message: "No Pickle with that id" });
+
+    // With the app there, stopping is the app's: it settles its speech and sends the abort itself.
+    cli.ws.send(JSON.stringify({ id: "cmd-stop", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "stopMain" }));
+    const stop = await waitForEvent(app.ws, "appControlRequested");
+    if (stop.type !== "appControlRequested") throw new Error("expected an app control request");
+    expect(stop).toMatchObject({ action: "stopMain" });
+    expect("target" in stop).toBe(false);
+    app.ws.send(JSON.stringify({ id: "cmd-complete-stop", protocolVersion: PROTOCOL_VERSION, type: "completeAppControl", requestId: stop.requestId }));
+    await expect(waitForEvent(cli.ws, "appControlResult")).resolves.toMatchObject({ commandId: "cmd-stop", handledBy: "app" });
+    expect(abortMainAgent).not.toHaveBeenCalled();
+    app.ws.close();
+    cli.ws.close();
+  });
+
+  it("stops and resets the main agent itself when no desktop app is connected, and refuses to open a window", async () => {
+    const abortMainAgent = vi.spyOn(supervisor, "abortMainAgent");
+    const { ws } = await connectWithHello();
+
+    ws.send(JSON.stringify({ id: "cmd-stop-alone", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "stopMain" }));
+    await expect(waitForEvent(ws, "appControlResult")).resolves.toMatchObject({ commandId: "cmd-stop-alone", action: "stopMain", handledBy: "daemon" });
+    expect(abortMainAgent).toHaveBeenCalledTimes(1);
+
+    // A new conversation without the app is the daemon's reset, announced to every client like `resetMainAgent`.
+    ws.send(JSON.stringify({ id: "cmd-new-alone", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "newMainConversation" }));
+    await expect(waitForEvent(ws, "mainMessagesSnapshot")).resolves.toMatchObject({ messages: [] });
+    await expect(waitForEvent(ws, "appControlResult")).resolves.toMatchObject({ commandId: "cmd-new-alone", action: "newMainConversation", handledBy: "daemon" });
+
+    ws.send(JSON.stringify({ id: "cmd-open-alone", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "open", target: "picky://hub/meetings" }));
+    await expect(waitForEvent(ws, "error")).resolves.toMatchObject({ commandId: "cmd-open-alone", code: "APP_CONTROL_UNAVAILABLE" });
+
+    // A request that does not fit its action is refused before anything is asked or stopped.
+    ws.send(JSON.stringify({ id: "cmd-open-nothing", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "open" }));
+    await expect(waitForEvent(ws, "error")).resolves.toMatchObject({ commandId: "cmd-open-nothing", code: "APP_CONTROL_TARGET_REQUIRED" });
+    ws.send(JSON.stringify({ id: "cmd-stop-target", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "stopMain", target: "picky://hub" }));
+    await expect(waitForEvent(ws, "error")).resolves.toMatchObject({ commandId: "cmd-stop-target", code: "APP_CONTROL_TARGET_UNEXPECTED" });
+    expect(abortMainAgent).toHaveBeenCalledTimes(1);
+    ws.close();
+  });
+
+  it("falls back to the daemon's own stop when the app leaves before it answers", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-app-control", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["appControl"] }));
+    await waitForRegisteredCapability("appControl");
+    const abortMainAgent = vi.spyOn(supervisor, "abortMainAgent");
+    const cli = await connectWithHello();
+
+    cli.ws.send(JSON.stringify({ id: "cmd-stop-leaving", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "stopMain" }));
+    await waitForEvent(app.ws, "appControlRequested");
+    app.ws.close();
+
+    await expect(waitForEvent(cli.ws, "appControlResult")).resolves.toMatchObject({ commandId: "cmd-stop-leaving", handledBy: "daemon" });
+    expect(abortMainAgent).toHaveBeenCalledTimes(1);
+    cli.ws.close();
+  });
+
   it("round-trips list, get, and set settings commands through the settings-capable app", async () => {
     const app = await connectWithHello();
     app.ws.send(JSON.stringify({
@@ -2934,6 +3022,30 @@ describe("AgentdServer", () => {
       expect.objectContaining({ title: "CLI pickle", instructions: "do the thing", cwd: tmpdir(), notifyMainOnCompletion: false, notifyMacOSOnCompletion: false }),
     );
     expect(runtimeCreate).toHaveBeenCalledWith(expect.anything(), { cwd: tmpdir(), sessionId: expect.any(String), sessionName: "CLI pickle" });
+    ws.close();
+  });
+
+  it("createPickleFromExternal with empty asks the Host for a blank Pickle: nothing is sent to it, and its placeholders are dropped", async () => {
+    const host = await withCreationHost();
+    const { ws } = await connectWithHello();
+    ws.send(JSON.stringify({
+      id: "cmd-cli-empty",
+      protocolVersion: PROTOCOL_VERSION,
+      type: "createPickleFromExternal",
+      title: "Untitled Pickle",
+      instructions: "(empty pickle session)",
+      empty: true,
+      captureContext: false,
+      cwd: tmpdir(),
+      group: "Research",
+      notifyMacOSOnCompletion: true,
+    }));
+    const ack = await waitForEvent(ws, "externalEntryAck");
+    expect(ack).toMatchObject({ commandId: "cmd-cli-empty", kind: "createPickle" });
+    if (ack.type === "externalEntryAck") expect(ack.sessionId).toBeDefined();
+    expect(host.requests).toMatchObject([{ empty: true, cwd: tmpdir(), group: "Research", notifyMainOnCompletion: false, notifyMacOSOnCompletion: true }]);
+    expect(host.requests[0]?.title).toBeUndefined();
+    expect(host.requests[0]?.instructions).toBeUndefined();
     ws.close();
   });
 

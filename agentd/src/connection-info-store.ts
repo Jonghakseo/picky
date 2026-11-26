@@ -21,6 +21,8 @@ const PickyAgentdConnectionInfoSchema = z.object({
   appSupportDir: z.string().min(1),
   defaultCwd: z.string().min(1),
   startedAt: z.string().datetime({ offset: true }),
+  /** The version of the app that started the Host (`PICKY_APP_VERSION`), for `picky status`. Absent when nothing passed one. */
+  appVersion: z.string().min(1).max(100).optional(),
 });
 
 export type PickyAgentdConnectionInfo = z.infer<typeof PickyAgentdConnectionInfoSchema>;

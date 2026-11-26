@@ -1,0 +1,9 @@
+{
+  "id": "event-app-control-requested",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-26T00:00:00.000Z",
+  "type": "appControlRequested",
+  "requestId": "app-control-1",
+  "action": "open",
+  "target": "picky://pickle/session-0f9d3a52"
+}

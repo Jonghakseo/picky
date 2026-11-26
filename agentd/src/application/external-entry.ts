@@ -6,6 +6,8 @@ export interface ExternalEntryPayload {
   text?: string;
   title?: string;
   instructions?: string;
+  /** A blank Pickle: nothing is sent to it, and it names itself. */
+  empty?: boolean;
   captureContext: boolean;
   cwd?: string;
   group?: string;
@@ -19,6 +21,11 @@ export function chosenCompletionNotifications(payload: ExternalEntryPayload): { 
     ...(payload.notifyMainOnCompletion !== undefined ? { notifyMainOnCompletion: payload.notifyMainOnCompletion } : {}),
     ...(payload.notifyMacOSOnCompletion !== undefined ? { notifyMacOSOnCompletion: payload.notifyMacOSOnCompletion } : {}),
   };
+}
+
+/** What an external creation asks the Host for: a blank Pickle (its placeholder title and instructions stop here), or a title and the first instructions. */
+export function externalPickleContent(payload: ExternalEntryPayload): { empty: true } | { title: string; instructions: string } {
+  return payload.empty ? { empty: true } : { title: payload.title!, instructions: payload.instructions! };
 }
 
 /** A context capture the app has been asked for and not answered yet. */

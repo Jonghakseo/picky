@@ -87,6 +87,54 @@ struct PickySettingsControlHandlerTests {
         #expect(appearanceStore.mode == .dark)
     }
 
+    /// `picky settings-set text.size 120`: saved, then handed to the scale every window follows,
+    /// whose store does not listen for the save notification. A size the Hub's menu lacks changes nothing.
+    @MainActor
+    @Test func settingTheTextSizeSavesItAndScalesTheLiveStore() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-text-size-control-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("project", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let settingsStore = PickySettingsStore(appSupportRoot: root)
+        var initialSettings = PickySettings.defaults(appSupportRoot: root, seedDefaultWorkspace: false)
+        initialSettings.defaultCwd = project.path
+        initialSettings.mainAgentCwd = project.path
+        initialSettings.worktreeParent = project.path
+        initialSettings.fontScales.app = 1.0
+        try settingsStore.save(initialSettings)
+        // A recorder, not the app's store: its scale is shared by every view, including other tests' renders.
+        var shownScales: [Double] = []
+
+        let handler = PickySettingsControlHandler(
+            settingsStore: settingsStore,
+            mutationCoordinator: PickySettingsMutationCoordinator(store: settingsStore),
+            applyDockVisibility: { _, _ in },
+            applyFontScale: { shownScales.append($0) }
+        )
+        let result = try await handler.handle(PickySettingsRequest(
+            requestId: "text-size", action: .set, key: "text.size", value: .string("120"), toggle: false, displayId: nil, caller: "mainAgent"))
+
+        #expect(try #require(result.objectValue)["value"] == .string("120"))
+        #expect(settingsStore.load().fontScales.app == 1.2)
+        #expect(shownScales == [1.2])
+
+        do {
+            _ = try await handler.handle(PickySettingsRequest(
+                requestId: "text-size", action: .set, key: "text.size", value: .string("150"), toggle: false, displayId: nil, caller: nil))
+            Issue.record("Expected a text size outside the menu to be refused")
+        } catch let error as PickySettingsCLIExposureError {
+            #expect(error.code == "SETTINGS_VALUE_INVALID")
+        }
+        #expect(settingsStore.load().fontScales.app == 1.2)
+        #expect(shownScales == [1.2])
+
+        // A key that is not the text size leaves the scale alone, and is saved like the rest.
+        _ = try await handler.handle(PickySettingsRequest(
+            requestId: "notify", action: .set, key: "notifications.notifyOnFailed", value: .string("toggle"), toggle: true, displayId: nil, caller: "mainAgent"))
+        #expect(settingsStore.load().notifications.notifyOnFailed == !initialSettings.notifications.notifyOnFailed)
+        #expect(shownScales == [1.2])
+    }
+
     // MARK: - ui.theme
 
     @MainActor

@@ -52,6 +52,15 @@ final class PickyAppFontScaleStore: ObservableObject {
         NotificationCenter.default.post(name: .pickyAppFontScaleDidChange, object: nil)
     }
 
+    /// Shows a scale something else already saved (`picky settings-set text.size`), without saving it again.
+    func adopt(_ savedScale: Double) {
+        let clamped = PickyFontScales.clampedApp(savedScale)
+        guard clamped != scale else { return }
+        Self.staticScale = clamped
+        scale = clamped
+        NotificationCenter.default.post(name: .pickyAppFontScaleDidChange, object: nil)
+    }
+
     private func persist(_ value: Double) {
         persistence.enqueue { $0.fontScales.app = value }
     }

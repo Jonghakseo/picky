@@ -1,0 +1,6 @@
+{
+  "id": "cmd-complete-app-control",
+  "protocolVersion": "2026-08-25",
+  "type": "completeAppControl",
+  "requestId": "app-control-1"
+}

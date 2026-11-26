@@ -148,6 +148,8 @@ struct PickyAgentDaemonLauncherTests {
         #expect(UUID(uuidString: appRunID) != nil)
         // A Host the launcher starts again in the same app run must carry the same id.
         #expect(configuration.environment["PICKY_APP_RUN_ID"] == appRunID)
+        // The app's version reaches the Host for `picky status`, and is left out when the bundle has none.
+        #expect(runner.launchedConfiguration?.environment["PICKY_APP_VERSION"] == AppBundleConfiguration.stringValue(forKey: "CFBundleShortVersionString"))
         #expect(runner.launchedConfiguration?.environment["PICKY_MAIN_AGENT_THINKING_LEVEL"] == "medium")
         #expect(runner.launchedConfiguration?.environment["PICKY_AGENTD_RUNTIME"] == "mock")
         #expect(try String(contentsOf: temp.appendingPathComponent("Logs/agentd.stdout.log")).contains("ready"))

@@ -1,0 +1,9 @@
+{
+  "id": "event-app-control-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-26T00:00:00.000Z",
+  "type": "appControlResult",
+  "commandId": "cmd-run-app-control",
+  "action": "open",
+  "handledBy": "app"
+}

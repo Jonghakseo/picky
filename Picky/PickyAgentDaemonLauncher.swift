@@ -321,6 +321,8 @@ struct PickyAgentDaemonConfiguration: Equatable {
         env["PICKY_AGENTD_TOKEN"] = token
         env["PICKY_AGENTD_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
         env["PICKY_APP_RUN_ID"] = Self.appRunID
+        // The Host writes it into agentd-connection.json as `appVersion`, which `picky status` shows.
+        env["PICKY_APP_VERSION"] = AppBundleConfiguration.stringValue(forKey: "CFBundleShortVersionString")
         env["PICKY_APP_SUPPORT_DIR"] = appSupportRoot.path
         let resolvedPi = PickyPiInstallation.resolve(
             preferences: PickyPiInstallationPreferences(binaryPath: piBinaryPath, codingAgentDir: piCodingAgentDir),

@@ -25,7 +25,15 @@ function flatSession(id: string, updatedAt: string, extra: Record<string, unknow
 
 async function seedFlatPickles(supportDir: string): Promise<void> {
   const store = new SessionStore(supportDir);
-  await store.save({ ...flatSession("session-flat", "2026-05-02T00:00:00.000Z"), logs: ["manual pickle: a Pickle of the primary's own home"] });
+  await store.save({
+    ...flatSession("session-flat", "2026-05-02T00:00:00.000Z"),
+    logs: ["manual pickle: a Pickle of the primary's own home"],
+    messages: [
+      { id: "m1", kind: "user_text", createdAt: "2026-05-01T00:00:00.000Z", text: "first ask" },
+      { id: "m2", kind: "agent_activity", createdAt: "2026-05-01T00:00:01.000Z", text: "ran tools" },
+      { id: "m3", kind: "agent_text", createdAt: "2026-05-01T00:00:02.000Z", text: "the answer" },
+    ],
+  } as never);
   await store.save({ ...flatSession("session-flat-archived", "2026-05-03T00:00:00.000Z"), logs: ["manual pickle: a Pickle of the primary's own home"], archived: true, archivedAt: "2026-05-03T00:00:00.000Z" });
 }
 
@@ -87,6 +95,12 @@ describe("the CLI's Pickle commands through the Host", () => {
     const followed = await cli.request({ type: "controlPickle", pickleAction: "followUp", sessionId: "session-child-1", text: "keep going" }, 120_000);
     expect(followed.session).toMatchObject({ id: "session-child-1" });
     await expect(cli.request({ type: "controlPickle", pickleAction: "steer", sessionId: "session-child-1" })).rejects.toThrow("steer requires text");
+
+    // `picky pickle-show --messages`: the daemon that holds the Pickle adds the end of its conversation (what was said, not the
+    // activity lines), which a plain read leaves out.
+    const tail = ((await cli.request({ type: "getPickle", sessionId: "session-flat", messages: 5 })).session as { messages: Array<{ kind: string; text?: string }> }).messages;
+    expect(tail.map((message) => [message.kind, message.text])).toEqual([["user_text", "first ask"], ["agent_text", "the answer"]]);
+    expect(((await cli.request({ type: "getPickle", sessionId: "session-flat", messages: 1 })).session as { messages: unknown[] }).messages).toHaveLength(1);
 
     // A stopped Pickle: nothing runs, so an abort is done, and reading it starts nothing.
     expect(await runningChildren(control)).toEqual(["session-child-1"]);

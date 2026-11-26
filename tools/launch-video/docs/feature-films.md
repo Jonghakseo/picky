@@ -167,23 +167,54 @@
 
 ## 9. 소리
 
-**내레이션 계정(정해야 함).** ElevenLabs 키는 셋이 있다.
+### 내레이션 계정 (정해야 함)
 
-| 계정 | 요금제 | 판단 |
+ElevenLabs 키는 셋이 있다. 요금제는 2026-11-26에 API(`/v1/user`)로 확인했다.
+
+| 계정 | API가 답한 요금제 | 판단 |
 |---|---|---|
-| 개인(unqocn@gmail.com) | Free | 상업용으로 쓸 수 없고, API로 Voice Library 목소리를 쓸 수 없다. 기본 목소리 21개에는 한국어로 검증된 것이 없다 |
-| 회사(orbitlab.example). 셸의 `ELEVENLABS_API_KEY`가 이 계정이다 | PAYG | 개인 제품 영상에 쓰지 않는다 |
-| chc(second-account@example.com) | PAYG | Picky에 써도 되는 계정인지 확인 필요 |
+| 개인(unqocn@gmail.com) | `free` | 유료 구독으로 올려야 쓸 수 있다. 기본 목소리 21개에는 한국어로 검증된 것이 없다 |
+| 회사(orbitlab.example). 셸의 `ELEVENLABS_API_KEY`가 이 계정이다 | `payg` | 개인 제품 영상에 쓰지 않는다 |
+| chc(second-account@example.com) | `payg` | Picky에 써도 되는 계정인지, 유료 구독이 있는지 확인 필요 |
 
-- 무료 요금제에는 상업용 라이선스가 없다: [Can I publish the content I generate on the platform?](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform)
-- Voice Library 목소리는 무료 요금제에서 API로 쓸 수 없다: [Voice Library](https://elevenlabs.io/docs/eleven-creative/voices/voice-library/)
+- 무료 요금제에는 상업용 라이선스가 없고, 유료 구독 기간에 만든 소리만 상업용으로 쓸 수 있다. 구독이 끝나도 그 기간에 만든 것은 계속 쓸 수 있다: [Can I publish the content I generate on the platform?](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform)
+- PAYG는 구독 없이 선불로 쓰는 방식이고 무료 요금제에도 붙는다. 목소리 수 같은 제한은 구독 요금제를 따른다: [Pay As You Go](https://elevenlabs.io/docs/overview/administration/pay-as-you-go). `payg`로 나온 두 계정에 유료 구독이 있는지는 API 응답만으로 알 수 없다.
+- Voice Library 목소리는 무료 요금제에서 API로 쓸 수 없다: [Voice Library](https://elevenlabs.io/docs/eleven-creative/voices/voice-library/). 한국어 원어민 목소리는 여기에 있다.
+- 베타로 표시된 모델로 만든 소리는 유료 구독이어도 상업용으로 쓸 수 없다(같은 문서). 최종 내레이션을 만들 때 고른 모델이 베타인지 확인한다.
 - 네 편의 한국어 원고는 1,000자 안팎이다. 다시 만드는 몫과 영어판까지 4,000자면 된다.
 
-계정이 정해지면 같은 문장을 한국어 목소리 세 개로 만들어 듣고 고른다. 그 전까지는 macOS의 한국어 음성으로 임시 내레이션을 만들어 장면 길이를 잡는다. 임시 음성은 최종본에 남기지 않는다.
+계정이 정해지면 같은 문장을 한국어 목소리 세 개로 만들어 듣고 고른다.
 
-**배경음악.** 런칭 영상의 Mixkit 조건(brief 8절)과 같은 조건의 잔잔한 곡을 후보로 모아 듣고 고른다. ElevenLabs Music으로 길이에 맞춰 만드는 방법도 있다. 유료 요금제에서만 상업용으로 쓸 수 있다([API 가격](https://elevenlabs.io/pricing/api)).
+### 임시 내레이션 (2026-11-26)
 
-믹스는 런칭 영상과 같이 -14 LUFS. 배경음악은 내레이션이 있는 동안 더 낮춘다.
+macOS의 한국어 음성(Yuna Premium)으로 원고를 읽혀 장면 길이를 쟀다. 최종본에는 남기지 않는다.
+
+| 편 | 전체 길이 | 말하는 시간 | 구성표보다 늦게 시작한 줄 |
+|---|---|---|---|
+| A | 58초 | 42초 | 한 줄(0:07)이 1.2초 |
+| B | 54초 | 33초 | 없음 |
+| C | 55초 | 32초 | 없음(0.4초 이하) |
+| D | 55초 | 36초 | 엔드 카드가 1.8초 |
+
+구성표의 시간으로 네 편 모두 60초 안에 들어온다. 가장 긴 줄은 A의 인증 정보 설명(12초)이다.
+
+### 배경음악 후보 (2026-11-26)
+
+Mixkit의 [Stock Music Free License](https://mixkit.co/license/#musicFree) 곡이다(조건은 brief 8절). 잔잔한 분류(Calm, Corporate, Ambient 등)의 118곡에서 12곡을 받아 재고, 성격이 다른 다섯을 남겼다. 파일은 `public/audio/candidates/calm/`에 있다(git에 넣지 않는다).
+
+| # | 곡 | 작곡 | Mixkit 분류 | 길이 | BPM | 초당 소리 | 밝기 | 강약 폭 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Infinity | Arulo | Corporate Music | 103초 | 112 | 2.6회 | 1547Hz | 4.5 LU |
+| 2 | Lo-Fi 04 | Lily J | Corporate Music | 164초 | 108 | 2.5회 | 572Hz | 2.0 LU |
+| 3 | Piano Reflections | Ahjay Stelino | Corporate Music | 199초 | 123 | 2.1회 | 692Hz | 3.8 LU |
+| 4 | Close Up | Michael Ramir C. | Corporate Music | 95초 | 103 | 5.2회 | 1328Hz | 4.1 LU |
+| 5 | Romantic 05 | Lily J | Underscore | 112초 | 118 | 4.4회 | 1160Hz | 4.1 LU |
+
+초당 소리는 소리가 새로 시작되는 횟수, 밝기는 스펙트럼 중심, 강약 폭은 EBU R128의 LRA다. 수치일 뿐이고 분위기는 판단하지 못했다. 듣는 곳: `build/launch-video/review/feature-films/index.html`(곡만 듣기, A편 임시 내레이션 아래에 깐 것 듣기, 네 편 대본 듣기). 내레이션 아래의 음악은 14 LU 낮게 깔았다.
+
+ElevenLabs Music으로 길이에 맞춰 만드는 방법도 있다. 유료 요금제(Starter 이상)에서만 상업용으로 쓸 수 있다([API 가격](https://elevenlabs.io/pricing/api)).
+
+마스터의 음량은 런칭 영상과 같이 -14 LUFS로 맞춘다.
 
 ## 10. 제작 단계
 

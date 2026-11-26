@@ -835,6 +835,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 stopMain: { [weak self] in await self?.companionManager.cancelMainTurn(source: .cli) ?? false },
                 startNewMainConversation: { [weak self] in
                     guard let manager = self?.companionManager else { return (false, nil) }
+                    // A reset in progress makes `resetMainAgentSession` return false at once, with no error of its own.
+                    if manager.isResettingMainAgentSession {
+                        return (false, "Picky is already starting a new main conversation.")
+                    }
                     return (await manager.resetMainAgentSession(), manager.directMessageError)
                 }
             ),

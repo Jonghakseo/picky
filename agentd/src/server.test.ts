@@ -2117,6 +2117,48 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
+  it("fails a request the app does not answer in time, without stopping the main agent itself", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-app-control", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["appControl"] }));
+    await waitForRegisteredCapability("appControl");
+    const abortMainAgent = vi.spyOn(supervisor, "abortMainAgent");
+    const cli = await connectWithHello();
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      cli.ws.send(JSON.stringify({ id: "cmd-stop-slow", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "stopMain" }));
+      await waitForEvent(app.ws, "appControlRequested");
+      await vi.advanceTimersByTimeAsync(20_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await expect(waitForEvent(cli.ws, "error")).resolves.toMatchObject({ commandId: "cmd-stop-slow", code: "APP_CONTROL_TIMEOUT" });
+    expect(abortMainAgent).not.toHaveBeenCalled();
+    app.ws.close();
+    cli.ws.close();
+  });
+
+  it("neither stops nor resets the main agent itself for a request pending when the daemon stops", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-app-control", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["appControl"] }));
+    await waitForRegisteredCapability("appControl");
+    const abortMainAgent = vi.spyOn(supervisor, "abortMainAgent");
+    const resetMainAgent = vi.spyOn(supervisor, "resetMainAgent");
+    const cli = await connectWithHello();
+
+    cli.ws.send(JSON.stringify({ id: "cmd-stop-closing", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "stopMain" }));
+    cli.ws.send(JSON.stringify({ id: "cmd-new-closing", protocolVersion: PROTOCOL_VERSION, type: "runAppControl", action: "newMainConversation" }));
+    await waitForEvent(app.ws, "appControlRequested");
+    await waitForEvent(app.ws, "appControlRequested");
+    await server.stop();
+    await sleep(50);
+    expect(abortMainAgent).not.toHaveBeenCalled();
+    expect(resetMainAgent).not.toHaveBeenCalled();
+
+    server = new AgentdServer({ port: 0, token: "test-token", supervisor });
+    port = await server.start();
+  });
+
   it("round-trips list, get, and set settings commands through the settings-capable app", async () => {
     const app = await connectWithHello();
     app.ws.send(JSON.stringify({

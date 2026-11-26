@@ -1,6 +1,6 @@
 # Launch video
 
-The Picky launch film (60 s and a 20 s cut, Korean and English), built in code with [Remotion](https://www.remotion.dev). It is not a screen recording. Real 4K shots of Picky running in a macOS VM are joined by a camera, a drawn pointer, type, music and sound effects. The concept, look, and shot-by-shot plan are in [docs/brief.md](docs/brief.md); read it before changing a scene.
+The Picky launch film (60 s and a 20 s cut, Korean and English), built in code with [Remotion](https://www.remotion.dev). It is not a screen recording. Real 4K shots of Picky running in a macOS VM are joined by a camera, a drawn pointer, type, music and sound effects. The concept, look, and shot-by-shot plan are in [docs/brief.md](docs/brief.md); read it before changing a scene. Four narrated feature films, one feature each, are planned on the same project and look: their scripts and what is real, rendered, or drawn in each are in [docs/feature-films.md](docs/feature-films.md). None of them is built yet.
 
 This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 

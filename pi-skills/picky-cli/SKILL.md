@@ -51,7 +51,7 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
   - Use `--notify-main on|off` and/or `--notify-macos on|off` only when the user asks how this Pickle should report completion (`main` = report to Main Picky, `macos` = macOS notification). An omitted one takes the new-Pickle default in Settings.
   - Use `picky pickle-create --empty` only when the user asks for a blank Pickle. It runs nothing until its first message, so it takes no `--wait`.
   - Long instructions: `--instructions-file <path>`, or `--instructions -` to read them from standard input. Do not paste a long brief into the command line.
-  - `--model <name>` and/or `--thinking <level>` start the Pickle on a chosen model and thinking level, only when the user asks for one (`picky model-list` lists the names). Picky then creates the Pickle blank, names it, sets them, and sends the instructions as its first message, without desktop context.
+  - `--model <name>` and/or `--thinking <level>` start the Pickle on a chosen model and thinking level, only when the user asks for one. A Pickle takes the models enabled in Picky's settings (`picky pickle-model <pickle>` prints them); a name outside them is refused. Picky then creates the Pickle blank, names it, sets them, and sends the instructions as its first message, without desktop context.
 
 - `picky pickle-list` lists Pickle sessions currently shown in the Picky dock.
 

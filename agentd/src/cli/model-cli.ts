@@ -29,6 +29,28 @@ export function resolveModelName(name: string, models: readonly PickyMainAgentMo
   throw new ModelChoiceError(`No model matches "${name}". Models:\n${known.length > 0 ? known.map(describeModel).join("\n") : "(none)"}`);
 }
 
+/**
+ * The model `name` means for one Pickle. A Pickle whose session has a model scope (the models enabled in Picky's settings) takes
+ * only those, whatever else is signed in; without a scope it takes any model.
+ */
+export function resolveSessionModel(name: string, snapshot: Pick<RuntimeOptionsSnapshot, "models" | "allModels">): PickyMainAgentModelOption {
+  if (snapshot.models.length === 0) return resolveModelName(name, snapshot.allModels ?? []);
+  try {
+    return resolveModelName(name, snapshot.models);
+  } catch (error) {
+    if (!(error instanceof ModelChoiceError) || error.message.startsWith("Several")) throw error;
+    throw new ModelChoiceError(`"${name}" is not one of the models enabled for Pickles in Picky's settings. Models:\n${snapshot.models.map(describeModel).join("\n")}`);
+  }
+}
+
+export async function fetchSessionRuntimeOptions(deps: Pick<CliDeps, "send">, sessionId: string): Promise<RuntimeOptionsSnapshot> {
+  return await deps.send(
+    { type: "listSessionRuntimeOptions", sessionId },
+    (event, commandId) => (event.type === "sessionRuntimeOptionsSnapshot" && event.requestId === commandId ? event : null),
+    { timeoutMs: RUNTIME_ACTION_TIMEOUT_MS },
+  );
+}
+
 function modelNames(model: PickyMainAgentModelOption): string[] {
   return [model.pattern, `${model.provider}/${model.modelId}`, model.modelId, model.displayName].map((value) => value.toLowerCase());
 }
@@ -113,13 +135,9 @@ interface PickleModelOptions {
 async function runPickleModel(deps: CliDeps, reference: string, options: PickleModelOptions): Promise<void> {
   if (options.fast !== undefined && deps.isMainAgent()) deps.fail("Fast mode costs more, so only the user changes it; --fast is not available from the Picky main agent", 64);
   const session = await findPickle(deps, reference);
-  const snapshot: RuntimeOptionsSnapshot = await deps.send(
-    { type: "listSessionRuntimeOptions", sessionId: session.id },
-    (event, commandId) => (event.type === "sessionRuntimeOptionsSnapshot" && event.requestId === commandId ? event : null),
-    { timeoutMs: RUNTIME_ACTION_TIMEOUT_MS },
-  );
+  const snapshot = await fetchSessionRuntimeOptions(deps, session.id);
   const { model, thinkingLevel, fast } = choiceInput(deps, () => ({
-    model: options.model === undefined ? undefined : resolveModelName(options.model, snapshot.models, snapshot.allModels ?? []),
+    model: options.model === undefined ? undefined : resolveSessionModel(options.model, snapshot),
     thinkingLevel: options.thinking === undefined ? undefined : resolveThinkingLevel(options.thinking, snapshot.thinkingLevels),
     fast: options.fast === undefined ? undefined : parseFastOption(options.fast),
   }));
@@ -155,7 +173,7 @@ function printRuntimeOptions(deps: CliDeps, session: PickyAgentSession, snapshot
 export function registerModelCommands(program: Command, deps: CliDeps): void {
   program
     .command("model-list")
-    .description("List the models Picky can use: what settings-set mainAgent.model and pickleAgent.model, pickle-model --model, and pickle-create --model take.")
+    .description("List the models Picky can use: what settings-set mainAgent.model and pickleAgent.model take. A Pickle takes the ones enabled in Picky's settings, which picky pickle-model <pickle> prints.")
     .option("--json", "Emit { schemaVersion: 1, models } to stdout")
     .addHelpText("after", `
 Output: one model per line, "<pattern>\\t<display name>", and "\\tfast" when the

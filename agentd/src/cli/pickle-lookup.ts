@@ -1,12 +1,12 @@
 import type { DockGroup, EventEnvelope, PickyAgentSession } from "../protocol.js";
-import { readCallerSession } from "./caller-context.js";
+import { callerSessionId } from "./caller-context.js";
 import { matchPickleSessionUpdated, type CliDeps } from "./cli-deps.js";
-import { ambiguousPickleMessage, pickleNotFoundMessage, resolvePickleReference } from "./pickle-reference.js";
+import { ambiguousPickleMessage, latestIsCallerMessage, pickleNotFoundMessage, resolvedReferenceNote, resolvePickleReference, type PickleReferenceResult } from "./pickle-reference.js";
 import { PickyCliServerError } from "./ws-client.js";
 
 /** Finding the Pickle a `<pickle>` argument names (`pickle-reference.ts`), through the daemon. */
 
-type LookupDeps = Pick<CliDeps, "send" | "isMainAgent" | "fail" | "env">;
+type LookupDeps = Pick<CliDeps, "send" | "isMainAgent" | "fail" | "env" | "note">;
 type PickleSessionsSnapshotEvent = Extract<EventEnvelope, { type: "pickleSessionsSnapshot" }>;
 
 export async function fetchSessionSnapshot(deps: Pick<CliDeps, "send">): Promise<PickleSessionsSnapshotEvent> {
@@ -32,21 +32,22 @@ export function isPickleNotFoundError(error: unknown): error is PickyCliServerEr
   return error instanceof PickyCliServerError && /not found|does not have a Pickle/i.test(error.message);
 }
 
-/** The Pickle the call comes from, which `latest` never names. */
-function callerSessionId(deps: Pick<CliDeps, "env">): string | undefined {
-  const caller = readCallerSession(deps.env);
-  return caller.inside ? caller.sessionId : undefined;
-}
-
 /**
  * Resolves `reference` from a list of sessions, failing with exit 1 for no match (`Pickle session not found: <arg>`, and how
- * archived Pickles are named) or several (`<id>\t<title>` lines).
+ * archived Pickles are named), several (`<id>\t<title>` lines), or `latest` naming the caller's own Pickle. A Pickle named by
+ * `latest` or a title is told on standard error before the command acts on it.
  */
-export function pickFromList(deps: Pick<CliDeps, "fail" | "env">, reference: string, sessions: readonly PickyAgentSession[]): PickyAgentSession {
-  const result = resolvePickleReference(reference, sessions, callerSessionId(deps));
-  if (result.kind === "found") return result.session;
+export function pickFromList(deps: Pick<CliDeps, "fail" | "env" | "note">, reference: string, sessions: readonly PickyAgentSession[]): PickyAgentSession {
+  const result = resolvePickleReference(reference, sessions, callerSessionId(deps.env));
+  if (result.kind === "none") deps.fail(pickleNotFoundMessage(reference), 1);
+  return foundOrFail(deps, reference, result);
+}
+
+function foundOrFail(deps: Pick<CliDeps, "fail" | "note">, reference: string, result: Exclude<PickleReferenceResult<PickyAgentSession>, { kind: "none" }>): PickyAgentSession {
   if (result.kind === "ambiguous") deps.fail(ambiguousPickleMessage(reference, result.candidates), 1);
-  deps.fail(pickleNotFoundMessage(reference), 1);
+  if (result.kind === "self") deps.fail(latestIsCallerMessage(result.session.id), 1);
+  if (result.session.id !== reference) deps.note(resolvedReferenceNote(reference, result.session));
+  return result.session;
 }
 
 /**
@@ -74,9 +75,8 @@ export async function findPickle(deps: LookupDeps, reference: string, options: {
  */
 export async function findByReferenceAfterMiss(deps: LookupDeps, reference: string, original: PickyCliServerError): Promise<PickyAgentSession> {
   const sessions = (await fetchSessionSnapshot(deps)).sessions.filter((session) => session.id !== reference);
-  const result = resolvePickleReference(reference, sessions, callerSessionId(deps));
-  if (result.kind === "found") return result.session;
-  if (result.kind === "ambiguous") deps.fail(ambiguousPickleMessage(reference, result.candidates), 1);
+  const result = resolvePickleReference(reference, sessions, callerSessionId(deps.env));
+  if (result.kind !== "none") return foundOrFail(deps, reference, result);
   throw new PickyCliServerError(original.code, `${original.message.replace(/\.$/, "")}. Archived Pickles are named by session id; \`picky pickle-list --archived\` lists them.`, original.commandId);
 }
 

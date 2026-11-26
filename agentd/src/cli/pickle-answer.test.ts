@@ -37,6 +37,9 @@ describe("buildAnswerValue", () => {
     expect(answer(request, ["Production"])).toEqual({ value: { value: { target: "prd" } }, display: "Production" });
     // allowOther is not false: free text is the answer.
     expect(answer(request, ["a", "branch", "preview"]).value).toEqual({ value: { target: "a branch preview" } });
+    // With --question it is not positional: two values are two choices, which a radio does not take.
+    expect(() => answer(request, [], ["target=a", "target=b"])).toThrow(/takes one choice/);
+    expect(answer(request, [], ["target=2"]).value).toEqual({ value: { target: "prd" } });
   });
 
   it("sends a text answer trimmed, as the app does", () => {
@@ -50,6 +53,8 @@ describe("buildAnswerValue", () => {
     expect(answer(request, ["lint", "1", "docs"]).value).toEqual({ value: { checks: ["lint", "tests", "docs"] } });
     expect(() => answer(request, ["Write", "docs"])).toThrow(/at most one answer that is not an option[\s\S]*1\) Run tests/);
     expect(() => answer(request, [], ["checks=a", "checks=b"])).toThrow(/at most one answer that is not an option/);
+    // The app's selection is a set: a choice given twice is sent once, in the order first given.
+    expect(answer(request, ["lint", "2", "1", "lint"]).value).toEqual({ value: { checks: ["lint", "tests"] } });
   });
 
   it("keys a form of several questions by id or position and fills unanswered optional ones with empty values", () => {

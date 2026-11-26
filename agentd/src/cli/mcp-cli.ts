@@ -96,7 +96,11 @@ To keep it but stop using it, use \`picky mcp-disable <name>\`.
     .action(async (name: string, options: { yes?: boolean; json?: boolean }) => {
       await run(async () => {
         if (!options.yes) {
-          if (!(await listServers()).servers.some((server) => server.name === name)) deps.fail(`No MCP server named "${name}" in mcp.json`, 1);
+          if (!(await listServers()).servers.some((server) => server.name === name)) {
+            const errorMessage = `No MCP server named "${name}" in mcp.json`;
+            if (options.json) deps.write(`${JSON.stringify({ schemaVersion: 1, name, removed: false, errorCode: "notFound", errorMessage }, null, 2)}\n`);
+            deps.fail(errorMessage, 1);
+          }
           if (options.json) deps.write(`${JSON.stringify({ schemaVersion: 1, name, removed: false, needsConfirmation: true }, null, 2)}\n`);
           else deps.write(`Would remove MCP server "${name}" from Pi's shared mcp.json (Pi in the terminal uses it too). Run again with --yes to remove it.\n`);
           return;
@@ -136,7 +140,7 @@ To keep it but stop using it, use \`picky mcp-disable <name>\`.
 
   program
     .command("mcp-login <name>")
-    .description("Sign in to an MCP server that asks for it. Picky opens the server's authorization page in the browser and waits up to 5 minutes for the sign-in to finish.")
+    .description("Sign in to an MCP server that asks for it. Picky opens the server's authorization page in the browser and waits up to 5 minutes for the sign-in to finish. Refused for a request that began on the phone, and inside a Picky session with no binding to ask with.")
     .option("--json", "Emit { schemaVersion: 1, ...the daemon's result } to stdout")
     .action(async (name: string, options: { json?: boolean }) => {
       await run(async () => {

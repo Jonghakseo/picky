@@ -32,6 +32,11 @@ function fail(message: string, code: number): never {
   throw new PickyCliExitError(message, code);
 }
 
+/** POSIX single quotes, so the title in a printed command can be pasted into a shell as one argument. */
+function shellQuote(value: string): string {
+  return `'${value.split("'").join(`'\\''`)}'`;
+}
+
 /** A step after the Pickle exists failed: name it, the Pickle, and whether the instructions went out. */
 class CreationStepError extends Error {}
 
@@ -114,7 +119,7 @@ async function runSteps(
   const setModel = `\`picky pickle-model ${sessionId} ${setChoice}\``;
   await step(
     "naming it",
-    `The instructions were not sent. Instead of creating it again, name it with \`picky pickle-rename ${sessionId} <title>\`, set the model with ${setModel}, then send the instructions with ${sendInstructions}.`,
+    `The instructions were not sent. Instead of creating it again, name it with \`picky pickle-rename ${sessionId} ${shellQuote(title)}\`, set the model with ${setModel}, then send the instructions with ${sendInstructions}.`,
     () => deps.send({ type: "renamePickle", sessionId, title }, matchPickleSessionUpdated, { timeoutMs: STEP_TIMEOUT_MS }),
   );
   await step(

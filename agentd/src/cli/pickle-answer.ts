@@ -76,7 +76,9 @@ function buildFormAnswer(request: PickyExtensionUiRequest, input: AnswerInput): 
   if (questions.length === 0) throw inputError(request, "The form has no questions");
   const keys = questions.map(questionKey);
   const given = new Map<string, string[]>();
-  if (questions.length === 1 && input.questions.length === 0) {
+  // Positional: one question answered without --question.
+  const positional = questions.length === 1 && input.questions.length === 0;
+  if (positional) {
     if (input.answers.length > 0) given.set(keys[0]!, [...input.answers]);
   } else {
     if (input.answers.length > 0) throw inputError(request, "This form has several questions: answer each with --question <key>=<value>");
@@ -93,7 +95,7 @@ function buildFormAnswer(request: PickyExtensionUiRequest, input: AnswerInput): 
   questions.forEach((question, index) => {
     const key = keys[index]!;
     const answers = given.get(key) ?? [];
-    const { answer, shown } = answerQuestion(request, question, key, answers, questions.length === 1);
+    const { answer, shown } = answerQuestion(request, question, key, answers, positional);
     if (question.required !== false && !isSatisfied(answer)) throw inputError(request, `Question "${key}" needs an answer`);
     value[key] = answer;
     if (shown) display.push(questions.length === 1 ? shown : `${key}=${shown}`);
@@ -119,12 +121,14 @@ function answerQuestion(request: PickyExtensionUiRequest, question: Question, ke
       const words = answers.filter((answer) => answer.trim());
       // Positional words split by the shell are first read as one unquoted label ("Run tests").
       const whole = positional && words.length > 1 ? matchChoice(words.join(" "), options) : undefined;
-      const chosen = (whole ? [whole] : words.map((answer) => {
+      const matched = (whole ? [whole] : words.map((answer) => {
         const option = matchChoice(answer, options);
         if (option) return option;
         if (allowOther) return { value: answer.trim(), label: answer.trim(), other: true };
         throw inputError(request, `"${answer}" is not one of the options of "${key}"`);
       })) as Array<QuestionOption & { other?: boolean }>;
+      // The app's selection is a set: a choice given twice is sent once, where it was first given.
+      const chosen = matched.filter((option, index) => matched.findIndex((other) => other.value === option.value) === index);
       // The app has one "Other" field, so two values that match no option are almost always a label the shell split.
       if (chosen.filter((option) => option.other).length > 1) {
         throw inputError(request, `Question "${key}" takes at most one answer that is not an option; quote a label that has spaces`);

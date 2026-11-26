@@ -56,7 +56,7 @@ describe("picky open", () => {
     expect(inherited.failure?.code).toBe(1);
     expect(inherited.frames.map((frame) => frame.type)).toEqual(["whoami"]);
     const unbound = await runFakeCli(registerMainCommands, ["open"], handlers, { env: { PICKY_AGENTD_SESSION_ID: "p-1" } });
-    expect(unbound.failure).toEqual({ code: 1, message: "Could not confirm that this request began on the Mac, so nothing was opened: this process has no Picky session binding to ask with." });
+    expect(unbound.failure).toEqual({ code: 1, message: "Could not confirm that this request began on the Mac, so nothing was opened: this command runs inside Picky session p-1 and has no binding to ask with." });
     expect(unbound.frames).toEqual([]);
     // A terminal or a script is not asked.
     const outside = await runFakeCli(registerMainCommands, ["open"], handlers);

@@ -158,6 +158,8 @@ Targets:
   inbox/<id>              an inbox item
   picky://...             a Picky link, as is
 Picky.app must be running. A request that began on the phone does not change what the Mac shows.
+A command that runs inside a Picky session with no binding of its own to ask with
+(a process a Pickle started) is refused too.
 
 Examples:
   $ picky open meetings

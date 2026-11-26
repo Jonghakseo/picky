@@ -38,6 +38,8 @@ export interface CliDeps {
   env: NodeJS.ProcessEnv;
   now(): Date;
   write(text: string): void;
+  /** Writes one line to standard error: what the command took an argument to mean, without changing its output. */
+  note(line: string): void;
 }
 
 /** The answer every command the daemon handled without an error ends with. */

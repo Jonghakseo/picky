@@ -18,6 +18,8 @@ export type FakeHandler = (frame: CliCommandFrame) => FakeAnswer;
 export interface FakeRun {
   frames: CliCommandFrame[];
   out: string;
+  /** The lines written with `note`, to standard error. */
+  notes: string[];
   failure?: { message: string; code: number };
   error?: Error;
   /** The options of each send, in order. */
@@ -57,7 +59,7 @@ export interface FakeOptions {
 }
 
 export async function runFakeCli(register: (program: Command, deps: CliDeps) => void, argv: string[], handlers: Record<string, FakeHandler>, options: FakeOptions = {}): Promise<FakeRun> {
-  const run: FakeRun = { frames: [], out: "", sendOptions: [] };
+  const run: FakeRun = { frames: [], out: "", notes: [], sendOptions: [] };
   const answerFor = (frame: CliCommandFrame): { commandId: string; list: EventEnvelope[] } => {
     expectValidFrame(frame);
     run.frames.push(frame);
@@ -106,6 +108,9 @@ export async function runFakeCli(register: (program: Command, deps: CliDeps) => 
     now: () => (typeof options.now === "function" ? options.now() : options.now ?? new Date()),
     write: (text) => {
       run.out += text;
+    },
+    note: (line) => {
+      run.notes.push(line);
     },
   };
   const program = new Command().exitOverride();

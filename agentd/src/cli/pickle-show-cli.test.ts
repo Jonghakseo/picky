@@ -130,12 +130,12 @@ describe("picky pickle-answer", () => {
 
     const caller = { bindingId: "b", sessionId: "p-1", piSessionId: "pi-1", generation: 0 };
     const self = await runFakeCli(registerPickleShowCommands, ["pickle-answer", "p-1", "1"], handlers, { env: { PICKY_CLI_CONTEXT: JSON.stringify(caller), PI_SESSION_ID: "pi-1" } });
-    expect(self.failure).toEqual({ code: 1, message: "A Pickle cannot answer its own question." });
+    expect(self.failure).toEqual({ code: 1, message: "A Pickle cannot answer its own question; this command runs inside Pickle p-1." });
     // A process the Pickle started (a subagent) inherits its binding, or only its daemon's session id: still the same Pickle.
     const inherited = await runFakeCli(registerPickleShowCommands, ["pickle-answer", "p-1", "1"], handlers, { env: { PICKY_CLI_CONTEXT: JSON.stringify(caller), PI_SESSION_ID: "pi-other" } });
-    expect(inherited.failure).toEqual({ code: 1, message: "A Pickle cannot answer its own question." });
+    expect(inherited.failure?.message).toContain("runs inside Pickle p-1");
     const owned = await runFakeCli(registerPickleShowCommands, ["pickle-answer", "p-1", "1"], handlers, { env: { PICKY_AGENTD_SESSION_ID: "p-1" } });
-    expect(owned.failure).toEqual({ code: 1, message: "A Pickle cannot answer its own question." });
+    expect(owned.failure?.message).toContain("runs inside Pickle p-1");
     const other = await runFakeCli(registerPickleShowCommands, ["pickle-answer", "p-1", "1"], handlers, { env: { PICKY_AGENTD_SESSION_ID: "p-other" } });
     expect(other.failure).toBeUndefined();
     expect([...nothing.frames, ...vault.frames, ...self.frames, ...inherited.frames, ...owned.frames].map((frame) => frame.type)).not.toContain("answerExtensionUi");
@@ -146,7 +146,9 @@ describe("picky pickle-answer", () => {
     expect(pinned.frames.at(-1)).toMatchObject({ type: "answerExtensionUi", requestId: "req-1", value: "Staging" });
     const stale = await run(["pickle-answer", "p-1", "--request", "req-0", "1"], { answerExtensionUi: ack });
     expect(stale.failure?.code).toBe(1);
+    expect(stale.failure?.message).toContain("Pickle p-1 does not wait on req-0; it asks this now:");
     expect(stale.failure?.message).toContain("Question req-1 (select): Which environment?");
+    expect(stale.failure?.message).toContain("Answer: picky pickle-answer p-1 --request req-1 <option or number>");
     expect(stale.frames.map((frame) => frame.type)).not.toContain("answerExtensionUi");
   });
 });

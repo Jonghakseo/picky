@@ -76,12 +76,22 @@ async function readText(deps: CliDeps, argument: string | undefined, stdin: bool
   }
 }
 
-/** `--at`/`--in` of `pickle-followup`, in `alarm-add`'s grammar: the delay from now, in milliseconds. */
-export function scheduledDelayMs(options: { at?: string; in?: string }, now: Date): number | undefined {
+/** `--at`/`--in` of `pickle-followup`, in `alarm-add`'s grammar: the moment `--at` names, or the duration of `--in`. */
+type FollowUpSchedule = { at: Date } | { inMs: number };
+
+export function parseFollowUpSchedule(options: { at?: string; in?: string }, now: Date): FollowUpSchedule | undefined {
   if (options.at !== undefined && options.in !== undefined) throw new AlarmTimeError("Pass --at or --in, not both");
-  if (options.at !== undefined) return parseAlarmAt(options.at, now).getTime() - now.getTime();
-  if (options.in !== undefined) return parseAlarmDuration(options.in);
+  if (options.at !== undefined) return { at: parseAlarmAt(options.at, now) };
+  if (options.in !== undefined) return { inMs: parseAlarmDuration(options.in) };
   return undefined;
+}
+
+/** The delay from `now` to the schedule: `--at` keeps the moment it was read as, `--in` counts from `now`. */
+export function scheduledDelayMs(schedule: FollowUpSchedule, at: string | undefined, now: Date): number {
+  if ("inMs" in schedule) return schedule.inMs;
+  const delayMs = schedule.at.getTime() - now.getTime();
+  if (delayMs <= 0) throw new AlarmTimeError(`${at?.trim() ?? "That time"} has already passed`);
+  return delayMs;
 }
 
 interface FollowUpOptions {
@@ -140,13 +150,13 @@ Examples:
       await run(async () => {
         if (options.wait && deps.isMainAgent()) deps.fail("pickle-followup --wait cannot be called from the Picky main agent; Picky reports the Pickle's completion to you", 64);
         if (options.wait && (options.at !== undefined || options.in !== undefined)) deps.fail("--wait cannot be combined with --at or --in", 64);
-        // Checked before anything is read, and counted again just before sending: the daemon counts the delay from then.
-        const scheduled = cliInput(deps, () => scheduledDelayMs(options, deps.now())) !== undefined;
+        // Read before anything else; the delay is counted just before sending, because the daemon counts it from then.
+        const schedule = cliInput(deps, () => parseFollowUpSchedule(options, deps.now()));
         const text = await readText(deps, argument, options.stdin);
         const target = await findSteerablePickle(deps, reference, "follow-up");
-        if (scheduled) {
+        if (schedule) {
           const now = deps.now();
-          const delayMs = cliInput(deps, () => scheduledDelayMs(options, now))!;
+          const delayMs = cliInput(deps, () => scheduledDelayMs(schedule, options.at, now));
           await sendDelayedActionCommand(deps, { type: "scheduleMessage", sessionId: target.id, text, delayMs });
           const dueAt = new Date(now.getTime() + delayMs).toISOString();
           printResult(deps, options.json, { id: target.id, dueAt }, `Scheduled a follow-up for ${target.id} at ${formatAlarmTime(dueAt, now)}`);
@@ -221,6 +231,8 @@ Examples:
         if (deps.isMainAgent()) deps.fail("pickle-wait cannot be called from the Picky main agent; Picky reports the Pickle's completion to you", 64);
         const timeoutMs = options.timeout === undefined ? null : cliInput(deps, () => parseAlarmDuration(options.timeout!));
         const target = await findPickle(deps, reference);
+        const waitingOn = waitingNote(target);
+        if (waitingOn) deps.note(waitingOn);
         const event = await deps.send({ type: "awaitPickleSessionTerminal", sessionId: target.id }, matchPickleSessionUpdated, { timeoutMs });
         printTerminalResult(deps, terminalResult(event.session), options.json);
       });
@@ -259,6 +271,15 @@ Examples:
         printResult(deps, options.json, { id: session.id, action: frame.type, ...(itemId !== undefined ? { itemId } : {}) }, line);
       });
     });
+}
+
+/** What a Pickle that is not running waits for before the wait can end, or nothing when it runs or already ended. */
+export function waitingNote(session: PickyAgentSession): string | undefined {
+  if (session.pendingExtensionUiRequest) {
+    return `picky: ${session.id} waits for an answer and will not finish until it gets one (\`picky pickle-show ${session.id}\` shows the question).`;
+  }
+  if (session.status === "waiting_for_input") return `picky: ${session.id} has nothing to do until it gets a message.`;
+  return undefined;
 }
 
 interface QueueEntry {

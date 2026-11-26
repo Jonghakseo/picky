@@ -6,6 +6,7 @@
 """Cut the film's music beds out of the chosen track, on bar lines.
 
     tools/launch-video/audio/cut.py            # every edit in cuts.json
+    tools/launch-video/audio/cut.py --map cuts-close-up.json   # another track's map (the feature films' bed)
     tools/launch-video/audio/cut.py 60s-v1
 
 Writes build/launch-video/music/<track>-<edit>.wav (48 kHz) and an mp3 beside
@@ -114,7 +115,11 @@ def check(name: str, audio: np.ndarray, edit: dict, beat: float) -> None:
 
 
 def main(wanted: list[str]) -> None:
-    cuts = json.loads((HERE / "cuts.json").read_text())
+    name = "cuts.json"
+    if "--map" in wanted:
+        at = wanted.index("--map")
+        name, wanted = wanted[at + 1], wanted[:at] + wanted[at + 2 :]
+    cuts = json.loads((HERE / name).read_text())
     source, _ = librosa.load(PROJECT / cuts["source"], sr=SR, mono=False)
     OUT.mkdir(parents=True, exist_ok=True)
     stem = Path(cuts["source"]).stem.split("-", 1)[1].rsplit("-", 1)[0]

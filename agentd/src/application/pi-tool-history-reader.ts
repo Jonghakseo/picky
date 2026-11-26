@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
 import { open, stat, type FileHandle } from "node:fs/promises";
+import { toolDisplayDetails } from "../domain/tool-display-details.js";
 
 export const TOOL_HISTORY_MAX_RECORD_BYTES = 8 * 1024 * 1024;
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -13,6 +14,8 @@ export interface ToolHistoryDetail {
   status: "ready" | "pending" | "unavailable" | "sourceChanged" | "unsupported";
   text?: string;
   structuredResult?: string;
+  /** UI facts Pi recorded beside the result, limited per tool by `toolDisplayDetails`. First result page only. */
+  details?: string;
   nextCursor?: string;
   reason?: string;
   attachmentsOmitted?: boolean;
@@ -68,6 +71,9 @@ export class PiToolHistoryReader {
       if (page.status === "ready" && part === "result" && !continuation) {
         const structuredResult = questionResult(record);
         if (structuredResult !== undefined) page.structuredResult = structuredResult;
+        const message = object(record.message);
+        const details = toolDisplayDetails(message?.toolName, message?.details);
+        if (details !== undefined) page.details = details;
       }
       return page;
     } catch (error) {

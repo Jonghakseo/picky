@@ -1353,6 +1353,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     part: z.enum(["arguments", "result"]),
     status: z.enum(["ready", "pending", "unavailable", "sourceChanged", "unsupported"]),
     structuredResult: z.string().max(16384).optional(),
+    details: z.string().max(65536).optional(),
     text: z.string().max(32768).optional(), nextCursor: z.string().optional(), reason: z.string().optional(), attachmentsOmitted: z.boolean().optional(),
   }),
   EventBaseSchema.extend({

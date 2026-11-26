@@ -2,7 +2,8 @@
 //  PickyReportSidePanelController.swift
 //  Picky
 //
-//  Shows a message as a report in a panel attached beside the HUD card.
+//  Shows a message as a report, or the tool calls of an activity block, in a
+//  panel attached beside the HUD card.
 //  It is a HUD-level surface: it appears only next to a visible card of the
 //  same Pickle, hides with the HUD, follows the card, and closes when the card
 //  closes or switches to another Pickle.
@@ -37,6 +38,10 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     private var panel: PickyHUDPanel?
     private var content: PickyReportSidePanelContent?
     private(set) var presented: PickyReportDocument?
+    /// Tool calls on screen instead of a report. One panel shows one of them at a time.
+    private(set) var presentedToolCalls: PickyToolCallPanelModel?
+
+    private var presentedSessionID: String? { presented?.sessionID ?? presentedToolCalls?.sessionID }
 
     init(environment: Environment, state: PickyReportSidePanelState? = nil) {
         self.environment = environment
@@ -48,32 +53,71 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     var presentedReportDocumentID: String? { presented?.id }
 
     func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome {
-        guard case let .visible(cardFrame, visibleFrame, dockSide) = environment.anchor(document.sessionID) else { return .noCard }
-        guard let frame = PickyReportSidePanelLayout.frame(cardFrame: cardFrame, visibleFrame: visibleFrame, dockSide: dockSide)
-        else { return .noRoom }
-        let panel = ensurePanel(showing: document)
+        guard let frame = placement(for: document.sessionID) else { return outcomeWithoutPanel(document.sessionID) }
+        let panel = ensurePanel()
+        if content?.viewer == nil { content?.attach(viewer: environment.makeViewerModel(document)) }
+        content?.show(document)
+        replaceToolCalls(with: nil)
         presented = document
         state.setPresented(document)
+        reveal(panel, at: frame)
+        return .presented
+    }
+
+    func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome {
+        guard let frame = placement(for: model.sessionID) else { return outcomeWithoutPanel(model.sessionID) }
+        let panel = ensurePanel()
+        replaceToolCalls(with: model)
+        content?.show(model)
+        presented = nil
+        state.setPresented(sessionID: model.sessionID, documentID: model.documentID)
+        model.onSelectionChange = { [weak state] documentID in
+            state?.setPresented(sessionID: model.sessionID, documentID: documentID)
+        }
+        reveal(panel, at: frame)
+        return .presented
+    }
+
+    private func placement(for sessionID: String) -> CGRect? {
+        guard case let .visible(cardFrame, visibleFrame, dockSide) = environment.anchor(sessionID) else { return nil }
+        return PickyReportSidePanelLayout.frame(cardFrame: cardFrame, visibleFrame: visibleFrame, dockSide: dockSide)
+    }
+
+    private func outcomeWithoutPanel(_ sessionID: String) -> PickyReportSidePanelOutcome {
+        if case .visible = environment.anchor(sessionID) { return .noRoom }
+        return .noCard
+    }
+
+    /// Stops the reads of the tool calls the panel showed before `model`.
+    private func replaceToolCalls(with model: PickyToolCallPanelModel?) {
+        if let previous = presentedToolCalls, previous !== model {
+            previous.onSelectionChange = nil
+            previous.close()
+        }
+        presentedToolCalls = model
+    }
+
+    private func reveal(_ panel: PickyHUDPanel, at frame: CGRect) {
         if panel.frame.integral != frame.integral {
             panel.setFrame(frame, display: true)
         }
         panel.orderFrontRegardless()
         panel.makeKey()
         panel.invalidateShadow()
-        return .presented
     }
 
     func dismissReport() {
-        guard presented != nil || panel?.isVisible == true else { return }
+        guard presented != nil || presentedToolCalls != nil || panel?.isVisible == true else { return }
         presented = nil
+        replaceToolCalls(with: nil)
         state.setPresented(nil)
         panel?.orderOut(nil)
     }
 
     /// Re-anchors the panel after the HUD card moved, resized, hid, or changed.
     func refreshPlacement() {
-        guard let presented, let panel else { return }
-        switch environment.anchor(presented.sessionID) {
+        guard let sessionID = presentedSessionID, let panel else { return }
+        switch environment.anchor(sessionID) {
         case .unavailable:
             dismissReport()
         case .hidden:
@@ -104,15 +148,11 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
         content = nil
     }
 
-    private func ensurePanel(showing document: PickyReportDocument) -> PickyHUDPanel {
-        if let panel, let content {
-            content.show(document)
+    private func ensurePanel() -> PickyHUDPanel {
+        if let panel, content != nil {
             return panel
         }
-        let content = PickyReportSidePanelContent(
-            document: document,
-            viewer: environment.makeViewerModel(document)
-        )
+        let content = PickyReportSidePanelContent(document: nil, viewer: nil)
         let panel = PickyHUDPanel(
             contentRect: NSRect(x: 0, y: 0, width: PickyReportSidePanelLayout.preferredWidth, height: 400),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -146,26 +186,43 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     }
 
     private func detach() {
+        if let toolCalls = presentedToolCalls {
+            let open = toolCalls.onOpenHistoryWindow
+            dismissReport()
+            open?()
+            return
+        }
         guard let presented else { return }
         dismissReport()
         onDetach?(presented)
     }
 }
 
-/// The message the side panel currently shows.
+/// What the side panel currently shows: a message's report, or tool calls.
 @MainActor
 final class PickyReportSidePanelContent: ObservableObject {
-    @Published private(set) var document: PickyReportDocument
-    let viewer: PickyReportViewerModel
+    @Published private(set) var document: PickyReportDocument?
+    @Published private(set) var toolCalls: PickyToolCallPanelModel?
+    /// Built for the first report the panel shows and kept, so reopening keeps the reader's zoom.
+    private(set) var viewer: PickyReportViewerModel?
 
-    init(document: PickyReportDocument, viewer: PickyReportViewerModel) {
+    init(document: PickyReportDocument?, viewer: PickyReportViewerModel?) {
         self.document = document
         self.viewer = viewer
     }
 
+    func attach(viewer: PickyReportViewerModel) {
+        self.viewer = viewer
+    }
+
     func show(_ document: PickyReportDocument) {
+        toolCalls = nil
         self.document = document
-        viewer.update(title: document.tabTitle, fileURL: document.fileURL, markdown: document.markdown)
+        viewer?.update(title: document.tabTitle, fileURL: document.fileURL, markdown: document.markdown)
+    }
+
+    func show(_ toolCalls: PickyToolCallPanelModel) {
+        self.toolCalls = toolCalls
     }
 }
 
@@ -176,14 +233,20 @@ struct PickyReportSidePanelRootView: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.panel, style: .continuous)
-        PickyReportViewerWindowView(
-            model: content.viewer,
-            chrome: .sidePanel(PickyReportSidePanelChrome(
-                title: content.document.title,
-                onDetach: onDetach,
-                onClose: onClose
-            ))
-        )
+        Group {
+            if let toolCalls = content.toolCalls {
+                PickyToolCallPanelView(model: toolCalls, onClose: onClose)
+            } else if let viewer = content.viewer, let document = content.document {
+                PickyReportViewerWindowView(
+                    model: viewer,
+                    chrome: .sidePanel(PickyReportSidePanelChrome(
+                        title: document.title,
+                        onDetach: onDetach,
+                        onClose: onClose
+                    ))
+                )
+            }
+        }
         .background(DS.Colors.surface1)
         .clipShape(shape)
         .overlay(shape.stroke(DS.Colors.borderSubtle, lineWidth: 0.8))

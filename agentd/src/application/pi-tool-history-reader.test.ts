@@ -74,6 +74,18 @@ describe("PiToolHistoryReader", () => {
       expect(page).toEqual({ status: "ready", text: "unchanged" });
     }
   });
+  it("sends an edit's diff on the first result page only, never with arguments", async () => {
+    const saved = result("y".repeat(40000));
+    const diff = "   1 keep\n-  2 old\n+  2 new";
+    const record = { ...saved, message: { ...saved.message, toolName: "edit", details: { diff, patch: "--- a\n+++ b", firstChangedLine: 2 } } };
+    const path = await fixture(line(call()) + line(record));
+    const reader = new PiToolHistoryReader();
+    const first = await reader.read(path, "call", "result");
+    expect(JSON.parse(first.details!)).toEqual({ diff, firstChangedLine: 2 });
+    const second = await reader.read(path, "call", "result", first.nextCursor);
+    expect(second.details).toBeUndefined();
+    expect((await reader.read(path, "call", "arguments")).details).toBeUndefined();
+  });
   it("retries an incomplete trailing line after append without caching absence", async () => {
     const saved = line(result("persisted later"));
     const path = await fixture(line(call()) + saved.slice(0, 20));

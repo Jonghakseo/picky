@@ -12,7 +12,11 @@ struct PickyActivitySummaryView: View {
     /// Seconds from the turn's leading user/command message to this summary.
     /// Nil when the turn has no leading message; the label then reads only "Completed".
     var elapsedSeconds: Int? = nil
+    /// Opens the block in the tool history window.
     var onTap: (() -> Void)? = nil
+    /// The block's calls. With them the open summary lists each call, which opens
+    /// beside the card; without them it shows counts per kind of tool.
+    var calls: PickyActivityCallSource? = nil
 
     @State private var isExpanded: Bool
 
@@ -20,11 +24,13 @@ struct PickyActivitySummaryView: View {
         summary: PickyActivitySummary,
         elapsedSeconds: Int? = nil,
         onTap: (() -> Void)? = nil,
+        calls: PickyActivityCallSource? = nil,
         initiallyExpanded: Bool = false
     ) {
         self.summary = summary
         self.elapsedSeconds = elapsedSeconds
         self.onTap = onTap
+        self.calls = calls
         _isExpanded = State(initialValue: initiallyExpanded)
     }
 
@@ -32,8 +38,14 @@ struct PickyActivitySummaryView: View {
         VStack(alignment: .leading, spacing: DS.Spacing.space1) {
             disclosureButton
             if isExpanded {
-                historyButton
-                    .transition(.opacity)
+                Group {
+                    if let calls {
+                        PickyActivityCallListView(source: calls, onOpenHistory: onTap, fallback: AnyView(historyButton))
+                    } else {
+                        historyButton
+                    }
+                }
+                .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: DS.Animation.fast), value: isExpanded)
@@ -49,6 +61,12 @@ struct PickyActivitySummaryView: View {
                     .font(PickyHUDTypography.status)
                     .foregroundColor(DS.Colors.textSecondary)
                     .lineLimit(1)
+                if calls != nil, toolCallCount > 0 {
+                    Text(L10n.t("hud.activity.summary.toolCount", Int64(toolCallCount)))
+                        .font(PickyHUDTypography.status)
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .lineLimit(1)
+                }
                 Image(systemName: "chevron.right")
                     .font(PickyHUDTypography.metaSemibold)
                     .foregroundColor(DS.Colors.textTertiary)
@@ -64,6 +82,12 @@ struct PickyActivitySummaryView: View {
         .accessibilityLabel(completionText)
         .accessibilityHint(L10n.t(isExpanded ? "hud.activity.summary.collapse" : "hud.activity.summary.expand"))
         .hoverAffordance()
+    }
+
+    /// Every call the block lists, todo updates included. Read from the summary so a
+    /// closed summary does not follow the session's tool list.
+    private var toolCallCount: Int {
+        summary.read + summary.bash + summary.edit + summary.write + summary.todo + summary.subagent + summary.other
     }
 
     private var completionText: String {

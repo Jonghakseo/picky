@@ -77025,6 +77025,993 @@
           }
         }
       }
+    },
+    "hud.toolCall.title.todoUpdated": {
+      "comment": "Tool call side panel / call list: title of a todo_write call.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated the task list"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 목록 갱신"
+          }
+        }
+      }
+    },
+    "hud.toolCall.title.question": {
+      "comment": "Tool call side panel / call list: title of a question call that has no title of its own.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Question"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "질문"
+          }
+        }
+      }
+    },
+    "hud.toolCall.title.script": {
+      "comment": "Tool call side panel / call list: title of a codemode script that called no tools.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran a script"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스크립트 실행"
+          }
+        }
+      }
+    },
+    "hud.toolCall.title.scriptCall": {
+      "comment": "Tool call side panel / call list: title of a codemode script. %@ is the one tool it called.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Script called %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스크립트로 %@ 호출"
+          }
+        }
+      }
+    },
+    "hud.toolCall.title.scriptCalls": {
+      "comment": "Tool call side panel / call list: title of a codemode script. %1$@ is the first tool it called, %2$lld how many others.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Script called %1$@ and %2$lld more"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스크립트로 %1$@ 외 %2$lld개 호출"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.exitCode": {
+      "comment": "Tool call side panel / call list: a command ended with this non-zero exit code.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit code %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "종료 코드 %lld"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.aborted": {
+      "comment": "Tool call side panel / call list: a command was stopped before it ended.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "중단됨"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.lines": {
+      "comment": "Tool call side panel / call list: how many lines the output or written file has.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld lines"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld줄"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.readRange": {
+      "comment": "Tool call side panel / call list: which lines of a file were read.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines %1$lld–%2$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld–%2$lld행"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.readRangeOfTotal": {
+      "comment": "Tool call side panel / call list: which lines of a file were read, %3$lld is the file's line count.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines %1$lld–%2$lld of %3$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld–%2$lld행 · 전체 %3$lld행"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.image": {
+      "comment": "Tool call side panel / call list: an image file was read. %@ is its format, such as PNG.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ image"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 이미지"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.imageUnknown": {
+      "comment": "Tool call side panel / call list: an image file of unknown format was read.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미지"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.background": {
+      "comment": "Tool call side panel / call list: the command keeps running in the background.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In background"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.backgroundRun": {
+      "comment": "Tool call side panel / call list: a subagent run in the background. %lld is its run number.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In background #%lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드 #%lld"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.matches": {
+      "comment": "Tool call side panel / call list: how many places a text search found.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld match"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld matches"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld곳"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.items": {
+      "comment": "Tool call side panel / call list: how many files or memories a call listed.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld items"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.progress": {
+      "comment": "Tool call side panel / call list: how many tasks of the list are done.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld 완료"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.answers": {
+      "comment": "Tool call side panel / call list: how many questions were answered.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld answer"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld answers"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답변 %lld개"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.results": {
+      "comment": "Tool call side panel / call list: how many results a web search returned.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld result"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld results"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "결과 %lld개"
+          }
+        }
+      }
+    },
+    "hud.toolCall.placeholder.noOutput": {
+      "comment": "Tool call side panel / call list: the command printed nothing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No output"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "출력 없음"
+          }
+        }
+      }
+    },
+    "hud.toolCall.placeholder.noMatches": {
+      "comment": "Tool call side panel / call list: a search found nothing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing found"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "찾은 결과 없음"
+          }
+        }
+      }
+    },
+    "hud.toolCall.placeholder.runsInBackground": {
+      "comment": "Tool call side panel / call list: a background command; its result comes later as its own message.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its result arrives when it finishes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝나면 결과가 이어서 와요"
+          }
+        }
+      }
+    },
+    "hud.toolCall.placeholder.dismissed": {
+      "comment": "Tool call side panel / call list: the question was closed without an answer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed without an answer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답하지 않고 닫음"
+          }
+        }
+      }
+    },
+    "hud.toolCall.note.outputTrimmed": {
+      "comment": "Tool call side panel / call list: the output was too long; only its end was kept. A link to the full log follows.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The first %lld line was left out"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The first %lld lines were left out"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앞 %lld줄은 생략됨"
+          }
+        }
+      }
+    },
+    "hud.toolCall.note.firstMatchesOnly": {
+      "comment": "Tool call side panel / call list: a search stopped at its limit.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Stopped after %lld match"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Stopped after %lld matches"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "처음 %lld개만 찾음"
+          }
+        }
+      }
+    },
+    "hud.toolCall.note.openLog": {
+      "comment": "Tool call side panel / call list: opens the file with the command's full output.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Full Log"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 로그 열기"
+          }
+        }
+      }
+    },
+    "hud.toolCall.subject.agent": {
+      "comment": "Tool call side panel / call list: a subagent call. %@ is the role it was handed to, such as worker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handed to %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에게 맡김"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.command": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "명령"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.code": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.output": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "출력"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.content": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.written": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Written"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쓴 내용"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.task": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡긴 일"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.result": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "결과"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.changes": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.image": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미지"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.tasks": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 목록"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.answers": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answers"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답변"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.sources": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "출처"
+          }
+        }
+      }
+    },
+    "hud.toolCall.section.matches": {
+      "comment": "Tool call side panel / call list: section heading in the side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "찾은 곳"
+          }
+        }
+      }
+    },
+    "hud.toolCall.panel.previous": {
+      "comment": "Tool call side panel / call list: shows the call before this one. Up arrow.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Call"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 호출"
+          }
+        }
+      }
+    },
+    "hud.toolCall.panel.next": {
+      "comment": "Tool call side panel / call list: shows the call after this one. Down arrow.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Call"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 호출"
+          }
+        }
+      }
+    },
+    "hud.toolCall.panel.commandMore": {
+      "comment": "Tool call side panel / call list: unfolds a long command or script.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Show %lld More Line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Show %lld More Lines"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나머지 %lld줄 보기"
+          }
+        }
+      }
+    },
+    "hud.toolCall.panel.commandLess": {
+      "comment": "Tool call side panel / call list: folds a long command again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Less"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접기"
+          }
+        }
+      }
+    },
+    "hud.toolCall.panel.openFile": {
+      "comment": "Tool call side panel / call list: opens the file the call read, wrote, or edited.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open File"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 열기"
+          }
+        }
+      }
+    },
+    "hud.toolCall.panel.fileMissing": {
+      "comment": "Tool call side panel / call list: an image the call read has been deleted since.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is no longer there"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일이 지금은 없어요"
+          }
+        }
+      }
+    },
+    "hud.toolCall.panel.linesCapped": {
+      "comment": "Tool call side panel / call list: very long output is cut in the panel; the copy button copies everything.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing the first %lld lines. Copy to get all of it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앞 %lld줄만 보여요. 전체는 복사해서 보세요."
+          }
+        }
+      }
+    },
+    "hud.toolCall.row.hint": {
+      "comment": "Tool call side panel / call list: accessibility hint of a call row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the call beside the card"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "카드 옆에 자세히 보여요"
+          }
+        }
+      }
+    },
+    "hud.activity.summary.toolCount": {
+      "comment": "Tool call side panel / call list: after the completion time of an activity summary.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tool call"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tool calls"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· 도구 %lld개"
+          }
+        }
+      }
+    },
+    "hud.activity.summary.showMore": {
+      "comment": "Tool call side panel / call list: lists the rest of a long block of calls.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Show %lld More"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Show %lld More"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 더 보기"
+          }
+        }
+      }
+    },
+    "hud.activity.summary.openHistoryWindow": {
+      "comment": "Tool call side panel / call list: opens the block's calls in the tool history window.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Tool History"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도구 기록 창에서 보기"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

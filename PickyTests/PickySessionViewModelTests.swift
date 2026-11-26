@@ -187,6 +187,15 @@ private final class FakeReportSidePanelHost: PickyReportSidePanelHosting {
         return .presented
     }
 
+    private(set) var presentedToolCalls: [PickyToolCallPanelModel] = []
+
+    func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome {
+        guard outcome == .presented else { return outcome }
+        presentedToolCalls.append(model)
+        presentedReportDocumentID = nil
+        return .presented
+    }
+
     func dismissReport() {
         dismissCount += 1
         presentedReportDocumentID = nil

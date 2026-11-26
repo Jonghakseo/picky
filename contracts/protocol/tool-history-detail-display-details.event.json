@@ -1,0 +1,14 @@
+{
+  "id": "event-tool-history-detail-002",
+  "protocolVersion": "2026-08-25",
+  "type": "toolHistoryDetailResult",
+  "sessionId": "session-001",
+  "toolCallId": "tool-call-002",
+  "expectedSessionFile": "/tmp/pi/session-001.jsonl",
+  "part": "result",
+  "timestamp": "2026-08-02T00:00:00.000Z",
+  "requestId": "cmd-tool-history-detail-002",
+  "status": "ready",
+  "text": "Successfully replaced 1 block(s) in /tmp/project/app.ts.",
+  "details": "{\"diff\":\"   1 keep\\n-  2 old line\\n+  2 new line\",\"firstChangedLine\":2}"
+}

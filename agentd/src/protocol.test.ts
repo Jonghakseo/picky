@@ -1051,6 +1051,7 @@ describe("protocol contract fixtures", () => {
       "cwd", "piSessionFilePath", "lastSummary", "thinkingPreview", "messageJournalAvailable", "contextUsage",
       "currentAssistantRun", "notifyMainOnCompletion", "notifyMacOSOnCompletion", "muteCompletionUnread", "archived", "archivedAt",
       "pinned", "lastRequest", "agentCycle", "asyncWorkSummary", "fastMode", "fastModeSupported", "unread", "runtimeRecovery", "titleOrigin",
+      "promptCache",
     ];
     expect(Object.keys(PickySessionMetaPatchSchema.shape).sort()).toEqual([...required, ...clearable].sort());
     for (const field of required) expect(PickySessionMetaPatchSchema.safeParse({ [field]: null }).success, field).toBe(false);

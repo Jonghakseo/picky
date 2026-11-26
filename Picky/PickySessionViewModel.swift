@@ -1102,6 +1102,7 @@ final class PickySessionListViewModel: ObservableObject {
     func openToolHistoryForAgentActivity(sessionID: String, messageID: String) { toolCalls.openHistoryForAgentActivity(sessionID: sessionID, messageID: messageID) }
     func openToolCall(sessionID: String, messageID: String, toolCallID: String) { toolCalls.openCall(sessionID: sessionID, messageID: messageID, toolCallID: toolCallID) }
     func openLatestToolCallForCurrentTurn(sessionID: String) { toolCalls.openLatestCallForCurrentTurn(sessionID: sessionID) }
+    func toolCallScope(sessionID: String, messageID: String) -> PickyToolHistoryScope { toolCalls.activityScope(sessionID: sessionID, messageID: messageID) }
 
     func card(sessionID: String) -> SessionCard? {
         (sessions + archivedSessions).first { $0.id == sessionID }

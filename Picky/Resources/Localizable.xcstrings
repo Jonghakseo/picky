@@ -77557,6 +77557,69 @@
         }
       }
     },
+    "hud.toolCall.fact.timedOut": {
+      "comment": "Tool call side panel / call list: a command was stopped at its time limit.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시간 초과"
+          }
+        }
+      }
+    },
+    "hud.toolCall.fact.timedOutAfter": {
+      "comment": "Tool call side panel / call list: a command was stopped at its time limit. %lld is the limit in seconds.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out after %lld s"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld초 후 시간 초과"
+          }
+        }
+      }
+    },
+    "hud.toolCall.note.firstItemsOnly": {
+      "comment": "Tool call side panel / call list: a folder listing stopped at its limit.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Listed the first %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Listed the first %lld items"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "처음 %lld개만 보여 줌"
+          }
+        }
+      }
+    },
     "hud.toolCall.note.firstMatchesOnly": {
       "comment": "Tool call side panel / call list: a search stopped at its limit.",
       "localizations": {
@@ -77582,6 +77645,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "처음 %lld개만 찾음"
+          }
+        }
+      }
+    },
+    "hud.toolCall.note.lineTooLong": {
+      "comment": "Tool call side panel: a file was read from a line too long to show, so no text came back. %lld is the line number.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld is too long to show"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld행은 너무 길어서 표시하지 않음"
           }
         }
       }
@@ -77842,7 +77922,7 @@
       }
     },
     "hud.toolCall.panel.previous": {
-      "comment": "Tool call side panel / call list: shows the call before this one. Up arrow.",
+      "comment": "Tool call side panel / call list: shows the call before this one. Option-Up arrow.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -77859,7 +77939,7 @@
       }
     },
     "hud.toolCall.panel.next": {
-      "comment": "Tool call side panel / call list: shows the call after this one. Down arrow.",
+      "comment": "Tool call side panel / call list: shows the call after this one. Option-Down arrow.",
       "localizations": {
         "en": {
           "stringUnit": {

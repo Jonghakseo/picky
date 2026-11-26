@@ -19,14 +19,11 @@ struct PickyActivityCallSource {
 }
 
 extension PickyActivityCallSource {
-    /// The calls between the turn's request and the summary `activity`, the same
-    /// slice the tool history window opens for it.
-    init(activity: PickySessionMessage, in group: PickyTurnGroup, sessionID: String, workingDirectory: String?,
+    /// The calls the summary `activity` counts, cut from the session's full
+    /// messages by the same path the panel and the tool history window use.
+    init(activity: PickySessionMessage, sessionID: String, workingDirectory: String?,
          toolStore: PickySessionToolStore, commands: any PickySessionCommands) {
-        let scope = PickyToolHistoryScopePolicy.agentActivity(
-            messageID: activity.id,
-            messages: [group.userMessage].compactMap { $0 } + [activity]
-        )
+        let scope = commands.toolCallScope(sessionID: sessionID, messageID: activity.id)
         self.init(sessionID: sessionID, toolStore: toolStore, scope: scope, workingDirectory: workingDirectory,
                   onOpen: { [weak commands] toolCallID in
                       commands?.openToolCall(sessionID: sessionID, messageID: activity.id, toolCallID: toolCallID)

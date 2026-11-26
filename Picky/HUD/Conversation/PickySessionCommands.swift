@@ -92,6 +92,8 @@ protocol PickySessionCommands: AnyObject {
     func openToolHistoryForCurrentTurn(sessionID: String)
     func openToolHistoryForAgentActivity(sessionID: String, messageID: String)
     func openToolCall(sessionID: String, messageID: String, toolCallID: String)
+    /// The calls an activity block lists, the same slice `openToolCall` opens.
+    func toolCallScope(sessionID: String, messageID: String) -> PickyToolHistoryScope
     func openLatestToolCallForCurrentTurn(sessionID: String)
     func openReport(sessionID: String, messageID: String) async throws
     func openSubagentRunResponse(sessionID: String, invocationID: String, runId: Int) async throws

@@ -146,7 +146,8 @@ private struct PickyToolCallPanelContent: View {
     @State private var pendingRetry: Task<Void, Never>?
 
     private static let commandFold = 12
-    private static let pendingRetryLimit = 3
+
+    private var hasOriginal: Bool { PickyToolCallLoadPolicy.hasOriginal(toolCallID: tool.toolCallId) }
 
     private var workingDirectory: String? { model.history.workingDirectory }
 
@@ -186,31 +187,40 @@ private struct PickyToolCallPanelContent: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .task {
-            let resultLoad = result.state == .idle ? result.load(part: .result) : nil
-            let argumentsLoad = arguments.state == .idle ? arguments.load(part: .arguments) : nil
-            await resultLoad?.value
-            await argumentsLoad?.value
+        // Keyed by the detail models: the history can hand the call new ones, which start unread.
+        .task(id: [ObjectIdentifier(result), ObjectIdentifier(arguments)]) {
+            pendingRetry?.cancel()
+            pendingRetries = 0
+            if hasOriginal, arguments.state == .idle { arguments.load(part: .arguments) }
+            advanceLoad()
         }
         .onChange(of: entry.status) { old, new in
-            if old == .running, new != .running, result.state != .loading { result.retry() }
+            guard hasOriginal, old == .running, new != .running, result.state != .loading else { return }
+            pendingRetries = 0
+            result.retry()
         }
-        .onChange(of: result.state) { _, state in
-            // A call that just finished can be missing from the session file for a moment.
-            guard state == .pending, entry.status != .running, pendingRetries < Self.pendingRetryLimit else { return }
+        .onChange(of: result.state) { _, _ in advanceLoad() }
+        .onDisappear { pendingRetry?.cancel() }
+    }
+
+    /// Starts the first read, or reads a finished call's pending result again after a pause.
+    private func advanceLoad() {
+        switch PickyToolCallLoadPolicy.action(state: result.state, isRunning: entry.status == .running,
+                                              hasOriginal: hasOriginal, pendingRetries: pendingRetries) {
+        case .none:
+            return
+        case .load:
+            result.load(part: .result)
+        case .retryAfterPause:
             pendingRetries += 1
             pendingRetry?.cancel()
+            let result = result
             pendingRetry = Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, result.state == .pending else { return }
                 result.retry()
             }
         }
-        .onDisappear { pendingRetry?.cancel() }
-    }
-
-    private var isWaitingForPendingRetry: Bool {
-        result.state == .pending && entry.status != .running && pendingRetries < Self.pendingRetryLimit
     }
 
     private func retry() {
@@ -231,20 +241,11 @@ private struct PickyToolCallPanelContent: View {
     /// While the original is read the panel shows the preview and says so; when it
     /// cannot be read, it says the preview is all there is.
     @ViewBuilder private var sourceNote: some View {
-        switch result.state {
-        case .idle, .loading:
-            loading
-        case .pending where entry.status == .running:
-            EmptyView()
-        case .pending where isWaitingForPendingRetry:
-            loading
-        case .pending, .unavailable, .failed:
-            storedPreviewNote(retryable: true)
-        case .unsupported, .sourceChanged:
-            // A changed conversation keeps its reads closed; the tool history window reopens it.
-            storedPreviewNote(retryable: false)
-        case .ready:
-            EmptyView()
+        switch PickyToolCallLoadPolicy.note(state: result.state, isRunning: entry.status == .running,
+                                            hasOriginal: hasOriginal, pendingRetries: pendingRetries) {
+        case .none: EmptyView()
+        case .loading: loading
+        case let .storedPreview(retryable): storedPreviewNote(retryable: retryable)
         }
     }
 
@@ -267,10 +268,7 @@ private struct PickyToolCallPanelContent: View {
 
     /// "No output" is only said once the original was read; a preview can be empty for other reasons.
     private var isOriginalSettled: Bool {
-        switch result.state {
-        case .ready, .unavailable, .unsupported, .failed, .sourceChanged: true
-        case .idle, .loading, .pending: false
-        }
+        PickyToolCallLoadPolicy.isSettled(state: result.state, hasOriginal: hasOriginal)
     }
 
     private func facts(_ card: PickyToolCallCard) -> some View {

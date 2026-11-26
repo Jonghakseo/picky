@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   '@earendil-works/pi-coding-agent@1.6.0':
-    hash: c541aa0610f74c774a6d036416458efbf52aedc11bdf77df09115bdee5d1ef20
+    hash: a072a8bbf0c1ef7a7745e2c5baf4ea17e88c6fd713c97c79eb3bd8fc0088b0c3
     path: patches/pi-coding-agent@1.6.0.patch
 
 importers:
@@ -27,7 +27,7 @@ importers:
         version: 1.6.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-coding-agent':
         specifier: 1.6.0
-        version: 1.6.0(patch_hash=c541aa0610f74c774a6d036416458efbf52aedc11bdf77df09115bdee5d1ef20)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.22.0)(zod@4.6.7)
+        version: 1.6.0(patch_hash=a072a8bbf0c1ef7a7745e2c5baf4ea17e88c6fd713c97c79eb3bd8fc0088b0c3)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-tui':
         specifier: 1.6.0
         version: 1.6.0
@@ -2222,7 +2222,7 @@ snapshots:
     dependencies:
       quickjs-wasi: 3.6.2
 
-  '@earendil-works/pi-coding-agent@1.6.0(patch_hash=c541aa0610f74c774a6d036416458efbf52aedc11bdf77df09115bdee5d1ef20)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.22.0)(zod@4.6.7)':
+  '@earendil-works/pi-coding-agent@1.6.0(patch_hash=a072a8bbf0c1ef7a7745e2c5baf4ea17e88c6fd713c97c79eb3bd8fc0088b0c3)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.22.0)(zod@4.6.7)':
     dependencies:
       '@earendil-works/pi-agent-core': 1.6.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-ai': 1.6.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.22.0)(zod@4.6.7)

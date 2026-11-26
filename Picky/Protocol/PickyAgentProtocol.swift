@@ -421,6 +421,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case updateMcpServer
     case removeMcpServer
     case signInMcpServer
+    case cancelMcpServerSignIn
     case signOutMcpServer, applyMcpServerProposal, dismissMcpServerProposal, listConnectors, connectConnector, setGmailClient, cancelConnectorSignIn, disconnectConnector, updateConnectorSettings // connectors: `connectConnector` answers when the browser sign-in ends (5 minutes at most)
     case listPluginResources
     case setPluginResourceEnabled

@@ -16,6 +16,12 @@ enum PickyMcpServerClient {
         case timedOut
         case disconnected
         case failed(String)
+
+        /// The user cancelled the sign-in; nothing went wrong.
+        var isCancelled: Bool {
+            if case .rejected(.cancelled, _) = self { return true }
+            return false
+        }
     }
 
     struct Listing: Equatable {
@@ -79,6 +85,11 @@ enum PickyMcpServerClient {
     /// Opens the authorization page in the browser; agentd waits up to 300 seconds for the callback.
     static func signIn(name: String, client: any PickyAgentClient) async -> Result<Void, Failure> {
         await perform(PickyCommandEnvelope(type: .signInMcpServer, name: name), client: client, timeoutNanoseconds: 330_000_000_000)
+    }
+
+    /// Stops the sign-in `signIn` started, which then fails with `isCancelled`. Fails with `notFound` once it has ended.
+    static func cancelSignIn(name: String, client: any PickyAgentClient) async -> Result<Void, Failure> {
+        await perform(PickyCommandEnvelope(type: .cancelMcpServerSignIn, name: name), client: client)
     }
 
     static func signOut(name: String, client: any PickyAgentClient) async -> Result<Void, Failure> {

@@ -60,7 +60,8 @@ export interface PiMcpInternals {
   /** The locked JSON file backend of `auth.json` and `mcp-auth.json`. */
   FileAuthStorageBackend: new (path: string) => FileAuthStorageBackend;
   // `credentials` is required: Pi 1.0's default store migrates URL keys and would sign an older CLI out.
-  runMcpCommand(args: string[], options: { cwd: string; agentDir: string; credentials: PickyMcpCredentials; log?: (line: string) => void; error?: (line: string) => void }): Promise<number>;
+  // `signal` cancels a `login`; it comes from Picky's patch to the SDK (patches/pi-coding-agent@1.6.0.patch).
+  runMcpCommand(args: string[], options: { cwd: string; agentDir: string; credentials: PickyMcpCredentials; signal?: AbortSignal; log?: (line: string) => void; error?: (line: string) => void }): Promise<number>;
 }
 
 export interface FileAuthStorageBackend {

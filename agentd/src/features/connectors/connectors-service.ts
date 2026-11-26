@@ -41,9 +41,9 @@ export interface NotionMcpAdminPort {
   list(): Promise<{ servers: readonly { name: string; enabled: boolean; transport: string; state: string; tools: string[]; error?: string }[] }>;
   add(name: string, configJson: string, pickyScope: "all" | "main"): Promise<void>;
   update(name: string, patch: { enabled?: boolean }): Promise<void>;
-  signIn(name: string): Promise<void>;
+  signIn(name: string, signal?: AbortSignal): Promise<void>;
   signOut(name: string): Promise<void>;
-  operationErrorCode(error: unknown): "duplicate" | "invalid" | "notFound" | undefined;
+  operationErrorCode(error: unknown): "duplicate" | "invalid" | "notFound" | "cancelled" | undefined;
 }
 
 export interface ConnectorsServiceOptions {
@@ -295,8 +295,8 @@ export class ConnectorsService {
       this.hooks?.mcpConfigWritten();
     }
     const name = server.name;
-    // `pi mcp login` has its own 5 minute limit and cannot be aborted, so a cancel only stops waiting for it.
-    await raceWithAbort(admin.signIn(name), signal, this.options.notionSignInTimeoutMs ?? NOTION_SIGN_IN_TIMEOUT_MS + 5_000, "Notion")
+    // A cancel stops the sign-in itself (its callback listener closes); the race answers at once either way.
+    await raceWithAbort(admin.signIn(name, signal), signal, this.options.notionSignInTimeoutMs ?? NOTION_SIGN_IN_TIMEOUT_MS + 5_000, "Notion")
       .catch((error: unknown) => { throw toConnectorError(error); });
     this.options.memory.setNotionEverConnected(true);
   }

@@ -1,25 +1,64 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import { McpServerAdmin } from "./mcp-server-admin.js";
+import { loadPiMcpInternals } from "./picky-mcp.js";
 
 const echoServer = fileURLToPath(new URL("./fixtures/mcp-echo-server.mjs", import.meta.url));
 const roots: string[] = [];
+const servers: Server[] = [];
 
 afterEach(async () => {
   vi.unstubAllEnvs();
+  await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-async function admin() {
+async function admin(openUrl?: (url: string) => void) {
   const root = await mkdtemp(join(tmpdir(), "picky-mcp-admin-")); roots.push(root);
   const agentDir = join(root, "home/.pi/agent");
   await mkdir(agentDir, { recursive: true });
   vi.stubEnv("HOME", join(root, "home")); vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
   const configPath = join(agentDir, "mcp.json");
-  return { admin: new McpServerAdmin({ getAgentDir: () => agentDir }), configPath };
+  // The real `pi mcp` runner, with the browser replaced so a sign-in never opens one.
+  const loadInternals = async () => {
+    const internals = await loadPiMcpInternals();
+    return openUrl ? { ...internals, runMcpCommand: (args: string[], options: Parameters<typeof internals.runMcpCommand>[1]) => internals.runMcpCommand(args, { ...options, openUrl } as typeof options) } : internals;
+  };
+  return { admin: new McpServerAdmin({ getAgentDir: () => agentDir, loadInternals }), configPath };
+}
+
+/** An HTTP MCP server that wants an OAuth sign-in: every MCP request is answered 401. */
+async function oauthServer(): Promise<string> {
+  const server = createServer((request, response) => {
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const json = (body: unknown, status = 200) => { response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body)); };
+    if (request.url?.startsWith("/.well-known/oauth-protected-resource")) return json({ resource: `${base}/mcp`, authorization_servers: [base] });
+    if (request.url === "/.well-known/oauth-authorization-server") {
+      return json({ issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, registration_endpoint: `${base}/register`, response_types_supported: ["code"], code_challenge_methods_supported: ["S256"] });
+    }
+    if (request.url === "/register") {
+      let body = "";
+      request.on("data", (chunk: Buffer) => { body += chunk.toString(); });
+      request.on("end", () => { json({ ...JSON.parse(body) as object, client_id: "picky-test" }, 201); });
+      return;
+    }
+    response.writeHead(401, { "www-authenticate": `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"` }).end();
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return `http://127.0.0.1:${(server.address() as { port: number }).port}/mcp`;
+}
+
+function accepts(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect(port, "127.0.0.1", () => { socket.destroy(); resolve(true); });
+    socket.on("error", () => { resolve(false); });
+  });
 }
 
 const stdio = (name: string) => JSON.stringify({ command: process.execPath, args: [echoServer, name] });
@@ -92,4 +131,20 @@ it("lists each entry with secrets masked and keeps them when an edited entry com
 
   await expect(mcp.replace("docs", JSON.stringify({ type: "sse", url: "https://example.com/sse" }))).rejects.toMatchObject({ code: "invalid" });
   await expect(mcp.replace("missing", JSON.stringify({ url: "https://example.com/mcp" }))).rejects.toMatchObject({ code: "notFound" });
+});
+
+it("cancels a browser sign-in in progress and closes its callback listener", async () => {
+  let authorizationUrl: URL | undefined;
+  const { admin: mcp } = await admin((url) => { authorizationUrl = new URL(url); });
+  await mcp.add("docs", JSON.stringify({ url: await oauthServer() }), "all");
+
+  const signIn = mcp.signIn("docs");
+  await vi.waitFor(() => { expect(authorizationUrl).toBeDefined(); }, { timeout: 10_000 });
+  const callbackPort = Number(new URL(authorizationUrl!.searchParams.get("redirect_uri")!).port);
+  expect(await accepts(callbackPort)).toBe(true);
+
+  mcp.cancelSignIn("docs");
+  await expect(signIn).rejects.toMatchObject({ code: "cancelled" });
+  expect(await accepts(callbackPort)).toBe(false);
+  expect(() => { mcp.cancelSignIn("docs"); }).toThrow(expect.objectContaining({ code: "notFound" }));
 });

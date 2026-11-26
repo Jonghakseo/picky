@@ -82,7 +82,8 @@ final class PickyHubMcpServersViewModel: ObservableObject {
     enum ApplyOutcome: Equatable {
         case connected(name: String, toolCount: Int)
         /// The server is saved but still needs the browser sign-in that failed or was left unfinished.
-        case needsSignIn(name: String, message: String)
+        /// `message` is nil when the user cancelled the sign-in.
+        case needsSignIn(name: String, message: String?)
         case failed(String)
     }
 
@@ -193,10 +194,19 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         switch result {
         case .success:
             show(Feedback(message: L10n.t("hub.mcp.feedback.signedIn", server.name), isError: false))
+        case .failure(let failure) where failure.isCancelled:
+            break
         case .failure(let failure):
             show(Feedback(message: L10n.t("hub.mcp.error.signIn", server.name, Self.message(for: failure)), isError: true))
         }
         await refresh()
+    }
+
+    /// Stops the browser sign-in running for `name`. The pending sign-in then ends without an error.
+    func cancelSignIn(name: String) async {
+        guard signingInName == name else { return }
+        // A failure means the sign-in already ended; its own result is what the user sees.
+        _ = await PickyMcpServerClient.cancelSignIn(name: name, client: client)
     }
 
     func signOut(_ server: PickyMcpServer) async {
@@ -272,7 +282,7 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         signingInName = nil
         await refresh()
         if case .failure(let failure) = signIn {
-            return .needsSignIn(name: name, message: Self.message(for: failure))
+            return .needsSignIn(name: name, message: failure.isCancelled ? nil : Self.message(for: failure))
         }
         return .connected(name: name, toolCount: servers.first { $0.name == name }?.tools.count ?? 0)
     }

@@ -13,7 +13,10 @@ export async function refuseRemoteCaller(deps: Pick<CliDeps, "env" | "send" | "f
   if (!caller.inside) return;
   const unconfirmed = `Could not confirm that this request began on the Mac, so ${notDone}`;
   const callerContext = caller.callerContext;
-  if (!callerContext) deps.fail(`${unconfirmed}: this process has no Picky session binding to ask with.`, 1);
+  if (!callerContext) {
+    const where = caller.sessionId ? `this command runs inside Picky session ${caller.sessionId} and has no binding to ask with` : "this process has no Picky session binding to ask with";
+    deps.fail(`${unconfirmed}: ${where}.`, 1);
+  }
   let remote: boolean;
   try {
     const event = await deps.send({ type: "whoami", callerContext }, (candidate, commandId) => (candidate.type === "cliIdentity" && candidate.commandId === commandId ? candidate : null), { timeoutMs: 12_000 });

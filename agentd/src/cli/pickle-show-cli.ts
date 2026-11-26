@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import type { DockGroup, PickyAgentSession, PickyExtensionUiRequest, PickySessionMessage } from "../protocol.js";
 import { sliceUtf16Safe } from "../domain/safe-truncate.js";
 import { formatAlarmTime } from "./alarm-time.js";
-import { readCallerSession } from "./caller-context.js";
+import { callerSessionId } from "./caller-context.js";
 import { clip, matchAck, oneLine, printResult, type CliDeps } from "./cli-deps.js";
 import { AnswerInputError, answerHint, buildAnswerValue, describeQuestion } from "./pickle-answer.js";
 import { pickleQueue, type PickleQueue } from "./pickle-cli.js";
@@ -279,7 +279,6 @@ own question, and neither can a process it started (a subagent).
 
 Examples:
   $ picky pickle-answer pickle-abc --request req-1 yes
-  $ picky pickle-answer latest 2
   $ picky pickle-answer pickle-abc -q target=staging -q checks=lint -q checks=tests
   $ picky pickle-answer pickle-abc --cancel
 `)
@@ -291,9 +290,9 @@ Examples:
         if (request.presentation) {
           deps.fail(`Pickle ${session.id} waits for an approval Picky asks the user for (${request.presentation.code}). Answer it in Picky, on the Pickle's card or the phone; the CLI does not answer it.`, 1);
         }
-        if (callerSessionId(deps.env) === session.id) deps.fail("A Pickle cannot answer its own question.", 1);
+        if (callerSessionId(deps.env) === session.id) deps.fail(`A Pickle cannot answer its own question; this command runs inside Pickle ${session.id}.`, 1);
         if (options.request !== undefined && options.request !== request.id) {
-          deps.fail([`Pickle ${session.id} no longer waits on ${options.request}; it asks this now:`, "", ...describeQuestion(request)].join("\n"), 1);
+          deps.fail([`Pickle ${session.id} does not wait on ${options.request}; it asks this now:`, "", ...describeQuestion(request), "", answerHint(session.id, request)].join("\n"), 1);
         }
         let built;
         try {
@@ -306,12 +305,6 @@ Examples:
         printResult(deps, options.json, { id: session.id, requestId: request.id, answered: built.value }, answeredLine(session.id, request, built.display));
       });
     });
-}
-
-/** The Pickle this call comes from: its own shell or a process it started. */
-function callerSessionId(env: NodeJS.ProcessEnv): string | undefined {
-  const caller = readCallerSession(env);
-  return caller.inside ? caller.sessionId : undefined;
 }
 
 /** `Answered <request> of <pickle> (<question>): <answer>`, the question left out when it has no words. */

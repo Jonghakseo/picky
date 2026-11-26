@@ -119,5 +119,10 @@ describe("picky pickle-create --model", () => {
     expect(result.failure?.message).toBe("Created Pickle p-new, but setting the model and thinking level failed: The model is not available. The instructions were not sent. Instead of creating it again, run `picky pickle-model p-new --model anthropic/claude-opus-4-1 --thinking high`, then send the instructions with `picky pickle-followup p-new --stdin`.");
     expect(result.frames.map((frame) => frame.type)).toContain("renamePickle");
     expect(result.frames.map((frame) => frame.type)).not.toContain("controlPickle");
+
+    const unnamed = await runFakeCli(registerCreate, ["pickle-create", "Bob's fix", "--instructions", "I", "--thinking", "high"], handlers({
+      renamePickle: () => new PickyCliServerError("runtime", "busy"),
+    }));
+    expect(unnamed.failure?.message).toContain("name it with `picky pickle-rename p-new 'Bob'\\''s fix'`");
   });
 });

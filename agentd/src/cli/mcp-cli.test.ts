@@ -20,6 +20,9 @@ describe("picky mcp-* server management", () => {
     const missing = await runFakeCli(registerMcpCommands, ["mcp-remove", "sentyr"], handlers);
     expect(missing.failure).toEqual({ code: 1, message: 'No MCP server named "sentyr" in mcp.json' });
     expect(missing.out).toBe("");
+    const missingJson = await runFakeCli(registerMcpCommands, ["mcp-remove", "sentyr", "--json"], handlers);
+    expect(missingJson.failure?.code).toBe(1);
+    expect(JSON.parse(missingJson.out)).toEqual({ schemaVersion: 1, name: "sentyr", removed: false, errorCode: "notFound", errorMessage: 'No MCP server named "sentyr" in mcp.json' });
 
     const removed = await runFakeCli(registerMcpCommands, ["mcp-remove", "sentry", "--yes", "--json"], handlers);
     expect(removed.frames).toEqual([{ type: "removeMcpServer", name: "sentry" }]);

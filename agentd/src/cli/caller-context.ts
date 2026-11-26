@@ -84,6 +84,12 @@ export function readCallerSession(env: NodeJS.ProcessEnv = process.env): CallerS
   return { inside: true, ...(owner ? { sessionId: owner } : {}) };
 }
 
+/** The Picky session the call comes from (its own shell or a process it started), when the environment names one. */
+export function callerSessionId(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const caller = readCallerSession(env);
+  return caller.inside ? caller.sessionId : undefined;
+}
+
 /** For commands that work with or without a Picky session: no variable means an external caller, a present one must be valid. */
 export function readOptionalCliCallerContext(env: NodeJS.ProcessEnv = process.env): PickyCliCallerContext | undefined {
   return env.PICKY_CLI_CONTEXT ? readCliCallerContext(env) : undefined;

@@ -37,7 +37,8 @@ function picky(real: RealHost, args: string[]): Promise<CliResult> {
 
 async function json<T>(real: RealHost, args: string[]): Promise<T> {
   const result = await picky(real, [...args, "--json"]);
-  expect(result, `picky ${args.join(" ")}`).toMatchObject({ code: 0, stderr: "" });
+  // Standard error holds at most the line naming the Pickle that latest or a title stood for.
+  expect(result, `picky ${args.join(" ")}`).toMatchObject({ code: 0, stderr: expect.stringMatching(/^(picky: (latest|".*") is \S+ \(.*\)\n)?$/) });
   return JSON.parse(result.stdout) as T;
 }
 
@@ -78,7 +79,7 @@ describe("the picky CLI's Pickle commands against a real Host", () => {
     expect(answer).toMatchObject({ code: 1, stderr: expect.stringContaining("is not waiting for an answer") });
 
     // The mock runtime never finishes a turn by itself: stop it, and the wait reports how it ended.
-    expect(await picky(host, ["pickle-abort", "Model pickle"])).toMatchObject({ code: 0, stdout: `Abort requested for ${id}\n` });
+    expect(await picky(host, ["pickle-abort", "Model pickle"])).toMatchObject({ code: 0, stdout: `Abort requested for ${id}\n`, stderr: `picky: "Model pickle" is ${id} (Model pickle)\n` });
     const waited = await picky(host, ["pickle-wait", id, "--json"]);
     expect(waited.code).toBe(1);
     expect(JSON.parse(waited.stdout)).toMatchObject({ schemaVersion: 1, id, status: "cancelled" });

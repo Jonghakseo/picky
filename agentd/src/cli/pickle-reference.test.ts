@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { ambiguousPickleMessage, resolvePickleReference } from "./pickle-reference.js";
 
 const sessions = [
-  { id: "p-old", title: "Release audit", updatedAt: "2026-11-20T09:00:00.000Z" },
-  { id: "p-new", title: "Sentry triage", updatedAt: "2026-11-20T11:00:00.000Z" },
-  { id: "p-archived", title: "Release notes", updatedAt: "2026-11-20T12:00:00.000Z", archived: true },
-  { id: "p-mid", title: "Release audit follow-up", updatedAt: "2026-11-20T10:00:00.000Z" },
+  { id: "p-old", title: "Release audit", createdAt: "2026-11-20T09:00:00.000Z", updatedAt: "2026-11-20T13:00:00.000Z" },
+  { id: "p-new", title: "Sentry triage", createdAt: "2026-11-20T11:00:00.000Z", updatedAt: "2026-11-20T11:00:00.000Z" },
+  { id: "p-archived", title: "Release notes", createdAt: "2026-11-20T12:00:00.000Z", updatedAt: "2026-11-20T12:00:00.000Z", archived: true },
+  { id: "p-mid", title: "Release audit follow-up", createdAt: "2026-11-20T10:00:00.000Z", updatedAt: "2026-11-20T10:00:00.000Z" },
 ];
 
 describe("resolvePickleReference", () => {
@@ -13,9 +13,14 @@ describe("resolvePickleReference", () => {
     expect(resolvePickleReference("p-archived", sessions)).toEqual({ kind: "found", session: sessions[2] });
   });
 
-  it("reads latest as the most recently updated Pickle that is not archived", () => {
+  it("reads latest as the Pickle created last that is not archived, however recently another one changed", () => {
     expect(resolvePickleReference("latest", sessions)).toMatchObject({ kind: "found", session: { id: "p-new" } });
     expect(resolvePickleReference("latest", [sessions[2]!])).toEqual({ kind: "none" });
+  });
+
+  it("refuses latest when it is the caller's own Pickle instead of naming the next one", () => {
+    expect(resolvePickleReference("latest", sessions, "p-new")).toMatchObject({ kind: "self", session: { id: "p-new" } });
+    expect(resolvePickleReference("latest", sessions, "p-old")).toMatchObject({ kind: "found", session: { id: "p-new" } });
   });
 
   it("prefers a title equal to the argument, ignoring case and surrounding spaces, over titles that contain it", () => {

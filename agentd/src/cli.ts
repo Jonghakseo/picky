@@ -134,6 +134,9 @@ const cliDeps: CliDeps = {
   write: (text) => {
     process.stdout.write(text);
   },
+  note: (line) => {
+    process.stderr.write(`${line}\n`);
+  },
 };
 
 const program = new Command();
@@ -189,11 +192,13 @@ Environment:
                           (default: ~/Library/Application Support/Picky)
 
 Naming a Pickle:
-  Commands that take <pickle> accept its session id, latest (the most recently
-  active Pickle that is not archived, never the Pickle the call comes from), or
-  its title (exact, else a part of it, ignoring case). Several matches is an
-  error that lists them. An archived Pickle is named by its session id only;
-  \`picky pickle-list --archived\` lists them.
+  Commands that take <pickle> accept its session id, latest (the Pickle that is
+  not archived and was created last; when that is the Pickle the call comes
+  from, the command fails instead of picking another), or its title (exact,
+  else a part of it, ignoring case). Several matches is an error that lists
+  them. For latest or a title, standard error says which Pickle it named
+  ("picky: latest is <id> (<title>)"). An archived Pickle is named by its
+  session id only; \`picky pickle-list --archived\` lists them.
 
 Exit codes:
   0   success
@@ -295,7 +300,7 @@ Caller and context:
   Neither changes those defaults. Change them later with \`picky pickle-notify\`.
 
 Model and thinking level:
-  With --model or --thinking, Picky creates the Pickle empty, sets them, names it,
+  With --model or --thinking, Picky creates the Pickle empty, names it, sets them,
   and sends the instructions as the Pickle's first message, without desktop context
   (--no-context is implied). If a step after the creation fails, the error names the
   Pickle and the step, and says whether the instructions were sent.

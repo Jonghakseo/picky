@@ -1501,7 +1501,24 @@ picky pickle-notify <session-id>                    # show completion notificati
 picky pickle-notify <session-id> --main off --macos on
 picky pickle-steer <session-id> "focus on production impact"
 picky pickle-followup <session-id> "then run it against staging"
+picky pickle-followup latest "run the tests again" --wait   # wait for the answer and print it
+picky pickle-followup "Release audit" "check the new PRs" --at 09:30
+picky pickle-followup <session-id> --stdin < notes.md
 picky pickle-abort <session-id>
+picky pickle-show latest --messages                 # state, pending question, result, end of the conversation
+picky pickle-answer <session-id> yes                # answer the question it waits on
+picky pickle-wait <session-id> --timeout 30m
+picky pickle-model <session-id> --model <name> --thinking high
+picky pickle-queue <session-id>                     # queued and scheduled messages
+picky model-list
+picky status                                        # what waits for you, on one screen
+picky open meetings                                 # or settings/voice, pickle/latest, meeting/<id>, inbox/<id>
+picky stop                                          # the main agent's Stop control
+picky main-new                                      # New conversation
+picky main-log --limit 10
+picky usage
+picky account-list
+picky account-switch claude work@example.com
 picky pickle-group-list
 picky pickle-group-list --include-archived
 picky pickle-group-create "Research" <session-id>...
@@ -1521,9 +1538,12 @@ picky settings-get hud.dockVisible
 picky settings-set hud.dockVisible toggle --display <display-id>
 picky settings-set mainAgent.model <provider>/<model-id>
 picky feedback "The dock stopped updating after a Pickle finished" --attach ~/Desktop/dock.png
+picky mcp-list
+picky mcp-disable sentry
+picky mcp-remove sentry --yes
 ```
 
-Commands exit with 0 on success, 1 when Picky answered with an error, 2 when Picky is not running, and 3 when it did not answer in time, so a script can tell a closed app from a failed command. When the command rejects a request before sending it to Picky, such as an invalid option value, a missing folder, or a branch that already exists, it exits with 64 or higher. `picky <command> --help` lists each command's options.
+Commands exit with 0 on success, 1 when Picky answered with an error or the outcome is negative (a Pickle that failed, nothing to answer), 2 when Picky is not running, and 3 when it did not answer in time, so a script can tell a closed app from a failed command. When the command rejects a request before sending it to Picky, such as an invalid option value, a missing folder, or a branch that already exists, it exits with 64 or higher. `picky <command> --help` lists each command's options.
 
 `picky pickle-create --group <name>` places the new Pickle in the named dock group, creating that group when needed. Names match ignoring case; if multiple groups share the same name, Picky uses the first matching group in dock order. `picky pickle-list` includes each grouped Pickle's exact group ID and name. `picky pickle-list --archived` shows Pickles hidden from the dock; add `--query <text>` to search by ID, title, cwd, status, summary, or final answer. `picky pickle-archive` archives a Pickle; while it still has background work, pass `--archive-mode continue` (leave the work running) or `--archive-mode stopThenArchive`, or the command fails with `archive_mode_required`. `picky pickle-unarchive` restores it while it remains inside Picky's archived-session retention window. `picky pickle-group-remove` removes only the group and keeps members active, while `picky pickle-group-delete --archive-members --confirm` removes the group and archives its members. `picky pickle-group-list --json` returns group IDs, names, colors, collapsed state, and member session IDs for external scripting. The collapsed field is the fallback for displays without a saved group state, not the state of any specific display. Both `picky pickle-list` and `picky pickle-group-list` hide archived Pickles by default for every caller and output format, including JSON. Pass `--include-archived` to include them.
 
@@ -1531,13 +1551,13 @@ Commands exit with 0 on success, 1 when Picky answered with an error, 2 when Pic
 
 `picky pickle-create --worktree <repo>` creates a new git worktree of the repository and starts the Pickle in it, so the work happens on its own branch. The worktree goes to `~/.worktrees/<repository name>/<last segment of the branch>`; for example, `--worktree ~/Documents/product --branch fix/login` creates `~/.worktrees/product/login` on a new branch `fix/login`. Without `--branch`, the branch is named after the title (Latin letters and digits only, or `pickle-<date>-<time>` when the title has none). Without `--base`, Picky fetches origin's default branch and starts from it, or from the repository's current commit when there is no origin, origin's default branch is unknown, or the fetch fails. Passing a worktree of the repository files the new one under the main repository's name. An existing branch or folder is an error, `--worktree` cannot be combined with `--cwd` or `--empty`, and if Picky refuses the Pickle or can't be reached, the new worktree and branch are removed again; when it is unknown whether the Pickle was created (a timeout, a dropped connection), the worktree is kept and its path is named in the error. The Picky main agent has the same option in its `pickle_delegation` tool; when it asks whether to hand work to a Pickle, the worktree is created only after you choose the Pickle.
 
-`picky submit --wait` keeps the connection open until the main agent's reply arrives and prints it; without it the command returns as soon as the request is accepted. `--no-context` sends the text without capturing the screen. `picky pickle-followup <session-id> "<text>"` queues a follow-up for a Pickle, where `pickle-steer` directs the work in progress; an archived Pickle must be restored first. `picky pickle-create --empty` creates a blank Pickle with no title or instructions.
+`picky submit --wait` keeps the connection open until the main agent's reply arrives and prints it; without it the command returns as soon as the request is accepted. `--no-context` sends the text without capturing the screen. `picky pickle-followup <session-id> "<text>"` queues a follow-up for a Pickle, where `pickle-steer` directs the work in progress; an archived Pickle must be restored first. `picky pickle-create --empty` creates a blank Pickle with no title or instructions: it runs nothing and waits for its first message, like **New Pickle** in the dock, so it cannot be combined with `--wait`. Long text does not have to fit on the command line: `picky submit --stdin`, `picky pickle-followup <pickle> --stdin`, and `picky pickle-steer <pickle> --stdin` read the message from standard input, and `picky pickle-create` takes `--instructions-file <path>` or `--instructions -` (standard input).
 
 `picky feedback "<message>"` sends a report the same way as the feedback dialog ([2.8](#28-sidebar-controls)): `--category bug|idea|other` (default `bug`), `--diagnostics off|logs|full` (default `logs`), `--attach <path>` up to 5 times, and `--stdin` to read the text from standard input. Picky stores it and sends it in the background.
 
-`picky mcp-add <name> '<config-json>'` adds an MCP server ([2.5](#25-integrations)); `--scope main` limits it to the main agent, and the default `all` includes Pickles. `picky mcp-list` lists your MCP servers with their connection state, scope, and tool count.
+`picky mcp-add <name> '<config-json>'` adds an MCP server ([2.5](#25-integrations)); `--scope main` limits it to the main agent, and the default `all` includes Pickles. `picky mcp-list` lists your MCP servers with their connection state, scope, and tool count. `picky mcp-disable <name>` and `picky mcp-enable <name>` turn a server off or on, `picky mcp-scope <name> all|main` changes who may use it, `picky mcp-login <name>` opens the server's sign-in page in the browser and waits up to 5 minutes for you to finish (`picky mcp-logout <name>` signs out), and `picky mcp-remove <name> --yes` removes it; without `--yes` it removes nothing and says what it would remove. These edit the shared `mcp.json`, the same as the Hub's switches and menus.
 
-`picky pickle-create --wait` keeps the terminal connection open until the Pickle completes, fails, or is cancelled, then prints its final answer. A `blocked` or `waiting_for_input` state does not finish the wait; resolve the request in Picky so the Pickle can continue. `--wait` has no time limit, for `picky submit --wait` as well; if Picky quits first, the command exits with code 2.
+`picky pickle-create --wait` keeps the terminal connection open until the Pickle completes, fails, or is cancelled, then prints its final answer. A `blocked` or `waiting_for_input` state does not finish the wait; answer the Pickle in Picky or with `picky pickle-answer` so it can continue. `--wait` has no time limit, for `picky submit --wait` as well; if Picky quits first, the command exits with code 2.
 
 `picky pickle-list --json` is the safe automation format. It returns `{ type: "pickleList", schemaVersion: 1, sessions: [...], total, nextCursor }`. Every session contains only `id`, `title`, `status`, `createdAt`, `updatedAt`, normalized `archived`, and compact `artifacts`; `cwd`, `archivedAt`, and `dockGroup` appear when available. Artifacts contain `id`, `kind`, `title`, optional `url`, and `updatedAt`. Dock groups contain `id`, `name`, `color`, and `collapsed`. Session messages, logs, tool previews, final answers, other local paths, queue text, changed files, and artifact paths are deliberately excluded.
 
@@ -1546,6 +1566,30 @@ Scripts that need session details omitted above can use `picky pickle-list --raw
 `picky pickle-list` pages with `--limit <count>` and `--cursor <token>`. The first page keeps Picky's recent-activity order, so a running Pickle stays near the top. Later pages continue through the remaining Pickles by creation time, newest first, and skip the ones already shown. `total` is the number of Pickles that match the archive scope and `--query` when the command runs, across all pages: non-archived Pickles by default, only archived ones with `--archived`, and both with `--include-archived`. `nextCursor` is `null` on the last page. Otherwise pass it back with `--cursor` and the same archive and query options; a cursor from different options exits with code 64. Paging returns each Pickle that remains in the list throughout the walk exactly once, even while running Pickles update. A Pickle created or restored during the walk can fall before the cursor and is not returned; start again to include it. Each page fetches the whole list from Picky again, so walk every page only when you need the complete list. Text output adds one final `# total=N scope=... showing=A-B; next: ...` line when `--limit` or `--cursor` is given, and always for the main agent. The main agent receives at most 20 rows per page (10 by default) and cannot use JSON modes, so it reads the count from that line and follows the cursor to list everything.
 
 `picky pickle-notify <session-id>` prints one Pickle's two completion channels from section 8.9: `main` (report completion to the main agent) and `macos` (macOS notification). Pass `--main on|off` and/or `--macos on|off` to change them; an omitted channel keeps its value, and a value that already matches is not sent again. The change appears in the HUD, just like the composer and conversation-menu toggles. It never changes the new-Pickle defaults in Settings. Any caller may use it, including archived Pickles; the main agent itself has no notification settings. `--json` returns `{ schemaVersion: 1, id, notifications: { main, macos }, changed }`. Invalid values exit with code 64 and an unknown session with code 1.
+
+#### Reading, answering, and waiting for a Pickle
+
+Wherever a command takes a Pickle (`<pickle>` in its help), you can give its session id, `latest` (the Pickle that is not archived and was active most recently), or its title: an exact match ignoring case, otherwise a title that contains what you typed. If several Pickles match, the command lists them as `<id>` and title and changes nothing; an archived Pickle is found by its id only.
+
+`picky pickle-show <pickle>` prints one Pickle: its id, status, and title, its folder and dock group, when it was created and last active, the model and thinking level it runs with, the question it waits on with how to answer it, its to-do progress, what is queued or scheduled, changed files, artifacts, its last summary, and its final answer in full. `--messages [count]` adds the end of the conversation (the last 20 lines, or `count` up to 200: what you and the Pickle said, its questions, and its errors, without tool activity). `--json` returns `{ schemaVersion: 1, pickle }` with the same facts. The main agent uses the same command to answer "what did that Pickle say?"; for it the final answer is cut at 6,000 characters.
+
+`picky pickle-answer <pickle> <answer>` answers the question a Pickle waits on, so you do not have to open its card: `yes` or `no` for a confirmation, an option's text or number for a choice, the text for an input. A form with several questions takes one `--question <key>=<value>` per question (repeat the key for several check boxes); `picky pickle-show` prints the keys and options. An answer that does not fit prints the question again and exits with 64. `--cancel` dismisses the question. Approvals Picky itself asks for, such as a Vault use or a Gmail action, are answered in Picky (on the Pickle's card or your phone), never through this command, and a Pickle cannot answer its own question.
+
+`picky pickle-wait <pickle>` waits until the Pickle is completed, failed, or cancelled, then prints `<id>` and its status followed by its final answer. A Pickle that waits for an answer has not finished, so the wait continues. It exits with 0 when the Pickle completed and 1 when it failed or was cancelled; `--timeout <duration>` (`30m`, `1h`) gives up with exit code 3. `picky pickle-followup <pickle> "<text>" --wait` sends the follow-up and waits the same way.
+
+`picky pickle-followup <pickle> "<text>" --at <time>` (or `--in <duration>`) schedules the message instead of sending it now, the same as **Send when** in the composer ([8.3](#83-composer-behavior)); times are written as for alarms. `picky pickle-queue <pickle>` lists what waits for a Pickle, one line each with its kind (`steer`, `followUp`, `scheduled`), id, time, and text. `--cancel <item-id>` removes a queued message or cancels a scheduled one, `--send-now <item-id>` sends a queued follow-up or a scheduled message at once, and `--clear` removes every queued message and leaves scheduled ones.
+
+`picky pickle-model <pickle>` prints the model, thinking level, and fast mode a Pickle runs with, and the choices. `--model <name>`, `--thinking <level>`, and `--fast on|off` change them from the Pickle's next request, like the controls under its composer; the main agent cannot change fast mode, because it costs more. `picky model-list` lists the model names these options and the model settings take. `picky pickle-create <title> --instructions <text> --model <name> --thinking <level>` starts a Pickle on a chosen model: Picky creates it blank, sets the model and thinking level, names it, and sends the instructions as its first message, without desktop context. If a step after the creation fails, the error names the Pickle and the step and says whether the instructions were sent.
+
+#### Status, windows, and the main conversation
+
+`picky status` shows on one screen what waits for you: Picky's version and how long it has run; whether the main agent is working, the question it waits on, and how many of its tasks run; how many Pickles run, wait for an answer, are unread, or failed, followed by up to ten that need you (those asking something first, then failed ones you have not seen, then other unread ones); new inbox items; ringing or missed alarms and the next one; a meeting that records now and the next planned one. A part Picky cannot answer is shown as unavailable instead of failing the command. `--json` returns the same as `{ schemaVersion: 1, picky, main, pickles, inbox, alarms, meetings, unavailable }`.
+
+`picky open [target]` brings a Picky window forward: the Hub with no target, a Hub page (`picky open meetings`), a settings section (`settings/voice`), a Pickle's conversation card (`pickle/<pickle>`), a meeting (`meeting/<id>`, with `?t=mm:ss` for a moment of its recording), an inbox item (`inbox/<id>`), or any `picky://` link copied from Picky. An archived Pickle is not restored: restore it with `picky pickle-unarchive` first. A request that began on your phone does not change what the Mac shows, so `picky open` run by Picky or a Pickle during such a turn is refused.
+
+`picky stop` is the main agent's **Stop** control ([5.1](#51-main-agent-activity-questions-and-cancellation)): it stops the turn in progress and Picky's speech, and a hand-off to a Pickle that has not gone out yet. A Pickle that is already working keeps going; stop one with `picky pickle-abort`. `picky main-new` starts a new main conversation, the same as **New conversation** in Hub, and `picky main-log [--limit <count>]` prints the end of the main conversation. When the Picky app is not connected, `stop` and `main-new` still stop or reset the main agent in the daemon, and say so; `open` needs the app. The main agent itself cannot run these three.
+
+`picky usage` prints what is left of each subscription's session and weekly limits with their reset times, the per-model limits, and what the other stored accounts have left ([2.2](#22-plan-limits)); `--refresh` asks the providers again. `picky account-list` lists the stored Claude and ChatGPT sign-ins and marks the one in use, and `picky account-switch <provider> <account>` chooses the account Picky uses everywhere, by its id, name, or email. As in Settings, nothing restarts: conversations in progress use it from their next request. Adding an account or signing in again stays in **Settings → Accounts and agents**.
 
 #### Caller identity and Pickle names
 
@@ -1561,27 +1605,38 @@ An archived or detached Pickle can be renamed without resuming it. A connection 
 
 #### CLI settings control
 
-`picky settings-list`, `picky settings-get <key>`, and `picky settings-set <key> <value>` read and change a small allowlisted subset of Picky settings while Picky is running. The dock, cursor, appearance, and theme keys belong to the Picky app and fail with a clear error while it is not connected. The current keys are:
+`picky settings-list`, `picky settings-get <key>`, and `picky settings-set <key> <value>` read and change an allowlisted set of Picky settings while Picky is running. The keys marked **app** belong to the Picky app and fail with a clear error while it is not connected; the others are kept by the daemon. The current keys are:
 
 | Key | Type | Notes |
 | --- | --- | --- |
-| `hud.dockVisible` | bool, `toggle` | Optional `--display <id>` targets one display; without it, all displays change together. A display ID that is not currently connected is stored as an offline override and takes effect when that display returns. |
-| `hud.dockSizePreset` | enum | `s`, `m`, `l`. Default for displays without a saved size. Resizing a dock directly saves a display-specific size that this default does not overwrite. |
-| `cursor.visible` | bool, `toggle` | Shows or hides the Picky cursor. |
-| `appearance` | enum, `toggle` | `light` or `dark`: the same setting as **Settings → General → Appearance**. Every Picky window follows at once. A [theme](#themes) shows its light colors in light appearance and its dark colors in dark. |
-| `ui.theme` | theme object, or `default` | The colors Picky draws with. Use the `picky ui-theme-*` commands below; `picky settings-set ui.theme default` returns Picky's own look. |
+| `hud.dockVisible` | bool, `toggle`, app | Optional `--display <id>` targets one display; without it, all displays change together. A display ID that is not currently connected is stored as an offline override and takes effect when that display returns. |
+| `hud.dockSizePreset` | enum, app | `s`, `m`, `l`. Default for displays without a saved size. Resizing a dock directly saves a display-specific size that this default does not overwrite. |
+| `cursor.visible` | bool, `toggle`, app | Shows or hides the Picky cursor. |
+| `appearance` | enum, `toggle`, app | `light` or `dark`: the same setting as **Settings → General → Appearance**. Every Picky window follows at once. A [theme](#themes) shows its light colors in light appearance and its dark colors in dark. |
+| `ui.theme` | theme object, or `default`, app | The colors Picky draws with. Use the `picky ui-theme-*` commands below; `picky settings-set ui.theme default` returns Picky's own look. |
 | `mainAgent.model` | string pattern | Applied to the running main session; the CLI reports `saved but not applied: <reason>` if that session cannot switch to it. |
 | `mainAgent.thinkingLevel` | enum | Same applied/pending semantics as the model key. |
 | `mainAgent.fastMode` | bool, `toggle` | Provider fast mode for the main agent: faster replies at a higher price, supported models only. Because it costs more, only you can change it; the main agent cannot. |
 | `pickleAgent.model` | string pattern | Affects newly created Pickles only. |
 | `pickleAgent.thinkingLevel` | enum | Affects newly created Pickles only. |
 | `pickleAgent.autoName` | bool, `toggle` | Whether Picky names a new Pickle from its first message: the **Pickle names** setting in **Settings → Accounts and agents → Models**. |
-| `notifications.newPicklesNotifyMainOnCompletion` | bool, read-only | New-Pickle default for reporting completion to the main agent; change it in Settings. |
-| `notifications.newPicklesNotifyMacOSOnCompletion` | bool, read-only | New-Pickle default for macOS completion notifications; change it in Settings. |
+| `pickleAgent.autoNameModel` | string pattern | The model that names Pickles. Empty follows the fast Task model. |
+| `pickleAgent.defaultCwd` | path | The folder a new Pickle starts in when nothing else picks one. An absolute path to an existing folder; anything else is refused. |
+| `notifications.newPicklesNotifyMainOnCompletion` | bool, `toggle` | New-Pickle default for reporting completion to the main agent. Pickles that already exist keep their own setting (`picky pickle-notify`). |
+| `notifications.newPicklesNotifyMacOSOnCompletion` | bool, `toggle` | New-Pickle default for macOS completion notifications. |
+| `memory.cleanupModel`, `meetingNotes.model`, `virtualMeeting.model` | string pattern | The model of memory cleanup, meeting notes, and virtual meetings. Empty follows the fast Task model. |
+| `voice.ttsEnabled` | bool, `toggle`, app | Whether Picky reads its replies aloud. |
+| `voice.ttsSkipWhileMuted` | bool, `toggle`, app | Skip reading aloud while the Mac's sound is muted. |
+| `notifications.notifyOnFailed`, `notifications.notifyOnWaitingForInput` | bool, `toggle`, app | macOS notifications when a Pickle fails, and when one waits for an answer. |
+| `language` | enum, app | `system`, `en`, or `ko`. Picky's windows change at once. |
+| `screenContext.scope` | enum, app | `allScreens` or `focusedScreen`: which screens a voice or Quick Input request captures. |
+| `screenContext.screenshotQuality` | enum, app | `standard` (1280 px), `onePointFive` (1920 px), or `double` (2560 px). |
+| `screenContext.attachScreenshotsOnlyWhenInked` | bool, `toggle`, app | Attach screenshots only when you drew on the screen for the request. |
+| `text.size` | enum, app | `90`, `100`, `110`, `120`, or `130` percent: the **App text size** setting. |
 
 `settings-list` prints each key with its current value; `--json` returns the full catalog, with each key's type and allowed values, for scripting. `settings-set` responses distinguish `persisted` (saved) from `applied` (live in the running Picky). API keys and other sensitive fields are intentionally not exposed through the CLI.
 
-The Picky main agent can also run these commands itself: asking Picky to "hide the dock", "turn off the cursor", or "switch the model" changes the setting through the same allowlist. The agent is instructed to change settings only when you explicitly ask.
+The Picky main agent can also run these commands itself: asking Picky to "hide the dock", "stop reading your replies aloud", "make the text bigger", or "switch the model" changes the setting through the same allowlist. The agent is instructed to change settings only when you explicitly ask.
 
 #### Themes
 

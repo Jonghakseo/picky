@@ -15,7 +15,7 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 | `src/lib/motion.ts` | Easing curves, keyframe tracks, beats to seconds. |
 | `src/components/` | `Stage` (the dark room and grain), `Type` (display type, keycaps), `Mascot`. |
 | `src/film/` | The film. `Film.tsx` holds the two timelines (the 60 second film and the 20 second cut) and their sound cues, `Cases.tsx` the use cases as data (shots, camera, words), `Opening.tsx` and `Closing.tsx` the scenes without a screen, `kit.tsx` the shared moves, `copy.ts` every word on screen. |
-| `studio/assets/` | The fictional material the cases run on: pages, quotes, a memo, a meeting script, the shop repository. |
+| `studio/assets/` | The fictional material the cases run on: pages, quotes, a memo, a meeting script, the shop repository, and `portal/`, the company portal of feature film A (below). |
 | `audio/sfx.py` | Synthesises the sound effects. |
 | `public/shots/` | Shots from the VM. Git-ignored: they are large and show a real account's answers. |
 | `audio/cut.py`, `audio/cuts.json` | Cuts the music beds out of the chosen track on bar lines and checks the splices. The map of which bars play when is the JSON. |
@@ -88,6 +88,33 @@ Limits found on 2026-11-10 (Tart 2.41.1, macOS 27.0 guest):
 - Key names: `meta` is Option and `alt` is Command. Holding `ctrl` and `meta` starts Push-to-Talk. The guest hears nothing, so a spoken request cannot be shot; send the same sentence with the bundled CLI instead.
 - A double Control press also opens macOS Dictation's prompt and Quick Input opened only once; turn the Dictation shortcut off before shooting Quick Input.
 - A click on a control that has just gone lands on whatever is under it. Stopping a guide by its pill focused Safari's address bar and opened its favorites over the page. Shoot, then look, before the next click.
+
+## The company portal (feature film A)
+
+`studio/assets/portal/` is 하늘상점 그룹웨어, a fictional company portal: a sign-in, a one-time code, a certificate form, and a PDF, served in the guest at `https://gw.haneulshop.example`. Film A's request is carried out on it for real. The account, its password, and its OTP key are made up and sit in `server.mjs`.
+
+```bash
+studio/assets/portal/check.sh     # makes the private CA and certificate under build/launch-video/studio/portal-tls/ (git-ignored), then walks the portal with curl
+studio/vm.sh push                 # studio/assets -> ~/Studio/assets
+# Copy ca.pem, gw.pem, and gw-key.pem to ~/Studio/portal-tls in the guest. Then trust the CA from inside the login session;
+# the guest shows a password window, answered over VNC:
+studio/vm.sh ssh "echo admin | sudo -S -p '' launchctl asuser \$(id -u) security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /Users/admin/Studio/portal-tls/ca.pem" &
+studio/vm.sh ssh "grep -q haneulshop /etc/hosts || echo '127.0.0.1 gw.haneulshop.example' | sudo tee -a /etc/hosts"
+studio/vm.sh ssh '~/Studio/assets/portal/start.sh ko'     # again after every vm.sh up
+```
+
+Chrome goes into the guest from Google's stable disk image, starts with `--no-first-run --no-default-browser-check`, and gets remote debugging turned on at `chrome://inspect/#remote-debugging` over VNC. The login goes into Picky's Vault with `picky vault-add "하늘상점 그룹웨어" --kind login --host gw.haneulshop.example --username seoyeon.kim --note ...` (the password on standard input), and its one-time code is added on the Hub's Vault page from the setup key. Before each take: `curl -sS https://gw.haneulshop.example/__reset`, empty `~/Downloads`, `picky main-new`, close the extra tabs.
+
+Found on 2026-11-26 (Picky 0.23.6, Chrome 158):
+
+- A request sent with `picky submit` makes the Vault ask in a question card instead of showing its countdown notice: a turn started from the CLI counts as text from outside (`docs/vault-implementation.md` 5.1). A spoken or typed request gets the countdown. To shoot it, open the Hub conversation (`picky open conversation`), paste the sentence, press Return, and close the Hub; the answer then stays in the Hub and no bubble appears beside the pointer.
+- What Picky fills in from the screen comes from the request's screenshot. Keep other windows off the memo. One take in five still read 모아은행 as 보아은행: look at the issued page before keeping a take.
+- Quick Input did not open from VNC key presses (two Control presses).
+- Chrome offers to save the password once the Vault has typed it, and its download list keeps earlier takes' files. Decline the first for good and clear the second before shooting.
+- After Chrome restarts, its first connection shows the remote debugging prompt and brings Chrome in front of the app in use.
+- macOS tips notifications arrive mid-take. Turn them off first.
+- Filling the one-time code and submitting it take under half a second, so snaps 0.4 s apart miss the filled field.
+- AppleScript from SSH opens a permission window in the guest and hangs for a minute. Do not use it.
 
 ## Render
 

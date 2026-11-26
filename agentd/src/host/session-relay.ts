@@ -246,6 +246,13 @@ const HOLD_ERRORS: Record<HoldKind, { code: string; message: string }> = {
   childStarting: { code: "sessionOwnerUnavailable", message: "The daemon for this session did not become ready in time." },
 };
 
+/** Drops the oldest entry once a table of remembered requests grows past its bound. */
+function forgetOldest(table: Map<string, unknown> | Set<string>): void {
+  if (table.size <= MAX_REMEMBERED_REQUESTS) return;
+  const oldest = table.keys().next().value;
+  if (oldest !== undefined) table.delete(oldest);
+}
+
 function isRecord(value: unknown): value is Frame {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -451,12 +458,12 @@ export class SessionRelay {
   }
 
   /**
-   * Tells the client that another client deleted the session for good, if it holds a projection view. It keeps its
-   * connection: only this session leaves its view.
+   * Tells the client that another client deleted the session for good: its waits on the session end with an error, and, if it
+   * holds a projection view, the session leaves that view. It keeps its connection.
    */
   notifySessionRemoved(sessionId: string): void {
-    const capabilities = this.registration?.frame.capabilities;
-    if (!Array.isArray(capabilities) || !capabilities.includes(PROJECTION_V2_CAPABILITY)) return;
+    this.endWaitsOnDeletedSession(sessionId);
+    if (!this.holdsProjectionView()) return;
     this.sendToClient(hostEvent({ type: "sessionProjectionRemoved", sessionId }));
   }
 
@@ -1055,10 +1062,7 @@ export class SessionRelay {
   private rememberRequestOrigin(entry: LinkEntry, frame: Frame): void {
     if (typeof frame.type !== "string" || !frame.type.endsWith("Requested") || typeof frame.requestId !== "string") return;
     this.requestOrigins.set(frame.requestId, entry.link.daemon);
-    if (this.requestOrigins.size > MAX_REMEMBERED_REQUESTS) {
-      const oldest = this.requestOrigins.keys().next().value;
-      if (oldest !== undefined) this.requestOrigins.delete(oldest);
-    }
+    forgetOldest(this.requestOrigins);
   }
 
   // MARK: Waits across a handover
@@ -1067,10 +1071,7 @@ export class SessionRelay {
     if (frame.type !== WAIT_COMMAND || typeof frame.id !== "string" || typeof frame.sessionId !== "string") return;
     // An answered wait stays (until evicted) so a copy of the answer from another daemon is recognised and dropped.
     this.waits.set(frame.id, { frame, text, sessionId: frame.sessionId, daemon: entry.link.daemon, acks: 0, answered: false });
-    if (this.waits.size > MAX_REMEMBERED_REQUESTS) {
-      const oldest = this.waits.keys().next().value;
-      if (oldest !== undefined) this.waits.delete(oldest);
-    }
+    forgetOldest(this.waits);
   }
 
   /**
@@ -1102,6 +1103,15 @@ export class SessionRelay {
     if (wait.answered || wait.daemon !== entry.link.daemon) return true;
     wait.answered = true;
     return false;
+  }
+
+  /** A deleted session never reaches a final status, so each wait on it that is still open is answered with an error instead. */
+  private endWaitsOnDeletedSession(sessionId: string): void {
+    for (const [commandId, wait] of this.waits) {
+      if (wait.sessionId !== sessionId || wait.answered) continue;
+      wait.answered = true;
+      this.sendError(commandId, "sessionDeleted", `Pickle ${sessionId} was deleted.`);
+    }
   }
 
   private handleWaitAnswer(frame: Frame): boolean {
@@ -1205,10 +1215,7 @@ export class SessionRelay {
   private rememberCreation(frame: Frame, sessionId: string, entry: LinkEntry): void {
     if (typeof frame.id !== "string") return;
     this.pendingCreations.set(frame.id, { sessionId, daemon: entry.link.daemon });
-    if (this.pendingCreations.size > MAX_REMEMBERED_REQUESTS) {
-      const oldest = this.pendingCreations.keys().next().value;
-      if (oldest !== undefined) this.pendingCreations.delete(oldest);
-    }
+    forgetOldest(this.pendingCreations);
   }
 
   /** The child's answer to a creation command. An error tells the topology, which stops a child that never had the session. */
@@ -1229,10 +1236,7 @@ export class SessionRelay {
   private rememberDeletion(frame: Frame, entry: LinkEntry): void {
     if (typeof frame.type !== "string" || !SESSION_DELETE_COMMANDS.has(frame.type) || typeof frame.id !== "string" || typeof frame.sessionId !== "string") return;
     this.pendingDeletions.set(frame.id, { sessionId: frame.sessionId, daemon: entry.link.daemon });
-    if (this.pendingDeletions.size > MAX_REMEMBERED_REQUESTS) {
-      const oldest = this.pendingDeletions.keys().next().value;
-      if (oldest !== undefined) this.pendingDeletions.delete(oldest);
-    }
+    forgetOldest(this.pendingDeletions);
   }
 
   /**
@@ -1246,7 +1250,7 @@ export class SessionRelay {
     if (!deletion || deletion.daemon !== entry.link.daemon) return;
     this.pendingDeletions.delete(frame.commandId);
     if (frame.type !== "ack" || this.stopped) return;
-    for (const [commandId, wait] of this.waits) if (wait.sessionId === deletion.sessionId) this.waits.delete(commandId);
+    this.endWaitsOnDeletedSession(deletion.sessionId);
     this.projections.forget(deletion.sessionId);
     this.options.topology.noteSessionDeleted(deletion.sessionId);
     this.options.dockLayout?.noteSessionDeleted(deletion.sessionId);
@@ -1382,10 +1386,7 @@ export class SessionRelay {
 
   private rememberWhoami(commandId: string): void {
     this.whoamis.add(commandId);
-    if (this.whoamis.size > MAX_REMEMBERED_REQUESTS) {
-      const oldest = this.whoamis.values().next().value;
-      if (oldest !== undefined) this.whoamis.delete(oldest);
-    }
+    forgetOldest(this.whoamis);
   }
 
   /** A refusal ends the `whoami` it answers: no identity will follow. */

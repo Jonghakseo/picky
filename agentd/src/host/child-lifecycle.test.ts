@@ -1376,9 +1376,9 @@ describe("a wait for a session's final status across a handover", () => {
     expect(told(client)).toEqual([{ type: "ack" }, { type: "pickleSessionUpdated", status: "failed" }]);
   });
 
-  it("is not sent again once the session is deleted", async () => {
+  it("ends with an error once the session is deleted, and is not sent again", async () => {
     const world = new World();
-    const { send } = world.connect();
+    const { client, send } = world.connect();
     const first = world.appSpawns("c1");
     world.tap(first.daemon, (connection, frame) => {
       if (frame.type === "awaitPickleSessionTerminal" || frame.type === "deleteSession") connection.emit({ type: "ack", commandId: frame.id });
@@ -1388,9 +1388,29 @@ describe("a wait for a session's final status across a handover", () => {
     send(command("delete", "deleteSession", { sessionId: "c1" }));
     await world.quiesce();
     expect(first.arrivals).toEqual(["wait", "delete"]);
+    expect(client.frames.filter((frame) => frame.commandId === "wait").map((frame) => [frame.type, frame.code, frame.message])).toEqual([
+      ["ack", undefined, undefined],
+      ["error", "sessionDeleted", "Pickle c1 was deleted."],
+    ]);
     world.supervisor.exitChild("c1");
     await world.quiesce();
     expect(world.primaryArrivals).toEqual([]);
+  });
+
+  it("ends with an error on another connection when one connection deletes the session", async () => {
+    const world = new World();
+    const waiting = world.connect();
+    const deleting = world.connect();
+    const first = world.appSpawns("c1");
+    world.tap(first.daemon, (connection, frame) => {
+      if (frame.type === "awaitPickleSessionTerminal" || frame.type === "deleteSession") connection.emit({ type: "ack", commandId: frame.id });
+    });
+    await world.quiesce();
+    waiting.send(command("wait", "awaitPickleSessionTerminal", { sessionId: "c1" }));
+    await world.quiesce();
+    deleting.send(command("delete", "deleteSession", { sessionId: "c1" }));
+    await world.quiesce();
+    expect(waiting.client.frames.filter((frame) => frame.commandId === "wait").map((frame) => [frame.type, frame.code])).toEqual([["ack", undefined], ["error", "sessionDeleted"]]);
   });
 });
 

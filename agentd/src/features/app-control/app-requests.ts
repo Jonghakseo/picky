@@ -7,6 +7,7 @@ const PUSH_TO_TALK_CONTROL_TIMEOUT_MS = 2_000;
 
 export const APP_CONTROL_UNAVAILABLE = "Picky app is not connected, so there is no window to open";
 export const APP_CONTROL_TIMEOUT = "Picky app did not answer in time";
+export const APP_CONTROL_STOPPING = "Picky is stopping";
 /** A new main conversation waits for the daemon to start the next session before the app answers. */
 const APP_CONTROL_TIMEOUT_MS = 20_000;
 
@@ -27,6 +28,11 @@ interface AppRequestsOptions {
   unavailable: string;
   timeout: string;
   timeoutMs: number;
+  /**
+   * The failure of a request pending or made after `stop()`, when it must not read as "no app" (which the caller would answer
+   * by doing the work itself). Without it, those requests fail with `unavailable`.
+   */
+  stopping?: () => Error;
 }
 
 /**
@@ -36,6 +42,7 @@ interface AppRequestsOptions {
  */
 export class AppRequests {
   private readonly broker: HolderRequestBroker<WebSocket, void>;
+  private stopped = false;
 
   constructor(private readonly options: AppRequestsOptions) {
     this.broker = new HolderRequestBroker<WebSocket, void>({
@@ -53,8 +60,15 @@ export class AppRequests {
 
   /** `send` puts the request event on the app's socket. Rejects with the `unavailable` or `timeout` message, or the app's own failure. */
   async request(send: (app: WebSocket, requestId: string) => void): Promise<void> {
+    const stopping = this.options.stopping;
+    if (this.stopped && stopping) throw stopping();
     if (!this.hasApp) throw new Error(this.options.unavailable);
-    await this.broker.request(Date.now() + this.options.timeoutMs, send);
+    try {
+      await this.broker.request(Date.now() + this.options.timeoutMs, send);
+    } catch (error) {
+      if (this.stopped && stopping) throw stopping();
+      throw error;
+    }
   }
 
   complete(app: WebSocket, requestId: string, failure?: Error): void {
@@ -66,6 +80,7 @@ export class AppRequests {
   }
 
   stop(): void {
+    this.stopped = true;
     this.broker.stop();
   }
 }
@@ -88,6 +103,8 @@ export function createAppControlRequests(findApp: (capability: "pushToTalkContro
       unavailable: APP_CONTROL_UNAVAILABLE,
       timeout: APP_CONTROL_TIMEOUT,
       timeoutMs: APP_CONTROL_TIMEOUT_MS,
+      // Not "no app": `picky stop` and `main-new` would fall back to the daemon's own stop or reset while it shuts down.
+      stopping: () => new AppControlError("APP_CONTROL_STOPPING", APP_CONTROL_STOPPING),
     }),
   };
 }

@@ -54,7 +54,8 @@ export function appControlCommandHandlers(ctx: AppControlFeatureContext): Comman
         await ctx.appControl.request((app, requestId) => ctx.send(app, { type: "appControlRequested", requestId, action, ...(target !== undefined ? { target } : {}) }));
       } catch (error) {
         // No desktop app (or it left before answering): there is no speech, cursor, or drawing to settle, so the daemon's
-        // own stop or reset is the whole effect. Both are safe to repeat if the app had already begun. A window needs the app.
+        // own stop or reset is the whole effect. A stop the app had already sent makes the repeated one do nothing more, but a
+        // reset the app had already sent runs once more, on a conversation that is already new. A window needs the app.
         if (action === "open" || !isUnavailable(error)) throw coded(error);
         await (action === "stopMain" ? ctx.mainAgent.stop() : ctx.mainAgent.startNewConversation());
         handledBy = "daemon";

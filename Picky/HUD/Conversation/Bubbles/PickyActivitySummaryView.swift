@@ -40,7 +40,7 @@ struct PickyActivitySummaryView: View {
             if isExpanded {
                 Group {
                     if let calls {
-                        PickyActivityCallListView(source: calls, onOpenHistory: onTap, fallback: AnyView(historyButton))
+                        PickyActivityCallListView(source: calls, fallback: AnyView(historyButton))
                     } else {
                         historyButton
                     }

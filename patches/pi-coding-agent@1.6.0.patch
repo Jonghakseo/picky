@@ -85,3 +85,37 @@ index 60e7b06fee585cad635d91e924ad7c8b2766fa3e..f5d48b39ac410c4fbb520953c6425e2e
              const commandFromStdin = shellConfig.commandTransport === "stdin";
              const child = spawn(shellConfig.shell, commandFromStdin ? shellConfig.args : [...shellConfig.args, command], {
                  cwd,
+diff --git a/dist/extensions/mcp/cli.d.ts b/dist/extensions/mcp/cli.d.ts
+index cec408526ef4c15d02b1ae913807b51f5acfa2d6..037351a39cd1f3a97ba08c13927f18a4c0277546 100644
+--- a/dist/extensions/mcp/cli.d.ts
++++ b/dist/extensions/mcp/cli.d.ts
+@@ -17,6 +17,8 @@ export interface McpCommandOptions {
+     /** Defaults to console output. */
+     log?: (line: string) => void;
+     error?: (line: string) => void;
++    /** Picky patch: aborting it cancels a `login` in progress, as its timeout does. */
++    signal?: AbortSignal;
+ }
+ /** Run `pi mcp <args>` and return the exit code. */
+ export declare function runMcpCommand(args: string[], options: McpCommandOptions): Promise<number>;
+diff --git a/dist/extensions/mcp/cli.js b/dist/extensions/mcp/cli.js
+index 85964cbcabc5d256e33b99c2424e44546072ffcb..706bd92d2e10b991d978b967ca67fa942f5c904e 100644
+--- a/dist/extensions/mcp/cli.js
++++ b/dist/extensions/mcp/cli.js
+@@ -512,12 +512,14 @@ async function login(entry, connection, url, timeoutMs, options, credentials, lo
+                 },
+                 promptForRedirectUrl: (signal) => waitForRedirectUrl(signal, interactive),
+             },
+-            signal: AbortSignal.timeout(timeoutMs),
++            signal: options.signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), options.signal]) : AbortSignal.timeout(timeoutMs),
+         });
+     }
+     catch (signInError) {
+         error(signInError instanceof McpSignInCancelledError
+-            ? `Sign-in to MCP server "${name}" was cancelled or not completed within ${Math.round(timeoutMs / 1000)} seconds.`
++            ? options.signal?.aborted
++                ? `Sign-in to MCP server "${name}" was cancelled.`
++                : `Sign-in to MCP server "${name}" was cancelled or not completed within ${Math.round(timeoutMs / 1000)} seconds.`
+             : `Sign-in to MCP server "${name}" failed: ${errorMessage(signInError)}`);
+         return 1;
+     }

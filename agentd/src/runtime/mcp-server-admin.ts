@@ -40,7 +40,7 @@ export interface McpServerListing {
   configErrors: string[];
 }
 
-export type McpServerOperationErrorCode = "duplicate" | "invalid" | "notFound";
+export type McpServerOperationErrorCode = "duplicate" | "invalid" | "notFound" | "cancelled";
 
 export class McpServerOperationError extends Error {
   constructor(message: string, readonly code?: McpServerOperationErrorCode) {
@@ -69,6 +69,8 @@ export interface McpServerAdminOptions {
 export class McpServerAdmin {
   private readonly agentDir: () => string;
   private readonly internals: () => Promise<PiMcpInternals>;
+  /** The browser sign-in running for each server, so the Hub can cancel it. */
+  private readonly signIns = new Map<string, AbortController>();
 
   constructor(options: McpServerAdminOptions = {}) {
     this.agentDir = options.getAgentDir ?? getAgentDir;
@@ -203,9 +205,34 @@ export class McpServerAdmin {
     if (patch.pickyScope !== undefined) this.writeScope(name, patch.pickyScope);
   }
 
-  /** Opens the authorization page in the browser and waits for the callback, like `pi mcp login`. */
-  async signIn(name: string): Promise<void> {
-    await this.runCommand(["login", name]);
+  /**
+   * Opens the authorization page in the browser and waits for the callback, like `pi mcp login`.
+   * A second sign-in to the same server replaces the first. Aborting `signal` or calling
+   * `cancelSignIn` stops the wait and closes the callback listener.
+   */
+  async signIn(name: string, signal?: AbortSignal): Promise<void> {
+    this.signIns.get(name)?.abort();
+    const controller = new AbortController();
+    this.signIns.set(name, controller);
+    const forward = () => { controller.abort(); };
+    signal?.addEventListener("abort", forward, { once: true });
+    if (signal?.aborted) controller.abort();
+    try {
+      await this.runCommand(["login", name], controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted) throw new McpServerOperationError(`Sign-in to MCP server "${name}" was cancelled.`, "cancelled");
+      throw error;
+    } finally {
+      signal?.removeEventListener("abort", forward);
+      if (this.signIns.get(name) === controller) this.signIns.delete(name);
+    }
+  }
+
+  /** Stops the browser sign-in running for `name`; its `signIn` then fails with the `cancelled` code. */
+  cancelSignIn(name: string): void {
+    const controller = this.signIns.get(name);
+    if (!controller) throw new McpServerOperationError(`No sign-in to MCP server "${name}" is in progress`, "notFound");
+    controller.abort();
   }
 
   async signOut(name: string): Promise<void> {
@@ -217,12 +244,12 @@ export class McpServerAdmin {
     return error instanceof McpServerOperationError ? error.code : undefined;
   }
 
-  private async runCommand(args: string[]): Promise<void> {
+  private async runCommand(args: string[], signal?: AbortSignal): Promise<void> {
     const internals = await this.internals();
     const agentDir = this.agentDir();
     const credentials = createPickyMcpCredentials(agentDir, internals);
     const errors: string[] = [];
-    const code = await internals.runMcpCommand(args, { cwd: agentDir, agentDir, credentials, log: () => {}, error: (line) => errors.push(line) });
+    const code = await internals.runMcpCommand(args, { cwd: agentDir, agentDir, credentials, ...(signal ? { signal } : {}), log: () => {}, error: (line) => errors.push(line) });
     if (code !== 0) throw new McpServerOperationError(errors.join("\n") || `pi mcp ${args[0]} failed`);
   }
 

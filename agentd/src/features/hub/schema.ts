@@ -107,6 +107,8 @@ export const hubCommandSchemas = [
   CommandBaseSchema.extend({ type: z.literal("updateMcpServer"), name: z.string().min(1), enabled: z.boolean().optional(), pickyScope: PickyMcpScopeSchema.optional(), configJson: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("removeMcpServer"), name: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("signInMcpServer"), name: z.string().min(1) }),
+  // Stops the browser sign-in that `signInMcpServer` started; that command then answers with `cancelled`.
+  CommandBaseSchema.extend({ type: z.literal("cancelMcpServerSignIn"), name: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("signOutMcpServer"), name: z.string().min(1) }),
   // `secrets` maps each proposal secret path (`env.NAME`) to the value the user typed.
   CommandBaseSchema.extend({ type: z.literal("applyMcpServerProposal"), proposalId: z.string().min(1), secrets: z.record(z.string(), z.string()), pickyScope: PickyMcpScopeSchema }),
@@ -137,11 +139,11 @@ export const hubEventSchemas = [
   EventBaseSchema.extend({
     type: z.literal("mcpServerOperationCompleted"),
     requestId: z.string().min(1),
-    operation: z.enum(["add", "update", "remove", "signIn", "signOut", "applyProposal", "dismissProposal"]),
+    operation: z.enum(["add", "update", "remove", "signIn", "cancelSignIn", "signOut", "applyProposal", "dismissProposal"]),
     // Empty for a proposal that no longer exists.
     name: z.string(),
     ok: z.boolean(),
-    errorCode: z.enum(["duplicate", "invalid", "notFound"]).optional(),
+    errorCode: z.enum(["duplicate", "invalid", "notFound", "cancelled"]).optional(),
     errorMessage: z.string().optional(),
     /** `applyProposal`: the server's state after connecting, and how many tools it offers. */
     state: z.string().optional(),

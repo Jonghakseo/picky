@@ -178,7 +178,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "applyMcpServerProposal":
       return { commandId: command.id, type: command.type, proposalId: command.proposalId, pickyScope: command.pickyScope, secretCount: Object.keys(command.secrets).length };
     case "dismissMcpServerProposal": return { commandId: command.id, type: command.type, proposalId: command.proposalId };
-    case "removeMcpServer": case "signInMcpServer": case "signOutMcpServer":
+    case "removeMcpServer": case "signInMcpServer": case "cancelMcpServerSignIn": case "signOutMcpServer":
       return { commandId: command.id, type: command.type, name: command.name };
     case "removeCronJob": return { commandId: command.id, type: command.type, cronJobId: command.cronJobId };
     case "inspectPackageConflicts": return { commandId: command.id, type: command.type, sources: command.sources.length };

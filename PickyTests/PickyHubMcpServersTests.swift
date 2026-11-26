@@ -225,6 +225,27 @@ struct PickyHubMcpServersTests {
         #expect(failure == .needsSignIn(name: "linear", message: "Browser sign-in did not finish"))
     }
 
+    @Test func cancellingASignInEndsItWithoutAnError() async throws {
+        let client = McpServerFakeClient(servers: [Self.server(name: "linear", scope: .all)])
+        client.holdSignIn = true
+        let model = PickyHubMcpServersViewModel(client: client) { _ in }
+        await model.refresh()
+
+        let fromRow = Task { await model.signIn(model.servers[0]) }
+        try await waitUntil { model.signingInName == "linear" }
+        await model.cancelSignIn(name: "linear")
+        await fromRow.value
+        #expect(client.sent.contains { $0.type == .cancelMcpServerSignIn && $0.name == "linear" })
+        #expect(model.signingInName == nil)
+        #expect(!model.busyNames.contains("linear"))
+        #expect(model.feedback == nil)
+
+        let fromDialog = Task { await model.signInAgain(name: "linear") }
+        try await waitUntil { model.signingInName == "linear" }
+        await model.cancelSignIn(name: "linear")
+        #expect(await fromDialog.value == .needsSignIn(name: "linear", message: nil))
+    }
+
     @Test func openingAProposalByHandKeepsTheTypedSecretsAndNeverSavesTheMask() throws {
         func secrets(_ object: [String: Any], _ section: String) -> [String: String]? { object[section] as? [String: String] }
         func object(_ json: String) throws -> [String: Any] { try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]) }
@@ -515,6 +536,9 @@ private final class McpServerFakeClient: PickyAgentClient {
     private(set) var sent: [PickyCommandEnvelope] = []
     var rejectAdd: (code: String, message: String)?
     var rejectSignIn: String?
+    /// A sign-in waits for the browser, as agentd's does, until it is cancelled.
+    var holdSignIn = false
+    private var heldSignIn: PickyCommandEnvelope?
     var appliedState = "connected"
     var servers: [PickyMcpServer]
     private var continuations: [AsyncStream<PickyClientEvent>.Continuation] = []
@@ -544,6 +568,17 @@ private final class McpServerFakeClient: PickyAgentClient {
                 requestId: command.id, operation: .applyProposal, name: command.proposalId?.replacingOccurrences(of: "proposal-", with: "") ?? "",
                 ok: true, errorCode: nil, errorMessage: nil, state: PickyMcpServer.State(rawValue: appliedState), toolCount: 26
             ))
+        case .signInMcpServer where holdSignIn:
+            heldSignIn = command
+            return
+        case .cancelMcpServerSignIn:
+            guard let held = heldSignIn else {
+                event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(requestId: command.id, operation: .cancelSignIn, name: command.name ?? "", ok: false, errorCode: "notFound", errorMessage: "No sign-in"))
+                break
+            }
+            heldSignIn = nil
+            yield(.mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(requestId: held.id, operation: .signIn, name: held.name ?? "", ok: false, errorCode: "cancelled", errorMessage: "Sign-in was cancelled.")))
+            event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(requestId: command.id, operation: .cancelSignIn, name: command.name ?? "", ok: true, errorCode: nil, errorMessage: nil))
         case .signInMcpServer where rejectSignIn != nil:
             event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(requestId: command.id, operation: .signIn, name: command.name ?? "", ok: false, errorCode: nil, errorMessage: rejectSignIn))
         case .addMcpServer where rejectAdd != nil:

@@ -73,6 +73,7 @@ struct PickyHubMcpServersSection: View {
                         onScope: { scope in Task { await model.setScope(scope, for: server) } },
                         onEnabled: { enabled in Task { await model.setEnabled(enabled, for: server) } },
                         onSignIn: { Task { await model.signIn(server) } },
+                        onCancelSignIn: { Task { await model.cancelSignIn(name: server.name) } },
                         onSignOut: { Task { await model.signOut(server) } },
                         onShowTools: { presentTools(for: server) },
                         onEdit: server.configJson == nil ? nil : { presentEditor(for: server) },
@@ -186,6 +187,7 @@ private struct PickyHubMcpServerRow: View {
     let onScope: (PickyMcpScope) -> Void
     let onEnabled: (Bool) -> Void
     let onSignIn: () -> Void
+    let onCancelSignIn: () -> Void
     let onSignOut: () -> Void
     let onShowTools: () -> Void
     /// nil from a daemon that does not list the entry's settings.
@@ -210,8 +212,11 @@ private struct PickyHubMcpServerRow: View {
                 }
                 .opacity(presentation.isDimmed ? PickyHubTheme.Control.disabledOpacity : 1)
                 Spacer(minLength: PickyHubTheme.Spacing.related)
-                if presentation.showsSignInButton {
-                    PickyHubButton(title: "settings.oauth.signIn", role: .primary, isBusy: isSigningIn, isEnabled: !isBusy, action: onSignIn)
+                if isSigningIn {
+                    PickyHubButton(title: "common.cancel", role: .secondary, action: onCancelSignIn)
+                        .accessibilityLabel(Text(L10n.t("hub.connectors.action.accessibility", server.name, L10n.t("common.cancel"))))
+                } else if presentation.showsSignInButton {
+                    PickyHubButton(title: "settings.oauth.signIn", role: .primary, isEnabled: !isBusy, action: onSignIn)
                         .help(Text("hub.mcp.needsAuth"))
                 }
                 Toggle("hub.mcp.enabled", isOn: Binding(get: { server.enabled }, set: onEnabled))

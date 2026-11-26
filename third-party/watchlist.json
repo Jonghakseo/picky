@@ -44,6 +44,7 @@
         "Compaction, RPC, and session file format changes (pi-session-syncer, Task engine RPC workers).",
         "New providers, OAuth flows, or model settings that the Hub settings expose.",
         "An upstream fix for the abort-during-cwd-check bug, which would let us drop that hunk of patches/pi-coding-agent@1.6.0.patch.",
+        "An upstream `signal` option on `runMcpCommand` (dist/extensions/mcp/cli.js), which would let us drop the hunk of patches/pi-coding-agent@1.6.0.patch that lets the Hub cancel an MCP browser sign-in; agentd/src/runtime/mcp-server-admin.test.ts times out when it is missing.",
         "An upstream way to point the SDK and the bundled CLI at another credential file, which would let us drop the auth-storage hunks of patches/pi-coding-agent@1.6.0.patch (PI_CODING_AGENT_AUTH_PATH, set by agentd/src/runtime/provider-account-store.ts). The bundle hunk rewrites one minified chunk, so every SDK bump has to redo it; agentd/src/runtime/bundled-pi-cli.test.ts and provider-account-store.test.ts fail when it is missing.",
         "Changes to how auth.json is keyed or validated: Picky keeps waiting accounts in it under `<provider>#<account id>`, which the SDK ignores today (docs/provider-accounts.md).",
         "pi-ai's claudeCodeVersion (dist/api/anthropic-messages.js, 2.1.322 in 1.6.0): keep CLAUDE_USER_AGENT in agentd/src/application/usage-limits-service.ts in step, and patch pi-ai again if Anthropic starts rejecting new models from that version.",

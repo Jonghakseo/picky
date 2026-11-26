@@ -457,8 +457,11 @@ struct PickyHubMcpProposalFlow: View {
                     state: .running
                 ),
             ])
-            HStack {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
                 Spacer(minLength: 0)
+                if model.signingInName == name {
+                    PickyHubButton(title: "common.cancel", role: .secondary, action: { Task { await model.cancelSignIn(name: name) } })
+                }
                 PickyHubButton(title: "common.close", role: .primary, action: onClose)
             }
         }
@@ -506,7 +509,11 @@ struct PickyHubMcpProposalFlow: View {
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 Spacer(minLength: 0)
                 PickyHubButton(title: "common.close", role: .secondary, action: onClose)
-                PickyHubButton(title: "hub.mcp.flow.signInAgain", role: .primary, isBusy: model.signingInName == name, action: { signInAgain(name: name) })
+                if model.signingInName == name {
+                    PickyHubButton(title: "common.cancel", role: .secondary, action: { Task { await model.cancelSignIn(name: name) } })
+                } else {
+                    PickyHubButton(title: "hub.mcp.flow.signInAgain", role: .primary, action: { signInAgain(name: name) })
+                }
             }
         }
     }
@@ -518,7 +525,7 @@ struct PickyHubMcpProposalFlow: View {
             case .connected(let name, let toolCount):
                 phase = .connected(name: name, toolCount: toolCount)
             case .needsSignIn(_, let message):
-                error = PickyMcpErrorPresentation(summary: message, details: nil)
+                error = message.map { PickyMcpErrorPresentation(summary: $0, details: nil) }
             case .failed(let message):
                 error = PickyMcpErrorPresentation(summary: message, details: nil)
             }

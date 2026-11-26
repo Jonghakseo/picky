@@ -107,6 +107,7 @@ enum PickyMcpServerOperation: String, Decodable, Equatable {
     case update
     case remove
     case signIn
+    case cancelSignIn
     case signOut
     case applyProposal
     case dismissProposal
@@ -116,6 +117,8 @@ enum PickyMcpServerErrorCode: String, Decodable, Equatable {
     case duplicate
     case invalid
     case notFound
+    /// `signIn` stopped because the user cancelled it (`cancelSignIn`).
+    case cancelled
 }
 
 nonisolated struct PickyMcpServerOperationCompletedEvent: Decodable, Equatable {

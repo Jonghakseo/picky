@@ -1,0 +1,12 @@
+{
+  "id": "event-mcp-sign-in-cancelled-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-01T00:00:03.000Z",
+  "type": "mcpServerOperationCompleted",
+  "requestId": "cmd-mcp-sign-in-001",
+  "operation": "signIn",
+  "name": "sentry",
+  "ok": false,
+  "errorCode": "cancelled",
+  "errorMessage": "Sign-in to MCP server \"sentry\" was cancelled."
+}

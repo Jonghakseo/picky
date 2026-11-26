@@ -18,6 +18,7 @@ export type HubCommandType =
   | "updateMcpServer"
   | "removeMcpServer"
   | "signInMcpServer"
+  | "cancelMcpServerSignIn"
   | "signOutMcpServer"
   | "applyMcpServerProposal"
   | "dismissMcpServerProposal"
@@ -25,8 +26,8 @@ export type HubCommandType =
   | "resetHubStatistics"
   | "configureHubStatistics";
 
-export type McpServerOperation = "add" | "update" | "remove" | "signIn" | "signOut" | "applyProposal" | "dismissProposal";
-export type McpServerOperationErrorCode = "duplicate" | "invalid" | "notFound";
+export type McpServerOperation = "add" | "update" | "remove" | "signIn" | "cancelSignIn" | "signOut" | "applyProposal" | "dismissProposal";
+export type McpServerOperationErrorCode = "duplicate" | "invalid" | "notFound" | "cancelled";
 
 export interface McpServerListing {
   configPath: string;
@@ -56,6 +57,8 @@ export interface McpServerAdminPort {
   replace(name: string, configJson: string, pickyScope?: PickyMcpScope): Promise<void>;
   remove(name: string): Promise<void>;
   signIn(name: string): Promise<void>;
+  /** Stops a running `signIn`, which then fails with the `cancelled` code; `notFound` when none runs. */
+  cancelSignIn(name: string): void;
   signOut(name: string): Promise<void>;
   /** The wire error code for a failure this adapter raised, when it has one. */
   operationErrorCode(error: unknown): McpServerOperationErrorCode | undefined;
@@ -139,6 +142,7 @@ export function hubCommandHandlers(ctx: HubFeatureContext): CommandHandlersFor<H
     },
     removeMcpServer: (command) => runMcpOperation(command.id, "remove", command.name, () => ctx.mcpServers.remove(command.name)),
     signInMcpServer: (command) => runMcpOperation(command.id, "signIn", command.name, () => ctx.mcpServers.signIn(command.name)),
+    cancelMcpServerSignIn: (command) => runMcpOperation(command.id, "cancelSignIn", command.name, async () => { ctx.mcpServers.cancelSignIn(command.name); }),
     signOutMcpServer: (command) => runMcpOperation(command.id, "signOut", command.name, () => ctx.mcpServers.signOut(command.name)),
     getHubStatistics: (command) => ctx.statistics.sendSnapshot(ctx.socket, command.id, false),
     resetHubStatistics: (command) => ctx.statistics.sendSnapshot(ctx.socket, command.id, true),

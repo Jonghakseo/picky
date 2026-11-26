@@ -1,6 +1,7 @@
 import { Option, type Command } from "commander";
 import type { EventEnvelope } from "../protocol.js";
 import type { CliDeps } from "./cli-deps.js";
+import { refuseRemoteCaller } from "./mac-origin.js";
 import { PickyCliServerError } from "./ws-client.js";
 
 /** `picky mcp-*`: the MCP servers in Pi's global mcp.json, as Hub > Integrations manages them. */
@@ -30,6 +31,12 @@ function matchOperation(event: EventEnvelope, commandId: string): McpOperationEv
 export function registerMcpCommands(program: Command, deps: CliDeps): void {
   const run = deps.run;
 
+  const listServers = async (): Promise<McpServerListEvent> => {
+    const event = await deps.send({ type: "listMcpServers" }, (candidate, id) => (candidate.type === "mcpServerList" && candidate.commandId === id ? candidate : null), { timeoutMs: 120_000 });
+    if (!event.ok) throw new PickyCliServerError("mcp_list_failed", event.errorMessage ?? "Could not list MCP servers");
+    return event;
+  };
+
   /**
    * Sends one server operation and prints the result; a refused operation exits 1 after printing it with --json. The JSON is the
    * daemon's event with `schemaVersion: 1` first, except for `mcp-add`, which has always printed the event as it came.
@@ -47,8 +54,7 @@ export function registerMcpCommands(program: Command, deps: CliDeps): void {
     .option("--json", "Emit the raw listing JSON to stdout")
     .action(async (options: { json?: boolean }) => {
       await run(async () => {
-        const event = await deps.send({ type: "listMcpServers" }, (candidate, id) => (candidate.type === "mcpServerList" && candidate.commandId === id ? candidate : null), { timeoutMs: 120_000 });
-        if (!event.ok) throw new PickyCliServerError("mcp_list_failed", event.errorMessage ?? "Could not list MCP servers");
+        const event = await listServers();
         if (options.json) {
           deps.write(`${JSON.stringify({ configPath: event.configPath, servers: event.servers, configErrors: event.configErrors }, null, 2)}\n`);
           return;
@@ -90,6 +96,7 @@ To keep it but stop using it, use \`picky mcp-disable <name>\`.
     .action(async (name: string, options: { yes?: boolean; json?: boolean }) => {
       await run(async () => {
         if (!options.yes) {
+          if (!(await listServers()).servers.some((server) => server.name === name)) deps.fail(`No MCP server named "${name}" in mcp.json`, 1);
           if (options.json) deps.write(`${JSON.stringify({ schemaVersion: 1, name, removed: false, needsConfirmation: true }, null, 2)}\n`);
           else deps.write(`Would remove MCP server "${name}" from Pi's shared mcp.json (Pi in the terminal uses it too). Run again with --yes to remove it.\n`);
           return;
@@ -133,6 +140,7 @@ To keep it but stop using it, use \`picky mcp-disable <name>\`.
     .option("--json", "Emit { schemaVersion: 1, ...the daemon's result } to stdout")
     .action(async (name: string, options: { json?: boolean }) => {
       await run(async () => {
+        await refuseRemoteCaller(deps, "the sign-in page was not opened");
         process.stderr.write(`picky: opening the sign-in page of "${name}" in the browser; finish it there (waiting up to 5 minutes)\n`);
         await operate({ type: "signInMcpServer", name }, options.json, "mcp_sign_in_failed", `Could not sign in to MCP server "${name}"`, `Signed in to MCP server "${name}".`, MCP_SIGN_IN_TIMEOUT_MS);
       });

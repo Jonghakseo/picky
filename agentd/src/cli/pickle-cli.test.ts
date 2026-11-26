@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { registerPickleInputCommands } from "./pickle-cli.js";
+import { PickyCliServerError } from "./ws-client.js";
 import { runFakeCli, session, sessionHandlers, type FakeHandler } from "./__tests__/fake-cli-deps.js";
 
 const NOW = new Date(2026, 10, 20, 9, 0, 0, 0);
@@ -37,7 +38,15 @@ describe("naming a Pickle in pickle-steer and pickle-followup", () => {
 
     const missing = await run(["pickle-steer", "nothing-like-it", "x"], {}, { mainAgent: true });
     expect(missing.failure).toBeUndefined();
-    expect(missing.error?.message).toBe("Pickle session not found: nothing-like-it");
+    expect(missing.error?.message).toBe("Pickle session not found: nothing-like-it. Archived Pickles are named by session id; `picky pickle-list --archived` lists them.");
+  });
+
+  it("never names the calling Pickle as latest, though its id and title still name it", async () => {
+    const env = { PICKY_AGENTD_SESSION_ID: "p-1" };
+    const latest = await run(["pickle-followup", "latest", "again"], { controlPickle: updated() }, { env });
+    expect(latest.frames.at(-1)).toMatchObject({ pickleAction: "followUp", sessionId: "p-2" });
+    const byTitle = await run(["pickle-followup", "Release audit", "again"], { controlPickle: updated() }, { env });
+    expect(byTitle.frames.at(-1)).toMatchObject({ pickleAction: "followUp", sessionId: "p-1" });
   });
 
   it("reads the text from standard input with --stdin, and refuses both sources or an empty one", async () => {
@@ -76,6 +85,24 @@ describe("pickle-followup --wait and --at/--in", () => {
 
     expect((await run(["pickle-followup", "p-1", "x", "--in", "10m", "--wait"])).failure?.code).toBe(64);
     expect((await run(["pickle-followup", "p-1", "x", "--at", "08:00"])).failure?.code).toBe(64);
+  });
+
+  it("counts the delay from when the message is sent, after the text is read and the Pickle found", async () => {
+    const times = [new Date(2026, 10, 20, 9, 0), new Date(2026, 10, 20, 10, 31)];
+    const clock = () => times.length > 1 ? times.shift()! : times[0]!;
+    const late = await run(["pickle-followup", "p-1", "x", "--at", "10:30"], { scheduleMessage: () => ({ type: "ack" }) }, { now: clock });
+    expect(late.failure?.code).toBe(64);
+    expect(late.frames.map((frame) => frame.type)).not.toContain("scheduleMessage");
+
+    const later = [new Date(2026, 10, 20, 9, 0), new Date(2026, 10, 20, 9, 5)];
+    const relative = await run(["pickle-followup", "p-1", "x", "--in", "10m", "--json"], { scheduleMessage: () => ({ type: "ack" }) }, { now: () => later.length > 1 ? later.shift()! : later[0]! });
+    expect(JSON.parse(relative.out)).toEqual({ schemaVersion: 1, id: "p-1", dueAt: new Date(2026, 10, 20, 9, 15).toISOString() });
+  });
+
+  it("says which plugin a scheduled follow-up needs when it is not installed", async () => {
+    const missing = () => new PickyCliServerError("delayedActionUnavailable", "The delayed action plugin is not installed for this session");
+    const result = await run(["pickle-followup", "p-1", "x", "--in", "10m"], { scheduleMessage: missing });
+    expect(result.failure).toEqual({ code: 1, message: "Scheduled follow-ups need the delayed action plugin. Install it in Picky's Hub (Plugins > Extensions), then run this again." });
   });
 
   it("refuses to make the main agent wait", async () => {
@@ -135,7 +162,9 @@ describe("pickle-queue", () => {
     expect((await runQueue(["--cancel", "m-1"])).frames.at(-1)).toEqual({ type: "cancelScheduledMessage", sessionId: "p-q", scheduledId: "m-1" });
     expect((await runQueue(["--cancel", "s-1"])).frames.at(-1)).toEqual({ type: "removeQueuedInput", sessionId: "p-q", itemId: "s-1" });
     expect((await runQueue(["--send-now", "m-1"])).frames.at(-1)).toEqual({ type: "sendScheduledMessageNow", sessionId: "p-q", scheduledId: "m-1" });
-    expect((await runQueue(["--send-now", "f-1"])).frames.at(-1)).toEqual({ type: "sendQueuedFollowUpNow", sessionId: "p-q", itemId: "f-1" });
+    const promoted = await runQueue(["--send-now", "f-1"]);
+    expect(promoted.frames.at(-1)).toEqual({ type: "sendQueuedFollowUpNow", sessionId: "p-q", itemId: "f-1" });
+    expect(promoted.out).toBe("Moved queued follow-up f-1 of p-q ahead; the Pickle takes it at its next step\n");
     expect((await runQueue(["--clear"])).frames.at(-1)).toEqual({ type: "clearQueue", sessionId: "p-q", kind: "all" });
 
     const steer = await runQueue(["--send-now", "s-1"]);

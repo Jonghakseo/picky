@@ -40,18 +40,48 @@ export function readDeviceCallerIdentity(env: NodeJS.ProcessEnv = process.env): 
       if (inherited) return { parentSessionId: inherited };
     }
   }
-  const owner = env.PICKY_AGENTD_SESSION_ID?.trim();
-  return owner && owner.length <= 256 ? { parentSessionId: owner } : {};
+  const owner = ownerSessionId(env);
+  return owner ? { parentSessionId: owner } : {};
 }
 
 function inheritedSessionId(raw: string): string | undefined {
+  return parseBinding(raw)?.sessionId;
+}
+
+/** A binding as written, whichever Pi session it was issued to; not validated. */
+function parseBinding(raw: string): PickyCliCallerContext | undefined {
   if (raw.length > 4_096) return undefined;
   try {
     const parsed = PickyCliCallerContextSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data.sessionId : undefined;
+    return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;
   }
+}
+
+function ownerSessionId(env: NodeJS.ProcessEnv): string | undefined {
+  const owner = env.PICKY_AGENTD_SESSION_ID?.trim();
+  return owner && owner.length <= 256 ? owner : undefined;
+}
+
+/** Which Picky session a call comes from, for rules about that session (a Pickle answering its own question, a turn that began on the phone). */
+export type CallerSession =
+  /** No context and no session in the environment: a terminal, a script, a button. */
+  | { inside: false }
+  /**
+   * Inside a Picky session: its own shell, or a process it started (a subagent), which inherits the session's binding or only the
+   * Pickle child daemon's `PICKY_AGENTD_SESSION_ID`. `callerContext` is a binding the owning daemon can still vouch for with
+   * `whoami`, which checks the binding, not this process; absent when the environment holds none that parses.
+   */
+  | { inside: true; sessionId?: string; callerContext?: PickyCliCallerContext };
+
+export function readCallerSession(env: NodeJS.ProcessEnv = process.env): CallerSession {
+  const raw = env.PICKY_CLI_CONTEXT;
+  const owner = ownerSessionId(env);
+  if (!raw && !owner) return { inside: false };
+  const binding = raw ? parseBinding(raw) : undefined;
+  if (binding) return { inside: true, sessionId: binding.sessionId, callerContext: binding };
+  return { inside: true, ...(owner ? { sessionId: owner } : {}) };
 }
 
 /** For commands that work with or without a Picky session: no variable means an external caller, a present one must be valid. */

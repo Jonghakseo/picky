@@ -116,17 +116,24 @@ function answerQuestion(request: PickyExtensionUiRequest, question: Question, ke
       throw inputError(request, `"${text[0]}" is not one of the options of "${key}"`);
     }
     case "checkbox": {
-      const chosen = answers.filter((answer) => answer.trim()).map((answer) => {
+      const words = answers.filter((answer) => answer.trim());
+      // Positional words split by the shell are first read as one unquoted label ("Run tests").
+      const whole = positional && words.length > 1 ? matchChoice(words.join(" "), options) : undefined;
+      const chosen = (whole ? [whole] : words.map((answer) => {
         const option = matchChoice(answer, options);
         if (option) return option;
-        if (allowOther) return { value: answer.trim(), label: answer.trim() };
+        if (allowOther) return { value: answer.trim(), label: answer.trim(), other: true };
         throw inputError(request, `"${answer}" is not one of the options of "${key}"`);
-      });
+      })) as Array<QuestionOption & { other?: boolean }>;
+      // The app has one "Other" field, so two values that match no option are almost always a label the shell split.
+      if (chosen.filter((option) => option.other).length > 1) {
+        throw inputError(request, `Question "${key}" takes at most one answer that is not an option; quote a label that has spaces`);
+      }
       return { answer: chosen.map((option) => option.value), shown: chosen.map((option) => option.label).join(", ") };
     }
     case "text": {
-      const text = answers.join(" ");
-      return { answer: text, shown: text.trim() };
+      const text = answers.join(" ").trim();
+      return { answer: text, shown: text };
     }
   }
 }
@@ -170,13 +177,14 @@ export function describeQuestion(request: PickyExtensionUiRequest): string[] {
   return lines;
 }
 
-/** How to answer it with the CLI, for `pickle-show` and `status`. */
+/** How to answer it with the CLI, for `pickle-show`. `--request` pins the command to this question. */
 export function answerHint(sessionId: string, request: PickyExtensionUiRequest): string {
   if (request.presentation) return "Answer it in Picky (the Pickle's card or the phone); the CLI does not answer this approval.";
+  const command = `picky pickle-answer ${sessionId} --request ${request.id}`;
   if (request.method === "askUserQuestion" && (request.questions ?? []).length > 1) {
     const keys = (request.questions ?? []).map((question, index) => `-q ${questionKey(question, index)}=<value>`).join(" ");
-    return `Answer: picky pickle-answer ${sessionId} ${keys}`;
+    return `Answer: ${command} ${keys}`;
   }
   const answer = request.method === "confirm" ? "yes|no" : request.method === "select" ? "<option or number>" : "<answer>";
-  return `Answer: picky pickle-answer ${sessionId} ${answer}   (or --cancel)`;
+  return `Answer: ${command} ${answer}   (or --cancel)`;
 }

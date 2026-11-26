@@ -9,13 +9,17 @@ const completed = (ok = true): FakeHandler => (frame) => ({
   ok,
   ...(ok ? {} : { errorCode: "notFound", errorMessage: `No MCP server named ${String(frame.name)}` }),
 });
-const handlers = { removeMcpServer: completed(), updateMcpServer: completed(), signInMcpServer: completed(), signOutMcpServer: completed() };
+const listed: FakeHandler = () => ({ type: "mcpServerList", ok: true, configPath: "/mcp.json", servers: [{ name: "sentry" }], configErrors: [] });
+const handlers = { removeMcpServer: completed(), updateMcpServer: completed(), signInMcpServer: completed(), signOutMcpServer: completed(), listMcpServers: listed };
 
 describe("picky mcp-* server management", () => {
-  it("removes a server only with --yes, and otherwise says what it would remove", async () => {
+  it("removes a server only with --yes, and otherwise says what it would remove, or that there is no such server", async () => {
     const dry = await runFakeCli(registerMcpCommands, ["mcp-remove", "sentry"], handlers);
-    expect(dry.frames).toEqual([]);
+    expect(dry.frames).toEqual([{ type: "listMcpServers" }]);
     expect(dry.out).toContain("Would remove MCP server \"sentry\" from Pi's shared mcp.json");
+    const missing = await runFakeCli(registerMcpCommands, ["mcp-remove", "sentyr"], handlers);
+    expect(missing.failure).toEqual({ code: 1, message: 'No MCP server named "sentyr" in mcp.json' });
+    expect(missing.out).toBe("");
 
     const removed = await runFakeCli(registerMcpCommands, ["mcp-remove", "sentry", "--yes", "--json"], handlers);
     expect(removed.frames).toEqual([{ type: "removeMcpServer", name: "sentry" }]);
@@ -38,6 +42,13 @@ describe("picky mcp-* server management", () => {
       { type: "signOutMcpServer", name: "s" },
     ]);
     expect((await runFakeCli(registerMcpCommands, ["mcp-scope", "s", "everyone"], handlers)).failure?.code).toBe(64);
+  });
+
+  it("opens no sign-in page for a request that began on the phone", async () => {
+    const binding = { bindingId: "b", sessionId: "picky", piSessionId: "pi-1", generation: 0 };
+    const remote = await runFakeCli(registerMcpCommands, ["mcp-login", "s"], { ...handlers, whoami: () => ({ type: "cliIdentity", identity: { schemaVersion: 1, kind: "picky", id: "picky", name: "Picky", status: "idle", cwd: null, createdAt: null, group: null, remote: true } }) }, { env: { PICKY_CLI_CONTEXT: JSON.stringify(binding), PI_SESSION_ID: "pi-1" } });
+    expect(remote.failure).toEqual({ code: 1, message: "This request began on the phone, so it does not change what the Mac shows. The sign-in page was not opened." });
+    expect(remote.frames.map((frame) => frame.type)).toEqual(["whoami"]);
   });
 
   it("fails with the daemon's reason when it refuses", async () => {

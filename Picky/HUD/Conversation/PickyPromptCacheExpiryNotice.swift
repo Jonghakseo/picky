@@ -3,18 +3,20 @@ import SwiftUI
 /// When the conversation card offers compaction because the provider's prompt cache lapsed.
 /// After the lapse, the next message rereads the whole conversation uncached; the offer is made only
 /// when compacting costs no model request (the Pickle's compactor is vcc-ko), the Pickle is idle,
-/// and the conversation is long enough for the reread to matter.
+/// and the context fills at least half its window.
 struct PickyPromptCacheExpiryPresentation: Equatable {
     enum Phase: Equatable { case offer, compacting }
 
-    /// Below this the reread is cheap and compaction would throw away detail for little gain.
-    static let minimumContextTokens = 50_000
+    /// Below this the reread is cheap, and Pi may refuse to compact at all: it keeps the newest 20k
+    /// tokens and needs older conversation before them, which the system prompt and tools alone do not give.
+    static let minimumContextPercent = 50.0
 
     let phase: Phase
     let contextTokens: Int
 
     /// `dismissedUsedAt` and `compactRequestedUsedAt` are the cache entries (by `usedAt`) the user
-    /// closed or asked to compact from this notice; a later model request makes a new entry.
+    /// closed or asked to compact from this notice; a later model request makes a new entry. A compaction
+    /// that failed is not offered again for the same entry: its error is already in the conversation.
     init?(
         promptCache: PickyPromptCacheState?,
         contextUsage: PickyContextUsage?,
@@ -24,15 +26,17 @@ struct PickyPromptCacheExpiryPresentation: Equatable {
         dismissedUsedAt: Date?,
         compactRequestedUsedAt: Date?
     ) {
-        guard let promptCache, promptCache.freeCompaction,
-              let tokens = contextUsage?.tokens, tokens >= Self.minimumContextTokens else { return nil }
+        guard let promptCache, promptCache.freeCompaction, let contextUsage, let tokens = contextUsage.tokens,
+              contextUsage.contextWindow > 0 else { return nil }
+        let percent = contextUsage.percent ?? Double(tokens) * 100 / Double(contextUsage.contextWindow)
+        guard percent >= Self.minimumContextPercent else { return nil }
         let compaction = PickyHeaderContextCompactionPresentation(status: status, lastSummary: lastSummary)
         if compaction.actionState == .compacting {
             guard compactRequestedUsedAt == promptCache.usedAt else { return nil }
             phase = .compacting
         } else {
             guard compaction.isActionEnabled, now >= promptCache.expiresAt,
-                  dismissedUsedAt != promptCache.usedAt else { return nil }
+                  dismissedUsedAt != promptCache.usedAt, compactRequestedUsedAt != promptCache.usedAt else { return nil }
             phase = .offer
         }
         contextTokens = tokens

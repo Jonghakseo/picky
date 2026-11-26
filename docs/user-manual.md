@@ -1061,6 +1061,8 @@ What you will see:
 - On success, a **Conversation compacted** system row appears in the conversation with the token change (for example `128k → ~21k`; the after value is Pi's estimate). Expand the row to preview Pi's compaction summary, and use **Open as Report** to read the full summary.
 - On failure, an error bubble explains the reason; queued messages are still released so they are not stranded.
 
+When the VCC Compaction plugin handles `/compact` for a Pickle (it compacts without a model call), Picky also offers compaction after a pause. Once the Pickle is idle, its context holds 50k tokens or more, and the model provider's prompt cache for it has expired (Anthropic keeps it 5 minutes by default, OpenAI 30 minutes for GPT-5.6 and later), a **Prompt cache expired** notice appears above the composer: your next message would make the model read the whole conversation again. **Compact** compacts it first; **Continue as is** hides the notice until the Pickle's next model request.
+
 ### 9.4 Message rewind
 
 Selecting **Rewind message…** opens a picker that lists the conversation on its current branch, oldest first: the messages you sent (on the right) and the answer that closed each turn (on the left), each with a short cleaned-up preview and a relative time. Hover a row for a longer preview. The list opens on the newest rows. You can open the same picker by typing `/tree` in the composer and submitting it. Use `↑` and `↓` to move between rows, `Return` to confirm, and `Esc` to close.

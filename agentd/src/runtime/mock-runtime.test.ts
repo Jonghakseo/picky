@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MockRuntime, MockRuntimeSession } from "./mock-runtime.js";
+import type { RuntimeEvent } from "./types.js";
 
 describe("MockRuntimeSession queue foundation", () => {
   it("rewinds its in-memory branch, hands back the text of a picked user message, and keeps a picked answer", async () => {
@@ -127,5 +128,27 @@ describe("MockRuntime resume, as Pi opens a saved session", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("MockRuntimeSession scripted question", () => {
+  it("asks a confirm for an input with the marker, waits, and ends the turn with the value it was answered", async () => {
+    const session = new MockRuntimeSession("mock-ask");
+    session.pickySessionId = "p-1";
+    const events: RuntimeEvent[] = [];
+    session.subscribe((event) => events.push(event));
+
+    await session.followUp({ text: "check this [mock:ask]", imagePaths: [] });
+    await vi.waitFor(() => expect(events.some((event) => event.type === "extension_ui")).toBe(true));
+    const asked = events.find((event) => event.type === "extension_ui");
+    expect(asked).toMatchObject({ waitsForInput: true, request: { sessionId: "p-1", method: "confirm" } });
+    expect(session.getFollowUpMessages()).toEqual([]);
+    expect(events.some((event) => event.type === "status" && event.status === "completed")).toBe(false);
+    const requestId = String(asked?.type === "extension_ui" ? asked.request.id : "");
+
+    await expect(session.answerExtensionUi("someone-else", { confirmed: true })).rejects.toThrow("Unknown extension UI request");
+    await session.answerExtensionUi(requestId, { confirmed: true });
+    await vi.waitFor(() => expect(events.at(-1)).toMatchObject({ type: "status", status: "completed" }));
+    expect(events.at(-2)).toEqual({ type: "assistant_delta", delta: 'Mock answer: {"confirmed":true}' });
   });
 });

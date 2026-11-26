@@ -84,6 +84,34 @@ describe("the picky CLI's Pickle commands against a real Host", () => {
     expect(JSON.parse(waited.stdout)).toMatchObject({ schemaVersion: 1, id, status: "cancelled" });
   }, 300_000);
 
+  it("answers the question a Pickle asks, pinned to that question, and the Pickle finishes with the answer", async () => {
+    host = await startRealHost();
+
+    // The mock runtime asks a yes-or-no question for an input with this marker, and its turn waits for the answer.
+    const created = await json<{ sessionId: string }>(host, ["pickle-create", "Asking pickle", "--instructions", "ask me first [mock:ask]", "--cwd", host.supportDir, "--no-context"]);
+    const id = created.sessionId;
+    let question: { id: string; method: string } | undefined;
+    for (let attempt = 0; attempt < 60 && !question; attempt += 1) {
+      question = (await json<{ pickle: { pendingQuestion?: { id: string; method: string } } }>(host, ["pickle-show", id])).pickle.pendingQuestion;
+      if (!question) await new Promise((done) => setTimeout(done, 250));
+    }
+    expect(question).toMatchObject({ method: "confirm" });
+    const requestId = question!.id;
+
+    const shown = await picky(host, ["pickle-show", id]);
+    expect(shown.stdout).toContain(`Waiting for an answer:\n  Question ${requestId} (confirm): Mock question\n`);
+    expect(shown.stdout).toContain(`Answer: picky pickle-answer ${id} --request ${requestId} yes|no`);
+
+    const stale = await picky(host, ["pickle-answer", id, "--request", "an-older-question", "yes"]);
+    expect(stale).toMatchObject({ code: 1, stderr: expect.stringContaining(`Question ${requestId} (confirm)`) });
+
+    expect(await picky(host, ["pickle-answer", id, "--request", requestId, "yes"])).toMatchObject({ code: 0, stdout: `Answered ${requestId} of ${id} (Mock question): yes\n` });
+    const waited = await json<{ status: string; reply: string }>(host, ["pickle-wait", id, "--timeout", "1m"]);
+    expect(waited).toMatchObject({ status: "completed", reply: expect.stringContaining('Mock answer: {"confirmed":true}') });
+
+    expect(await picky(host, ["pickle-answer", id, "--request", requestId, "yes"])).toMatchObject({ code: 1, stderr: expect.stringContaining("is not waiting for an answer") });
+  }, 300_000);
+
   it("creates a blank Pickle that runs nothing, and reports what waits, with no Picky.app connected", async () => {
     host = await startRealHost();
 

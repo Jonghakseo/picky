@@ -9,7 +9,7 @@ import type { CronSessionDelegateInfo } from "../domain/cron-session-delegate.js
 import { STEER_PREFIX } from "../domain/log-prefixes.js";
 import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
 import type { ModelCycleDirection, PickyQueueMode } from "../protocol.js";
-import type { AgentRuntime, RuntimeCreateOptions, RewindBranchMessage, RewindResult, RewindTarget, RewindUndoRef, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeFastModeState, RuntimeGlobalModelScopeChange, RuntimeModelOption, RuntimeSessionHandle, RuntimeSessionOptions, RuntimeSlashCommand, RuntimeSteerResult, RuntimeTextCompleter, ThinkingLevel } from "./types.js";
+import type { AgentRuntime, AnswerExtensionUiOptions, RuntimeCreateOptions, RewindBranchMessage, RewindResult, RewindTarget, RewindUndoRef, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeFastModeState, RuntimeGlobalModelScopeChange, RuntimeModelOption, RuntimeSessionHandle, RuntimeSessionOptions, RuntimeSlashCommand, RuntimeSteerResult, RuntimeTextCompleter, ThinkingLevel } from "./types.js";
 import { modelScopeRevision, validateExactModelScope } from "./pi-model-resolution.js";
 import { PiModelScopeConflictError } from "./model-scope-errors.js";
 
@@ -51,6 +51,7 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
     // Pi opens the saved session file, so a file that is gone fails the resume too.
     if (!statSync(sessionFilePath, { throwIfNoEntry: false })?.isFile()) throw new Error(`Pi session file not found: ${sessionFilePath}`);
     const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns, this.options.completeTurns === true);
+    handle.pickySessionId = options.sessionId;
     queueMicrotask(() => handle.emit({ type: "log", line: "mock runtime resumed" }));
     this.reportCronSessionDelegate(handle, options, sessionFilePath);
     return this.withAsyncTracking(handle, options);
@@ -99,18 +100,20 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
   }
   async create(prompt: BuiltPrompt, options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
     const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns, this.options.completeTurns === true);
+    handle.pickySessionId = options?.sessionId;
     handle.appendMockTurn(prompt.text, `Mock response to: ${prompt.text}`);
     this.reportPiSessionFile(handle, options);
     queueMicrotask(() => {
       handle.emit({ type: "log", line: `mock runtime accepted prompt (${prompt.text.length} chars)` });
       handle.emit({ type: "status", status: "running", summary: "Mock session running" });
     });
-    handle.completeTurnSoon();
+    if (!handle.askIfScripted(prompt.text)) handle.completeTurnSoon();
     return this.withAsyncTracking(handle, options);
   }
 
   async prewarm(options?: RuntimeCreateOptions): Promise<RuntimeSessionHandle> {
     const handle = new MockRuntimeSession(`mock-${++this.sequence}`, () => this.globalModelPatterns, this.options.completeTurns === true);
+    handle.pickySessionId = options?.sessionId;
     this.reportPiSessionFile(handle, options);
     queueMicrotask(() => {
       handle.emit({ type: "log", line: "mock runtime prewarmed" });
@@ -126,6 +129,9 @@ function mockCategory(input: string): "fix" | "research" | "create" | "review" {
   return "create";
 }
 
+/** An input that contains this asks the user one question (a `confirm`), as an extension does, and its turn waits for the answer. */
+export const MOCK_ASK_MARKER = "[mock:ask]";
+
 interface MockTreeEntry {
   entryId: string;
   role: "user" | "assistant";
@@ -136,6 +142,12 @@ interface MockTreeEntry {
 
 export class MockRuntimeSession implements RuntimeSessionHandle {
   cronSessionDelegate?: () => CronSessionDelegateInfo | undefined;
+  /** The Picky session this runtime belongs to, named by the question it asks. */
+  pickySessionId?: string;
+  private pendingQuestionId?: string;
+  private questionSequence = 0;
+  /** Bumped by `abort`, so a question or an answer of the stopped turn does nothing when its timer fires. */
+  private abortCount = 0;
   private listeners = new Set<(event: RuntimeEvent) => void>();
   private treeEntries: MockTreeEntry[] = [];
   private leafId?: string;
@@ -193,7 +205,51 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
     this.emitQueueUpdate();
     this.emit({ type: "log", line: `follow-up queued (${prompt.text.length} chars)` });
     this.emit({ type: "status", status: "running", summary: "Follow-up queued" });
-    this.completeTurnSoon({ userText: prompt.text, assistantText });
+    if (!this.askIfScripted(prompt.text, true)) this.completeTurnSoon({ userText: prompt.text, assistantText });
+  }
+
+  /**
+   * An input with `MOCK_ASK_MARKER` takes its turn whether or not this runtime finishes turns by itself: it is delivered (a
+   * follow-up leaves the queue), then asks a `confirm` and waits. `answerExtensionUi` ends the turn with an answer that names the
+   * value it was given. Returns whether it asked.
+   */
+  askIfScripted(text: string, followUp = false): boolean {
+    if (!text.includes(MOCK_ASK_MARKER)) return false;
+    const requestId = `mock-question-${++this.questionSequence}`;
+    this.pendingQuestionId = requestId;
+    const aborts = this.abortCount;
+    const timer = setTimeout(() => {
+      if (this.disposed || aborts !== this.abortCount || this.pendingQuestionId !== requestId) return;
+      if (followUp) {
+        this.followUpQueue = this.followUpQueue.filter((queued) => queued !== text);
+        this.emitQueueUpdate();
+        this.emit({ type: "input_delivery", role: "user", text, originatedBy: "user", queueKind: "followUp" });
+      }
+      this.emit({ type: "assistant_turn_start" });
+      this.emit({
+        type: "extension_ui",
+        waitsForInput: true,
+        request: { id: requestId, sessionId: this.pickySessionId ?? this.id, method: "confirm", title: "Mock question", prompt: "Go ahead?", createdAt: new Date().toISOString() },
+      });
+    }, 50);
+    timer.unref?.();
+    return true;
+  }
+
+  async answerExtensionUi(requestId: string, value: unknown, options?: AnswerExtensionUiOptions): Promise<void> {
+    if (this.pendingQuestionId !== requestId) {
+      if (options?.ignoreUnknown) return;
+      throw new Error(`Unknown extension UI request: ${requestId}`);
+    }
+    this.pendingQuestionId = undefined;
+    const aborts = this.abortCount;
+    // After the supervisor has recorded the answer, as a real turn goes on after its dialog closes.
+    const timer = setTimeout(() => {
+      if (this.disposed || aborts !== this.abortCount) return;
+      this.emit({ type: "assistant_delta", delta: `Mock answer: ${JSON.stringify(value)}` });
+      this.emit({ type: "status", status: "completed", summary: "Mock turn complete" });
+    }, 50);
+    timer.unref?.();
   }
 
   async steer(prompt: BuiltPrompt): Promise<RuntimeSteerResult> {
@@ -206,6 +262,8 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
 
   async abort(): Promise<void> {
     if (this.disposed) return;
+    this.abortCount += 1;
+    this.pendingQuestionId = undefined;
     this.emit({ type: "status", status: "cancelled", summary: "Cancelled by app" });
   }
 

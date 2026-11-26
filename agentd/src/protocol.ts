@@ -35,6 +35,8 @@ import { subagentsCommandSchemas, subagentsEventSchemas } from "./features/subag
 import { debugCommandSchemas, debugEventSchemas, refineDebugCommand } from "./features/debug/schema.js";
 import { deviceControlCommandSchemas, deviceControlEventSchemas } from "./features/device-control/schema.js";
 import { feedbackCommandSchemas, feedbackEventSchemas } from "./features/feedback/schema.js";
+import { appControlCommandSchemas, appControlEventSchemas } from "./features/app-control/schema.js";
+import { mainStatusCommandSchemas, mainStatusEventSchemas } from "./features/main-status/schema.js";
 
 // The envelope primitives live in `protocol-base.ts` so feature slices can
 // extend them without importing this module back (see features/slice-contract.ts).
@@ -184,8 +186,6 @@ export { DaemonInstanceSchema, type DaemonInstance } from "./protocol-base.js";
 export const ModelCycleDirectionSchema = z.enum(["forward", "backward"]);
 export type ModelCycleDirection = z.infer<typeof ModelCycleDirectionSchema>;
 const PickySlashCommandSourceSchema = z.enum(["extension", "prompt", "skill", "builtin"]);
-const PickyPushToTalkControlActionSchema = z.enum(["press", "release"]);
-export type PickyPushToTalkControlAction = z.infer<typeof PickyPushToTalkControlActionSchema>;
 const PickySlashCommandSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
@@ -801,6 +801,8 @@ export const PickyAppCapabilitySchema = z.enum([
   "deviceControl",
   // The app stores a `picky feedback` report in its feedback outbox (`feedbackSubmissionRequested`) and answers with `completeFeedbackSubmission`.
   "feedback",
+  // The app opens one of its windows, or stops or restarts the main conversation the way its own controls do (`appControlRequested`), and answers with `completeAppControl`.
+  "appControl",
   // Accepted but not emitted by Picky until the atomic v2 protocol cutover.
   "sessionProjectionV2",
   // The Host's own connection to the primary (docs/multi-platform-plan.md 6.7, step 2f). The primary asks its holder to create a
@@ -870,16 +872,18 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...settingsCommandSchemas,
   ...coreSettingsCommandSchemas,
   ...feedbackCommandSchemas,
+  ...appControlCommandSchemas,
+  ...mainStatusCommandSchemas,
   CommandBaseSchema.extend({ type: z.literal("submitMainFromExternal"), text: z.string().min(1), captureContext: z.boolean().default(true), cwd: z.string().min(1).optional() }),
-  CommandBaseSchema.extend({ type: z.literal("createPickleFromExternal"), title: z.string().min(1), instructions: z.string().min(1), captureContext: z.boolean().default(true), cwd: z.string().min(1).optional(), group: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
+  // `empty`: a blank Pickle that waits for its first message and runs nothing. `title` and `instructions` are then ignored; the CLI still sends placeholders for a daemon older than the flag.
+  CommandBaseSchema.extend({ type: z.literal("createPickleFromExternal"), title: z.string().min(1), instructions: z.string().min(1), empty: z.boolean().optional(), captureContext: z.boolean().default(true), cwd: z.string().min(1).optional(), group: z.string().min(1).optional(), notifyMainOnCompletion: z.boolean().optional(), notifyMacOSOnCompletion: z.boolean().optional() }),
   CommandBaseSchema.extend({ type: z.literal("createPickleFromMain"), title: z.string().min(1), instructions: z.string().min(1), cwd: z.string().min(1).optional(), group: z.string().min(1).optional() }),
-  CommandBaseSchema.extend({ type: z.literal("controlPushToTalkFromExternal"), action: PickyPushToTalkControlActionSchema }),
-  CommandBaseSchema.extend({ type: z.literal("completePushToTalkControlRequest"), requestId: z.string().min(1), errorMessage: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("completeExternalEntryRequest"), requestId: z.string().min(1), context: PickyContextPacketSchema.optional(), errorMessage: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("listPickles") }),
   // The Host's list of every Pickle asks each daemon for the Pickle sessions whose write lease it holds; the answer is a `pickleSessionsSnapshot` with this command's id.
   CommandBaseSchema.extend({ type: z.literal("listOwnedSessions") }),
-  CommandBaseSchema.extend({ type: z.literal("getPickle"), sessionId: z.string().min(1) }),
+  // `messages`: also return the last N lines of the conversation (what was said and asked; no tool activity), for `picky pickle-show --messages`.
+  CommandBaseSchema.extend({ type: z.literal("getPickle"), sessionId: z.string().min(1), messages: z.number().int().min(1).max(200).optional() }),
   CommandBaseSchema.extend({ type: z.literal("controlPickle"), pickleAction: z.enum(["steer", "followUp", "abort"]), sessionId: z.string().min(1), text: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("setPickleArchived"), archiveMode: z.enum(["continue", "stopThenArchive"]).optional(), sessionId: z.string().min(1), archived: z.boolean() }),
   CommandBaseSchema.extend({ type: z.literal("deletePickle"), sessionId: z.string().min(1) }),
@@ -1309,16 +1313,8 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   ...feedbackEventSchemas,
   ...debugEventSchemas,
   ...deviceControlEventSchemas,
-  EventBaseSchema.extend({
-    type: z.literal("pushToTalkControlRequested"),
-    requestId: z.string().min(1),
-    action: PickyPushToTalkControlActionSchema,
-  }),
-  EventBaseSchema.extend({
-    type: z.literal("pushToTalkControlAck"),
-    commandId: z.string().min(1),
-    action: PickyPushToTalkControlActionSchema,
-  }),
+  ...appControlEventSchemas,
+  ...mainStatusEventSchemas,
   EventBaseSchema.extend({ type: z.literal("slashCommandsSnapshot"), sessionId: z.string(), requestId: z.string().optional(), commands: z.array(PickySlashCommandSchema) }),
   EventBaseSchema.extend({
     type: z.literal("autocompleteCapabilitiesSnapshot"),

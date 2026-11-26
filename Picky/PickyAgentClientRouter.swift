@@ -165,7 +165,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// Applies a local CLI settings request through app-owned settings stores.
     /// The router only owns the request/reply transport; policy and persistence
     /// remain in the app composition root.
-    var pickySettingsControlHandler: ((PickySettingsRequest) async throws -> JSONValue)?, feedbackSubmissionRequests: ((PickyFeedbackSubmissionRequest) -> Void)? // the second: `picky feedback`, answered by `PickyFeedbackCLIResponder`
+    var pickySettingsControlHandler: ((PickySettingsRequest) async throws -> JSONValue)?, feedbackSubmissionRequests: ((PickyFeedbackSubmissionRequest) -> Void)?, appControlRequests: ((PickyAppControlRequest) -> Void)? // `picky feedback` (`PickyFeedbackCLIResponder`) and `picky open|stop|main-new` (`PickyAppControlResponder`)
 
     /// Runs a device control request in the app's executor (`Picky/DeviceControl/`). Nil during boot: the request ends as refused.
     var deviceControlHandler: ((PickyDeviceControlRequestedEvent) async -> PickyDeviceControlRunResult)?
@@ -518,9 +518,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                         }
                         continue
                     case .pushToTalkControlRequested(let request):
-                        Task { @MainActor [weak self] in
-                            await self?.handlePushToTalkControlRequest(request)
-                        }
+                        Task { @MainActor [weak self] in await self?.handlePushToTalkControlRequest(request) }
                         continue
                     case .pickySettingsRequested(let request):
                         Task { @MainActor [weak self] in
@@ -528,6 +526,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                         }
                         continue
                     case .feedbackSubmissionRequested(let request): self.feedbackSubmissionRequests?(request); continue
+                    case .appControlRequested(let request): self.appControlRequests?(request); continue
                     case .deviceControlRequested(let event):
                         Task { @MainActor [weak self] in await self?.handleDeviceControlRequest(event) }
                         continue
@@ -566,7 +565,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     func registerAppCapabilities(on client: PickyAgentClient) async {
         let ownerKey = Self.connectionKey
         // `debugControl` carries `picky-debug` app actions and trace publication.
-        var capabilities = ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback"]
+        var capabilities = ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "appControl"]
         if supportsSessionProjectionV2 {
             capabilities.append(contentsOf: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker", "vault", "vaultValues"]) // the Host sends its dock layout and Pickle folders before the first session frame, to a client that asks; `repository` lets it answer git questions; `inbox` asks for the mailbox list and arrivals; `github` asks for the Hub's GitHub card state; `vault` asks for the Vault list and the waiting uses, and `vaultValues` makes this client the one that answers the Host's token value requests
         }

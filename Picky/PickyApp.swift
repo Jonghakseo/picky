@@ -479,6 +479,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         wirePushToTalkControlHandler(on: hudAgentClientRouter)
         wirePickySettingsControlHandler(on: hudAgentClientRouter)
         wireFeedbackCLIResponder(on: hudAgentClientRouter)
+        wireAppControl(on: hudAgentClientRouter)
         wireDeviceControl(on: hudAgentClientRouter)
         wireCoreSettingsMirror(on: hudAgentClientRouter)
         wireDebugControl(on: hudAgentClientRouter)
@@ -819,6 +820,29 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         router.feedbackSubmissionRequests = { responder.answer($0) }
     }
 
+    /// `picky open`, `picky stop`, and `picky main-new`: the same paths as a clicked link, the Stop pill, and New conversation.
+    private func wireAppControl(on router: PickyAgentClientRouter) {
+        let responder = PickyAppControlResponder(
+            actions: PickyAppControlResponder.Actions(
+                showHub: { [weak self] in self?.statusItemController?.showHub() },
+                presentDeepLink: { [weak self] in self?.statusItemController?.present(deepLink: $0) },
+                pickleState: { [weak self] id in
+                    guard let sessions = self?.hudSessionViewModel else { return .missing }
+                    if sessions.sessions.contains(where: { $0.id == id }) { return .open }
+                    return sessions.archivedSessions.contains { $0.id == id } ? .archived : .missing
+                },
+                focusPickle: { [weak self] in self?.hudOverlayManager.focusSession(id: $0) },
+                stopMain: { [weak self] in await self?.companionManager.cancelMainTurn(source: .cli) ?? false },
+                startNewMainConversation: { [weak self] in
+                    guard let manager = self?.companionManager else { return (false, nil) }
+                    return (await manager.resetMainAgentSession(), manager.directMessageError)
+                }
+            ),
+            send: { [weak router] in try await router?.send($0) }
+        )
+        router.appControlRequests = { responder.answer($0) }
+    }
+
     private func wirePickySettingsControlHandler(on router: PickyAgentClientRouter) {
         let handler = PickySettingsControlHandler(
             settingsStore: settingsStore,
@@ -834,7 +858,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 // when the effective visibility did not change.
                 self.hudVisibilityStore.reloadFromSettings()
             },
-            applyAppearance: { [weak self] mode in self?.appearanceStore.adopt(mode) }
+            applyAppearance: { [weak self] mode in self?.appearanceStore.adopt(mode) },
+            applyFontScale: { [weak self] scale in self?.fontScaleStore.adopt(scale) }
         )
         router.pickySettingsControlHandler = { request in
             try await handler.handle(request)

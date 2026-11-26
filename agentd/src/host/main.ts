@@ -378,6 +378,8 @@ connectionFile = new HostConnectionFile({
   pid: process.pid,
   startedAt: new Date().toISOString(),
   ...(env.PICKY_DEFAULT_CWD?.trim() ? { fallbackCwd: env.PICKY_DEFAULT_CWD.trim() } : {}),
+  // The app names its version when it starts the Host; `picky status` prints it.
+  ...(env.PICKY_APP_VERSION?.trim() ? { appVersion: env.PICKY_APP_VERSION.trim().slice(0, 100) } : {}),
   primaryPort: () => supervisor.primaryPort(),
   log: logHost,
 });

@@ -96,6 +96,8 @@ const APP_ASK_BACK_EXCEPTIONS = new Map([
   ["command:completeDeviceControl", "The Mac app's answer to `deviceControlRequested`, as above."],
   ["capability:feedback", "`picky feedback` stores a report in the Mac app's feedback outbox, which posts it with the Slack token bundled in Picky.app and attaches a diagnostics bundle built from macOS logs and crash reports. Moving it needs that delivery off the app (a Picky-run endpoint instead of the bundled token, docs/account-services-plan.md). No removal stage yet."],
   ["command:completeFeedbackSubmission", "The Mac app's answer to `feedbackSubmissionRequested`, as above."],
+  ["capability:appControl", "`picky open`, `picky stop`, and `picky main-new` act on the desktop client's own surface: one of its windows, and the main conversation as its Stop and New conversation controls end it, which also settles its speech, cursor, and drawings. No other client needs that state from Picky.app: with no desktop client connected the daemon stops or resets the main agent itself (agentd/src/features/app-control/handlers.ts), and another desktop client answers the same capability with its own windows. No removal stage."],
+  ["command:completeAppControl", "The desktop app's answer to `appControlRequested`, as above."],
 ]);
 
 // Held by the Host, which is platform-neutral Node and not Picky.app (docs/multi-platform-plan.md steps 2f and 2g): the primary asks the

@@ -91,7 +91,9 @@ describe("picky settings commands with daemon-owned core settings", () => {
     expect(entries.map((entry) => entry.key)).toEqual([
       "hud.dockVisible", "hud.dockSizePreset",
       "mainAgent.model", "mainAgent.thinkingLevel", "mainAgent.fastMode", "pickleAgent.model", "pickleAgent.thinkingLevel",
-      "pickleAgent.autoName", "notifications.newPicklesNotifyMainOnCompletion", "notifications.newPicklesNotifyMacOSOnCompletion",
+      "pickleAgent.autoName", "pickleAgent.autoNameModel", "pickleAgent.defaultCwd",
+      "notifications.newPicklesNotifyMainOnCompletion", "notifications.newPicklesNotifyMacOSOnCompletion",
+      "memory.cleanupModel", "meetingNotes.model", "virtualMeeting.model",
       "cursor.visible",
     ]);
     expect(entries.find((entry) => entry.key === "mainAgent.model")).toMatchObject({ currentValue: "openai-codex/gpt-5.5", writable: true });
@@ -100,7 +102,7 @@ describe("picky settings commands with daemon-owned core settings", () => {
   it("still lists the core keys when the Picky app is not connected", async () => {
     const { handlers, acks } = await harness({ appConnected: false });
     await handlers.listPickySettings({ ...base, id: "c1", type: "listPickySettings" });
-    expect((acks[0]?.entries as unknown[]).length).toBe(8);
+    expect((acks[0]?.entries as unknown[]).length).toBe(13);
   });
 
   it("reads a core key from the daemon without asking the app, and other keys from the app", async () => {
@@ -133,8 +135,31 @@ describe("picky settings commands with daemon-owned core settings", () => {
     expect(acks[0]).toMatchObject({ key: "mainAgent.model", value: "nope/x", persisted: true, applied: false, errorMessage: "Unknown model: nope/x" });
   });
 
+  it("sets the new-Pickle completion defaults, by value or by toggle, for the main agent too", async () => {
+    const { handlers, acks, store } = await harness();
+    await handlers.setPickySettings({ ...base, id: "c1", type: "setPickySettings", key: "notifications.newPicklesNotifyMainOnCompletion", value: false, caller: "mainAgent" });
+    await handlers.setPickySettings({ ...base, id: "c2", type: "setPickySettings", key: "notifications.newPicklesNotifyMacOSOnCompletion", value: "toggle", toggle: true });
+
+    expect(acks.map((ack) => [ack.key, ack.value, ack.applied])).toEqual([
+      ["notifications.newPicklesNotifyMainOnCompletion", false, true],
+      ["notifications.newPicklesNotifyMacOSOnCompletion", true, true],
+    ]);
+    expect(store.snapshot().settings).toMatchObject({ "notifications.newPicklesNotifyMainOnCompletion": false, "notifications.newPicklesNotifyMacOSOnCompletion": true });
+  });
+
+  it("takes a default Pickle folder only when it is an existing folder given as an absolute path", async () => {
+    const { handlers, acks, store } = await harness();
+    const set = (id: string, value: string) => handlers.setPickySettings({ ...base, id, type: "setPickySettings", key: "pickleAgent.defaultCwd", value });
+
+    await expect(set("c1", "relative/folder")).rejects.toMatchObject({ code: "SETTINGS_VALUE_INVALID", message: expect.stringContaining("absolute path") });
+    await expect(set("c2", join(dir, "missing"))).rejects.toMatchObject({ code: "SETTINGS_VALUE_INVALID", message: expect.stringContaining("does not exist") });
+    expect(store.snapshot().revision).toBe(1);
+
+    await set("c3", dir);
+    expect(acks).toEqual([expect.objectContaining({ key: "pickleAgent.defaultCwd", value: dir, persisted: true, applied: true })]);
+  });
+
   it.each([
-    [{ key: "notifications.newPicklesNotifyMainOnCompletion", value: false }, "SETTINGS_KEY_NOT_WRITABLE"],
     [{ key: "mainAgent.fastMode", value: true, caller: "mainAgent" as const }, "SETTINGS_KEY_NOT_ALLOWED_FOR_MAIN_AGENT"],
     [{ key: "mainAgent.thinkingLevel", value: "extreme" }, "SETTINGS_VALUE_INVALID"],
     [{ key: "pickleAgent.model", value: 42 }, "SETTINGS_VALUE_INVALID"],
@@ -152,7 +177,7 @@ describe("picky settings commands with daemon-owned core settings", () => {
     await handlers.listPickySettings({ ...base, id: "c2", type: "listPickySettings" });
 
     expect(acks[0]).toEqual({ key: "mainAgent.thinkingLevel", value: defaults["mainAgent.thinkingLevel"] });
-    expect((acks[1]?.entries as unknown[]).length).toBe(11);
+    expect((acks[1]?.entries as unknown[]).length).toBe(16);
     expect(appRequests.map((request) => request.action)).toEqual(["list"]);
   });
 

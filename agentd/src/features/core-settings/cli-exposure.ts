@@ -1,3 +1,4 @@
+import { workingDirectoryProblem } from "../../application/working-directory.js";
 import { ThinkingLevelSchema } from "../../protocol-base.js";
 import { SettingsControlError } from "../settings/settings-control-broker.js";
 import type { CoreSettingKey, CoreSettingsPatch, CoreSettingsValues } from "./schema.js";
@@ -30,9 +31,24 @@ export const CORE_SETTING_CLI_ENTRIES: readonly CoreSettingCliEntry[] = [
   { key: "pickleAgent.model", type: "string", writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default model pattern for new Pickles." },
   { key: "pickleAgent.thinkingLevel", type: "enum", choices: ["automatic", ...thinkingLevels], writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Default thinking level for new Pickles." },
   { key: "pickleAgent.autoName", type: "bool", writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Whether Picky names a new Pickle from its first message." },
-  { key: "notifications.newPicklesNotifyMainOnCompletion", type: "bool", writable: false, mainAgentAllowed: false, supportsToggle: false, restartRequired: false, description: "Whether new Pickles report completion to the main agent." },
-  { key: "notifications.newPicklesNotifyMacOSOnCompletion", type: "bool", writable: false, mainAgentAllowed: false, supportsToggle: false, restartRequired: false, description: "Whether new Pickles send a macOS completion notification." },
+  { key: "pickleAgent.autoNameModel", type: "string", writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Model that names Pickles (provider/id). Empty follows the fast Task model." },
+  { key: "pickleAgent.defaultCwd", type: "string", writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Folder a new Pickle starts in when nothing else picks one. An absolute path to an existing folder." },
+  // Defaults only: a Pickle that already exists keeps its own two channels (`picky pickle-notify`).
+  { key: "notifications.newPicklesNotifyMainOnCompletion", type: "bool", writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Whether new Pickles report completion to the main agent." },
+  { key: "notifications.newPicklesNotifyMacOSOnCompletion", type: "bool", writable: true, mainAgentAllowed: true, supportsToggle: true, restartRequired: false, description: "Whether new Pickles send a macOS completion notification." },
+  { key: "memory.cleanupModel", type: "string", writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Model memory cleanup runs with (provider/id). Empty follows the fast Task model." },
+  { key: "meetingNotes.model", type: "string", writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Model that writes meeting notes (provider/id). Empty follows the fast Task model." },
+  { key: "virtualMeeting.model", type: "string", writable: true, mainAgentAllowed: true, supportsToggle: false, restartRequired: false, description: "Model a virtual meeting talks with (provider/id). Empty follows the fast Task model." },
 ];
+
+/**
+ * What a value needs beyond its type before it is stored. Resolves to the reason it cannot be used, or undefined.
+ * The default Pickle folder is the one such key: the Hub picks it with a folder dialog, and a typed path has no such check.
+ */
+export async function coreSettingValueProblem(key: CoreSettingKey, value: unknown): Promise<string | undefined> {
+  if (key === "pickleAgent.defaultCwd" && typeof value === "string") return workingDirectoryProblem(value.trim());
+  return undefined;
+}
 
 /** A core key `picky settings` reads and writes through the daemon. Other core keys stay out of the CLI. */
 export function isCliCoreSettingKey(key: string): key is CoreSettingKey {

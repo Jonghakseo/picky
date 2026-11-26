@@ -205,6 +205,25 @@ describe("creating a Pickle through the primary, as the CLI and the Pi handoff e
     await expectRunsInAChild(client, control, sessionId);
   }, 300_000);
 
+  it("has the Host create `picky pickle-create --empty` as a blank Pickle: it waits for its first message and was given nothing to run", async () => {
+    host = await startRealHost();
+    const control = await host.open("/host");
+    const client = await app(host);
+    const primary = await primaryConnection(host, control);
+
+    // The CLI still sends a placeholder title and instructions, for a daemon older than `empty`; this one must not run them.
+    const id = primary.fire({ type: "createPickleFromExternal", title: "Untitled Pickle", instructions: "(empty pickle session)", empty: true, captureContext: false, cwd: host.supportDir });
+    const ack = await primary.waitFor((frame) => frame.type === "externalEntryAck" && frame.commandId === id, 0, 120_000);
+
+    expect(ack).toMatchObject({ kind: "createPickle", sessionId: expect.any(String) });
+    const sessionId = ack.sessionId as string;
+    await expectRunsInAChild(client, control, sessionId);
+    const cli = await host.open();
+    const session = (await cli.request({ type: "getPickle", sessionId, messages: 20 })).session as { status: string; lastSummary?: string; title: string; messages: unknown[] };
+    expect(session).toMatchObject({ status: "waiting_for_input", lastSummary: "Ready for instructions", messages: [] });
+    expect(session.title).not.toBe("Untitled Pickle");
+  }, 300_000);
+
   it("has the Host create an unnamed createPickleFromHandoff (the busy Pi handoff) in a child, and replies with the session the child reported", async () => {
     host = await startRealHost();
     const control = await host.open("/host");

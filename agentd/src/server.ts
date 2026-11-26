@@ -13,10 +13,10 @@ import { isAuthorized } from "./auth.js";
 import { pickyCliCallerTurn, validatePickyCliContext } from "./runtime/picky-cli-context.js";
 import { isAsyncTracked } from "./domain/async-work-aggregate.js";
 import { archivePickleForCli } from "./application/cli-pickle-archive.js";
-import { buildNeutralCliContext, chosenCompletionNotifications, type ExternalEntryPayload, type ExternalEntryPending } from "./application/external-entry.js";
-import { compareByRecentActivity, pickleListSummary } from "./domain/pickle-list-summary.js";
+import { buildNeutralCliContext, chosenCompletionNotifications, externalPickleContent, type ExternalEntryPayload, type ExternalEntryPending } from "./application/external-entry.js";
+import { compareByRecentActivity, pickleListSummary, pickleSummaryWithConversation } from "./domain/pickle-list-summary.js";
 import { FOLLOWUP_PREFIX, HANDOFF_PREFIX, STEER_PREFIX } from "./domain/log-prefixes.js";
-import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket, type PickyPushToTalkControlAction } from "./protocol.js";
+import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket } from "./protocol.js";
 import { deliverPickleCompletion, type PickleCreationRequest, type PickleCreationResult } from "./application/pickle-completion-bridge.js";
 import { HolderRequestBroker } from "./application/holder-request-broker.js";
 import type { ChildIdleReleasePort } from "./application/child-idle-release.js";
@@ -43,6 +43,9 @@ import { settingsCommandHandlers } from "./features/settings/handlers.js";
 import { DeviceControlBroker } from "./features/device-control/device-control-broker.js";
 import { FeedbackBroker, FeedbackSubmissionError } from "./features/feedback/feedback-broker.js";
 import { feedbackCommandHandlers } from "./features/feedback/handlers.js";
+import { AppControlError, createAppControlRequests } from "./features/app-control/app-requests.js";
+import { appControlCommandHandlers } from "./features/app-control/handlers.js";
+import { mainStatusCommandHandlers } from "./features/main-status/handlers.js";
 import { deviceControlCommandHandlers } from "./features/device-control/handlers.js";
 import { mainQuestionCommandHandlers } from "./features/device-control/main-question-handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
@@ -177,12 +180,9 @@ export const MAIN_CLI_PICKLE_CREATE_REDIRECT = "The Picky main agent creates Pic
 export const APP_EXTERNAL_ENTRY_UNAVAILABLE = "Picky app external entry unavailable";
 const APP_EXTERNAL_ENTRY_TIMEOUT = "Picky app external entry timed out";
 const EXTERNAL_ENTRY_TIMEOUT_MS = 10_000;
-export const APP_PUSH_TO_TALK_CONTROL_UNAVAILABLE = "Picky app push-to-talk control unavailable";
-const APP_PUSH_TO_TALK_CONTROL_TIMEOUT = "Picky app push-to-talk control timed out";
-const PUSH_TO_TALK_CONTROL_TIMEOUT_MS = 2_000;
 /** The error code a failed command reaches the client with: the error's own for the typed failures, `bad_message` for anything else. */
 function protocolErrorCode(error: unknown): string {
-  const coded = error instanceof RuntimeReleaseCommitFailure || error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof FeedbackSubmissionError || error instanceof PiModelScopeConflictError
+  const coded = error instanceof RuntimeReleaseCommitFailure || error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof FeedbackSubmissionError || error instanceof AppControlError || error instanceof PiModelScopeConflictError
     || error instanceof ControlFailure || error instanceof SessionQueueCommandError || error instanceof SessionInputUnavailableError
     || error instanceof ChildSessionRuntimeRefused || error instanceof ExtensionUiQuestionExpired || error instanceof NothingToStopError || error instanceof SessionLeaseLentError;
   return coded ? error.code : "bad_message";
@@ -215,7 +215,8 @@ export class AgentdServer {
   /** Work to do once the reply to this command id is on the wire, registered by the command's handler. */
   private readonly afterReply = new Map<string, () => void>();
   private pendingExternalEntries = new Map<string, ExternalEntryPending>();
-  private pendingPushToTalkControls = new Map<string, PushToTalkControlPending>();
+  /** `picky ptt` and `picky open | stop | main-new`: asked of the desktop app that registered the capability (features/app-control). */
+  private readonly appRequests = createAppControlRequests((capability) => this.firstClientWithCapability(capability));
   private readonly settingsControl: SettingsControlBroker;
   private readonly coreSettings?: CoreSettingsService;
   private readonly debugControl: DebugControlBroker;
@@ -493,11 +494,7 @@ export class AgentdServer {
       pending.reject(new Error(APP_EXTERNAL_ENTRY_UNAVAILABLE));
     }
     this.pendingExternalEntries.clear();
-    for (const pending of this.pendingPushToTalkControls.values()) {
-      clearTimeout(pending.timer);
-      pending.reject(new Error(APP_PUSH_TO_TALK_CONTROL_UNAVAILABLE));
-    }
-    this.pendingPushToTalkControls.clear();
+    this.appRequests.pushToTalk.stop(); this.appRequests.appControl.stop();
     this.settingsControl.rejectAll();
     this.debugControl.rejectAll();
     this.deviceControl.rejectAll();
@@ -594,13 +591,7 @@ export class AgentdServer {
           this.pendingExternalEntries.delete(requestId);
         }
       }
-      if (lostCapabilities?.has("pushToTalkControl")) {
-        for (const [requestId, pending] of this.pendingPushToTalkControls) {
-          clearTimeout(pending.timer);
-          pending.reject(new Error(APP_PUSH_TO_TALK_CONTROL_UNAVAILABLE));
-          this.pendingPushToTalkControls.delete(requestId);
-        }
-      }
+      this.appRequests.pushToTalk.appLeft(ws); this.appRequests.appControl.appLeft(ws);
       this.settingsControl.rejectForApp(ws);
       this.debugControl.rejectForApp(ws);
       this.deviceControl.rejectForApp(ws);
@@ -722,10 +713,7 @@ export class AgentdServer {
       setMainAgentModel: (cmd) => this.options.supervisor.setMainAgentModel(cmd.mainAgentModelPattern),
       setDisabledBuiltinTools: (cmd) => this.options.supervisor.setDisabledBuiltinTools(cmd.disabledBuiltinTools),
       setMainAgentTTSEnabled: (cmd) => this.options.supervisor.setTTSEnabled(cmd.enabled),
-      resetMainAgent: async (cmd) => {
-        await this.options.supervisor.resetMainAgent();
-        this.broadcast({ type: "mainMessagesSnapshot", messages: this.options.supervisor.listMainMessages() });
-      },
+      resetMainAgent: () => this.resetMainAgent(),
       abortMainAgent: (cmd) => this.options.supervisor.abortMainAgent(),
       setMainAgentThinkingLevel: (cmd) => this.options.supervisor.setMainAgentThinkingLevel(cmd.mainAgentThinkingLevel),
       setMainAgentFastMode: (cmd) => this.options.supervisor.setMainAgentFastMode(cmd.enabled),
@@ -875,7 +863,7 @@ export class AgentdServer {
       completeVaultRequest: (cmd) => this.vaultRequests.complete(ws, cmd),
       recordSystemNote: (cmd) => this.options.supervisor.get(cmd.sessionId) ? this.options.supervisor.messageBuilder.recordSystemMessage(cmd.sessionId, cmd.text, cmd.presentation ? { presentation: cmd.presentation } : {}) : Promise.reject(new Error(`Session not found: ${cmd.sessionId}`)),
       submitMainFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "submitMain", { text: cmd.text, captureContext: cmd.captureContext, cwd: cmd.cwd }),
-      createPickleFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "createPickle", { title: cmd.title, instructions: cmd.instructions, captureContext: cmd.captureContext, cwd: cmd.cwd, group: cmd.group, notifyMainOnCompletion: cmd.notifyMainOnCompletion, notifyMacOSOnCompletion: cmd.notifyMacOSOnCompletion }),
+      createPickleFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "createPickle", { title: cmd.title, instructions: cmd.instructions, empty: cmd.empty, captureContext: cmd.captureContext, cwd: cmd.cwd, group: cmd.group, notifyMainOnCompletion: cmd.notifyMainOnCompletion, notifyMacOSOnCompletion: cmd.notifyMacOSOnCompletion }),
       createPickleFromMain: (cmd) => this.createPickleFromMainCli(ws, cmd),
       // The daemon that holds the caller's session answers; the Host adds the dock group from its layout (`group` is null here).
       whoami: (cmd) => {
@@ -923,7 +911,8 @@ export class AgentdServer {
       getPickle: (cmd) => {
         const session = this.options.supervisor.isPickleSession(cmd.sessionId) ? this.options.supervisor.get(cmd.sessionId) : undefined;
         if (!session) throw new Error(`Pickle session not found: ${cmd.sessionId}`);
-        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(pickleListSummary(session)) });
+        const summary = cmd.messages === undefined ? pickleListSummary(session) : pickleSummaryWithConversation(session, cmd.messages);
+        this.send(ws, { type: "pickleSessionUpdated", commandId: cmd.id, session: protocolSession(summary) });
       },
       controlPickle: async (cmd) => {
         if ((cmd.pickleAction === "steer" || cmd.pickleAction === "followUp") && !cmd.text) {
@@ -957,11 +946,13 @@ export class AgentdServer {
       // and none to change.
       listDockGroups: () => { this.send(ws, { type: "dockGroupsSnapshot", groups: [] }); },
       manageDockGroups: () => { throw new Error("Pickle groups are changed through the Host, which keeps the dock"); },
-      controlPushToTalkFromExternal: async (cmd) => {
-        await this.requestPushToTalkControl(cmd.action);
-        this.send(ws, { type: "pushToTalkControlAck", commandId: cmd.id, action: cmd.action });
-      },
-      completePushToTalkControlRequest: (cmd) => this.completePendingPushToTalkControl(cmd),
+      ...appControlCommandHandlers({
+        socket: ws,
+        ...this.appRequests,
+        mainAgent: { stop: () => this.options.supervisor.abortMainAgent(), startNewConversation: () => this.resetMainAgent() },
+        send: (socket, event) => { this.send(socket, event); },
+      }),
+      ...mainStatusCommandHandlers({ socket: ws, mainAgent: this.options.supervisor, mainTasks: this.options.mainTasks, send: (socket, event) => { this.send(socket, event); } }),
       completeExternalEntryRequest: (cmd) => this.completePendingExternalEntry(cmd),
       duplicatePickleSession: (cmd) => {
         this.requireOwnNamedPickleSessionId(cmd.sessionId);
@@ -1252,8 +1243,7 @@ export class AgentdServer {
         // The Host creates the Pickle in a child daemon. A notification channel the caller did not choose takes the default the primary
         // reads from its core settings; the Host reads the model and thinking level from the same settings for the child.
         const session = await this.createPickleThroughHost(finalContext, {
-          title: payload.title!,
-          instructions: payload.instructions!,
+          ...externalPickleContent(payload),
           ...(payload.cwd ? { cwd: payload.cwd } : {}),
           ...(payload.group ? { group: payload.group } : {}),
           ...chosenCompletionNotifications(payload),
@@ -1358,32 +1348,10 @@ export class AgentdServer {
     pending.resolve(command.context);
   }
 
-  private requestPushToTalkControl(action: PickyPushToTalkControlAction, timeoutMs = PUSH_TO_TALK_CONTROL_TIMEOUT_MS): Promise<void> {
-    const app = this.firstClientWithCapability("pushToTalkControl");
-    if (!app) return Promise.reject(new Error(APP_PUSH_TO_TALK_CONTROL_UNAVAILABLE));
-    const requestId = `ptt-control-${randomUUID()}`;
-    return new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        const pending = this.pendingPushToTalkControls.get(requestId);
-        if (!pending) return;
-        this.pendingPushToTalkControls.delete(requestId);
-        pending.reject(new Error(APP_PUSH_TO_TALK_CONTROL_TIMEOUT));
-      }, timeoutMs);
-      this.pendingPushToTalkControls.set(requestId, { resolve, reject, timer });
-      this.send(app, { type: "pushToTalkControlRequested", requestId, action });
-    });
-  }
-
-  private completePendingPushToTalkControl(command: Extract<ReturnType<typeof parseCommand>, { type: "completePushToTalkControlRequest" }>): void {
-    const pending = this.pendingPushToTalkControls.get(command.requestId);
-    if (!pending) throw new Error(`Unknown push-to-talk control request: ${command.requestId}`);
-    this.pendingPushToTalkControls.delete(command.requestId);
-    clearTimeout(pending.timer);
-    if (command.errorMessage) {
-      pending.reject(new Error(command.errorMessage));
-      return;
-    }
-    pending.resolve();
+  /** A new main conversation: the daemon resets the main agent and every client replaces its transcript. */
+  private async resetMainAgent(): Promise<void> {
+    await this.options.supervisor.resetMainAgent();
+    this.broadcast({ type: "mainMessagesSnapshot", messages: this.options.supervisor.listMainMessages() });
   }
 
   private broadcast(event: EventPayload): void {
@@ -1484,12 +1452,6 @@ function writeJSON(response: ServerResponse, statusCode: number, payload: unknow
     "Cache-Control": "no-store",
   });
   response.end(body);
-}
-
-interface PushToTalkControlPending {
-  resolve: () => void;
-  reject: (error: Error) => void;
-  timer: NodeJS.Timeout;
 }
 
 function protocolSession(session: PickyAgentSession): PickyAgentSessionParsed {

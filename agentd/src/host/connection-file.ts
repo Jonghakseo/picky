@@ -13,6 +13,8 @@ export interface HostConnectionFileOptions {
   startedAt: string;
   /** The default Pickle folder until the primary reports the user's own (`pickleAgent.defaultCwd`). */
   fallbackCwd?: string;
+  /** The version of the app that started this Host, when it passed one. */
+  appVersion?: string;
   /** The primary's port while it is ready. */
   primaryPort: () => number | undefined;
   log?: (event: string, fields?: Record<string, LogField>) => void;
@@ -66,6 +68,7 @@ export class HostConnectionFile {
       appSupportDir: this.options.appSupportDir,
       defaultCwd: this.defaultCwd,
       startedAt: this.options.startedAt,
+      ...(this.options.appVersion ? { appVersion: this.options.appVersion } : {}),
     };
   }
 }

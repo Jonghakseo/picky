@@ -361,6 +361,10 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "getDeviceControlStatus",
   // `picky feedback`: the CLI asks the daemon, which asks the app (`feedbackSubmissionRequested`); the app only answers with `completeFeedbackSubmission`.
   "submitFeedback",
+  // `picky open`, `picky stop`, `picky main-new`: the CLI asks the daemon, which asks the app (`appControlRequested`); the app only answers with `completeAppControl`.
+  "runAppControl",
+  // `picky status`: the CLI keeps no view of the main agent, so it asks once; the app is sent the same as events.
+  "getMainAgentStatus",
   // Host-only lease commands: the Host moves a child session's write lease on its own connection to the primary (step 2c-2b-2).
   "lendSessionLease",
   "returnSessionLease",
@@ -412,6 +416,10 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "pushToTalkControlAck",
   // The daemon's answer to `picky feedback`, to the CLI socket that asked.
   "feedbackSubmissionAck",
+  // The daemon's answer to `runAppControl`, to the CLI socket that asked.
+  "appControlResult",
+  // The daemon's answer to `getMainAgentStatus`, to the CLI socket that asked.
+  "mainAgentStatus",
   // `picky-debug` replies: the daemon answers the CLI socket that asked. The app
   // sends debug commands and app-side trace records, and never decodes these.
   "debugAppResult",

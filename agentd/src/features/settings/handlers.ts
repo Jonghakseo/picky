@@ -1,8 +1,8 @@
 import type { WebSocket } from "ws";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
-import { coreSettingMetadata, coreSettingPatch, CORE_SETTING_CLI_ENTRIES, isCliCoreSettingKey } from "../core-settings/cli-exposure.js";
+import { coreSettingMetadata, coreSettingPatch, coreSettingValueProblem, CORE_SETTING_CLI_ENTRIES, isCliCoreSettingKey } from "../core-settings/cli-exposure.js";
 import type { CoreSettingsService } from "../core-settings/core-settings-service.js";
-import type { SettingsControlBroker } from "./settings-control-broker.js";
+import { SettingsControlError, type SettingsControlBroker } from "./settings-control-broker.js";
 
 export type SettingsCommandType =
   | "listPickySettings"
@@ -64,13 +64,15 @@ export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHan
     setPickySettings: async (command) => {
       if (ctx.coreSettings && isCliCoreSettingKey(command.key)) {
         const core = await ctx.coreSettings.values();
-        const { patch } = coreSettingPatch({
+        const { patch, value } = coreSettingPatch({
           key: command.key,
           value: command.value,
           ...(command.toggle !== undefined ? { toggle: command.toggle } : {}),
           ...(command.displayId !== undefined ? { displayId: command.displayId } : {}),
           ...(command.caller !== undefined ? { caller: command.caller } : {}),
         }, core);
+        const problem = await coreSettingValueProblem(command.key, value);
+        if (problem) throw new SettingsControlError("SETTINGS_VALUE_INVALID", problem);
         const result = await ctx.coreSettings.update(patch, command.id);
         const failure = result.failures.find((entry) => entry.key === command.key);
         ack(command.id, {

@@ -684,6 +684,8 @@ private extension PickyEventEnvelope {
             return "type=pushToTalkControlRequested id=\(id) request=\(request.requestId) action=\(request.action.rawValue)"
         case .feedbackSubmissionRequested(let request):
             return "type=feedbackSubmissionRequested id=\(id) request=\(request.requestId) category=\(request.category.rawValue) messageChars=\(request.message.count) attachments=\(request.attachmentPaths.count)"
+        case .appControlRequested(let request):
+            return "type=appControlRequested id=\(id) request=\(request.requestId) action=\(request.action.rawValue) targetChars=\(request.target?.count ?? 0)"
         case .pickySettingsRequested(let request):
             return "type=pickySettingsRequested id=\(id) request=\(request.requestId) action=\(request.action.rawValue) key=\(request.key ?? "none")"
         case .deviceControlSignal(.cancelled(let requestID)):

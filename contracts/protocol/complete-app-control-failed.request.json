@@ -1,0 +1,8 @@
+{
+  "id": "cmd-complete-app-control-failed",
+  "protocolVersion": "2026-08-25",
+  "type": "completeAppControl",
+  "requestId": "app-control-1",
+  "errorCode": "APP_CONTROL_TARGET_NOT_FOUND",
+  "errorMessage": "No Pickle with id session-0f9d3a52 is on this Mac."
+}

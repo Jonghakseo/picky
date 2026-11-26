@@ -492,7 +492,7 @@ struct PickyAgentClientRouterTests {
 
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == registrationsBeforeReconnect + 1)
-        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker", "vault", "vaultValues"])
+        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "appControl", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker", "vault", "vaultValues"])
     }
 
     /// The review window's git questions go to the Host and come back through the router. The router hands the answers
@@ -718,7 +718,7 @@ struct PickyAgentClientRouterTests {
         try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
 
         let registration = try #require(primary.sentCommands.first { $0.type == .registerAppCapabilities })
-        #expect(registration.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback"])
+        #expect(registration.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "appControl"])
         #expect(!(registration.capabilities?.contains("sessionProjectionV2") ?? false))
     }
 
@@ -903,6 +903,46 @@ struct PickyAgentClientRouterTests {
         #expect(completion.feedbackId == nil)
         #expect(completion.errorCode == "FEEDBACK_NOT_CONFIGURED")
         #expect(enqueued == 0)
+    }
+
+    /// `picky open`: the daemon's request reaches the app's control, and the answer goes back under the request's id.
+    @Test func anAppControlRequestIsHandedToTheAppAndAnsweredUnderItsRequestID() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())
+        var focused: [String] = []
+        var pickleOpen = true
+        let responder = PickyAppControlResponder(
+            actions: PickyAppControlResponder.Actions(
+                showHub: {}, presentDeepLink: { _ in },
+                pickleState: { _ in pickleOpen ? .open : .missing },
+                focusPickle: { focused.append($0) },
+                stopMain: { true }, startNewMainConversation: { (true, nil) }
+            ),
+            send: { [weak router] in try await router?.send($0) }
+        )
+        router.appControlRequests = { responder.answer($0) }
+
+        await router.connect()
+        let fixture = try #require(fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "app-control-requested.event.json" })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))
+        primary.emit(.protocolEvent(envelope))
+
+        try await waitUntil { primary.sentCommands.contains { $0.type == .completeAppControl } }
+        let completion = try #require(primary.sentCommands.first { $0.type == .completeAppControl })
+        #expect(completion.requestId == "app-control-1")
+        #expect(completion.errorCode == nil && completion.errorMessage == nil)
+        #expect(focused == ["session-0f9d3a52"])
+        #expect(primary.sentCommands.first { $0.type == .registerAppCapabilities }?.capabilities?.contains("appControl") == true)
+
+        // The same request for a Pickle that is not on this Mac comes back with the reason.
+        pickleOpen = false
+        primary.emit(.protocolEvent(envelope))
+        try await waitUntil { primary.sentCommands.filter { $0.type == .completeAppControl }.count == 2 }
+        let refusal = try #require(primary.sentCommands.last { $0.type == .completeAppControl })
+        #expect(refusal.requestId == "app-control-1")
+        #expect(refusal.errorCode == "APP_CONTROL_TARGET_NOT_FOUND")
+        #expect(refusal.errorMessage?.contains("session-0f9d3a52") == true)
+        #expect(focused == ["session-0f9d3a52"])
     }
 
     /// The router consumes the daemon's answer to the app's own question: it ends the wait and never reaches the subscribers.
@@ -1106,7 +1146,7 @@ struct PickyAgentClientRouterTests {
         try await Task.sleep(nanoseconds: 20_000_000)
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == 1)
-        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker", "vault", "vaultValues"])
+        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "appControl", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inbox", "github", "meetings", "meetingWorker", "vault", "vaultValues"])
         #expect(registrations.first?.profile == .desktop)
     }
 

@@ -6,6 +6,7 @@
 import { runtimeControlCommandLogFields } from "./domain/runtime-control-log-fields.js";
 import { pluginResourceEventLogFields } from "./features/package/log-fields.js";
 import { connectorEventLogFields } from "./features/connectors/log-fields.js";
+import { appControlCommandLogFields, appControlEventLogFields } from "./features/app-control/log-fields.js";
 import { feedbackEventLogFields } from "./features/feedback/log-fields.js";
 import { memoryEventLogFields } from "./features/memory/log-fields.js";
 import { memoryDreamingEventLogFields } from "./features/memory-dreaming/log-fields.js";
@@ -82,13 +83,10 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "submitMainFromExternal":
       return { commandId: command.id, type: command.type, textChars: command.text.length, captureContext: command.captureContext ? 1 : 0, cwd: command.cwd };
     case "createPickleFromExternal":
-      return { commandId: command.id, type: command.type, titleChars: command.title.length, instructionChars: command.instructions.length, captureContext: command.captureContext ? 1 : 0, cwd: command.cwd };
+      return { commandId: command.id, type: command.type, titleChars: command.title.length, instructionChars: command.instructions.length, empty: command.empty ? 1 : 0, captureContext: command.captureContext ? 1 : 0, cwd: command.cwd };
     case "createPickleFromMain":
       return { commandId: command.id, type: command.type, titleChars: command.title.length, instructionChars: command.instructions.length, cwd: command.cwd, caller: command.caller };
-    case "controlPushToTalkFromExternal":
-      return { commandId: command.id, type: command.type, action: command.action };
-    case "completePushToTalkControlRequest":
-      return { commandId: command.id, type: command.type, requestId: command.requestId, errorChars: command.errorMessage?.length };
+    case "controlPushToTalkFromExternal": case "completePushToTalkControlRequest": case "runAppControl": case "completeAppControl": return appControlCommandLogFields(command);
     case "completeExternalEntryRequest":
       return { commandId: command.id, type: command.type, requestId: command.requestId, hasContext: command.context ? 1 : 0, errorChars: command.errorMessage?.length };
     case "manageDockGroups":
@@ -275,6 +273,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "listDockGroups":
     case "listMainMessages":
     case "listMainAgentModels":
+    case "getMainAgentStatus":
     case "resetMainAgent":
     case "abortMainAgent":
     case "reloadPlugins":
@@ -333,6 +332,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "mainVisualNarrationSegmentCommitted":
       return { eventId: event.id, type: event.type, contextId: event.identity.contextId, turnToken: event.identity.turnToken, ordinal: event.identity.ordinal, sentenceCount: event.sentenceCount, textChars: event.text?.length ?? 0 };
     case "mainMessagesSnapshot": return { eventId: event.id, type: event.type, messages: event.messages.length };
+    case "mainAgentStatus": return { eventId: event.id, type: event.type, commandId: event.commandId, working: event.working ? 1 : 0, question: event.pendingQuestion ? 1 : 0, tasks: event.tasks.length, decisions: event.decisions.length };
     case "mainMessageAppended":
       return { eventId: event.id, type: event.type, role: event.message.role, textChars: event.message.text.length };
     case "mainAgentModelsSnapshot": return { eventId: event.id, type: event.type, models: event.models.length };
@@ -410,9 +410,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "debugAppResult": return { eventId: event.id, type: event.type, commandId: event.commandId, requestId: event.requestId, resultKeys: Object.keys(event.result).length };
     case "debugTrace": return { eventId: event.id, type: event.type, commandId: event.commandId, instanceId: event.instanceId, records: event.records.length, nextSequence: event.nextSequence, truncated: event.truncated ? 1 : 0 };
     case "feedbackSubmissionRequested": case "feedbackSubmissionAck": return feedbackEventLogFields(event);
-    case "pushToTalkControlRequested": return { eventId: event.id, type: event.type, requestId: event.requestId, action: event.action };
-    case "pushToTalkControlAck":
-      return { eventId: event.id, type: event.type, commandId: event.commandId, action: event.action };
+    case "pushToTalkControlRequested": case "pushToTalkControlAck": case "appControlRequested": case "appControlResult": return appControlEventLogFields(event);
     case "slashCommandsSnapshot":
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, commands: event.commands.length };
     case "autocompleteCapabilitiesSnapshot":

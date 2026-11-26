@@ -340,7 +340,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case setPickleNotifications
     case deletePickle
     case controlPushToTalkFromExternal
-    case completePushToTalkControlRequest, completeFeedbackSubmission // `completeFeedbackSubmission`: the app's answer to `feedbackSubmissionRequested` (PickyFeedbackProtocol.swift)
+    case completePushToTalkControlRequest, completeFeedbackSubmission, completeAppControl // the app's answers to `feedbackSubmissionRequested` (PickyFeedbackProtocol.swift) and `appControlRequested` (PickyAppControlProtocol.swift)
     case completePickySettingsRequest, completeDeviceControl, askMainQuestion, withdrawMainQuestion // `completeDeviceControl`: the app's answer to `deviceControlRequested`; the other two pose and take back a main question (answered by `mainQuestionAnswered`)
     case duplicatePickleSession
     /// Continues a Pickle whose working folder is gone: without `cwd` the folder is recreated empty,
@@ -507,7 +507,7 @@ nonisolated enum PickyEvent: Equatable {
     case pickleCompletionNotice(PickyCompletionNotice)
     case externalEntryRequested(PickyExternalEntryRequest)
     case externalEntryAccepted(PickyExternalEntryAcceptedEvent)
-    case pushToTalkControlRequested(PickyPushToTalkControlRequest), feedbackSubmissionRequested(PickyFeedbackSubmissionRequest)
+    case pushToTalkControlRequested(PickyPushToTalkControlRequest), feedbackSubmissionRequested(PickyFeedbackSubmissionRequest), appControlRequested(PickyAppControlRequest)
     case pickySettingsRequested(PickySettingsRequest), deviceControlRequested(PickyDeviceControlRequestedEvent), deviceControlSignal(PickyDeviceControlSignal)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
     case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String), repositoryResult(PickyRepositoryResultEvent), repositoryRemoteResult(PickyRepositoryRemoteResultEvent), inbox(PickyInboxEvent), meeting(PickyMeetingEvent), vault(PickyVaultEvent), githubConnectorUpdated(PickyGithubConnectorUpdate), githubPullRequestsUpdated(PickyGithubPullRequestsUpdate), githubPullRequestDetail(PickyGithubPullRequestDetail), githubActionResult(PickyGithubActionResult) // Host events; repository results go to the asker, session removal to other clients.
@@ -702,6 +702,7 @@ nonisolated enum PickyEvent: Equatable {
             return .externalEntryAccepted(try PickyExternalEntryAcceptedEvent(from: decoder))
         case "pushToTalkControlRequested": return .pushToTalkControlRequested(try PickyPushToTalkControlRequest(from: decoder))
         case "feedbackSubmissionRequested": return .feedbackSubmissionRequested(try PickyFeedbackSubmissionRequest(from: decoder))
+        case "appControlRequested": return .appControlRequested(try PickyAppControlRequest(from: decoder))
         case "pickySettingsRequested": return .pickySettingsRequested(try PickySettingsRequest(from: decoder))
         case "deviceControlRequested", "deviceControlCancelled", "deviceControlTurnEnded": return try PickyDeviceControlEventDecoding.decode(type: type, from: decoder)
         case "coreSettingsSnapshot": return .coreSettingsSnapshot(try PickyCoreSettingsSnapshot(from: decoder))

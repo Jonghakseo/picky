@@ -7,6 +7,9 @@ export interface PickyCliConnection {
   token: string;
   port: number;
   appSupportDir: string;
+  /** When the Host (or a primary no Host started) began listening, and the app's version when the app named one. For `picky status`. */
+  startedAt?: string;
+  appVersion?: string;
 }
 
 /**
@@ -37,7 +40,7 @@ export class PickyCliDaemonNotRunningError extends Error {
 export async function loadCliConnection(appSupportDir = defaultAppSupportDir()): Promise<PickyCliConnection> {
   try {
     const info = await readConnectionInfo(appSupportDir);
-    return { url: info.url, token: info.token, port: info.port, appSupportDir };
+    return { url: info.url, token: info.token, port: info.port, appSupportDir, startedAt: info.startedAt, ...(info.appVersion ? { appVersion: info.appVersion } : {}) };
   } catch (error) {
     throw new PickyCliDaemonNotRunningError(appSupportDir, error);
   }

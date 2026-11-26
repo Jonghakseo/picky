@@ -30,6 +30,8 @@ enum PickyMainTurnCancellationSource: String {
     case voiceBargeIn
     /// Stop pressed on a paired phone.
     case remote
+    /// `picky stop` from the CLI.
+    case cli
 }
 
 enum PickyMainCancelPillPolicy {

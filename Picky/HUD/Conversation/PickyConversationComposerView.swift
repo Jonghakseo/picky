@@ -40,6 +40,8 @@ struct PickyConversationComposerView: View {
     var onToggleUtilityPanel: () -> Void
     var onRequestRewind: () -> Void
     var onTransientHeightChange: (CGFloat) -> Void
+    /// A message left the composer, sent now or scheduled.
+    var onMessageSent: () -> Void
     /// Ceiling for the floating scheduled panel, roughly 40% of the card.
     let scheduledPanelMaxHeight: CGFloat
     @State private var draft: String = ""
@@ -108,7 +110,8 @@ struct PickyConversationComposerView: View {
         scheduledPanelMaxHeight: CGFloat = Self.defaultScheduledPanelMaxHeight,
         onToggleUtilityPanel: @escaping () -> Void = { },
         onRequestRewind: @escaping () -> Void = { },
-        onTransientHeightChange: @escaping (CGFloat) -> Void = { _ in }
+        onTransientHeightChange: @escaping (CGFloat) -> Void = { _ in },
+        onMessageSent: @escaping () -> Void = { }
     ) {
         self.scheduledPanelMaxHeight = scheduledPanelMaxHeight
         self.metaStore = metaStore
@@ -130,6 +133,7 @@ struct PickyConversationComposerView: View {
         self.onToggleUtilityPanel = onToggleUtilityPanel
         self.onRequestRewind = onRequestRewind
         self.onTransientHeightChange = onTransientHeightChange
+        self.onMessageSent = onMessageSent
     }
 
     /// Compatibility entry point for focused policy tests and previews.
@@ -1251,6 +1255,7 @@ struct PickyConversationComposerView: View {
         guard !text.isEmpty, let submission = takeDraftOptimistically() else { return }
         sendError = nil
         sendRecovery = nil
+        onMessageSent()
         Task {
             defer { commands.endComposerSubmission(sessionID: submission.sessionID) }
             do {
@@ -1318,6 +1323,7 @@ struct PickyConversationComposerView: View {
         guard !text.isEmpty, let kind, let submission = takeDraftOptimistically() else { return }
         sendError = nil
         sendRecovery = nil
+        onMessageSent()
         let sender = commands.composerSender
         // Slash commands and `!bash` get their own receipt in the thread from agentd.
         let optimisticID = PickyComposerAcknowledgementPolicy.acknowledgesOnlyAfterRunning(text)

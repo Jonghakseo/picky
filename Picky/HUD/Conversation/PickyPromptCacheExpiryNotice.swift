@@ -3,13 +3,13 @@ import SwiftUI
 /// When the conversation card offers compaction because the provider's prompt cache lapsed.
 /// After the lapse, the next message rereads the whole conversation uncached; the offer is made only
 /// when compacting costs no model request (the Pickle's compactor is vcc-ko), the Pickle is idle,
-/// and the context fills at least half its window.
+/// and the context fills at least 60% of its window.
 struct PickyPromptCacheExpiryPresentation: Equatable {
     enum Phase: Equatable { case offer, compacting }
 
     /// Below this the reread is cheap, and Pi may refuse to compact at all: it keeps the newest 20k
     /// tokens and needs older conversation before them, which the system prompt and tools alone do not give.
-    static let minimumContextPercent = 50.0
+    static let minimumContextPercent = 60.0
 
     let phase: Phase
     let contextTokens: Int
@@ -49,6 +49,8 @@ struct PickyPromptCacheExpiryPresentation: Equatable {
 struct PickyPromptCacheExpiryNotice: View {
     let metaStore: PickySessionMetaStore
     let commands: PickySessionCommands
+    /// Bumped by the card when the composer sends a message: going on without compacting closes the notice.
+    let composerSendCount: Int
     @State private var dismissedUsedAt: Date?
     @State private var compactRequestedUsedAt: Date?
     /// Bumped when the cache entry lapses while the card is on screen, so the notice appears then.
@@ -72,6 +74,7 @@ struct PickyPromptCacheExpiryNotice: View {
                         .padding(.bottom, DS.Spacing.space2)
                 }
             }
+            .onChange(of: composerSendCount) { _, _ in dismissedUsedAt = metadata.promptCache?.usedAt }
             .task(id: metadata.promptCache?.expiresAt) {
                 guard let expiresAt = metadata.promptCache?.expiresAt else { return }
                 let wait = expiresAt.timeIntervalSinceNow

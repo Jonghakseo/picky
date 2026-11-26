@@ -68,6 +68,7 @@ struct PickyConversationCardView: View {
     @State private var planExpansionSessionID: String?
     @State private var composerFocusRequestID = 0
     @State private var transientComposerHeightGrowth: CGFloat = 0
+    @State private var composerSendCount = 0
     @State private var backgroundStopError: String?
     @State private var navigationRequest = PickyConversationNavigationRequest()
 
@@ -273,7 +274,7 @@ struct PickyConversationCardView: View {
             .padding(.bottom, DS.Spacing.sm)
 
             PickyRuntimeRecoveryBanner(metaStore: sessionStore.metaStore, commands: viewModel)
-            PickyPromptCacheExpiryNotice(metaStore: sessionStore.metaStore, commands: viewModel)
+            PickyPromptCacheExpiryNotice(metaStore: sessionStore.metaStore, commands: viewModel, composerSendCount: composerSendCount)
 
             // Stable sibling: detail mutations invalidate this narrow owner, not the editor.
             PickyRunningTaskFooterView(
@@ -320,7 +321,8 @@ struct PickyConversationCardView: View {
                 onTransientHeightChange: { growth in
                     guard abs(transientComposerHeightGrowth - growth) > 0.5 else { return }
                     transientComposerHeightGrowth = growth
-                }
+                },
+                onMessageSent: { composerSendCount &+= 1 }
             )
         }
         .onAppear { synchronizePlanExpansion(plan) }

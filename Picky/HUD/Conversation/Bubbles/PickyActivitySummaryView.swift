@@ -61,8 +61,12 @@ struct PickyActivitySummaryView: View {
                     .font(PickyHUDTypography.status)
                     .foregroundColor(DS.Colors.textSecondary)
                     .lineLimit(1)
-                if calls != nil, toolCallCount > 0 {
-                    Text(L10n.t("hud.activity.summary.toolCount", Int64(toolCallCount)))
+                if let toolCountText {
+                    Text(verbatim: "·")
+                        .font(PickyHUDTypography.status)
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .accessibilityHidden(true)
+                    Text(toolCountText)
                         .font(PickyHUDTypography.status)
                         .foregroundColor(DS.Colors.textTertiary)
                         .lineLimit(1)
@@ -79,9 +83,14 @@ struct PickyActivitySummaryView: View {
         }
         .buttonStyle(.plain)
         .help(L10n.t(isExpanded ? "hud.activity.summary.collapse" : "hud.activity.summary.expand"))
-        .accessibilityLabel(completionText)
+        .accessibilityLabel([completionText, toolCountText].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(L10n.t(isExpanded ? "hud.activity.summary.collapse" : "hud.activity.summary.expand"))
         .hoverAffordance()
+    }
+
+    private var toolCountText: String? {
+        guard calls != nil, toolCallCount > 0 else { return nil }
+        return L10n.t("hud.activity.summary.toolCount", Int64(toolCallCount))
     }
 
     /// Every call the block lists, todo updates included. Read from the summary so a

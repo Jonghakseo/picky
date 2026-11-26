@@ -110,6 +110,8 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
         guard presented != nil || presentedToolCalls != nil || panel?.isVisible == true else { return }
         presented = nil
         replaceToolCalls(with: nil)
+        // A hidden panel stops observing the calls it showed.
+        content?.clearToolCalls()
         state.setPresented(nil)
         panel?.orderOut(nil)
     }
@@ -224,6 +226,10 @@ final class PickyReportSidePanelContent: ObservableObject {
     func show(_ toolCalls: PickyToolCallPanelModel) {
         self.toolCalls = toolCalls
     }
+
+    func clearToolCalls() {
+        toolCalls = nil
+    }
 }
 
 struct PickyReportSidePanelRootView: View {
@@ -235,7 +241,7 @@ struct PickyReportSidePanelRootView: View {
         let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.panel, style: .continuous)
         Group {
             if let toolCalls = content.toolCalls {
-                PickyToolCallPanelView(model: toolCalls, onClose: onClose)
+                PickyToolCallPanelView(model: toolCalls, onDetach: onDetach, onClose: onClose)
             } else if let viewer = content.viewer, let document = content.document {
                 PickyReportViewerWindowView(
                     model: viewer,

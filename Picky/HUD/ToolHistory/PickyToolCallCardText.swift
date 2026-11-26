@@ -59,6 +59,7 @@ enum PickyToolCallCardText {
         case .noMatches: L10n.t("hud.toolCall.placeholder.noMatches")
         case .runsInBackground: L10n.t("hud.toolCall.placeholder.runsInBackground")
         case .dismissed: L10n.t("hud.toolCall.placeholder.dismissed")
+        case .emptyFolder: L10n.t("hud.toolCall.placeholder.emptyFolder")
         }
     }
 

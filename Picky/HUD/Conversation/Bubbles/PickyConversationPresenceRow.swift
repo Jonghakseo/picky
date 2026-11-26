@@ -400,10 +400,10 @@ struct PickyConversationPresenceRow: View {
         }
         .buttonStyle(.plain)
         .disabled(onTap == nil)
-        .help(L10n.t("hud.toolHistory.open"))
+        .help(L10n.t("hud.toolCall.row.hint"))
         .accessibilityElement(children: .combine)
         .accessibilityLabel([presentation.title, presentation.detail].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityHint(onTap == nil ? "" : L10n.t("hud.toolHistory.open"))
+        .accessibilityHint(onTap == nil ? "" : L10n.t("hud.toolCall.row.hint"))
         .task(id: self.presentation) {
             var delay = stabilizer.update(target: self.presentation, now: Date())
             while let wait = delay {

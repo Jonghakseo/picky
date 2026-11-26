@@ -77477,6 +77477,57 @@
         }
       }
     },
+    "hud.toolCall.panel.previousHelp": {
+      "comment": "Tool call side panel: help of the button that shows the block's previous call, with its shortcut.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Call (⌥↑)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 호출 (⌥↑)"
+          }
+        }
+      }
+    },
+    "hud.toolCall.panel.nextHelp": {
+      "comment": "Tool call side panel: help of the button that shows the block's next call, with its shortcut.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Call (⌥↓)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 호출 (⌥↓)"
+          }
+        }
+      }
+    },
+    "hud.toolCall.placeholder.emptyFolder": {
+      "comment": "Tool call side panel / call list: a listed folder had nothing in it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빈 폴더"
+          }
+        }
+      }
+    },
     "hud.toolCall.note.outputTrimmed": {
       "comment": "Tool call side panel / call list: the output was too long; only its end was kept. A link to the full log follows.",
       "localizations": {
@@ -77962,7 +78013,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "· 도구 %lld개"
+            "value": "도구 %lld개"
           }
         }
       }

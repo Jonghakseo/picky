@@ -48,6 +48,7 @@ struct PickyToolCallCard: Equatable {
         case noMatches
         case runsInBackground
         case dismissed
+        case emptyFolder
     }
 
     enum Note: Equatable {
@@ -132,7 +133,8 @@ extension PickyToolCallCard {
             // A command the user ran from the composer is previewed as `$ command`, not JSON.
             let userCommand = argumentsJSON.flatMap { $0.hasPrefix("$ ") ? String($0.dropFirst(2)) : nil }
             let (directory, command) = splitLeadingCd(string("command") ?? userCommand ?? "")
-            card.workingDirectory = (directory ?? string("cwd") ?? sessionDirectory).map(homeRelative)
+            card.workingDirectory = (directory.map { resolve($0, against: sessionDirectory) } ?? string("cwd") ?? sessionDirectory)
+                .map(homeRelative)
             card.command = command.components(separatedBy: "\n")
             card.title = .text(firstLine(string("title") ?? command))
             if name.lowercased() == "bash_async" || details["jobId"] != nil {
@@ -141,22 +143,31 @@ extension PickyToolCallCard {
                 card.openablePath = details["logPath"] as? String
                 break
             }
-            if let match = text.firstMatch(of: #/\n*\[Showing lines (\d+)-(\d+) of (\d+)[^\]]*Full output: ([^\]]+)\]\s*$/#) {
-                let skipped = max(0, (Int(match.output.1) ?? 1) - 1)
-                let path = String(match.output.4).trimmingCharacters(in: .whitespaces)
-                text.removeSubrange(match.range)
-                card.note = .outputTrimmed(skippedLines: skipped, logPath: path)
-                card.openablePath = path
-            }
             var exitCode = details["exitCode"] as? Int
+            var aborted = false
+            // A command run from the composer is previewed as `ok: output`, `exit 2: output`, or `cancelled`.
+            if userCommand != nil, let match = text.prefixMatch(of: #/(ok|exit (-?\d+)|cancelled)(?::[ ]?|\s*$)/#) {
+                if let code = match.output.2 { exitCode = exitCode ?? Int(code) }
+                aborted = match.output.1 == "cancelled"
+                text.removeSubrange(match.range)
+            }
+            // Pi appends the exit status after the trimmed-output notice, so the status comes off first.
             if let match = text.firstMatch(of: #/\n*Command exited with code (\d+)\s*$/#) {
                 exitCode = exitCode ?? Int(match.output.1)
                 text.removeSubrange(match.range)
             }
-            var aborted = false
             if let match = text.firstMatch(of: #/\n*Command aborted\s*$/#) {
                 text.removeSubrange(match.range)
                 aborted = true
+            }
+            if let match = text.firstMatch(
+                of: #/\n*\[Showing (?:lines (\d+)-\d+ of \d+|last [^\]]*? of line (\d+))[^\]]*?(?:Full output: ([^\]]+))?\]\s*$/#
+            ) {
+                let firstShown = (match.output.1 ?? match.output.2).flatMap { Int($0) } ?? 1
+                let path = match.output.3.map { String($0).trimmingCharacters(in: .whitespaces) }
+                text.removeSubrange(match.range)
+                card.note = .outputTrimmed(skippedLines: max(0, firstShown - 1), logPath: path)
+                if let path { card.openablePath = path }
             }
             let lines = trimmedLines(text)
             if lines.isEmpty || lines == ["(no output)"] {
@@ -187,15 +198,32 @@ extension PickyToolCallCard {
                 card.facts = [.image(kind: kind)]
                 break
             }
-            let start = (args["offset"] as? Int).map { max(1, $0) } ?? 1
+            if failed {
+                // `ENOENT: …` or `Offset 900 is beyond end of file`: the reason, not line 1 of the file.
+                card.facts = [.failed]
+                let lines = trimmedLines(text)
+                card.body = lines.isEmpty ? .none : .prose(lines)
+                break
+            }
+            var start = (args["offset"] as? Int).map { max(1, $0) } ?? 1
+            var end: Int?
             var total: Int?
-            if let match = text.firstMatch(of: #/\n*\[(\d+) more lines in file\. Use offset=(\d+) to continue\.\]\s*$/#) {
+            if let match = text.firstMatch(of: #/\n*\[Showing lines (\d+)-(\d+) of (\d+)[^\]]*\]\s*$/#) {
+                start = Int(match.output.1) ?? start
+                end = Int(match.output.2)
+                total = Int(match.output.3)
+                text.removeSubrange(match.range)
+            } else if let match = text.firstMatch(of: #/\n*\[(\d+) more lines in file\. Use offset=(\d+) to continue\.\]\s*$/#) {
                 total = (Int(match.output.2) ?? 1) - 1 + (Int(match.output.1) ?? 0)
                 text.removeSubrange(match.range)
             }
             let lines = trimmedTrailing(text)
+            if lines.isEmpty {
+                card.facts = [.lines(0)]
+                break
+            }
             card.body = .code(lines: lines, firstLineNumber: start)
-            card.facts = [.readRange(start: start, end: start + max(lines.count, 1) - 1, total: total)]
+            card.facts = [.readRange(start: start, end: end ?? start + lines.count - 1, total: total)]
         case "edit":
             card.icon = .edit
             let path = string("path") ?? ""
@@ -203,6 +231,13 @@ extension PickyToolCallCard {
             card.context = directory(of: path, relativeTo: sessionDirectory)
             card.subject = displayPath(path, relativeTo: sessionDirectory)
             card.openablePath = path
+            if failed {
+                // `Could not find the exact text…`: nothing changed, so no diff is shown as if it had.
+                card.facts = [.failed]
+                let lines = trimmedLines(text)
+                card.body = lines.isEmpty ? .none : .prose(lines)
+                break
+            }
             var lines = (details["diff"] as? String).map(parseDiff) ?? []
             if lines.isEmpty { lines = diffFromEdits(args) }
             card.body = lines.isEmpty ? .none : .diff(lines)
@@ -230,18 +265,22 @@ extension PickyToolCallCard {
                 card.title = .text("“\(firstLine(string("pattern") ?? ""))”")
                 card.subject = displayPath(path, relativeTo: sessionDirectory)
             }
-            if let match = text.firstMatch(of: #/\n*\[(\d+) (?:matches|results) limit reached[^\]]*\]/#) {
+            // Pi ends a capped list with one bracket of notices joined by ". ".
+            if let match = text.firstMatch(of: #/\n*\[([^\]\n]*(?:limit reached|Some lines truncated)[^\]\n]*)\]\s*$/#) {
+                if let limit = match.output.1.firstMatch(of: #/(\d+) (?:matches|results) limit reached/#) {
+                    card.note = .firstMatchesOnly(Int(limit.output.1) ?? 0)
+                }
                 text.removeSubrange(match.range)
-                card.note = .firstMatchesOnly(Int(match.output.1) ?? 0)
             }
-            if let match = text.firstMatch(of: #/\n*\[Some lines truncated[^\]]*\]/#) { text.removeSubrange(match.range) }
             let lines = trimmedLines(text)
-            if lines.isEmpty || lines.first?.hasPrefix("No matches") == true || lines.first?.hasPrefix("No files") == true {
+            if isList, lines == ["(empty directory)"] {
+                card.placeholder = .emptyFolder
+            } else if lines.isEmpty || lines.first?.hasPrefix("No matches") == true || lines.first?.hasPrefix("No files") == true {
                 card.placeholder = .noMatches
             } else if name.lowercased() == "grep" {
-                let matches = groupedMatches(lines)
-                card.body = .matches(matches)
-                card.facts = [.matches(lines.filter { $0.contains(#/:\d+:/#) }.count)]
+                let grouped = groupedMatches(lines, searchPath: string("path"))
+                card.body = .matches(grouped.matches)
+                card.facts = [.matches(grouped.count)]
             } else {
                 card.body = .code(lines: lines, firstLineNumber: nil)
                 card.facts = [.items(lines.count)]
@@ -408,6 +447,13 @@ extension PickyToolCallCard {
         return (directory, String(command[match.range.upperBound...]))
     }
 
+    /// A `cd` target as the folder it named: relative ones are taken from the session's folder.
+    static func resolve(_ directory: String, against base: String?) -> String {
+        guard !directory.hasPrefix("/"), !directory.hasPrefix("~"), !directory.hasPrefix("$"),
+              let base, !base.isEmpty else { return directory }
+        return URL(fileURLWithPath: base, isDirectory: true).appendingPathComponent(directory).standardizedFileURL.path
+    }
+
     static func homeRelative(_ path: String) -> String {
         let home = NSHomeDirectory()
         if path == home { return "~" }
@@ -468,23 +514,48 @@ extension PickyToolCallCard {
         return lines
     }
 
-    /// `file:line: text` rows. When every match is in one file, the file name
-    /// is said once above the list instead of on every row.
-    static func groupedMatches(_ lines: [String]) -> [Match] {
-        let split: [(file: String?, location: String, text: String)] = lines.map { line in
-            if let match = line.firstMatch(of: #/^(.+?):(\d+):\s?(.*)$/#) {
-                return (String(match.output.1), String(match.output.2), String(match.output.3))
+    /// `file:N: text` match rows and `file-N- text` context rows. Both the text
+    /// (`at 10:30: ok`) and a file name (`2026-11-26-notes.md`) can hold what looks
+    /// like a separator, so a row is split where its prefix is a file the result
+    /// names: the searched file itself, or the file of a match row. When every match
+    /// is in one file, the file name is said once above the list instead of on every row.
+    static func groupedMatches(_ lines: [String], searchPath: String? = nil) -> (matches: [Match], count: Int) {
+        struct Split { let file: String; let number: String; let text: String; let isMatch: Bool }
+        func splits(_ line: String) -> [Split] {
+            var result: [Split] = []
+            var index = line.startIndex
+            while index < line.endIndex {
+                let char = line[index]
+                if char == ":" || char == "-", index > line.startIndex,
+                   let match = line[index...].prefixMatch(of: #/([:-])(\d+)([:-])(?: |$)/#),
+                   match.output.1 == match.output.3 {
+                    result.append(Split(file: String(line[..<index]), number: String(match.output.2),
+                                        text: String(line[match.range.upperBound...]), isMatch: char == ":"))
+                }
+                index = line.index(after: index)
             }
-            if let match = line.firstMatch(of: #/^(.+?)-(\d+)-\s?(.*)$/#) {
-                return (String(match.output.1), String(match.output.2), String(match.output.3))
-            }
-            return (nil, "", line)
+            return result
         }
-        let files = Set(split.compactMap(\.file))
-        return split.map { row in
-            guard let file = row.file else { return Match(location: "", text: row.text) }
-            return Match(location: files.count == 1 ? row.location : "\(file):\(row.location)", text: row.text)
+        let candidates = lines.map(splits)
+        var known = Set<String>()
+        if let searchPath, !searchPath.isEmpty {
+            let name = (searchPath as NSString).lastPathComponent
+            if candidates.contains(where: { $0.contains { $0.file == name } }) { known = [name] }
         }
+        if known.isEmpty {
+            // A match row's first split names its file; a context row's first split is a dash one.
+            known = Set(candidates.compactMap { $0.first?.isMatch == true ? $0.first?.file : nil })
+        }
+        let chosen = zip(lines, candidates).map { line, splits -> (split: Split?, line: String) in
+            (splits.first { known.contains($0.file) } ?? splits.first, line)
+        }
+        let files = Set(chosen.compactMap(\.split?.file))
+        let matches = chosen.map { row -> Match in
+            guard let split = row.split else { return Match(location: "", text: row.line) }
+            return Match(location: files.count == 1 ? split.number : "\(split.file):\(split.number)", text: split.text)
+        }
+        let count = chosen.filter { $0.split.map { $0.isMatch && known.contains($0.file) } ?? false }.count
+        return (matches, count)
     }
 
     static func checklistStatus(_ raw: String?) -> ChecklistItem.Status {

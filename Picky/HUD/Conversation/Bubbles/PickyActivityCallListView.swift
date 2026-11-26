@@ -33,8 +33,6 @@ extension PickyActivityCallSource {
 
 struct PickyActivityCallListView: View {
     let source: PickyActivityCallSource
-    /// Opens the block in the tool history window.
-    var onOpenHistory: (() -> Void)?
     /// Shown when the block's calls are not in the store, such as calls recorded without a start time.
     let fallback: AnyView
     @ObservedObject private var panel = PickyReportSidePanelState.shared
@@ -69,25 +67,19 @@ struct PickyActivityCallListView: View {
                         showsAll = true
                     }
                 }
-                if let onOpenHistory {
-                    footerButton(L10n.t("hud.activity.summary.openHistoryWindow"), symbol: "macwindow", tone: DS.Colors.textTertiary, action: onOpenHistory)
-                }
             }
             .padding(.leading, DS.Spacing.space3)
         }
     }
 
-    private func footerButton(_ title: String, symbol: String? = nil, tone: Color, action: @escaping () -> Void) -> some View {
+    private func footerButton(_ title: String, tone: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: DS.Spacing.space1) {
-                if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
-                Text(title)
-            }
-            .font(PickyHUDTypography.status)
-            .foregroundStyle(tone)
-            .padding(.horizontal, DS.Spacing.space2)
-            .padding(.vertical, DS.Spacing.space1)
-            .contentShape(Rectangle())
+            Text(title)
+                .font(PickyHUDTypography.status)
+                .foregroundStyle(tone)
+                .padding(.horizontal, DS.Spacing.space2)
+                .padding(.vertical, DS.Spacing.space1)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverAffordance()

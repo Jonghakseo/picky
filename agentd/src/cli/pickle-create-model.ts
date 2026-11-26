@@ -5,7 +5,7 @@ import { isFinalSessionStatus } from "../domain/session-status.js";
 import { normalizePickleRenameTitle } from "../domain/session-rename-policy.js";
 import { matchPickleSessionUpdated, type CliDeps } from "./cli-deps.js";
 import { matchExternalEntryAck, type ExternalEntryAck } from "./external-entry.js";
-import { applySessionRuntimeChoice, fetchMainAgentModels, ModelChoiceError, resolveModelName, resolveThinkingLevel } from "./model-cli.js";
+import { applySessionRuntimeChoice, fetchMainAgentModels, fetchSessionRuntimeOptions, ModelChoiceError, resolveModelName, resolveSessionModel, resolveThinkingLevel } from "./model-cli.js";
 import {
   createWorktreeForCli,
   EMPTY_PICKLE_PLACEHOLDERS,
@@ -108,7 +108,9 @@ async function runSteps(
     try {
       return await action();
     } catch (error) {
-      throw new CreationStepError(`Created Pickle ${sessionId}, but ${name} failed: ${(error as Error).message}. ${remedy}`);
+      const reason = (error as Error).message;
+      // A reason that ends in a list keeps the remedy on a line of its own.
+      throw new CreationStepError(`Created Pickle ${sessionId}, but ${name} failed: ${reason}${reason.includes("\n") ? "\n" : ". "}${remedy}`);
     }
   };
   const sendInstructions = `\`picky pickle-followup ${sessionId} --stdin\``;
@@ -122,6 +124,15 @@ async function runSteps(
     `The instructions were not sent. Instead of creating it again, name it with \`picky pickle-rename ${sessionId} ${shellQuote(title)}\`, set the model with ${setModel}, then send the instructions with ${sendInstructions}.`,
     () => deps.send({ type: "renamePickle", sessionId, title }, matchPickleSessionUpdated, { timeoutMs: STEP_TIMEOUT_MS }),
   );
+  // Which models a Pickle takes is known only to its own session (the model scope of its folder), so it is checked here.
+  const model = choice.model;
+  if (model) {
+    await step(
+      "setting the model",
+      `The instructions were not sent. Instead of creating it again, choose one of those models with \`picky pickle-model ${sessionId} --model <name>\`, then send the instructions with ${sendInstructions}.`,
+      async () => resolveSessionModel(`${model.provider}/${model.modelId}`, await fetchSessionRuntimeOptions(deps, sessionId)),
+    );
+  }
   await step(
     "setting the model and thinking level",
     `The instructions were not sent. Instead of creating it again, run ${setModel}, then send the instructions with ${sendInstructions}.`,

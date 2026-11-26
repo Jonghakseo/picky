@@ -8,6 +8,7 @@ import { runFakeCli, session, sessionHandlers, type FakeHandler } from "./__test
 import { PickyCliServerError } from "./ws-client.js";
 
 const sonnet: PickyMainAgentModelOption = { provider: "anthropic", modelId: "claude-sonnet-4-5", displayName: "Claude Sonnet 4.5", pattern: "anthropic/claude-sonnet-4-5" };
+const haiku: PickyMainAgentModelOption = { provider: "anthropic", modelId: "claude-haiku-4-5", displayName: "Claude Haiku 4.5", pattern: "anthropic/claude-haiku-4-5" };
 const opus: PickyMainAgentModelOption = { provider: "anthropic", modelId: "claude-opus-4-1", displayName: "Claude Opus 4.1", pattern: "anthropic/claude-opus-4-1", fastModeSupported: true };
 const gpt: PickyMainAgentModelOption = { provider: "openai-codex", modelId: "gpt-5", displayName: "GPT-5", pattern: "openai-codex/gpt-5" };
 
@@ -29,7 +30,7 @@ describe("picky model-list and pickle-model", () => {
   const handlers: Record<string, FakeHandler> = {
     ...sessionHandlers([target]),
     listMainAgentModels: () => ({ type: "mainAgentModelsSnapshot", models: [sonnet, opus] }),
-    listSessionRuntimeOptions: (frame) => ({ type: "sessionRuntimeOptionsSnapshot", sessionId: frame.sessionId, models: [sonnet], allModels: [sonnet, opus], thinkingLevels: ["off", "low", "high"] }),
+    listSessionRuntimeOptions: (frame) => ({ type: "sessionRuntimeOptionsSnapshot", sessionId: frame.sessionId, models: [sonnet, opus], allModels: [sonnet, opus, haiku], thinkingLevels: ["off", "low", "high"] }),
     setSessionModel: () => ({ type: "ack" }),
     setSessionThinkingLevel: () => ({ type: "ack" }),
     setSessionFastMode: () => ({ type: "ack" }),
@@ -48,6 +49,12 @@ describe("picky model-list and pickle-model", () => {
       { type: "setSessionFastMode", sessionId: "p-1", enabled: true },
     ]);
     expect(JSON.parse(result.out)).toMatchObject({ schemaVersion: 1, id: "p-1", model: "anthropic/claude-opus-4-1", thinkingLevel: "high", changed: ["model", "thinkingLevel", "fastMode"] });
+  });
+
+  it("refuses a model that is signed in but not enabled for Pickles, and lists the ones that are", async () => {
+    const result = await runFakeCli(registerModelCommands, ["pickle-model", "p-1", "--model", "claude-haiku-4-5"], handlers);
+    expect(result.failure).toEqual({ code: 64, message: "\"claude-haiku-4-5\" is not one of the models enabled for Pickles in Picky's settings. Models:\nanthropic/claude-sonnet-4-5\tClaude Sonnet 4.5\nanthropic/claude-opus-4-1\tClaude Opus 4.1\tfast" });
+    expect(result.frames.some((frame) => frame.type.startsWith("setSession"))).toBe(false);
   });
 
   it("refuses a level the Pickle does not offer, and fast mode for the main agent, before changing anything", async () => {
@@ -82,6 +89,7 @@ describe("picky pickle-create --model", () => {
   const handlers = (overrides: Record<string, FakeHandler> = {}): Record<string, FakeHandler> => ({
     listMainAgentModels: () => ({ type: "mainAgentModelsSnapshot", models: [sonnet, opus] }),
     createPickleFromExternal: () => ({ type: "externalEntryAck", kind: "createPickle", sessionId: "p-new", contextId: "ctx" }),
+    listSessionRuntimeOptions: (frame) => ({ type: "sessionRuntimeOptionsSnapshot", sessionId: frame.sessionId, models: [sonnet, opus], allModels: [sonnet, opus, haiku], thinkingLevels: ["off", "low", "high"] }),
     setSessionModel: () => ({ type: "ack" }),
     setSessionThinkingLevel: () => ({ type: "ack" }),
     renamePickle: (frame) => ({ type: "pickleSessionUpdated", session: { ...created, title: String(frame.title), titleOrigin: "user" } }),
@@ -91,11 +99,11 @@ describe("picky pickle-create --model", () => {
 
   it("creates the Pickle empty without desktop context, names it, sets the model and level, then sends the instructions", async () => {
     const result = await runFakeCli(registerCreate, ["pickle-create", "Refactor", "--instructions", "Split the file", "--model", "Claude Opus 4.1", "--thinking", "high"], handlers());
-    expect(result.frames.map((frame) => frame.type)).toEqual(["listMainAgentModels", "createPickleFromExternal", "renamePickle", "setSessionModel", "setSessionThinkingLevel", "controlPickle"]);
+    expect(result.frames.map((frame) => frame.type)).toEqual(["listMainAgentModels", "createPickleFromExternal", "renamePickle", "listSessionRuntimeOptions", "setSessionModel", "setSessionThinkingLevel", "controlPickle"]);
     // A blank Pickle: the daemon starts no turn for it, so the first request it makes already uses the chosen model.
     expect(result.frames[1]).toMatchObject({ empty: true, captureContext: false });
     expect(result.frames[2]).toEqual({ type: "renamePickle", sessionId: "p-new", title: "Refactor" });
-    expect(result.frames[5]).toEqual({ type: "controlPickle", pickleAction: "followUp", sessionId: "p-new", text: "Split the file" });
+    expect(result.frames.at(-1)).toEqual({ type: "controlPickle", pickleAction: "followUp", sessionId: "p-new", text: "Split the file" });
     expect(result.out).toBe("Created Pickle (session=p-new)\nModel: anthropic/claude-opus-4-1  Thinking: high\n");
   });
 
@@ -119,6 +127,13 @@ describe("picky pickle-create --model", () => {
     expect(result.failure?.message).toBe("Created Pickle p-new, but setting the model and thinking level failed: The model is not available. The instructions were not sent. Instead of creating it again, run `picky pickle-model p-new --model anthropic/claude-opus-4-1 --thinking high`, then send the instructions with `picky pickle-followup p-new --stdin`.");
     expect(result.frames.map((frame) => frame.type)).toContain("renamePickle");
     expect(result.frames.map((frame) => frame.type)).not.toContain("controlPickle");
+
+    // Signed in, so it passes the check before the Pickle exists, but the new Pickle's own session does not offer it.
+    const outside = await runFakeCli(registerCreate, ["pickle-create", "T", "--instructions", "I", "--model", "claude-haiku-4-5"], handlers({
+      listMainAgentModels: () => ({ type: "mainAgentModelsSnapshot", models: [sonnet, opus, haiku] }),
+    }));
+    expect(outside.failure?.message).toBe("Created Pickle p-new, but setting the model failed: \"anthropic/claude-haiku-4-5\" is not one of the models enabled for Pickles in Picky's settings. Models:\nanthropic/claude-sonnet-4-5\tClaude Sonnet 4.5\nanthropic/claude-opus-4-1\tClaude Opus 4.1\tfast\nThe instructions were not sent. Instead of creating it again, choose one of those models with `picky pickle-model p-new --model <name>`, then send the instructions with `picky pickle-followup p-new --stdin`.");
+    expect(outside.frames.map((frame) => frame.type)).not.toContain("setSessionModel");
 
     const unnamed = await runFakeCli(registerCreate, ["pickle-create", "Bob's fix", "--instructions", "I", "--thinking", "high"], handlers({
       renamePickle: () => new PickyCliServerError("runtime", "busy"),

@@ -246,6 +246,7 @@ struct PickyConversationCardView: View {
                 session: session,
                 viewModel: viewModel,
                 conversationStore: sessionStore.conversationStore,
+                toolStore: sessionStore.toolStore,
                 isCommandShortcutHintVisible: isCommandShortcutHintVisible,
                 fillsAvailableHeight: fillsAvailableHeight,
                 hasProgressOverlay: false,

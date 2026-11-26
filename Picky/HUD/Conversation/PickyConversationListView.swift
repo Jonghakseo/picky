@@ -14,6 +14,8 @@ struct PickyConversationListView: View {
     /// registry setup while production message membership and leaf values retain
     /// their stable store identities.
     let conversationStore: PickyConversationStore?
+    /// Read only by an open activity summary's call list, so tool updates do not redraw the transcript.
+    let toolStore: PickySessionToolStore?
     let viewModel: any PickySessionCommands
     var isCommandShortcutHintVisible = false
     /// Test-only observation hook with a no-op production default. It counts
@@ -27,6 +29,7 @@ struct PickyConversationListView: View {
         session: PickyConversationSessionCard,
         viewModel: any PickySessionCommands,
         conversationStore: PickyConversationStore? = nil,
+        toolStore: PickySessionToolStore? = nil,
         isCommandShortcutHintVisible: Bool = false,
         fillsAvailableHeight: Bool = false,
         hasProgressOverlay: Bool = false,
@@ -39,6 +42,7 @@ struct PickyConversationListView: View {
         self.session = session
         self.viewModel = viewModel
         self.conversationStore = conversationStore
+        self.toolStore = toolStore
         self.isCommandShortcutHintVisible = isCommandShortcutHintVisible
         self.fillsAvailableHeight = fillsAvailableHeight
         self.hasProgressOverlay = hasProgressOverlay
@@ -525,7 +529,7 @@ struct PickyConversationListView: View {
                 group: group,
                 presence: presence(for: group),
                 onOpenActiveToolHistory: group.isCurrent ? { [weak viewModel] in
-                    viewModel?.openToolHistoryForCurrentTurn(sessionID: session.id)
+                    viewModel?.openLatestToolCallForCurrentTurn(sessionID: session.id)
                 } : nil
             ) { message in
                 scrollableMessageRow(message, in: group)
@@ -724,7 +728,9 @@ struct PickyConversationListView: View {
                         from: group.userMessage?.createdAt,
                         to: message.createdAt
                     ),
-                    onTap: { openToolHistory(forAgentActivityID: message.id) }
+                    onTap: { openToolHistory(forAgentActivityID: message.id) },
+                    calls: toolStore.map { PickyActivityCallSource(activity: message, in: group, sessionID: session.id,
+                                                                   workingDirectory: session.cwd, toolStore: $0, commands: viewModel) }
                 )
             }
         case .hiddenActivity:

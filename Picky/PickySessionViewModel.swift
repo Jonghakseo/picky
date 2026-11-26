@@ -125,6 +125,9 @@ final class PickySessionListViewModel: ObservableObject {
         set { reportRouter.sidePanelHost = newValue }
     }
     private let toolHistoryPresenter: PickyToolHistoryPresenting
+    private lazy var toolCalls = PickyToolCallRouter(presenter: toolHistoryPresenter, storage: sessionProjectionStorage, client: client,
+        card: { [weak self] in self?.card(sessionID: $0).map { .init(title: $0.title, tools: $0.tools, messages: $0.messages) } },
+        sidePanelHost: { [weak self] in self?.reportSidePanelHost })
     private let childSessionReleaser: (any PickyChildSessionReleasing)?
     /// Drops the unsent review of a deleted Pickle (its saved comments, note, and window).
     private let forgetReviewDraft: (String) -> Void
@@ -1094,32 +1097,14 @@ final class PickySessionListViewModel: ObservableObject {
         try await answerExtensionUi(sessionID: sessionID, requestID: requestID, value: .object(["cancelled": .bool(true)]))
     }
 
-    func openToolHistory(sessionID: String, scope: PickyToolHistoryScope = .session) {
-        pickySessionLog("open tool history session=\(sessionID) scope=\(scope)")
-        let title = sessionTitle(for: sessionID)
-        let source = PickyToolHistorySource(sessionID: sessionID, storage: sessionProjectionStorage, client: client)
-        toolHistoryPresenter.openHistory(
-            sessionID: sessionID, title: title, scope: scope,
-            snapshotProvider: { source.snapshot }, updates: source.updates, detailLoader: source.load
-        )
-    }
-
-    func openToolHistoryForCurrentTurn(sessionID: String) {
-        let scope = card(sessionID: sessionID).map { PickyToolHistoryScopePolicy.currentTurn(messages: $0.messages) } ?? .session
-        openToolHistory(sessionID: sessionID, scope: scope)
-    }
-
-    func openToolHistoryForAgentActivity(sessionID: String, messageID: String) {
-        let scope = card(sessionID: sessionID).map { PickyToolHistoryScopePolicy.agentActivity(messageID: messageID, messages: $0.messages) } ?? .session
-        openToolHistory(sessionID: sessionID, scope: scope)
-    }
+    func openToolHistory(sessionID: String, scope: PickyToolHistoryScope = .session) { toolCalls.openHistory(sessionID: sessionID, scope: scope) }
+    func openToolHistoryForCurrentTurn(sessionID: String) { toolCalls.openHistoryForCurrentTurn(sessionID: sessionID) }
+    func openToolHistoryForAgentActivity(sessionID: String, messageID: String) { toolCalls.openHistoryForAgentActivity(sessionID: sessionID, messageID: messageID) }
+    func openToolCall(sessionID: String, messageID: String, toolCallID: String) { toolCalls.openCall(sessionID: sessionID, messageID: messageID, toolCallID: toolCallID) }
+    func openLatestToolCallForCurrentTurn(sessionID: String) { toolCalls.openLatestCallForCurrentTurn(sessionID: sessionID) }
 
     func card(sessionID: String) -> SessionCard? {
         (sessions + archivedSessions).first { $0.id == sessionID }
-    }
-
-    private func sessionTitle(for sessionID: String) -> String {
-        card(sessionID: sessionID)?.title ?? "Session"
     }
 
     /// Opens the newest LLM response in the markdown report viewer. This backs

@@ -31,6 +31,8 @@ final class PickyToolHistoryDetailModel: ObservableObject, Identifiable {
     @Published private(set) var state: State = .idle
     @Published private(set) var text = ""
     @Published private(set) var structuredResult: String?
+    /// UI facts Pi recorded beside the result, from the first page (`PickyToolHistoryDetailResult.details`).
+    @Published private(set) var details: String?
     @Published private(set) var part: PickyToolHistoryDetailPart = .result
     @Published private(set) var pageNumber = 1
     @Published private(set) var attachmentsOmitted = false
@@ -110,6 +112,7 @@ final class PickyToolHistoryDetailModel: ObservableObject, Identifiable {
             var combined = ""
             var omitted = false
             var structured: String?
+            var firstDetails: String?
             repeat {
                 var result: PickyToolHistoryDetailResult?
                 for attempt in 0..<3 {
@@ -126,7 +129,7 @@ final class PickyToolHistoryDetailModel: ObservableObject, Identifiable {
                 guard let result else { return }
                 if loadsAllPages && result.status == .ready {
                     combined += result.text ?? ""
-                    if cursor == nil { structured = result.structuredResult }
+                    if cursor == nil { structured = result.structuredResult; firstDetails = result.details }
                     omitted = omitted || result.attachmentsOmitted == true
                     cursor = result.nextCursor
                     if cursor != nil { continue }
@@ -134,6 +137,7 @@ final class PickyToolHistoryDetailModel: ObservableObject, Identifiable {
                     text = combined
                     attachmentsOmitted = omitted
                     structuredResult = structured
+                    details = firstDetails
                 } else {
                     apply(result)
                 }
@@ -152,6 +156,7 @@ final class PickyToolHistoryDetailModel: ObservableObject, Identifiable {
         case .ready:
             text = result.text ?? ""
             structuredResult = result.structuredResult
+            if currentCursor == nil { details = result.details }
             nextCursor = result.nextCursor
             canLoadNextPage = result.nextCursor != nil
             attachmentsOmitted = result.attachmentsOmitted == true
@@ -166,6 +171,7 @@ final class PickyToolHistoryDetailModel: ObservableObject, Identifiable {
     private func clearPage() {
         text = ""
         structuredResult = nil
+        details = nil
         nextCursor = nil
         canLoadNextPage = false
         attachmentsOmitted = false

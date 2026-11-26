@@ -1,0 +1,502 @@
+//
+//  PickyToolCallCard.swift
+//  Picky
+//
+//  What one tool call shows in the conversation's call list and in the tool
+//  call side panel. Built from the call's arguments, the text Pi gave the
+//  model, and the UI facts Pi recorded beside it. The text carries notes meant
+//  for the model ("Command exited with code 1", "Use offset=… to continue",
+//  "Do not poll"); they become facts here instead of being shown verbatim.
+//  Holds meaning, not wording: `PickyToolCallCardText` turns it into copy.
+//
+
+import Foundation
+
+struct PickyToolCallCard: Equatable {
+    enum Icon: String, Equatable {
+        case terminal, read, image, edit, write, search, folder, checklist, code, agent, question, web, memory, tool
+    }
+
+    enum Title: Equatable {
+        /// Content of the call itself: a command's title, a file name, a query.
+        case text(String)
+        case todoUpdated
+        case script(calls: [String])
+        case question
+    }
+
+    /// Short facts shown at the end of the panel's fact line.
+    enum Fact: Equatable {
+        case exitCode(Int)
+        case aborted
+        case failed
+        case lines(Int)
+        case readRange(start: Int, end: Int, total: Int?)
+        case image(kind: String)
+        case background(run: Int?)
+        case matches(Int)
+        case items(Int)
+        case progress(done: Int, total: Int)
+        case diff(added: Int, removed: Int)
+        case answers(Int)
+        case results(Int)
+    }
+
+    /// What stands in for a body that has nothing to show.
+    enum Placeholder: Equatable {
+        case noOutput
+        case noMatches
+        case runsInBackground
+        case dismissed
+    }
+
+    enum Note: Equatable {
+        /// Pi kept only the end of the output; the rest is in a log file.
+        case outputTrimmed(skippedLines: Int, logPath: String?)
+        case firstMatchesOnly(Int)
+    }
+
+    enum Body: Equatable {
+        case none
+        case code(lines: [String], firstLineNumber: Int?)
+        case prose([String])
+        case diff([DiffLine])
+        case image(path: String)
+        case checklist([ChecklistItem])
+        case answers([Answer])
+        case list([ListItem])
+        case matches([Match])
+    }
+
+    struct DiffLine: Equatable {
+        enum Kind: Equatable { case context, added, removed, gap }
+        let kind: Kind
+        let number: String
+        let text: String
+    }
+
+    struct ChecklistItem: Equatable {
+        enum Status: Equatable { case pending, inProgress, completed }
+        let status: Status
+        let text: String
+    }
+
+    struct Answer: Equatable { let question: String; let answer: String }
+    struct ListItem: Equatable { let title: String; let detail: String? }
+    struct Match: Equatable { let location: String; let text: String }
+
+    var icon: Icon = .tool
+    var title: Title = .text("")
+    /// Where the call ran or what it touched, shown dim beside the title in the list.
+    var context: String?
+    /// Folder the command ran in, with the home folder written as `~`.
+    var workingDirectory: String?
+    /// The file, path, or query the panel names above the body.
+    var subject: String?
+    var subjectIsCode = true
+    /// A command or script, one element per line.
+    var command: [String] = []
+    var commandIsShell = true
+    var facts: [Fact] = []
+    var placeholder: Placeholder?
+    var body: Body = .none
+    var note: Note?
+    /// A file the panel can open: the file that was read or written, or the full output log.
+    var openablePath: String?
+    var failed = false
+}
+
+extension PickyToolCallCard {
+    static func build(
+        name: String,
+        arguments argumentsJSON: String?,
+        result rawResult: String?,
+        details detailsJSON: String?,
+        failed: Bool,
+        workingDirectory sessionDirectory: String?
+    ) -> PickyToolCallCard {
+        let args = jsonObject(argumentsJSON)
+        let details = jsonObject(detailsJSON)
+        // Previews stop at 500 characters, mid-JSON; the head of a string value still reads.
+        let string = { (key: String) -> String? in
+            let value = args[key] as? String ?? (args.isEmpty ? PickyToolHistoryRenderer.recoverStringValue(from: argumentsJSON, key: key) : nil)
+            return value.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        var text = clean(rawResult ?? "")
+        var card = PickyToolCallCard()
+        card.failed = failed
+
+        switch name.lowercased() {
+        case "bash", "bash_async":
+            card.icon = .terminal
+            // A command the user ran from the composer is previewed as `$ command`, not JSON.
+            let userCommand = argumentsJSON.flatMap { $0.hasPrefix("$ ") ? String($0.dropFirst(2)) : nil }
+            let (directory, command) = splitLeadingCd(string("command") ?? userCommand ?? "")
+            card.workingDirectory = (directory ?? string("cwd") ?? sessionDirectory).map(homeRelative)
+            card.command = command.components(separatedBy: "\n")
+            card.title = .text(firstLine(string("title") ?? command))
+            if name.lowercased() == "bash_async" || details["jobId"] != nil {
+                card.facts = [.background(run: nil)]
+                card.placeholder = .runsInBackground
+                card.openablePath = details["logPath"] as? String
+                break
+            }
+            if let match = text.firstMatch(of: #/\n*\[Showing lines (\d+)-(\d+) of (\d+)[^\]]*Full output: ([^\]]+)\]\s*$/#) {
+                let skipped = max(0, (Int(match.output.1) ?? 1) - 1)
+                let path = String(match.output.4).trimmingCharacters(in: .whitespaces)
+                text.removeSubrange(match.range)
+                card.note = .outputTrimmed(skippedLines: skipped, logPath: path)
+                card.openablePath = path
+            }
+            var exitCode = details["exitCode"] as? Int
+            if let match = text.firstMatch(of: #/\n*Command exited with code (\d+)\s*$/#) {
+                exitCode = exitCode ?? Int(match.output.1)
+                text.removeSubrange(match.range)
+            }
+            var aborted = false
+            if let match = text.firstMatch(of: #/\n*Command aborted\s*$/#) {
+                text.removeSubrange(match.range)
+                aborted = true
+            }
+            let lines = trimmedLines(text)
+            if lines.isEmpty || lines == ["(no output)"] {
+                card.placeholder = .noOutput
+            } else {
+                card.body = .code(lines: lines, firstLineNumber: nil)
+            }
+            if aborted {
+                card.facts = [.aborted]
+            } else if let exitCode, exitCode != 0 {
+                card.facts = [.exitCode(exitCode)]
+            } else if failed {
+                card.facts = [.failed]
+            } else if case let .code(lines, _) = card.body {
+                card.facts = [.lines(lines.count)]
+            }
+        case "read":
+            card.icon = .read
+            let path = string("path") ?? ""
+            card.title = .text(fileName(path))
+            card.context = directory(of: path, relativeTo: sessionDirectory)
+            card.subject = displayPath(path, relativeTo: sessionDirectory)
+            card.openablePath = path
+            if text.contains("\"type\": \"image\"") || text.hasPrefix("Read image file") {
+                let kind = text.firstMatch(of: #/image\/([A-Za-z0-9+.-]+)/#).map { String($0.output.1).uppercased() } ?? ""
+                card.icon = .image
+                card.body = .image(path: path)
+                card.facts = [.image(kind: kind)]
+                break
+            }
+            let start = (args["offset"] as? Int).map { max(1, $0) } ?? 1
+            var total: Int?
+            if let match = text.firstMatch(of: #/\n*\[(\d+) more lines in file\. Use offset=(\d+) to continue\.\]\s*$/#) {
+                total = (Int(match.output.2) ?? 1) - 1 + (Int(match.output.1) ?? 0)
+                text.removeSubrange(match.range)
+            }
+            let lines = trimmedTrailing(text)
+            card.body = .code(lines: lines, firstLineNumber: start)
+            card.facts = [.readRange(start: start, end: start + max(lines.count, 1) - 1, total: total)]
+        case "edit":
+            card.icon = .edit
+            let path = string("path") ?? ""
+            card.title = .text(fileName(path))
+            card.context = directory(of: path, relativeTo: sessionDirectory)
+            card.subject = displayPath(path, relativeTo: sessionDirectory)
+            card.openablePath = path
+            var lines = (details["diff"] as? String).map(parseDiff) ?? []
+            if lines.isEmpty { lines = diffFromEdits(args) }
+            card.body = lines.isEmpty ? .none : .diff(lines)
+            card.facts = [.diff(
+                added: lines.filter { $0.kind == .added }.count,
+                removed: lines.filter { $0.kind == .removed }.count
+            )]
+        case "write":
+            card.icon = .write
+            let path = string("path") ?? ""
+            card.title = .text(fileName(path))
+            card.context = directory(of: path, relativeTo: sessionDirectory)
+            card.subject = displayPath(path, relativeTo: sessionDirectory)
+            card.openablePath = path
+            let lines = trimmedTrailing(clean(string("content") ?? ""))
+            card.body = .code(lines: lines, firstLineNumber: 1)
+            card.facts = [.lines(lines.count)]
+        case "grep", "find", "ls":
+            let isList = name.lowercased() == "ls"
+            card.icon = isList ? .folder : .search
+            let path = string("path") ?? sessionDirectory ?? ""
+            if isList {
+                card.title = .text(displayPath(path, relativeTo: sessionDirectory))
+            } else {
+                card.title = .text("“\(firstLine(string("pattern") ?? ""))”")
+                card.subject = displayPath(path, relativeTo: sessionDirectory)
+            }
+            if let match = text.firstMatch(of: #/\n*\[(\d+) (?:matches|results) limit reached[^\]]*\]/#) {
+                text.removeSubrange(match.range)
+                card.note = .firstMatchesOnly(Int(match.output.1) ?? 0)
+            }
+            if let match = text.firstMatch(of: #/\n*\[Some lines truncated[^\]]*\]/#) { text.removeSubrange(match.range) }
+            let lines = trimmedLines(text)
+            if lines.isEmpty || lines.first?.hasPrefix("No matches") == true || lines.first?.hasPrefix("No files") == true {
+                card.placeholder = .noMatches
+            } else if name.lowercased() == "grep" {
+                let matches = groupedMatches(lines)
+                card.body = .matches(matches)
+                card.facts = [.matches(lines.filter { $0.contains(#/:\d+:/#) }.count)]
+            } else {
+                card.body = .code(lines: lines, firstLineNumber: nil)
+                card.facts = [.items(lines.count)]
+            }
+        case "todo_write", "todowrite":
+            card.icon = .checklist
+            card.title = .todoUpdated
+            let tasks = (details["tasks"] as? [[String: Any]]) ?? []
+            let items = tasks.map { task in
+                ChecklistItem(status: checklistStatus(task["status"] as? String), text: (task["content"] as? String) ?? "")
+            }
+            // Unfinished work first: the list is read for what is left.
+            let ordered = items.filter { $0.status != .completed } + items.filter { $0.status == .completed }
+            if ordered.isEmpty {
+                card.body = .prose(trimmedLines(text))
+            } else {
+                card.body = .checklist(ordered)
+                card.facts = [.progress(done: items.count - items.filter { $0.status != .completed }.count, total: items.count)]
+            }
+        case "codemode":
+            card.icon = .code
+            let calls = ((details["calls"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }.map(shortToolName)
+            card.title = .script(calls: calls)
+            card.command = (string("code") ?? "").components(separatedBy: "\n")
+            card.commandIsShell = false
+            if let match = text.firstMatch(of: #/^Script (?:completed|failed)\s*\nWall time [^\n]*\n(?:Output:\s*\n)?/#) {
+                text.removeSubrange(match.range)
+            }
+            text = text.replacingOccurrences(of: "Script error:\n", with: "")
+            text = text.replacingOccurrences(of: "No tool calls were made.", with: "")
+            let lines = trimmedLines(text)
+            if lines.isEmpty {
+                card.placeholder = .noOutput
+            } else {
+                card.body = .code(lines: lines, firstLineNumber: nil)
+                card.facts = failed ? [.failed] : [.lines(lines.count)]
+            }
+        case "subagent":
+            card.icon = .agent
+            let command = string("command") ?? ""
+            let launch = (details["launches"] as? [[String: Any]])?.first
+            let agent = launch?["agent"] as? String ?? command.firstMatch(of: #/\brun\s+([A-Za-z0-9_-]+)/#).map { String($0.output.1) }
+            // Only `run <role> -- <task>` has one task; a batch or a control command is shown as written.
+            let task = command.firstMatch(of: #/^\s*(?:subagent\s+)?run\s+\S+[^\n]*?\s--\s([\s\S]*)$/#)
+                .map { String($0.output.1).trimmingCharacters(in: CharacterSet(charactersIn: "\"' \n")) }
+            card.title = .text(firstLine(task ?? command))
+            card.context = agent
+            card.subject = agent
+            card.subjectIsCode = false
+            if task == nil { card.command = command.components(separatedBy: "\n") }
+            if let run = launch?["runId"] as? Int ?? text.firstMatch(of: #/run #(\d+)/#).flatMap({ Int($0.output.1) }) {
+                card.facts = [.background(run: run)]
+            }
+            let body = trimmedLines(task ?? stripModelNotes(text).replacing(#/Started async subagent run #\d+[^\n]*/#, with: ""))
+            card.body = body.isEmpty ? .none : .prose(body)
+        case "ask_user_question":
+            card.icon = .question
+            card.title = string("title").map { .text(firstLine($0)) } ?? .question
+            let questions = (args["questions"] as? [[String: Any]]) ?? []
+            if details["cancelled"] as? Bool == true || text.contains("dismissed without a submitted answer") {
+                card.placeholder = .dismissed
+                break
+            }
+            let value = (details["value"] as? [String: Any]) ?? [:]
+            let answers: [Answer] = questions.compactMap { question in
+                guard let id = question["id"] as? String, let answer = value[id] else { return nil }
+                let label = (question["question"] as? String) ?? (question["prompt"] as? String) ?? id
+                let shown = (answer as? [String])?.joined(separator: ", ") ?? "\(answer)"
+                return Answer(question: label, answer: shown)
+            }
+            if answers.isEmpty {
+                card.body = .prose(trimmedLines(text))
+            } else {
+                card.body = .answers(answers)
+                card.facts = [.answers(answers.count)]
+            }
+        case "web_search":
+            card.icon = .web
+            let queries = (details["queries"] as? [String]) ?? (args["queries"] as? [String]) ?? [string("query") ?? ""]
+            card.title = .text(firstLine(queries.first ?? ""))
+            card.subject = queries.map { "“\($0)”" }.joined(separator: "  ")
+            card.subjectIsCode = false
+            let sources = text.components(separatedBy: "\n").compactMap { line -> ListItem? in
+                guard let match = line.firstMatch(of: #/^Source:\s*(.*?)\s*\((https?:\/\/[^\/)\s]+)[^)]*\)\s*$/#) else { return nil }
+                let host = String(match.output.2).replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression)
+                return ListItem(title: String(match.output.1), detail: host)
+            }
+            card.body = sources.isEmpty ? .prose(trimmedLines(stripModelNotes(text))) : .list(sources)
+            card.facts = [.results((details["totalResults"] as? Int) ?? sources.count)]
+        case "memory_recall":
+            card.icon = .memory
+            card.title = .text(string("query").map { "“\(firstLine($0))”" } ?? string("id") ?? name)
+            let matches = (details["matches"] as? [[String: Any]]) ?? []
+            if matches.isEmpty {
+                card.body = .prose(trimmedLines(stripModelNotes(text)))
+            } else {
+                card.body = .list(matches.map { match in
+                    let scope = [match["scope"] as? String, match["topic"] as? String].compactMap { $0 }.joined(separator: " · ")
+                    return ListItem(title: (match["title"] as? String) ?? "", detail: scope.isEmpty ? nil : scope)
+                })
+                card.facts = [.items(matches.count)]
+            }
+        default:
+            let summary = args.keys.sorted().compactMap { args[$0] as? String }.first.map(firstLine)
+            card.title = .text(summary ?? name)
+            card.context = summary == nil ? nil : name
+            let lines = trimmedLines(stripModelNotes(text))
+            card.body = lines.isEmpty ? .none : .prose(lines)
+            if lines.isEmpty { card.placeholder = .noOutput }
+            if failed { card.facts = [.failed] }
+        }
+        if case let .text(value) = card.title, value.isEmpty { card.title = .text(name) }
+        return card
+    }
+
+    // MARK: Text cleanup
+
+    /// Removes what never reads as output: terminal color codes, tabs that
+    /// break column alignment in a proportional row, and the AGENTS.md block a
+    /// dynamic-scope extension appends to some results.
+    static func clean(_ text: String) -> String {
+        var text = text.replacing(#/<!--PI_DYNAMIC_SCOPE_START-->[\s\S]*?<!--PI_DYNAMIC_SCOPE_END-->/#, with: "")
+        text = text.replacingOccurrences(of: "<!--PI_DYNAMIC_SCOPE_END-->", with: "")
+        text = text.replacing(#/\u{1B}\[[0-9;?]*[ -\/]*[@-~]/#, with: "")
+        return text.replacingOccurrences(of: "\t", with: "    ")
+    }
+
+    /// Drops lines written to steer the model, not to inform the user.
+    static func stripModelNotes(_ text: String) -> String {
+        text.components(separatedBy: "\n").filter { line in
+            !line.contains(#/^\s*(?:Use \w+ with |Use page:|Continue reading with)|(?i:do not (?:call sleep|poll))|The result will arrive automatically|If you have not told the user/#)
+        }.joined(separator: "\n")
+    }
+
+    static func trimmedLines(_ text: String) -> [String] {
+        var lines = text.components(separatedBy: "\n")
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
+        while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeLast() }
+        return lines
+    }
+
+    static func trimmedTrailing(_ text: String) -> [String] {
+        var lines = text.components(separatedBy: "\n")
+        while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeLast() }
+        return lines
+    }
+
+    static func firstLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty }
+            .map { $0.replacing(#/\s+/#, with: " ") } ?? ""
+    }
+
+    // MARK: Paths
+
+    /// Splits a leading `cd <dir> &&` (or `;`) off a command. Most commands an
+    /// agent runs start with one; the folder belongs beside the command, not in it.
+    static func splitLeadingCd(_ command: String) -> (directory: String?, command: String) {
+        guard let match = command.firstMatch(of: #/^\s*cd\s+("[^"]+"|'[^']+'|[^\s;&]+)\s*(?:&&|;)\s*/#) else {
+            return (nil, command)
+        }
+        let directory = String(match.output.1).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+        return (directory, String(command[match.range.upperBound...]))
+    }
+
+    static func homeRelative(_ path: String) -> String {
+        let home = NSHomeDirectory()
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
+        return path
+    }
+
+    static func displayPath(_ path: String, relativeTo directory: String?) -> String {
+        if let directory, !directory.isEmpty, path.hasPrefix(directory + "/") {
+            return String(path.dropFirst(directory.count + 1))
+        }
+        return homeRelative(path)
+    }
+
+    static func directory(of path: String, relativeTo base: String?) -> String? {
+        let parent = (displayPath(path, relativeTo: base) as NSString).deletingLastPathComponent
+        return parent.isEmpty ? nil : parent
+    }
+
+    static func fileName(_ path: String) -> String {
+        (path as NSString).lastPathComponent
+    }
+
+    static func shortToolName(_ name: String) -> String {
+        name.components(separatedBy: "__").last ?? name
+    }
+
+    // MARK: Structured bodies
+
+    static func parseDiff(_ diff: String) -> [DiffLine] {
+        diff.components(separatedBy: "\n").compactMap { line in
+            if line.trimmingCharacters(in: .whitespaces) == "..." { return DiffLine(kind: .gap, number: "", text: "") }
+            guard let sign = line.first, let match = line.dropFirst().firstMatch(of: #/^\s*(\d+) ?(.*)$/#) else { return nil }
+            let kind: DiffLine.Kind = sign == "+" ? .added : sign == "-" ? .removed : .context
+            return DiffLine(kind: kind, number: String(match.output.1), text: clean(String(match.output.2)))
+        }
+    }
+
+    /// A line diff of each replaced block, for edits saved before Pi recorded a diff.
+    static func diffFromEdits(_ args: [String: Any]) -> [DiffLine] {
+        var edits = (args["edits"] as? [[String: Any]]) ?? []
+        if edits.isEmpty, args["oldText"] != nil || args["newText"] != nil { edits = [args] }
+        var lines: [DiffLine] = []
+        for (index, edit) in edits.enumerated() {
+            let old = ((edit["oldText"] as? String) ?? "").components(separatedBy: "\n")
+            let new = ((edit["newText"] as? String) ?? "").components(separatedBy: "\n")
+            if index > 0 { lines.append(DiffLine(kind: .gap, number: "", text: "")) }
+            let difference = new.difference(from: old)
+            let removed = Set(difference.removals.compactMap { if case let .remove(offset, _, _) = $0 { offset } else { nil } })
+            let inserted = Set(difference.insertions.compactMap { if case let .insert(offset, _, _) = $0 { offset } else { nil } })
+            for (offset, line) in old.enumerated() where removed.contains(offset) {
+                lines.append(DiffLine(kind: .removed, number: "", text: clean(line)))
+            }
+            for (offset, line) in new.enumerated() where inserted.contains(offset) {
+                lines.append(DiffLine(kind: .added, number: "", text: clean(line)))
+            }
+        }
+        return lines
+    }
+
+    /// `file:line: text` rows. When every match is in one file, the file name
+    /// is said once above the list instead of on every row.
+    static func groupedMatches(_ lines: [String]) -> [Match] {
+        let split: [(file: String?, location: String, text: String)] = lines.map { line in
+            if let match = line.firstMatch(of: #/^(.+?):(\d+):\s?(.*)$/#) {
+                return (String(match.output.1), String(match.output.2), String(match.output.3))
+            }
+            if let match = line.firstMatch(of: #/^(.+?)-(\d+)-\s?(.*)$/#) {
+                return (String(match.output.1), String(match.output.2), String(match.output.3))
+            }
+            return (nil, "", line)
+        }
+        let files = Set(split.compactMap(\.file))
+        return split.map { row in
+            guard let file = row.file else { return Match(location: "", text: row.text) }
+            return Match(location: files.count == 1 ? row.location : "\(file):\(row.location)", text: row.text)
+        }
+    }
+
+    static func checklistStatus(_ raw: String?) -> ChecklistItem.Status {
+        switch raw {
+        case "completed", "done": .completed
+        case "in_progress", "active": .inProgress
+        default: .pending
+        }
+    }
+
+    static func jsonObject(_ json: String?) -> [String: Any] {
+        guard let json, let data = json.data(using: .utf8) else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    }
+}

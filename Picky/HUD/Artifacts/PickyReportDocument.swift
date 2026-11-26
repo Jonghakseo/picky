@@ -108,6 +108,8 @@ protocol PickyReportSidePanelHosting: AnyObject {
     /// Shows `document` beside the visible card of its Pickle. Anything but
     /// `.presented` makes the caller fall back to the report window.
     func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome
+    /// Shows tool calls of an activity block in the same panel, replacing a report.
+    func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome
     func dismissReport()
 }
 
@@ -139,8 +141,12 @@ final class PickyReportSidePanelState: ObservableObject {
     var dismissHandler: (() -> Void)?
 
     func setPresented(_ document: PickyReportDocument?) {
-        if presentedSessionID != document?.sessionID { presentedSessionID = document?.sessionID }
-        if presentedDocumentID != document?.id { presentedDocumentID = document?.id }
+        setPresented(sessionID: document?.sessionID, documentID: document?.id)
+    }
+
+    func setPresented(sessionID: String?, documentID: String?) {
+        if presentedSessionID != sessionID { presentedSessionID = sessionID }
+        if presentedDocumentID != documentID { presentedDocumentID = documentID }
     }
 
     func isPresenting(sessionID: String, messageID: String) -> Bool {
@@ -163,6 +169,10 @@ enum PickyReportDocumentID {
 
     static func subagentRun(sessionID: String, invocationID: String, runId: Int) -> String {
         "\(sessionID):subagent-run:\(invocationID):\(runId)"
+    }
+
+    static func toolCall(sessionID: String, toolCallID: String) -> String {
+        "\(sessionID):tool-call:\(toolCallID)"
     }
 }
 

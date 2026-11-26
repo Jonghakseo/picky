@@ -61,6 +61,30 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(detail.text.isEmpty)
     }
 
+    @Test func runningTurnOpensItsRunningCallBesideTheCardAndTheWindowWhenThereIsNoRoom() throws {
+        let presenter = ToolHistoryCapturePresenter()
+        let host = ToolCallPanelHostDouble()
+        let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage(), toolHistoryPresenter: presenter)
+        viewModel.reportSidePanelHost = host
+        apply(snapshot(sessionID: "calls", title: "Calls", status: .running, revision: 1,
+                       extraProjectionFields: #","piSessionFilePath":"/tmp/calls.jsonl","tools":[{"toolCallId":"call-1","name":"read","status":"succeeded"},{"toolCallId":"call-2","name":"bash","status":"running"},{"toolCallId":"call-3","name":"read","status":"succeeded"}]"#), to: viewModel)
+
+        viewModel.openLatestToolCallForCurrentTurn(sessionID: "calls")
+
+        let model = try #require(host.models.last)
+        #expect(model.selectedID == "call-2", "The call the turn is running is the one to watch")
+        #expect(model.entries.map(\.id) == ["call-1", "call-2", "call-3"])
+        #expect(presenter.model == nil)
+        model.selectPrevious()
+        #expect(model.selectedID == "call-1")
+        #expect(!model.canSelectPrevious)
+
+        host.outcome = .noRoom
+        viewModel.openLatestToolCallForCurrentTurn(sessionID: "calls")
+        #expect(host.models.count == 1)
+        #expect(presenter.model?.entries.map(\.id) == ["call-1", "call-2", "call-3"], "Without room beside the card the window opens")
+    }
+
     @Test func toolHistoryReceivesWorkingDirectoryForRelativeFileActions() throws {
         let presenter = ToolHistoryCapturePresenter()
         let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage(), toolHistoryPresenter: presenter)
@@ -1699,6 +1723,20 @@ private extension PickyProjectionSectionState {
     var loadedValue: Value? { if case .loaded(let value) = self { value } else { nil } }
 }
 
+
+@MainActor
+private final class ToolCallPanelHostDouble: PickyReportSidePanelHosting {
+    var outcome: PickyReportSidePanelOutcome = .presented
+    private(set) var models: [PickyToolCallPanelModel] = []
+    var presentedReportDocumentID: String? { nil }
+    func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome { outcome }
+    func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome {
+        guard outcome == .presented else { return outcome }
+        models.append(model)
+        return .presented
+    }
+    func dismissReport() {}
+}
 
 @MainActor
 private final class ToolHistoryCapturePresenter: PickyToolHistoryPresenting {

@@ -163,6 +163,18 @@ struct ProtocolContractTests {
         #expect(legacyResult.text == result.text)
     }
 
+    @Test func decodesToolDisplayDetailsBesideTheResultText() throws {
+        let url = try #require(try fixtureURLs(in: "contracts/protocol").first {
+            $0.lastPathComponent == "tool-history-detail-display-details.event.json"
+        })
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        let result = try decoder.decode(PickyToolHistoryDetailResult.self, from: Data(contentsOf: url))
+        let details = try #require(result.details)
+        let object = try #require(JSONSerialization.jsonObject(with: Data(details.utf8)) as? [String: Any])
+        #expect(object["diff"] as? String == "   1 keep\n-  2 old line\n+  2 new line")
+        #expect(result.text == "Successfully replaced 1 block(s) in /tmp/project/app.ts.")
+    }
+
     @Test func decodesJSONToolResultMetadataAndLegacyPayloads() throws {
         let decoder = JSONDecoder.pickyAgentProtocolDecoder()
         let fixture = try #require(try fixtureURLs(in: "contracts/protocol").first {

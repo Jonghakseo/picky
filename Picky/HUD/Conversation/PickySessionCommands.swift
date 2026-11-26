@@ -91,6 +91,8 @@ protocol PickySessionCommands: AnyObject {
     func setSubagentInvocationExpanded(_ isExpanded: Bool, invocationID: String, sessionID: String)
     func openToolHistoryForCurrentTurn(sessionID: String)
     func openToolHistoryForAgentActivity(sessionID: String, messageID: String)
+    func openToolCall(sessionID: String, messageID: String, toolCallID: String)
+    func openLatestToolCallForCurrentTurn(sessionID: String)
     func openReport(sessionID: String, messageID: String) async throws
     func openSubagentRunResponse(sessionID: String, invocationID: String, runId: Int) async throws
     func continueAfterRuntimeFailure(sessionID: String) async throws

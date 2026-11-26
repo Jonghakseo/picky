@@ -3,7 +3,7 @@ import path from "node:path";
 import type { Command } from "commander";
 import type { z } from "zod";
 import { readOptionalCliCallerContext } from "./caller-context.js";
-import { readFeedbackStdin } from "./feedback-cli.js";
+import { readStdinText } from "./text-input.js";
 import { InboxCommandResultEventSchema } from "../host/inbox-protocol.js";
 import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
 import type { InboxItem, InboxItemState, InboxItemSummary } from "../domain/inbox.js";
@@ -160,7 +160,7 @@ Examples:
     .action(async (title: string, options: InboxAddOptions & { bodyFile?: string; json?: boolean }) => {
       await runWithErrorHandling(async () => {
         if (options.body !== undefined && options.bodyFile !== undefined) fail("Pass --body or --body-file, not both", 64);
-        const body = options.bodyFile !== undefined ? await readFile(options.bodyFile, "utf8") : options.body === "-" ? await readFeedbackStdin() : options.body;
+        const body = options.bodyFile !== undefined ? await readFile(options.bodyFile, "utf8") : options.body === "-" ? await readStdinText() : options.body;
         const callerContext = readOptionalCliCallerContext(process.env);
         const command = inboxInput(() => buildInboxAddCommand(title, { ...options, ...(body !== undefined ? { body } : {}) }, { cwd: process.cwd(), now: new Date(), ...(callerContext ? { callerContext } : {}) }));
         const result = await sendInboxCommand(command);

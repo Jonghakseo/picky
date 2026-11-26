@@ -51,13 +51,14 @@ export async function sendCommand<T>(
   command: { type: string; [key: string]: unknown },
   options: {
     matchEvent: (event: EventEnvelope, commandId: string) => T | null;
-    timeoutMs?: number;
+    /** Default 10 s. `null`: no deadline, for a wait the caller chose to make as long as it takes (`picky pickle-wait`). */
+    timeoutMs?: number | null;
     /** Gives up when it aborts: the connection is closed, which is how the daemon learns of it. Rejects with `PickyCliAbortedError`. */
     signal?: AbortSignal;
   },
 ): Promise<T> {
   const commandId = `cli-${randomUUID()}`;
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs === null ? undefined : options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const url = `${connection.url}?token=${encodeURIComponent(connection.token)}`;
   const ws = new WebSocket(url);
 
@@ -72,7 +73,7 @@ export async function sendCommand<T>(
       try { ws.close(); } catch { /* swallow — already closing */ }
       action();
     };
-    const timer = setTimeout(() => {
+    const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
       finish(() => reject(new PickyCliTimeoutError(command.type, timeoutMs)));
     }, timeoutMs);
     const onAbort = (): void => finish(() => reject(new PickyCliAbortedError(command.type)));
@@ -146,6 +147,8 @@ export async function sendCommandAndWaitForReply<Ack>(
   options: {
     matchAck: (event: EventEnvelope, commandId: string) => Ack | null;
     afterAck?: (ack: Ack) => { type: string; [key: string]: unknown } | undefined;
+    /** The reply already, read from the ack itself: nothing more is sent or waited for (a follow-up that started no turn). */
+    replyFromAck?: (ack: Ack) => string | null;
     matchReply: (event: EventEnvelope, ack: Ack) => string | null;
     ackTimeoutMs?: number;
     replyTimeoutMs?: number;
@@ -216,6 +219,11 @@ export async function sendCommandAndWaitForReply<Ack>(
         if (matched !== null) {
           ackPayload = matched;
           clearTimeout(activeTimer);
+          const immediate = options.replyFromAck?.(matched) ?? null;
+          if (immediate !== null) {
+            finish(() => resolve({ ack: matched, replyText: immediate }));
+            return;
+          }
           activeTimer = replyTimeoutMs === undefined ? undefined : setTimeout(() => {
             finish(() => reject(new PickyCliTimeoutError(`${command.type} reply`, replyTimeoutMs)));
           }, replyTimeoutMs);

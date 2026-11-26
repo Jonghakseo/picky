@@ -56,6 +56,27 @@ describe("sendCommand", () => {
   });
 });
 
+describe("sendCommand without a deadline", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  // `picky pickle-wait` without --timeout waits as long as the Pickle works.
+  it("keeps waiting past the default ten seconds when timeoutMs is null", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let received!: (socket: WebSocket, id: string) => void;
+    const got = new Promise<{ socket: WebSocket; id: string }>((resolve) => { received = (socket, id) => resolve({ socket, id }); });
+    const { connection } = await listen((socket, command) => received(socket, command.id));
+
+    let settled = false;
+    const pending = sendCommand(connection, { type: "awaitPickleSessionTerminal" }, { ...anyReply, timeoutMs: null }).finally(() => { settled = true; });
+    const { socket, id } = await got;
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+    expect(settled).toBe(false);
+
+    socket.send(JSON.stringify({ type: "ack", commandId: id }));
+    await expect(pending).resolves.toMatchObject({ type: "ack" });
+  });
+});
+
 describe("sendCommandAndWaitForReply", () => {
   afterEach(() => { vi.useRealTimers(); });
 
@@ -94,5 +115,21 @@ describe("sendCommandAndWaitForReply", () => {
       .then(() => undefined, (error: unknown) => error);
     expect(failure).toBeInstanceOf(PickyCliConnectionError);
     expect((failure as Error).message).toContain("closed before the reply to createPickleFromExternal");
+  });
+
+  // `pickle-followup --wait` with a follow-up that started no turn: the ack already carries the final answer.
+  it("resolves with the reply read from the ack and sends no follow-up command", async () => {
+    const received: string[] = [];
+    const { connection } = await listen((socket, command) => {
+      received.push(command.type);
+      socket.send(JSON.stringify({ type: "ack", commandId: command.id, text: "already done" }));
+    });
+    const result = await sendCommandAndWaitForReply(connection, { type: "controlPickle" }, {
+      ...waitOptions,
+      replyFromAck: (ack: { type: string; text?: string }) => ack.text ?? null,
+      afterAck: () => ({ type: "awaitPickleSessionTerminal" }),
+    });
+    expect(result.replyText).toBe("already done");
+    expect(received).toEqual(["controlPickle"]);
   });
 });

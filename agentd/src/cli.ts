@@ -5,13 +5,23 @@ import { readCliCallerContext } from "./cli/caller-context.js";
 import { awaitTerminalAfterAck, matchExternalEntryAck, matchMainReplyForContext, printAck, printWaitResult, type ExternalEntryAck } from "./cli/external-entry.js";
 import { parsePickleNotifyChannel, PickyCliExitError, resolveCwdOption, runPickleCreate, type PickleCreateOptions } from "./cli/pickle-create-cli.js";
 import { DEVICE_EXIT, DeviceControlInputError, executeDeviceRun, executeDeviceStatus, loadDeviceRunInput, snapshotRunInput } from "./cli/device-control-cli.js";
-import { buildFeedbackCommand, FEEDBACK_DIAGNOSTICS_OPTIONS, FeedbackInputError, readFeedbackStdin } from "./cli/feedback-cli.js";
+import { buildFeedbackCommand, FEEDBACK_DIAGNOSTICS_OPTIONS, FeedbackInputError } from "./cli/feedback-cli.js";
 import { CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, executeChromeCommand, PICKY_CHROME_COMMANDS } from "./cli/chrome-cli.js";
 import { sendCommand, sendCommandAndWaitForReply, PickyCliConnectionError, PickyCliServerError, PickyCliTimeoutError } from "./cli/ws-client.js";
+import { matchPickleSessionUpdated, type CliDeps, type PickleSessionUpdatedEvent } from "./cli/cli-deps.js";
+import { fetchDockGroups, fetchSessionSnapshot, findPickle, withPickleIdFallback } from "./cli/pickle-lookup.js";
+import { CliTextInputError, readStdinText, textFromArgumentOrStdin } from "./cli/text-input.js";
+import { registerPickleInputCommands } from "./cli/pickle-cli.js";
+import { registerPickleShowCommands } from "./cli/pickle-show-cli.js";
+import { registerModelCommands } from "./cli/model-cli.js";
+import { registerAccountCommands } from "./cli/account-cli.js";
+import { registerMainCommands } from "./cli/main-cli.js";
+import { registerStatusCommand } from "./cli/status-cli.js";
+import { registerMcpCommands } from "./cli/mcp-cli.js";
+import { registerAlarmCommands } from "./cli/alarm-cli.js";
 import { sliceUtf16Safe } from "./domain/safe-truncate.js";
 import { normalizePickleRenameTitle } from "./domain/session-rename-policy.js";
 import { taskWorkerCliRefusal } from "./domain/task-worker-cli-policy.js";
-import { AlarmTimeError, formatAlarmTime, parseAlarmAt, parseAlarmDuration } from "./cli/alarm-time.js";
 import { registerInboxCommands } from "./cli/inbox-cli.js";
 import { registerVaultCommands } from "./cli/vault-cli.js";
 import { registerUiThemeCommands, UI_THEME_SETTING_KEY, type UiThemeSettingResult } from "./cli/ui-theme-cli.js";
@@ -95,9 +105,6 @@ interface PickleNotificationState {
   macos: boolean;
 }
 
-type PickleSessionsSnapshotEvent = Extract<EventEnvelope, { type: "pickleSessionsSnapshot" }>;
-type PickleSessionUpdatedEvent = Extract<EventEnvelope, { type: "pickleSessionUpdated" }>;
-
 // Set from the explicit `--from-main` flag in a preAction hook. The Picky main
 // agent identifies itself per invocation; ambient environment variables are
 // intentionally not consulted so sessions sharing the daemon environment (for
@@ -109,6 +116,25 @@ const MAIN_AGENT_LIST_DEFAULT = 10;
 const MAIN_AGENT_LIST_MAX = 20;
 const MAIN_AGENT_ID_MAX_CHARS = 128;
 const MAIN_AGENT_TEXT_MAX_CHARS = 200;
+
+/** What the command files under `cli/` use: one connection per command, tagged as the main agent's when it is the caller. */
+const cliDeps: CliDeps = {
+  send: async (command, matchEvent, options) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, {
+    matchEvent,
+    ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+  }),
+  sendAndWaitForReply: async (command, options) => sendCommandAndWaitForReply(await loadCliConnection(), { ...command, ...callerFields }, options),
+  connection: () => loadCliConnection(),
+  isMainAgent: () => isMainAgentCaller,
+  run: runWithErrorHandling,
+  fail,
+  readStdin: readStdinText,
+  env: process.env,
+  now: () => new Date(),
+  write: (text) => {
+    process.stdout.write(text);
+  },
+};
 
 const program = new Command();
 program
@@ -149,6 +175,11 @@ Examples:
   $ picky settings-set cursor.visible off
   $ picky mcp-list
   $ picky mcp-add sentry '{"url":"https://mcp.sentry.dev/mcp"}'
+  $ picky status
+  $ picky pickle-show latest --messages
+  $ picky pickle-answer pickle-abc yes
+  $ picky pickle-wait pickle-abc --timeout 30m
+  $ picky open meetings
   $ picky device snapshot --app com.apple.TextEdit
   $ picky device run --file steps.json --json
   $ picky device status
@@ -157,11 +188,18 @@ Environment:
   PICKY_APP_SUPPORT_DIR   Override the directory containing agentd-connection.json
                           (default: ~/Library/Application Support/Picky)
 
+Naming a Pickle:
+  Commands that take <pickle> accept its session id, latest (the most recently
+  active Pickle that is not archived), or its title (exact, else a part of it,
+  ignoring case). Several matches is an error that lists them.
+
 Exit codes:
   0   success
-  1   server-side error returned by picky-agentd
+  1   server-side error returned by picky-agentd, or a negative outcome
   2   Picky daemon not reachable (Picky.app likely not running)
   3   timed out waiting for daemon response
+  64  the command line itself is invalid
+  77  not available inside a Picky Task
 
 \`picky device run\` and \`picky device snapshot\` use their own exit codes:
   0   completed
@@ -171,8 +209,9 @@ Exit codes:
 `);
 
 program
-  .command("submit <text>")
-  .description("Send <text> into the Picky main session. By default Picky.app captures live desktop context (active app/window/screenshots).")
+  .command("submit [text]")
+  .description("Send [text] into the Picky main session. By default Picky.app captures live desktop context (active app/window/screenshots).")
+  .option("--stdin", "Read the text from standard input instead of the argument")
   .option("--no-context", "Skip app-side context capture; send the text alone with cwd/timestamp metadata only")
   .option("--cwd <path>", "Override the cwd attached to the captured context")
   .option("--wait", "Keep the connection open until the main agent's reply lands, then print it to stdout (default: fire-and-forget)")
@@ -182,10 +221,12 @@ Examples:
   $ picky submit "이 디자인 어떻게 줄일 수 있을까?"
   $ picky submit "queue this in the main agent" --no-context --cwd "$PWD"
   $ picky submit "표본 더 있으면 알려줘" --wait
+  $ picky submit --stdin < request.md
 `)
-  .action(async (text: string, options: SharedOptions & { context?: boolean; cwd?: string; wait?: boolean }) => {
+  .action(async (argument: string | undefined, options: SharedOptions & { context?: boolean; cwd?: string; wait?: boolean; stdin?: boolean }) => {
     await runWithErrorHandling(async () => {
       rejectForMainAgent("submit");
+      const text = await textInput(argument, options.stdin);
       const cwd = await resolveCwdOption(options.cwd);
       const connection = await loadCliConnection();
       const command = {
@@ -211,8 +252,11 @@ Examples:
 const pickleCreate = program
   .command("pickle-create [title]")
   .description("Create a Pickle session. Provide a title and --instructions for a workspace-scoped Pickle, or --empty for a blank Pickle.")
-  .option("--instructions <text>", "Instructions to seed the new Pickle's prompt")
-  .option("--empty", "Create an empty Pickle session (no title or instructions required)")
+  .option("--instructions <text>", "Instructions to seed the new Pickle's prompt; - reads them from standard input")
+  .option("--instructions-file <path>", "Read the instructions from a file")
+  .option("--empty", "Create a blank Pickle that waits for its first message and runs nothing (no title or instructions; not with --wait)")
+  .option("--model <name>", "Start the Pickle on this model (see `picky model-list`); not with --empty")
+  .option("--thinking <level>", "Start the Pickle with this thinking level: off, minimal, low, medium, high, xhigh, or max; not with --empty")
   .option("--cwd <path>", "Workspace cwd for the Pickle session (defaults to the captured context cwd)")
   .option("--worktree <repo>", "Create a new git worktree of this repository and start the Pickle in it (not with --cwd or --empty)")
   .option("--branch <name>", "With --worktree: new branch name (default: a slug of the title)")
@@ -247,10 +291,17 @@ Caller and context:
   Creation uses the external route. --notify-main and --notify-macos set this Pickle's
   completion notifications; an omitted one takes the new-Pickle default in Settings.
   Neither changes those defaults. Change them later with \`picky pickle-notify\`.
+
+Model and thinking level:
+  With --model or --thinking, Picky creates the Pickle empty, sets them, names it,
+  and sends the instructions as the Pickle's first message, without desktop context
+  (--no-context is implied). If a step after the creation fails, the error names the
+  Pickle and the step, and says whether the instructions were sent.
+  $ picky pickle-create "Refactor" --instructions-file plan.md --model sonnet --thinking high
 `)
-  .option("--wait", "Keep the connection open until the Pickle finishes, then print its final answer (default: fire-and-forget)")
+  .option("--wait", "Keep the connection open until the Pickle finishes, then print its final answer (default: fire-and-forget; not with --empty)")
   .action(async (title: string | undefined, options: PickleCreateOptions) => {
-    await runWithErrorHandling(() => runPickleCreate(title, options, { isMainAgent: isMainAgentCaller }));
+    await runWithErrorHandling(() => runPickleCreate(title, options, { isMainAgent: isMainAgentCaller, deps: cliDeps }));
   });
 void pickleCreate;
 
@@ -280,25 +331,32 @@ program
 
 program
   .command("pickle-rename [target] [name]")
-  .description("Change a Pickle display name without restarting work or changing its Pi session file.")
+  .description("Change a Pickle display name without restarting work or changing its Pi session file. [target] is a session id, latest, or a title.")
   .option("--self", "Rename the current Pickle; pass only the new name")
   .option("--json", "Print the saved name, ID, and revision as JSON")
   .addHelpText("after", '\nExamples:\n  picky pickle-rename pickle-abc "Research results"\n  picky pickle-rename --self "Research results"\n')
   .action(async (target: string | undefined, name: string | undefined, options: SharedOptions & { self?: boolean }) => {
     await runWithErrorHandling(async () => {
-      const { sessionId, title, callerContext } = resolvePickleRenameInput(target, name, options.self === true);
+      const { sessionId: requested, title, callerContext } = resolvePickleRenameInput(target, name, options.self === true);
       const connection = await loadCliConnection();
-      let event: PickleSessionUpdatedEvent;
-      try {
-        event = await sendCommand(connection, { type: "renamePickle", sessionId, title, ...(callerContext ? { callerContext } : {}) }, {
-          matchEvent: matchPickleSessionUpdated, timeoutMs: 20_000,
-        });
-      } catch (error) {
-        if (error instanceof PickyCliTimeoutError || error instanceof PickyCliConnectionError) {
-          error.message += ". The rename result is unconfirmed; check pickle-list --include-archived before retrying.";
+      const rename = async (id: string): Promise<PickleSessionUpdatedEvent> => {
+        try {
+          return await sendCommand(connection, { type: "renamePickle", sessionId: id, title, ...(callerContext ? { callerContext } : {}) }, {
+            matchEvent: matchPickleSessionUpdated, timeoutMs: 20_000,
+          });
+        } catch (error) {
+          if (error instanceof PickyCliTimeoutError || error instanceof PickyCliConnectionError) {
+            error.message += ". The rename result is unconfirmed; check pickle-list --include-archived before retrying.";
+          }
+          throw error;
         }
-        throw error;
-      }
+      };
+      // An id is renamed at once. Only when the daemon does not know it is it read as latest or a title (never for --self).
+      let sessionId = requested;
+      const event = callerContext ? await rename(sessionId) : await withPickleIdFallback(cliDeps, requested, async (id) => {
+        sessionId = id;
+        return await rename(id);
+      });
       if (event.session.id !== sessionId || event.session.title !== title || event.session.titleOrigin !== "user") {
         throw new Error("The daemon did not confirm the requested name. Check pickle-list --include-archived before retrying.");
       }
@@ -350,9 +408,8 @@ Examples:
       const fingerprint = pickleListFilterFingerprint(scope, options.query);
       const limit = parseListLimit(options.limit);
       const cursor = parseListCursor(options.cursor, fingerprint);
-      const connection = await loadCliConnection();
-      const snapshot = await fetchSessionSnapshot(connection);
-      const dockGroups = await fetchDockGroups(connection);
+      const snapshot = await fetchSessionSnapshot(cliDeps);
+      const dockGroups = await fetchDockGroups(cliDeps);
       const groupBySessionId = indexDockGroupsBySessionId(dockGroups);
       const page = pagePickleList(filterSessionsForList(snapshot.sessions, options), { limit, cursor, fingerprint });
       const sessions = page.sessions;
@@ -386,18 +443,19 @@ Examples:
   });
 
 program
-  .command("pickle-archive <session-id>")
+  .command("pickle-archive <pickle>")
   .addOption(new Option("--archive-mode <mode>", "Required while work remains: continue running, or stop before archiving").choices(["continue", "stopThenArchive"]))
-  .description("Archive a Pickle session so it is hidden from the Picky dock. Archived terminal Pickles are deleted after 30 days unless automatic deletion is turned off in Picky settings.")
+  .description("Archive a Pickle session (by session id, latest, or title) so it is hidden from the Picky dock. Archived terminal Pickles are deleted after 30 days unless automatic deletion is turned off in Picky settings.")
   .option("--json", "Emit the archive-state event JSON to stdout")
   .addHelpText("after", `
 Examples:
   $ picky pickle-archive pickle-abc
 `)
-  .action(async (sessionId: string, options: SharedOptions) => {
+  .action(async (reference: string, options: SharedOptions) => {
     await runWithErrorHandling(async () => {
       const connection = await loadCliConnection();
-      const session = await requireSessionForArchiveAction(connection, sessionId);
+      const session = await findPickle(cliDeps, reference);
+      const sessionId = session.id;
       if (session.archived === true) {
         printArchiveNoop(sessionId, true, options.json, session);
         return;
@@ -408,17 +466,18 @@ Examples:
   });
 
 program
-  .command("pickle-unarchive <session-id>")
-  .description("Restore an archived Pickle session so it reappears in the Picky dock, if it is still within the retention window.")
+  .command("pickle-unarchive <pickle>")
+  .description("Restore an archived Pickle session (by session id) so it reappears in the Picky dock, if it is still within the retention window.")
   .option("--json", "Emit the archive-state event JSON to stdout")
   .addHelpText("after", `
 Examples:
   $ picky pickle-unarchive pickle-abc
 `)
-  .action(async (sessionId: string, options: SharedOptions) => {
+  .action(async (reference: string, options: SharedOptions) => {
     await runWithErrorHandling(async () => {
       const connection = await loadCliConnection();
-      const session = await requireSessionForArchiveAction(connection, sessionId);
+      const session = await findPickle(cliDeps, reference);
+      const sessionId = session.id;
       if (session.archived !== true) {
         printArchiveNoop(sessionId, false, options.json, session);
         return;
@@ -429,8 +488,8 @@ Examples:
   });
 
 program
-  .command("pickle-notify <session-id>")
-  .description("Show or change one Pickle's completion notifications. Without --main or --macos, prints the current settings.")
+  .command("pickle-notify <pickle>")
+  .description("Show or change one Pickle's completion notifications (<pickle>: session id, latest, or title). Without --main or --macos, prints the current settings.")
   .option("--main <on|off>", "Report this Pickle's completion to the main agent")
   .option("--macos <on|off>", "Show a macOS notification when this Pickle completes")
   .option("--json", "Emit { schemaVersion: 1, id, notifications: { main, macos }, changed } to stdout")
@@ -444,16 +503,16 @@ Examples:
   $ picky pickle-notify pickle-abc --macos on
   $ picky pickle-notify pickle-abc --main off --macos off --json
 `)
-  .action(async (sessionId: string, options: PickleNotifyOptions) => {
+  .action(async (reference: string, options: PickleNotifyOptions) => {
     await runWithErrorHandling(async () => {
       const requested = {
         main: parsePickleNotifyChannel("--main", options.main),
         macos: parsePickleNotifyChannel("--macos", options.macos),
       };
-      if (sessionId === "picky") fail("Notification settings apply only to Pickles, not the main agent", 64);
+      if (reference === "picky") fail("Notification settings apply only to Pickles, not the main agent", 64);
       const connection = await loadCliConnection();
-      const session = await fetchSessionByID(connection, sessionId);
-      if (!session) fail(`Pickle session not found: ${sessionId}`, 1);
+      const session = await findPickle(cliDeps, reference);
+      const sessionId = session.id;
       const current = pickleNotificationState(session);
       const change = {
         ...(requested.main !== undefined && requested.main !== current.main ? { notifyMainOnCompletion: requested.main } : {}),
@@ -491,7 +550,7 @@ Examples:
       });
       if (snapshot.type !== "dockGroupsSnapshot") return;
       const groups = !options.includeArchived
-        ? excludeArchivedGroupMembers(snapshot.groups, (await fetchSessionSnapshot(connection)).sessions)
+        ? excludeArchivedGroupMembers(snapshot.groups, (await fetchSessionSnapshot(cliDeps)).sessions)
         : snapshot.groups;
       if (options.json) {
         process.stdout.write(`${JSON.stringify(groups, null, 2)}\n`);
@@ -606,121 +665,7 @@ Examples:
   });
 void ptt;
 
-type AlarmCommandResult = Extract<EventEnvelope, { type: "alarmCommandResult" }>;
-type CliAlarm = AlarmCommandResult["alarms"][number];
-
-function matchAlarmCommandResult(event: EventEnvelope, commandId: string): AlarmCommandResult | null {
-  return event.type === "alarmCommandResult" && event.commandId === commandId ? event : null;
-}
-
-async function sendAlarmCommand(command: { type: string; [key: string]: unknown }): Promise<AlarmCommandResult> {
-  const connection = await loadCliConnection();
-  return await sendCommand(connection, { ...command, ...callerFields }, { matchEvent: matchAlarmCommandResult });
-}
-
-function alarmTimeInput<T>(parse: () => T): T {
-  try {
-    return parse();
-  } catch (error) {
-    if (error instanceof AlarmTimeError) fail(error.message, 64);
-    throw error;
-  }
-}
-
-function describeAlarm(alarm: CliAlarm): string {
-  const label = alarm.label ? `[${alarm.label}] ` : "";
-  return `${alarm.id}  ${formatAlarmTime(alarm.fireAt)}  ${alarm.state}  ${label}${alarm.message}`;
-}
-
-function printAlarmResult(result: AlarmCommandResult, json: boolean | undefined, line: string): void {
-  if (json) {
-    process.stdout.write(`${JSON.stringify({ schemaVersion: 1, ...(result.alarm ? { alarm: result.alarm } : {}), alarms: result.alarms }, null, 2)}\n`);
-    return;
-  }
-  process.stdout.write(`${line}\n`);
-}
-
-program
-  .command("alarm-add <message>")
-  .description("Set an alarm. At its time Picky shows <message> in the dock until it is dismissed, plays a sound, and reads it aloud when idle.")
-  .option("--at <time>", 'HH:MM today, "YYYY-MM-DD HH:MM" (local time), or an ISO timestamp with an offset')
-  .option("--in <duration>", "From now, such as 10m, 1h, or 1h30m")
-  .option("--label <name>", "Short name to find the alarm again, such as leave")
-  .option("--json", "Emit { schemaVersion: 1, alarm, alarms } to stdout")
-  .addHelpText("after", `
-Pass exactly one of --at or --in. A time that already passed today is an
-error, not tomorrow; pass a date for another day.
-
-Examples:
-  $ picky alarm-add "Leave work in 10 minutes" --at 18:20 --label leave
-  $ picky alarm-add "Time to take your medicine" --in 30m
-  $ picky alarm-add "Prepare for standup" --at "2026-10-24 09:50"
-`)
-  .action(async (message: string, options: { at?: string; in?: string; label?: string; json?: boolean }) => {
-    await runWithErrorHandling(async () => {
-      if ((options.at === undefined) === (options.in === undefined)) fail("Pass exactly one of --at or --in", 64);
-      const fireAt = alarmTimeInput(() => options.at !== undefined
-        ? parseAlarmAt(options.at)
-        : new Date(Date.now() + parseAlarmDuration(options.in!)));
-      const result = await sendAlarmCommand({
-        type: "addAlarm",
-        fireAt: fireAt.toISOString(),
-        message,
-        ...(options.label?.trim() ? { label: options.label.trim() } : {}),
-      });
-      const alarm = result.alarm!;
-      printAlarmResult(result, options.json, `Alarm set for ${formatAlarmTime(alarm.fireAt)} (${alarm.id})`);
-    });
-  });
-
-program
-  .command("alarm-list")
-  .description("List alarms, soonest first. States: scheduled, ringing (shown until dismissed), missed (its time passed while the Mac slept or Picky was closed).")
-  .option("--json", "Emit { schemaVersion: 1, alarms } to stdout")
-  .action(async (options: { json?: boolean }) => {
-    await runWithErrorHandling(async () => {
-      const result = await sendAlarmCommand({ type: "listAlarms" });
-      printAlarmResult(result, options.json, result.alarms.length === 0 ? "(no alarms)" : result.alarms.map(describeAlarm).join("\n"));
-    });
-  });
-
-program
-  .command("alarm-cancel [alarm-id]")
-  .description("Cancel a scheduled alarm, or dismiss a ringing or missed one.")
-  .option("--label <name>", "Cancel the alarm with this label instead of an id; fails when several alarms share it")
-  .option("--json", "Emit { schemaVersion: 1, alarm, alarms } to stdout")
-  .addHelpText("after", `
-Examples:
-  $ picky alarm-cancel alarm-1a2b3c4d
-  $ picky alarm-cancel --label leave
-`)
-  .action(async (alarmId: string | undefined, options: { label?: string; json?: boolean }) => {
-    await runWithErrorHandling(async () => {
-      if ((alarmId === undefined) === (options.label === undefined)) fail("Pass an alarm id or --label, not both", 64);
-      let id = alarmId;
-      if (options.label !== undefined) {
-        const label = options.label.trim();
-        const matches = (await sendAlarmCommand({ type: "listAlarms" })).alarms.filter((alarm) => alarm.label === label);
-        if (matches.length === 0) fail(`No alarm with label: ${label}`, 1);
-        if (matches.length > 1) fail(`Several alarms have label ${label}; pass an id:\n${matches.map(describeAlarm).join("\n")}`, 1);
-        id = matches[0]!.id;
-      }
-      const result = await sendAlarmCommand({ type: "removeAlarm", alarmId: id });
-      printAlarmResult(result, options.json, `Alarm removed (${id})`);
-    });
-  });
-
-program
-  .command("alarm-snooze <alarm-id> [duration]")
-  .description("Ring the alarm again after [duration] (default 5m), whatever its state.")
-  .option("--json", "Emit { schemaVersion: 1, alarm, alarms } to stdout")
-  .action(async (alarmId: string, duration: string | undefined, options: { json?: boolean }) => {
-    await runWithErrorHandling(async () => {
-      const ms = alarmTimeInput(() => parseAlarmDuration(duration ?? "5m"));
-      const result = await sendAlarmCommand({ type: "snoozeAlarm", alarmId, minutes: Math.round(ms / 60_000) });
-      printAlarmResult(result, options.json, `Alarm snoozed until ${formatAlarmTime(result.alarm!.fireAt)} (${alarmId})`);
-    });
-  });
+registerAlarmCommands(program, cliDeps);
 
 registerInboxCommands(program, {
   send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: 30_000 }),
@@ -810,7 +755,7 @@ registerUiThemeCommands(program, {
     const ack = await sendCommand(connection, command, { matchEvent: matchPickySettingsAck });
     return ack.result as UiThemeSettingResult;
   },
-  readStdin: readFeedbackStdin,
+  readStdin: readStdinText,
   run: runWithErrorHandling,
   fail,
 });
@@ -836,7 +781,7 @@ Examples:
     await runWithErrorHandling(async () => {
       let fields;
       try {
-        fields = buildFeedbackCommand(message, options.stdin ? await readFeedbackStdin() : undefined, options, process.cwd());
+        fields = buildFeedbackCommand(message, options.stdin ? await readStdinText() : undefined, options, process.cwd());
       } catch (error) {
         if (error instanceof FeedbackInputError) fail(error.message, 64);
         throw error;
@@ -855,51 +800,7 @@ Examples:
     });
   });
 
-program
-  .command("mcp-list")
-  .description("List the MCP servers in Pi's global mcp.json with their connection state. Connecting to every server can take a while.")
-  .option("--json", "Emit the raw listing JSON to stdout")
-  .action(async (options: SharedOptions) => {
-    await runWithErrorHandling(async () => {
-      const connection = await loadCliConnection();
-      const event = await sendCommand(connection, { type: "listMcpServers" }, {
-        timeoutMs: 120_000,
-        matchEvent: (candidate, id) => candidate.type === "mcpServerList" && candidate.commandId === id ? candidate : null,
-      });
-      if (!event.ok) throw new PickyCliServerError("mcp_list_failed", event.errorMessage ?? "Could not list MCP servers");
-      if (options.json) {
-        process.stdout.write(`${JSON.stringify({ configPath: event.configPath, servers: event.servers, configErrors: event.configErrors }, null, 2)}\n`);
-        return;
-      }
-      process.stdout.write(formatMcpServerList(event));
-    });
-  });
-
-program
-  .command("mcp-add <name> <config-json>")
-  .description("Add one MCP server to Pi's global mcp.json. <config-json> is the server's own entry, such as {\"url\":\"https://...\"} or {\"command\":\"npx\",\"args\":[...]}. Running Picky sessions pick it up automatically.")
-  .addOption(new Option("--scope <scope>", "Who may use the server: all (the main agent and every Pickle) or main (the main agent only)").choices(["all", "main"]).default("all"))
-  .option("--json", "Emit the raw result JSON to stdout")
-  .addHelpText("after", `
-Examples:
-  $ picky mcp-add sentry '{"url":"https://mcp.sentry.dev/mcp"}'
-  $ picky mcp-add context7 '{"command":"npx","args":["-y","@upstash/context7-mcp"]}'
-  $ picky mcp-add notes '{"url":"https://notes.example/mcp"}' --scope main
-`)
-  .action(async (name: string, configJson: string, options: SharedOptions & { scope: "all" | "main" }) => {
-    await runWithErrorHandling(async () => {
-      const connection = await loadCliConnection();
-      const event = await sendCommand(connection, { type: "addMcpServer", name, configJson, pickyScope: options.scope }, {
-        timeoutMs: 30_000,
-        matchEvent: (candidate, id) => candidate.type === "mcpServerOperationCompleted" && candidate.requestId === id ? candidate : null,
-      });
-      if (options.json) process.stdout.write(`${JSON.stringify(event, null, 2)}\n`);
-      if (!event.ok) throw new PickyCliServerError(event.errorCode ?? "mcp_add_failed", event.errorMessage ?? `Could not add MCP server "${name}"`);
-      if (!options.json) {
-        process.stdout.write(`Added MCP server "${name}" (scope=${options.scope}). Running sessions reload it automatically; run \`picky mcp-list\` to check the connection.\n`);
-      }
-    });
-  });
+registerMcpCommands(program, cliDeps);
 
 const device = program
   .command("device")
@@ -989,60 +890,22 @@ Run it in the foreground (not bash_async) with a bash timeout of at least 200 se
     }
   }));
 
-program
-  .command("pickle-steer <session-id> <text>")
-  .description("Steer an existing Pickle at its next steering point.")
-  .action(async (sessionId: string, text: string) => {
-    await runWithErrorHandling(async () => {
-      const connection = await loadCliConnection();
-      await ensureSessionIsSteerable(connection, sessionId, "follow-up");
-      await sendPickleInput(connection, "steer", sessionId, text);
-      process.stdout.write(`Steering sent to ${sessionId}\n`);
-    });
-  });
+registerPickleInputCommands(program, cliDeps);
+registerPickleShowCommands(program, cliDeps);
+registerModelCommands(program, cliDeps);
+registerAccountCommands(program, cliDeps);
+registerMainCommands(program, cliDeps);
+registerStatusCommand(program, cliDeps);
 
-program
-  .command("pickle-followup <session-id> <text>")
-  .description("Append <text> as a follow-up turn to an existing Pickle session.")
-  .option("--no-context", "Skip app-side context capture for the follow-up")
-  .addHelpText("after", `
-Examples:
-  $ picky pickle-followup pickle-abc "production 환경으로 다시"
-`)
-  .action(async (sessionId: string, text: string, options: { context?: boolean }) => {
-    await runWithErrorHandling(async () => {
-      const connection = await loadCliConnection();
-      await ensureSessionIsSteerable(connection, sessionId, "follow-up");
-      // No bespoke ack event yet — the daemon does not return a "followUp accepted"
-      // event today. Use a short ack timeout and resolve as soon as a session update
-      // tagged with the same session id arrives, which the supervisor emits when the
-      // queued follow-up lands.
-      // Exit on the next session update (full lifecycle or thin metadata) for
-      // this session, with a small grace period.
-      void options;
-      await sendPickleInput(connection, "followUp", sessionId, text);
-      process.stdout.write(`Queued follow-up for ${sessionId}\n`);
-    });
-  });
-
-program
-  .command("pickle-abort <session-id>")
-  .description("Abort an in-flight Pickle session.")
-  .addHelpText("after", `
-Examples:
-  $ picky pickle-abort pickle-abc
-`)
-  .action(async (sessionId: string) => {
-    await runWithErrorHandling(async () => {
-      const connection = await loadCliConnection();
-      await ensureSessionIsSteerable(connection, sessionId, "abort");
-      await sendCommand(connection, { type: "controlPickle", pickleAction: "abort", sessionId, ...callerFields }, {
-        matchEvent: matchPickleSessionUpdated,
-        timeoutMs: 4_000,
-      });
-      process.stdout.write(`Abort requested for ${sessionId}\n`);
-    });
-  });
+/** The text of `submit`: its argument, or standard input with --stdin. */
+async function textInput(argument: string | undefined, stdin: boolean | undefined): Promise<string> {
+  try {
+    return await textFromArgumentOrStdin(argument, stdin, readStdinText);
+  } catch (error) {
+    if (error instanceof CliTextInputError) fail(error.message, 64);
+    throw error;
+  }
+}
 
 function resolvePickleRenameInput(target: string | undefined, name: string | undefined, self: boolean) {
   if (!target || (self ? name !== undefined : name === undefined)) {
@@ -1054,18 +917,6 @@ function resolvePickleRenameInput(target: string | undefined, name: string | und
   if (callerContext && isMainAgentCaller) throw new Error("--from-main does not match the current Pickle caller");
   const title = normalizePickleRenameTitle(self ? target : name!);
   return { sessionId, title, callerContext };
-}
-
-async function sendPickleInput(
-  connection: Awaited<ReturnType<typeof loadCliConnection>>,
-  type: "steer" | "followUp",
-  sessionId: string,
-  text: string,
-): Promise<void> {
-  await sendCommand(connection, { type: "controlPickle", pickleAction: type, sessionId, text, ...callerFields }, {
-    matchEvent: matchPickleSessionUpdated,
-    timeoutMs: 4_000,
-  });
 }
 
 async function runDockGroupMutation(input: {
@@ -1140,47 +991,6 @@ function parseListCursor(raw: string | undefined, fingerprint: string): PickleLi
 
 function rejectForMainAgent(command: string): void {
   if (isMainAgentCaller) fail(`${command} cannot be called from the Picky main agent`, 64);
-}
-
-/** Archived work may be stopped, but ordinary follow-up must explicitly restore visibility. */
-async function ensureSessionIsSteerable(connection: Awaited<ReturnType<typeof loadCliConnection>>, sessionId: string, action: "follow-up" | "abort"): Promise<void> {
-  const target = await fetchSessionByID(connection, sessionId);
-  if (!target) fail(`Pickle session not found: ${sessionId}`, 1);
-  if (target.archived === true && action !== "abort") {
-    fail(`Pickle session ${sessionId} is archived; restore it from the Picky dock or with \`picky pickle-unarchive ${sessionId}\` before sending a ${action}.`, 1);
-  }
-}
-
-async function requireSessionForArchiveAction(connection: Awaited<ReturnType<typeof loadCliConnection>>, sessionId: string): Promise<PickyAgentSession> {
-  const target = await fetchSessionByID(connection, sessionId);
-  if (!target) fail(`Pickle session not found: ${sessionId}`, 1);
-  return target;
-}
-
-async function fetchSessionByID(connection: Awaited<ReturnType<typeof loadCliConnection>>, sessionId: string): Promise<PickyAgentSession | undefined> {
-  if (!isMainAgentCaller) {
-    const snapshot = await fetchSessionSnapshot(connection);
-    return snapshot.sessions.find((session) => session.id === sessionId);
-  }
-  const event = await sendCommand(connection, { type: "getPickle", sessionId, ...callerFields }, { matchEvent: matchPickleSessionUpdated });
-  return event.session;
-}
-
-async function fetchSessionSnapshot(connection: Awaited<ReturnType<typeof loadCliConnection>>): Promise<PickleSessionsSnapshotEvent> {
-  return await sendCommand(connection, { type: "listPickles", ...callerFields }, {
-    matchEvent: (event, commandId) => (event.type === "pickleSessionsSnapshot" && event.commandId === commandId ? event : null),
-  });
-}
-
-function matchPickleSessionUpdated(event: EventEnvelope, commandId: string): PickleSessionUpdatedEvent | null {
-  return event.type === "pickleSessionUpdated" && event.commandId === commandId ? event : null;
-}
-
-async function fetchDockGroups(connection: Awaited<ReturnType<typeof loadCliConnection>>): Promise<DockGroup[]> {
-  const snapshot = await sendCommand(connection, { type: "listDockGroups", ...callerFields }, {
-    matchEvent: (event) => event.type === "dockGroupsSnapshot" ? event : null,
-  });
-  return snapshot.type === "dockGroupsSnapshot" ? snapshot.groups : [];
 }
 
 function indexDockGroupsBySessionId(groups: DockGroup[]): Map<string, DockGroup> {
@@ -1352,19 +1162,6 @@ async function runWithErrorHandling(action: () => Promise<void>): Promise<void> 
     process.stderr.write(`picky: ${(error as Error).message ?? String(error)}\n`);
     process.exit(1);
   }
-}
-
-type McpServerListEvent = Extract<EventEnvelope, { type: "mcpServerList" }>;
-
-function formatMcpServerList(event: McpServerListEvent): string {
-  const lines = [`# config=${event.configPath ?? "unknown"} servers=${event.servers.length}`];
-  for (const server of event.servers) {
-    const state = server.enabled ? server.state : "disabled";
-    lines.push(`${server.name}\tstate=${state}\tscope=${server.pickyScope}\ttools=${server.tools.length}\t${server.transport}`);
-    if (server.error && server.state !== "connected") lines.push(`  error: ${server.error}`);
-  }
-  for (const error of event.configErrors) lines.push(`# config error: ${error}`);
-  return `${lines.join("\n")}\n`;
 }
 
 /**

@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import os
 
 /// Where a Pickle is, as far as `picky open picky://pickle/<id>` cares.
 enum PickyAppControlPickleState: Equatable {
@@ -77,7 +78,15 @@ final class PickyAppControlResponder {
                 reply.errorCode = failure.code
                 reply.errorMessage = failure.message
             }
-            try? await send(reply)
+            do {
+                try await send(reply)
+            } catch {
+                // The CLI waits for this reply until its own limit; the log says why it never came.
+                let reason = error.localizedDescription
+                PickyLog.logger(.agentClient).error(
+                    "app control reply \(request.requestId, privacy: .public) not sent: \(reason, privacy: .public)"
+                )
+            }
         }
     }
 
@@ -87,7 +96,10 @@ final class PickyAppControlResponder {
             return open(request.target)
         case .stopMain:
             guard await actions.stopMain() else {
-                return PickyAppControlFailure(code: "APP_CONTROL_FAILED", message: "Picky could not stop the main agent.")
+                return PickyAppControlFailure(
+                    code: "APP_CONTROL_FAILED",
+                    message: "Picky could not stop the main agent."
+                )
             }
             return nil
         case .newMainConversation:
@@ -109,7 +121,10 @@ final class PickyAppControlResponder {
 
     private func open(_ rawTarget: String?) -> PickyAppControlFailure? {
         guard let rawTarget, !rawTarget.isEmpty else {
-            return PickyAppControlFailure(code: "APP_CONTROL_TARGET_REQUIRED", message: "Name what to open: \(PickyAppControlFailure.targetForms).")
+            return PickyAppControlFailure(
+                code: "APP_CONTROL_TARGET_REQUIRED",
+                message: "Name what to open: \(PickyAppControlFailure.targetForms)."
+            )
         }
         guard let target = PickyAppControlTarget.parse(rawTarget) else {
             return PickyAppControlFailure(
@@ -132,7 +147,10 @@ final class PickyAppControlResponder {
                     message: "Pickle \(id) is archived. Run picky pickle-unarchive \(id) first, then open it."
                 )
             case .missing:
-                return PickyAppControlFailure(code: "APP_CONTROL_TARGET_NOT_FOUND", message: "No Pickle with id \(id) is on this Mac.")
+                return PickyAppControlFailure(
+                    code: "APP_CONTROL_TARGET_NOT_FOUND",
+                    message: "No Pickle with id \(id) is on this Mac."
+                )
             }
         }
         return nil

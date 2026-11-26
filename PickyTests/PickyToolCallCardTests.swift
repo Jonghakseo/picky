@@ -149,4 +149,128 @@ struct PickyToolCallCardTests {
                         result: "task-1 queued\nAccepted. The result will arrive automatically as a later message; do not poll.")
         #expect(card.body == .prose(["task-1 queued"]))
     }
+    @Test func readPiCutShortSaysWhichLinesItShowsOfHowMany() {
+        for notice in ["[Showing lines 1-2 of 5000. Use offset=3 to continue.]",
+                       "[Showing lines 1-2 of 5000 (50.0KB limit). Use offset=3 to continue.]"] {
+            let card = card("read", args: ["path": "/work/app/big.ts"], result: "a\nb\n\n" + notice)
+            #expect(card.facts == [.readRange(start: 1, end: 2, total: 5000)])
+            #expect(card.body == .code(lines: ["a", "b"], firstLineNumber: 1))
+        }
+    }
+
+    @Test func failedReadShowsTheReasonNotALineOfTheFile() {
+        let missing = card("read", args: ["path": "/work/app/x.ts"],
+                           result: "ENOENT: no such file or directory, access '/work/app/x.ts'", failed: true)
+        #expect(missing.body == .prose(["ENOENT: no such file or directory, access '/work/app/x.ts'"]))
+        #expect(missing.facts == [.failed])
+        let pastEnd = card("read", args: ["path": "/work/app/x.ts", "offset": 900],
+                           result: "Offset 900 is beyond end of file (12 lines total)", failed: true)
+        #expect(pastEnd.facts == [.failed])
+        let empty = card("read", args: ["path": "/work/app/empty.ts"], result: "")
+        #expect(empty.facts == [.lines(0)])
+        #expect(empty.body == .none)
+    }
+
+    @Test func failedCommandReadsItsExitCodeAfterPisTrimmedOutputNotice() {
+        let card = card("bash", args: ["command": "pnpm test"],
+                        result: "out 3\nout 4\n\n[Showing lines 3-4 of 4. Full output: /tmp/pi-bash-2.log]\n\nCommand exited with code 2",
+                        failed: true)
+        #expect(card.facts == [.exitCode(2)])
+        #expect(card.note == .outputTrimmed(skippedLines: 2, logPath: "/tmp/pi-bash-2.log"))
+        #expect(card.body == .code(lines: ["out 3", "out 4"], firstLineNumber: nil))
+        let oneLongLine = self.card("bash", args: ["command": "cat min.js"],
+                                    result: "xyz\n\n[Showing last 50.0KB of line 7 (line is 80.0KB). Full output: /tmp/pi-bash-3.log]")
+        #expect(oneLongLine.note == .outputTrimmed(skippedLines: 6, logPath: "/tmp/pi-bash-3.log"))
+        #expect(oneLongLine.body == .code(lines: ["xyz"], firstLineNumber: nil))
+    }
+
+    @Test func listCapsAndEmptyFoldersAreSaidNotListed() {
+        let grep = card("grep", args: ["pattern": "x", "path": "/work/app"], result: "a.ts:1: x\n\n[50.0KB limit reached]")
+        #expect(grep.note == nil)
+        #expect(grep.body == .matches([.init(location: "1", text: "x")]))
+        let find = card("find", args: ["pattern": "*.ts"],
+                        result: "a.ts\nb.ts\n\n[1000 results limit reached. Use limit=2000 for more, or refine pattern. 50.0KB limit reached]")
+        #expect(find.note == .firstMatchesOnly(1000))
+        #expect(find.facts == [.items(2)])
+        let ls = card("ls", args: ["path": "/work/app"], result: "a/\nb.ts\n\n[500 entries limit reached. Use limit=1000 for more]")
+        #expect(ls.facts == [.items(2)])
+        let empty = card("ls", args: ["path": "/work/app/empty"], result: "(empty directory)")
+        #expect(empty.placeholder == .emptyFolder)
+        #expect(empty.facts.isEmpty)
+        #expect(empty.body == .none)
+    }
+
+    @Test func commandFromTheComposerReadsItsStatusPrefix() {
+        let build = { (result: String) in
+            PickyToolCallCard.build(name: "bash", arguments: "$ ls", result: result, details: nil, failed: false, workingDirectory: "/work/app")
+        }
+        #expect(build("ok: a\nb").body == .code(lines: ["a", "b"], firstLineNumber: nil))
+        #expect(build("ok: a\nb").facts == [.lines(2)])
+        #expect(build("exit 2: boom").facts == [.exitCode(2)])
+        #expect(build("exit 2: boom").body == .code(lines: ["boom"], firstLineNumber: nil))
+        #expect(build("ok").placeholder == .noOutput)
+        #expect(build("cancelled").facts == [.aborted])
+        #expect(build("ok").command == ["ls"])
+    }
+
+    @Test func failedEditShowsWhyInsteadOfADiffThatWasNotApplied() {
+        let card = card("edit", args: ["path": "/work/app/p.ts", "edits": [["oldText": "old", "newText": "new"]]],
+                        result: "Could not find the exact text in /work/app/p.ts. The old text must match exactly.", failed: true)
+        #expect(card.body == .prose(["Could not find the exact text in /work/app/p.ts. The old text must match exactly."]))
+        #expect(card.facts == [.failed])
+    }
+
+    @Test func searchRowsSplitAtTheFileEvenWhenTheTextOrTheNameLooksLikeALineNumber() {
+        let times = card("grep", args: ["pattern": "start", "path": "/work/app"],
+                         result: "log.txt:8: start\nlog.txt-9- at 10:30:00 ok\nlog.txt-10- at 10:30: done")
+        #expect(times.body == .matches([
+            .init(location: "8", text: "start"), .init(location: "9", text: "at 10:30:00 ok"), .init(location: "10", text: "at 10:30: done"),
+        ]))
+        #expect(times.facts == [.matches(1)])
+        let dated = card("grep", args: ["pattern": "y", "path": "/work/app/notes"],
+                         result: "2026-11-26-notes.md-3- intro\na.md:1: y\n2026-11-26-notes.md:4: y")
+        #expect(dated.body == .matches([
+            .init(location: "2026-11-26-notes.md:3", text: "intro"), .init(location: "a.md:1", text: "y"),
+            .init(location: "2026-11-26-notes.md:4", text: "y"),
+        ]))
+        #expect(dated.facts == [.matches(2)])
+        let oneFile = card("grep", args: ["pattern": "y", "path": "/work/app/2026-11-26-notes.md"],
+                           result: "2026-11-26-notes.md-3- intro\n2026-11-26-notes.md:4: y")
+        #expect(oneFile.body == .matches([.init(location: "3", text: "intro"), .init(location: "4", text: "y")]))
+    }
+
+    @Test func relativeCdIsTakenFromTheSessionFolder() {
+        let card = card("bash", args: ["command": "cd agentd && pnpm test"], result: "ok")
+        #expect(card.workingDirectory == "/work/app/agentd")
+        #expect(card.command == ["pnpm test"])
+    }
+
+    @MainActor
+    @Test func answeredQuestionShowsTheAnswersFromTheStructuredResultTheDaemonSends() async {
+        let tool = PickyToolActivity(
+            toolCallId: "q1", name: "ask_user_question", status: "succeeded",
+            argsPreview: #"{"questions":[{"id":"scope","type":"radio","question":"Which scope?"}]}"#,
+            resultPreview: "| scope | Repo |"
+        )
+        let result = PickyToolHistoryDetailModel(toolName: "ask_user_question") { part, _ in
+            PickyToolHistoryDetailResult(
+                sessionId: "s", requestId: "r", toolCallId: "q1", expectedSessionFile: "/tmp/s.jsonl", part: part, status: .ready,
+                text: part == .result ? "| scope | Repo |" : #"{"questions":[{"id":"scope","type":"radio","question":"Which scope?"}]}"#,
+                structuredResult: part == .result ? #"{"value":{"scope":"Repo"},"cancelled":false}"# : nil
+            )
+        }
+        let arguments = PickyToolHistoryDetailModel(toolName: "ask_user_question") { part, _ in
+            PickyToolHistoryDetailResult(sessionId: "s", requestId: "r", toolCallId: "q1", expectedSessionFile: "/tmp/s.jsonl",
+                                         part: part, status: .ready,
+                                         text: #"{"questions":[{"id":"scope","type":"radio","question":"Which scope?"}]}"#)
+        }
+        await result.load(part: .result).value
+        await arguments.load(part: .arguments).value
+        let input = PickyToolCallCardInput(tool: tool, entry: PickyToolHistoryRenderer.entry(from: tool, index: 0),
+                                           result: result, arguments: arguments, workingDirectory: nil)
+        let card = PickyToolCallCard.build(name: input.name, arguments: input.arguments, result: input.result,
+                                           details: input.details, failed: input.failed, workingDirectory: nil)
+        #expect(card.body == .answers([.init(question: "Which scope?", answer: "Repo")]))
+        #expect(card.facts == [.answers(1)])
+    }
 }

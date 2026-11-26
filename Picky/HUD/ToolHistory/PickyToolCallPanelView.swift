@@ -12,6 +12,8 @@ import SwiftUI
 
 struct PickyToolCallPanelView: View {
     @ObservedObject var model: PickyToolCallPanelModel
+    /// Closes the panel and opens the same calls in the tool history window.
+    let onDetach: () -> Void
     let onClose: () -> Void
 
     var body: some View {
@@ -20,13 +22,13 @@ struct PickyToolCallPanelView: View {
                let result = model.result, let arguments = model.arguments {
                 PickyToolCallPanelContent(
                     model: model, tool: tool, entry: entry,
-                    result: result, arguments: arguments, onClose: onClose
+                    result: result, arguments: arguments, onDetach: onDetach, onClose: onClose
                 )
                 .id(tool.toolCallId)
             } else {
                 VStack(spacing: 0) {
                     PickyToolCallPanelHeader(model: model, icon: "wrench.and.screwdriver", title: "", failed: false,
-                                             copyText: nil, onClose: onClose)
+                                             copyText: nil, onDetach: onDetach, onClose: onClose)
                     Spacer(minLength: 0)
                     Text(L10n.t("hud.toolHistory.empty"))
                         .font(PickyHUDTypography.status)
@@ -40,13 +42,14 @@ struct PickyToolCallPanelView: View {
         .onExitCommand(perform: onClose)
     }
 
-    /// Hidden buttons keep the arrow keys in the panel's responder chain without taking room.
+    /// Hidden buttons keep the shortcuts in the panel's responder chain without taking room.
+    /// Option leaves the plain arrows to scroll the output.
     private var keyboardShortcuts: some View {
         ZStack {
             Button(L10n.t("hud.toolCall.panel.previous")) { model.selectPrevious() }
-                .keyboardShortcut(.upArrow, modifiers: [])
+                .keyboardShortcut(.upArrow, modifiers: .option)
             Button(L10n.t("hud.toolCall.panel.next")) { model.selectNext() }
-                .keyboardShortcut(.downArrow, modifiers: [])
+                .keyboardShortcut(.downArrow, modifiers: .option)
             Button(L10n.t("hud.report.sidePanel.close"), action: onClose)
                 .keyboardShortcut("w", modifiers: .command)
         }
@@ -62,6 +65,7 @@ private struct PickyToolCallPanelHeader: View {
     let title: String
     let failed: Bool
     let copyText: String?
+    let onDetach: () -> Void
     let onClose: () -> Void
     @State private var didCopy = false
 
@@ -88,12 +92,12 @@ private struct PickyToolCallPanelHeader: View {
             Button(action: model.selectPrevious) { Image(systemName: "chevron.up") }
                 .buttonStyle(PickyReportToolButtonStyle())
                 .disabled(!model.canSelectPrevious)
-                .help(L10n.t("hud.toolCall.panel.previous"))
+                .help(L10n.t("hud.toolCall.panel.previousHelp"))
                 .accessibilityLabel(L10n.t("hud.toolCall.panel.previous"))
             Button(action: model.selectNext) { Image(systemName: "chevron.down") }
                 .buttonStyle(PickyReportToolButtonStyle())
                 .disabled(!model.canSelectNext)
-                .help(L10n.t("hud.toolCall.panel.next"))
+                .help(L10n.t("hud.toolCall.panel.nextHelp"))
                 .accessibilityLabel(L10n.t("hud.toolCall.panel.next"))
             PickyReportToolDivider()
             Button(action: copy) { Image(systemName: didCopy ? "checkmark" : "doc.on.doc") }
@@ -101,10 +105,10 @@ private struct PickyToolCallPanelHeader: View {
                 .disabled(copyText == nil)
                 .help(L10n.t("hud.toolHistory.detail.copyAll"))
                 .accessibilityLabel(L10n.t("hud.toolHistory.detail.copyAll"))
-            Button { model.onOpenHistoryWindow?() } label: { Image(systemName: "macwindow") }
+            Button(action: onDetach) { Image(systemName: "macwindow") }
                 .buttonStyle(PickyReportToolButtonStyle())
-                .help(L10n.t("hud.toolHistory.open"))
-                .accessibilityLabel(L10n.t("hud.toolHistory.open"))
+                .help(L10n.t("hud.activity.summary.openHistoryWindow"))
+                .accessibilityLabel(L10n.t("hud.activity.summary.openHistoryWindow"))
             Button(action: onClose) { Image(systemName: "xmark") }
                 .buttonStyle(PickyReportToolButtonStyle())
                 .help(L10n.t("hud.report.sidePanel.close"))
@@ -128,65 +132,34 @@ private struct PickyToolCallPanelHeader: View {
     }
 }
 
-/// What the card is built from. Comparing it keeps the parse off every redraw.
-private struct PickyToolCallCardInput: Equatable {
-    let name: String
-    let arguments: String?
-    let result: String?
-    let details: String?
-    let failed: Bool
-    let workingDirectory: String?
-}
-
 private struct PickyToolCallPanelContent: View {
     @ObservedObject var model: PickyToolCallPanelModel
     let tool: PickyToolActivity
     let entry: PickyToolHistoryEntry
     @ObservedObject var result: PickyToolHistoryDetailModel
     @ObservedObject var arguments: PickyToolHistoryDetailModel
+    let onDetach: () -> Void
     let onClose: () -> Void
-    @State private var card: PickyToolCallCard
     @State private var showsWholeCommand = false
+    /// Reads started again for a call that finished before its result reached the session file.
+    @State private var pendingRetries = 0
+    @State private var pendingRetry: Task<Void, Never>?
 
     private static let commandFold = 12
+    private static let pendingRetryLimit = 3
 
-    init(model: PickyToolCallPanelModel, tool: PickyToolActivity, entry: PickyToolHistoryEntry,
-         result: PickyToolHistoryDetailModel, arguments: PickyToolHistoryDetailModel, onClose: @escaping () -> Void) {
-        self.model = model
-        self.tool = tool
-        self.entry = entry
-        self.result = result
-        self.arguments = arguments
-        self.onClose = onClose
-        // The first frame already shows the call: from its originals when they were read
-        // before, from the session's previews otherwise.
-        _card = State(initialValue: Self.build(Self.input(tool: tool, entry: entry, result: result, arguments: arguments,
-                                                          workingDirectory: model.history.workingDirectory)))
-    }
+    private var workingDirectory: String? { model.history.workingDirectory }
 
-    private var input: PickyToolCallCardInput {
-        Self.input(tool: tool, entry: entry, result: result, arguments: arguments, workingDirectory: model.history.workingDirectory)
-    }
-
-    private static func input(tool: PickyToolActivity, entry: PickyToolHistoryEntry, result: PickyToolHistoryDetailModel,
-                              arguments: PickyToolHistoryDetailModel, workingDirectory: String?) -> PickyToolCallCardInput {
-        let stored = tool.resultPreview ?? (tool.status != "running" ? tool.preview : nil)
-        return PickyToolCallCardInput(
-            name: tool.name,
-            arguments: arguments.state == .ready ? arguments.text : tool.argsPreview,
-            result: result.state == .ready ? result.text : stored,
-            details: result.state == .ready ? result.details : nil,
-            failed: entry.status == .failed,
-            workingDirectory: workingDirectory
-        )
-    }
-
-    private static func build(_ input: PickyToolCallCardInput) -> PickyToolCallCard {
-        PickyToolCallCard.build(name: input.name, arguments: input.arguments, result: input.result,
-                                details: input.details, failed: input.failed, workingDirectory: input.workingDirectory)
+    /// From the originals once they were read, from the session's previews until then.
+    /// The model keeps the last card, so a redraw that changed nothing in the call does not parse it again.
+    private var card: PickyToolCallCard {
+        let input = PickyToolCallCardInput(tool: tool, entry: entry, result: result, arguments: arguments,
+                                           workingDirectory: workingDirectory)
+        return model.card(for: input, toolCallID: tool.toolCallId)
     }
 
     var body: some View {
+        let card = card
         VStack(spacing: 0) {
             PickyToolCallPanelHeader(
                 model: model,
@@ -194,6 +167,7 @@ private struct PickyToolCallPanelContent: View {
                 title: PickyToolCallCardText.title(card.title),
                 failed: entry.status == .failed,
                 copyText: Self.copyText(card),
+                onDetach: onDetach,
                 onClose: onClose
             )
             ScrollView(.vertical) {
@@ -204,7 +178,7 @@ private struct PickyToolCallPanelContent: View {
                         section(PickyToolCallCardText.commandSection(card)) { command(card) }
                     }
                     if let label = PickyToolCallCardText.bodySection(card) {
-                        section(label) { PickyToolCallPanelBody(card: card) }
+                        section(label) { PickyToolCallPanelBody(card: card, workingDirectory: workingDirectory) }
                     }
                     if let note = card.note { noteRow(note, card: card) }
                 }
@@ -212,7 +186,6 @@ private struct PickyToolCallPanelContent: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .onChange(of: input) { _, input in card = Self.build(input) }
         .task {
             let resultLoad = result.state == .idle ? result.load(part: .result) : nil
             let argumentsLoad = arguments.state == .idle ? arguments.load(part: .arguments) : nil
@@ -222,6 +195,28 @@ private struct PickyToolCallPanelContent: View {
         .onChange(of: entry.status) { old, new in
             if old == .running, new != .running, result.state != .loading { result.retry() }
         }
+        .onChange(of: result.state) { _, state in
+            // A call that just finished can be missing from the session file for a moment.
+            guard state == .pending, entry.status != .running, pendingRetries < Self.pendingRetryLimit else { return }
+            pendingRetries += 1
+            pendingRetry?.cancel()
+            pendingRetry = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, result.state == .pending else { return }
+                result.retry()
+            }
+        }
+        .onDisappear { pendingRetry?.cancel() }
+    }
+
+    private var isWaitingForPendingRetry: Bool {
+        result.state == .pending && entry.status != .running && pendingRetries < Self.pendingRetryLimit
+    }
+
+    private func retry() {
+        pendingRetries = 0
+        result.retry()
+        if arguments.state != .ready { arguments.retry() }
     }
 
     private var loading: some View {
@@ -237,16 +232,37 @@ private struct PickyToolCallPanelContent: View {
     /// cannot be read, it says the preview is all there is.
     @ViewBuilder private var sourceNote: some View {
         switch result.state {
-        case .unavailable, .unsupported, .failed, .sourceChanged:
-            Text(L10n.t(tool.resultPreviewTruncated == true
-                        ? "hud.toolHistory.detail.storedPreviewTruncated" : "hud.toolHistory.detail.storedPreview"))
-                .font(PickyHUDTypography.status)
-                .foregroundStyle(DS.Colors.textTertiary)
-        case .idle, .loading, .pending where entry.status != .running:
+        case .idle, .loading:
             loading
-        default:
+        case .pending where entry.status == .running:
+            EmptyView()
+        case .pending where isWaitingForPendingRetry:
+            loading
+        case .pending, .unavailable, .failed:
+            storedPreviewNote(retryable: true)
+        case .unsupported, .sourceChanged:
+            // A changed conversation keeps its reads closed; the tool history window reopens it.
+            storedPreviewNote(retryable: false)
+        case .ready:
             EmptyView()
         }
+    }
+
+    private func storedPreviewNote(retryable: Bool) -> some View {
+        HStack(spacing: DS.Spacing.space1) {
+            Text(L10n.t(tool.resultPreviewTruncated == true
+                        ? "hud.toolHistory.detail.storedPreviewTruncated" : "hud.toolHistory.detail.storedPreview"))
+                .foregroundStyle(DS.Colors.textTertiary)
+            if retryable {
+                Text(verbatim: "·").foregroundStyle(DS.Colors.textTertiary).accessibilityHidden(true)
+                Button(action: retry) {
+                    Text(L10n.t("hud.toolHistory.detail.retry")).foregroundStyle(DS.Colors.accentText)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+            }
+        }
+        .font(PickyHUDTypography.status)
     }
 
     /// "No output" is only said once the original was read; a preview can be empty for other reasons.
@@ -277,7 +293,8 @@ private struct PickyToolCallPanelContent: View {
                     .layoutPriority(1)
             }
             if let path = card.openablePath, [.read, .write, .edit].contains(card.icon) {
-                PickyToolCallOpenFileButton(path: path, label: L10n.t("hud.toolCall.panel.openFile")).fixedSize()
+                PickyToolCallOpenFileButton(path: path, workingDirectory: workingDirectory,
+                                            label: L10n.t("hud.toolCall.panel.openFile")).fixedSize()
             }
             Spacer(minLength: DS.Spacing.space2)
             if entry.status == .running {
@@ -343,7 +360,7 @@ private struct PickyToolCallPanelContent: View {
             Text(PickyToolCallCardText.note(note)).foregroundStyle(DS.Colors.textTertiary)
             if case let .outputTrimmed(_, path?) = note {
                 Text(verbatim: "·").foregroundStyle(DS.Colors.textTertiary).accessibilityHidden(true)
-                PickyToolCallOpenFileButton(path: path, label: L10n.t("hud.toolCall.note.openLog"))
+                PickyToolCallOpenFileButton(path: path, workingDirectory: workingDirectory, label: L10n.t("hud.toolCall.note.openLog"))
             }
         }
         .font(PickyHUDTypography.status)
@@ -392,13 +409,15 @@ struct PickyToolCallCodeBox<Content: View>: View {
 
 struct PickyToolCallOpenFileButton: View {
     let path: String
+    /// The session's folder, which relative paths are written from.
+    var workingDirectory: String?
     let label: String
     @State private var failed = false
 
     var body: some View {
         Button {
-            let url = URL(fileURLWithPath: path)
-            failed = !FileManager.default.fileExists(atPath: path) || !NSWorkspace.shared.open(url)
+            let url = PickyToolHistoryFilePathPolicy.urlToOpen(for: path, workingDirectory: workingDirectory)
+            failed = url.map { !FileManager.default.fileExists(atPath: $0.path) || !NSWorkspace.shared.open($0) } ?? true
         } label: {
             Text(failed ? L10n.t("hud.toolHistory.file.unavailable") : label)
                 .foregroundStyle(failed ? DS.Colors.textTertiary : DS.Colors.accentText)
@@ -411,6 +430,8 @@ struct PickyToolCallOpenFileButton: View {
 /// The call's output, file, diff, or list, drawn for a 600pt panel.
 struct PickyToolCallPanelBody: View {
     let card: PickyToolCallCard
+    /// The session's folder, for an image read by a relative path.
+    var workingDirectory: String?
 
     static var codeFont: Font { .system(size: PickyHUDTypography.Size.status, design: .monospaced) }
     /// Past this many lines the panel stops drawing; copying and the tool history keep the rest.
@@ -451,7 +472,7 @@ struct PickyToolCallPanelBody: View {
         case let .diff(lines):
             diff(lines)
         case let .image(path):
-            PickyToolCallImage(path: path)
+            PickyToolCallImage(path: path, workingDirectory: workingDirectory)
         case let .checklist(items):
             VStack(alignment: .leading, spacing: DS.Spacing.space2) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
@@ -567,6 +588,7 @@ struct PickyToolCallPanelBody: View {
 /// The image a read call looked at, read from disk once. Temporary screenshots are often gone by now.
 private struct PickyToolCallImage: View {
     let path: String
+    let workingDirectory: String?
     @State private var image: NSImage?
     @State private var missing = false
 
@@ -577,7 +599,7 @@ private struct PickyToolCallImage: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous))
-                PickyToolCallOpenFileButton(path: path, label: L10n.t("hud.toolCall.panel.openFile"))
+                PickyToolCallOpenFileButton(path: path, workingDirectory: workingDirectory, label: L10n.t("hud.toolCall.panel.openFile"))
                     .font(PickyHUDTypography.status)
             } else if missing {
                 Text(L10n.t("hud.toolCall.panel.fileMissing"))
@@ -586,8 +608,8 @@ private struct PickyToolCallImage: View {
             }
         }
         .task(id: path) {
-            let path = path
-            let data = await Task.detached(priority: .userInitiated) { FileManager.default.contents(atPath: path) }.value
+            let resolved = PickyToolHistoryFilePathPolicy.urlToOpen(for: path, workingDirectory: workingDirectory)?.path
+            let data = await Task.detached(priority: .userInitiated) { resolved.flatMap(FileManager.default.contents(atPath:)) }.value
             image = data.flatMap(NSImage.init(data:))
             missing = image == nil
         }

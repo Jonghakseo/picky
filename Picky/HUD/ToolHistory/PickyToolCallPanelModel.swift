@@ -21,6 +21,8 @@ final class PickyToolCallPanelModel: ObservableObject {
     /// Opens the same calls in the tool history window.
     var onOpenHistoryWindow: (() -> Void)?
     private var historyChange: AnyCancellable?
+    /// The last card built for each call, so a redraw that changed nothing in the call does not parse its output again.
+    private var cards: [String: (input: PickyToolCallCardInput, card: PickyToolCallCard)] = [:]
 
     init(sessionID: String, history: PickyToolHistoryViewerModel, selectedID: String) {
         self.sessionID = sessionID
@@ -64,8 +66,41 @@ final class PickyToolCallPanelModel: ObservableObject {
         select(entries[position].id)
     }
 
+    func card(for input: PickyToolCallCardInput, toolCallID: String) -> PickyToolCallCard {
+        if let cached = cards[toolCallID], cached.input == input { return cached.card }
+        let card = PickyToolCallCard.build(name: input.name, arguments: input.arguments, result: input.result,
+                                           details: input.details, failed: input.failed, workingDirectory: input.workingDirectory)
+        cards[toolCallID] = (input, card)
+        return card
+    }
+
     /// Stops every read the panel started.
     func close() {
         history.closeDetails()
+        cards = [:]
+    }
+}
+
+/// What a call's card is built from: the originals once they were read, the session's previews until then.
+struct PickyToolCallCardInput: Equatable {
+    let name: String
+    let arguments: String?
+    let result: String?
+    let details: String?
+    let failed: Bool
+    let workingDirectory: String?
+
+    @MainActor
+    init(tool: PickyToolActivity, entry: PickyToolHistoryEntry, result: PickyToolHistoryDetailModel,
+         arguments: PickyToolHistoryDetailModel, workingDirectory: String?) {
+        let stored = tool.resultPreview ?? (tool.status != "running" ? tool.preview : nil)
+        let ready = result.state == .ready
+        name = tool.name
+        self.arguments = arguments.state == .ready ? arguments.text : tool.argsPreview
+        self.result = ready ? result.text : stored
+        // The daemon sends a question's answer as its structured result, not as details.
+        details = ready ? (tool.name == "ask_user_question" ? result.structuredResult : result.details) : nil
+        failed = entry.status == .failed
+        self.workingDirectory = workingDirectory
     }
 }

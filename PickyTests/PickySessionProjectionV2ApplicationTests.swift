@@ -85,30 +85,45 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(presenter.model?.entries.map(\.id) == ["call-1", "call-2", "call-3"], "Without room beside the card the window opens")
     }
 
-    @Test func activityAfterASlashCommandListsAndOpensTheSameCallsAsItsPanel() throws {
+    @Test func activityAfterASummaryAndASlashCommandListsAndOpensOnlyTheCallsAfterTheSummary() throws {
+        try assertActivityCallListMatchesPanel(
+            messages: #"[{"id":"u1","kind":"user_text","createdAt":"2026-08-25T00:00:00.000Z","text":"Hi"},{"id":"a0","kind":"agent_activity","createdAt":"2026-08-25T00:00:00.900Z"},{"id":"c1","kind":"command_receipt","createdAt":"2026-08-25T00:00:01.000Z","text":"/review","commandReceipt":{"command":"/review","status":"submitted"}},{"id":"a1","kind":"agent_activity","createdAt":"2026-08-25T00:00:03.000Z"}]"#,
+            tools: #"[{"toolCallId":"t05","name":"read","status":"succeeded","startedAt":"2026-08-25T00:00:00.500Z"},{"toolCallId":"t2","name":"bash","status":"succeeded","startedAt":"2026-08-25T00:00:02.000Z"}]"#,
+            expected: ["t2"]
+        )
+    }
+
+    @Test func slashCommandSentMidTurnDoesNotSplitTheActivityBlock() throws {
+        try assertActivityCallListMatchesPanel(
+            messages: #"[{"id":"u1","kind":"user_text","createdAt":"2026-08-25T00:00:00.000Z","text":"Hi"},{"id":"c1","kind":"command_receipt","createdAt":"2026-08-25T00:00:02.000Z","text":"/steer","commandReceipt":{"command":"/steer","status":"submitted"}},{"id":"a1","kind":"agent_activity","createdAt":"2026-08-25T00:00:04.000Z"}]"#,
+            tools: #"[{"toolCallId":"t1","name":"read","status":"succeeded","startedAt":"2026-08-25T00:00:01.000Z"},{"toolCallId":"t3","name":"bash","status":"succeeded","startedAt":"2026-08-25T00:00:03.000Z"}]"#,
+            expected: ["t1", "t3"]
+        )
+    }
+
+    private func assertActivityCallListMatchesPanel(messages: String, tools: String, expected: [String]) throws {
         let host = ToolCallPanelHostDouble()
         let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage(),
                                       toolHistoryPresenter: ToolHistoryCapturePresenter())
         viewModel.reportSidePanelHost = host
         apply(snapshot(sessionID: "cmd", title: "Cmd", status: .completed, revision: 1, extraProjectionFields:
-            #","piSessionFilePath":"/tmp/cmd.jsonl","messages":[{"id":"u1","kind":"user_text","createdAt":"2026-08-25T00:00:00.000Z","text":"Hi"},{"id":"c1","kind":"command_receipt","createdAt":"2026-08-25T00:00:01.000Z","text":"/review","commandReceipt":{"command":"/review","status":"submitted"}},{"id":"a1","kind":"agent_activity","createdAt":"2026-08-25T00:00:03.000Z"}],"tools":[{"toolCallId":"before","name":"read","status":"succeeded","startedAt":"2026-08-25T00:00:00.500Z"},{"toolCallId":"after","name":"bash","status":"succeeded","startedAt":"2026-08-25T00:00:02.000Z"}]"#), to: viewModel)
+            #","piSessionFilePath":"/tmp/cmd.jsonl","messages":\#(messages),"tools":\#(tools)"#), to: viewModel)
         let card = try #require(viewModel.sessions.first { $0.id == "cmd" })
-        let group = try #require(PickyTurnGrouper.groups(from: card.messages, sessionStatus: .completed)
-            .first { $0.bodyMessages.contains { $0.id == "a1" } })
         let activity = try #require(card.messages.first { $0.id == "a1" })
         let toolStore = PickySessionToolStore()
         toolStore.replace(card.tools)
 
-        let source = PickyActivityCallSource(activity: activity, in: group, sessionID: "cmd", workingDirectory: nil,
+        // The conversation card builds the list this way, whichever turn group the summary sits in.
+        let source = PickyActivityCallSource(activity: activity, sessionID: "cmd", workingDirectory: nil,
                                              toolStore: toolStore, commands: viewModel)
         let listed = card.tools.filter { PickyToolHistoryRenderer.matches(scope: source.scope, tool: $0) }.map(\.toolCallId)
-        #expect(listed == ["after"], "The turn the slash command started holds only the call after it")
-        source.onOpen("after")
+        #expect(listed == expected)
+        source.onOpen(expected[0])
 
         let model = try #require(host.models.last)
         #expect(model.history.scope == source.scope)
-        #expect(model.entries.map(\.id) == ["after"])
-        #expect(model.selectedEntry?.id == "after")
+        #expect(model.entries.map(\.id) == expected)
+        #expect(model.selectedEntry?.id == expected[0])
     }
 
     @Test func toolHistoryReceivesWorkingDirectoryForRelativeFileActions() throws {

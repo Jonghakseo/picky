@@ -729,7 +729,7 @@ struct PickyConversationListView: View {
                         to: message.createdAt
                     ),
                     onTap: { openToolHistory(forAgentActivityID: message.id) },
-                    calls: toolStore.map { PickyActivityCallSource(activity: message, in: group, sessionID: session.id,
+                    calls: toolStore.map { PickyActivityCallSource(activity: message, sessionID: session.id,
                                                                    workingDirectory: session.cwd, toolStore: $0, commands: viewModel) }
                 )
             }

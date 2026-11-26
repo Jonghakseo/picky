@@ -32,6 +32,8 @@ enum PickyToolCallCardText {
         switch fact {
         case let .exitCode(code): [(L10n.t("hud.toolCall.fact.exitCode", Int64(code)), .destructive)]
         case .aborted: [(L10n.t("hud.toolCall.fact.aborted"), .destructive)]
+        case let .timedOut(seconds):
+            [(seconds.map { L10n.t("hud.toolCall.fact.timedOutAfter", Int64($0)) } ?? L10n.t("hud.toolCall.fact.timedOut"), .destructive)]
         case .failed: [(L10n.t("hud.conversation.status.failed"), .destructive)]
         case let .lines(count): [(L10n.t("hud.toolCall.fact.lines", Int64(count)), .secondary)]
         case let .readRange(start, end, total):
@@ -67,6 +69,8 @@ enum PickyToolCallCardText {
         switch note {
         case let .outputTrimmed(skipped, _): L10n.t("hud.toolCall.note.outputTrimmed", Int64(skipped))
         case let .firstMatchesOnly(count): L10n.t("hud.toolCall.note.firstMatchesOnly", Int64(count))
+        case let .firstItemsOnly(count): L10n.t("hud.toolCall.note.firstItemsOnly", Int64(count))
+        case let .lineTooLong(line): L10n.t("hud.toolCall.note.lineTooLong", Int64(line))
         }
     }
 

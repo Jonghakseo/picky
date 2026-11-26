@@ -29,6 +29,8 @@ struct PickyToolCallCard: Equatable {
     enum Fact: Equatable {
         case exitCode(Int)
         case aborted
+        /// `seconds` is the limit the command ran into, when Pi said it.
+        case timedOut(seconds: Int?)
         case failed
         case lines(Int)
         case readRange(start: Int, end: Int, total: Int?)
@@ -55,6 +57,10 @@ struct PickyToolCallCard: Equatable {
         /// Pi kept only the end of the output; the rest is in a log file.
         case outputTrimmed(skippedLines: Int, logPath: String?)
         case firstMatchesOnly(Int)
+        /// A folder listing stopped at its entry limit.
+        case firstItemsOnly(Int)
+        /// The line a read started at is too long to show; Pi sent no text for it.
+        case lineTooLong(line: Int)
     }
 
     enum Body: Equatable {
@@ -137,7 +143,14 @@ extension PickyToolCallCard {
                 .map(homeRelative)
             card.command = command.components(separatedBy: "\n")
             card.title = .text(firstLine(string("title") ?? command))
-            if name.lowercased() == "bash_async" || details["jobId"] != nil {
+            // `runInBackground` returns the finished job inline when it ends inside the sync window.
+            let finishedJob = text.prefixMatch(
+                of: #/\[[^\]\n]+\] (succeeded|failed|timed_out|killed|shutdown)(?: \(exit (-?\d+)\))? in [^\n]*\n?/#
+            )
+            let jobStatus = (details["status"] as? String) ?? finishedJob.map { String($0.output.1) }
+            let runsInBackground = name.lowercased() == "bash_async" || text.hasPrefix("Started background job")
+                || text.hasPrefix("Command is still running after") || details["jobId"] != nil
+            if runsInBackground, finishedJob == nil, jobStatus.map({ ["queued", "running"].contains($0) }) ?? true {
                 card.facts = [.background(run: nil)]
                 card.placeholder = .runsInBackground
                 card.openablePath = details["logPath"] as? String
@@ -145,26 +158,65 @@ extension PickyToolCallCard {
             }
             var exitCode = details["exitCode"] as? Int
             var aborted = false
+            var timedOut = false
+            var timeoutSeconds: Int?
+            var failedWithoutExitCode = false
+            if let finishedJob {
+                exitCode = exitCode ?? finishedJob.output.2.flatMap { Int($0) }
+                switch jobStatus {
+                case "timed_out": timedOut = true
+                case "killed", "shutdown": aborted = true
+                case "failed": failedWithoutExitCode = true
+                default: break
+                }
+                text.removeSubrange(finishedJob.range)
+                var logPath = details["logPath"] as? String
+                if let match = text.firstMatch(of: #/\n*Log: ([^\n]+)\s*$/#) {
+                    logPath = logPath ?? String(match.output.1)
+                    text.removeSubrange(match.range)
+                }
+                if let match = text.prefixMatch(of: #/\((showing the last (\d+) of (\d+) lines)?[^\n]*read the log below for the full output\)\n?/#) {
+                    if let shown = match.output.2.flatMap({ Int($0) }), let total = match.output.3.flatMap({ Int($0) }) {
+                        card.note = .outputTrimmed(skippedLines: max(0, total - shown), logPath: logPath)
+                    }
+                    text.removeSubrange(match.range)
+                }
+                card.openablePath = logPath
+            }
             // A command run from the composer is previewed as `ok: output`, `exit 2: output`, or `cancelled`.
             if userCommand != nil, let match = text.prefixMatch(of: #/(ok|exit (-?\d+)|cancelled)(?::[ ]?|\s*$)/#) {
                 if let code = match.output.2 { exitCode = exitCode ?? Int(code) }
                 aborted = match.output.1 == "cancelled"
                 text.removeSubrange(match.range)
             }
-            // Pi appends the exit status after the trimmed-output notice, so the status comes off first.
-            if let match = text.firstMatch(of: #/\n*Command exited with code (\d+)\s*$/#) {
-                exitCode = exitCode ?? Int(match.output.1)
-                text.removeSubrange(match.range)
-            }
-            if let match = text.firstMatch(of: #/\n*Command aborted\s*$/#) {
-                text.removeSubrange(match.range)
-                aborted = true
+            // Pi appends its status after the trimmed-output notice, and enhanced bash a
+            // `[macOS hint]` after that, so the trailing status lines come off first.
+            while true {
+                if let match = text.firstMatch(of: #/\n*\[macOS hint\][^\n]*\s*$/#) {
+                    text.removeSubrange(match.range)
+                } else if let match = text.firstMatch(of: #/\n*Command exited with code (-?\d+)\s*$/#) {
+                    exitCode = exitCode ?? Int(match.output.1)
+                    text.removeSubrange(match.range)
+                } else if let match = text.firstMatch(of: #/\n*Command aborted\s*$/#) {
+                    text.removeSubrange(match.range)
+                    aborted = true
+                } else if let match = text.firstMatch(of: #/\n*Command timed out after (\d+) seconds[^\n]*\s*$/#) {
+                    timedOut = true
+                    timeoutSeconds = Int(match.output.1)
+                    text.removeSubrange(match.range)
+                } else if let match = text.firstMatch(of: #/\n*Command terminated without an exit code\s*$/#) {
+                    failedWithoutExitCode = true
+                    text.removeSubrange(match.range)
+                } else {
+                    break
+                }
             }
             if let match = text.firstMatch(
                 of: #/\n*\[Showing (?:lines (\d+)-\d+ of \d+|last [^\]]*? of line (\d+))[^\]]*?(?:Full output: ([^\]]+))?\]\s*$/#
             ) {
                 let firstShown = (match.output.1 ?? match.output.2).flatMap { Int($0) } ?? 1
-                let path = match.output.3.map { String($0).trimmingCharacters(in: .whitespaces) }
+                let path = (details["fullOutputPath"] as? String)
+                    ?? match.output.3.map { String($0).trimmingCharacters(in: .whitespaces) }
                 text.removeSubrange(match.range)
                 card.note = .outputTrimmed(skippedLines: max(0, firstShown - 1), logPath: path)
                 if let path { card.openablePath = path }
@@ -175,11 +227,13 @@ extension PickyToolCallCard {
             } else {
                 card.body = .code(lines: lines, firstLineNumber: nil)
             }
-            if aborted {
+            if timedOut {
+                card.facts = [.timedOut(seconds: timeoutSeconds)]
+            } else if aborted {
                 card.facts = [.aborted]
             } else if let exitCode, exitCode != 0 {
                 card.facts = [.exitCode(exitCode)]
-            } else if failed {
+            } else if failed || failedWithoutExitCode {
                 card.facts = [.failed]
             } else if case let .code(lines, _) = card.body {
                 card.facts = [.lines(lines.count)]
@@ -206,6 +260,11 @@ extension PickyToolCallCard {
                 break
             }
             var start = (args["offset"] as? Int).map { max(1, $0) } ?? 1
+            // A first line over Pi's byte limit comes back as a note to the model and no text.
+            if let match = text.firstMatch(of: #/^\s*\[Line (\d+) is [^\]\n]*exceeds [^\]\n]*limit[^\]\n]*\]\s*$/#) {
+                card.note = .lineTooLong(line: Int(match.output.1) ?? start)
+                break
+            }
             var end: Int?
             var total: Int?
             if let match = text.firstMatch(of: #/\n*\[Showing lines (\d+)-(\d+) of (\d+)[^\]]*\]\s*$/#) {
@@ -219,7 +278,8 @@ extension PickyToolCallCard {
             }
             let lines = trimmedTrailing(text)
             if lines.isEmpty {
-                card.facts = [.lines(0)]
+                // No result yet (a read still running) says nothing; an empty original is an empty file.
+                if rawResult != nil { card.facts = [.lines(0)] }
                 break
             }
             card.body = .code(lines: lines, firstLineNumber: start)
@@ -252,6 +312,13 @@ extension PickyToolCallCard {
             card.context = directory(of: path, relativeTo: sessionDirectory)
             card.subject = displayPath(path, relativeTo: sessionDirectory)
             card.openablePath = path
+            if failed {
+                // `EACCES: …`: nothing was written, so the content is not shown as if it had been.
+                card.facts = [.failed]
+                let lines = trimmedLines(text)
+                card.body = lines.isEmpty ? .none : .prose(lines)
+                break
+            }
             let lines = trimmedTrailing(clean(string("content") ?? ""))
             card.body = .code(lines: lines, firstLineNumber: 1)
             card.facts = [.lines(lines.count)]
@@ -269,6 +336,8 @@ extension PickyToolCallCard {
             if let match = text.firstMatch(of: #/\n*\[([^\]\n]*(?:limit reached|Some lines truncated)[^\]\n]*)\]\s*$/#) {
                 if let limit = match.output.1.firstMatch(of: #/(\d+) (?:matches|results) limit reached/#) {
                     card.note = .firstMatchesOnly(Int(limit.output.1) ?? 0)
+                } else if let limit = match.output.1.firstMatch(of: #/(\d+) entries limit reached/#) {
+                    card.note = .firstItemsOnly(Int(limit.output.1) ?? 0)
                 }
                 text.removeSubrange(match.range)
             }
@@ -281,6 +350,10 @@ extension PickyToolCallCard {
                 let grouped = groupedMatches(lines, searchPath: string("path"))
                 card.body = .matches(grouped.matches)
                 card.facts = [.matches(grouped.count)]
+                // Rows then carry only line numbers, so a folder search names its one file above them.
+                if let file = grouped.file, file != fileName(path), !path.isEmpty {
+                    card.subject = displayPath((path as NSString).appendingPathComponent(file), relativeTo: sessionDirectory)
+                }
             } else {
                 card.body = .code(lines: lines, firstLineNumber: nil)
                 card.facts = [.items(lines.count)]
@@ -519,7 +592,7 @@ extension PickyToolCallCard {
     /// like a separator, so a row is split where its prefix is a file the result
     /// names: the searched file itself, or the file of a match row. When every match
     /// is in one file, the file name is said once above the list instead of on every row.
-    static func groupedMatches(_ lines: [String], searchPath: String? = nil) -> (matches: [Match], count: Int) {
+    static func groupedMatches(_ lines: [String], searchPath: String? = nil) -> (matches: [Match], count: Int, file: String?) {
         struct Split { let file: String; let number: String; let text: String; let isMatch: Bool }
         func splits(_ line: String) -> [Split] {
             var result: [Split] = []
@@ -555,7 +628,7 @@ extension PickyToolCallCard {
             return Match(location: files.count == 1 ? split.number : "\(split.file):\(split.number)", text: split.text)
         }
         let count = chosen.filter { $0.split.map { $0.isMatch && known.contains($0.file) } ?? false }.count
-        return (matches, count)
+        return (matches, count, files.count == 1 ? files.first : nil)
     }
 
     static func checklistStatus(_ raw: String?) -> ChecklistItem.Status {

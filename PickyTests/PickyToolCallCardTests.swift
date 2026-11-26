@@ -185,15 +185,17 @@ struct PickyToolCallCardTests {
     }
 
     @Test func listCapsAndEmptyFoldersAreSaidNotListed() {
-        let grep = card("grep", args: ["pattern": "x", "path": "/work/app"], result: "a.ts:1: x\n\n[50.0KB limit reached]")
+        let grep = card("grep", args: ["pattern": "x", "path": "/work/app/src"], result: "a.ts:1: x\n\n[50.0KB limit reached]")
         #expect(grep.note == nil)
         #expect(grep.body == .matches([.init(location: "1", text: "x")]))
+        #expect(grep.subject == "src/a.ts", "A folder search whose matches are all in one file names that file")
         let find = card("find", args: ["pattern": "*.ts"],
                         result: "a.ts\nb.ts\n\n[1000 results limit reached. Use limit=2000 for more, or refine pattern. 50.0KB limit reached]")
         #expect(find.note == .firstMatchesOnly(1000))
         #expect(find.facts == [.items(2)])
         let ls = card("ls", args: ["path": "/work/app"], result: "a/\nb.ts\n\n[500 entries limit reached. Use limit=1000 for more]")
         #expect(ls.facts == [.items(2)])
+        #expect(ls.note == .firstItemsOnly(500))
         let empty = card("ls", args: ["path": "/work/app/empty"], result: "(empty directory)")
         #expect(empty.placeholder == .emptyFolder)
         #expect(empty.facts.isEmpty)
@@ -237,6 +239,72 @@ struct PickyToolCallCardTests {
         let oneFile = card("grep", args: ["pattern": "y", "path": "/work/app/2026-11-26-notes.md"],
                            result: "2026-11-26-notes.md-3- intro\n2026-11-26-notes.md:4: y")
         #expect(oneFile.body == .matches([.init(location: "3", text: "intro"), .init(location: "4", text: "y")]))
+        #expect(oneFile.subject == "2026-11-26-notes.md")
+    }
+
+    @Test func backgroundCommandThatFinishedInsideTheWaitShowsItsOutputAndExitCode() {
+        let done = card("bash", args: ["command": "pnpm lint", "runInBackground": true],
+                        result: "[b3] succeeded (exit 0) in 1.2s\nall clean\nLog: /tmp/jobs/b3.log",
+                        details: ["jobId": "b3", "status": "succeeded", "exitCode": 0, "logPath": "/tmp/jobs/b3.log"])
+        #expect(done.placeholder == nil)
+        #expect(done.body == .code(lines: ["all clean"], firstLineNumber: nil))
+        #expect(done.facts == [.lines(1)])
+        #expect(done.openablePath == "/tmp/jobs/b3.log")
+        let failed = card("bash", args: ["command": "sed -i s/a/b/ x", "runInBackground": true],
+                          result: "[b4] failed (exit 1) in 80ms\n(showing the last 200 of 900 lines; read the log below for the full output)\n"
+                              + "sed: 1: \"x\": invalid command code x\n\n[macOS hint] Use sed -i ''.\nLog: /tmp/jobs/b4.log",
+                          details: ["jobId": "b4", "status": "failed", "exitCode": 1, "logPath": "/tmp/jobs/b4.log"])
+        #expect(failed.facts == [.exitCode(1)])
+        #expect(failed.body == .code(lines: ["sed: 1: \"x\": invalid command code x"], firstLineNumber: nil))
+        #expect(failed.note == .outputTrimmed(skippedLines: 700, logPath: "/tmp/jobs/b4.log"))
+        // Without details (the call list's preview) the job line alone says it finished.
+        let preview = card("bash", args: ["command": "pnpm lint", "runInBackground": true], result: "[b5] killed in 3.0s\n(no output)\nLog: /tmp/b5.log")
+        #expect(preview.facts == [.aborted])
+        #expect(preview.placeholder == .noOutput)
+        let running = card("bash", args: ["command": "pnpm dev", "runInBackground": true],
+                           result: "Started background job b6 (running) and is still running after 10s: dev\nLog: /tmp/b6.log\nThe result arrives automatically; do not sleep or poll.",
+                           details: ["jobId": "b6", "status": "running", "logPath": "/tmp/b6.log"])
+        #expect(running.placeholder == .runsInBackground)
+        #expect(running.facts == [.background(run: nil)])
+    }
+
+    @Test func commandStatusLinesComeOffTheEndInAnyOrder() {
+        let timedOut = card("bash", args: ["command": "pnpm e2e"],
+                            result: "step 1\n\n[Showing lines 2-3 of 3. Full output: /tmp/pi-bash-9.log]\n\nCommand timed out after 30 seconds. "
+                                + "The shell exited with code 0 after 2 seconds, but background processes it started kept writing output until the timeout.",
+                            details: ["fullOutputPath": "/tmp/pi-bash-9-full.log"], failed: true)
+        #expect(timedOut.facts == [.timedOut(seconds: 30)])
+        #expect(timedOut.body == .code(lines: ["step 1"], firstLineNumber: nil))
+        #expect(timedOut.note == .outputTrimmed(skippedLines: 1, logPath: "/tmp/pi-bash-9-full.log"))
+        let hinted = card("bash", args: ["command": "date -d yesterday"],
+                          result: "date: illegal option -- d\n\nCommand exited with code 1\n\n[macOS hint] BSD date has no -d: use date -v-1d.",
+                          failed: true)
+        #expect(hinted.facts == [.exitCode(1)])
+        #expect(hinted.body == .code(lines: ["date: illegal option -- d"], firstLineNumber: nil))
+        let terminated = card("bash", args: ["command": "./server"], result: "booting\n\nCommand terminated without an exit code", failed: true)
+        #expect(terminated.facts == [.failed])
+        #expect(terminated.body == .code(lines: ["booting"], firstLineNumber: nil))
+    }
+
+    @Test func readFromALineTooLongToShowSaysSoInsteadOfShowingPisNoteAsLineOne() {
+        let card = card("read", args: ["path": "/work/app/dist/min.js", "offset": 4],
+                        result: "[Line 4 is 2.3MB, exceeds 50.0KB limit. Use bash: sed -n '4p' /work/app/dist/min.js | head -c 51200]")
+        #expect(card.note == .lineTooLong(line: 4))
+        #expect(card.body == .none)
+        #expect(card.facts.isEmpty)
+    }
+
+    @Test func readStillRunningWithoutAPreviewStatesNoLineCount() {
+        let card = card("read", args: ["path": "/work/app/a.ts"], result: nil)
+        #expect(card.facts.isEmpty)
+        #expect(card.body == .none)
+    }
+
+    @Test func failedWriteShowsWhyInsteadOfTheContentItDidNotWrite() {
+        let card = card("write", args: ["path": "/etc/hosts", "content": "127.0.0.1 x"],
+                        result: "EACCES: permission denied, open '/etc/hosts'", failed: true)
+        #expect(card.body == .prose(["EACCES: permission denied, open '/etc/hosts'"]))
+        #expect(card.facts == [.failed])
     }
 
     @Test func relativeCdIsTakenFromTheSessionFolder() {

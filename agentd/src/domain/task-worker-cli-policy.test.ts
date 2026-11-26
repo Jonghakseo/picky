@@ -8,8 +8,12 @@ describe("taskWorkerCliRefusal", () => {
     for (const command of [
       "pickle-create", "pickle-abort",
       "pickle-group-create", "pickle-group-add", "pickle-group-remove", "pickle-group-remove-members", "pickle-group-delete",
-      "submit", "ptt", "press", "release", "status",
+      "submit", "ptt", "press", "release",
       "settings-set", "mcp-add", "alarm-add", "alarm-cancel", "alarm-snooze",
+      // Waiting, answering for the user, changing a Pickle's model or queue, accounts, the main conversation, and the Mac's windows.
+      "pickle-wait", "pickle-answer", "pickle-queue", "pickle-model", "usage", "account-list", "account-switch",
+      "stop", "main-new", "main-log", "open",
+      "mcp-remove", "mcp-enable", "mcp-disable", "mcp-scope", "mcp-login", "mcp-logout",
       // Meetings can be read, never recorded, edited, briefed, handed off, or deleted from a worker.
       "meeting-record-start", "meeting-memo", "meeting-memo-set", "meeting-context", "meeting-brief", "meeting-settings", "meeting-handoff", "meeting-delete", "meeting-material-add", "meeting-material-text", "meeting-material-reread", "meeting-material-remove",
     ]) {
@@ -19,7 +23,7 @@ describe("taskWorkerCliRefusal", () => {
 
   it("lets the worker inspect Picky, read meetings, and handle Pickles that already exist", () => {
     for (const command of [
-      "whoami", "pickle-list", "pickle-group-list", "settings-list", "settings-get", "mcp-list", "alarm-list",
+      "whoami", "status", "pickle-list", "pickle-show", "model-list", "pickle-group-list", "settings-list", "settings-get", "mcp-list", "alarm-list",
       "pickle-followup", "pickle-steer", "pickle-rename", "pickle-notify", "pickle-archive", "pickle-unarchive",
       "meeting-list", "meeting-show", "meeting-search", "meeting-transcript", "meeting-actions", "meeting-materials",
     ]) {

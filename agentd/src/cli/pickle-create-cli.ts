@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
 import { createPickleWorktree, PickleWorktreeError, removePickleWorktree, type PickleWorktree, type PickleWorktreeErrorCode } from "../application/pickle-worktree.js";
 import { workingDirectoryProblem } from "../application/working-directory.js";
@@ -5,6 +6,9 @@ import type { EventEnvelope } from "../protocol.js";
 import { loadCliConnection, type PickyCliConnection } from "./connection-loader.js";
 import { awaitTerminalAfterAck, matchExternalEntryAck, matchPickleFinalAnswerForSession, printAck, printWaitResult, type ExternalEntryAck } from "./external-entry.js";
 import { PickyCliConnectionError, PickyCliServerError, sendCommand, sendCommandAndWaitForReply } from "./ws-client.js";
+import type { CliDeps } from "./cli-deps.js";
+import { readStdinText } from "./text-input.js";
+import { createPickleWithRuntimeChoice } from "./pickle-create-model.js";
 
 /** `picky pickle-create`: validation, the optional new worktree, and creation through the external route. */
 
@@ -23,7 +27,10 @@ function fail(message: string, code: number): never {
 export interface PickleCreateOptions {
   json?: boolean;
   instructions?: string;
+  instructionsFile?: string;
   empty?: boolean;
+  model?: string;
+  thinking?: string;
   context?: boolean;
   cwd?: string;
   group?: string;
@@ -35,19 +42,45 @@ export interface PickleCreateOptions {
   notifyMacos?: string;
 }
 
-/** The notification channels the caller chose; an omitted one is left out so the daemon applies the new-Pickle default. */
-type NotificationChoice = { notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean };
+/**
+ * A blank Pickle on the external route: `empty` makes the daemon create it without a first turn. The title and instructions are
+ * placeholders the command's schema requires; a daemon older than `empty` ran them as the Pickle's first prompt.
+ */
+export const EMPTY_PICKLE_PLACEHOLDERS = { type: "createPickleFromExternal", title: "Untitled Pickle", instructions: "(empty pickle session)", empty: true } as const;
 
-export async function runPickleCreate(title: string | undefined, options: PickleCreateOptions, caller: { isMainAgent: boolean }): Promise<void> {
+/** The notification channels the caller chose; an omitted one is left out so the daemon applies the new-Pickle default. */
+export type NotificationChoice = { notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean };
+
+export async function runPickleCreate(title: string | undefined, options: PickleCreateOptions, caller: { isMainAgent: boolean; deps: CliDeps }): Promise<void> {
   if (caller.isMainAgent) fail("The Picky main agent creates Pickles with its pickle_delegation tool (action create), not `picky pickle-create`, so the request stays in the conversation.", 64);
   const group = options.group?.trim();
   if (options.group !== undefined && !group) fail("--group cannot be empty", 64);
   const notifications = notificationChoice(options);
   const worktreeRepo = resolveWorktreeOptions(options);
+  const withRuntimeChoice = options.model !== undefined || options.thinking !== undefined;
+  if (withRuntimeChoice && options.empty) fail("--model and --thinking cannot be combined with --empty: create it empty, then use `picky pickle-model`", 64);
+  options.instructions = await readInstructions(options);
   options.cwd = await resolveCwdOption(options.cwd);
+  if (withRuntimeChoice) return await createPickleWithRuntimeChoice(caller.deps, title, options, { group, worktreeRepo, notifications });
   const connection = await loadCliConnection();
   if (options.empty) return await createEmptyPickle(connection, title, options, group, notifications);
   return await createNamedPickle(connection, title, options, group, worktreeRepo, notifications);
+}
+
+/** `--instructions <text>`, `--instructions -` (standard input), or `--instructions-file <path>`: one source at most. */
+async function readInstructions(options: PickleCreateOptions): Promise<string | undefined> {
+  if (options.instructionsFile !== undefined && options.instructions !== undefined) fail("Pass --instructions or --instructions-file, not both", 64);
+  if (options.instructionsFile !== undefined) {
+    const path = resolvePath(options.instructionsFile);
+    try {
+      return await readFile(path, "utf8");
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      fail(`--instructions-file: cannot read ${path}${code ? ` (${code})` : ""}`, code === "ENOENT" || code === "EISDIR" || code === "ENOTDIR" ? 66 : 1);
+    }
+  }
+  if (options.instructions === "-") return await readStdinText();
+  return options.instructions;
 }
 
 /** Parses a completion-notification flag: on/true or off/false, case-insensitive. */
@@ -91,26 +124,12 @@ async function createEmptyPickle(
   notifications: NotificationChoice,
 ): Promise<void> {
   if (title || options.instructions) fail("--empty cannot be combined with a title or --instructions", 64);
-  const command = {
-    type: "createPickleFromExternal" as const,
-    title: "Untitled Pickle",
-    instructions: "(empty pickle session)",
-    captureContext: options.context !== false,
-    ...(options.cwd ? { cwd: options.cwd } : {}),
-    ...(group ? { group } : {}),
-    ...notifications,
-  };
-  if (!options.wait) {
-    const ack = await sendCommand(connection, command, { matchEvent: matchExternalEntryAck("createPickle") });
-    printAck(ack, options.json, "Created empty Pickle");
-    return;
-  }
-  const { ack, replyText } = await sendCommandAndWaitForReply<ExternalEntryAck>(connection, command, {
-    matchAck: matchExternalEntryAck("createPickle"),
-    afterAck: awaitTerminalAfterAck,
-    matchReply: matchPickleFinalAnswerForSession,
+  // A blank Pickle runs nothing until its first message, so there is no answer to wait for.
+  if (options.wait) fail("--wait cannot be combined with --empty: an empty Pickle runs nothing until its first message. Give it work, then use `picky pickle-wait`", 64);
+  const ack = await sendCommand(connection, { ...EMPTY_PICKLE_PLACEHOLDERS, captureContext: options.context !== false, ...(options.cwd ? { cwd: options.cwd } : {}), ...(group ? { group } : {}), ...notifications }, {
+    matchEvent: matchExternalEntryAck("createPickle"),
   });
-  printWaitResult(ack, replyText, options.json, "Created empty Pickle");
+  printAck(ack, options.json, "Created empty Pickle");
 }
 
 async function createNamedPickle(
@@ -158,7 +177,7 @@ async function createNamedPickle(
   }
 }
 
-async function createWorktreeForCli(repo: string, title: string, options: PickleCreateOptions): Promise<PickleWorktree> {
+export async function createWorktreeForCli(repo: string, title: string, options: PickleCreateOptions): Promise<PickleWorktree> {
   try {
     const worktree = await createPickleWorktree({ repo, title, branch: options.branch?.trim(), base: options.base?.trim() });
     for (const warning of worktree.warnings) process.stderr.write(`picky: ${warning}\n`);
@@ -182,7 +201,7 @@ const WORKTREE_EXIT_CODES: Record<PickleWorktreeErrorCode, number> = {
  * exists. A timeout or a connection dropped mid-flight leaves it unknown, so the worktree stays and
  * the message names it.
  */
-async function rollBackWorktree(worktree: PickleWorktree, error: unknown): Promise<void> {
+export async function rollBackWorktree(worktree: PickleWorktree, error: unknown): Promise<void> {
   const notCreated = error instanceof PickyCliServerError || (error instanceof PickyCliConnectionError && !error.commandSent);
   if (!notCreated) return noteKeptWorktree(worktree, error, "The Pickle may exist");
   try {
@@ -193,16 +212,16 @@ async function rollBackWorktree(worktree: PickleWorktree, error: unknown): Promi
   }
 }
 
-function noteKeptWorktree(worktree: PickleWorktree, error: unknown, reason: string): void {
+export function noteKeptWorktree(worktree: PickleWorktree, error: unknown, reason: string): void {
   if (error instanceof Error) error.message += `. ${reason}, so the worktree ${worktree.path} (branch ${worktree.branch}) was kept; check pickle-list before removing it.`;
 }
 
-function withWorktree(ack: ExternalEntryAck, worktree: PickleWorktree | undefined): ExternalEntryAck {
+export function withWorktree(ack: ExternalEntryAck, worktree: PickleWorktree | undefined): ExternalEntryAck {
   if (!worktree) return ack;
   return { ...ack, worktree: { path: worktree.path, branch: worktree.branch, base: worktree.baseRef } } as ExternalEntryAck;
 }
 
-function worktreeLines(worktree: PickleWorktree | undefined, asJson: boolean | undefined): string[] {
+export function worktreeLines(worktree: PickleWorktree | undefined, asJson: boolean | undefined): string[] {
   if (!worktree || asJson) return [];
   return [`Worktree: ${worktree.path} (branch ${worktree.branch} from ${worktree.baseRef})`];
 }

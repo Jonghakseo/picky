@@ -270,6 +270,15 @@ describe("picky cli", () => {
     const ok = await runCli(["pickle-create", "--empty"]);
     expect(ok.code).toBe(0);
     expect(ok.stdout).toContain("Created empty Pickle (session=pickle-empty-1)");
+    // The daemon is told the Pickle is blank, so it runs nothing until its first message.
+    expect(server.received.at(-1)).toMatchObject({ type: "createPickleFromExternal", empty: true });
+
+    // Nothing runs in a blank Pickle, so there is no answer to wait for.
+    const sentBefore = server.received.length;
+    const waiting = await runCli(["pickle-create", "--empty", "--wait"]);
+    expect(waiting.code).toBe(64);
+    expect(waiting.stderr).toContain("--wait cannot be combined with --empty");
+    expect(server.received).toHaveLength(sentBefore);
   });
 
   it("pickle-create forwards instructions, cwd, captureContext, and trimmed group", async () => {
@@ -1486,5 +1495,27 @@ describe("picky mcp commands", () => {
     expect(list.stdout).toContain("docs\tstate=connected\tscope=all\ttools=2");
     expect(list.stdout).toContain("sentry\tstate=needs-auth\tscope=main\ttools=0");
     expect(list.stdout).toContain("error: Sign-in required");
+  });
+});
+
+describe("picky CLI parity commands", () => {
+  // The command files register themselves on the program; this checks the wiring in cli.ts: --from-main reaches them, and a Task worker's policy applies.
+  it("refuses waits and JSON to the main agent, and Task workers anything but reading", async () => {
+    expect((await runCli(["pickle-wait", "p-1", "--from-main"])).code).toBe(64);
+    expect((await runCli(["--from-main", "status", "--json"])).code).toBe(64);
+    const worker = await runCli(["pickle-answer", "p-1", "yes"], { PICKY_TASK_WORKER: "1" });
+    expect(worker.code).toBe(77);
+    expect(server.received).toEqual([]);
+  }, CLI_SEQUENCE_TIMEOUT_MS);
+
+  it("submit --stdin sends standard input as the text", async () => {
+    server.onCommand("submitMainFromExternal", (command, send) => {
+      send({ type: "externalEntryAck", commandId: (command as { id: string }).id, kind: "submitMain", contextId: "ctx-1" });
+    });
+    const child = execFile(tsxBin, [cliEntry, "submit", "--stdin", "--no-context"], { env: { ...process.env, PICKY_APP_SUPPORT_DIR: appSupportDir } });
+    child.stdin?.end("line one\nline two\n");
+    const code = await new Promise<number | null>((resolve) => child.on("exit", resolve));
+    expect(code).toBe(0);
+    expect(server.received).toEqual([expect.objectContaining({ type: "submitMainFromExternal", text: "line one\nline two", captureContext: false })]);
   });
 });

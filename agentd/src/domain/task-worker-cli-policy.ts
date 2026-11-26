@@ -10,7 +10,10 @@ export const TASK_WORKER_ENV_MARKER = "PICKY_TASK_WORKER";
 const WORKER_ALLOWED_COMMANDS: ReadonlySet<string> = new Set([
   // Inspection.
   "whoami",
+  "status",
   "pickle-list",
+  "pickle-show",
+  "model-list",
   "pickle-group-list",
   "settings-list",
   "settings-get",

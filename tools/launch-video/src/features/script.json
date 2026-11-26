@@ -1,0 +1,75 @@
+{
+  "note": "Words of the four feature films: what the narrator says (vo), what the user says or presses (say, do), and the title card. docs/feature-films.md explains each line and what it rests on. `bar` is the earliest bar a line may start on (1-based, on the music's grid); audio/narrate.py moves a line to a later bar when the one before it runs long. `tts` replaces `vo` for the voice only, to fix a pronunciation.",
+  "films": {
+    "a": {
+      "title": { "ko": "재직증명서 떼는 법" },
+      "answer": { "ko": "말한다." },
+      "doer": { "ko": "Picky" },
+      "chores": [{ "ko": "로그인하고" }, { "ko": "인증 코드 넣고" }, { "ko": "양식 채우고" }],
+      "lines": [
+        { "id": "title", "bar": 1, "vo": { "ko": "재직증명서 떼는 법." } },
+        { "id": "chores", "bar": 2, "vo": { "ko": "로그인하고, 인증 코드 넣고, 양식 채우고." } },
+        { "id": "turn", "bar": 4, "vo": { "ko": "이건 이제 Picky 일이에요. 내 일은 이 한마디." } },
+        { "id": "say", "bar": 6, "say": { "ko": "은행에 낼 재직증명서 한 부 떼 줘" } },
+        { "id": "login", "bar": 9, "vo": { "ko": "로그인은 넣어 둔 인증 정보로 해요. 쓰기 전에 알려 주니까, 싫으면 멈추면 되고요." } },
+        { "id": "code", "bar": 13, "vo": { "ko": "인증 코드도 알아서 넣어요. 비밀번호도 코드도, 대화엔 안 남기고요." } },
+        { "id": "form", "bar": 16, "vo": { "ko": "양식 채우고, 신청하고. PDF는 다운로드 폴더에." } },
+        { "id": "meanwhile", "bar": 21, "vo": { "ko": "그동안 나는요? 쓰던 메모 마저 썼죠." } },
+        { "id": "end", "bar": 23 }
+      ]
+    },
+    "b": {
+      "title": { "ko": "견적서 비교하는 법" },
+      "answer": { "ko": "맡기고 나간다." },
+      "doer": { "ko": "피클" },
+      "chores": [{ "ko": "열어 보고" }, { "ko": "맞춰 보고" }, { "ko": "표로 정리하고" }],
+      "lines": [
+        { "id": "title", "bar": 1, "vo": { "ko": "견적서 비교하는 법." } },
+        { "id": "chores", "bar": 2, "vo": { "ko": "열어 보고, 맞춰 보고, 표로 정리하고." } },
+        { "id": "turn", "bar": 4, "vo": { "ko": "이건 이제 피클 일이에요. 내 일은 이 한마디." } },
+        { "id": "say", "bar": 6, "say": { "ko": "피클로 견적서 세 개 비교해줘" } },
+        { "id": "dock", "bar": 9, "vo": { "ko": "피클은 도크에서 따로 일해요. 나는 쓰던 문서 계속 쓰고요." } },
+        { "id": "more", "bar": 12, "vo": { "ko": "조건이 더 생각나면, 일하는 중에 던지면 돼요." } },
+        { "id": "say-more", "bar": 14, "say": { "ko": "이 조건도 추가해줘. 로고 인쇄 포함 총액" } },
+        { "id": "phone", "bar": 15, "vo": { "ko": "자리를 떠도 돼요. 폰에 알림을 켜 뒀거든요. 피클이 물어볼 게 생기면 폰이 울리고, 거기서 답하면 일은 이어져요." } },
+        { "id": "report", "bar": 19, "vo": { "ko": "돌아오면 비교표가 와 있고요." } },
+        { "id": "meanwhile", "bar": 21, "vo": { "ko": "그동안 나는요? 커피 사 왔죠." } },
+        { "id": "end", "bar": 23 }
+      ]
+    },
+    "c": {
+      "title": { "ko": "회의록 쓰는 법" },
+      "answer": { "ko": "안 쓴다." },
+      "doer": { "ko": "Picky" },
+      "chores": [{ "ko": "받아 적고" }, { "ko": "정리하고" }, { "ko": "할 일 나눠 챙기고" }],
+      "lines": [
+        { "id": "title", "bar": 1, "vo": { "ko": "회의록 쓰는 법." } },
+        { "id": "chores", "bar": 2, "vo": { "ko": "받아 적고, 정리하고, 할 일 나눠 챙기고." } },
+        { "id": "turn", "bar": 4, "vo": { "ko": "이건 이제 Picky 일이에요. 내 일은 이 버튼 하나." } },
+        { "id": "do", "bar": 6, "do": { "ko": "기록 시작" } },
+        { "id": "record", "bar": 9, "vo": { "ko": "회의방에 봇은 안 불러요. Mac에서 바로 기록하니까요." } },
+        { "id": "notes", "bar": 13, "vo": { "ko": "끝내면 요약, 정한 것, 할 일이 정리돼 있어요." } },
+        { "id": "handoff", "bar": 16, "vo": { "ko": "할 일은 골라서 피클에게 맡겨요. 회의 내용을 들고 가서, 이어서 하더라고요." } },
+        { "id": "meanwhile", "bar": 21, "vo": { "ko": "그동안 나는요? 회의만 했죠." } },
+        { "id": "end", "bar": 23 }
+      ]
+    },
+    "d": {
+      "title": { "ko": "PR 챙기는 법" },
+      "answer": { "ko": "켜 둔다." },
+      "doer": { "ko": "피클" },
+      "chores": [{ "ko": "CI 확인하고" }, { "ko": "리뷰 반영하고" }, { "ko": "다시 올리고" }],
+      "lines": [
+        { "id": "title", "bar": 1, "vo": { "ko": "PR 챙기는 법." } },
+        { "id": "chores", "bar": 2, "vo": { "ko": "CI 확인하고, 리뷰 반영하고, 다시 올리고." } },
+        { "id": "turn", "bar": 4, "vo": { "ko": "이건 이제 피클 일이에요. 내 일은 이 스위치 하나." } },
+        { "id": "do", "bar": 6, "do": { "ko": "이 PR 자동관리" } },
+        { "id": "ci", "bar": 9, "vo": { "ko": "CI가 깨지면, 그 PR을 올린 피클한테 넘어가요. 고쳐서 다시 올리죠." } },
+        { "id": "review", "bar": 13, "vo": { "ko": "리뷰가 달려도요. 반영하고, 답글까지 달아요." } },
+        { "id": "style", "bar": 16, "vo": { "ko": "어디까지 맡길지는 내가 정해요. 물어보고 하게, 알아서 하게, 병합까지 하게." } },
+        { "id": "meanwhile", "bar": 21, "vo": { "ko": "그동안 나는요? 다음 걸 만들었죠." } },
+        { "id": "end", "bar": 23 }
+      ]
+    }
+  }
+}

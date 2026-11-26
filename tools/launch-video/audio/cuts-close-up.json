@@ -1,0 +1,57 @@
+{
+  "source": "public/audio/candidates/calm/4-close-up-105bpm.mp3",
+  "track": "Close Up, Michael Ramir C. (Mixkit Stock Music Free License)",
+  "bpm": 105,
+  "firstBar": 0.084,
+  "structure": [
+    {
+      "bars": "1..8",
+      "from": 0.084,
+      "what": "A: a light groove with hats; bar 8 is a fill without them"
+    },
+    {
+      "bars": "9..16",
+      "from": 18.37,
+      "what": "B: the bass fills in; bar 16 is a fill"
+    },
+    {
+      "bars": "17..24",
+      "from": 36.655,
+      "what": "breakdown: no hats, a melodic middle; bars 23 and 24 build"
+    },
+    {
+      "bars": "25..32",
+      "from": 54.941,
+      "what": "quiet, opened by a crash; bars 31 and 32 build"
+    },
+    {
+      "bars": "33..40",
+      "from": 73.227,
+      "what": "E: B again with the melody on top; bar 40 is the last fill"
+    },
+    {
+      "bars": "41",
+      "from": 91.513,
+      "what": "the composed ending: the music stops on the bar line and its tail is gone by about 92.8"
+    }
+  ],
+  "edits": {
+    "24bar": {
+      "length": 57.5,
+      "note": "The bed of every feature film: A and B untouched, then E in place of the breakdown and the quiet section, into the track's own ending. One splice, at bar 17 (36.57 s). Each piece starts 8 ms before its bar line so the fade-in ends as the attack begins. The last fill runs through bar 24 and the music stops at 54.86 s, where the end card's answer lands; the tail is gone by about 56.2 s.",
+      "pieces": [
+        {
+          "at": 0.0,
+          "from": 0.076,
+          "length": 36.5714
+        },
+        {
+          "at": 36.5714,
+          "from": 73.2189,
+          "length": 20.9286
+        }
+      ]
+    }
+  },
+  "note": "105 BPM by autocorrelation of the onset envelope over 32, 64, and 96 beats. firstBar is where the downbeat's attack starts (the click of the kick and the hat); the kick's low end swells about 55 ms later, so audio/cut.py, which times kicks by their low end, reports them that much after the grid. Sections change exactly every 8 bars from there."
+}

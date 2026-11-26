@@ -1,6 +1,6 @@
 # Launch video
 
-The Picky launch film (60 s and a 20 s cut, Korean and English), built in code with [Remotion](https://www.remotion.dev). It is not a screen recording. Real 4K shots of Picky running in a macOS VM are joined by a camera, a drawn pointer, type, music and sound effects. The concept, look, and shot-by-shot plan are in [docs/brief.md](docs/brief.md); read it before changing a scene. Four narrated feature films, one feature each, are planned on the same project and look: their scripts and what is real, rendered, or drawn in each are in [docs/feature-films.md](docs/feature-films.md). None of them is built yet.
+The Picky launch film (60 s and a 20 s cut, Korean and English), built in code with [Remotion](https://www.remotion.dev). It is not a screen recording. Real 4K shots of Picky running in a macOS VM are joined by a camera, a drawn pointer, type, music and sound effects. The concept, look, and shot-by-shot plan are in [docs/brief.md](docs/brief.md); read it before changing a scene. Four narrated feature films, one feature each, are planned on the same project and look: their scripts and what is real, rendered, or drawn in each are in [docs/feature-films.md](docs/feature-films.md). Their words, narration, and music bed exist (the last four rows below); no film is built yet.
 
 This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 
@@ -21,6 +21,10 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 | `audio/cut.py`, `audio/cuts.json` | Cuts the music beds out of the chosen track on bar lines and checks the splices. The map of which bars play when is the JSON. |
 | `public/audio/` | Music candidates and the chosen track. Git-ignored; the licence and measurements are in the brief. |
 | `public/fonts/` | Paperlogy, fetched by `studio/fonts.sh`. Git-ignored. |
+| `src/features/script.json` | The feature films' words: what the narrator says, what the user says or presses, the title cards, and the bar each line starts on. |
+| `audio/narrate.py` | Records the feature films' narration with ElevenLabs, one file per line, into `public/audio/narration/` (git-ignored). Reads the key from `ELEVENLABS_API_KEY`. |
+| `audio/cuts-close-up.json` | The feature films' music: the bar map of the chosen track and its 24-bar edit, cut with `audio/cut.py --map cuts-close-up.json`. |
+| `audio/preview.py` | Lays a voice's takes on the music's bars: a sound-only preview of each feature film and each line's start time, under `build/launch-video/review/feature-films/`. |
 
 Everything generated goes to `build/launch-video/` (git-ignored): `music/` for the cut beds, `out/` for renders, `review/` for contact sheets, `studio/` for the VM's state and logs.
 

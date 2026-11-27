@@ -335,6 +335,43 @@ struct PickyMainAgentIdentityStoreTests {
         try await eventually("synchronized") { fixture.identity.syncState == .synchronized }
     }
 
+    @Test func missedAcknowledgementIsResentWithoutReportingFailure() async throws {
+        let fixture = try await makeSyncFixture(connected: true)
+        defer { fixture.cleanup() }
+        var reportedFailure = false
+        let observer = fixture.identity.$syncState.sink { if case .failed = $0 { reportedFailure = true } }
+        defer { observer.cancel() }
+        let timedOut = PickyAgentClientRouterError.commandAcknowledgementTimedOut(commandId: "cmd")
+
+        try await fixture.identity.save(name: "루미")
+        try await fixture.sender.waitForCalls(1)
+        fixture.sender.complete(0, with: timedOut)
+        try await fixture.sender.waitForCalls(2)
+        fixture.sender.complete(1, with: timedOut)
+        try await fixture.sender.waitForCalls(3)
+        fixture.sender.complete(2)
+        try await eventually("synchronized") { fixture.identity.syncState == .synchronized }
+        #expect(!reportedFailure)
+        #expect(fixture.sender.names == ["루미", "루미", "루미"])
+    }
+
+    @Test func acknowledgementMissedOnEverySendIsReportedForManualRetry() async throws {
+        let fixture = try await makeSyncFixture(connected: true)
+        defer { fixture.cleanup() }
+        let timedOut = PickyAgentClientRouterError.commandAcknowledgementTimedOut(commandId: "cmd")
+
+        try await fixture.identity.save(name: "루미")
+        for index in 0..<3 {
+            try await fixture.sender.waitForCalls(index + 1)
+            fixture.sender.complete(index, with: timedOut)
+        }
+        try await eventually("failed") {
+            if case .failed = fixture.identity.syncState { return true }
+            return false
+        }
+        #expect(fixture.sender.names.count == 3)
+    }
+
     @Test func reconnectDuringASendWaitsForItToSettleThenResendsOnTheNewConnection() async throws {
         let fixture = try await makeSyncFixture(connected: true)
         defer { fixture.cleanup() }

@@ -67,7 +67,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             do {
                 if let rejection = try await self.hudAgentClientRouter.sendAwaitingError(
                     PickyCommandEnvelope(type: .setMainAgentDisplayName, mainAgentDisplayName: name),
-                    timeout: 5.0,
+                    timeout: 15.0,
                     requireAcknowledgement: true
                 ) {
                     return PickyAgentClientRouterError.bridgeCommandRejected(rejection.message)

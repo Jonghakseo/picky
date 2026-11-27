@@ -100,20 +100,43 @@ studio/vm.sh push                 # studio/assets -> ~/Studio/assets
 # the guest shows a password window, answered over VNC:
 studio/vm.sh ssh "echo admin | sudo -S -p '' launchctl asuser \$(id -u) security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /Users/admin/Studio/portal-tls/ca.pem" &
 studio/vm.sh ssh "grep -q haneulshop /etc/hosts || echo '127.0.0.1 gw.haneulshop.example' | sudo tee -a /etc/hosts"
-studio/vm.sh ssh '~/Studio/assets/portal/start.sh ko'     # again after every vm.sh up
+studio/vm.sh ssh '~/Studio/assets/portal/start.sh ko --think 900'     # again after every vm.sh up, and after vm.sh clock
 ```
+
+`--think <ms>` holds the answer to the sign-in, one-time code, and issue requests that long, so the filled-in page stays on screen for a shot. Start the portal after `vm.sh clock`: Node keeps the time zone it started with, and the portal's dates would be a day off.
 
 Chrome goes into the guest from Google's stable disk image, starts with `--no-first-run --no-default-browser-check`, and gets remote debugging turned on at `chrome://inspect/#remote-debugging` over VNC. The login goes into Picky's Vault with `picky vault-add "하늘상점 그룹웨어" --kind login --host gw.haneulshop.example --username doki.kim --note ...` (the password on standard input), and its one-time code is added on the Hub's Vault page from the setup key. Before each take: `curl -sS https://gw.haneulshop.example/__reset`, empty `~/Downloads`, `picky main-new`, close the extra tabs.
 
-Found on 2026-11-26 (Picky 0.23.6, Chrome 158):
+Found on 2026-11-26 and 27 (Picky 0.23.6, Chrome 158):
 
-- A request sent with `picky submit` makes the Vault ask in a question card instead of showing its countdown notice: a turn started from the CLI counts as text from outside (`docs/vault-implementation.md` 5.1). A spoken or typed request gets the countdown. To shoot it, open the Hub conversation (`picky open conversation`), paste the sentence, press Return, and close the Hub; the answer then stays in the Hub and no bubble appears beside the pointer.
-- What Picky fills in from the screen comes from the request's screenshot. Keep other windows off the memo. One take in five still read the bank's name wrong (모아은행, its name then, as 보아은행): look at the issued page before keeping a take.
-- Quick Input did not open from VNC key presses (two Control presses).
-- Chrome offers to save the password once the Vault has typed it, and its download list keeps earlier takes' files. Decline the first for good and clear the second before shooting.
+- How the request is sent decides what the screen shows, so pick the way by the shot:
+
+  | Sent with | The Vault | The answer |
+  |---|---|---|
+  | Quick Input (typed) | countdown notice, 5 s | bubble beside the pointer |
+  | The debug CLI inside the app (`Contents/Resources/agentd/dist/debug-cli.js text '<sentence>' --execute`, run with the bundled Node) | countdown notice | no bubble: text injected this way is not shown beside the pointer |
+  | `picky submit` | a question card to answer: a turn started from the CLI counts as text from outside (`docs/vault-implementation.md` 5.1) | bubble beside the pointer |
+
+- Quick Input (two Control presses, 0.06 s each, 0.15 s apart) and Push-to-Talk open from VNC only while Picky is the active app. With another app in front, nothing happens; whether a real keyboard behaves the same was not checked. To open Quick Input over another app, make Picky active without opening a window and press the keys right after. The other app's window is then drawn inactive in those frames. `open -a Picky` would bring the Hub up instead.
+
+  ```swift
+  // swiftc -O act.swift -o /tmp/act, then: studio/vm.sh gui /tmp/act
+  import AppKit
+  if let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.jonghakseo.picky").first {
+    print(app.activate(options: [.activateAllWindows]))
+  }
+  ```
+
+- `picky ptt press` shows the listening state (amber pointer, the "this screen goes with the next request" pill) although the guest has no microphone and the voice input fails at once.
+- What Picky fills in from the screen comes from the request's screenshot. Keep other windows off the memo. One run in eight read the bank's name wrong (모아은행, its name then, as 보아은행): look at the issued page before keeping a take.
+- Chrome offers to save the password once the Vault has typed it. In the Korean VM the offer is turned off in Chrome's password manager settings (a user setting, not a policy).
+- Chrome's download list keeps earlier takes' files. Clear it at `chrome://downloads` before each take and look at the empty page: with the automation banner showing, **Clear all** sits 46 points lower (1865, 202).
 - After Chrome restarts, its first connection shows the remote debugging prompt and brings Chrome in front of the app in use.
-- macOS tips notifications arrive mid-take. Turn them off first.
-- Filling the one-time code and submitting it take under half a second, so snaps 0.4 s apart miss the filled field.
+- A click by Picky leaves the link's address in Chrome's status bar at the bottom left. It is real and stays in the shots after the download.
+- macOS tips notifications arrived mid-take. They are turned off in the Korean VM (System Settings, Notifications, Tips).
+- Two VNC clicks less than 0.6 s apart are a double click and select a word. Click an inactive window's title bar first, then its content once.
+- `vnc.py` cannot scroll, so the lower part of a long page (the Hub's settings) cannot be reached.
+- The guest's Chrome has `DefaultBrowserSettingEnabled = 0` in its preferences, so `chrome://` pages say the browser is managed. The portal's pages and the download bubble do not show it.
 - AppleScript from SSH opens a permission window in the guest and hangs for a minute. Do not use it.
 
 ## Render

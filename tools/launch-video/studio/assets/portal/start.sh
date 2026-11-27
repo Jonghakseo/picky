@@ -2,7 +2,7 @@
 # Runs the portal in the guest on https://gw.haneulshop.example (127.0.0.1:443)
 # with the Node inside Picky.app. Stops one already running first.
 #
-#   ~/Studio/assets/portal/start.sh [ko|en] [--no-otp]
+#   ~/Studio/assets/portal/start.sh [ko|en] [--no-otp] [--think <ms>]
 # Needs ~/Studio/portal-tls/{gw.pem,gw-key.pem} (made by tls.sh on the host)
 # and "127.0.0.1 gw.haneulshop.example" in /etc/hosts. Log: ~/Studio/portal-data/access.log
 set -eu

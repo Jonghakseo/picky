@@ -9,10 +9,14 @@
 //
 //   node server.mjs --cert tls/gw.pem --key tls/gw-key.pem [--port 443] [--lang ko|en]
 //                   [--data <dir>] [--no-otp] [--chrome <path>|none] [--user <name>]
+//                   [--think <ms>]
 //   node server.mjs --totp        print the current OTP code and exit
 //
 // In the guest, start.sh runs it on 127.0.0.1:443, which needs root on macOS:
 // it starts under sudo with --user admin and drops to that user once listening.
+//
+// --think <ms> (default 0) holds the answer to the sign-in, OTP, and issue POSTs
+// for that long, so a take keeps the filled-in page on screen before it moves on.
 //
 // Every request leaves one line in <data>/access.log: time, method, path, status,
 // result. Sign-in steps are tagged login-ok, login-fail, otp-ok, otp-fail. The
@@ -45,6 +49,7 @@ function readOptions(argv) {
     otp: true,
     chrome: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     totp: false,
+    think: 0,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
@@ -59,9 +64,11 @@ function readOptions(argv) {
     else if (flag === "--chrome") options.chrome = value();
     else if (flag === "--totp") options.totp = true;
     else if (flag === "--user") options.user = value();
+    else if (flag === "--think") options.think = Number(value());
     else throw new Error(`unknown option ${flag}`);
   }
   if (!["ko", "en"].includes(options.lang)) throw new Error("--lang is ko or en");
+  if (!Number.isFinite(options.think) || options.think < 0) throw new Error("--think is a number of milliseconds");
   return options;
 }
 
@@ -709,6 +716,9 @@ ${row(c.recipient, record.recipient)}
   // --- routing ---
   const protectedOther = new Set(Object.keys(w.otherTitle));
 
+  // Filming only: keeps the page the POST came from on screen a little longer.
+  const think = () => (options.think > 0 ? new Promise((done) => setTimeout(done, options.think)) : undefined);
+
   async function handle(request, response) {
     const url = new URL(request.url, "https://gw.haneulshop.example");
     const path = url.pathname;
@@ -745,6 +755,7 @@ ${row(c.recipient, record.recipient)}
     if (path === "/login") {
       if (method === "POST") {
         const form = await readBody(request);
+        await think();
         if (form.get("username") === ACCOUNT.username && form.get("password") === ACCOUNT.password) {
           if (sid) sessions.delete(sid);
           const next = randomBytes(18).toString("base64url");
@@ -775,6 +786,7 @@ ${row(c.recipient, record.recipient)}
       }
       if (method === "POST") {
         const form = await readBody(request);
+        await think();
         const code = (form.get("code") || "").replace(/\s/g, "");
         if (otpMatches(code)) {
           session.stage = "signed-in";
@@ -809,6 +821,7 @@ ${row(c.recipient, record.recipient)}
     if (path === "/certificates/employment") {
       if (method === "POST") {
         const form = await readBody(request);
+        await think();
         const values = Object.fromEntries(form);
         const purpose = (values.purpose || "").trim();
         const recipient = (values.recipient || "").trim();

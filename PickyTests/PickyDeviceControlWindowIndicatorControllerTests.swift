@@ -308,6 +308,18 @@ struct PickyDeviceControlWindowIndicatorControllerTests {
         #expect(panel.orderedAbove == [1])
     }
 
+    /// A mark's panel reaches 12 pt beyond its window, so for a window right under the menu bar the panel's top lies
+    /// under the menu bar. AppKit moves an ordinary panel down out of the menu bar once it is on screen, and the whole
+    /// mark then sits that much below its window (seen on macOS 27.0 with Chrome right under the menu bar, 2026-11-27).
+    /// This is the one test here on the real panel; it is asked where it would go and never comes on screen.
+    @Test func aMarkWhoseTopLiesUnderTheMenuBarStaysWhereTheLayoutPutIt() throws {
+        let screen = try #require(NSScreen.screens.first)
+        try #require(screen.visibleFrame.maxY < screen.frame.maxY, "needs a display with a menu bar")
+        let panel = PickyDeviceControlWindowIndicatorPanel(model: PickyDeviceControlWindowIndicatorModel(operatorInfo: operatorInfo))
+        let underMenuBar = CGRect(x: screen.visibleFrame.midX - 300, y: screen.visibleFrame.maxY + 12 - 400, width: 600, height: 400)
+        #expect(panel.constrainFrameRect(underMenuBar, to: screen) == underMenuBar)
+    }
+
     @Test func aMovingWindowHidesItsMarkAndTheTimerSpeedsUpUntilItHasStayedPut() {
         let world = World()
         world.frames[1] = window

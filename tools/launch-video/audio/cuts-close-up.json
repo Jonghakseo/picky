@@ -2,6 +2,8 @@
   "source": "public/audio/candidates/calm/4-close-up-105bpm.mp3",
   "track": "Close Up, Michael Ramir C. (Mixkit Stock Music Free License)",
   "bpm": 105,
+  "tempo": 120,
+  "tempoNote": "The feature films play the track at 120 BPM (a bar of 2 s), 14.3% faster than it was recorded: the user found the films' pace a little slow at 105. Mixkit's licence permits modifying a track inside a video. Remove `tempo` to play it as recorded.",
   "firstBar": 0.084,
   "structure": [
     {
@@ -50,7 +52,8 @@
           "from": 73.2189,
           "length": 20.9286
         }
-      ]
+      ],
+      "bars": 24
     }
   },
   "note": "105 BPM by autocorrelation of the onset envelope over 32, 64, and 96 beats. firstBar is where the downbeat's attack starts (the click of the kick and the hat); the kick's low end swells about 55 ms later, so audio/cut.py, which times kicks by their low end, reports them that much after the grid. Sections change exactly every 8 bars from there."

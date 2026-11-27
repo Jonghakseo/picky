@@ -158,11 +158,11 @@ Compositions are `Film-<lang>` and `Cut-<lang>` (60 fps: the 60 second film and 
 
 ## Feature films
 
-Four narrated films of 57.5 seconds, one feature each, on the launch film's stage, type, and camera. Their plan is [docs/feature-films.md](docs/feature-films.md); the code is `src/features/`.
+Four narrated films of 50.5 seconds, one feature each, on the launch film's stage, type, and camera. Their plan is [docs/feature-films.md](docs/feature-films.md); the code is `src/features/`.
 
 ```bash
 cd tools/launch-video
-audio/cut.py --map cuts-close-up.json                 # the music bed, once
+audio/cut.py --map cuts-close-up.json                 # the music bed, once, and again after its tempo changes
 audio/narrate.py --voice <voice id> --name han        # the narration, with ELEVENLABS_API_KEY set; records only changed lines
 audio/preview.py --name han                           # sound-only previews, and the cue sheet src/features/cues.ko.json
 studio/feature.sh --draft a b c d                     # 30 fps drafts into build/launch-video/out/feature-<film>-ko-draft.mp4
@@ -171,7 +171,8 @@ studio/feature.sh                                     # the four masters at 60 f
 
 - Compositions are `Feature-<film>-ko` (60 fps) and `FeatureDraft-<film>-ko` (30 fps), film being `a`, `b`, `c`, or `d`.
 - A line's time comes only from the cue sheet, which `audio/preview.py` writes when its `--name` is the voice named in `script.json`. Do not edit it by hand: change the words in `script.json`, record, and run the preview again.
-- A bar is 240/105 seconds. Lines start on the bar `script.json` gives them, cuts sit on bar lines, shots change on beats, and the answer card arrives on the frame the music stops (bar 25, 54.857 s).
+- The films' tempo is `tempo` in `audio/cuts-close-up.json`: 120 BPM, a bar of 2 seconds, where the track was recorded at 105. `audio/cut.py` cuts the edit at the track's tempo and then plays it faster with its pitch kept, which needs Rubber Band 4.0 (`brew install rubberband`). `audio/preview.py` places the lines on those bars and plays the takes faster by the same rate, as the films do; the cue sheet carries the tempo, the length, and that rate, and the film code reads them from it. To change the tempo, change that one number, then run `cut.py`, `preview.py`, and the render again.
+- Lines start on the bar `script.json` gives them, cuts sit on bar lines, shots change on beats, and the answer card arrives on the frame the music stops (bar 25, 48 s). A film is 50.5 seconds.
 - A film's shots are `public/shots/<lang>/features/<film>/<name>.png`, and `src/features/spec.ts` names them. A reshoot replaces files under the same names; the film needs no edit unless a window moved.
 - A shoot delivers into `features/<film>-shoot/` first. Look at the shots, then copy them into `features/<film>/`.
 - A shot changes on its frame here, not over the launch film's tenth of a second: when a page changes, the overlap showed two pages at once.

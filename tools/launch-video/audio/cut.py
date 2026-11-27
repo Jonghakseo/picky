@@ -7,6 +7,11 @@
 
     tools/launch-video/audio/cut.py            # every edit in cuts.json
     tools/launch-video/audio/cut.py --map cuts-close-up.json   # another track's map (the feature films' bed)
+
+A map may give `tempo`, the BPM its edits are played at when that is not the track's
+own. The edit is cut at the track's tempo, on its bar lines, and then stretched as a
+whole with Rubber Band (the `rubberband` command, pitch kept), so the splices stay where
+they were made. Times in the map are always the track's own.
     tools/launch-video/audio/cut.py 60s-v1
 
 Writes build/launch-video/music/<track>-<edit>.wav (48 kHz) and an mp3 beside
@@ -26,6 +31,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import tempfile
 import warnings
 from pathlib import Path
 
@@ -74,6 +80,19 @@ def render(source: np.ndarray, edit: dict) -> np.ndarray:
             gain[span - fall : span] = np.linspace(1, 0, fall) ** 2
         out[:, offset : offset + span] += (clip * gain)[:, :span]
     return out
+
+
+def at_tempo(audio: np.ndarray, edit: dict, rate: float) -> tuple[np.ndarray, dict]:
+    """The edit played `rate` times faster with its pitch kept, and its pieces' times at that speed."""
+    with tempfile.TemporaryDirectory() as work:
+        before, after = Path(work) / "before.wav", Path(work) / "after.wav"
+        sf.write(before, audio.T, SR, subtype="PCM_24")
+        # -3 is Rubber Band's finer engine; it keeps drum attacks sharper than the default one.
+        subprocess.run(["rubberband", "-q", "-3", "--tempo", f"{rate:.8f}", str(before), str(after)], check=True)
+        stretched, _ = sf.read(after, always_2d=True)
+    played = {**edit, "length": edit["length"] / rate,
+              "pieces": [{**piece, "at": piece["at"] / rate, "length": piece["length"] / rate} for piece in edit["pieces"]]}
+    return stretched.T, played
 
 
 def kick_offsets(audio: np.ndarray, beats: np.ndarray) -> np.ndarray:
@@ -127,10 +146,13 @@ def main(wanted: list[str]) -> None:
         if wanted and name not in wanted:
             continue
         audio = render(source, edit) * HEADROOM
+        tempo = cuts.get("tempo", cuts["bpm"])
+        if tempo != cuts["bpm"]:
+            audio, edit = at_tempo(audio, edit, tempo / cuts["bpm"])
         wav = OUT / f"{stem}-{name}.wav"
         sf.write(wav, audio.T, SR, subtype="PCM_24")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-b:a", "320k", str(wav.with_suffix(".mp3"))], check=True)
-        check(name, audio, edit, 60 / cuts["bpm"])
+        check(name, audio, edit, 60 / tempo)
         print(f"   {wav.relative_to(ROOT)}")
 
 

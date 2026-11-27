@@ -15,6 +15,10 @@ second each line's start in seconds. When <name> is the voice script.json names 
 language, it also writes src/features/cues.<lang>.json, the only place the films read
 their lines' times from: re-record, run this again, and the picture follows.
 
+The films play at the tempo of audio/cuts-close-up.json. When that is faster than the
+track was recorded, the takes are sped up by the same rate with their pitch kept, and
+every time written here is at that speed.
+
 A line starts on the bar script.json gives it. When the line before it is still being
 spoken there, it moves to the next bar line that leaves a breath. Words the user says or
 presses are not spoken: they wait for the line before them and hold one bar. The films'
@@ -36,8 +40,15 @@ PROJECT = HERE.parent
 ROOT = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], cwd=HERE, text=True).strip())
 OUT = ROOT / "build/launch-video/review/feature-films"
 MAP = json.loads((HERE / "cuts-close-up.json").read_text())
+EDIT = MAP["edits"]["24bar"]
 BED = ROOT / "build/launch-video/music/close-up-24bar.wav"
-BAR = 240 / MAP["bpm"]
+# The films run at the map's `tempo` when it gives one: audio/cut.py stretches the bed to
+# it, and the takes are played faster by the same rate here and in the films.
+TEMPO = MAP.get("tempo", MAP["bpm"])
+RATE = TEMPO / MAP["bpm"]
+BAR = 240 / TEMPO
+END_CARD = 2.5  # seconds the answer card stays after the music stops
+LENGTH = round(EDIT["bars"] * BAR + END_CARD, 3)
 BREATH = 0.25  # the least silence between two lines
 VOICE_LUFS, BED_LUFS = -16.0, -23.0
 
@@ -59,8 +70,9 @@ def place(film: dict, takes: dict, film_id: str, lang: str) -> list[dict]:
             while bar_start(bar) < free_at:
                 bar += 1
             start = bar_start(bar)
-            free_at = start + take["seconds"] + BREATH
-            cues.append({"id": line["id"], "bar": bar, "planned": line["bar"], "start": round(start, 3), "seconds": take["seconds"], "text": line["vo"][lang]})
+            seconds = round(take["seconds"] / RATE, 3)
+            free_at = start + seconds + BREATH
+            cues.append({"id": line["id"], "bar": bar, "planned": line["bar"], "start": round(start, 3), "seconds": seconds, "text": line["vo"][lang]})
         else:
             # What the user says or presses is shown, not spoken: it waits for the line before it and holds one bar.
             words = line.get("say", line.get("do", {})).get(lang)
@@ -96,7 +108,7 @@ def spans(take: dict, text: str, start: float, breaks: str) -> list[dict]:
         pieces.append(at)
     written = [piece.strip() for piece in re.split("[" + re.escape(breaks) + ("\\s" if " " in breaks else "") + "]", text) if piece.strip()]
     return [
-        {"at": round(start + offset, 3), "text": written[n] if len(written) == len(pieces) else None}
+        {"at": round(start + offset / RATE, 3), "text": written[n] if len(written) == len(pieces) else None}
         for n, offset in enumerate(pieces)
     ]
 
@@ -131,7 +143,8 @@ def mix(cues: list[dict], takes_dir: Path, film_id: str, out: Path, length: floa
     inputs, graph = [], []
     for n, cue in enumerate(spoken):
         inputs += ["-i", str(takes_dir / f"{film_id}-{cue['id']}.mp3")]
-        graph.append(f"[{n}:a]aresample=48000,adelay={int(cue['start'] * 1000)}:all=1[v{n}]")
+        faster = f"atempo={RATE:.6f}," if RATE != 1 else ""
+        graph.append(f"[{n}:a]aresample=48000,{faster}adelay={int(cue['start'] * 1000)}:all=1[v{n}]")
     voices = "".join(f"[v{n}]" for n in range(len(spoken)))
     bed_gain = BED_LUFS - loudness(BED)
     graph += [
@@ -159,7 +172,7 @@ def main() -> None:
     if not index.exists():
         raise SystemExit(f"No takes named {args.name}. Run audio/narrate.py --name {args.name} first.")
     takes = json.loads(index.read_text(encoding="utf-8"))["lines"]
-    length = MAP["edits"]["24bar"]["length"]
+    length = LENGTH
     OUT.mkdir(parents=True, exist_ok=True)
     sheet_path = OUT / f"cues-{args.name}.json"
     sheet = json.loads(sheet_path.read_text(encoding="utf-8")) if sheet_path.exists() else {}
@@ -168,7 +181,7 @@ def main() -> None:
     film_sheet = None
     if voice.get("name") == args.name:
         film_sheet = json.loads(film_sheet_path.read_text(encoding="utf-8")) if film_sheet_path.exists() else {}
-        film_sheet.update({"note": "Written by audio/preview.py. Seconds from the start of a film; do not edit by hand.", "voice": args.name, "bpm": MAP["bpm"], "length": length})
+        film_sheet.update({"note": "Written by audio/preview.py. Seconds from the start of a film; do not edit by hand.", "voice": args.name, "bpm": TEMPO, "bars": EDIT["bars"], "length": length, "rate": round(RATE, 6)})
         film_sheet.setdefault("films", {})
     for film_id in args.films or list(script):
         if not any(key.startswith(f"{film_id}-") for key in takes):

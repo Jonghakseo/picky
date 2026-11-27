@@ -130,7 +130,7 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 				<MineWords>
 					{mine.keys ? (
 						<div style={{ marginBottom: 30 }}>
-							<HeldKeys t={t} caps={mine.keys.caps} from={mine.keys.from} to={mine.keys.to} show={mine.from + 0.1} />
+							<HeldKeys t={t} caps={mine.keys.caps} from={mine.keys.from} to={mine.keys.to} taps={mine.keys.taps} show={mine.from + 0.1} />
 						</div>
 					) : null}
 					{text.say && mine.say ? <Said t={t} text={text.say} from={mine.say.from} to={mine.say.to} out={at(9) - 0.35} /> : null}

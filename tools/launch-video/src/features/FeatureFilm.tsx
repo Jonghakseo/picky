@@ -5,7 +5,7 @@ import { color, frame, type Lang } from "../lib/design";
 import { ease, track, tween } from "../lib/motion";
 import { Whip } from "../film/kit";
 import { ChoreList } from "./ChoreList";
-import { download, endNote, pressNote } from "./copy";
+import { download } from "./copy";
 import { AnswerCard, HeldKeys, MINE_BOTTOM, MINE_SIZE, MineWords, Pressed, Said, Title, TitleReturn } from "./scenes";
 import { Pointer, Screen, Spotlight } from "./screen";
 import { filmSpec, type Segment, type Sound } from "./spec";
@@ -108,8 +108,8 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 	} else if (t < at(9)) {
 		const pressAt = mine.press;
 		const pointerTravel = pressAt === undefined ? 0 : tween(t, pressAt - 0.7, pressAt - 0.05, 0, 1, ease.inOut);
-		// The name's line sits on MINE_BOTTOM, or on the note's line (about 62 px) when there is one.
-		const nameMiddle = frame.height - MINE_BOTTOM - (pressNote[film] ? 62 : 0) - MINE_SIZE * 0.55;
+		// The name's line sits on MINE_BOTTOM.
+		const nameMiddle = frame.height - MINE_BOTTOM - MINE_SIZE * 0.55;
 		const landX = frame.margin + MINE_SIZE * 2.4;
 		const landY = nameMiddle - 6;
 		scene = (
@@ -123,12 +123,12 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 					) : null}
 					{text.say && mine.say ? <Said t={t} text={text.say} from={mine.say.from} to={mine.say.to} out={at(9) - 0.35} /> : null}
 					{text.press && pressAt !== undefined ? (
-						<Pressed t={t} name={text.press} at={mine.from + 0.05} press={pressAt} note={pressNote[film]?.[lang]} />
+						<Pressed t={t} name={text.press} at={mine.from + 0.05} press={pressAt} />
 					) : null}
 				</MineWords>
 				{pressAt !== undefined ? (
 					<div style={{ position: "absolute", inset: 0, opacity: tween(mineT, 0.2, 0.5, 0, 1) }}>
-						{/* It lands in the middle of the name, which stands for the button; a note under the name lifts it. */}
+						{/* It lands in the middle of the name, which stands for the button. */}
 						<Pointer x={1040 - (1040 - landX) * pointerTravel} y={1000 - (1000 - landY) * pointerTravel} size={44} />
 					</div>
 				) : null}
@@ -156,7 +156,7 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 		);
 	} else {
 		scene = (
-			<AnswerCard t={t - answerAt} title={text.title} answer={text.answer} note={endNote[film][lang]} download={download[lang]} />
+			<AnswerCard t={t - answerAt} title={text.title} answer={text.answer} download={download[lang]} />
 		);
 	}
 

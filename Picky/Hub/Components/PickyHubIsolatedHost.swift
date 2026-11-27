@@ -17,6 +17,8 @@ struct PickyHubIsolatedHost<Content: View>: NSViewRepresentable {
     /// cross-fade). The host is never shown with a SwiftUI animation, which
     /// would also animate its frame.
     var fadesInOnReveal = false
+    /// False while the content is kept but must not be used (a Hub page that is not selected).
+    var isContentEnabled = true
     let content: Content
     /// Declared so SwiftUI updates this host whenever the value changes.
     /// Forwarding `context.environment` as a whole reads no single key, and on
@@ -24,7 +26,12 @@ struct PickyHubIsolatedHost<Content: View>: NSViewRepresentable {
     /// updated again: its page stayed disabled with no dialog on screen.
     @Environment(\.isEnabled) private var isEnabled
 
+    func makeCoordinator() -> PickyHubIsolatedHostActivity {
+        PickyHubIsolatedHostActivity()
+    }
+
     func makeNSView(context: Context) -> NSHostingView<AnyView> {
+        context.coordinator.isEnabled = isEnabled && isContentEnabled
         let host = NSHostingView(rootView: rootView(context))
         // The enclosing graph already sized and placed the content.
         host.sizingOptions = []
@@ -34,6 +41,8 @@ struct PickyHubIsolatedHost<Content: View>: NSViewRepresentable {
     }
 
     func updateNSView(_ host: NSHostingView<AnyView>, context: Context) {
+        let enabled = isEnabled && isContentEnabled
+        if context.coordinator.isEnabled != enabled { context.coordinator.isEnabled = enabled }
         host.rootView = rootView(context)
         let wasHidden = host.isHidden
         host.isHidden = isHidden
@@ -60,10 +69,31 @@ struct PickyHubIsolatedHost<Content: View>: NSViewRepresentable {
     /// and pins the page top-leading already sits where it will end up.
     private func rootView(_ context: Context) -> AnyView {
         AnyView(
-            content
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-                .environment(\.isEnabled, isEnabled)
-                .environment(\.self, context.environment)
+            PickyHubIsolatedHostRoot(
+                activity: context.coordinator,
+                content: content
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+            )
+            .environment(\.self, context.environment)
         )
+    }
+}
+
+/// Whether the hosted content may be used. The content observes this object
+/// rather than reading the value from the root view: on macOS 27 the nested
+/// host sometimes took a new root view that differed only in `.disabled(_:)`
+/// as unchanged, and a Hub page stayed dimmed and dead after it was selected
+/// until the window's key state changed (2026-11, about 1 switch in 500).
+@Observable
+final class PickyHubIsolatedHostActivity {
+    var isEnabled = true
+}
+
+private struct PickyHubIsolatedHostRoot<Content: View>: View {
+    let activity: PickyHubIsolatedHostActivity
+    let content: Content
+
+    var body: some View {
+        content.environment(\.isEnabled, activity.isEnabled)
     }
 }

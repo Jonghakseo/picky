@@ -57,7 +57,8 @@ struct PickyHubRetainedPageHost<Content: View>: View {
                 PickyHubIsolatedHost(
                     isHidden: selectedPage != page,
                     fadesInOnReveal: fadesInSelectedPage,
-                    content: content(page).disabled(selectedPage != page)
+                    isContentEnabled: selectedPage == page,
+                    content: content(page)
                 )
                 .accessibilityHidden(selectedPage != page)
             }

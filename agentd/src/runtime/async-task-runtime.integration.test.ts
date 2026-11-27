@@ -193,6 +193,8 @@ it("preserves a completed Pickle across durable archive accept, closing ACK, and
   await f.supervisor.followUp("session-sdk", "Finish before archive");
   await f.session.waitForIdle(); await f.drainEvents();
   await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
+  // The finished turn's own completion goes out whatever the Pickle's notifications are. The archive must add none.
+  await vi.waitFor(() => expect(f.notifications).toHaveLength(1));
   const before = await f.store.loadReadOnly("session-sdk");
   const from = f.saved.length, v2From = f.projections.length;
   const archive = f.supervisor.setSessionArchived("session-sdk", true, "stopThenArchive", "idle-archive");
@@ -214,7 +216,7 @@ it("preserves a completed Pickle across durable archive accept, closing ACK, and
   expect(f.projections.slice(v2From).every((state) => state.status === "completed")).toBe(true);
   expect(after?.messages).toEqual(before?.messages);
   expect(after?.finalAnswer).toBe(before?.finalAnswer);
-  expect(f.notifications).toEqual([]);
+  expect(f.notifications).toHaveLength(1);
   expect(f.requests).toHaveLength(1);
   console.log("ARCHIVE_PERSISTED_V2", JSON.stringify({ saved: f.saved.slice(from).map((s) => [s.revision, s.status, s.archived, s.asyncControl?.admissionState, s.asyncWorkSummary?.canReleaseRuntime, s.asyncControlJournal?.at(-1)?.result.outcome]), v2: f.projections.slice(v2From).map((s) => [s.revision, s.status, s.archived, s.asyncControl?.admissionState, s.asyncWorkSummary?.canReleaseRuntime]), mutations: f.transactions.slice(v2From).map((set) => set.map((m) => m.type)) }));
 }, 15_000);

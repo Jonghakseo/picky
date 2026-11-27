@@ -3981,13 +3981,15 @@ describe("SessionSupervisor", () => {
     expect(forwarded).toHaveLength(1);
   });
 
-  it("skips forwarding when the per-Pickle bell toggle is off", async () => {
+  it("forwards a completion that asks for no channel when both bells are off, so the Host still learns the Pickle finished", async () => {
+    // The Host ends the meeting actions a Pickle ran when the Pickle's completion reaches it (`MeetingService.pickleCompleted`).
+    // A new Pickle's bells are off by default, and a completion kept here left such an action running for good.
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-pickle-bridge-off-"));
     const sideRuntime = new ManualRuntime();
-    const forwarded: Array<{ sessionId: string }> = [];
+    const forwarded: Array<{ sessionId: string; notifyMainOnCompletion: boolean; notifyMacOSOnCompletion: boolean }> = [];
     const supervisor = new SessionSupervisor(sideRuntime, new SessionStore(dir), {
       forwardPickleCompletionToPrimary: async (request) => {
-        forwarded.push({ sessionId: request.sessionId });
+        forwarded.push({ sessionId: request.sessionId, notifyMainOnCompletion: request.notifyMainOnCompletion, notifyMacOSOnCompletion: request.notifyMacOSOnCompletion });
       },
     });
     await supervisor.load();
@@ -3995,9 +3997,12 @@ describe("SessionSupervisor", () => {
     await supervisor.setNotifyMainOnCompletion(pickle.id, false);
 
     sideRuntime.handle?.emit({ type: "status", status: "completed", summary: "Completed" });
+    await waitUntil(() => forwarded.length === 1);
+    // A terminal status stated again is the same completion.
+    sideRuntime.handle?.emit({ type: "status", status: "completed", summary: "Completed" });
     await waitForRuntimeEvents(supervisor, pickle.id);
 
-    expect(forwarded).toEqual([]);
+    expect(forwarded).toEqual([{ sessionId: pickle.id, notifyMainOnCompletion: false, notifyMacOSOnCompletion: false }]);
   });
 
   it.each(["completed", "failed"] as const)("deliverMainAgentPickleCompletion keeps the Pickle completion reply kind when reporting %s", async (status) => {

@@ -99,7 +99,7 @@ export class PickleCompletionCoordinator {
       notifyMainOnCompletion: session.notifyMainOnCompletion === true,
       notifyMacOSOnCompletion: session.notifyMacOSOnCompletion === true,
     };
-    if (!channels.notifyMainOnCompletion && !channels.notifyMacOSOnCompletion) return;
+    if (!this.hasSomewhereToGo(channels)) return;
     this.channelSnapshots.set(sessionId, channels);
     if (this.notifiedSessionIds.has(sessionId) || this.inFlightSessionIds.has(sessionId)) return;
 
@@ -203,7 +203,7 @@ export class PickleCompletionCoordinator {
       notifyMainOnCompletion: session.notifyMainOnCompletion === true,
       notifyMacOSOnCompletion: session.notifyMacOSOnCompletion === true,
     };
-    if (!channels.notifyMainOnCompletion && !channels.notifyMacOSOnCompletion) return;
+    if (!this.hasSomewhereToGo(channels)) return;
     this.inFlightSessionIds.add(sessionId);
     try {
       const prompt = buildMainAgentPickleCompletionPrompt(session);
@@ -247,6 +247,16 @@ export class PickleCompletionCoordinator {
     } finally {
       this.inFlightSessionIds.delete(sessionId);
     }
+  }
+
+  /**
+   * With a forward wired (every daemon; the Host is at the other end) each completion goes out, also one that asks for no
+   * channel: the Host acts on a finished Pickle by itself (it ends the meeting actions the Pickle ran) before it decides the
+   * channels, and with both off it announces nothing. Without a forward this supervisor delivers to its own main runtime, the
+   * channels are all a completion is for, and one that asks for none stays here.
+   */
+  private hasSomewhereToGo(channels: PickleCompletionChannelSnapshot): boolean {
+    return this.deps.forwardCompletion !== undefined || channels.notifyMainOnCompletion || channels.notifyMacOSOnCompletion;
   }
 
   private async admitExternalCompletion(request: AcceptedExternalPickleCompletion): Promise<void> {

@@ -110,6 +110,16 @@ only it knows: whether the Pickle's card is open (then no banner). A phone never
 announced by a run that loaded an already settled session (a primary start, a lease taken back, a child's own
 load) is not announced again.
 
+A completion goes to the Host also when both of the Pickle's notifications are off (the default for a new
+Pickle), with both destinations false. The Host announces nothing for it, but a finished Pickle is also what
+ends the meeting actions it ran (`MeetingService.pickleCompleted`, called before the router). Until 2026-11-27
+a daemon kept such a completion to itself (two checks: the terminal commit in
+`agentd/src/application/terminal-durable-commit.ts` and the coordinator in
+`agentd/src/application/pickle-completion-coordinator.ts`), and an action handed to a Pickle with the default
+settings stayed In Progress for good. The coordinator alone decides now: it forwards whenever a forward is wired,
+which `agentd/src/bootstrap.ts` does for every daemon. Only a supervisor built without one (it delivers to its
+own main runtime) keeps a completion that asks for no destination.
+
 Daemons inherit the Host's stdout and stderr, whose read end the app holds, so
 their logs reach `Logs/agentd.stdout.log` and `agentd.stderr.log` as before, also
 after a Host restart; the app keeps draining a replaced pipe until EOF. The Host

@@ -64,6 +64,7 @@ stateDiagram-v2
 ```
 
 - 4.7 규칙(모두 Host에서): 녹음은 하나(다른 회의를 시작하려면 `switchRecording`), 회의마다 `generation`(지울 때와 다시 전사할 때 올리고 늦은 보고는 버림), 워커 없으면 `waitingApp`, 원격 출처의 녹음 시작 거절, 할 일은 받는 순간 `handing`, 생성 실패와 Pickle 삭제는 `open`과 `reason`, 다시 정리는 `open` 할 일만 바꿈, 녹음 중 삭제 거절.
+- 맡긴 할 일이 끝나는 길(2026-11-27 수정): Pickle이 끝나면 그 Pickle이 하던 `running` 할 일이 `done`이 된다(`MeetingActions.pickleCompleted`). Pickle의 완료는 완료 알림 두 가지가 모두 꺼져 있어도 Host에 온다(`agentd/src/application/pickle-completion-coordinator.ts`, `docs/per-pickle-daemon-topology.md`). 전에는 알림이 하나라도 켜져 있어야 왔고, 새 Pickle의 기본값은 둘 다 꺼짐이라 맡긴 할 일이 계속 `running`이었다. Host가 명령 없이 할 일을 바꿀 때(Pickle 완료, Pickle 삭제)도 회의의 `updatedAt`을 올린다. 클라이언트는 스냅샷의 `updatedAt`이 가진 사본보다 새로울 때만 회의 상세를 다시 읽기 때문이다(`PickyMeetingStore.loadDetailIfNeeded`, `PickyMeetingHUDController.ensureDetail`). 전에는 올리지 않아서 열어 둔 회의 카드와 Hub가 '진행 중'에 머물렀다. 실제 Host로 도는 테스트는 `agentd/src/host/meeting-handoff-e2e.test.ts`다.
 
 ## 3. 작업 단위와 파일 소유
 

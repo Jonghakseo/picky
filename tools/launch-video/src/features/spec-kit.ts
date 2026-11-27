@@ -36,7 +36,12 @@ export type FilmSpec = {
 	/** Bars 2 to 5, under the chores. */
 	backdrop: Segment;
 	/** Bars 6 to 8: what the user says or presses. */
-	mine: Segment & { keys?: { caps: readonly string[]; from: number; to: number }; say?: { from: number; to: number }; press?: number };
+	mine: Segment & {
+		/** The shortcut's keys: held from `from` to `to`, or with `taps` each struck once at its own time. */
+		keys?: { caps: readonly string[]; from: number; to: number; taps?: readonly number[] };
+		say?: { from: number; to: number };
+		press?: number;
+	};
 	/** Bars 23 and 24: the screen the title returns over, dark again. */
 	closing: Segment;
 	/** Bars 9 to 22, each cut a whip. */

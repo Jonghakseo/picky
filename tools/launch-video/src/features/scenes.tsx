@@ -98,14 +98,28 @@ export const Said: FC<{ t: number; text: string; from: number; to: number; out?:
 	);
 };
 
-/** Keys held while speaking: amber is Picky's shortcut (brief section 6). */
-export const HeldKeys: FC<{ t: number; caps: readonly string[]; from: number; to: number; show: number }> = ({ t, caps, from, to, show }) => (
+/**
+ * Keys held while speaking: amber is Picky's shortcut (brief section 6). With `taps`, each cap is
+ * struck once at its own time instead (Quick Input's two presses of Control).
+ */
+export const HeldKeys: FC<{ t: number; caps: readonly string[]; from: number; to: number; show: number; taps?: readonly number[] }> = ({
+	t,
+	caps,
+	from,
+	to,
+	show,
+	taps,
+}) => (
 	<Keys style={{ opacity: tween(t, show, show + 0.2, 0, 1) }}>
-		{caps.map((cap) => (
-			<Keycap key={cap} held={t >= from && t < to} tone={color.amber}>
-				{cap}
-			</Keycap>
-		))}
+		{caps.map((cap, index) => {
+			const tap = taps?.[index];
+			const held = tap === undefined ? t >= from && t < to : t >= tap && t < tap + 0.14;
+			return (
+				<Keycap key={index} held={held} tone={color.amber}>
+					{cap}
+				</Keycap>
+			);
+		})}
 	</Keys>
 );
 

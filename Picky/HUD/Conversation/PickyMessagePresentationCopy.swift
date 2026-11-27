@@ -17,6 +17,8 @@ extension PickySessionMessage {
         switch code {
         case .sessionCancelledByUser:
             return L10n.t("hud.message.cancelledByUser")
+        case .turnStoppedForMessage:
+            return L10n.t("hud.message.stoppedForMessage")
         case .agentFailedWithoutDetail:
             return L10n.t("hud.message.agentFailed")
         case .sessionPinnedFromIdlePi:

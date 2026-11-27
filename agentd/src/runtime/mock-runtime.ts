@@ -1,3 +1,4 @@
+import type { TurnStopReason } from "../domain/turn-stop-marker.js";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -260,11 +261,11 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
     return { handledSynchronously: false };
   }
 
-  async abort(): Promise<void> {
+  async abort(reason?: TurnStopReason): Promise<void> {
     if (this.disposed) return;
     this.abortCount += 1;
     this.pendingQuestionId = undefined;
-    this.emit({ type: "status", status: "cancelled", summary: "Cancelled by app" });
+    this.emit({ type: "status", status: "cancelled", summary: "Cancelled by app", ...(reason ? { stoppedFor: reason } : {}) });
   }
 
   async dispose(): Promise<void> {

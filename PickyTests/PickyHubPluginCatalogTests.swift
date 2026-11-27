@@ -409,6 +409,27 @@ struct PickyHubPluginCatalogTests {
         #expect(catalog.filtered.map(\.id) == ["picky-cli"])
     }
 
+    @Test func aBundledFeatureIsListedWithTheExtensionsAndSwitchesItsSettingWithoutAReload() async throws {
+        let fixture = try BundledCatalogFixture(plugins: [], features: [PickyBundledFeature.autoDelivery])
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        catalog.selectResourceKind(.extension)
+        let listed = try #require(catalog.filtered.first { $0.id == PickyBundledFeature.autoDelivery })
+        #expect(listed.title == L10n.t("status.extensions.pickyAutoDelivery.title"))
+        #expect(listed.metadata.provider == "Picky")
+        #expect(listed.canInstall && !listed.isInstalled)
+
+        catalog.install(listed)
+        try await waitUntil { catalog.item(id: PickyBundledFeature.autoDelivery)?.isInstalled == true }
+        #expect(fixture.featureSettings.enabled == [PickyBundledFeature.autoDelivery])
+        #expect(!fixture.reload.hasPendingChanges, "A setting needs no plugin reload")
+        #expect(catalog.recommendedItems.contains { $0.id == PickyBundledFeature.autoDelivery }, "Its card is the only place to turn it off")
+
+        catalog.remove(try #require(catalog.item(id: PickyBundledFeature.autoDelivery)))
+        try await waitUntil { catalog.item(id: PickyBundledFeature.autoDelivery)?.isInstalled == false }
+        #expect(fixture.featureSettings.enabled.isEmpty)
+    }
+
     @Test func tabsSplitExtensionsAndSkillsIncludingBundledEntries() throws {
         let fixture = try BundledCatalogFixture(plugins: [.diffReview, .webAccess, .excalidraw])
         defer { fixture.cleanUp() }
@@ -955,6 +976,11 @@ private struct CronCardFixture: View {
 }
 
 @MainActor
+private final class BundledFeatureSettings {
+    var enabled: Set<String> = []
+}
+
+@MainActor
 private struct BundledCatalogFixture {
     let root: URL
     let client: HubPluginFanoutClient
@@ -962,9 +988,12 @@ private struct BundledCatalogFixture {
     let bundled: PickyExtensionsSectionViewModel
     let catalog: PickyHubPluginCatalogViewModel
 
+    /// The setting behind each bundled feature, kept in memory so no test touches the user's settings file.
+    let featureSettings = BundledFeatureSettings()
+
     init(
         plugins: [PickyCuratedPlugin] = [.diffReview], bundledSkills: [String] = ["picky-cli"],
-        installedSources: Set<String> = []
+        installedSources: Set<String> = [], features: [String] = []
     ) throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-catalog-\(UUID().uuidString)")
         let resources = root.appendingPathComponent("Resources")
@@ -978,7 +1007,11 @@ private struct BundledCatalogFixture {
         client = HubPluginFanoutClient()
         reload = PickyPluginReloadController(client: client)
         bundled = PickyExtensionsSectionViewModel(
-            bundleResourceURL: resources, homeURL: root.appendingPathComponent("home")
+            bundleResourceURL: resources, homeURL: root.appendingPathComponent("home"), features: features,
+            featureEnabled: { [featureSettings] in featureSettings.enabled.contains($0) },
+            setFeatureEnabled: { [featureSettings] name, enabled in
+                if enabled { featureSettings.enabled.insert(name) } else { featureSettings.enabled.remove(name) }
+            }
         )
         catalog = PickyHubPluginCatalogViewModel(
             curated: PickyCuratedPluginsViewModel(

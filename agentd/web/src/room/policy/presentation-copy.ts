@@ -20,6 +20,8 @@ export function localizedPresentationText(message: Pick<PickySessionMessage, "pr
   switch (presentation.code) {
     case "sessionCancelledByUser":
       return t("hud.message.cancelledByUser");
+    case "turnStoppedForMessage":
+      return t("hud.message.stoppedForMessage");
     case "agentFailedWithoutDetail":
       return t("hud.message.agentFailed");
     case "sessionPinnedFromIdlePi":

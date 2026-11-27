@@ -314,6 +314,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "core-pending",
     reason: "Mirror of the core setting pickleAgent.autoName, which the primary daemon owns and reads when a Pickle asks for a name. The settings.json copy goes with the other core mirrors (taskModelPresets) when step 1c drops them.",
   }],
+  ["settings:pickleAutoRouteEnabled", {
+    owner: "core-pending",
+    reason: "Mirror of the core setting pickleAgent.autoRoute, which the primary daemon owns and reads when a Pickle's daemon asks how to deliver a message. The settings.json copy goes with the other core mirrors (taskModelPresets) when step 1c drops them.",
+  }],
   ["settings:pickleAutoNameModelPattern", {
     owner: "core-pending",
     reason: "Mirror of the core setting pickleAgent.autoNameModel, which the primary daemon owns and the Pickle naming service reads. The settings.json copy goes with the other core mirrors (taskModelPresets) when step 1c drops them.",

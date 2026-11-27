@@ -1,4 +1,4 @@
-import type { PickyQueueItem, PickyScreenContextAttachment } from "../protocol.js";
+import type { PickyContextPacket, PickyQueueItem, PickyScreenContextAttachment } from "../protocol.js";
 import type { PickyGithubActivityReference } from "../protocol-github-activity.js";
 import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
 
@@ -28,6 +28,21 @@ export interface PendingQueueDelivery extends MaterializedQueueDeliveryIdentity 
   /** The pull request activity this delivery handed over, recorded on its user bubble. Never queued. */
   githubActivity?: PickyGithubActivityReference;
   visualDslLeaseId?: string;
+  /** What the sender gave, kept in memory so the delivery can be sent again after a turn was stopped for a newer message. Never queued or stored. */
+  resend?: { context?: PickyContextPacket; visualDslEnabled: boolean };
+}
+
+export function resendInputs(context: PickyContextPacket | undefined, visualDslEnabled: boolean): NonNullable<PendingQueueDelivery["resend"]> {
+  return context ? { context, visualDslEnabled } : { visualDslEnabled };
+}
+
+/** One queued steer taken back out of the runtime queue, as it has to be sent again. */
+export interface QueuedInputResend {
+  /** The queue item id it had. A message sent again gets a new one. */
+  id?: string;
+  text: string;
+  context?: PickyContextPacket;
+  visualDslEnabled: boolean;
 }
 
 export function queueSubmissionSummary(isCompacting: boolean | undefined, fallback: string): string {
@@ -93,6 +108,27 @@ export function dropAlreadyMaterializedQueueEntries<T extends MaterializedQueueD
     },
     remainingMaterialized: visible.remainingMaterialized,
   };
+}
+
+/**
+ * The steers still waiting in the runtime queue, in queue order, each with what its sender gave. Read in the same tick that
+ * takes them out of the queue, so a steer is in the result exactly when the model has not been given it. An entry without a
+ * delivery record (queued before a restart, or by an extension) keeps its text only.
+ */
+export function queuedSteersToResend(
+  steering: readonly string[],
+  pendingDeliveries: readonly PendingQueueDelivery[],
+  materializedDeliveries: readonly MaterializedQueueDeliveryIdentity[],
+): QueuedInputResend[] {
+  const visible = visibleQueueEntryIndices({ steering, followUp: [] }, pendingDeliveries, materializedDeliveries);
+  const unmatched = pendingDeliveries.filter((entry) => entry.kind === "steering");
+  return visible.steering.map((index) => {
+    const queueText = steering[index]!;
+    const position = unmatched.findIndex((entry) => (entry.queueText ?? entry.text) === queueText || queueTextMatchesUserText(queueText, entry.text));
+    if (position < 0) return { text: extractPickyPromptUserInstruction(queueText) ?? queueText, visualDslEnabled: false };
+    const [entry] = unmatched.splice(position, 1);
+    return { id: entry!.id, text: entry!.text, ...(entry!.resend?.context ? { context: entry!.resend.context } : {}), visualDslEnabled: entry!.resend?.visualDslEnabled === true };
+  });
 }
 
 export function matchPreviousQueueItems(

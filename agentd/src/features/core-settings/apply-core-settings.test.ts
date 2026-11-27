@@ -18,6 +18,7 @@ const stored: CoreSettingsValues = {
   "meetingNotes.model": "",
   "pickleAgent.autoName": true,
   "pickleAgent.autoNameModel": "",
+  "pickleAgent.autoRoute": false,
   "virtualMeeting.model": "",
 };
 

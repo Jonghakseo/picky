@@ -1,3 +1,4 @@
+import { stoppedTurnMarker } from "../domain/turn-stop-marker.js";
 import { shouldIgnoreAsyncCycleTerminal } from "../domain/async-work-aggregate.js";
 import { extractChangedFilesFromExplicitText, extractSessionLinkArtifacts } from "../artifact-store.js";
 import { mergeArtifacts } from "../domain/artifacts.js";
@@ -393,7 +394,8 @@ export class RuntimeEventHandler {
       );
     }
     if (event.status === "cancelled") {
-      await this.dependencies.messageBuilder.recordSystemMessage(sessionId, "Cancelled by user", { presentation: { code: "sessionCancelledByUser" } });
+      const marker = stoppedTurnMarker(event.stoppedFor);
+      await this.dependencies.messageBuilder.recordSystemMessage(sessionId, marker.text, { presentation: marker.presentation });
     }
   }
 

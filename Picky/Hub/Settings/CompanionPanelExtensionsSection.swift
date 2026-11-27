@@ -14,6 +14,25 @@ import SwiftUI
 enum PickyBundledPluginKind: String, Equatable {
     case `extension`
     case skill
+    /// Behavior built into Picky that the user turns on like a plugin. Nothing is copied into
+    /// `~/.pi/agent`: installing it sets a setting, and removing it clears the setting.
+    case feature
+}
+
+/// The features Picky lists among its bundled plugins, and the setting each one switches.
+enum PickyBundledFeature {
+    /// Auto delivery: Picky decides how a message sent to a working Pickle reaches it
+    /// (`pickleAgent.autoRoute`, docs/pickle-input-routing.md).
+    static let autoDelivery = "picky-auto-delivery"
+    static let all = [autoDelivery]
+
+    static func isEnabled(_ name: String, in settings: PickySettings) -> Bool {
+        name == autoDelivery && settings.pickleAutoRouteEnabled
+    }
+
+    static func setEnabled(_ enabled: Bool, _ name: String, in settings: inout PickySettings) {
+        if name == autoDelivery { settings.pickleAutoRouteEnabled = enabled }
+    }
 }
 
 enum PickyBundledPluginStatus: Equatable {
@@ -66,11 +85,29 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
     @Published private(set) var mutationOutcome: PickyCuratedPluginsViewModel.MutationOutcome?
     private let bundleResourceURL: URL?
     private let homeURL: URL
+    private let features: [String]
+    private let featureEnabled: (String) -> Bool
+    private let setFeatureEnabled: (String, Bool) async throws -> Void
 
+    /// `featureEnabled` and `setFeatureEnabled` read and write the setting behind a bundled
+    /// feature. By default that is the shared settings file, whose core keys the app mirrors
+    /// to the daemon.
     init(bundleResourceURL: URL? = Bundle.main.resourceURL,
-         homeURL: URL = FileManager.default.homeDirectoryForCurrentUser) {
+         homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+         features: [String] = PickyBundledFeature.all,
+         featureEnabled: ((String) -> Bool)? = nil,
+         setFeatureEnabled: ((String, Bool) async throws -> Void)? = nil) {
         self.bundleResourceURL = bundleResourceURL
         self.homeURL = homeURL
+        self.features = features
+        self.featureEnabled = featureEnabled ?? { name in
+            PickyBundledFeature.isEnabled(name, in: PickySettingsStore().load())
+        }
+        self.setFeatureEnabled = setFeatureEnabled ?? { name, enabled in
+            _ = try await PickySettingsPersistenceCoordinator.shared().persist(notification: .settingsDidSave) {
+                PickyBundledFeature.setEnabled(enabled, name, in: &$0)
+            }
+        }
         refresh()
     }
 
@@ -98,7 +135,10 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
                 isBusy: false
             )
         }
-        rows = (extensionRows + skillRows).map { row in
+        let featureRows = features.map { name in
+            Row(id: Self.rowID(kind: .feature, name: name), name: name, kind: .feature, status: featureStatus(name), isBusy: false)
+        }
+        rows = (extensionRows + skillRows + featureRows).map { row in
             var row = row
             row.isBusy = busyIDs.contains(row.id)
             return row
@@ -122,8 +162,32 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
         }
     }
 
+    private func featureStatus(_ name: String) -> PickyBundledPluginStatus {
+        featureEnabled(name) ? .installed : .notInstalled
+    }
+
+    /// A feature is a setting: saving it is all there is, and no plugin reload follows.
+    private func setFeature(_ row: Row, enabled: Bool) -> Bool {
+        guard let index = rows.firstIndex(where: { $0.id == row.id }), !rows[index].isBusy else { return false }
+        rows[index].isBusy = true
+        lastError = nil
+        Task { [weak self] in
+            guard let self else { return }
+            var failure: Error?
+            do { try await self.setFeatureEnabled(row.name, enabled) } catch { failure = error }
+            self.lastError = failure?.localizedDescription
+            if let index = self.rows.firstIndex(where: { $0.id == row.id }) {
+                self.rows[index].isBusy = false
+                self.rows[index].status = failure == nil ? (enabled ? .installed : .notInstalled) : self.featureStatus(row.name)
+            }
+            self.mutationOutcome = .init(pluginID: row.name, result: failure.map { .failure(.failed($0.localizedDescription)) } ?? .success(()))
+        }
+        return true
+    }
+
     @discardableResult
     func install(_ row: Row) -> Bool {
+        if row.kind == .feature { return setFeature(row, enabled: true) }
         guard let index = rows.firstIndex(where: { $0.id == row.id }), !rows[index].isBusy else { return false }
         rows[index].isBusy = true
         lastError = nil
@@ -140,6 +204,7 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
                 result = PickySkillInstaller.install(
                     named: row.name, bundleResourceURL: bundleResourceURL, homeURL: homeURL
                 ).mapError { $0 as Error }
+            case .feature: return // handled above: a feature has no files
             }
             DispatchQueue.main.async { [weak self] in
                 self?.applyMutationResult(rowID: row.id, result: result)
@@ -150,6 +215,7 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
 
     @discardableResult
     func uninstall(_ row: Row) -> Bool {
+        if row.kind == .feature { return setFeature(row, enabled: false) }
         guard let index = rows.firstIndex(where: { $0.id == row.id }), !rows[index].isBusy else { return false }
         rows[index].isBusy = true
         lastError = nil
@@ -166,6 +232,7 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
                 result = PickySkillInstaller.uninstall(
                     named: row.name, bundleResourceURL: bundleResourceURL, homeURL: homeURL
                 ).mapError { $0 as Error }
+            case .feature: return // handled above: a feature has no files
             }
             DispatchQueue.main.async { [weak self] in
                 self?.applyMutationResult(rowID: row.id, result: result)
@@ -202,6 +269,8 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
             return PickyBundledPluginStatus(
                 PickySkillInstaller.status(named: row.name, bundleResourceURL: bundleResourceURL, homeURL: homeURL)
             )
+        case .feature:
+            return featureStatus(row.name)
         }
     }
 

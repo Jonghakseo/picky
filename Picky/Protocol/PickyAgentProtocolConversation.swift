@@ -79,6 +79,8 @@ struct PickyAssistantRunMetadata: Codable, Equatable {
 /// the sentence from its own catalog.
 enum PickyMessagePresentationCode: String, Codable, Equatable {
     case sessionCancelledByUser
+    /// Picky stopped the turn itself, to deliver a message the user sent (auto delivery).
+    case turnStoppedForMessage
     case agentFailedWithoutDetail
     case sessionCompacted
     case sessionCompactedAfterOverflow
@@ -157,7 +159,7 @@ struct PickyMessagePresentation: Codable, Equatable {
             return params?.number != nil && params?.rebase != nil
         case .githubPullRequestReviewRequested:
             return params?.number != nil && !(params?.login ?? "").isEmpty
-        case .sessionCancelledByUser, .agentFailedWithoutDetail, .sessionCompacted,
+        case .sessionCancelledByUser, .turnStoppedForMessage, .agentFailedWithoutDetail, .sessionCompacted,
              .sessionCompactedAfterOverflow, .sessionPinnedFromIdlePi, .providerAuthRequired,
              .sessionInterruptedByRestart:
             return true

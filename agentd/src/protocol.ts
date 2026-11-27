@@ -30,6 +30,7 @@ import { memoryDreamingCommandSchemas, memoryDreamingEventSchemas } from "./feat
 import { meetingNotesCommandSchemas, meetingNotesEventSchemas } from "./features/meeting-notes/schema.js";
 import { virtualMeetingCommandSchemas, virtualMeetingEventSchemas } from "./features/virtual-meeting/schema.js";
 import { pickleTitlesCommandSchemas, pickleTitlesEventSchemas } from "./features/pickle-titles/schema.js";
+import { pickleInputRoutesCommandSchemas, pickleInputRoutesEventSchemas } from "./features/pickle-input-routes/schema.js";
 import { scheduledRunsCommandSchemas, scheduledRunsEventSchemas } from "./features/scheduled-runs/schema.js";
 import { subagentsCommandSchemas, subagentsEventSchemas } from "./features/subagents/schema.js";
 import { debugCommandSchemas, debugEventSchemas, refineDebugCommand } from "./features/debug/schema.js";
@@ -1030,6 +1031,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...meetingNotesCommandSchemas,
   ...virtualMeetingCommandSchemas,
   ...pickleTitlesCommandSchemas,
+  ...pickleInputRoutesCommandSchemas,
   ...scheduledRunsCommandSchemas,
   ...subagentsCommandSchemas,
   ...mainTasksCommandSchemas,
@@ -1216,6 +1218,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   ...meetingNotesEventSchemas,
   ...virtualMeetingEventSchemas,
   ...pickleTitlesEventSchemas,
+  ...pickleInputRoutesEventSchemas,
   ...scheduledRunsEventSchemas,
   ...subagentsEventSchemas,
   ...mainTasksEventSchemas,

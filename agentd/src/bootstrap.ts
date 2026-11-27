@@ -46,6 +46,10 @@ import { InProcessConnectorsAccess, RemoteConnectorsAccess, type ConnectorsAcces
 import { LazyPickleTitles, RemotePickleTitles } from "./features/pickle-titles/access.js";
 import { pickleTitleModel } from "./features/pickle-titles/model.js";
 import { PickleTitleService } from "./features/pickle-titles/service.js";
+import { GatedPickleInputRoutes, LazyPickleInputRoutes, pickleAutoRouteEnabled, RemotePickleInputRoutes } from "./features/pickle-input-routes/access.js";
+import { PickleInputRouteService } from "./features/pickle-input-routes/service.js";
+import { PickleInputRouter, pickleInputRouterPort } from "./application/pickle-input-router.js";
+import type { PickleInputRouteSource } from "./domain/pickle-input-route.js";
 import { loadBuiltinSubagentRoles } from "./features/subagents/builtin-roles.js";
 import { subagentAgentsDir, subagentDisabledFile, subagentRolesFile } from "./features/subagents/paths.js";
 import { SubagentRolesService } from "./features/subagents/service.js";
@@ -505,6 +509,35 @@ function createPickleTitles(config: AgentdConfig, coreSettings: CoreSettingsStor
 }
 
 /**
+ * Primary daemon only, and never with the mock runtime: decides how a message sent to a working Pickle is delivered, for every
+ * Pickle's daemon (`classifyPickleInput`). It uses the model that names Pickles: one word needs no reasoning.
+ */
+function createPickleInputRoutes(config: AgentdConfig, coreSettings: CoreSettingsStore | undefined, mainTasks: MainTaskBundle | undefined): PickleInputRouteService | undefined {
+  if (config.mode !== "primary" || config.useMockRuntime) return undefined;
+  return new PickleInputRouteService({
+    completer: new PiTextCompleter({
+      cwd: config.mainAgentCwd,
+      modelSelection: () => pickleTitleModel(coreSettings, mainTasks),
+      onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
+    }),
+    enabled: () => coreSettings?.snapshot().settings["pickleAgent.autoRoute"] ?? false,
+  });
+}
+
+/**
+ * Auto delivery for the Pickles this daemon runs. A child asks the primary, and only while the plugin is on (it reads the
+ * primary's settings file, so a send never waits for the primary with the plugin off); the primary asks its own service.
+ * No router with the mock runtime's primary: nothing could decide, so a plain send stays a steer.
+ */
+function createPickleInputRouter(config: AgentdConfig, supervisor: SessionSupervisor, service: PickleInputRouteService | undefined): PickleInputRouter | undefined {
+  let source: PickleInputRouteSource | undefined;
+  if (config.mode === "child") source = new GatedPickleInputRoutes(() => pickleAutoRouteEnabled(config.appSupportDir), new RemotePickleInputRoutes({ appSupportDir: config.appSupportDir }));
+  else if (service) source = new LazyPickleInputRoutes(() => service);
+  if (!source) return undefined;
+  return new PickleInputRouter(pickleInputRouterPort(supervisor), source);
+}
+
+/**
  * Primary daemon only: the subagent roles and switch of Hub > Plugins. It writes the role files every daemon's subagent
  * provider reads (`usePickySubagentRoles`), and writes them again when the Task tier models change, because a role names
  * a tier and its file names that tier's model.
@@ -651,7 +684,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const supervisorRef: { current?: SessionSupervisor } = {};
   const pickleCompletionRef: { current?: (request: PickleCompletionForwardRequest) => Promise<void> } = {};
   const pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> } = {};
-  const childIdleRef: { current?: ChildIdleRelease } = {};
+  const childIdleRef: { current?: ChildIdleRelease } = {}; const inputRouterRef: { current?: PickleInputRouter } = {};
   const { connectors, mcp, pickleTitles } = createIntegrations(config);
   const mainTaskBundleRef: { current?: MainTaskBundle } = {};
   const inboxRequestRef: InboxRequestRef = {};
@@ -696,7 +729,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     mainAgentDisplayName: config.mainAgentDisplayName,
     sessionIdFactory,
     childSessionId: ownChildSessionId(config),
-    onRuntimeEvent: (eventSessionId, event) => { if (eventSessionId === config.sessionId) childIdleRef.current?.noteRuntimeEvent(event); },
+    onRuntimeEvent: (eventSessionId, event) => { if (eventSessionId === config.sessionId) childIdleRef.current?.noteRuntimeEvent(event); inputRouterRef.current?.noteRuntimeEvent(eventSessionId, event); },
     onWorkingFolderRecovered: childCwdMover(config),
     purgeStaleArchivedSessions: purgesArchivedSessionsAtStartup(config),
     liveChildSessionIds: config.liveChildSessionIds,
@@ -727,7 +760,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     logAgentd("default cwd updated", { defaultCwd: cwd });
     for (const listener of defaultCwdListeners) listener(cwd);
   };
-  const coreSettingsTargets = createCoreSettingsTargets(supervisor, setDefaultCwd, mainTaskBundle);
+  const coreSettingsTargets = createCoreSettingsTargets(supervisor, setDefaultCwd, mainTaskBundle); const pickleInputRoutes = createPickleInputRoutes(config, coreSettings, mainTaskBundle);
   const releaseRepliedListeners: Array<(committed: boolean) => void> = [];
   const server: AgentdServer = new AgentdServer({
     port: config.port,
@@ -752,7 +785,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     coreSettings,
     memory,
     memoryDreaming, meetingNotes: createMeetingNotes(config, coreSettings, mainTaskBundle, connectors.access, memory), virtualMeetings: createVirtualMeetings(config, coreSettings, mainTaskBundle, memory),
-    pickleTitles: pickleTitles.attach(createPickleTitles(config, coreSettings, mainTaskBundle)), subagents: createSubagentRoles(config, mainTaskBundle),
+    pickleTitles: pickleTitles.attach(createPickleTitles(config, coreSettings, mainTaskBundle)), pickleInputRoutes, inputRouter: (inputRouterRef.current = createPickleInputRouter(config, supervisor, pickleInputRoutes)), subagents: createSubagentRoles(config, mainTaskBundle),
     ...mainTaskServerOptions(mainTaskBundle),
   });
   pickleCompletionRef.current = (request) => server.requestPickleCompletion(request);

@@ -21,22 +21,34 @@ const VOICE = 1.55;
 
 const nearestBeat = (seconds: number) => Math.round(seconds / BEAT) * BEAT;
 
-/** One stretch of screen, whipped in on its first frame and out on its last. */
-const ScreenPart: FC<{ t: number; part: Segment; folder: string; enter?: boolean; exit?: boolean }> = ({
+/**
+ * One stretch of screen, whipped in on its first frame and out on its last. A segment with a
+ * `scene` draws that in place of the screen; `over` is drawn on top of either, off the desktop.
+ */
+const ScreenPart: FC<{ t: number; part: Segment; folder: string; lang: Lang; enter?: boolean; exit?: boolean }> = ({
 	t,
 	part,
 	folder,
+	lang,
 	enter = true,
 	exit = true,
 }) => {
 	const local = t - part.from;
+	const length = part.to - part.from;
 	const pointer = part.pointer ? track(local, part.pointer) : undefined;
+	const Scene = part.scene;
+	const Over = part.over;
 	return (
-		<Whip t={local} length={part.to - part.from} enter={enter} exit={exit}>
-			<Screen t={local} camera={part.camera} shots={part.shots} folder={folder} dim={part.dim} push={part.push}>
-				{pointer ? <Pointer x={pointer.x} y={pointer.y} /> : null}
-				{part.spots ? <Spotlight t={local} spots={part.spots} /> : null}
-			</Screen>
+		<Whip t={local} length={length} enter={enter} exit={exit}>
+			{Scene ? (
+				<Scene t={local} length={length} lang={lang} />
+			) : (
+				<Screen t={local} camera={part.camera} shots={part.shots} folder={folder} dim={part.dim} push={part.push}>
+					{pointer ? <Pointer x={pointer.x} y={pointer.y} /> : null}
+					{part.spots ? <Spotlight t={local} spots={part.spots} /> : null}
+				</Screen>
+			)}
+			{Over ? <Over t={local} length={length} lang={lang} /> : null}
 		</Whip>
 	);
 };
@@ -95,7 +107,7 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 		scene = (
 			<Stage light={0.7}>
 				<AbsoluteFill style={{ transform: `translateX(${(1 - lift) * 220}px)`, opacity: lift }}>
-					<ScreenPart t={t} part={{ ...spec.backdrop, dim }} folder={folder} enter={false} />
+					<ScreenPart t={t} part={{ ...spec.backdrop, dim }} folder={folder} lang={lang} enter={false} />
 				</AbsoluteFill>
 				<AbsoluteFill
 					style={{
@@ -114,7 +126,7 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 		const landY = nameMiddle - 6;
 		scene = (
 			<Stage light={0.8}>
-				<ScreenPart t={t} part={mine} folder={folder} />
+				<ScreenPart t={t} part={mine} folder={folder} lang={lang} />
 				<MineWords>
 					{mine.keys ? (
 						<div style={{ marginBottom: 30 }}>
@@ -139,7 +151,7 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 		scene = (
 			<Stage light={0.8}>
 				{spec.segments.map((part) =>
-					t >= part.from && t < part.to ? <ScreenPart key={part.from} t={t} part={part} folder={folder} /> : null,
+					t >= part.from && t < part.to ? <ScreenPart key={part.from} t={t} part={part} folder={folder} lang={lang} /> : null,
 				)}
 				{sayMore && text.sayMore && t >= sayMore.from - 0.2 && t < sayMore.out + 0.3 ? (
 					<MineWords>
@@ -151,7 +163,7 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 	} else if (t < answerAt) {
 		scene = (
 			<TitleReturn t={t - back} text={text.title} fill={at(24) - back}>
-				<ScreenPart t={t} part={spec.closing} folder={folder} exit={false} />
+				<ScreenPart t={t} part={spec.closing} folder={folder} lang={lang} exit={false} />
 			</TitleReturn>
 		);
 	} else {

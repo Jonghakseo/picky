@@ -30,7 +30,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 // --- fictional account (not a real credential) ---------------------------
-const ACCOUNT = { username: "seoyeon.kim", password: "haneul-demo-2026" };
+const ACCOUNT = { username: "doki.kim", password: "haneul-demo-2026" };
 const OTP_SECRET = "JBSWY3DPEHPK3PXP";
 
 // --- options -------------------------------------------------------------
@@ -101,7 +101,7 @@ function otpMatches(code) {
 const WORDS = {
   ko: {
     site: "하늘상점 그룹웨어",
-    user: "김서연 · 운영팀",
+    user: "김도키 · 운영팀",
     logout: "로그아웃",
     menu: [
       ["/approvals", "전자결재"],
@@ -124,7 +124,7 @@ const WORDS = {
     otpButton: "확인",
     otpFailed: "인증 코드가 올바르지 않습니다. 다시 입력해 주세요.",
     otpOther: "다른 계정으로 로그인",
-    homeTitle: "안녕하세요, 김서연 님",
+    homeTitle: "안녕하세요, 김도키 님",
     homeLede: (date) => `${date} · 운영팀`,
     stats: [
       ["결재 대기", "2건", "/approvals"],
@@ -140,8 +140,8 @@ const WORDS = {
     ],
     approvalsTitle: "결재할 문서",
     approvals: [
-      ["지출결의", "11월 포장재 구매 (청솔포장)", "이도윤"],
-      ["업무협조", "12월 프로모션 상세 페이지 촬영", "한지우"],
+      ["지출결의", "11월 포장재 구매", "이피코"],
+      ["업무협조", "12월 프로모션 상세 페이지 촬영", "한루키"],
     ],
     certTitle: "증명서 발급",
     certLede: "필요한 증명서를 골라 신청하세요. 발급된 문서는 PDF로 내려받을 수 있습니다.",
@@ -190,7 +190,7 @@ const WORDS = {
   },
   en: {
     site: "Haneul Shop Workspace",
-    user: "Seoyeon Kim · Operations",
+    user: "Doki Kim · Operations",
     logout: "Sign out",
     menu: [
       ["/approvals", "Approvals"],
@@ -213,7 +213,7 @@ const WORDS = {
     otpButton: "Verify",
     otpFailed: "That code is incorrect. Please try again.",
     otpOther: "Sign in with another account",
-    homeTitle: "Good morning, Seoyeon",
+    homeTitle: "Good morning, Doki",
     homeLede: (date) => `${date} · Operations`,
     stats: [
       ["Waiting for approval", "2", "/approvals"],
@@ -229,8 +229,8 @@ const WORDS = {
     ],
     approvalsTitle: "Waiting for you",
     approvals: [
-      ["Expense", "November packaging order (Cheongsol Packaging)", "Doyun Lee"],
-      ["Request", "December promotion product photo shoot", "Jiwoo Han"],
+      ["Expense", "November packaging order", "Pico Lee"],
+      ["Request", "December promotion product photo shoot", "Ruki Han"],
     ],
     certTitle: "Certificates",
     certLede: "Choose a certificate and request it. Issued documents can be downloaded as PDF.",
@@ -282,7 +282,7 @@ const WORDS = {
 // The employee and the company printed on the certificate (fictional).
 const PERSON = {
   ko: {
-    name: "김서연",
+    name: "김도키",
     birth: "1994년 4월 12일",
     idMasked: "940412-2******",
     idFull: "940412-2153827",
@@ -292,12 +292,12 @@ const PERSON = {
     employeeNo: "H2021-0147",
     joined: "2021년 3월 2일",
     company: "주식회사 하늘상점",
-    ceo: "대표이사 박하늘",
+    ceo: "대표이사 박모키",
     companyAddress: "서울특별시 성동구 성수일로 77, 5층",
     businessNo: "214-88-03716",
   },
   en: {
-    name: "Seoyeon Kim",
+    name: "Doki Kim",
     birth: "April 12, 1994",
     idMasked: "940412-2******",
     idFull: "940412-2153827",
@@ -307,7 +307,7 @@ const PERSON = {
     employeeNo: "H2021-0147",
     joined: "March 2, 2021",
     company: "Haneul Shop Inc.",
-    ceo: "Haneul Park, CEO",
+    ceo: "Moki Park, CEO",
     companyAddress: "5F, 77 Seongsuil-ro, Seongdong-gu, Seoul",
     businessNo: "214-88-03716",
   },

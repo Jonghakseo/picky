@@ -91,7 +91,7 @@ Limits found on 2026-11-10 (Tart 2.41.1, macOS 27.0 guest):
 
 ## The company portal (feature film A)
 
-`studio/assets/portal/` is 하늘상점 그룹웨어, a fictional company portal: a sign-in, a one-time code, a certificate form, and a PDF, served in the guest at `https://gw.haneulshop.example`. Film A's request is carried out on it for real. The account, its password, and its OTP key are made up and sit in `server.mjs`.
+`studio/assets/portal/` is 하늘상점 그룹웨어, a fictional company portal: a sign-in, a one-time code, a certificate form, and a PDF, served in the guest at `https://gw.haneulshop.example`. Film A's request is carried out on it for real. The account, its password, and its OTP key are made up and sit in `server.mjs`. So are the people: names in the films are invented ones no real person carries (김도키, 박모키, 이피코, 한루키), and the bank is 구름은행.
 
 ```bash
 studio/assets/portal/check.sh     # makes the private CA and certificate under build/launch-video/studio/portal-tls/ (git-ignored), then walks the portal with curl
@@ -103,12 +103,12 @@ studio/vm.sh ssh "grep -q haneulshop /etc/hosts || echo '127.0.0.1 gw.haneulshop
 studio/vm.sh ssh '~/Studio/assets/portal/start.sh ko'     # again after every vm.sh up
 ```
 
-Chrome goes into the guest from Google's stable disk image, starts with `--no-first-run --no-default-browser-check`, and gets remote debugging turned on at `chrome://inspect/#remote-debugging` over VNC. The login goes into Picky's Vault with `picky vault-add "하늘상점 그룹웨어" --kind login --host gw.haneulshop.example --username seoyeon.kim --note ...` (the password on standard input), and its one-time code is added on the Hub's Vault page from the setup key. Before each take: `curl -sS https://gw.haneulshop.example/__reset`, empty `~/Downloads`, `picky main-new`, close the extra tabs.
+Chrome goes into the guest from Google's stable disk image, starts with `--no-first-run --no-default-browser-check`, and gets remote debugging turned on at `chrome://inspect/#remote-debugging` over VNC. The login goes into Picky's Vault with `picky vault-add "하늘상점 그룹웨어" --kind login --host gw.haneulshop.example --username doki.kim --note ...` (the password on standard input), and its one-time code is added on the Hub's Vault page from the setup key. Before each take: `curl -sS https://gw.haneulshop.example/__reset`, empty `~/Downloads`, `picky main-new`, close the extra tabs.
 
 Found on 2026-11-26 (Picky 0.23.6, Chrome 158):
 
 - A request sent with `picky submit` makes the Vault ask in a question card instead of showing its countdown notice: a turn started from the CLI counts as text from outside (`docs/vault-implementation.md` 5.1). A spoken or typed request gets the countdown. To shoot it, open the Hub conversation (`picky open conversation`), paste the sentence, press Return, and close the Hub; the answer then stays in the Hub and no bubble appears beside the pointer.
-- What Picky fills in from the screen comes from the request's screenshot. Keep other windows off the memo. One take in five still read 모아은행 as 보아은행: look at the issued page before keeping a take.
+- What Picky fills in from the screen comes from the request's screenshot. Keep other windows off the memo. One take in five still read the bank's name wrong (모아은행, its name then, as 보아은행): look at the issued page before keeping a take.
 - Quick Input did not open from VNC key presses (two Control presses).
 - Chrome offers to save the password once the Vault has typed it, and its download list keeps earlier takes' files. Decline the first for good and clear the second before shooting.
 - After Chrome restarts, its first connection shows the remote debugging prompt and brings Chrome in front of the app in use.

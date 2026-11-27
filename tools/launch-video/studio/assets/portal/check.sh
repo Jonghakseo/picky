@@ -33,9 +33,9 @@ U="https://$HOST:$PORT"
 start --lang ko
 expect "/ without a session"    "$(status "$U/")"                                    "303 $U/login"
 expect "login page"             "$(status "$U/login")"                               "200"
-expect "wrong password"         "$(status -d username=seoyeon.kim -d password=nope "$U/login")" "401"
-req -d username=seoyeon.kim -d password=nope "$U/login" | grep -q '아이디 또는 비밀번호가 올바르지 않습니다' && echo "ok   wrong password message"
-expect "right password"         "$(status -d username=seoyeon.kim -d password=haneul-demo-2026 "$U/login")" "303 $U/otp"
+expect "wrong password"         "$(status -d username=doki.kim -d password=nope "$U/login")" "401"
+req -d username=doki.kim -d password=nope "$U/login" | grep -q '아이디 또는 비밀번호가 올바르지 않습니다' && echo "ok   wrong password message"
+expect "right password"         "$(status -d username=doki.kim -d password=haneul-demo-2026 "$U/login")" "303 $U/otp"
 expect "home before OTP"        "$(status "$U/home")"                                "303 $U/otp"
 req "$U/otp" | grep -q '인증 앱에 표시된 6자리 코드를 입력하세요' && echo "ok   OTP page text"
 expect "wrong OTP"              "$(status -d code=000000 "$U/otp")"                  "401"
@@ -46,7 +46,7 @@ req "$U/home" | grep -q '증명서 발급' && echo "ok   menu has 증명서 발�
 req "$U/certificates" | grep -q '원천징수영수증' && echo "ok   certificate list"
 req "$U/certificates/employment" | grep -q '<label for="recipient">제출처</label>' && echo "ok   form labels"
 expect "incomplete form"        "$(status -d purpose= -d recipient= "$U/certificates/employment")" "422"
-expect "issue"                  "$(status --data-urlencode purpose='금융기관 제출' --data-urlencode recipient='모아은행' -d copies=1 -d language=ko -d idNumber=masked "$U/certificates/employment")" "303 $U/certificates/issued/1"
+expect "issue"                  "$(status --data-urlencode purpose='금융기관 제출' --data-urlencode recipient='구름은행' -d copies=1 -d language=ko -d idNumber=masked "$U/certificates/employment")" "303 $U/certificates/issued/1"
 req "$U/certificates/issued/1" | grep -q '발급이 완료되었습니다' && echo "ok   issued page"
 if [ "${CHROME:-}" != none ]; then
   req -D "$WORK/pdf-headers" -o "$WORK/cert.pdf" "$U/certificates/issued/1/pdf"
@@ -57,11 +57,11 @@ fi
 expect "logout"                 "$(status "$U/logout")"                              "303 $U/login"
 expect "home after logout"      "$(status "$U/home")"                                "303 $U/login"
 expect "reset"                  "$(status "$U/__reset")"                             "200"
-expect "sign-in after reset"   "$(status -d username=seoyeon.kim -d password=haneul-demo-2026 "$U/login")" "303 $U/otp"
+expect "sign-in after reset"   "$(status -d username=doki.kim -d password=haneul-demo-2026 "$U/login")" "303 $U/otp"
 
 start --lang en --no-otp
 rm -f "$WORK/jar"
-expect "en, no OTP: sign-in"    "$(status -d username=seoyeon.kim -d password=haneul-demo-2026 "$U/login")" "303 $U/home"
+expect "en, no OTP: sign-in"    "$(status -d username=doki.kim -d password=haneul-demo-2026 "$U/login")" "303 $U/home"
 req "$U/home" | grep -q 'Certificates' && echo "ok   en menu"
 
 echo "--- access log"

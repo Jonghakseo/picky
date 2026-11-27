@@ -11,7 +11,9 @@
 Needs the takes from audio/narrate.py and the bed from
 `audio/cut.py --map cuts-close-up.json`. Writes
 build/launch-video/review/feature-films/<film>-<name>.mp3 and cues-<name>.json, the
-second each line's start in seconds.
+second each line's start in seconds. When <name> is the voice script.json names for the
+language, it also writes src/features/cues.<lang>.json, the only place the films read
+their lines' times from: re-record, run this again, and the picture follows.
 
 A line starts on the bar script.json gives it. When the line before it is still being
 spoken there, it moves to the next bar line that leaves a breath. Words the user says or
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -70,6 +73,53 @@ def place(film: dict, takes: dict, film_id: str, lang: str) -> list[dict]:
     return cues
 
 
+PHRASE_BREAKS = ",.?!"
+WORD_BREAKS = " ,.?!"
+
+
+def spans(take: dict, text: str, start: float, breaks: str) -> list[dict]:
+    """When each piece of a line begins, from the take's per-letter times.
+
+    The spoken text (the take's letters, which may spell Latin words in Hangul) and the
+    written text are cut at the same marks, so piece n of one is piece n of the other.
+    """
+    letters, starts = take.get("characters") or [], take.get("starts") or []
+    pieces, at = [], None
+    for letter, when in zip(letters, starts):
+        if letter in breaks or (letter.isspace() and " " in breaks):
+            if at is not None:
+                pieces.append(at)
+            at = None
+        elif at is None and not letter.isspace():
+            at = when
+    if at is not None:
+        pieces.append(at)
+    written = [piece.strip() for piece in re.split("[" + re.escape(breaks) + ("\\s" if " " in breaks else "") + "]", text) if piece.strip()]
+    return [
+        {"at": round(start + offset, 3), "text": written[n] if len(written) == len(pieces) else None}
+        for n, offset in enumerate(pieces)
+    ]
+
+
+def film_cues(film: dict, cues: list[dict], takes: dict, film_id: str) -> list[dict]:
+    """The cue sheet the films read: each line's bar, start, and length, and when its phrases and words begin."""
+    out = []
+    for cue in cues:
+        entry = {key: cue[key] for key in ("id", "bar", "start", "seconds", "text")}
+        take = takes.get(f"{film_id}-{cue['id']}")
+        if cue["seconds"] and take:
+            entry["end"] = round(cue["start"] + cue["seconds"], 3)
+            entry["phrases"] = spans(take, cue["text"], cue["start"], PHRASE_BREAKS)
+            entry["words"] = spans(take, cue["text"], cue["start"], WORD_BREAKS)
+            if cue["id"] == "chores":
+                # The three chores, each from the moment it starts being said.
+                entry["groups"] = [phrase["at"] for phrase in entry["phrases"]]
+                if len(entry["groups"]) != len(film["chores"]):
+                    raise SystemExit(f"{film_id}-chores: {len(entry['groups'])} phrases in the take, {len(film['chores'])} chores in script.json")
+        out.append(entry)
+    return out
+
+
 def loudness(path: Path) -> float:
     err = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128", "-f", "null", "-"],
                          capture_output=True, text=True).stderr
@@ -113,6 +163,13 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     sheet_path = OUT / f"cues-{args.name}.json"
     sheet = json.loads(sheet_path.read_text(encoding="utf-8")) if sheet_path.exists() else {}
+    voice = json.loads((PROJECT / "src/features/script.json").read_text(encoding="utf-8"))["voice"].get(args.lang, {})
+    film_sheet_path = PROJECT / f"src/features/cues.{args.lang}.json"
+    film_sheet = None
+    if voice.get("name") == args.name:
+        film_sheet = json.loads(film_sheet_path.read_text(encoding="utf-8")) if film_sheet_path.exists() else {}
+        film_sheet.update({"note": "Written by audio/preview.py. Seconds from the start of a film; do not edit by hand.", "voice": args.name, "bpm": MAP["bpm"], "length": length})
+        film_sheet.setdefault("films", {})
     for film_id in args.films or list(script):
         if not any(key.startswith(f"{film_id}-") for key in takes):
             continue
@@ -120,11 +177,17 @@ def main() -> None:
         out = OUT / f"{film_id}-{args.name}.mp3"
         mix(cues, takes_dir, film_id, out, length)
         sheet[film_id] = cues
+        if film_sheet is not None:
+            film_sheet["films"][film_id] = film_cues(script[film_id], cues, takes, film_id)
         print(f"{film_id} ({args.name}): {out.relative_to(ROOT)}")
         for cue in cues:
             moved = f"  (planned bar {cue['planned']})" if cue["bar"] != cue["planned"] else ""
             print(f"   bar {cue['bar']:2d}  {cue['start']:5.2f}s  {cue['seconds']:4.2f}s  {cue['text'] or ''}{moved}")
     sheet_path.write_text(json.dumps(sheet, ensure_ascii=False, indent=1), encoding="utf-8")
+    if film_sheet is not None:
+        film_sheet["films"] = dict(sorted(film_sheet["films"].items()))
+        film_sheet_path.write_text(json.dumps(film_sheet, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(f"cue sheet: {film_sheet_path.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

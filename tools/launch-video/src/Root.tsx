@@ -1,5 +1,7 @@
 import type { FC } from "react";
 import { Composition } from "remotion";
+import { FeatureFilm, featureLength } from "./features/FeatureFilm";
+import { films as featureFilms } from "./features/timing";
 import { Film, timelines } from "./film/Film";
 import { frame, type Lang } from "./lib/design";
 import { loadFonts } from "./lib/fonts";
@@ -30,6 +32,26 @@ export const Root: FC = () => (
 					height={frame.height}
 					fps={fps}
 					durationInFrames={Math.round(timelines[edit].length * fps)}
+				/>
+			)),
+		)}
+		{/* The four feature films (docs/feature-films.md). Korean only until it is approved. */}
+		{featureFilms.flatMap((film) =>
+			(
+				[
+					["Feature", 60],
+					["FeatureDraft", 30],
+				] as const
+			).map(([name, fps]) => (
+				<Composition
+					key={`${name}-${film}-ko`}
+					id={`${name}-${film}-ko`}
+					component={FeatureFilm}
+					defaultProps={{ film, lang: "ko" as const }}
+					width={frame.width}
+					height={frame.height}
+					fps={fps}
+					durationInFrames={Math.round(featureLength * fps)}
 				/>
 			)),
 		)}

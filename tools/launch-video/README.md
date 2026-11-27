@@ -128,7 +128,9 @@ Found on 2026-11-26 and 27 (Picky 0.23.6, Chrome 158):
   ```
 
 - `picky ptt press` shows the listening state (amber pointer, the "this screen goes with the next request" pill) although the guest has no microphone and the voice input fails at once.
-- What Picky fills in from the screen comes from the request's screenshot. Keep other windows off the memo. One run in eight read the bank's name wrong (모아은행, its name then, as 보아은행): look at the issued page before keeping a take.
+- What Picky fills in from the screen comes from the request's screenshot. Keep other windows off the memo. Of eleven runs, one read the bank's name wrong (모아은행, its name then, as 보아은행) and one stopped to ask which bank: look at the issued page before keeping a take.
+- The Vault's card comes 10 to 16 seconds after the request, not at a fixed time. Paste the memo's next line when the card shows, or the line lands before the card.
+- On 0.23.6 the operating border and its tag were drawn 11 points below a window right under the menu bar, which is where the portal's Chrome window sits (`docs/device-control-design.md` 8.11, fixed in 72535e549). The Korean VM therefore runs 0.23.6 plus that fix, signed like the release; the released app it replaced is `~/Picky-0.23.6-release.app` in the guest, and `vm.sh install` puts a release back.
 - Chrome offers to save the password once the Vault has typed it. In the Korean VM the offer is turned off in Chrome's password manager settings (a user setting, not a policy).
 - Chrome's download list keeps earlier takes' files. Clear it at `chrome://downloads` before each take and look at the empty page: with the automation banner showing, **Clear all** sits 46 points lower (1865, 202).
 - After Chrome restarts, its first connection shows the remote debugging prompt and brings Chrome in front of the app in use.

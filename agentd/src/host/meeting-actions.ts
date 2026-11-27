@@ -166,6 +166,7 @@ export class MeetingActions {
     this.store.transaction(() => {
       for (const action of running) this.store.saveAction({ ...action, status: "done", updatedAt: now });
     });
+    this.meetingsChanged(running);
     return true;
   }
 
@@ -180,7 +181,19 @@ export class MeetingActions {
         this.store.saveAction({ ...rest, status: "open", reason: "The Pickle was deleted.", updatedAt: now });
       }
     });
+    this.meetingsChanged(running);
     return true;
+  }
+
+  /**
+   * The meetings of these actions changed without a command that answers with them. Their time moves, as it does when the user
+   * changes an action: a client holding a meeting reads it again only when its `updatedAt` is newer than its copy's.
+   */
+  private meetingsChanged(actions: MeetingActionRecord[]): void {
+    for (const meetingId of new Set(actions.map((action) => action.meetingId))) {
+      const record = this.store.getMeeting(meetingId);
+      if (record) this.options.port.patch(record, {});
+    }
   }
 
   private require(meetingId: string, number: number): MeetingActionRecord {

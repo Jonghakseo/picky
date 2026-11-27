@@ -871,6 +871,29 @@ describe("RunningHasPickle", () => {
     expect((await detail(meeting.id)).actions.map((action) => action.status)).toEqual(["running", "running", "done"]);
   });
 
+  it("moves the meeting's time when a Pickle finishing or being deleted changes its actions, so a client holding the meeting reads it again", async () => {
+    // No command answers with the meeting here, and a client reads a meeting's detail again only when the snapshot's `updatedAt`
+    // is newer than its copy's: a meeting that kept its time left an open card showing the action as running.
+    const meeting = await readyMeeting();
+    const snapshots: MeetingsSnapshot[] = [];
+    service.attach({ sendMeetingsSnapshot: (snapshot) => snapshots.push(snapshot) });
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [2], mode: "each" });
+    const handedAt = (await detail(meeting.id)).updatedAt;
+
+    nowMs += 60_000;
+    await service.pickleCompleted("session-1");
+    const completedAt = (await detail(meeting.id)).updatedAt;
+    expect(Date.parse(completedAt)).toBeGreaterThan(Date.parse(handedAt));
+    expect(snapshots.at(-1)?.meetings[0]).toMatchObject({ id: meeting.id, updatedAt: completedAt, actionCounts: { running: 1, done: 1 } });
+
+    nowMs += 60_000;
+    await service.sessionDeleted("session-2");
+    const deletedAt = (await detail(meeting.id)).updatedAt;
+    expect(Date.parse(deletedAt)).toBeGreaterThan(Date.parse(completedAt));
+    expect(snapshots.at(-1)?.meetings[0]).toMatchObject({ id: meeting.id, updatedAt: deletedAt, actionCounts: { running: 0, open: 2, done: 1 } });
+  });
+
   it("never reports running without a Pickle, however the user changes the actions", async () => {
     const meeting = await readyMeeting();
     await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });

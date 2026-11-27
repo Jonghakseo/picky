@@ -122,10 +122,11 @@ export async function finalizeTerminalOperation(
       }, Boolean(activitySnapshot), materialized?.emittedArtifacts ?? []);
       // Completion is produced exactly once from the durable terminal commit,
       // after save and projection publication. Failed/cancelled/no-turn status
-      // events never enter the success-notification route.
+      // events never enter the success-notification route. Whether a completion
+      // that asks for no channel still goes anywhere (it does under a Host) is
+      // the completion coordinator's decision, not made here.
       if (!dependencies.isPickleSession(sessionId)
           || after.status !== "completed"
-          || (after.notifyMainOnCompletion !== true && after.notifyMacOSOnCompletion !== true)
           || event.noTurnRan === true) return;
       completed = after;
     });

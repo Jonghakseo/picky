@@ -48,7 +48,7 @@ def place(film: dict, takes: dict, film_id: str, lang: str) -> list[dict]:
     for line in film["lines"]:
         start = bar_start(line["bar"])
         take = takes.get(f"{film_id}-{line['id']}")
-        spoken = bool(line.get("tts", {}).get(lang) or line.get("vo", {}).get(lang))
+        spoken = bool(line.get("vo", {}).get(lang))
         if spoken and not take:
             raise SystemExit(f"No take for {film_id}-{line['id']}. Run audio/narrate.py first.")
         if spoken:
@@ -57,7 +57,7 @@ def place(film: dict, takes: dict, film_id: str, lang: str) -> list[dict]:
                 bar += 1
             start = bar_start(bar)
             free_at = start + take["seconds"] + BREATH
-            cues.append({"id": line["id"], "bar": bar, "planned": line["bar"], "start": round(start, 3), "seconds": take["seconds"], "text": take["text"]})
+            cues.append({"id": line["id"], "bar": bar, "planned": line["bar"], "start": round(start, 3), "seconds": take["seconds"], "text": line["vo"][lang]})
         else:
             # What the user says or presses is shown, not spoken: it waits for the line before it and holds one bar.
             words = line.get("say", line.get("do", {})).get(lang)

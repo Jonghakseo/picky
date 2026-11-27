@@ -12,8 +12,9 @@
 The lines are src/features/script.json. Each one becomes
 public/audio/narration/<lang>/<name>/<film>-<line>.mp3 (git-ignored) and an entry in
 index.json beside it: the text, its hash, the length in seconds, and the time each
-character is spoken, for captions. A line whose text, voice, and model are unchanged is
-not recorded again.
+character is spoken. A line whose text, voice, and model are unchanged is not recorded
+again. The voice gets a line's `tts` when it has one (Latin words spelled in Hangul) and
+its `vo` otherwise.
 
 The key is read from ELEVENLABS_API_KEY and never printed. Eleven v4 is reached through
 the Text to Dialogue API. Whether a take sounds right is for a person to judge.

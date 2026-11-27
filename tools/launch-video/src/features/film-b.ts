@@ -2,51 +2,61 @@ import type { Lang } from "../lib/design";
 import { ease } from "../lib/motion";
 import { coffee, phoneScene, type PhonePose } from "./film-b-scenes";
 import { cam } from "./screen";
-import { after, b, backdropCamera, closing, point, type FilmSpec } from "./spec-kit";
+import { after, b, closing, point, type FilmSpec } from "./spec-kit";
 import { at, cue } from "./timing";
 
 // Film B, 견적서 비교하는 법: a long job handed to a Pickle from Quick Input; the user keeps
 // writing, adds a condition while it works, answers its question on the phone away from the
 // desk, and comes back to the comparison table.
 
-// Desktop points measured in the B shots (3840x2160 at 2x). These are the stand-ins from the
-// stopped first shoot; the real shoot replaces them under the same names, in the same window
-// layout, and only these numbers need measuring again. Notes on the left (0 to 1100), the
-// Pickle's card (1292 to 1737, 245 to 880) and the dock list (1748 to 1914) on the right.
+// Desktop points measured in the B shots (3840x2160 at 2x), from the reshoot (B3-REPORT, take
+// b3/t1). The notes on the left (0 to 900, 31 to 997; its title bar is gray in `created` and the
+// Quick Input shots, so those frames keep below it), a Finder window of the quotes beside it
+// (910 to 1282, 469 to 902), the Pickle's card (1292 to 1737, 244 to 882) and the dock list
+// (1748 to 1914, 245 to 365) on the right; the report panel (682 to 1282) covers the Finder window.
 const B = {
-	// The user's pointer on the notes; Picky's mark rides just down and right of the tip (629, 539).
-	pointer: point(601, 517),
-	// Quick Input opens beside the pointer (618 to 947, 533 to 572).
-	quick: point(782, 552),
-	// ‘작업 중’ beside the pointer once the request is sent (643 to 774, 490 to 520).
-	working: point(708, 505),
-	// The dock's list (1748 to 1914, 245 to 365) and the new Pickle's row in it.
-	dock: point(1830, 300),
-	row: point(1790, 274),
-	// The note's body as it grows: x 305 to 1060, lines at y 150 to 290; its last paragraph from 248.
-	memo: point(682, 240),
-	// The Pickle's card, its composer (770 to 870), and where the pointer rests in it, clear of the words.
+	// The user's pointer on the notes; Picky's mark rides just down and right of the tip (550, 440).
+	pointer: point(522, 418),
+	// Quick Input opens beside the pointer (539 to 867, 432 to 471).
+	quick: point(703, 452),
+	// The three quotes in the Finder window: icons at y 566, names on y 612 to 628, x 935 to 1243.
+	files: point(1086, 585),
+	// ‘작업 중’ beside the pointer once the request is sent (562 to 694, 390 to 420).
+	working: point(628, 405),
+	// The dock's list (1748 to 1914, 245 to 365) and the new Pickle's row in it, pressed right of its name
+	// (the take pressed (1800, 273), on the name; the pointer there would cover it).
+	dock: point(1831, 305),
+	dockList: { x: 1831, y: 305, w: 176, h: 128 },
+	row: point(1858, 278),
+	// The note's body as it grows: x 304 to 860; its last paragraph from 247, three lines to 300.
+	memo: point(582, 272),
+	// The Pickle's card, its head (the name and ‘실행 중’ on y 268), its composer (771 to 869), and
+	// where the pointer rests in the composer, clear of the words. Picky's mark parks below the card
+	// while the pointer is over it, as it does in the shots.
 	card: point(1515, 563),
-	composer: point(1515, 815),
+	head: point(1500, 282),
+	composer: point(1515, 820),
 	composerPointer: point(1690, 795),
-	// The follow-up's bubble once sent (1501 to 1724, 708 to 735).
-	bubble: point(1612, 721),
-	// The report panel (683 to 1282, 245 to 880) and its table of three (707 to 1256, 377 to 527).
+	// The follow-up's bubble once sent, with ‘수정 · 전송 취소’ under it (1500 to 1726, 641 to 695).
+	bubble: point(1613, 668),
+	// The report panel (682 to 1282, 244 to 882) and its table of three (707 to 1257, 372 to 523);
+	// the search button with its focus ring sits on the panel's head (1117, 263).
 	report: point(982, 560),
-	table: point(982, 452),
+	table: point(920, 486),
 };
 
-// The phone, in the web app's CSS px (P-REPORT section 4) and the phone's screen points.
-// PICK is the choice the real shoot's report used for its total: "incl" if it added VAT.
+// The phone, in the web app's CSS px (build/launch-video/phone/manifest.json) and the phone's screen points.
+// The take's totals added VAT, first answer and last.
 const PICK: "incl" | "excl" = "incl";
 const PHONE = {
-	option: { incl: point(178, 463), excl: point(178, 511) }[PICK],
-	submit: point(217, 565), // ‘제출’ once a choice is picked (102, 543, 230x44)
+	// The choice on `phone-question` (25, 458, 307x44; ‘부가세 별도’ at 506).
+	option: { incl: point(178, 480), excl: point(178, 528) }[PICK],
+	submit: point(217, 603), // ‘제출’ once a choice is picked (102, 581, 230x44)
 	// The notification on the lock screen, its top in screen points; pressed in its middle.
 	notificationTop: 560,
 	notificationTap: point(318, 618),
-	// The lock screen's clock: the desk's menu bar reads 2:25 in `followup-sent` and still 2:25 in `done`.
-	clock: "2:25",
+	// The lock screen's clock: the desk's menu bar reads 1:17 in `followup-sent` and 1:18 in `done`.
+	clock: "1:18",
 	date: "11월 27일 금요일",
 };
 
@@ -98,8 +108,14 @@ export function filmB(lang: Lang): FilmSpec {
 			from: at(2),
 			to: at(6),
 			shots: [{ at: 0, src: "quotes" }],
-			dim: 0.66,
-			camera: backdropCamera,
+			dim: 0.62,
+			// Nearer than the other films' backdrop: the quote opened in Quick Look, its lines, and the
+			// file chosen in the Finder window beside it, so the dark screen still reads as a quote looked at.
+			camera: [
+				{ at: 0, value: cam(540, 380, 1.22, 0.8, 1250, 540) },
+				{ at: at(5) - at(2), value: cam(530, 370, 1.27, 0.8, 1240, 530), easing: ease.out },
+				{ at: at(6) - at(2), value: cam(760, 500, 1.06, 0.6, 1260, 520), easing: ease.inOut },
+			],
 		},
 		mine: {
 			from: at(6),
@@ -111,16 +127,17 @@ export function filmB(lang: Lang): FilmSpec {
 				{ at: m(send), src: "created" },
 			],
 			camera: [
-				// The pointer on the note, the place Quick Input opens, up and right of the words.
-				// The note's last lines above, the place Quick Input opens below them.
-				{ at: 0, value: cam(B.quick.x - 60, B.quick.y - 40, 1.2, 0.42, 1300, 440) },
-				{ at: m(open), value: cam(B.quick.x - 50, B.quick.y - 36, 1.24, 0.38, 1300, 440), easing: ease.out },
-				// In on the panel while the sentence is typed into it.
-				{ at: m(open) + b(1.4), value: cam(B.quick.x, B.quick.y, 1.62, 0.26, 1330, 400), easing: ease.inOut },
-				{ at: m(send), value: cam(B.quick.x + 6, B.quick.y, 1.68, 0.24, 1330, 400), easing: ease.out },
-				// Sent: ‘작업 중’ beside the pointer.
-				{ at: m(send) + b(1.2), value: cam(B.working.x + 60, B.working.y + 10, 1.7, 0.2, 1330, 400), easing: ease.inOut },
-				{ at: m(at(8)), value: cam(B.working.x + 70, B.working.y + 10, 1.76, 0.18, 1330, 400), easing: ease.out },
+				// The pointer on the note with the three quotes beside it, below the note's title bar
+				// (gray in these shots): Quick Input opens between them, and the sentence typed into it
+				// stays clear of the words in the lower left.
+				{ at: 0, value: cam(870, 540, 1.14, 0.28, 1170, 450) },
+				{ at: m(open), value: cam(876, 536, 1.18, 0.25, 1170, 450), easing: ease.out },
+				// In a little while the sentence is typed: the panel and the file names both still in.
+				{ at: m(open) + b(1.4), value: cam(890, 540, 1.32, 0.18, 1180, 440), easing: ease.inOut },
+				{ at: m(send), value: cam(894, 540, 1.36, 0.17, 1180, 440), easing: ease.out },
+				// Sent: ‘작업 중’ beside the pointer, the quotes still beside it.
+				{ at: m(send) + b(1.2), value: cam(B.working.x + 240, B.working.y + 110, 1.46, 0.16, 1150, 420), easing: ease.inOut },
+				{ at: m(at(8)), value: cam(B.working.x + 250, B.working.y + 110, 1.5, 0.15, 1150, 420), easing: ease.out },
 				// Bar 8 is the fill: the camera leans to the dock and the cut lands on bar 9.
 				{ at: m(at(9)), value: cam(B.dock.x - 200, B.dock.y + 60, 1.45, 0.35, 1250, 450), easing: ease.in },
 			],
@@ -141,14 +158,17 @@ export function filmB(lang: Lang): FilmSpec {
 					{ at: d(grow[1]), src: "running-2" },
 				],
 				camera: [
-					{ at: 0, value: cam(B.dock.x, B.dock.y, 2.2, 0.26, 1180, 420) },
-					{ at: d(toMemo) - 0.55, value: cam(B.dock.x - 10, B.dock.y + 4, 2.28, 0.22, 1180, 420), easing: ease.out },
-					{ at: d(toMemo) + 0.1, value: cam(B.memo.x, B.memo.y, 1.95, 0.04, 980, 400), easing: ease.inOut },
-					{ at: d(at(11, 1.5)), value: cam(B.memo.x + 16, B.memo.y + 4, 2.02, 0.03, 980, 400), easing: ease.out },
+					// The dock large near the middle, the rest pressed dark: the name and its ring.
+					{ at: 0, value: cam(B.dock.x, B.dock.y, 2.7, 0.14, 1020, 500) },
+					{ at: d(toMemo) - 0.55, value: cam(B.dock.x - 6, B.dock.y + 2, 2.78, 0.12, 1020, 500), easing: ease.out },
+					// The note, kept below its title bar (gray in `created`, still up until the first line lands).
+					{ at: d(toMemo) + 0.1, value: cam(B.memo.x, B.memo.y + 24, 1.95, 0.04, 980, 380), easing: ease.inOut },
+					{ at: d(at(11, 1.5)), value: cam(B.memo.x + 16, B.memo.y + 28, 2.02, 0.03, 980, 380), easing: ease.out },
 					// To the dock with the pointer.
 					{ at: d(press) - 0.25, value: cam(B.row.x - 60, B.row.y + 40, 1.8, 0.1, 1330, 440), easing: ease.inOut },
 					{ at: d(more), value: cam(B.row.x - 64, B.row.y + 40, 1.84, 0.1, 1330, 440), easing: ease.out },
 				],
+				spots: [{ from: 0, to: d(toMemo) - 0.05, ...B.dockList, radius: 14 }],
 				pointer: [
 					{ at: 0, value: B.pointer },
 					{ at: d(at(11, 1.5)), value: B.pointer },
@@ -166,15 +186,16 @@ export function filmB(lang: Lang): FilmSpec {
 					{ at: r(sent), src: "followup-sent" },
 				],
 				camera: [
-					// The card opened from the dock: its name and state at the top, the composer below.
-					{ at: 0, value: cam(B.card.x, B.card.y - 110, 1.5, 0.22, 1250, 470) },
-					{ at: r(at(12, 3.5)), value: cam(B.card.x - 6, B.card.y - 100, 1.56, 0.2, 1250, 470), easing: ease.out },
-					{ at: r(focus), value: cam(B.composer.x, B.composer.y - 60, 1.62, 0.12, 1380, 480), easing: ease.inOut },
-					{ at: r(sayMore.from) - 0.3, value: cam(B.composer.x + 10, B.composer.y - 70, 1.68, 0.1, 1400, 460), easing: ease.out },
-					{ at: r(sayMore.from) + 0.3, value: cam(B.composer.x + 20, B.composer.y, 1.7, 0.08, 1440, 270), easing: ease.inOut },
-					// Sent: the bubble goes up above the composer.
-					{ at: r(sent) + 0.35, value: cam(B.bubble.x - 60, B.bubble.y + 50, 1.76, 0.08, 1440, 250), easing: ease.inOut },
-					{ at: r(phone), value: cam(B.bubble.x - 60, B.bubble.y + 54, 1.8, 0.08, 1440, 250), easing: ease.out },
+					// The card opened from the dock: its name and ‘실행 중’ near, the request below them.
+					{ at: 0, value: cam(B.head.x, B.head.y + 90, 1.8, 0.16, 1120, 330) },
+					{ at: r(at(12, 3.5)), value: cam(B.head.x - 4, B.head.y + 96, 1.86, 0.14, 1120, 330), easing: ease.out },
+					{ at: r(focus), value: cam(B.composer.x, B.composer.y - 60, 1.62, 0.12, 1380, 420), easing: ease.inOut },
+					// While the sentence is typed the composer and the room above it, where the bubble goes,
+					// hold in the upper right: the bubble is there to read the moment it is sent.
+					{ at: r(sayMore.from) - 0.3, value: cam(B.composer.x + 20, B.composer.y - 70, 1.68, 0.1, 1400, 400), easing: ease.out },
+					{ at: r(sayMore.from) + 0.3, value: cam(B.bubble.x - 40, B.bubble.y + 82, 1.72, 0.08, 1420, 330), easing: ease.inOut },
+					{ at: r(sent), value: cam(B.bubble.x - 40, B.bubble.y + 76, 1.76, 0.08, 1420, 330), easing: ease.out },
+					{ at: r(phone), value: cam(B.bubble.x - 40, B.bubble.y + 72, 1.8, 0.08, 1420, 330), easing: ease.out },
 				],
 				pointer: [
 					{ at: 0, value: B.row },
@@ -192,7 +213,7 @@ export function filmB(lang: Lang): FilmSpec {
 					desk: {
 						shot: "card-working",
 						camera: [
-							{ at: 0, value: cam(B.bubble.x - 60, B.bubble.y + 54, 1.8, 0.08, 1440, 250) },
+							{ at: 0, value: cam(B.bubble.x - 40, B.bubble.y + 72, 1.8, 0.08, 1420, 330) },
 							{ at: 1.1, value: cam(B.card.x - 300, B.card.y, 0.72, 0.9, 760, 560), easing: ease.inOut },
 							{ at: report - phone, value: cam(B.card.x - 330, B.card.y, 0.68, 0.95, 740, 560), easing: ease.out },
 						],
@@ -208,11 +229,11 @@ export function filmB(lang: Lang): FilmSpec {
 						{ at: p(notify) + 0.45, value: pose(201, PHONE.notificationTop + 44, phoneCenter.ax, 520, 1.45, 0.6), easing: ease.inOut },
 						{ at: p(opened), value: pose(201, PHONE.notificationTop + 44, phoneCenter.ax, 520, 1.48, 0.58), easing: ease.out },
 						// The room: in on the question.
-						{ at: p(opened) + 0.6, value: pose(190, 552, phoneCenter.ax, 560, 1.45, 0.45), easing: ease.inOut },
-						{ at: p(submit), value: pose(190, 560, phoneCenter.ax, 560, 1.5, 0.4), easing: ease.out },
+						{ at: p(opened) + 0.6, value: pose(190, 570, phoneCenter.ax, 560, 1.45, 0.45), easing: ease.inOut },
+						{ at: p(submit), value: pose(190, 578, phoneCenter.ax, 560, 1.5, 0.4), easing: ease.out },
 						// "일은 이어져요": ‘실행 중’ at the top and ‘생각 중’ below the answer, both in the frame.
-						{ at: p(submit) + 0.8, value: pose(201, 368, phoneCenter.ax, 540, 1.34, 0.45), easing: ease.inOut },
-						{ at: report - phone, value: pose(201, 368, phoneCenter.ax, 540, 1.37, 0.43), easing: ease.out },
+						{ at: p(submit) + 0.8, value: pose(201, 382, phoneCenter.ax, 540, 1.34, 0.45), easing: ease.inOut },
+						{ at: report - phone, value: pose(201, 382, phoneCenter.ax, 540, 1.37, 0.43), easing: ease.out },
 					],
 					clock: PHONE.clock,
 					date: PHONE.date,
@@ -245,8 +266,9 @@ export function filmB(lang: Lang): FilmSpec {
 					// Done: the card's last answer and the dock's mark, with the room on the left where the report opens.
 					{ at: 0, value: cam(B.card.x - 160, B.card.y - 40, 1.4, 0.3, 1180, 500) },
 					{ at: b(1), value: cam(B.card.x - 190, B.card.y - 46, 1.46, 0.26, 1180, 500), easing: ease.out },
-					{ at: b(2.4), value: cam(B.table.x, B.table.y, 1.95, 0.05, 1000, 450), easing: ease.inOut },
-					{ at: meanwhile - report, value: cam(B.table.x + 10, B.table.y + 2, 2.02, 0.04, 1000, 450), easing: ease.out },
+					// The companies and their totals; the panel's head, with its focused search button, above the frame.
+					{ at: b(2.4), value: cam(B.table.x, B.table.y, 1.95, 0.05, 980, 400), easing: ease.inOut },
+					{ at: meanwhile - report, value: cam(B.table.x + 8, B.table.y + 2, 2.0, 0.04, 980, 400), easing: ease.out },
 				],
 				pointer: [{ at: 0, value: B.pointer }],
 			},

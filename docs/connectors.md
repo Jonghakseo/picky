@@ -15,7 +15,7 @@ Hub > 통합 페이지의 "서비스" 카드가 쓰는 연결이다(같은 페�
 | 토큰 | Pi의 `mcp-auth.json` | macOS Keychain (아래) |
 | 도구 | 서버가 주는 MCP 도구 | `agentd/src/features/connectors/google-tools.ts` |
 
-Google을 MCP로 쓰지 않는 이유: Workspace 원격 MCP(`*mcp.googleapis.com`)의 `tools/call`은 Developer Preview Program에 가입한 프로젝트만 허용한다. 같은 토큰으로 Calendar REST는 200이 나오는 것을 확인했다. 정식 공개되면 같은 연결 위에서 MCP로 옮길 수 있다.
+Google을 MCP로 쓰지 않은 이유: 만들 당시 Workspace 원격 MCP(`*mcp.googleapis.com`)의 `tools/call`은 Developer Preview Program에 가입한 프로젝트만 허용했다. 2026-11-24 MCP 서버가 GA가 됐고, 2027-02-01부터 AI 에이전트는 REST 대신 MCP를 써야 한다(Workspace AI Tools Addendum). 영향과 옮기는 계획은 [Google Workspace MCP 의무화 대응](google-workspace-mcp-migration.md)에 있다.
 
 ## 코드 위치
 

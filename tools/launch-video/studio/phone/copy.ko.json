@@ -1,0 +1,29 @@
+{
+  "_note": "B편 폰 장면의 예시 글. 촬영이 끝나면 instruction, progress, main.*을 실제 글에 맞춘다. 고친 뒤 `node tools/launch-video/studio/phone/capture.mjs`로 다시 찍는다.",
+  "langTag": "ko-KR",
+  "pickle": {
+    "id": "s-quotes",
+    "title": "견적서 세 개 비교",
+    "cwd": "/Users/admin/Documents/Quotes"
+  },
+  "instruction": "사용자가 견적서 세 개 비교를 요청했다. 작업 폴더의 견적서 세 개를 읽고 품목·규격·수량을 맞춘 뒤 단가, 총액, 부가세, 배송비 같은 추가 비용, 납기, 결제 조건을 같은 기준으로 비교하라. 근거가 있는 비교표와 핵심 차이, 조건별 추천을 한국어로 제공한다. 임의로 업체에 연락하거나 구매하지 않는다.",
+  "progress": "견적서 세 개를 읽었어요. 품목과 수량이 같아서 단가와 추가 비용부터 같은 기준으로 맞추고 있어요.",
+  "followUp": "이 조건도 추가해줘. 로고 인쇄 포함 총액",
+  "question": {
+    "id": "q1",
+    "title": "총액 기준 확인",
+    "prompt": "총액을 부가세 포함으로 계산할까요? 세 견적서 모두 부가세 별도 금액이에요.",
+    "options": ["부가세 포함", "부가세 별도"],
+    "allowOther": false
+  },
+  "main": {
+    "user": "피클로 견적서 세 개 비교해줘",
+    "assistant": "견적서 세 개 비교를 피클에 맡겼어요. 진행 상황은 도크에서 볼 수 있어요."
+  },
+  "minutesAgo": {
+    "instruction": 9,
+    "progress": 6,
+    "followUp": 4,
+    "question": 2
+  }
+}

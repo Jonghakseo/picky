@@ -8,10 +8,11 @@ import { BEAT } from "./timing";
 const lerp = (from: number, to: number, p: number) => from + (to - from) * p;
 
 /**
- * The three chores, from the moment each is said to the title's return. They stack large
- * with their numbers (the launch film's opening device), turn Picky's blue and take a blue
- * name tag (handed over, not crossed out), then fold into a small checklist in the lower
- * left that stays through the case. A row is checked on the beat Picky finishes that chore.
+ * The three chores, from the moment each is said to the title's return. They stack large,
+ * turn Picky's blue and take a blue name tag (handed over, not crossed out), then fold into
+ * a small checklist in the lower left that stays through the case. A row is checked on the
+ * beat Picky finishes that chore. The rows carry no numbers: the user asked for the 01, 02,
+ * 03 labels to go, as a mark of machine-made design.
  */
 export const ChoreList: FC<{
 	t: number;
@@ -68,7 +69,7 @@ export const ChoreList: FC<{
 				return (
 					<Lift key={chore} t={t} at={appear[index] ?? 0}>
 						<div style={{ display: "flex", alignItems: "center", height: rowHeight, whiteSpace: "nowrap" }}>
-							{/* The check sits where the row's number was, once the list is small. */}
+							{/* The check opens at the row's left edge once the list is small. */}
 							<svg
 								width={box}
 								height={box}
@@ -89,19 +90,6 @@ export const ChoreList: FC<{
 									strokeDashoffset={1 - done}
 								/>
 							</svg>
-							<span
-								style={{
-									fontFamily: font,
-									fontSize: lerp(30, 21, p),
-									fontWeight: 600,
-									fontFeatureSettings: '"tnum"',
-									color: index === newest && turn === 0 ? color.white : color.dim,
-									width: lerp(76, 38, p),
-									flexShrink: 0,
-								}}
-							>
-								0{index + 1}
-							</span>
 							<span
 								style={{
 									fontFamily: font,

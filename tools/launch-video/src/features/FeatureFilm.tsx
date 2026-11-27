@@ -6,8 +6,8 @@ import { ease, track, tween } from "../lib/motion";
 import { Whip } from "../film/kit";
 import { ChoreList } from "./ChoreList";
 import { download, endNote, pressNote } from "./copy";
-import { AnswerCard, HeldKeys, MineWords, Pressed, Said, Title, TitleReturn } from "./scenes";
-import { Pointer, Screen } from "./screen";
+import { AnswerCard, HeldKeys, MINE_BOTTOM, MINE_SIZE, MineWords, Pressed, Said, Title, TitleReturn } from "./scenes";
+import { Pointer, Screen, Spotlight } from "./screen";
 import { filmSpec, type Segment, type Sound } from "./spec";
 import { BEAT, LENGTH, at, cue, cueSheet, duck, snap, spokenLines, words, type FilmId } from "./timing";
 
@@ -33,8 +33,9 @@ const ScreenPart: FC<{ t: number; part: Segment; folder: string; enter?: boolean
 	const pointer = part.pointer ? track(local, part.pointer) : undefined;
 	return (
 		<Whip t={local} length={part.to - part.from} enter={enter} exit={exit}>
-			<Screen t={local} camera={part.camera} shots={part.shots} folder={folder} dim={part.dim}>
+			<Screen t={local} camera={part.camera} shots={part.shots} folder={folder} dim={part.dim} push={part.push}>
 				{pointer ? <Pointer x={pointer.x} y={pointer.y} /> : null}
+				{part.spots ? <Spotlight t={local} spots={part.spots} /> : null}
 			</Screen>
 		</Whip>
 	);
@@ -79,7 +80,7 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 		scene = (
 			<Stage>
 				<div style={{ position: "absolute", left: frame.margin, top: 0, bottom: 0, display: "flex", alignItems: "center" }}>
-					<div style={{ transform: `scale(${1 + 0.012 * t})`, transformOrigin: "0% 50%" }}>
+					<div style={{ transform: `scale(${1 + 0.014 * t})`, transformOrigin: "0% 50%" }}>
 						<Title t={t} text={text.title} appear={titleAppear} out={at(2) - 0.3} />
 					</div>
 				</div>
@@ -107,12 +108,16 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 	} else if (t < at(9)) {
 		const pressAt = mine.press;
 		const pointerTravel = pressAt === undefined ? 0 : tween(t, pressAt - 0.7, pressAt - 0.05, 0, 1, ease.inOut);
+		// The name's line sits on MINE_BOTTOM, or on the note's line (about 62 px) when there is one.
+		const nameMiddle = frame.height - MINE_BOTTOM - (pressNote[film] ? 62 : 0) - MINE_SIZE * 0.55;
+		const landX = frame.margin + MINE_SIZE * 2.4;
+		const landY = nameMiddle - 6;
 		scene = (
 			<Stage light={0.8}>
 				<ScreenPart t={t} part={mine} folder={folder} />
 				<MineWords>
 					{mine.keys ? (
-						<div style={{ marginBottom: 26 }}>
+						<div style={{ marginBottom: 30 }}>
 							<HeldKeys t={t} caps={mine.keys.caps} from={mine.keys.from} to={mine.keys.to} show={mine.from + 0.1} />
 						</div>
 					) : null}
@@ -123,8 +128,8 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 				</MineWords>
 				{pressAt !== undefined ? (
 					<div style={{ position: "absolute", inset: 0, opacity: tween(mineT, 0.2, 0.5, 0, 1) }}>
-						{/* It lands on the name, which stands for the button: the words sit 268 px up, the note under them. */}
-						<Pointer x={1010 - 540 * pointerTravel} y={960 - (pressNote[film] ? 250 : 200) * pointerTravel} size={44} />
+						{/* It lands in the middle of the name, which stands for the button; a note under the name lifts it. */}
+						<Pointer x={1040 - (1040 - landX) * pointerTravel} y={1000 - (1000 - landY) * pointerTravel} size={44} />
 					</div>
 				) : null}
 			</Stage>

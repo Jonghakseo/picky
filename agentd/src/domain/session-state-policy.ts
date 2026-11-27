@@ -19,3 +19,6 @@ export function shouldReattachBlockedSessionOnStartup(
 export function countSystemMessages(session: PickyAgentSession, text: string): number {
   return (session.messages ?? []).filter((message) => message.kind === "system" && message.text === text).length;
 }
+
+/** The system line a stopped turn leaves; a stop counts its own line with `countSystemMessages` so it is written once. */
+export { stoppedTurnMarker, type TurnStopReason } from "./turn-stop-marker.js";

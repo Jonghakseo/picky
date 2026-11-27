@@ -1270,7 +1270,7 @@ final class PickyHubRenderGalleryFixture {
         let pluginCatalog = PickyHubPluginCatalogViewModel(
             curated: curated,
             pluginReloadController: pluginReloadController,
-            bundled: PickyExtensionsSectionViewModel(bundleResourceURL: bundledResourceURL, homeURL: bundledHomeURL),
+            bundled: PickyExtensionsSectionViewModel(bundleResourceURL: bundledResourceURL, homeURL: bundledHomeURL, features: []),
             defaults: defaults,
             installed: PickyHubInstalledResourcesViewModel(client: client, pluginReloadController: pluginReloadController)
         )

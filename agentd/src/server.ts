@@ -72,6 +72,9 @@ import { memoryDreamingCommandHandlers, type MemoryDreamingPort } from "./featur
 import { meetingNotesCommandHandlers, type MeetingNotesPort } from "./features/meeting-notes/handlers.js";
 import { virtualMeetingCommandHandlers, type VirtualMeetingPort } from "./features/virtual-meeting/handlers.js";
 import { pickleTitlesCommandHandlers } from "./features/pickle-titles/handlers.js";
+import { pickleInputRoutesCommandHandlers } from "./features/pickle-input-routes/handlers.js";
+import type { PickleInputRouteSource } from "./domain/pickle-input-route.js";
+import { PickleInputStoppedError, type PickleInputRouter } from "./application/pickle-input-router.js";
 import { scheduledRunsCommandHandlers, type ScheduledRunsPort } from "./features/scheduled-runs/handlers.js";
 import { subagentsCommandHandlers, type SubagentsPort } from "./features/subagents/handlers.js";
 import type { PickleTitleSource } from "./domain/pickle-title.js";
@@ -152,6 +155,10 @@ export interface AgentdServerOptions {
   virtualMeetings?: VirtualMeetingPort; // Primary daemon only: writes a virtual meeting's spoken replies for the Host (docs/virtual-meeting-implementation.md, unit T2).
   /** Primary daemon only: names a Pickle from its first message for the Pickle's daemon (`generatePickleTitle`). */
   pickleTitles?: PickleTitleSource; subagents?: SubagentsPort; scheduledTasks?: ScheduledRunsPort;
+  /** Primary daemon only: decides how a message sent to a working Pickle is delivered, for the Pickle's daemon (`classifyPickleInput`). */
+  pickleInputRoutes?: PickleInputRouteSource;
+  /** Auto delivery of plain sends to this daemon's Pickles (Hub > Plugins). Absent: every plain send is a steer. */
+  inputRouter?: PickleInputRouter;
   /** Primary daemon only: memory cleanup (docs/memory-dreaming.md). */
   memoryDreaming?: MemoryDreamingPort & { onChange(listener: (state: MemoryDreamingState) => void): () => void };
   /** Child daemon only: the idle clock. It sees every command, and commits a release the Host approved. */
@@ -184,7 +191,7 @@ const EXTERNAL_ENTRY_TIMEOUT_MS = 10_000;
 function protocolErrorCode(error: unknown): string {
   const coded = error instanceof RuntimeReleaseCommitFailure || error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof FeedbackSubmissionError || error instanceof AppControlError || error instanceof PiModelScopeConflictError
     || error instanceof ControlFailure || error instanceof SessionQueueCommandError || error instanceof SessionInputUnavailableError
-    || error instanceof ChildSessionRuntimeRefused || error instanceof ExtensionUiQuestionExpired || error instanceof NothingToStopError || error instanceof SessionLeaseLentError;
+    || error instanceof PickleInputStoppedError || error instanceof ChildSessionRuntimeRefused || error instanceof ExtensionUiQuestionExpired || error instanceof NothingToStopError || error instanceof SessionLeaseLentError;
   return coded ? error.code : "bad_message";
 }
 
@@ -996,7 +1003,11 @@ export class AgentdServer {
         return this.options.supervisor.followUp(cmd.sessionId, cmd.text, cmd.context, cmd.visualDslEnabled === true);
       },
       steer: (cmd) => {
-        return this.options.supervisor.steer(cmd.sessionId, cmd.text, cmd.context, cmd.visualDslEnabled === true);
+        // A Pickle that runs in its child has nothing to weigh here; the supervisor refuses it as before.
+        const router = this.options.supervisor.runsInChild(cmd.sessionId) ? undefined : this.options.inputRouter;
+        return router
+          ? router.submit(cmd.sessionId, cmd.text, cmd.context, cmd.visualDslEnabled === true)
+          : this.options.supervisor.steer(cmd.sessionId, cmd.text, cmd.context, cmd.visualDslEnabled === true);
       },
       abort: async (cmd) => {
         // A Pickle that runs in its child daemon has nothing running here: with no child, there is nothing to stop. The app
@@ -1006,6 +1017,8 @@ export class AgentdServer {
           if (cmd.scope !== "response" && this.options.supervisor.get(cmd.sessionId)?.asyncControl) throw new NothingToStopError(cmd.sessionId);
           return;
         }
+        // Messages auto delivery still holds are cancelled, and a stop-and-deliver under way finishes, before the stop itself.
+        await this.options.inputRouter?.beforeStop(cmd.sessionId);
         // A device run the Pickle started stops with its turn, including one a killed shell cannot cancel.
         this.deviceControl.cancelSession(cmd.sessionId);
         if (cmd.scope === "response") await this.options.supervisor.abortResponse(cmd.sessionId);
@@ -1053,7 +1066,8 @@ export class AgentdServer {
       }),
       ...meetingNotesCommandHandlers({ socket: ws, meetingNotes: this.options.meetingNotes, send: (socket, event) => { this.send(socket, event); } }),
       ...virtualMeetingCommandHandlers({ socket: ws, virtualMeetings: this.options.virtualMeetings, send: (socket, event) => { this.send(socket, event); } }), ...scheduledRunsCommandHandlers({ socket: ws, scheduledTasks: this.options.scheduledTasks, send: (socket, event) => { this.send(socket, event); } }),
-      ...pickleTitlesCommandHandlers({ socket: ws, pickleTitles: this.options.pickleTitles, send: (socket, event) => { this.send(socket, event); } }), ...subagentsCommandHandlers({ socket: ws, subagents: this.options.subagents, send: (socket, event) => { this.send(socket, event); } }),
+      ...pickleTitlesCommandHandlers({ socket: ws, pickleTitles: this.options.pickleTitles, send: (socket, event) => { this.send(socket, event); } }),
+      ...pickleInputRoutesCommandHandlers({ socket: ws, pickleInputRoutes: this.options.pickleInputRoutes, send: (socket, event) => { this.send(socket, event); } }), ...subagentsCommandHandlers({ socket: ws, subagents: this.options.subagents, send: (socket, event) => { this.send(socket, event); } }),
       ...mainTasksCommandHandlers({
         socket: ws,
         mainTasks: this.options.mainTasks,

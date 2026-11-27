@@ -27,6 +27,7 @@ const values: CoreSettingsValues = {
   "meetingNotes.model": "",
   "pickleAgent.autoName": true,
   "pickleAgent.autoNameModel": "",
+  "pickleAgent.autoRoute": false,
   "virtualMeeting.model": "",
 };
 const base = { protocolVersion: PROTOCOL_VERSION } as const;

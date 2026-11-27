@@ -56,7 +56,7 @@ import { hasActivity, zeroActivitySummary } from "./domain/activity-summary.js";
 import { githubActivityReference, inboxItemReference } from "./domain/inbox-item-reference.js";
 import type { PickyInboxItemReference } from "./protocol-inbox-item.js";
 import { screenContextAttachment } from "./domain/screen-context-attachment.js";
-import { diffQueueRemovedItems, dropAlreadyMaterializedQueueEntries, extractPickyPromptUserInstruction, queueItems, queueSubmissionSummary, queueTextMatchesUserText, sameQueueItems, type PendingQueueDelivery } from "./domain/queue-policy.js";
+import { diffQueueRemovedItems, dropAlreadyMaterializedQueueEntries, extractPickyPromptUserInstruction, queueItems, queueSubmissionSummary, queueTextMatchesUserText, resendInputs, sameQueueItems, type PendingQueueDelivery } from "./domain/queue-policy.js";
 import { sameScheduledMessages } from "./domain/delayed-action-store.js";
 import { ScheduledMessageProjector } from "./application/scheduled-message-projector.js";
 import { ScheduledMessageRuntime } from "./application/scheduled-message-runtime.js";
@@ -64,7 +64,7 @@ import { SessionQueueCommandService, type SessionQueueCommandDeps } from "./appl
 import { selfMutatedQueueItems, type SelfQueueMutation } from "./domain/session-queue-commands.js";
 import { isTerminalStatus } from "./domain/session-status.js";
 import { muteCompletionUnreadPatch, withUnreadAfterCommit } from "./domain/session-unread.js";
-import { countSystemMessages, sameTodoState } from "./domain/session-state-policy.js";
+import { countSystemMessages, sameTodoState, stoppedTurnMarker, type TurnStopReason } from "./domain/session-state-policy.js";
 import { isSemanticNoOpPatch } from "./domain/session-patch-policy.js";
 import { nextRevision } from "./domain/session-revision-policy.js";
 import { ARCHIVED_SESSION_RETENTION_DAYS, buildRestartInterruptionNotice, buildDuplicatedPickleSession, buildEmptyPickleSession, buildInterruptedRuntimeLiveStatePatch, buildPinnedPickleSession, buildResumedHandoffPickleSession, buildRuntimeReattachPatch, buildRuntimeSessionReplacementPatch, buildVisibleSession } from "./domain/session-supervisor-projection-policy.js";
@@ -216,7 +216,7 @@ export class SessionSupervisor extends EventEmitter {
   // Timed messages live in the delayed-action extension's store, not in Picky. The projector
   // mirrors that file so the HUD can list them next to the follow-up queue.
   private readonly scheduledMessages: ScheduledMessageProjector;
-  private readonly queueCommands: SessionQueueCommandService;
+  readonly queueCommands: SessionQueueCommandService;
   constructor(private readonly runtime: AgentRuntime, private readonly store: SessionStore, private readonly options: SessionSupervisorOptions = {}) {
     super();
     this.scheduledMessages = new ScheduledMessageProjector((sessionId, messages) => this.applyScheduledMessages(sessionId, messages), options.scheduledMessageProjector);
@@ -1054,11 +1054,11 @@ export class SessionSupervisor extends EventEmitter {
     );
     logAgentd("follow-up requested", { sessionId, textChars: text.length, contextId: context?.id, images: prompt.imagePaths.length, visualDsl: visualDslLease ? 1 : 0 });
     await this.appendLog(sessionId, `${FOLLOWUP_PREFIX}${text}`);
-    await this.queueFollowUpDelivery(sessionId, handle, text, prompt, visualDslLease, runtimeActiveWhileTerminal, screenContextAttachment(context, prompt.imagePaths), inboxItemReference(context), githubActivityReference(context));
+    await this.queueFollowUpDelivery(sessionId, handle, text, prompt, visualDslLease, runtimeActiveWhileTerminal, screenContextAttachment(context, prompt.imagePaths), inboxItemReference(context), githubActivityReference(context), resendInputs(context, visualDslEnabled));
     return this.mustGet(sessionId);
   }
 
-  private async queueFollowUpDelivery(sessionId: string, handle: RuntimeSessionHandle, text: string, prompt: BuiltPrompt, visualDslLease: PickleVisualDslLease | undefined, runtimeActiveWhileTerminal: boolean, screenContext?: PickyScreenContextAttachment, inboxItem?: PickyInboxItemReference, githubActivity?: PickyContextPacket["githubActivity"]): Promise<void> {
+  private async queueFollowUpDelivery(sessionId: string, handle: RuntimeSessionHandle, text: string, prompt: BuiltPrompt, visualDslLease: PickleVisualDslLease | undefined, runtimeActiveWhileTerminal: boolean, screenContext?: PickyScreenContextAttachment, inboxItem?: PickyInboxItemReference, githubActivity?: PickyContextPacket["githubActivity"], resend?: PendingQueueDelivery["resend"]): Promise<void> {
     // Non-skill slash commands never enter the pending queue, so track them until Pi finishes
     // the command handler (the follow-up delivery settles) to keep the card visibly running.
     const releaseCommand = isNonSkillSlashCommand(text) ? this.userOperations.begin(sessionId) : undefined;
@@ -1071,7 +1071,7 @@ export class SessionSupervisor extends EventEmitter {
         attachedImagesCount: prompt.imagePaths.length,
         screenContext,
         inboxItem, githubActivity,
-        visualDslLease,
+        visualDslLease, ...(resend ? { resend } : {}),
       });
       this.activateImmediatePickleVisualDslDelivery(sessionId, delivery, visualDslLease, handle.isStreaming);
       this.followUpLifecycleDiagnostics.queueDelivery(sessionId, handle, prompt, text, commandReceiptId, runtimeActiveWhileTerminal, releaseCommand);
@@ -1146,7 +1146,7 @@ export class SessionSupervisor extends EventEmitter {
       beginSelfMutation: (id, mutation) => { this.selfQueueMutations.set(id, mutation); },
       endSelfMutation: (id) => { this.selfQueueMutations.delete(id); },
       waitForQueuedStateToSettle: (id) => this.waitForQueuedStateToSettle(id),
-      applyQueueUpdate: (id, steering, followUp) => this.applyQueueUpdate(id, steering, followUp),
+      applyQueueUpdate: (id, steering, followUp) => this.applyQueueUpdate(id, steering, followUp), liveHandle: (id) => this.runtimeHandles.get(id), drainRuntimeEvents: (id) => this.waitForRuntimeEvents(id),
       scheduledMessages: this.scheduledMessages,
       send: (id, text) => this.steer(id, text),
     };
@@ -1285,7 +1285,7 @@ export class SessionSupervisor extends EventEmitter {
     sessionId: string,
     text: string,
     originatedBy: "user" | "main_agent",
-    options: { kind: "steering" | "followUp"; queueText?: string; attachedImagesCount?: number; screenContext?: PickyScreenContextAttachment; inboxItem?: PickyInboxItemReference; githubActivity?: PickyContextPacket["githubActivity"]; visualDslLease?: PickleVisualDslLease },
+    options: { kind: "steering" | "followUp"; queueText?: string; attachedImagesCount?: number; screenContext?: PickyScreenContextAttachment; inboxItem?: PickyInboxItemReference; githubActivity?: PickyContextPacket["githubActivity"]; visualDslLease?: PickleVisualDslLease; resend?: PendingQueueDelivery["resend"] },
   ): PendingQueueDelivery | undefined {
     // Slash commands like /diff, /fix-tests, /name, /compact are not really chat input — they
     // either run an extension overlay, fire a prompt template, or trigger a Picky-intercepted
@@ -1312,7 +1312,7 @@ export class SessionSupervisor extends EventEmitter {
         : {}),
       ...(options.screenContext ? { screenContext: options.screenContext } : {}),
       ...(options.inboxItem ? { inboxItem: options.inboxItem } : {}), ...(options.githubActivity ? { githubActivity: options.githubActivity } : {}),
-      ...(options.visualDslLease ? { visualDslLeaseId: options.visualDslLease.id } : {}),
+      ...(options.visualDslLease ? { visualDslLeaseId: options.visualDslLease.id } : {}), ...(options.resend ? { resend: options.resend } : {}),
     };
     list.push(entry);
     if (options.visualDslLease) this.pendingPickleVisualDslLeases.set(options.visualDslLease.id, options.visualDslLease);
@@ -1608,7 +1608,7 @@ export class SessionSupervisor extends EventEmitter {
       attachedImagesCount: prompt.imagePaths.length,
       screenContext: screenContextAttachment(context, prompt.imagePaths),
       inboxItem: inboxItemReference(context),
-      visualDslLease,
+      visualDslLease, resend: resendInputs(context, visualDslEnabled),
     });
     this.activateImmediatePickleVisualDslDelivery(sessionId, delivery, visualDslLease, handle.isStreaming);
     let outcome: RuntimeSteerResult | undefined;
@@ -1658,40 +1658,40 @@ export class SessionSupervisor extends EventEmitter {
     return this.asyncControls.abort(sessionId, this.pendingAbortOperations, () => this.performAbort(sessionId));
   }
 
-  /** Stops only the model turn. Background async tasks keep running and deliver their results later. */
-  async abortResponse(sessionId: string): Promise<PickyAgentSession> {
+  /** Stops only the model turn. Background async tasks keep running and deliver their results later. `input`: Picky stops it to deliver a message (auto delivery), with the queue already dealt with. */
+  async abortResponse(sessionId: string, reason?: TurnStopReason): Promise<PickyAgentSession> {
     if (this.childSessionIds.has(sessionId)) return this.mustGet(sessionId);
     const existing = this.pendingAbortOperations.get(sessionId);
     if (existing) return existing;
-    const operation = this.performAbort(sessionId);
+    const operation = this.performAbort(sessionId, reason);
     this.pendingAbortOperations.set(sessionId, operation);
     try { return await operation; }
     finally { if (this.pendingAbortOperations.get(sessionId) === operation) this.pendingAbortOperations.delete(sessionId); }
   }
 
-  private async performAbort(sessionId: string): Promise<PickyAgentSession> {
+  private async performAbort(sessionId: string, reason?: TurnStopReason): Promise<PickyAgentSession> {
     const beforeAbort = this.mustGet(sessionId);
     if (beforeAbort.archived === true) throw new Error("Cannot abort an archived session");
     this.emit("sessionTurnInterrupted", sessionId);
     if (this.terminalManualCompactionCoordinator.hasPending(sessionId)) this.runtimeEventHandler.suppressManualTerminalCompaction(sessionId);
     else this.runtimeEventHandler.clearManualTerminalCompaction(sessionId);
     const handle = this.runtimeHandles.get(sessionId);
-    const cancellationMessagesBefore = countSystemMessages(beforeAbort, "Cancelled by user");
+    const cancellationMessagesBefore = countSystemMessages(beforeAbort, stoppedTurnMarker(reason).text);
     logAgentd("abort requested", { sessionId, hasHandle: Boolean(handle) });
     if (handle) {
       // Match Pi TUI full-abort semantics by discarding queued input before terminal events.
-      await this.clearQueue(sessionId, "all");
-      await handle.abort();
+      if (reason !== "input") await this.clearQueue(sessionId, "all"); // For a message: its steers were taken out already, and the follow-ups wait for the turn it starts.
+      await handle.abort(reason);
       await this.waitForRuntimeEvents(sessionId);
     }
-    if (beforeAbort.status !== "cancelled" && countSystemMessages(this.mustGet(sessionId), "Cancelled by user") === cancellationMessagesBefore) {
-      await this.messageBuilder.recordSystemMessage(sessionId, "Cancelled by user", { presentation: { code: "sessionCancelledByUser" } });
+    if (beforeAbort.status !== "cancelled" && countSystemMessages(this.mustGet(sessionId), stoppedTurnMarker(reason).text) === cancellationMessagesBefore) {
+      await this.messageBuilder.recordSystemMessage(sessionId, stoppedTurnMarker(reason).text, { presentation: stoppedTurnMarker(reason).presentation });
     }
     // Pending follow-up/steer prompts that were waiting for Pi to dequeue them will never be
     // processed after an abort, so drop their journal placeholders too.
-    this.clearPendingQueueDeliveries(sessionId);
+    if (reason !== "input") this.clearPendingQueueDeliveries(sessionId);
     this.pickleVisualDslCoordinator.deactivate(sessionId, "session aborted");
-    this.materializedQueueDeliveries.delete(sessionId);
+    if (reason !== "input") this.materializedQueueDeliveries.delete(sessionId);
     const current = this.mustGet(sessionId);
     if (current.pendingExtensionUiRequest) await this.messageBuilder.cancelExtensionQuestion(sessionId, current.pendingExtensionUiRequest.id);
     await this.patch(sessionId, { status: "cancelled", lastSummary: "Cancelled", tools: settleActiveTools(current.tools, "Tool stopped because the session was cancelled."), pendingExtensionUiRequest: undefined, thinkingPreview: undefined });

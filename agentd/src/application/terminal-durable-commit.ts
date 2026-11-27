@@ -1,3 +1,4 @@
+import { stoppedTurnMarker } from "../domain/turn-stop-marker.js";
 import { shouldIgnoreAsyncCycleTerminal } from "../domain/async-work-aggregate.js";
 import type { PickyActivitySummary, PickyAgentSession, PickyArtifact, PickySessionMessage, PickySessionProjectionMutation } from "../protocol.js";
 import { buildSessionProjectionMutations, finalizeTerminalSession, type TerminalRuntimeStatusEvent, type TerminalTransientReset } from "../domain/terminal-session-finalization.js";
@@ -279,13 +280,7 @@ function stageTerminalMessages(
     });
   }
   if (event.status === "cancelled") {
-    messages.push({
-      id: `msg-system-${randomUUID()}`,
-      kind: "system",
-      createdAt: now,
-      text: "Cancelled by user",
-      presentation: { code: "sessionCancelledByUser" },
-    });
+    messages.push({ id: `msg-system-${randomUUID()}`, kind: "system", createdAt: now, ...stoppedTurnMarker(event.stoppedFor) });
   }
   return messages;
 }

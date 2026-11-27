@@ -20,6 +20,7 @@
     "meetingNotes.model": "",
     "pickleAgent.autoName": true,
     "pickleAgent.autoNameModel": "",
+    "pickleAgent.autoRoute": false,
     "virtualMeeting.model": ""
   },
   "unsetKeys": [
@@ -38,6 +39,7 @@
     "meetingNotes.model",
     "pickleAgent.autoName",
     "pickleAgent.autoNameModel",
+    "pickleAgent.autoRoute",
     "virtualMeeting.model"
   ]
 }

@@ -114,6 +114,7 @@ enum PickyComposerSendFailurePolicy {
         case "runtimeRestarting": return L10n.t("hud.composer.sendError.restarting")
         case "runtimeUnavailable": return L10n.t("hud.composer.sendError.unavailable")
         case "workingDirectoryMissing": return L10n.t("hud.workingFolder.missing.title")
+        case "stoppedBeforeDelivery": return L10n.t("hud.composer.sendError.stopped")
         default: return L10n.t("hud.composer.sendError.generic", rejection.event.message)
         }
     }

@@ -1,5 +1,6 @@
 import type { PickyAgentSession, PickyScheduledMessage } from "../protocol.js";
-import type { MaterializedQueueDeliveryIdentity, PendingQueueDelivery } from "../domain/queue-policy.js";
+import { queuedSteersToResend, type MaterializedQueueDeliveryIdentity, type PendingQueueDelivery, type QueuedInputResend } from "../domain/queue-policy.js";
+import { logAgentd } from "../local-log.js";
 import type { RuntimeExtensionToolResult, RuntimeSessionHandle } from "../runtime/types.js";
 import { delayedActionDurationArgument } from "../domain/delayed-action-store.js";
 import {
@@ -37,6 +38,10 @@ export interface SessionQueueCommandDeps {
   endSelfMutation(sessionId: string): void;
   waitForQueuedStateToSettle(sessionId: string): Promise<void>;
   applyQueueUpdate(sessionId: string, steering: readonly string[], followUp: readonly string[]): Promise<void>;
+  /** The runtime attached right now, without starting or resuming one. */
+  liveHandle(sessionId: string): RuntimeSessionHandle | undefined;
+  /** Resolves once every runtime event received so far is applied. */
+  drainRuntimeEvents(sessionId: string): Promise<void>;
   scheduledMessages: ScheduledMessageProjector;
   /** Delivers text through the session's ordinary input path, exactly like a composer send. */
   send(sessionId: string, text: string): Promise<unknown>;
@@ -68,6 +73,47 @@ export class SessionQueueCommandService {
       this.deps.dropPendingDelivery(sessionId, itemId);
       await this.republishQueue(sessionId, handle);
     });
+  }
+
+  /** A model turn is running and takes queued input: not compacting, and no question waiting for the user. */
+  turnTakesQueuedInput(sessionId: string): boolean {
+    const handle = this.deps.liveHandle(sessionId);
+    if (!handle?.isStreaming || handle.isCompacting) return false;
+    const session = this.deps.session(sessionId);
+    return session.archived !== true && !session.pendingExtensionUiRequest;
+  }
+
+  /**
+   * Takes every queued steer back out of the runtime queue and hands them over, in queue order, with what their senders gave,
+   * so a caller that stops the turn for a newer message can send them again first (auto delivery): a stopped turn would
+   * otherwise still take one, and the rest would be read after the newer message. They are read and removed without an await
+   * in between, so a steer is handed back exactly when the model was not given it. Follow-ups are left alone: a stopped turn
+   * does not take them. `undefined`: nothing was taken, because the model already took `requireItemId`, or the queue cannot
+   * be edited now.
+   */
+  async takeQueuedSteers(sessionId: string, requireItemId?: string): Promise<QueuedInputResend[] | undefined> {
+    const handle = this.deps.liveHandle(sessionId);
+    if (!handle?.removeQueuedMessage || handle.isCompacting) return undefined;
+    // The model takes a steer a few ticks before Pi's queue lists agree again, and an edit in between is refused. Try again then.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await this.deps.drainRuntimeEvents(sessionId);
+      await this.deps.waitForQueuedStateToSettle(sessionId);
+      const steering = handle.getSteeringMessages();
+      const taken = queuedSteersToResend(steering, this.deps.pendingDeliveries(sessionId) ?? [], this.deps.materializedDeliveries(sessionId) ?? []);
+      if (requireItemId && !taken.some((entry) => entry.id === requireItemId)) return undefined;
+      try {
+        for (let index = steering.length - 1; index >= 0; index -= 1) handle.removeQueuedMessage("steering", index);
+      } catch (error) {
+        logAgentd("queued steers could not be taken", { sessionId, attempt, error: errorText(error) });
+        await new Promise((resolve) => setImmediate(resolve));
+        continue;
+      }
+      // Their delivery records go in the same tick, so the queue update the removal causes is not read as the model taking them.
+      for (const entry of taken) if (entry.id) this.deps.dropPendingDelivery(sessionId, entry.id);
+      await this.deps.applyQueueUpdate(sessionId, handle.getSteeringMessages(), handle.getFollowUpMessages());
+      return taken;
+    }
+    return undefined;
   }
 
   /**

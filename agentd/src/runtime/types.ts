@@ -1,4 +1,5 @@
 import type { AsyncCompletionDelivery } from "../domain/async-task-contract.js";
+import type { TurnStopReason } from "../domain/turn-stop-marker.js";
 import type { CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import type { RuntimeAsyncTaskControl, RuntimeAsyncTaskEvent, RuntimeAsyncTaskOwner } from "./async-task-types.js";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
@@ -225,7 +226,7 @@ export type RuntimeEvent =
    */
   | { type: "input_message"; role: "user" | "custom"; text: string; originatedBy: "user" | "main_agent" | "pi_extension" | "internal"; display?: boolean; customType?: string; turnActive?: boolean; asyncTasks?: AsyncCompletionDelivery }
   | { type: "session_replaced"; reason: "new"; cwd?: string; sessionFilePath?: string }
-  | { type: "status"; status: RuntimeSessionStatus; cycleId?: string; inputId?: string; summary?: string; finalAnswer?: string; noTurnRan?: boolean; preserveSessionState?: boolean; assistantRun?: RuntimeAssistantRunMetadata; compactionStarted?: boolean; compactionCompleted?: boolean; compactionFailed?: boolean; compactionReason?: string; compaction?: RuntimeCompactionResult; autoRetry?: RuntimeAutoRetry }
+  | { type: "status"; status: RuntimeSessionStatus; /** With `cancelled`: Picky stopped the turn, not the user. */ stoppedFor?: TurnStopReason; cycleId?: string; inputId?: string; summary?: string; finalAnswer?: string; noTurnRan?: boolean; preserveSessionState?: boolean; assistantRun?: RuntimeAssistantRunMetadata; compactionStarted?: boolean; compactionCompleted?: boolean; compactionFailed?: boolean; compactionReason?: string; compaction?: RuntimeCompactionResult; autoRetry?: RuntimeAutoRetry }
   /**
    * Per-turn assistant text flush. Emitted when a turn ends with both assistant
    * text and tool calls so the supervisor can speak the text-so-far through TTS
@@ -319,7 +320,8 @@ export interface RuntimeSessionHandle {
   /** Resolves when replacement input is accepted/queued after interruption, not when the agent finishes the turn. */
   interrupt?(prompt: BuiltPrompt): Promise<void>;
   steer(prompt: BuiltPrompt): Promise<RuntimeSteerResult>;
-  abort(): Promise<void>;
+  /** `reason` travels on the `cancelled` status the stop reports, so the conversation says who stopped the turn. */
+  abort(reason?: TurnStopReason): Promise<void>;
   /**
    * Permanently release a discarded runtime. Implementations must make this
    * idempotent and emit Pi's session-shutdown lifecycle before invalidation.
@@ -488,3 +490,5 @@ export interface AgentRuntime {
    */
   setMainAgentTTSEnabled?(enabled: boolean): void;
 }
+
+export type { TurnStopReason };

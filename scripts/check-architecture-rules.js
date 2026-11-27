@@ -398,6 +398,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "findMeetingActionCandidates",
   // A Pickle's daemon asks the primary to name the Pickle from its first message (Settings > Pickle names); the app never sends it.
   "generatePickleTitle",
+  // A Pickle's daemon asks the primary how a message sent to its working Pickle should be delivered (Hub > Plugins > Auto delivery); the app never sends it.
+  "classifyPickleInput",
   // The Cron daemon's job runner asks the primary to run a scheduled job in a Task worker; the app never sends it.
   "runScheduledJob",
   // The Host's client link asks the primary for a virtual meeting's spoken reply, and stops it (docs/virtual-meeting-implementation.md); the app never sends them.
@@ -451,6 +453,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "meetingCandidatesResult",
   // The primary's answer to `generatePickleTitle`, to the Pickle daemon that asked; the app never decodes it.
   "pickleTitleResult",
+  // The primary's answer to `classifyPickleInput`, to the Pickle daemon that asked; the app never decodes it.
+  "pickleInputRouteResult",
   // The primary's answer to `runScheduledJob`, to the runner that asked; the app never decodes it.
   "scheduledJobResult",
   // The primary's reply to `replyVirtualMeeting`, sentence by sentence and then its end, to the Host's client link that asked; the app never decodes them.

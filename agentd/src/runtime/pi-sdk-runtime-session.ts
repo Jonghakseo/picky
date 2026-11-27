@@ -15,7 +15,7 @@ import { runtimeEventFromPiEvent } from "../domain/pi-event-normalizer.js";
 import { resolveTodoStateFromPiSessionEntries } from "../domain/todo-state.js";
 import { subagentGroupRunUpdatesFromCustomMessage,subagentRunUpdateFromCustomMessage } from "../domain/subagent-run-state.js";
 import { isTransientAgentBusyError } from "../domain/transient-runtime-error.js";
-import type { AnswerExtensionUiOptions,RewindBranchMessage,RewindResult,RewindTarget,RewindUndoRef,RuntimeAssistantRunMetadata,RuntimeAutocompleteApplyRequest,RuntimeAutocompleteCapabilities,RuntimeAutocompleteCompletion,RuntimeAutocompleteQuery,RuntimeAutocompleteSuggestions,RuntimeBashExecutionResult,RuntimeEvent,RuntimeExtensionCommandResult,RuntimeExtensionToolResult,RuntimeFastModeState,RuntimeLoadedResources,RuntimeResourceReloadHost,RuntimeResourceReloadOutcome,RuntimeSessionHandle,RuntimeSessionOptions,RuntimeSlashCommand,RuntimeSteerResult,ThinkingLevel } from "./types.js";
+import type { TurnStopReason,AnswerExtensionUiOptions,RewindBranchMessage,RewindResult,RewindTarget,RewindUndoRef,RuntimeAssistantRunMetadata,RuntimeAutocompleteApplyRequest,RuntimeAutocompleteCapabilities,RuntimeAutocompleteCompletion,RuntimeAutocompleteQuery,RuntimeAutocompleteSuggestions,RuntimeBashExecutionResult,RuntimeEvent,RuntimeExtensionCommandResult,RuntimeExtensionToolResult,RuntimeFastModeState,RuntimeLoadedResources,RuntimeResourceReloadHost,RuntimeResourceReloadOutcome,RuntimeSessionHandle,RuntimeSessionOptions,RuntimeSlashCommand,RuntimeSteerResult,ThinkingLevel } from "./types.js";
 import type { ModelCycleDirection,PickyQueueMode } from "../protocol.js";
 import { expectedInputDeliveryIndex,PiInputRewriteObserver } from "./pi-input-rewrite-observer.js";
 import { SubagentInvocationTracker } from "./subagent-invocation-tracker.js";
@@ -267,7 +267,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     await this.runCompact(customInstructions);
   }
 
-  async abort(): Promise<void> {
+  async abort(reason?: TurnStopReason): Promise<void> {
     if (this.disposed) return;
     const hadActiveTurn = this.runtime.session.isStreaming || piIsCompacting(this.runtime.session) || this.initialPromptTimer !== undefined;
     logAgentd("pi abort", { sessionId: this.id });
@@ -282,7 +282,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     if (hadActiveTurn) this.asyncFence?.holdOwedCompletionsAfterUserStop(); // Only a stopped response is work the user interrupted.
     this.runtime.session.abortCompaction();
     await this.runtime.session.abort();
-    if (hadActiveTurn) this.emit({ type: "status", status: "cancelled", summary: "Cancelled" });
+    if (hadActiveTurn) this.emit({ type: "status", status: "cancelled", summary: "Cancelled", ...(reason ? { stoppedFor: reason } : {}) });
   }
 
   async dispose(): Promise<void> {

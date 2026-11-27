@@ -52,6 +52,7 @@ struct PickyHubPluginMetadata: Equatable {
         "picky-cli": .init(category: .taskManagement, provider: "Picky", systemImage: "terminal", useCaseKeys: ["hub.plugins.useCase.pickyCLI.1", "hub.plugins.useCase.pickyCLI.2"]),
         "picky-device": .init(category: .taskManagement, provider: "Picky", systemImage: "cursorarrow.click", useCaseKeys: ["hub.plugins.useCase.pickyDevice.1", "hub.plugins.useCase.pickyDevice.2"]),
         "picky-chrome": .init(category: .taskManagement, provider: "Picky", systemImage: "globe", useCaseKeys: ["hub.plugins.useCase.pickyChrome.1", "hub.plugins.useCase.pickyChrome.2"]),
+        "picky-auto-delivery": .init(category: .taskManagement, provider: "Picky", systemImage: "signpost.right.and.left", useCaseKeys: ["hub.plugins.useCase.pickyAutoDelivery.1", "hub.plugins.useCase.pickyAutoDelivery.2"]),
         "picky-ui-customise": .init(category: .taskManagement, provider: "Picky", systemImage: "paintpalette", useCaseKeys: ["hub.plugins.useCase.pickyUICustomise.1", "hub.plugins.useCase.pickyUICustomise.2"]),
         "diff-review": .init(category: .development, provider: "@ryan_nookpi", systemImage: "arrow.left.arrow.right.square", useCaseKeys: ["hub.plugins.useCase.diffReview.1", "hub.plugins.useCase.diffReview.2"]),
         "ask-user-question": .init(category: .taskManagement, provider: "@ryan_nookpi", systemImage: "questionmark.bubble", useCaseKeys: ["hub.plugins.useCase.askUserQuestion.1", "hub.plugins.useCase.askUserQuestion.2"]),
@@ -205,6 +206,8 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     var useCases: [String] { metadata.useCaseKeys.map { L10n.t($0) } }
     var setupInstructions: String? { plugin.setupKey.map { L10n.t($0) } }
     /// At least one other copy can be removed without a manual step.
+    /// A setting Picky lists among its bundled plugins (`PickyBundledFeature`), not files in the Pi folder.
+    var isBundledFeature: Bool { plugin.source.hasPrefix("bundled:\(PickyBundledPluginKind.feature.rawValue):") }
     var canRemoveDuplicates: Bool { bundledStatus == nil && blockingConflicts.contains(where: \.isRemovable) }
     var isInstalled: Bool { status.isInstalled }
     /// "카테고리 · 제공자" (version is appended by the page when known).
@@ -408,8 +411,10 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
 
     /// Catalog cards for the top of a tab: plugins that are not installed yet. Installed ones are
     /// managed in the installed list below, so a plugin never appears twice.
+    /// A bundled feature stays here while it is on: it has no files, so the installed list (what Pi
+    /// loads from the Pi folder) never shows it, and its card is the only place to turn it off.
     var recommendedItems: [PickyHubPluginItem] {
-        filtered.filter { !$0.isInstalled }
+        filtered.filter { !$0.isInstalled || $0.isBundledFeature }
     }
 
     /// Categories that have a recommended card on the current tab, in declaration order.
@@ -437,7 +442,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
                 descriptionKey: "status.extensions.\(copy.key).description",
                 commandName: copy.command,
                 source: "bundled:\(row.id)",
-                resourceKind: row.kind == .extension ? .extension : .skill
+                resourceKind: row.kind == .skill ? .skill : .extension
             )
             let installed = row.status == .installed || row.status == .outdated
             return PickyHubPluginItem(
@@ -456,6 +461,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     private static func bundledCopy(kind: PickyBundledPluginKind, name: String) -> (key: String, command: String, namesMainAgent: Bool) {
         switch (kind, name) {
         case (.extension, _): ("pickyHandoff", "/handoff-to-picky", false)
+        case (.feature, _): ("pickyAutoDelivery", "", false)
         case (.skill, "picky-device"): ("pickyDevice", "/skill:picky-device", true)
         case (.skill, "picky-chrome"): ("pickyChrome", "/skill:picky-chrome", true)
         case (.skill, "picky-ui-customise"): ("pickyUICustomise", "/skill:picky-ui-customise", true)

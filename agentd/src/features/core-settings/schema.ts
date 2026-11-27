@@ -72,6 +72,8 @@ export const CoreSettingsValuesSchema = z.object({
   "pickleAgent.autoName": z.boolean(),
   /** The model that names Pickles (`provider/id`). Empty follows the Task fast tier's model. */
   "pickleAgent.autoNameModel": z.string().max(500),
+  /** Whether Picky decides how a message sent to a working Pickle is delivered (steer, after the work, or stop and deliver). Off: every plain send is a steer. */
+  "pickleAgent.autoRoute": z.boolean(),
   /** The model a virtual meeting talks with (`provider/id`). Empty follows the Task fast tier's model. Its thinking level is the fast tier's either way. */
   "virtualMeeting.model": z.string().max(500),
 }).strict();

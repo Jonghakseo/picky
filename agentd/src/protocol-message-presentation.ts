@@ -13,6 +13,8 @@ const GithubMergeMethodSchema = z.enum(["merge", "squash", "rebase"]);
  */
 export const PickyMessagePresentationSchema = z.discriminatedUnion("code", [
   z.object({ code: z.literal("sessionCancelledByUser") }),
+  // Picky stopped the turn itself, to deliver a message the user sent (auto delivery). Not the user's stop.
+  z.object({ code: z.literal("turnStoppedForMessage") }),
   z.object({ code: z.literal("agentFailedWithoutDetail") }),
   z.object({ code: z.literal("sessionCompacted") }),
   z.object({ code: z.literal("sessionCompactedAfterOverflow") }),

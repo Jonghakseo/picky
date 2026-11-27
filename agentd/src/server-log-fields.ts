@@ -12,6 +12,7 @@ import { memoryEventLogFields } from "./features/memory/log-fields.js";
 import { memoryDreamingEventLogFields } from "./features/memory-dreaming/log-fields.js";
 import { meetingNotesEventLogFields } from "./features/meeting-notes/log-fields.js";
 import { pickleTitlesEventLogFields } from "./features/pickle-titles/log-fields.js";
+import { pickleInputRoutesEventLogFields } from "./features/pickle-input-routes/log-fields.js";
 import { virtualMeetingCommandLogFields, virtualMeetingEventLogFields } from "./features/virtual-meeting/log-fields.js";
 import type { EventEnvelope, parseCommand } from "./protocol.js";
 
@@ -205,6 +206,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, job: command.jobId, promptChars: command.prompt.length, timeoutMs: command.timeoutMs };
     case "generatePickleTitle":
       return { commandId: command.id, type: command.type, messageChars: command.message.length };
+    case "classifyPickleInput":
+      return { commandId: command.id, type: command.type, messageChars: command.message.length, activityChars: command.activity.length };
     case "summarizeMeetingTranscript":
       return { commandId: command.id, type: command.type, meetingId: command.meetingId, transcriptChars: command.transcript.length, attendees: command.attendees.length, keptActions: command.keptActions.length };
     case "replyVirtualMeeting": case "cancelVirtualMeetingReply": return virtualMeetingCommandLogFields(command);
@@ -290,10 +293,11 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
 }
 
 /** The primary's answers to a model request another process made: meeting notes and virtual meeting replies for the Host, a Pickle's name for its daemon, a scheduled job's report for the Cron daemon's runner. */
-function primaryModelAnswerLogFields(event: Extract<EventEnvelope, { type: "meetingSummaryResult" | "meetingCalendarEventsResult" | "meetingBriefingResult" | "meetingMaterialResult" | "meetingCandidatesResult" | "pickleTitleResult" | "scheduledJobResult" | "virtualMeetingReplySentence" | "virtualMeetingReplyResult" }>): Record<string, string | number | undefined> {
+function primaryModelAnswerLogFields(event: Extract<EventEnvelope, { type: "meetingSummaryResult" | "meetingCalendarEventsResult" | "meetingBriefingResult" | "meetingMaterialResult" | "meetingCandidatesResult" | "pickleTitleResult" | "pickleInputRouteResult" | "scheduledJobResult" | "virtualMeetingReplySentence" | "virtualMeetingReplyResult" }>): Record<string, string | number | undefined> {
   if (event.type === "virtualMeetingReplySentence" || event.type === "virtualMeetingReplyResult") return virtualMeetingEventLogFields(event);
   // The report is the worker's account of the user's work, so only sizes are logged.
   if (event.type === "scheduledJobResult") return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, unavailable: event.unavailable ? 1 : undefined, taskId: event.taskId, status: event.status, reason: event.reason, summaryChars: event.summary?.length, errorChars: event.error?.length };
+  if (event.type === "pickleInputRouteResult") return pickleInputRoutesEventLogFields(event);
   return event.type === "pickleTitleResult" ? pickleTitlesEventLogFields(event) : meetingNotesEventLogFields(event);
 }
 
@@ -366,7 +370,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, records: event.snapshot?.records.length, samples: event.snapshot?.usageSamples.length, errorChars: event.errorMessage?.length };
     case "subagentsResult": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, enabled: event.state ? (event.state.enabled ? 1 : 0) : undefined, roles: event.state?.roles.length, errorCode: event.errorCode };
     case "usageLimitsResult": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, providers: event.snapshot?.providers.length, errorChars: event.errorMessage?.length ?? undefined };
-    case "meetingSummaryResult": case "meetingCalendarEventsResult": case "meetingBriefingResult": case "meetingMaterialResult": case "meetingCandidatesResult": case "pickleTitleResult": case "scheduledJobResult": case "virtualMeetingReplySentence": case "virtualMeetingReplyResult": return primaryModelAnswerLogFields(event);
+    case "meetingSummaryResult": case "meetingCalendarEventsResult": case "meetingBriefingResult": case "meetingMaterialResult": case "meetingCandidatesResult": case "pickleTitleResult": case "pickleInputRouteResult": case "scheduledJobResult": case "virtualMeetingReplySentence": case "virtualMeetingReplyResult": return primaryModelAnswerLogFields(event);
     case "mainTasksUpdated": return { eventId: event.id, type: event.type, tasks: event.tasks.length, decisions: event.decisions.length };
     case "mainTaskModelPresets": return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };
     case "alarmsUpdated": case "alarmCommandResult": return { eventId: event.id, type: event.type, commandId: event.type === "alarmCommandResult" ? event.commandId : undefined, alarms: event.alarms.length };

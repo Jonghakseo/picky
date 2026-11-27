@@ -626,6 +626,8 @@ struct PickySettings: Codable, Equatable {
     var pickleAutoNameEnabled: Bool
     /// Model that names Pickles (`provider/id`). Empty follows the Task fast level.
     var pickleAutoNameModelPattern: String
+    /// Whether Picky decides how a message sent to a working Pickle is delivered (Hub > Plugins > Auto delivery). Off: every plain send is a steer.
+    var pickleAutoRouteEnabled: Bool
     /// Model a virtual meeting talks with (`provider/id`). Empty follows the Task fast level.
     var virtualMeetingModelPattern: String
     var screenContextScope: PickyScreenContextScope
@@ -831,6 +833,7 @@ struct PickySettings: Codable, Equatable {
         meetingNotesModelPattern: String = "",
         pickleAutoNameEnabled: Bool = true,
         pickleAutoNameModelPattern: String = "",
+        pickleAutoRouteEnabled: Bool = false,
         virtualMeetingModelPattern: String = "",
         screenContextScope: PickyScreenContextScope = .focusedScreen,
         armedPickleDispatchMode: PickyArmedPickleDispatchMode = .followUp,
@@ -926,6 +929,7 @@ struct PickySettings: Codable, Equatable {
         self.meetingNotesModelPattern = meetingNotesModelPattern
         self.pickleAutoNameEnabled = pickleAutoNameEnabled
         self.pickleAutoNameModelPattern = pickleAutoNameModelPattern
+        self.pickleAutoRouteEnabled = pickleAutoRouteEnabled
         self.virtualMeetingModelPattern = virtualMeetingModelPattern
         self.screenContextScope = screenContextScope
         self.armedPickleDispatchMode = armedPickleDispatchMode
@@ -1188,6 +1192,7 @@ struct PickySettings: Codable, Equatable {
         case meetingNotesModelPattern
         case pickleAutoNameEnabled
         case pickleAutoNameModelPattern
+        case pickleAutoRouteEnabled
         case virtualMeetingModelPattern
         case screenContextScope
         case armedPickleDispatchMode
@@ -1301,6 +1306,7 @@ struct PickySettings: Codable, Equatable {
         meetingNotesModelPattern = try container.decodeIfPresent(String.self, forKey: .meetingNotesModelPattern) ?? defaults.meetingNotesModelPattern
         pickleAutoNameEnabled = try container.decodeIfPresent(Bool.self, forKey: .pickleAutoNameEnabled) ?? defaults.pickleAutoNameEnabled
         pickleAutoNameModelPattern = try container.decodeIfPresent(String.self, forKey: .pickleAutoNameModelPattern) ?? defaults.pickleAutoNameModelPattern
+        pickleAutoRouteEnabled = try container.decodeIfPresent(Bool.self, forKey: .pickleAutoRouteEnabled) ?? defaults.pickleAutoRouteEnabled
         virtualMeetingModelPattern = try container.decodeIfPresent(String.self, forKey: .virtualMeetingModelPattern) ?? defaults.virtualMeetingModelPattern
         screenContextScope = try container.decodeIfPresent(PickyScreenContextScope.self, forKey: .screenContextScope) ?? defaults.screenContextScope
         armedPickleDispatchMode = try container.decodeIfPresent(PickyArmedPickleDispatchMode.self, forKey: .armedPickleDispatchMode) ?? defaults.armedPickleDispatchMode

@@ -92,6 +92,13 @@ final class PickyDeviceControlWindowIndicatorPanel: PickySecureSurfacePanel, Pic
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    /// The panel stays exactly where the layout puts it. It reaches 12 pt beyond the window it marks, so for a window
+    /// right under the menu bar its top lies under the menu bar; once such a panel is on screen AppKit moves it down
+    /// out of the menu bar, and the border and the tag then sit that far below the window (macOS 27.0, a Chrome window
+    /// right under the menu bar, 2026-11-27). The part under the menu bar is covered by it, and the layout already
+    /// draws that edge's border inside the window.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
     static let normalBehavior: NSWindow.CollectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
     /// A full-screen window lives in its own Space, where a panel ordered relative to it does not appear.
     static let fullScreenBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]

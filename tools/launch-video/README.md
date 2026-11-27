@@ -141,6 +141,10 @@ Found on 2026-11-26 and 27 (Picky 0.23.6, Chrome 158):
 - The guest's Chrome has `DefaultBrowserSettingEnabled = 0` in its preferences, so `chrome://` pages say the browser is managed. The portal's pages and the download bubble do not show it.
 - AppleScript from SSH opens a permission window in the guest and hangs for a minute. Do not use it.
 - A VNC click on a Pickle's card sometimes goes through it to the desktop: Finder becomes the active app, the card closes, and a paste then leaves a text clipping file on the desktop. It happened on the question field of a card that had just opened and on a composer that already had focus. A card opened by clicking its dock row already has the text cursor in its composer, so paste without clicking; for a question field, click the composer first and then the field. Check after every paste that the words are in the card (`ls ~/Desktop | grep -c textClipping` finds a miss; the file's Korean name is in NFD and a typed pattern does not match it).
+- What is on screen at the request decides what the main agent hands a Pickle. With only the memo showing, the Pickle of film B asked where the quotes were in three runs out of three; with the quotes folder's Finder window beside the memo (path bar on), the hand-over named the folder and the three files and the Pickle did not ask, in the one run tried.
+- A message sent to a working Pickle is queued until its next step: sent 28 s in, film B's added condition was taken 20 s later, when the first answer was finished, and the bubble showed **Edit** and **Cancel send** under it until then.
+- `vm.sh ssh` does not pass standard input. Write a file in the guest with a heredoc inside the command string; a pipe leaves it empty.
+- The two Control presses of Quick Input can fail while a loop of `vnc.py snap` runs on the same session. Start the loop after the panel is open.
 - With no card open the dock folds to a narrow bar of icons. Pin it open with its ribbon to keep a Pickle's name readable in a shot, and unpin it after.
 - A Pickle that waits on a question raises a macOS notification at the top right for a few seconds.
 

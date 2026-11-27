@@ -7,7 +7,7 @@ import { at, cue } from "./timing";
 // Film C, 회의록 쓰는 법: the user presses ‘기록 시작’ on the meeting in the dock; Picky records on
 // the Mac with no bot in the room, writes the notes, and a chosen action item goes to a Pickle.
 
-// Desktop points of the C shots (3840x2160 at 2x, C3-REPORT section 5, dock size L): the meeting
+// Desktop points of the C shots (3840x2160 at 2x, C4-REPORT section 6, dock size L): the meeting
 // room in Chrome on the left (0 to 1250; its call timer at (171, 122), its list of three on the
 // right, 790 to 1010), the dock on the right (1716 to 1914), the meeting or Pickle card left of it
 // (1260 to 1706), the hand-off window left of the card (888 to 1248).
@@ -26,26 +26,28 @@ const C = {
 	// Where the pointer rests between things: its tip just up and left of Picky's mark, which sits at
 	// about (1680, 918) in every shot from `call` to `pickle-done`.
 	rest: point(1652, 898),
-	// The notes card (242 to 753): its summary (320 to 342), what was decided (360 to 400), the
-	// five action items (477 to 661) and ‘피클에 맡기기…’ (1637, 431).
-	summary: point(1483, 316),
+	// The notes card (242 to 752): its summary (318 to 350), what was decided (360 to 400), the
+	// five action items (477 to 661) and ‘피클에 맡기기…’ (1637, 431). Its ✕ sits on its corner.
+	summary: point(1483, 320),
 	decided: point(1483, 372),
 	items: point(1483, 545),
 	handOff: point(1637, 431),
+	close: point(1702, 245),
 	// The hand-off window: the checked third row (340), the folder, and ‘피클 하나에 1개 맡기기’.
 	sheet: point(1068, 425),
 	checked: point(912, 344),
 	send: point(1169, 503),
-	// The Pickle's card opened from the dock: its answer, the three lines cut down (1273 to 1625,
-	// 541 to 724). The instruction above it, in English, runs down to its ‘더 보기’ at about 510
-	// (measured in the shot; C3-REPORT's 405 is where its text ends).
-	answer: point(1449, 632),
+	// The Pickle's card opened from the dock: its answer, the three lines cut down (1273 to 1617,
+	// 520 to 723). The instruction above it, in English, runs down to about 498.
+	answer: point(1445, 622),
 };
 
-// Lights on the dock's rows (desktop points): the meeting (257 to 295); after the hand-off its top
-// two rows, the meeting and the new Pickle under it (305 to 348), then the Pickle moved up to the top.
+// Lights (desktop points). The dock's top row (257 to 295): the meeting, and after the meeting card
+// is closed the Pickle, which moves up into it. While the card is open the Pickle's row is the
+// second (312 to 344). The handed item's row in the card (546 to 592).
 const MEETING_ROW = { x: 1815, y: 276, w: 196, h: 42, radius: 10 };
-const DOCK_TOP = { x: 1815, y: 302, w: 196, h: 96, radius: 10 };
+const PICKLE_ROW = { x: 1815, y: 328, w: 196, h: 42, radius: 10 };
+const ITEM_ROW = { x: 1483, y: 569, w: 430, h: 48, radius: 10 };
 
 export function filmC(lang: Lang): FilmSpec {
 	const record = cue("c", lang, "record").start; // bar 9
@@ -79,7 +81,8 @@ export function filmC(lang: Lang): FilmSpec {
 	const sheet = at(16, 1);
 	const send = at(16, 3); // 맡겨요 (31.645)
 	const carry = at(17, 1); // 회의 내용을 들고 가서 (32.52)
-	const done = at(19); // after the line: the Pickle finished, the meeting card closed
+	const done = at(19); // after the line: the Pickle finished, and the item turns ‘끝남’ by itself
+	const close = at(20); // the meeting card closed with its ✕
 
 	// Bars 21 and 22.
 	const w = (seconds: number) => seconds - meanwhile;
@@ -187,9 +190,11 @@ export function filmC(lang: Lang): FilmSpec {
 			},
 			{
 				// "할 일은 골라서 피클에게 맡겨요": the window, the third item checked, handed over. "회의 내용을
-				// 들고 가서, 이어서 하더라고요": its ‘진행 중’ and the new Pickle in the dock. After the line:
-				// the Pickle done, alone in the dock, the meeting card closed. The card's ‘진행 중’ never
-				// shares a frame with the finished Pickle: it is gone on the frame the green row comes.
+				// 들고 가서, 이어서 하더라고요": its ‘진행 중’ and the new Pickle in the dock. After the line the
+				// Pickle finishes and the item, in the card left open, turns ‘끝남’ with its check on the
+				// same frame the Pickle's row goes green: the two shots differ in nothing else. Bar 20: the
+				// card closed with its ✕, which takes the meeting's row out of the dock and moves the
+				// Pickle's up; the pointer goes on to it.
 				from: handoff,
 				to: meanwhile,
 				shots: [
@@ -197,7 +202,8 @@ export function filmC(lang: Lang): FilmSpec {
 					{ at: h(sheet), src: "handoff-sheet" },
 					{ at: h(send), src: "handoff-sent" },
 					{ at: h(carry), src: "handoff-running" },
-					{ at: h(done), src: "pickle-done" },
+					{ at: h(done), src: "handoff-done" },
+					{ at: h(close), src: "pickle-done" },
 				],
 				camera: [
 					{ at: 0, value: cam(C.handOff.x - 60, C.handOff.y + 40, 1.95, 0.08, 1100, 470) },
@@ -208,17 +214,21 @@ export function filmC(lang: Lang): FilmSpec {
 					// Handed over: the item's ‘진행 중’ and the new Pickle in the dock.
 					{ at: h(send) + 0.5, value: cam(1700, 450, 1.85, 0.12, 1180, 460), easing: ease.inOut },
 					{ at: h(at(17, 3)), value: cam(1690, 460, 1.9, 0.1, 1180, 460), easing: ease.out },
-					// The Pickle's row, still at work, in its light.
-					{ at: h(at(18, 2)), value: cam(C.dock.x, C.dock.y + 40, 2.55, 0.08, 1250, 450), easing: ease.inOut },
-					{ at: h(done), value: cam(C.dock.x + 4, C.dock.y + 40, 2.6, 0.07, 1250, 450), easing: ease.out },
-					// Done: its row at the top, green.
-					{ at: h(done) + 0.5, value: cam(C.dock.x, C.dock.y, 2.6, 0.08, 1250, 450), easing: ease.inOut },
+					// In on the item and, above it on the right, the Pickle that took it: the two lit together.
+					{ at: h(at(18)) + 0.5, value: cam(1620, 480, 2.1, 0.08, 1140, 500), easing: ease.inOut },
+					{ at: h(done), value: cam(1622, 482, 2.14, 0.07, 1140, 500), easing: ease.out },
+					{ at: h(at(19, 2)), value: cam(1626, 484, 2.18, 0.06, 1140, 500), easing: ease.out },
+					// Up to the dock, the card's ✕ beside it.
+					{ at: h(close) - 0.15, value: cam(C.dock.x, C.dock.y, 2.6, 0.08, 1250, 450), easing: ease.inOut },
 					{ at: meanwhile - handoff, value: cam(C.dock.x + 6, C.dock.y + 2, 2.68, 0.07, 1250, 450), easing: ease.out },
 				],
 				spots: [
-					// One light over the dock's top two rows through the change, so it does not go out and
-					// come back on the frame the Pickle's row moves up.
-					{ from: h(at(18, 2)) - 0.2, to: meanwhile - handoff + 0.4, ...DOCK_TOP },
+					// The item and its Pickle through their change, then, after the card is closed, the
+					// Pickle's row. The lights are out while the pointer goes to the ✕, so the press is not
+					// made in the dark.
+					{ from: h(at(18)) + 0.2, to: h(at(19, 2)) + 0.3, ...ITEM_ROW },
+					{ from: h(at(18)) + 0.2, to: h(at(19, 2)) + 0.3, ...PICKLE_ROW },
+					{ from: h(close) + 0.25, to: meanwhile - handoff + 0.4, ...MEETING_ROW },
 				],
 				pointer: [
 					{ at: 0, value: C.handOff },
@@ -229,9 +239,11 @@ export function filmC(lang: Lang): FilmSpec {
 					{ at: h(send) - 0.05, value: C.send, easing: ease.inOut },
 					{ at: h(send) + 0.4, value: C.send },
 					{ at: h(send) + 1.4, value: point(1200, 700), easing: ease.inOut },
-					// The end of bar 20: to the Pickle's row in the dock.
-					{ at: h(at(20, 1)), value: point(1200, 700) },
-					{ at: h(at(20, 3.6)), value: C.rowPress, easing: ease.inOut },
+					// It waits off the card until the item is done, then closes the card and goes to the Pickle's row.
+					{ at: h(at(19, 2)), value: point(1200, 700) },
+					{ at: h(close) - 0.1, value: C.close, easing: ease.inOut },
+					{ at: h(close) + 0.35, value: C.close },
+					{ at: h(at(20, 3.4)), value: C.rowPress, easing: ease.inOut },
 				],
 			},
 			{
@@ -250,7 +262,7 @@ export function filmC(lang: Lang): FilmSpec {
 			},
 		],
 		closing: closing(ret, [{ at: 0, src: "after" }]),
-		// 받아 적고 on the recording row; 정리하고 on the action items; 할 일 나눠 챙기고 when the Pickle is done.
+		// 받아 적고 on the recording row; 정리하고 on the action items; 할 일 나눠 챙기고 when the item turns ‘끝남’.
 		checks: [at(10, 1), at(14, 1), done],
 		sounds: [
 			[hover, "tick", 0.25],
@@ -261,6 +273,7 @@ export function filmC(lang: Lang): FilmSpec {
 			[sheet, "press", 0.35],
 			[send, "press", 0.45],
 			[done, "tick", 0.4],
+			[close, "press", 0.35],
 			[meanwhile, "press", 0.35],
 		],
 	};

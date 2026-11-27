@@ -24,7 +24,7 @@ enum ElevenLabsSpeechEndpoint: Equatable {
 }
 
 struct ElevenLabsSpeechConfiguration: Equatable {
-    static let defaultModelID = "eleven_v4"
+    static let defaultModelID = "eleven_flash_v2_5"
     /// "Kyung - Warm, Calm & Clear", a Korean (Seoul) female voice from the
     /// ElevenLabs library that supports eleven_v4 and eleven_flash_v2_5.
     /// Used when neither Settings nor the environment provides a voice ID.

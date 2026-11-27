@@ -19731,13 +19731,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "eleven_v4 (default)"
+            "value": "eleven_flash_v2_5 (default)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "eleven_v4 (기본값)"
+            "value": "eleven_flash_v2_5 (기본값)"
           }
         }
       }

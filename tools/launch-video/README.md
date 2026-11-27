@@ -145,6 +145,11 @@ Found on 2026-11-26 and 27 (Picky 0.23.6, Chrome 158):
 - A message sent to a working Pickle is queued until its next step: sent 28 s in, film B's added condition was taken 20 s later, when the first answer was finished, and the bubble showed **Edit** and **Cancel send** under it until then.
 - `vm.sh ssh` does not pass standard input. Write a file in the guest with a heredoc inside the command string; a pipe leaves it empty.
 - The two Control presses of Quick Input can fail while a loop of `vnc.py snap` runs on the same session. Start the loop after the panel is open.
+- A meeting records in the guest although it has no audio device: the dock row counts up and the system track grows, the microphone track stays empty. Ending it fails at once (no Korean on-device transcription), so notes come from `picky meeting-import` of a transcript under the same title, time, event, and attendees; a recorded meeting cannot be given a transcript.
+- `picky meeting-plan` puts an upcoming meeting in the dock without a Google account: on 0.23.6 it needs `--event google:<id>` and the Host does not check the id against a calendar.
+- The second line of a finished meeting's dock row ("5 to do · Ready") shows only at dock size L (`hud.dockSizePreset`).
+- How an action item is worded decides what its Pickle does. "Send the draft" made it look for Gmail and report a Gmail error; "write the draft" made it write a file and name only the file in its answer; "show me the three lines, no need for a separate file" made it answer with the lines.
+- On 0.23.6 a handed-off action item does not turn from **In Progress** to **Done** by itself with the default settings (docs/feature-films.md, section 6). Do not shoot that chip by forcing it.
 - With no card open the dock folds to a narrow bar of icons. Pin it open with its ribbon to keep a Pickle's name readable in a shot, and unpin it after.
 - A Pickle that waits on a question raises a macOS notification at the top right for a few seconds.
 

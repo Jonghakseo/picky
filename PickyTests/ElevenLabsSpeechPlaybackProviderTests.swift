@@ -233,9 +233,9 @@ struct ElevenLabsSpeechPlaybackProviderTests {
         )
 
         #expect(configuration.isConfigured)
-        #expect(configuration.modelID == "eleven_v4")
+        #expect(configuration.modelID == "eleven_flash_v2_5")
         #expect(configuration.voiceID == "JQaWvPoEUkcuOTfxFYpJ")
-        #expect(configuration.endpoint == .textToDialogue)
+        #expect(configuration.endpoint == .textToSpeech)
     }
 
     @Test func factoryFallsBackToSTTKeyWhenTTSKeyEmpty() {

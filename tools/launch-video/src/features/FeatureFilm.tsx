@@ -138,9 +138,11 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 						<Pressed t={t} name={text.press} at={mine.from + 0.05} press={pressAt} />
 					) : null}
 				</MineWords>
-				{pressAt !== undefined ? (
+				{pressAt !== undefined && !mine.pointer ? (
 					<div style={{ position: "absolute", inset: 0, opacity: tween(mineT, 0.2, 0.5, 0, 1) }}>
-						{/* It lands in the middle of the name, which stands for the button. */}
+						{/* It lands in the middle of the name, which stands for the button. A film that moves the
+						    user's pointer on its own screen (C, D) presses the real control there instead: two
+						    pointers at once read as two people. */}
 						<Pointer x={1040 - (1040 - landX) * pointerTravel} y={1000 - (1000 - landY) * pointerTravel} size={44} />
 					</div>
 				) : null}

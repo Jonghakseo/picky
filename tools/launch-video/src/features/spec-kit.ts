@@ -40,6 +40,7 @@ export type FilmSpec = {
 		/** The shortcut's keys: held from `from` to `to`, or with `taps` each struck once at its own time. */
 		keys?: { caps: readonly string[]; from: number; to: number; taps?: readonly number[] };
 		say?: { from: number; to: number };
+		/** When what the user presses is pressed: its amber name lights then. Without a `pointer` of the film's own, a large pointer lands on the name. */
 		press?: number;
 	};
 	/** Bars 23 and 24: the screen the title returns over, dark again. */

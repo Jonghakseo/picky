@@ -2,7 +2,7 @@ import type { FC } from "react";
 import { interpolateColors } from "remotion";
 import { color, font, frame } from "../lib/design";
 import { ease, tween } from "../lib/motion";
-import { Rise } from "../film/kit";
+import { Lift } from "./scenes";
 import { BEAT } from "./timing";
 
 const lerp = (from: number, to: number, p: number) => from + (to - from) * p;
@@ -66,7 +66,7 @@ export const ChoreList: FC<{
 				const tone = interpolateColors(turn, [0, 1], [before, color.sky]);
 				const box = lerp(0, 30, p);
 				return (
-					<Rise key={chore} t={t} at={appear[index] ?? 0}>
+					<Lift key={chore} t={t} at={appear[index] ?? 0}>
 						<div style={{ display: "flex", alignItems: "center", height: rowHeight, whiteSpace: "nowrap" }}>
 							{/* The check sits where the row's number was, once the list is small. */}
 							<svg
@@ -142,7 +142,7 @@ export const ChoreList: FC<{
 								</span>
 							</span>
 						</div>
-					</Rise>
+					</Lift>
 				);
 			})}
 		</div>

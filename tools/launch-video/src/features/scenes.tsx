@@ -1,4 +1,4 @@
-import type { FC, ReactNode } from "react";
+import type { CSSProperties, FC, ReactNode } from "react";
 import { AbsoluteFill, interpolateColors } from "remotion";
 import { Grain, Stage } from "../components/Stage";
 import { Display, Keycap, Keys } from "../components/Type";
@@ -8,25 +8,68 @@ import wordmark from "../lib/picky-wordmark.svg";
 import { Rise, Scrim, small, spoken } from "../film/kit";
 import { BEAT } from "./timing";
 
-/** The title, a word at a time as it is said. `size` 170 holds every film's title on one line. */
+/**
+ * A word rising into place, like the launch film's Rise, except that its first frame already
+ * shows more than half of the letters: a frame held at the moment a word arrives reads as type,
+ * not as a thin line of tops.
+ */
+export const Lift: FC<{ t: number; at: number; out?: number; children: ReactNode; style?: CSSProperties }> = ({
+	t,
+	at,
+	out,
+	children,
+	style,
+}) => {
+	const arrive = 0.78 + 0.22 * tween(t, at, at + 0.4, 0, 1, ease.out);
+	const leave = out === undefined ? 0 : tween(t, out, out + 0.28, 0, 1, ease.in);
+	return (
+		<div style={{ overflow: "hidden", paddingBottom: "0.14em", marginBottom: "-0.14em", ...style }}>
+			<div style={{ transform: `translateY(${(1 - arrive) * 108 - leave * 108}%)`, opacity: t < at ? 0 : 1 }}>{children}</div>
+		</div>
+	);
+};
+
+/** Size of the title: two lines, what on the first and how on the second. */
+export const TITLE_SIZE = 200;
+
+/**
+ * The title in two lines, a word at a time as it is said: the thing on the first line
+ * (재직증명서, 견적서, 회의록, PR), the how on the second (떼는 법, 비교하는 법...).
+ */
 export const Title: FC<{ t: number; text: string; appear: readonly number[]; out?: number; size?: number }> = ({
 	t,
 	text,
 	appear,
 	out,
-	size = 170,
+	size = TITLE_SIZE,
 }) => {
 	const pieces = text.split(" ");
+	const lines = [pieces.slice(0, 1), pieces.slice(1)];
+	let index = 0;
 	return (
-		<div style={{ display: "flex", flexWrap: "wrap", columnGap: size * 0.26 }}>
-			{pieces.map((piece, index) => (
-				<Rise key={index} t={t} at={appear[index] ?? appear.at(-1) ?? 0} out={out === undefined ? undefined : out + index * 0.03} easing={ease.drama}>
-					<Display size={size}>{piece}</Display>
-				</Rise>
+		<div style={{ display: "flex", flexDirection: "column", rowGap: size * 0.02 }}>
+			{lines.map((line, row) => (
+				<div key={row} style={{ display: "flex", columnGap: size * 0.24 }}>
+					{line.map((piece) => {
+						const at = appear[index] ?? appear.at(-1) ?? 0;
+						const leave = out === undefined ? undefined : out + index * 0.03;
+						index += 1;
+						return (
+							<Lift key={piece + index} t={t} at={at} out={leave}>
+								<Display size={size} style={{ lineHeight: 1.02 }}>
+									{piece}
+								</Display>
+							</Lift>
+						);
+					})}
+				</div>
 			))}
 		</div>
 	);
 };
+
+/** Size of what the user says or presses in bars 6 to 8 (and B's second sentence): the launch film's amber lines, larger. */
+export const MINE_SIZE = 130;
 
 /** A sentence written at a speaking pace, in amber, its layout fixed from the start (the launch film's Spoken). */
 export const Said: FC<{ t: number; text: string; from: number; to: number; out?: number; size?: number; quote?: [string, string] }> = ({
@@ -35,7 +78,7 @@ export const Said: FC<{ t: number; text: string; from: number; to: number; out?:
 	from,
 	to,
 	out = Infinity,
-	size = 84,
+	size = MINE_SIZE,
 	quote = ["“", "”"],
 }) => {
 	const full = `${quote[0]}${text}${quote[1]}`;
@@ -44,7 +87,7 @@ export const Said: FC<{ t: number; text: string; from: number; to: number; out?:
 	return (
 		<Display
 			size={size}
-			style={{ color: color.amber, maxWidth: 1180, textWrap: "balance", opacity: 1 - leave, transform: `translateY(${-18 * leave}px)` }}
+			style={{ color: color.amber, maxWidth: 1560, textWrap: "balance", lineHeight: 1.08, opacity: 1 - leave, transform: `translateY(${-18 * leave}px)` }}
 		>
 			{Array.from(full).map((letter, index) => (
 				<span key={index} style={{ opacity: index < said ? 1 : 0 }}>
@@ -66,14 +109,17 @@ export const HeldKeys: FC<{ t: number; caps: readonly string[]; from: number; to
 	</Keys>
 );
 
+/** Where the words of bars 6 to 8 end, measured from the bottom: clear of the checklist's top (about 820 px down). */
+export const MINE_BOTTOM = 300;
+
 /** The words of bars 6 to 8 sit in the lower left, above the checklist, over a darkened corner. */
 export const MineWords: FC<{ children: ReactNode }> = ({ children }) => (
 	<>
 		<Scrim />
 		<AbsoluteFill
-			style={{ background: "linear-gradient(to right, rgba(5,7,14,0.82) 0%, rgba(5,7,14,0.5) 34%, rgba(5,7,14,0) 58%)" }}
+			style={{ background: "linear-gradient(to right, rgba(5,7,14,0.86) 0%, rgba(5,7,14,0.62) 40%, rgba(5,7,14,0) 72%)" }}
 		/>
-		<div style={{ position: "absolute", left: frame.margin, bottom: 268, width: 1300 }}>{children}</div>
+		<div style={{ position: "absolute", left: frame.margin, bottom: MINE_BOTTOM, width: 1600 }}>{children}</div>
 	</>
 );
 
@@ -83,9 +129,9 @@ export const Pressed: FC<{ t: number; name: string; at: number; press: number; n
 	const glow = tween(t, press, press + 0.9, 1, 0.35, ease.out) * (t >= press ? 1 : 0);
 	return (
 		<div>
-			<Rise t={t} at={at}>
+			<Lift t={t} at={at}>
 				<Display
-					size={110}
+					size={MINE_SIZE}
 					style={{
 						// A glow would be cut into a box by the rising mask; the press shows as a lighter amber instead.
 						color: interpolateColors(glow, [0.35, 1], [color.amber, "#FFD38A"]),
@@ -94,7 +140,7 @@ export const Pressed: FC<{ t: number; name: string; at: number; press: number; n
 				>
 					‘{name}’
 				</Display>
-			</Rise>
+			</Lift>
 			{note ? (
 				<Rise t={t} at={at + BEAT} style={{ marginTop: 22 }}>
 					<div style={{ ...small }}>{note}</div>

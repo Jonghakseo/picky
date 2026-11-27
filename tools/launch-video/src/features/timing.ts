@@ -3,11 +3,16 @@ import { ease, tween } from "../lib/motion";
 import cuesKo from "./cues.ko.json";
 import script from "./script.json";
 
-// The four feature films share one bed (audio/cuts-close-up.json, 105 BPM, the first bar at
-// 0 s) and one bar plan (docs/feature-films.md section 2). Bar n starts at (n - 1) bars.
-export const BAR = 240 / 105;
+// The four feature films share one bed and one bar plan (docs/feature-films.md section 2):
+// bar n starts at (n - 1) bars, the first at 0 s. The tempo, the film's length, and how much
+// faster than recorded the takes play come from the cue sheet, which audio/preview.py writes
+// from audio/cuts-close-up.json. Changing the films' tempo is a change there, not here.
+const tempo = cuesKo as unknown as { bpm: number; length: number; rate?: number };
+export const BAR = 240 / tempo.bpm;
 export const BEAT = BAR / 4;
-export const LENGTH = 57.5;
+export const LENGTH = tempo.length;
+/** The takes were recorded at the track's own tempo; at a faster one they play this much faster, pitch kept. */
+export const VOICE_RATE = tempo.rate ?? 1;
 
 /** Seconds at a bar (1-based) and a beat inside it (0-based, may be fractional). */
 export const at = (bar: number, beat = 0): number => (bar - 1) * BAR + beat * BEAT;

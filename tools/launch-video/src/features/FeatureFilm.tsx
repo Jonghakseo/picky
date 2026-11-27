@@ -9,7 +9,7 @@ import { download, endNote, pressNote } from "./copy";
 import { AnswerCard, HeldKeys, MINE_BOTTOM, MINE_SIZE, MineWords, Pressed, Said, Title, TitleReturn } from "./scenes";
 import { Pointer, Screen, Spotlight } from "./screen";
 import { filmSpec, type Segment, type Sound } from "./spec";
-import { BEAT, LENGTH, at, cue, cueSheet, duck, snap, spokenLines, words, type FilmId } from "./timing";
+import { BEAT, LENGTH, VOICE_RATE, at, cue, cueSheet, duck, snap, spokenLines, words, type FilmId } from "./timing";
 
 export const featureLength = LENGTH;
 
@@ -183,7 +183,11 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 			/>
 			{lines.map((line) => (
 				<Sequence key={line.id} from={frames(line.start)} layout="none">
-					<Audio src={staticFile(`audio/narration/${lang}/${voice}/${film}-${line.id}.mp3`)} volume={VOICE} />
+					<Audio
+						src={staticFile(`audio/narration/${lang}/${voice}/${film}-${line.id}.mp3`)}
+						volume={VOICE}
+						playbackRate={VOICE_RATE}
+					/>
 				</Sequence>
 			))}
 			{sounds.map(([when, name, volume = 1], index) => (

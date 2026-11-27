@@ -1492,6 +1492,41 @@
       "notes": "Not committed and not bundled. studio/fonts.sh downloads it with the licence text."
     },
     {
+      "id": "rubberband",
+      "name": "Rubber Band (feature films' music tempo)",
+      "kind": "binary",
+      "owner": "third-party",
+      "surface": "dev",
+      "upstreams": [
+        {
+          "repo": "breakfastquay/rubberband"
+        }
+      ],
+      "version": "4.0.0",
+      "pins": [
+        {
+          "path": "tools/launch-video/README.md",
+          "contains": "Rubber Band 4.0"
+        }
+      ],
+      "usedFor": "Plays the feature films' music bed faster than it was recorded with its pitch kept (tools/launch-video/audio/cut.py calls the rubberband command when a map gives a tempo). Nothing from it ships in the app or in a film beyond the audio it produced.",
+      "usedIn": [
+        "tools/launch-video/audio/cut.py"
+      ],
+      "watchFor": [
+        "A change to the finer (R3) engine's output: the bed is rendered again from the track, so a new version can sound different.",
+        "Licence changes: GPL today; Picky only runs the command on the developer's Mac."
+      ],
+      "security": {
+        "level": "low",
+        "why": "A local command run on an audio file the repository's own script wrote; not bundled or deployed."
+      },
+      "detectedBy": [
+        "manual"
+      ],
+      "notes": "Installed with Homebrew (brew install rubberband); no version is fetched or pinned by a script."
+    },
+    {
       "id": "ref-terminal-mac",
       "name": "terminal-mac (macOS VM computer-use reference)",
       "kind": "reference",

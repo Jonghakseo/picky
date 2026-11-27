@@ -1,6 +1,6 @@
 # Launch video
 
-The Picky launch film (60 s and a 20 s cut, Korean and English), built in code with [Remotion](https://www.remotion.dev). It is not a screen recording. Real 4K shots of Picky running in a macOS VM are joined by a camera, a drawn pointer, type, music and sound effects. The concept, look, and shot-by-shot plan are in [docs/brief.md](docs/brief.md); read it before changing a scene. Four narrated feature films, one feature each, are planned on the same project and look: their scripts and what is real, rendered, or drawn in each are in [docs/feature-films.md](docs/feature-films.md). Their words, narration, and music bed exist (the last four rows below); no film is built yet.
+The Picky launch film (60 s and a 20 s cut, Korean and English), built in code with [Remotion](https://www.remotion.dev). It is not a screen recording. Real 4K shots of Picky running in a macOS VM are joined by a camera, a drawn pointer, type, music and sound effects. The concept, look, and shot-by-shot plan are in [docs/brief.md](docs/brief.md); read it before changing a scene. Four narrated feature films, one feature each, are planned on the same project and look: their scripts and what is real, rendered, or drawn in each are in [docs/feature-films.md](docs/feature-films.md). Their words, narration, music bed, and shared frame exist ([Feature films](#feature-films) below); film A has a draft and the others wait for their shots.
 
 This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 
@@ -155,6 +155,26 @@ pnpm run render Film-ko ../../build/launch-video/out/picky-launch-ko-4k.mp4 --sc
 ```
 
 Compositions are `Film-<lang>` and `Cut-<lang>` (60 fps: the 60 second film and the 20 second cut) with `Draft-<lang>` and `CutDraft-<lang>` (30 fps) as their drafts, the same timelines. `Backdrop-<lang>` (30 fps) is every case's screen with no words and no sound at three-quarter speed, a loop for the site's first screen; `studio/web.sh` renders it and writes the web files after `studio/master.sh`. A shot is 3840x2160 and the stage is 1920x1080, so a camera zoom up to 2 stays sharp at 1080p output.
+
+## Feature films
+
+Four narrated films of 57.5 seconds, one feature each, on the launch film's stage, type, and camera. Their plan is [docs/feature-films.md](docs/feature-films.md); the code is `src/features/`.
+
+```bash
+cd tools/launch-video
+audio/cut.py --map cuts-close-up.json                 # the music bed, once
+audio/narrate.py --voice <voice id> --name han        # the narration, with ELEVENLABS_API_KEY set; records only changed lines
+audio/preview.py --name han                           # sound-only previews, and the cue sheet src/features/cues.ko.json
+studio/feature.sh --draft a b c d                     # 30 fps drafts into build/launch-video/out/feature-<film>-ko-draft.mp4
+studio/feature.sh                                     # the four masters at 60 fps, -14 LUFS: picky-feature-<film>-ko.mp4
+```
+
+- Compositions are `Feature-<film>-ko` (60 fps) and `FeatureDraft-<film>-ko` (30 fps), film being `a`, `b`, `c`, or `d`.
+- A line's time comes only from the cue sheet, which `audio/preview.py` writes when its `--name` is the voice named in `script.json`. Do not edit it by hand: change the words in `script.json`, record, and run the preview again.
+- A bar is 240/105 seconds. Lines start on the bar `script.json` gives them, cuts sit on bar lines, shots change on beats, and the answer card arrives on the frame the music stops (bar 25, 54.857 s).
+- A film's shots are `public/shots/<lang>/features/<film>/<name>.png`, and `src/features/spec.ts` names them. A reshoot replaces files under the same names; the film needs no edit unless a window moved.
+- A shoot delivers into `features/<film>-shoot/` first. Look at the shots, then copy them into `features/<film>/`.
+- A shot changes on its frame here, not over the launch film's tenth of a second: when a page changes, the overlap showed two pages at once.
 
 ## Rules for scenes
 

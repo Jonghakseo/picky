@@ -5,7 +5,7 @@ import { Display, Keycap, Keys } from "../components/Type";
 import { color, font, frame } from "../lib/design";
 import { ease, tween } from "../lib/motion";
 import wordmark from "../lib/picky-wordmark.svg";
-import { Rise, Scrim, small, spoken } from "../film/kit";
+import { Scrim, spoken } from "../film/kit";
 import { BEAT } from "./timing";
 
 /**
@@ -124,7 +124,7 @@ export const MineWords: FC<{ children: ReactNode }> = ({ children }) => (
 );
 
 /** Something the user presses, named in amber: C's ‘기록 시작’, D's ‘이 PR 자동관리’. */
-export const Pressed: FC<{ t: number; name: string; at: number; press: number; note?: string }> = ({ t, name, at, press, note }) => {
+export const Pressed: FC<{ t: number; name: string; at: number; press: number }> = ({ t, name, at, press }) => {
 	const down = t >= press && t < press + 0.16;
 	const glow = tween(t, press, press + 0.9, 1, 0.35, ease.out) * (t >= press ? 1 : 0);
 	return (
@@ -141,11 +141,6 @@ export const Pressed: FC<{ t: number; name: string; at: number; press: number; n
 					‘{name}’
 				</Display>
 			</Lift>
-			{note ? (
-				<Rise t={t} at={at + BEAT} style={{ marginTop: 22 }}>
-					<div style={{ ...small }}>{note}</div>
-				</Rise>
-			) : null}
 		</div>
 	);
 };
@@ -184,13 +179,7 @@ export const TitleReturn: FC<{ t: number; text: string; fill: number; children?:
  * launch film's end card; the title drops to a small line and the answer is the biggest thing
  * in the film. Type stays left-aligned; the wordmark and the download sit at the bottom.
  */
-export const AnswerCard: FC<{ t: number; title: string; answer: string; note: string; download: string }> = ({
-	t,
-	title,
-	answer,
-	note,
-	download,
-}) => {
+export const AnswerCard: FC<{ t: number; title: string; answer: string; download: string }> = ({ t, title, answer, download }) => {
 	const land = tween(t, 0, 0.5, 0, 1, ease.out);
 	const ems = Array.from(answer).reduce((sum, letter) => sum + (/[가-힣]/.test(letter) ? 0.95 : 0.32), 0);
 	const size = Math.min(400, Math.floor(1640 / ems));
@@ -236,9 +225,6 @@ export const AnswerCard: FC<{ t: number; title: string; answer: string; note: st
 						<span style={{ width: 2, height: 28, background: "rgba(37,99,235,0.25)" }} />
 						<span style={{ fontWeight: 600 }}>{download}</span>
 					</div>
-					<Rise t={t} at={BEAT * 3} style={{ marginTop: 28 }}>
-						<div style={{ ...small, color: "rgba(255,255,255,0.88)" }}>{note}</div>
-					</Rise>
 				</div>
 				<div
 					style={{

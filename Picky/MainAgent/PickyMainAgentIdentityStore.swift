@@ -33,7 +33,8 @@ final class PickyMainAgentIdentityStore: ObservableObject {
         case pending
         /// The daemon acknowledged the current durable name on this connection.
         case synchronized
-        /// The daemon rejected the name or did not acknowledge in time.
+        /// The daemon rejected the name, or did not acknowledge any of
+        /// `maxUnacknowledgedSends` sends in time.
         case failed(String)
     }
 
@@ -81,6 +82,10 @@ final class PickyMainAgentIdentityStore: ObservableObject {
     /// in-flight send: cancellation cannot retract an already queued command.
     private var syncRunID: UInt64 = 0
     private var syncTask: Task<Void, Never>?
+    /// A missed ACK is resent this many times before the failure is shown.
+    /// Right after launch the ACK waits behind the session bootstrap (14 s
+    /// measured on 2026-11-27), and resending the same name is harmless.
+    private static let maxUnacknowledgedSends = 3
 
     init(
         settingsStore: PickySettingsStore,
@@ -206,6 +211,7 @@ final class PickyMainAgentIdentityStore: ObservableObject {
     /// is outstanding, the next send waits for that ACK and carries the latest
     /// name, so intermediate names may be skipped but order is preserved.
     private func runSync(_ runID: UInt64) async {
+        var unacknowledgedSends = 0
         while syncRunID == runID, isConnected, let sendName {
             let name = displayName
             let generation = connectionGeneration
@@ -227,6 +233,10 @@ final class PickyMainAgentIdentityStore: ObservableObject {
             guard isConnected else { break }
             if let failure {
                 if displayName != name { continue }
+                if case PickyAgentClientRouterError.commandAcknowledgementTimedOut = failure {
+                    unacknowledgedSends += 1
+                    if unacknowledgedSends < Self.maxUnacknowledgedSends { continue }
+                }
                 syncState = .failed(failure.localizedDescription)
                 break
             }

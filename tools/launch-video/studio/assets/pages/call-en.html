@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Weekly ops sync</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- A fictional call room for feature film C. Not a real service: no camera, no microphone, no network. -->
+<style>
+:root { --bg: #15181C; --tile: #20252B; --line: #2E343B; --text: #EEF1F4; --dim: #98A2AD; --green: #2FA36B; --red: #D4544A; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; display: grid; grid-template-rows: 64px 1fr 88px; }
+header { display: flex; align-items: center; gap: 14px; padding: 0 28px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 19px; font-weight: 650; margin: 0; }
+header .time { color: var(--dim); font-variant-numeric: tabular-nums; }
+header .count { margin-left: auto; color: var(--dim); }
+main { display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
+.stage { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 24px 12px 24px 28px; min-height: 0; }
+.tile { position: relative; background: var(--tile); border-radius: 18px; display: grid; place-items: center; border: 2px solid transparent; min-height: 0; }
+.tile.speaking { border-color: var(--green); }
+.avatar { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; font-size: 54px; font-weight: 700; color: #fff; }
+.a1 { background: #3F7A66; } .a2 { background: #7A5C3F; } .a3 { background: #5A4F8A; }
+.name { position: absolute; left: 18px; bottom: 14px; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.name small { color: var(--dim); font-weight: 500; font-size: 14px; }
+.wide { grid-column: 1 / -1; }
+aside { border-left: 1px solid var(--line); padding: 22px 22px 0; }
+aside h2 { font-size: 15px; font-weight: 650; margin: 0 0 14px; color: var(--dim); }
+aside ul { list-style: none; margin: 0; padding: 0; }
+aside li { display: flex; align-items: center; gap: 12px; padding: 10px 0; font-size: 17px; }
+aside li .dot { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 15px; }
+aside li small { margin-left: auto; color: var(--dim); font-size: 13px; }
+footer { display: flex; align-items: center; justify-content: center; gap: 14px; border-top: 1px solid var(--line); }
+.key { width: 52px; height: 52px; border-radius: 50%; background: var(--tile); border: 1px solid var(--line); display: grid; place-items: center; }
+.key svg { width: 22px; height: 22px; stroke: var(--text); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.leave { width: 76px; border-radius: 26px; background: var(--red); border-color: var(--red); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Weekly ops sync</h1>
+  <span class="time" id="clock">00:00</span>
+  <span class="count">3 participants</span>
+</header>
+<main>
+  <section class="stage" aria-label="Participant video">
+    <div class="tile speaking"><div class="avatar a1">P</div><div class="name">Pico Lee <small>Speaking</small></div></div>
+    <div class="tile"><div class="avatar a2">R</div><div class="name">Ruki Han</div></div>
+    <div class="tile wide"><div class="avatar a3">D</div><div class="name">Doki Kim <small>You</small></div></div>
+  </section>
+  <aside aria-label="Participants">
+    <h2>3 participants</h2>
+    <ul>
+      <li><span class="dot a3">D</span>Doki Kim <small>You</small></li>
+      <li><span class="dot a1">P</span>Pico Lee</li>
+      <li><span class="dot a2">R</span>Ruki Han</li>
+    </ul>
+  </aside>
+</main>
+<footer aria-label="Call controls">
+  <div class="key" title="Microphone"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+  <div class="key" title="Camera"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10l5-3v10l-5-3"/></svg></div>
+  <div class="key" title="Share screen"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+  <div class="key leave" title="Leave"><svg viewBox="0 0 24 24"><path d="M4 14c4-5 12-5 16 0l-2.5 2.5-3-1.5v-2.5c-1.6-.5-3.4-.5-5 0V15l-3 1.5z" style="stroke:#fff"/></svg></div>
+</footer>
+<script>
+// The call's running time, counted from when the page opened. No other script.
+const started = Date.now();
+const clock = document.getElementById("clock");
+setInterval(() => {
+  const s = Math.floor((Date.now() - started) / 1000);
+  clock.textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}, 500);
+</script>
+</body>
+</html>

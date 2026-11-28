@@ -249,6 +249,9 @@ const WORDS = {
     ],
     certApply: "Request",
     formTitle: "Request a Certificate of Employment",
+    // Tab titles stay at 47 characters or fewer with " · Haneul Shop Workspace":
+    // a longer one reaches Picky cut short, and its Chrome border is not drawn.
+    formTab: "Employment certificate",
     formLede: "The certificate is issued as soon as you request it.",
     purpose: "Purpose",
     purposes: ["Submission to a bank", "Submission to a government office", "Visa application", "Other"],
@@ -264,6 +267,7 @@ const WORDS = {
     cancel: "Cancel",
     formMissing: "Choose a purpose and enter where it will be submitted.",
     issuedTitle: "Your certificate is ready",
+    issuedTab: "Certificate issued",
     docNumber: "Document number",
     issuedOn: "Issued on",
     download: "Download PDF",
@@ -411,7 +415,7 @@ export function startPortal(options) {
     appendFileSync(logPath, `${new Date().toISOString()} ${method} ${path} ${status} ${result}\n`);
   }
 
-  function page({ title, body, signedIn = true, active = null }) {
+  function page({ title, tab = title, body, signedIn = true, active = null }) {
     const menu = w.menu
       .map(([href, label]) => {
         const current = active && (active === href || active.startsWith(href + "/"));
@@ -423,7 +427,7 @@ export function startPortal(options) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(title)} · ${escape(w.site)}</title>
+<title>${escape(tab)} · ${escape(w.site)}</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="${signedIn ? "app" : "gate"}">
@@ -547,6 +551,7 @@ ${
         .join("");
     return page({
       title: w.formTitle,
+      tab: w.formTab ?? w.formTitle,
       active: "/certificates",
       body: `<p class="crumb"><a href="/certificates">${escape(w.certTitle)}</a></p>
 <h1>${escape(w.formTitle)}</h1>
@@ -596,6 +601,7 @@ ${failed ? `<p class="error" role="alert">${escape(w.formMissing)}</p>` : ""}
       .join("");
     return page({
       title: w.issuedTitle,
+      tab: w.issuedTab ?? w.issuedTitle,
       active: "/certificates",
       body: `<p class="crumb"><a href="/certificates">${escape(w.certTitle)}</a></p>
 <section class="card done" aria-labelledby="done-title">

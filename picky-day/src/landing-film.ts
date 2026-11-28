@@ -1,6 +1,8 @@
 // The landing page's first screen: the launch film's wordless loop behind the words, a
 // caption that names the scene playing, and a dialog that plays the whole film.
 // The loop never has sound. The film opens silent and has a sound button.
+// The same dialog plays the feature films from their cards further down the page: every
+// button with data-film-open names its film (data-film-src, -poster, -captions, -label).
 // Files: public/film/, made by tools/launch-video/studio/web.sh.
 //
 // Loading: the first screen shows a still picture (CSS, landing.css). The loop is megabytes, so it
@@ -114,15 +116,42 @@ if (hero && backdrop && caption && pause && theater) {
 		const label = sound.querySelector("span");
 		if (label) label.textContent = (on ? sound.dataset.labelOff : sound.dataset.labelOn) ?? "";
 	};
-	document.querySelector("[data-film-open]")?.addEventListener("click", () => {
-		if (!film.poster && film.dataset.poster) film.poster = film.dataset.poster;
-		theater.showModal();
-		settle();
-		film.muted = true;
-		film.currentTime = 0;
-		reflectSound();
-		film.play().catch(() => {});
-	});
+	// Puts the opener's film in the dialog. Its file, poster, and captions are set only now, so no
+	// film costs the page anything until someone asks for it.
+	const load = (opener: HTMLElement) => {
+		const { filmSrc, filmPoster, filmCaptions, filmCaptionsLabel, filmLabel } = opener.dataset;
+		if (!filmSrc) return false;
+		if (film.getAttribute("src") !== filmSrc) {
+			for (const track of Array.from(film.querySelectorAll("track"))) track.remove();
+			film.src = filmSrc;
+			if (filmPoster) film.poster = filmPoster;
+			else film.removeAttribute("poster");
+			if (filmCaptions) {
+				// A narrated film opens silent like the others, so its captions are on from the start.
+				const track = document.createElement("track");
+				track.kind = "captions";
+				track.src = filmCaptions;
+				track.srclang = document.documentElement.lang || "en";
+				track.label = filmCaptionsLabel ?? track.srclang;
+				track.default = true;
+				film.append(track);
+				track.track.mode = "showing";
+			}
+		}
+		if (filmLabel) theater.setAttribute("aria-label", filmLabel);
+		return true;
+	};
+	for (const opener of Array.from(document.querySelectorAll<HTMLElement>("[data-film-open]"))) {
+		opener.addEventListener("click", () => {
+			if (!load(opener)) return;
+			theater.showModal();
+			settle();
+			film.muted = true;
+			film.currentTime = 0;
+			reflectSound();
+			film.play().catch(() => {});
+		});
+	}
 	sound.addEventListener("click", () => {
 		film.muted = !film.muted;
 		if (!film.muted && film.volume === 0) film.volume = 1;

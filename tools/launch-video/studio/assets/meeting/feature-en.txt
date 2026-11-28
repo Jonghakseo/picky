@@ -3,7 +3,7 @@
 [00:15] Doki: Great, let's lock in the morning of the 3rd. I'll put together the list of items to shoot and get it to you by tomorrow.
 [00:24] Pico: Okay. And I'll have the props ready by Tuesday.
 [00:30] Doki: On the refund notice, a lot of people have told us the current wording is too long. Let's take the refund notice file in the shop folder, cut it to three lines, and put the "within 7 days" condition first.
-[00:42] Pico: Then could you just show me the three lines right here? No need to make a separate file. I'll look them over and update the site.
+[00:42] Pico: Then could you just write the three lines up as plain text? No need to make a separate file. I'll look them over and update the site.
 [00:49] Doki: Sure, I'll write up the three-line draft today. Please get it on the site sometime next week.
 [00:56] Pico: Will do. Last thing: we got packing box quotes from three places, and we need to pick one by Wednesday to make the order date.
 [01:06] Doki: I'll compare them and let you know Wednesday morning.

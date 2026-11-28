@@ -20,7 +20,7 @@
       ]
     },
     "b": {
-      "title": { "ko": "견적서 비교하는 법", "en": "How to\ncompare quotes" },
+      "title": { "ko": "견적서 비교하는 법", "en": "How to\ncompare\nquotes" },
       "answer": { "ko": "맡기고 나간다.", "en": "Hand it off\nand head out." },
       "doer": { "ko": "피클", "en": "Pickle" },
       "chores": [{ "ko": "열어 보고", "en": "Open them" }, { "ko": "맞춰 보고", "en": "Line them up" }, { "ko": "표로 정리하고", "en": "Put them in a table" }],

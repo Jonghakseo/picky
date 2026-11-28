@@ -1,6 +1,6 @@
 # Launch video
 
-The Picky launch film (60 s and a 20 s cut, Korean and English), built in code with [Remotion](https://www.remotion.dev). It is not a screen recording. Real 4K shots of Picky running in a macOS VM are joined by a camera, a drawn pointer, type, music and sound effects. The concept, look, and shot-by-shot plan are in [docs/brief.md](docs/brief.md); read it before changing a scene. Four narrated feature films, one feature each, are planned on the same project and look: their scripts and what is real, rendered, or drawn in each are in [docs/feature-films.md](docs/feature-films.md). Their words, narration, music bed, and shared frame exist ([Feature films](#feature-films) below); film A has a draft and the others wait for their shots.
+The Picky launch film (60 s and a 20 s cut, Korean and English), built in code with [Remotion](https://www.remotion.dev). It is not a screen recording. Real 4K shots of Picky running in a macOS VM are joined by a camera, a drawn pointer, type, music and sound effects. The concept, look, and shot-by-shot plan are in [docs/brief.md](docs/brief.md); read it before changing a scene. Four narrated feature films, one feature each, are made on the same project and look, in Korean and English ([Feature films](#feature-films) below): their scripts and what is real, rendered, or drawn in each are in [docs/feature-films.md](docs/feature-films.md).
 
 This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 
@@ -57,7 +57,7 @@ for i in $(seq -w 1 30); do studio/vnc.py wait 0.3 snap public/shots/ko/takes/as
 tools/launch-video/studio/vm.sh stop      # keeps the disk: settings and sign-ins stay
 ```
 
-Each language has its own VM, so a reshoot of one never disturbs the other's windows, Pickles, and sign-ins. `picky-video-studio` is the Korean one. The English one is a clone of it with the system language switched and Picky's data cleared; every command takes it through `PICKY_VIDEO_VM`:
+For the launch film each language had its own VM, so a reshoot of one never disturbed the other's windows, Pickles, and sign-ins. `picky-video-studio` is the Korean one. The English one was a clone of it with the system language switched and Picky's data cleared (it no longer exists; every command takes a VM through `PICKY_VIDEO_VM`):
 
 ```bash
 tart clone picky-video-studio picky-video-studio-en      # with the Korean VM stopped
@@ -68,6 +68,8 @@ studio/vm.sh stop && studio/vm.sh up                      # a full restart, see 
 ```
 
 Only one of the two runs at a time: they share `build/launch-video/studio/state.env`. English shots keep the Korean ones' window frames, so the camera positions in `Cases.tsx` serve both. Give a Pickle, a dock group, and a meeting a name of about 14 letters or fewer, or the dock cuts it short.
+
+The feature films' English versions were shot in the Korean VM itself, its language switched in place and switched back afterwards. A clone that keeps Picky's data carries the same model sign-in into two VMs, and a token refreshed in one can end the sign-in in the other; a clone with the data cleared needs a new sign-in, a Vault login with its one-time code, and Chrome set up again. Switching in place costs a list of what to put back, kept while shooting (language and locale, time zone, the Vault item's name and note, Chrome's `intl.accept_languages`, the notes and the quotes folder, settings): write each change down with its old value as it is made, and restore from that list, then restart and look at the screen.
 
 `~/Studio/picky` in the guest wraps the CLI inside Picky.app (`Contents/Resources/agentd/dist/cli.js` run by the bundled Node). `submit` sends a request with the live screen as context, the way a spoken or typed one does; `alarm-add`, `inbox-add`, `meeting-import`, and `pickle-create` stage the other cases. `shot` waits for a still screen; `snap` does not, so a loop of snaps catches an answer arriving. Keep the frames that tell the story as named shots and delete the rest of the take.
 
@@ -131,7 +133,7 @@ Found on 2026-11-26 and 27 (Picky 0.23.6, Chrome 158):
 - `picky ptt press` shows the listening state (amber pointer, the "this screen goes with the next request" pill) although the guest has no microphone and the voice input fails at once.
 - What Picky fills in from the screen comes from the request's screenshot. Keep other windows off the memo. Of eleven runs, one read the bank's name wrong (모아은행, its name then, as 보아은행) and one stopped to ask which bank: look at the issued page before keeping a take.
 - The Vault's card comes 10 to 16 seconds after the request, not at a fixed time. Paste the memo's next line when the card shows, or the line lands before the card.
-- On 0.23.6 the operating border and its tag were drawn 11 points below a window right under the menu bar, which is where the portal's Chrome window sits (`docs/device-control-design.md` 8.11, fixed in 72535e549). The Korean VM therefore runs 0.23.6 plus that fix and, since film C's third shoot, the fix of a934ae992 (below), signed like the release. The apps it replaced are in the guest's home, `~/Picky-0.23.6-release.app` (the release) and `~/Picky-0.23.6-mark-fix.app` (the border fix alone), and `vm.sh install` puts a release back.
+- On 0.23.6 the operating border and its tag were drawn 11 points below a window right under the menu bar, which is where the portal's Chrome window sits (`docs/device-control-design.md` 8.11, fixed in 72535e549). The Korean VM therefore runs 0.23.6 plus that fix and, since film C's third shoot, the fix of a934ae992 (below), signed like the release. The release it replaced is in the guest's home (`~/Picky-0.23.6-release.app`). Both fixes shipped in 0.23.7, so `vm.sh install` now puts in a release that has them.
 - Chrome offers to save the password once the Vault has typed it. In the Korean VM the offer is turned off in Chrome's password manager settings (a user setting, not a policy).
 - Chrome's download list keeps earlier takes' files. Clear it at `chrome://downloads` before each take and look at the empty page: with the automation banner showing, **Clear all** sits 46 points lower (1865, 202).
 - After Chrome restarts, its first connection shows the remote debugging prompt and brings Chrome in front of the app in use.
@@ -153,7 +155,12 @@ Found on 2026-11-26 and 27 (Picky 0.23.6, Chrome 158):
 - On 0.23.6 a handed-off action item does not turn from **In Progress** to **Done** by itself with the default settings (docs/feature-films.md, section 6; fixed in a934ae992). On the build the Korean VM runs now it does, within half a second of the Pickle finishing, in a card left open and in the Hub. Do not shoot that chip by forcing it on a build without the fix.
 - Closing a meeting's card after its notes were read takes the meeting's row out of the dock, and nothing in the dock brings the card back (the Hub's meeting page still shows it). A shot that needs the card again needs another meeting.
 - Pressing a Pickle's dock row while a meeting's card is open shows both cards: the meeting's moves left, over the window beside it.
-- The guest's disk is nearly full (2.9 GiB free after the third app bundle went in, 2026-11-27). macOS raised its low disk space notification once. Remove one of the kept apps before the next shoot.
+- The guest's disk is nearly full (3.1 GiB free on 2026-11-28, after one of the kept app bundles was removed). macOS raised its low disk space notification once at 2.9 GiB. Make room before a shoot that installs another build.
+- A tab whose title runs past about 50 characters loses its operating border: the title reaches Picky cut short and matches no Chrome window, so the front tab is marked as a background tab (a product defect, found on the portal's English form page). The portal's English tab titles are 47 characters or fewer for that reason.
+- Quick Input shows one line: an English sentence of 39 characters went in with its first letters hidden under the panel's icon. The English films keep the panel empty until Return.
+- The Vault CLI cannot rename an item. The name is changed on the Hub's Vault page (item, then Edit; the detail window scrolls with a drag of its scroll bar, since the VNC session sends no scroll).
+- English on-device transcription is not supported in the guest either, so an English recording ends the way a Korean one does.
+- The guest's meeting-notes model (`meetingNotes.model`, `gpt-6-luna`) wrote the notes of an English transcript in Spanish nine times out of ten. The English film was shot with `gpt-6.2-sol` set for the shoot. A product matter, reported.
 - With no card open the dock folds to a narrow bar of icons. Pin it open with its ribbon to keep a Pickle's name readable in a shot, and unpin it after.
 - A Pickle that waits on a question raises a macOS notification at the top right for a few seconds.
 
@@ -172,6 +179,8 @@ studio/master.sh                                  # all four films at 60 fps, -1
 pnpm run render Film-ko ../../build/launch-video/out/picky-launch-ko-4k.mp4 --scale=2                        # 3840x2160
 ```
 
+If every render times out at "Waiting for root component to load", Remotion's headless shell has stopped drawing frames: on 2026-11-28 `requestAnimationFrame` never fired in it on this Mac (Chrome logged `CVDisplayLinkCreateWithCGDisplay failed`), from one render to the next, cause not found. `export PICKY_FILM_CHROME_MODE=chrome-for-testing` renders with Chrome for Testing in its new headless mode instead (`remotion.config.ts`), one frame at a time: with more tabs it dropped boxes that have a backdrop filter for a few frames at a time. The same frame differs by 51 to 57 dB PSNR between the two browsers. To look at a page of the site or the bundle in a headless browser by hand, the system Chrome with `--headless=new` and a temporary profile worked; Chrome for Testing started that way did not navigate.
+
 Compositions are `Film-<lang>` and `Cut-<lang>` (60 fps: the 60 second film and the 20 second cut) with `Draft-<lang>` and `CutDraft-<lang>` (30 fps) as their drafts, the same timelines. `Backdrop-<lang>` (30 fps) is every case's screen with no words and no sound at three-quarter speed, a loop for the site's first screen; `studio/web.sh` renders it and writes the web files after `studio/master.sh`. A shot is 3840x2160 and the stage is 1920x1080, so a camera zoom up to 2 stays sharp at 1080p output.
 
 ## Feature films
@@ -185,9 +194,13 @@ audio/narrate.py --voice <voice id> --name han        # the narration, with ELEV
 audio/preview.py --name han                           # sound-only previews, and the cue sheet src/features/cues.ko.json
 studio/feature.sh --draft a b c d                     # 30 fps drafts into build/launch-video/out/feature-<film>-ko-draft.mp4
 studio/feature.sh                                     # the four masters at 60 fps, -14 LUFS: picky-feature-<film>-ko.mp4
+studio/web.sh features                                # each film for picky.day, with its card picture and captions
 ```
 
-- Compositions are `Feature-<film>-ko` (60 fps) and `FeatureDraft-<film>-ko` (30 fps), film being `a`, `b`, `c`, or `d`.
+English is the same with `--lang en` on `narrate.py`, `preview.py` (voice `jessica`, cue sheet `cues.en.json`), and `feature.sh` (`--lang en` first, then `--draft`).
+
+- Compositions are `Feature-<film>-<lang>` (60 fps) and `FeatureDraft-<film>-<lang>` (30 fps), film being `a`, `b`, `c`, or `d` and lang `ko` or `en`.
+- A film's file takes the language: where an English screen or line differs from the Korean one (a longer card, a phrase said earlier), it holds a value for each. Words longer than the Korean ones are fitted by `scenes.tsx` (line breaks in `script.json`'s English titles and answers, type sized by measured letter widths). After a change to a shared file, render Korean stills before and after and compare them: the Korean films are approved.
 - A line's time comes only from the cue sheet, which `audio/preview.py` writes when its `--name` is the voice named in `script.json`. Do not edit it by hand: change the words in `script.json`, record, and run the preview again.
 - The films' tempo is `tempo` in `audio/cuts-close-up.json`: 120 BPM, a bar of 2 seconds, where the track was recorded at 105. `audio/cut.py` cuts the edit at the track's tempo and then plays it faster with its pitch kept, which needs Rubber Band 4.0 (`brew install rubberband`). `audio/preview.py` places the lines on those bars and plays the takes faster by the same rate, as the films do; the cue sheet carries the tempo, the length, and that rate, and the film code reads them from it. To change the tempo, change that one number, then run `cut.py`, `preview.py`, and the render again.
 - Lines start on the bar `script.json` gives them, cuts sit on bar lines, shots change on beats, and the answer card arrives on the frame the music stops (bar 25, 48 s). A film is 50.5 seconds.

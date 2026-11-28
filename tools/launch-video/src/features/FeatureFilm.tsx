@@ -6,7 +6,7 @@ import { ease, track, tween } from "../lib/motion";
 import { Whip } from "../film/kit";
 import { ChoreList } from "./ChoreList";
 import { download } from "./copy";
-import { AnswerCard, HeldKeys, MINE_BOTTOM, MINE_SIZE, MineWords, Pressed, Said, Title, TitleReturn } from "./scenes";
+import { AnswerCard, HeldKeys, MINE_BOTTOM, MINE_SIZE, MineWords, Pressed, Said, Title, TitleReturn, mineSize } from "./scenes";
 import { Pointer, Screen, Spotlight } from "./screen";
 import { filmSpec, type Segment, type Sound } from "./spec";
 import { BEAT, LENGTH, VOICE_RATE, at, cue, cueSheet, duck, snap, spokenLines, words, type FilmId } from "./timing";
@@ -64,8 +64,9 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 	const turn = cue(film, lang, "turn");
 	const titleAppear = (title.words ?? []).map((word) => snap(word.at));
 	const appear = (chores.groups ?? []).map(snap);
-	// "이건 이제 Picky의 일이에요": the rows turn on the beat nearest the doer's name.
-	const handOver = nearestBeat(turn.words?.[2]?.at ?? turn.start + 1);
+	// "이건 이제 Picky의 일이에요", "That's Picky's job now": the rows turn on the beat nearest the doer's name.
+	const named = turn.words?.find((word) => word.text?.includes(text.doer)) ?? turn.words?.[2];
+	const handOver = nearestBeat(named?.at ?? turn.start + 1);
 	// "제 일은 이 한마디": they fold into the checklist on the beat nearest that sentence.
 	const fold = nearestBeat(turn.phrases?.[1]?.at ?? turn.start + 2.3);
 	const back = cue(film, lang, "end").start;
@@ -133,7 +134,9 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 							<HeldKeys t={t} caps={mine.keys.caps} from={mine.keys.from} to={mine.keys.to} taps={mine.keys.taps} show={mine.from + 0.1} />
 						</div>
 					) : null}
-					{text.say && mine.say ? <Said t={t} text={text.say} from={mine.say.from} to={mine.say.to} out={at(9) - 0.35} /> : null}
+					{text.say && mine.say ? (
+						<Said t={t} text={text.say} from={mine.say.from} to={mine.say.to} out={at(9) - 0.35} size={mineSize(`“${text.say}”`, 2)} />
+					) : null}
 					{text.press && pressAt !== undefined ? (
 						<Pressed t={t} name={text.press} at={mine.from + 0.05} press={pressAt} />
 					) : null}
@@ -157,7 +160,7 @@ export const FeatureFilm: FC<{ film: FilmId; lang: Lang }> = ({ film, lang }) =>
 				)}
 				{sayMore && text.sayMore && t >= sayMore.from - 0.2 && t < sayMore.out + 0.3 ? (
 					<MineWords>
-						<Said t={t} text={text.sayMore} from={sayMore.from} to={sayMore.to} out={sayMore.out} />
+						<Said t={t} text={text.sayMore} from={sayMore.from} to={sayMore.to} out={sayMore.out} size={mineSize(`“${text.sayMore}”`, 2)} />
 					</MineWords>
 				) : null}
 			</Stage>

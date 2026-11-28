@@ -1,0 +1,2053 @@
+{
+ "note": "Written by audio/preview.py. Seconds from the start of a film; do not edit by hand.",
+ "voice": "jessica",
+ "bpm": 120,
+ "bars": 24,
+ "length": 50.5,
+ "rate": 1.142857,
+ "films": {
+  "a": [
+   {
+    "id": "title",
+    "bar": 1,
+    "start": 0.0,
+    "seconds": 1.509,
+    "text": "How to get proof of employment.",
+    "end": 1.509,
+    "phrases": [
+     {
+      "at": 0.07,
+      "text": "How to get proof of employment"
+     }
+    ],
+    "words": [
+     {
+      "at": 0.07,
+      "text": "How"
+     },
+     {
+      "at": 0.175,
+      "text": "to"
+     },
+     {
+      "at": 0.28,
+      "text": "get"
+     },
+     {
+      "at": 0.42,
+      "text": "proof"
+     },
+     {
+      "at": 0.595,
+      "text": "of"
+     },
+     {
+      "at": 0.7,
+      "text": "employment"
+     }
+    ]
+   },
+   {
+    "id": "chores",
+    "bar": 2,
+    "start": 2.0,
+    "seconds": 2.766,
+    "text": "Sign in, enter the code, fill in the form.",
+    "end": 4.766,
+    "phrases": [
+     {
+      "at": 2.0,
+      "text": "Sign in"
+     },
+     {
+      "at": 2.84,
+      "text": "enter the code"
+     },
+     {
+      "at": 3.89,
+      "text": "fill in the form"
+     }
+    ],
+    "words": [
+     {
+      "at": 2.0,
+      "text": "Sign"
+     },
+     {
+      "at": 2.35,
+      "text": "in"
+     },
+     {
+      "at": 2.84,
+      "text": "enter"
+     },
+     {
+      "at": 3.12,
+      "text": "the"
+     },
+     {
+      "at": 3.365,
+      "text": "code"
+     },
+     {
+      "at": 3.89,
+      "text": "fill"
+     },
+     {
+      "at": 4.03,
+      "text": "in"
+     },
+     {
+      "at": 4.135,
+      "text": "the"
+     },
+     {
+      "at": 4.24,
+      "text": "form"
+     }
+    ],
+    "groups": [
+     2.0,
+     2.84,
+     3.89
+    ]
+   },
+   {
+    "id": "turn",
+    "bar": 4,
+    "start": 6.0,
+    "seconds": 3.177,
+    "text": "That's Picky's job now. Mine is this one line.",
+    "end": 9.177,
+    "phrases": [
+     {
+      "at": 6.0,
+      "text": "That's Picky's job now"
+     },
+     {
+      "at": 7.54,
+      "text": "Mine is this one line"
+     }
+    ],
+    "words": [
+     {
+      "at": 6.0,
+      "text": "That's"
+     },
+     {
+      "at": 6.35,
+      "text": "Picky's"
+     },
+     {
+      "at": 6.7,
+      "text": "job"
+     },
+     {
+      "at": 7.05,
+      "text": "now"
+     },
+     {
+      "at": 7.54,
+      "text": "Mine"
+     },
+     {
+      "at": 7.96,
+      "text": "is"
+     },
+     {
+      "at": 8.205,
+      "text": "this"
+     },
+     {
+      "at": 8.45,
+      "text": "one"
+     },
+     {
+      "at": 8.66,
+      "text": "line"
+     }
+    ]
+   },
+   {
+    "id": "say",
+    "bar": 6,
+    "start": 10.0,
+    "seconds": 0,
+    "text": "Get me proof of employment for the bank"
+   },
+   {
+    "id": "login",
+    "bar": 9,
+    "start": 16.0,
+    "seconds": 4.595,
+    "text": "It signs in with the login I saved. It tells me before using it, so I can stop it.",
+    "end": 20.595,
+    "phrases": [
+     {
+      "at": 16.0,
+      "text": "It signs in with the login I saved"
+     },
+     {
+      "at": 18.1,
+      "text": "It tells me before using it"
+     },
+     {
+      "at": 19.57,
+      "text": "so I can stop it"
+     }
+    ],
+    "words": [
+     {
+      "at": 16.0,
+      "text": "It"
+     },
+     {
+      "at": 16.28,
+      "text": "signs"
+     },
+     {
+      "at": 16.49,
+      "text": "in"
+     },
+     {
+      "at": 16.7,
+      "text": "with"
+     },
+     {
+      "at": 16.805,
+      "text": "the"
+     },
+     {
+      "at": 16.91,
+      "text": "login"
+     },
+     {
+      "at": 17.26,
+      "text": "I"
+     },
+     {
+      "at": 17.54,
+      "text": "saved"
+     },
+     {
+      "at": 18.1,
+      "text": "It"
+     },
+     {
+      "at": 18.205,
+      "text": "tells"
+     },
+     {
+      "at": 18.45,
+      "text": "me"
+     },
+     {
+      "at": 18.695,
+      "text": "before"
+     },
+     {
+      "at": 19.01,
+      "text": "using"
+     },
+     {
+      "at": 19.29,
+      "text": "it"
+     },
+     {
+      "at": 19.57,
+      "text": "so"
+     },
+     {
+      "at": 19.675,
+      "text": "I"
+     },
+     {
+      "at": 19.78,
+      "text": "can"
+     },
+     {
+      "at": 19.92,
+      "text": "stop"
+     },
+     {
+      "at": 20.2,
+      "text": "it"
+     }
+    ]
+   },
+   {
+    "id": "code",
+    "bar": 13,
+    "start": 24.0,
+    "seconds": 4.731,
+    "text": "It enters the one-time code, too. The password and the code stay out of the conversation.",
+    "end": 28.731,
+    "phrases": [
+     {
+      "at": 24.0,
+      "text": "It enters the one-time code"
+     },
+     {
+      "at": 25.33,
+      "text": "too"
+     },
+     {
+      "at": 25.925,
+      "text": "The password and the code stay out of the conversation"
+     }
+    ],
+    "words": [
+     {
+      "at": 24.0,
+      "text": "It"
+     },
+     {
+      "at": 24.21,
+      "text": "enters"
+     },
+     {
+      "at": 24.49,
+      "text": "the"
+     },
+     {
+      "at": 24.63,
+      "text": "one-time"
+     },
+     {
+      "at": 25.05,
+      "text": "code"
+     },
+     {
+      "at": 25.33,
+      "text": "too"
+     },
+     {
+      "at": 25.925,
+      "text": "The"
+     },
+     {
+      "at": 26.03,
+      "text": "password"
+     },
+     {
+      "at": 26.52,
+      "text": "and"
+     },
+     {
+      "at": 26.66,
+      "text": "the"
+     },
+     {
+      "at": 26.8,
+      "text": "code"
+     },
+     {
+      "at": 27.22,
+      "text": "stay"
+     },
+     {
+      "at": 27.57,
+      "text": "out"
+     },
+     {
+      "at": 27.71,
+      "text": "of"
+     },
+     {
+      "at": 27.815,
+      "text": "the"
+     },
+     {
+      "at": 27.92,
+      "text": "conversation"
+     }
+    ]
+   },
+   {
+    "id": "form",
+    "bar": 16,
+    "start": 30.0,
+    "seconds": 3.748,
+    "text": "It fills in the form and submits it. The PDF is in Downloads.",
+    "end": 33.748,
+    "phrases": [
+     {
+      "at": 30.0,
+      "text": "It fills in the form and submits it"
+     },
+     {
+      "at": 32.03,
+      "text": "The PDF is in Downloads"
+     }
+    ],
+    "words": [
+     {
+      "at": 30.0,
+      "text": "It"
+     },
+     {
+      "at": 30.21,
+      "text": "fills"
+     },
+     {
+      "at": 30.42,
+      "text": "in"
+     },
+     {
+      "at": 30.525,
+      "text": "the"
+     },
+     {
+      "at": 30.63,
+      "text": "form"
+     },
+     {
+      "at": 30.98,
+      "text": "and"
+     },
+     {
+      "at": 31.12,
+      "text": "submits"
+     },
+     {
+      "at": 31.575,
+      "text": "it"
+     },
+     {
+      "at": 32.03,
+      "text": "The"
+     },
+     {
+      "at": 32.17,
+      "text": "PDF"
+     },
+     {
+      "at": 32.66,
+      "text": "is"
+     },
+     {
+      "at": 32.8,
+      "text": "in"
+     },
+     {
+      "at": 32.94,
+      "text": "Downloads"
+     }
+    ]
+   },
+   {
+    "id": "meanwhile",
+    "bar": 21,
+    "start": 40.0,
+    "seconds": 3.109,
+    "text": "And me, meanwhile? I finished the note I was writing.",
+    "end": 43.109,
+    "phrases": [
+     {
+      "at": 40.0,
+      "text": "And me"
+     },
+     {
+      "at": 40.63,
+      "text": "meanwhile"
+     },
+     {
+      "at": 41.61,
+      "text": "I finished the note I was writing"
+     }
+    ],
+    "words": [
+     {
+      "at": 40.0,
+      "text": "And"
+     },
+     {
+      "at": 40.28,
+      "text": "me"
+     },
+     {
+      "at": 40.63,
+      "text": "meanwhile"
+     },
+     {
+      "at": 41.61,
+      "text": "I"
+     },
+     {
+      "at": 41.89,
+      "text": "finished"
+     },
+     {
+      "at": 42.065,
+      "text": "the"
+     },
+     {
+      "at": 42.17,
+      "text": "note"
+     },
+     {
+      "at": 42.345,
+      "text": "I"
+     },
+     {
+      "at": 42.45,
+      "text": "was"
+     },
+     {
+      "at": 42.695,
+      "text": "writing"
+     }
+    ]
+   },
+   {
+    "id": "end",
+    "bar": 23,
+    "start": 44.0,
+    "seconds": 0,
+    "text": null
+   }
+  ],
+  "b": [
+   {
+    "id": "title",
+    "bar": 1,
+    "start": 0.0,
+    "seconds": 1.509,
+    "text": "How to compare quotes.",
+    "end": 1.509,
+    "phrases": [
+     {
+      "at": 0.0,
+      "text": "How to compare quotes"
+     }
+    ],
+    "words": [
+     {
+      "at": 0.0,
+      "text": "How"
+     },
+     {
+      "at": 0.28,
+      "text": "to"
+     },
+     {
+      "at": 0.35,
+      "text": "compare"
+     },
+     {
+      "at": 0.84,
+      "text": "quotes"
+     }
+    ]
+   },
+   {
+    "id": "chores",
+    "bar": 2,
+    "start": 2.0,
+    "seconds": 2.629,
+    "text": "Open them, line them up, put them in a table.",
+    "end": 4.629,
+    "phrases": [
+     {
+      "at": 2.0,
+      "text": "Open them"
+     },
+     {
+      "at": 2.77,
+      "text": "line them up"
+     },
+     {
+      "at": 3.61,
+      "text": "put them in a table"
+     }
+    ],
+    "words": [
+     {
+      "at": 2.0,
+      "text": "Open"
+     },
+     {
+      "at": 2.385,
+      "text": "them"
+     },
+     {
+      "at": 2.77,
+      "text": "line"
+     },
+     {
+      "at": 3.05,
+      "text": "them"
+     },
+     {
+      "at": 3.225,
+      "text": "up"
+     },
+     {
+      "at": 3.61,
+      "text": "put"
+     },
+     {
+      "at": 3.75,
+      "text": "them"
+     },
+     {
+      "at": 3.855,
+      "text": "in"
+     },
+     {
+      "at": 3.96,
+      "text": "a"
+     },
+     {
+      "at": 4.205,
+      "text": "table"
+     }
+    ],
+    "groups": [
+     2.0,
+     2.77,
+     3.61
+    ]
+   },
+   {
+    "id": "turn",
+    "bar": 4,
+    "start": 6.0,
+    "seconds": 3.245,
+    "text": "That's a Pickle's job now. Mine is this one line.",
+    "end": 9.245,
+    "phrases": [
+     {
+      "at": 6.0,
+      "text": "That's a Pickle's job now"
+     },
+     {
+      "at": 7.61,
+      "text": "Mine is this one line"
+     }
+    ],
+    "words": [
+     {
+      "at": 6.0,
+      "text": "That's"
+     },
+     {
+      "at": 6.28,
+      "text": "a"
+     },
+     {
+      "at": 6.35,
+      "text": "Pickle's"
+     },
+     {
+      "at": 6.805,
+      "text": "job"
+     },
+     {
+      "at": 6.98,
+      "text": "now"
+     },
+     {
+      "at": 7.61,
+      "text": "Mine"
+     },
+     {
+      "at": 8.03,
+      "text": "is"
+     },
+     {
+      "at": 8.275,
+      "text": "this"
+     },
+     {
+      "at": 8.52,
+      "text": "one"
+     },
+     {
+      "at": 8.73,
+      "text": "line"
+     }
+    ]
+   },
+   {
+    "id": "say",
+    "bar": 6,
+    "start": 10.0,
+    "seconds": 0,
+    "text": "Have a Pickle compare the three quotes"
+   },
+   {
+    "id": "dock",
+    "bar": 9,
+    "start": 16.0,
+    "seconds": 3.543,
+    "text": "The Pickle works on its own in the Dock. I keep writing my doc.",
+    "end": 19.543,
+    "phrases": [
+     {
+      "at": 16.0,
+      "text": "The Pickle works on its own in the Dock"
+     },
+     {
+      "at": 18.17,
+      "text": "I keep writing my doc"
+     }
+    ],
+    "words": [
+     {
+      "at": 16.0,
+      "text": "The"
+     },
+     {
+      "at": 16.175,
+      "text": "Pickle"
+     },
+     {
+      "at": 16.49,
+      "text": "works"
+     },
+     {
+      "at": 16.735,
+      "text": "on"
+     },
+     {
+      "at": 16.84,
+      "text": "its"
+     },
+     {
+      "at": 17.05,
+      "text": "own"
+     },
+     {
+      "at": 17.26,
+      "text": "in"
+     },
+     {
+      "at": 17.365,
+      "text": "the"
+     },
+     {
+      "at": 17.47,
+      "text": "Dock"
+     },
+     {
+      "at": 18.17,
+      "text": "I"
+     },
+     {
+      "at": 18.38,
+      "text": "keep"
+     },
+     {
+      "at": 18.66,
+      "text": "writing"
+     },
+     {
+      "at": 18.87,
+      "text": "my"
+     },
+     {
+      "at": 19.115,
+      "text": "doc"
+     }
+    ]
+   },
+   {
+    "id": "more",
+    "bar": 12,
+    "start": 22.0,
+    "seconds": 3.177,
+    "text": "If another condition comes to mind, I add it while it works.",
+    "end": 25.177,
+    "phrases": [
+     {
+      "at": 22.0,
+      "text": "If another condition comes to mind"
+     },
+     {
+      "at": 23.82,
+      "text": "I add it while it works"
+     }
+    ],
+    "words": [
+     {
+      "at": 22.0,
+      "text": "If"
+     },
+     {
+      "at": 22.28,
+      "text": "another"
+     },
+     {
+      "at": 22.49,
+      "text": "condition"
+     },
+     {
+      "at": 22.945,
+      "text": "comes"
+     },
+     {
+      "at": 23.12,
+      "text": "to"
+     },
+     {
+      "at": 23.19,
+      "text": "mind"
+     },
+     {
+      "at": 23.82,
+      "text": "I"
+     },
+     {
+      "at": 23.96,
+      "text": "add"
+     },
+     {
+      "at": 24.17,
+      "text": "it"
+     },
+     {
+      "at": 24.31,
+      "text": "while"
+     },
+     {
+      "at": 24.485,
+      "text": "it"
+     },
+     {
+      "at": 24.59,
+      "text": "works"
+     }
+    ]
+   },
+   {
+    "id": "say-more",
+    "bar": 14,
+    "start": 26.0,
+    "seconds": 0,
+    "text": "Add this condition too: total with logo printing"
+   },
+   {
+    "id": "phone",
+    "bar": 15,
+    "start": 28.0,
+    "seconds": 6.903,
+    "text": "I can walk away, too. With notifications on, my phone tells me when the Pickle has a question. I answer there, and the work goes on.",
+    "end": 34.903,
+    "phrases": [
+     {
+      "at": 28.0,
+      "text": "I can walk away"
+     },
+     {
+      "at": 28.84,
+      "text": "too"
+     },
+     {
+      "at": 29.4,
+      "text": "With notifications on"
+     },
+     {
+      "at": 30.66,
+      "text": "my phone tells me when the Pickle has a question"
+     },
+     {
+      "at": 32.83,
+      "text": "I answer there"
+     },
+     {
+      "at": 33.74,
+      "text": "and the work goes on"
+     }
+    ],
+    "words": [
+     {
+      "at": 28.0,
+      "text": "I"
+     },
+     {
+      "at": 28.21,
+      "text": "can"
+     },
+     {
+      "at": 28.35,
+      "text": "walk"
+     },
+     {
+      "at": 28.49,
+      "text": "away"
+     },
+     {
+      "at": 28.84,
+      "text": "too"
+     },
+     {
+      "at": 29.4,
+      "text": "With"
+     },
+     {
+      "at": 29.855,
+      "text": "notifications"
+     },
+     {
+      "at": 30.24,
+      "text": "on"
+     },
+     {
+      "at": 30.66,
+      "text": "my"
+     },
+     {
+      "at": 30.8,
+      "text": "phone"
+     },
+     {
+      "at": 31.045,
+      "text": "tells"
+     },
+     {
+      "at": 31.29,
+      "text": "me"
+     },
+     {
+      "at": 31.43,
+      "text": "when"
+     },
+     {
+      "at": 31.546,
+      "text": "the"
+     },
+     {
+      "at": 31.64,
+      "text": "Pickle"
+     },
+     {
+      "at": 31.92,
+      "text": "has"
+     },
+     {
+      "at": 32.014,
+      "text": "a"
+     },
+     {
+      "at": 32.06,
+      "text": "question"
+     },
+     {
+      "at": 32.83,
+      "text": "I"
+     },
+     {
+      "at": 33.11,
+      "text": "answer"
+     },
+     {
+      "at": 33.39,
+      "text": "there"
+     },
+     {
+      "at": 33.74,
+      "text": "and"
+     },
+     {
+      "at": 33.88,
+      "text": "the"
+     },
+     {
+      "at": 33.95,
+      "text": "work"
+     },
+     {
+      "at": 34.16,
+      "text": "goes"
+     },
+     {
+      "at": 34.37,
+      "text": "on"
+     }
+    ]
+   },
+   {
+    "id": "report",
+    "bar": 19,
+    "start": 36.0,
+    "seconds": 2.629,
+    "text": "When I'm back, the comparison table is waiting.",
+    "end": 38.629,
+    "phrases": [
+     {
+      "at": 36.0,
+      "text": "When I'm back"
+     },
+     {
+      "at": 36.875,
+      "text": "the comparison table is waiting"
+     }
+    ],
+    "words": [
+     {
+      "at": 36.0,
+      "text": "When"
+     },
+     {
+      "at": 36.175,
+      "text": "I'm"
+     },
+     {
+      "at": 36.455,
+      "text": "back"
+     },
+     {
+      "at": 36.875,
+      "text": "the"
+     },
+     {
+      "at": 36.98,
+      "text": "comparison"
+     },
+     {
+      "at": 37.47,
+      "text": "table"
+     },
+     {
+      "at": 37.82,
+      "text": "is"
+     },
+     {
+      "at": 38.03,
+      "text": "waiting"
+     }
+    ]
+   },
+   {
+    "id": "meanwhile",
+    "bar": 21,
+    "start": 40.0,
+    "seconds": 2.629,
+    "text": "And me, meanwhile? I went out for coffee.",
+    "end": 42.629,
+    "phrases": [
+     {
+      "at": 40.0,
+      "text": "And me"
+     },
+     {
+      "at": 40.665,
+      "text": "meanwhile"
+     },
+     {
+      "at": 41.54,
+      "text": "I went out for coffee"
+     }
+    ],
+    "words": [
+     {
+      "at": 40.0,
+      "text": "And"
+     },
+     {
+      "at": 40.28,
+      "text": "me"
+     },
+     {
+      "at": 40.665,
+      "text": "meanwhile"
+     },
+     {
+      "at": 41.54,
+      "text": "I"
+     },
+     {
+      "at": 41.68,
+      "text": "went"
+     },
+     {
+      "at": 41.82,
+      "text": "out"
+     },
+     {
+      "at": 41.925,
+      "text": "for"
+     },
+     {
+      "at": 42.03,
+      "text": "coffee"
+     }
+    ]
+   },
+   {
+    "id": "end",
+    "bar": 23,
+    "start": 44.0,
+    "seconds": 0,
+    "text": null
+   }
+  ],
+  "c": [
+   {
+    "id": "title",
+    "bar": 1,
+    "start": 0.0,
+    "seconds": 1.303,
+    "text": "How to write meeting notes.",
+    "end": 1.303,
+    "phrases": [
+     {
+      "at": 0.07,
+      "text": "How to write meeting notes"
+     }
+    ],
+    "words": [
+     {
+      "at": 0.07,
+      "text": "How"
+     },
+     {
+      "at": 0.175,
+      "text": "to"
+     },
+     {
+      "at": 0.28,
+      "text": "write"
+     },
+     {
+      "at": 0.525,
+      "text": "meeting"
+     },
+     {
+      "at": 0.7,
+      "text": "notes"
+     }
+    ]
+   },
+   {
+    "id": "chores",
+    "bar": 2,
+    "start": 2.0,
+    "seconds": 3.04,
+    "text": "Jot it down, sum it up, chase the to-dos.",
+    "end": 5.04,
+    "phrases": [
+     {
+      "at": 2.0,
+      "text": "Jot it down"
+     },
+     {
+      "at": 2.98,
+      "text": "sum it up"
+     },
+     {
+      "at": 3.82,
+      "text": "chase the to-dos"
+     }
+    ],
+    "words": [
+     {
+      "at": 2.0,
+      "text": "Jot"
+     },
+     {
+      "at": 2.28,
+      "text": "it"
+     },
+     {
+      "at": 2.525,
+      "text": "down"
+     },
+     {
+      "at": 2.98,
+      "text": "sum"
+     },
+     {
+      "at": 3.19,
+      "text": "it"
+     },
+     {
+      "at": 3.365,
+      "text": "up"
+     },
+     {
+      "at": 3.82,
+      "text": "chase"
+     },
+     {
+      "at": 4.17,
+      "text": "the"
+     },
+     {
+      "at": 4.275,
+      "text": "to-dos"
+     }
+    ],
+    "groups": [
+     2.0,
+     2.98,
+     3.82
+    ]
+   },
+   {
+    "id": "turn",
+    "bar": 4,
+    "start": 6.0,
+    "seconds": 3.245,
+    "text": "That's Picky's job now. Mine is this one button.",
+    "end": 9.245,
+    "phrases": [
+     {
+      "at": 6.0,
+      "text": "That's Picky's job now"
+     },
+     {
+      "at": 7.54,
+      "text": "Mine is this one button"
+     }
+    ],
+    "words": [
+     {
+      "at": 6.0,
+      "text": "That's"
+     },
+     {
+      "at": 6.35,
+      "text": "Picky's"
+     },
+     {
+      "at": 6.7,
+      "text": "job"
+     },
+     {
+      "at": 7.05,
+      "text": "now"
+     },
+     {
+      "at": 7.54,
+      "text": "Mine"
+     },
+     {
+      "at": 7.96,
+      "text": "is"
+     },
+     {
+      "at": 8.205,
+      "text": "this"
+     },
+     {
+      "at": 8.45,
+      "text": "one"
+     },
+     {
+      "at": 8.66,
+      "text": "button"
+     }
+    ]
+   },
+   {
+    "id": "do",
+    "bar": 6,
+    "start": 10.0,
+    "seconds": 0,
+    "text": "Record"
+   },
+   {
+    "id": "record",
+    "bar": 9,
+    "start": 16.0,
+    "seconds": 3.109,
+    "text": "No bot joins the call. It records right on my Mac.",
+    "end": 19.109,
+    "phrases": [
+     {
+      "at": 16.0,
+      "text": "No bot joins the call"
+     },
+     {
+      "at": 17.575,
+      "text": "It records right on my Mac"
+     }
+    ],
+    "words": [
+     {
+      "at": 16.0,
+      "text": "No"
+     },
+     {
+      "at": 16.28,
+      "text": "bot"
+     },
+     {
+      "at": 16.595,
+      "text": "joins"
+     },
+     {
+      "at": 16.875,
+      "text": "the"
+     },
+     {
+      "at": 16.98,
+      "text": "call"
+     },
+     {
+      "at": 17.575,
+      "text": "It"
+     },
+     {
+      "at": 17.68,
+      "text": "records"
+     },
+     {
+      "at": 18.17,
+      "text": "right"
+     },
+     {
+      "at": 18.38,
+      "text": "on"
+     },
+     {
+      "at": 18.485,
+      "text": "my"
+     },
+     {
+      "at": 18.59,
+      "text": "Mac"
+     }
+    ]
+   },
+   {
+    "id": "notes",
+    "bar": 13,
+    "start": 24.0,
+    "seconds": 4.16,
+    "text": "When it ends, the summary, the decisions, and the action items are written up.",
+    "end": 28.16,
+    "phrases": [
+     {
+      "at": 24.0,
+      "text": "When it ends"
+     },
+     {
+      "at": 24.98,
+      "text": "the summary"
+     },
+     {
+      "at": 25.645,
+      "text": "the decisions"
+     },
+     {
+      "at": 26.45,
+      "text": "and the action items are written up"
+     }
+    ],
+    "words": [
+     {
+      "at": 24.0,
+      "text": "When"
+     },
+     {
+      "at": 24.21,
+      "text": "it"
+     },
+     {
+      "at": 24.35,
+      "text": "ends"
+     },
+     {
+      "at": 24.98,
+      "text": "the"
+     },
+     {
+      "at": 25.26,
+      "text": "summary"
+     },
+     {
+      "at": 25.645,
+      "text": "the"
+     },
+     {
+      "at": 25.75,
+      "text": "decisions"
+     },
+     {
+      "at": 26.45,
+      "text": "and"
+     },
+     {
+      "at": 26.59,
+      "text": "the"
+     },
+     {
+      "at": 26.66,
+      "text": "action"
+     },
+     {
+      "at": 27.01,
+      "text": "items"
+     },
+     {
+      "at": 27.43,
+      "text": "are"
+     },
+     {
+      "at": 27.605,
+      "text": "written"
+     },
+     {
+      "at": 27.78,
+      "text": "up"
+     }
+    ]
+   },
+   {
+    "id": "handoff",
+    "bar": 16,
+    "start": 30.0,
+    "seconds": 4.731,
+    "text": "I pick an action item and hand it to a Pickle. It takes the meeting along and picks up from there.",
+    "end": 34.731,
+    "phrases": [
+     {
+      "at": 30.0,
+      "text": "I pick an action item and hand it to a Pickle"
+     },
+     {
+      "at": 32.52,
+      "text": "It takes the meeting along and picks up from there"
+     }
+    ],
+    "words": [
+     {
+      "at": 30.0,
+      "text": "I"
+     },
+     {
+      "at": 30.21,
+      "text": "pick"
+     },
+     {
+      "at": 30.35,
+      "text": "an"
+     },
+     {
+      "at": 30.56,
+      "text": "action"
+     },
+     {
+      "at": 30.77,
+      "text": "item"
+     },
+     {
+      "at": 31.12,
+      "text": "and"
+     },
+     {
+      "at": 31.33,
+      "text": "hand"
+     },
+     {
+      "at": 31.54,
+      "text": "it"
+     },
+     {
+      "at": 31.61,
+      "text": "to"
+     },
+     {
+      "at": 31.715,
+      "text": "a"
+     },
+     {
+      "at": 31.785,
+      "text": "Pickle"
+     },
+     {
+      "at": 32.52,
+      "text": "It"
+     },
+     {
+      "at": 32.695,
+      "text": "takes"
+     },
+     {
+      "at": 32.835,
+      "text": "the"
+     },
+     {
+      "at": 32.94,
+      "text": "meeting"
+     },
+     {
+      "at": 33.36,
+      "text": "along"
+     },
+     {
+      "at": 33.675,
+      "text": "and"
+     },
+     {
+      "at": 33.85,
+      "text": "picks"
+     },
+     {
+      "at": 34.06,
+      "text": "up"
+     },
+     {
+      "at": 34.2,
+      "text": "from"
+     },
+     {
+      "at": 34.41,
+      "text": "there"
+     }
+    ]
+   },
+   {
+    "id": "meanwhile",
+    "bar": 21,
+    "start": 40.0,
+    "seconds": 2.834,
+    "text": "And me, meanwhile? I focused on the meeting.",
+    "end": 42.834,
+    "phrases": [
+     {
+      "at": 40.0,
+      "text": "And me"
+     },
+     {
+      "at": 40.63,
+      "text": "meanwhile"
+     },
+     {
+      "at": 41.61,
+      "text": "I focused on the meeting"
+     }
+    ],
+    "words": [
+     {
+      "at": 40.0,
+      "text": "And"
+     },
+     {
+      "at": 40.28,
+      "text": "me"
+     },
+     {
+      "at": 40.63,
+      "text": "meanwhile"
+     },
+     {
+      "at": 41.61,
+      "text": "I"
+     },
+     {
+      "at": 41.75,
+      "text": "focused"
+     },
+     {
+      "at": 42.1,
+      "text": "on"
+     },
+     {
+      "at": 42.205,
+      "text": "the"
+     },
+     {
+      "at": 42.415,
+      "text": "meeting"
+     }
+    ]
+   },
+   {
+    "id": "end",
+    "bar": 23,
+    "start": 44.0,
+    "seconds": 0,
+    "text": null
+   }
+  ],
+  "d": [
+   {
+    "id": "title",
+    "bar": 1,
+    "start": 0.0,
+    "seconds": 1.44,
+    "text": "How to babysit a PR.",
+    "end": 1.44,
+    "phrases": [
+     {
+      "at": 0.07,
+      "text": "How to babysit a PR"
+     }
+    ],
+    "words": [
+     {
+      "at": 0.07,
+      "text": "How"
+     },
+     {
+      "at": 0.175,
+      "text": "to"
+     },
+     {
+      "at": 0.28,
+      "text": "babysit"
+     },
+     {
+      "at": 0.665,
+      "text": "a"
+     },
+     {
+      "at": 0.77,
+      "text": "PR"
+     }
+    ]
+   },
+   {
+    "id": "chores",
+    "bar": 2,
+    "start": 2.0,
+    "seconds": 3.109,
+    "text": "Check CI, address reviews, push again.",
+    "end": 5.109,
+    "phrases": [
+     {
+      "at": 2.0,
+      "text": "Check CI"
+     },
+     {
+      "at": 3.365,
+      "text": "address reviews"
+     },
+     {
+      "at": 4.38,
+      "text": "push again"
+     }
+    ],
+    "words": [
+     {
+      "at": 2.0,
+      "text": "Check"
+     },
+     {
+      "at": 2.35,
+      "text": "CI"
+     },
+     {
+      "at": 3.365,
+      "text": "address"
+     },
+     {
+      "at": 3.785,
+      "text": "reviews"
+     },
+     {
+      "at": 4.38,
+      "text": "push"
+     },
+     {
+      "at": 4.59,
+      "text": "again"
+     }
+    ],
+    "groups": [
+     2.0,
+     3.365,
+     4.38
+    ]
+   },
+   {
+    "id": "turn",
+    "bar": 4,
+    "start": 6.0,
+    "seconds": 3.315,
+    "text": "That's a Pickle's job now. Mine is this one switch.",
+    "end": 9.315,
+    "phrases": [
+     {
+      "at": 6.0,
+      "text": "That's a Pickle's job now"
+     },
+     {
+      "at": 7.54,
+      "text": "Mine is this one switch"
+     }
+    ],
+    "words": [
+     {
+      "at": 6.0,
+      "text": "That's"
+     },
+     {
+      "at": 6.28,
+      "text": "a"
+     },
+     {
+      "at": 6.35,
+      "text": "Pickle's"
+     },
+     {
+      "at": 6.805,
+      "text": "job"
+     },
+     {
+      "at": 6.98,
+      "text": "now"
+     },
+     {
+      "at": 7.54,
+      "text": "Mine"
+     },
+     {
+      "at": 7.96,
+      "text": "is"
+     },
+     {
+      "at": 8.205,
+      "text": "this"
+     },
+     {
+      "at": 8.45,
+      "text": "one"
+     },
+     {
+      "at": 8.66,
+      "text": "switch"
+     }
+    ]
+   },
+   {
+    "id": "do",
+    "bar": 6,
+    "start": 10.0,
+    "seconds": 0,
+    "text": "Manage this PR automatically"
+   },
+   {
+    "id": "ci",
+    "bar": 9,
+    "start": 16.0,
+    "seconds": 5.623,
+    "text": "When CI breaks, it goes to the Pickle that opened the PR. It fixes it and pushes again.",
+    "end": 21.623,
+    "phrases": [
+     {
+      "at": 16.0,
+      "text": "When CI breaks"
+     },
+     {
+      "at": 17.4,
+      "text": "it goes to the Pickle that opened the PR"
+     },
+     {
+      "at": 19.78,
+      "text": "It fixes it and pushes again"
+     }
+    ],
+    "words": [
+     {
+      "at": 16.0,
+      "text": "When"
+     },
+     {
+      "at": 16.28,
+      "text": "CI"
+     },
+     {
+      "at": 16.7,
+      "text": "breaks"
+     },
+     {
+      "at": 17.4,
+      "text": "it"
+     },
+     {
+      "at": 17.54,
+      "text": "goes"
+     },
+     {
+      "at": 17.75,
+      "text": "to"
+     },
+     {
+      "at": 17.855,
+      "text": "the"
+     },
+     {
+      "at": 17.96,
+      "text": "Pickle"
+     },
+     {
+      "at": 18.31,
+      "text": "that"
+     },
+     {
+      "at": 18.45,
+      "text": "opened"
+     },
+     {
+      "at": 18.765,
+      "text": "the"
+     },
+     {
+      "at": 18.87,
+      "text": "PR"
+     },
+     {
+      "at": 19.78,
+      "text": "It"
+     },
+     {
+      "at": 19.92,
+      "text": "fixes"
+     },
+     {
+      "at": 20.27,
+      "text": "it"
+     },
+     {
+      "at": 20.585,
+      "text": "and"
+     },
+     {
+      "at": 20.795,
+      "text": "pushes"
+     },
+     {
+      "at": 21.04,
+      "text": "again"
+     }
+    ]
+   },
+   {
+    "id": "review",
+    "bar": 13,
+    "start": 24.0,
+    "seconds": 3.543,
+    "text": "Same when a review comes in. It makes the changes and replies, too.",
+    "end": 27.543,
+    "phrases": [
+     {
+      "at": 24.0,
+      "text": "Same when a review comes in"
+     },
+     {
+      "at": 25.575,
+      "text": "It makes the changes and replies"
+     },
+     {
+      "at": 27.08,
+      "text": "too"
+     }
+    ],
+    "words": [
+     {
+      "at": 24.0,
+      "text": "Same"
+     },
+     {
+      "at": 24.315,
+      "text": "when"
+     },
+     {
+      "at": 24.42,
+      "text": "a"
+     },
+     {
+      "at": 24.49,
+      "text": "review"
+     },
+     {
+      "at": 24.875,
+      "text": "comes"
+     },
+     {
+      "at": 25.05,
+      "text": "in"
+     },
+     {
+      "at": 25.575,
+      "text": "It"
+     },
+     {
+      "at": 25.715,
+      "text": "makes"
+     },
+     {
+      "at": 25.89,
+      "text": "the"
+     },
+     {
+      "at": 26.17,
+      "text": "changes"
+     },
+     {
+      "at": 26.45,
+      "text": "and"
+     },
+     {
+      "at": 26.66,
+      "text": "replies"
+     },
+     {
+      "at": 27.08,
+      "text": "too"
+     }
+    ]
+   },
+   {
+    "id": "style",
+    "bar": 16,
+    "start": 30.0,
+    "seconds": 5.92,
+    "text": "How far it goes is my call: ask first, act on its own, or act and merge.",
+    "end": 35.92,
+    "phrases": [
+     {
+      "at": 30.0,
+      "text": "How far it goes is my call: ask first"
+     },
+     {
+      "at": 33.185,
+      "text": "act on its own"
+     },
+     {
+      "at": 34.2,
+      "text": "or act and merge"
+     }
+    ],
+    "words": [
+     {
+      "at": 30.0,
+      "text": "How"
+     },
+     {
+      "at": 30.28,
+      "text": "far"
+     },
+     {
+      "at": 30.49,
+      "text": "it"
+     },
+     {
+      "at": 30.63,
+      "text": "goes"
+     },
+     {
+      "at": 30.98,
+      "text": "is"
+     },
+     {
+      "at": 31.19,
+      "text": "my"
+     },
+     {
+      "at": 31.4,
+      "text": "call:"
+     },
+     {
+      "at": 32.1,
+      "text": "ask"
+     },
+     {
+      "at": 32.38,
+      "text": "first"
+     },
+     {
+      "at": 33.185,
+      "text": "act"
+     },
+     {
+      "at": 33.36,
+      "text": "on"
+     },
+     {
+      "at": 33.43,
+      "text": "its"
+     },
+     {
+      "at": 33.64,
+      "text": "own"
+     },
+     {
+      "at": 34.2,
+      "text": "or"
+     },
+     {
+      "at": 34.69,
+      "text": "act"
+     },
+     {
+      "at": 35.11,
+      "text": "and"
+     },
+     {
+      "at": 35.25,
+      "text": "merge"
+     }
+    ]
+   },
+   {
+    "id": "meanwhile",
+    "bar": 21,
+    "start": 40.0,
+    "seconds": 2.56,
+    "text": "And me, meanwhile? I built the next thing.",
+    "end": 42.56,
+    "phrases": [
+     {
+      "at": 40.0,
+      "text": "And me"
+     },
+     {
+      "at": 40.56,
+      "text": "meanwhile"
+     },
+     {
+      "at": 41.47,
+      "text": "I built the next thing"
+     }
+    ],
+    "words": [
+     {
+      "at": 40.0,
+      "text": "And"
+     },
+     {
+      "at": 40.35,
+      "text": "me"
+     },
+     {
+      "at": 40.56,
+      "text": "meanwhile"
+     },
+     {
+      "at": 41.47,
+      "text": "I"
+     },
+     {
+      "at": 41.68,
+      "text": "built"
+     },
+     {
+      "at": 41.82,
+      "text": "the"
+     },
+     {
+      "at": 41.89,
+      "text": "next"
+     },
+     {
+      "at": 42.24,
+      "text": "thing"
+     }
+    ]
+   },
+   {
+    "id": "end",
+    "bar": 23,
+    "start": 44.0,
+    "seconds": 0,
+    "text": null
+   }
+  ]
+ }
+}

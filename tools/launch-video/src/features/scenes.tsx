@@ -6,7 +6,7 @@ import { color, font, frame } from "../lib/design";
 import { ease, tween } from "../lib/motion";
 import wordmark from "../lib/picky-wordmark.svg";
 import { Scrim, spoken } from "../film/kit";
-import { BEAT } from "./timing";
+import { BEAT, flat } from "./timing";
 
 /**
  * A word rising into place, like the launch film's Rise, except that its first frame already
@@ -33,6 +33,48 @@ export const Lift: FC<{ t: number; at: number; out?: number; children: ReactNode
 export const TITLE_SIZE = 200;
 
 /**
+ * The title's lines, each a list of words. Korean: the thing on the first line, the how on the
+ * second. A title that carries its own line breaks (the English ones: "How to get / proof of /
+ * employment") keeps them.
+ */
+const titleLines = (text: string): string[][] => {
+	if (text.includes("\n")) return text.split("\n").map((line) => line.split(" "));
+	const pieces = text.split(" ");
+	return [pieces.slice(0, 1), pieces.slice(1)];
+};
+
+/**
+ * How wide a line of the display type runs, in ems. Hangul is about one em a letter. Latin
+ * letters differ too much for one number, so they are grouped by width (measured on Paperlogy
+ * 800 with the display type's letter and word spacing).
+ */
+function ems(line: string): number {
+	let total = 0;
+	for (const letter of line) {
+		if (/[가-힣]/.test(letter)) total += 0.95;
+		else if (letter === " ") total += 0.33;
+		else if ("ijl.,:;'!|‘’".includes(letter)) total += 0.3;
+		else if ("ftr“”".includes(letter)) total += 0.44;
+		else if ("mw".includes(letter)) total += 0.95;
+		else if ("MW".includes(letter)) total += 1.03;
+		else if (/[A-Z]/.test(letter)) total += 0.75;
+		else total += 0.63;
+	}
+	return total;
+}
+const hasHangul = (text: string) => /[가-힣]/.test(text);
+
+/**
+ * The size of what the user says or presses. Korean keeps the films' size. A Latin sentence is
+ * longer in ems, so it is brought down until it sits on `lines` lines of `width`, with room for
+ * the wrap not to be exact.
+ */
+export function mineSize(text: string, lines: number, width = 1560): number {
+	if (hasHangul(text)) return MINE_SIZE;
+	return Math.max(84, Math.min(MINE_SIZE, Math.floor((lines * width * (lines > 1 ? 0.82 : 1)) / ems(text))));
+}
+
+/**
  * The title in two lines, a word at a time as it is said: the thing on the first line
  * (재직증명서, 견적서, 회의록, PR), the how on the second (떼는 법, 비교하는 법...).
  */
@@ -43,8 +85,7 @@ export const Title: FC<{ t: number; text: string; appear: readonly number[]; out
 	out,
 	size = TITLE_SIZE,
 }) => {
-	const pieces = text.split(" ");
-	const lines = [pieces.slice(0, 1), pieces.slice(1)];
+	const lines = titleLines(text);
 	let index = 0;
 	return (
 		<div style={{ display: "flex", flexDirection: "column", rowGap: size * 0.02 }}>
@@ -145,11 +186,14 @@ export const Pressed: FC<{ t: number; name: string; at: number; press: number }>
 		<div>
 			<Lift t={t} at={at}>
 				<Display
-					size={MINE_SIZE}
+					size={mineSize(`‘${name}’`, 2)}
 					style={{
 						// A glow would be cut into a box by the rising mask; the press shows as a lighter amber instead.
 						color: interpolateColors(glow, [0.35, 1], [color.amber, "#FFD38A"]),
 						transform: `translateY(${down ? 4 : 0}px)`,
+						// A long name (‘Manage this PR automatically’) takes two even lines.
+						maxWidth: 1560,
+						textWrap: "balance",
 					}}
 				>
 					‘{name}’
@@ -182,7 +226,8 @@ export const TitleReturn: FC<{ t: number; text: string; fill: number; children?:
 					transformOrigin: "0% 50%",
 				}}
 			>
-				<Title t={t} text={text} appear={[0, BEAT]} />
+				{/* The first line on the bar, the rest a beat later. */}
+				<Title t={t} text={text} appear={titleLines(text).flatMap((line, row) => line.map(() => (row === 0 ? 0 : BEAT)))} />
 			</div>
 		</Stage>
 	);
@@ -195,8 +240,12 @@ export const TitleReturn: FC<{ t: number; text: string; fill: number; children?:
  */
 export const AnswerCard: FC<{ t: number; title: string; answer: string; download: string }> = ({ t, title, answer, download }) => {
 	const land = tween(t, 0, 0.5, 0, 1, ease.out);
-	const ems = Array.from(answer).reduce((sum, letter) => sum + (/[가-힣]/.test(letter) ? 0.95 : 0.32), 0);
-	const size = Math.min(400, Math.floor(1640 / ems));
+	// Korean answers are one line of Hangul and a period (the period and a space run 0.32 em). A Latin
+	// answer may break into lines of its own: its longest line sets the size.
+	const widest = hasHangul(answer)
+		? Array.from(answer).reduce((sum, letter) => sum + (/[가-힣]/.test(letter) ? 0.95 : 0.32), 0)
+		: Math.max(...answer.split("\n").map(ems));
+	const size = Math.min(400, Math.floor(1640 / widest));
 	const mark = tween(t, BEAT, BEAT + 0.5, 0, 1, ease.out);
 	const pill = tween(t, BEAT * 2, BEAT * 2 + 0.5, 0, 1, ease.out);
 	return (
@@ -209,7 +258,7 @@ export const AnswerCard: FC<{ t: number; title: string; answer: string; download
 			<AbsoluteFill style={{ transform: `scale(${1 + 0.01 * t})`, transformOrigin: "0% 40%" }}>
 				<div style={{ position: "absolute", left: frame.margin, top: 150 }}>
 					<Display size={64} style={{ fontWeight: 700, letterSpacing: "-0.02em", color: "rgba(255,255,255,0.86)" }}>
-						{title}
+						{flat(title)}
 					</Display>
 					<div style={{ marginTop: 10, transform: `translateY(${(1 - land) * 26}px) scale(${1.035 - 0.035 * land})`, transformOrigin: "0% 70%" }}>
 						<Display size={size} style={{ color: "#fff", textShadow: "0 30px 90px rgba(10,30,110,0.28)" }}>

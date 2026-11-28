@@ -1,5 +1,6 @@
 import type { Lang } from "../lib/design";
 import { ease, tween } from "../lib/motion";
+import cuesEn from "./cues.en.json";
 import cuesKo from "./cues.ko.json";
 import script from "./script.json";
 
@@ -38,7 +39,7 @@ export type Cue = {
 type Sheet = { voice: string; films: Record<FilmId, Cue[]> };
 
 // audio/preview.py writes the cue sheet from the takes; nothing here types a line's time by hand.
-const sheets: Partial<Record<Lang, Sheet>> = { ko: cuesKo as unknown as Sheet };
+const sheets: Partial<Record<Lang, Sheet>> = { ko: cuesKo as unknown as Sheet, en: cuesEn as unknown as Sheet };
 
 export function cueSheet(lang: Lang): Sheet {
 	const sheet = sheets[lang];
@@ -56,7 +57,7 @@ export function cue(film: FilmId, lang: Lang, id: string): Cue {
 export const spokenLines = (film: FilmId, lang: Lang): Cue[] =>
 	cueSheet(lang).films[film].filter((line) => line.seconds > 0);
 
-type Words = { ko: string };
+type Words = Record<Lang, string>;
 type Line = { id: string; bar: number; vo?: Words; say?: Words; do?: Words };
 type FilmScript = {
 	title: Words;
@@ -67,21 +68,27 @@ type FilmScript = {
 };
 const scripts = script.films as Record<FilmId, FilmScript>;
 
-/** The film's words from script.json. `say` or `do` is the one thing the user says or presses in bars 6 to 8. */
+/**
+ * The film's words from script.json. `say` or `do` is the one thing the user says or presses in bars 6 to 8.
+ * A title or an answer may carry line breaks (the English ones do: their words are longer than a line of the
+ * large type); `flat` gives the same words on one line.
+ */
 export function words(film: FilmId, lang: Lang) {
 	const source = scripts[film];
 	const mine = source.lines.find((line) => line.id === "say" || line.id === "do");
 	const more = source.lines.find((line) => line.id === "say-more");
 	return {
-		title: source.title[lang as "ko"],
-		answer: source.answer[lang as "ko"],
-		doer: source.doer[lang as "ko"],
-		chores: source.chores.map((chore) => chore[lang as "ko"]),
-		say: mine?.say?.[lang as "ko"],
-		press: mine?.do?.[lang as "ko"],
-		sayMore: more?.say?.[lang as "ko"],
+		title: source.title[lang],
+		answer: source.answer[lang],
+		doer: source.doer[lang],
+		chores: source.chores.map((chore) => chore[lang]),
+		say: mine?.say?.[lang],
+		press: mine?.do?.[lang],
+		sayMore: more?.say?.[lang],
 	};
 }
+
+export const flat = (text: string): string => text.replace(/\n/g, " ");
 
 /**
  * How far the music sits under the voice at `t`: 0 with no line, 1 while a line is spoken.

@@ -185,6 +185,7 @@ Composer는 첫 디자인 시스템 파일럿 대상으로 삼는다.
 - Picky Action Blue, typography, material 규칙을 HUD와 공유한다.
 - conversation 전체 chrome을 복제하지 않는다.
 - 초안이 한 줄에 들어가면 기준 캡슐(40pt) 그대로다. 넘치면 줄바꿈하고 알약이 위로 커진다(5줄까지, 그 뒤는 스크롤). 아래 끝이 불러낸 자리에 고정되므로 입력 중인 줄과 버튼은 움직이지 않는다.
+- Return은 보내기, Option+Return은 줄바꿈이다. Shift+Return도 보낸다(대화 작성기의 Shift+Return 줄바꿈과 다르다). SwiftUI의 `TextField`는 자기 필드 편집기만 받아서(다른 것을 주면 강제 형 변환에서 죽는다. Xcode 27.1 SDK에서 확인) Return을 입력기 처리 뒤에 가로챌 자리가 없다. 같은 규칙으로 맞추려면 대화 작성기의 `PickyIMETextView`로 옮겨야 한다.
 
 ### Hub window
 

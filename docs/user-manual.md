@@ -466,7 +466,7 @@ Behavior:
 
 1. Trigger Quick Input.
 2. A compact pill composer appears near the cursor. For main-agent input, recent main-session messages appear in a lightweight history card above it; scrolling the history makes the card solid until the next presentation. Picky's Tasks show there as one status line each. A question about handing work to a Pickle has the same **Hand to Pickle**, **Don't hand off**, and **Cancel request** buttons as in Conversation; when it belongs to your latest request, the card opens on it. An answered question stays as one line, with **Open Pickle** when it created one. Once you scroll the history, **New conversation** appears above the composer and starts a fresh main-agent conversation.
-3. Type a message. A message too long for one line wraps, and the pill grows upward to show up to five lines; a longer one scrolls.
+3. Type a message. A message too long for one line wraps, and the pill grows upward to show up to five lines; a longer one scrolls. `Option + Return` starts a new line.
 4. Press Return or click the up-arrow send button.
 5. Press Escape or click `x` to close.
 

@@ -401,7 +401,7 @@ VM의 0.23.6(테두리 수정 빌드)에서 세 번 실행했다. 요청은 빠�
 ### 내레이션
 
 - **계정.** Picky Vault의 ElevenLabs 키 셋 가운데 chc 계정의 키로 만든다(사용자: Vault의 키를 쓴다). 개인 계정은 무료 요금제라 [상업용 라이선스가 없고](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform) [API로 Voice Library 목소리를 쓸 수 없다](https://elevenlabs.io/docs/eleven-creative/voices/voice-library/). 회사 계정(셸의 `ELEVENLABS_API_KEY`)은 개인 제품 영상에 쓰지 않는다.
-- **상업 이용.** chc 계정의 요금제는 API가 `payg`로 답한다. ElevenLabs의 API 안내는 "API로 만든 콘텐츠는 상업용 라이선스가 있다"고 적고([ElevenAPI](https://elevenlabs.io/api)의 FAQ), 도움말은 유료 구독 기간에 만든 것만 상업용이라고 적는다. 공개 전에 그 계정의 결제 화면에서 구독 상태를 한 번 확인한다.
+- **상업 이용.** chc 계정의 요금제는 API가 `payg`로 답한다. ElevenLabs의 API 안내는 "API로 만든 콘텐츠는 상업용 라이선스가 있다"고 적고([ElevenAPI](https://elevenlabs.io/api)의 FAQ), 도움말은 유료 구독 기간에 만든 것만 상업용이라고 적는다. 공개 전에 그 계정의 결제 화면에서 구독 상태를 한 번 확인하기로 했는데, 확인하지 못한 채 공개했다(2026-11-28. 에이전트는 API 키만 쓸 수 있고, 그날 API는 구독을 `payg`, `active`로 답했다). 결제 화면은 사용자가 한 번 본다.
 - **모델.** `eleven_v4`(Text to Dialogue API). 모델 문서에 베타 표시가 없다. mp3는 128kbps로 받는다(192kbps는 Creator 요금제부터라 거절된다).
 - **목소리.** Han - Conversational(`8jHHF8rMqMlg8if2mOUe`, 여성, 대화체). A편을 세 목소리(Han, Jennie, Taehyung)로 듣고 사용자가 골랐다.
 - **목소리에 넘기는 글.** 영어 낱말은 한글로 적어 넘긴다: Picky는 피키, PDF는 피디에프, Mac은 맥, PR은 피알, CI는 씨아이. “Picky 일”을 “Picky 1”처럼 읽었기 때문이다. `script.json`의 `vo`가 쓴 그대로의 줄(자막용)이고 `tts`가 목소리용이다.

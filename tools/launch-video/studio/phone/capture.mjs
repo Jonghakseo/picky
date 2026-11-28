@@ -4,10 +4,17 @@
 // remote PWA (agentd/web) in its built-in `?demo=1` mode with the demo data swapped for
 // the one Pickle of the shoot.
 //
-//   node tools/launch-video/studio/phone/capture.mjs
-//   node tools/launch-video/studio/phone/capture.mjs --keep-work   keep the temp builds
+//   node tools/launch-video/studio/phone/capture.mjs                 Korean (copy.ko.json)
+//   node tools/launch-video/studio/phone/capture.mjs --lang en       English (copy.en.json); FILM_LANG=en works too
+//   node tools/launch-video/studio/phone/capture.mjs --keep-work     keep the temp builds
+//   node tools/launch-video/studio/phone/capture.mjs --lang en --take take.json
 //
-// The sample text lives in copy.ko.json next to this file. Edit it and run again.
+// The sample text lives in copy.<lang>.json next to this file. Edit it and run again. `--take <file>`
+// does both in one command: the file is JSON with only the keys a shoot changed, usually
+//   { "instruction": "...", "progress": "...", "main": { "user": "...", "assistant": "..." } }
+// (any key copy.<lang>.json already has may appear; nested objects are merged key by key). It is
+// merged into copy.<lang>.json, written back, and the six screens are captured from the result.
+// The browser's language is the copy's `langTag`, so the PWA's own labels follow the language.
 //
 // Method (same as tools/product-content/pwa/capture.mjs, which this does not import
 // because that script runs on load; the parts below are taken from it):
@@ -32,9 +39,9 @@
 //   clicking Send is kept as a diagnostic under build/launch-video/phone/diagnostic/.
 //
 // Output:
-//   tools/launch-video/public/shots/ko/features/b-render/phone-*.png   402x778 CSS px @3x (1206x2334), dark
-//   build/launch-video/phone/manifest.json                              checks, element positions, hashes
-//   build/launch-video/phone/fixtures/*.fixtures.js                     the exact data modules bundled
+//   tools/launch-video/public/shots/<lang>/features/b-render/phone-*.png   402x778 CSS px @3x (1206x2334), dark
+//   build/launch-video/phone[/en]/manifest.json                            checks, element positions, hashes
+//   build/launch-video/phone[/en]/fixtures/*.fixtures.js                   the exact data modules bundled
 //
 // Safety: local server on 127.0.0.1 (random port); throwaway Chrome profile in os.tmpdir();
 // every non-local request is failed at the CDP Fetch layer; Chrome and the server are torn
@@ -53,11 +60,24 @@ const repoRoot = resolve(scriptDir, "../../../..");
 const webDir = join(repoRoot, "agentd/web");
 const agentdDir = join(repoRoot, "agentd");
 if (!existsSync(join(webDir, "build.mjs"))) throw new Error(`expected the repo root at ${repoRoot} (agentd/web/build.mjs not found)`);
-const shotDir = join(repoRoot, "tools/launch-video/public/shots/ko/features/b-render");
-const workRoot = join(repoRoot, "build/launch-video/phone");
-
 const args = process.argv.slice(2);
 const keepWork = args.includes("--keep-work");
+/** The value of `--name value` or `--name=value`. */
+function option(name) {
+  const index = args.findIndex((arg) => arg === name || arg.startsWith(`${name}=`));
+  if (index < 0) return undefined;
+  if (args[index].includes("=")) return args[index].slice(name.length + 1);
+  const value = args[index + 1];
+  if (value === undefined || value.startsWith("--")) throw new Error(`${name} needs a value`);
+  return value;
+}
+const LANG = option("--lang") ?? process.env.FILM_LANG ?? "ko";
+if (!["ko", "en"].includes(LANG)) throw new Error(`--lang is ko or en, not ${LANG}`);
+const takeFile = option("--take");
+
+const shotDir = join(repoRoot, `tools/launch-video/public/shots/${LANG}/features/b-render`);
+// Korean keeps the folder it always had; English writes beside it.
+const workRoot = join(repoRoot, "build/launch-video/phone", ...(LANG === "ko" ? [] : [LANG]));
 
 const requireFromAgentd = createRequire(join(agentdDir, "package.json"));
 const WebSocket = requireFromAgentd("ws");
@@ -70,9 +90,30 @@ const VIEWPORT = { width: 402, height: 778, deviceScaleFactor: 3 };
 const HARD_TIMEOUT_MS = 300_000;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const COPY = JSON.parse(readFileSync(join(scriptDir, "copy.ko.json"), "utf8"));
+const copyName = `copy.${LANG}.json`;
+const copyPath = join(scriptDir, copyName);
+const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+/** `take` over `base`, key by key for nested objects; a key `base` lacks is a typo, not a new field. */
+function mergeTake(base, take, path = "") {
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(take)) {
+    const where = path + key;
+    if (!(key in base)) throw new Error(`--take: ${copyName} has no "${where}"`);
+    merged[key] = isPlainObject(base[key]) && isPlainObject(value) ? mergeTake(base[key], value, `${where}.`) : value;
+  }
+  return merged;
+}
+let COPY = JSON.parse(readFileSync(copyPath, "utf8"));
+if (takeFile) {
+  COPY = mergeTake(COPY, JSON.parse(readFileSync(resolve(takeFile), "utf8")));
+  writeFileSync(copyPath, JSON.stringify(COPY, null, 2) + "\n");
+  console.log(`merged ${relative(repoRoot, resolve(takeFile))} into ${relative(repoRoot, copyPath)}`);
+}
+if (!COPY.langTag?.toLowerCase().startsWith(LANG)) throw new Error(`${copyName}: langTag ${COPY.langTag} is not ${LANG}`);
 const [OPTION_INCL, OPTION_EXCL] = COPY.question.options;
-if (COPY.question.options.length !== 2) throw new Error("copy.ko.json: question.options must have exactly two entries");
+if (COPY.question.options.length !== 2) throw new Error(`${copyName}: question.options must have exactly two entries`);
+/** The quotes the Pickle read (its tool rows). copy.ko.json predates the field and keeps the Korean shoot's names. */
+const QUOTE_FILES = COPY.quoteFiles ?? ["달토끼포장-견적서.md", "솜사탕패키지-견적서.md", "별사탕박스-견적서.md"];
 
 /**
  * Text of the stock demo fixtures and of the product-content scene. None of it may be visible:
@@ -124,7 +165,7 @@ const request = ${questionRequest("at(M.question)")};
 
 // The tools the Pickle ran: three reads of the quotes, then the question tool, which ends
 // with the user's answer (presence.ts never shows it as finished work).
-const quoteFiles = ["달토끼포장-견적서.md", "솜사탕패키지-견적서.md", "별사탕박스-견적서.md"];
+const quoteFiles = ${JSON.stringify(QUOTE_FILES)};
 const tools = [
   ...quoteFiles.map((name, index) => ({
     toolCallId: "t-read-" + index,
@@ -531,7 +572,9 @@ function norm(text) {
 function checkPage(page, required, extra) {
   const visible = norm(`${page.text}\n${page.attrs.join("\n")}`);
   const checks = {
-    language: page.language.toLowerCase().startsWith("ko") && page.htmlLang === "ko",
+    language: page.language.toLowerCase().startsWith(LANG) && page.htmlLang === LANG,
+    // The English screens may not show a single Hangul letter (text, placeholders, labels).
+    ...(LANG === "ko" ? {} : { noHangul: !/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/.test(visible) }),
     dark: page.dark,
     missingText: required.filter((text) => !visible.includes(norm(text))),
     foreignText: FOREIGN.filter((text) => visible.includes(text)),
@@ -708,7 +751,8 @@ try {
     generatedAt: new Date().toISOString(),
     repoHead: head,
     script: "tools/launch-video/studio/phone/capture.mjs",
-    copy: "tools/launch-video/studio/phone/copy.ko.json",
+    copy: relative(repoRoot, copyPath),
+    lang: LANG,
     viewport: { cssPixels: `${VIEWPORT.width}x${VIEWPORT.height}`, deviceScaleFactor: VIEWPORT.deviceScaleFactor, colorScheme: "dark" },
     chrome: runs[0].chrome,
     blockedExternalRequests: blocked,

@@ -1,0 +1,37 @@
+{
+  "_note": "Film B's phone scenes, English. A stand-in translated from copy.ko.json until the English take is shot: once it is, replace instruction, progress (the Pickle's first answer), and main.* with that take's text and capture again in one command, `node tools/launch-video/studio/phone/capture.mjs --lang en --take <take.json>` (the take file holds only the keys it changes; see the head comment of capture.mjs). question is an example: the Pickle did not ask it in the take.",
+  "langTag": "en-US",
+  "pickle": {
+    "id": "s-quotes",
+    "title": "Compare 3 quotes",
+    "cwd": "/Users/admin/Documents/Quotes"
+  },
+  "quoteFiles": [
+    "Daltokki Pack quote.md",
+    "Somsatang Pack quote.md",
+    "Byeolsatang Box quote.md"
+  ],
+  "instruction": "The user asked to compare the three quotes in the Quotes folder shown on screen. Open and read Daltokki Pack quote.md, Byeolsatang Box quote.md, and Somsatang Pack quote.md in /Users/admin/Documents/Quotes, and compare price, quantity and unit price, extra costs such as VAT and shipping, lead time, specs, and terms on the same basis. If the file names differ, check the actual files in the folder. Call out missing conditions and anything that can't be compared, then write up a recommendation for each purpose and the questions to ask the vendors, in English. Don't change the original files, and don't place an order or send anything out. The note on screen lists confirming the box reorder quantity as today's task, but don't assume a quantity.",
+  "progress": "## Bottom line\n- **If you need logo printing or a fast delivery, go with Daltokki Pack.** Printing, plate, and shipping are included, and its lead time is the shortest.\n- **For unprinted boxes at 1,000 pcs, Byeolsatang Box is cheapest.** But its lead time is 10 business days, and in the Seoul area it is **only KRW 5,500 cheaper** than Somsatang Pack.\n\nBelow is a **comparison at the 1,000 pcs the quotes list**. The actual reorder quantity hasn't been confirmed.\n\n### 1. Cost\n**Estimated totals with 10% VAT, assuming shipping, printing, and plate fees are also quoted before VAT.** Whether VAT applies to the extra costs needs to be confirmed with each vendor.\n\n| 1,000 pcs | Daltokki Pack | Byeolsatang Box | Somsatang Pack |\n|---|---:|---:|---:|\n| Unit price, before VAT | KRW 450 | KRW 390 | KRW 420 |\n| Subtotal | KRW 450,000 | KRW 390,000 | KRW 420,000 |\n| Logo printing | Included | KRW 45,000 | KRW 60,000 |\n| Plate fee (first order) | None | KRW 120,000 | KRW 80,000 |\n| Shipping | Free nationwide | KRW 25,000 | Free in Seoul area / KRW 30,000 elsewhere |\n| **Est. total, unprinted** | **KRW 495,000¹** | **KRW 456,500** | **KRW 462,000 / 495,000²** |\n| **Est. total, logo with new plate** | **KRW 495,000** | **KRW 638,000** | **KRW 616,000 / 649,000²** |\n\n¹ Daltokki's quote includes printing. It doesn't say whether unprinted boxes cost less.\n² Seoul area / elsewhere.\n\n**If an existing plate can be reused and the plate fee is waived,** the logo totals come to **KRW 506,000** for Byeolsatang and **KRW 528,000 / 561,000** for Somsatang. Daltokki is still the cheapest on these terms.\n\n### 2. Lead time and terms\n| | Daltokki Pack | Byeolsatang Box | Somsatang Pack |\n|---|---|---|---|\n| Lead time | **3 business days** after order | **10 business days** after order | **5 business days** after order |\n| Minimum order | **300 pcs** | **1,000 pcs** | **500 pcs** |\n| Payment | Within 7 days of delivery | Billed at month-end after delivery | 50% on order, 50% on delivery |\n| Quote valid until | 2026-12-31 | 2026-12-10 | 2026-12-15 |\n\nA lower minimum order **doesn't mean these unit prices hold for small orders.** Ask for a new quote once the quantity is set.\n\n### 3. Check that it's the same product\nAll three list \"Shipping box No. 2, kraft, unprinted,\" but without the details below **you can't assume the quality is the same.**\n- Exact inner and outer dimensions, flute type, thickness and board weight, load strength\n- Logo print size, position, and colors, and how proofs are approved\n- Whether the lead time is **ship date or arrival date**, and whether proof approval adds days\n- Exchanges and credits for defects or short counts, and cancellation and change terms\n\n### 4. Recommendation by purpose, and questions\n- **Logo printing, fast delivery:** Daltokki first. With a new plate it is about **KRW 120,000 to 150,000 cheaper** than the other two.\n- **Unprinted, lowest cost:** Byeolsatang first. In the Seoul area, though, you can **pay KRW 5,500 more for Somsatang and get it 5 business days sooner.**\n- **Small orders:** at 300 to 499 pcs only Daltokki meets the minimum; at 500 to 999 pcs, Daltokki and Somsatang do. Unit prices need to be confirmed.\n- **Least paid up front:** Daltokki and Byeolsatang. For Byeolsatang, confirm the exact payment date for \"billed at month-end.\"\n\n**Key questions for the vendors**\n1. \"For our actual quantity and delivery address, what is the final total including VAT, shipping, printing, and the plate?\"\n2. \"Can an existing plate be reused? How long do you keep it, and what does a change cost?\"\n3. \"Can you send the box dimensions, material, strength, and the print spec?\"\n4. \"After the order and proof approval, when would it actually arrive, and how do you handle defects?\"\n\nSource: the 3 quotes in `/Users/admin/Documents/Quotes/`. I didn't change the originals, place an order, or send anything out.",
+  "followUp": "Add this condition too: total with logo printing",
+  "question": {
+    "id": "q1",
+    "title": "Basis for totals",
+    "prompt": "Should the totals include VAT? All three quotes list prices before VAT.",
+    "options": [
+      "VAT included",
+      "VAT excluded"
+    ],
+    "allowOther": false
+  },
+  "main": {
+    "user": "Have a Pickle compare the three quotes",
+    "assistant": "I handed the three quotes to a Pickle. It'll compare extra costs, lead times, and terms, then write up a recommendation."
+  },
+  "minutesAgo": {
+    "instruction": 4,
+    "progress": 3,
+    "followUp": 3,
+    "question": 1
+  }
+}

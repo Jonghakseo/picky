@@ -1,5 +1,6 @@
 // Every word film D puts on screen that is not the app's own string: the fictional pull request, the conversation, the editor's
-// code, and the menu bar. Korean first; the English is written beside it for the English pass (`FILM_LANG=en`), not rendered yet.
+// code, and the menu bar. Korean first, English beside it (`FILM_LANG=en`). The English lines must fit where the Korean
+// ones do: the dock row shows about 14 characters of the Pickle's name, and the PR window's title one line of about 33.
 // Everything here is invented: the shop, the repository, the reviewer, and the code.
 
 enum FilmCopy {
@@ -9,7 +10,7 @@ enum FilmCopy {
     static let headRef = "fix/checkout-button"
     static let baseRef = "main"
     static let number = 128
-    static var prTitle: String { tr("결제 버튼이 눌리지 않는 문제 수정", "Fix the checkout button that does not respond") }
+    static var prTitle: String { tr("결제 버튼이 눌리지 않는 문제 수정", "Fix unresponsive checkout button") }
     static let reviewer = "moki-park"
     /// The six CI jobs; `e2e (checkout)` is the one that fails.
     static let jobs = ["lint", "typecheck", "test", "build", "e2e (checkout)", "preview"]
@@ -20,7 +21,7 @@ enum FilmCopy {
 
     // MARK: Pickle
 
-    static var pickleTitle: String { tr("결제 버튼 수정", "Fix checkout button") }
+    static var pickleTitle: String { tr("결제 버튼 수정", "Fix checkout") }
     static let cwd = "/Users/you/shop-web"
 
     // MARK: Conversation
@@ -43,7 +44,7 @@ enum FilmCopy {
     /// The Pickle's own summary line (the card and the dock's L rows).
     static var summaryOpened: String { tr("PR #128 올림", "Opened PR #128") }
     static var summaryCI: String { tr("e2e 테스트 고쳐서 다시 올림", "Fixed the e2e test and pushed") }
-    static var summaryReview: String { tr("리뷰 반영하고 다시 요청함", "Applied the review, re-requested") }
+    static var summaryReview: String { tr("리뷰 반영하고 다시 요청함", "Addressed the review, re-requested") }
     static var toolCI: (command: String, title: String) {
         ("pnpm playwright test e2e/checkout.spec.ts", tr("결제 e2e 테스트 실행", "Run the checkout e2e test"))
     }

@@ -46,6 +46,8 @@ final class QuickInputPanelManager {
     /// moving the composer away from where it was invoked.
     private var lastCursorLocation: CGPoint?
     private var isRepositionScheduled = false
+    private var isDraftResizeScheduled = false
+    private var draftObservation: AnyCancellable?
 
     /// Called when the user submits a non-empty message. The host (typically
     /// CompanionManager) is responsible for performing the actual delivery and
@@ -102,6 +104,9 @@ final class QuickInputPanelManager {
         }
         viewModel.onFittingSizeChanged = { [weak self] in
             self?.scheduleRepositionForHistoryChangeIfNeeded()
+        }
+        draftObservation = viewModel.$draftText.dropFirst().removeDuplicates().sink { [weak self] _ in
+            self?.scheduleResizeForDraftChange()
         }
     }
 
@@ -262,6 +267,28 @@ final class QuickInputPanelManager {
         }
     }
 
+    /// A draft that wraps makes the pill taller, and the panel with it. This
+    /// runs after the key event that changed the draft and before that change
+    /// is drawn: the new draft is laid out here, and when its height differs
+    /// from the panel's, the panel is resized in the same pass, so the new line
+    /// and the taller panel show together. The panel's bottom edge stays put
+    /// (see `positionPanelNearCursor`), so the pill grows upward.
+    private func scheduleResizeForDraftChange() {
+        guard panel?.isVisible == true, lastCursorLocation != nil, !isDraftResizeScheduled else { return }
+        isDraftResizeScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isDraftResizeScheduled = false
+            guard let panel = self.panel, panel.isVisible,
+                  let cursorLocation = self.lastCursorLocation,
+                  let contentView = panel.contentView else { return }
+            contentView.layoutSubtreeIfNeeded()
+            let fittingHeight = max(contentView.fittingSize.height, self.estimatedPanelHeight)
+            guard abs(fittingHeight - panel.frame.height) > 0.5 else { return }
+            self.positionPanelNearCursor(cursorLocation)
+        }
+    }
+
     private func updateHistoryCardHeightLimit(near cursorLocation: CGPoint) {
         let screen = NSScreen.screens.first(where: { $0.frame.contains(cursorLocation) }) ?? NSScreen.main
         let visibleFrame = screen?.visibleFrame
@@ -285,10 +312,12 @@ final class QuickInputPanelManager {
         )
     }
 
-    /// Positions the pill so its top-leading corner sits just below and to the
-    /// right of the cursor. The transcript is stacked above it; increasing its
-    /// height therefore only expands the panel upward. The full panel remains
-    /// clamped to the visible frame of the screen containing the cursor.
+    /// Positions the pill so that, with a draft of one line, its top-leading
+    /// corner sits just below and to the right of the cursor. The transcript is
+    /// stacked above it, and a draft that wraps makes the pill taller; both only
+    /// expand the panel upward, so the pill's bottom edge stays where it was
+    /// invoked. The full panel remains clamped to the visible frame of the
+    /// screen containing the cursor.
     private func positionPanelNearCursor(_ cursorLocation: CGPoint) {
         guard let panel else { return }
 
@@ -301,7 +330,8 @@ final class QuickInputPanelManager {
         )
 
         // AppKit coordinates grow upward. The pill is the bottom-most child in
-        // the SwiftUI stack, so this origin is independent of transcript height.
+        // the SwiftUI stack, so this origin is independent of the transcript's
+        // height and of how many lines the draft takes.
         var originX = cursorLocation.x + cursorOffsetX - shadowOutset
         var originY = cursorLocation.y - cursorOffsetY - QuickInputPanelLayout.capsuleHeight - shadowOutset
 

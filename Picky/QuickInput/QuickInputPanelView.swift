@@ -3,9 +3,11 @@
 //  Picky
 //
 //  Compact pill composer that floats next to the cursor when the user
-//  double-taps Control. Single-line text field, send button, close button.
+//  double-taps Control. Text field, send button, close button.
 //  Layout matches the design reference: rounded capsule, leading text input,
 //  trailing send (↑) glyph in a circle, and a dismissal × at the very right.
+//  A draft longer than the pill wraps and the pill grows upward, so the whole
+//  request stays readable while it is typed.
 //
 
 import Combine
@@ -39,6 +41,24 @@ enum QuickInputRecipientProjection: Equatable {
 enum QuickInputPanelLayout {
     static let pillWidth: CGFloat = 330
     static let capsuleHeight: CGFloat = 40
+    /// A draft wraps onto this many lines at most; past them the field scrolls.
+    static let maxDraftLines = 5
+    /// Half the capsule's height: one line draws the capsule, and a wrapped
+    /// draft keeps the same corners.
+    static let pillCornerRadius: CGFloat = capsuleHeight / 2
+    /// The least space kept above and below the draft's lines.
+    static let minimumDraftVerticalInset: CGFloat = 6
+
+    /// The space above and below the draft's lines: what centers one line of
+    /// body text in the capsule. It stays the same when the draft wraps, so the
+    /// line being typed does not move and the controls stay beside it.
+    static func draftVerticalInset(fontScale: CGFloat) -> CGFloat {
+        let lineHeight = lineMeasure.defaultLineHeight(for: PickyHUDTypography.bodyNSFont(fontScale: fontScale))
+        return max(minimumDraftVerticalInset, (capsuleHeight - lineHeight) / 2)
+    }
+
+    /// Asked for a line height on every keystroke, so it is made once.
+    private static let lineMeasure = NSLayoutManager()
     static let historyPillSpacing: CGFloat = 6
     /// Always reserved so revealing the solid-history action never changes
     /// the panel height or moves the cursor-anchored composer.
@@ -163,6 +183,7 @@ struct QuickInputPanelView: View {
     /// panel and nothing else.
     @ObservedObject private var identity: PickyMainAgentIdentityStore
     @FocusState private var isFieldFocused: Bool
+    @Environment(\.pickyAppFontScale) private var fontScale
 
     /// Capsule height — matches the reference pill shape.
     private let capsuleHeight: CGFloat = QuickInputPanelLayout.capsuleHeight
@@ -190,51 +211,7 @@ struct QuickInputPanelView: View {
                 QuickInputHistorySection(viewModel: viewModel, tasks: tasks, items: items, mainAgentName: identity.displayName)
             }
 
-            HStack(spacing: 6) {
-                if let screenCount = viewModel.screenContextIncludedCount {
-                    QuickInputScreenContextButton(
-                        includedCount: screenCount,
-                        toggle: { viewModel.toggleScreenContext() }
-                    )
-                    .padding(.leading, 6) // design-token-exception: centers the 28pt control in the 40pt capsule's leading cap.
-                }
-
-                TextField(viewModel.recipient.prompt(mainAgentName: identity.displayName), text: $viewModel.draftText, axis: .horizontal)
-                    .textFieldStyle(.plain)
-                    .font(PickyHUDTypography.bodyMedium)
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .focused($isFieldFocused)
-                    .submitLabel(.send)
-                    .onSubmit { viewModel.submit() }
-                    .padding(.leading, viewModel.screenContextIncludedCount == nil ? 16 : 2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                sendButton
-
-                closeButton
-                    .padding(.trailing, 8)
-            }
-            .frame(height: capsuleHeight)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(DS.Colors.surface1.opacity(0.96))
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .stroke(DS.Colors.borderSubtle.opacity(0.55), lineWidth: 0.8)
-                    )
-                    .shadow(
-                        color: Color.black.opacity(QuickInputPanelLayout.mainShadowOpacity),
-                        radius: QuickInputPanelLayout.mainShadowRadius,
-                        x: 0,
-                        y: QuickInputPanelLayout.mainShadowYOffset
-                    )
-                    .shadow(
-                        color: Color.black.opacity(QuickInputPanelLayout.tightShadowOpacity),
-                        radius: QuickInputPanelLayout.tightShadowRadius,
-                        x: 0,
-                        y: QuickInputPanelLayout.tightShadowYOffset
-                    )
-            )
+            composerPill
 
             if let errorMessage = viewModel.errorMessage {
                 Text(errorMessage)
@@ -251,6 +228,64 @@ struct QuickInputPanelView: View {
         .onChange(of: viewModel.presentationID) { presentationID in
             requestFieldFocus(for: presentationID)
         }
+    }
+
+    /// One line draws the reference capsule. A draft too long for it wraps and
+    /// the pill grows upward, like a chat composer: the panel's bottom edge is
+    /// where it was invoked, so the line being typed and the controls on the
+    /// last row stay where they are and the earlier lines move up.
+    private var composerPill: some View {
+        let draftInset = QuickInputPanelLayout.draftVerticalInset(fontScale: fontScale)
+        return HStack(alignment: .bottom, spacing: 6) {
+            if let screenCount = viewModel.screenContextIncludedCount {
+                QuickInputScreenContextButton(
+                    includedCount: screenCount,
+                    toggle: { viewModel.toggleScreenContext() }
+                )
+                .padding(.leading, 6) // design-token-exception: centers the 28pt control in the 40pt capsule's leading cap.
+                .frame(height: capsuleHeight)
+            }
+
+            TextField(viewModel.recipient.prompt(mainAgentName: identity.displayName), text: $viewModel.draftText, axis: .vertical)
+                .lineLimit(1...QuickInputPanelLayout.maxDraftLines)
+                .textFieldStyle(.plain)
+                .font(PickyHUDTypography.bodyMedium)
+                .foregroundColor(DS.Colors.textPrimary)
+                .focused($isFieldFocused)
+                .submitLabel(.send)
+                .onSubmit { viewModel.submit() }
+                .padding(.leading, viewModel.screenContextIncludedCount == nil ? 16 : 2)
+                .padding(.vertical, draftInset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            sendButton
+                .frame(height: capsuleHeight)
+
+            closeButton
+                .padding(.trailing, 8)
+                .frame(height: capsuleHeight)
+        }
+        .frame(minHeight: capsuleHeight, alignment: .bottom)
+        .background(
+            RoundedRectangle(cornerRadius: QuickInputPanelLayout.pillCornerRadius, style: .continuous)
+                .fill(DS.Colors.surface1.opacity(0.96))
+                .overlay(
+                    RoundedRectangle(cornerRadius: QuickInputPanelLayout.pillCornerRadius, style: .continuous)
+                        .stroke(DS.Colors.borderSubtle.opacity(0.55), lineWidth: 0.8)
+                )
+                .shadow(
+                    color: Color.black.opacity(QuickInputPanelLayout.mainShadowOpacity),
+                    radius: QuickInputPanelLayout.mainShadowRadius,
+                    x: 0,
+                    y: QuickInputPanelLayout.mainShadowYOffset
+                )
+                .shadow(
+                    color: Color.black.opacity(QuickInputPanelLayout.tightShadowOpacity),
+                    radius: QuickInputPanelLayout.tightShadowRadius,
+                    x: 0,
+                    y: QuickInputPanelLayout.tightShadowYOffset
+                )
+        )
     }
 
     /// The panel stays alive after dismissal, so `onAppear` only covers its

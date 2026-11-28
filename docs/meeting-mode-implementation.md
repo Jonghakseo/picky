@@ -183,4 +183,5 @@ Host 쪽은 `agentd/src/host/meeting-planning.ts`(`MeetingPlanner`)가 맡는다
 - 다른 모델: Claude 묶음의 빠른 모델 `claude-haiku-5-5`(high)는 고친 뒤 세 가지 모두 영어 회의 3번, 한국어 회의 3번이 맞는 언어였다.
 - 브리핑 조사 지시문(`MEETING_BRIEFING_RESEARCH_INSTRUCTION`)은 Task 워커가 읽으므로 도구 필드를 둘 수 없다. 언어 문장만 고쳤다("English ones get an English briefing, Korean ones a Korean briefing; never translate"). 읽지 못한 것을 적는 끝줄의 예시도 한국어 하나에서 영어와 한국어 둘로 바꿨다. **대리 측정이다**: 같은 지시문과 재료를 `task_report` 모양의 도구와 함께 한 번의 모델 호출로 물었다. 실제 Task 워커(Pi 에이전트의 시스템 프롬프트와 도구들) 안에서는 재지 않았다.
 - 자료 읽기 지시문(`MEETING_MATERIAL_READ_INSTRUCTION`, "in the language the page is written in")은 같은 대리 측정에서 영어 페이지 6번이 모두 영어라 고치지 않았다.
+- 실제 앱 확인(2026-11-28, 촬영 VM, 설정 모델 `gpt-6-luna` 그대로): 고치기 전 빌드는 `picky meeting-import`로 가져온 영어 대본의 정리가 스페인어였고("Se acordó la fecha de la sesión de fotos…"), 수정이 든 빌드는 같은 대본 3번이 모두 영어, 한국어 대본 1번이 한국어였다(요약, 정한 것, 할 일 제목 모두).
 - 재지 않은 것: 가상 회의의 정리(같은 도구에 `feedback` 필드가 더 붙는다), 긴 대본, 다른 모델.

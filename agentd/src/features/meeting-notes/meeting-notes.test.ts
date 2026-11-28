@@ -234,6 +234,36 @@ describe("what the model is asked", () => {
     expect(kept).toBeLessThan(400);
     expect(prompt.length).toBeLessThan(3_000 * 2 + 4_000);
   });
+
+  // A small model wrote an English meeting's notes in Spanish until it had to name the language first (language.ts).
+  it("names the language of what it read before anything else, whichever tool it fills, and its answer reads the same with that field", async () => {
+    const tools: Array<{ name: string; required: unknown; first: string | undefined }> = [];
+    const answering = (reply: string): MeetingNotesCompleter => ({
+      complete: async (input) => {
+        const parameters = input.tool?.parameters as { required?: unknown; properties?: Record<string, unknown> } | undefined;
+        tools.push({ name: input.tool?.name ?? "", required: parameters?.required, first: Object.keys(parameters?.properties ?? {})[0] });
+        return reply;
+      },
+    });
+    const named = (reply: string): string => JSON.stringify({ language: "English", ...(JSON.parse(reply) as object) });
+
+    const plain = await new MeetingNotesService({ completer: fixedCompleter(notes()) }).summarize(REQUEST);
+    expect(await new MeetingNotesService({ completer: answering(named(notes())) }).summarize(REQUEST)).toEqual(plain);
+    await new MeetingNotesService({ completer: answering(named(notes({ feedback: "Say the number first." }))) })
+      .summarize({ ...REQUEST, virtual: { personaName: "Coach", description: "A sales coach.", feedback: "Look at how I open." } });
+    const found = await new MeetingNotesService({ completer: answering(named(JSON.stringify({ candidates: [{ time: "00:12", title: "Send the pricing sheet" }] }))) })
+      .findCandidates({ meetingId: "meeting-1", title: "Weekly sync", attendees: [], recent: TRANSCRIPT, known: [] });
+    expect(found).toEqual({ candidates: [{ atMs: 12_000, title: "Send the pricing sheet" }] });
+    const briefing = await new MeetingNotesService({ completer: answering(named(JSON.stringify({ body: "Minji, Friday at 10." }))) })
+      .writeBriefing({ meetingId: "meeting-1", title: "Pricing review", start: "2026-11-06T10:00:00+09:00", attendees: ["Minji Kim"], pastMeetings: [] });
+    expect(briefing).toEqual({ body: "Minji, Friday at 10." });
+
+    expect(tools.map((tool) => tool.name)).toEqual(["submit_meeting_notes", "submit_meeting_notes", "submit_action_candidates", "submit_meeting_briefing"]);
+    for (const tool of tools) {
+      expect(tool.first).toBe("language");
+      expect((tool.required as string[])[0]).toBe("language");
+    }
+  });
 });
 
 describe("the mock runtime's notes", () => {

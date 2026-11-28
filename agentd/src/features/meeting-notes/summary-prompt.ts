@@ -1,3 +1,4 @@
+import { LANGUAGE_FIELD, languageProperty } from "./language.js";
 import { materialsSection } from "./material-prompt.js";
 import type { MeetingSummaryRequest } from "../../domain/meeting.js";
 import type { BriefingMemory } from "./briefing-prompt.js";
@@ -22,8 +23,9 @@ export const MEETING_SUMMARY_TOOL: MeetingSummaryTool = {
   parameters: {
     type: "object",
     additionalProperties: false,
-    required: ["suggestedTitle", "summary", "decisions", "actions"],
+    required: [LANGUAGE_FIELD, "suggestedTitle", "summary", "decisions", "actions"],
     properties: {
+      [LANGUAGE_FIELD]: languageProperty("the transcript's lines are written in"),
       suggestedTitle: { type: ["string", "null"], description: "A short title when the transcript makes one obvious and the given title is generic or a file name; otherwise null." },
       summary: { type: "string", description: "A short summary in the transcript's language: what the meeting was about and where it ended up." },
       decisions: { type: "array", items: { type: "string" }, description: "What was decided, one short sentence each, in the transcript's language. Empty when nothing was decided." },
@@ -95,7 +97,7 @@ export function meetingSummarySystemPrompt(request: Pick<MeetingSummaryRequest, 
 export const MEETING_SUMMARY_SYSTEM_PROMPT = [
   "You turn one meeting transcript into notes for the person who attended (\"me\" in the transcript).",
   "",
-  "Language: write the summary, the decisions, and the action titles in the language the transcript is spoken in. If the speakers mix languages, use the main one.",
+  "Language: write the summary, the decisions, and the action titles in the same language the transcript's lines are written in: an English transcript gets English notes, a Korean one Korean notes. Never translate. If the speakers mix languages, use the main one.",
   "",
   "Transcript format: each line starts with a timestamp in brackets, [mm:ss] (minutes can pass 59), then the speaker: \"me\" is the user, \"them\" is everyone else when the other people could not be told apart, and \"speaker-1\", \"speaker-2\", ... are voices an on-device diarizer told apart (the same number is the same person throughout; the numbers are not names, and the diarizer can merge two similar voices or split one). An imported recording can have no speaker. A transcript imported as text can lack the timestamps (then there is no time to quote) and can lead a line with the speaker's name instead (\"Maya: ...\"). Lines can contain recognition mistakes.",
   "",

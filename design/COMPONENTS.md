@@ -184,6 +184,7 @@ Composer는 첫 디자인 시스템 파일럿 대상으로 삼는다.
 - 매우 짧은 시간 동안 나타나는 keyboard-first surface다.
 - Picky Action Blue, typography, material 규칙을 HUD와 공유한다.
 - conversation 전체 chrome을 복제하지 않는다.
+- 초안이 한 줄에 들어가면 기준 캡슐(40pt) 그대로다. 넘치면 줄바꿈하고 알약이 위로 커진다(5줄까지, 그 뒤는 스크롤). 아래 끝이 불러낸 자리에 고정되므로 입력 중인 줄과 버튼은 움직이지 않는다.
 
 ### Hub window
 

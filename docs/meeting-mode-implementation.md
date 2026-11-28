@@ -160,3 +160,27 @@ Host 쪽은 `agentd/src/host/meeting-planning.ts`(`MeetingPlanner`)가 맡는다
 - 정리: 요청에 `memo`(글 그대로, 있을 때만)가 간다(`memos`는 없어짐). 프롬프트는 8,000자까지 싣고 넘치면 잘렸다고 알린다. 시각으로 시작하는 줄은 그 시각 근처의 녹취를 가리키고, 체크한 `- [x]`는 사용자가 끝냈다고 표시한 것으로 읽게 한다.
 - 맥락도 마크다운으로 편집하므로 `contextTerms`는 제목 줄을 통째로 빼고 목록 표시, 체크박스, 인용 `>`, `**`, `__`, 백틱을 벗긴 뒤 나눈다.
 - CLI: `picky meeting-memo <meeting> <text> [--at mm:ss]`는 한 줄을 붙이고, `picky meeting-memo-set <meeting> <text>`가 글 전체를 바꾼다(빈 글은 지움, `-`로 시작하는 글은 `--` 뒤에). `meeting-show`는 `memo:` 아래에 글을 그대로 보인다.
+
+## 9. 회의 글의 언어 (2026-11-28)
+
+계기: 기능 영상 영어판을 찍을 때 영어 대본의 정리가 스페인어로 나왔다. 정리 모델은 OpenAI 묶음의 빠른 모델 `gpt-6-luna`(생각 수준 high)였고, 이 모델은 OpenAI 계정으로 로그인한 사용자의 회의 정리 기본값이다(`domain/model-bundles.ts`). 사용자가 고치라고 했다.
+
+재현은 제품의 프롬프트 빌더, 도구, `PiTextCompleter`를 그대로 불러서 했다(`agentd/scripts/meeting-language-probe.ts`가 같은 방법을 남긴 것이다). 대본은 9~10줄짜리 운영 회의, 제목 `Weekly ops sync`, 참석자 둘이다.
+
+| 무엇 | 고치기 전 (영어 회의) | 고친 뒤 (영어 회의) | 고친 뒤 (한국어 회의) |
+|---|---|---|---|
+| 정리(`summarizeMeetingTranscript`) | 8번 모두 스페인어 | 10번 모두 영어 | 5번 모두 한국어 |
+| 실시간 후보(`findMeetingActionCandidates`) | 5번: 일본어 1, 스페인어 2, 러시아어 2 | 10번 모두 영어 | 5번 모두 한국어 |
+| 브리핑(한 번의 모델 호출) | 5번 모두 날짜와 문장이 한국어로 섞임 | 10번 모두 영어 | 5번 모두 한국어 |
+| 브리핑 조사 지시문(Task) | 6번 중 5번 한국어 또는 섞임 (대리 측정) | 8번 모두 영어 (대리 측정) | 4번 모두 한국어 (대리 측정) |
+
+- 고치기 전에도 한국어 회의는 한국어로 나왔다(후보 3번, 브리핑 3번). 문제는 영어 회의였다.
+- 원인을 좁힌 것: 정리 프롬프트에서 언어 규칙을 아예 빼면 영어로 썼다(4번 모두). 시스템 프롬프트의 `Language:` 줄만 남기면 스페인어(4번 모두), 그 줄을 빼고 도구 설명의 "in the transcript's language"만 남기면 영어(4번 모두)였다. 즉 그 줄이 있으면 이 모델은 영어가 아닌 언어를 골랐다. "spoken in"을 "written in"으로만 바꾼 것(6번 모두 스페인어)과 대본 뒤에 같은 지시를 한 번 더 적은 것(4번 모두 스페인어)은 소용이 없었다. 참석자를 빼면 영어 2번, 러시아어 1번이었고 생각 수준을 low로 내려도 스페인어였다. 왜 그 줄이 그렇게 읽히는지는 확인하지 못했다.
+- 고친 것(`features/meeting-notes/language.ts`): 두 가지를 함께 쓴다. 각각 따로 써도 영어가 나왔다(4번씩).
+  1. 언어 규칙이 결과를 이름으로 말한다: "an English transcript gets English notes, a Korean one Korean notes. Never translate."
+  2. 도구의 첫 필드가 `language`다("The language the transcript's lines are written in, as its English name"). 모델이 글을 쓰기 전에 언어를 먼저 적는다. 이 값은 모델을 붙잡는 용도이고 아무 데도 저장하지 않는다. 엄격한 도구 스키마에서는 필드를 순서대로 채우므로 `properties`와 `required`의 맨 앞에 둔다(테스트가 이 순서를 지킨다).
+- 다른 언어가 영어나 한국어로 끌려가지 않는지: 일본어 대본의 정리 4번과 후보 3번이 일본어, 스페인어 대본의 정리 4번이 스페인어였다.
+- 다른 모델: Claude 묶음의 빠른 모델 `claude-haiku-5-5`(high)는 고친 뒤 세 가지 모두 영어 회의 3번, 한국어 회의 3번이 맞는 언어였다.
+- 브리핑 조사 지시문(`MEETING_BRIEFING_RESEARCH_INSTRUCTION`)은 Task 워커가 읽으므로 도구 필드를 둘 수 없다. 언어 문장만 고쳤다("English ones get an English briefing, Korean ones a Korean briefing; never translate"). 읽지 못한 것을 적는 끝줄의 예시도 한국어 하나에서 영어와 한국어 둘로 바꿨다. **대리 측정이다**: 같은 지시문과 재료를 `task_report` 모양의 도구와 함께 한 번의 모델 호출로 물었다. 실제 Task 워커(Pi 에이전트의 시스템 프롬프트와 도구들) 안에서는 재지 않았다.
+- 자료 읽기 지시문(`MEETING_MATERIAL_READ_INSTRUCTION`, "in the language the page is written in")은 같은 대리 측정에서 영어 페이지 6번이 모두 영어라 고치지 않았다.
+- 재지 않은 것: 가상 회의의 정리(같은 도구에 `feedback` 필드가 더 붙는다), 긴 대본, 다른 모델.

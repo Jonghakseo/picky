@@ -1,4 +1,5 @@
 import type { MeetingCandidateRequest } from "../../domain/meeting.js";
+import { LANGUAGE_FIELD, languageProperty } from "./language.js";
 import type { MeetingSummaryTool } from "./summary-prompt.js";
 
 export const MAX_CANDIDATES = 10;
@@ -11,8 +12,9 @@ export const MEETING_CANDIDATES_TOOL: MeetingSummaryTool = {
   parameters: {
     type: "object",
     additionalProperties: false,
-    required: ["candidates"],
+    required: [LANGUAGE_FIELD, "candidates"],
     properties: {
+      [LANGUAGE_FIELD]: languageProperty("the new transcript lines are written in"),
       candidates: {
         type: "array",
         maxItems: MAX_CANDIDATES,
@@ -37,7 +39,7 @@ export const MEETING_CANDIDATES_SYSTEM_PROMPT = [
   "",
   "Only list a concrete promise (\"I'll send the deck by Friday\") or a request that someone accepted or was clearly given. A topic that was merely discussed, an opinion, and a question are not candidates. An empty list is a good answer.",
   "",
-  "Write each title in the transcript's language as one short line that names who does what. Give the bracket timestamp of the line where it was said. Do not repeat anything listed under \"Already found\", even in other words. Do not invent anything the lines do not say.",
+  "Write each title as one short line that names who does what, in the same language the transcript lines are written in: English lines get English titles, Korean lines Korean titles. Never translate. Give the bracket timestamp of the line where it was said. Do not repeat anything listed under \"Already found\", even in other words. Do not invent anything the lines do not say.",
   "",
   "Submit the result by calling submit_action_candidates exactly once. Do not answer in text.",
 ].join("\n");

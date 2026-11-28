@@ -10,8 +10,9 @@ import { at, cue } from "./timing";
 // Desktop points of the D renders (3840x2160 at 2x, D-REPORT section 5): the editor on the left
 // (0 to 1100, its code from x 56, line n at y 76 + 27(n - 1)), the Pickle's card (1292 to 1738,
 // 245 to 880) and the dock (1748 to 1915, 245 to 367) on the right, the PR window left of the card
-// (958 to 1278, from y 255; its foot moves with its content).
-const D = {
+// (958 to 1278, from y 255; its foot moves with its content). These are the Korean renders; EN below
+// moves what the English words moved (R-REPORT sections 2.3 and 2.4 of the English renders).
+const KO = {
 	// The PR badge on the card's context line (289 to 309), right end at 1670, growing left.
 	badge: point(1640, 299),
 	badgeWide: point(1616, 299),
@@ -55,14 +56,40 @@ const D = {
 	rest: point(1220, 640),
 };
 
+// The English renders: the badge, the card's head, the dock, the editor, `popover` to `managed`, and
+// the answers sit where the Korean ones do. The handed-over lines are longer (the review's wraps to two
+// lines, 677 to 702), and in `review-popover`, `approved-popover`, and `styles-*` the status box takes a
+// second line (‘Squash and merge’ goes under ‘Ready to merge.’), so everything under it is 22 to 24 lower.
+const EN: typeof KO = {
+	...KO,
+	// ‘Auto-manage handed new activity on PR #128 to the Pickle · CI failed’, 1351 to 1725, 691 to 702.
+	handed: point(1538, 697),
+	// ‘Thinking’, then ‘Working · Run the checkout e2e test’ (732 to 743).
+	working: point(1500, 737),
+	reviewBox: point(1118, 414),
+	comment: point(1118, 522),
+	// ‘… to the Pickle · 1 review · CI passed’ on two lines, 1342 to 1725, 677 to 702.
+	handedReview: point(1534, 690),
+	// ‘Manage this PR automatically’ (545 to 602), its picker at 583, the menu's rows 550 to 616.
+	autopilot: point(1118, 574),
+	stylePicker: point(1124, 585),
+	styleRows: [point(1142, 562), point(1142, 584), point(1142, 606)] as const,
+};
+
 // Lights on the badge and on the handed-over lines (spots, desktop points).
 const BADGE = { x: 1641, y: 299, w: 84, h: 32, radius: 12 };
 const BADGE_WIDE = { x: 1616, y: 299, w: 134, h: 32, radius: 12 };
 const DOCK_ROW = { x: 1831, y: 276, w: 180, h: 36, radius: 10 };
 const HANDED = { x: 1608, y: 689, w: 256, h: 30, radius: 10 };
 const HANDED_REVIEW = { x: 1585, y: 695, w: 302, h: 30, radius: 10 };
+const HANDED_EN = { x: 1538, y: 697, w: 396, h: 30, radius: 10 };
+const HANDED_REVIEW_EN = { x: 1534, y: 690, w: 405, h: 44, radius: 10 };
 
 export function filmD(lang: Lang): FilmSpec {
+	const en = lang === "en";
+	const D = en ? EN : KO;
+	const handedSpot = en ? HANDED_EN : HANDED;
+	const handedReviewSpot = en ? HANDED_REVIEW_EN : HANDED_REVIEW;
 	const ci = cue("d", lang, "ci").start; // bar 9
 	const review = cue("d", lang, "review").start; // bar 13
 	const style = cue("d", lang, "style").start; // bar 16
@@ -75,12 +102,14 @@ export function filmD(lang: Lang): FilmSpec {
 	const openMenu = at(7);
 	const pickAct = at(7, 2);
 	const press = at(7, 3);
+	const lift = en ? point(-30, 30) : point(0, 0);
 
 	// Bars 9 to 12.
 	const c = (seconds: number) => seconds - ci;
 	const handed = at(9, 3); // "그 PR을 올린 피클한테 넘어가요"
 	const working = at(10, 2);
-	const fixed = at(10, 3); // "고쳐서 다시 올려요"
+	// "고쳐서 다시 올려요" (19.61); "It fixes it and pushes again" comes later (19.78).
+	const fixed = en ? at(10, 3.5) : at(10, 3);
 	const passed = at(12);
 
 	// Bars 13 to 15.
@@ -92,10 +121,12 @@ export function filmD(lang: Lang): FilmSpec {
 
 	// Bars 16 to 20: the menu opens on the user's choice, then the highlight walks the three phrases.
 	const s = (seconds: number) => seconds - style;
-	const menu = at(17);
-	const ask = at(17, 1); // 물어보고 하게 (32.52)
-	const act = at(17, 3.5); // 알아서 하게 (33.71)
-	const merge = at(18, 1.5); // 병합까지 하게 (34.76)
+	// English says its three sooner: "my call:" (31.4), "ask first" (32.1), "act on its own" (33.19),
+	// "or act and merge" (34.2, its "act" at 34.69): the menu opens on "call", each row lights on its words.
+	const menu = en ? at(16, 3.5) : at(17);
+	const ask = en ? at(17) : at(17, 1); // 물어보고 하게 (32.52)
+	const act = en ? at(17, 2.5) : at(17, 3.5); // 알아서 하게 (33.71)
+	const merge = en ? at(18, 1) : at(18, 1.5); // 병합까지 하게 (34.76)
 	const back = at(19); // the pointer comes back to the checked row
 	const keep = at(20); // and the menu closes on it: the choice stays ‘알아서 대응’
 
@@ -131,9 +162,11 @@ export function filmD(lang: Lang): FilmSpec {
 				{ at: 0, value: cam(D.badge.x - 60, D.badge.y + 60, 1.7, 0.3, 1330, 380) },
 				{ at: m(openPr), value: cam(D.badge.x - 70, D.badge.y + 64, 1.76, 0.28, 1330, 380), easing: ease.out },
 				// The window opens: its lower half, the picker and the switch, on the right of the frame.
-				{ at: m(openPr) + b(1.4), value: cam(D.popover.x + 20, D.popover.y + 30, 1.95, 0.12, 1500, 400), easing: ease.inOut },
-				{ at: m(press), value: cam(D.popover.x + 30, D.popover.y + 34, 2.02, 0.1, 1500, 400), easing: ease.out },
-				{ at: m(press) + 0.4, value: cam(D.popover.x + 32, D.popover.y + 36, 2.04, 0.1, 1500, 400), easing: ease.out },
+				// English's amber name is two lines and reaches the window's foot: there the window sits
+				// about 60 px higher and further right, so the open menu's last row clears the name.
+				{ at: m(openPr) + b(1.4), value: cam(D.popover.x + 20 + lift.x, D.popover.y + 30 + lift.y, 1.95, 0.12, 1500, 400), easing: ease.inOut },
+				{ at: m(press), value: cam(D.popover.x + 30 + lift.x, D.popover.y + 34 + lift.y, 2.02, 0.1, 1500, 400), easing: ease.out },
+				{ at: m(press) + 0.4, value: cam(D.popover.x + 32 + lift.x, D.popover.y + 36 + lift.y, 2.04, 0.1, 1500, 400), easing: ease.out },
 				// On: across to the dock, where the Pickle now carries GitHub's mark.
 				{ at: m(at(8, 1)), value: cam(D.dockMark.x - 50, D.dockMark.y + 30, 2.2, 0.1, 1400, 420), easing: ease.inOut },
 				{ at: m(at(8, 2)), value: cam(D.dockMark.x - 54, D.dockMark.y + 32, 2.26, 0.09, 1400, 420), easing: ease.out },
@@ -187,7 +220,7 @@ export function filmD(lang: Lang): FilmSpec {
 				],
 				spots: [
 					{ from: 0.1, to: c(handed), ...BADGE },
-					{ from: c(handed) + 0.3, to: c(working) + 0.1, ...HANDED },
+					{ from: c(handed) + 0.3, to: c(working) + 0.1, ...handedSpot },
 					{ from: c(passed) + 0.35, to: review - ci + 0.4, ...BADGE },
 				],
 			},
@@ -218,7 +251,7 @@ export function filmD(lang: Lang): FilmSpec {
 				],
 				spots: [
 					{ from: 0, to: r(peek) + 0.1, ...BADGE_WIDE },
-					{ from: r(reviewHanded) + 0.3, to: r(reviewDone), ...HANDED_REVIEW },
+					{ from: r(reviewHanded) + 0.3, to: r(reviewDone), ...handedReviewSpot },
 					{ from: r(approved) + 0.35, to: style - review + 0.4, ...BADGE },
 				],
 				// The user looks: the badge pressed, pressed again to close the window, then back to the editor.

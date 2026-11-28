@@ -8,7 +8,7 @@ import { at, cue } from "./timing";
 
 // Desktop points measured in the A shots (3840x2160 at 2x, take 3 of the real shoot): notes on
 // the left (0 to 681), Chrome on the right (681 to 1920).
-const A = {
+const KO = {
 	chrome: point(1300, 500),
 	// The Vault notice in the upper right (1630 to 1902, 48 to 164); its ‘사용 취소’ is at (1725, 142).
 	card: { x: 1766, y: 106, w: 272, h: 116 },
@@ -18,6 +18,7 @@ const A = {
 	home: point(1300, 470),
 	list: point(1150, 430),
 	form: point(1150, 525), // 용도 (465 to 506) and 제출처 (564 to 607); their values start at x 962
+	code: point(1240, 450), // the code in its field, framed close
 	issued: point(1150, 470), // ‘발급이 완료되었습니다’ at (948, 349), the table below it
 	downloads: point(1681, 145), // Chrome's download bubble: 재직증명서_김도키.pdf 188KB · 완료
 	bubble: point(561, 445), // Picky's answer beside the pointer (372 to 751, 420 to 469)
@@ -26,10 +27,43 @@ const A = {
 	// The user's pointer stays on the notes the whole time (take 3); Picky's mark rides at (360, 400),
 	// just down and right of the tip.
 	pointer: point(332, 378),
+	// Where the code page's notice is held in the frame (y).
+	otpCardAy: 470,
 };
-const card = (from: number, to: number) => ({ from, to, ...A.card, radius: 14 });
+// The English shots (public/shots/en/features/a, take 2 of the English shoot): the same windows and
+// the same card, but a few things sit lower because their English words wrap (measured in
+// en/A-REPORT.md section 6). Each moves its framing by half of what it grew, so it keeps its place.
+const EN: typeof KO = {
+	...KO,
+	// "Enter the 6-digit code shown in your authenticator app." takes two lines: the code field and
+	// Verify are 26.5 pt lower (field 501 to 545).
+	otp: point(1300, 483),
+	code: point(1240, 476),
+	// "Two-step verification" runs to x 1385 (‘2단계 인증’ ends at 1234), so held where the Korean is
+	// its last letters show cut off under the notice's frame (y 354 to 379). Held lower in the frame,
+	// the frame's bottom edge stays above them (y 349, then 345).
+	otpCardAy: 540,
+	// "Document number" takes two lines: the rows under it and Download PDF are 25 pt lower (696 to 740).
+	issued: point(1150, 482),
+	// The file name takes two lines: the bubble is 20 pt longer (74 to 208).
+	downloads: point(1681, 155),
+	// Picky's answer is three lines: 21 pt taller (420 to 491).
+	bubble: point(561, 455),
+};
+const card = (A: typeof KO, from: number, to: number) => ({ from, to, ...A.card, radius: 14 });
+
+// Beats inside the login segment that follow the narration. Korean: "쓰기 전에 알려 주니까" at 2.66 s
+// lands the camera on the card at beat 5.5, "싫으면 멈추면 되고요" (4.06 s) drifts to ‘사용 취소’ from
+// beat 8 to 11.5. English says it sooner: "It tells me before using it" at 2.1 s, "so I can stop it"
+// from 3.57 to 4.6 s, so the card comes at beat 5 and the drift to ‘Cancel use’ runs from beat 7 to 10.5.
+const LOGIN_BEATS = {
+	ko: { card: 5.5, hold: 8, cancel: 11.5 },
+	en: { card: 5, hold: 7, cancel: 10.5 },
+};
 
 export function filmA(lang: Lang): FilmSpec {
+	const A = lang === "en" ? EN : KO;
+	const lb = lang === "en" ? LOGIN_BEATS.en : LOGIN_BEATS.ko;
 	const login = cue("a", lang, "login").start;
 	const code = cue("a", lang, "code").start;
 	const form = cue("a", lang, "form").start;
@@ -88,14 +122,14 @@ export function filmA(lang: Lang): FilmSpec {
 				camera: [
 					{ at: 0, value: cam(A.chrome.x, A.chrome.y, 1.3, 0.4, 1180, 520) },
 					{ at: b(4), value: cam(1380, 440, 1.42, 0.3, 1180, 500), easing: ease.out },
-					{ at: b(5.5), value: cam(A.card.x, A.card.y + 4, 2.3, 0.08, 1000, 470) },
-					// "싫으면 멈추면 되고요": drift to ‘사용 취소’.
-					{ at: b(8), value: cam(A.card.x - 10, A.card.y + 10, 2.36, 0.06, 1000, 470), easing: ease.inOut },
-					{ at: b(11.5), value: cam(A.cancel.x + 14, A.cancel.y - 18, 2.4, 0.05, 1000, 470), easing: ease.inOut },
+					{ at: b(lb.card), value: cam(A.card.x, A.card.y + 4, 2.3, 0.08, 1000, 470) },
+					// "싫으면 멈추면 되고요", "so I can stop it": drift to ‘사용 취소’ (‘Cancel use’, the same place).
+					{ at: b(lb.hold), value: cam(A.card.x - 10, A.card.y + 10, 2.36, 0.06, 1000, 470), easing: ease.inOut },
+					{ at: b(lb.cancel), value: cam(A.cancel.x + 14, A.cancel.y - 18, 2.4, 0.05, 1000, 470), easing: ease.inOut },
 					{ at: b(12.6), value: cam(A.login.x, A.login.y, 1.5, 0, 1180, 520) },
 					{ at: b(16), value: cam(A.login.x, A.login.y + 10, 1.58, 0, 1180, 520), easing: ease.out },
 				],
-				spots: [card(b(4.4), b(12.2))],
+				spots: [card(A, b(4.4), b(12.2))],
 				pointer: [{ at: 0, value: A.pointer }],
 			},
 			{
@@ -113,15 +147,15 @@ export function filmA(lang: Lang): FilmSpec {
 				camera: [
 					{ at: 0, value: cam(A.otp.x, A.otp.y, 1.45, 0.2, 1180, 500) },
 					{ at: b(2), value: cam(A.otp.x, A.otp.y - 10, 1.52, 0.15, 1180, 500), easing: ease.out },
-					{ at: b(3), value: cam(A.card.x, A.card.y + 4, 2.3, 0.08, 1000, 470) },
-					{ at: b(6.4), value: cam(A.card.x - 8, A.card.y + 8, 2.38, 0.06, 1000, 470), easing: ease.out },
-					// The code in its field: 535701.
-					{ at: b(7.2), value: cam(1240, 450, 1.9, 0.05, 1000, 500) },
-					{ at: b(9.6), value: cam(1250, 452, 1.98, 0.04, 1000, 500), easing: ease.out },
+					{ at: b(3), value: cam(A.card.x, A.card.y + 4, 2.3, 0.08, 1000, A.otpCardAy) },
+					{ at: b(6.4), value: cam(A.card.x - 8, A.card.y + 8, 2.38, 0.06, 1000, A.otpCardAy), easing: ease.out },
+					// The code in its field: 535701 (079521 in English).
+					{ at: b(7.2), value: cam(A.code.x, A.code.y, 1.9, 0.05, 1000, 500) },
+					{ at: b(9.6), value: cam(A.code.x + 10, A.code.y + 2, 1.98, 0.04, 1000, 500), easing: ease.out },
 					{ at: b(10.6), value: cam(A.home.x, A.home.y, 1.15, 0.25, 1180, 520) },
 					{ at: b(12), value: cam(A.home.x + 20, A.home.y, 1.2, 0.22, 1180, 520), easing: ease.out },
 				],
-				spots: [card(b(2.4), b(6.9))],
+				spots: [card(A, b(2.4), b(6.9))],
 				pointer: [{ at: 0, value: A.pointer }],
 			},
 			{

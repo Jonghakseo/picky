@@ -2,7 +2,7 @@ import type { Lang } from "../lib/design";
 import { ease } from "../lib/motion";
 import { cam } from "./screen";
 import { closing, point, type FilmSpec } from "./spec-kit";
-import { at, cue } from "./timing";
+import { at, cue, snap } from "./timing";
 
 // Film C, 회의록 쓰는 법: the user presses ‘기록 시작’ on the meeting in the dock; Picky records on
 // the Mac with no bot in the room, writes the notes, and a chosen action item goes to a Pickle.
@@ -11,7 +11,7 @@ import { at, cue } from "./timing";
 // room in Chrome on the left (0 to 1250; its call timer at (171, 122), its list of three on the
 // right, 790 to 1010), the dock on the right (1716 to 1914), the meeting or Pickle card left of it
 // (1260 to 1706), the hand-off window left of the card (888 to 1248).
-const C = {
+const KO = {
 	// The meeting's row in the dock (257 to 295) and, while hovered, its ‘기록 시작’ (1831, 277).
 	row: point(1790, 272),
 	start: point(1830, 284),
@@ -42,14 +42,47 @@ const C = {
 	answer: point(1445, 622),
 };
 
+// The English shots (public/shots/en/features/c, EN-C Take 2; C-REPORT section 5) put the room, the
+// dock, and the cards where the Korean ones do. What moves is inside the cards, where the English words
+// are longer: the notes card's summary takes four lines (318 to 378), what was decided runs from 390 to
+// 450, and the five action items, two of them on two lines, from 504 to 750 under ‘Action items (5)’
+// and ‘Hand to a Pickle…’ (1623, 475). In the hand-off window every item takes two lines, so the
+// checked third one sits at 372 and ‘Hand 1 to One Pickle’ at (1163, 607). The Pickle's answer is
+// twelve lines (1272 to 1628, 458 to 724); the instruction above it ends at 438.
+const EN = {
+	...KO,
+	// The camera's marks keep the Korean offsets (summary + 14, decided + 6): these put the summary's
+	// middle at 348 and what was decided at 420, as the Korean marks sit on theirs.
+	summary: point(1483, 334),
+	decided: point(1483, 414),
+	// On the action items the whole card (242 to 825) is in frame, as the Korean one (242 to 752) is,
+	// and with it the pointer resting on the dock's row.
+	items: point(1483, 520),
+	handOff: point(1623, 475),
+	checked: point(912, 376),
+	send: point(1164, 607),
+	// Its top kept about 10 points below the instruction's ‘Show more’ bubble, as in Korean.
+	answer: point(1450, 560),
+};
+
 // Lights (desktop points). The dock's top row (257 to 295): the meeting, and after the meeting card
 // is closed the Pickle, which moves up into it. While the card is open the Pickle's row is the
 // second (312 to 344). The handed item's row in the card (546 to 592).
 const MEETING_ROW = { x: 1815, y: 276, w: 196, h: 42, radius: 10 };
 const PICKLE_ROW = { x: 1815, y: 328, w: 196, h: 42, radius: 10 };
 const ITEM_ROW = { x: 1483, y: 569, w: 430, h: 48, radius: 10 };
+// In English the handed item's title folds to two lines once its chip shows (589 to 651).
+const ITEM_ROW_EN = { x: 1483, y: 620, w: 430, h: 63, radius: 10 };
 
 export function filmC(lang: Lang): FilmSpec {
+	const en = lang === "en";
+	const C = en ? EN : KO;
+	const itemRow = en ? ITEM_ROW_EN : ITEM_ROW;
+	// The English item row sits 50 points lower: the camera on it and its Pickle goes 20 lower, so the
+	// row stays above the checklist and the Pickle's row stays in frame.
+	const lift = en ? 20 : 0;
+	// The English lines' phrases, on the music's grid.
+	const phrase = (id: string, index: number) => snap(cue("c", lang, id).phrases?.[index]?.at ?? Number.NaN);
 	const record = cue("c", lang, "record").start; // bar 9
 	const notes = cue("c", lang, "notes").start; // bar 13
 	const handoff = cue("c", lang, "handoff").start; // bar 16
@@ -65,16 +98,16 @@ export function filmC(lang: Lang): FilmSpec {
 
 	// Bars 9 to 12: the room's three; "Mac에서 바로 기록하니까요" on the recording row, its time running.
 	const r = (seconds: number) => seconds - record;
-	const onRow = at(10);
+	const onRow = en ? phrase("record", 1) : at(10); // "It records right on my Mac" (17.575 → 17.5)
 	const fourteen = at(10, 2);
 	const twentyNine = at(11);
 
 	// Bars 13 to 15: the notes row, pressed; the card's summary, what was decided, the action items.
 	const n = (seconds: number) => seconds - notes;
 	const open = at(13, 1);
-	const summary = at(13, 1.5); // 요약 (24.77)
-	const decided = at(13, 3); // 정한 것 (25.4)
-	const items = at(14, 0.5); // 할 일이 정리돼 있어요 (26.24)
+	const summary = en ? phrase("notes", 1) : at(13, 1.5); // 요약 (24.77); "the summary" (24.98 → 25.0)
+	const decided = en ? phrase("notes", 2) : at(13, 3); // 정한 것 (25.4); "the decisions" (25.645 → 25.75)
+	const items = en ? phrase("notes", 3) : at(14, 0.5); // 할 일이 정리돼 있어요 (26.24); "and the action items" (26.45 → 26.5)
 
 	// Bars 16 to 20.
 	const h = (seconds: number) => seconds - handoff;
@@ -215,9 +248,9 @@ export function filmC(lang: Lang): FilmSpec {
 					{ at: h(send) + 0.5, value: cam(1700, 450, 1.85, 0.12, 1180, 460), easing: ease.inOut },
 					{ at: h(at(17, 3)), value: cam(1690, 460, 1.9, 0.1, 1180, 460), easing: ease.out },
 					// In on the item and, above it on the right, the Pickle that took it: the two lit together.
-					{ at: h(at(18)) + 0.5, value: cam(1620, 480, 2.1, 0.08, 1140, 500), easing: ease.inOut },
-					{ at: h(done), value: cam(1622, 482, 2.14, 0.07, 1140, 500), easing: ease.out },
-					{ at: h(at(19, 2)), value: cam(1626, 484, 2.18, 0.06, 1140, 500), easing: ease.out },
+					{ at: h(at(18)) + 0.5, value: cam(1620, 480 + lift, 2.1, 0.08, 1140, 500), easing: ease.inOut },
+					{ at: h(done), value: cam(1622, 482 + lift, 2.14, 0.07, 1140, 500), easing: ease.out },
+					{ at: h(at(19, 2)), value: cam(1626, 484 + lift, 2.18, 0.06, 1140, 500), easing: ease.out },
 					// Up to the dock, the card's ✕ beside it.
 					{ at: h(close) - 0.15, value: cam(C.dock.x, C.dock.y, 2.6, 0.08, 1250, 450), easing: ease.inOut },
 					{ at: meanwhile - handoff, value: cam(C.dock.x + 6, C.dock.y + 2, 2.68, 0.07, 1250, 450), easing: ease.out },
@@ -226,7 +259,7 @@ export function filmC(lang: Lang): FilmSpec {
 					// The item and its Pickle through their change, then, after the card is closed, the
 					// Pickle's row. The lights are out while the pointer goes to the ✕, so the press is not
 					// made in the dark.
-					{ from: h(at(18)) + 0.2, to: h(at(19, 2)) + 0.3, ...ITEM_ROW },
+					{ from: h(at(18)) + 0.2, to: h(at(19, 2)) + 0.3, ...itemRow },
 					{ from: h(at(18)) + 0.2, to: h(at(19, 2)) + 0.3, ...PICKLE_ROW },
 					{ from: h(close) + 0.25, to: meanwhile - handoff + 0.4, ...MEETING_ROW },
 				],

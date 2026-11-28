@@ -47,7 +47,7 @@ const ClickActionSchema = z.enum(["press", "open", "confirm", "show_menu"]);
 const ScrollDirectionSchema = z.enum(["up", "down", "left", "right"]);
 /** At most this many files in one upload step. */
 export const DEVICE_CONTROL_MAX_UPLOAD_FILES = 10;
-/** A page title an `indicate` step carries; longer ones are cut by the sender. */
+/** A page title an `indicate` step carries; the sender cuts a longer one and says so (`titleCut`). */
 export const DEVICE_CONTROL_MAX_TITLE_LENGTH = 1_000;
 const AbsolutePath = nonEmpty.refine((path) => path.startsWith("/"), "files must be absolute paths");
 
@@ -70,8 +70,9 @@ export const DeviceControlStepSchema = z.discriminatedUnion("op", [
   // (design 8.10).
   z.object({ op: z.literal("authorize"), app: nonEmpty, files: z.array(AbsolutePath).min(1).max(DEVICE_CONTROL_MAX_UPLOAD_FILES).optional() }).strict(),
   // After picky chrome acted on a tab: the app marks the window showing that tab as being operated, found by the
-  // tab's title (design 8.11). Same checks as authorize; it touches no app and only draws.
-  z.object({ op: z.literal("indicate"), app: nonEmpty, title: z.string().min(1).max(DEVICE_CONTROL_MAX_TITLE_LENGTH) }).strict(),
+  // tab's title (design 8.11). `titleCut`: the title is only its beginning (the Chrome engine cuts long ones), so the
+  // app looks for a window whose title starts with it. Same checks as authorize; it touches no app and only draws.
+  z.object({ op: z.literal("indicate"), app: nonEmpty, title: z.string().min(1).max(DEVICE_CONTROL_MAX_TITLE_LENGTH), titleCut: z.boolean().optional() }).strict(),
   // picky chrome is about to reach Chrome (`active: true`) or is done (`false`). While at least one command is
   // active, the app may press Allow in Chrome's own "Allow remote debugging?" dialog, after the countdown the user
   // set (design 8.10, auto-allow). Same checks as authorize; it touches no app until such a dialog shows.

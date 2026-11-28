@@ -21,6 +21,7 @@ describe("device control IR", () => {
       { op: "authorize", app: "com.google.Chrome", files: ["/Users/me/report.pdf"] },
       { op: "authorize", app: "com.google.Chrome" },
       { op: "indicate", app: "com.google.Chrome", title: "Roadmap - Notion" },
+      { op: "indicate", app: "com.google.Chrome", title: "Request a Certificate of Employment · Haneul Sh", titleCut: true },
       { op: "consent_watch", app: "com.google.Chrome", active: true },
       { op: "confirm", label: "Go" },
     ];

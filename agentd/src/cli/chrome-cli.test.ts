@@ -1,4 +1,7 @@
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { engineClientSourceRoot } from "../features/chrome/engine-client.js";
 import {
   CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, limitTabs, limitTabSections, matchPageIds, nameDialogPage, pageIdReport,
   planChromeCommand, TAB_ACTION_COMMANDS, tabTitle,
@@ -207,11 +210,37 @@ describe("the operated-tab mark", () => {
 
   it("finds the named tab's title in the engine's JSON tab list, and nothing in any other answer", () => {
     const answer = JSON.stringify({ pages: [{ id: 1, title: "Inbox" }, { id: 3, title: "  Roadmap  " }, { id: 4, title: "" }] });
-    expect(tabTitle(answer, "3")).toBe("Roadmap");
+    expect(tabTitle(answer, "3")).toEqual({ text: "Roadmap", cut: false });
     expect(tabTitle(answer, "4")).toBeUndefined();
     expect(tabTitle(answer, "9")).toBeUndefined();
     expect(tabTitle("## Pages\n3: Roadmap (https://example.com/)", "3")).toBeUndefined();
-    expect(tabTitle(JSON.stringify({ pages: [{ id: 3, title: "x".repeat(1_500) }] }), "3")?.length).toBe(1_000);
+    expect(tabTitle(JSON.stringify({ pages: [{ id: 3, title: "x".repeat(1_500) }] }), "3")).toEqual({ text: "x".repeat(1_000), cut: true });
+  });
+
+  // A page with a long title lost its mark: the engine's cut title equals no window's title (the English portal, 2026-11-28).
+  it("says a title the engine cut is only its beginning, with the engine's own cut of real titles", async () => {
+    const { truncateText } = (await import(pathToFileURL(join(engineClientSourceRoot(), "build", "src", "utils", "text.js")).href)) as {
+      truncateText(text: string, maxLength: number, options: { includeEllipsisInLength: boolean }): string;
+    };
+    // As McpResponse.js cuts a tab's title for list_pages.
+    const listed = (title: string): string => JSON.stringify({ pages: [{ id: 3, title: truncateText(title, 50, { includeEllipsisInLength: true }) }] });
+    const titles = [
+      "Request a Certificate of Employment · Haneul Shop Workspace",
+      "0123456789012345678901234567890123456789012345👨‍👩‍👧‍👦 family portal title",
+      "회의록 쓰는 법 · 하늘상점 워크스페이스 · 재직증명서 발급 신청 페이지 · 운영팀 전용 인트라넷 포털",
+    ];
+    for (const title of titles) {
+      const read = tabTitle(listed(title), "3");
+      expect(read?.cut, title).toBe(true);
+      // What the app relies on: the window's title, which is whole, starts with it.
+      expect(title.startsWith(read?.text ?? "\u0000"), title).toBe(true);
+      expect(read?.text.length, title).toBeGreaterThan(30);
+      expect(read?.text, title).toBe(read?.text.trimEnd());
+    }
+    expect(tabTitle(listed("Request a Certificate of Employment · Haneul Shop Workspace"), "3")?.text).toBe("Request a Certificate of Employment · Haneul Sh");
+    // Fifty characters are not cut, and a short title that ends in dots is whole: as a beginning it would fit other tabs.
+    expect(tabTitle(listed("x".repeat(50)), "3")).toEqual({ text: "x".repeat(50), cut: false });
+    expect(tabTitle(listed("Loading..."), "3")).toEqual({ text: "Loading...", cut: false });
   });
 });
 

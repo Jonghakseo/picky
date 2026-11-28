@@ -263,10 +263,10 @@ struct PickyDeviceControlExecutorTests {
         func callerTurnEnded(sessionID: String) { turnsEnded.append(sessionID) }
         /// Windows marked as operated, in order, with the caller each mark names.
         private(set) var operated: [(windowID: Int, caller: PickyDeviceControlCaller)] = []
-        private(set) var tabs: [(bundleID: String, appName: String?, pageTitle: String, caller: PickyDeviceControlCaller)] = []
+        private(set) var tabs: [(bundleID: String, appName: String?, pageTitle: String, titleIsCut: Bool, caller: PickyDeviceControlCaller)] = []
         func operating(windowID: Int, caller: PickyDeviceControlCaller) { operated.append((windowID, caller)) }
-        func tabOperated(bundleID: String, appName: String?, pageTitle: String, caller: PickyDeviceControlCaller) {
-            tabs.append((bundleID, appName, pageTitle, caller))
+        func tabOperated(bundleID: String, appName: String?, pageTitle: String, titleIsCut: Bool, caller: PickyDeviceControlCaller) {
+            tabs.append((bundleID, appName, pageTitle, titleIsCut, caller))
         }
     }
 
@@ -1097,6 +1097,9 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.presenter.tabs.map(\.pageTitle) == ["Roadmap"])
         #expect(h.presenter.tabs.first?.bundleID == "com.google.Chrome" && h.presenter.tabs.first?.caller.sessionId == "picky")
         #expect(h.world.calls.isEmpty && h.intervention.begins == 0 && h.presenter.started.isEmpty)
+        // A title that came cut is handed on as only a beginning.
+        _ = await h.makeExecutor().run(request([.init(op: .indicate, app: "com.google.Chrome", title: "Request a Certificate of Employment · Haneul Sh", titleCut: true)], sessionId: "picky"))
+        #expect(h.presenter.tabs.map(\.titleIsCut) == [false, true])
 
         h.userSettings = .init(isEnabled: false)
         let off = await h.makeExecutor().run(request([.init(op: .indicate, app: "com.google.Chrome", title: "Roadmap")]))
@@ -1104,7 +1107,7 @@ struct PickyDeviceControlExecutorTests {
         h.userSettings = .init()
         let untitled = await h.makeExecutor().run(request([.init(op: .indicate, app: "com.google.Chrome", title: " ")]))
         #expect(untitled.status == .refused && untitled.steps[0].next == .correctRequest)
-        #expect(h.presenter.tabs.count == 1)
+        #expect(h.presenter.tabs.count == 2)
     }
 
     /// picky chrome brackets each command with consent_watch so Chrome's allow dialog can be answered for the user.

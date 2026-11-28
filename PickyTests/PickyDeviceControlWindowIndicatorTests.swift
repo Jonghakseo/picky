@@ -123,6 +123,26 @@ struct PickyDeviceControlWindowIndicatorTests {
         #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: "Release notes", windows: windows) == .backgroundTab)
     }
 
+    /// `picky chrome` gets a title longer than 50 characters cut, and the cut title equals no window's: the front tab of
+    /// a page with a long title was taken for a background tab and lost its mark (the English portal, 2026-11-28).
+    @Test func aTabWhoseTitleCameCutIsInTheWindowWhoseTitleBeginsWithIt() {
+        let whole = "Request a Certificate of Employment · Haneul Shop Workspace"
+        let cut = "Request a Certificate of Employment · Haneul Sh"
+        let windows: [PickyDeviceControlTabWindowMatch.Window] = [
+            .init(windowID: 1, title: "Inbox - Mail"),
+            .init(windowID: 2, title: "\(whole) - Google Chrome"),
+        ]
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: cut, isCut: true, windows: windows) == .frontTab(windowID: 2))
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: cut, isCut: true, windows: [.init(windowID: 2, title: whole)]) == .frontTab(windowID: 2))
+        // Not told it is cut, the same title is no window's, as before.
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: cut, windows: windows) == .backgroundTab)
+        // No window begins with it: the tab is in the background.
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: cut, isCut: true, windows: [.init(windowID: 1, title: "Inbox - Mail")]) == .backgroundTab)
+        // Two windows whose titles begin alike cannot be told apart, so neither is marked.
+        let alike = windows + [.init(windowID: 3, title: "Request a Certificate of Employment · Haneul Shop Admin")]
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: cut, isCut: true, windows: alike) == .ambiguous)
+    }
+
     @Test func twoWindowsShowingTheSameTitleLeaveTheMatchOpenAndUnreadableTitlesTellNothing() {
         let same: [PickyDeviceControlTabWindowMatch.Window] = [.init(windowID: 7, title: "Roadmap"), .init(windowID: 8, title: "Roadmap")]
         #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: "Roadmap", windows: same) == .ambiguous)
@@ -233,6 +253,14 @@ struct PickyDeviceControlWindowIndicatorTests {
         #expect(chip?.detail == nil)
         // The chip goes when the moment is over (the fake sleep returns at once).
         while rig.activity.deviceControl != nil { await Task.yield() }
+    }
+
+    @Test func aChromeCommandOnTheFrontTabOfAPageWithALongTitleMarksItsWindow() {
+        let rig = Rig()
+        rig.windows = [.init(windowID: 5, title: "Inbox"), .init(windowID: 9, title: "Request a Certificate of Employment · Haneul Shop Workspace - Google Chrome")]
+        rig.presenter.tabOperated(bundleID: "com.google.Chrome", appName: "Google Chrome", pageTitle: "Request a Certificate of Employment · Haneul Sh", titleIsCut: true, caller: pickle)
+        #expect(rig.indicator.timedMarks.map(\.windowID) == [9])
+        #expect(rig.activity.deviceControl?.chipModel.label == L10n.t("deviceControl.activity.operating", "Google Chrome"))
     }
 
     @Test func aChromeCommandOnABackgroundTabMarksNoWindowAndSaysAnotherTabIsOperated() {

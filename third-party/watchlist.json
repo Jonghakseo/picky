@@ -96,7 +96,8 @@
         "A way to remember the remote-debugging permission (chrome-devtools-mcp#825), which would remove Picky's auto-allow click.",
         "Changes to `--autoConnect`, session ids, snapshot uids, or the 60-second per-call limit.",
         "The daemon's socket protocol (`daemon/client.js`: one NUL-ended JSON message, `invoke_tool`, `{success, result}`), the socket path rule in `daemon/utils.js`, and the `list_pages` answer (`structuredContent.pages[].id/url`, the `## Pages` text lines): the Vault talks to the daemon directly (engine-client.ts, pinned to this version by its test) to type logins without a value on a command line.",
-        "The argument names of `fill`, `click`, `press_key`, and `take_screenshot` (`pageId`, `uid`, `value`, `key`, `filePath`), which vault-browser.ts sends."
+        "The argument names of `fill`, `click`, `press_key`, and `take_screenshot` (`pageId`, `uid`, `value`, `key`, `filePath`), which vault-browser.ts sends.",
+        "How `list_pages` cuts a long tab title (`truncateTitle` in McpResponse.js: over 50 UTF-16 units, whole graphemes up to 47, then `...`): chrome-cli.ts reads that back to tell the app a title is only its beginning, so a different limit, ellipsis, or an uncut title changes how the operated tab's window is found."
       ],
       "security": {
         "level": "high",

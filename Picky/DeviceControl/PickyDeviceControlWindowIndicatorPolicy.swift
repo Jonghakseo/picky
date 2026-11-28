@@ -273,11 +273,14 @@ enum PickyDeviceControlTabWindowMatch {
     }
 
     /// Two windows showing tabs with the same title leave the match open: marking the wrong one is worse than none.
-    static func match(pageTitle: String, windows: [Window]) -> Result {
+    /// `isCut`: `pageTitle` is only the beginning of the tab's title (`picky chrome` gets a long title cut), so the
+    /// window is the one whose title begins with it. Two tabs that begin alike cannot be told apart then.
+    static func match(pageTitle: String, isCut: Bool = false, windows: [Window]) -> Result {
         let page = pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !page.isEmpty, windows.contains(where: { $0.title != nil }) else { return .unknown }
         let hits = windows.filter { window in
             guard let title = window.title?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+            if isCut { return title.hasPrefix(page) }
             return title == page || title.hasPrefix(page + " - ")
         }
         switch hits.count {

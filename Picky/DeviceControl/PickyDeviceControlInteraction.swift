@@ -61,8 +61,9 @@ protocol PickyDeviceControlPresenting: AnyObject {
     /// An input is about to go to this window: it carries the operated-window mark, naming the caller, until the run ends.
     func operating(windowID: Int, caller: PickyDeviceControlCaller)
     /// `picky chrome` acted on the tab with this title (an `indicate` step): the window showing it in front carries
-    /// the mark for a few seconds, and the chip says what was operated. No run is involved.
-    func tabOperated(bundleID: String, appName: String?, pageTitle: String, caller: PickyDeviceControlCaller)
+    /// the mark for a few seconds, and the chip says what was operated. No run is involved. `titleIsCut`: the title
+    /// is only its beginning.
+    func tabOperated(bundleID: String, appName: String?, pageTitle: String, titleIsCut: Bool, caller: PickyDeviceControlCaller)
     /// The mascot goes to the target and presses it; the step's action is dispatched when this returns.
     /// Returns at once when nothing can be shown (Reduce Motion, a covered or unknown window) and
     /// never later than two seconds after the call. Returns early when the calling task is cancelled.

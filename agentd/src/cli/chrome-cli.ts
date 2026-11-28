@@ -31,11 +31,28 @@ export const TAB_ACTION_COMMANDS: ReadonlySet<string> = new Set([
   "evaluate_script", "emulate", "resize_page", "performance_start_trace", "lighthouse_audit", "execute_webmcp_tool",
 ]);
 
+/** A tab's title as the app is told it: `cut` when `text` is only the beginning of the title. */
+export interface TabTitle {
+  text: string;
+  cut: boolean;
+}
+
+/**
+ * The engine cuts a title longer than 50 UTF-16 code units: it keeps whole graphemes up to 47 and ends it with three
+ * dots (`truncateTitle` in its McpResponse.js; an emoji at the cut makes the kept part a little shorter). Chrome's window
+ * carries the whole title, so a cut one equals no window's title, and the front tab was marked as a background tab on
+ * every page with a long title. The app is told such a title is only a beginning. A title that really ends in three dots
+ * is taken as cut too, which finds the same window. A shorter one ("Loading...") is left whole: as a beginning it would
+ * fit other tabs.
+ */
+const ENGINE_TITLE_ELLIPSIS = "...";
+const SHORTEST_CUT_TITLE = 30;
+
 /**
  * The title of tab `pageId` in the engine's `list_pages --output-format json` answer (`{ pages: [{ id, title }] }`),
  * or undefined when the answer has no such tab or is not that JSON.
  */
-export function tabTitle(output: string, pageId: string): string | undefined {
+export function tabTitle(output: string, pageId: string): TabTitle | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(output);
@@ -46,7 +63,11 @@ export function tabTitle(output: string, pageId: string): string | undefined {
   if (!Array.isArray(pages)) return undefined;
   const tab = pages.find((page: unknown) => typeof page === "object" && page !== null && String((page as { id?: unknown }).id) === pageId) as { title?: unknown } | undefined;
   const title = typeof tab?.title === "string" ? tab.title.trim() : "";
-  return title ? title.slice(0, DEVICE_CONTROL_MAX_TITLE_LENGTH) : undefined;
+  if (!title) return undefined;
+  const kept = title.length - ENGINE_TITLE_ELLIPSIS.length;
+  const cutByEngine = title.endsWith(ENGINE_TITLE_ELLIPSIS) && kept >= SHORTEST_CUT_TITLE;
+  const text = cutByEngine ? title.slice(0, kept).trimEnd() : title;
+  return { text: text.slice(0, DEVICE_CONTROL_MAX_TITLE_LENGTH), cut: cutByEngine || text.length > DEVICE_CONTROL_MAX_TITLE_LENGTH };
 }
 
 /** `input`: the command line is wrong (exit 64). `stopped`: it was fine but could not go on, as when Chrome is unreachable (exit 1). */
@@ -528,7 +549,7 @@ async function runEngineCommand(plan: ChromePlan): Promise<void> {
  * Read-only: unlike evaluate_script, list_pages cannot answer a dialog the command opened. The caller's daemon check
  * after this covers both engine runs.
  */
-async function operatedTabTitle(plan: ChromePlan, exitCode: number): Promise<string | undefined> {
+async function operatedTabTitle(plan: ChromePlan, exitCode: number): Promise<TabTitle | undefined> {
   if (exitCode !== 0 || plan.pageId === undefined || !TAB_ACTION_COMMANDS.has(plan.command)) return undefined;
   try {
     const pages = await runEngine(["list_pages", "--output-format", "json"], { inherit: false, timeoutMs: MARK_TIMEOUT_MS });
@@ -548,9 +569,9 @@ const MARK_TIMEOUT_MS = 1_000;
  * Asks the app to mark the window showing the tab (an `indicate` step). The mark is for the user's eyes only: the
  * command has run and its answer is printed, so a refusal or a lost connection here changes neither.
  */
-async function markOperatedTab(title: string): Promise<void> {
+async function markOperatedTab(title: TabTitle): Promise<void> {
   try {
-    await sendDeviceRun({ steps: [{ op: "indicate", app: CHROME_BUNDLE_ID, title }] }, { timeoutMs: MARK_TIMEOUT_MS });
+    await sendDeviceRun({ steps: [{ op: "indicate", app: CHROME_BUNDLE_ID, title: title.text, ...(title.cut ? { titleCut: true } : {}) }] }, { timeoutMs: MARK_TIMEOUT_MS });
   } catch {
     // Nothing to tell the caller.
   }

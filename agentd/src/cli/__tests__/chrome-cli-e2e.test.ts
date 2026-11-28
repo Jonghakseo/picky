@@ -232,6 +232,17 @@ describe("picky chrome", () => {
     expect((await engineCalls()).find((call) => call.args[0] === "list_pages")?.args.slice(0, 3)).toEqual(["list_pages", "--output-format", "json"]);
   });
 
+  it("tells the app when the tab's title came cut, so the window is found by how its title begins", async () => {
+    const requests = await connectApp("completed");
+    await writeEngine({ outputs: { list_pages: JSON.stringify({ pages: [{ id: 3, url: "https://gw.example.com/certificates/new", title: "Request a Certificate of Employment · Haneul Sh...", selected: true }] }) } });
+    const result = await runChrome(["click", "3", "1_12"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(requests.map((request) => request.steps)).toEqual([
+      [{ op: "authorize", app: "com.google.Chrome" }],
+      [{ op: "indicate", app: "com.google.Chrome", title: "Request a Certificate of Employment · Haneul Sh", titleCut: true }],
+    ]);
+  });
+
   it("leaves no mark after a look, a failed command, or a command that names no tab", async () => {
     const requests = await connectApp("completed");
     await writeEngine({ outputs: { list_pages: tabs } });

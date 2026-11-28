@@ -121,6 +121,8 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
     var amount: Int?
     /// `indicate`: the title of the tab the other surface acted on.
     var title: String?
+    /// `indicate`: `title` is only the beginning of the tab's title (the Chrome engine cuts a long one).
+    var titleCut: Bool?
     /// `consent_watch`: a `picky chrome` command may now connect to Chrome (true), or is done (false).
     var active: Bool?
 
@@ -146,6 +148,7 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
         direction: PickyDeviceControlScrollDirection? = nil,
         amount: Int? = nil,
         title: String? = nil,
+        titleCut: Bool? = nil,
         active: Bool? = nil
     ) {
         self.op = op
@@ -169,6 +172,7 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
         self.direction = direction
         self.amount = amount
         self.title = title
+        self.titleCut = titleCut
         self.active = active
     }
 }

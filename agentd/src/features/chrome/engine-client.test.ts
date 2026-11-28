@@ -113,7 +113,7 @@ describe("invokeEngineTool", () => {
 describe("the engine this client was written against", () => {
   const root = engineClientSourceRoot();
 
-  it("is the pinned version: a new one means reading daemon/client.js (sendCommand) and daemon/daemon.js (invoke_tool) again", () => {
+  it("is the pinned version: a new one means reading daemon/client.js (sendCommand), daemon/daemon.js (invoke_tool), and McpResponse.js (truncateTitle, which cli/chrome-cli.ts reads back) again", () => {
     const { version } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { version: string };
     expect(version).toBe(PINNED_ENGINE_VERSION);
   });

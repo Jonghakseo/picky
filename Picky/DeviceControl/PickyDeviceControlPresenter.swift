@@ -159,9 +159,9 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
         PickyDeviceControlOperator.from(caller, mainAgentName: mainAgentName(), pickleTitle: pickleTitle)
     }
 
-    func tabOperated(bundleID: String, appName: String?, pageTitle: String, caller: PickyDeviceControlCaller) {
+    func tabOperated(bundleID: String, appName: String?, pageTitle: String, titleIsCut: Bool = false, caller: PickyDeviceControlCaller) {
         let seconds = environment.tabMarkDuration / .seconds(1)
-        let match = PickyDeviceControlTabWindowMatch.match(pageTitle: pageTitle, windows: environment.titledWindows(bundleID))
+        let match = PickyDeviceControlTabWindowMatch.match(pageTitle: pageTitle, isCut: titleIsCut, windows: environment.titledWindows(bundleID))
         if case .frontTab(let windowID) = match {
             indicator?.show(windowID: windowID, operatorInfo: operatorInfo(for: caller), for: seconds)
         }

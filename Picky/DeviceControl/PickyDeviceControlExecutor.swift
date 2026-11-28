@@ -256,7 +256,7 @@ final class PickyDeviceControlExecutor {
         out.evidence = .verifiedChange
         out.detail = "Allowed."
         if step.op == .indicate, let app = step.app, let title = step.title {
-            presenter.tabOperated(bundleID: app, appName: displayName(forBundleID: app), pageTitle: title, caller: caller)
+            presenter.tabOperated(bundleID: app, appName: displayName(forBundleID: app), pageTitle: title, titleIsCut: step.titleCut == true, caller: caller)
             out.detail = "Shown."
         }
         if step.op == .consentWatch, let active = step.active {

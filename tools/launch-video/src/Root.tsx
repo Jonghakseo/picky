@@ -35,25 +35,27 @@ export const Root: FC = () => (
 				/>
 			)),
 		)}
-		{/* The four feature films (docs/feature-films.md). Korean only until it is approved. */}
-		{featureFilms.flatMap((film) =>
-			(
-				[
-					["Feature", 60],
-					["FeatureDraft", 30],
-				] as const
-			).map(([name, fps]) => (
-				<Composition
-					key={`${name}-${film}-ko`}
-					id={`${name}-${film}-ko`}
-					component={FeatureFilm}
-					defaultProps={{ film, lang: "ko" as const }}
-					width={frame.width}
-					height={frame.height}
-					fps={fps}
-					durationInFrames={Math.round(featureLength * fps)}
-				/>
-			)),
+		{/* The four feature films (docs/feature-films.md), in both languages. */}
+		{langs.flatMap((lang) =>
+			featureFilms.flatMap((film) =>
+				(
+					[
+						["Feature", 60],
+						["FeatureDraft", 30],
+					] as const
+				).map(([name, fps]) => (
+					<Composition
+						key={`${name}-${film}-${lang}`}
+						id={`${name}-${film}-${lang}`}
+						component={FeatureFilm}
+						defaultProps={{ film, lang }}
+						width={frame.width}
+						height={frame.height}
+						fps={fps}
+						durationInFrames={Math.round(featureLength * fps)}
+					/>
+				)),
+			),
 		)}
 	</>
 );

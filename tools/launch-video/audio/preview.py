@@ -96,8 +96,14 @@ def spans(take: dict, text: str, start: float, breaks: str) -> list[dict]:
     written text are cut at the same marks, so piece n of one is piece n of the other.
     """
     letters, starts = take.get("characters") or [], take.get("starts") or []
-    pieces, at = [], None
+    pieces, at, direction = [], None, False
     for letter, when in zip(letters, starts):
+        # A direction to the voice ("[quickly]") is in the take's letters but is not spoken: it is no piece of the line.
+        if letter == "[":
+            direction = True
+        if direction:
+            direction = letter != "]"
+            continue
         if letter in breaks or (letter.isspace() and " " in breaks):
             if at is not None:
                 pieces.append(at)

@@ -4,6 +4,7 @@
 #
 #   studio/feature.sh                 the four Korean masters
 #   studio/feature.sh --draft a b     drafts of A and B
+#   studio/feature.sh --lang en       the four English masters (--lang goes first; then --draft)
 #
 # Needs the narration takes (audio/narrate.py), the cue sheet src/features/cues.ko.json
 # (audio/preview.py --name han), and the bed build/launch-video/music/close-up-24bar.wav
@@ -15,13 +16,17 @@ OUT="$ROOT/build/launch-video/out"
 BED="$ROOT/build/launch-video/music/close-up-24bar.wav"
 cd "$SCRIPT_DIR/.."
 
+lang=ko
+if [[ "${1:-}" == "--lang" ]]; then
+  lang="$2"
+  shift 2
+fi
 draft=0
 if [[ "${1:-}" == "--draft" ]]; then
   draft=1
   shift
 fi
 films=("${@:-a b c d}")
-lang=ko
 
 [[ -f "$BED" ]] || { echo "❌ feature: no bed at $BED. Run audio/cut.py --map cuts-close-up.json." >&2; exit 66; }
 cmp -s "$BED" public/audio/close-up-24bar.wav || cp "$BED" public/audio/close-up-24bar.wav

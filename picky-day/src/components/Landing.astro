@@ -3,6 +3,8 @@
 // Starlight so it can use its own full-width layout.
 // Inlined into the page (see <style> in <head>): a separate stylesheet costs one more round trip before
 // the first paint, and this page is the first one most visitors load.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import landingCss from "../styles/landing.css?inline";
 import { LANGUAGE_STORAGE_KEY, REDIRECT_REFERRER_KEY } from "../language.ts";
 import { showBlogLinks } from "../blog-status.mjs";
@@ -126,6 +128,20 @@ const copy = {
 				}
 			]
 		},
+		// The feature films, 50 seconds each (tools/launch-video/docs/feature-films.md). Titles are the films' own.
+		films: {
+			title: "Hand off the whole chore.",
+			lead: "A certificate, a quote comparison, meeting notes, a pull request. Fifty seconds each.",
+			watch: "Watch",
+			length: "50 seconds",
+			captions: "English",
+			items: [
+				{ id: "a", title: "How to get proof of employment", body: "Ask in one line. Picky signs in, fills in the form, and downloads the PDF in Chrome." },
+				{ id: "b", title: "How to compare quotes", body: "A Pickle compares them on its own and reaches your phone when it has a question." },
+				{ id: "c", title: "How to write meeting notes", body: "Picky records on your Mac with no bot in the call, and the action items go to a Pickle." },
+				{ id: "d", title: "How to babysit a PR", body: "When CI breaks or a review comes in, the Pickle that opened the PR fixes it and pushes again." }
+			]
+		},
 		privacy: "Conversations are saved on your Mac. <a href=\"/privacy/\">Privacy</a>",
 		footerDownload: "Download Picky",
 		privacyLink: "Privacy"
@@ -225,6 +241,19 @@ const copy = {
 				}
 			]
 		},
+		films: {
+			title: "번거로운 일은 통째로 맡기세요.",
+			lead: "증명서 발급, 견적 비교, 회의록, PR 대응. 편마다 50초예요.",
+			watch: "영상 보기",
+			length: "50초",
+			captions: "한국어",
+			items: [
+				{ id: "a", title: "재직증명서 떼는 법", body: "한마디로 요청하면 Picky가 Chrome에서 로그인하고, 양식을 채우고, PDF를 내려받아요." },
+				{ id: "b", title: "견적서 비교하는 법", body: "비교는 피클이 따로 하고, 물어볼 게 생기면 폰으로 알려요." },
+				{ id: "c", title: "회의록 쓰는 법", body: "회의방에 봇 없이 Mac에서 기록하고, 정리된 할 일은 피클에 맡겨요." },
+				{ id: "d", title: "PR 챙기는 법", body: "CI가 깨지거나 리뷰가 달리면 그 PR을 올린 피클이 고쳐서 다시 올려요." }
+			]
+		},
 		privacy: "대화는 내 Mac에 저장돼요. <a href=\"/ko/privacy/\">개인정보 처리 안내</a>",
 		footerDownload: "Picky 다운로드",
 		privacyLink: "개인정보 처리 안내"
@@ -237,6 +266,12 @@ const scenes = copy.film.scenes.map((scene) => ({
 	line: "said" in scene ? `\u201c${scene.said}\u201d` : scene.fact,
 	said: "said" in scene,
 }));
+
+// The feature films are a section of their own once a language's four files are in public/film/
+// (tools/launch-video/studio/web.sh features). A language without them shows no section.
+const featureFilms = copy.films.items.every((item) => existsSync(join(process.cwd(), "public/film", `feature-${item.id}-${lang}.mp4`)))
+	? copy.films.items.map((item) => ({ ...item, base: `/film/feature-${item.id}-${lang}` }))
+	: [];
 
 const url = `https://picky.day${prefix}/`;
 const image = `https://picky.day${images}/01-hero.jpg`;
@@ -376,7 +411,14 @@ const structuredData = {
 				<p class="hero-summary">{copy.summary}</p>
 				<div class="hero-actions">
 					<a class="download" href="https://dl.picky.day/Picky.dmg" data-download="hero">{copy.download}</a>
-					<button class="hero-watch" type="button" data-film-open>
+					<button
+						class="hero-watch"
+						type="button"
+						data-film-open
+						data-film-src={`/film/film-${lang}.mp4`}
+						data-film-poster={`/film/film-${lang}.jpg`}
+						data-film-label={copy.film.label}
+					>
 						<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>
 						{copy.film.watch}
 					</button>
@@ -397,10 +439,13 @@ const structuredData = {
 			</div>
 		</header>
 
-		<!-- The whole film. It opens silent; sound is one button away. -->
+		<!--
+			Where a film plays: the launch film from the first screen, a feature film from its card further
+			down. It opens silent; sound is one button away. The button that opens it names the file, its
+			poster, and its captions (data-film-*), so nothing of a film loads before it is asked for.
+		-->
 		<dialog class="theater" aria-label={copy.film.label} data-film-theater>
-			<!-- Its poster is set when the dialog opens: a poster attribute would load with the page. -->
-			<video src={`/film/film-${lang}.mp4`} data-poster={`/film/film-${lang}.jpg`} controls muted playsinline preload="none"></video>
+			<video controls muted playsinline preload="none"></video>
 			<div class="theater-bar">
 				<button class="theater-button" type="button" aria-pressed="false" data-film-sound data-label-on={copy.film.soundOn} data-label-off={copy.film.soundOff}>
 					<svg class="when-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3l5-4v13l-5-4H4z" fill="currentColor" /><path d="M16.5 9.5l5 5m0-5l-5 5" /></svg>
@@ -447,6 +492,41 @@ const structuredData = {
 					}
 				</div>
 			</section>
+
+			{
+				featureFilms.length > 0 && (
+					<section class="films" id="films">
+						<h2>{copy.films.title}</h2>
+						<p class="films-lead">{copy.films.lead}</p>
+						<div class="films-grid">
+							{featureFilms.map((item) => (
+								<figure>
+									<button
+										class="film-card"
+										type="button"
+										aria-label={`${copy.films.watch}: ${item.title} (${copy.films.length})`}
+										data-film-open
+										data-film-src={`${item.base}.mp4`}
+										data-film-poster={`${item.base}.webp`}
+										data-film-captions={`${item.base}.vtt`}
+										data-film-captions-label={copy.films.captions}
+										data-film-label={`${item.title}, ${copy.films.length}`}
+									>
+										<img src={`${item.base}.webp`} alt="" width="1280" height="720" loading="lazy" />
+										<span class="film-length" aria-hidden="true">0:50</span>
+										<span class="film-play" aria-hidden="true">
+											<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>
+										</span>
+									</button>
+									<figcaption>
+										<b>{item.title}</b> {item.body}
+									</figcaption>
+								</figure>
+							))}
+						</div>
+					</section>
+				)
+			}
 
 			<section class="privacy">
 				<p set:html={copy.privacy} />

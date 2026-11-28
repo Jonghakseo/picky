@@ -9,7 +9,7 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 | `studio/vm.sh` | The shooting VM: a clone of the UI gate's golden VM (`scripts/vm-ui-gate/`), 1920x1080 @2x, headless. |
 | `studio/vnc.py` | Takes shots and sends clicks and keys through the VM's framebuffer. |
 | `studio/master.sh` | Renders the four masters at 60 fps and brings their sound to -14 LUFS. |
-| `studio/web.sh` | Makes the files picky.day's first screen plays (`picky-day/public/film/`): the wordless backdrop loop and the 60 second film for the web. |
+| `studio/web.sh` | Makes the files picky.day plays (`picky-day/public/film/`): the wordless backdrop loop and the 60 second film of the first screen, and with `features` each feature film for the web, its card picture, and its captions. |
 | `studio/fonts.sh` | Fetches the film's typeface, Paperlogy (SIL OFL 1.1), into `public/fonts/` from a pinned commit, with checksums. |
 | `src/lib/design.ts` | The film's colors, frame, and type family. |
 | `src/lib/motion.ts` | Easing curves, keyframe tracks, beats to seconds. |
@@ -25,6 +25,7 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 | `audio/narrate.py` | Records the feature films' narration with ElevenLabs, one file per line, into `public/audio/narration/` (git-ignored). Reads the key from `ELEVENLABS_API_KEY`. |
 | `audio/cuts-close-up.json` | The feature films' music: the bar map of the chosen track and its 24-bar edit, cut with `audio/cut.py --map cuts-close-up.json`. |
 | `audio/preview.py` | Lays a voice's takes on the music's bars: a sound-only preview of each feature film and each line's start time, under `build/launch-video/review/feature-films/`. |
+| `audio/captions.py` | Writes a feature film's narration as WebVTT from its cue sheet, one caption a sentence, for the site's player. |
 
 Everything generated goes to `build/launch-video/` (git-ignored): `music/` for the cut beds, `out/` for renders, `review/` for contact sheets, `studio/` for the VM's state and logs.
 

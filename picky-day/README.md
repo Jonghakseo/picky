@@ -48,6 +48,15 @@ The landing page's first screen plays the launch film (`tools/launch-video/`). T
 
 The files in `public/film/` are written by `tools/launch-video/studio/web.sh` and committed, because the site deploys from git and the film's source shots are not in the repository. They keep their names, so `_headers` caches them for a day.
 
+### The feature films
+
+Near the bottom of the landing page, a section of four cards plays the feature films, 50 seconds each (`tools/launch-video/docs/feature-films.md`): proof of employment from a company portal, a quote comparison, meeting notes, a pull request.
+
+- **A card is a button** that opens its film in the dialog the launch film plays in. Every button with `data-film-open` names its film (`data-film-src`, `-poster`, `-captions`, `-captions-label`, `-label`), and `src/landing-film.ts` puts it in the dialog when pressed. The dialog's video has no source of its own.
+- **Nothing of a film loads before its card is pressed.** The card's picture is a 1280px WebP of the film's title card (5 to 7 KB), loaded lazily.
+- **A film opens silent, like the launch film, with its narration as captions.** The captions are WebVTT made from the film's cue sheet (`tools/launch-video/audio/captions.py`), so a sentence shows while it is spoken.
+- **The section shows for a language only when its four films are in `public/film/`** (`feature-<a|b|c|d>-<lang>.mp4`, checked by `Landing.astro` at build time). `tools/launch-video/studio/web.sh features` writes each film, its WebP, and its VTT from the masters. Titles and the line under each card are `copy.films` in `Landing.astro`.
+
 Korean landing screenshots in `public/images/ko/` are copies of `assets/screenshots/ko/`. Embedded image titles and captions come from [`assets/screenshots/copy.json`](../assets/screenshots/copy.json); see the [screenshot refresh notes](../assets/screenshots/README.md) when changing product wording.
 
 ## Where content comes from

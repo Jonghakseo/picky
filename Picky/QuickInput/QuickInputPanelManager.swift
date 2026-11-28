@@ -267,12 +267,13 @@ final class QuickInputPanelManager {
         }
     }
 
-    /// A draft that wraps makes the pill taller, and the panel with it. This
-    /// runs after the key event that changed the draft and before that change
-    /// is drawn: the new draft is laid out here, and when its height differs
-    /// from the panel's, the panel is resized in the same pass, so the new line
-    /// and the taller panel show together. The panel's bottom edge stays put
-    /// (see `positionPanelNearCursor`), so the pill grows upward.
+    /// A draft that wraps makes the pill taller and one that lost a line makes
+    /// it shorter, and the panel with it. This runs after the key event that
+    /// changed the draft and before that change is drawn: the new draft is laid
+    /// out here, and when its height differs from the panel's, the panel is
+    /// resized in the same pass, so the new line and the taller panel show
+    /// together. The panel's bottom edge stays put (see
+    /// `positionPanelNearCursor`), so the pill grows and shrinks at its top.
     private func scheduleResizeForDraftChange() {
         guard panel?.isVisible == true, lastCursorLocation != nil, !isDraftResizeScheduled else { return }
         isDraftResizeScheduled = true
@@ -322,6 +323,7 @@ final class QuickInputPanelManager {
         guard let panel else { return }
 
         // Resize first so the fitting height is up-to-date for placement.
+        panel.contentView?.layoutSubtreeIfNeeded()
         let fittingSize = panel.contentView?.fittingSize
             ?? CGSize(width: panelWidth, height: estimatedPanelHeight)
         let panelSize = CGSize(

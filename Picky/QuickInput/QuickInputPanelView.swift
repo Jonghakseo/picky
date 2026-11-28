@@ -224,6 +224,11 @@ struct QuickInputPanelView: View {
         .frame(width: pillWidth, alignment: .leading)
         .padding(shadowOutset)
         .frame(width: QuickInputPanelLayout.panelWidth, alignment: .leading)
+        // The content sits on the panel's bottom edge, where the panel is
+        // anchored, and may be shorter than the panel. Around content of a
+        // fixed height AppKit shortens the panel by itself when a draft loses a
+        // line, keeping the top edge, and the pill floats up.
+        .frame(maxHeight: .infinity, alignment: .bottom)
         .onAppear { requestFieldFocus(for: viewModel.presentationID) }
         .onChange(of: viewModel.presentationID) { presentationID in
             requestFieldFocus(for: presentationID)

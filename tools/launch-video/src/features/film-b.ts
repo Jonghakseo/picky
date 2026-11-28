@@ -14,7 +14,7 @@ import { at, cue } from "./timing";
 // Quick Input shots, so those frames keep below it), a Finder window of the quotes beside it
 // (910 to 1282, 469 to 902), the Pickle's card (1292 to 1737, 244 to 882) and the dock list
 // (1748 to 1914, 245 to 365) on the right; the report panel (682 to 1282) covers the Finder window.
-const B = {
+const KO = {
 	// The user's pointer on the notes; Picky's mark rides just down and right of the tip (550, 440).
 	pointer: point(522, 418),
 	// Quick Input opens beside the pointer (539 to 867, 432 to 471).
@@ -43,14 +43,30 @@ const B = {
 	// the search button with its focus ring sits on the panel's head (1117, 263).
 	report: point(982, 560),
 	table: point(920, 486),
+	// Bars 2 to 5: the quote chosen in the Finder window, held at the frame's right edge (달토끼, the first icon).
+	backdropX: 540,
+};
+// The English shots (public/shots/en/features/b, take 1 of the English shoot; en/B-REPORT.md section 5):
+// the same windows in the same places. What moved is where English words are longer.
+const EN: typeof KO = {
+	...KO,
+	// The dock cuts the name at "Compare the t…", which ends at 1854.5 (the Korean name at 1844.5):
+	// pressed further right, the pointer stays off its last letters.
+	row: point(1866, 278),
+	// The sent bubble is wider and 29 pt lower (1429 to 1726, 670 to 707): held at its middle.
+	bubble: point(1590, 690),
+	// The Finder icons sort by English name, so the chosen quote (Daltokki Pack) is the middle icon,
+	// 111 pt right of the Korean one: the backdrop looks that much further right to keep it in.
+	backdropX: 640,
 };
 
 // The phone, in the web app's CSS px (build/launch-video/phone/manifest.json) and the phone's screen points.
-// The take's totals added VAT, first answer and last.
-const PICK: "incl" | "excl" = "incl";
-const PHONE = {
-	// The choice on `phone-question` (25, 458, 307x44; ‘부가세 별도’ at 506).
-	option: { incl: point(178, 480), excl: point(178, 528) }[PICK],
+// The Korean take's totals added VAT, first answer and last; the English take's exclude it ("excludes VAT"
+// in its report), so the English phone picks ‘VAT excluded’.
+const PICKS = { ko: "incl", en: "excl" } as const;
+const PHONE_KO = {
+	// The choice on `phone-question` (25, 458, 307x44; ‘부가세 별도’ at 506; ‘VAT excluded’ 507 to 551).
+	option: { incl: point(178, 480), excl: point(178, 528) },
 	submit: point(217, 603), // ‘제출’ once a choice is picked (102, 581, 230x44)
 	// The notification on the lock screen, its top in screen points; pressed in its middle.
 	notificationTop: 560,
@@ -58,9 +74,38 @@ const PHONE = {
 	// The lock screen's clock: the desk's menu bar reads 1:17 in `followup-sent` and 1:18 in `done`.
 	clock: "1:18",
 	date: "11월 27일 금요일",
+	// The notification's words: the room's title (the Pickle's name) and push-copy.ts's `question`.
+	notification: { when: "지금", title: "견적서 세 개 비교", body: "답을 기다리고 있어요" },
+};
+const PHONE_EN: typeof PHONE_KO = {
+	...PHONE_KO,
+	// The English desk reads 1:48 PM from `followup-sent` to `report`.
+	clock: "1:48",
+	date: "Friday, November 27",
+	notification: { when: "now", title: "Compare the three quotes", body: "Waiting for your answer" },
 };
 
+// Beats of the English lines that differ from the Korean ones (cues.en.json).
+// Bars 6 to 8: the Quick Input field shows the end of the long English sentence only ("…ve a Pickle compare
+// the three quotes"), so the English film keeps the empty panel until Return and never shows
+// `quick-input-typed`; the amber sentence is what is typed. That sentence takes two wide lines and would lie
+// over the quotes' names in the Finder window, so the English camera holds the desk higher (`ay`).
+// Bars 15 to 18: "my phone tells me when the Pickle has a question" starts at 30.66 s, a beat before
+// "피클이 물어볼 게 생기면" (31.22 s): the notification comes on beat 1 of bar 16 and stays to be read until
+// "question" (32.06 s), when the room opens on it; "I answer there" (32.83 s) picks on beat 2 of bar 17 and
+// ‘Submit’ follows a beat later, so "and the work goes on" (33.74 s) has the room running again.
+// Bar 21: "coffee" is at 42.03 s, a beat after "커피를" (41.4 s).
+const BEATS = {
+	ko: { typedShot: true, mineAy: [450, 450, 440, 440, 420, 420], notify: [16, 3], opened: [17, 0], picked: [17, 3], submit: [18, 0], land: [21, 2.85] },
+	en: { typedShot: false, mineAy: [450, 420, 370, 360, 340, 335], notify: [16, 1], opened: [17, 0], picked: [17, 2], submit: [17, 3], land: [21, 3.85] },
+} as const;
+
 export function filmB(lang: Lang): FilmSpec {
+	const B = lang === "en" ? EN : KO;
+	const PHONE = lang === "en" ? PHONE_EN : PHONE_KO;
+	const PICK = lang === "en" ? PICKS.en : PICKS.ko;
+	const beats = lang === "en" ? BEATS.en : BEATS.ko;
+	const ay = beats.mineAy;
 	const dock = cue("b", lang, "dock").start; // bar 9
 	const more = cue("b", lang, "more").start; // bar 12
 	const phone = cue("b", lang, "phone").start; // bar 15
@@ -92,13 +137,13 @@ export function filmB(lang: Lang): FilmSpec {
 	// Bars 15 to 18: the phone. The notification on the beat its phrase starts, pressed on the next;
 	// "거기서 답하면": a choice, then ‘제출’ a beat later.
 	const p = (seconds: number) => seconds - phone;
-	const notify = at(16, 3);
-	const opened = at(17);
-	const picked = at(17, 3);
-	const submit = at(18);
+	const notify = at(beats.notify[0], beats.notify[1]);
+	const opened = at(beats.opened[0], beats.opened[1]);
+	const picked = at(beats.picked[0], beats.picked[1]);
+	const submit = at(beats.submit[0], beats.submit[1]);
 
-	// Bars 21 and 22: the coffee set down on "커피를".
-	const land = at(21, 2.85);
+	// Bars 21 and 22: the coffee set down on "커피를" ("coffee").
+	const land = at(beats.land[0], beats.land[1]);
 
 	const pose = (px: number, py: number, ax: number, ay: number, zoom: number, turn: number): PhonePose => ({ px, py, ax, ay, zoom, turn });
 	const phoneCenter = { ax: 1395, ay: 540 };
@@ -112,8 +157,8 @@ export function filmB(lang: Lang): FilmSpec {
 			// Nearer than the other films' backdrop: the quote opened in Quick Look, its lines, and the
 			// file chosen in the Finder window beside it, so the dark screen still reads as a quote looked at.
 			camera: [
-				{ at: 0, value: cam(540, 380, 1.22, 0.8, 1250, 540) },
-				{ at: at(5) - at(2), value: cam(530, 370, 1.27, 0.8, 1240, 530), easing: ease.out },
+				{ at: 0, value: cam(B.backdropX, 380, 1.22, 0.8, 1250, 540) },
+				{ at: at(5) - at(2), value: cam(B.backdropX - 10, 370, 1.27, 0.8, 1240, 530), easing: ease.out },
 				{ at: at(6) - at(2), value: cam(760, 500, 1.06, 0.6, 1260, 520), easing: ease.inOut },
 			],
 		},
@@ -123,21 +168,21 @@ export function filmB(lang: Lang): FilmSpec {
 			shots: [
 				{ at: 0, src: "idle" },
 				{ at: m(open), src: "quick-input-open" },
-				{ at: m(typed), src: "quick-input-typed" },
+				...(beats.typedShot ? [{ at: m(typed), src: "quick-input-typed" }] : []),
 				{ at: m(send), src: "created" },
 			],
 			camera: [
 				// The pointer on the note with the three quotes beside it, below the note's title bar
 				// (gray in these shots): Quick Input opens between them, and the sentence typed into it
 				// stays clear of the words in the lower left.
-				{ at: 0, value: cam(870, 540, 1.14, 0.28, 1170, 450) },
-				{ at: m(open), value: cam(876, 536, 1.18, 0.25, 1170, 450), easing: ease.out },
+				{ at: 0, value: cam(870, 540, 1.14, 0.28, 1170, ay[0]) },
+				{ at: m(open), value: cam(876, 536, 1.18, 0.25, 1170, ay[1]), easing: ease.out },
 				// In a little while the sentence is typed: the panel and the file names both still in.
-				{ at: m(open) + b(1.4), value: cam(890, 540, 1.32, 0.18, 1180, 440), easing: ease.inOut },
-				{ at: m(send), value: cam(894, 540, 1.36, 0.17, 1180, 440), easing: ease.out },
+				{ at: m(open) + b(1.4), value: cam(890, 540, 1.32, 0.18, 1180, ay[2]), easing: ease.inOut },
+				{ at: m(send), value: cam(894, 540, 1.36, 0.17, 1180, ay[3]), easing: ease.out },
 				// Sent: ‘작업 중’ beside the pointer, the quotes still beside it.
-				{ at: m(send) + b(1.2), value: cam(B.working.x + 240, B.working.y + 110, 1.46, 0.16, 1150, 420), easing: ease.inOut },
-				{ at: m(at(8)), value: cam(B.working.x + 250, B.working.y + 110, 1.5, 0.15, 1150, 420), easing: ease.out },
+				{ at: m(send) + b(1.2), value: cam(B.working.x + 240, B.working.y + 110, 1.46, 0.16, 1150, ay[4]), easing: ease.inOut },
+				{ at: m(at(8)), value: cam(B.working.x + 250, B.working.y + 110, 1.5, 0.15, 1150, ay[5]), easing: ease.out },
 				// Bar 8 is the fill: the camera leans to the dock and the cut lands on bar 9.
 				{ at: m(at(9)), value: cam(B.dock.x - 200, B.dock.y + 60, 1.45, 0.35, 1250, 450), easing: ease.in },
 			],
@@ -240,15 +285,13 @@ export function filmB(lang: Lang): FilmSpec {
 					notification: {
 						at: p(notify),
 						app: "Picky",
-						when: "지금",
-						title: "견적서 세 개 비교",
-						body: "답을 기다리고 있어요",
+						...PHONE.notification,
 						y: PHONE.notificationTop,
 					},
 					open: { at: p(opened), tap: PHONE.notificationTap },
 					screens: [
 						{ at: p(opened), src: "phone-question" },
-						{ at: p(picked), src: `phone-picked-${PICK}`, tap: PHONE.option },
+						{ at: p(picked), src: `phone-picked-${PICK}`, tap: PHONE.option[PICK] },
 						{ at: p(submit), src: `phone-answered-${PICK}`, tap: PHONE.submit },
 					],
 				}),

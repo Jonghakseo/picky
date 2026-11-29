@@ -118,8 +118,9 @@ struct PickyConversationListView: View {
     /// arriving message moves the list only after a quiet interval.
     @State private var isUserScrolling = false
     @State private var lastUserScrollEndedAt: Date?
-    /// Oldest visible `userText` message id. Pinned to the default window's
-    /// first turn when the Pickle opens and moved back by "load earlier turns".
+    /// Oldest visible message id, a `userText` unless the window cut inside a
+    /// long turn. Pinned to the default window's first message when the Pickle
+    /// opens and moved back by "load earlier turns".
     /// Absolute id so newly streamed turns never push shown history out of view
     /// while the card stays open; the default window trims again on next open.
     /// nil only until the first `userText` arrives.
@@ -159,9 +160,9 @@ struct PickyConversationListView: View {
             ZStack {
                 ScrollView(.vertical, showsIndicators: false) {
                     // Eager VStack instead of LazyVStack: `visibleMessages` already
-                    // trims to the last five user turns (older history loads in
-                    // five-turn steps via the pill below), so the row
-                    // count is bounded and laziness gains little. Lazy materialization
+                    // trims to the last five user turns and at most 150 messages
+                    // (older history loads in steps of the same size via the pill
+                    // below), so the row count is bounded and laziness gains little. Lazy materialization
                     // also broke `proxy.scrollTo(bottomAnchorID, anchor: .bottom)`
                     // for long-content sessions: the 1pt sentinel hadn't been laid
                     // out by the first scroll attempt, so the viewport landed on
@@ -1027,8 +1028,19 @@ struct PickyConversationListView: View {
     }
 
     private func loadMoreHistoryButton(hiddenTurns: Int, groups: [PickyTurnGroup]) -> some View {
-        Button(action: {
-            let previousTopGroupID = groups.first?.id
+        let nextLoad = PickyConversationHistoryWindowPolicy.nextLoad(
+            messages: orderedMessages,
+            expandedAnchorID: expandedHistoryAnchorID
+        ) ?? .turns(count: hiddenTurns, hidden: hiddenTurns)
+        return Button(action: {
+            // A window cut inside a turn starts with a slice that has no
+            // request and shares the fixed pre-turn id with whatever is loaded
+            // above it, so its first message is the row that has to stay put.
+            let previousTopGroupID = groups.first.flatMap { group in
+                group.hasUserMessage
+                    ? group.id
+                    : PickyTurnBodyPolicy.visibleBodyMessages(group.bodyMessages).first?.id ?? group.id
+            }
             // Prepend + scroll-target in one transaction so the previously-top
             // turn stays anchored within the same layout commit (no flicker).
             withTransaction(Transaction(animation: nil)) {
@@ -1046,11 +1058,7 @@ struct PickyConversationListView: View {
         }) {
             historyPillLabel(
                 systemImage: "clock.arrow.circlepath",
-                text: L10n.t(
-                    "hud.conversation.loadMoreTurns",
-                    Int64(min(PickyConversationHistoryWindowPolicy.loadMoreTurnStep, hiddenTurns)),
-                    Int64(hiddenTurns)
-                ),
+                text: Self.loadMoreHistoryTitle(nextLoad),
                 actionable: true
             )
         }
@@ -1058,6 +1066,15 @@ struct PickyConversationListView: View {
         .frame(maxWidth: .infinity, alignment: .center)
         .padding(.bottom, 4)
         .help(L10n.t("hud.conversation.loadMoreTurns.help"))
+    }
+
+    static func loadMoreHistoryTitle(_ load: PickyConversationHistoryWindowPolicy.LoadMore) -> String {
+        switch load {
+        case .turns(let count, let hidden):
+            return L10n.t("hud.conversation.loadMoreTurns", Int64(count), Int64(hidden))
+        case .messages(let count):
+            return L10n.t("hud.conversation.loadMoreMessages", Int64(count))
+        }
     }
 
     /// Day separator whenever a turn starts on a different calendar day than the

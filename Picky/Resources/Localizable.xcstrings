@@ -14513,6 +14513,35 @@
         }
       }
     },
+    "hud.conversation.loadMoreMessages": {
+      "comment": "Pill at the top of the conversation card when the window cut inside one long request. %lld is how many earlier messages of that request the tap reveals.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Show %lld earlier message"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Show %lld earlier messages"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 메시지 %lld개 더 보기"
+          }
+        }
+      }
+    },
     "hud.conversation.loadMoreTurns": {
       "comment": "Pill at the top of the conversation card that reveals earlier turns. First arg is how many turns the tap loads, second arg is the total hidden turn count.",
       "localizations": {

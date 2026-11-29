@@ -2169,6 +2169,58 @@ function checkTestTextRecognitionBoundary() {
   }
 }
 
+// A view reports a size or a position with a PreferenceKey, usually from a GeometryReader behind the content
+// it measures. Content that holds a ForEach or an `if` takes part with the key's default after that report, so
+// a `reduce` that is `value = nextValue()` hands the reader the default and the report never arrives. On
+// macOS 27 that kept the Quick Input history card at its tallest, left the dock list without its scroll
+// offset (a Pickle dropped after autoscroll landed where the pointer had been before the list moved), and
+// switched off the conversation list's pin checks. A `reduce` keeps what was reported:
+// `value = nextValue() ?? value`, `if let next = nextValue() { value = next }`, `max`, or a merge.
+// The files below keep the plain form because their reporter is an overlay of the content or the last
+// child, which is combined after the default; the number is how many such keys each may hold.
+const lastValueWinsReduceAllowed = new Map([
+  ["Picky/Overlay/BubbleLayout.swift", 4],
+  ["Picky/Hub/Pages/PickyHubConversationPage.swift", 1],
+]);
+
+function countLastValueWinsReduces(source) {
+  const pattern = /\bfunc\s+reduce\s*\(\s*value\s*:\s*inout\b[^{}]*\{\s*value\s*=\s*nextValue\s*\(\s*\)\s*;?\s*\}/g;
+  return (stripSwiftCommentsAndStrings(source).match(pattern) ?? []).length;
+}
+
+function checkPreferenceReduceBoundary() {
+  for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
+    const count = countLastValueWinsReduces(fs.readFileSync(file, "utf8"));
+    const allowed = lastValueWinsReduceAllowed.get(rel(file)) ?? 0;
+    if (count > allowed) {
+      addError(
+        `${rel(file)}: a PreferenceKey reduce that is \`value = nextValue()\` loses the reported value to the default of ` +
+          `any ForEach or \`if\` beside the reporter; keep what was reported, for example \`value = nextValue() ?? value\` ` +
+          `with an optional value (see checkPreferenceReduceBoundary).`,
+      );
+    } else if (count < allowed) {
+      addError(
+        `${rel(file)}: holds ${count} plain \`value = nextValue()\` reduces, fewer than the ${allowed} allowed; ` +
+          `lower its number in lastValueWinsReduceAllowed.`,
+      );
+    }
+  }
+  const blocked = [
+    "static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }",
+    "static func reduce(value: inout CGSize, nextValue: () -> CGSize) {\n        value = nextValue()\n    }",
+  ];
+  const allowed = [
+    "static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = nextValue() ?? value }",
+    "static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {\n        if let next = nextValue() { value = next }\n    }",
+    "static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }",
+    "static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { _, new in new } }",
+    "// static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }",
+  ];
+  if (blocked.some((sample) => countLastValueWinsReduces(sample) !== 1) || allowed.some((sample) => countLastValueWinsReduces(sample) !== 0)) {
+    addError("preference reduce boundary self-test failed.");
+  }
+}
+
 // While Picky is not the active app, a global NSEvent monitor that includes
 // mouse-moved events delays or drops NSTrackingArea enter events for every
 // Picky window until the pointer moves again. Dock rows lost or lagged their
@@ -2254,6 +2306,11 @@ function main() {
   }
   if (process.argv.includes("--self-test=global-pointer-monitor")) {
     checkGlobalPointerMonitorBoundary();
+    finish();
+    return;
+  }
+  if (process.argv.includes("--self-test=preference-reduce")) {
+    checkPreferenceReduceBoundary();
     finish();
     return;
   }
@@ -2364,6 +2421,7 @@ function main() {
     checkDashedStrokeHitTesting();
     checkTestTextRecognitionBoundary();
     checkGlobalPointerMonitorBoundary();
+    checkPreferenceReduceBoundary();
     checkFileSizeRatchet();
     // Step 0 of docs/multi-platform-plan.md: macOS coupling may shrink, not grow.
     platformCoupling.checkPlatformCouplingFixtures(ruleContext());

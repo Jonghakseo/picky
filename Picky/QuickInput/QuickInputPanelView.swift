@@ -619,8 +619,9 @@ private struct QuickInputHistoryCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     GeometryReader { geometry in
                         Color.clear.preference(
-                            key: QuickInputHistoryScrollOffsetKey.self,
-                            value: geometry.frame(in: .named(scrollCoordinateSpaceName)).minY
+                            key: QuickInputHistoryContentAboveKey.self,
+                            value: hasEarlierItems
+                                && geometry.frame(in: .named(scrollCoordinateSpaceName)).minY < -0.5
                         )
                     }
                     .frame(height: 0)
@@ -653,8 +654,11 @@ private struct QuickInputHistoryCard: View {
                 .background(
                     GeometryReader { geometry in
                         Color.clear.preference(
-                            key: QuickInputHistoryContentBottomKey.self,
-                            value: geometry.frame(in: .named(scrollCoordinateSpaceName)).maxY
+                            key: QuickInputHistoryContentBelowKey.self,
+                            value: QuickInputHistoryPolicy.hasContentBelowViewport(
+                                contentBottom: geometry.frame(in: .named(scrollCoordinateSpaceName)).maxY,
+                                viewportHeight: scrollHeight
+                            )
                         )
                     }
                 )
@@ -716,27 +720,25 @@ private struct QuickInputHistoryCard: View {
             )
             .onAppear { scrollToAnchor(proxy) }
             .onChange(of: viewModel.presentationID) { _ in
-                hasContentAboveViewport = true
-                hasContentBelowViewport = false
                 scrollToAnchor(proxy)
             }
             .onChange(of: items.last?.id) { _ in
-                hasContentAboveViewport = true
-                hasContentBelowViewport = false
                 scrollToAnchor(proxy)
             }
             // A question that starts waiting, or one that was just answered, moves the start.
             .onChange(of: anchorItemID) { _ in
                 scrollToAnchor(proxy)
             }
-            .onPreferenceChange(QuickInputHistoryScrollOffsetKey.self) { offset in
-                updateContentAboveViewport(offset)
+            .onPreferenceChange(QuickInputHistoryContentAboveKey.self) { isAbove in
+                guard let isAbove, hasContentAboveViewport != isAbove else { return }
+                withoutAnimation { hasContentAboveViewport = isAbove }
             }
-            .onPreferenceChange(QuickInputHistoryContentBottomKey.self) { bottom in
-                updateContentBelowViewport(bottom)
+            .onPreferenceChange(QuickInputHistoryContentBelowKey.self) { isBelow in
+                guard let isBelow, hasContentBelowViewport != isBelow else { return }
+                withoutAnimation { hasContentBelowViewport = isBelow }
             }
             .onPreferenceChange(QuickInputHistoryTrailingTurnHeightKey.self) { height in
-                guard abs(trailingTurnHeight - height) > 0.5 else { return }
+                guard let height, abs(trailingTurnHeight - height) > 0.5 else { return }
                 trailingTurnHeight = height
                 viewModel.onFittingSizeChanged()
             }
@@ -757,29 +759,10 @@ private struct QuickInputHistoryCard: View {
         }
     }
 
-    private func updateContentAboveViewport(_ offset: CGFloat) {
-        let nextValue = hasEarlierItems && offset < -0.5
-        guard hasContentAboveViewport != nextValue else { return }
-
+    private func withoutAnimation(_ change: () -> Void) {
         var transaction = Transaction()
         transaction.animation = nil
-        withTransaction(transaction) {
-            hasContentAboveViewport = nextValue
-        }
-    }
-
-    private func updateContentBelowViewport(_ contentBottom: CGFloat) {
-        let nextValue = QuickInputHistoryPolicy.hasContentBelowViewport(
-            contentBottom: contentBottom,
-            viewportHeight: scrollHeight
-        )
-        guard hasContentBelowViewport != nextValue else { return }
-
-        var transaction = Transaction()
-        transaction.animation = nil
-        withTransaction(transaction) {
-            hasContentBelowViewport = nextValue
-        }
+        withTransaction(transaction, change)
     }
 
     private func scrollToAnchor(_ proxy: ScrollViewProxy) {
@@ -849,27 +832,32 @@ private struct QuickInputHistoryCardBackground: View {
     }
 }
 
-private struct QuickInputHistoryScrollOffsetKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
+// Each of these keys has one reporter. The views beside it take part with the
+// default, and `value = nextValue()` lets that default replace what was reported.
 
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+/// Transcript content lies above the scroll viewport.
+private struct QuickInputHistoryContentAboveKey: PreferenceKey {
+    static var defaultValue: Bool?
+
+    static func reduce(value: inout Bool?, nextValue: () -> Bool?) {
+        value = nextValue() ?? value
     }
 }
 
-private struct QuickInputHistoryContentBottomKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
+/// Transcript content lies below the scroll viewport.
+private struct QuickInputHistoryContentBelowKey: PreferenceKey {
+    static var defaultValue: Bool?
 
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+    static func reduce(value: inout Bool?, nextValue: () -> Bool?) {
+        value = nextValue() ?? value
     }
 }
 
 private struct QuickInputHistoryTrailingTurnHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
+    static var defaultValue: CGFloat?
 
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+        value = nextValue() ?? value
     }
 }
 

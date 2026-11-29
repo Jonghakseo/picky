@@ -140,7 +140,7 @@ Found on 2026-11-26 and 27 (Picky 0.23.6, Chrome 158):
 - A click by Picky leaves the link's address in Chrome's status bar at the bottom left. It is real and stays in the shots after the download.
 - macOS tips notifications arrived mid-take. They are turned off in the Korean VM (System Settings, Notifications, Tips).
 - Two VNC clicks less than 0.6 s apart are a double click and select a word. Click an inactive window's title bar first, then its content once.
-- `vnc.py` cannot scroll, so the lower part of a long page (the Hub's settings) cannot be reached.
+- `vnc.py` could not scroll while the films were shot, so no shot shows the lower part of a long page (the Hub's settings). `vnc.py scroll` came on 2026-11-29: it turns the wheel under the pointer, about 10 points a notch.
 - The guest's Chrome has `DefaultBrowserSettingEnabled = 0` in its preferences, so `chrome://` pages say the browser is managed. The portal's pages and the download bubble do not show it.
 - AppleScript from SSH opens a permission window in the guest and hangs for a minute. Do not use it.
 - A VNC click on a Pickle's card sometimes goes through it to the desktop: Finder becomes the active app, the card closes, and a paste then leaves a text clipping file on the desktop. It happened on the question field of a card that had just opened and on a composer that already had focus. A card opened by clicking its dock row already has the text cursor in its composer, so paste without clicking; for a question field, click the composer first and then the field. Check after every paste that the words are in the card (`ls ~/Desktop | grep -c textClipping` finds a miss; the file's Korean name is in NFD and a typed pattern does not match it).
@@ -156,11 +156,11 @@ Found on 2026-11-26 and 27 (Picky 0.23.6, Chrome 158):
 - Closing a meeting's card after its notes were read takes the meeting's row out of the dock, and nothing in the dock brings the card back (the Hub's meeting page still shows it). A shot that needs the card again needs another meeting.
 - Pressing a Pickle's dock row while a meeting's card is open shows both cards: the meeting's moves left, over the window beside it.
 - The guest's disk is nearly full (3.1 GiB free on 2026-11-28, after one of the kept app bundles was removed). macOS raised its low disk space notification once at 2.9 GiB. Make room before a shoot that installs another build.
-- A tab whose title runs past about 50 characters loses its operating border: the title reaches Picky cut short and matches no Chrome window, so the front tab is marked as a background tab (a product defect, found on the portal's English form page). The portal's English tab titles are 47 characters or fewer for that reason.
-- Quick Input shows one line: an English sentence of 39 characters went in with its first letters hidden under the panel's icon. The English films keep the panel empty until Return.
-- The Vault CLI cannot rename an item. The name is changed on the Hub's Vault page (item, then Edit; the detail window scrolls with a drag of its scroll bar, since the VNC session sends no scroll).
+- A tab whose title runs past about 50 characters loses its operating border: the title reaches Picky cut short and matches no Chrome window, so the front tab is marked as a background tab (a product defect, found on the portal's English form page; fixed in 5113981b0, after the build the VM runs). The portal's English tab titles are 47 characters or fewer for that reason.
+- Quick Input shows one line on the build the VM runs: an English sentence of 39 characters went in with its first letters hidden under the panel's icon. The English films keep the panel empty until Return. A long draft wraps since b9ecc06de and b9000ee9b.
+- The Vault CLI cannot rename an item. The name is changed on the Hub's Vault page (item, then Edit; the detail window was scrolled with a drag of its scroll bar, before `vnc.py scroll`).
 - English on-device transcription is not supported in the guest either, so an English recording ends the way a Korean one does.
-- The guest's meeting-notes model (`meetingNotes.model`, `gpt-6-luna`) wrote the notes of an English transcript in Spanish nine times out of ten. The English film was shot with `gpt-6.2-sol` set for the shoot. A product matter, reported.
+- The guest's meeting-notes model (`meetingNotes.model`, `gpt-6-luna`) wrote the notes of an English transcript in Spanish nine times out of ten. The English film was shot with `gpt-6.2-sol` set for the shoot. A product matter, fixed in 3e098ba62, after the build the VM runs.
 - With no card open the dock folds to a narrow bar of icons. Pin it open with its ribbon to keep a Pickle's name readable in a shot, and unpin it after.
 - A Pickle that waits on a question raises a macOS notification at the top right for a few seconds.
 

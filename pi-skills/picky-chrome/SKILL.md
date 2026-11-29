@@ -55,6 +55,7 @@ When the user keeps the site's login in Picky's Vault (`vault_list` shows each l
 - Many (WebSquare and similar) answer a typed address after sign-in with an alert like "잘못된 접근입니다" and sign you out. After signing in, move by clicking the site's menus, not with `navigate_page` or `new_page`.
 - Before a step the user finishes elsewhere (a PASS or other phone sign-in, a certificate prompt), tell the user what to approve first, then `wait_for` the result page's text or the popup closing, with a timeout of a few minutes. The approval often ends with an alert in the popup; answer it with `handle_dialog` and go on.
 - Values the user typed into forms (name, phone number, ID number) appear in snapshots as `value="..."`. Do not repeat them in your replies.
+- Some (Eversafe and similar) watch for open developer tools and answer with an alert like "개발자 도구의 실행을 차단하였습니다" again and again. In a tab `picky chrome` drives, the page's `console.table` prints as `console.log` so these checks stay quiet. If the alert still comes back, the user's own DevTools may be open on that tab: answer it with `handle_dialog` and tell the user.
 
 ## Running it
 

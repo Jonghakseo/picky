@@ -17,6 +17,10 @@ import SwiftUI
 final class PickyHUDDockDragMotion {
     var sessionTranslation: CGSize = .zero
     var groupTranslation: CGSize = .zero
+    /// How far an overflowing list is scrolled along its primary axis. Drop
+    /// geometry and autoscroll read it; no view draws from it, so a scroll
+    /// frame does not evaluate the rail.
+    @ObservationIgnored var listScrollOffset: CGFloat = 0
 }
 
 /// The dragged Pickle, floating above the rail at the cursor. `row` is built

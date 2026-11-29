@@ -458,6 +458,52 @@ that moved are evaluated, would remove that.
   of the dragged row and group; `dock_rail_body` during a drag should stay at
   the number of slot changes.
 
+**Follow-up, 2026-11-29: the list's scroll offset.** The regression check
+above compared two builds that were wrong in the same way. The overflowing
+list's scroll offset never reached the rail: the list reported it from behind
+its rows with a preference key whose `reduce` was `value = nextValue()`, and
+on macOS 27 the rows (a `ForEach`) take part with the default after the
+report. With the offset stuck at 0, a Pickle dropped after autoscroll landed
+where the pointer had been before the list moved (the autoscroll gesture
+above left it in a group near the top, out of view, instead of at the end of
+the list), a drag to the leading edge never scrolled back, the leading fade
+never showed, and the trailing fade stayed at the end of the list.
+
+Letting the offset arrive in the rail's `@State` fixed the behavior and made
+every scroll frame evaluate the rail. Same VM and dock (38 Pickles, Debug
+build), 5.6 s of wheel scrolling back and forth, either in the middle of the
+list or across its start:
+
+| | Where | `dock_rail_body` | `dock_row_body` | Main thread busy |
+|---|---|---:|---:|---:|
+| Offset never arrives (before) | start | 0 | 55 | 18% |
+| Offset in rail `@State` | middle | 77 | 2,945 | 37% |
+| Offset in rail `@State` | start | 67 | 2,600 | 40% |
+| Offset in `PickyHUDDockDragMotion`, fades reported apart | middle | 0 | 21 | 15% |
+| Offset in `PickyHUDDockDragMotion`, fades reported apart | start | 19 | 774 | 23% |
+
+So the offset lives in `PickyHUDDockDragMotion`, which the rail's body does
+not read (drop geometry and autoscroll read it in handlers), and the list
+reports its two edge fades as a value of their own, which changes only when
+the list leaves or reaches an end. Scrolling in the middle of the list does
+not evaluate the rail; leaving or reaching an end evaluates it once.
+
+Checked with scripted gestures on the build before and after. In a vertical
+dock a Pickle and a group dragged to the trailing edge land at the end of the
+list, a Pickle dragged from the end to the leading edge lands at the start, a
+Pickle held while the wheel moves the list lands under the pointer, and the
+gestures that do not scroll (reorder, in and out of a group, pull out, a
+Pickle arriving mid-drag) give the same layout as before. In a horizontal
+dock a Pickle dragged to the trailing edge lands at the end and one dragged
+back lands at the start. A group dragged by its header autoscrolls when its
+block's center, not the pointer, reaches the edge zone; that is unchanged.
+
+Two things about the VM lab itself. The VNC client keeps the 1280x720
+placeholder size it connected at for its update requests, so changes outside
+that corner never came until the requests named the whole frame. And a wheel
+notch is pointer button 4 or 5; a horizontal list did not take either, with
+or without Shift.
+
 ## When the cleanup decision is "keep" vs "remove"
 
 - **Keep** signposts on functions whose perf you want to track over time

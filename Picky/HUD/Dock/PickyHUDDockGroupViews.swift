@@ -104,11 +104,22 @@ struct PickyDockListViewportExtentPreferenceKey: PreferenceKey {
     }
 }
 
-/// Scroll offset of an overflowing dock list along its primary axis.
+/// Scroll offset of an overflowing dock list along its primary axis. The list
+/// reports it from behind its rows, and the rows take part with the default
+/// after it, so the reported offset has to be the one that is kept.
 struct PickyDockListScrollOffsetPreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+    static let defaultValue: CGFloat? = nil
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+        if let next = nextValue() { value = next }
+    }
+}
+
+/// Which edges of an overflowing dock list hide content, reported with the
+/// offset. It changes only when the list leaves or reaches an end.
+struct PickyDockListScrollFadesPreferenceKey: PreferenceKey {
+    static let defaultValue: PickyHUDDockScrollFades? = nil
+    static func reduce(value: inout PickyHUDDockScrollFades?, nextValue: () -> PickyHUDDockScrollFades?) {
+        if let next = nextValue() { value = next }
     }
 }
 

@@ -120,8 +120,9 @@ struct PickyHUDDockRailView: View {
     @State private var pendingGroupTopLevelIndex: Int?
     @State private var groupDragReferenceTopEntryExtents: [String: PickyDockAxisExtent] = [:]
     @State private var groupDragReferenceTopEntryIDs: [String] = []
-    /// Scroll position of an overflowing list, for the edge fades.
-    @State private var listScrollOffset: CGFloat = 0
+    /// Which edges of an overflowing list hide content, as the list last
+    /// reported; nil before its first report.
+    @State private var listScrollFades: PickyHUDDockScrollFades?
     /// Viewport span of an overflowing list in rail coordinates.
     @State private var listViewportExtent: PickyDockAxisExtent?
     /// Scroll offset when the current drag began; frozen drop geometry is
@@ -422,8 +423,9 @@ struct PickyHUDDockRailView: View {
             metrics: metrics,
             fontScale: fontScale
         )
-        let fades = PickyHUDDockScrollFadePolicy.fades(
-            offset: listScrollOffset,
+        // A list shown for the first time rests at its start.
+        let fades = listScrollFades ?? PickyHUDDockScrollFadePolicy.fades(
+            offset: 0,
             contentLength: fullLength,
             viewportLength: viewportLength
         )
@@ -433,20 +435,34 @@ struct PickyHUDDockRailView: View {
                     .background {
                         GeometryReader { geometry in
                             let frame = geometry.frame(in: .named(Self.listViewportSpace))
-                            Color.clear.preference(
-                                key: PickyDockListScrollOffsetPreferenceKey.self,
-                                value: orientation == .horizontal ? -frame.minX : -frame.minY
-                            )
+                            let offset = orientation == .horizontal ? -frame.minX : -frame.minY
+                            Color.clear
+                                .preference(key: PickyDockListScrollOffsetPreferenceKey.self, value: offset)
+                                .preference(
+                                    key: PickyDockListScrollFadesPreferenceKey.self,
+                                    value: PickyHUDDockScrollFadePolicy.fades(
+                                        offset: offset,
+                                        contentLength: fullLength,
+                                        viewportLength: viewportLength
+                                    )
+                                )
                         }
                     }
             }
             .coordinateSpace(name: Self.listViewportSpace)
+            // Every scroll frame reports an offset. It goes to `dragMotion`, which
+            // the rail's body does not read; the fades change the rail only when
+            // the list leaves or reaches an end.
             .onPreferenceChange(PickyDockListScrollOffsetPreferenceKey.self) { offset in
-                guard abs(listScrollOffset - offset) > 0.5 else { return }
-                listScrollOffset = offset
+                guard let offset, abs(dragMotion.listScrollOffset - offset) > 0.5 else { return }
+                dragMotion.listScrollOffset = offset
                 // The pointer may rest while the list moves under it (autoscroll
                 // or a wheel scroll), so re-resolve the drop at the same cursor.
                 reresolveDragAfterScroll()
+            }
+            .onPreferenceChange(PickyDockListScrollFadesPreferenceKey.self) { fades in
+                guard let fades, listScrollFades != fades else { return }
+                listScrollFades = fades
             }
             .frame(
                 width: orientation == .horizontal ? viewportLength : listCrossLength,
@@ -854,7 +870,7 @@ struct PickyHUDDockRailView: View {
         dragReferenceCenters = slotCenters
         dragReferenceTopEntryExtents = topEntryExtents
         dragReferenceGroupDropFrames = groupDropFrames
-        dragStartScrollOffset = listScrollOffset
+        dragStartScrollOffset = dragMotion.listScrollOffset
         return true
     }
 
@@ -879,7 +895,7 @@ struct PickyHUDDockRailView: View {
         let cursorAxis = PickyHUDDockAutoScrollPolicy.frozenAxis(
             cursorAxis: railCursorAxis,
             startOffset: dragStartScrollOffset,
-            currentOffset: listScrollOffset
+            currentOffset: dragMotion.listScrollOffset
         )
         let slotCandidates: [PickyDockDropResolver.SlotCandidate] = dragReferenceSlots.compactMap { slot in
             guard let id = slot.sessionID,
@@ -986,7 +1002,7 @@ struct PickyHUDDockRailView: View {
         groupDragReferenceTopEntryIDs = PickyHUDDockRenderPolicy.visibleTopEntryIDs(in: baseProjection.items)
         dragMotion.groupTranslation = .zero
         groupDragStartCenter = startCenter
-        dragStartScrollOffset = listScrollOffset
+        dragStartScrollOffset = dragMotion.listScrollOffset
     }
 
     private func handleGroupDragChanged(groupID: String, translation: CGSize) {
@@ -1010,7 +1026,7 @@ struct PickyHUDDockRailView: View {
         let cursorAxis = PickyHUDDockAutoScrollPolicy.frozenAxis(
             cursorAxis: railCursorAxis,
             startOffset: dragStartScrollOffset,
-            currentOffset: listScrollOffset
+            currentOffset: dragMotion.listScrollOffset
         )
         guard let nearestLayoutIndex = PickyHUDDockRenderPolicy.nearestLayoutEntryIndex(
             cursorAxis: cursorAxis,
@@ -1066,7 +1082,7 @@ struct PickyHUDDockRailView: View {
             direction = PickyHUDDockAutoScrollPolicy.direction(
                 cursorAxis: railCursorAxis,
                 viewport: viewport,
-                offset: listScrollOffset,
+                offset: dragMotion.listScrollOffset,
                 contentLength: PickyHUDDockRailLayoutPolicy.listLength(
                     projection: projection,
                     activeSessionIDs: activeSessionIDSet,

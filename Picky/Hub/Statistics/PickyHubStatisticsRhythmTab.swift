@@ -65,6 +65,8 @@ struct PickyHubStatisticsRhythmTab: View {
 /// Streak card and daily activity calendar over the whole history. Shared by
 /// the statistics rhythm tab and the dashboard; it ignores the period filter.
 struct PickyHubActivityHabitView: View {
+    private static let streakCardWidth: CGFloat = 220
+
     let records: [PickyHubPickleRecord]
     @Environment(\.pickyHubContentWidth) private var contentWidth
     @Environment(\.pickyAppFontScale) private var fontScale
@@ -79,14 +81,17 @@ struct PickyHubActivityHabitView: View {
         if contentWidth / fontScale >= 600 {
             HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
                 PickyHubStreakCard(current: streak.current, longest: streak.longest)
-                    .frame(width: 220)
-                PickyHubActivityCalendarCard(dailyCounts: dailyCounts)
+                    .frame(width: Self.streakCardWidth)
+                PickyHubActivityCalendarCard(
+                    dailyCounts: dailyCounts,
+                    width: contentWidth - Self.streakCardWidth - PickyHubTheme.Spacing.field
+                )
             }
             .fixedSize(horizontal: false, vertical: true)
         } else {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 PickyHubStreakCard(current: streak.current, longest: streak.longest)
-                PickyHubActivityCalendarCard(dailyCounts: dailyCounts)
+                PickyHubActivityCalendarCard(dailyCounts: dailyCounts, width: contentWidth)
             }
         }
     }
@@ -202,11 +207,14 @@ private struct PickyHubActivityCalendarCard: View {
     static let maximumWeeks = 26
 
     let dailyCounts: [Date: Int]
+    /// The width the card is given. The weeks that fit come from it and not
+    /// from a width measured inside the card: the cells have fixed sizes, so
+    /// nothing in the card is ever narrower than the grid already drawn.
+    let width: CGFloat
     @Environment(\.locale) private var locale
-    @State private var gridWidth: CGFloat = 0
 
     private var weekCount: Int {
-        guard gridWidth > 0 else { return Self.maximumWeeks }
+        let gridWidth = width - PickyHubTheme.Spacing.cardInset * 2
         let fitting = Int((gridWidth - Self.weekdayColumn + Self.gap) / (Self.cell + Self.gap))
         return min(Self.maximumWeeks, max(4, fitting))
     }
@@ -226,10 +234,6 @@ private struct PickyHubActivityCalendarCard: View {
             }
             grid(activity)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(GeometryReader { proxy in
-                    Color.clear.preference(key: PickyHubCalendarWidthKey.self, value: proxy.size.width)
-                })
-                .onPreferenceChange(PickyHubCalendarWidthKey.self) { gridWidth = $0 }
             HStack(spacing: DS.Spacing.space1) {
                 Spacer(minLength: 0)
                 legendLabel("hub.stats.rhythm.calendar.less")
@@ -328,11 +332,6 @@ private struct PickyHubActivityCalendarCard: View {
     private func tooltip(_ day: PickyHubActivityDay) -> String {
         L10n.t("hub.stats.rhythm.calendar.dayTooltip", day.date.formatted(.dateTime.month().day().locale(locale)), day.count)
     }
-}
-
-private struct PickyHubCalendarWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 private struct PickyHubHourPatternCard: View {

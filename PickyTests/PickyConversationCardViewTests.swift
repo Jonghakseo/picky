@@ -3135,6 +3135,58 @@ struct PickyConversationCardViewTests {
         #expect(start.map { messages[$0].id } == "u16")
     }
 
+    @Test func historyWindowHidesLongRequestsEvenWithinFiveTurns() {
+        // 2026-11-29: a dynamic-workflow Pickle with five requests of 213, 201,
+        // 74, 4, and 3 messages rendered all 495 rows and offered nothing to fold.
+        let messages = sizedTurnMessages([213, 201, 74, 4, 3])
+        let list = PickyConversationListView(
+            session: makeConversationSession(status: .completed, messages: messages),
+            viewModel: makeViewModel()
+        )
+
+        #expect(list.visibleMessages.first?.id == "u3")
+        #expect(list.visibleMessages.count == 81)
+        #expect(PickyConversationHistoryWindowPolicy.hiddenTurnCount(messages: messages, expandedAnchorID: nil) == 2)
+
+        // Each load reveals at most 150 messages; a request longer than that
+        // comes back in slices, and the whole conversation is reachable.
+        var anchor: String?
+        var loads: [PickyConversationHistoryWindowPolicy.LoadMore] = []
+        while let load = PickyConversationHistoryWindowPolicy.nextLoad(messages: messages, expandedAnchorID: anchor) {
+            loads.append(load)
+            anchor = PickyConversationHistoryWindowPolicy.anchorIDAfterLoadingMore(messages: messages, expandedAnchorID: anchor)
+        }
+        #expect(loads == [.messages(count: 150), .messages(count: 51), .messages(count: 150), .messages(count: 63)])
+        #expect(PickyConversationHistoryWindowPolicy.visibleStartIndex(messages: messages, expandedAnchorID: anchor) == nil)
+    }
+
+    @Test func historyWindowCutsInsideOnlyANewestTurnLongerThanTheBudget() {
+        let messages = sizedTurnMessages([400])
+
+        let start = PickyConversationHistoryWindowPolicy.visibleStartIndex(messages: messages, expandedAnchorID: nil)
+        #expect(start == 250)
+        #expect(PickyConversationHistoryWindowPolicy.hiddenTurnCount(messages: messages, expandedAnchorID: nil) == 1)
+        #expect(PickyConversationHistoryWindowPolicy.nextLoad(messages: messages, expandedAnchorID: nil) == .messages(count: 150))
+
+        // The cut anchor holds while the request keeps streaming.
+        let openAnchor = PickyConversationHistoryWindowPolicy.pinnedAnchorID(messages: messages, currentAnchorID: nil)
+        let grown = messages + (0..<30).map { message("late-\($0)", kind: .agentText, text: "more") }
+        #expect(PickyConversationHistoryWindowPolicy.visibleStartIndex(messages: grown, expandedAnchorID: openAnchor) == 250)
+    }
+
+    @Test func historyWindowStopsAtWholeTurnsWhenTheBudgetRunsOut() {
+        // Eight requests of 40 messages: three fit in 150, the fourth would not.
+        let messages = sizedTurnMessages(Array(repeating: 40, count: 8))
+
+        let start = PickyConversationHistoryWindowPolicy.visibleStartIndex(messages: messages, expandedAnchorID: nil)
+        #expect(start.map { messages[$0].id } == "u6")
+        #expect(PickyConversationHistoryWindowPolicy.nextLoad(messages: messages, expandedAnchorID: nil) == .turns(count: 3, hidden: 5))
+
+        let anchor = PickyConversationHistoryWindowPolicy.anchorIDAfterLoadingMore(messages: messages, expandedAnchorID: nil)
+        #expect(anchor == "u3")
+        #expect(PickyConversationHistoryWindowPolicy.nextLoad(messages: messages, expandedAnchorID: anchor) == .turns(count: 2, hidden: 2))
+    }
+
     @Test func visibleMessagesShowsAllWhenNoUserTextExists() {
         let session = makeConversationSession(
             status: .running,
@@ -3341,6 +3393,15 @@ private func turnMessages(count: Int, startingAt first: Int = 1) -> [PickySessio
             message("u\(index)", kind: .userText, text: "turn \(index)"),
             message("a\(index)", kind: .agentText, text: "reply \(index)")
         ]
+    }
+}
+
+/// One request per size: `u<n>` followed by `size - 1` agent messages.
+private func sizedTurnMessages(_ sizes: [Int]) -> [PickySessionMessage] {
+    sizes.enumerated().flatMap { offset, size in
+        let turn = offset + 1
+        return [message("u\(turn)", kind: .userText, text: "turn \(turn)")]
+            + (1..<max(size, 1)).map { message("a\(turn)-\($0)", kind: .agentText, text: "reply") }
     }
 }
 

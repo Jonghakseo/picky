@@ -102,9 +102,6 @@ final class QuickInputPanelManager {
         viewModel.onClose = { [weak self] in
             self?.dismiss()
         }
-        viewModel.onFittingSizeChanged = { [weak self] in
-            self?.scheduleRepositionForHistoryChangeIfNeeded()
-        }
         draftObservation = viewModel.$draftText.dropFirst().removeDuplicates().sink { [weak self] _ in
             self?.scheduleResizeForDraftChange()
         }

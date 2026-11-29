@@ -24,8 +24,8 @@ struct QuickInputHistoryCardLayoutTests {
         (1...count).map(String.init).joined(separator: "\n")
     }
 
-    /// The panel's fitting height on a transcript, once the card has taken the height of its last turn: it
-    /// learns that height in one layout and uses it in the next.
+    /// The panel's fitting height on a transcript. The view is laid out a few times first, so that a height the
+    /// card learned from its content in one layout would be in use by the last.
     private func panelHeight(showing messages: [PickyMainAgentMessage]) async -> CGFloat {
         let settingsURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("picky-quick-input-card-\(UUID().uuidString).json")
@@ -51,26 +51,19 @@ struct QuickInputHistoryCardLayoutTests {
         return host.fittingSize.height
     }
 
-    /// The card is a peek at the last turn: as tall as that turn, up to its most. It used to be at its most
-    /// whatever the turn, so one question with a one-word answer left an empty card above the pill: the turn's
-    /// height never reached the card (2026-11-29, in the running app on macOS 27).
-    @Test func theCardIsAsTallAsItsLastTurnUpToItsMost() async {
+    /// The card has one height whatever its last turn holds. It does not shrink to a short turn. A card as tall
+    /// as a one-word answer is hard to read, and the panel would change size from one turn to the next.
+    @Test func theCardKeepsOneHeightWhateverItsLastTurn() async {
+        let withoutCard = await panelHeight(showing: [])
         let short = await panelHeight(showing: turn("Reply with the single word OK.", reply: "OK", at: 1))
-        let long = await panelHeight(showing: turn("Count to twenty.", reply: numbers(20), at: 1))
-        let longer = await panelHeight(showing: turn("Count to forty.", reply: numbers(40), at: 1))
-
-        #expect(short < long)
-        #expect(long == longer)
-    }
-
-    /// Earlier turns are reached by scrolling; they do not make the card taller.
-    @Test func earlierTurnsDoNotMakeTheCardTaller() async {
-        let alone = await panelHeight(showing: turn("Reply with the single word OK.", reply: "OK", at: 10))
-        let afterALongTurn = await panelHeight(
+        let long = await panelHeight(showing: turn("Count to forty.", reply: numbers(40), at: 1))
+        let shortAfterLong = await panelHeight(
             showing: turn("Count to forty.", reply: numbers(40), at: 1)
                 + turn("Reply with the single word OK.", reply: "OK", at: 10)
         )
 
-        #expect(afterALongTurn == alone)
+        #expect(short == long)
+        #expect(shortAfterLong == long)
+        #expect(short - withoutCard >= QuickInputHistoryPolicy.defaultCardHeight)
     }
 }

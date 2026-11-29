@@ -1,0 +1,90 @@
+diff --git a/build/src/McpPage.js b/build/src/McpPage.js
+index 326ce51019807f60a9c5a7c6c348c2b9d994a0f5..63a6e938de560c37d72ad9ec937f45ea5e2b1b91 100644
+--- a/build/src/McpPage.js
++++ b/build/src/McpPage.js
+@@ -138,6 +138,7 @@ function isBackendNodeId(id) {
+  * read/write access. The dialog field is private because it requires an
+  * event listener lifecycle managed by the init/dispose pair.
+  */
++const CONSOLE_TABLE_SHIM = '(() => { const log = console.log; console.table = function (...args) { return log.apply(console, args); }; })()';
+ export class McpPage {
+     target;
+     id;
+@@ -168,6 +169,7 @@ export class McpPage {
+     #navigationTimeout;
+     #config;
+     #commentBridge;
++    #consoleTableShimSession;
+     constructor(target, id, options) {
+         this.#config = options.config;
+         this.#locatorClass = options.locatorClass;
+@@ -266,6 +268,7 @@ export class McpPage {
+     }
+     async #doInit() {
+         if (!this.#pptrPage) {
++            await this.#installConsoleTableShimNoThrow();
+             const page = (await this.target.page()) ?? (await this.target.asPage());
+             if (!page) {
+                 throw new Error(`Failed to initialize Puppeteer Page for target ${this.target.url()}`);
+@@ -298,6 +301,49 @@ export class McpPage {
+             this.dispose();
+         }
+     }
++    // Picky patch (patches/chrome-devtools-mcp@1.12.0.patch). Puppeteer turns on
++    // Runtime for every page it drives, and Chrome then builds a preview of each
++    // console argument. That makes console.table of a large array much slower
++    // than console.log of it, which anti-debugging scripts on Korean finance
++    // sites (Eversafe, devtools-detector) read as open DevTools and answer with
++    // an endless alert loop. The page's console.table prints through console.log
++    // instead, in every document of this tab, set up on a session of its own
++    // before Puppeteer's Runtime.enable.
++    async #installConsoleTableShimNoThrow() {
++        if (this.#consoleTableShimSession) {
++            return;
++        }
++        try {
++            const session = await this.target.createCDPSession();
++            if (this.#disposed) {
++                void session.detach().catch(() => { });
++                return;
++            }
++            this.#consoleTableShimSession = session;
++            let timer;
++            await Promise.race([
++                Promise.all([
++                    session.send('Page.enable'),
++                    session.send('Page.addScriptToEvaluateOnNewDocument', {
++                        source: CONSOLE_TABLE_SHIM,
++                    }),
++                ]),
++                new Promise((_, reject) => {
++                    timer = setTimeout(() => reject(new Error('timed out')), 2000);
++                }),
++            ]).finally(() => clearTimeout(timer));
++            // Not awaited: an alert already open in the page holds the evaluation
++            // until it is answered.
++            void session
++                .send('Runtime.evaluate', { expression: CONSOLE_TABLE_SHIM })
++                .catch(error => {
++                    logger?.('Failed to apply the console.table shim', error);
++                });
++        }
++        catch (error) {
++            logger?.('Failed to install the console.table shim', error);
++        }
++    }
+     #initFocusEmulationNoThrow() {
+         // Background pages need emulated focus for multi-agent workflows.
+         void this.pptrPage.emulateFocusedPage(true).catch(error => {
+@@ -611,6 +657,11 @@ export class McpPage {
+         void devtoolsUniverse?.session.detach().catch(e => {
+             logger?.('Failed to detach DevTools session', e);
+         });
++        const consoleTableShimSession = this.#consoleTableShimSession;
++        this.#consoleTableShimSession = undefined;
++        void consoleTableShimSession?.detach().catch(e => {
++            logger?.('Failed to detach the console.table shim session', e);
++        });
+     }
+     async executeThirdPartyDeveloperTool(toolName, params, response) {
+         const webmcpTool = this.pptrPage.webmcp

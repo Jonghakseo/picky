@@ -8,6 +8,9 @@ patchedDependencies:
   '@earendil-works/pi-coding-agent@1.6.0':
     hash: a072a8bbf0c1ef7a7745e2c5baf4ea17e88c6fd713c97c79eb3bd8fc0088b0c3
     path: patches/pi-coding-agent@1.6.0.patch
+  chrome-devtools-mcp@1.12.0:
+    hash: a186e37cd8bb3b27fd015b2d8c8502f9e2384115df17fd36e013a5b0b5b67361
+    path: patches/chrome-devtools-mcp@1.12.0.patch
 
 importers:
 
@@ -33,7 +36,7 @@ importers:
         version: 1.6.0
       chrome-devtools-mcp:
         specifier: 1.12.0
-        version: 1.12.0
+        version: 1.12.0(patch_hash=a186e37cd8bb3b27fd015b2d8c8502f9e2384115df17fd36e013a5b0b5b67361)
       commander:
         specifier: ^14.0.3
         version: 14.0.3
@@ -2699,7 +2702,7 @@ snapshots:
 
   chalk@6.0.0: {}
 
-  chrome-devtools-mcp@1.12.0: {}
+  chrome-devtools-mcp@1.12.0(patch_hash=a186e37cd8bb3b27fd015b2d8c8502f9e2384115df17fd36e013a5b0b5b67361): {}
 
   cliui@8.0.1:
     dependencies:

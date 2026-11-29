@@ -9,6 +9,7 @@
     studio/vnc.py move 1019 425 click wait 1.5 shot after.png
     studio/vnc.py down ctrl down alt wait 2 up alt up ctrl
     studio/vnc.py drag 1023 707 1800 1010
+    studio/vnc.py move 960 600 scroll 4                # shows what is further down, -4 further up
     studio/vnc.py snap a.png wait 0.4 snap b.png      # frames of something in motion
     studio/vnc.py down ctrl down meta wait 2 up meta up ctrl   # hold Control + Option
 
@@ -155,6 +156,14 @@ def serve() -> None:
                     )
                 yield task.deferLater(reactor, 0.15, lambda: None)
                 client.mouseUp(1)
+            elif verb == "scroll":
+                # A wheel notch is a press of pointer button 4 (wheel up) or 5 (wheel down). The guest
+                # scrolls naturally, so wheel up shows what is further down. One notch is about 10 points.
+                notches = int(queue.pop(0))
+                for _ in range(abs(notches)):
+                    client.mouseDown(4 if notches > 0 else 5)
+                    client.mouseUp(4 if notches > 0 else 5)
+                    yield task.deferLater(reactor, 0.03, lambda: None)
             elif verb == "wait":
                 yield task.deferLater(reactor, float(queue.pop(0)), lambda: None)
             elif verb == "key":

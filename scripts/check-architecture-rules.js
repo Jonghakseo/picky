@@ -2172,8 +2172,8 @@ function checkTestTextRecognitionBoundary() {
 // A view reports a size or a position with a PreferenceKey, usually from a GeometryReader behind the content
 // it measures. Content that holds a ForEach or an `if` takes part with the key's default after that report, so
 // a `reduce` that is `value = nextValue()` hands the reader the default and the report never arrives. On
-// macOS 27 that kept the Quick Input history card at its tallest, left the dock list without its scroll
-// offset (a Pickle dropped after autoscroll landed where the pointer had been before the list moved), and
+// macOS 27 that left the dock list without its scroll offset (a Pickle dropped after autoscroll landed where
+// the pointer had been before the list moved), kept the Hub activity calendar from learning its width, and
 // switched off the conversation list's pin checks. A `reduce` keeps what was reported:
 // `value = nextValue() ?? value`, `if let next = nextValue() { value = next }`, `max`, or a merge.
 // The files below keep the plain form because their reporter is an overlay of the content or the last

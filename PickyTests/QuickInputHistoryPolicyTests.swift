@@ -85,22 +85,6 @@ struct QuickInputHistoryPolicyTests {
         ) == QuickInputHistoryPolicy.minimumScrollContentHeight)
     }
 
-    @Test
-    func bottomFadeRequiresTranscriptContentBelowTheViewport() {
-        #expect(!QuickInputHistoryPolicy.hasContentBelowViewport(
-            contentBottom: 120,
-            viewportHeight: 120
-        ))
-        #expect(!QuickInputHistoryPolicy.hasContentBelowViewport(
-            contentBottom: 120.5,
-            viewportHeight: 120
-        ))
-        #expect(QuickInputHistoryPolicy.hasContentBelowViewport(
-            contentBottom: 121,
-            viewportHeight: 120
-        ))
-    }
-
     /// The card is short: a question of the current turn that waits on the
     /// user starts the view so its buttons show without scrolling.
     @Test

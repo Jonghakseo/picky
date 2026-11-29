@@ -67,16 +67,14 @@ enum QuickInputPanelLayout {
     static var historyActionReservedHeight: CGFloat {
         historyActionRowHeight + historyActionSpacing
     }
-    /// Component-level optical fades: shallow enough to leave the anchored
-    /// prompt legible while still indicating additional scrollable content.
+    /// Component-level optical fade: shallow enough to leave the anchored
+    /// prompt legible while still indicating earlier transcript above it.
     static let historyTopFadeHeight: CGFloat = 18
-    static let historyBottomFadeHeight: CGFloat = 24
     static let historySolidSurfaceOpacity: Double = 0.96
     /// Until the user scrolls, the card is a translucent surface whose whole
     /// body (background, border, and message text together) dissolves toward
     /// the top through one vertical mask, so it reads shorter than it is.
     static let historyLightweightSurfaceOpacity: Double = 0.55
-    static let historyLightweightBottomFadeOpacity: Double = 0.6
     /// Dissolve mask stops, measured from the top of the card: the top 20%
     /// band is fully invisible, ~30% visible mid-fade, crisp bottom 30%.
     static let historyDissolveHiddenLocation: CGFloat = 0.2
@@ -126,9 +124,6 @@ final class QuickInputPanelViewModel: ObservableObject {
     var onToggleScreenContext: () -> Void = {}
     /// Opens the Pickle an answered question created. Nil where nothing can open one.
     var pickleOpener: PickyPickleOpener?
-    /// Lets the AppKit panel remeasure after the transcript's SwiftUI content
-    /// resolves its actual height.
-    var onFittingSizeChanged: () -> Void = {}
 
     func submit() {
         let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -529,12 +524,10 @@ private struct QuickInputHistoryCard: View {
     let items: [PickyMainConversationTimelineItem]
     let mainAgentName: String
     @Environment(\.accessibilityReduceTransparency) private var accessibilityReduceTransparency
-    @State private var trailingTurnHeight: CGFloat = 0
     /// Starts true so the initial scroll-to-last-turn presentation immediately
     /// shows the top fade when prior messages exist; the scroll offset
     /// preference clears it once the user reaches the transcript's actual top.
     @State private var hasContentAboveViewport = true
-    @State private var hasContentBelowViewport = false
 
     private let scrollCoordinateSpaceName = "quickInputHistoryScroll"
 
@@ -579,38 +572,13 @@ private struct QuickInputHistoryCard: View {
             endPoint: .bottom
         )
     }
-    private var bottomFadeSurfaceOpacity: Double {
-        effectiveBackgroundMode == .solid
-            ? QuickInputPanelLayout.historySolidSurfaceOpacity
-            : QuickInputPanelLayout.historyLightweightBottomFadeOpacity
-    }
-
-    private var anchorIndex: Int {
-        guard let anchorItemID,
-              let index = items.firstIndex(where: { $0.id == anchorItemID }) else {
-            return items.startIndex
-        }
-        return index
-    }
-
-    private var earlierItems: [PickyMainConversationTimelineItem] {
-        Array(items[..<anchorIndex])
-    }
-
-    private var currentTurnItems: [PickyMainConversationTimelineItem] {
-        guard !items.isEmpty else { return [] }
-        return Array(items[anchorIndex...])
-    }
-
-    private var maximumScrollHeight: CGFloat {
+    /// The card has one height whatever the transcript holds. It does not
+    /// follow the height of its last turn. A turn shorter than the card
+    /// leaves the rest of the card empty.
+    private var scrollHeight: CGFloat {
         QuickInputHistoryPolicy.scrollHeightLimit(
             cardHeightLimit: viewModel.historyCardHeightLimit
         ) ?? 0
-    }
-
-    private var scrollHeight: CGFloat {
-        guard trailingTurnHeight > 0 else { return maximumScrollHeight }
-        return min(trailingTurnHeight, maximumScrollHeight)
     }
 
     var body: some View {
@@ -630,44 +598,20 @@ private struct QuickInputHistoryCard: View {
                     // materialized so the initial scroll-to-last-turn target
                     // exists before the proxy resolves it.
                     VStack(alignment: .leading, spacing: 14) {
-                        ForEach(earlierItems) { item in
+                        ForEach(items) { item in
                             entry(item)
                         }
-
-                        VStack(alignment: .leading, spacing: 14) {
-                            ForEach(currentTurnItems) { item in
-                                entry(item)
-                            }
-                        }
-                        .background(
-                            GeometryReader { proxy in
-                                Color.clear.preference(
-                                    key: QuickInputHistoryTrailingTurnHeightKey.self,
-                                    value: proxy.size.height
-                                )
-                            }
-                        )
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14)
-                .background(
-                    GeometryReader { geometry in
-                        Color.clear.preference(
-                            key: QuickInputHistoryContentBelowKey.self,
-                            value: QuickInputHistoryPolicy.hasContentBelowViewport(
-                                contentBottom: geometry.frame(in: .named(scrollCoordinateSpaceName)).maxY,
-                                viewportHeight: scrollHeight
-                            )
-                        )
-                    }
-                )
             }
             .coordinateSpace(name: scrollCoordinateSpaceName)
             .frame(height: scrollHeight)
-            // Fades sit outside the vertical padding so they start at the
-            // card's actual edge — starting them at the viewport edge paints a
-            // visible seam 10pt below the rounded top.
+            // The fade sits outside the vertical padding so it starts at the
+            // card's actual edge. Starting it at the viewport edge paints a
+            // visible seam 10pt below the rounded top. Only the top has one.
+            // Content that continues below is cut at the card's bottom edge.
             .padding(.vertical, QuickInputPanelLayout.historyVerticalPadding)
             .overlay(alignment: .top) {
                 if showsTopFade {
@@ -681,23 +625,6 @@ private struct QuickInputHistoryCard: View {
                     )
                     .frame(height: min(
                         QuickInputPanelLayout.historyTopFadeHeight + QuickInputPanelLayout.historyVerticalPadding,
-                        scrollHeight + QuickInputPanelLayout.historyVerticalPadding
-                    ))
-                    .allowsHitTesting(false)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if hasContentBelowViewport {
-                    LinearGradient(
-                        colors: [
-                            DS.Colors.surface1.opacity(0),
-                            DS.Colors.surface1.opacity(bottomFadeSurfaceOpacity)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: min(
-                        QuickInputPanelLayout.historyBottomFadeHeight + QuickInputPanelLayout.historyVerticalPadding,
                         scrollHeight + QuickInputPanelLayout.historyVerticalPadding
                     ))
                     .allowsHitTesting(false)
@@ -732,15 +659,6 @@ private struct QuickInputHistoryCard: View {
             .onPreferenceChange(QuickInputHistoryContentAboveKey.self) { isAbove in
                 guard let isAbove, hasContentAboveViewport != isAbove else { return }
                 withoutAnimation { hasContentAboveViewport = isAbove }
-            }
-            .onPreferenceChange(QuickInputHistoryContentBelowKey.self) { isBelow in
-                guard let isBelow, hasContentBelowViewport != isBelow else { return }
-                withoutAnimation { hasContentBelowViewport = isBelow }
-            }
-            .onPreferenceChange(QuickInputHistoryTrailingTurnHeightKey.self) { height in
-                guard let height, abs(trailingTurnHeight - height) > 0.5 else { return }
-                trailingTurnHeight = height
-                viewModel.onFittingSizeChanged()
             }
         }
     }
@@ -791,7 +709,7 @@ private struct QuickInputHistoryCardBackground: View {
                 .opacity(mode == .solid ? 1 : 0)
         }
         // Keep the transition scoped to chrome so a scroll never animates the
-        // card's height, rows, or viewport fades. Solid-only direction: the
+        // card's rows or its top fade. Solid-only direction: the
         // reset to lightweight must be instant (see the dissolve mask note).
         .animation(
             mode == .solid
@@ -832,31 +750,13 @@ private struct QuickInputHistoryCardBackground: View {
     }
 }
 
-// Each of these keys has one reporter. The views beside it take part with the
-// default, and `value = nextValue()` lets that default replace what was reported.
-
-/// Transcript content lies above the scroll viewport.
+/// Transcript content lies above the scroll viewport. The key has one
+/// reporter; the views beside it take part with the default, and
+/// `value = nextValue()` would let that default replace what was reported.
 private struct QuickInputHistoryContentAboveKey: PreferenceKey {
     static var defaultValue: Bool?
 
     static func reduce(value: inout Bool?, nextValue: () -> Bool?) {
-        value = nextValue() ?? value
-    }
-}
-
-/// Transcript content lies below the scroll viewport.
-private struct QuickInputHistoryContentBelowKey: PreferenceKey {
-    static var defaultValue: Bool?
-
-    static func reduce(value: inout Bool?, nextValue: () -> Bool?) {
-        value = nextValue() ?? value
-    }
-}
-
-private struct QuickInputHistoryTrailingTurnHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat?
-
-    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
         value = nextValue() ?? value
     }
 }

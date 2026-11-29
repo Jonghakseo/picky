@@ -15,7 +15,9 @@ import CoreGraphics
 /// scrolling up reaches earlier turns in the same scroll view.
 enum QuickInputHistoryPolicy {
     /// One user turn + roughly four assistant text lines; kept intentionally
-    /// compact so the card reads as a peek, not a chat window.
+    /// compact so the card reads as a peek, not a chat window. The card is
+    /// this tall whatever the transcript holds; only the room on the display
+    /// makes it shorter.
     static let defaultCardHeight: CGFloat = 148
     /// The history card must never claim more than this fraction of a screen.
     static let maximumScreenHeightFraction: CGFloat = 0.45
@@ -78,16 +80,6 @@ enum QuickInputHistoryPolicy {
     static func scrollHeightLimit(cardHeightLimit: CGFloat) -> CGFloat? {
         guard cardHeightLimit >= minimumCardHeight else { return nil }
         return cardHeightLimit - cardVerticalPadding
-    }
-
-    /// A gradient should only obscure the bottom edge while transcript content
-    /// remains below the scroll viewport. Both values are measured in the
-    /// scroll view's named coordinate space.
-    static func hasContentBelowViewport(
-        contentBottom: CGFloat,
-        viewportHeight: CGFloat
-    ) -> Bool {
-        contentBottom > viewportHeight + 0.5
     }
 
     static func effectiveBackgroundMode(

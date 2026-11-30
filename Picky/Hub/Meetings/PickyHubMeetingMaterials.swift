@@ -172,7 +172,8 @@ struct PickyHubMeetingMaterialsSection: View {
     @State private var writingID: String?
     @State private var textDraft = ""
     @State private var isSaving = false
-    @FocusState private var focus: Field?
+    /// The form's box that is to take the cursor.
+    @State private var focusRequest: Field?
     @Environment(\.openURL) private var openURL
 
     private enum Field: Hashable { case add, text }
@@ -342,13 +343,13 @@ struct PickyHubMeetingMaterialsSection: View {
     private func openAddForm() {
         addDraft = ""
         isAdding = true
-        focus = .add
+        focusRequest = .add
     }
 
     private func openTextForm(_ material: PickyMeetingMaterial) {
         textDraft = PickyHubMeetingMaterialsPresentation.hasUserText(material) ? (material.text ?? "") : ""
         writingID = material.id
-        focus = .text
+        focusRequest = .text
     }
 
     private var addForm: some View {
@@ -388,14 +389,10 @@ struct PickyHubMeetingMaterialsSection: View {
     }
 
     private func field(_ text: Binding<String>, placeholder: PickyL10nKey, focusedOn field: Field, onCancel: @escaping () -> Void) -> some View {
-        TextField(placeholder.resolved, text: text, axis: .vertical)
-            .lineLimit(2...10)
-            .textFieldStyle(.plain)
-            .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-            .foregroundColor(PickyHubTheme.Colors.textPrimary)
-            .focused($focus, equals: field)
-            .onExitCommand(perform: onCancel)
-            .pickyHubInputChrome(isFocused: focus == field, isMultiline: true)
+        PickyHubTextArea(
+            text: text, placeholder: placeholder.resolved, lines: 2...10, accessibilityLabel: placeholder.resolved,
+            focusRequest: Binding(get: { focusRequest == field }, set: { if !$0, focusRequest == field { focusRequest = nil } }),
+            onCancel: onCancel)
     }
 
     private func note(_ key: PickyL10nKey, isWarning: Bool) -> some View {

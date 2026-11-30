@@ -4,6 +4,8 @@
 //
 
 import AppKit
+import Combine
+import SwiftUI
 import Testing
 @testable import Picky
 
@@ -25,6 +27,56 @@ struct PickyIMETextViewTests {
             bindingText: "new",
             hasMarkedText: false
         ) == true)
+    }
+
+    /// Setting the font or the color of a text view rewrites the attributes of all its text, which is then laid out again from the
+    /// start. An editor holding a long pasted text must not pay that for every update of the view around it.
+    @Test func updateWithTheSameFontAndColorLeavesTheTextLayoutAlone() throws {
+        final class Model: ObservableObject {
+            @Published var text = String(repeating: "A long pasted note that wraps over many lines. ", count: 40)
+            @Published var tick = 0
+            @Published var fontSize: CGFloat = 13
+        }
+        struct Harness: View {
+            @ObservedObject var model: Model
+            var body: some View {
+                // The height callback is what every caller that grows with its text passes; with it SwiftUI updates the editor
+                // on each pass of the view around it.
+                PickyIMETextView(
+                    text: $model.text, font: .systemFont(ofSize: model.fontSize), textColor: .labelColor, onMeasuredContentHeight: { _ in })
+                    .frame(width: 300, height: 120)
+                    .accessibilityValue(Text(verbatim: "\(model.tick)"))
+            }
+        }
+        final class Invalidations: NSObject, NSLayoutManagerDelegate {
+            var count = 0
+            func layoutManagerDidInvalidateLayout(_ sender: NSLayoutManager) { count += 1 }
+        }
+        let model = Model()
+        let host = NSHostingView(rootView: Harness(model: model))
+        host.frame = NSRect(x: 0, y: 0, width: 300, height: 120)
+        func settle() {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+            host.layoutSubtreeIfNeeded()
+        }
+        settle()
+        func textViews(in view: NSView) -> [PickyIMENSTextView] {
+            ((view as? PickyIMENSTextView).map { [$0] } ?? []) + view.subviews.flatMap { textViews(in: $0) }
+        }
+        let textView = try #require(textViews(in: host).first)
+        let invalidations = Invalidations()
+        textView.layoutManager?.delegate = invalidations
+
+        for _ in 0..<3 {
+            model.tick += 1
+            settle()
+        }
+        #expect(invalidations.count == 0)
+
+        model.fontSize = 15
+        settle()
+        #expect(invalidations.count > 0, "A new font is still applied")
+        #expect(textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == .systemFont(ofSize: 15))
     }
 
     @Test func editorsKeepUndoHistoriesIndependentInsideTheSameWindow() throws {

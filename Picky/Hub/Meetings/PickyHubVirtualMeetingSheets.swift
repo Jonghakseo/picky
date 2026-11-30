@@ -22,8 +22,9 @@ struct PickyHubVirtualMeetingStartSheet: View {
     let onCancel: () -> Void
     let onStart: (PickyHubVirtualMeetingPresentation.StartArguments) -> Void
     @FocusState private var focus: Field?
+    @State private var focusesDescription = false
 
-    private enum Field: Hashable { case agenda, description, name, context }
+    private enum Field: Hashable { case agenda }
 
     private var arguments: PickyHubVirtualMeetingPresentation.StartArguments? {
         draft.arguments(personas: personas, handsFreeAvailable: handsFreeAvailable)
@@ -41,9 +42,9 @@ struct PickyHubVirtualMeetingStartSheet: View {
             personaSection
             if draft.choice == .custom { customPersona }
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.sheet.context"), hint: L10n.t("hub.meetings.virtual.sheet.context.hint")) {
-                PickyHubVirtualMeetingTextArea(
+                PickyHubTextArea(
                     text: $draft.context, placeholder: L10n.t("hub.meetings.virtual.sheet.context.placeholder"), lines: 2...6,
-                    accessibilityLabel: L10n.t("hub.meetings.virtual.sheet.context"), focus: $focus, field: .context)
+                    accessibilityLabel: L10n.t("hub.meetings.virtual.sheet.context"))
                 PickyHubVirtualMeetingLimitLine(text: draft.context, field: .context)
             }
             PickyHubVaultField(
@@ -98,7 +99,7 @@ struct PickyHubVirtualMeetingStartSheet: View {
                     isSelected: draft.choice == .custom
                 ) {
                     draft.choice = .custom
-                    focus = .description
+                    focusesDescription = true
                 }
             }
             if let line = PickyHubVirtualMeetingPresentation.choiceLine(draft.choice, personas: personas) {
@@ -122,9 +123,9 @@ struct PickyHubVirtualMeetingStartSheet: View {
     private func customPersonaFields(limitLine: String?, saves: Bool) -> some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.description"), hint: L10n.t("hub.meetings.virtual.persona.description.hint")) {
-                PickyHubVirtualMeetingTextArea(
-                    text: $draft.customDescription, placeholder: "", lines: 3...6,
-                    accessibilityLabel: L10n.t("hub.meetings.virtual.persona.description"), focus: $focus, field: .description)
+                PickyHubTextArea(
+                    text: $draft.customDescription, lines: 3...6,
+                    accessibilityLabel: L10n.t("hub.meetings.virtual.persona.description"), focusRequest: $focusesDescription)
                 PickyHubVirtualMeetingLimitLine(text: draft.customDescription, field: .personaDescription)
             }
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
@@ -232,7 +233,8 @@ struct PickyHubVirtualMeetingReasonLine: View {
     }
 }
 
-/// A text box of the virtual meeting dialogs: grows with what is written, in the Hub's input chrome.
+/// A text box of the virtual meeting dialogs for a short text (an agenda, a name): grows with what is written, in the Hub's input
+/// chrome. Text that can run long goes in `PickyHubTextArea`.
 struct PickyHubVirtualMeetingTextArea<Field: Hashable>: View {
     @Binding var text: String
     let placeholder: String
@@ -351,8 +353,9 @@ struct PickyHubMeetingPersonaEditorSheet: View {
     @State private var isSaving = false
     @State private var failed = false
     @FocusState private var focus: Field?
+    @State private var focusesDescription = false
 
-    private enum Field: Hashable { case name, description, feedback }
+    private enum Field: Hashable { case name }
 
     init(
         persona: PickyMeetingPersona?, onCancel: @escaping () -> Void, onSave: @escaping (PickyMeetingPersonaInput) async -> Bool,
@@ -381,9 +384,9 @@ struct PickyHubMeetingPersonaEditorSheet: View {
                 PickyHubVirtualMeetingLimitLine(text: name, field: .personaName)
             }
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.description"), hint: L10n.t("hub.meetings.virtual.persona.description.hint")) {
-                PickyHubVirtualMeetingTextArea(
-                    text: $description, placeholder: "", lines: 3...8,
-                    accessibilityLabel: L10n.t("hub.meetings.virtual.persona.description"), focus: $focus, field: .description)
+                PickyHubTextArea(
+                    text: $description, lines: 3...8,
+                    accessibilityLabel: L10n.t("hub.meetings.virtual.persona.description"), focusRequest: $focusesDescription)
                 PickyHubVirtualMeetingLimitLine(text: description, field: .personaDescription)
             }
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.opens"), hint: L10n.t("hub.meetings.virtual.persona.opens.hint")) {
@@ -395,9 +398,7 @@ struct PickyHubMeetingPersonaEditorSheet: View {
                     selection: $opens, accessibilityLabel: L10n.t("hub.meetings.virtual.persona.opens"))
             }
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.feedback"), hint: L10n.t("hub.meetings.virtual.persona.feedback.hint")) {
-                PickyHubVirtualMeetingTextArea(
-                    text: $feedback, placeholder: "", lines: 2...6,
-                    accessibilityLabel: L10n.t("hub.meetings.virtual.persona.feedback"), focus: $focus, field: .feedback)
+                PickyHubTextArea(text: $feedback, lines: 2...6, accessibilityLabel: L10n.t("hub.meetings.virtual.persona.feedback"))
                 PickyHubVirtualMeetingLimitLine(text: feedback, field: .personaFeedback)
             }
             if failed {
@@ -416,7 +417,9 @@ struct PickyHubMeetingPersonaEditorSheet: View {
             }
         }
         .padding(PickyHubTheme.Spacing.cardInset)
-        .onAppear { focus = persona == nil ? .name : .description }
+        .onAppear {
+            if persona == nil { focus = .name } else { focusesDescription = true }
+        }
     }
 
     private func save() {

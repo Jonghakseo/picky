@@ -4,6 +4,7 @@
 //
 
 import AppKit
+import Combine
 import SwiftUI
 import Testing
 @testable import Picky
@@ -30,6 +31,69 @@ struct PickyHubModalTests {
         #expect(button.accessibilityLabel() == L10n.t("common.close"))
         #expect(button.bounds.width >= 24 && button.bounds.height >= PickyHubTheme.Control.minimumHeight)
         #expect(button.isEnabled)
+    }
+
+    /// After every change the window asks its root for its smallest, ideal, and largest size. A dialog that does not fit the
+    /// smallest window used to be measured for each, and `ViewThatFits` then built its scrolling copy and threw it away again:
+    /// every text box in the dialog was made anew on every keystroke.
+    @Test func dialogIsBuiltOnceHoweverOftenItsContentChanges() throws {
+        final class Counter {
+            var made = 0
+        }
+        final class Model: ObservableObject {
+            @Published var text = ""
+        }
+        struct Probe: NSViewRepresentable {
+            let counter: Counter
+            func makeNSView(context: Context) -> NSView {
+                counter.made += 1
+                return NSView()
+            }
+            func updateNSView(_ view: NSView, context: Context) {}
+        }
+        struct Dialog: View {
+            @ObservedObject var model: Model
+            let counter: Counter
+            var body: some View {
+                VStack {
+                    Text(verbatim: model.text)
+                    Probe(counter: counter).frame(height: 40)
+                    // Taller than the smallest Hub window leaves room for, shorter than the window it is shown in.
+                    Color.clear.frame(height: PickyHubTheme.Layout.minimumWindowSize.height)
+                }
+            }
+        }
+        let modalHost = PickyHubModalHost()
+        let counter = Counter()
+        let model = Model()
+        let minimum = PickyHubTheme.Layout.minimumWindowSize
+        let root = PickyHubModalOverlay(host: modalHost) { Color.clear }
+            .frame(minWidth: minimum.width, minHeight: minimum.height)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1020, height: minimum.height + 300), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: root)
+        host.frame = window.contentView!.bounds
+        host.autoresizingMask = [.width, .height]
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        func settle() {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+            window.updateConstraintsIfNeeded()
+            window.layoutIfNeeded()
+        }
+        modalHost.present(width: 400, accessibilityLabel: "Dialog") { Dialog(model: model, counter: counter) }
+        for _ in 0..<5 { settle() }
+        #expect(counter.made == 1)
+
+        for index in 0..<5 {
+            model.text = "typed \(index)"
+            settle()
+        }
+        #expect(counter.made == 1)
     }
 
     @Test func dismissalCompletesOnceWithoutAViewLifecycleCallback() async {

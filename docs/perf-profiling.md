@@ -693,6 +693,54 @@ copies to 1.2 ms.
 - Mounting every row of a list multiplies this pass; prefer lazy stacks for
   lists of buttons.
 
+## Case study: 2026-11 long pasted text in a Hub dialog
+
+A user pasted 1,918 characters into "미리 알려 줄 것" of the virtual meeting
+start sheet (0.23.8, macOS 26.7.2). Every keystroke in any box of the sheet
+then froze the Hub for 1.2 to 2.8 s, and pressing "대화 시작" for 17 s. The
+watchdog's stall stacks had 57 of 59 samples in one path: SwiftUI
+`PlatformTextFieldAdaptor._overrideSizeThatFits` →
+`-[NSTextFieldCell cellSizeForBounds:]` → `boundingRectWithSize` →
+`CTLineCreateWithAttributedString`. Three things multiplied:
+
+- `TextField(axis: .vertical)` is an `NSTextField`. Each time SwiftUI asks its
+  size it typesets its whole string, whatever its line limit. On this Mac
+  (macOS 27.0.1) one measure of that text takes about 3 ms; each call path in
+  the user's `sample` held about 120 ms.
+- The Hub window's `NSHostingView` keeps the default sizing options, so after
+  every change it asks the root for its smallest, ideal, and largest size on
+  top of the layout itself. The dialog sat in a `ZStack` with the window's
+  content and was measured for each: 6 whole-text measures per keystroke in
+  another box, 7 for one in the box itself.
+- At the smallest window size the sheet with a six-line box does not fit, so
+  `ViewThatFits` in `PickyHubModalOverlay` built its scrolling copy of the
+  whole dialog, measured it, and threw it away: 2 to 4 text boxes made per
+  keystroke.
+
+Measured with the production sheet mounted as the Hub mounts it (Debug build,
+unshown window, median of 12 keystrokes, 1,918 characters): typing in the
+agenda 32.6 ms → 3.8 ms, typing in the long box 28.7 ms → 5.9 ms, and both
+counts above → 0. The time no longer grows with the text (4,000 characters:
+52.9 ms → 4.6 ms).
+
+- Text the user may paste goes in `PickyHubTextArea`, a text view
+  (`PickyIMETextView` with `fittingHeight`): it lays out the paragraph that
+  changed and answers its size from that layout.
+- `PickyIMETextView` applies its font and color only when they change. Setting
+  either rewrites the attributes of the whole text, which was then laid out
+  again on every SwiftUI update (3.7 ms per set for 1,974 characters).
+- `PickyHubModalOverlay` draws the dialog as an overlay of the window's
+  content, so the window's sizing passes no longer reach it
+  (`PickyHubModalTests.dialogIsBuiltOnceHoweverOftenItsContentChanges`).
+- A probe of a Hub dialog must mount the root with a minimum size in a hosting
+  view with the default sizing options. With a fixed-size root the same sheet
+  measured 4 ms per keystroke before the fix and showed nothing.
+- Known limits: in a window too short for the dialog, `ViewThatFits` still
+  builds and drops the copy that does not fit on each pass. The other vertical
+  text fields of the Hub (briefing instructions, memory cleanup rules, STT
+  vocabulary) are unchanged. The measurements are from macOS 27; the fix was
+  not run on macOS 26.
+
 ## Case study: 2026-11 Vault list
 
 A Chrome import puts hundreds of logins on the Vault page, so its list was

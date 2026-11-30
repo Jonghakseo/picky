@@ -160,11 +160,17 @@ struct PickyHubModalOverlay<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
-            content()
-                .disabled(host.renderedPresentation != nil)
-                .accessibilityHidden(host.renderedPresentation != nil)
+        content()
+            .disabled(host.renderedPresentation != nil)
+            .accessibilityHidden(host.renderedPresentation != nil)
+            // Over the window, not beside its content in a stack: after every change the window asks its root for its smallest,
+            // ideal, and largest size, and a stack would measure the dialog for each. At the smallest size a tall dialog does not
+            // fit, so `ViewThatFits` built its scrolling copy, text boxes included, and threw it away again on every keystroke.
+            .overlay { dialog }
+    }
 
+    private var dialog: some View {
+        ZStack {
             if let presentation = host.renderedPresentation {
                 PickyHubTheme.Colors.modalBackdrop
                     .ignoresSafeArea()

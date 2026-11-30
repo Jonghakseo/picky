@@ -42,6 +42,8 @@ struct PickyIMETextView: NSViewRepresentable {
     var isEditable: Bool = true
     var font: NSFont
     var textColor: NSColor
+    /// The caret's color; the text's own color when nil.
+    var insertionPointColor: NSColor? = nil
     var textContainerInsetHeight: CGFloat = 2
     var showsVerticalScroller: Bool = true
     var selectionOverride: Binding<NSRange?>? = nil
@@ -49,6 +51,9 @@ struct PickyIMETextView: NSViewRepresentable {
     var temporaryHighlightColor: NSColor? = nil
     var onSelectionChange: ((NSRange) -> Void)?
     var onMeasuredContentHeight: ((CGFloat) -> Void)?
+    /// Opt-in: the editor tells SwiftUI its own height, the height of its text kept within these bounds, so it grows with the
+    /// text and scrolls past the upper bound. The caller sets no height.
+    var fittingHeight: ClosedRange<CGFloat>? = nil
     var onInputChange: ((PickyIMETextInput) -> Void)?
     var onMarkedTextChange: ((Bool) -> Void)?
     /// Opts submit-style editors into treating the newline command forwarded by
@@ -59,6 +64,8 @@ struct PickyIMETextView: NSViewRepresentable {
     var onUpArrow: ((NSEvent.ModifierFlags) -> Bool)?
     var onDownArrow: ((NSEvent.ModifierFlags) -> Bool)?
     var onTab: ((NSEvent.ModifierFlags) -> Bool)?
+    /// Opt-in, in place of `onReturn` and `onTab`: Return and Tab answer as in a text field of a form (`PickyFormFieldKeys`).
+    var formFieldKeys: Bool = false
     var onEscape: (() -> Bool)?
     var onControlP: ((_ shiftPressed: Bool) -> Void)?
     /// Opt-in Command-D action, used only by the Pickle composer for dictation.
@@ -98,6 +105,11 @@ struct PickyIMETextView: NSViewRepresentable {
         let textView = PickyIMENSTextView()
         textView.delegate = context.coordinator
         textView.string = text
+        if fittingHeight != nil {
+            // A text view keeps its insertion point in sight while it is resized, and that starts after the text: a box whose
+            // text is longer than its room would open scrolled to the end.
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+        }
         textView.drawsBackground = false
         textView.isRichText = false
         textView.importsGraphics = false
@@ -118,7 +130,7 @@ struct PickyIMETextView: NSViewRepresentable {
 
         configureCallbacks(on: textView, context: context)
         scrollView.documentView = textView
-        applyConfiguration(to: textView)
+        applyConfiguration(to: textView, coordinator: context.coordinator)
         applyTemporaryHighlight(to: textView)
         context.coordinator.measure(textView: textView)
         return scrollView
@@ -140,6 +152,9 @@ struct PickyIMETextView: NSViewRepresentable {
             hasMarkedText: textView.hasMarkedText()
         ) {
             textView.replaceTextFromBinding(text)
+            // Replacing the whole text can drop its attributes, so the font and the color are applied again.
+            context.coordinator.appliedFont = nil
+            context.coordinator.appliedTextColor = nil
         }
 
         if let selectionOverride, let override = selectionOverride.wrappedValue, !textView.hasMarkedText() {
@@ -153,7 +168,7 @@ struct PickyIMETextView: NSViewRepresentable {
         }
 
         configureCallbacks(on: textView, context: context)
-        applyConfiguration(to: textView)
+        applyConfiguration(to: textView, coordinator: context.coordinator)
         applyTemporaryHighlight(to: textView)
 
         if isFocused?.wrappedValue == true, textView.window?.firstResponder !== textView {
@@ -162,6 +177,21 @@ struct PickyIMETextView: NSViewRepresentable {
             textView.window?.makeFirstResponder(nil)
         }
         context.coordinator.measure(textView: textView)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView scrollView: NSScrollView, context: Context) -> CGSize? {
+        guard let fittingHeight, let textView = scrollView.documentView as? PickyIMENSTextView,
+              let layoutManager = textView.layoutManager, let textContainer = textView.textContainer else { return nil }
+        // Until SwiftUI places the editor it has no width, and its text would be measured as lines that never wrap: it gets the
+        // width it is about to have.
+        if scrollView.frame.width < 1, let width = proposal.width, width.isFinite, width >= 1 {
+            scrollView.setFrameSize(NSSize(width: width, height: max(scrollView.frame.height, 1)))
+        }
+        layoutManager.ensureLayout(for: textContainer)
+        let contentHeight = layoutManager.usedRect(for: textContainer).height + textView.textContainerInset.height * 2
+        return CGSize(
+            width: proposal.replacingUnspecifiedDimensions().width,
+            height: min(max(contentHeight, fittingHeight.lowerBound), fittingHeight.upperBound))
     }
 
     static func dismantleNSView(_ scrollView: NSScrollView, coordinator: Coordinator) {
@@ -188,10 +218,15 @@ struct PickyIMETextView: NSViewRepresentable {
             coordinator?.scheduleInputChange(from: textView)
         }
         textView.routesMarkedTextReturnToReturnHandler = routesMarkedTextReturnToReturnHandler
-        textView.onReturn = onReturn
+        if formFieldKeys {
+            textView.onReturn = { [weak textView] modifiers in PickyFormFieldKeys.handleReturn(modifiers, in: textView) }
+            textView.onTab = { [weak textView] modifiers in PickyFormFieldKeys.handleTab(modifiers, in: textView) }
+        } else {
+            textView.onReturn = onReturn
+            textView.onTab = onTab
+        }
         textView.onUpArrow = onUpArrow
         textView.onDownArrow = onDownArrow
-        textView.onTab = onTab
         textView.onEscape = onEscape
         textView.onControlP = onControlP
         textView.onCommandD = onCommandD
@@ -206,10 +241,18 @@ struct PickyIMETextView: NSViewRepresentable {
         )
     }
 
-    private func applyConfiguration(to textView: PickyIMENSTextView) {
-        textView.font = font
-        textView.textColor = textColor
-        textView.insertionPointColor = textColor
+    private func applyConfiguration(to textView: PickyIMENSTextView, coordinator: Coordinator) {
+        // Setting either rewrites the attributes of the whole text, which is then laid out again from the start, so only a
+        // change is applied.
+        if coordinator.appliedFont != font {
+            textView.font = font
+            coordinator.appliedFont = font
+        }
+        if coordinator.appliedTextColor != textColor {
+            textView.textColor = textColor
+            coordinator.appliedTextColor = textColor
+        }
+        textView.insertionPointColor = insertionPointColor ?? textColor
         textView.isEditable = isEditable
         textView.isSelectable = true
         textView.textContainerInset = NSSize(width: 0, height: textContainerInsetHeight)
@@ -222,6 +265,8 @@ struct PickyIMETextView: NSViewRepresentable {
         var onSelectionChange: ((NSRange) -> Void)?
         var onMeasuredContentHeight: ((CGFloat) -> Void)?
         var onInputChange: ((PickyIMETextInput) -> Void)?
+        var appliedFont: NSFont?
+        var appliedTextColor: NSColor?
         private var lastReportedContentHeight: CGFloat = 0
         private var inputChangeScheduled = false
 
@@ -310,6 +355,39 @@ struct PickyIMETextView: NSViewRepresentable {
                 onMeasuredContentHeight(contentHeight)
             }
         }
+    }
+}
+
+/// What Return and Tab do in a text view that stands among a form's text fields, so the two kinds of box answer alike.
+enum PickyFormFieldKeys {
+    enum ReturnAction: Equatable { case defaultButton, newLine, nothing }
+
+    /// Return by itself (the keypad's Enter too) goes to the form's default button and Option-Return starts a line. With any
+    /// other modifier Return does nothing, as in a text field.
+    static func returnAction(_ modifiers: NSEvent.ModifierFlags) -> ReturnAction {
+        let held = modifiers.intersection([.option, .shift, .command, .control])
+        if held.isEmpty { return .defaultButton }
+        return held == .option ? .newLine : .nothing
+    }
+
+    /// True when the key is taken; false leaves it to the text view, which starts a line.
+    static func handleReturn(_ modifiers: NSEvent.ModifierFlags, in textView: NSTextView?) -> Bool {
+        switch returnAction(modifiers) {
+        case .newLine: return false
+        case .nothing: return true
+        case .defaultButton:
+            // What a text field does with Return: the window's key equivalents get the key, which is where a default button listens.
+            if let window = textView?.window, let event = window.currentEvent, event.type == .keyDown {
+                _ = window.performKeyEquivalent(with: event)
+            }
+            return true
+        }
+    }
+
+    static func handleTab(_ modifiers: NSEvent.ModifierFlags, in textView: NSTextView?) -> Bool {
+        guard let textView, let window = textView.window else { return false }
+        if modifiers.contains(.shift) { window.selectPreviousKeyView(textView) } else { window.selectNextKeyView(textView) }
+        return true
     }
 }
 

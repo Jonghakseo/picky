@@ -226,9 +226,13 @@ enum PickyBackgroundWorkFooterPresentation {
             guard let status = canonicalStatus(summary, awaitingResume: awaitingResume) else { return nil }
             return PickyBackgroundWorkFooterModel(groups: [], status: status, note: .detailUnavailable)
         }
-        let roots = PickyAsyncTaskShelfPresentation.roots(in: value).filter { isCurrent($0, in: value) }
+        // Settled history must not reappear because unrelated work later needed attention,
+        // so only roots with unfinished work or an unresolved result make the footer.
+        let index = PickyAsyncTaskRootIndex(value)
+        let roots = PickyAsyncTaskShelfPresentation.rankedRoots(in: value, index: index)
+            .filter(\.isCurrent).map(\.task)
         let resolvedRuns = roots.contains { subagentKinds.contains($0.kind) } ? runs() : []
-        let groups = roots.map { group($0, in: value, runs: resolvedRuns, summary: summary,
+        let groups = roots.map { group($0, in: index, runs: resolvedRuns, summary: summary,
                                       runtimeInstanceId: runtimeInstanceId, awaitingResume: awaitingResume) }
         let footerNote = note(for: groups, summary: summary)
         let progress = status(for: groups)
@@ -238,16 +242,6 @@ enum PickyBackgroundWorkFooterPresentation {
         guard let status = merge(canonical, progress)
                 ?? canonicalStatus(summary, awaitingResume: awaitingResume) else { return nil }
         return PickyBackgroundWorkFooterModel(groups: groups, status: status, note: footerNote)
-    }
-
-    /// A root belongs to the current work only while something of its own is
-    /// unfinished or its result is still unresolved. Settled history must not
-    /// reappear because unrelated work later needed attention.
-    private static func isCurrent(_ root: PickyAsyncTask, in detail: PickyAsyncTaskDetail) -> Bool {
-        let members = PickyAsyncTaskShelfPresentation.members(of: root, in: detail)
-        if members.contains(where: hasWork) { return true }
-        let tickets = PickyAsyncTaskShelfPresentation.tickets(for: root, in: detail)
-        return tickets.contains { $0.state != .handled && $0.state != .suppressed }
     }
 
     /// A cancelled response can leave model-bound results that no turn will consume.
@@ -263,16 +257,11 @@ enum PickyBackgroundWorkFooterPresentation {
             && summary.attentionCount == 0 && summary.uncertainExecutionCount == 0
     }
 
-    private static func hasWork(_ task: PickyAsyncTask) -> Bool {
-        task.presence != .settled || [.queued, .running, .cancelling].contains(task.execution)
-            || [.reserved, .approved].contains(task.registration)
-    }
-
-    private static func group(_ root: PickyAsyncTask, in detail: PickyAsyncTaskDetail,
+    private static func group(_ root: PickyAsyncTask, in index: PickyAsyncTaskRootIndex,
                               runs: [PickySubagentRun], summary: PickyAsyncWorkSummary,
                               runtimeInstanceId: String?, awaitingResume: Bool) -> PickyBackgroundWorkGroup {
         let isSubagent = subagentKinds.contains(root.kind)
-        let children = PickyAsyncTaskShelfPresentation.members(of: root, in: detail)
+        let children = index.members(of: root)
             .filter { $0.taskId != root.taskId }
             .map { child -> PickyBackgroundWorkRow in
                 let run = isSubagent ? subagentRun(for: child, root: root, runs: runs) : nil
@@ -299,7 +288,7 @@ enum PickyBackgroundWorkFooterPresentation {
                 ? timing(for: root, run: nil, state: rootState, presence: root.presence) : .none,
             children: children,
             result: PickyBackgroundWorkResult(
-                tickets: PickyAsyncTaskShelfPresentation.tickets(for: root, in: detail))
+                tickets: index.tickets(for: root))
                 .map { $0 == .pending && awaitingResume ? .awaitingResume : $0 })
     }
 

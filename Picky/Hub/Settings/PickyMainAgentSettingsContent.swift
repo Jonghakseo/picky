@@ -267,13 +267,13 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         }
     }
 
-    /// Memory cleanup's model. Unset (and the preset) follows the Task fast level, which the
+    /// Memory cleanup's model. Unset (and the preset) follows the Task balanced level, which the
     /// option names; Pi's own default model is never used for it.
     private var memoryCleanupModelRow: some View {
-        let chosenFast = taskModelPresets[.fast].modelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fastPattern = chosenFast.isEmpty ? automaticTaskModels?[.fast]?.pattern : chosenFast
-        let presetTitle = fastPattern.map { L10n.t("settings.models.memoryCleanup.taskFastValue", $0) }
-            ?? L10n.t("settings.models.memoryCleanup.taskFast")
+        let chosenBalanced = taskModelPresets[.balanced].modelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        let balancedPattern = chosenBalanced.isEmpty ? automaticTaskModels?[.balanced]?.pattern : chosenBalanced
+        let presetTitle = balancedPattern.map { L10n.t("settings.models.memoryCleanup.taskBalancedValue", $0) }
+            ?? L10n.t("settings.models.memoryCleanup.taskBalanced")
         return PickyHubSettingsRow(
             titleText: Text(l10n: "settings.models.memoryCleanup"),
             detailText: Text(l10n: "settings.models.memoryCleanup.detail"),

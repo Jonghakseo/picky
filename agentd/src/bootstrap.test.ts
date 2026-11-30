@@ -578,12 +578,17 @@ describe("composeAgentdServices", () => {
 
 describe("memoryCleanupModel", () => {
   const settings = (model: string) => ({ snapshot: () => ({ settings: { "memory.cleanupModel": model } }) }) as never;
-  const tasks = (fast?: { provider: string; model: string; thinking: "low" }) => ({ evaluation: { fastSelection: () => fast } });
+  type Selection = { provider: string; model: string; thinking: "low" | "medium" };
+  const tasks = (tiers?: { fast: Selection; balanced: Selection; powerful: Selection }) => ({ evaluation: { tierSelections: () => tiers } }) as never;
 
-  it("follows the Task fast tier until a model is chosen in settings", () => {
-    const fast = { provider: "openai", model: "gpt-fast", thinking: "low" as const };
-    expect(memoryCleanupModel(settings(""), tasks(fast))).toEqual({ pattern: "openai/gpt-fast", thinking: "low" });
-    expect(memoryCleanupModel(settings(" anthropic/claude-x "), tasks(fast))).toEqual({ pattern: "anthropic/claude-x" });
+  it("follows the Task balanced tier until a model is chosen in settings", () => {
+    const tiers = {
+      fast: { provider: "openai", model: "gpt-fast", thinking: "low" as const },
+      balanced: { provider: "openai", model: "gpt-balanced", thinking: "medium" as const },
+      powerful: { provider: "openai", model: "gpt-powerful", thinking: "medium" as const },
+    };
+    expect(memoryCleanupModel(settings(""), tasks(tiers))).toEqual({ pattern: "openai/gpt-balanced", thinking: "medium" });
+    expect(memoryCleanupModel(settings(" anthropic/claude-x "), tasks(tiers))).toEqual({ pattern: "anthropic/claude-x" });
   });
 
   it("names no model at all, rather than Pi's default, before the main agent has a model", () => {

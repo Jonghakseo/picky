@@ -558,18 +558,18 @@ function createSubagentRoles(config: AgentdConfig, mainTasks: MainTaskBundle | u
 }
 
 /**
- * The model cleanup runs with: the one chosen in Picky's settings, or else the Task fast tier's model and thinking
+ * The model cleanup runs with: the one chosen in Picky's settings, or else the Task balanced tier's model and thinking
  * level. Never Pi's default model, which follows Pi's own settings rather than Picky's.
  */
 export function memoryCleanupModel(
   coreSettings: Pick<CoreSettingsStore, "snapshot"> | undefined,
-  mainTasks: { evaluation: Pick<MainTaskEvaluationContext, "fastSelection"> } | undefined,
+  mainTasks: { evaluation: Pick<MainTaskEvaluationContext, "tierSelections"> } | undefined,
 ): TextCompletionModelChoice {
   const chosen = coreSettings?.snapshot().settings["memory.cleanupModel"].trim();
   if (chosen) return { pattern: chosen };
-  const fast = mainTasks?.evaluation.fastSelection();
-  if (!fast) throw new Error("Picky's main model is not ready yet, so the Task fast model for memory cleanup is unknown. Try again after the main agent starts.");
-  return { pattern: `${fast.provider}/${fast.model}`, thinking: fast.thinking };
+  const balanced = mainTasks?.evaluation.tierSelections()?.balanced;
+  if (!balanced) throw new Error("Picky's main model is not ready yet, so the Task balanced model for memory cleanup is unknown. Try again after the main agent starts.");
+  return { pattern: `${balanced.provider}/${balanced.model}`, thinking: balanced.thinking };
 }
 
 

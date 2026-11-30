@@ -815,6 +815,39 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
 - lockfile 변화는 Pi 계열 패키지 9개와 그 의존성 `openai`, `@google/genai`, `undici`다.
 - async task 특성 테스트의 SDK 버전 가드를 `1.6.0`으로 바꾼다. 기대 동작은 그대로다.
 
+### 1.6.0 -> 1.7.0
+
+2026-11-30. 공식 근거: [Pi CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md)의
+1.6.1과 1.7.0. `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다. Picky 코드의 필수 수정은 없다.
+
+- Breaking(1.6.1): `showCacheMissNotices`와 `SettingsManager.getShowCacheMissNotices()`/`setShowCacheMissNotices()`가
+  `notices.*` 네 설정으로 바뀌었다. Breaking(1.7.0): 설치 telemetry(`enableInstallTelemetry`, `PI_TELEMETRY`)가
+  없어졌다. agentd, vendored provider, `pi-extensions/` 어디서도 이 이름을 쓰지 않는다.
+- `ctx.ui.select()`/`confirm()`/`input()`의 새 `blockedKind` 옵션은 터미널 program status(OSC 7501)용이다.
+  `extension-ui-bridge.ts`는 `signal`과 `timeout`만 읽으므로 무시된다.
+- bash 도구가 전체 출력 파일을 못 쓰면 크래시 대신 `fullOutputError`(details)와 `full_output_error`(구조화 출력)를
+  남긴다. Picky는 `fullOutputPath`만 읽어 `PickyToolCallCard.swift`와 `user-bash-format.ts`에 보여 주고, 저장에
+  성공하면 그 값은 그대로다. 실패 이유를 HUD에 보여 주는 것은 하지 않았다.
+- `getProviderAuthStatus()`가 실패하는 `!command` 키에 `{ configured: false, source: "stored" }`를 돌려준다.
+  `pi-oauth-service.ts`는 반환값을 그대로 넘기므로 수정만 상속한다.
+- `createAgentSessionServices()`가 잘못된 `models.json`을 `diagnostics` 경고로 돌려준다. Picky는 diagnostics를
+  `pi diagnostic:` 로그 줄로만 남긴다(`reportDiagnostics`).
+- `--agent-dir`과 OSC 7577 resume은 Pi가 출력하는 명령에만 붙는다. Picky의 "Copy resume command"는
+  `PickyPiTerminalCommand.makeCliResumeCommand`가 세션 파일 경로로 직접 만들므로 바뀌지 않는다.
+- `openai-codex`가 GPT-6 요청을 고른 thinking level과 상관없이 `medium`으로 시작하던 문제(#12361), GPT-6.2 WebSocket
+  만료 뒤 reasoning을 `prefix_mismatch`로 버리던 문제(#12367), 일시적 provider 실패 재시도 확대, 큰 세션 파일과
+  MCP 이벤트를 줄마다 다시 훑던 문제(#12224)는 코드 변경 없이 상속한다.
+- T3/T4 결합 지점: `pi-agent-core`의 `agent-loop.js`, `agent.js`는 1.6.0과 같다. `agent-session.js`는 bash 결과에
+  `fullOutputError`를 더한 한 줄, `session-manager.js`는 compaction 뒤 엔트리 복사와 줄 읽기 방식만 바뀌었다.
+  `docs/pickle-input-routing.md`가 "Pi 1.6.0 facts"로 기대는 큐 동작은 1.7.0에서도 그대로다.
+- 패치: `dist/core/tools/bash.js`와 `dist/core/auth-storage.js`가 바뀌어 `patches/pi-coding-agent@1.7.0.patch`로
+  다시 만들었다. 내용은 같다(cwd 검사 뒤 abort 재확인, MCP 로그인 `signal`, `auth.json` 경로 네 곳의
+  `PI_CODING_AGENT_AUTH_PATH`). 번들 청크는 `chunk-ARDROFM7.js`로 이름이 바뀌었다. 세 문제 모두 upstream에 그대로다.
+- `claudeCodeVersion`은 `2.1.322` 그대로라 `CLAUDE_USER_AGENT`를 바꾸지 않는다.
+- lockfile 변화는 Pi 계열 패키지 9개와 pi-ai가 고정한 `@google/genai` 3.6.1(2.32.0에서), `@aws-sdk/credential-provider-node`
+  3.972.82다. Picky는 둘 다 직접 쓰지 않는다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.7.0`으로 바꾼다. 기대 동작은 그대로다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

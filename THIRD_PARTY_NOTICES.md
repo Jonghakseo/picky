@@ -128,6 +128,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @aws-sdk/credential-provider-http | 3.972.73 | Apache-2.0 | agentd runtime |
 | @aws-sdk/credential-provider-ini | 3.973.16 | Apache-2.0 | agentd runtime |
 | @aws-sdk/credential-provider-login | 3.972.78 | Apache-2.0 | agentd runtime |
+| @aws-sdk/credential-provider-node | 3.972.82 | Apache-2.0 | agentd runtime |
 | @aws-sdk/credential-provider-node | 3.972.83 | Apache-2.0 | agentd runtime |
 | @aws-sdk/credential-provider-process | 3.972.71 | Apache-2.0 | agentd runtime |
 | @aws-sdk/credential-provider-sso | 3.973.15 | Apache-2.0 | agentd runtime |
@@ -143,15 +144,15 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @aws-sdk/xml-builder | 3.972.40 | Apache-2.0 | agentd runtime |
 | @aws/lambda-invoke-store | 0.3.0 | Apache-2.0 | agentd runtime |
 | @babel/runtime | 7.29.7 | MIT | agentd runtime |
-| @earendil-works/pi-agent-core | 1.6.0 | MIT | agentd runtime |
-| @earendil-works/pi-ai | 1.6.0 | MIT | agentd runtime |
-| @earendil-works/pi-codemode | 1.6.0 | MIT | agentd runtime |
-| @earendil-works/pi-coding-agent | 1.6.0 | MIT | agentd runtime |
-| @earendil-works/pi-mcp | 1.6.0 | MIT | agentd runtime |
-| @earendil-works/pi-schema | 1.6.0 | MIT | agentd runtime |
-| @earendil-works/pi-telemetry | 1.6.0 | MIT | agentd runtime |
-| @earendil-works/pi-tui | 1.6.0 | MIT | agentd runtime |
-| @google/genai | 2.32.0 | Apache-2.0 | agentd runtime |
+| @earendil-works/pi-agent-core | 1.7.0 | MIT | agentd runtime |
+| @earendil-works/pi-ai | 1.7.0 | MIT | agentd runtime |
+| @earendil-works/pi-codemode | 1.7.0 | MIT | agentd runtime |
+| @earendil-works/pi-coding-agent | 1.7.0 | MIT | agentd runtime |
+| @earendil-works/pi-mcp | 1.7.0 | MIT | agentd runtime |
+| @earendil-works/pi-schema | 1.7.0 | MIT | agentd runtime |
+| @earendil-works/pi-telemetry | 1.7.0 | MIT | agentd runtime |
+| @earendil-works/pi-tui | 1.7.0 | MIT | agentd runtime |
+| @google/genai | 3.6.1 | Apache-2.0 | agentd runtime |
 | @isaacs/nonrecursive-glob-match | 1.0.3 | BlueOak-1.0.0 | agentd runtime |
 | @preact/signals-core | 1.14.4 | MIT | phone web app bundle |
 | @preact/signals | 2.11.3 | MIT | phone web app bundle |

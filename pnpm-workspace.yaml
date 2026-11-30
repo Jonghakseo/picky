@@ -2,5 +2,5 @@ packages:
   - agentd
 
 patchedDependencies:
-  "@earendil-works/pi-coding-agent@1.6.0": patches/pi-coding-agent@1.6.0.patch
+  "@earendil-works/pi-coding-agent@1.7.0": patches/pi-coding-agent@1.7.0.patch
   chrome-devtools-mcp@1.12.0: patches/chrome-devtools-mcp@1.12.0.patch

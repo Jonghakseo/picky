@@ -29,6 +29,7 @@ const values: CoreSettingsValues = {
   "pickleAgent.autoName": true,
   "pickleAgent.autoNameModel": "",
   "pickleAgent.autoRoute": false,
+  "pickleAgent.autoRouteModel": "",
   "virtualMeeting.model": "",
 };
 const base = { protocolVersion: PROTOCOL_VERSION } as const;
@@ -92,7 +93,7 @@ describe("picky settings commands with daemon-owned core settings", () => {
     expect(entries.map((entry) => entry.key)).toEqual([
       "hud.dockVisible", "hud.dockSizePreset",
       "mainAgent.model", "mainAgent.thinkingLevel", "mainAgent.fastMode", "pickleAgent.model", "pickleAgent.thinkingLevel",
-      "pickleAgent.autoName", "pickleAgent.autoNameModel", "pickleAgent.autoRoute", "pickleAgent.defaultCwd",
+      "pickleAgent.autoName", "pickleAgent.autoNameModel", "pickleAgent.autoRoute", "pickleAgent.autoRouteModel", "pickleAgent.defaultCwd",
       "notifications.newPicklesNotifyMainOnCompletion", "notifications.newPicklesNotifyMacOSOnCompletion",
       "memory.cleanupModel", "meetingNotes.model", "virtualMeeting.model",
       "cursor.visible",
@@ -103,7 +104,7 @@ describe("picky settings commands with daemon-owned core settings", () => {
   it("still lists the core keys when the Picky app is not connected", async () => {
     const { handlers, acks } = await harness({ appConnected: false });
     await handlers.listPickySettings({ ...base, id: "c1", type: "listPickySettings" });
-    expect((acks[0]?.entries as unknown[]).length).toBe(14);
+    expect((acks[0]?.entries as unknown[]).length).toBe(15);
   });
 
   it("reads a core key from the daemon without asking the app, and other keys from the app", async () => {
@@ -178,7 +179,7 @@ describe("picky settings commands with daemon-owned core settings", () => {
     await handlers.listPickySettings({ ...base, id: "c2", type: "listPickySettings" });
 
     expect(acks[0]).toEqual({ key: "mainAgent.thinkingLevel", value: defaults["mainAgent.thinkingLevel"] });
-    expect((acks[1]?.entries as unknown[]).length).toBe(17);
+    expect((acks[1]?.entries as unknown[]).length).toBe(18);
     expect(appRequests.map((request) => request.action)).toEqual(["list"]);
   });
 

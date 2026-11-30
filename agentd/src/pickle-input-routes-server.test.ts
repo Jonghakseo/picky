@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { GatedPickleInputRoutes, pickleAutoRouteEnabled, RemotePickleInputRoutes } from "./features/pickle-input-routes/access.js";
+import { pickleInputRouteModel } from "./features/pickle-input-routes/model.js";
 import { PickleInputRouteService, type PickleInputRouteCompleter } from "./features/pickle-input-routes/service.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import { AgentdServer } from "./server.js";
@@ -71,5 +72,17 @@ describe("deciding how a message reaches a working Pickle", () => {
     await mkdir(join(root, "Core"), { recursive: true });
     await writeFile(join(root, "Core", "settings.json"), JSON.stringify({ schemaVersion: 1, revision: 1, settings: { "pickleAgent.autoRoute": true } }));
     await expect(gated.suggest("later, add docs", "")).resolves.toEqual({ route: "queue" });
+  });
+});
+
+describe("the model that decides auto delivery", () => {
+  const fastTier = { evaluation: { fastSelection: () => ({ provider: "openai-codex", model: "gpt-6-luna", thinking: "low" as const }) } };
+  const settings = (values: Record<string, string>) => ({ snapshot: () => ({ settings: values }) }) as never;
+
+  it("uses its own setting and never the model that names Pickles", () => {
+    const namingOnly = settings({ "pickleAgent.autoNameModel": "anthropic/claude-haiku-5-5", "pickleAgent.autoRouteModel": "" });
+    expect(pickleInputRouteModel(namingOnly, fastTier)).toEqual({ pattern: "openai-codex/gpt-6-luna", thinking: "minimal" });
+    const chosen = settings({ "pickleAgent.autoNameModel": "", "pickleAgent.autoRouteModel": " anthropic/claude-sonnet-5 " });
+    expect(pickleInputRouteModel(chosen, fastTier)).toEqual({ pattern: "anthropic/claude-sonnet-5", thinking: "minimal" });
   });
 });

@@ -48,6 +48,7 @@ import { pickleTitleModel } from "./features/pickle-titles/model.js";
 import { PickleTitleService } from "./features/pickle-titles/service.js";
 import { GatedPickleInputRoutes, LazyPickleInputRoutes, pickleAutoRouteEnabled, RemotePickleInputRoutes } from "./features/pickle-input-routes/access.js";
 import { PickleInputRouteService } from "./features/pickle-input-routes/service.js";
+import { pickleInputRouteModel } from "./features/pickle-input-routes/model.js";
 import { PickleInputRouter, pickleInputRouterPort } from "./application/pickle-input-router.js";
 import type { PickleInputRouteSource } from "./domain/pickle-input-route.js";
 import { loadBuiltinSubagentRoles } from "./features/subagents/builtin-roles.js";
@@ -510,14 +511,15 @@ function createPickleTitles(config: AgentdConfig, coreSettings: CoreSettingsStor
 
 /**
  * Primary daemon only, and never with the mock runtime: decides how a message sent to a working Pickle is delivered, for every
- * Pickle's daemon (`classifyPickleInput`). It uses the model that names Pickles: one word needs no reasoning.
+ * Pickle's daemon (`classifyPickleInput`), with its own model (`pickleAgent.autoRouteModel`, else the Task fast tier) and the
+ * least reasoning: one word needs none.
  */
 function createPickleInputRoutes(config: AgentdConfig, coreSettings: CoreSettingsStore | undefined, mainTasks: MainTaskBundle | undefined): PickleInputRouteService | undefined {
   if (config.mode !== "primary" || config.useMockRuntime) return undefined;
   return new PickleInputRouteService({
     completer: new PiTextCompleter({
       cwd: config.mainAgentCwd,
-      modelSelection: () => pickleTitleModel(coreSettings, mainTasks),
+      modelSelection: () => pickleInputRouteModel(coreSettings, mainTasks),
       onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
     }),
     enabled: () => coreSettings?.snapshot().settings["pickleAgent.autoRoute"] ?? false,

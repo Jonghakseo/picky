@@ -46,6 +46,7 @@ enum PickyCoreSettingsMapping {
         case .pickleAgentAutoName: .bool(settings.pickleAutoNameEnabled)
         case .pickleAgentAutoNameModel: .string(settings.pickleAutoNameModelPattern)
         case .pickleAgentAutoRoute: .bool(settings.pickleAutoRouteEnabled)
+        case .pickleAgentAutoRouteModel: .string(settings.pickleAutoRouteModelPattern)
         case .virtualMeetingModel: .string(settings.virtualMeetingModelPattern)
         }
     }
@@ -118,6 +119,7 @@ enum PickyCoreSettingsMapping {
             case (.pickleAgentAutoName, .bool(let enabled)): settings.pickleAutoNameEnabled = enabled
             case (.pickleAgentAutoNameModel, .string(let pattern)): settings.pickleAutoNameModelPattern = pattern
             case (.pickleAgentAutoRoute, .bool(let enabled)): settings.pickleAutoRouteEnabled = enabled
+            case (.pickleAgentAutoRouteModel, .string(let pattern)): settings.pickleAutoRouteModelPattern = pattern
             case (.virtualMeetingModel, .string(let pattern)): settings.virtualMeetingModelPattern = pattern
             default: continue
             }

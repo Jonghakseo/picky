@@ -13,9 +13,11 @@ and the work in progress and picks the delivery itself. This records what was de
 | `interrupt` | The task is going the wrong way, so a long step is wasted time | A reply being written is stopped at once. Running tools are stopped once their batch has run 10 seconds |
 | `urgent` | The step running now must not finish (wrong branch, deleting, sending) | Everything is stopped at once |
 
-The deciding model is the one that names Pickles (the Task fast tier unless Settings > Models says otherwise), asked for one
-word with a 6 second limit. The primary daemon asks it (`classifyPickleInput`); a Pickle's own daemon reads
-`<app support>/Core/settings.json` first, so with the plugin off a send never waits for the primary.
+The deciding model is its own setting, Settings > Models > Message auto delivery (core setting `pickleAgent.autoRouteModel`,
+`features/pickle-input-routes/model.ts`): the Task fast tier unless the user chooses a model, never the Pickle names model,
+since a wrong decision stops the Pickle's work. It is asked for one word, with the least reasoning, and a 6 second limit.
+The primary daemon asks it (`classifyPickleInput`); a Pickle's own daemon reads `<app support>/Core/settings.json` first,
+so with the plugin off a send never waits for the primary.
 
 Only the `steer` command is weighed: the composer's default send, on the Mac and on the phone. A follow-up the user chose
 (`Option + Return`), the stop button, `picky pickle-steer`, slash commands, and `!` shell lines go as they always did. So does

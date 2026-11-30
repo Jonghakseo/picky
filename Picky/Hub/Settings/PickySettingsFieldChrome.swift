@@ -42,3 +42,31 @@ extension View {
         modifier(PickySettingsFieldChrome(usesHubChrome: usesHubChrome, isInvalid: isInvalid, isMultiline: isMultiline))
     }
 }
+
+/// A settings box that grows with its text (a list of words), in the frame its page uses.
+struct PickySettingsTextArea: View {
+    @Binding var text: String
+    let placeholder: String
+    let lines: ClosedRange<Int>
+    let accessibilityLabel: String
+    let usesHubChrome: Bool
+    var onSubmit: (() -> Void)? = nil
+    @State private var isFocused = false
+
+    /// The supporting role's size before the app's font scale.
+    private static let fontSize: CGFloat = 12
+
+    var body: some View {
+        if usesHubChrome {
+            PickyHubTextArea(
+                text: $text, placeholder: placeholder, lines: lines, accessibilityLabel: accessibilityLabel, keepsVerticalInset: true,
+                fontSize: Self.fontSize, fontWeight: .medium, textColor: PickyHubTheme.Colors.textSecondary, onSubmit: onSubmit)
+        } else {
+            PickyGrowingTextEditor(
+                text: $text, placeholder: placeholder, lines: lines, fontSize: Self.fontSize, fontWeight: .medium,
+                textColor: PickyHubTheme.Colors.textSecondary, placeholderColor: PickyHubTheme.Colors.textTertiary,
+                accessibilityLabel: accessibilityLabel, isFocused: $isFocused, onSubmit: onSubmit)
+                .pickySettingsFieldChrome(usesHubChrome: false, isMultiline: true)
+        }
+    }
+}

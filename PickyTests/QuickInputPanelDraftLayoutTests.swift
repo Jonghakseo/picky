@@ -33,9 +33,10 @@ struct QuickInputPanelDraftLayoutTests {
         hostedPanel(draft: draft, screens: screens).host.fittingSize
     }
 
-    private func textField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField { return field }
-        return view.subviews.lazy.compactMap { self.textField(in: $0) }.first
+    /// The scroll view the draft is written in.
+    private func draftBox(in view: NSView) -> NSScrollView? {
+        if let scrollView = view as? NSScrollView, scrollView.documentView is NSTextView { return scrollView }
+        return view.subviews.lazy.compactMap { self.draftBox(in: $0) }.first
     }
 
     private func lines(_ count: Int) -> String {
@@ -87,7 +88,7 @@ struct QuickInputPanelDraftLayoutTests {
         )
         window.contentView = panel.host
         panel.host.layoutSubtreeIfNeeded()
-        let field = try #require(textField(in: panel.host))
+        let field = try #require(draftBox(in: panel.host))
         let frame = window.frame
         let fieldBottom = field.convert(field.bounds, to: nil).minY
 

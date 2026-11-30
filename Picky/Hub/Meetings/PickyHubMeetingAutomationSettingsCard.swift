@@ -97,7 +97,7 @@ struct PickyHubMeetingBriefingInstructionsRow: View {
     let saved: String
     let onSave: (String) -> Void
     @State private var draft = ""
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
 
     /// What a save sends: trimmed, and within the Host's limit so a long paste is not refused whole.
     static func normalized(_ text: String) -> String {
@@ -116,20 +116,17 @@ struct PickyHubMeetingBriefingInstructionsRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .pickyHubSelectableText()
             }
-            TextField(L10n.t("settings.meetings.briefingInstructions.placeholder"), text: $draft, axis: .vertical)
-                .lineLimit(2...6)
-                .textFieldStyle(.plain)
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                .focused($isFocused)
-                .pickyHubInputChrome(isFocused: isFocused, isMultiline: true)
-                .accessibilityLabel(Text(l10n: "settings.meetings.briefingInstructions"))
-                .onSubmit(commit)
+            PickyHubTextArea(
+                text: $draft, placeholder: L10n.t("settings.meetings.briefingInstructions.placeholder"), lines: 2...6,
+                accessibilityLabel: L10n.t("settings.meetings.briefingInstructions"), onSubmit: commit,
+                onFocusChange: { focused in
+                    isFocused = focused
+                    if !focused { commit() }
+                })
         }
         .onAppear { draft = saved }
         // The Host's value changed elsewhere (the command line, the main agent): show it unless the user is writing.
         .onChange(of: saved) { _, value in if !isFocused { draft = value } }
-        .onChange(of: isFocused) { _, focused in if !focused { commit() } }
     }
 
     private func commit() {

@@ -14,6 +14,7 @@ struct CompanionPanelMessagesView: View {
     /// Same instance the Hub and quick input read, so a rename shows everywhere at once.
     @ObservedObject private var identity: PickyMainAgentIdentityStore
     @State private var draftMessage = ""
+    @State private var isDraftFocused = false
     /// Brief checkmark on the "Copy resume command" button after a successful
     /// copy, so the user gets visible feedback without needing a toast.
     @State private var didCopyResumeCommand = false
@@ -182,18 +183,18 @@ struct CompanionPanelMessagesView: View {
     private var directMessageComposer: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .bottom, spacing: 8) {
-                TextField(L10n.t("quickInput.placeholder.main", identity.displayName), text: $draftMessage, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .pickyFont(size: 11.5, weight: .medium)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .lineLimit(1...3)
+                PickyGrowingTextEditor(
+                    text: $draftMessage, placeholder: L10n.t("quickInput.placeholder.main", identity.displayName), lines: 1...3,
+                    fontSize: 11.5, fontWeight: .medium, textColor: PickyHubTheme.Colors.textPrimary,
+                    placeholderColor: PickyHubTheme.Colors.textTertiary,
+                    accessibilityLabel: L10n.t("quickInput.placeholder.main", identity.displayName), isFocused: $isDraftFocused,
+                    onSubmit: { submitDirectMessage() })
                     .padding(.horizontal, 11)
                     .padding(.vertical, 8)
                     .background(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(PickyHubTheme.Colors.border.opacity(0.6), lineWidth: 0.5)
                     )
-                    .onSubmit { submitDirectMessage() }
 
                 Button(action: submitDirectMessage) {
                     Group {

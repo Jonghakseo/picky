@@ -111,14 +111,14 @@ struct PickyHubMemoryDreamFeedbackForm: View {
     let isSaving: Bool
     let onCancel: () -> Void
     let onSave: () -> Void
-    @FocusState private var isFocused: Bool
+    @State private var focusesField = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
             Text("hub.memory.dreaming.review.feedback.prompt")
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
-            PickyHubMemoryDreamRuleField(text: $text, placeholder: "hub.memory.dreaming.review.feedback.placeholder", isFocused: $isFocused)
+            PickyHubMemoryDreamRuleField(text: $text, placeholder: "hub.memory.dreaming.review.feedback.placeholder", focusRequest: $focusesField)
             Text(PickyMemoryDreamRuleDraft.isTooLong(text) ? "hub.memory.dreaming.rules.tooLong" : "hub.memory.dreaming.review.feedback.note")
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                 .foregroundColor(PickyMemoryDreamRuleDraft.isTooLong(text) ? PickyHubTheme.Colors.danger : PickyHubTheme.Colors.textTertiary)
@@ -138,7 +138,6 @@ struct PickyHubMemoryDreamFeedbackForm: View {
         }
         .padding(PickyHubTheme.Spacing.rowHorizontal)
         .pickyHubCard(radius: PickyHubTheme.Radius.cardCompact, fill: PickyHubTheme.Colors.modal)
-        .onAppear { isFocused = true }
     }
 }
 
@@ -146,17 +145,13 @@ struct PickyHubMemoryDreamFeedbackForm: View {
 struct PickyHubMemoryDreamRuleField: View {
     @Binding var text: String
     let placeholder: PickyL10nKey
-    var isFocused: FocusState<Bool>.Binding
+    /// Set to true to give the field the cursor.
+    var focusRequest: Binding<Bool>? = nil
 
     var body: some View {
-        TextField(L10n.t(placeholder.key), text: $text, axis: .vertical)
-            .textFieldStyle(.plain)
-            .lineLimit(1...6)
-            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-            .foregroundColor(PickyHubTheme.Colors.textPrimary)
-            .focused(isFocused)
-            .pickyHubInputChrome(isFocused: isFocused.wrappedValue, isInvalid: PickyMemoryDreamRuleDraft.isTooLong(text), isMultiline: true)
-            .accessibilityLabel(Text(l10n: placeholder))
+        PickyHubTextArea(
+            text: $text, placeholder: L10n.t(placeholder.key), lines: 1...6, accessibilityLabel: placeholder.resolved,
+            isInvalid: PickyMemoryDreamRuleDraft.isTooLong(text), keepsVerticalInset: true, focusRequest: focusRequest)
     }
 }
 
@@ -171,8 +166,7 @@ struct PickyHubMemoryDreamingRulesDialog: View {
     @State private var editingText = ""
     @State private var confirmingRemovalID: String?
     @State private var isWorking = false
-    @FocusState private var newRuleFocused: Bool
-    @FocusState private var editFocused: Bool
+    @State private var focusesEdit = false
 
     private var rules: [PickyMemoryDreamRule] { model.state?.rules ?? [] }
 
@@ -180,7 +174,7 @@ struct PickyHubMemoryDreamingRulesDialog: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubModalHeader(meta: L10n.t("hub.memory.dreaming.rules.meta"), title: L10n.t("hub.memory.dreaming.rules.title"), onClose: onClose)
             HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) {
-                PickyHubMemoryDreamRuleField(text: $newRule, placeholder: "hub.memory.dreaming.rules.placeholder", isFocused: $newRuleFocused)
+                PickyHubMemoryDreamRuleField(text: $newRule, placeholder: "hub.memory.dreaming.rules.placeholder")
                 PickyHubButton(title: "hub.memory.dreaming.rules.add", role: .secondary, isBusy: isWorking && editingID == nil, isEnabled: PickyMemoryDreamRuleDraft.canSave(newRule) && !isWorking) {
                     Task { await add() }
                 }
@@ -231,7 +225,7 @@ struct PickyHubMemoryDreamingRulesDialog: View {
     @ViewBuilder private func ruleRow(_ rule: PickyMemoryDreamRule) -> some View {
         if editingID == rule.id {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                PickyHubMemoryDreamRuleField(text: $editingText, placeholder: "hub.memory.dreaming.rules.placeholder", isFocused: $editFocused)
+                PickyHubMemoryDreamRuleField(text: $editingText, placeholder: "hub.memory.dreaming.rules.placeholder", focusRequest: $focusesEdit)
                 if PickyMemoryDreamRuleDraft.isTooLong(editingText) {
                     Text("hub.memory.dreaming.rules.tooLong")
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
@@ -248,7 +242,7 @@ struct PickyHubMemoryDreamingRulesDialog: View {
             }
             .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
             .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
-            .onAppear { editFocused = true }
+            .onAppear { focusesEdit = true }
         } else {
             HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) {
                 VStack(alignment: .leading, spacing: DS.Spacing.space1) {

@@ -1995,6 +1995,44 @@ function checkTimeStepperBoundary() {
   }
 }
 
+// A text field that grows with its text (`TextField(axis: .vertical)`) is an
+// NSTextField: every time SwiftUI asks its size it typesets its whole string, and
+// it is asked three to nine times for one key. With 1,918 pasted characters each
+// key froze the virtual meeting sheet for seconds (2026-11-30, macOS 26). A box
+// that grows is where long text is pasted, so it is a text view:
+// PickyGrowingTextEditor, or PickyHubTextArea in the Hub's input chrome.
+const growingTextEditorOwner = "Picky/Companion/Input/PickyGrowingTextEditor.swift";
+
+function hasVerticalTextField(source) {
+  return /\baxis\s*:\s*(Axis)?\.vertical\b/.test(stripSwiftCommentsAndStrings(source));
+}
+
+function checkVerticalTextFieldBoundary() {
+  for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
+    if (hasVerticalTextField(fs.readFileSync(file, "utf8"))) {
+      addError(
+        `${rel(file)}: a text field that grows with its text typesets all of it for every key; ` +
+          `use PickyHubTextArea in the Hub or PickyGrowingTextEditor elsewhere (see ${growingTextEditorOwner}).`,
+      );
+    }
+  }
+  const blocked = [
+    'TextField("", text: $draft, axis: .vertical).lineLimit(2...6)',
+    'TextField(\n    L10n.t("title"),\n    text: $title,\n    axis: .vertical\n)',
+    'SecureField("", text: $draft, axis:Axis.vertical)',
+  ];
+  const allowed = [
+    'TextField("", text: $draft)',
+    "// TextField(axis: .vertical) typesets its whole string",
+    "ViewThatFits(in: .vertical) { content }",
+    "ScrollView(.vertical) { content }",
+    'Text("axis: .vertical")',
+  ];
+  if (blocked.some((sample) => !hasVerticalTextField(sample)) || allowed.some(hasVerticalTextField)) {
+    addError("vertical text field boundary self-test failed.");
+  }
+}
+
 // A cursor rect alone loses to NSHostingView: SwiftUI answers cursorUpdate for
 // its whole tree with the arrow, and it gets one whenever a hover state change
 // reinstalls its tracking areas. The review window's resize handles showed their
@@ -2319,6 +2357,11 @@ function main() {
     finish();
     return;
   }
+  if (process.argv.includes("--self-test=vertical-text-field")) {
+    checkVerticalTextFieldBoundary();
+    finish();
+    return;
+  }
   if (process.argv.includes("--self-test=repeat-forever")) {
     checkRepeatForeverBoundary();
     checkSystemToggleStyleBoundary();
@@ -2415,6 +2458,7 @@ function main() {
     checkSystemPromptReplacers();
     checkLegacyContextHandlers();
     checkTimeStepperBoundary();
+    checkVerticalTextFieldBoundary();
     checkAppRunsNoGit();
     checkCursorRectBoundary();
     checkRowHeightNoteBoundary();

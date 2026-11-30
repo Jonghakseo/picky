@@ -123,7 +123,8 @@ struct PickyHubMeetingDetailView: View {
     /// The title just saved, shown until the Host's answer brings it back as the meeting's.
     @State private var savedTitle: String?
     @State private var isHoveringTitle = false
-    @FocusState private var isTitleFieldFocused: Bool
+    @State private var isTitleFieldFocused = false
+    @State private var focusesTitleField = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -197,28 +198,22 @@ struct PickyHubMeetingDetailView: View {
         let shape = RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control - 2, style: .continuous)
         Group {
             if isRenaming.wrappedValue {
-                TextField(
-                    L10n.t("hub.meetings.event.editor.title.placeholder"),
+                PickyGrowingTextEditor(
                     text: Binding(get: { titleDraft ?? shownTitle }, set: { titleDraft = $0 }),
-                    axis: .vertical
-                )
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...5)
-                    .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    // The tabs below take the free height; without this the field is squeezed to one line.
-                    .fixedSize(horizontal: false, vertical: true)
-                    .focused($isTitleFieldFocused)
-                    .onSubmit(commitTitle)
-                    .onExitCommand {
+                    placeholder: L10n.t("hub.meetings.event.editor.title.placeholder"), lines: 1...5,
+                    fontSize: PickyHubTheme.Typography.cardTitle, fontWeight: .semibold, textColor: PickyHubTheme.Colors.textPrimary,
+                    placeholderColor: PickyHubTheme.Colors.textTertiary,
+                    accessibilityLabel: L10n.t("hub.meetings.event.editor.title.placeholder"), isFocused: $isTitleFieldFocused,
+                    focusRequest: $focusesTitleField, selectsAllOnFocusRequest: true, onSubmit: commitTitle,
+                    onCancel: {
                         titleDraft = nil
                         isRenaming.wrappedValue = false
-                    }
+                    })
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .onChange(of: isTitleFieldFocused) { _, focused in
                         if !focused, isRenaming.wrappedValue { commitTitle() }
                     }
-                    .onAppear { isTitleFieldFocused = true }
+                    .onAppear { focusesTitleField = true }
                     .padding(.horizontal, 6) // design-token-exception: the rename field's inset, undone by the -6 below so the title text does not move
                     .padding(.vertical, 2) // design-token-exception: the rename field's inset, undone by the -2 below
                     .background(shape.fill(PickyHubTheme.Colors.canvas))

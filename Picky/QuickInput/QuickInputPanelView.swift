@@ -177,7 +177,8 @@ struct QuickInputPanelView: View {
     /// Only the name label and prompt read this, so a rename re-renders this
     /// panel and nothing else.
     @ObservedObject private var identity: PickyMainAgentIdentityStore
-    @FocusState private var isFieldFocused: Bool
+    @State private var isFieldFocused = false
+    @State private var focusesField = false
     @Environment(\.pickyAppFontScale) private var fontScale
 
     /// Capsule height — matches the reference pill shape.
@@ -224,10 +225,9 @@ struct QuickInputPanelView: View {
         // fixed height AppKit shortens the panel by itself when a draft loses a
         // line, keeping the top edge, and the pill floats up.
         .frame(maxHeight: .infinity, alignment: .bottom)
-        .onAppear { requestFieldFocus(for: viewModel.presentationID) }
-        .onChange(of: viewModel.presentationID) { presentationID in
-            requestFieldFocus(for: presentationID)
-        }
+        // The panel stays alive after dismissal, so every presentation asks for the cursor again.
+        .onAppear { focusesField = true }
+        .onChange(of: viewModel.presentationID) { _, _ in focusesField = true }
     }
 
     /// One line draws the reference capsule. A draft too long for it wraps and
@@ -246,14 +246,12 @@ struct QuickInputPanelView: View {
                 .frame(height: capsuleHeight)
             }
 
-            TextField(viewModel.recipient.prompt(mainAgentName: identity.displayName), text: $viewModel.draftText, axis: .vertical)
-                .lineLimit(1...QuickInputPanelLayout.maxDraftLines)
-                .textFieldStyle(.plain)
-                .font(PickyHUDTypography.bodyMedium)
-                .foregroundColor(DS.Colors.textPrimary)
-                .focused($isFieldFocused)
-                .submitLabel(.send)
-                .onSubmit { viewModel.submit() }
+            PickyGrowingTextEditor(
+                text: $viewModel.draftText, placeholder: viewModel.recipient.prompt(mainAgentName: identity.displayName),
+                lines: 1...QuickInputPanelLayout.maxDraftLines, fontSize: PickyHUDTypography.bodyNSFont(fontScale: 1).pointSize,
+                fontWeight: .medium, textColor: DS.Colors.textPrimary, placeholderColor: Color(nsColor: .placeholderTextColor),
+                accessibilityLabel: viewModel.recipient.prompt(mainAgentName: identity.displayName), isFocused: $isFieldFocused,
+                focusRequest: $focusesField, onSubmit: { viewModel.submit() }, onCancel: { viewModel.close() })
                 .padding(.leading, viewModel.screenContextIncludedCount == nil ? 16 : 2)
                 .padding(.vertical, draftInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -286,18 +284,6 @@ struct QuickInputPanelView: View {
                     y: QuickInputPanelLayout.tightShadowYOffset
                 )
         )
-    }
-
-    /// The panel stays alive after dismissal, so `onAppear` only covers its
-    /// first presentation. Clear first so a retained `true` binding cannot
-    /// suppress the next focus request, then wait until the key panel and its
-    /// TextField are both installed in AppKit's responder chain.
-    private func requestFieldFocus(for presentationID: Int) {
-        isFieldFocused = false
-        DispatchQueue.main.async {
-            guard viewModel.presentationID == presentationID else { return }
-            isFieldFocused = true
-        }
     }
 
     private var sendButton: some View {

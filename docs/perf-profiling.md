@@ -723,23 +723,46 @@ agenda 32.6 ms → 3.8 ms, typing in the long box 28.7 ms → 5.9 ms, and both
 counts above → 0. The time no longer grows with the text (4,000 characters:
 52.9 ms → 4.6 ms).
 
-- Text the user may paste goes in `PickyHubTextArea`, a text view
-  (`PickyIMETextView` with `fittingHeight`): it lays out the paragraph that
-  changed and answers its size from that layout.
+- A box that grows with its text is `PickyGrowingTextEditor`, a text view
+  (`PickyIMETextView` with `fittingHeight`), or `PickyHubTextArea`, the same
+  in the Hub's input chrome. It lays out the paragraph that changed and
+  answers its size from that layout.
 - `PickyIMETextView` applies its font and color only when they change. Setting
   either rewrites the attributes of the whole text, which was then laid out
   again on every SwiftUI update (3.7 ms per set for 1,974 characters).
 - `PickyHubModalOverlay` draws the dialog as an overlay of the window's
   content, so the window's sizing passes no longer reach it
-  (`PickyHubModalTests.dialogIsBuiltOnceHoweverOftenItsContentChanges`).
+  (`PickyHubModalTests.dialogIsBuiltOnceHoweverOftenItsContentChanges`). In a
+  window too short for the dialog the scrolling copy is the one on screen and
+  stays: 0 text boxes built per keystroke.
 - A probe of a Hub dialog must mount the root with a minimum size in a hosting
   view with the default sizing options. With a fixed-size root the same sheet
   measured 4 ms per keystroke before the fix and showed nothing.
-- Known limits: in a window too short for the dialog, `ViewThatFits` still
-  builds and drops the copy that does not fit on each pass. The other vertical
-  text fields of the Hub (briefing instructions, memory cleanup rules, STT
-  vocabulary) are unchanged. The measurements are from macOS 27; the fix was
-  not run on macOS 26.
+
+**Every growing text field had it.** The follow-up mounted five of the other
+seven (same build, 2,000 characters in the box, one keystroke in that box):
+
+| Box | Whole-text measures | Before | After |
+|---|---:|---:|---:|
+| Quick Input draft (panel, default sizing options) | 9 | 26.8 ms | 2.8 ms |
+| Virtual meeting agenda (dialog) | 3 | 13.6 ms | 6.6 ms |
+| Memory cleanup rule (dialog) | 3 | 12.0 ms | 7.1 ms |
+| Briefing instructions (Hub page) | 3 | 11.4 ms | 2.7 ms |
+| Speech vocabulary (Hub page) | 3 | 11.9 ms | 3.8 ms |
+
+The meeting title's rename box and an unused message view had the same field.
+All are text views now, and `checkVerticalTextFieldBoundary` in
+`scripts/check-architecture-rules.js` fails on `axis: .vertical` anywhere in
+`Picky/`.
+
+- A one-line `TextField` is the same `NSTextField`: 3 whole-text measures per
+  keystroke, 21 ms with 2,000 characters in a panel. Names, paths, and keys
+  do not get that long. A question's free answer can: the Pickle question
+  card's `input` and `editor` answers and the question form's text and Other
+  answers measured 25 to 27 ms. They are unchanged, because inside a HUD
+  panel `PickyHUDKeyboardShortcutPolicy` reads a `PickyIMENSTextView` as the
+  Pickle composer.
+- The measurements are from macOS 27; nothing here was run on macOS 26.
 
 ## Case study: 2026-11 Vault list
 

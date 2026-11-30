@@ -4,8 +4,7 @@
 //
 //  Return in the Quick Input draft, now that it can run over several lines:
 //  Return sends it and Option-Return starts a new line. Driven through the
-//  production view while its field is edited, in a window that is never
-//  ordered in.
+//  production view with key events, in a window that is never ordered in.
 //
 
 import AppKit
@@ -18,16 +17,16 @@ struct QuickInputDraftReturnKeyTests {
     private struct EditedDraft {
         let viewModel: QuickInputPanelViewModel
         let editor: NSTextView
-        // Keeps the hosting view and the field editor alive for the test.
+        // Keeps the hosting view and the editor alive for the test.
         let window: NSWindow
     }
 
-    private func textField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField { return field }
-        return view.subviews.lazy.compactMap { self.textField(in: $0) }.first
+    private func editor(in view: NSView) -> NSTextView? {
+        if let textView = view as? NSTextView, textView.isEditable { return textView }
+        return view.subviews.lazy.compactMap { self.editor(in: $0) }.first
     }
 
-    /// The draft field of the production view, being edited.
+    /// The draft box of the production view, holding the cursor.
     private func editedDraft() throws -> EditedDraft {
         let settingsURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("picky-quick-input-return-\(UUID().uuidString).json")
@@ -41,9 +40,8 @@ struct QuickInputDraftReturnKeyTests {
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.contentView = host
         host.layoutSubtreeIfNeeded()
-        let field = try #require(textField(in: host))
-        #expect(window.makeFirstResponder(field))
-        let editor = try #require(window.firstResponder as? NSTextView)
+        let editor = try #require(editor(in: host))
+        #expect(window.makeFirstResponder(editor))
         return EditedDraft(viewModel: viewModel, editor: editor, window: window)
     }
 
@@ -51,20 +49,25 @@ struct QuickInputDraftReturnKeyTests {
         editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
     }
 
-    /// The commands the key bindings send: Return is `insertNewline:`, Option-Return
-    /// `insertNewlineIgnoringFieldEditor:`.
+    private func pressReturn(_ modifiers: NSEvent.ModifierFlags = [], in draft: EditedDraft) throws {
+        draft.window.sendEvent(try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: draft.window.windowNumber, context: nil,
+            characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: PickyIMENSTextView.returnKeyCode)))
+    }
+
     @Test func optionReturnStartsANewLineInTheDraftAndReturnSendsIt() throws {
         let draft = try editedDraft()
         var sent: [String] = []
         draft.viewModel.onSubmit = { text, _ in sent.append(text) }
 
         type("first line", into: draft.editor)
-        draft.editor.doCommand(by: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
+        try pressReturn(.option, in: draft)
         type("second line", into: draft.editor)
         #expect(draft.viewModel.draftText == "first line\nsecond line")
         #expect(sent.isEmpty)
 
-        draft.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        try pressReturn(in: draft)
         #expect(sent == ["first line\nsecond line"])
+        #expect(draft.viewModel.draftText == "first line\nsecond line", "Return sends the draft and writes nothing into it")
     }
 }

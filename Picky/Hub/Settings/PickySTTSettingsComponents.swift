@@ -435,14 +435,10 @@ struct PickySTTVocabularySection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             style.label("settings.voice.stt.vocabulary")
-            TextField(L10n.t("settings.voice.stt.vocabulary.placeholder"), text: $terms, axis: .vertical)
-                .lineLimit(2...4)
-                .textFieldStyle(.plain)
-                .font(PickyHUDTypography.supportingMedium)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .pickySettingsFieldChrome(usesHubChrome: style.usesHubChrome, isMultiline: true)
+            PickySettingsTextArea(
+                text: $terms, placeholder: L10n.t("settings.voice.stt.vocabulary.placeholder"), lines: 2...4,
+                accessibilityLabel: L10n.t("settings.voice.stt.vocabulary.placeholder"), usesHubChrome: style.usesHubChrome, onSubmit: onCommit)
                 .onChange(of: terms) { _, _ in onDraftChange() }
-                .onSubmit(onCommit)
             Text(l10n: "settings.voice.stt.vocabulary.note")
                 .font(PickyHUDTypography.supporting)
                 .foregroundColor(style.supportingColor)

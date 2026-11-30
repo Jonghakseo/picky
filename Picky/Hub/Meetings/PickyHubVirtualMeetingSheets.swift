@@ -21,10 +21,8 @@ struct PickyHubVirtualMeetingStartSheet: View {
     let onManagePersonas: () -> Void
     let onCancel: () -> Void
     let onStart: (PickyHubVirtualMeetingPresentation.StartArguments) -> Void
-    @FocusState private var focus: Field?
+    @State private var focusesAgenda = false
     @State private var focusesDescription = false
-
-    private enum Field: Hashable { case agenda }
 
     private var arguments: PickyHubVirtualMeetingPresentation.StartArguments? {
         draft.arguments(personas: personas, handsFreeAvailable: handsFreeAvailable)
@@ -34,9 +32,9 @@ struct PickyHubVirtualMeetingStartSheet: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubModalHeader(title: L10n.t("hub.meetings.virtual.title"), onClose: onCancel)
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.sheet.agenda")) {
-                PickyHubVirtualMeetingTextArea(
+                PickyHubTextArea(
                     text: $draft.agenda, placeholder: L10n.t("hub.meetings.virtual.sheet.agenda.placeholder"), lines: 1...3,
-                    accessibilityLabel: L10n.t("hub.meetings.virtual.sheet.agenda"), focus: $focus, field: .agenda)
+                    accessibilityLabel: L10n.t("hub.meetings.virtual.sheet.agenda"), focusRequest: $focusesAgenda)
                 PickyHubVirtualMeetingLimitLine(text: draft.agenda, field: .agenda)
             }
             personaSection
@@ -70,7 +68,7 @@ struct PickyHubVirtualMeetingStartSheet: View {
             footer
         }
         .padding(PickyHubTheme.Spacing.cardInset)
-        .onAppear { focus = .agenda }
+        .onAppear { focusesAgenda = true }
         .onChange(of: personas) { _, personas in draft.reconcile(with: personas) }
     }
 
@@ -233,29 +231,6 @@ struct PickyHubVirtualMeetingReasonLine: View {
     }
 }
 
-/// A text box of the virtual meeting dialogs for a short text (an agenda, a name): grows with what is written, in the Hub's input
-/// chrome. Text that can run long goes in `PickyHubTextArea`.
-struct PickyHubVirtualMeetingTextArea<Field: Hashable>: View {
-    @Binding var text: String
-    let placeholder: String
-    let lines: ClosedRange<Int>
-    let accessibilityLabel: String
-    var focus: FocusState<Field?>.Binding
-    let field: Field
-
-    var body: some View {
-        // The prompt carries its own color: the field's text color would otherwise draw it like typed words.
-        TextField("", text: $text, prompt: Text(verbatim: placeholder).foregroundColor(PickyHubTheme.Colors.textTertiary), axis: .vertical)
-            .lineLimit(lines)
-            .textFieldStyle(.plain)
-            .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-            .foregroundColor(PickyHubTheme.Colors.textPrimary)
-            .focused(focus, equals: field)
-            .accessibilityLabel(Text(verbatim: accessibilityLabel))
-            .pickyHubInputChrome(isFocused: focus.wrappedValue == field, isMultiline: lines.lowerBound > 1)
-    }
-}
-
 // MARK: - 상대 관리
 
 /// Every persona in one list. The ones the list started with are the user's like any other: each row edits or deletes.
@@ -352,10 +327,8 @@ struct PickyHubMeetingPersonaEditorSheet: View {
     @State private var feedback: String
     @State private var isSaving = false
     @State private var failed = false
-    @FocusState private var focus: Field?
+    @State private var focusesName = false
     @State private var focusesDescription = false
-
-    private enum Field: Hashable { case name }
 
     init(
         persona: PickyMeetingPersona?, onCancel: @escaping () -> Void, onSave: @escaping (PickyMeetingPersonaInput) async -> Bool,
@@ -379,8 +352,7 @@ struct PickyHubMeetingPersonaEditorSheet: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubModalHeader(title: L10n.t(persona == nil ? "hub.meetings.virtual.persona.new.title" : "hub.meetings.virtual.persona.edit.title"), onClose: onCancel)
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.name")) {
-                PickyHubVirtualMeetingTextArea(
-                    text: $name, placeholder: "", lines: 1...1, accessibilityLabel: L10n.t("hub.meetings.virtual.persona.name"), focus: $focus, field: .name)
+                PickyHubTextArea(text: $name, lines: 1...1, accessibilityLabel: L10n.t("hub.meetings.virtual.persona.name"), focusRequest: $focusesName)
                 PickyHubVirtualMeetingLimitLine(text: name, field: .personaName)
             }
             PickyHubVaultField(title: L10n.t("hub.meetings.virtual.persona.description"), hint: L10n.t("hub.meetings.virtual.persona.description.hint")) {
@@ -418,7 +390,7 @@ struct PickyHubMeetingPersonaEditorSheet: View {
         }
         .padding(PickyHubTheme.Spacing.cardInset)
         .onAppear {
-            if persona == nil { focus = .name } else { focusesDescription = true }
+            if persona == nil { focusesName = true } else { focusesDescription = true }
         }
     }
 

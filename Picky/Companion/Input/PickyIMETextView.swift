@@ -64,8 +64,8 @@ struct PickyIMETextView: NSViewRepresentable {
     var onUpArrow: ((NSEvent.ModifierFlags) -> Bool)?
     var onDownArrow: ((NSEvent.ModifierFlags) -> Bool)?
     var onTab: ((NSEvent.ModifierFlags) -> Bool)?
-    /// Opt-in, in place of `onReturn` and `onTab`: Return and Tab answer as in a text field of a form (`PickyFormFieldKeys`).
-    var formFieldKeys: Bool = false
+    /// Opt-in, in place of `onReturn` and `onTab`: Return and Tab answer as in a text field of a form.
+    var formFieldKeys: PickyFormFieldKeys? = nil
     var onEscape: (() -> Bool)?
     var onControlP: ((_ shiftPressed: Bool) -> Void)?
     /// Opt-in Command-D action, used only by the Pickle composer for dictation.
@@ -218,8 +218,8 @@ struct PickyIMETextView: NSViewRepresentable {
             coordinator?.scheduleInputChange(from: textView)
         }
         textView.routesMarkedTextReturnToReturnHandler = routesMarkedTextReturnToReturnHandler
-        if formFieldKeys {
-            textView.onReturn = { [weak textView] modifiers in PickyFormFieldKeys.handleReturn(modifiers, in: textView) }
+        if let formFieldKeys {
+            textView.onReturn = { [weak textView] modifiers in formFieldKeys.handleReturn(modifiers, in: textView) }
             textView.onTab = { [weak textView] modifiers in PickyFormFieldKeys.handleTab(modifiers, in: textView) }
         } else {
             textView.onReturn = onReturn
@@ -358,26 +358,44 @@ struct PickyIMETextView: NSViewRepresentable {
     }
 }
 
-/// What Return and Tab do in a text view that stands among a form's text fields, so the two kinds of box answer alike.
-enum PickyFormFieldKeys {
-    enum ReturnAction: Equatable { case defaultButton, newLine, nothing }
+/// What Return and Tab do in a text view that stands where a form had a text field, so the two kinds of box answer alike.
+struct PickyFormFieldKeys {
+    /// Return, as a text field's `onSubmit`. Without it Return goes to the form's default button.
+    var onSubmit: (() -> Void)? = nil
+    /// False for a box of one line, where Option-Return starts no line either.
+    var allowsNewLine = true
 
-    /// Return by itself (the keypad's Enter too) goes to the form's default button and Option-Return starts a line. With any
-    /// other modifier Return does nothing, as in a text field.
+    enum ReturnAction: Equatable {
+        /// The box's own submit, or the form's default button when it has none.
+        case submit
+        /// The box's own submit only.
+        case submitWithoutDefaultButton
+        case newLine
+        case nothing
+    }
+
+    /// Return by itself (the keypad's Enter too) submits and Option-Return starts a line. Shift-Return submits a box that has a
+    /// submit of its own and does nothing in one that has not; any other modifier does nothing. All as in a text field.
     static func returnAction(_ modifiers: NSEvent.ModifierFlags) -> ReturnAction {
-        let held = modifiers.intersection([.option, .shift, .command, .control])
-        if held.isEmpty { return .defaultButton }
-        return held == .option ? .newLine : .nothing
+        switch modifiers.intersection([.option, .shift, .command, .control]) {
+        case []: .submit
+        case .shift: .submitWithoutDefaultButton
+        case .option: .newLine
+        default: .nothing
+        }
     }
 
     /// True when the key is taken; false leaves it to the text view, which starts a line.
-    static func handleReturn(_ modifiers: NSEvent.ModifierFlags, in textView: NSTextView?) -> Bool {
-        switch returnAction(modifiers) {
-        case .newLine: return false
+    func handleReturn(_ modifiers: NSEvent.ModifierFlags, in textView: NSTextView?) -> Bool {
+        let action = Self.returnAction(modifiers)
+        switch action {
+        case .newLine: return !allowsNewLine
         case .nothing: return true
-        case .defaultButton:
-            // What a text field does with Return: the window's key equivalents get the key, which is where a default button listens.
-            if let window = textView?.window, let event = window.currentEvent, event.type == .keyDown {
+        case .submit, .submitWithoutDefaultButton:
+            if let onSubmit {
+                onSubmit()
+            } else if action == .submit, let window = textView?.window, let event = window.currentEvent, event.type == .keyDown {
+                // What a text field does with Return: the window's key equivalents get the key, which is where a default button listens.
                 _ = window.performKeyEquivalent(with: event)
             }
             return true

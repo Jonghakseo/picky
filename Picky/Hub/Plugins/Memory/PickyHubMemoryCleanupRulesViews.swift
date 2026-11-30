@@ -69,8 +69,9 @@ struct PickyHubMemoryDreamChangeReview {
 
 /// One line under a suggestion that says what the user did about it, with the way back.
 struct PickyHubMemoryDreamOutcomeLine: View {
-    let icon: String
-    let tint: Color
+    /// Nil when the row already shows the same sign, as a locked suggestion does in place of its checkbox.
+    var icon: String?
+    var tint: Color = PickyHubTheme.Colors.textSecondary
     let text: String
     var quote: String?
     let link: PickyL10nKey
@@ -80,10 +81,12 @@ struct PickyHubMemoryDreamOutcomeLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space1 / 2) {
             HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space1) {
-                Image(systemName: icon)
-                    .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .semibold)
-                    .foregroundColor(tint)
-                    .accessibilityHidden(true)
+                if let icon {
+                    Image(systemName: icon)
+                        .pickyFont(size: PickyHubTheme.Typography.glyph, weight: .semibold)
+                        .foregroundColor(tint)
+                        .accessibilityHidden(true)
+                }
                 Text(verbatim: text)
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)

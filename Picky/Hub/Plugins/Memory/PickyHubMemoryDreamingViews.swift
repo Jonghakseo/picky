@@ -507,8 +507,6 @@ private struct PickyHubMemoryDreamChangeRow: View {
                 if let review, !change.stale {
                     if let kind = change.lockedKind {
                         PickyHubMemoryDreamOutcomeLine(
-                            icon: "lock.fill",
-                            tint: PickyHubTheme.Colors.textSecondary,
                             text: L10n.t("hub.memory.dreaming.review.locked", kind.title),
                             link: "hub.memory.dreaming.review.unlock",
                             isBusy: review.isBusy,

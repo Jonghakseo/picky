@@ -52937,45 +52937,45 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follows the Fast task level unless you choose a model."
+            "value": "Follows the Balanced task level unless you choose a model."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정해 두지 않으면 작업 모델의 빠름 단계를 따라가요."
+            "value": "정해 두지 않으면 작업 모델의 균형 단계를 따라가요."
           }
         }
       }
     },
-    "settings.models.memoryCleanup.taskFast": {
+    "settings.models.memoryCleanup.taskBalanced": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow Fast level"
+            "value": "Follow Balanced level"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "빠름 단계 따르기"
+            "value": "균형 단계 따르기"
           }
         }
       }
     },
-    "settings.models.memoryCleanup.taskFastValue": {
+    "settings.models.memoryCleanup.taskBalancedValue": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow Fast level (%@)"
+            "value": "Follow Balanced level (%@)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "빠름 단계 따르기 (%@)"
+            "value": "균형 단계 따르기 (%@)"
           }
         }
       }

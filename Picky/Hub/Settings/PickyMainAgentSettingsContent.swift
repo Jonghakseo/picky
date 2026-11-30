@@ -47,6 +47,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     @Binding var virtualMeetingModelPattern: String
     @Binding var pickleAutoNameEnabled: Bool
     @Binding var pickleAutoNameModelPattern: String
+    @Binding var pickleAutoRouteModelPattern: String
     @Binding var pickleAgentModelPattern: String
     @Binding var pickleAgentThinkingLevel: PickyPickleAgentThinkingLevel
     @Binding var screenContextScope: PickyScreenContextScope
@@ -97,6 +98,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         _virtualMeetingModelPattern = settings.virtualMeetingModelPattern
         _pickleAutoNameEnabled = settings.pickleAutoNameEnabled
         _pickleAutoNameModelPattern = settings.pickleAutoNameModelPattern
+        _pickleAutoRouteModelPattern = settings.pickleAutoRouteModelPattern
         _pickleAgentModelPattern = settings.pickleAgentModelPattern
         _pickleAgentThinkingLevel = settings.pickleAgentThinkingLevel
         _screenContextScope = settings.screenContextScope
@@ -253,6 +255,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             meetingNotesModelRow
             virtualMeetingModelRow
             pickleNamesRow
+            autoDeliveryModelRow
 
             PickyHubSettingsDetails(details: [
                 "settings.taskModels.details.level",
@@ -342,6 +345,24 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             }
             .onChange(of: pickleAutoNameModelPattern) { _, _ in save() }
             .onChange(of: pickleAutoNameEnabled) { _, _ in save() }
+        }
+    }
+
+    /// The model auto delivery decides with. Unset follows the Task fast level, which the option names; it is never the Pickle
+    /// names model, because a wrong decision stops a Pickle's work. Turning auto delivery on and off stays on its plugin card.
+    private var autoDeliveryModelRow: some View {
+        let chosenFast = taskModelPresets[.fast].modelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fastPattern = chosenFast.isEmpty ? automaticTaskModels?[.fast]?.pattern : chosenFast
+        let presetTitle = fastPattern.map { L10n.t("settings.models.autoDelivery.taskFastValue", $0) }
+            ?? L10n.t("settings.models.autoDelivery.taskFast")
+        return PickyHubSettingsRow(
+            titleText: Text(l10n: "settings.models.autoDelivery"),
+            detailText: Text(l10n: "settings.models.autoDelivery.detail"),
+            controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
+        ) {
+            modelMenu(title: L10n.t("settings.models.autoDelivery"), selection: $pickleAutoRouteModelPattern, automaticTitle: presetTitle)
+                .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
+                .onChange(of: pickleAutoRouteModelPattern) { _, _ in save() }
         }
     }
 

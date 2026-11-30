@@ -23,6 +23,7 @@ const appValues: CoreSettingsValues = {
   "pickleAgent.autoName": true,
   "pickleAgent.autoNameModel": "",
   "pickleAgent.autoRoute": false,
+  "pickleAgent.autoRouteModel": "",
   "virtualMeeting.model": "",
 };
 

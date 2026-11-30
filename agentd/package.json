@@ -31,9 +31,9 @@
     "test:lint-rules": "for f in lint/anti-slop/rules/*.rule-test.ts; do tsx \"$f\" || exit 1; done"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "1.6.0",
-    "@earendil-works/pi-coding-agent": "1.6.0",
-    "@earendil-works/pi-tui": "1.6.0",
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-tui": "1.7.0",
     "chrome-devtools-mcp": "1.12.0",
     "commander": "^14.0.3",
     "jsonrepair": "3.15.0",

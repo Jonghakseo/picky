@@ -1437,27 +1437,6 @@ struct PickyConversationListView: View {
     private static let scrollCoordinateSpace = "PickyConversationScrollViewport"
 }
 
-struct PickyConversationListRenderSnapshot: Equatable {
-    var typingBubbleCount = 0
-    /// Queued steers drawn as dimmed user bubbles at the end of the thread.
-    var pendingSteerBubbleCount = 0
-    /// Composer messages sent but not yet journaled, drawn the same way.
-    var optimisticMessageBubbleCount = 0
-    var questionBubbleCount = 0
-    var errorBubbleCount = 0
-    var activitySummaryCount = 0
-    var notifyBubbleCount = 0
-    var extensionCustomMessageBubbleCount = 0
-    var compactingOverlayCount = 0
-    var compactCompletionBubbleCount = 0
-    var compactFailureBubbleCount = 0
-    var commandReceiptBubbleCount = 0
-    var subagentInvocationBubbleCount = 0
-    var toolImageBubbleCount = 0
-    var turnCardCount = 0
-    var showsActivitySummary = false
-}
-
 /// The only bubble value reader in the registry-backed render path. The
 /// enclosing turn's identity comes from its leading message ID, while this
 /// stable store observes the leaf value. Replacing a streamed message with the

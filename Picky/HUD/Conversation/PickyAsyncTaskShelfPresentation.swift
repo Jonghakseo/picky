@@ -46,19 +46,55 @@ enum PickyAsyncTaskCancelAvailability: Equatable {
     }
 }
 
+/// A detail's tasks and tickets grouped by the root they belong to, built once per detail.
+/// A long Pickle keeps hundreds of settled tasks; filtering the whole list for every root,
+/// inside a sort comparator, held the main thread for seconds when such a Pickle opened.
+struct PickyAsyncTaskRootIndex {
+    private let membersByRoot: [PickyAsyncTaskShelfIdentity: [PickyAsyncTask]]
+    private let ticketsByRoot: [PickyAsyncTaskShelfIdentity: [PickyCompletionTicket]]
+
+    init(_ detail: PickyAsyncTaskDetail) {
+        membersByRoot = Dictionary(grouping: detail.tasks) {
+            PickyAsyncTaskShelfIdentity(owner: $0.owner, taskID: $0.rootTaskId)
+        }
+        ticketsByRoot = Dictionary(grouping: detail.tickets) {
+            PickyAsyncTaskShelfIdentity(owner: $0.owner, taskID: $0.rootTaskId)
+        }
+    }
+
+    func members(of root: PickyAsyncTask) -> [PickyAsyncTask] {
+        membersByRoot[PickyAsyncTaskShelfIdentity(root)] ?? []
+    }
+
+    func tickets(for root: PickyAsyncTask) -> [PickyCompletionTicket] {
+        ticketsByRoot[PickyAsyncTaskShelfIdentity(root)] ?? []
+    }
+}
+
 enum PickyAsyncTaskShelfPresentation {
+    struct RankedRoot {
+        let task: PickyAsyncTask
+        /// Something of its own is unfinished or its result is still unresolved.
+        let isCurrent: Bool
+    }
+
     static func roots(in detail: PickyAsyncTaskDetail) -> [PickyAsyncTask] {
+        rankedRoots(in: detail, index: PickyAsyncTaskRootIndex(detail)).map(\.task)
+    }
+
+    /// The shelf's roots, current work first and then newest first.
+    static func rankedRoots(in detail: PickyAsyncTaskDetail, index: PickyAsyncTaskRootIndex) -> [RankedRoot] {
         detail.tasks.filter { $0.taskId == $0.rootTaskId && $0.parentTaskId == nil }
-            .filter { root in
-                let members = members(of: root, in: detail)
-                return members.contains { hasWork($0) || $0.execution == .failed || $0.execution == .interrupted }
-                    || hasPendingResult(root, in: detail)
+            .compactMap { root -> RankedRoot? in
+                let members = index.members(of: root)
+                let current = members.contains(where: hasWork) || hasPendingResult(index.tickets(for: root))
+                guard current || members.contains(where: { $0.execution == .failed || $0.execution == .interrupted })
+                else { return nil }
+                return RankedRoot(task: root, isCurrent: current)
             }
             .sorted { left, right in
-                let leftCurrent = members(of: left, in: detail).contains(where: hasWork) || hasPendingResult(left, in: detail)
-                let rightCurrent = members(of: right, in: detail).contains(where: hasWork) || hasPendingResult(right, in: detail)
-                if leftCurrent != rightCurrent { return leftCurrent }
-                return left.createdAt > right.createdAt
+                if left.isCurrent != right.isCurrent { return left.isCurrent }
+                return left.task.createdAt > right.task.createdAt
             }
     }
 
@@ -76,8 +112,8 @@ enum PickyAsyncTaskShelfPresentation {
             || [.reserved, .approved].contains(task.registration)
     }
 
-    private static func hasPendingResult(_ root: PickyAsyncTask, in detail: PickyAsyncTaskDetail) -> Bool {
-        tickets(for: root, in: detail).contains { $0.state != .handled && $0.state != .suppressed }
+    private static func hasPendingResult(_ tickets: [PickyCompletionTicket]) -> Bool {
+        tickets.contains { $0.state != .handled && $0.state != .suppressed }
     }
 
     /// A detail fetch may add provider notes, but it never owns current lifecycle or ticket state.

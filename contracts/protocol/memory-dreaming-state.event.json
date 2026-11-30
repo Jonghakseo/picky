@@ -16,7 +16,8 @@
       "sessionsReviewed": 12,
       "memoriesReviewed": 64,
       "autoAppliedCount": 1,
-      "proposedCount": 2,
+      "proposedCount": 3,
+      "lockedOutCount": 1,
       "errorMessage": null
     },
     "proposal": {
@@ -53,12 +54,32 @@
             { "scope": "project", "projectId": "github-com-jonghakseo-picky", "topic": "workflow", "title": "UI 변경은 SwiftUI 시안을 먼저 보여 주기", "content": "화면을 바꾸기 전에 SwiftUI 목업을 먼저 보여 줘요.", "tier": "profile" }
           ],
           "stale": false
+        },
+        {
+          "id": "change-move",
+          "kind": "move",
+          "principle": "scope",
+          "title": "AWS CLI 규칙의 프로젝트 범위 지정",
+          "reason": "이 프로젝트에서만 쓰는 도구 규칙이에요.",
+          "evidence": "메모리 ‘AWS CLI는 읽기 전용’",
+          "removes": [
+            { "memoryId": "8b1d0e2f6a93", "scope": "user", "projectId": null, "topic": "tooling", "title": "AWS CLI는 읽기 전용", "content": "조회만 하고, 쓰기는 Lambda invoke만 허용해요.", "tier": "profile" }
+          ],
+          "adds": [
+            { "scope": "project", "projectId": "github-com-jonghakseo-picky", "topic": "tooling", "title": "AWS CLI는 읽기 전용", "content": "조회만 하고, 쓰기는 Lambda invoke만 허용해요.", "tier": "profile" }
+          ],
+          "stale": false,
+          "locked": "move"
         }
       ]
     },
     "undo": { "backupId": "2026-10-18T03-14-02-118Z-1a2b3c4d", "appliedAt": "2026-10-18T03:14:02.118Z", "changeCount": 1, "source": "auto" },
     "lastUndo": null,
     "pendingCompactions": 2,
-    "paused": false
+    "paused": false,
+    "rules": [
+      { "id": "0d6f5c0e-6f0a-4f3e-9b55-1c2d3e4f5a6b", "text": "저장소 경로와 worktree 규칙은 다른 폴더에서도 필요하면 공통 범위에 둬요.", "createdAt": "2026-10-17T09:00:00.000Z", "origin": "Product 작업 경로 규칙의 프로젝트 범위 지정" },
+      { "id": "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "text": "회의에서 나온 일회성 결정은 메모리로 만들지 않아요.", "createdAt": "2026-10-17T09:05:00.000Z", "origin": null }
+    ]
   }
 }

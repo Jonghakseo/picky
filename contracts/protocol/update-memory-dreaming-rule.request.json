@@ -1,0 +1,7 @@
+{
+  "id": "cmd-update-memory-dreaming-rule",
+  "protocolVersion": "2026-08-25",
+  "type": "updateMemoryDreamingRule",
+  "ruleId": "0d6f5c0e-6f0a-4f3e-9b55-1c2d3e4f5a6b",
+  "text": "저장소 경로 규칙은 공통 범위에 둬요."
+}

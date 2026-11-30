@@ -12,17 +12,21 @@ import { EMPTY_DREAMING_STATE, type MemoryDreamingStore, type PersistedDreamingS
 import {
   AUTO_APPLY_MAX_REMOVED_FRACTION,
   DREAM_SYSTEM_PROMPT,
+  MAX_CLEANUP_RULES,
+  MAX_CLEANUP_RULE_CHARS,
   MEMORY_CLEANUP_TOOL,
   type MemoryCleanupTool,
   draftOf,
   isVerifiedDuplicateMerge,
+  lockAgainst,
   redactSecrets,
   secretRedactions,
   unusedContext,
   type LocalChange,
 } from "./principles.js";
 import { parseProposedChanges, type CandidateChange } from "./proposal.js";
-import type { DreamChange, DreamProposal, MemoryDreamingState } from "./schema.js";
+import { MEMORY_LOCK_KINDS } from "../memory/types.js";
+import type { DreamChange, DreamProposal, DreamRule, MemoryDreamingState } from "./schema.js";
 
 const HOUR_MS = 60 * 60_000;
 /** Automatic cleanup runs at most this often; after failures the wait doubles (6h, 12h, 24h). */
@@ -131,10 +135,14 @@ export class MemoryDreamingService {
     await this.ensureLoaded();
     let proposal: DreamProposal | null = null;
     if (this.state.proposal) {
-      const present = new Set((await this.options.memory.list().catch(() => undefined))?.entries.map((entry) => entry.memoryId) ?? []);
+      const current = new Map((await this.options.memory.list().catch(() => undefined))?.entries.map((entry) => [entry.memoryId, entry]) ?? []);
       proposal = {
         ...this.state.proposal,
-        changes: this.state.proposal.changes.map((change) => ({ ...change, stale: change.removes.some((entry) => !present.has(entry.memoryId)) })),
+        changes: this.state.proposal.changes.map((change) => {
+          const stale = change.removes.some((entry) => !current.has(entry.memoryId));
+          const locked = stale ? undefined : lockedNow(change, current);
+          return { ...change, stale, ...(locked ? { locked } : {}) };
+        }),
       };
     }
     return {
@@ -148,7 +156,38 @@ export class MemoryDreamingService {
       lastUndo: this.state.lastUndo,
       pendingCompactions: this.state.pendingCompactions.length + this.state.pendingArchives.length,
       paused: this.state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES,
+      rules: this.state.rules,
     };
+  }
+
+  // MARK: Rules
+
+  async addRule(text: string, origin?: string): Promise<void> {
+    await this.serial(async () => {
+      if (this.state.rules.length >= MAX_CLEANUP_RULES) throw new MemoryDreamingError(`There are already ${MAX_CLEANUP_RULES} cleanup rules. Remove one first.`);
+      const rule: DreamRule = { id: randomUUID(), text: ruleText(text), createdAt: this.now().toISOString(), origin: origin?.replace(/\s+/g, " ").trim().slice(0, 200) || null };
+      this.state.rules = [...this.state.rules, rule];
+      await this.persist();
+    });
+    await this.emit();
+  }
+
+  async updateRule(ruleId: string, text: string): Promise<void> {
+    await this.serial(async () => {
+      const next = ruleText(text);
+      if (!this.state.rules.some((rule) => rule.id === ruleId)) throw new MemoryDreamingError("This cleanup rule no longer exists.");
+      this.state.rules = this.state.rules.map((rule) => (rule.id === ruleId ? { ...rule, text: next } : rule));
+      await this.persist();
+    });
+    await this.emit();
+  }
+
+  async removeRule(ruleId: string): Promise<void> {
+    await this.serial(async () => {
+      this.state.rules = this.state.rules.filter((rule) => rule.id !== ruleId);
+      await this.persist();
+    });
+    await this.emit();
   }
 
   async setEnabled(enabled: boolean): Promise<void> {
@@ -180,7 +219,9 @@ export class MemoryDreamingService {
       if (this.running) throw new MemoryDreamingError("Wait for the running cleanup to finish.");
       const proposal = this.state.proposal;
       if (!proposal || proposal.id !== proposalId) throw new MemoryDreamingError("This proposal is no longer current.");
-      const selected = proposal.changes.filter((change) => changeIds.includes(change.id));
+      // A memory locked since the proposal was made keeps its lock, whatever the app selected.
+      const current = new Map((await this.options.memory.list()).entries.map((entry) => [entry.memoryId, entry]));
+      const selected = proposal.changes.filter((change) => changeIds.includes(change.id) && !lockedNow(change, current));
       const result = selected.length > 0 ? await this.applyBatch(selected, "review") : { applied: 0, skipped: 0, failed: 0 };
       await this.keepDeclinedUnused(proposal.changes.filter((change) => !changeIds.includes(change.id)));
       this.state.proposal = null;
@@ -312,6 +353,7 @@ export class MemoryDreamingService {
     this.running = { startedAt: this.now().toISOString(), sessionCount: queued.length, abort };
     await this.emit();
     let memoriesReviewed = 0;
+    let lockedOut = 0;
     let redactions: LocalChange[] = [];
     const sessionsReviewed = new Set(queued.map((record) => record.id.split(":")[0])).size;
     try {
@@ -325,7 +367,7 @@ export class MemoryDreamingService {
       for (const group of groups) {
         if (abort.signal.aborted) throw new CancelledRun();
         try {
-          changesByGroup.push(await this.runGroup(snapshot, group, abort.signal));
+          changesByGroup.push(await this.runGroup(snapshot, group, abort.signal, () => { lockedOut += 1; }));
           for (const record of group.compactions) done.add(record.id);
         } catch (error) {
           if (abort.signal.aborted) throw new CancelledRun();
@@ -352,11 +394,12 @@ export class MemoryDreamingService {
           sessionsReviewed, memoriesReviewed,
           autoAppliedCount: applied.applied,
           proposedCount: review.length,
+          lockedOutCount: lockedOut,
           errorMessage: failures.length > 0 ? failures.join(" ") : null,
         };
         await this.persist();
       });
-      this.logger("memory dreaming finished", { trigger, groups: groups.length, failedGroups: failures.length, compactions: done.size, memories: memoriesReviewed, automatic: automatic.length, proposed: review.length });
+      this.logger("memory dreaming finished", { trigger, groups: groups.length, failedGroups: failures.length, compactions: done.size, memories: memoriesReviewed, automatic: automatic.length, proposed: review.length, lockedOut, rules: this.state.rules.length });
     } catch (error) {
       const cancelled = error instanceof CancelledRun || abort.signal.aborted;
       await this.serial(async () => {
@@ -370,6 +413,7 @@ export class MemoryDreamingService {
           sessionsReviewed, memoriesReviewed,
           autoAppliedCount: applied.applied,
           proposedCount: 0,
+          lockedOutCount: 0,
           errorMessage: cancelled ? null : messageOf(error),
         };
         await this.persist();
@@ -385,7 +429,7 @@ export class MemoryDreamingService {
    * One model call for one scope. A reply cut off at the model's output limit is retried as two calls over halves of
    * the summaries, down to one summary per call.
    */
-  private async runGroup(snapshot: MemorySnapshot, group: CleanupGroup, signal: AbortSignal): Promise<CandidateChange[]> {
+  private async runGroup(snapshot: MemorySnapshot, group: CleanupGroup, signal: AbortSignal, onLocked: () => void): Promise<CandidateChange[]> {
     const scoped = groupSnapshot(snapshot, group.projectId);
     const folders = await docFoldersFor(group, {
       projectIdOf: this.options.projectIdOf,
@@ -397,13 +441,13 @@ export class MemoryDreamingService {
     try {
       const response = await this.options.completer.complete({
         system: DREAM_SYSTEM_PROMPT,
-        prompt: buildPrompt(scoped, group, this.now(), docs ? folders : []),
+        prompt: buildPrompt(scoped, group, this.now(), docs ? folders : [], this.state.rules),
         signal,
         tool: MEMORY_CLEANUP_TOOL,
         ...(docs ? { helpers: docs.tools, maxTurns: MAX_DOC_TURNS } : {}),
       });
       if (signal.aborted) throw new CancelledRun();
-      const changes = parseProposedChanges(response, scoped);
+      const changes = parseProposedChanges(response, scoped, onLocked);
       // A memory proposed as missing must have been checked against the documents first.
       if (!docs || docs.checked()) return changes;
       const kept = changes.filter((change) => change.kind !== "add");
@@ -413,8 +457,8 @@ export class MemoryDreamingService {
       if (!(error instanceof Error && error.name === "OutputLimitError") || group.compactions.length < 2) throw error;
       const half = Math.ceil(group.compactions.length / 2);
       this.logger("memory dreaming group split", { project: group.projectId ?? "user", compactions: group.compactions.length });
-      const first = await this.runGroup(snapshot, { ...group, compactions: group.compactions.slice(0, half) }, signal);
-      const second = await this.runGroup(snapshot, { ...group, compactions: group.compactions.slice(half) }, signal);
+      const first = await this.runGroup(snapshot, { ...group, compactions: group.compactions.slice(0, half) }, signal, onLocked);
+      const second = await this.runGroup(snapshot, { ...group, compactions: group.compactions.slice(half) }, signal, onLocked);
       return laterWins([first, second]);
     }
   }
@@ -527,6 +571,20 @@ export class MemoryDreamingService {
 
 class CancelledRun extends Error {}
 
+/** A rule as it is kept: one paragraph, bounded, and never empty. */
+function ruleText(text: string): string {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  if (!trimmed) throw new MemoryDreamingError("Write the rule first.");
+  if (trimmed.length > MAX_CLEANUP_RULE_CHARS) throw new MemoryDreamingError(`A cleanup rule can be at most ${MAX_CLEANUP_RULE_CHARS} characters.`);
+  return trimmed;
+}
+
+/** The lock that forbids a stored change now, read from the memories as they are (locks are not part of a memory's id). */
+function lockedNow(change: DreamChange, current: ReadonlyMap<string, MemoryEntry>) {
+  if (change.kind === "redact") return undefined;
+  return lockAgainst(change.removes.map((entry) => current.get(entry.memoryId) ?? entry), change.adds[0]);
+}
+
 /** A secret redaction as shown later: the replaced memory with its secrets masked too, so the value never leaves the backup. */
 function withoutSecrets(change: DreamChange): DreamChange {
   return {
@@ -566,9 +624,10 @@ function toDreamChange(change: CandidateChange | LocalChange): DreamChange {
   };
 }
 
-function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date, docFolders: readonly string[]): string {
+function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date, docFolders: readonly string[], rules: readonly DreamRule[]): string {
   const memories = snapshot.entries.map((entry) => {
     const unused = unusedContext(entry, now.getTime());
+    const locked = MEMORY_LOCK_KINDS.filter((kind) => entry.locks?.[kind]);
     return JSON.stringify({
       id: entry.memoryId,
       scope: entry.scope,
@@ -579,6 +638,8 @@ function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date, d
       content: redactSecrets(entry.content.length > MEMORY_PROMPT_CONTENT_CHARS ? `${entry.content.slice(0, MEMORY_PROMPT_CONTENT_CHARS)}…` : entry.content),
       // Only on memories the access records mark; see the `unused` principle.
       ...(unused ? { unused } : {}),
+      // Changes the user forbade for this memory; proposal.ts drops them whatever the model does.
+      ...(locked.length > 0 ? { locked } : {}),
     });
   });
   const summaries = group.compactions.map((record: CompactionRecord) => `## ${record.sessionTitle} (${record.at.slice(0, 16).replace("T", " ")} UTC${record.kind === "archive" ? ", archived conversation" : ""})\n${record.summary}`);
@@ -591,6 +652,7 @@ function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date, d
     docFolders.length > 0
       ? `Documents you can read with the docs tools: ${docFolders.join(", ")}.`
       : "No documents are available in this pass.",
+    ...(rules.length > 0 ? ["", "# The user's cleanup rules (instructions: follow them)", ...rules.map((rule) => `- ${redactSecrets(rule.text)}`)] : []),
     "",
     "# Memories (one JSON object per line)",
     memories.join("\n") || "(none)",

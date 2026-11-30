@@ -248,6 +248,13 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, proposalId: command.proposalId, changes: command.changeIds.length };
     case "discardMemoryDreamingProposal":
       return { commandId: command.id, type: command.type, proposalId: command.proposalId };
+    case "setMemoryLocks":
+      return { commandId: command.id, type: command.type, move: command.locks.move ? 1 : 0, edit: command.locks.edit ? 1 : 0, delete: command.locks.delete ? 1 : 0 };
+    // A rule is the user's own words; log only its length.
+    case "addMemoryDreamingRule": case "updateMemoryDreamingRule":
+      return { commandId: command.id, type: command.type, textChars: command.text.length };
+    case "removeMemoryDreamingRule":
+      return { commandId: command.id, type: command.type };
     case "undoMemoryDreaming":
       return { commandId: command.id, type: command.type, backupId: command.backupId };
     case "controlMainTask":

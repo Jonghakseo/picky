@@ -25,6 +25,10 @@ struct PickyHubMemoryTests {
         #expect(snapshot.readErrors == ["projects/local-0a7e4b7f/general.md"])
         // Usage is optional on the wire: the first entry has none, the second is offered for cleanup.
         #expect(snapshot.entries[0].usage == nil)
+        // Cleanup locks are on the first entry only.
+        #expect(snapshot.entries[0].locks == PickyMemoryLocks(move: true, edit: false, delete: false))
+        #expect(snapshot.entries[0].locks?.kinds == [.move])
+        #expect(snapshot.entries[1].locks == nil)
         #expect(snapshot.entries[1].usage?.savedAtApprox == true)
         #expect(snapshot.entries[1].usage?.indexedSessionCount == 41)
         #expect(snapshot.entries[1].cleanup == PickyMemoryCleanupSuggestion(reason: "unused", idleDays: 70, indexedSessions: 41))
@@ -38,7 +42,7 @@ struct PickyHubMemoryTests {
         guard case .memoryOperationCompleted(let success) = completed.event else { Issue.record("success did not decode"); return }
         #expect(success.memory?.title == "대답과 보고는 한국어 문장으로")
 
-        for name in ["save-memory.request.json", "delete-memory.request.json", "list-memories.request.json"] {
+        for name in ["save-memory.request.json", "delete-memory.request.json", "list-memories.request.json", "set-memory-locks.request.json"] {
             let data = try fixture(name)
             let command = try decoder.decode(PickyCommandEnvelope.self, from: data)
             let reencoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(command)) as? NSDictionary

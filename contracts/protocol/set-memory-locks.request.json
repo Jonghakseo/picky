@@ -1,0 +1,11 @@
+{
+  "id": "cmd-set-memory-locks",
+  "protocolVersion": "2026-08-25",
+  "type": "setMemoryLocks",
+  "memoryId": "8b1d0e2f6a93",
+  "locks": {
+    "move": true,
+    "edit": false,
+    "delete": false
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "cmd-add-memory-dreaming-rule",
+  "protocolVersion": "2026-08-25",
+  "type": "addMemoryDreamingRule",
+  "text": "저장소 경로와 worktree 규칙은 다른 폴더에서도 필요하면 공통 범위에 둬요.",
+  "title": "Product 작업 경로 규칙의 프로젝트 범위 지정"
+}

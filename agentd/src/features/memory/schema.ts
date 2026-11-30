@@ -24,6 +24,9 @@ export const MemoryCleanupSuggestionSchema = z.object({
   indexedSessions: z.number().int().nonnegative(),
 });
 
+/** Changes memory cleanup may not make to one memory; see `MemoryLocks` in types.ts. */
+export const MemoryLocksSchema = z.object({ move: z.boolean(), edit: z.boolean(), delete: z.boolean() });
+
 export const MemoryEntrySchema = z.object({
   memoryId: z.string().min(1),
   scope: MemoryScopeSchema,
@@ -35,6 +38,8 @@ export const MemoryEntrySchema = z.object({
   usage: MemoryUsageSchema.optional(),
   /** Present when the entry went unread long enough that memory cleanup is told about it. */
   cleanup: MemoryCleanupSuggestionSchema.optional(),
+  /** Present when the user locked the memory against some cleanup changes. */
+  locks: MemoryLocksSchema.optional(),
 });
 
 export const MemorySnapshotSchema = z.object({
@@ -55,12 +60,13 @@ export const MemoryDraftSchema = z.object({
 
 /**
  * Persistent memories (`user` and `project` scopes) for the Hub Memory page. `saveMemory` with `memoryId` replaces
- * that entry; without it, it adds one.
+ * that entry; without it, it adds one. `setMemoryLocks` replaces the entry's cleanup locks.
  */
 export const memoryCommandSchemas = [
   CommandBaseSchema.extend({ type: z.literal("listMemories") }),
   CommandBaseSchema.extend({ type: z.literal("saveMemory"), memoryDraft: MemoryDraftSchema, memoryId: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("deleteMemory"), memoryId: z.string().min(1) }),
+  CommandBaseSchema.extend({ type: z.literal("setMemoryLocks"), memoryId: z.string().min(1), locks: MemoryLocksSchema }),
 ] as const;
 
 export const memoryEventSchemas = [
@@ -74,7 +80,7 @@ export const memoryEventSchemas = [
   EventBaseSchema.extend({
     type: z.literal("memoryOperationCompleted"),
     commandId: z.string().min(1),
-    operation: z.enum(["save", "delete"]),
+    operation: z.enum(["save", "delete", "lock"]),
     ok: z.boolean(),
     /** `notFound`, `duplicateTitle`, `invalid`, or `busy`; null for other failures. */
     errorCode: z.string().nullable().optional(),

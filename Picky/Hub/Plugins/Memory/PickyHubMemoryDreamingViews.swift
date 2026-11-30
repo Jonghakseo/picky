@@ -13,6 +13,9 @@ struct PickyHubMemoryDreamingCard: View {
     let onReview: (PickyMemoryDreamProposal) -> Void
     /// Opens the list of what the latest applied batch changed.
     let onShowApplied: (PickyMemoryDreamUndo) -> Void
+    /// Memories with a cleanup lock on, counted from the list below the card.
+    var lockedMemoryCount = 0
+    let onShowRules: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -32,6 +35,9 @@ struct PickyHubMemoryDreamingCard: View {
             }
             if let state = model.state, state.enabled || state.proposal != nil || state.undo != nil {
                 statusRow(state)
+            }
+            if let state = model.state {
+                rulesRow(state)
             }
             if let feedback = model.feedback {
                 PickyHubInlineStatus(tone: feedback.isError ? .error : .success, message: feedback.message)
@@ -79,6 +85,26 @@ struct PickyHubMemoryDreamingCard: View {
                 PickyHubButton(title: "hub.memory.dreaming.retry", role: .secondary, isBusy: model.isSending) { Task { await model.runNow() } }
                     .fixedSize()
             }
+        }
+    }
+
+    /// The user's cleanup rules and locks: how many there are, and what the locks kept out of the last cleanup.
+    private func rulesRow(_ state: PickyMemoryDreamingState) -> some View {
+        let ruleCount = state.rules?.count ?? 0
+        let lockedOut = state.lastRun?.lockedOutCount ?? 0
+        let facts = [
+            lockedMemoryCount > 0 ? L10n.t("hub.memory.dreaming.rules.lockedMemories", lockedMemoryCount) : nil,
+            lockedOut > 0 ? L10n.t("hub.memory.dreaming.rules.lockedOut", lockedOut) : nil,
+        ].compactMap { $0 }
+        let detail = facts.isEmpty ? (ruleCount == 0 ? L10n.t("hub.memory.dreaming.rules.hint") : nil) : facts.joined(separator: " · ")
+        return row(
+            icon: "list.bullet.clipboard",
+            tint: PickyHubTheme.Colors.textTertiary,
+            title: ruleCount > 0 ? L10n.t("hub.memory.dreaming.rules.count", ruleCount) : L10n.t("hub.memory.dreaming.rules.title"),
+            detail: detail
+        ) {
+            PickyHubButton(title: ruleCount > 0 ? "hub.memory.dreaming.rules.view" : "hub.memory.dreaming.rules.write", role: .secondary, action: onShowRules)
+                .fixedSize()
         }
     }
 
@@ -170,13 +196,20 @@ struct PickyHubMemoryDreamingReviewDialog: View {
     @State private var selected: Set<String>
     @State private var expanded: Set<String>
     @State private var isWorking = false
+    /// The suggestion whose feedback field is open, and what is typed in it.
+    @State private var feedbackChangeID: String?
+    @State private var feedbackDraft = ""
+    /// Feedback saved from this dialog, by suggestion, so it can be shown and corrected until the dialog closes.
+    @State private var savedFeedback: [String: PickyMemoryDreamRule] = [:]
+    /// The suggestion whose feedback or lock is being saved.
+    @State private var busyChangeID: String?
 
     init(model: PickyHubMemoryDreamingViewModel, proposal: PickyMemoryDreamProposal, displayName: @escaping (String?) -> String, onClose: @escaping () -> Void) {
         self.model = model
         self.proposal = proposal
         self.displayName = displayName
         self.onClose = onClose
-        _selected = State(initialValue: Set(proposal.changes.filter { !$0.stale }.map(\.id)))
+        _selected = State(initialValue: Set(proposal.changes.filter(\.isApplicable).map(\.id)))
         _expanded = State(initialValue: Set(proposal.changes.prefix(1).map(\.id)))
     }
 
@@ -184,7 +217,7 @@ struct PickyHubMemoryDreamingReviewDialog: View {
     private var changes: [PickyMemoryDreamChange] {
         model.state?.proposal?.id == proposal.id ? model.state?.proposal?.changes ?? proposal.changes : proposal.changes
     }
-    private var applicable: [PickyMemoryDreamChange] { changes.filter { !$0.stale } }
+    private var applicable: [PickyMemoryDreamChange] { changes.filter(\.isApplicable) }
     private var selectedIDs: [String] { applicable.map(\.id).filter(selected.contains) }
 
     var body: some View {
@@ -201,10 +234,10 @@ struct PickyHubMemoryDreamingReviewDialog: View {
                         if index > 0 { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
                         PickyHubMemoryDreamChangeRow(
                             change: change,
-                            isSelected: selected.contains(change.id) && !change.stale,
-                            isExpanded: expanded.contains(change.id),
+                            isSelected: selected.contains(change.id) && change.isApplicable,
+                            isExpanded: expanded.contains(change.id) || feedbackChangeID == change.id,
                             displayName: displayName,
-                            onToggleSelected: { toggle(&selected, change.id) },
+                            review: reviewActions(for: change),
                             onToggleExpanded: { toggle(&expanded, change.id) }
                         )
                     }
@@ -274,6 +307,51 @@ struct PickyHubMemoryDreamingReviewDialog: View {
         if set.contains(id) { set.remove(id) } else { set.insert(id) }
     }
 
+    private func reviewActions(for change: PickyMemoryDreamChange) -> PickyHubMemoryDreamChangeReview {
+        let feedback: PickyHubMemoryDreamChangeReview.Feedback
+        if feedbackChangeID == change.id {
+            feedback = .editing($feedbackDraft)
+        } else if let rule = savedFeedback[change.id] {
+            feedback = .saved(rule.text)
+        } else {
+            feedback = .none
+        }
+        return PickyHubMemoryDreamChangeReview(
+            feedback: feedback,
+            isBusy: busyChangeID == change.id,
+            onToggleSelected: { toggle(&selected, change.id) },
+            onStartFeedback: {
+                feedbackDraft = savedFeedback[change.id]?.text ?? ""
+                feedbackChangeID = change.id
+            },
+            onCancelFeedback: { feedbackChangeID = nil },
+            onSaveFeedback: { Task { await saveFeedback(for: change) } },
+            onSetLock: { kind, isOn in
+                Task {
+                    busyChangeID = change.id
+                    await model.setLock(kind, for: change, to: isOn)
+                    busyChangeID = nil
+                }
+            }
+        )
+    }
+
+    /// Feedback becomes a cleanup rule right away, whatever happens to the suggestion afterwards. Giving it unchecks
+    /// the suggestion, since it says the suggestion is wrong; the user can check it again.
+    private func saveFeedback(for change: PickyMemoryDreamChange) async {
+        busyChangeID = change.id
+        defer { busyChangeID = nil }
+        if let rule = savedFeedback[change.id] {
+            guard await model.updateRule(rule, text: feedbackDraft) else { return }
+            savedFeedback[change.id] = model.state?.rules?.first { $0.id == rule.id } ?? rule
+        } else {
+            guard let rule = await model.addRule(feedbackDraft, origin: change.title) else { return }
+            savedFeedback[change.id] = rule
+            selected.remove(change.id)
+        }
+        feedbackChangeID = nil
+    }
+
     private func finish(_ work: () async -> Bool) async {
         isWorking = true
         let done = await work()
@@ -312,7 +390,7 @@ struct PickyHubMemoryDreamingAppliedDialog: View {
                             isSelected: false,
                             isExpanded: changes.count == 1 || expanded.contains(change.id),
                             displayName: displayName,
-                            onToggleSelected: nil,
+                            review: nil,
                             onToggleExpanded: { if expanded.contains(change.id) { expanded.remove(change.id) } else { expanded.insert(change.id) } }
                         )
                     }
@@ -363,22 +441,31 @@ private struct PickyHubMemoryDreamChangeRow: View {
     let isSelected: Bool
     let isExpanded: Bool
     let displayName: (String?) -> String
-    /// Nil for a change that was already applied: the row has no checkbox.
-    let onToggleSelected: (() -> Void)?
+    /// Nil for a change that was already applied: the row has no checkbox, feedback, or lock.
+    let review: PickyHubMemoryDreamChangeReview?
     let onToggleExpanded: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) {
-            if let onToggleSelected {
-                Button(action: onToggleSelected) {
-                    PickyHubMemoryDreamCheckbox(isOn: isSelected, isEnabled: !change.stale)
-                        .padding(.top, 1) // design-token-exception: optical nudge aligning the checkbox with the first text line
-                        .contentShape(Rectangle())
+            if let review {
+                if change.locked != nil {
+                    // A locked suggestion cannot be chosen; the lock says why in place of the checkbox.
+                    Image(systemName: "lock.fill")
+                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .padding(.top, 1) // design-token-exception: optical nudge aligning the lock with the first text line
+                        .accessibilityHidden(true)
+                } else {
+                    Button(action: review.onToggleSelected) {
+                        PickyHubMemoryDreamCheckbox(isOn: isSelected, isEnabled: !change.stale)
+                            .padding(.top, 1) // design-token-exception: optical nudge aligning the checkbox with the first text line
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(change.stale)
+                    .accessibilityLabel(Text(verbatim: "\(change.changeKind.title), \(change.title)"))
+                    .accessibilityValue(Text(isSelected ? "hub.memory.dreaming.review.selected" : "hub.memory.dreaming.review.notSelected"))
                 }
-                .buttonStyle(.plain)
-                .disabled(change.stale)
-                .accessibilityLabel(Text(verbatim: "\(change.changeKind.title), \(change.title)"))
-                .accessibilityValue(Text(isSelected ? "hub.memory.dreaming.review.selected" : "hub.memory.dreaming.review.notSelected"))
             }
 
             VStack(alignment: .leading, spacing: DS.Spacing.space1) {
@@ -417,13 +504,69 @@ private struct PickyHubMemoryDreamChangeRow: View {
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if isExpanded { details.padding(.top, PickyHubTheme.Spacing.related) }
+                if let review, !change.stale {
+                    if let kind = change.lockedKind {
+                        PickyHubMemoryDreamOutcomeLine(
+                            icon: "lock.fill",
+                            tint: PickyHubTheme.Colors.textSecondary,
+                            text: L10n.t("hub.memory.dreaming.review.locked", kind.title),
+                            link: "hub.memory.dreaming.review.unlock",
+                            isBusy: review.isBusy,
+                            action: { review.onSetLock(kind, false) }
+                        )
+                    }
+                    if case .saved(let text) = review.feedback {
+                        PickyHubMemoryDreamOutcomeLine(
+                            icon: "checkmark.circle.fill",
+                            tint: PickyHubTheme.Colors.success,
+                            text: L10n.t("hub.memory.dreaming.review.feedbackSaved"),
+                            quote: text,
+                            link: "hub.memory.dreaming.rules.edit",
+                            isBusy: review.isBusy,
+                            action: review.onStartFeedback
+                        )
+                    }
+                }
+                if isExpanded {
+                    if let review, case .editing(let draft) = review.feedback {
+                        PickyHubMemoryDreamFeedbackForm(text: draft, isSaving: review.isBusy, onCancel: review.onCancelFeedback, onSave: review.onSaveFeedback)
+                            .padding(.top, PickyHubTheme.Spacing.related)
+                    } else {
+                        details.padding(.top, PickyHubTheme.Spacing.related)
+                    }
+                }
             }
         }
         .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
         .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
         .background(isExpanded ? PickyHubTheme.Colors.surface : Color.clear)
         .opacity(change.stale ? 0.7 : 1)
+    }
+
+    /// Under an open suggestion: tell cleanup why it is wrong, or lock its memory against this kind of change.
+    @ViewBuilder private var reviewButtons: some View {
+        if let review, !change.stale {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                if case .none = review.feedback {
+                    PickyHubButton(title: "hub.memory.dreaming.review.feedback", role: .secondary, systemImage: "text.bubble", isEnabled: !review.isBusy, action: review.onStartFeedback)
+                        .fixedSize()
+                }
+                if change.locked == nil, let kind = change.lockToOffer {
+                    PickyHubButton(
+                        title: L10n.t("hub.memory.dreaming.review.lock", kind.title),
+                        role: .secondary,
+                        systemImage: "lock",
+                        isBusy: review.isBusy,
+                        isEnabled: !review.isBusy,
+                        titleIsLiteral: true
+                    ) { review.onSetLock(kind, true) }
+                    .fixedSize()
+                    .help(Text(verbatim: kind.detail))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, DS.Spacing.space1)
+        }
     }
 
     /// A masked secret has no model-written reason; before and after differ only where the value was.
@@ -462,6 +605,7 @@ private struct PickyHubMemoryDreamChangeRow: View {
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
             }
+            reviewButtons
         }
     }
 

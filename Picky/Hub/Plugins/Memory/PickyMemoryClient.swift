@@ -34,6 +34,13 @@ enum PickyMemoryClient {
         await perform(PickyCommandEnvelope(type: .deleteMemory, memoryId: memoryID), client: client).map { _ in () }
     }
 
+    /// Replaces the memory's cleanup locks.
+    static func setLocks(_ locks: PickyMemoryLocks, memoryID: String, client: any PickyAgentClient) async -> Result<PickyMemoryEntry?, Failure> {
+        var command = PickyCommandEnvelope(type: .setMemoryLocks, memoryId: memoryID)
+        command.locks = locks
+        return await perform(command, client: client)
+    }
+
     private static func perform(
         _ command: PickyCommandEnvelope,
         client: any PickyAgentClient,

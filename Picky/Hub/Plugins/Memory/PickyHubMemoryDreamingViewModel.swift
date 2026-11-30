@@ -99,6 +99,8 @@ final class PickyHubMemoryDreamingViewModel: ObservableObject {
     private let client: any PickyAgentClient
     /// Called after a change to the memories themselves (apply, undo, or a cleanup that applied something).
     var onMemoriesChanged: () async -> Void = {}
+    /// A memory as the page's list has it now, for its current locks.
+    var currentEntry: (String) -> PickyMemoryEntry? = { _ in nil }
 
     init(client: any PickyAgentClient, state: PickyMemoryDreamingState? = nil) {
         self.client = client
@@ -161,6 +163,51 @@ final class PickyHubMemoryDreamingViewModel: ObservableObject {
         feedback = nil
         if await send(PickyCommandEnvelope(type: .undoMemoryDreaming, backupId: backupID)) != nil {
             await onMemoriesChanged()
+        }
+    }
+
+    // MARK: Rules and locks
+
+    /// Saves feedback as a cleanup rule. Returns the saved rule, or nil with the error shown.
+    func addRule(_ text: String, origin: String? = nil) async -> PickyMemoryDreamRule? {
+        feedback = nil
+        let known = Set((state?.rules ?? []).map(\.id))
+        guard let state = await send(PickyCommandEnvelope(type: .addMemoryDreamingRule, text: text, title: origin)) else { return nil }
+        return (state.rules ?? []).last { !known.contains($0.id) }
+    }
+
+    func updateRule(_ rule: PickyMemoryDreamRule, text: String) async -> Bool {
+        feedback = nil
+        var command = PickyCommandEnvelope(type: .updateMemoryDreamingRule, text: text)
+        command.ruleId = rule.id
+        return await send(command) != nil
+    }
+
+    func removeRule(_ rule: PickyMemoryDreamRule) async {
+        feedback = nil
+        var command = PickyCommandEnvelope(type: .removeMemoryDreamingRule)
+        command.ruleId = rule.id
+        _ = await send(command)
+    }
+
+    /// Turns one cleanup lock on or off for every memory a suggestion would change, keeping their other locks, then
+    /// reads the state again: the daemon marks the suggestion locked or frees it.
+    func setLock(_ kind: PickyMemoryLockKind, for change: PickyMemoryDreamChange, to isOn: Bool) async {
+        feedback = nil
+        var failure: PickyMemoryClient.Failure?
+        for entry in change.removes {
+            // The list knows the locks as they are now; the stored suggestion only as they were when it was made.
+            var locks = currentEntry(entry.memoryId).map { $0.locks ?? PickyMemoryLocks() } ?? entry.locks ?? PickyMemoryLocks()
+            locks[kind] = isOn
+            if case .failure(let error) = await PickyMemoryClient.setLocks(locks, memoryID: entry.memoryId, client: client) {
+                failure = error
+                break
+            }
+        }
+        await onMemoriesChanged()
+        await refresh()
+        if let failure {
+            feedback = .init(message: L10n.t("hub.memory.locks.error", PickyHubMemoryViewModel.message(for: failure)), isError: true)
         }
     }
 

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp } from "../../protocol-base.js";
 import { MemoryDraftSchema, MemoryEntrySchema } from "../memory/schema.js";
-import { DREAM_CHANGE_KINDS, DREAM_PRINCIPLES } from "./principles.js";
+import { MEMORY_LOCK_KINDS } from "../memory/types.js";
+import { DREAM_CHANGE_KINDS, DREAM_PRINCIPLES, MAX_CLEANUP_RULE_CHARS } from "./principles.js";
 
 /**
  * Memory cleanup ("dreaming"): while Picky is quiet, the primary daemon reads
@@ -22,6 +23,19 @@ export const DreamChangeSchema = z.object({
   adds: z.array(MemoryDraftSchema),
   /** A memory it replaces changed or disappeared since; it can no longer be applied. */
   stale: z.boolean(),
+  /** The user locked one of its memories against this change since it was proposed; it cannot be applied until unlocked. */
+  locked: z.enum(MEMORY_LOCK_KINDS).optional(),
+});
+
+/**
+ * A cleanup rule: the user's feedback on what cleanup proposes, in their words. Every pass gives all rules to the
+ * model as instructions. `origin` is the title of the suggestion it was written on; null for one written by itself.
+ */
+export const DreamRuleSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().min(1).max(MAX_CLEANUP_RULE_CHARS),
+  createdAt: isoTimestamp,
+  origin: z.string().nullable(),
 });
 
 export const DreamProposalSchema = z.object({
@@ -42,6 +56,8 @@ export const DreamLastRunSchema = z.object({
   /** Changes applied without review in this run (secrets, exact duplicates). */
   autoAppliedCount: z.number().int().nonnegative(),
   proposedCount: z.number().int().nonnegative(),
+  /** Changes the model proposed that a memory's lock forbade; they were dropped. */
+  lockedOutCount: z.number().int().nonnegative().default(0),
   errorMessage: z.string().nullable(),
 });
 
@@ -71,10 +87,13 @@ export const MemoryDreamingStateSchema = z.object({
   /** Automatic cleanup stopped after repeated failures; a manual run resumes it. */
   paused: z.boolean().default(false),
   lastUndo: z.object({ at: isoTimestamp, restored: z.number().int().nonnegative(), skipped: z.number().int().nonnegative() }).nullable(),
+  /** The user's cleanup rules, oldest first. */
+  rules: z.array(DreamRuleSchema).default([]),
 });
 
 export type DreamChange = z.infer<typeof DreamChangeSchema>;
 export type DreamProposal = z.infer<typeof DreamProposalSchema>;
+export type DreamRule = z.infer<typeof DreamRuleSchema>;
 export type MemoryDreamingState = z.infer<typeof MemoryDreamingStateSchema>;
 
 export const memoryDreamingCommandSchemas = [
@@ -86,6 +105,10 @@ export const memoryDreamingCommandSchemas = [
   CommandBaseSchema.extend({ type: z.literal("applyMemoryDreamingProposal"), proposalId: z.string().min(1), changeIds: z.array(z.string().min(1)) }),
   CommandBaseSchema.extend({ type: z.literal("discardMemoryDreamingProposal"), proposalId: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("undoMemoryDreaming"), backupId: z.string().min(1) }),
+  /** `title`: the suggestion the rule was written on, when it came from the review. */
+  CommandBaseSchema.extend({ type: z.literal("addMemoryDreamingRule"), text: z.string(), title: z.string().optional() }),
+  CommandBaseSchema.extend({ type: z.literal("updateMemoryDreamingRule"), ruleId: z.string().min(1), text: z.string() }),
+  CommandBaseSchema.extend({ type: z.literal("removeMemoryDreamingRule"), ruleId: z.string().min(1) }),
 ] as const;
 
 export const memoryDreamingEventSchemas = [

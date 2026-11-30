@@ -38,8 +38,49 @@ struct PickyMemoryEntry: Codable, Equatable, Identifiable {
     var usage: PickyMemoryUsage? = nil
     /// Set by the daemon when the memory went unread long enough that memory cleanup is told about it.
     var cleanup: PickyMemoryCleanupSuggestion? = nil
+    /// Changes the user forbade memory cleanup to make to it. Absent when none is on.
+    var locks: PickyMemoryLocks? = nil
 
     var id: String { memoryId }
+}
+
+/// One change memory cleanup may be kept from making to a memory.
+enum PickyMemoryLockKind: String, Codable, Equatable, CaseIterable, Identifiable {
+    /// Its scope, project, and topic stay.
+    case move
+    /// Its title, content, and importance stay, and it is not merged.
+    case edit
+    /// It is not deleted and not merged into another memory.
+    case delete
+
+    var id: String { rawValue }
+}
+
+/// Cleanup locks of one memory. They bind memory cleanup only: the user and the agents' memory tools still change it.
+struct PickyMemoryLocks: Codable, Equatable {
+    var move = false
+    var edit = false
+    var delete = false
+
+    var isEmpty: Bool { !move && !edit && !delete }
+    var kinds: [PickyMemoryLockKind] { PickyMemoryLockKind.allCases.filter { self[$0] } }
+
+    subscript(kind: PickyMemoryLockKind) -> Bool {
+        get {
+            switch kind {
+            case .move: move
+            case .edit: edit
+            case .delete: delete
+            }
+        }
+        set {
+            switch kind {
+            case .move: move = newValue
+            case .edit: edit = newValue
+            case .delete: delete = newValue
+            }
+        }
+    }
 }
 
 /// How one memory has been used. Times are ISO 8601. Counting starts at `trackedSince`.
@@ -101,6 +142,7 @@ nonisolated struct PickyMemoryListEvent: Decodable, Equatable {
 enum PickyMemoryOperation: String, Decodable, Equatable {
     case save
     case delete
+    case lock
 }
 
 enum PickyMemoryErrorCode: String, Equatable {

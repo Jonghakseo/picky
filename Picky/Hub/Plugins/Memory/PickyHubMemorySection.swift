@@ -28,9 +28,10 @@ struct PickyHubMemorySection: View {
     // MARK: Content
 
     @ViewBuilder private var content: some View {
-        PickyHubMemoryDreamingCard(model: dreaming, onReview: presentReview, onShowApplied: presentApplied)
+        PickyHubMemoryDreamingCard(model: dreaming, onReview: presentReview, onShowApplied: presentApplied, lockedMemoryCount: model.lockedMemoryCount, onShowRules: presentRules)
             .task {
                 dreaming.onMemoriesChanged = { [weak model] in await model?.refresh() }
+                dreaming.currentEntry = { [weak model] in model?.entry(withID: $0) }
                 await dreaming.observe()
             }
 
@@ -143,6 +144,7 @@ struct PickyHubMemorySection: View {
     private func presentDetail(for entry: PickyMemoryEntry) {
         modalHost.present(width: 560, accessibilityLabel: entry.title) {
             PickyHubMemoryDetailDialog(
+                model: model,
                 entry: entry,
                 scopeName: model.displayName(forProject: entry.scope == .project ? entry.projectId : nil),
                 filePath: model.snapshot.map { filePath(for: entry, baseDir: $0.baseDir) },
@@ -161,6 +163,12 @@ struct PickyHubMemorySection: View {
                 displayName: { model.displayName(forProject: $0) },
                 onClose: { modalHost.dismiss() }
             )
+        }
+    }
+
+    private func presentRules() {
+        modalHost.present(width: 560, accessibilityLabel: L10n.t("hub.memory.dreaming.rules.title")) {
+            PickyHubMemoryDreamingRulesDialog(model: dreaming, onClose: { modalHost.dismiss() })
         }
     }
 
@@ -303,10 +311,21 @@ private struct PickyHubMemoryRow: View {
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .lineLimit(1)
-                    Text(verbatim: entry.topic)
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                        .lineLimit(1)
+                    HStack(spacing: PickyHubTheme.Spacing.related) {
+                        Text(verbatim: entry.topic)
+                        if let locks = entry.locks?.summary {
+                            // What memory cleanup may not do with this memory.
+                            HStack(spacing: DS.Spacing.space1) {
+                                Image(systemName: "lock.fill").accessibilityHidden(true)
+                                Text(verbatim: locks)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text(verbatim: L10n.t("hub.memory.locks.accessibility", locks)))
+                        }
+                    }
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
@@ -352,7 +371,11 @@ struct PickyHubMemoryTierBadge: View {
 // MARK: - Detail
 
 struct PickyHubMemoryDetailDialog: View {
+    /// Observed for the memory's locks, which change while the dialog is open.
+    @ObservedObject var model: PickyHubMemoryViewModel
     let entry: PickyMemoryEntry
+    @State private var isSavingLock = false
+    @State private var lockError: String?
     let scopeName: String
     let filePath: String?
     let onClose: () -> Void
@@ -386,6 +409,16 @@ struct PickyHubMemoryDetailDialog: View {
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            PickyHubMemoryLocksSection(locks: model.entry(withID: entry.memoryId)?.locks ?? PickyMemoryLocks(), isSaving: isSavingLock) { kind, isOn in
+                Task {
+                    isSavingLock = true
+                    lockError = await model.setLock(kind, on: entry, to: isOn)
+                    isSavingLock = false
+                }
+            }
+            if let lockError {
+                PickyHubInlineStatus(tone: .error, message: L10n.t("hub.memory.locks.error", lockError))
             }
             if let filePath {
                 Text(verbatim: filePath)

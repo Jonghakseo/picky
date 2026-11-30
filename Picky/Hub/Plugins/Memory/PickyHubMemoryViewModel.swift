@@ -147,6 +147,23 @@ final class PickyHubMemoryViewModel: ObservableObject {
         await refresh()
     }
 
+    /// The memory as the list has it now, for a dialog that stays open while its locks change.
+    func entry(withID memoryID: String) -> PickyMemoryEntry? {
+        snapshot?.entries.first { $0.memoryId == memoryID }
+    }
+
+    var lockedMemoryCount: Int { snapshot?.entries.filter { !($0.locks?.isEmpty ?? true) }.count ?? 0 }
+
+    /// Turns one cleanup lock of a memory on or off. Returns the error to show, or nil when it was saved.
+    func setLock(_ kind: PickyMemoryLockKind, on entry: PickyMemoryEntry, to isOn: Bool) async -> String? {
+        var locks = (self.entry(withID: entry.memoryId) ?? entry).locks ?? PickyMemoryLocks()
+        locks[kind] = isOn
+        let result = await PickyMemoryClient.setLocks(locks, memoryID: entry.memoryId, client: client)
+        await refresh()
+        if case .failure(let failure) = result { return Self.message(for: failure) }
+        return nil
+    }
+
     func displayName(forProject projectID: String?) -> String {
         guard let projectID else { return L10n.t("hub.memory.scope.user") }
         return snapshot?.projects.first { $0.projectId == projectID }?.displayName ?? projectID

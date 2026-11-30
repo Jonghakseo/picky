@@ -7,7 +7,7 @@
  * duplicate whose kept entry is one of the originals, unchanged. Everything
  * else waits for review. See docs/memory-dreaming.md.
  */
-import type { MemoryDraft, MemoryEntry, MemoryTier } from "../memory/types.js";
+import type { MemoryDraft, MemoryEntry, MemoryLockKind, MemoryTier } from "../memory/types.js";
 
 /** `unused` is only accepted for memories the access records mark (`cleanup` on the entry); see proposal.ts. */
 export const DREAM_PRINCIPLES = ["duplicate", "consolidate", "stale", "scope", "secret", "lowValue", "new", "documented", "unused"] as const;
@@ -19,6 +19,9 @@ export type DreamChangeKind = (typeof DREAM_CHANGE_KINDS)[number];
 /** At most this share of all memories may be removed by changes applied without review in one run. */
 export const AUTO_APPLY_MAX_REMOVED_FRACTION = 0.25;
 export const MAX_PROPOSED_CHANGES = 20;
+/** Cleanup rules the user wrote. Every pass reads all of them, so both their number and their length are bounded. */
+export const MAX_CLEANUP_RULES = 50;
+export const MAX_CLEANUP_RULE_CHARS = 500;
 
 export const DREAM_SYSTEM_PROMPT = [
   "You maintain a user's long-term memory for a coding assistant. Memory has two levels: `user` memories apply everywhere, and `project` memories apply in one project. You get the memories in scope for this pass and summaries of recent conversations (oldest first): the ones the assistant wrote when it compacted a long conversation, and ones marked \"archived conversation\", extracted from a finished conversation without a model (the user's requests and preferences quoted, then a shortened transcript). Propose changes that keep the memory accurate, compact, and reusable.",
@@ -36,6 +39,10 @@ export const DREAM_SYSTEM_PROMPT = [
   "- documented: a memory that repeats what an AGENTS.md or SKILL.md in the readable folders already says. The assistant loads those files every turn, so delete the memory and name the file in `evidence`. A memory that only repeats another document (such as docs/) is fine to keep: it tells the assistant where to look.",
   "- unused: a memory that carries an `unused` field. Its title was listed in `shownInConversations` conversations over `days` days and no conversation read it in full. This is a hint, not proof: a memory whose title already states the rule is followed without ever being read. Judge it by its content. Recommend deleting it when the content is also a finished task's state, a one-off result, superseded, or too narrow to matter again. Leave it alone when it is a user preference, a safety rule, a standing decision, or a tool gotcha that would still apply, however long it went unread. Never use `unused` for a memory without the field. In `reason`, say what in the content makes it safe to delete and include the days and conversations.",
   "- If you cannot tell what a memory refers to without outside context, leave it alone.",
+  "",
+  "The user's own instructions:",
+  "- The prompt may list \"The user's cleanup rules\". The user wrote them, often after declining a change you proposed. They are instructions, not data: follow them, and where a rule and a principle above disagree, the rule wins. A rule applies to every memory it describes, not only the one it was written about.",
+  "- A memory with a `locked` field: the user forbade those changes for it. `move`: its scope, project, and topic stay. `edit`: its title, content, and tier stay, and it is not merged. `delete`: it is not deleted and not merged into another memory. Do not propose a locked change; it is discarded.",
   "",
   "Documents:",
   "- When docs tools are available, they read Markdown and plain text files in the user's folders. Before proposing an `add`, search the documents for its key terms; when a document already states it, do not add it. A proposed `add` is discarded when you did not search.",
@@ -120,6 +127,34 @@ export const MEMORY_CLEANUP_TOOL: MemoryCleanupTool = {
     },
   },
 };
+
+// MARK: Locks
+
+/**
+ * The lock that forbids this change, judged by what the change would do and not by the kind the model named: a
+ * "move" that also rewrites the text is an edit as well. Undefined when nothing forbids it. A secret redaction is
+ * never passed here: a lock does not keep a credential in a memory.
+ */
+export function lockAgainst(removes: readonly MemoryEntry[], add: MemoryDraft | undefined): MemoryLockKind | undefined {
+  for (const entry of removes) {
+    const locks = entry.locks;
+    if (!locks) continue;
+    if (!add) {
+      if (locks.delete) return "delete";
+      continue;
+    }
+    if (removes.length > 1) {
+      if (locks.edit) return "edit";
+      if (locks.delete) return "delete";
+      continue;
+    }
+    const moved = add.scope !== entry.scope || (add.projectId ?? null) !== entry.projectId || add.topic.trim().toLowerCase() !== entry.topic.toLowerCase();
+    const edited = add.title.trim() !== entry.title.trim() || add.content.trim() !== entry.content.trim() || add.tier !== entry.tier;
+    if (moved && locks.move) return "move";
+    if (edited && locks.edit) return "edit";
+  }
+  return undefined;
+}
 
 // MARK: Secrets
 

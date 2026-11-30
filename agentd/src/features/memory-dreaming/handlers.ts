@@ -9,7 +9,10 @@ export type MemoryDreamingCommandType =
   | "cancelMemoryDreaming"
   | "applyMemoryDreamingProposal"
   | "discardMemoryDreamingProposal"
-  | "undoMemoryDreaming";
+  | "undoMemoryDreaming"
+  | "addMemoryDreamingRule"
+  | "updateMemoryDreamingRule"
+  | "removeMemoryDreamingRule";
 
 /** Implemented by `MemoryDreamingService`. */
 export interface MemoryDreamingPort {
@@ -20,6 +23,9 @@ export interface MemoryDreamingPort {
   applyProposal(proposalId: string, changeIds: readonly string[]): Promise<{ applied: number; skipped: number; failed: number }>;
   discardProposal(proposalId: string): Promise<void>;
   undo(backupId: string): Promise<{ restored: number; skipped: number }>;
+  addRule(text: string, origin?: string): Promise<void>;
+  updateRule(ruleId: string, text: string): Promise<void>;
+  removeRule(ruleId: string): Promise<void>;
 }
 
 export interface MemoryDreamingFeatureContext {
@@ -56,5 +62,8 @@ export function memoryDreamingCommandHandlers(ctx: MemoryDreamingFeatureContext)
     applyMemoryDreamingProposal: (command) => respond(command.id, async (port) => { await port.applyProposal(command.proposalId, command.changeIds); }),
     discardMemoryDreamingProposal: (command) => respond(command.id, (port) => port.discardProposal(command.proposalId)),
     undoMemoryDreaming: (command) => respond(command.id, async (port) => { await port.undo(command.backupId); }),
+    addMemoryDreamingRule: (command) => respond(command.id, (port) => port.addRule(command.text, command.title)),
+    updateMemoryDreamingRule: (command) => respond(command.id, (port) => port.updateRule(command.ruleId, command.text)),
+    removeMemoryDreamingRule: (command) => respond(command.id, (port) => port.removeRule(command.ruleId)),
   };
 }

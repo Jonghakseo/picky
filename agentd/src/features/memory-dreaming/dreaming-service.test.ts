@@ -198,6 +198,67 @@ describe("MemoryDreamingService", () => {
     expect(again.filter((line) => line.unused).map((line) => line.id)).toEqual([rule.memoryId]);
   });
 
+  it("drops what a memory's lock forbids, tells the model, and keeps a suggestion locked afterwards from being applied", async () => {
+    const pinned = await memory.save(draft("제품 저장소 경로", "작업은 전용 worktree에서 해요."));
+    const other = await memory.save(draft("지난 배포 메모", "10월 배포가 끝났어요.", { tier: "note" }));
+    await memory.save(draft("사이트 규칙", "사이트에서만", { scope: "project", projectId: "github-com-x-site" }));
+    await memory.setLocks(pinned.memoryId, { move: true, edit: false, delete: false });
+    compactions = [compaction("site", "2026-10-18T02:00:00.000Z", "/work/site")];
+    // The lock forbids the move. Rewriting the same memory in place is still allowed, and so is deleting the other one.
+    const model = new FakeModel(() => JSON.stringify({ changes: [
+      { kind: "move", principle: "scope", removeIds: [pinned.memoryId], memory: draft("제품 저장소 경로", "작업은 전용 worktree에서 해요.", { scope: "project", projectId: "github-com-x-site" }), title: "프로젝트로 옮기기", reason: "", evidence: "" },
+      { kind: "update", principle: "stale", removeIds: [pinned.memoryId], memory: draft("제품 저장소 경로", "작업은 항상 전용 worktree에서 해요."), title: "문장 다듬기", reason: "", evidence: "" },
+      { kind: "delete", principle: "lowValue", removeIds: [other.memoryId], memory: null, title: "지난 배포 메모 삭제", reason: "", evidence: "" },
+    ] }));
+    const dreaming = service(model);
+
+    await dreaming.tick();
+    const state = await dreaming.snapshot();
+
+    const sent = model.prompts[0]!.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as { id: string; locked?: string[] });
+    expect(sent.find((line) => line.id === pinned.memoryId)?.locked).toEqual(["move"]);
+    expect(sent.find((line) => line.id === other.memoryId)?.locked).toBeUndefined();
+    expect(state.lastRun).toMatchObject({ outcome: "proposed", proposedCount: 2, lockedOutCount: 1 });
+    expect(state.proposal?.changes.map((change) => change.title)).toEqual(["문장 다듬기", "지난 배포 메모 삭제"]);
+    expect(state.proposal?.changes.map((change) => change.locked)).toEqual([undefined, undefined]);
+
+    // Locking a memory during the review takes its suggestion out, whatever the app then selects.
+    await memory.setLocks(other.memoryId, { move: false, edit: false, delete: true });
+    const reviewed = await dreaming.snapshot();
+    expect(reviewed.proposal?.changes.map((change) => change.locked)).toEqual([undefined, "delete"]);
+    const result = await dreaming.applyProposal(reviewed.proposal!.id, reviewed.proposal!.changes.map((change) => change.id));
+    expect(result.applied).toBe(1);
+    const after = (await memory.list()).entries;
+    expect(after.map((entry) => entry.title).sort()).toEqual(["사이트 규칙", "제품 저장소 경로", "지난 배포 메모"]);
+    // The rewritten memory keeps its lock.
+    expect(after.find((entry) => entry.title === "제품 저장소 경로")).toMatchObject({ content: "작업은 항상 전용 worktree에서 해요.", locks: { move: true, edit: false, delete: false } });
+  });
+
+  it("gives the user's cleanup rules to every pass as instructions, and keeps them across a restart", async () => {
+    await memory.save(draft("공통 규칙", "모든 곳에서"));
+    compactions = [compaction("main", "2026-10-18T01:00:00.000Z")];
+    const model = new FakeModel(() => "{\"changes\": []}");
+    const dreaming = service(model);
+
+    await dreaming.addRule("  저장소 경로 규칙은\n공통 범위에 둔다.  ", "제품 경로 규칙의 프로젝트 범위 지정");
+    await dreaming.addRule("회의의 일회성 결정은 메모리로 만들지 않는다.");
+    await expect(dreaming.addRule("   ")).rejects.toThrow();
+    await expect(dreaming.addRule("가".repeat(501))).rejects.toThrow();
+    const [first, second] = (await dreaming.snapshot()).rules;
+    expect(first).toMatchObject({ text: "저장소 경로 규칙은 공통 범위에 둔다.", origin: "제품 경로 규칙의 프로젝트 범위 지정", createdAt: NOW.toISOString() });
+    expect(second).toMatchObject({ origin: null });
+    await dreaming.updateRule(first!.id, "저장소 경로와 worktree 규칙은 공통 범위에 둔다.");
+    await dreaming.removeRule(second!.id);
+    await expect(dreaming.updateRule(second!.id, "없는 규칙")).rejects.toThrow();
+
+    // A new service on the same folder is the daemon after a restart.
+    const restarted = service(model);
+    await restarted.tick();
+    expect((await restarted.snapshot()).rules.map((rule) => rule.text)).toEqual(["저장소 경로와 worktree 규칙은 공통 범위에 둔다."]);
+    expect(model.prompts[0]).toContain("# The user's cleanup rules (instructions: follow them)\n- 저장소 경로와 worktree 규칙은 공통 범위에 둔다.");
+    expect(model.prompts[0]).not.toContain("회의의 일회성 결정");
+  });
+
   it("deletes an unused memory only when the user applies the advice, and can undo that", async () => {
     let clock = NOW.getTime() - 40 * 86_400_000;
     memory = new MemoryFileStore({ baseDir: () => path.join(root, "memory"), now: () => clock });

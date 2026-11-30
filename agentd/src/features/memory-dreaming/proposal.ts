@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { sanitizeTopic, type MemoryDraft, type MemoryEntry, type MemorySnapshot } from "../memory/memory-store.js";
-import { DREAM_CHANGE_KINDS, DREAM_PRINCIPLES, MAX_PROPOSED_CHANGES, REDACTED, type DreamChangeKind, type DreamPrinciple } from "./principles.js";
+import { DREAM_CHANGE_KINDS, DREAM_PRINCIPLES, MAX_PROPOSED_CHANGES, REDACTED, lockAgainst, type DreamChangeKind, type DreamPrinciple } from "./principles.js";
 
 export interface CandidateChange {
   kind: DreamChangeKind;
@@ -43,10 +43,11 @@ function extractJson(response: string): unknown {
  * Parses the model's reply into changes that name existing memories and write
  * valid ones. A change the model got wrong is dropped, not repaired: a missing
  * id, a kind whose shape does not match, a memory id another change already
- * claims, an invalid draft, or a draft that would bring back a redacted value.
+ * claims, an invalid draft, a draft that would bring back a redacted value, or a
+ * change one of its memories is locked against (`onLocked` is told of each).
  * Throws only when the reply is not the expected JSON at all.
  */
-export function parseProposedChanges(response: string, snapshot: MemorySnapshot): CandidateChange[] {
+export function parseProposedChanges(response: string, snapshot: MemorySnapshot, onLocked?: () => void): CandidateChange[] {
   const root = z.object({ changes: z.array(z.unknown()) }).parse(extractJson(response));
   const byId = new Map(snapshot.entries.map((entry) => [entry.memoryId, entry]));
   const knownProjects = new Set(snapshot.projects.map((project) => project.projectId));
@@ -71,6 +72,12 @@ export function parseProposedChanges(response: string, snapshot: MemorySnapshot)
       const draft = validDraft(change.memory, removes, knownProjects);
       if (!draft) continue;
       adds = [draft];
+    }
+    // The user's lock is kept here and not left to the model. A locked change claims nothing, so another change
+    // to the same memory that the lock allows is still read.
+    if (lockAgainst(removes, adds[0])) {
+      onLocked?.();
+      continue;
     }
     for (const id of removeIds) claimed.add(id);
     changes.push({

@@ -78342,6 +78342,650 @@
         }
       },
       "comment": "Composer: notice when the user's stop cancelled a message Auto delivery had not delivered yet. The text is back in the composer."
+    },
+    "hub.memory.locks.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup locks"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 잠금"
+          }
+        }
+      }
+    },
+    "hub.memory.locks.move": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't move"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "옮기기 방지"
+          }
+        }
+      }
+    },
+    "hub.memory.locks.edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't rewrite"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정 방지"
+          }
+        }
+      }
+    },
+    "hub.memory.locks.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't delete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제 방지"
+          }
+        }
+      }
+    },
+    "hub.memory.locks.move.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps its scope (Shared or a project) and its topic."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "범위(공통 또는 프로젝트)와 주제를 그대로 둬요."
+          }
+        }
+      }
+    },
+    "hub.memory.locks.edit.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps its title, content, and importance, and doesn't merge it with other memories."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목, 내용, 중요도를 바꾸거나 다른 메모리와 합치지 않아요."
+          }
+        }
+      }
+    },
+    "hub.memory.locks.delete.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doesn't delete it or merge it away into another memory."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지우거나 다른 메모리에 합쳐 없애지 않아요."
+          }
+        }
+      }
+    },
+    "hub.memory.locks.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These only hold back memory cleanup. You and your agents can still change or delete this memory, and secrets are still masked."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 자동 정리만 막아요. 직접 수정하거나 삭제하는 것, 에이전트가 바꾸는 것은 그대로 돼요. 비밀값은 잠금과 상관없이 가려요."
+          }
+        }
+      }
+    },
+    "hub.memory.locks.error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the cleanup lock. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 잠금을 바꾸지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.memory.locks.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup locks: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 잠금: %@"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.feedback": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give feedback"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피드백 쓰기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.feedback.prompt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's wrong with this suggestion?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 제안이 왜 맞지 않나요?"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.feedback.placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example: Repository path rules are needed in other folders too, so keep them in Shared"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: 저장소 경로 규칙은 다른 폴더에서도 필요해서 공통에 둬요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.feedback.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved as a cleanup rule. It applies to all memories from the next cleanup on."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 규칙으로 저장해요. 다음 정리부터 모든 메모리에 적용돼요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.feedback.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save feedback"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피드백 저장"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.feedbackSaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback saved as a cleanup rule"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피드백을 정리 규칙으로 저장했어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.lock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on “%@”"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 켜기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.locked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is on for this memory, so this suggestion won't be applied or made again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’를 켠 메모리라 이 제안은 적용하지 않아요. 다음 정리부터는 나오지 않아요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잠금 풀기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup rules"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 규칙"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.count": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cleanup rule"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cleanup rules"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 규칙 %lld개"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.lockedMemories": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld locked memory"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld locked memories"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잠근 메모리 %lld개"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.lockedOut": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Last cleanup: locks ruled out %lld suggestion"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Last cleanup: locks ruled out %lld suggestions"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지난 정리에서 잠금에 걸린 제안 %lld개를 뺐어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If a suggestion keeps coming back, write a rule that says why it's wrong."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맞지 않는 제안이 반복되면 이유를 규칙으로 남겨 주세요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.view": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View rules"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "규칙 보기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.write": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write a rule"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "규칙 쓰기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.meta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory cleanup follows these when it makes suggestions. They apply to all memories."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 정리가 제안을 만들 때 따르는 규칙이에요. 모든 메모리에 적용돼요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example: Keep path rules for work repositories in Shared"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: 회사 저장소의 경로 규칙은 공통 범위에 둬요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.remove.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete rule"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "규칙 삭제"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None yet. Feedback you give while reviewing suggestions is kept here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 없어요. 정리 제안을 검토하면서 남긴 피드백이 여기에 모여요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cleanup model reads these and decides, so it can miss one. To be sure about one memory, turn on its cleanup locks."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 모델이 읽고 판단하므로 놓칠 수 있어요. 메모리 하나를 확실히 지키려면 그 메모리의 정리 잠금을 켜 주세요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.tooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A rule can be up to 500 characters."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "규칙은 500자까지 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.meta.written": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Written here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 직접 씀"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.rules.meta.fromSuggestion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · Feedback on “%2$@”"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · ‘%2$@’ 제안에 남김"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

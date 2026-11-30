@@ -1,14 +1,16 @@
 import type { WebSocket } from "ws";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
 import { MemoryStoreError, type MemoryDraft, type MemoryEntry, type MemorySnapshot } from "./memory-store.js";
+import type { MemoryLocks } from "./types.js";
 
-export type MemoryCommandType = "listMemories" | "saveMemory" | "deleteMemory";
+export type MemoryCommandType = "listMemories" | "saveMemory" | "deleteMemory" | "setMemoryLocks";
 
 /** Implemented by `MemoryFileStore`. */
 export interface MemoryPort {
   list(): Promise<MemorySnapshot>;
   save(draft: MemoryDraft, replacingMemoryId?: string): Promise<MemoryEntry>;
   delete(memoryId: string): Promise<void>;
+  setLocks(memoryId: string, locks: MemoryLocks): Promise<MemoryEntry>;
 }
 
 export interface MemoryFeatureContext {
@@ -40,6 +42,14 @@ export function memoryCommandHandlers(ctx: MemoryFeatureContext): CommandHandler
         ctx.send(ctx.socket, { type: "memoryOperationCompleted", commandId: command.id, operation: "save", ok: true, errorCode: null, errorMessage: null, memory });
       } catch (error) {
         ctx.send(ctx.socket, { type: "memoryOperationCompleted", commandId: command.id, operation: "save", ok: false, ...failure(error) });
+      }
+    },
+    setMemoryLocks: async (command) => {
+      try {
+        const memory = await ctx.memory.setLocks(command.memoryId, command.locks);
+        ctx.send(ctx.socket, { type: "memoryOperationCompleted", commandId: command.id, operation: "lock", ok: true, errorCode: null, errorMessage: null, memory });
+      } catch (error) {
+        ctx.send(ctx.socket, { type: "memoryOperationCompleted", commandId: command.id, operation: "lock", ok: false, ...failure(error) });
       }
     },
     deleteMemory: async (command) => {

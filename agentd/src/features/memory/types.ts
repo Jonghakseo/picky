@@ -22,7 +22,23 @@ export interface MemoryEntry {
   usage?: MemoryUsage;
   /** Set when the entry went unread long enough that memory cleanup is told about it. Nothing is deleted without the user. */
   cleanup?: MemoryCleanupSuggestion;
+  /** What the user forbade memory cleanup to do with it. Present in lists read with usage, when any is on. */
+  locks?: MemoryLocks;
 }
+
+/**
+ * Cleanup locks: changes memory cleanup may not propose or apply for one memory. They bind cleanup only; the user
+ * and the agents' memory tools still change the memory. `move`: scope, project, or topic. `edit`: title, content,
+ * importance, or a merge. `delete`: deleting it, or merging it away.
+ */
+export interface MemoryLocks {
+  move: boolean;
+  edit: boolean;
+  delete: boolean;
+}
+
+export const MEMORY_LOCK_KINDS = ["move", "edit", "delete"] as const;
+export type MemoryLockKind = (typeof MEMORY_LOCK_KINDS)[number];
 
 /**
  * How one memory has been used. Times are ISO strings. Counting starts when Picky first listed the entry in a

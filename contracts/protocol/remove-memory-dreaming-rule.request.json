@@ -1,0 +1,6 @@
+{
+  "id": "cmd-remove-memory-dreaming-rule",
+  "protocolVersion": "2026-08-25",
+  "type": "removeMemoryDreamingRule",
+  "ruleId": "0d6f5c0e-6f0a-4f3e-9b55-1c2d3e4f5a6b"
+}

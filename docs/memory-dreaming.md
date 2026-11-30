@@ -1,6 +1,6 @@
 # 메모리 자동 정리 (dreaming)
 
-_마지막 수정: 2026-11-13_
+_마지막 수정: 2026-11-30_
 
 에이전트는 대화 중에 `memory_remember`로 메모리를 하나씩 쌓는다. 쓰기는 그 대화만 보고 이뤄지므로 시간이 지나면 중복, 서로 어긋나는 내용, 지난 일회성 기록이 남는다. 메모리 자동 정리는 Picky를 쓰지 않는 동안 지난 대화와 메모리를 함께 다시 읽고 이것을 정리한다. Anthropic Managed Agents의 Dreams, Claude Code의 AutoDream, OpenClaw의 Dreaming과 같은 계열이다.
 
@@ -223,6 +223,26 @@ Pi에는 이것을 푸는 장치가 있었다. 프롬프트를 이름 붙은 섹
 - **Hub 메모리 화면:** 후보 목록은 없다. 메모리 상세에 저장일과 읽힌 횟수 한 줄만 나온다.
 - **프로토콜:** `memoryList`의 항목에 `usage`와 `cleanup`이 선택 필드로 붙는다. 새 명령은 없다.
 
+## 사용자의 정리 규칙과 잠금 (2026-11-30)
+
+맞지 않는 제안을 거절해도 그 사실이 남지 않아서, 같은 제안이 정리 때마다 다시 나왔다(공통 범위에 두어야 하는 저장소 경로 메모리를 프로젝트로 옮기자는 제안). `unused`만 `keptAt`으로 거절을 기억했다. 사용자가 정리에 말할 수 있는 길을 둘로 나눴다. 지켜지는 정도가 다르기 때문이다.
+
+| | 정리 규칙 | 정리 잠금 |
+|---|---|---|
+| 대상 | 모든 메모리 | 메모리 하나 |
+| 내용 | 사용자가 쓴 글 (500자, 50개까지) | 옮기기 방지, 수정 방지, 삭제 방지 |
+| 지키는 주체 | 정리 모델. 프롬프트의 지시로 읽는다 | daemon. `proposal.ts`가 제안을 버린다 |
+| 보장 | 모델이 놓칠 수 있다 | 항상 |
+| 저장 | `MemoryDreaming/state.json`의 `rules` | 범위 폴더의 `memory-layer-access.json`, 그 메모리 기록의 `locks` |
+
+- **규칙:** 검토 창에서 제안에 남긴 피드백, 또는 정리 카드의 규칙 창에서 직접 쓴 글이다. 범위를 고르지 않는다. 한 제안에 남겨도 모든 메모리에 적용한다. 프롬프트에 `# The user's cleanup rules` 구역으로 넣고, 시스템 프롬프트가 "데이터가 아니라 지시이며 원칙과 어긋나면 규칙이 이긴다"고 알린다. 메모리와 요약은 여전히 데이터다. `origin`은 피드백을 남긴 제안의 제목이고, 화면에 출처로만 쓴다.
+- **잠금이 막는 것:** 모델이 붙인 종류가 아니라 제안이 실제로 하는 일로 판단한다(`lockAgainst`). 범위·프로젝트·주제가 바뀌면 옮기기, 제목·내용·중요도가 바뀌면 수정이다. 합치기는 수정 방지와 삭제 방지가 둘 다 막는다. 원본이 사라지기 때문이다.
+- **잠금이 막지 않는 것:** 사용자가 Hub에서 고치거나 지우는 것, 에이전트의 `memory_remember`와 `memory_forget`, 비밀값 가리기. 에이전트 도구까지 막으면 "잊어 줘"라고 해도 지워지지 않는다. 비밀값은 잠금이 있어도 가린다.
+- **잠금과 이름 바꾸기:** 접근 기록과 같은 자리에 있어서 Hub에서 제목·주제·범위를 바꿔도 따라가고, 메모리를 지우면 사라진다. Pi CLI의 확장이 제목을 바꾸면 새 메모리로 보여서 잠금이 풀린다.
+- **모델에 알리기:** 잠근 메모리 줄에 `locked: ["move", …]`를 붙인다. 모델이 그래도 제안하면 버리고 `lastRun.lockedOutCount`에 센다. 버린 제안은 그 메모리를 차지하지 않으므로, 같은 메모리에 대한 허용된 다른 제안은 읽는다.
+- **검토 중에 잠그면:** 대기 중인 제안에 `locked`가 붙고(`stale`처럼 상태를 보낼 때 지금 메모리로 계산한다), 앱이 골라 보내도 적용하지 않는다. 잠금을 풀면 다시 고를 수 있다.
+- **피드백과 제안:** 피드백을 저장하면 그 제안의 체크만 풀린다. 규칙은 그 자리에서 저장되고, 제안을 적용할지는 따로 정한다.
+
 ## 적용, 백업, 되돌리기
 
 - 적용은 `MemoryFileStore`를 거친다. 모든 세션이 같은 잠금과 파일을 쓰므로 실행 중인 세션도 다음 턴에 바뀐 내용을 본다.
@@ -235,16 +255,21 @@ Pi에는 이것을 푸는 장치가 있었다. 프롬프트를 이름 붙은 섹
 Hub > 메모리 페이지 맨 위 카드(`Picky/Hub/Plugins/Memory/PickyHubMemoryDreamingViews.swift`).
 
 - 토글 하나와 상태 줄 하나만 둔다. 상태 줄은 정리 중, 검토 대기, 적용 후 되돌리기, 마지막 결과, 실패 중 하나다(`PickyMemoryDreamingStatus`).
-- 검토 창은 제안마다 체크박스, 종류 배지, 이유를 보여 준다. 펼치면 지금 메모리, 바꾼 뒤 메모리, 근거를 보여 준다.
+- 검토 창은 제안마다 체크박스, 종류 배지, 이유를 보여 준다. 펼치면 지금 메모리, 바꾼 뒤 메모리, 근거를 보여 주고, 그 아래에 `피드백 쓰기`와 그 제안 종류에 맞는 잠금 버튼(`옮기기 방지 켜기` 등)이 나온다. 새 메모리 제안은 잠글 메모리가 없어서 피드백만 받는다.
+- 카드의 상태 줄 아래에 정리 규칙 줄이 있다. 규칙 수, 잠근 메모리 수, 지난 정리에서 잠금으로 뺀 제안 수를 보여 주고 규칙 창을 연다(`PickyHubMemoryCleanupRulesViews.swift`).
+- 메모리 상세 창에 `정리 잠금` 스위치 3개가 있고, 목록의 주제 옆에 켜 둔 잠금이 적힌다.
 
 ## 프로토콜
 
-명령: `getMemoryDreaming`, `setMemoryDreamingEnabled`, `runMemoryDreaming`, `cancelMemoryDreaming`, `applyMemoryDreamingProposal`, `discardMemoryDreamingProposal`, `undoMemoryDreaming`. 모두 `sessionId`가 없어서 Host가 primary로 보낸다.
+명령: `getMemoryDreaming`, `setMemoryDreamingEnabled`, `runMemoryDreaming`, `cancelMemoryDreaming`, `applyMemoryDreamingProposal`, `discardMemoryDreamingProposal`, `undoMemoryDreaming`, 규칙의 `addMemoryDreamingRule`, `updateMemoryDreamingRule`, `removeMemoryDreamingRule`. 잠금은 메모리 쪽 명령 `setMemoryLocks`이고 `memoryOperationCompleted`(`operation: "lock"`)로 답한다. 모두 `sessionId`가 없어서 Host가 primary로 보낸다.
 
 이벤트: `memoryDreamingState`. 명령에 답할 때는 `commandId`를 붙이고, 상태가 바뀔 때마다 `commandId` 없이 broadcast한다. fixture는 `contracts/protocol/*memory-dreaming*`이다.
 
 ## 알려진 한계
 
+- 정리 규칙은 모델이 읽고 따르는 글이라, 지켰는지 로컬에서 확인할 수 없다. 규칙으로 걸러진 제안 수도 셀 수 없다. 확실히 막으려면 잠금을 쓴다.
+- 잠금은 접근 기록 파일에 있다. 그 파일을 읽지 못하면 사용 기록과 함께 잠금도 처음부터 시작한다.
+- 규칙과 잠금은 `picky` CLI로는 다룰 수 없다. 메모리 CLI가 아직 없다.
 - 노후 항목(`stale`) 판단은 로컬에서 검증할 방법이 없어 항상 검토로 보낸다.
 - 압축이 일어나지 않는 짧은 대화는 Pickle을 아카이브해야 정리에 들어온다. 독에 둔 채 끝난 Pickle과, 정리가 꺼져 있던 동안 아카이브한 Pickle은 들어오지 않는다.
 - 범위 묶음이 나뉘어 있어서, 서로 다른 프로젝트 메모리끼리의 중복은 찾지 못한다.

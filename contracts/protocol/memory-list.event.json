@@ -16,7 +16,8 @@
         "topic": "tooling",
         "title": "AWS CLI는 읽기 전용",
         "content": "조회만 하고, 쓰기는 Lambda invoke만 허용해요.",
-        "tier": "profile"
+        "tier": "profile",
+        "locks": { "move": true, "edit": false, "delete": false }
       },
       {
         "memoryId": "3f2a9c1b7d4e",

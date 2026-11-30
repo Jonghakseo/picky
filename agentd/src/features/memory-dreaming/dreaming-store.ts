@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import path from "node:path";
 import { z } from "zod";
 import { MemoryEntrySchema } from "../memory/schema.js";
-import { DreamLastRunSchema, DreamProposalSchema, DreamUndoSchema } from "./schema.js";
+import { DreamLastRunSchema, DreamProposalSchema, DreamRuleSchema, DreamUndoSchema } from "./schema.js";
 
 const BACKUPS_KEPT = 10;
 
@@ -46,6 +46,8 @@ const PersistedStateSchema = z.object({
   proposal: DreamProposalSchema.nullable(),
   undo: DreamUndoSchema.nullable(),
   lastUndo: z.object({ at: z.string(), restored: z.number().int().nonnegative(), skipped: z.number().int().nonnegative() }).nullable(),
+  /** The user's cleanup rules, oldest first. */
+  rules: z.array(DreamRuleSchema).default([]),
 });
 export type PersistedDreamingState = z.infer<typeof PersistedStateSchema>;
 
@@ -66,7 +68,7 @@ export type DreamBackup = z.infer<typeof DreamBackupSchema>;
 export const EMPTY_DREAMING_STATE: PersistedDreamingState = {
   version: 1, enabledPreference: null, lastRun: null, proposal: null, undo: null, lastUndo: null,
   pendingCompactions: [], compactionCursor: null, consecutiveFailures: 0,
-  pendingArchives: [], archiveSourceSince: null, archiveWatch: {}, archiveCursors: {},
+  pendingArchives: [], archiveSourceSince: null, archiveWatch: {}, archiveCursors: {}, rules: [],
 };
 
 export class MemoryDreamingStore {

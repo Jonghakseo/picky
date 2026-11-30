@@ -142,6 +142,8 @@ struct PickyCommandEnvelope: Codable, Equatable {
     /// `setPluginResourceEnabled` target. `listPluginResources` reuses `cwd` for the project folder.
     var resourceKind: PickyPluginResourceKind?
     var resourceId: String?, memoryDraft: PickyMemoryDraft?, memoryId: String?, sourceSessionId: String?, proposalId: String?, changeIds: [String]?, backupId: String? // proposalId/changeIds/backupId: memory cleanup // memory*: PickyAgentMemoryProtocol.swift; sourceSessionId: `duplicatePickleSession` copies it into the new `sessionId`
+    /// Memory cleanup locks and rules, set after init: `setMemoryLocks` sends `memoryId` and `locks`; the rule commands send `ruleId`, with the rule in `text` and, for a rule written on a suggestion, that suggestion in `title`.
+    var locks: PickyMemoryLocks?, ruleId: String?
     /// `commitRuntimeRelease` carries the approval's token and the daemon and runtime it was issued by.
     var releaseToken: String?
     var daemonInstanceId: String?
@@ -425,7 +427,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case signOutMcpServer, applyMcpServerProposal, dismissMcpServerProposal, listConnectors, connectConnector, setGmailClient, cancelConnectorSignIn, disconnectConnector, updateConnectorSettings // connectors: `connectConnector` answers when the browser sign-in ends (5 minutes at most)
     case listPluginResources
     case setPluginResourceEnabled
-    case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory, getMemoryDreaming, setMemoryDreamingEnabled, runMemoryDreaming, cancelMemoryDreaming, applyMemoryDreamingProposal, discardMemoryDreamingProposal, undoMemoryDreaming
+    case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory, setMemoryLocks, addMemoryDreamingRule, updateMemoryDreamingRule, removeMemoryDreamingRule, getMemoryDreaming, setMemoryDreamingEnabled, runMemoryDreaming, cancelMemoryDreaming, applyMemoryDreamingProposal, discardMemoryDreamingProposal, undoMemoryDreaming
     case controlMainTask, resolveMainDelegation
     case setMainTaskModelPresets, getMainTaskModelPresets
     case addAlarm, listAlarms, removeAlarm, snoozeAlarm, removeCronJob, getSubagents, setSubagentsEnabled, saveSubagentRole, deleteSubagentRole, restoreSubagentRole // alarms: the app sends remove/snooze, add/list come from the CLI

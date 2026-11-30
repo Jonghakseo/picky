@@ -26,6 +26,24 @@ struct PickyMemoryDreamChange: Codable, Equatable, Identifiable {
     let adds: [PickyMemoryDraft]
     /// A memory it replaces changed or disappeared since it was proposed.
     let stale: Bool
+    /// The lock that keeps it from being applied (`move`, `edit`, or `delete`): the user locked one of its memories
+    /// after it was proposed. Absent otherwise, and from older daemons.
+    var locked: String? = nil
+
+    var lockedKind: PickyMemoryLockKind? { locked.flatMap(PickyMemoryLockKind.init(rawValue:)) }
+    /// Neither changed since nor locked: it can be selected and applied.
+    var isApplicable: Bool { !stale && locked == nil }
+    /// The lock that would keep cleanup from proposing this again, for the review's lock button. Nil for a change
+    /// with no existing memory to lock (a new memory) and for a masked secret, which no lock holds back.
+    var lockToOffer: PickyMemoryLockKind? {
+        guard !removes.isEmpty else { return nil }
+        switch changeKind {
+        case .move: return .move
+        case .delete: return .delete
+        case .update, .merge: return .edit
+        case .add, .redact: return nil
+        }
+    }
 
     var changeKind: PickyMemoryDreamChangeKind { PickyMemoryDreamChangeKind(rawValue: kind) ?? .update }
 }
@@ -47,6 +65,17 @@ struct PickyMemoryDreamLastRun: Codable, Equatable {
     let autoAppliedCount: Int
     let proposedCount: Int
     let errorMessage: String?
+    /// Suggestions the model made that a memory's lock forbade; they were dropped. Absent from older daemons.
+    var lockedOutCount: Int? = nil
+}
+
+/// The user's feedback on what cleanup suggests, in their words. Every cleanup reads all rules as instructions.
+struct PickyMemoryDreamRule: Codable, Equatable, Identifiable {
+    let id: String
+    let text: String
+    let createdAt: String
+    /// The suggestion it was written on; nil for a rule written by itself.
+    let origin: String?
 }
 
 struct PickyMemoryDreamUndo: Codable, Equatable {
@@ -83,6 +112,8 @@ struct PickyMemoryDreamingState: Codable, Equatable {
     var pendingCompactions: Int? = nil
     /// Automatic cleanup stopped after repeated failures; a manual run resumes it.
     var paused: Bool? = nil
+    /// The user's cleanup rules, oldest first. Absent from older daemons.
+    var rules: [PickyMemoryDreamRule]? = nil
 }
 
 nonisolated struct PickyMemoryDreamingStateEvent: Decodable, Equatable {

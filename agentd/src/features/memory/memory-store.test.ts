@@ -313,6 +313,27 @@ describe("MemoryFileStore", () => {
       expect(kept.usage?.keptAt).toBe(new Date(clock).toISOString());
     });
 
+    it("keeps a memory's cleanup locks through a rename and a move, and drops them when it is deleted or unlocked", async () => {
+      await writeFiles(EXTENSION_FILES);
+      const locks = async (title: string) => (await store.list()).entries.find((entry) => entry.title === title)?.locks;
+      expect((await store.setLocks(EXTENSION_IDS.rule, { move: true, edit: false, delete: true })).locks).toEqual({ move: true, edit: false, delete: true });
+      expect(await locks("규칙 하나")).toEqual({ move: true, edit: false, delete: true });
+      expect(await locks("기록 둘")).toBeUndefined();
+
+      const original = (await store.list()).entries.find((entry) => entry.memoryId === EXTENSION_IDS.rule)!;
+      const moved = await store.save({ scope: "project", projectId: "github-com-x-y", topic: "tooling", title: "규칙 하나 (새 이름)", content: original.content, tier: original.tier }, EXTENSION_IDS.rule);
+      expect(await locks("규칙 하나 (새 이름)")).toEqual({ move: true, edit: false, delete: true });
+
+      expect((await store.setLocks(moved.memoryId, { move: false, edit: false, delete: false })).locks).toBeUndefined();
+      expect(await locks("규칙 하나 (새 이름)")).toBeUndefined();
+      await store.setLocks(moved.memoryId, { move: false, edit: true, delete: false });
+      await store.delete(moved.memoryId);
+      // A new memory under the old title starts unlocked.
+      await store.save({ scope: "project", projectId: "github-com-x-y", topic: "tooling", title: "규칙 하나 (새 이름)", content: "다른 내용", tier: "note" });
+      expect(await locks("규칙 하나 (새 이름)")).toBeUndefined();
+      await expect(store.setLocks("missing", { move: true, edit: false, delete: false })).rejects.toMatchObject({ code: "notFound" });
+    });
+
     it("does not count the time before tracking began, however old the entry is", async () => {
       await writeFiles(EXTENSION_FILES);
       const fileTime = new Date(SAVED_AT - 400 * DAY_MS);

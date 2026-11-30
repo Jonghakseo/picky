@@ -3,8 +3,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { unusedSuggestion } from "./cleanup-policy.js";
-import { MEMORY_TIERS } from "./types.js";
-import type { MemoryDraft, MemoryEntry, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier, MemoryUsage } from "./types.js";
+import { MEMORY_LOCK_KINDS, MEMORY_TIERS } from "./types.js";
+import type { MemoryDraft, MemoryEntry, MemoryLockKind, MemoryLocks, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier, MemoryUsage } from "./types.js";
 
 /**
  * The persistent memories Picky's agents save and recall (`user` and `project` scopes). The on-disk contract is
@@ -20,7 +20,7 @@ import type { MemoryDraft, MemoryEntry, MemoryProject, MemoryScope, MemorySnapsh
  */
 
 export { MEMORY_TIERS } from "./types.js";
-export type { MemoryCleanupSuggestion, MemoryDraft, MemoryEntry, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier, MemoryUsage } from "./types.js";
+export type { MemoryCleanupSuggestion, MemoryDraft, MemoryEntry, MemoryLockKind, MemoryLocks, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier, MemoryUsage } from "./types.js";
 
 export type MemoryStoreErrorCode = "notFound" | "duplicateTitle" | "invalid" | "busy";
 
@@ -294,9 +294,11 @@ interface AccessRecord {
   indexedSinceUse: number;
   usedAfterIndex: number;
   keptAt?: number;
+  /** Cleanup locks the user turned on. Absent when none is on. */
+  locks?: Partial<Record<MemoryLockKind, true>>;
 }
 
-/** Records are keyed by topic and title, so an edited body keeps its history. */
+/** Records are keyed by topic and title, so an edited body keeps its history and its locks. */
 interface AccessFile {
   sessions: string[];
   topics: Map<string, Map<string, AccessRecord>>;
@@ -340,14 +342,28 @@ function parseAccessFile(raw: string | null): AccessFile {
         if (firstIndexedAt !== undefined) parsedRecord.firstIndexedAt = firstIndexedAt;
         if (lastIndexedAt !== undefined) parsedRecord.lastIndexedAt = lastIndexedAt;
         if (keptAt !== undefined) parsedRecord.keptAt = keptAt;
+        const locks = parseLocks(record.locks);
+        if (locks) parsedRecord.locks = locks;
         records.set(title, parsedRecord);
       }
       if (records.size > 0) file.topics.set(topic, records);
     }
   } catch {
-    // An unreadable access file starts over: it only holds counters.
+    // An unreadable access file starts over. Counters are rebuilt by use; cleanup locks in it are lost.
   }
   return file;
+}
+
+function parseLocks(value: unknown): AccessRecord["locks"] {
+  if (!value || typeof value !== "object") return undefined;
+  const on = MEMORY_LOCK_KINDS.filter((kind) => (value as Record<string, unknown>)[kind] === true);
+  return on.length > 0 ? Object.fromEntries(on.map((kind) => [kind, true as const])) : undefined;
+}
+
+function locksOf(access: AccessRecord | undefined): MemoryLocks | undefined {
+  const locks = access?.locks;
+  if (!locks) return undefined;
+  return { move: locks.move === true, edit: locks.edit === true, delete: locks.delete === true };
 }
 
 function serializeAccessFile(file: AccessFile): string {
@@ -666,6 +682,26 @@ export class MemoryFileStore {
     return targets.length;
   }
 
+  /**
+   * Replaces the cleanup locks of one memory. They live in its access record, so they follow it through a rename or
+   * a move made here, and go when it is deleted.
+   */
+  async setLocks(memoryId: string, locks: MemoryLocks): Promise<MemoryEntry> {
+    const target = (await this.list()).entries.find((entry) => entry.memoryId === memoryId);
+    if (!target) throw new MemoryStoreError("notFound", "This memory was changed or removed elsewhere. Refresh and try again.");
+    const next = parseLocks(locks);
+    await this.withLocks([target], () => this.editAccess(target, (access) => {
+      const record = recordFor(access, target);
+      if (next) record.locks = next;
+      else delete record.locks;
+    }));
+    const entry: MemoryEntry = { ...target };
+    const applied = locksOf({ ...emptyAccessRecord(), ...(next ? { locks: next } : {}) });
+    if (applied) entry.locks = applied;
+    else delete entry.locks;
+    return entry;
+  }
+
   /** Call inside the scope's lock. `edit` returns false to leave the file untouched. */
   private async editAccess(location: Location, edit: (access: AccessFile) => boolean | void): Promise<void> {
     const filePath = path.join(this.scopeDir(location), ACCESS_FILE);
@@ -777,9 +813,11 @@ export class MemoryFileStore {
         const modifiedAt = await fileModifiedAt(path.join(dir, `${topic}.md`));
         for (const entry of file.entries) {
           const saved = times.get(tierKey(entry)) ?? (modifiedAt === undefined ? undefined : { savedAt: modifiedAt, approx: true as const });
-          const usage = usageOf(saved, access.topics.get(topic)?.get(entry.title));
+          const record = access.topics.get(topic)?.get(entry.title);
+          const usage = usageOf(saved, record);
           const cleanup = unusedSuggestion(entry.tier, usage, now);
-          entries.push({ ...this.toEntry(location, topic, entry), usage, ...(cleanup ? { cleanup } : {}) });
+          const locks = locksOf(record);
+          entries.push({ ...this.toEntry(location, topic, entry), usage, ...(cleanup ? { cleanup } : {}), ...(locks ? { locks } : {}) });
         }
       } catch (error) {
         record(path.join(dir, `${topic}.md`), error);

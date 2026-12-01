@@ -320,6 +320,26 @@ enum PickyConversationScrollPolicy {
         return now.timeIntervalSince(requestedAt) < programmaticScrollSettleInterval
     }
 
+    /// How far the end may stay below the viewport once the list's own scroll
+    /// has settled. Rounding only; `bottomPinThreshold` is for the reader.
+    static let bottomLandingTolerance: CGFloat = 1
+
+    /// Animated scrolls to the end that overlap (a send: the dimmed bubble, its
+    /// journaled turn, a status row) can stop short of it, by one row spacing
+    /// in measured sends. That is inside `bottomPinThreshold`, so the pin
+    /// counts it as landed and nothing would move the list again.
+    static func correctsBottomLandingShortfall(
+        anchorMaxY: CGFloat,
+        viewportHeight: CGFloat,
+        isFollowingEnd: Bool,
+        hasReadingAnchor: Bool,
+        readerScrolledSinceRequest: Bool
+    ) -> Bool {
+        guard isFollowingEnd, !hasReadingAnchor, !readerScrolledSinceRequest,
+              viewportHeight > 0, anchorMaxY.isFinite else { return false }
+        return anchorMaxY - viewportHeight > bottomLandingTolerance
+    }
+
     /// Sub-point drift from rounding is not a scroll.
     static let contentTopStillTolerance: CGFloat = 0.5
 

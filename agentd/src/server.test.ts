@@ -2123,6 +2123,8 @@ describe("AgentdServer", () => {
     await waitForRegisteredCapability("appControl");
     const abortMainAgent = vi.spyOn(supervisor, "abortMainAgent");
     const cli = await connectWithHello();
+    // The error can arrive while the clock is advanced, before the wait below starts listening.
+    trackEvents(cli.ws);
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
     try {

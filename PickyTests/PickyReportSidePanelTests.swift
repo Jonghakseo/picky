@@ -243,6 +243,48 @@ struct PickyReportSidePanelTests {
         #expect(state.presentedDocumentID == nil)
     }
 
+    @Test func reportOpensOnTheActiveSpaceWhenTheReusedPanelWasLeftOffIt() throws {
+        // Over a full-screen app the window server can keep the reused panel on a
+        // desktop Space only, so the report opened where the user could not see it.
+        var panelsOffTheActiveSpace = Set<ObjectIdentifier>()
+        var orderedFront: [NSWindow] = []
+        var viewersBuilt = 0
+        let controller = PickyReportSidePanelController(
+            environment: .init(
+                anchor: { _ in .visible(
+                    cardFrame: CGRect(x: 700, y: 50, width: 584, height: 700),
+                    visibleFrame: visibleFrame,
+                    dockSide: .right
+                ) },
+                makeHostingView: { _ in NSView() },
+                makeViewerModel: { _ in viewersBuilt += 1; return self.viewer() },
+                orderFront: { orderedFront.append($0) },
+                isOnActiveSpace: { !panelsOffTheActiveSpace.contains(ObjectIdentifier($0)) }
+            ),
+            state: PickyReportSidePanelState()
+        )
+
+        #expect(controller.presentReport(document("m1")) == .presented)
+        let firstPanel = try #require(controller.panel)
+        controller.dismissReport()
+
+        panelsOffTheActiveSpace.insert(ObjectIdentifier(firstPanel))
+        #expect(controller.presentReport(document("m2")) == .presented)
+
+        let shownPanel = try #require(controller.panel)
+        #expect(shownPanel !== firstPanel)
+        #expect(orderedFront.last === shownPanel)
+        #expect(!panelsOffTheActiveSpace.contains(ObjectIdentifier(shownPanel)))
+        #expect(shownPanel.contentView != nil)
+        #expect(controller.presentedReportDocumentID == document("m2").id)
+        #expect(viewersBuilt == 1, "The rebuilt panel keeps the reader's viewer and zoom")
+
+        // On the active Space the panel is reused as before.
+        controller.dismissReport()
+        #expect(controller.presentReport(document("m3")) == .presented)
+        #expect(controller.panel === shownPanel)
+    }
+
     // MARK: - Report viewport
 
     @Test func reopeningTheSameMessageKeepsTheFullTopInsetVisible() async throws {

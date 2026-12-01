@@ -29,13 +29,20 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
         var anchor: (_ sessionID: String) -> Anchor
         var makeHostingView: (AnyView) -> NSView
         var makeViewerModel: (PickyReportDocument) -> PickyReportViewerModel
+        /// Puts the panel on screen and gives it the keyboard.
+        var orderFront: (NSWindow) -> Void = { window in
+            window.orderFrontRegardless()
+            window.makeKey()
+        }
+        /// Whether the window server put the window on the Space the user is looking at.
+        var isOnActiveSpace: (NSWindow) -> Bool = { $0.isOnActiveSpace }
     }
 
     private let environment: Environment
     private let state: PickyReportSidePanelState
     /// Moves the panel's message into its Pickle's report window.
     var onDetach: ((PickyReportDocument) -> Void)?
-    private var panel: PickyHUDPanel?
+    private(set) var panel: PickyHUDPanel?
     private var content: PickyReportSidePanelContent?
     private(set) var presented: PickyReportDocument?
     /// Tool calls on screen instead of a report. One panel shows one of them at a time.
@@ -98,11 +105,23 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     }
 
     private func reveal(_ panel: PickyHUDPanel, at frame: CGRect) {
+        show(panel, at: frame)
+        // The window server can leave a reused panel out of a full-screen Space
+        // that already existed, even though the panel joins all Spaces: it then
+        // draws only on a desktop Space while the user looks at the full-screen
+        // app (seen 2026-12-01 over full-screen Slack). A new window joins every
+        // Space that exists, so the panel is rebuilt around the same content.
+        guard !environment.isOnActiveSpace(panel), let content else { return }
+        panel.orderOut(nil)
+        panel.contentView = nil
+        show(makePanel(showing: content), at: frame)
+    }
+
+    private func show(_ panel: PickyHUDPanel, at frame: CGRect) {
         if panel.frame.integral != frame.integral {
             panel.setFrame(frame, display: true)
         }
-        panel.orderFrontRegardless()
-        panel.makeKey()
+        environment.orderFront(panel)
         panel.invalidateShadow()
     }
 
@@ -155,6 +174,11 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
             return panel
         }
         let content = PickyReportSidePanelContent(document: nil, viewer: nil)
+        self.content = content
+        return makePanel(showing: content)
+    }
+
+    private func makePanel(showing content: PickyReportSidePanelContent) -> PickyHUDPanel {
         let panel = PickyHUDPanel(
             contentRect: NSRect(x: 0, y: 0, width: PickyReportSidePanelLayout.preferredWidth, height: 400),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -183,7 +207,6 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
         hostingView.autoresizingMask = [.width, .height]
         panel.contentView = hostingView
         self.panel = panel
-        self.content = content
         return panel
     }
 

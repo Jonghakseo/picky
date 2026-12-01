@@ -86,6 +86,7 @@ struct PickyConversationListView: View {
     /// after it cancels overshoot correction.
     @State private var programmaticScrollRequestedAt: Date?
     @State private var hasPendingReadingAnchorCorrection = false
+    @State private var bottomLandingCheckTask: Task<Void, Never>?
     /// Newest readable message that arrived while the list was free to follow.
     /// Following scrolls to its top instead of the bottom, so a long reply
     /// stops with its first line near the top of the viewport.
@@ -420,6 +421,7 @@ struct PickyConversationListView: View {
                 delayedQuestionCollapseScrollTask = nil
                 openingRevealFallbackTask?.cancel()
                 openingRevealFallbackTask = nil
+                bottomLandingCheckTask?.cancel()
                 isAwaitingProgrammaticBottomPin = false
             }
         }
@@ -1382,6 +1384,7 @@ struct PickyConversationListView: View {
     private func scrollToBottom(proxy: ScrollViewProxy, animated: Bool) {
         isAwaitingProgrammaticBottomPin = true
         programmaticScrollRequestedAt = Date()
+        scheduleBottomLandingCheck(proxy: proxy)
         if animated {
             PickyPerf.event("conversation_scroll_to_bottom_animated")
         } else {
@@ -1418,6 +1421,21 @@ struct PickyConversationListView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// After the last scroll settles, closes a shortfall the pin threshold accepted.
+    private func scheduleBottomLandingCheck(proxy: ScrollViewProxy) {
+        bottomLandingCheckTask?.cancel()
+        bottomLandingCheckTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(PickyConversationScrollPolicy.programmaticScrollSettleInterval))
+            guard !Task.isCancelled, PickyConversationScrollPolicy.correctsBottomLandingShortfall(
+                anchorMaxY: bottomAnchorMaxY, viewportHeight: scrollViewportHeight,
+                isFollowingEnd: isPinnedToBottom || isAwaitingProgrammaticBottomPin, hasReadingAnchor: readingAnchorID != nil,
+                readerScrolledSinceRequest: isUserScrolling || readerScrolledSince(programmaticScrollRequestedAt)) else { return }
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom) }
         }
     }
 

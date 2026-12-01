@@ -1361,7 +1361,7 @@ struct PickyConversationCardViewTests {
         try await settle()
         let before = try transcript()
         #expect(before.document > before.viewport, "fixture must overflow the viewport")
-        #expect(before.fromBottom <= PickyConversationScrollPolicy.bottomPinThreshold)
+        #expect(before.fromBottom <= transcriptEndSlack)
         let viewportBefore = try #require(viewportHeights.last)
         let heightReportsBefore = viewportHeights.count
 
@@ -1566,7 +1566,7 @@ struct PickyConversationCardViewTests {
         let visible = scrollView.documentVisibleRect
         let fromBottom = document.isFlipped ? document.frame.height - visible.maxY : visible.minY
         // No stored position: the first open behaves as before this change.
-        #expect(fromBottom <= PickyConversationScrollPolicy.bottomPinThreshold)
+        #expect(fromBottom <= transcriptEndSlack)
         #expect(readPositions.lastReadMessageID(for: "session-1") == "a-last")
     }
 
@@ -1659,6 +1659,66 @@ struct PickyConversationCardViewTests {
         let reopenedGap = try textTopBelowViewportTop(host, containing: "New reply line")
         #expect(reopenedGap >= lead && reopenedGap <= lead + 30, "reopened with the reply \(reopenedGap)pt below the top")
         #expect(reopened.fromBottom > reopened.viewport)
+    }
+
+    /// Sending from the composer must end at the very end of the transcript.
+    /// The dimmed bubble, its journaled turn, and the running status each
+    /// start an animated scroll; when they overlapped, the list stopped 9pt
+    /// short (one row spacing), and the 28pt pin threshold took that as landed.
+    @Test func composerSendLandsExactlyAtTheEnd() async throws {
+        guard #available(macOS 15.0, *) else { return }
+        let events = PickyProjectionEventFixtures()
+        // The shortfall depended on timing; these delays reproduced it in most runs.
+        for (index, journalDelay) in [20, 30, 40].enumerated() {
+            let viewModel = makeViewModel()
+            let sessionID = "session-send-\(index)"
+            viewModel.apply(.protocolEvent(events.snapshotEnvelope(session: PickyAgentSession(
+                id: sessionID, title: "Send", status: .completed, cwd: "/tmp/picky",
+                createdAt: baseDate, updatedAt: baseDate, logs: [], tools: [], artifacts: [], changedFiles: [],
+                messages: [
+                    message("u-read", kind: .userText, text: "Question"),
+                    message("a-read", kind: .agentText, text: String(repeating: "Already read line\n", count: 80)),
+                ]
+            ))))
+            let store = try #require(viewModel.sessionStore(sessionID: sessionID))
+            let host = NSHostingView(rootView: PickyConversationCardView(
+                viewModel: viewModel, sessionStore: store, maxHeight: 900, fixedHeight: 640))
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: PickyHUDDockLayout.detailWidth, height: 640),
+                styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.close() }
+            func wait(milliseconds: Int) async throws {
+                for _ in 0..<max(1, milliseconds / 10) {
+                    host.layoutSubtreeIfNeeded()
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            func fromBottom() throws -> CGFloat {
+                let scrollView = try #require(descendantScrollViews(in: host).max {
+                    ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
+                })
+                let document = try #require(scrollView.documentView)
+                let visible = scrollView.documentVisibleRect
+                let fromTop = document.isFlipped ? visible.minY : document.frame.height - visible.maxY
+                return document.frame.height - visible.height - fromTop
+            }
+
+            try await wait(milliseconds: 800)
+            viewModel.showOptimisticComposerMessage(text: "Follow-up", sessionID: sessionID)
+            try await wait(milliseconds: journalDelay)
+            viewModel.apply(.protocolEvent(events.transactionEnvelope(sessionID: sessionID, mutations: [
+                PickyProjectionEventFixtures.messageAppendMutation(message("u-new", kind: .userText, text: "Follow-up")),
+            ])))
+            try await wait(milliseconds: 400)
+            viewModel.apply(.protocolEvent(events.transactionEnvelope(sessionID: sessionID, mutations: [
+                PickyProjectionEventFixtures.metaPatchMutation("\"status\":\"running\""),
+            ])))
+            try await wait(milliseconds: 1500)
+            let remaining = try fromBottom()
+            #expect(remaining <= transcriptEndSlack, "send \(index) stopped \(remaining)pt above the end")
+        }
     }
 
     @Test func renderedConversationCardHeightDoesNotFollowTranscriptContentHeight() {
@@ -3372,6 +3432,9 @@ struct PickyConversationCardViewTests {
 }
 
 private let baseDate = Date(timeIntervalSince1970: 1_777_777_777)
+/// A list at its end still shows the transcript's 2pt bottom inset; the rest
+/// absorbs rounding. `bottomPinThreshold` is far looser and hid a 9pt shortfall.
+private let transcriptEndSlack: CGFloat = 2.5
 
 private func toolActivity(
     _ id: String,

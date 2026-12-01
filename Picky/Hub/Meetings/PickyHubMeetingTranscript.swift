@@ -67,8 +67,11 @@ struct PickyHubMeetingTranscriptView: View {
     @State private var query = ""
     /// The line a search result pointed at, scrolled to once the transcript is on screen.
     @State private var scrollTarget: Int?
-    /// Lines the Host marked as unclear stay out of the list until the footer's toggle shows them.
+    /// Lines the Host marked as unclear stay out of the list until the switch on the find row shows them.
     @State private var showsUnclear = false
+    /// The find row's width and the unclear-lines switch's, measured, to tell whether both fit on one line.
+    @State private var findRowWidth: CGFloat = 0
+    @State private var unclearSwitchWidth: CGFloat = 0
     /// Held, not observed: the player bar observes it, so the lines are not redrawn ten times a second while it plays.
     @State private var player = PickyMeetingPlayback()
     /// What the lines and the scrubber need of the player, lifted out of it so they change on load only, not on each tick.
@@ -154,27 +157,76 @@ struct PickyHubMeetingTranscriptView: View {
 
     // MARK: - Find
 
-    private var findRow: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").pickyFont(size: PickyHubTheme.Typography.glyph).accessibilityHidden(true)
-                TextField(L10n.t("hub.meetings.transcript.find"), text: $query)
-                    .textFieldStyle(.plain)
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .focused($isFindFocused)
-                    .accessibilityLabel(Text(l10n: "hub.meetings.transcript.find"))
-                if case .loaded = loadState, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(verbatim: L10n.t("hub.meetings.transcript.matches", PickyHubMeetingsPresentation.matchCount(listedSegments, query: query)))
-                        .pickyFont(size: PickyHubTheme.Typography.caption)
-                        .monospacedDigit()
-                }
+    /// The find field, and at the row's end the switch that shows the unclear lines: it filters the list below, as the find does. A
+    /// row too narrow for both puts the switch on a line of its own under the field. One layout switches between the two, so the
+    /// field (and its focus) is the same view either way.
+    @ViewBuilder private var findRow: some View {
+        if unclearCount > 0 {
+            let sideBySide = findRowWidth == 0 || findRowWidth >= Self.narrowestFindField + DS.Spacing.space3 + unclearSwitchWidth
+            let layout = sideBySide
+                ? AnyLayout(HStackLayout(spacing: DS.Spacing.space3))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: DS.Spacing.space2))
+            layout {
+                findField
+                unclearSwitch
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { unclearSwitchWidth = $0 }
+                    .frame(maxWidth: .infinity, alignment: sideBySide ? .trailing : .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { findRowWidth = $0 }
+        } else {
+            HStack(spacing: DS.Spacing.space2) { findField; Spacer(minLength: 0) }
+        }
+    }
+
+    /// The find field does not get narrower than this beside the switch; below it the switch moves under the field.
+    private static let narrowestFindField: CGFloat = 200
+
+    private var findField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").pickyFont(size: PickyHubTheme.Typography.glyph).accessibilityHidden(true)
+            TextField(L10n.t("hub.meetings.transcript.find"), text: $query)
+                .textFieldStyle(.plain)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .focused($isFindFocused)
+                .accessibilityLabel(Text(l10n: "hub.meetings.transcript.find"))
+            if case .loaded = loadState, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(verbatim: L10n.t("hub.meetings.transcript.matches", PickyHubMeetingsPresentation.matchCount(listedSegments, query: query)))
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .monospacedDigit()
+            }
+        }
+        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+        .pickyHubInputChrome(isFocused: isFindFocused)
+        .frame(maxWidth: 260)
+    }
+
+    /// "알아듣기 어려운 줄 표시 N개": the lines the Host left out of the notes and search are hidden until this is on, then shown dimmed.
+    /// The label says what turning it on does and the count stays the same both ways; the switch shows which way it is.
+    private var unclearSwitch: some View {
+        HStack(spacing: DS.Spacing.space2) {
+            HStack(spacing: DS.Spacing.space1) {
+                Image(systemName: "questionmark.circle")
+                    .pickyFont(size: PickyHubTheme.Typography.glyph)
+                    .accessibilityHidden(true)
+                Text(l10n: "hub.meetings.transcript.unclear.toggle")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                Text(verbatim: L10n.t("hub.meetings.transcript.unclear.count", unclearCount))
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .monospacedDigit()
             }
             .foregroundColor(PickyHubTheme.Colors.textTertiary)
-            .pickyHubInputChrome(isFocused: isFindFocused)
-            .frame(maxWidth: 260)
-            Spacer(minLength: 0)
+            .fixedSize()
+            .accessibilityHidden(true)
+            Toggle(L10n.t("hub.meetings.transcript.unclear.toggle"), isOn: $showsUnclear)
+                .labelsHidden()
+                .toggleStyle(.pickySwitch(.hub))
+                .controlSize(.mini)
+                .accessibilityValue(Text(verbatim: L10n.t("hub.meetings.transcript.unclear.count", unclearCount)))
         }
+        .fixedSize()
+        .help(L10n.t("hub.meetings.transcript.unclear.help"))
     }
 
     // MARK: - Player
@@ -232,7 +284,7 @@ struct PickyHubMeetingTranscriptView: View {
             }
             Spacer(minLength: 0)
         case .loaded(let segments):
-            // A transcript that is only unclear lines is not an empty one: the footer's toggle still has them.
+            // A transcript that is only unclear lines is not an empty one: the switch on the find row still has them.
             if segments.isEmpty {
                 emptyText("hub.meetings.transcript.none")
             } else {
@@ -306,7 +358,6 @@ struct PickyHubMeetingTranscriptView: View {
                     VStack(alignment: .leading, spacing: 4) { shownLabel; runPicker }
                 }
             }
-            unclearToggle
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 if !isShowingVisibleRun, let shownRun {
                     PickyHubButton(
@@ -329,18 +380,6 @@ struct PickyHubMeetingTranscriptView: View {
                 }
                 Spacer(minLength: 0)
             }
-        }
-    }
-
-    /// "알아듣기 어려운 줄 N개 보기": the lines the Host left out of the notes are hidden by default and shown dimmed on request.
-    @ViewBuilder private var unclearToggle: some View {
-        if unclearCount > 0 {
-            Button { showsUnclear.toggle() } label: {
-                Text(verbatim: PickyHubMeetingsPresentation.unclearToggleTitle(count: unclearCount, isShowing: showsUnclear))
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
-            }
-            .buttonStyle(.plain)
         }
     }
 

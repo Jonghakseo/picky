@@ -299,7 +299,7 @@ Below the notes, **Ask about this meeting** sends a question ("who brought up th
 
 The **Transcript** tab lists each line with its time and speaker. In a recorded meeting, **Me** is your microphone and **Them** the other side; when several voices share a track, Picky tells them apart on this Mac as **Speaker 1**, **Speaker 2**, and so on (the model, about 11 MB, downloads the first time it is needed). Click a speaker to say who it is; when you leave the tab, Picky writes the notes again with the names, and **Write Notes Again** under the lines does it without leaving. Handed-off and finished action items stay. Notes written again do not mark the meeting as unread.
 
-Search the whole transcript, play the recording from any line, and copy a link to one moment (`picky://meeting/<id>?t=mm:ss`); paste it into any conversation and the agent reads the meeting from there. Lines that may not be accurate are hidden behind **Show N unclear lines**. **More** (`…`) can write the notes again or transcribe again with another transcriber; earlier transcripts are kept, and you can switch which one is shown.
+Search the whole transcript, play the recording from any line, and copy a link to one moment (`picky://meeting/<id>?t=mm:ss`); paste it into any conversation and the agent reads the meeting from there. Lines that may not be accurate are hidden until you turn on **Show unclear lines** next to the search field. **More** (`…`) can write the notes again or transcribe again with another transcriber; earlier transcripts are kept, and you can switch which one is shown.
 
 The search field above the list searches what was said in every meeting.
 

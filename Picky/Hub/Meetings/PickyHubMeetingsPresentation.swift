@@ -595,12 +595,6 @@ enum PickyHubMeetingsPresentation {
         showsUnclear ? segments : segments.filter { $0.suspect != true }
     }
 
-    /// The footer toggle's label: how many unclear lines there are to show, or the way to hide them again.
-    static func unclearToggleTitle(count: Int, isShowing: Bool) -> String {
-        if isShowing { return L10n.t("hub.meetings.transcript.unclear.hide") }
-        return count == 1 ? L10n.t("hub.meetings.transcript.unclear.showOne") : L10n.t("hub.meetings.transcript.unclear.show", count)
-    }
-
     /// The action each segment carries a tag for: an action is tagged on the segment that contains its evidence time, or the
     /// last segment that starts before it. Keyed by the segment's index.
     static func actionTags(segments: [PickyMeetingSegment], actions: [PickyMeetingAction]) -> [Int: [PickyMeetingAction]] {

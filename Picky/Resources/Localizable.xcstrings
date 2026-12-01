@@ -1758,53 +1758,53 @@
         }
       }
     },
-    "hub.meetings.transcript.unclear.hide": {
-      "comment": "Hub meeting transcript footer toggle that hides the unclear lines again.",
+    "hub.meetings.transcript.unclear.count": {
+      "comment": "Hub meeting transcript find row, after the unclear-lines switch label: how many lines are marked unclear. The same with the switch on or off. %lld: how many, 1 or more.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide unclear lines"
+            "value": "%lld"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "알아듣기 어려운 줄 숨기기"
+            "value": "%lld개"
           }
         }
       }
     },
-    "hub.meetings.transcript.unclear.showOne": {
-      "comment": "Hub meeting transcript footer toggle when exactly one line is hidden as probably not speech.",
+    "hub.meetings.transcript.unclear.help": {
+      "comment": "Tooltip of the unclear-lines switch on the Hub meeting transcript find row. True to the Host: these lines are left out of the notes and of meeting search.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show 1 unclear line"
+            "value": "These lines may not have been transcribed right. Notes and search leave them out."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "알아듣기 어려운 줄 1개 보기"
+            "value": "받아쓴 글이 정확하지 않을 수 있는 줄이에요. 정리와 검색에는 쓰지 않아요."
           }
         }
       }
     },
-    "hub.meetings.transcript.unclear.show": {
-      "comment": "Hub meeting transcript footer toggle: shows the lines Picky left out of the notes because they were probably not speech. %lld: how many, 2 or more.",
+    "hub.meetings.transcript.unclear.toggle": {
+      "comment": "Label of the switch on the Hub meeting transcript find row. On shows the lines Picky marked as probably not speech, dimmed; off hides them.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show %lld unclear lines"
+            "value": "Show unclear lines"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "알아듣기 어려운 줄 %lld개 보기"
+            "value": "알아듣기 어려운 줄 표시"
           }
         }
       }

@@ -57,7 +57,7 @@ for i in $(seq -w 1 30); do studio/vnc.py wait 0.3 snap public/shots/ko/takes/as
 tools/launch-video/studio/vm.sh stop      # keeps the disk: settings and sign-ins stay
 ```
 
-For the launch film each language had its own VM, so a reshoot of one never disturbed the other's windows, Pickles, and sign-ins. `picky-video-studio` is the Korean one. The English one was a clone of it with the system language switched and Picky's data cleared (it no longer exists; every command takes a VM through `PICKY_VIDEO_VM`):
+For the launch film each language had its own VM, so a reshoot of one never disturbed the other's windows, Pickles, and sign-ins. `picky-video-studio` was the Korean one; it was deleted on 2026-11-30 after all films were approved, and `vm.sh up` builds a fresh one from the golden VM (its sign-ins, Chrome, portal, and Vault setup are redone by hand from this README). The English one was a clone of it with the system language switched and Picky's data cleared (it no longer exists; every command takes a VM through `PICKY_VIDEO_VM`):
 
 ```bash
 tart clone picky-video-studio picky-video-studio-en      # with the Korean VM stopped

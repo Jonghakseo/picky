@@ -1,22 +1,20 @@
-import { createRequire } from "node:module";
 import net from "node:net";
-import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromeSessionID } from "./engine.js";
+import { chromeEngineSourcePath, chromeSessionID } from "./engine.js";
 
 /**
  * A direct line to Picky's chrome-devtools-mcp daemon: the one message `invoke_tool` of the engine's own `sendCommand`
- * (`build/src/daemon/client.js`), sent without the engine's CLI. The Vault needs it because a value put on a command line shows in
+ * (`daemon/client.js`), sent without the engine's CLI. The Vault needs it because a value put on a command line shows in
  * the same user's `ps`; here it travels on the daemon's socket only.
  *
  * The wire format is the engine's, pinned to its version (`PINNED_ENGINE_VERSION`; a test fails when the engine moves, so the format
  * is looked at again on purpose): one JSON message ended by a NUL byte each way, a connection per message, the answer
- * `{ success, result? (a JSON text), error? }`. Only the socket path is taken from the engine (`daemon/utils.js`), which this file
- * imports by path the way `chromeEngineScript` finds the CLI. `client.js` is not imported: its `sendCommand` logs every message when
- * `NODE_DEBUG=mcp:log` is set, and a value must not reach a log from the Host. Nothing here logs.
+ * `{ success, result? (a JSON text), error? }`. The socket path and the check of it are taken from the engine (`daemon/utils.js`),
+ * which this file imports by path the way `chromeEngineScript` finds the CLI. `client.js` is not imported: its `sendCommand` logs
+ * every message when `NODE_DEBUG=mcp:log` is set, and a value must not reach a log from the Host. Nothing here logs.
  */
 
-export const PINNED_ENGINE_VERSION = "1.12.0";
+export const PINNED_ENGINE_VERSION = "1.15.0";
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 /** The daemon is not running (no socket) or closed the connection without an answer. */
@@ -40,18 +38,32 @@ export interface EngineInvokeOptions {
   timeoutMs?: number;
 }
 
-/** The engine's own path rule for the daemon's socket of Picky's session. */
-async function engineSocketPath(): Promise<string> {
-  const require = createRequire(import.meta.url);
-  const packageRoot = dirname(require.resolve("chrome-devtools-mcp/package.json"));
-  const utils = (await import(pathToFileURL(join(packageRoot, "build", "src", "daemon", "utils.js")).href)) as { getSocketPath(sessionId: string): string };
-  return utils.getSocketPath(chromeSessionID());
+/** What this file takes from the engine's `daemon/utils.js`. */
+interface EngineDaemonUtils {
+  /** The engine's own path rule for a session's socket. */
+  getSocketPath(sessionId: string): string;
+  /** Throws unless the socket and its folder are this user's, are no links, and the folder lets nobody else in. */
+  assertSecureSocketPath(socketPath: string): void;
 }
 
-/** The engine package's directory, for the test that pins its format. */
-export function engineClientSourceRoot(): string {
-  const require = createRequire(import.meta.url);
-  return dirname(require.resolve("chrome-devtools-mcp/package.json"));
+async function engineDaemonUtils(): Promise<EngineDaemonUtils> {
+  return (await import(pathToFileURL(chromeEngineSourcePath("daemon", "utils.js")).href)) as EngineDaemonUtils;
+}
+
+/**
+ * The engine's own check before it connects (`sendCommand`, since 1.15.0). The daemon's folder sits in the shared `/tmp`, so
+ * another user of this Mac could have put a socket there first, and a value is about to be written to it. A socket or a folder
+ * that is missing is the daemon not running, as a refused connection would say.
+ */
+function refuseSocketOfSomeoneElse(utils: EngineDaemonUtils, socketPath: string): void {
+  try {
+    utils.assertSecureSocketPath(socketPath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") throw new EngineUnavailableError(`Chrome's engine is not reachable (${code}).`);
+    // The engine's sentence names the path, its owner, and its mode; never a message, since none was sent.
+    throw new EngineUnavailableError(`Chrome's engine socket is not safe to use, so nothing was sent. ${error instanceof Error ? error.message : "It failed the engine's check."}`);
+  }
 }
 
 function exchange(socketPath: string, message: unknown, timeoutMs: number): Promise<{ success?: boolean; result?: unknown; error?: unknown }> {
@@ -94,7 +106,9 @@ function exchange(socketPath: string, message: unknown, timeoutMs: number): Prom
  * before it removed any value it sent: the text can echo what went wrong with an element, and the answer of a snapshot holds a page.
  */
 export async function invokeEngineTool(tool: string, args: Record<string, unknown>, options: EngineInvokeOptions = {}): Promise<EngineToolReply> {
-  const socketPath = options.socketPath ?? await engineSocketPath();
+  const utils = await engineDaemonUtils();
+  const socketPath = options.socketPath ?? utils.getSocketPath(chromeSessionID());
+  refuseSocketOfSomeoneElse(utils, socketPath);
   const response = await exchange(socketPath, { method: "invoke_tool", tool, args }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   if (response.success !== true) return { isError: true, text: typeof response.error === "string" ? response.error : "The engine refused the command.", structured: undefined };
   let result: { content?: unknown; structuredContent?: unknown; isError?: unknown };

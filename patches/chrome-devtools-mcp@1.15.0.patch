@@ -1,8 +1,8 @@
-diff --git a/build/src/McpPage.js b/build/src/McpPage.js
-index 326ce51019807f60a9c5a7c6c348c2b9d994a0f5..63a6e938de560c37d72ad9ec937f45ea5e2b1b91 100644
---- a/build/src/McpPage.js
-+++ b/build/src/McpPage.js
-@@ -138,6 +138,7 @@ function isBackendNodeId(id) {
+diff --git a/out/Default/gen/src/McpPage.js b/out/Default/gen/src/McpPage.js
+index 001dd7ae53fa3448d7a10758399657ba90bfe505..fb6a60374bdf39a70e15fbb2f5c47a14d157a77f 100644
+--- a/out/Default/gen/src/McpPage.js
++++ b/out/Default/gen/src/McpPage.js
+@@ -160,6 +160,7 @@ function isBackendNodeId(id) {
   * read/write access. The dialog field is private because it requires an
   * event listener lifecycle managed by the init/dispose pair.
   */
@@ -10,15 +10,15 @@ index 326ce51019807f60a9c5a7c6c348c2b9d994a0f5..63a6e938de560c37d72ad9ec937f45ea
  export class McpPage {
      target;
      id;
-@@ -168,6 +169,7 @@ export class McpPage {
+@@ -194,6 +195,7 @@ export class McpPage {
      #navigationTimeout;
      #config;
      #commentBridge;
 +    #consoleTableShimSession;
+     #networkOverrideManager;
      constructor(target, id, options) {
          this.#config = options.config;
-         this.#locatorClass = options.locatorClass;
-@@ -266,6 +268,7 @@ export class McpPage {
+@@ -293,6 +295,7 @@ export class McpPage {
      }
      async #doInit() {
          if (!this.#pptrPage) {
@@ -26,11 +26,11 @@ index 326ce51019807f60a9c5a7c6c348c2b9d994a0f5..63a6e938de560c37d72ad9ec937f45ea
              const page = (await this.target.page()) ?? (await this.target.asPage());
              if (!page) {
                  throw new Error(`Failed to initialize Puppeteer Page for target ${this.target.url()}`);
-@@ -298,6 +301,49 @@ export class McpPage {
+@@ -326,6 +329,49 @@ export class McpPage {
              this.dispose();
          }
      }
-+    // Picky patch (patches/chrome-devtools-mcp@1.12.0.patch). Puppeteer turns on
++    // Picky patch (patches/chrome-devtools-mcp@1.15.0.patch). Puppeteer turns on
 +    // Runtime for every page it drives, and Chrome then builds a preview of each
 +    // console argument. That makes console.table of a large array much slower
 +    // than console.log of it, which anti-debugging scripts on Korean finance
@@ -76,7 +76,7 @@ index 326ce51019807f60a9c5a7c6c348c2b9d994a0f5..63a6e938de560c37d72ad9ec937f45ea
      #initFocusEmulationNoThrow() {
          // Background pages need emulated focus for multi-agent workflows.
          void this.pptrPage.emulateFocusedPage(true).catch(error => {
-@@ -611,6 +657,11 @@ export class McpPage {
+@@ -779,6 +825,11 @@ export class McpPage {
          void devtoolsUniverse?.session.detach().catch(e => {
              logger?.('Failed to detach DevTools session', e);
          });
@@ -86,5 +86,5 @@ index 326ce51019807f60a9c5a7c6c348c2b9d994a0f5..63a6e938de560c37d72ad9ec937f45ea
 +            logger?.('Failed to detach the console.table shim session', e);
 +        });
      }
-     async executeThirdPartyDeveloperTool(toolName, params, response) {
-         const webmcpTool = this.pptrPage.webmcp
+     async mockNetwork(input) {
+         const manager = await this.#getNetworkOverrideManagerForChanges();

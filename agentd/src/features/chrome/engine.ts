@@ -36,7 +36,7 @@ export const CHROME_COMMANDS: ReadonlySet<string> = new Set([
   "click", "click_at", "hover", "fill", "type_text", "press_key", "drag", "handle_dialog", "upload_file",
   // Reading the page, scripts, console, and recording
   "take_snapshot", "take_screenshot", "evaluate_script", "get_css_styles", "list_console_messages",
-  "get_console_message", "screencast_start", "screencast_stop", "lighthouse_audit",
+  "get_console_message", "set_logpoints", "screencast_start", "screencast_stop", "lighthouse_audit",
   // Network
   "list_network_requests", "get_network_request",
   // Emulation
@@ -57,7 +57,10 @@ export const CHROME_COMMANDS: ReadonlySet<string> = new Set([
  * Engine commands that cannot work in the user's own Chrome, or that Picky leaves off, with why. Chrome offers its
  * Extensions domain and PWA installs only to a browser started through a pipe with extension debugging on; Picky
  * attaches to the running Chrome (`--autoConnect`), and the engine itself turns these tools off for an attached browser.
- * The page's own developer tools are off on purpose (CHROME_DAEMON_ARGS).
+ * The page's own developer tools are off on purpose (CHROME_DAEMON_ARGS). So are the two test tools that put a stand-in
+ * between the user and the site for as long as the tab lives: network mocks answer in place of the site, and the virtual
+ * authenticator answers in place of the user's passkeys. They are made for a browser a test owns, and Picky works in
+ * the browser the user is signed in to.
  */
 export const LEFT_OUT_COMMANDS: ReadonlyMap<string, string> = new Map([
   ...["install_extension", "uninstall_extension", "reload_extension", "list_extensions", "trigger_extension_action"]
@@ -66,6 +69,9 @@ export const LEFT_OUT_COMMANDS: ReadonlyMap<string, string> = new Map([
     .map((name): [string, string] => [name, "Chrome allows web app installs only for a browser the engine launched, not for your running Chrome."]),
   ...["list_3p_developer_tools", "execute_3p_developer_tool"]
     .map((name): [string, string] => [name, "Picky leaves a page's own developer tools off: looking for them runs a script in the selected tab, and while that tab shows an alert, the script never ends and every picky chrome command waits behind it."]),
+  ...["mock_network", "remove_network_mock"]
+    .map((name): [string, string] => [name, "Picky leaves network mocks off: a mock stays on the tab and answers the page's requests in place of the site, with the cache off, until it is removed, so one left behind would change what the user sees in their own signed-in tab."]),
+  ["configure_webauthn", "Picky leaves the virtual authenticator off: while it is on, the tab's passkey prompts are answered by it and not by the user's own passkeys, and a passkey registered through it belongs to no device of the user's."],
 ]);
 
 /** The one command that sends files from this Mac to a page: Picky checks their paths before it runs. */
@@ -80,6 +86,8 @@ export const DAEMON_COMMANDS: ReadonlySet<string> = new Set(["status", "stop", "
  * WebMCP tools a page exposes. Performance traces stay local (`--performanceCrux=false`: the engine would otherwise
  * send the trace's addresses to Google's CrUX API), usage statistics stay off, and network answers hide sensitive
  * headers as chrome-cdp did. Extension tools are off: they cannot work in an attached Chrome (LEFT_OUT_COMMANDS).
+ * Network mocks and the virtual authenticator are off too (LEFT_OUT_COMMANDS). Since 1.14.0 the engine's CLI turns
+ * every optional category but web apps on by itself, so a category Picky leaves out has to be named here.
  *
  * The page's own developer tools (`--categoryExperimentalThirdParty`) are off. With them on, list_pages, new_page,
  * select_page, close_page, and handle_dialog look for them by evaluating a script in the selected tab, and that
@@ -91,6 +99,7 @@ export const CHROME_DAEMON_ARGS = [
   "--autoConnect", "--usageStatistics=false", "--redactNetworkHeaders", "--performanceCrux=false",
   "--memoryDebugging=true", "--experimentalVision=true",
   "--categoryExperimentalWebmcp=true", "--categoryExperimentalThirdParty=false", "--categoryExtensions=false",
+  "--categoryNetworkMocks=false", "--categoryWebauthn=false",
 ];
 
 /** Google's usage statistics and the npm update check stay off (AGENTS.md: no remote analytics). */
@@ -98,11 +107,24 @@ export function chromeEngineEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Pr
   return { ...env, CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1", CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1" };
 }
 
+/** The engine package's folder inside Picky's own node_modules. */
+export function chromeEnginePackageRoot(): string {
+  const require = createRequire(import.meta.url);
+  return dirname(require.resolve("chrome-devtools-mcp/package.json"));
+}
+
+/**
+ * A file of the engine's compiled sources, such as `daemon/utils.js`. This is the one place that names their folder:
+ * the engine moved them from `build/src` to `out/Default/gen/src` in 1.13.0.
+ */
+export function chromeEngineSourcePath(...segments: string[]): string {
+  return join(chromeEnginePackageRoot(), "out", "Default", "gen", "src", ...segments);
+}
+
 /** The engine's CLI script inside Picky's own node_modules. `PICKY_CHROME_ENGINE_SCRIPT` replaces it for tests. */
 export function chromeEngineScript(env: NodeJS.ProcessEnv = process.env): string {
   if (env.PICKY_CHROME_ENGINE_SCRIPT) return env.PICKY_CHROME_ENGINE_SCRIPT;
-  const require = createRequire(import.meta.url);
-  return join(dirname(require.resolve("chrome-devtools-mcp/package.json")), "build", "src", "bin", "chrome-devtools.js");
+  return chromeEngineSourcePath("bin", "chrome-devtools.js");
 }
 
 interface EngineRun { code: number; stdout: string; stderr: string }

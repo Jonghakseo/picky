@@ -85,6 +85,8 @@ A **target** is `{ "ref": "w<window>:s<snapshot>:<row>" }` copied from a snapsho
 
 Unknown fields are rejected. Add an `expect` or `read` after an input when the outcome matters.
 
+`set` on a text field finishes the edit the way pressing tab does, so the keyboard focus can move on to the next control. To press `enter` in a field after filling it (a search box, a field that submits), fill it with `type` and then send `key` `enter`: `type` leaves the focus in the field, and it replaces the old text of a field that did not have the focus.
+
 ## What stops a run
 
 Picky does not ask the user before it operates an app, for any caller, and a phone request is the same. Two things still refuse a run: "Operate apps" turned off in Picky's settings (`turned_off`), and an app on the block list or the fixed list of terminals, password managers, System Settings, and Picky itself (`blocked_target`). Do not look for another way around either; tell the user.

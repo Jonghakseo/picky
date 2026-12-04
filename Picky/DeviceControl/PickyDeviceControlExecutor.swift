@@ -940,6 +940,16 @@ final class PickyDeviceControlExecutor {
         ]
     }
 
+    /// Twice what the engine was measured to need for one typed character (design 8.7).
+    static let valueWriteSecondsPerCharacter: TimeInterval = 0.04
+
+    /// How long a `set_value` may take. Since Cua 0.73.0 the engine types a native text field's value one confirmed
+    /// character at a time (1,000 characters took 21 s), so a long value outlasts the default call timeout while the
+    /// engine is still typing it. The run's budget still bounds the call (`boundedTimeout`).
+    private func valueWriteTimeout(_ value: String) -> TimeInterval {
+        configuration.callTimeout + Double(value.utf16.count) * Self.valueWriteSecondsPerCharacter
+    }
+
     private func perform(_ step: PickyDeviceControlStep, tracked: TrackedWindow, element: PickyDeviceControlElement, run: Run) async throws -> ActionOutcome {
         switch step.op {
         case .click:
@@ -955,7 +965,7 @@ final class PickyDeviceControlExecutor {
             let value = step.value ?? ""
             var args = axArgs(tracked, element)
             args["value"] = .string(value)
-            var result = try await call("set_value", args, run: run)
+            var result = try await call("set_value", args, run: run, timeout: valueWriteTimeout(value))
             var note: String?
             if result.isError, element.role == .textbox {
                 // Web text fields in WKWebView refuse AXValue writes; typing reaches them (plan 2.6).
@@ -971,7 +981,7 @@ final class PickyDeviceControlExecutor {
             if step.replace == true {
                 var args = axArgs(tracked, element)
                 args["value"] = .string(text)
-                return ActionOutcome(result: try await call("set_value", args, run: run), expectValue: text)
+                return ActionOutcome(result: try await call("set_value", args, run: run, timeout: valueWriteTimeout(text)), expectValue: text)
             }
             var args = axArgs(tracked, element)
             args["text"] = .string(text)

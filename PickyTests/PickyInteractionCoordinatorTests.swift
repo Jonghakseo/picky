@@ -7,6 +7,7 @@ struct PickyInteractionCoordinatorTests {
     private let inputA = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
     private let eventA = UUID(uuidString: "10000000-0000-0000-0000-00000000000A")!
     private let eventB = UUID(uuidString: "10000000-0000-0000-0000-00000000000B")!
+    private let eventC = UUID(uuidString: "10000000-0000-0000-0000-00000000000C")!
     private let baseDate = Date(timeIntervalSince1970: 1_800_000_000)
 
     @Test func acceptEnqueuesEventsFIFO() async throws {
@@ -124,6 +125,67 @@ struct PickyInteractionCoordinatorTests {
         #expect(published == [2])
         #expect(dropped.first?.0 == 1)
         #expect(dropped.first?.1 == 2)
+    }
+
+    /// A reset writes over what earlier replies show, so its turn has to come after everything accepted
+    /// before it and after its own projection and effects, and before anything accepted later.
+    @Test func acceptAndWaitReturnsAfterTheEventsTurnWhichComesBeforeLaterEvents() async throws {
+        let effectRunner = FakeEffectRunner()
+        let coordinator = PickyInteractionCoordinator(
+            runtime: PickyInteractionRuntime(),
+            envelopeMaker: FakeEnvelopeMaker(ids: [eventA, eventB, eventC], occurredAt: baseDate),
+            effectRunner: effectRunner
+        )
+        var order: [String] = []
+        var orderAtReturn: [String]?
+        coordinator.onProjectionPublished = { sequence, _ in order.append("published \(sequence)") }
+        effectRunner.onRun = { _ in
+            order.append("effects")
+            // Accepted while the awaited event's effects run, the way an effect reports back.
+            if order.count == 4 { coordinator.accept(.appStarted) }
+        }
+
+        let correlation = PickyInteractionCorrelation(inputID: inputA, source: .text)
+        coordinator.accept(.textSubmitted(text: "first", inputID: inputA), correlation: correlation)
+        // Awaited in a task of its own: a wait that never returned would hang the suite, not fail this test.
+        Task {
+            await coordinator.acceptAndWait(
+                .textSubmissionFailed(message: "boom", inputID: inputA), correlation: correlation
+            ) {
+                order.append("awaited event's turn")
+            }
+            orderAtReturn = order
+        }
+
+        try await waitUntil { orderAtReturn != nil && order.count == 7 }
+
+        let turn = ["published 1", "effects", "published 2", "effects", "awaited event's turn"]
+        #expect(orderAtReturn.map { Array($0.prefix(5)) } == turn)
+        #expect(order == turn + ["published 3", "effects"])
+    }
+
+    /// A caller waits on it, so it has to return for an event whose projection is never published.
+    @Test func acceptAndWaitReturnsForAnEventWhoseProjectionWasDropped() async throws {
+        let coordinator = PickyInteractionCoordinator(
+            runtime: NonMonotonicRuntimeAdapter(),
+            envelopeMaker: FakeEnvelopeMaker(ids: [eventA, eventB], occurredAt: baseDate),
+            effectRunner: FakeEffectRunner()
+        )
+        var published: [UInt64] = []
+        var turns = 0
+        var returned = false
+        coordinator.onProjectionPublished = { sequence, _ in published.append(sequence) }
+
+        coordinator.accept(.appStarted)
+        Task {
+            await coordinator.acceptAndWait(.appStarted) { turns += 1 }
+            returned = true
+        }
+
+        try await waitUntil { returned }
+
+        #expect(published == [2])
+        #expect(turns == 1)
     }
 
     private func waitUntil(_ predicate: @escaping @MainActor () -> Bool) async throws {

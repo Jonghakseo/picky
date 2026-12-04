@@ -15,6 +15,7 @@ final class PickyInteractionCoordinator {
     private struct QueuedInteractionEvent {
         let event: PickyInteractionEvent
         let correlation: PickyInteractionCorrelation
+        var turnOver: (() -> Void)?
     }
 
     private let runtime: any PickyInteractionRuntimeProtocol
@@ -51,6 +52,25 @@ final class PickyInteractionCoordinator {
         drainQueueIfNeeded()
     }
 
+    /// Accepts the event and returns when its turn is over. Events are applied later, one at a time, in
+    /// the order they were accepted, so a value written right after `accept` is replaced by the
+    /// projection of any event still waiting ahead. `inTurn` is the place for such a write: it runs
+    /// after this event's projection and effects and before the next event's. It also runs when the
+    /// projection was dropped as stale, so this always returns.
+    func acceptAndWait(
+        _ event: PickyInteractionEvent,
+        correlation: PickyInteractionCorrelation = .init(source: .unknown),
+        inTurn: @escaping () -> Void = {}
+    ) async {
+        await withCheckedContinuation { (returned: CheckedContinuation<Void, Never>) in
+            eventQueue.append(QueuedInteractionEvent(event: event, correlation: correlation) {
+                inTurn()
+                returned.resume()
+            })
+            drainQueueIfNeeded()
+        }
+    }
+
     func effectCompleted(_ event: PickyInteractionEvent, correlation: PickyInteractionCorrelation = .init(source: .unknown)) {
         accept(event, correlation: correlation)
     }
@@ -73,6 +93,7 @@ final class PickyInteractionCoordinator {
                 guard result.sequence > lastPublishedSequence else {
                     onStaleProjectionDropped?(result.sequence, lastPublishedSequence)
                     trace(next, previousState: tracedPreviousState, state: tracedPreviousState, sequence: result.sequence, dropped: true)
+                    next.turnOver?()
                     continue
                 }
                 lastPublishedSequence = result.sequence
@@ -80,6 +101,7 @@ final class PickyInteractionCoordinator {
                 onProjectionPublished?(result.sequence, projection)
                 trace(next, previousState: tracedPreviousState, state: result.state, sequence: result.sequence, dropped: false)
                 effectRunner.run(result.effects)
+                next.turnOver?()
             }
         }
     }

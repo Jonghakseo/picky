@@ -91,6 +91,39 @@ struct PickyCompanionDirectMessageTests {
         #expect(manager.latestAgentSessionSummary == L10n.t("agent.summary.newConversation"))
     }
 
+    /// A reply that arrived just before the reset is still waiting its turn when the reset is asked for.
+    /// It is shown first and the reset after it, so the summary has to end on the new conversation.
+    @Test func resetSummaryIsNotReplacedByAReplyThatWasAlreadyOnItsWay() async throws {
+        let client = FakeDirectMessageClient()
+        let speechProvider = FakeDirectMessageSpeechPlaybackProvider()
+        let manager = CompanionManager(
+            agentClient: client,
+            speechPlaybackProvider: speechProvider,
+            voiceContextCaptureCoordinator: fakeDirectMessageContextCaptureCoordinator()
+        )
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(
+            contextId: "old-cli-context",
+            text: "old spoken reply",
+            originSource: .cli,
+            replyKind: .main
+        )))
+        try await waitUntil { speechProvider.isSpeaking && manager.voiceState == .responding }
+
+        // Nothing is awaited between the two, so the second reply is still queued when the reset starts.
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(
+            contextId: "old-cli-context-2",
+            text: "old second reply",
+            originSource: .cli,
+            replyKind: .main
+        )))
+        let didReset = await manager.resetMainAgentSession()
+        try await waitUntil { !speechProvider.isSpeaking && manager.voiceState == .idle }
+
+        #expect(didReset)
+        #expect(speechProvider.spokenUtterances == ["old spoken reply"])
+        #expect(manager.latestAgentSessionSummary == L10n.t("agent.summary.newConversation"))
+    }
+
     @Test func directMessageRoutesTypedContextAndDoesNotSpeakQuickReply() async throws {
         let client = FakeDirectMessageClient()
         let speechProvider = FakeDirectMessageSpeechPlaybackProvider()

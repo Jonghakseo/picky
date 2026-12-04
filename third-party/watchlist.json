@@ -160,11 +160,11 @@
           "npm": "ws"
         }
       ],
-      "version": "^8.21.0",
+      "version": "^8.23.1",
       "pins": [
         {
           "path": "agentd/package.json",
-          "contains": "\"ws\": \"^8.21.0\""
+          "contains": "\"ws\": \"^8.23.1\""
         }
       ],
       "packages": [

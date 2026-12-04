@@ -1049,6 +1049,31 @@ struct PickyDeviceControlExecutorTests {
         #expect(reread.seconds == 1)
     }
 
+    /// Since Cua 0.73.0 the engine types a text field's value one confirmed character at a time: 1,000 characters
+    /// took 21 s on 2026-12-04 (design 8.7). A long value must not be cut off at the default 30 s while the engine is
+    /// still typing it, and the run's budget must still bound it.
+    @Test func aLongValueIsGivenTheTimeTheEngineNeedsToTypeItWithinTheRunsBudget() async throws {
+        let nameBox = PickyDeviceControlTarget.selector(.init(app: FakeCuaWorld.bundleID, role: .textbox, name: "Name"))
+        let twoThousandCharacters = String(repeating: "a", count: 2000)
+        let secondsTheEngineNeeds = 42.0
+
+        let roomy = Harness()
+        let written = await roomy.makeExecutor().run(request([.init(op: .set, target: nameBox, value: twoThousandCharacters)], maxDurationMs: 300_000))
+        #expect(written.status == .completed)
+        let write = try #require(roomy.world.timeouts.last { $0.tool == "set_value" })
+        #expect(write.seconds >= secondsTheEngineNeeds)
+
+        let replacing = Harness()
+        _ = await replacing.makeExecutor().run(request([.init(op: .type, target: nameBox, text: twoThousandCharacters, replace: true)], maxDurationMs: 300_000))
+        let replace = try #require(replacing.world.timeouts.last { $0.tool == "set_value" })
+        #expect(replace.seconds >= secondsTheEngineNeeds)
+
+        let tight = Harness()
+        _ = await tight.makeExecutor().run(request([.init(op: .set, target: nameBox, value: twoThousandCharacters)], maxDurationMs: 20_000))
+        let bounded = try #require(tight.world.timeouts.last { $0.tool == "set_value" })
+        #expect(bounded.seconds <= 20)
+    }
+
 
 
     // MARK: Chrome, authorize, processes

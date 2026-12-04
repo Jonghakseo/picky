@@ -839,6 +839,8 @@ Steps (at most 32), with their fields (? is optional; unknown fields are rejecte
 A target is a ref copied from a snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or
 { "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }. A row with no name of its own is named by the text
 inside it, so target it with nameContains. To open a list item, click it and then send key enter; use "action": "open" only if that does not work.
+set on a text field finishes the edit as pressing tab does, so the focus can move to the next control. To press enter in a field
+after filling it, fill it with type and then send key enter: type leaves the focus in the field.
 A snapshot's first line names the window: window <id> "<title>". A window field takes that id too, which keeps naming
 the same window when its title changes.
 A run that ends with an input prints the window's new state: do not snapshot again just to check.

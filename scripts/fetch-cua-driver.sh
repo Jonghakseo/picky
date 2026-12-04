@@ -9,9 +9,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
-VERSION="0.72.0"
+VERSION="0.73.0"
 ARCHIVE="cua-driver-rs-${VERSION}-darwin-arm64.tar.gz"
-EXPECTED_SHA="bf283d81f5fc8db457f45c719bc67eff1c55123d761f1b8c6ec4efd5c2c881d0"
+EXPECTED_SHA="1c7dc85bf238490542a4cf86e7e130100a0d40f7336ffde0dfbff5c720a4d1b8"
 URL="https://github.com/trycua/cua/releases/download/cua-driver-rs-v${VERSION}/${ARCHIVE}"
 CACHE_DIR="${PICKY_CUA_DRIVER_CACHE_DIR:-${REPO_ROOT}/build/cache/cua-driver}"
 TARGET_DIR="${CACHE_DIR}/${VERSION}"

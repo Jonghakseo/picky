@@ -183,6 +183,9 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("Do not hand `picky chrome` or `picky device` to a Task");
     // 2026-10-30: the main agent read the Task ban as "no UI at all" and forbade other means in a Task.
     expect(contract).toContain("That limit covers these two only");
+    // 2026-12-04 (design 8.7): from engine 0.73.0 `set` types a field's value and tabs out, so an enter after it
+    // lands in the next control; an enter after `type` lands in the field (measured on 0.43.2 and 0.73.0).
+    expect(contract).toContain("fill it with `type` and then send key `enter`");
     // 2026-10-31 (design 8.10): Chrome pages go through picky chrome on the user's own tabs; every other app,
     // Safari included, through picky device, whose snapshot header names the window by id.
     expect(contract).toContain("`picky chrome <command> [args]` works in the user's own Chrome, on tabs named by page id");

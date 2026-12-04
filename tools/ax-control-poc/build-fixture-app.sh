@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 #
 # Builds the PoC fixture (fixture-app.swift) as a .app bundle whose bundle identifier is
-# `day.picky.devctl.fixture`, the one PickyDeviceControlLiveTests drives, and the holder (holder-app.swift,
-# `day.picky.devctl.holder`). Nothing is launched.
+# `day.picky.devctl.fixture`, the one PickyDeviceControlLiveTests drives, the holder (holder-app.swift,
+# `day.picky.devctl.holder`), and the edit probe (edit-probe-app.swift, `day.picky.devctl.editprobe`) that
+# engine-check.py drives. Nothing is launched.
 #
 # Usage: tools/ax-control-poc/build-fixture-app.sh [output-dir]   (default /tmp/axpoc)
 #
 # The bundle name stays different from the fixture's own "Fixture" menu: the system titles the app menu
 # after it, and two top-level menus with one title make `invoke_menu` refuse the path as ambiguous.
 #
-# Run the fixture straight from the bundle (not through LaunchServices) so it keeps the argument
-# it needs and never activates itself:
-#   <output-dir>/Fixture.app/Contents/MacOS/fixture <output-dir>/Fixture.app/Contents/Resources/fixture.html
+# Open the fixture in the background, with the argument it needs and its state lines in a file:
+#   open -g -n -o <log> <output-dir>/Fixture.app --args <output-dir>/Fixture.app/Contents/Resources/fixture.html
+# Started straight from the bundle (<output-dir>/Fixture.app/Contents/MacOS/fixture <html>) it activates as it
+# comes up when the shell belongs to the front app, and takes the user's keyboard focus.
 
 set -euo pipefail
 
@@ -65,5 +67,29 @@ cat > "$holder/Contents/Info.plist" <<'PLIST'
 PLIST
 codesign --force --sign - "$holder" >/dev/null 2>&1 || true
 
+# The edit probe: prints every editing callback it gets, so a set_value or a key can be judged by what the app saw.
+probe="$out/EditProbe.app"
+rm -rf "$probe"
+mkdir -p "$probe/Contents/MacOS"
+swiftc -O "$here/edit-probe-app.swift" -o "$probe/Contents/MacOS/editprobe"
+cat > "$probe/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>day.picky.devctl.editprobe</string>
+  <key>CFBundleName</key><string>AXPOCEditProbe</string>
+  <key>CFBundleExecutable</key><string>editprobe</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>
+PLIST
+codesign --force --sign - "$probe" >/dev/null 2>&1 || true
+
 echo "$app"
 echo "$holder"
+echo "$probe"

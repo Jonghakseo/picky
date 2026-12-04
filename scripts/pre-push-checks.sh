@@ -106,6 +106,27 @@ fi
 # invocation but skips the per-run build graph check.
 XCODE_TEST_ACTION=test
 
+# The offscreen suite still needs the display cycle. While the displays sleep,
+# scroll positions and animations do not advance, and the conversation card's
+# scroll tests fail (2026-12-04: four failures with the displays asleep, none
+# once they were awake; the screen was locked both times). A push started while
+# nobody is at the Mac meets exactly that, so the displays are woken and held
+# awake for the run. With a display already awake nothing changes: no wake, and
+# the idle timers that dim and lock the screen are left alone.
+displays_asleep() {
+  system_profiler -json SPDisplaysDataType 2>/dev/null \
+    | grep -Eq '"spdisplays_asleep"[[:space:]]*:[[:space:]]*"spdisplays_yes"'
+}
+
+with_awake_displays() {
+  if displays_asleep; then
+    echo "ℹ️ displays are asleep; waking them for the Swift tests (docs/test-desktop-isolation.md)"
+    caffeinate -d -u "$@"
+  else
+    "$@"
+  fi
+}
+
 run_picky_tests() {
   local selected_test="${1:-}"
   local selector=("-skip-testing:PickyTests/PickyHubFocusPerformanceTests")
@@ -130,7 +151,7 @@ run_picky_tests() {
   echo
   echo "▶ $label"
   set +e
-  env "${UI_EFFECT_TEST_ENV[@]}" xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" -parallel-testing-enabled NO "$XCODE_TEST_ACTION" "${selector[@]}" 2>&1 | tee "$PICKY_TEST_LOG"
+  with_awake_displays env "${UI_EFFECT_TEST_ENV[@]}" xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" -parallel-testing-enabled NO "$XCODE_TEST_ACTION" "${selector[@]}" 2>&1 | tee "$PICKY_TEST_LOG"
   local xcode_status=${PIPESTATUS[0]}
   set -e
   if [ "$xcode_status" -ne 0 ]; then return "$xcode_status"; fi

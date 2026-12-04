@@ -30,7 +30,7 @@ class DesktopTestRunnerTests(unittest.TestCase):
         self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
                         PICKY_DEVELOPER_DIR=str(toolchain),
                         PICKY_HUB_FOCUS_PERF_REPORT_PATH=str(self.directory / "report.json"),
-                        FAKE_CALLS=str(self.calls),
+                        FAKE_CALLS=str(self.calls), FAKE_WAKES=str(self.directory / "wakes.jsonl"),
                         GITHUB_ACTIONS="", RUNNER_ENVIRONMENT="")
         # Fake only external executables. Selection, opt-in routing, validation,
         # shell failures and log persistence run through the production scripts.
@@ -77,6 +77,22 @@ if len(sys.argv) > 1 and ("--ui-effect-selectors" in sys.argv or any(
             command = self.bin / name
             command.write_text("#!/bin/sh\nexit 0\n")
             command.chmod(0o755)
+        # The runner asks the Mac whether its displays sleep and wakes them for the Swift suite.
+        # A test must neither read this Mac's displays nor turn them on.
+        profiler = self.bin / "system_profiler"
+        profiler.write_text('#!/bin/sh\n'
+                            '[ -n "$FAKE_DISPLAYS_ASLEEP" ] && echo \'"spdisplays_asleep" : "spdisplays_yes",\'\n'
+                            'exit 0\n')
+        profiler.chmod(0o755)
+        caffeinate = self.bin / "caffeinate"
+        caffeinate.write_text(f"#!{sys.executable}\n" + '''import json, os, sys
+arguments = sys.argv[1:]
+command = next(index for index, argument in enumerate(arguments) if not argument.startswith("-"))
+with open(os.environ["FAKE_WAKES"], "a") as file:
+    file.write(json.dumps({"flags": arguments[:command], "command": arguments[command:]}) + "\\n")
+os.execvp(arguments[command], arguments[command:])
+''')
+        caffeinate.chmod(0o755)
         fixture_dir = self.directory / "fixture"
         fixture_dir.mkdir()
         fixture_test = runpy.run_path(str(ROOT / "scripts/tests/test_hub_focus_perf_runner.py"))[
@@ -94,6 +110,10 @@ if len(sys.argv) > 1 and ("--ui-effect-selectors" in sys.argv or any(
 
     def xcode_test_run_calls(self):
         return [call for call in self.xcode_calls() if "test-without-building" in call["args"]]
+
+    def display_wakes(self):
+        wakes = Path(self.env["FAKE_WAKES"])
+        return [json.loads(line) for line in wakes.read_text().splitlines()] if wakes.exists() else []
 
     def test_default_push_never_enables_ui_even_with_leaked_flags(self):
         result = self.run_runner(PICKY_PRE_PUSH_UI_EFFECT_TESTS="1", PICKY_UI_TEST_SESSION="isolated",
@@ -167,6 +187,20 @@ if len(sys.argv) > 1 and ("--ui-effect-selectors" in sys.argv or any(
         self.assertEqual(len(calls), 2)
         self.assertTrue(any("-only-testing:PickyTests/HistoricalWindowTests/windowContract()" in call["args"]
                             for call in calls))
+
+    def test_sleeping_displays_are_woken_for_the_swift_suite_and_awake_ones_are_left_alone(self):
+        awake = self.run_runner("--swift-tests")
+        self.assertEqual(awake.returncode, 0, awake.stdout)
+        self.assertEqual(self.display_wakes(), [])
+
+        asleep = self.run_runner("--swift-tests", FAKE_DISPLAYS_ASLEEP="1")
+        self.assertEqual(asleep.returncode, 0, asleep.stdout)
+        wakes = self.display_wakes()
+        self.assertEqual(len(wakes), 1)
+        # Wake them (-u) and keep them awake until the suite ends (-d).
+        self.assertEqual(sorted(wakes[0]["flags"]), ["-d", "-u"])
+        self.assertIn("xcodebuild", wakes[0]["command"])
+        self.assertEqual(sum("test" in call["args"] for call in self.xcode_calls()), 2)
 
     def test_xcode_failure_is_not_masked_by_tee_or_log_validation(self):
         result = self.run_runner("--swift-tests", FAKE_XCODE_FAILURE="65")

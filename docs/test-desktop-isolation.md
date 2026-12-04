@@ -43,6 +43,8 @@ GitHub의 이미지 구성은 변할 수 있다. 따라서 `PICKY_DEVELOPER_DIR`
 
 일반 `./scripts/pre-push-checks.sh`와 `--swift-tests`는 상속된 opt-in까지 명시적으로 0으로 덮어쓴다. 별도 opt-in 없는 `xcodebuild test`도 기본적으로 UI-effect 테스트를 끈다. 일반 XCTest 앱 호스트는 run loop를 시작하기 전에 activation policy를 `.prohibited`로 설정해 전면 활성화를 금지한다. 오프스크린 AppKit 객체는 계속 사용할 수 있다. 개발자 데스크톱에서는 `--ui-effects`, `--hub-focus-perf`, `--hub-focus-perf-calibrate`를 실행할 수 없다(exit 78). UI 계약은 `scripts/vm-ui-gate/run.sh`로 VM에서 돌린다. GitHub 환경 변수를 위조해 데스크톱에서 우회하지 않는다.
 
+오프스크린 테스트도 디스플레이가 켜져 있어야 한다. 디스플레이가 모두 잠들면 스크롤 위치와 애니메이션이 진행되지 않아 `PickyConversationCardViewTests`의 스크롤 테스트 4건이 실패한다. 2026-12-04에 디스플레이가 잠든 상태로 두 번 실행해 두 번 다 실패했고, 화면은 잠근 채 디스플레이만 깨우자 통과했다. 그래서 `scripts/pre-push-checks.sh`는 Swift 테스트 단계를 시작할 때 디스플레이가 잠들어 있으면 `caffeinate -d -u`로 깨우고 단계가 끝날 때까지 켜 둔다. 자리에 아무도 없을 때 에이전트가 시작한 push가 이 경우다. 깨운 디스플레이는 단계가 끝난 뒤 시스템의 디스플레이 잠자기 시간이 지나면 다시 꺼진다. 디스플레이가 이미 켜져 있으면 아무것도 하지 않으므로, 화면을 어둡게 하거나 잠그는 타이머는 그대로다. 단계 도중에 디스플레이가 잠드는 경우는 막지 않는다. `xcodebuild test`를 직접 돌릴 때는 `system_profiler SPDisplaysDataType | grep "Display Asleep"`로 확인하고, 잠들어 있으면 명령 앞에 `caffeinate -d -u`를 붙인다.
+
 오프스크린 렌더, AX 값, OCR, 빌드 성공은 실물 마우스, 키보드 전달, Finder와의 포커스 순서, WindowServer 지연을 증명하지 않는다. 이 경계는 의도적으로 격리 VM의 UI 게이트가 맡는다.
 
 ## 릴리즈 게이트

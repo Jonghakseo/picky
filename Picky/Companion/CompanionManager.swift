@@ -2012,14 +2012,15 @@ final class CompanionManager: ObservableObject {
             annotationBasePaletteByTurnScreen.removeAll()
             annotationSceneMonitor?.stop()
             activeAnnotationSceneIdentity = nil
-            interactionCoordinator.accept(
-                .mainAgentSessionReset,
-                correlation: PickyInteractionCorrelation(source: .system)
-            )
             mainConversation.clearMessages()
             mainActivity.clearImmediately()
             mainActivity.setPendingQuestion(nil)
-            latestAgentSessionSummary = L10n.t("agent.summary.newConversation")
+            // Written in the reset's turn: a reply still waiting ahead of the reset would put its text back.
+            await interactionCoordinator.acceptAndWait(
+                .mainAgentSessionReset, correlation: PickyInteractionCorrelation(source: .system)
+            ) { [weak self] in
+                self?.latestAgentSessionSummary = L10n.t("agent.summary.newConversation")
+            }
             return true
         } catch {
             let message = error.localizedDescription

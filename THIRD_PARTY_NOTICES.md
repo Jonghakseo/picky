@@ -144,16 +144,16 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @aws-sdk/xml-builder | 3.972.40 | Apache-2.0 | agentd runtime |
 | @aws/lambda-invoke-store | 0.3.0 | Apache-2.0 | agentd runtime |
 | @babel/runtime | 7.29.7 | MIT | agentd runtime |
-| @earendil-works/pi-agent-core | 1.7.0 | MIT | agentd runtime |
-| @earendil-works/pi-ai | 1.7.0 | MIT | agentd runtime |
-| @earendil-works/pi-codemode | 1.7.0 | MIT | agentd runtime |
-| @earendil-works/pi-coding-agent | 1.7.0 | MIT | agentd runtime |
-| @earendil-works/pi-mcp | 1.7.0 | MIT | agentd runtime |
-| @earendil-works/pi-schema | 1.7.0 | MIT | agentd runtime |
-| @earendil-works/pi-telemetry | 1.7.0 | MIT | agentd runtime |
-| @earendil-works/pi-tui | 1.7.0 | MIT | agentd runtime |
+| @earendil-works/pi-agent-core | 1.8.0 | MIT | agentd runtime |
+| @earendil-works/pi-ai | 1.8.0 | MIT | agentd runtime |
+| @earendil-works/pi-codemode | 1.8.0 | MIT | agentd runtime |
+| @earendil-works/pi-coding-agent | 1.8.0 | MIT | agentd runtime |
+| @earendil-works/pi-mcp | 1.8.0 | MIT | agentd runtime |
+| @earendil-works/pi-schema | 1.8.0 | MIT | agentd runtime |
+| @earendil-works/pi-telemetry | 1.8.0 | MIT | agentd runtime |
+| @earendil-works/pi-tui | 1.8.0 | MIT | agentd runtime |
 | @google/genai | 3.6.1 | Apache-2.0 | agentd runtime |
-| @isaacs/nonrecursive-glob-match | 1.0.3 | BlueOak-1.0.0 | agentd runtime |
+| @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 | agentd runtime |
 | @preact/signals-core | 1.14.4 | MIT | phone web app bundle |
 | @preact/signals | 2.11.3 | MIT | phone web app bundle |
 | @protobufjs/aspromise | 1.1.2 | BSD-3-Clause | agentd runtime |
@@ -194,7 +194,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | chrome-devtools-mcp | 1.12.0 | Apache-2.0 | agentd runtime |
 | combined-stream | 1.0.8 | MIT | agentd runtime |
 | commander | 14.0.3 | MIT | agentd runtime |
-| cross-spawn | 7.0.6 | MIT | agentd runtime |
+| cross-spawn | 7.1.2 | MIT | agentd runtime |
 | data-uri-to-buffer | 4.0.1 | MIT | agentd runtime |
 | debug | 4.4.3 | MIT | agentd runtime |
 | delayed-stream | 1.0.0 | MIT | agentd runtime |
@@ -251,7 +251,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | math-intrinsics | 1.1.0 | MIT | agentd runtime |
 | mime-db | 1.52.0 | MIT | agentd runtime |
 | mime-types | 2.1.35 | MIT | agentd runtime |
-| minimatch | 11.0.3 | BlueOak-1.0.0 | agentd runtime |
+| minimatch | 11.0.9 | BlueOak-1.0.0 | agentd runtime |
 | ms | 2.1.3 | MIT | agentd runtime |
 | msedge-tts | 2.1.1 | MIT | agentd runtime |
 | node-domexception | 1.0.0 | MIT | agentd runtime |

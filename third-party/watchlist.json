@@ -972,11 +972,11 @@
           "tagPrefix": "cua-driver-rs-v"
         }
       ],
-      "version": "0.43.2",
+      "version": "0.72.0",
       "pins": [
         {
           "path": "scripts/fetch-cua-driver.sh",
-          "contains": "VERSION=\"0.43.2\""
+          "contains": "VERSION=\"0.72.0\""
         }
       ],
       "usedFor": "`picky device`: Accessibility-first control of Mac apps, bundled at Contents/Helpers/cua-driver.",
@@ -988,7 +988,8 @@
       "watchFor": [
         "New cua-driver-rs releases (tag prefix cua-driver-rs-v); update VERSION and EXPECTED_SHA together.",
         "Telemetry or update-check switches changing (Picky turns both off by env and config).",
-        "Fixes for leftover isolated Chromium profiles after SIGKILL, which Picky cleans up itself."
+        "Fixes for leftover isolated Chromium profiles after SIGKILL, which Picky cleans up itself.",
+        "set_value on a native text field typing and pressing Tab instead of writing the value (0.73.0, trycua/cua#8085): a change to what Picky's `set` does, to decide before taking it."
       ],
       "security": {
         "level": "high",
@@ -997,7 +998,7 @@
       "detectedBy": [
         "manual"
       ],
-      "notes": "A bump is more than VERSION and EXPECTED_SHA: upstream ships several releases a day (0.43.2 to 0.73.0 is 103 releases), and Picky parses the engine's answers closely. Checked on 2026-12-04 for 0.68.1 and 0.73.0, with a daemon started the way PickyCuaDriverProcess starts it: the serve flags, the embedded permission attribution, one session label used from a new connection per call, the list_apps and list_windows shapes, and the input schemas of the twelve tools the executor calls (arguments were only added) are unchanged. Not checked, because the screen was locked and macOS then hides every window's accessibility tree: the get_window_state tree that PickyCuaEngineParsing reads, the `<snapshot_id>:<row>` element tokens the executor builds, and how inputs and refusals are graded. Run PickyDeviceControlLiveTests against the fixture app (tools/ax-control-poc) on an unlocked screen before changing VERSION."
+      "notes": "Pinned to 0.72.0 on 2026-12-04, one release short of the newest, on purpose. From 0.73.0 (trycua/cua#8085) set_value on a native single-line text field no longer writes the value: it selects the old text, types the new one, and presses Tab. The app then sees the edit (up to 0.72.0 a field that does not hold focus takes the value with no change notification), but focus moves to the next field, the field's action runs, and in a hidden app or a minimized window the value is confirmed with AXConfirm. That changes what Picky's `set` does in other apps, so decide it on its own, not inside a routine bump. A bump is more than VERSION and EXPECTED_SHA: upstream ships several releases a day (102 between 0.43.2 and 0.72.0) and Picky parses the engine's answers closely. What was compared across 0.43.2, 0.72.0, and 0.73.0, what was not (the two live tests that need the fixture in front), and how to start the fixture without taking the user's focus are in docs/device-control-design.md 8.7."
     },
     {
       "id": "nerd-fonts-symbols",

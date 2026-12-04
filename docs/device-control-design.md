@@ -522,10 +522,20 @@ picky device status [--json]                           # 앱 연결 여부(엔�
 
 ### 8.7 패키징 (1단계)
 
-- `scripts/fetch-cua-driver.sh`: 버전 0.43.2 고정, darwin-arm64 tarball, SHA-256 `4ecb41507fb83729c845717921830401b6dc36b20cd1f4352d86d35202823fd6`을 확인하고 `build/cache/cua-driver/0.43.2/`에 `cua-driver`와 `LICENSE`만 풀어 둔다. `CuaDriver.app`, 노드 애드온, dylib은 버린다.
+- `scripts/fetch-cua-driver.sh`: 버전 0.72.0 고정, darwin-arm64 tarball, SHA-256 `bf283d81f5fc8db457f45c719bc67eff1c55123d761f1b8c6ec4efd5c2c881d0`을 확인하고 `build/cache/cua-driver/0.72.0/`에 `cua-driver`와 `LICENSE`만 풀어 둔다. `CuaDriver.app`, 노드 애드온, dylib은 버린다.
 - `scripts/package-signed-app.sh`: 이 바이너리를 `Contents/Helpers/cua-driver`로 복사하고 앱 봉인 전에 Picky 서명 ID와 hardened runtime으로 따로 서명한다. 받지 못하면 경고하고 넘어간다(기기 제어만 비활성).
 - `THIRD_PARTY_NOTICES.md`와 `licenses/cua-driver-LICENSE.txt`에 MIT 고지를 더한다.
 - 개발 빌드는 `PICKY_CUA_DRIVER_PATH`로 지정한다. Xcode 프로젝트 설정과 기본 서명 설정은 바꾸지 않는다.
+
+**0.43.2에서 0.72.0으로 (2026-12-04).** 업스트림은 하루에도 여러 번 릴리스하고(두 버전 사이 102개) 실행기는 엔진 응답을 세밀하게 읽으므로, 버전과 해시만 바꾸지 않고 아래를 대조했다.
+
+- **방법.** 데몬을 `PickyCuaDriverLaunchPlan`과 같은 인자·환경 변수로 띄우고, 실행기와 같은 요청(호출마다 새 연결, 같은 세션 이름, `<snapshot_id>:<row>` 토큰)으로 픽스처의 네이티브 창과 WKWebView 창을 읽고 조작해 0.43.2, 0.72.0, 0.73.0의 응답을 나란히 비교했다. 텍스트 칸이 편집을 어떻게 받는지는 편집 콜백을 한 줄씩 출력하는 임시 AppKit 앱으로 봤다. 대상 앱은 모두 백그라운드에 두었다.
+- **같은 것.** `list_apps`·`list_windows` 항목, `get_window_state`의 `elements`와 `tree_markdown` 줄 모양(두 번 읽은 `contentSignature`도 같다), 엔진이 주는 토큰과 실행기가 조립한 토큰, 거절 코드(`stale_element_token`, `invalid_element_token`, `window_id_not_found`, `same_pid_keyboard_ambiguity`, `element_disabled`, `write_not_applied`), 클릭·키·스크롤의 경로와 `effect`, stdin이 닫히면 끝나는 동작(8ms), 인터넷 소켓 없음, 자기 폴더에 `config.json`만 남기는 것. 전역 이벤트 모니터는 엔진이 백그라운드 앱에 보낸 키를 보지 못했다(개입 감지가 오인할 일이 없다). `PickyDeviceControlLiveTests`의 엔진 프로세스 테스트와 백그라운드 조작 테스트는 세 버전에서 판정까지 똑같이 통과했고, 0.72.0은 패키징처럼 hardened runtime에 entitlement 없이 다시 서명한 바이너리로 돌렸다.
+- **0.72.0에서 달라진 것(실행기 코드는 그대로).** (1) `invoke_menu`가 키 창이 아닌 창을 받으면 `window_not_key`로 거절하지 않고, 그 창을 앱 안에서 키 창으로 만든 뒤 메뉴를 실행한다(사용자의 앞 앱은 그대로). 실행기는 주 창을 골라 보내므로 결과는 같고, 거절을 받았을 때의 재시도는 남겨 둔다. (2) WKWebView 입력칸의 `set_value`가 포커스를 준 뒤 적용된다. 0.43.2는 오류 없이 `unverifiable`로 답하고 값이 바뀌지 않았다. (3) 바이너리가 82MB에서 54MB로 줄었다.
+- **버전과 상관없이 확인된 것.** 포커스가 없던 네이티브 입력칸에 `set_value`로 쓴 값은 앱에 `controlTextDidChange` 없이 들어간다. 칸에는 값이 보이고 다시 읽어도 같지만, 편집 알림으로 모델을 갱신하는 앱은 그 값을 모를 수 있다. `type_text`는 포커스가 없던 칸이면 기존 글을 모두 선택한 상태에서 넣으므로 덧붙이지 않고 바꾼다. 또 `type_text`는 글 끝에 짝 없이 남은 도구 호출 닫는 태그를 지운다(0.72.0부터 `literal`로 끌 수 있다).
+- **0.73.0을 건너뛴 이유.** 0.73.0(trycua/cua#8085)부터 네이티브 한 줄 입력칸의 `set_value`는 값을 쓰지 않고 전체 선택, 글자 타이핑, Tab 순서로 입력한다. 앱이 편집을 실제로 받는 대신 포커스가 다음 칸으로 가고 입력칸의 액션이 실행되며, 숨긴 앱과 최소화한 창에서는 값을 쓴 뒤 `AXConfirm`으로 확정한다(창의 기본 버튼은 눌리지 않았다). 검색·보안 입력칸, 텍스트 뷰, 줄바꿈이 든 값은 계속 값 쓰기다. 라이브 테스트는 통과하지만 4.4절 표가 `SET`을 값 쓰기로 정한 것과 다른 동작이라, 의존성 올리기에 섞지 않고 따로 정한다.
+- **확인하지 않은 것.** 대상 앱이 맨 앞일 때의 라이브 테스트 두 건(`operatesTheFixtureWhileItIsTheFrontApp`, `putsTheHolderBackAfterTheFixtureComesForward`)은 사용자의 포커스를 가져가야 해서 돌리지 않았다. 다른 Space의 창과 실제 앱(픽스처가 아닌 앱)도 보지 않았다.
+- **다음에 올릴 때.** 픽스처는 `open -g -n -o <로그> Fixture.app --args <fixture.html>`로 띄운다. 셸에서 실행 파일을 직접 실행하면 픽스처가 뜨면서 활성화될 수 있다. 화면이 잠기지 않은 상태에서 직접 실행한 세 번 모두 활성화됐고, 한 번은 45초가량 맨 앞에 머물러 사용자의 키 입력을 가져갈 수 있는 상태였다. `open -g`로 띄운 실행에서는 한 번도 활성화되지 않았다. 같은 번들 ID의 픽스처가 둘 떠 있으면 실행기가 "More than one window matches"로 거절하니 실행마다 남은 프로세스를 확인한다.
 
 ### 8.8 메인·Pickle 부착 (3단계, 2026-10-25 결정)
 

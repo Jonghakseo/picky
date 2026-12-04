@@ -115,8 +115,8 @@ struct PickyReviewSyntaxTests {
             (.hcl, "# note\nresource \"aws_instance\" \"web\" {\n  count = 2\n  name = upper(\"web\")\n}", [
                 ("# note", .comment), ("resource", .keyword), ("aws_instance", .string), ("count", .constant), ("upper", .function),
             ]),
-            (.sql, "-- note\nSELECT id FROM users WHERE name = 'kim';", [
-                ("-- note", .comment), ("SELECT", .keyword), ("FROM", .keyword), ("'kim'", .string),
+            (.sql, "-- note\nSELECT id FROM users WHERE name = 'kim' AND age > 30 AND rate < 0.5;", [
+                ("-- note", .comment), ("SELECT", .keyword), ("FROM", .keyword), ("'kim'", .string), ("30", .constant), ("0.5", .constant),
             ]),
             (.rust, "// note\nuse std::fmt;\nfn run(a: i32) -> String { format!(\"{}\", 42) }", [
                 ("// note", .comment), ("use", .keyword), ("run", .function), ("i32", .type), ("\"{}\"", .string), ("42", .constant),

@@ -28,7 +28,7 @@ export { CHROME_COMMANDS } from "../features/chrome/engine.js";
  */
 export const TAB_ACTION_COMMANDS: ReadonlySet<string> = new Set([
   "click", "click_at", "hover", "fill", "type_text", "press_key", "drag", "handle_dialog", "upload_file", "navigate_page",
-  "evaluate_script", "emulate", "resize_page", "performance_start_trace", "lighthouse_audit", "execute_webmcp_tool",
+  "evaluate_script", "set_logpoints", "emulate", "resize_page", "performance_start_trace", "lighthouse_audit", "execute_webmcp_tool",
 ]);
 
 /** A tab's title as the app is told it: `cut` when `text` is only the beginning of the title. */
@@ -108,7 +108,7 @@ const PAGES_HEADING = /^## (?:Extension )?Pages\s*$/;
  * The headings the engine itself prints (McpResponse.js). A tab section ends at one of these and nowhere else: a tab's
  * title is page text, so a title with a newline and `## Notes` must not end the section and let the tabs after it through.
  */
-const ENGINE_HEADING = /^(?:## (?:Opened pages|Extension Pages|Extension Service Workers|Lighthouse audit results|Latest page snapshot|Heap Snapshot Data|Extensions|Third-party developer tools|WebMCP tools|Network requests|Console messages)|# Open dialog)\s*$/;
+const ENGINE_HEADING = /^(?:## (?:Opened pages|Extension Pages|Extension Service Workers|Lighthouse audit results|Latest page snapshot|Heap Snapshot Data|Extensions|Third-party developer tools|WebMCP tools|Network requests|Console messages|Console errors during this call)|# Open dialog)\s*$/;
 
 export interface TabScope {
   /** Show only the tabs whose title or address contains this. */
@@ -303,13 +303,14 @@ export function planChromeCommand(command: string, args: string[], cwd: string =
 }
 
 /**
- * The engine's CLI gives up on its daemon after 60 s (daemon/client.js). Before Picky turned the page's own
- * developer tools off, a tab's open alert caused this; anything that still holds the engine's queue does too.
+ * The engine's CLI gives up on its daemon after 60 s, or 60 s past the command's own `--timeout` (daemon/client.js).
+ * Before Picky turned the page's own developer tools off, a tab's open alert caused this; anything that still holds
+ * the engine's queue does too.
  */
 const DAEMON_TIMEOUT = /Timeout waiting for daemon response/;
 
 export function daemonTimeoutGuidance(): string {
-  return "Picky's Chrome connection did not answer within 60 seconds, and later commands may wait behind the one that is stuck. "
+  return "Picky's Chrome connection did not answer in time, and later commands may wait behind the one that is stuck. "
     + "A tab may be showing an alert, confirm, or prompt: take_snapshot <pageId> shows it, and handle_dialog <pageId> accept|dismiss answers it. "
     + "If nothing answers, run picky chrome start to reconnect; it prints which page ids changed.";
 }

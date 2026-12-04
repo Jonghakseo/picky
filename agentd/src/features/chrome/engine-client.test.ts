@@ -3,12 +3,13 @@
  * `sendCommand` sends, and what comes back. A second block pins the engine's version and the two facts the client rests on, so an
  * engine upgrade makes this file fail until someone has read the new `daemon/client.js` and `daemon/daemon.js` again.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { EngineUnavailableError, engineClientSourceRoot, invokeEngineTool, PINNED_ENGINE_VERSION } from "./engine-client.js";
+import { EngineUnavailableError, invokeEngineTool, PINNED_ENGINE_VERSION } from "./engine-client.js";
+import { chromeEnginePackageRoot } from "./engine.js";
 
 let dir: string;
 let socketPath: string;
@@ -98,6 +99,19 @@ describe("invokeEngineTool", () => {
     expect((error as Error).message).not.toContain("SECRET");
   });
 
+  // The daemon's folder is in the shared /tmp. The engine's own client checks it before connecting since 1.15.0, and so does this one.
+  it("sends nothing to a socket whose folder other users can enter", async () => {
+    await daemon(() => ok({ content: [{ type: "text", text: "done" }] }));
+    chmodSync(dir, 0o755);
+
+    const error = await invokeEngineTool("fill", { value: "SECRET" }, { socketPath }).then(() => undefined, (caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(EngineUnavailableError);
+    expect((error as Error).message).toContain("nothing was sent");
+    expect((error as Error).message).not.toContain("SECRET");
+    expect(received).toEqual([]);
+  });
+
   it("says so when the daemon closes without an answer or answers with something unreadable, and when it is too slow", async () => {
     await listen((socket) => socket.end());
     await expect(invokeEngineTool("x", {}, { socketPath })).rejects.toBeInstanceOf(EngineUnavailableError);
@@ -111,7 +125,7 @@ describe("invokeEngineTool", () => {
 });
 
 describe("the engine this client was written against", () => {
-  const root = engineClientSourceRoot();
+  const root = chromeEnginePackageRoot();
 
   it("is the pinned version: a new one means reading daemon/client.js (sendCommand), daemon/daemon.js (invoke_tool), and McpResponse.js (truncateTitle, which cli/chrome-cli.ts reads back) again", () => {
     const { version } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { version: string };

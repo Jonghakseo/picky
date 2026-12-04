@@ -1,7 +1,6 @@
-import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { engineClientSourceRoot } from "../features/chrome/engine-client.js";
+import { chromeEngineSourcePath } from "../features/chrome/engine.js";
 import {
   CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, limitTabs, limitTabSections, matchPageIds, nameDialogPage, pageIdReport,
   planChromeCommand, TAB_ACTION_COMMANDS, tabTitle,
@@ -80,6 +79,20 @@ describe("limitTabSections", () => {
     expect(out).not.toContain("bank.example");
     expect(out).toContain("… 3 other tabs not shown");
     expect(out).toContain("## Console messages\nmsgid=1 [log] hello");
+  });
+
+  // Since 1.14.0 the engine lists the errors a page raised while the command ran, after the tabs. Read as tab lines, they were dropped.
+  it("ends a tab section at the engine's list of the errors a page raised during the command", () => {
+    const out = limitTabSections([
+      "## Pages",
+      "1: Inbox - Mail (https://mail.example.com/)",
+      "2: Shop (https://shop.example/) [selected]",
+      "## Console errors during this call",
+      "msgid=4 [error] Uncaught TypeError: cart is undefined (0 args)",
+    ].join("\n"), {});
+    expect(out).toContain("2: Shop");
+    expect(out).not.toContain("mail.example.com");
+    expect(out).toContain("## Console errors during this call\nmsgid=4 [error] Uncaught TypeError: cart is undefined (0 args)");
   });
 
   it("leaves an answer with no tab section as it is, and ends the section at the next heading", () => {
@@ -219,7 +232,7 @@ describe("the operated-tab mark", () => {
 
   // A page with a long title lost its mark: the engine's cut title equals no window's title (the English portal, 2026-11-28).
   it("says a title the engine cut is only its beginning, with the engine's own cut of real titles", async () => {
-    const { truncateText } = (await import(pathToFileURL(join(engineClientSourceRoot(), "build", "src", "utils", "text.js")).href)) as {
+    const { truncateText } = (await import(pathToFileURL(chromeEngineSourcePath("utils", "text.js")).href)) as {
       truncateText(text: string, maxLength: number, options: { includeEllipsisInLength: boolean }): string;
     };
     // As McpResponse.js cuts a tab's title for list_pages.

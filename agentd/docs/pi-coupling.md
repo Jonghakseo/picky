@@ -848,6 +848,78 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
   3.972.82다. Picky는 둘 다 직접 쓰지 않는다.
 - async task 특성 테스트의 SDK 버전 가드를 `1.7.0`으로 바꾼다. 기대 동작은 그대로다.
 
+### 1.7.0 -> 1.8.0
+
+2026-12-04. 공식 근거: [Pi CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md)의
+1.8.0. `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다. Picky 코드의 필수 수정은 없다. 동작이 달라지는 곳은
+되돌리기 목록의 답 없는 최신 메시지와, 다른 폴더에서 온 세션의 `/new` 저장 위치 두 가지다.
+
+- Breaking: `SessionManager.open(path)`를 `sessionDir` 없이 부르면 `/new`·`/fork`·`/clone`이 연 파일의 폴더가 아니라
+  세션 cwd의 기본 폴더(`~/.pi/agent/sessions/<encoded-cwd>/`)에 새 파일을 만든다. `pi-session-resume.ts`가
+  `SessionManager.open(file, undefined, cwd)`로 여니 해당한다. Picky에서 `runtime.newSession()`은 입력창의 `/new`
+  (`pi-builtin-slash-commands.ts`)에서만 불리고, 새 파일 경로는 `session_replaced`로 다시 읽으므로 폴더를 가정하는
+  코드는 없다. 달라지는 경우는 파일이 cwd의 기본 폴더 밖에 있을 때뿐이다. handoff·복제 스냅샷
+  (`snapshotPiSessionFile`이 원본 폴더에 둔다)을 다른 cwd로 이어 가는 Pickle에서 `/new`를 하면 새 파일이
+  원본 폴더 대신 그 Pickle cwd의 기본 폴더에 생긴다. 메인 에이전트의 새 대화는 `sessionFilePath`를 비우고
+  `SessionManager.create(cwd)`로 새 핸들을 만들기 때문에 `conversation_history`가 읽는 폴더는 전과 같다.
+- 세션을 열거나 만들 때 세션 폴더를 만들지 않고 첫 파일을 쓸 때(첫 user·assistant 메시지) 만든다.
+  `SessionManager.create(cwd)` 직후에는 폴더가 없을 수 있다. `seedUnwrittenSessionFile`은 폴더를 직접 만들고,
+  `conversation_history`의 `readdir(dirname(sessionFile))`는 턴 안(파일이 이미 있을 때)에서만 불린다.
+- Breaking 나머지 둘은 해당하지 않는다. `getShellConfig()`의 `commandTransport: "env"`(`SHELL_COMMAND_ENV_VAR`)는
+  Windows의 Git Bash 경로이고 agentd, vendored provider, `pi-extensions/`는 `getShellConfig()`를 부르지 않는다.
+  `openrouter-images` -> `openrouter-chat-images` 이름 변경은 codemode 이미지 생성용이고 Picky는 두 이름을 쓰지 않는다.
+- `navigateTree()`가 현재 leaf인 user·custom 메시지를 고르면 부모로 옮기고 텍스트를 돌려준다(전에는 아무것도
+  하지 않았다). 되돌리기 목록(`rewind-targets.ts`)은 답이 없는 최신 user 메시지를 선택 가능으로 보여 주는데,
+  1.7.0에서는 그 항목을 골라도 `rewindPiSessionToEntry`가 이동도 텍스트도 없는 결과를 받았다. 1.8.0부터 그 메시지
+  앞으로 되돌리고, 텍스트를 입력창에 돌려주고, 되돌리기 취소도 된다. 코드 변경 없이 들어오며
+  `pi-sdk-runtime-rewind-persistence.test.ts`에 이 경우를 더했다(1.7.0에서 실패, 1.8.0에서 통과).
+  `undoPiSessionRewind`가 부모에 내린 뒤 `branch()`로 정확한 항목에 맞추는 동작은 그대로 필요하다.
+  `session_before_tree`의 `entriesToSummarize`·`commonAncestorId` 변경은 요약 없이 부르는 Picky에 해당하지 않는다.
+- 같은 tick에 idle 세션에 닿은 `prompt()` 두 개 중 둘째가 `Agent is already processing a prompt`로 실패하던
+  문제(#12186)가 고쳐져, 둘째는 `streamingBehavior`대로 첫 run에 queue된다. `followUp()`·`steer()`는 항상
+  `streamingBehavior`를 넘기므로 그런 메시지가 버려지지 않고 queue에 들어간다. `streamingBehavior` 없이 보내는
+  `interrupt()`와 초기 prompt는 같은 경합에서 `preflightResult` 전에 `Agent is already processing. Specify
+  streamingBehavior ...`로 거절된다. `isTransientAgentBusyError`는 두 문구를 모두 잡는다. `preflightResult`의
+  `queued`·`started`·`handled` 순서는 그대로다.
+- T3/T4 결합 지점: `pi-agent-core`의 dist는 1.7.0과 바이트 단위로 같다(`agent-loop.js`, `agent.js`).
+  `docs/pickle-input-routing.md`가 기대는 큐 동작은 1.8.0에서도 그대로다. `agent-session.js`는 위 `prompt()`·
+  `navigateTree()` 변경과 `appendUsage` action뿐이고, 이벤트 종류와 필드는 바뀌지 않았다.
+- `pi.appendUsage()`(#12654)가 생겨 확장이 subagent 같은 별도 세션의 사용량을 `usage` 엔트리로 남길 수 있다.
+  엔트리 종류 자체는 cache warming이 이미 쓰던 것이다. Picky는 쓰지 않았다. vendored subagent provider는
+  이를 부르지 않고, Hub 통계(`hub-statistics-service.ts`의 `piUsageEntry`)는 assistant 메시지의 usage만 센다.
+  Pickle이 부른 subagent의 사용량을 통계에 넣으려면 vendored provider 패치와 `usage` 엔트리 집계 규칙이 함께 필요하다.
+- MCP `2026-07-28`(stateless), 서버 항목의 `"protocol"`, `mcp.json`의 `"$schema"`는 `createMcpExtension`으로 그대로
+  들어온다. `mcp-server-admin.ts`와 Hub 편집 폼(`PickyMcpServerEditorDraft`)은 모르는 항목 필드를 그대로 넘기고
+  파일 전체를 다시 써도 최상위 키를 보존하므로 `protocol`과 `$schema`가 지워지지 않는다. `validateMcpServerConfig`는
+  이제 `protocol`이 `auto`·`2026-07-28`이 아니면 거절한다. 서버 instructions는 두 프로토콜 경로 모두에서 채워져
+  `mcp-server-summaries.ts`가 읽는 값은 그대로다.
+- `picky-mcp.ts`가 공개 export 없이 읽는 내부 모듈은 쓰는 export가 그대로다. `extensions/mcp/config.js`에
+  `OVERRIDE_KEYS`, `core/mcp-servers.js`에 `MCP_EXPOSURES`·`MCP_EXPOSURE_ALIASES` export가 더해졌고, 설정 타입이
+  새 `core/mcp-config-schema.js`에서 파생된다. `extensions/mcp/cli.js`, `core/auth-storage.js`, `pi-mcp`의
+  `mcpNamespace`(`dist/naming.js`)는 1.7.0과 바이트 단위로 같다.
+- 같은 프로세스에서 OpenAI Codex·Anthropic 두 번째 로그인이 `State mismatch.`로 실패하던 문제(#12724)가
+  고쳐졌다. 한 daemon에서 provider당 계정을 여럿 추가하는 `pi-oauth-service.ts` 경로가 수정을 그대로 상속한다.
+  Picky 쪽 우회 코드는 없었다.
+- Codex WebSocket 세션이 컨텍스트가 커진 뒤 매 턴 전체 기록을 다시 보내던 문제(#12444), 로드된 skill마다
+  `SKILL.md` 전체를 세션별로 메모리에 잡고 있던 문제(#12649), Google `MALFORMED_RESPONSE`·Bedrock throttling·
+  `upstream SSE stream failed` 재시도, `@-`로 시작하는 파일 자동완성(#12719, `CombinedAutocompleteProvider`)은 코드
+  변경 없이 상속한다.
+- Anthropic 카탈로그에서 `claude-sonnet-4-5`가 빠졌다. Picky가 고정해 쓰는 모델(`model-bundles.ts`,
+  `runtime/task/routing/config.ts`)은 모두 남아 있다. `picky pickle-model` 도움말 예시가 그 모델을 가리켜
+  `claude-sonnet-5-5`로 바꿨다.
+- 패치: `dist/core/tools/bash.js`가 바뀌어(`env` transport) abort 재확인 hunk를 새 문맥에 다시 만들었다.
+  `dist/core/auth-storage.js`, `dist/extensions/mcp/cli.js`, `cli.d.ts`는 1.7.0과 바이트 단위로 같아 hunk를 그대로
+  두었다. 번들 청크는 `chunk-H5S7TE7A.js`로 이름이 바뀌었고 `auth.json` 경로는 같은 네 곳이다. 설치 뒤 원본
+  tarball과 다른 파일이 이 다섯 개뿐임을 확인했다(`patches/pi-coding-agent@1.8.0.patch`). 세 문제(cwd 검사 뒤 abort,
+  MCP 로그인 `signal`, 자격 증명 파일 경로) 모두 upstream에 그대로다.
+- `claudeCodeVersion`은 `2.1.322` 그대로라 `CLAUDE_USER_AGENT`를 바꾸지 않는다.
+- lockfile 변화는 Pi 계열 패키지 8개와 Pi가 고정한 `cross-spawn` 7.1.2(GHSA-ghv9-86vm-4v8m), `minimatch` 11.0.9
+  (GHSA-cf2h-pxjq-68xw 외), 그 의존성 `@isaacs/nonrecursive-glob-match` 1.1.0이다. `pi-coding-agent`와 `pi-mcp`가
+  `pi-schema`를 직접 의존하게 됐다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.8.0`으로 바꾼다. opt-in인 host 특성 하니스
+  (`async-task-host.integration.test.ts`)를 vendored provider를 대상으로 SDK 1.8.0에서 돌려 기대 동작이 그대로임을
+  확인했다(`PICKY_TEST_EXTENSION_ROOT=agentd/vendor/async-task-providers`, `-t "with picky SDK"`).
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

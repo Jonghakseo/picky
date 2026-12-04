@@ -199,7 +199,7 @@ the choices. Changes apply from the Pickle's next request: model, then thinking,
 
 Examples:
   $ picky pickle-model pickle-abc
-  $ picky pickle-model latest --model anthropic/claude-sonnet-4-5 --thinking high
+  $ picky pickle-model latest --model anthropic/claude-sonnet-5-5 --thinking high
 `)
     .action(async (reference: string, options: PickleModelOptions) => {
       await deps.run(() => runPickleModel(deps, reference, options));

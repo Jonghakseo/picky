@@ -79,6 +79,20 @@ describe("rewind persistence on a real Pi session file", () => {
     expect(reopened.getEntry(reopened.getLeafId()!)).toMatchObject({ customType: REWIND_MARKER_TYPE, parentId: a1 });
   });
 
+  // Pi before 1.8.0 did nothing when the picked entry was the leaf itself, so this row of the picker was dead.
+  it("rewinds a newest message that has no answer yet to just before it, and hands back its text", async () => {
+    const { a2 } = seedTwoTurns();
+    const pending = user("unanswered question");
+
+    const result = await handle.rewindToEntry(pending);
+
+    expect(result.editorText).toBe("unanswered question");
+    expect(result.undo).toBeDefined();
+    const { reopened, context } = reopen();
+    expect(context).toEqual(["first question", "first answer", "second question", "second answer"]);
+    expect(reopened.getEntry(reopened.getLeafId()!)).toMatchObject({ customType: REWIND_MARKER_TYPE, parentId: a2 });
+  });
+
   it("rewinds the very first message to an empty conversation that stays empty after reopening", async () => {
     const { u1 } = seedTwoTurns();
 

@@ -523,24 +523,24 @@ Apache License
 
 ------------------------------------------------------------------------------
 [5] Applies to:
-    @earendil-works/pi-agent-core@1.7.0
-    @earendil-works/pi-ai@1.7.0
-    @earendil-works/pi-codemode@1.7.0
-    @earendil-works/pi-coding-agent@1.7.0
-    @earendil-works/pi-mcp@1.7.0
-    @earendil-works/pi-schema@1.7.0
-    @earendil-works/pi-telemetry@1.7.0
-    @earendil-works/pi-tui@1.7.0
+    @earendil-works/pi-agent-core@1.8.0
+    @earendil-works/pi-ai@1.8.0
+    @earendil-works/pi-codemode@1.8.0
+    @earendil-works/pi-coding-agent@1.8.0
+    @earendil-works/pi-mcp@1.8.0
+    @earendil-works/pi-schema@1.8.0
+    @earendil-works/pi-telemetry@1.8.0
+    @earendil-works/pi-tui@1.8.0
 
 No license file in the published package; the text below comes from:
-    @earendil-works/pi-agent-core@1.7.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-ai@1.7.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-codemode@1.7.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-coding-agent@1.7.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-mcp@1.7.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-schema@1.7.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-telemetry@1.7.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-tui@1.7.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-agent-core@1.8.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-ai@1.8.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-codemode@1.8.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-coding-agent@1.8.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-mcp@1.8.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-schema@1.8.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-telemetry@1.8.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-tui@1.8.0: the LICENSE of the upstream repository github.com/earendil-works/pi
 
 
 MIT License
@@ -1069,7 +1069,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ------------------------------------------------------------------------------
 [11] Applies to:
-    @isaacs/nonrecursive-glob-match@1.0.3
+    @isaacs/nonrecursive-glob-match@1.1.0
     lru-cache@11.5.2
 
 
@@ -1229,7 +1229,7 @@ THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [16] Applies to:
-    cross-spawn@7.0.6
+    cross-spawn@7.1.2
     proper-lockfile@4.1.2
 
 
@@ -3897,7 +3897,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [75] Applies to:
-    minimatch@11.0.3
+    minimatch@11.0.9
 
 
 # Blue Oak Model License

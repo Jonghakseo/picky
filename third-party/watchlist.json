@@ -941,6 +941,10 @@
         {
           "path": "agentd/package.json",
           "contains": "\"node\": \"24.22.3\""
+        },
+        {
+          "path": ".nvmrc",
+          "contains": "24.22.3"
         }
       ],
       "usedFor": "Runs the Host, daemons, gateway, and CLI inside Picky.app (Contents/Resources/agentd-runtime).",

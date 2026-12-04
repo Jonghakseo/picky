@@ -594,7 +594,7 @@
         },
         {
           "path": "Packages/PickySyntax/PROVENANCE.md",
-          "contains": "@derekstride/tree-sitter-sql@0.3.11"
+          "contains": "@derekstride/tree-sitter-sql@0.3.13"
         },
         {
           "path": "Packages/PickySyntax/PROVENANCE.md",
@@ -607,7 +607,7 @@
         "Packages/PickySyntax/Grammars/"
       ],
       "watchFor": [
-        "New releases of tree-sitter-css 0.25.0, tree-sitter-python 0.25.0, tree-sitter-grammars/tree-sitter-yaml 0.7.2, DerekStride/tree-sitter-sql 0.3.11, tree-sitter-grammars/tree-sitter-vue (untagged).",
+        "New releases of tree-sitter-css 0.25.0, tree-sitter-python 0.25.0, tree-sitter-grammars/tree-sitter-yaml 0.7.2, DerekStride/tree-sitter-sql 0.3.13, tree-sitter-grammars/tree-sitter-vue (untagged).",
         "Any of them shipping a usable Swift package, which would replace the copy with a pinned dependency."
       ],
       "security": {

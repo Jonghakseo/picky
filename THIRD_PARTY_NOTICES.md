@@ -38,7 +38,7 @@ Syntax highlighting in the review window (local package `Packages/PickySyntax`, 
 | [tree-sitter-dockerfile](https://github.com/camdencheek/tree-sitter-dockerfile) (grammar and highlight query) | 0.2.0 | MIT | Camden Cheek | `licenses/tree-sitter-dockerfile-LICENSE.txt` |
 | [tree-sitter-hcl](https://github.com/tree-sitter-grammars/tree-sitter-hcl) (grammar) | 1.2.0 | Apache-2.0 | tree-sitter-hcl contributors | `licenses/tree-sitter-hcl-LICENSE.txt` |
 | [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter) (HCL highlight query only, vendored) | commit `d4a9b23a383266bdb0bfb42d565f31e83f27be5e` | Apache-2.0 | nvim-treesitter contributors | `licenses/nvim-treesitter-LICENSE.txt` |
-| [tree-sitter-sql](https://github.com/DerekStride/tree-sitter-sql) (grammar and highlight query, vendored from the npm package) | 0.3.11 | MIT | Derek Stride | `licenses/tree-sitter-sql-LICENSE.txt` |
+| [tree-sitter-sql](https://github.com/DerekStride/tree-sitter-sql) (grammar and highlight query, vendored from the npm package) | 0.3.13 | MIT | Derek Stride | `licenses/tree-sitter-sql-LICENSE.txt` |
 | [tree-sitter-rust](https://github.com/tree-sitter/tree-sitter-rust) (grammar and highlight query) | 0.24.2 | MIT | Maxim Sokolov | `licenses/tree-sitter-rust-LICENSE.txt` |
 | [tree-sitter-java](https://github.com/tree-sitter/tree-sitter-java) (grammar and highlight query) | 0.23.5 | MIT | Ayman Nadeem | `licenses/tree-sitter-java-LICENSE.txt` |
 | [tree-sitter-c](https://github.com/tree-sitter/tree-sitter-c) (grammar and highlight query) | 0.24.2 | MIT | Max Brunsfeld | `licenses/tree-sitter-c-LICENSE.txt` |

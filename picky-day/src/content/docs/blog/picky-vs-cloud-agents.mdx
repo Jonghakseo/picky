@@ -1,0 +1,181 @@
+---
+title: "Picky vs Grok Bot, Muse, and dots: my work is on my Mac"
+description: Grok Bot, Muse, and dots are agents with their own computer in the cloud. Picky works on my Mac, in the apps I'm signed in to. Here is what that changes.
+publishedDate: 2026-12-05
+lastUpdated: 2026-12-05
+author: hyodol
+cover: 04-pickles.jpg
+coverAlt: A notes document being written while the Picky dock in the top-right corner lists three Pickles, one running, one completed, and one waiting for input
+draft: true
+mentions:
+  - name: Grok Bot
+    url: https://grok.com/news/introducing-grok-bot
+  - name: Muse
+    url: https://ai.meta.com/muse/
+  - name: ChatGPT dots
+    url: https://openai.com/index/introducing-dots/
+sidebar:
+  label: Picky vs Grok Bot, Muse, and dots
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+import Figure from "../../../components/blog/Figure.astro";
+import FigureRow from "../../../components/blog/FigureRow.astro";
+import TryPicky from "../../../components/blog/TryPicky.astro";
+
+A new hire's first week goes to accounts. Ad manager access, sheet sharing, the Notion invite. Before anyone can do the work, someone has to set up the desk.
+
+This fall's agents reminded me of that week. xAI's Grok Bot, Meta's Muse, and OpenAI's dots each get a computer of their own in the cloud, and they work there, in a browser of their own. My work, though, is on my Mac: the Chrome tabs I'm signed in to, the spreadsheet on my desktop, the sheet I have open right now.
+
+Picky starts from the other side. It doesn't give the agent a new computer. It puts the agent to work on mine. I read the three announcements and help pages, then handed Picky the kinds of jobs they describe and wrote down what differed.
+
+<Figure screenshot="04-pickles.jpg" alt="A notes document being written while the Picky dock in the top-right corner lists three Pickles, one running, one completed, and one waiting for input" eager />
+
+## What the three share: a computer of their own in the cloud
+
+The three introductions read remarkably alike.
+
+- **Grok Bot**: xAI says Bots have a computer of their own in the cloud, sign in to the tools I already use, and work across apps and inboxes. They also join Slack, Microsoft Teams, and video calls.
+- **Muse**: Meta says Muse runs on Muse Secure VM, a dedicated virtual machine that holds the agent, my data, and the credentials for the services I connect. I message it in the Muse app or in WhatsApp.
+- **dots**: OpenAI says a dot works with its own cloud computer, its own browser, and the apps I've connected. I reach it in ChatGPT, in Slack, by call, or by text.
+
+The benefits match too. With a computer of its own, the agent keeps going after I walk away, and I hand off work the way I'd message a colleague. The examples in the announcements are impressive.
+
+Reading them, I kept coming back to one thing. That computer doesn't have my sign-ins, my files, or the screen I'm looking at. Every moment Picky has made easier for me hangs on those three.
+
+## I'm already signed in
+
+A computer in the cloud is a new computer. Before it can do my work, I connect my apps one by one or sign in to sites again in the agent's browser. All three companies are polishing that step. OpenAI says signing in on a dot's cloud computer is now much smoother, and Meta built secure storage so Muse can use a password without seeing it.
+
+Picky doesn't have that step. Chrome pages are operated in my own Chrome, signed in as I am. The ad manager I already got through two-step verification for, the sheet open under my work account: they are simply there. Safari and other Mac apps are operated in my own windows too.
+
+I gave it a seminar sign-up form. Picky read the name, email, and company from my note and filled in the form. It didn't bring the app forward or touch my pointer, so I kept working next to it.
+
+<FigureRow>
+	<Figure guide="guide-app-control-1" alt="A seminar sign-up page beside a note with the sign-up details, while Picky fills in the form's name, email, and company fields">
+		Ask Picky to fill in the form from the note.
+	</Figure>
+	<Figure guide="guide-app-control-3" alt="A Safari window Picky is operating, with a blue border and a tag on its top edge that reads Picky and Operating. The form fields are filled in, and a Stop button sits at the top of the screen">
+		The window being operated gets a blue border and a name tag.
+	</Figure>
+</FigureRow>
+
+At a step that needs my OK, such as Submit, it asks **Continue with this step?** If I click in the window myself, Picky stops before its next step. Checking a log of what happened on someone else's computer and watching it happen on my own screen are different experiences.
+
+Files work the same way. The CSV in Downloads and last month's report in Documents don't need uploading anywhere. Picky reads and edits them where they are.
+
+## I show it instead of describing it
+
+Handing off work in a messenger means turning the situation into text. "In the ad manager's Campaigns tab, set the range to last month, then…" Halfway through that sentence, doing it myself starts to look faster.
+
+With Picky I speak from the screen I'm on. I hold Control + Option and say "list the five biggest spenders in this table," and the screen goes with the request. Before it's sent, the edges of the screen that will be included glow blue. I never have to explain what "this table" is.
+
+A short question gets its answer beside the cursor. Work that takes several steps runs in the background: Picky says it started, and I can ask the next thing right away.
+
+## The work I handed off stays in the corner of my screen
+
+Longer work goes to a Pickle, a conversation that carries one job. The dock in the top-right corner shows whether each one is running, waiting for my answer, or done. I hand off a report draft, a quote comparison, and a folder cleanup at once, keep writing, and open only the Pickle whose color changed.
+
+When an agent lives in a messenger, I open the messenger to know how things stand. The dock sits on the screen I work on. Having nowhere else to go and check turned out to matter more than I expected.
+
+## Conversations and passwords stay on the Mac
+
+Cloud agents keep their memory in the cloud. In Meta's own words, Muse Secure VM is where Muse lives and where the data and credentials for any service a person connects are stored.
+
+Picky saves conversations on the Mac. Passwords and API tokens I put in the Hub's **Vault** stay in this Mac's Keychain, and the values never enter the conversation. When one is about to be used, a card appears in the top-right corner, and I can stop it before time is up. Any item can be set to ask first instead.
+
+What leaves the Mac is the request, with the screen it includes and what was read for it. That goes to the AI provider I connected, which handles it under its own terms. The [privacy notice](/privacy/) has the details.
+
+## I keep the subscription I have
+
+Each of the three comes with its maker's plan. Grok Bot is on paid Grok plans, dots are included from ChatGPT Plus up, and Muse is free for most use with subscriptions for more. Muse runs on Muse Spark, dots on GPT models.
+
+Picky has no model of its own. I connect my ChatGPT or Claude account and it uses that account's models. With both connected, I pick a model per Pickle. Changing agents doesn't mean changing models.
+
+## It keeps going while I'm away
+
+The signature feature of a cloud agent is work that runs by itself. In Picky, scheduled jobs do that. I ask out loud, "every day at 9, summarize the weekly numbers and put it in my inbox," it runs at that time, and the results collect in the Hub's **Inbox**. A schedule stays active when Picky is closed, and a job runs while the Mac is on and awake.
+
+Away from my desk, I use my phone. With web access on and the phone paired, the Pickle list and each conversation are the same ones I see on the Mac. When a Pickle asks a question, I pick an answer on the phone, and I can send new instructions too.
+
+<FigureRow>
+	<Figure guide="guide-inbox-3" alt="The Remaining tab of the Inbox in Picky Hub, with a follow-up left for after a release and a weekly summary sent by a scheduled job. The selected item's text is on the right, above Handled and Remind me again buttons">
+		Results from scheduled jobs and things I asked to get back later land in the Inbox.
+	</Figure>
+	<Figure guide="native-guide-phone-access-3" alt="Two phones. The left one lists Picky and four Pickles with their states; the right one shows a Pickle's conversation with a question about including travel costs and buttons to answer it">
+		Answer a Pickle's question and send instructions from the phone.
+	</Figure>
+</FigureRow>
+
+## How to do in Picky what you'd ask a cloud agent to do
+
+<CardGrid>
+	<Card title="Get something done on a website">
+		Ask, and Picky clicks and types in my own Chrome, signed in as I am. Other Mac apps are operated the same way.
+	</Card>
+	<Card title="Repeat it on a schedule">
+		Ask Picky for a scheduled job in plain words. Runs show in the Hub calendar, and results can be sent to the Inbox.
+	</Card>
+	<Card title="Hand off long work">
+		Give it to a Pickle and watch its state in the dock. Several Pickles work at once.
+	</Card>
+	<Card title="Check in and steer from outside">
+		With web access on, the phone shows the Pickles, answers their questions, and sends instructions.
+	</Card>
+</CardGrid>
+
+For mail and calendar, connect Google and Notion in the Hub's **Integrations**. Other services come in as MCP servers.
+
+## At a glance
+
+| | Grok Bot | Muse | dots | Picky |
+| --- | --- | --- | --- | --- |
+| Where it works | The Bots' own computer in the cloud | Muse Secure VM in the cloud | The dot's own cloud computer; my computer too if I connect it | My Mac |
+| My apps and sites | Bots sign in to my tools; connectors | Connected apps, the VM's browser | Connected apps (plugins), the cloud browser | My signed-in Chrome, my Mac apps and files; Google and Notion connections, MCP servers |
+| Where I ask | Desktop and iOS apps, Slack, Teams | Muse app, WhatsApp | ChatGPT, Slack, call, text | By voice or text from the screen I'm on; the phone web app |
+| Progress | Reports back by message | A full record of what it did and plans to do | Activity View; open the dot's computer | The dock on screen; a blue border on the window being operated |
+| Sign-in details | Bots sign in to tools themselves | Secure storage in the VM; Muse can't see the values | Filled from 1Password or ChatGPT's Password Manager after approval | The Mac's Keychain; values never enter the conversation |
+| When I step away | Keeps going in the cloud | Keeps going in the cloud | Keeps going in the cloud | Keeps going while the Mac is awake: scheduled jobs, Inbox, phone |
+| Models and plans | Paid Grok plans | Muse Spark; free for most use, with subscriptions | GPT models; ChatGPT Plus and up | The models of my connected ChatGPT or Claude account |
+
+## Frequently asked questions
+
+### What is the difference between Picky and Grok Bot, Muse, or dots?
+
+They differ in where the work happens. Grok Bot, Muse, and dots work on a computer of their own in the cloud, with connected apps and their own browser; Picky works on your Mac, with your signed-in Chrome, your Mac apps, and your files.
+
+### Does Picky keep working when my Mac is off?
+
+No. Picky's work and its scheduled jobs run while the Mac is on and awake. The schedule itself stays active when Picky is closed.
+
+### Can I use ChatGPT or Claude models in Picky?
+
+Yes. Sign in with your ChatGPT or Claude account under connected accounts in Picky Hub, and Picky uses that account's models. No separate Picky account is needed.
+
+### Can I give Picky work from my phone?
+
+Yes. Turn on web access in the Hub and pair your phone to check on Pickles, answer their questions, and send instructions. The Mac has to be awake with Picky running, and you set up the connection yourself with Tailscale or Cloudflare Tunnel.
+
+### Where are the passwords Picky uses stored?
+
+In your Mac's Keychain. When Picky uses one, your Mac sends the request to that site or types it into that site's Chrome tab, and the value never enters the conversation with the AI model.
+
+### Does Picky run on Windows?
+
+No. Picky runs only on Apple silicon Macs with macOS 14.2 or later.
+
+## Try it
+
+<TryPicky>
+	Start with the [Have Picky operate other apps](/guides/intermediate/app-control/) guide.
+</TryPicky>
+
+## Sources
+
+- xAI, [Introducing Grok Bot](https://grok.com/news/introducing-grok-bot)
+- xAI, [Introducing Grok Bot 1.0](https://grok.com/news/grok-bot-1-0)
+- Meta, [Introducing Muse: The World’s First Personal AI Agent Built for Everyone](https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/)
+- OpenAI, [Introducing dots](https://openai.com/index/introducing-dots/)
+- OpenAI, [Bringing dots to more people in ChatGPT](https://openai.com/index/bringing-dots-to-more-people-in-chatgpt/)
+- OpenAI, [dots Privacy Center](https://openai.com/security-and-privacy/dots-privacy/)
+- Picky user manual, [Operating Mac apps](/docs/manual/operating-mac-apps/), [Inbox](/docs/manual/picky-hub/#inbox), [Vault](/docs/manual/picky-hub/#vault), [Web access](/docs/manual/web-access-this-macs-browser-and-your-phone/)

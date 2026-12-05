@@ -9,9 +9,12 @@ and the work in progress and picks the delivery itself. This records what was de
 | Decision | When the deciding model picks it | What Picky does |
 | --- | --- | --- |
 | `steer` | An adjustment or extra information for the task in progress. Also when unsure, late, or failed | The plain steer |
-| `queue` | A separate or later request | A follow-up: read when the task ends |
 | `interrupt` | The task is going the wrong way, so a long step is wasted time | A reply being written is stopped at once. Running tools are stopped once their batch has run 10 seconds |
 | `urgent` | The step running now must not finish (wrong branch, deleting, sending) | Everything is stopped at once |
+
+Holding a message until the task ends (a follow-up) is not a decision: only the user chooses it, with `Option + Return`.
+Until 2026-12-05 the model could also answer `queue`; it held back requests the user meant for now, so the choice went back
+to the user. A reply of `queue` from a model is now a steer, like any other word.
 
 The deciding model is its own setting, Settings > Models > Message auto delivery (core setting `pickleAgent.autoRouteModel`,
 `features/pickle-input-routes/model.ts`): the Task fast tier unless the user chooses a model, never the Pickle names model,

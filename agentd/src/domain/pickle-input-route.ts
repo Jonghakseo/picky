@@ -8,12 +8,13 @@ import type { PickyAgentSession } from "../protocol.js";
 
 /**
  * - `steer`: read at the next step of the work in progress. Nothing is stopped.
- * - `queue`: read after the work in progress ends (a follow-up).
  * - `interrupt`: read soon. A reply being written is stopped at once; running tools are stopped once their batch has run for
  *   `PICKLE_INPUT_ROUTE_TOOL_DEADLINE_MS`.
  * - `urgent`: the step running now must not finish. Everything is stopped at once.
+ *
+ * Holding a message until the task ends (a follow-up) is never decided here: only the user chooses it (`Option + Return`).
  */
-export const PICKLE_INPUT_ROUTES = ["steer", "queue", "interrupt", "urgent"] as const;
+export const PICKLE_INPUT_ROUTES = ["steer", "interrupt", "urgent"] as const;
 export type PickleInputRoute = typeof PICKLE_INPUT_ROUTES[number];
 
 /** How long a batch of tool calls may run before an `interrupt` message stops it, counted from the batch's first tool. */
@@ -31,9 +32,8 @@ export const PICKLE_INPUT_ROUTE_MAX_TOKENS = 200;
 
 export const PICKLE_INPUT_ROUTE_SYSTEM_PROMPT = [
   "A user sent a message to an AI agent that is in the middle of a task. Decide how the message should reach the agent.",
-  "Reply with exactly one word: steer, queue, interrupt, or urgent.",
-  "steer: an adjustment, a correction of detail, or extra information for the task in progress. The agent reads it at its next step and keeps going. Choose this when unsure.",
-  "queue: a separate or later request (\"after that\", \"when you are done\", \"next\") that should not disturb the task in progress. The agent reads it when the task ends.",
+  "Reply with exactly one word: steer, interrupt, or urgent.",
+  "steer: an adjustment, a correction of detail, extra information, or another request for the agent. The agent reads it at its next step and keeps going. Choose this when unsure.",
   "interrupt: the task in progress is going the wrong way or is no longer wanted, so letting a long step run on wastes time. The agent should read the message soon, even if a long-running step is stopped for it.",
   "urgent: the step that is running right now must not finish, because its effect is harmful or cannot be undone (pushing to the wrong branch, deleting or sending something). Everything stops at once.",
   "Judge by what the message means for the task, in whatever language it is written. No explanation.",
@@ -105,16 +105,14 @@ export type PickleTurnPhase =
 
 /**
  * - `send`: the plain steer (it starts a turn when none runs).
- * - `followUp`: after the work in progress.
  * - `steerWithDeadline`: a steer, stopped for once the tool batch reaches the deadline or a new reply starts with it still queued.
  * - `interruptNow`: stop the turn and deliver.
  */
-export type PickleInputRouteAction = "send" | "followUp" | "steerWithDeadline" | "interruptNow";
+export type PickleInputRouteAction = "send" | "steerWithDeadline" | "interruptNow";
 
 /** Decided from the turn's state at the moment of applying, never from the state the classifier saw. */
 export function pickleInputRouteAction(route: PickleInputRoute, phase: PickleTurnPhase, deadlineMs: number = PICKLE_INPUT_ROUTE_TOOL_DEADLINE_MS): PickleInputRouteAction {
   if (phase.kind === "idle" || route === "steer") return "send";
-  if (route === "queue") return "followUp";
   if (route === "urgent" || phase.kind === "responding") return "interruptNow";
   return phase.batchElapsedMs >= deadlineMs ? "interruptNow" : "steerWithDeadline";
 }

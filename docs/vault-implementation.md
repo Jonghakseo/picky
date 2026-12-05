@@ -53,6 +53,7 @@ Hub "인증 정보" 페이지 <-> Host 세션 endpoint(vault capability)   agent
 - **"이 피클에서 계속 허용"은 피클이 지워지거나 Host가 다시 뜰 때까지다.** 작업 하나가 끝날 때 풀리지 않는다.
 - **앱이 꺼져 있으면 쓰지 못한다.** Host는 `vaultAppUnavailable`로 거절한다.
 - **사설 CA로 서명한 사이트에는 토큰 요청을 보내지 못한다.** 번들 Node는 macOS 키체인이 신뢰하는 CA를 쓰지 않아, 회사가 직접 만든 인증서를 쓰는 사내 API는 `UNABLE_TO_VERIFY_LEAF_SIGNATURE`로 실패한다(2026-11-14 VM 검증에서 확인). 웹 로그인 채우기와 OTP는 Chrome 안에서 일어나므로 해당 없다. Host를 `--use-system-ca`로 띄우면 풀리지만 Vault만이 아니라 Host의 모든 요청에 적용되므로, 실제로 막히는 사내 API가 나올 때 넣기로 했다(사용자 결정, 2026-11-14).
+- **ad-hoc 서명 빌드는 빌드할 때마다 키체인 확인 창을 다시 띄운다.** 값은 파일 기반 키체인에 있고, 그 항목의 허용 목록은 앱의 designated requirement로 앱을 알아본다. ad-hoc 빌드의 requirement는 cdhash라 "항상 허용"이 다음 빌드로 이어지지 않는다. 같은 Apple Development 인증서로 서명한 빌드는 cdhash가 바뀌어도 묻지 않는다(2026-12-05, 두 번 빌드한 도구로 확인: 팀 서명은 상호작용 없이 읽혔고 ad-hoc은 `errSecAuthFailed`). 그래서 개발 Mac에서는 `Signing.local.xcconfig`로 디버그 빌드를 팀 서명하고, `.githooks/post-checkout`이 새 워크트리에 메인 체크아웃의 그 파일을 링크한다. 서명이 바뀐 뒤 처음 읽을 때 항목마다 한 번은 묻는다. 데이터 보호 키체인(`kSecUseDataProtectionKeychain`)과 `keychain-access-groups`로 옮기면 허용 목록 대신 팀 접근 그룹으로 바뀌지만, macOS에서 이 엔타이틀먼트는 프로비저닝 프로파일이 있어야 하고(TN3137) 배포용 Developer ID 빌드에도 프로파일을 넣어야 해서 하지 않았다.
 
 ## 4. 항목
 

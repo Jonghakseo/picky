@@ -192,7 +192,9 @@ export function chromeConnectGuidance(detail?: string, setup?: { opened: boolean
   }
   return head
     + `Chrome 144 or later must be running with remote debugging on: open ${REMOTE_DEBUGGING_PAGE} and turn it on, then press Allow when Chrome asks. `
-    + "If Chrome is not running, open it with picky device run --stdin and {\"steps\":[{\"op\":\"open\",\"app\":\"com.google.Chrome\"}]}, then run the command again.";
+    + "If Chrome is not running, open it with picky device run --stdin and {\"steps\":[{\"op\":\"open\",\"app\":\"com.google.Chrome\"}]}, then run the command again. "
+    + "If Chrome is running with remote debugging on and it still fails, macOS is likely keeping Picky from reading Chrome's profile folder (DevToolsActivePort): "
+    + "ask the user to turn Picky on in System Settings > Privacy & Security > Full Disk Access (off and on again if it already is), then quit and reopen Picky.";
 }
 
 /** chromeConnectGuidance after opening Chrome's remote debugging page when Chrome's own setting says it is off. */

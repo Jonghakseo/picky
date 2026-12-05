@@ -42,6 +42,12 @@ class Harness {
   readonly events: GithubPullRequestsUpdatedEvent[] = [];
   readonly styleEvents: StylesReply[] = [];
   readonly lookups: string[] = [];
+  /** The folders whose branch was asked, in order. */
+  readonly branchReads: string[] = [];
+  /** Runs while a folder's branch is being read, after the answer was taken; a throw fails the read. */
+  onReadBranch: ((cwd: string) => void | Promise<void>) | undefined;
+  /** Runs while GitHub is asked for a branch's pull request. */
+  onFindPullRequest: ((branch: string) => void | Promise<void>) | undefined;
   ghOutput: GhActionOutput = { exitCode: 0, stdout: "", stderr: "" };
   /** Answers for the next `gh` runs, in order, before `ghOutput` takes over. */
   ghOutputQueue: GhActionOutput[] = [];
@@ -101,9 +107,15 @@ class Harness {
         this.onReadRun?.();
         return this.sessions.get(sessionId)?.run;
       },
-      readBranch: async (cwd) => [...this.sessions.values()].find((session) => session.cwd === cwd)?.branch,
+      readBranch: async (cwd) => {
+        this.branchReads.push(cwd);
+        const branch = [...this.sessions.values()].find((session) => session.cwd === cwd)?.branch;
+        await this.onReadBranch?.(cwd);
+        return branch;
+      },
       findPullRequest: async (_cwd, branch) => {
         this.lookups.push(branch);
+        await this.onFindPullRequest?.(branch);
         const pr = [...this.github.prs.values()].find((entry) => entry.branch === branch && entry.visible);
         return pr ? { repo: pr.repo, number: pr.number, title: pr.title, url: `https://github.com/${pr.repo}/pull/${pr.number}`, state: pr.state === "OPEN" ? "open" : pr.state === "MERGED" ? "merged" : "closed", isDraft: false } : undefined;
       },
@@ -191,6 +203,64 @@ describe("linking a Pickle to its pull request", () => {
     // The old branch's open PR is no longer this Pickle's.
     expect(h.summary("s1")).toBeUndefined();
     expect(h.store.listFollowed()).toEqual([]);
+  });
+
+  it("asks a folder's branch once a round however many shown Pickles work in it", async () => {
+    h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
+    const shared = (branch: string): void => {
+      for (const id of ["s1", "s2", "s3"]) h.sessions.set(id, { cwd: "/work/shared", branch, run: { running: false, lastTurnEndedAtMs: h.nowMs - 3_600_000 } });
+    };
+    shared("feature");
+    h.session("s4", "other");
+    h.service.trackSessions(h.client, ["s1", "s2", "s3", "s4"]);
+    // Reading a branch and asking GitHub take time, as they do outside a test: the Pickles of a pass must stay together anyway.
+    h.onReadBranch = () => void (h.nowMs += 150);
+    h.onFindPullRequest = () => void (h.nowMs += 800);
+
+    await h.service.pass();
+    expect(h.branchReads).toEqual(["/work/shared", "/work/s4"]);
+    // One PR, one Pickle: the first Pickle of the folder follows it, as before.
+    expect(h.summary("s1")).toMatchObject({ number: 812, origin: "auto" });
+    expect(h.summary("s2")).toBeUndefined();
+
+    // The next round asks again, once: the answer is not kept between rounds, so a branch change is seen.
+    shared("next");
+    await h.after(2 * 60_000);
+    expect(h.branchReads).toEqual(["/work/shared", "/work/s4", "/work/shared", "/work/s4"]);
+    expect(h.summary("s1")).toBeUndefined();
+  });
+
+  it("asks again for the next Pickle of a folder when a branch read failed", async () => {
+    h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
+    for (const id of ["s1", "s2"]) h.sessions.set(id, { cwd: "/work/shared", branch: "feature", run: { running: false, lastTurnEndedAtMs: h.nowMs - 3_600_000 } });
+    h.service.trackSessions(h.client, ["s1", "s2"]);
+    let failures = 1;
+    h.onReadBranch = () => {
+      if (failures-- > 0) throw new Error("The repository worker could not answer.");
+    };
+
+    await h.service.pass();
+
+    expect(h.branchReads).toEqual(["/work/shared", "/work/shared"]);
+    expect(h.summary("s1")).toBeUndefined();
+    expect(h.summary("s2")).toMatchObject({ number: 812, origin: "auto" });
+  });
+
+  it("reads the branch again for a Pickle whose pull request sign arrives while the round is running", async () => {
+    h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
+    for (const id of ["s1", "s2"]) h.sessions.set(id, { cwd: "/work/shared", branch: "main", run: { running: false, lastTurnEndedAtMs: h.nowMs - 3_600_000 } });
+    h.service.trackSessions(h.client, ["s1", "s2"]);
+    // While GitHub is asked about s1's branch, the second Pickle makes a branch and opens its pull request.
+    h.onFindPullRequest = () => {
+      h.onFindPullRequest = undefined;
+      for (const id of ["s1", "s2"]) h.sessions.get(id)!.branch = "feature";
+      h.service.pullRequestHinted("s2", ["gh pr create"]);
+    };
+
+    await h.service.pass();
+
+    expect(h.branchReads).toEqual(["/work/shared", "/work/shared"]);
+    expect(h.summary("s2")).toMatchObject({ number: 812, origin: "auto" });
   });
 
   it("links at once when a client's PR badge finds the PR its last round missed, and asks GitHub only once for it", async () => {

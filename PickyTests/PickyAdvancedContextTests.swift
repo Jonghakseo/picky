@@ -176,6 +176,59 @@ struct PickyAdvancedContextTests {
         #expect(result.warnings.isEmpty)
     }
 
+    @Test func selectedTextWalkReadsEachElementOnceWithinTheSameVisits() {
+        // The roots the walk starts from overlap as they do in an app: focused element < focused window < app.
+        let tree: [String: [String]] = [
+            "app": ["window", "otherWindow"],
+            "window": ["toolbar", "focused"],
+            "focused": ["caret"],
+            "otherWindow": ["selection"],
+        ]
+        func walk(maxVisits: Int) -> (found: String?, read: [String]) {
+            var read: [String] = []
+            let found = AccessibilitySelectedTextProvider.firstMatch(
+                in: ["focused", "window", "app"],
+                maxVisits: maxVisits,
+                isPastDeadline: { false },
+                match: { node -> String? in
+                    read.append(node)
+                    return node == "selection" ? "selected text" : nil
+                },
+                children: { tree[$0] ?? [] }
+            )
+            return (found, read)
+        }
+
+        // Visits come in the order they always did: focused, window, app, caret, toolbar, focused, window, otherWindow,
+        // caret, toolbar, focused, selection. The selection is the twelfth, so eleven visits do not reach it and twelve
+        // do, as before. What changed is that a node visited again is not read again.
+        let short = walk(maxVisits: 11)
+        #expect(short.found == nil)
+        #expect(short.read == ["focused", "window", "app", "caret", "toolbar", "otherWindow"])
+
+        let enough = walk(maxVisits: 12)
+        #expect(enough.found == "selected text")
+        #expect(enough.read == ["focused", "window", "app", "caret", "toolbar", "otherWindow", "selection"])
+    }
+
+    @Test func selectedTextWalkStopsAtItsDeadlineAndSurvivesACycle() {
+        var checks = 0
+        let pastDeadline = AccessibilitySelectedTextProvider.firstMatch(
+            in: [0], maxVisits: 100, isPastDeadline: { checks += 1; return checks > 3 },
+            match: { node -> Int? in node == 50 ? node : nil }, children: { [$0 + 1] }
+        )
+        #expect(pastDeadline == nil)
+
+        // An element that lists its parent as a child: the walk ends at its visit budget, having read each node once.
+        var read = 0
+        let cycle = AccessibilitySelectedTextProvider.firstMatch(
+            in: ["a"], maxVisits: 50, isPastDeadline: { false },
+            match: { _ -> String? in read += 1; return nil }, children: { $0 == "a" ? ["b"] : ["a"] }
+        )
+        #expect(cycle == nil)
+        #expect(read == 2)
+    }
+
     @Test func accessibilitySelectedTextIgnoresKnownBrowserOmnibox() {
         let omnibox = AccessibilityBrowserContextProvider.ElementSnapshot(
             role: kAXTextFieldRole as String,

@@ -248,6 +248,10 @@ function clone<T>(value: T): T {
 }
 
 function same(a: unknown, b: unknown): boolean {
+  // A commit is `{ ...current, ...patch }`, so nearly every message and tool is the very object it was before. Serializing those
+  // twice was most of a commit's cost on a long session. A value that serializes at all serializes to the same text both times, so
+  // the answer is unchanged; one that cannot (a cycle, a BigInt) no longer throws here and still fails at the save that follows.
+  if (a === b) return true;
   return JSON.stringify(a) === JSON.stringify(b);
 }
 

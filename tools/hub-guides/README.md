@@ -11,6 +11,7 @@ Hub → **Guides** shows step-by-step guides made of GIFs and screenshots. [Mark
 | `Sources/Guides/GuideCore.swift` | `GuideClip`, `GuideFrame`, media-only `GuideDefinition`, keycaps, and timeline helpers. |
 | `Sources/Guides/GuideCopy.swift` | Text inside shared frames: spoken requests, replies, typed input. |
 | `Sources/Stage/` | Staged desktop, mock data, and the Hub fixture, copied from the README promo renderer (`build/promo`). `StageLayers.renderHub` renders a Hub page; `DesktopState.windows/belowHUD/aboveHUD/top` place extra layers. |
+| `Sources/Blog/`, `blog/` | Stills for picky.day posts and the phone copy they use; see [Blog stills](#blog-stills). Not guide media. |
 | `pwa/` | Legacy headless Chrome capture of the phone web app in demo mode. No current guide uses it; the phone guide's question scene comes from `tools/product-content`. |
 | `preview.py` | Writes `build/hub-guides/preview.html` for review. |
 | `Picky/Resources/hub-guides.json` | Generated from Markdown by `catalog.py`. Do not edit by hand. |
@@ -96,6 +97,23 @@ GUIDE_ONLY=pickle tools/hub-guides/render-hub-guides.sh ko
 The phone guide needs no PWA capture here. The script does not run `xcodebuild`, launch Picky, or connect to a daemon. It gives the renderer the guide language's region (`-AppleLocale ko_KR` or `en_US`), so views that format with the system locale read the same on any Mac. Intermediate layers and frames go to `build/hub-guides/<lang>/`; check a single frame there before committing a long GIF. A full run deletes and rewrites that language's `guide-*` files (never `native-guide-*`); `GUIDE_ONLY` rewrites only the listed guides.
 
 Phone frames use the [iPhone 18 Pro specifications](https://www.apple.com/iphone-18-pro/specs/): a 71.9×150 mm body and a 1206×2622-pixel display at 460 ppi (402×874 points at 3x). The staged status bar and home indicator reserve 62 and 34 points, leaving a 402×778 web viewport. `PhoneFrame.height` is the outer device height; keep paired phones at the same height and top edge. Chrome captures must be regenerated when these dimensions change. Corners and system chrome are approximations, not an iOS simulator capture.
+
+## Blog stills
+
+A picky.day post can get its own stills from this renderer, with the post's own sample data, instead of reusing guide media. `Sources/Blog/` holds one file per post; `GUIDE_BLOG=<slug>` renders that post's stills and writes no guide media. Stills are PNGs, so `ffmpeg` is not needed.
+
+```bash
+# The phone scene: the production phone web app with the post's sample conversation.
+PICKY_PRODUCT_CONTENT_OUT="$PWD/build/blog-shots/picky-vs-cloud-agents" \
+  node tools/product-content/pwa/capture.mjs --copy=tools/hub-guides/blog/picky-vs-cloud-agents.pwa.json
+GUIDE_BLOG=picky-vs-cloud-agents GUIDE_BLOG_PWA_DIR="$PWD/build/blog-shots/picky-vs-cloud-agents/pwa" \
+  tools/hub-guides/render-hub-guides.sh
+cp build/hub-guides/{ko,en}/blog/picky-vs-cloud-agents/*.png picky-day/public/images/blog/picky-vs-cloud-agents/
+```
+
+Files are named `<scene>-<lang>.png` (1440×900). Without `GUIDE_BLOG_PWA_DIR` the phone still is skipped. `Sources/Blog/BlogCloudAgents.swift` (the "Picky vs Grok Bot, Muse, and dots" post) stages an invented store's ad manager in Chrome, a report note, and a report document; the operated-window border and tag, the activity chip, the Stop pill, the Dock, the Vault notice card, and the Hub Inbox are the production views the guides use. Numbers in them are sample data, kept consistent across the stills and the phone copy.
+
+To add a post, add a file beside it with a `slug`, `prepare()`, `renderLayers(hub:)`, and `render(to:)`, and name it where `GuideMain.swift` reads `GUIDE_BLOG`.
 
 ## Adding a guide
 

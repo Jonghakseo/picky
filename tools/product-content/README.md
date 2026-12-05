@@ -46,6 +46,8 @@ tools/hub-guides/render-hub-guides.sh --validate-catalog   # clips and native st
 
 `render.sh --hub-only` redraws only the Hub guide pages from earlier frames. `render.sh --skip-dev` leaves out the coding scenes (09-review, 10-projects, 11-terminal); export after it with `export.py --keep-missing`, which keeps the committed JPEGs for scenes that were not rendered. Those scenes' review window and git chip read the sample repository through the Host's repository queries. The renderer starts no Host: [`swift/DevRepositoryQueries.swift`](swift/DevRepositoryQueries.swift) runs each query through [`node/repository-answer.mts`](node/repository-answer.mts), which calls the Host's own `queryRepository` and serializer with `agentd`'s `tsx`, so the answers are the ones the app would get. `agentd` dependencies must be installed. Review `build/product-content/<lang>/screenshots/*.png`, `.../frames/*.png`, and `.../layers/hub-guides.png` before `--apply`.
 
+`pwa/capture.mjs --copy=<file.json>` captures the same two phone screens with another sample conversation of the same shape (`{ ko, en }`), for a blog post's own stills; with `PICKY_PRODUCT_CONTENT_OUT` set it writes elsewhere and leaves the landing captures alone. `tools/hub-guides/README.md` "Blog stills" shows the use.
+
 Both captures use a throwaway Chrome profile. The sheet mockup loads only local files; the PWA capture serves from `127.0.0.1` and fails every non-local request. Both leave their manifests (`sheets/manifest.json`, `pwa/manifest.json`) with the checks that ran, and `render.sh` writes `render-provenance.json` with the source and Debug module hashes.
 
 ## Change something

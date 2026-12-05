@@ -568,6 +568,40 @@ struct PickyToolHistoryEntryTests {
         #expect(running.status == .running)
     }
 
+    @Test func entriesKeptBetweenPassesEqualEntriesBuiltFromScratch() {
+        func tool(_ id: String, _ name: String, status: String = "succeeded", args: String, result: String? = "ok", startedAt: Date? = nil) -> PickyToolActivity {
+            PickyToolActivity(toolCallId: id, name: name, status: status, preview: result, argsPreview: args, resultPreview: result, startedAt: startedAt)
+        }
+        let early = Date(timeIntervalSince1970: 1_000)
+        let late = Date(timeIntervalSince1970: 2_000)
+        let read = tool("t1", "read", args: #"{"path":"a.swift","offset":1,"limit":5}"#, startedAt: early)
+        // Arguments cut mid-string, as a 500 character preview leaves them.
+        let bash = tool("t2", "bash", status: "running", args: #"{"command":"npm test -- --watch"#, result: nil, startedAt: early)
+        let edit = tool("t3", "edit", args: #"{"path":"b.swift","oldText":"a","newText":"b"}"#, startedAt: late)
+        let write = tool("t4", "write", args: #"{"path":"c.md","content":"hello"}"#, startedAt: late)
+        let bashDone = tool("t2", "bash", args: #"{"command":"npm test -- --watch"#, result: "42 passed", startedAt: early)
+        // What a session's tools go through while a Pickle works: a tool is added, one changes in place, one arrives
+        // before others, one goes away, and the same list is shown again.
+        let passes: [([PickyToolActivity], PickyToolHistoryScope)] = [
+            ([read, bash], .session),
+            ([read, bash, edit], .session),
+            ([read, bashDone, edit], .session),
+            ([write, read, bashDone, edit], .session),
+            ([write, read, bashDone, edit], .dateRange(start: late, end: nil)),
+            ([write, bashDone, edit], .session),
+            ([write, bashDone, edit], .session),
+            // One id twice with different values, and another session's tools that reuse the ids.
+            ([write, bashDone, tool("t2", "read", args: #"{"path":"other.swift"}"#), edit], .session),
+            ([tool("t4", "bash", args: #"{"command":"ls"}"#), tool("t2", "write", args: #"{"path":"d.md","content":"x"}"#)], .session),
+        ]
+
+        var memo = PickyToolHistoryEntryMemo()
+        for (tools, scope) in passes {
+            let kept = PickyToolHistoryRenderer.entries(from: tools, scope: scope, memo: &memo)
+            #expect(kept == PickyToolHistoryRenderer.entries(from: tools, scope: scope))
+        }
+    }
+
     @Test func recoverStringValueDecodesEscapeSequencesFromTruncatedJson() {
         let truncated = #"{"command":"echo \"hi\"\nls -la /tmp\tend""#
         let recovered = PickyToolHistoryRenderer.recoverStringValue(from: truncated, key: "command")

@@ -98,7 +98,7 @@ struct PickyActivityCallRow: View, Equatable {
         lhs.call == rhs.call && lhs.workingDirectory == rhs.workingDirectory && lhs.isPresented == rhs.isPresented
     }
 
-    private var status: PickyToolHistoryStatus { PickyToolHistoryRenderer.entry(from: call, index: 0).status }
+    private var status: PickyToolHistoryStatus { PickyToolHistoryRenderer.status(for: call.status) }
 
     var body: some View {
         let card = PickyToolCallCard.build(

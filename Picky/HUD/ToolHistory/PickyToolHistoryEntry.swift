@@ -48,7 +48,7 @@ enum PickyToolHistoryDisplayCategory: Equatable {
 
 struct PickyToolHistoryEntry: Identifiable, Equatable {
     let id: String
-    let index: Int
+    private(set) var index: Int
     let name: String
     let category: PickyToolHistoryCategory
     let status: PickyToolHistoryStatus
@@ -78,6 +78,13 @@ struct PickyToolHistoryEntry: Identifiable, Equatable {
         self.detail = detail
         self.result = result
     }
+
+    /// The same entry at another place in the list. A copy, so a field added later comes along by itself.
+    func numbered(_ index: Int) -> PickyToolHistoryEntry {
+        var copy = self
+        copy.index = index
+        return copy
+    }
 }
 
 enum PickyToolHistoryScope: Equatable {
@@ -87,10 +94,41 @@ enum PickyToolHistoryScope: Equatable {
     var isWholeSession: Bool { self == .session }
 }
 
+/// The entries of the last pass over one session's tools, kept by whoever shows them. While a Pickle works one tool changes
+/// at a time, and building an entry parses the tool's arguments: all 777 tools of a long session took 14.5 ms per update.
+struct PickyToolHistoryEntryMemo {
+    fileprivate var known: [String: (tool: PickyToolActivity, entry: PickyToolHistoryEntry)] = [:]
+}
+
 enum PickyToolHistoryRenderer {
     static func entries(from tools: [PickyToolActivity], scope: PickyToolHistoryScope = .session) -> [PickyToolHistoryEntry] {
         let filtered = tools.filter { matches(scope: scope, tool: $0) }
         return filtered.enumerated().map { index, tool in entry(from: tool, index: index + 1) }
+    }
+
+    /// The same entries as `entries(from:scope:)`. A tool that is the same value as in the last pass keeps its entry, with
+    /// its number in the list brought up to date.
+    static func entries(
+        from tools: [PickyToolActivity],
+        scope: PickyToolHistoryScope = .session,
+        memo: inout PickyToolHistoryEntryMemo
+    ) -> [PickyToolHistoryEntry] {
+        let filtered = tools.filter { matches(scope: scope, tool: $0) }
+        var known: [String: (tool: PickyToolActivity, entry: PickyToolHistoryEntry)] = [:]
+        known.reserveCapacity(filtered.count)
+        let entries = filtered.enumerated().map { offset, tool in
+            let index = offset + 1
+            let entry: PickyToolHistoryEntry
+            if let kept = memo.known[tool.toolCallId], kept.tool == tool {
+                entry = kept.entry.index == index ? kept.entry : kept.entry.numbered(index)
+            } else {
+                entry = Self.entry(from: tool, index: index)
+            }
+            known[tool.toolCallId] = (tool, entry)
+            return entry
+        }
+        memo.known = known
+        return entries
     }
 
     static func matches(scope: PickyToolHistoryScope, tool: PickyToolActivity) -> Bool {
@@ -149,7 +187,7 @@ enum PickyToolHistoryRenderer {
         }
     }
 
-    private static func status(for raw: String) -> PickyToolHistoryStatus {
+    static func status(for raw: String) -> PickyToolHistoryStatus {
         switch raw {
         case "succeeded": return .succeeded
         case "failed", "error": return .failed
@@ -233,14 +271,24 @@ enum PickyToolHistoryRenderer {
     /// surfaces the readable head of the value instead of nothing.
     static func recoverStringValue(from json: String?, key: String) -> String? {
         guard let json else { return nil }
-        let pattern = #"\"\#(NSRegularExpression.escapedPattern(for: key))\"\s*:\s*\"((?:\\.|[^\"])*)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+        guard let regex = recoveryExpression(for: key),
               let match = regex.firstMatch(in: json, range: NSRange(json.startIndex..., in: json)),
               match.numberOfRanges >= 2,
               let range = Range(match.range(at: 1), in: json) else { return nil }
         let raw = String(json[range])
         let unescaped = unescapeJSONStringFragment(raw)
         return unescaped.isEmpty ? nil : unescaped
+    }
+
+    /// One compiled expression per key. A handful of keys are asked for, once per tool, and compiling was most of the call.
+    private static let recoveryExpressions = NSCache<NSString, NSRegularExpression>()
+
+    private static func recoveryExpression(for key: String) -> NSRegularExpression? {
+        if let known = recoveryExpressions.object(forKey: key as NSString) { return known }
+        let pattern = #"\"\#(NSRegularExpression.escapedPattern(for: key))\"\s*:\s*\"((?:\\.|[^\"])*)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        recoveryExpressions.setObject(regex, forKey: key as NSString)
+        return regex
     }
 
     private static func unescapeJSONStringFragment(_ raw: String) -> String {

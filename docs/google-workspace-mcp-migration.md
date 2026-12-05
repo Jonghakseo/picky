@@ -1,6 +1,6 @@
 # Google Workspace MCP 의무화 대응
 
-_작성: 2026-11-27. 상태: 분석. 구현은 아직 시작하지 않았다._
+_작성: 2026-11-27. 상태: 분석과 실측(2026-12-05, 4.4). 구현은 아직 시작하지 않았다._
 
 Google이 2026-11-24 Workspace MCP 서버 8개를 GA로 내고, Google APIs 약관에 [Workspace AI Tools Addendum](https://workspace.google.com/terms/ai-tools)을 추가했다. 2027-02-01부터 AI 에이전트나 AI 하네스가 Workspace 데이터에 접근하려면 Google MCP 서버나 공식 CLI(`gwscli`)를 거쳐야 한다. Picky의 Google 연결([connectors.md](connectors.md))은 에이전트 도구가 REST를 직접 부르는 구조라서 이 규정에 바로 걸린다.
 
@@ -51,7 +51,7 @@ GA 서버 기준이다. 출처: 각 서버의 설정 가이드와 [techstackups 
 
 | 서버 | 할 수 있음 | 못 함 |
 |---|---|---|
-| Gmail | 검색, 스레드 읽기, 초안 만들기와 목록, 라벨, 휴지통 | 발송, 답장, 전달, 초안 수정(partner 전용), 첨부 다운로드, 첨부 있는 초안 |
+| Gmail | 검색, 스레드 읽기, 초안 만들기·고치기·목록, 라벨, 휴지통. 2026-12-05 `tools/list`에는 `send_message`, `reply`, `forward`도 있다(`/mcp/v1`에만 있고 `/mcp/v1self`에는 없다) | 첨부 다운로드, 첨부 있는 초안(미확인) |
 | Calendar | 일정 목록, 검색, 만들기, 고치기, 지우기, 시간 제안, RSVP | 캘린더 만들기, 공유, 설정 |
 | Docs | 읽기, `batchUpdate` 편집 | 거의 없음 |
 | Sheets | 값과 수식 읽기·쓰기, 행·열 삽입, 서식 | 스프레드시트 만들기(Drive 서버로) |
@@ -132,8 +132,6 @@ REST는 Standard에서도 한도가 훨씬 크지만, 에이전트가 쓰면 약
 
 확인 방법: 번들 client와 지금 scope로 받은 토큰으로 각 MCP 서버의 `tools/list`와, Picky 도구에 대응하는 `tools/call`을 하나씩 부른다. 실패하면 어떤 scope가 빠졌다고 답하는지 기록한다.
 
-**2026-12-05 Docs·Drive 실측:** 번들 client로 `docs`, `drive` 그룹만 요청하고 실제 승인 범위에 추가 scope가 없음을 확인했다. 같은 client로 빈 Google 문서를 만들고 REST로 다시 찾았다. Docs·Drive MCP의 `tools/list`는 인증 없이도 성공했지만, 같은 권한의 토큰으로 실행한 `read_doc`와 `search_files`는 각각 HTTP 403과 `result.isError: true`를 반환했다. 두 오류 모두 `czcz-init`의 해당 MCP API가 사용된 적이 없거나 비활성 상태이니 활성화하라는 내용이었다. **scope 부족을 확인한 결과가 아니다.** 공용 프로젝트에서 두 서비스를 활성화한 뒤 같은 문서와 권한으로 다시 호출했다. Docs `read_doc`와 Drive `search_files` 모두 HTTP 200, 도구 오류 없음, 대상 문서 일치를 확인했다. Drive는 제목만 보내면 HTTP 200이라도 `result.isError`로 실패한다. [공식 검색 문법](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/search_files)에 따라 `title = '<테스트 문서 제목>'`을 썼다. 앱이 만든 문서를 읽고 찾는 이 두 호출에는 `drive.readonly` 추가나 그에 따른 재심사가 필요하지 않다. Docs·Drive 쓰기, 다른 서비스, 사용자 확인 요청 및 쿼터는 이번 실측에 포함하지 않았다.
-
 ### 4.2 elicitation
 
 Google MCP는 민감한 호출에 form elicitation을 보낸다. Pi 내장 MCP 클라이언트(`@earendil-works/pi-coding-agent` 1.6.0의 `dist/extensions/mcp`)에는 elicitation 처리가 없다. Notion처럼 Pi MCP에 얹으면 확인 요청이 사용자에게 보이지 않고 호출이 실패하거나 멈출 가능성이 크다.
@@ -143,6 +141,44 @@ Google MCP는 민감한 호출에 form elicitation을 보낸다. Pi 내장 MCP �
 ### 4.3 호출 수
 
 Hub 캘린더 한 번 열기, 회의 브리핑 한 번, 일반적인 Pickle 작업 하나가 MCP 요청을 몇 회 쓰는지 센다. Gmail 검색처럼 한 번에 여러 회로 세는 도구가 있으므로 실제 대시보드([API quotas dashboard](https://developers.google.com/workspace/guides/quota-dashboard)) 숫자로 확인한다.
+
+### 4.4 2026-12-05 실측 결과
+
+번들 client(`czcz-init`)로 배포본과 같은 scope만 승인받아(추가 scope 0개) 실계정에서 `/mcp/v1`의 `tools/call`을 불렀다. 내용은 기록하지 않고 상태와 개수만 봤다. 만든 일정과 임시 파일은 지웠고, 빈 테스트 문서 하나(`Picky MCP scope check ...`)만 Drive에 남겼다.
+
+**먼저 걸린 것: 프로젝트의 MCP 서비스.** `tools/list`는 인증 없이도 성공하지만, `tools/call`은 프로젝트에서 서비스를 켜기 전까지 HTTP 403과 `result.isError: true`("... MCP API has not been used in project ... or it is disabled")로 실패한다. scope 부족과는 다른 오류다. `docsmcp`, `drivemcp`, `calendarmcp`, `sheetsmcp`를 켰다. 켠 직후 몇 분 동안은 같은 403이 간헐적으로 다시 나온다. Gmail용 사용자 client의 프로젝트에도 `gmailmcp.googleapis.com`을 켜야 한다(설정 안내에 넣을 것).
+
+**4.1 scope: 지금 scope로 13개 중 Workspace 도구 10개의 대응 호출이 모두 돈다.** `drive.readonly`를 더할 필요가 없으므로 CASA 평가와 scope 재심사도 필요 없다.
+
+| Picky 도구 | MCP 호출 | 결과 |
+|---|---|---|
+| `google_calendar_list_calendars` | Calendar `list_calendars` | 성공 |
+| `google_calendar_list_events` | Calendar `list_events` | 성공. 12월 한 달이 REST `events.list`와 같은 개수 |
+| `google_calendar_create_event` | Calendar `create_event` | 승인 뒤 성공(아래 4.2) |
+| `google_calendar_update_event` | Calendar `update_event` | 승인 뒤 성공 |
+| `google_docs_read` | Docs `read_doc` | 성공 |
+| `google_docs_append_text` | Docs `update_doc`(`insertText` + `endOfSegmentLocation`) | 성공. 승인 요청 없음 |
+| `google_sheets_read_range` | Sheets `get_values` | 성공. 쓴 값을 다시 읽음 |
+| `google_sheets_update_range` | Sheets `update_values` | 성공. 승인 요청 없음 |
+| `google_drive_create_file` | Drive `create_file`(텍스트, Google 문서 변환, 스프레드시트) | 성공. 승인 요청 없음 |
+| `google_drive_list_app_files` | Drive `list_recent_files`, `search_files` | 호출은 성공하지만 보이는 범위가 다르다(아래) |
+
+`search_files`의 `query`는 Drive REST의 `q`와 문법이 다르다. 이름은 `name`이 아니라 `title`이고(`title contains '...'`), 검색식 없이 글자만 보내면 HTTP 200에 `result.isError`로 실패한다([문법](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/search_files)). 방금 만든 파일은 검색 색인에 늦게 잡힌다(3개를 만든 직후 `title contains`가 1개만 찾았다).
+
+**Drive MCP는 `drive.file`의 파일 단위 제한을 지키지 않는다.** 같은 토큰으로 REST `files.list`는 Picky가 만든 파일 1개만 보여 주는데, `list_recent_files`는 20개 중 19개, `search_files`는 34개 중 33개가 그 밖의 파일이었다. 그중 하나는 REST `files.get`이 404인데도 `get_file_metadata`와 `read_file_content`가 승인 요청 없이 성공해 내용이 돌아왔다. `/mcp/v1self`도 같다. 즉 MCP로 옮기면 `drive.file` 토큰이 사용자 Drive 전체를 읽는 권한처럼 동작한다. 지금 Picky는 "Picky가 만들거나 사용자가 고른 파일만 보인다"고 약속한다(`google_drive_list_app_files`의 설명, [connectors.md](connectors.md), 동의 화면의 `drive.file` 문구). 전송만 바꾸면 이 약속이 깨지므로 5.5의 결정이 필요하다.
+
+**4.2 elicitation: 직접 구현해야 하고, 구현하면 동작한다.**
+
+- 기능을 선언하지 않으면 `create_event`는 HTTP 400과 JSON-RPC 오류 `-32021`(`requiredCapabilities.elicitation.form`)로 막힌다. 참석자 없는 본인 일정도 마찬가지다. `/mcp/v1self`도 같은 오류를 낸다. `/mcp/v1self`에는 `delete_event`가 없다.
+- 선언하면 서버가 `resultType: "input_required"`와 `inputRequests.approval_choice`(`elicitation/create`, `mode: "form"`), `requestState`를 돌려준다. 같은 인자에 `requestState`와 `inputResponses`를 붙여 다시 부르면 실행된다. `create_event`, `update_event`, `delete_event`를 이 왕복으로 끝까지 실행했다.
+- 선택지는 호출마다 다르다: `create_event`는 한 번 허용, 이 도구 항상 허용, 허용 안함. `update_event`는 여기에 "이 일정 항상 허용"이 더해진다. `delete_event`는 한 번 허용과 허용 안함뿐이다. 서버가 준 `enum`과 `enumNames`를 그대로 그려야 한다.
+- `Accept-Language: ko`를 보내면 질문("Picky에서 create_event 도구를 사용하도록 허용하시겠습니까?"), 선택지, 일정 미리보기가 한국어로 온다. 질문의 앱 이름은 요청의 `clientInfo.name`이다.
+- 선언하면 읽기에도 승인을 물을 수 있다. `list_recent_files`는 선언 없이 20개를 바로 돌려주고, 선언하면 승인을 먼저 묻는다(선언 없이는 승인 없이 볼 수 있는 부분만 돌려준다는 [가이드](https://developers.google.com/workspace/guides/mcp-elicitation) 설명과 맞는다). 어떤 호출이 물을지는 서버 정책이 매번 정하므로 모든 `tools/call`이 `input_required`를 받을 수 있다고 보고 만든다.
+- 전송 규칙(MCP 2026-07-28, 상태 없는 Streamable HTTP): `initialize` 세션이 없다. 요청마다 `params._meta`에 `protocolVersion`, `clientInfo`, `clientCapabilities`를 넣고, 헤더 `MCP-Protocol-Version: 2026-07-28`, `Mcp-Method: tools/call`, `Mcp-Name: <도구 이름>`을 본문과 같은 값으로 보낸다. 하나라도 빠지면 HTTP 400 `-32020`(Header mismatch)이다. `_meta`와 이 헤더들을 모두 빼면 예전 방식으로 받아 주지만 승인이 필요한 호출은 못 한다.
+
+Pi 내장 MCP 클라이언트는 이 왕복을 모르므로 5.1의 방향(Picky가 직접 부르고 `askUserQuestion`으로 묻기)이 맞다. 사용자에게 물을 수 없는 실행(Task worker, 예약 작업)은 승인이 필요한 호출을 할 수 없다. 지금도 worker에는 읽기 도구만 있으므로 달라지는 것은 없다.
+
+**확인하지 못한 것:** Gmail 3개 도구(사용자 자신의 client가 필요하고, 그 client에 agent 지정과 `gmailmcp` 활성화가 있어야 한다), 다른 사람이 가졌거나 조직 밖과 공유된 문서의 읽기·쓰기 승인, Workspace 조직 계정의 관리자 정책, 4.3의 호출 수(Cloud console의 쿼터 대시보드에서만 볼 수 있다).
 
 ## 5. 옮기는 방향
 
@@ -185,12 +221,24 @@ Hub 캘린더 표시는 MCP로 함께 옮기는 쪽을 권한다. 비에이전�
 
 개인정보처리방침(`picky-day/src/content/docs/privacy.md`와 `ko/`)과 동의 다이얼로그 문구도 바뀐 보관 범위에 맞춘다.
 
+### 5.5 Drive에서 보이는 범위 (결정 필요)
+
+4.4의 실측대로 Drive MCP는 `drive.file` 토큰으로도 사용자 Drive 전체를 찾고 읽는다. 선택지:
+
+| 선택지 | 내용 | 걸리는 점 |
+|---|---|---|
+| A. Picky가 범위를 지킨다 (권장) | Picky가 만든 파일의 id를 Picky가 기록해 두고, 목록과 읽기를 그 id로 걸러 낸다. Drive MCP의 검색·읽기 도구는 모델에 내놓지 않는다 | 지금 약속과 문구가 그대로다. 다른 기기나 재설치 뒤에는 예전에 만든 파일이 목록에서 빠진다. 사용자가 링크로 준 문서는 지금처럼 Docs·Sheets 도구로 읽는다 |
+| B. 범위를 넓힌다 | Drive 검색과 읽기를 새 기능으로 내놓는다 | 도구 설명, 연결 화면 문구, 개인정보처리방침, [connectors.md](connectors.md)를 바꿔야 한다. 동의 화면은 여전히 "이 앱에서 쓴 파일만"이라고 말하므로 사용자가 본 것과 실제가 다르다 |
+| C. 목록 도구를 뺀다 | `google_drive_list_app_files`를 없애고 만들기만 남긴다 | 도구 정의가 바뀐다. 만든 파일을 다시 찾을 수 없다 |
+
+어느 쪽이든 MCP 응답을 그대로 모델에 넘기면 안 된다. Drive가 아닌 서버의 도구(`read_doc` 등)는 지금 REST 도구와 범위가 같다.
+
 ## 6. 할 일
 
 | 순서 | 일 | 기한 |
 |---|---|---|
-| 1 | 4.1~4.3 실측 스파이크 | 12월 초 |
-| 2 | scope 결과에 따라 방향 확정(재심사 필요 여부) | 실측 직후 |
+| 1 | 4.1~4.3 실측 스파이크. 4.1, 4.2는 2026-12-05에 끝났다(4.4). Gmail과 4.3 호출 수가 남았다 | 12월 초 |
+| 2 | 방향 확정. scope 재심사는 필요 없다(4.4). 5.5의 Drive 범위를 정한다 | 실측 직후 |
 | 3 | Gmail 설정을 Personal mode + agent 지정으로 바꾸고, 기존 Gmail 사용자에게 다시 설정을 안내(`needsReauthReason`에 새 사유) | 2027-01 중순 |
 | 4 | `google-api.ts` 전송을 MCP로 교체, elicitation을 `askUserQuestion`으로 연결 | 2027-01 말 |
 | 5 | 연결 해제 때 Google 데이터 정리, 방침 문구 갱신 | 2027-01 말 |

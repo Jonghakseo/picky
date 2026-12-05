@@ -117,12 +117,21 @@ export class ScheduledTaskRunner {
   }
 
   /**
-   * The job whose run in flight is `taskId`, or undefined: another Task, a run that ended, or one the scheduler stopped. The primary
-   * asks before it acts for a worker as that job (its inbox tools, `runtime/task/inbox-calls.ts`).
+   * The run in flight that `taskId` is, or undefined: another Task, a run that ended, or one the scheduler stopped. The primary asks
+   * before it acts for a worker as that job (its inbox and Vault tools, `runtime/task/inbox-calls.ts`, `runtime/task/vault-calls.ts`).
    */
-  jobOfRun(taskId: string): string | undefined {
-    for (const [jobId, running] of this.running) if (running === taskId) return jobId;
+  runOf(taskId: string): { jobId: string; title: string; cwd: string } | undefined {
+    for (const [jobId, running] of this.running) {
+      if (running !== taskId) continue;
+      const record = this.manager.get(taskId);
+      return { jobId, title: record.title, cwd: record.cwd };
+    }
     return undefined;
+  }
+
+  /** The job whose run in flight is `taskId` (`runOf`). */
+  jobOfRun(taskId: string): string | undefined {
+    return this.runOf(taskId)?.jobId;
   }
 
   async close(): Promise<void> {

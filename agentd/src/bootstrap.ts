@@ -678,9 +678,14 @@ function createTaskVaultCalls(
   return new TaskVaultCalls({
     task: (taskId) => {
       const tasks = mainTaskBundleRef.current?.service;
-      if (!tasks?.hasTask(taskId)) return undefined;
-      const record = tasks.getTask(taskId);
-      return { title: record.title, cwd: record.cwd, external: record.external === true };
+      if (tasks?.hasTask(taskId)) {
+        const record = tasks.getTask(taskId);
+        return { title: record.title, cwd: record.cwd, external: record.external === true };
+      }
+      // A scheduled job's run in flight, titled with the job. It follows each item's own approval setting, guard output or not:
+      // the user set the job up (decision of 2026-12-05, docs/vault-implementation.md 15.6).
+      const run = mainTaskBundleRef.current?.scheduled.runOf(taskId);
+      return run ? { title: run.title, cwd: run.cwd, external: false } : undefined;
     },
     access: (task) => new DaemonVaultAccess({
       request: (sessionId, operation, timeoutMs) => (timeoutMs === undefined ? server().vaultRequests.request(sessionId, operation) : server().vaultRequests.request(sessionId, operation, timeoutMs)),
@@ -889,7 +894,7 @@ function createCoreSettingsTargets(supervisor: SessionSupervisor, setDefaultCwd:
 interface MainTaskBundle {
   service: MainTaskService;
   evaluation: MainTaskEvaluationContext;
-  /** Answers the Vault tools of this service's workers (docs/vault-implementation.md 15). A meeting's Task has none. */
+  /** Answers the Vault tools of this service's and scheduled jobs' workers (docs/vault-implementation.md 15). A meeting's Task has none. */
   taskVault: TaskVaultCalls;
   /** Answers the inbox tools of scheduled jobs' workers (docs/inbox-plan.md 4.5). */
   taskInbox: TaskInboxCalls;
@@ -900,8 +905,8 @@ interface MainTaskBundle {
   meetings: MeetingTaskRunner;
   /**
    * The Tasks that run scheduled jobs for the Cron daemon instead of a separate headless Pi: the same workers and model settings,
-   * with a store of their own and no Vault (nobody is there to answer its question). Their workers have the inbox tools and Gmail's
-   * reading tools, which the main agent's Tasks do not.
+   * with a store of their own. Their workers have the main agent's Tasks' Vault tools (an item set to ask is asked in the main
+   * conversation), and also the inbox tools and Gmail's reading tools, which the main agent's Tasks do not.
    */
   scheduled: ScheduledTaskRunner;
 }
@@ -968,7 +973,7 @@ function createMainTaskBundle(
   });
   const scheduled = new ScheduledTaskRunner({
     directory: join(config.appSupportDir, SCHEDULED_TASKS_DIRECTORY),
-    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir, scheduled: { inbox: taskInbox } }),
+    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir, vault: taskVault, scheduled: { inbox: taskInbox } }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     // Until the main agent has reported its model no tier resolves; the runner falls back instead of failing the job.
     ready: () => evaluation.tierSelections() !== undefined,

@@ -215,6 +215,12 @@ export class GithubFollowService {
   private readonly dueAtMs = new Map<string, number>();
   private readonly popovers = new Map<string, number>();
   private readonly linkChecks = new Map<string, LinkCheck>();
+  /**
+   * The branch each folder was on, for the link pass that is running. Pickles in one folder are on one branch, and asking costs
+   * five git processes, so a folder is asked once a pass. Never kept for a later pass, and emptied when something asks for a look
+   * while the pass runs (`kick`): a Pickle that just made a branch and its pull request is read as it is then.
+   */
+  private passBranches: Map<string, Promise<string | undefined>> | undefined;
   private readonly missingStrikes = new Map<string, number>();
   /** The hints of `pullRequestHinted` already acted on, per session. */
   private readonly hintsSeen = new Map<string, Set<string>>();
@@ -377,6 +383,8 @@ export class GithubFollowService {
 
   /** Runs a pass soon (a command arrived, a state changed); passes never overlap. */
   kick(): void {
+    // Whatever asked for a look may have changed a branch: the pass that is running reads again from here on.
+    this.passBranches?.clear();
     if (this.stopped) return;
     if (this.passing) {
       this.rerun = true;
@@ -449,23 +457,45 @@ export class GithubFollowService {
 
   private async linkPass(): Promise<void> {
     const nowMs = this.now();
-    for (const sessionId of this.sessionsToLook()) {
-      const check = this.linkChecks.get(sessionId);
-      if (check && nowMs - check.checkedAtMs < LINK_INTERVAL_MS) {
-        this.wakeAt(check.checkedAtMs + LINK_INTERVAL_MS);
-        continue;
+    this.passBranches = new Map();
+    try {
+      for (const sessionId of this.sessionsToLook()) {
+        const check = this.linkChecks.get(sessionId);
+        if (check && nowMs - check.checkedAtMs < LINK_INTERVAL_MS) {
+          this.wakeAt(check.checkedAtMs + LINK_INTERVAL_MS);
+          continue;
+        }
+        try {
+          await this.linkSession(sessionId, check, nowMs);
+        } catch (error) {
+          this.log("github link failed", { sessionId, error: message(error) });
+          this.linkChecks.set(sessionId, { ...check, checkedAtMs: nowMs });
+        }
       }
-      try {
-        await this.linkSession(sessionId, check);
-      } catch (error) {
-        this.log("github link failed", { sessionId, error: message(error) });
-        this.linkChecks.set(sessionId, { ...check, checkedAtMs: nowMs });
-      }
+    } finally {
+      this.passBranches = undefined;
     }
   }
 
-  private async linkSession(sessionId: string, check: LinkCheck | undefined): Promise<void> {
-    const nowMs = this.now();
+  private readBranchOncePerPass(cwd: string): Promise<string | undefined> {
+    const branches = this.passBranches;
+    if (!branches) return this.deps.readBranch(cwd);
+    const known = branches.get(cwd);
+    if (known) return known;
+    const asked = this.deps.readBranch(cwd);
+    branches.set(cwd, asked);
+    // A failed read (the worker died) is not shared: the next Pickle of the folder asks again, as each did before.
+    asked.catch(() => {
+      if (branches.get(cwd) === asked) branches.delete(cwd);
+    });
+    return asked;
+  }
+
+  /**
+   * `nowMs` is when the pass began, the time every Pickle looked at in it is noted with. Noted with its own time, each came due a
+   * moment after the one before it and got a pass, and so a branch read, of its own on the next round.
+   */
+  private async linkSession(sessionId: string, check: LinkCheck | undefined, nowMs: number): Promise<void> {
     const next: LinkCheck = { ...check, checkedAtMs: nowMs };
     this.linkChecks.set(sessionId, next);
     const info = await this.deps.readSession(sessionId);
@@ -483,7 +513,7 @@ export class GithubFollowService {
     }
     if (!info.cwd || !this.isTracked(sessionId)) return;
     next.cwd = info.cwd;
-    const branch = await this.deps.readBranch(info.cwd);
+    const branch = await this.readBranchOncePerPass(info.cwd);
     next.branch = branch;
     this.dropOtherBranchRows(sessionId, branch);
     if (branch === undefined || branch === "" || branch === "HEAD") return;

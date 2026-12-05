@@ -12,6 +12,7 @@ import type { AgentRuntime, AnswerExtensionUiOptions, RuntimeAssistantRunMetadat
 import type { TaskRouteDecision, TaskRouter } from "./task-router.js";
 import { ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY, SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
+import { TOOL_PROGRESS_INTERVAL_MS } from "./application/tool-progress-coalescer.js";
 import { MainAgentCoordinator } from "./application/main-agent-coordinator.js";
 
 const context = (text: string): PickyContextPacket => ({
@@ -681,6 +682,55 @@ describe("SessionSupervisor", () => {
     const persisted = await new SessionStore(dir).loadAll();
     const restored = persisted.find((entry) => entry.id === session.id);
     expect(restored?.tools).toMatchObject([{ toolCallId: "tool-1", name: "bash", status: "running", preview: "npm test" }]);
+  });
+
+  it("commits a burst of a running tool's output reports once and keeps the newest", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-tool-progress-burst-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("tool progress burst"));
+    const previews: Array<string | undefined> = [];
+    supervisor.on("toolActivityUpdated", (_sessionId, tool) => previews.push(tool.preview));
+
+    runtime.handle!.emit({ type: "tool", toolCallId: "tool-1", name: "bash", status: "running", preview: "npm test", argsPreview: "npm test" });
+    for (const line of ["line 1", "line 2", "line 3"]) runtime.handle!.emit({ type: "tool", toolCallId: "tool-1", name: "bash", status: "running", preview: line });
+    // The first report passes at once; the rest of the burst arrives as one commit when the interval is over.
+    await waitUntil(() => previews.length === 3);
+    expect(previews).toEqual(["npm test", "line 1", "line 3"]);
+    expect(supervisor.get(session.id)?.tools).toMatchObject([{ toolCallId: "tool-1", status: "running", preview: "line 3", argsPreview: "npm test" }]);
+
+    runtime.handle!.emit({ type: "tool", toolCallId: "tool-1", name: "bash", status: "succeeded", preview: "done", resultPreview: "done" });
+    await waitUntil(() => supervisor.get(session.id)?.tools[0]?.status === "succeeded");
+
+    expect(previews).toEqual(["npm test", "line 1", "line 3", "done"]);
+    const restored = (await new SessionStore(dir).loadAll()).find((entry) => entry.id === session.id);
+    expect(restored?.tools).toMatchObject([{ toolCallId: "tool-1", status: "succeeded", preview: "done", argsPreview: "npm test", resultPreview: "done" }]);
+  });
+
+  it("does not bring a stopped tool back when a held output report arrives after the stop", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-tool-progress-abort-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("tool progress abort"));
+    const statuses: string[] = [];
+    supervisor.on("toolActivityUpdated", (_sessionId, tool) => statuses.push(tool.status));
+    runtime.handle!.emit({ type: "status", status: "running", summary: "Agent started" });
+    runtime.handle!.emit({ type: "tool", toolCallId: "tool-1", name: "bash", status: "running", preview: "npm test" });
+    for (const line of ["line 1", "line 2"]) runtime.handle!.emit({ type: "tool", toolCallId: "tool-1", name: "bash", status: "running", preview: line });
+    await waitUntil(() => supervisor.get(session.id)?.tools[0]?.preview === "line 1");
+
+    await supervisor.abort(session.id);
+    const stopped = supervisor.get(session.id)?.tools;
+    const reportedBeforeStop = [...statuses];
+    expect(stopped).toMatchObject([{ toolCallId: "tool-1", status: "failed" }]);
+    // The interval of the held "line 2" ends now. Whether it was delivered before the stop or is still held, nothing may
+    // follow the stop: the stopped tool stays as the stop left it.
+    await delay(TOOL_PROGRESS_INTERVAL_MS + 150);
+
+    expect(supervisor.get(session.id)?.tools).toEqual(stopped);
+    expect(statuses).toEqual(reportedBeforeStop);
   });
 
   it("persists todo state and broadcasts slim ordered updates including automatic clear", async () => {

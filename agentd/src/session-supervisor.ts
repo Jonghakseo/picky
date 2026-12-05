@@ -3,6 +3,7 @@ import { isAsyncTracked } from "./domain/async-work-aggregate.js";
 import { aggregateAsyncSession, finalizeAsyncCycle, publishAsyncWorkCompletion, retryAsyncWorkPersistence, asyncTaskRuntimeOptions } from "./application/async-task-coordinator.js";
 import { AsyncControlCoordinator, ControlFailure, RuntimeReleaseCommitFailure, type RuntimeReleaseCommit } from "./application/async-control-coordinator.js";
 import { drainWriteChains } from "./application/write-barrier.js";
+import { subscribeThinningToolProgress } from "./application/tool-progress-coalescer.js";
 import { pendingFileWrites } from "./session-store.js";
 import { ChildSessionLease, SILENT_PROJECTION_EMITTER } from "./application/child-session-lease.js";
 import { ChildSessionRuntimeRefused, ExtensionUiQuestionExpired } from "./domain/session-input-errors.js";
@@ -1766,8 +1767,7 @@ export class SessionSupervisor extends EventEmitter {
       return existing;
     }
     this.runtimeHandles.set(sessionId, handle);
-    this.runtimeHandleUnsubscribes.set(sessionId, handle.subscribe((event) => {
-      this.options.onRuntimeEvent?.(sessionId, event);
+    this.runtimeHandleUnsubscribes.set(sessionId, subscribeThinningToolProgress(handle, (event) => this.options.onRuntimeEvent?.(sessionId, event), (event) => {
       // Same guard as the main agent: a failed save here must not become a daemon-killing unhandled rejection.
       this.applyRuntimeEvent(sessionId, event).catch((error) => logAgentd("runtime event failed", { sessionId, eventType: event.type, error: error instanceof Error ? error.message : String(error) }));
     }));

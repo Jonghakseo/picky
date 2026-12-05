@@ -49,7 +49,7 @@ export function taskWorkerCommandEnvironment(env: NodeJS.ProcessEnv, internalBin
 export interface PickyTaskWorkerOptions {
   /** `<app support>/bin`, where agentd installs the internal `picky` wrapper. */
   internalBinDir: string;
-  /** Gives the worker Vault tools (the main agent's Tasks). Without it the worker has none (a meeting's Task). */
+  /** Gives the worker Vault tools (the main agent's Tasks and scheduled jobs' runs). Without it the worker has none (a meeting's Task). */
   vault?: TaskWorkerVault;
   /**
    * A scheduled job's runs (`application/scheduled-tasks.ts`): the worker is told so (`PICKY_TASK_SCHEDULED_RUN`, for Gmail's reading

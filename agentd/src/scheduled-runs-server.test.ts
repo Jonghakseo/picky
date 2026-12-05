@@ -9,8 +9,9 @@ import { sendCommand } from "./cli/ws-client.js";
 import type { InboxAgentOperation, InboxItem } from "./domain/inbox.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import { TaskInboxCalls } from "./runtime/task/inbox-calls.js";
-import { createWorkerWithKey } from "./runtime/task/picky-task-runtime.js";
-import { ENV_TASK_INBOX_KEY } from "./runtime/task/protocol.js";
+import { createWorkerWithKey, createWorkerWithVault } from "./runtime/task/picky-task-runtime.js";
+import { ENV_TASK_INBOX_KEY, ENV_TASK_VAULT_KEY } from "./runtime/task/protocol.js";
+import { TaskVaultCalls, type TaskVaultTask } from "./runtime/task/vault-calls.js";
 import type { EvaluationResult, TaskReport, TaskWorker, WorkerEvents, WorkerInput, WorkerOptions } from "./runtime/task/types.js";
 import { AgentdServer } from "./server.js";
 import { SessionStore } from "./session-store.js";
@@ -62,14 +63,35 @@ async function fixture(options: { primary?: "tasks" | "noTasks" | "notReady" | "
       ] };
     }),
   });
+  // The Vault as the primary serves a worker: the Task it acts for, and the items the main agent may use.
+  const vaultServed: TaskVaultTask[] = [];
+  const taskVault = new TaskVaultCalls({
+    task: (taskId) => {
+      const run = runnerRef.current?.runOf(taskId);
+      return run ? { title: run.title, cwd: run.cwd, external: false } : undefined;
+    },
+    access: (task) => {
+      vaultServed.push(task);
+      return {
+        list: async () => [{ name: "Groq API", kind: "token" as const, hosts: ["api.groq.com"], approval: "direct" as const }],
+        begin: async () => { throw new Error("not used"); },
+        resolve: async () => { throw new Error("not used"); },
+        cancel: async () => {},
+      };
+    },
+    ask: async () => ({ cancelled: true }),
+    commandEnvironment: () => ({}),
+    questionSessionId: "picky",
+  });
   const runner = new ScheduledTaskRunner({
     directory: join(root, "scheduled-tasks"),
-    // As the daemon makes them: each worker process gets its own inbox key.
-    createWorker: (workerOptions, events) => createWorkerWithKey(taskInbox, ENV_TASK_INBOX_KEY, workerOptions.taskId, events, (env, workerEvents) => {
-      const worker = new FakeWorker(workerOptions, workerEvents, env);
-      workers.push(worker);
-      return worker;
-    }),
+    // As the daemon makes them: each worker process gets its own Vault and inbox keys.
+    createWorker: (workerOptions, events) => createWorkerWithVault(taskVault, workerOptions.taskId, events, (vaultEnv, vaultEvents) =>
+      createWorkerWithKey(taskInbox, ENV_TASK_INBOX_KEY, workerOptions.taskId, vaultEvents, (inboxEnv, workerEvents) => {
+        const worker = new FakeWorker(workerOptions, workerEvents, { ...vaultEnv, ...inboxEnv });
+        workers.push(worker);
+        return worker;
+      })),
     evaluate: async (record) => { tiers.push(record.tier); return BALANCED; },
     ready: () => primary !== "notReady",
     log: () => {},
@@ -78,7 +100,7 @@ async function fixture(options: { primary?: "tasks" | "noTasks" | "notReady" | "
   cleanups.push(() => runner.close());
   const supervisor = new SessionSupervisor(new MockRuntime(), new SessionStore(join(root, "sessions")));
   await supervisor.load();
-  const server = new AgentdServer({ port: 0, token: "test-token", supervisor, ...(primary === "noTasks" ? {} : { scheduledTasks: runner, taskInbox }) });
+  const server = new AgentdServer({ port: 0, token: "test-token", supervisor, ...(primary === "noTasks" ? {} : { scheduledTasks: runner, taskInbox, taskVault }) });
   const port = await server.start();
   cleanups.push(() => server.stop());
 
@@ -121,7 +143,15 @@ async function fixture(options: { primary?: "tasks" | "noTasks" | "notReady" | "
       timeoutMs: 5_000,
     });
   };
-  return { root, start, started, workers, tiers, inboxRequests, callInbox };
+  /** A worker's Vault tool call, as `worker-vault` sends it on the session endpoint. */
+  const callVault = async (worker: FakeWorker, tool: string, params: unknown) => {
+    const connection = { url: `ws://127.0.0.1:${port}`, token: "test-token", port, appSupportDir: root };
+    return await sendCommand(connection, { type: "runTaskVaultTool", taskId: worker.options.taskId, key: worker.env[ENV_TASK_VAULT_KEY] ?? "", callId: "call-1", tool, params }, {
+      matchEvent: (candidate, commandId) => (candidate.type === "taskVaultToolResult" && candidate.commandId === commandId ? candidate : null),
+      timeoutMs: 5_000,
+    });
+  };
+  return { root, start, started, workers, tiers, inboxRequests, callInbox, callVault, vaultServed };
 }
 
 function inboxItem(overrides: Partial<InboxItem> & Pick<InboxItem, "id" | "title" | "source">): InboxItem {
@@ -247,6 +277,21 @@ describe("a scheduled job run by the Cron daemon", () => {
     // The run is over: its worker no longer speaks for the job.
     expect(await callInbox(worker, "inbox_post", { title: "늦은 알림" })).toMatchObject({ ok: false });
     expect(inboxRequests).toHaveLength(requestsBefore);
+  });
+
+  it("lets the run use the Vault as the main agent's Task named after the job, under each item's own rules, until the run ends", async () => {
+    const { root, start, started, callVault, vaultServed } = await fixture();
+    const run = await start("groq-digest", "Summarize yesterday's notes with Groq.");
+    const worker = await started();
+
+    const listed = await callVault(worker, "vault_list", {});
+    expect(listed).toMatchObject({ ok: true, text: expect.stringContaining("Groq API") });
+    // Never marked as outside text: an item set to direct or notify runs without a question, as the user set it.
+    expect(vaultServed).toEqual([{ title: "groq-digest", cwd: join(root, "job-folder"), external: false }]);
+
+    worker.report("Digest saved.");
+    expect(await run.exit).toBe(0);
+    expect(await callVault(worker, "vault_list", {})).toMatchObject({ ok: false });
   });
 
   it("leaves any other Pi call alone", async () => {

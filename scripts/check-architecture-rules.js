@@ -850,6 +850,90 @@ function checkHostImportBoundaryFixtures() {
   }
 }
 
+// The `picky` CLI is a new Node process for every call, and agents call it thousands of times a day. Loading
+// `agentd/src/protocol.ts` builds every command and event schema of the wire protocol: about 25 ms of a 115 ms
+// `picky --help` (measured 2026-12-06). So nothing a CLI entry loads at start may reach it: the few values the CLI needs
+// live in `protocol-base.ts`, and types come through `import type`, which is erased.
+//
+// The check follows what runs at start: imports and re-exports that bind a value, and side-effect imports. A dynamic
+// `import()` is not followed; that is how a command loads something heavy only when it runs.
+const CLI_ENTRY_FILES = ["agentd/src/cli.ts", "agentd/src/debug-cli.ts", "agentd/src/cron-job-runner.ts"];
+const CLI_FORBIDDEN_MODULE = "agentd/src/protocol.ts";
+
+/// Repo-relative source files a module loads when it starts. `relativeFile` is repo-relative.
+function startupImports(source, relativeFile) {
+  const text = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const specifiers = [];
+  for (const pattern of [IMPORT_STATEMENT_PATTERN, REEXPORT_STATEMENT_PATTERN]) {
+    for (const match of text.matchAll(pattern)) {
+      if (!match[1] && clauseBindsValue(match[2])) specifiers.push(match[3]);
+    }
+  }
+  for (const match of text.matchAll(SIDE_EFFECT_IMPORT_PATTERN)) specifiers.push(match[1]);
+  return specifiers
+    .filter((specifier) => specifier.startsWith("."))
+    .map((specifier) => path.posix.normalize(path.posix.join(path.posix.dirname(relativeFile), specifier)).replace(/\.[cm]?js$/, ".ts"))
+    .map((resolved) => (/\.[cm]?ts$/.test(resolved) ? resolved : `${resolved}.ts`));
+}
+
+/// The chain of files from an entry to `forbidden`, or undefined. `readSource` returns a file's text, or undefined when it does not exist.
+function startupImportPath(entries, forbidden, readSource) {
+  const cameFrom = new Map(entries.map((entry) => [entry, undefined]));
+  const queue = [...entries];
+  while (queue.length > 0) {
+    const file = queue.shift();
+    if (file === forbidden) {
+      const chain = [];
+      for (let current = file; current !== undefined; current = cameFrom.get(current)) chain.unshift(current);
+      return chain;
+    }
+    const source = readSource(file);
+    if (source === undefined) continue;
+    for (const next of startupImports(source, file)) {
+      if (cameFrom.has(next)) continue;
+      cameFrom.set(next, file);
+      queue.push(next);
+    }
+  }
+  return undefined;
+}
+
+function checkCliProtocolImportBoundary() {
+  const chain = startupImportPath(CLI_ENTRY_FILES, CLI_FORBIDDEN_MODULE, (file) => (exists(file) ? read(file) : undefined));
+  if (!chain) return;
+  addError(`The picky CLI loads ${CLI_FORBIDDEN_MODULE} at start: ${chain.join(" -> ")}. Every CLI call pays for building the whole wire protocol. Import values from protocol-base.ts and only types (import type) from protocol.ts.`);
+}
+
+function checkCliProtocolImportBoundaryFixtures() {
+  const reaches = (files) => startupImportPath(["agentd/src/cli.ts"], CLI_FORBIDDEN_MODULE, (file) => files[file]) !== undefined;
+  const through = (line) => ({ "agentd/src/cli.ts": 'import { run } from "./cli/run.js";', "agentd/src/cli/run.ts": line, [CLI_FORBIDDEN_MODULE]: "" });
+  const blocked = [
+    { "agentd/src/cli.ts": 'import { PROTOCOL_VERSION, type EventEnvelope } from "./protocol.js";', [CLI_FORBIDDEN_MODULE]: "" },
+    through('import { PickyCliIdentitySchema } from "../protocol.js";'),
+    through('import {\n  CommandEnvelopeSchema,\n  type EventEnvelope,\n} from "../protocol.js";'),
+    through('import * as protocol from "../protocol.js";'),
+    through('export { PROTOCOL_VERSION } from "../protocol.js";'),
+    through('export * from "../protocol.js";'),
+    through('import "../protocol.js";'),
+    // Two steps away, through a module outside agentd/src/cli/.
+    { "agentd/src/cli.ts": 'import { run } from "./cli/run.js";', "agentd/src/cli/run.ts": 'import { rename } from "../domain/rename.js";', "agentd/src/domain/rename.ts": 'import { TitleSchema } from "../protocol.js";', [CLI_FORBIDDEN_MODULE]: "" },
+  ];
+  const allowed = [
+    through('import type { EventEnvelope } from "../protocol.js";'),
+    through('import { type EventEnvelope } from "../protocol.js";'),
+    through('export type { EventEnvelope } from "../protocol.js";'),
+    through('import { PROTOCOL_VERSION } from "../protocol-base.js";'),
+    through('const { EventEnvelopeSchema } = await import("../protocol.js");'),
+    through('// import { PROTOCOL_VERSION } from "../protocol.js";'),
+  ];
+  for (const fixture of blocked) {
+    if (!reaches(fixture)) addError(`CLI protocol boundary self-test failed to block: ${JSON.stringify(fixture)}`);
+  }
+  for (const fixture of allowed) {
+    if (reaches(fixture)) addError(`CLI protocol boundary self-test incorrectly blocked: ${JSON.stringify(fixture)}`);
+  }
+}
+
 // A feature slice (`agentd/src/features/<slice>/`) owns its wire schema, its
 // command handlers, and the services that have no other owner. It must not pull
 // the session supervisor in as a value: supervisor capabilities arrive through a
@@ -2446,6 +2530,8 @@ function main() {
     checkFeatureSliceSupervisorBoundary();
     checkHostImportBoundaryFixtures();
     checkHostImportBoundary();
+    checkCliProtocolImportBoundaryFixtures();
+    checkCliProtocolImportBoundary();
     checkInteractionReducerMutationBoundary();
     checkSecretCodingKeys();
     checkSessionProjectionRules();

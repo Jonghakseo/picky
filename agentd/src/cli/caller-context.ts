@@ -1,4 +1,4 @@
-import { PickyCliCallerContextSchema } from "../protocol.js";
+import { PickyCliCallerContextSchema } from "../protocol-base.js";
 import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
 
 /** Context is a runtime-issued hint; only the owning daemon can validate it. */

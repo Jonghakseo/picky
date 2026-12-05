@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { WebSocket } from "ws";
-import { PROTOCOL_VERSION, type EventEnvelope } from "../protocol.js";
+import type { EventEnvelope } from "../protocol.js";
+import { PROTOCOL_VERSION } from "../protocol-base.js";
 import type { PickyCliConnection } from "./connection-loader.js";
 import { PickyCliConnectionError, PickyCliServerError, PickyCliTimeoutError } from "./ws-client.js";
 

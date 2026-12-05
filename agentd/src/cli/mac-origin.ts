@@ -1,4 +1,4 @@
-import { PickyCliIdentitySchema } from "../protocol.js";
+import { PickyCliIdentitySchema } from "../protocol-base.js";
 import { readCallerSession } from "./caller-context.js";
 import type { CliDeps } from "./cli-deps.js";
 

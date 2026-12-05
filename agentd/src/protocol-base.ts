@@ -24,6 +24,23 @@ export const PickyCliCallerContextSchema = z.object({
   generation: z.number().int().nonnegative(),
 });
 
+/** What `picky whoami` answers, and what a command that must know its caller reads first. */
+export const PickyCliIdentitySchema = z.object({
+  schemaVersion: z.literal(1),
+  kind: z.enum(["picky", "pickle"]),
+  id: z.string(),
+  name: z.string(),
+  status: z.string(),
+  cwd: z.string().nullable(),
+  createdAt: isoTimestamp.nullable(),
+  group: z.object({ id: z.string(), name: z.string() }).nullable(),
+  /**
+   * The caller's current turn began on the phone (a request that may not drive the Mac's screen, microphone, or windows). Absent otherwise.
+   * The daemon says it for the main agent; the Host adds it for a Pickle, whose input it saw (`host/remote-turn-origins.ts`).
+   */
+  remote: z.literal(true).optional(),
+});
+
 export const CommandBaseSchema = z.object({
   id: z.string(),
   protocolVersion: z.literal(PROTOCOL_VERSION),

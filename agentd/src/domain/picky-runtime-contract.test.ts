@@ -88,9 +88,14 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("never to get past an approval, a wait, or a refusal of your own use of an item");
     expect(contract).toContain("`picky vault-remove <name-or-id>... --from-main`");
     expect(contract).toContain("Never pass `--yes` unless the user asked to remove those items");
-    // Adding: the value goes from the clipboard to the CLI's standard input, never through the chat or a command line.
-    expect(contract).toContain("never ask them to type or paste the value into the chat and never put it in a command line");
+    // Adding: the value goes to the CLI's standard input, never a command line. A new value comes from the clipboard,
+    // so it never enters the chat; a value the user already gave in the chat (or a screenshot) is added without
+    // a needless copy request.
+    expect(contract).toContain("never put the value in a command line");
+    expect(contract).toContain("never ask the user to type or paste it into the chat");
     expect(contract).toContain("`pbpaste | picky vault-add");
+    expect(contract).toContain("When the user already gave the value in the conversation");
+    expect(contract).toContain("do not ask them to copy it, add it at once");
   });
 
   it("teaches meeting commands with --from-main and forbids --yes deletes unless the user asked", () => {

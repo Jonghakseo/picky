@@ -29,7 +29,9 @@ This fall's agents reminded me of that week. xAI's Grok Bot, Meta's Muse, and Op
 
 Picky starts from the other side. It doesn't give the agent a new computer. It puts the agent to work on mine. I read the three announcements and help pages, then handed Picky the kinds of jobs they describe and wrote down what differed.
 
-<Figure screenshot="04-pickles.jpg" alt="A notes document being written while the Picky dock in the top-right corner lists three Pickles, one running, one completed, and one waiting for input" eager />
+<Figure src="/images/blog/picky-vs-cloud-agents/dock-overview-en.png" alt="A November ad results report being written while the Picky dock in the top-right corner lists three Pickles, Ad results running, Weekly ads completed, and Photo quotes waiting for input" eager>
+	Three Pickles work in the dock while I write the report.
+</Figure>
 
 ## What the three share: a computer of their own in the cloud
 
@@ -49,18 +51,15 @@ A computer in the cloud is a new computer. Before it can do my work, I connect m
 
 Picky doesn't have that step. Chrome pages are operated in my own Chrome, signed in as I am. The ad manager I already got through two-step verification for, the sheet open under my work account: they are simply there. Safari and other Mac apps are operated in my own windows too.
 
-I gave it a seminar sign-up form. Picky read the name, email, and company from my note and filled in the form. It didn't bring the app forward or touch my pointer, so I kept working next to it.
+I handed it the numbers for my month-end report: "Read last month's spend and conversions by campaign in the ad manager." Picky switched the range to last month in the ad manager tab of my Chrome and read the table. A sign-in page never came up. Turning on Chrome's remote debugging once was all the setup.
 
-<FigureRow>
-	<Figure guide="guide-app-control-1" alt="A seminar sign-up page beside a note with the sign-up details, while Picky fills in the form's name, email, and company fields">
-		Ask Picky to fill in the form from the note.
-	</Figure>
-	<Figure guide="guide-app-control-3" alt="A Safari window Picky is operating, with a blue border and a tag on its top edge that reads Picky and Operating. The form fields are filled in, and a Stop button sits at the top of the screen">
-		The window being operated gets a blue border and a name tag.
-	</Figure>
-</FigureRow>
+<Figure src="/images/blog/picky-vs-cloud-agents/chrome-operate-en.png" alt="A Chrome window showing a signed-in ad manager's campaign table, with a blue border and a tag reading Picky and Operating, beside a report note that holds the user's pointer and a chip reading Operating Google Chrome">
+	Picky reads the table in Chrome while I write the report in the next window.
+</Figure>
 
-At a step that needs my OK, such as Submit, it asks **Continue with this step?** If I click in the window myself, Picky stops before its next step. Checking a log of what happened on someone else's computer and watching it happen on my own screen are different experiences.
+The window Picky operates gets a blue border and a tag on its top edge that reads **Picky** and **Operating**. The chip beside the cursor says **Operating Google Chrome**. My pointer is left alone, so I kept writing the report in the next window. **Stop** at the top of the screen ends it.
+
+At a step that needs my OK, such as submitting a form, it asks **Continue with this step?** Checking a log of what happened on someone else's computer and watching it happen on my own screen are different experiences.
 
 Files work the same way. The CSV in Downloads and last month's report in Documents don't need uploading anywhere. Picky reads and edits them where they are.
 
@@ -74,7 +73,7 @@ A short question gets its answer beside the cursor. Work that takes several step
 
 ## The work I handed off stays in the corner of my screen
 
-Longer work goes to a Pickle, a conversation that carries one job. The dock in the top-right corner shows whether each one is running, waiting for my answer, or done. I hand off a report draft, a quote comparison, and a folder cleanup at once, keep writing, and open only the Pickle whose color changed.
+Longer work goes to a Pickle, a conversation that carries one job. The dock in the top-right corner shows whether each one is running, waiting for my answer, or done. I hand off the ad results, a weekly summary, and a quote comparison at once, keep writing the report, and open only the Pickle whose color changed. The screen at the top of this post is that moment.
 
 When an agent lives in a messenger, I open the messenger to know how things stand. The dock sits on the screen I work on. Having nowhere else to go and check turned out to matter more than I expected.
 
@@ -82,7 +81,11 @@ When an agent lives in a messenger, I open the messenger to know how things stan
 
 Cloud agents keep their memory in the cloud. In Meta's own words, Muse Secure VM is where Muse lives and where the data and credentials for any service a person connects are stored.
 
-Picky saves conversations on the Mac. Passwords and API tokens I put in the Hub's **Vault** stay in this Mac's Keychain, and the values never enter the conversation. When one is about to be used, a card appears in the top-right corner, and I can stop it before time is up. Any item can be set to ask first instead.
+Picky saves conversations on the Mac. Passwords and API tokens I put in the Hub's **Vault** stay in this Mac's Keychain, and the values never enter the conversation. When one is about to be used, a card appears in the top-right corner, and **Cancel use** stops it before time is up. Any item can be set to ask first instead.
+
+<Figure src="/images/blog/picky-vs-cloud-agents/vault-notice-en.png" alt="A card in the top-right corner of the screen saying the Ads API token is about to be used, with 4 seconds left, the request address, and Cancel use and Use now buttons">
+	Before a token is used, Picky says where it is going and waits.
+</Figure>
 
 What leaves the Mac is the request, with the screen it includes and what was read for it. That goes to the AI provider I connected, which handles it under its own terms. The [privacy notice](/privacy/) has the details.
 
@@ -94,15 +97,15 @@ Picky has no model of its own. I connect my ChatGPT or Claude account and it use
 
 ## It keeps going while I'm away
 
-The signature feature of a cloud agent is work that runs by itself. In Picky, scheduled jobs do that. I ask out loud, "every day at 9, summarize the weekly numbers and put it in my inbox," it runs at that time, and the results collect in the Hub's **Inbox**. A schedule stays active when Picky is closed, and a job runs while the Mac is on and awake.
+The signature feature of a cloud agent is work that runs by itself. In Picky, scheduled jobs do that. I ask out loud, "every Monday at 9, summarize last week's ad numbers and put it in my inbox," it runs at that time, and the results collect in the Hub's **Inbox**. A schedule stays active when Picky is closed, and a job runs while the Mac is on and awake.
 
 Away from my desk, I use my phone. With web access on and the phone paired, the Pickle list and each conversation are the same ones I see on the Mac. When a Pickle asks a question, I pick an answer on the phone, and I can send new instructions too.
 
 <FigureRow>
-	<Figure guide="guide-inbox-3" alt="The Remaining tab of the Inbox in Picky Hub, with a follow-up left for after a release and a weekly summary sent by a scheduled job. The selected item's text is on the right, above Handled and Remind me again buttons">
+	<Figure src="/images/blog/picky-vs-cloud-agents/inbox-en.png" alt="The Remaining tab of the Inbox in Picky Hub with a weekly ad metrics summary from a scheduled job open, showing last week's spend, clicks, and conversions above Handled and Remind me again buttons">
 		Results from scheduled jobs and things I asked to get back later land in the Inbox.
 	</Figure>
-	<Figure guide="native-guide-phone-access-3" alt="Two phones. The left one lists Picky and four Pickles with their states; the right one shows a Pickle's conversation with a question about including travel costs and buttons to answer it">
+	<Figure src="/images/blog/picky-vs-cloud-agents/phone-en.png" alt="Two phones. The left one lists Picky and four Pickles with their states; the right one shows the Ad results Pickle with a campaign table and a question about adding cost per conversion to the report">
 		Answer a Pickle's question and send instructions from the phone.
 	</Figure>
 </FigureRow>

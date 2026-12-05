@@ -112,6 +112,12 @@ const COPY = {
   },
 };
 
+// `--copy=<file.json>` swaps the words for another scene with the same shape ({ ko, en }, each
+// with langTag, main, quote, notes, trip, receipts, and optionally cwd), for example a blog post's
+// own sample conversation. Layout, checks, and file names stay the same.
+const copyArg = args.find((arg) => arg.startsWith("--copy="))?.slice("--copy=".length);
+if (copyArg) Object.assign(COPY, JSON.parse(readFileSync(resolve(copyArg), "utf8")));
+
 /** Words that must not appear anywhere in the visible text of this scene. */
 const FORBIDDEN = /deploy|staging|release|webhook|pipeline|배포|스테이징|릴리즈|릴리스|웹훅|파이프라인/i;
 
@@ -128,7 +134,7 @@ function fixtureModule(locale, questionMode) {
 export const DEMO_NOW = new Date();
 const at = (minutesAgo) => new Date(DEMO_NOW.getTime() - minutesAgo * 60000 - 20000).toISOString();
 const C = ${JSON.stringify(c)};
-const CWD = "/Users/you/Pickles/photo-quotes";
+const CWD = C.cwd ?? "/Users/you/Pickles/photo-quotes";
 const QUESTION_MODE = ${JSON.stringify(questionMode)};
 
 function message(partial) { return { createdAt: at(30), ...partial }; }
@@ -603,7 +609,7 @@ try {
     generatedAt: new Date().toISOString(),
     repoHead: head,
     script: "tools/product-content/pwa/capture.mjs",
-    scenario: "quote-comparison",
+    scenario: copyArg ? `copy override: ${copyArg}` : "quote-comparison",
     questionMode: questionArg,
     viewport: { cssPixels: `${VIEWPORT.width}x${VIEWPORT.height}`, deviceScaleFactor: VIEWPORT.deviceScaleFactor, colorScheme: "dark" },
     method: {

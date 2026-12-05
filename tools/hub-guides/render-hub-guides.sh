@@ -11,6 +11,8 @@
 #   tools/hub-guides/render-hub-guides.sh ko         # one language
 #   GUIDE_ONLY=voice,pickle tools/hub-guides/render-hub-guides.sh
 #   tools/hub-guides/render-hub-guides.sh --validate-catalog   # compile and check only
+#   GUIDE_BLOG=picky-vs-cloud-agents GUIDE_BLOG_PWA_DIR=<dir>/pwa tools/hub-guides/render-hub-guides.sh
+#                                                    # a picky.day post's stills only (README "Blog stills")
 #
 # Needs Xcode 27.1, ffmpeg, and a current Debug build in ~/Library/Caches/Picky/AgentDD
 # (or PICKY_DERIVED_DATA_PATH). See tools/hub-guides/README.md.
@@ -33,7 +35,8 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 if [ -z "${PICKY_DERIVED_DATA_PATH:-}" ] && pgrep -x xcodebuild >/dev/null; then
   echo "xcodebuild is running; wait for it or set PICKY_DERIVED_DATA_PATH to a copy" >&2; exit 1
 fi
-[ "$VALIDATE_ONLY" = 1 ] || command -v ffmpeg >/dev/null || { echo "ffmpeg required (brew install ffmpeg)" >&2; exit 1; }
+# Blog stills (GUIDE_BLOG=<slug>) are PNGs, so they need no ffmpeg.
+[ "$VALIDATE_ONLY" = 1 ] || [ -n "${GUIDE_BLOG:-}" ] || command -v ffmpeg >/dev/null || { echo "ffmpeg required (brew install ffmpeg)" >&2; exit 1; }
 [ -f "$BINARY" ] || { echo "missing $BINARY; build the Picky scheme first" >&2; exit 1; }
 # A fresh git worktree has new mtimes but may match the build exactly; set
 # GUIDE_ALLOW_STALE=1 there after checking `git diff <build-commit> -- Picky`.
@@ -42,7 +45,7 @@ if [ "${GUIDE_ALLOW_STALE:-0}" != 1 ]; then
   [ -z "$STALE" ] || { echo "Debug build is older than $STALE; rebuild first" >&2; exit 1; }
 fi
 
-if [ "$VALIDATE_ONLY" = 1 ]; then
+if [ "$VALIDATE_ONLY" = 1 ] || [ -n "${GUIDE_BLOG:-}" ]; then
   python3 "$TOOL/catalog.py" --check
 else
   # New guide media may not exist until the rendering pass below.
@@ -97,11 +100,18 @@ for lang in "${LANGS[@]}"; do
   # (a clock time on the meeting card) read as they do on a Mac set to that language, whatever this Mac uses.
   case "$lang" in en) region=en_US ;; *) region=ko_KR ;; esac
   # Test isolation keeps production singletons inert. No desktop opt-in.
-  GUIDE_LANG="$lang" GUIDE_PWA_DIR="${GUIDE_PWA_DIR:-$WORK/pwa/$lang}" \
+  # GUIDE_BLOG_PWA_DIR is a capture root with one folder per language (tools/product-content/pwa/capture.mjs).
+  if [ -n "${GUIDE_BLOG_PWA_DIR:-}" ]; then pwa_dir="$GUIDE_BLOG_PWA_DIR/$lang"; else pwa_dir="${GUIDE_PWA_DIR:-$WORK/pwa/$lang}"; fi
+  GUIDE_LANG="$lang" GUIDE_PWA_DIR="$pwa_dir" \
   XCTestConfigurationFilePath="$HARNESS_ROOT/offscreen-fixture" \
   PICKY_PRE_PUSH_UI_EFFECT_TESTS=0 PICKY_UI_TEST_SESSION=offscreen \
     "$HARNESS/Contents/MacOS/Renderer" "$ROOT/Picky/Resources" "$WORK/$lang" -AppleLocale "$region"
 done
+
+if [ -n "${GUIDE_BLOG:-}" ]; then
+  echo "Blog stills are in $WORK/<lang>/blog/$GUIDE_BLOG/. Guide media was not touched."
+  exit 0
+fi
 
 # A full render must leave every media file the catalog names in place.
 if [ -z "${GUIDE_ONLY:-}" ] && [[ " ${LANGS[*]} " == *" ko "* && " ${LANGS[*]} " == *" en "* ]]; then

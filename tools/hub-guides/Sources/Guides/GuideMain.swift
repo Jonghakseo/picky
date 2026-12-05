@@ -113,11 +113,27 @@ struct GuideRenderer {
         precondition(!PickyRuntimeEnvironment.allowsUserEnvironmentEffects)
         LocaleManager.shared.apply(StageLang.isEnglish ? .english : .korean)
         try await GuideFeatureFixtures.prepare(hub: hub)
+        // `GUIDE_BLOG=<slug>` renders that picky.day post's stills instead of guide media (Sources/Blog/).
+        let blog = ProcessInfo.processInfo.environment["GUIDE_BLOG"]
+        if let blog, blog != BlogCloudAgents.slug {
+            FileHandle.standardError.write(Data("unknown GUIDE_BLOG \(blog); known: \(BlogCloudAgents.slug)\n".utf8))
+            exit(2)
+        }
+        if blog != nil { try await BlogCloudAgents.prepare() }
         try LocaleManager.shared.withTemporaryChoiceForTesting(StageLang.isEnglish ? .english : .korean) {
             try StageLayerSet.renderAll()
             try GuideCatalog.renderLayers(hub: hub)
+            if blog != nil { try BlogCloudAgents.renderLayers(hub: hub) }
         }
         precondition(hub.client.usedOnlyGalleryCommands, "hub fixture sent an unexpected command")
+        if let blog {
+            // Stills only; the guide media under Picky/Resources/HubGuides stays as it is.
+            try LocaleManager.shared.withTemporaryChoiceForTesting(StageLang.isEnglish ? .english : .korean) {
+                try BlogCloudAgents.render(to: work.appendingPathComponent("blog/\(blog)", isDirectory: true))
+            }
+            print("Done. Blog stills only; no guide media was written.")
+            return
+        }
 
         let media = resources.appendingPathComponent("HubGuides", isDirectory: true)
         try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)

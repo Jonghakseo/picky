@@ -1,0 +1,36 @@
+{
+  "ko": {
+    "langTag": "ko-KR",
+    "cwd": "/Users/you/Documents/Reports",
+    "main": { "user": "주간 보고 몇 시야?", "assistant": "오후 4시에 주간 보고가 있어요.", "preview": "오후 4시에 주간 보고가 있어요." },
+    "quote": {
+      "title": "11월 광고 성과 정리",
+      "ask": "지난달 캠페인별 지출이랑 전환 정리해 줘",
+      "answer": "광고 관리자에서 지난달 캠페인 네 개를 읽었어요. 지출과 전환 모두 브랜드 검색이 가장 커요.\n\n금액은 원화 기준이에요.\n\n| 캠페인 | 지출 | 전환 |\n|---|---|---|\n| 브랜드 검색 | 612,000 | 131 |\n| 신제품 출시 | 548,000 | 92 |\n| 리타기팅 | 402,000 | 71 |\n| 뉴스레터 구독 | 280,000 | 24 |",
+      "answerSnippet": "광고 관리자에서 지난달 캠페인 네 개를 읽었어요",
+      "questionTitle": "보고서에 전환당 비용도 넣을까요?",
+      "questionPrompt": "캠페인마다 지출을 전환 수로 나눈 열을 하나 더할 수 있어요.",
+      "options": ["넣기", "빼기"]
+    },
+    "notes": { "title": "주간 지표 요약", "ask": "이번 주 광고 지표 요약해 줘", "summary": "지난주 수치와 비교하는 중", "answer": "지난주 수치와 비교하고 있어요." },
+    "trip": { "title": "경쟁사 랜딩 조사", "ask": "경쟁사 세 곳 랜딩 페이지 비교해 줘", "summary": "세 곳의 첫 화면 문구를 정리했어요", "answer": "세 곳의 첫 화면 문구를 표로 정리했어요." },
+    "receipts": { "title": "뉴스레터 초안", "ask": "12월 뉴스레터 초안 써 줘", "summary": "초안을 세 문단으로 썼어요", "answer": "초안을 세 문단으로 썼어요." }
+  },
+  "en": {
+    "langTag": "en-US",
+    "cwd": "/Users/you/Documents/Reports",
+    "main": { "user": "What time is the weekly review?", "assistant": "The weekly review is at 4 PM.", "preview": "The weekly review is at 4 PM." },
+    "quote": {
+      "title": "Ad results",
+      "ask": "Sum up last month's spend and conversions by campaign.",
+      "answer": "I read last month's four campaigns in the ad manager. Brand search leads in both spend and conversions.\n\nAmounts below are in KRW.\n\n| Campaign | Spend | Conv. |\n|---|---|---|\n| Brand search | 612,000 | 131 |\n| New product launch | 548,000 | 92 |\n| Retargeting | 402,000 | 71 |\n| Newsletter sign-ups | 280,000 | 24 |",
+      "answerSnippet": "I read last month's four campaigns in the ad manager",
+      "questionTitle": "Add cost per conversion to the report?",
+      "questionPrompt": "I can add a column that divides each campaign's spend by its conversions.",
+      "options": ["Add it", "Leave it out"]
+    },
+    "notes": { "title": "Weekly ads", "ask": "Summarize this week's ad metrics.", "summary": "Comparing with last week", "answer": "I'm comparing the numbers with last week's." },
+    "trip": { "title": "Competitor landing pages", "ask": "Compare three competitors' landing pages.", "summary": "Listed the headline of each page", "answer": "I put the headline of each page in a table." },
+    "receipts": { "title": "Newsletter draft", "ask": "Draft the December newsletter.", "summary": "Wrote the draft in three paragraphs", "answer": "I wrote the draft in three paragraphs." }
+  }
+}

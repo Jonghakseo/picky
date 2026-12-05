@@ -157,7 +157,7 @@ Typesetting: blog pages get their own article header (section link, title, stand
 Images:
 
 - Prefer media that already exists: Hub guide stills and GIFs (`Picky/Resources/HubGuides/`) and landing screenshots. Both are rendered from production Picky components with sample data (`tools/product-content/README.md`).
-- Images made only for one post go in `public/images/blog/<slug>/` as JPG, PNG, or GIF. The build writes a WebP copy next to each (animated for GIFs, git-ignored) and `Figure` serves it.
+- Images made only for one post go in `public/images/blog/<slug>/` as JPG, PNG, or GIF. Stills of Picky with a post's own sample data come from the guide renderer (`tools/hub-guides/README.md` "Blog stills"), one file per language (`<scene>-ko.png`, `<scene>-en.png`). The build writes a WebP copy next to each (animated for GIFs, git-ignored) and `Figure` serves it.
 - Screens of other products are captures we took ourselves of the current version, cropped and with personal data hidden, never their marketing images or videos and never redrawn. The full rules are in the picky-blog skill.
 - Alt text says what the image shows. Captions say what the reader can do, not how the image was made.
 

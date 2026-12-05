@@ -91,6 +91,13 @@ describe("taskWorkerProcessEnvironment", () => {
     });
     expect(taskWorkerProcessEnvironment(parent, { internalBinDir: `${support}/bin` })).not.toHaveProperty("PICKY_TASK_APP_SUPPORT_DIR");
   });
+
+  it("marks only a scheduled job's worker as one, so only it offers Gmail's reading tools, and loads the inbox tools' extension in every worker", () => {
+    const support = "/Users/me/Library/Application Support/Picky";
+    expect(taskWorkerProcessEnvironment({ PATH: "/usr/bin" }, { internalBinDir: `${support}/bin`, scheduled: {} })).toMatchObject({ PICKY_TASK_SCHEDULED_RUN: "1" });
+    expect(taskWorkerProcessEnvironment({ PATH: "/usr/bin", PICKY_TASK_SCHEDULED_RUN: "1" }, { internalBinDir: `${support}/bin` })).not.toHaveProperty("PICKY_TASK_SCHEDULED_RUN");
+    expect(taskWorkerExtensionArgs().some((arg) => /worker-inbox\.(ts|js)$/.test(arg))).toBe(true);
+  });
 });
 
 describe("MainTaskEvaluationContext", () => {

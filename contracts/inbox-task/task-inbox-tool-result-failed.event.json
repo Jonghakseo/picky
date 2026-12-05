@@ -1,0 +1,9 @@
+{
+  "id": "evt-task-inbox-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-05T00:01:04.000Z",
+  "type": "taskInboxToolResult",
+  "commandId": "cli-3c1e9a7d-5b2f-4e8a-9c61-7d2f0b4e1a90",
+  "ok": false,
+  "errorMessage": "This run cannot use the Picky inbox right now. Report status blocked with what you wanted to deliver."
+}

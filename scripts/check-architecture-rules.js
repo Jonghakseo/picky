@@ -389,6 +389,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "getConnectorAccess",
   // A Task worker's Vault tool asks the primary to run the real tool for it (docs/vault-implementation.md 15); the app never sends it.
   "runTaskVaultTool",
+  // A scheduled job's inbox tool asks the primary to run the real tool for it (docs/inbox-plan.md 4.5); the app never sends it.
+  "runTaskInboxTool",
   // The Host's client link asks the primary to turn a meeting transcript into notes (meeting mode, unit T3); the app never sends it.
   "summarizeMeetingTranscript",
   // The same link asks the primary for the user's calendar, a meeting briefing, and live action candidates (meeting mode step 2); the app never sends them.
@@ -444,6 +446,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "connectorAccess",
   // The primary's answer to `runTaskVaultTool`, to the worker's tool that asked; the app never decodes it.
   "taskVaultToolResult",
+  // The primary's answer to `runTaskInboxTool`, to the worker's tool that asked; the app never decodes it.
+  "taskInboxToolResult",
   // The primary's answer to `summarizeMeetingTranscript`, to the Host's client link that asked; the app never decodes it.
   "meetingSummaryResult",
   // The primary's answers to the three requests above, to the Host's client link that asked; the app never decodes them.

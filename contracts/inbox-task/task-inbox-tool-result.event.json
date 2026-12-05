@@ -1,0 +1,9 @@
+{
+  "id": "evt-task-inbox-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-05T00:01:03.000Z",
+  "type": "taskInboxToolResult",
+  "commandId": "cli-3c1e9a7d-5b2f-4e8a-9c61-7d2f0b4e1a90",
+  "ok": true,
+  "text": "Left an inbox item inbox-9 (\"메일 특이사항 1건: Google Play 조치 요청\"). It is in the inbox now."
+}

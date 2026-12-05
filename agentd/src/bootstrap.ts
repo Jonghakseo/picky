@@ -1,4 +1,4 @@
-import { DaemonInboxAccess, INBOX_UNAVAILABLE, InboxRequestError } from "./application/inbox-access.js";
+import { DaemonInboxAccess, INBOX_UNAVAILABLE, InboxRequestError, ScheduledJobInboxAccess } from "./application/inbox-access.js";
 import { DaemonVaultAccess } from "./application/vault-access.js";
 import type { VaultAccess } from "./domain/vault.js";
 import { DaemonGithubAccess, GITHUB_UNAVAILABLE, GithubRequestError } from "./application/github-access.js";
@@ -87,6 +87,7 @@ import { MEETING_TASKS_DIRECTORY, SCHEDULED_TASKS_DIRECTORY } from "./domain/tas
 import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
 import { createPickyTaskWorkerFactory, MainTaskEvaluationContext, taskWorkerCommandEnvironment } from "./runtime/task/picky-task-runtime.js";
 import { TaskVaultCalls } from "./runtime/task/vault-calls.js";
+import { TaskInboxCalls } from "./runtime/task/inbox-calls.js";
 import { MainQuestionQueue } from "./application/main-question-queue.js";
 import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-task-tools.js";
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
@@ -643,6 +644,20 @@ function createDaemonVaultAccess(config: AgentdConfig, supervisorRef: { current?
 }
 
 /**
+ * The inbox for scheduled jobs' Task workers (docs/inbox-plan.md 4.5): the primary runs a worker's inbox tool as the job whose run
+ * the worker is, over the same link to the Host as every agent's inbox tool.
+ */
+function createTaskInboxCalls(mainTaskBundleRef: { current?: MainTaskBundle }, inboxRequestRef: InboxRequestRef): TaskInboxCalls {
+  return new TaskInboxCalls({
+    scheduledJob: (taskId) => mainTaskBundleRef.current?.scheduled.jobOfRun(taskId),
+    access: (jobId) => new ScheduledJobInboxAccess(jobId, (sessionId, operation) => {
+      if (!inboxRequestRef.current) throw new InboxRequestError("inboxUnavailable", INBOX_UNAVAILABLE);
+      return inboxRequestRef.current(sessionId, operation);
+    }),
+  });
+}
+
+/**
  * The Vault for the main agent's Task workers (docs/vault-implementation.md 15): the primary runs a worker's Vault tool as the main
  * agent, with the Task's title on the request, and asks the user in the main conversation. A Task that took an instruction in a turn
  * begun from outside text is asked every time, as the main agent is in such a turn.
@@ -703,7 +718,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
   // Child daemons run one Pickle session and never receive that primary-only CLI environment.
   const hubStatistics = config.mode === "primary" ? createHubStatisticsService(config) : undefined;
-  const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, pickleCreationRef, hubStatistics, createTaskVaultCalls(config, supervisorRef, mainTaskBundleRef, () => server));
+  const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, pickleCreationRef, hubStatistics, createTaskVaultCalls(config, supervisorRef, mainTaskBundleRef, () => server), createTaskInboxCalls(mainTaskBundleRef, inboxRequestRef));
   mainTaskBundleRef.current = mainTaskBundle;
   const mainTaskOptions = mainTaskBundle ? { mainTasks: mainTaskBundle.service } : {};
   const primaryMain = config.mode === "primary"
@@ -876,6 +891,8 @@ interface MainTaskBundle {
   evaluation: MainTaskEvaluationContext;
   /** Answers the Vault tools of this service's workers (docs/vault-implementation.md 15). A meeting's Task has none. */
   taskVault: TaskVaultCalls;
+  /** Answers the inbox tools of scheduled jobs' workers (docs/inbox-plan.md 4.5). */
+  taskInbox: TaskInboxCalls;
   /**
    * The Tasks that work for meetings (a briefing's gathering, a material's link): the same worker setup and fast model as the main
    * agent's Tasks, with a store of their own so they stay out of the main conversation.
@@ -883,7 +900,8 @@ interface MainTaskBundle {
   meetings: MeetingTaskRunner;
   /**
    * The Tasks that run scheduled jobs for the Cron daemon instead of a separate headless Pi: the same workers and model settings,
-   * with a store of their own and no Vault (nobody is there to answer its question).
+   * with a store of their own and no Vault (nobody is there to answer its question). Their workers have the inbox tools and Gmail's
+   * reading tools, which the main agent's Tasks do not.
    */
   scheduled: ScheduledTaskRunner;
 }
@@ -894,9 +912,9 @@ function detachedTaskRunners(bundle: MainTaskBundle | undefined): { meetingTasks
 }
 
 /** What the wire needs from the Task bundle: the service, and the per-level model settings. */
-function mainTaskServerOptions(bundle: MainTaskBundle | undefined): { mainTasks?: MainTaskService; mainTaskModels?: MainTaskEvaluationContext; taskVault?: TaskVaultCalls; scheduledTasks?: ScheduledTaskRunner } {
+function mainTaskServerOptions(bundle: MainTaskBundle | undefined): { mainTasks?: MainTaskService; mainTaskModels?: MainTaskEvaluationContext; taskVault?: TaskVaultCalls; taskInbox?: TaskInboxCalls; scheduledTasks?: ScheduledTaskRunner } {
   // The Vault for Task workers exists only with Tasks to answer for: the mock runtime and a test's main runtime start no worker.
-  return bundle ? { mainTasks: bundle.service, mainTaskModels: bundle.evaluation, taskVault: bundle.taskVault, scheduledTasks: bundle.scheduled } : {};
+  return bundle ? { mainTasks: bundle.service, mainTaskModels: bundle.evaluation, taskVault: bundle.taskVault, taskInbox: bundle.taskInbox, scheduledTasks: bundle.scheduled } : {};
 }
 
 /**
@@ -910,6 +928,7 @@ function createMainTaskBundle(
   pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> },
   hubStatistics: Pick<HubStatisticsService, "preserveTaskUsage"> | undefined,
   taskVault: TaskVaultCalls,
+  taskInbox: TaskInboxCalls,
 ): MainTaskBundle | undefined {
   if (config.mode !== "primary" || config.useMockRuntime || overrides.mainRuntimeFactory) return undefined;
   const evaluation = new MainTaskEvaluationContext();
@@ -949,14 +968,14 @@ function createMainTaskBundle(
   });
   const scheduled = new ScheduledTaskRunner({
     directory: join(config.appSupportDir, SCHEDULED_TASKS_DIRECTORY),
-    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir }),
+    createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir, scheduled: { inbox: taskInbox } }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     // Until the main agent has reported its model no tier resolves; the runner falls back instead of failing the job.
     ready: () => evaluation.tierSelections() !== undefined,
     ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),
     log: (message, fields) => logAgentd(message, fields ?? {}),
   });
-  return { service, evaluation, meetings, scheduled, taskVault };
+  return { service, evaluation, meetings, scheduled, taskVault, taskInbox };
 }
 
 function neutralHandoffContext(cwd: string): PickyContextPacket {

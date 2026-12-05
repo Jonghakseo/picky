@@ -2,10 +2,15 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { ScheduledJobInboxAccess } from "./application/inbox-access.js";
 import { ScheduledTaskRunner } from "./application/scheduled-tasks.js";
 import { runCronJob } from "./cli/cron-job-runner.js";
 import { sendCommand } from "./cli/ws-client.js";
+import type { InboxAgentOperation, InboxItem } from "./domain/inbox.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
+import { TaskInboxCalls } from "./runtime/task/inbox-calls.js";
+import { createWorkerWithKey } from "./runtime/task/picky-task-runtime.js";
+import { ENV_TASK_INBOX_KEY } from "./runtime/task/protocol.js";
 import type { EvaluationResult, TaskReport, TaskWorker, WorkerEvents, WorkerInput, WorkerOptions } from "./runtime/task/types.js";
 import { AgentdServer } from "./server.js";
 import { SessionStore } from "./session-store.js";
@@ -15,7 +20,7 @@ import { SessionSupervisor } from "./session-supervisor.js";
 class FakeWorker implements TaskWorker {
   readonly inputs: WorkerInput[] = [];
   stopped = false;
-  constructor(readonly options: WorkerOptions, private readonly events: WorkerEvents) {}
+  constructor(readonly options: WorkerOptions, private readonly events: WorkerEvents, readonly env: NodeJS.ProcessEnv = {}) {}
   async start(input: WorkerInput): Promise<void> { this.inputs.push(input); }
   async update(input: WorkerInput): Promise<void> { this.inputs.push(input); }
   async abort(): Promise<void> {}
@@ -42,21 +47,38 @@ async function fixture(options: { primary?: "tasks" | "noTasks" | "notReady" | "
   const primary = options.primary ?? "tasks";
   const workers: FakeWorker[] = [];
   const tiers: Array<string | undefined> = [];
+  // The Host's side of the inbox link, as the primary's requests reach it.
+  const inboxRequests: Array<[string, InboxAgentOperation]> = [];
+  const runnerRef: { current?: ScheduledTaskRunner } = {};
+  const taskInbox = new TaskInboxCalls({
+    scheduledJob: (taskId) => runnerRef.current?.jobOfRun(taskId),
+    access: (jobId) => new ScheduledJobInboxAccess(jobId, async (sessionId, operation) => {
+      inboxRequests.push([sessionId, operation]);
+      if (operation.op === "post") return { item: inboxItem({ id: "inbox-9", title: operation.title, source: { kind: "cron", cronJobId: operation.cronJobId!, label: operation.cronJobId! } }), replaced: false };
+      return { items: [
+        inboxItem({ id: "inbox-1", title: "메일 특이사항 2건", source: { kind: "cron", cronJobId: jobId, label: jobId } }),
+        inboxItem({ id: "inbox-2", title: "다른 잡", source: { kind: "cron", cronJobId: "other-job", label: "other-job" } }),
+        inboxItem({ id: "inbox-3", title: "Pickle 결과", source: { kind: "pickle", sessionId: "s1" } }),
+      ] };
+    }),
+  });
   const runner = new ScheduledTaskRunner({
     directory: join(root, "scheduled-tasks"),
-    createWorker: (workerOptions, events) => {
-      const worker = new FakeWorker(workerOptions, events);
+    // As the daemon makes them: each worker process gets its own inbox key.
+    createWorker: (workerOptions, events) => createWorkerWithKey(taskInbox, ENV_TASK_INBOX_KEY, workerOptions.taskId, events, (env, workerEvents) => {
+      const worker = new FakeWorker(workerOptions, workerEvents, env);
       workers.push(worker);
       return worker;
-    },
+    }),
     evaluate: async (record) => { tiers.push(record.tier); return BALANCED; },
     ready: () => primary !== "notReady",
     log: () => {},
   });
+  runnerRef.current = runner;
   cleanups.push(() => runner.close());
   const supervisor = new SessionSupervisor(new MockRuntime(), new SessionStore(join(root, "sessions")));
   await supervisor.load();
-  const server = new AgentdServer({ port: 0, token: "test-token", supervisor, ...(primary === "noTasks" ? {} : { scheduledTasks: runner }) });
+  const server = new AgentdServer({ port: 0, token: "test-token", supervisor, ...(primary === "noTasks" ? {} : { scheduledTasks: runner, taskInbox }) });
   const port = await server.start();
   cleanups.push(() => server.stop());
 
@@ -91,7 +113,19 @@ async function fixture(options: { primary?: "tasks" | "noTasks" | "notReady" | "
     await expect.poll(() => workers.at(index)?.inputs.length ?? 0).toBeGreaterThan(0);
     return workers.at(index)!;
   };
-  return { root, start, started, workers, tiers };
+  /** A worker's inbox tool call, as `worker-inbox` sends it on the session endpoint. */
+  const callInbox = async (worker: FakeWorker, tool: string, params: unknown, key = worker.env[ENV_TASK_INBOX_KEY] ?? "") => {
+    const connection = { url: `ws://127.0.0.1:${port}`, token: "test-token", port, appSupportDir: root };
+    return await sendCommand(connection, { type: "runTaskInboxTool", taskId: worker.options.taskId, key, callId: "call-1", tool, params }, {
+      matchEvent: (candidate, commandId) => (candidate.type === "taskInboxToolResult" && candidate.commandId === commandId ? candidate : null),
+      timeoutMs: 5_000,
+    });
+  };
+  return { root, start, started, workers, tiers, inboxRequests, callInbox };
+}
+
+function inboxItem(overrides: Partial<InboxItem> & Pick<InboxItem, "id" | "title" | "source">): InboxItem {
+  return { state: "new", createdAt: "2026-12-05T00:01:00.000Z", updatedAt: "2026-12-05T00:01:00.000Z", deliveredAt: "2026-12-05T00:01:00.000Z", attachmentCount: 0, updates: 0, body: "", attachments: [], ...overrides };
 }
 
 describe("a scheduled job run by the Cron daemon", () => {
@@ -186,6 +220,33 @@ describe("a scheduled job run by the Cron daemon", () => {
     expect(run.headless).toEqual([run.args]);
     expect(run.err.join("")).toContain("headless Pi");
     expect(workers).toEqual([]);
+  });
+
+  it("lets the run post to the inbox as the job, and read only the job's own items, while the run is in flight", async () => {
+    const { start, started, inboxRequests, callInbox } = await fixture();
+    const run = await start("mail-watch", "Gmail에서 특이사항을 찾아 있으면 inbox_post로 알린다.");
+    const worker = await started();
+
+    const listed = await callInbox(worker, "inbox", { action: "list" });
+    expect(listed).toMatchObject({ ok: true });
+    expect(listed.text).toContain("inbox-1");
+    expect(listed.text).not.toContain("inbox-2");
+    expect(listed.text).not.toContain("inbox-3");
+
+    const posted = await callInbox(worker, "inbox_post", { title: "메일 특이사항 1건: Google Play 조치 요청", body: "- 기한: 12월 10일", key: "mail-watch" });
+    expect(posted).toMatchObject({ ok: true, text: expect.stringContaining("inbox-9") });
+    expect(inboxRequests.at(-1)).toEqual(["picky", { op: "post", title: "메일 특이사항 1건: Google Play 조치 요청", body: "- 기한: 12월 10일", key: "mail-watch", cronJobId: "mail-watch" }]);
+
+    // Marking handled is the user's; another key is not this worker's.
+    expect(await callInbox(worker, "inbox", { action: "markDone", itemId: "inbox-1" })).toMatchObject({ ok: false });
+    expect(await callInbox(worker, "inbox_post", { title: "x" }, "someone-elses-key")).toMatchObject({ ok: false });
+    const requestsBefore = inboxRequests.length;
+
+    worker.report("1건 알림.");
+    expect(await run.exit).toBe(0);
+    // The run is over: its worker no longer speaks for the job.
+    expect(await callInbox(worker, "inbox_post", { title: "늦은 알림" })).toMatchObject({ ok: false });
+    expect(inboxRequests).toHaveLength(requestsBefore);
   });
 
   it("leaves any other Pi call alone", async () => {

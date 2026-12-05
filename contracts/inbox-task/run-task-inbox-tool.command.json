@@ -1,0 +1,14 @@
+{
+  "id": "cli-3c1e9a7d-5b2f-4e8a-9c61-7d2f0b4e1a90",
+  "protocolVersion": "2026-08-25",
+  "type": "runTaskInboxTool",
+  "taskId": "task-49f07514-588b-4f6e-9313-8c66972ca8f6",
+  "key": "c2FtcGxlLWtleS1mb3ItYS1maXh0dXJlLW9ubHk",
+  "callId": "toolu_01ExampleCall",
+  "tool": "inbox_post",
+  "params": {
+    "title": "메일 특이사항 1건: Google Play 조치 요청",
+    "body": "- 보낸 사람: Google Play Console\n- 기한: 12월 10일",
+    "key": "mail-watch"
+  }
+}

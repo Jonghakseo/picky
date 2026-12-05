@@ -149,6 +149,8 @@ flowchart LR
 
 Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/application/main-task-service.ts`, RPC worker). worker 환경은 `PICKY_`로 시작하는 변수를 모두 지우므로(`agentd/src/runtime/task/picky-task-runtime.ts`의 `taskWorkerEnvironment`) worker는 우편함에 직접 쓰지 않는다. Task 결과는 메인 Picky에게 돌아오고, 메인 Picky가 `inbox_post`에 `taskId`를 붙여 넣는다. 그러면 출처는 `task`("Picky 작업 · 이름")가 되고, 우편함의 "대화에서 보기"는 메인 대화의 그 Task 블록으로 이동한다. primary는 그 Task가 메인 세션 것인지 확인한 뒤에만 `task` 출처를 붙인다.
 
+예약 작업(user·project 크론 잡)을 돌리는 Task는 결과가 메인 대화로 가지 않으므로 worker가 직접 넣는다(2026-12-05, 4.5). worker에는 `PICKY_*` 변수가 없어 Host에 닿지 못하므로, worker의 `inbox_post`와 `inbox`는 대리 도구다(`agentd/src/runtime/task/worker-inbox.ts`). 호출은 Host 세션 엔드포인트의 `runTaskInboxTool`로 primary에 가고, primary(`agentd/src/runtime/task/inbox-calls.ts`)는 두 가지를 확인한다. 그 worker 프로세스에 준 무작위 키(`PICKY_TASK_INBOX_KEY`, 프로세스가 끝나면 무효)와, 그 Task가 지금 진행 중인 예약 작업의 실행인지(`ScheduledTaskRunner.jobOfRun`)다. 확인되면 그 잡으로서 진짜 도구를 실행한다(`ScheduledJobInboxAccess`). 넣는 항목은 `inboxRequested`의 `cronJobId`를 달고 Host로 가서 출처가 `cron`(`cronJobId`와 라벨이 job id)이 되고, Hub의 "예약 작업 열기"가 그 잡으로 이어진다. 속도 제한과 예약 항목 수는 잡마다 따로 센다(`inboxSourceKey`). `cronJobId`는 primary의 링크만 보낼 수 있고, Pickle의 daemon이 보내면 Host가 거절한다. 목록과 읽기는 그 잡이 넣은 항목만 돌려주고, 다른 항목은 없는 id와 같은 오류로 답한다. 처리함 표시는 사용자만 한다. 메인 Task와 회의 Task에는 키를 주지 않아 이 도구가 없다.
+
 ### 4.4 화면
 
 - Hub 사이드바의 "대화" 아래에 우편함 페이지를 둔다. 위쪽 탭은 "예정"(도착 전 예약 우편), "남은 것"(새 우편과 남은 것), "처리한 것". 처음 열면 "남은 것"이 보인다. 왼쪽 목록은 새 우편을 파란 점과 굵은 제목으로 보여 주고, 출처, 시각, 첨부 수를 적는다. 오른쪽은 본문(markdown), 첨부, 이어서 말하기 입력줄(4.7), 버튼이다.
@@ -178,6 +180,7 @@ Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/ap
 | 메인 Picky | `inbox_post` | 도구가 메인 세션을 가진 primary 안에서 돈다 |
 | Pickle | `inbox_post` | 도구가 그 Pickle을 가진 daemon(대개 child) 안에서 돈다 |
 | 세션에서 도는 크론 잡 | 그 세션의 `inbox_post` | 위와 같다. 크론 프롬프트의 "결과를 우편함에 넣어 둬"가 요청이다 |
+| 예약 작업 Task(user·project 크론 잡의 실행) | worker의 `inbox_post`, `inbox`(primary가 대신 실행) | primary가 그 worker가 진행 중인 예약 작업의 Task인지 확인한다. 출처는 `cron`과 job id(4.3) |
 | Pickle 안의 서브에이전트 | 없음 | 결과를 받은 Pickle이 처리한다 |
 | 크론 스크립트, 외부 스크립트 | `picky inbox-add` CLI | `PICKY_CLI_CONTEXT`가 있으면 검증, 없으면 외부(4.3) |
 
@@ -185,7 +188,8 @@ Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/ap
 - 예약 우편의 시각은 에이전트가 정한다. "다음 정기배포 뒤"처럼 사용자의 일정에 기대는 요청이면, 메모리에 저장된 일정(예: 매주 화요일 15시 정기배포)을 쓰고, 없으면 한 번 묻는다. 정한 시각은 답에 적어 사용자가 확인하게 한다("11월 4일 (화) 15:30에 우편함으로 알려 드릴게요").
 - 지금 써 둔 내용으로 충분하면 `deliverAt`만 쓴다. 그 시각의 상태를 확인해야 하면("배포됐는지 확인하고 알려줘") 세션 크론(`--scope session`)으로 그 시각에 같은 세션을 깨우고, 확인한 뒤 `inbox_post`로 바로 넣는다. 잠든 Pickle은 크론이 올 때 Host가 깨운다(`agentd/src/host/cron-session-delegates.ts`). 새 기능 없이 기존 크론과 우편함을 묶는 방식이다.
 - "끝나면 우편함에 넣어 줘"는 그 말을 받은 에이전트가 일을 마칠 때 넣는다. Pickle에게 말했으면 Pickle이 넣는다. 메인 Picky에게 "Pickle로 맡기고 끝나면 우편함에 넣어 줘"라고 했으면 메인이 그 요청을 위임 지시문에 그대로 옮기고, Pickle이 끝날 때 넣는다.
-- Task는 우편함에 직접 쓰지 않는다. Task 결과는 메인 Picky에게 돌아오고, 사용자가 우편함에 넣어 달라고 했다면 메인 Picky가 `taskId`를 붙여 넣는다(4.3).
+- 메인 Picky의 Task는 우편함에 직접 쓰지 않는다. Task 결과는 메인 Picky에게 돌아오고, 사용자가 우편함에 넣어 달라고 했다면 메인 Picky가 `taskId`를 붙여 넣는다(4.3).
+- 예약 작업의 Task는 다르다(2026-12-05). user·project 크론 잡은 primary의 `ScheduledTaskRunner`가 Task worker로 돌리고(`docs/harness-upgrade-plan.md` 5.3.1), 그 결과는 메인 대화로 돌아오지 않는다. 그래서 그 worker에는 `inbox_post`와, 그 잡이 전에 넣은 항목만 보여 주는 `inbox`(목록과 읽기, 처리함 표시는 없음)를 붙인다. 프롬프트의 "특이사항이 있을 때만 수신함에 알려"가 요청이고, 앞선 실행이 이미 알린 것을 거르는 데 `inbox`를 쓴다. 출처는 4.3을 따른다.
 - `ask_user_question`과 나눈다. 답을 받아야 다음으로 갈 수 있으면 `ask_user_question`으로 묻고 기다린다.
 - 도구 호출은 HUD 도구 기록에 남는다. 사용자는 우편함 항목이 어느 대화의 어느 시점에서 왔는지 거기서 확인한다.
 
@@ -266,6 +270,7 @@ Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/ap
 - `picky.db`를 열거나 migration하지 못하면 Host는 우편함과 알람 없이 시작한다. 파일은 지우거나 이름을 바꾸지 않는다. 그 사이 우편 명령은 `inboxUnavailable`, 알람 명령은 `alarmsUnavailable` 오류로 Host가 직접 답한다. 앱에는 아직 "쓸 수 없음" 상태 표시가 없고, 이유는 Host 로그에만 남는다.
 - 예약 우편 시계는 저장이 실패한 우편을 건너뛰고 15초 뒤 다시 시도한다. 도착 전 우편을 같은 `--key`로 덮어쓸 때는 새 첨부를 임시 폴더에 복사하고, 저장이 끝난 뒤에 이전 첨부와 바꾼다. 이전 첨부는 `<id>.old-*`로 잠시 옆에 두었다가 저장이 끝나면 지우고, 옮기기나 저장이 실패하면 되돌리며 그 post도 실패로 답한다. 도중에 Host가 멈춰 남은 `.tmp-*`·`.old-*` 폴더는 다음 시작 때 지운다.
 - 세션 릴레이가 1500줄을 넘어 우편 처리(`session-relay-inbox.ts`), 알람 처리(`session-relay-alarms.ts`), 타이밍 설정(`session-relay-timing.ts`)을 따로 뺐다.
+- (2026-12-05) 예약 작업의 Task worker에 `inbox_post`와 그 잡의 항목만 읽는 `inbox`를 붙였다(4.3, 4.5). 그 전에는 크론 잡이 Task worker로 옮겨 간 뒤(2026-11-16) 예약 작업에서 우편을 넣을 길이 없어, "조건이 맞을 때만 알려"라는 잡이 `blocked`로 끝났다.
 
 **확인하지 못한 것**
 

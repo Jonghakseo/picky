@@ -160,6 +160,11 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
 
     nonisolated static func defaultCandidateElements(pid: pid_t) -> [AXUIElement] {
         let app = AXUIElementCreateApplication(pid)
+        // A read of an app that stopped answering waits out the system's own timeout, about 6 s, and the walk's budget
+        // is only looked at between reads. This bounds the reads made on the app element itself, which are the first
+        // ones: the timeout belongs to this one object, not to the elements the app hands back (AXUIElement.h), so a
+        // read of those can still take the system's time.
+        AXUIElementSetMessagingTimeout(app, Float(walkTimeBudget))
         var candidates: [AXUIElement] = []
         for attribute in [kAXFocusedUIElementAttribute, kAXFocusedWindowAttribute] {
             var anyValue: AnyObject?
@@ -177,24 +182,55 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
         frontmostBundleId: String?,
         timeBudget: TimeInterval = walkTimeBudget
     ) -> AccessibilitySelectedTextMatch? {
-        var queue = roots
-        var visited = 0
-        let maxNodes = 2_000
         let deadline = Date().addingTimeInterval(timeBudget)
-        while !queue.isEmpty && visited < maxNodes && Date() < deadline {
-            let element = queue.removeFirst()
-            visited += 1
-            if let match = selectedText(in: element) {
+        // Two references to one element are equal and hash alike (CFEqual, CFHash), without asking the app.
+        return firstMatch(
+            in: roots,
+            maxVisits: 2_000,
+            isPastDeadline: { Date() >= deadline },
+            match: { element in
+                guard let match = selectedText(in: element) else { return nil }
                 let snapshot = AccessibilityBrowserContextProvider.elementSnapshot(element)
-                if !shouldIgnoreSelectedText(from: snapshot, frontmostBundleId: frontmostBundleId) {
-                    return match
-                }
+                return shouldIgnoreSelectedText(from: snapshot, frontmostBundleId: frontmostBundleId) ? nil : match
+            },
+            children: { element in
+                var childrenAny: AnyObject?
+                guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &childrenAny) == .success,
+                      let children = childrenAny as? [AXUIElement] else { return [] }
+                return children
             }
-            var childrenAny: AnyObject?
-            if AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &childrenAny) == .success,
-               let children = childrenAny as? [AXUIElement] {
-                queue.append(contentsOf: children)
+        )
+    }
+
+    /// The first match in breadth-first order from `roots`, within `maxVisits` visits, reading each node only once.
+    ///
+    /// The roots overlap: the focused element is inside the focused window, which is inside the app. So the focused
+    /// subtree is visited three times and the window twice before the rest of the app, and every read of a node is an
+    /// IPC round trip. A node that comes up again is not read again: it cannot match if it did not the first time, and
+    /// its children are the ones it had. The visits, their order, and their count stay exactly as they were, so the
+    /// same nodes are looked at within `maxVisits` and the match is the same; only the repeated reads are gone, which
+    /// also lets the walk get further before its deadline.
+    nonisolated static func firstMatch<Node: Hashable, Match>(
+        in roots: [Node],
+        maxVisits: Int,
+        isPastDeadline: () -> Bool,
+        match: (Node) -> Match?,
+        children: (Node) -> [Node]
+    ) -> Match? {
+        var queue = roots
+        var next = 0
+        var childrenOfRead: [Node: [Node]] = [:]
+        while next < queue.count && next < maxVisits && !isPastDeadline() {
+            let node = queue[next]
+            next += 1
+            if let known = childrenOfRead[node] {
+                queue.append(contentsOf: known)
+                continue
             }
+            if let found = match(node) { return found }
+            let found = children(node)
+            childrenOfRead[node] = found
+            queue.append(contentsOf: found)
         }
         return nil
     }
@@ -211,15 +247,16 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
     }
 
     nonisolated private static func selectedText(in element: AXUIElement) -> AccessibilitySelectedTextMatch? {
-        let selected = stringAttribute(kAXSelectedTextAttribute as CFString, from: element)
-        let value = stringAttribute(kAXValueAttribute as CFString, from: element)
+        // The range first: most elements have none, and without one there is no match whatever the other two reads say.
         var rangeAny: AnyObject?
         guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeAny) == .success,
               let rangeObject = rangeAny else { return nil }
         let rangeValue = rangeObject as! AXValue
         var range = CFRange()
-        guard AXValueGetValue(rangeValue, .cfRange, &range),
-              let resolved = resolvedSelectedText(selected: selected, value: value, range: range) else { return nil }
+        guard AXValueGetValue(rangeValue, .cfRange, &range) else { return nil }
+        let selected = stringAttribute(kAXSelectedTextAttribute as CFString, from: element)
+        let value = stringAttribute(kAXValueAttribute as CFString, from: element)
+        guard let resolved = resolvedSelectedText(selected: selected, value: value, range: range) else { return nil }
         let role = stringAttribute(kAXRoleAttribute as CFString, from: element) ?? "none"
         let subrole = stringAttribute(kAXSubroleAttribute as CFString, from: element) ?? "none"
         let isFocused = boolAttribute(kAXFocusedAttribute as CFString, from: element)

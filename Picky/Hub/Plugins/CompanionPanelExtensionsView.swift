@@ -23,6 +23,15 @@ struct PickyCuratedPlugin: Identifiable {
         case skill
     }
 
+    /// One language edition of a plugin published once per language under the same tool and skill names.
+    /// The catalog offers a single edition of a family (`PickyPluginLanguageEditions`).
+    struct LanguageEdition: Equatable {
+        /// Shared by every edition of the same plugin.
+        let family: String
+        /// Language the plugin's own text is written in, as a language code such as `ko`.
+        let languageCode: String
+    }
+
     let id: String
     let titleKey: String
     let descriptionKey: String
@@ -37,6 +46,8 @@ struct PickyCuratedPlugin: Identifiable {
     /// Package sources this plugin takes over. Installing it removes them first, since agentd
     /// refuses to install next to them.
     let replacesSources: [String]
+    /// Set when the same plugin is also published in other languages.
+    let languageEdition: LanguageEdition?
 
     init(
         id: String,
@@ -48,7 +59,8 @@ struct PickyCuratedPlugin: Identifiable {
         resourceKind: ResourceKind? = nil,
         setupKey: String? = nil,
         checksDuplicates: Bool = false,
-        replacesSources: [String] = []
+        replacesSources: [String] = [],
+        languageEdition: LanguageEdition? = nil
     ) {
         self.id = id
         self.titleKey = titleKey
@@ -61,6 +73,7 @@ struct PickyCuratedPlugin: Identifiable {
         self.setupKey = setupKey
         self.checksDuplicates = checksDuplicates
         self.replacesSources = replacesSources
+        self.languageEdition = languageEdition
     }
 
     static let diffReview = PickyCuratedPlugin(
@@ -259,6 +272,23 @@ struct PickyCuratedPlugin: Identifiable {
         checksDuplicates: true
     )
 
+    /// Six engineering skills (principles, bug fix, refactor, performance, design, blast radius) published once per
+    /// language under the same skill names. `commandName` lists every skill so a search for one of them finds the card.
+    static let rigorousEngineeringKo = rigorousEngineering(languageCode: "ko", titleKey: "extensions.curated.rigorousEngineeringKo.title")
+    static let rigorousEngineeringEn = rigorousEngineering(languageCode: "en", titleKey: "extensions.curated.rigorousEngineeringEn.title")
+
+    private static func rigorousEngineering(languageCode: String, titleKey: String) -> PickyCuratedPlugin {
+        PickyCuratedPlugin(
+            id: "rigorous-engineering-\(languageCode)",
+            titleKey: titleKey,
+            descriptionKey: "extensions.curated.rigorousEngineering.description",
+            commandName: "/skill:engineering-principles /skill:bug-fix /skill:refactor /skill:perf /skill:architect /skill:blast-radius",
+            source: "npm:@ryan_nookpi/pi-skill-rigorous-engineering-\(languageCode)",
+            checksDuplicates: true,
+            languageEdition: LanguageEdition(family: "rigorous-engineering", languageCode: languageCode)
+        )
+    }
+
     static let curatedDefaults: [PickyCuratedPlugin] = [
         // Retained for existing installations; Picky's built-in `ask_user_question` replaces it.
         // The Hub hides this entry when it is not installed.
@@ -294,7 +324,10 @@ struct PickyCuratedPlugin: Identifiable {
         // The Hub hides this entry when it is not installed.
         .chromeCDP,
         .a4,
-        .hairline
+        .hairline,
+        // One of the two is offered, by the user's language (`PickyPluginLanguageEditions`).
+        .rigorousEngineeringKo,
+        .rigorousEngineeringEn
     ]
 }
 

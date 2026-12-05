@@ -9707,6 +9707,86 @@
         }
       }
     },
+    "extensions.curated.rigorousEngineeringKo.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rigorous Engineering (Korean)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rigorous Engineering"
+          }
+        }
+      }
+    },
+    "extensions.curated.rigorousEngineeringEn.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rigorous Engineering"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rigorous Engineering (영어)"
+          }
+        }
+      }
+    },
+    "extensions.curated.rigorousEngineering.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For code work, follows set procedures: reproduce a bug first, measure before tuning, and pin behavior before a refactor. Installs six skills together."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드 작업을 맡기면 버그는 재현부터, 성능은 측정부터, 리팩터링은 동작을 고정한 뒤에 하도록 정해진 절차를 따라요. 스킬 여섯 개가 함께 설치돼요."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.rigorousEngineering.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducing and fixing a bug whose cause is unknown"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원인을 모르는 버그를 재현하고 고칠 때"
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.rigorousEngineering.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidying structure while behavior stays the same"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "동작은 그대로 두고 구조만 정리할 때"
+          }
+        }
+      }
+    },
     "hub.plugins.duplicate.badge": {
       "localizations": {
         "en": {

@@ -16,6 +16,12 @@ export interface CuratedPackageResources {
   replaces?: Readonly<Record<string, readonly string[]>>;
 }
 
+/**
+ * rigorous-engineering is one set of skills published once per language. The editions use the same skill names, so
+ * installing one next to the other would only shadow it; each edition is the other's duplicate.
+ */
+const RIGOROUS_ENGINEERING_SKILLS = ["engineering-principles", "bug-fix", "refactor", "perf", "architect", "blast-radius"] as const;
+
 const resourcesByPackage: Readonly<Record<string, CuratedPackageResources>> = {
   "@ryan_nookpi/pi-extension-web-access": { tools: ["web_search", "fetch_content", "get_search_content"], skills: [] },
   // 0.2.0 renamed `vcc_recall` to `session_recall`. A copy that still registers the old name
@@ -36,6 +42,8 @@ const resourcesByPackage: Readonly<Record<string, CuratedPackageResources>> = {
   "@ryan_nookpi/pi-skill-tmux-terminal": { tools: [], skills: ["tmux-terminal"] },
   "@ryan_nookpi/pi-skill-chrome-cdp": { tools: [], skills: ["chrome-cdp"] },
   "@ryan_nookpi/pi-skill-a4": { tools: [], skills: ["a4"] },
+  "@ryan_nookpi/pi-skill-rigorous-engineering-ko": { tools: [], skills: RIGOROUS_ENGINEERING_SKILLS },
+  "@ryan_nookpi/pi-skill-rigorous-engineering-en": { tools: [], skills: RIGOROUS_ENGINEERING_SKILLS },
 };
 
 /**

@@ -844,6 +844,65 @@ struct PickyHubPluginCatalogTests {
         #expect(catalog.item(id: "generative-ui")?.isInstalled == true)
     }
 
+    @Test(arguments: zip(["ko", "en", "ja"], ["rigorous-engineering-ko", "rigorous-engineering-en", "rigorous-engineering-en"]))
+    func aPluginPublishedOncePerLanguageIsOfferedInTheUsersLanguage(language: String, offered: String) throws {
+        let fixture = LanguageEditionCatalogFixture(language: language)
+        defer { fixture.client.disconnect() }
+        let catalog = fixture.catalog
+        let other = offered == "rigorous-engineering-ko" ? "rigorous-engineering-en" : "rigorous-engineering-ko"
+
+        #expect(catalog.recommendedItems.map(\.id) == ["excalidraw", offered], "A language with no edition gets the English one")
+        #expect(catalog.item(id: offered)?.canInstall == true)
+
+        catalog.query = "refactor"
+        #expect(catalog.filtered.map(\.id) == [offered], "Searching for one of its skills finds only the offered edition")
+        catalog.query = ""
+        catalog.install(try #require(catalog.item(id: other)))
+        #expect(fixture.client.sentCommands.isEmpty, "The edition that is not offered cannot be installed from the catalog")
+    }
+
+    @Test func anInstalledLanguageEditionKeepsTheOtherOneOutAfterTheLanguageChanges() throws {
+        let fixture = LanguageEditionCatalogFixture(language: "en", installed: [PickyCuratedPlugin.rigorousEngineeringKo.source])
+        defer { fixture.client.disconnect() }
+        let catalog = fixture.catalog
+
+        #expect(catalog.filtered.map(\.id) == ["excalidraw", "rigorous-engineering-ko"], "The installed edition stays manageable")
+        #expect(catalog.recommendedItems.map(\.id) == ["excalidraw"], "The English edition is not offered next to an installed one")
+        #expect(catalog.item(id: "rigorous-engineering-ko")?.title == L10n.t("extensions.curated.rigorousEngineeringKo.title"))
+
+        catalog.install(try #require(catalog.item(id: "rigorous-engineering-en")))
+        #expect(fixture.client.sentCommands.isEmpty)
+    }
+
+    @Test func theOtherLanguageEditionStaysOutWhileOneInstallsAndReturnsOnlyAfterItIsRemoved() async throws {
+        let fixture = LanguageEditionCatalogFixture(language: "ko")
+        defer { fixture.client.disconnect() }
+        let catalog = fixture.catalog
+        let korean = PickyCuratedPlugin.rigorousEngineeringKo
+
+        catalog.install(try #require(catalog.item(id: korean.id)))
+        try await waitUntil { fixture.client.sentCommands.count == 1 }
+        let install = fixture.client.sentCommands[0]
+        #expect(install.type == .installPackage)
+        #expect(install.source == korean.source)
+
+        // The user switches Picky to English while the Korean edition is still installing.
+        fixture.language = "en"
+        #expect(catalog.recommendedItems.map(\.id) == ["excalidraw", korean.id])
+        fixture.installed.sources.insert(korean.source)
+        fixture.client.complete(install, operation: .install, ok: true)
+        try await waitUntil { catalog.item(id: korean.id)?.isInstalled == true && catalog.item(id: korean.id)?.isBusy == false }
+        #expect(catalog.recommendedItems.map(\.id) == ["excalidraw"])
+        #expect(catalog.item(id: "rigorous-engineering-en")?.canInstall == false)
+
+        catalog.remove(try #require(catalog.item(id: korean.id)))
+        try await waitUntil { fixture.client.sentCommands.count == 2 }
+        fixture.installed.sources.remove(korean.source)
+        fixture.client.complete(fixture.client.sentCommands[1], operation: .remove, ok: true)
+        try await waitUntil { catalog.recommendedItems.contains { $0.id == "rigorous-engineering-en" } }
+        #expect(catalog.recommendedItems.map(\.id) == ["excalidraw", "rigorous-engineering-en"], "With none installed, the language decides again")
+    }
+
     private static let builtInPlugins: [PickyCuratedPlugin] = [.askUserQuestion, .enhancedBash, .subagent, .bashAsync, .autoName, .memoryLayer]
 
     /// Whatever the feedback line says, the installed Cron card keeps its common actions.
@@ -1110,5 +1169,39 @@ private final class RecommendationCatalogFixture {
     func cleanUp() {
         client.disconnect()
         defaults.removePersistentDomain(forName: suite)
+    }
+}
+
+/// A catalog with both language editions of one plugin and one ordinary skill, whose language the test can change.
+@MainActor
+private final class LanguageEditionCatalogFixture {
+    private final class Language {
+        var code: String?
+        init(_ code: String?) { self.code = code }
+    }
+
+    let client = HubPluginFanoutClient()
+    let installed: RecommendationInstalledState
+    let catalog: PickyHubPluginCatalogViewModel
+    private let currentLanguage: Language
+    var language: String? {
+        get { currentLanguage.code }
+        set { currentLanguage.code = newValue }
+    }
+
+    init(language: String?, installed sources: Set<String> = []) {
+        let currentLanguage = Language(language)
+        self.currentLanguage = currentLanguage
+        let installed = RecommendationInstalledState(sources)
+        self.installed = installed
+        let curated = PickyCuratedPluginsViewModel(
+            plugins: [.excalidraw, .rigorousEngineeringKo, .rigorousEngineeringEn],
+            statusForSource: { installed.sources.contains($0) ? .installed(isPinned: false) : .notInstalled },
+            installedVersionForSource: { _ in nil }
+        )
+        catalog = PickyHubPluginCatalogViewModel(
+            curated: curated, pluginReloadController: PickyPluginReloadController(client: client),
+            preferredLanguageCode: { currentLanguage.code }
+        )
     }
 }

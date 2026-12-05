@@ -76,7 +76,15 @@ struct PickyHubPluginMetadata: Equatable {
         "chrome-cdp": .init(category: .development, provider: "@ryan_nookpi", systemImage: "safari", useCaseKeys: ["hub.plugins.useCase.chromeCDP.1", "hub.plugins.useCase.chromeCDP.2"]),
         "a4": .init(category: .content, provider: "@ryan_nookpi", systemImage: "doc.richtext", useCaseKeys: ["hub.plugins.useCase.a4.1", "hub.plugins.useCase.a4.2"]),
         "hairline": .init(category: .content, provider: "@ryan_nookpi", systemImage: "cube.transparent", useCaseKeys: ["hub.plugins.useCase.hairline.1", "hub.plugins.useCase.hairline.2"]),
+        "rigorous-engineering-ko": rigorousEngineering,
+        "rigorous-engineering-en": rigorousEngineering,
     ]
+
+    /// Both language editions describe the same skills.
+    private static let rigorousEngineering = PickyHubPluginMetadata(
+        category: .development, provider: "@ryan_nookpi", systemImage: "checkmark.seal",
+        useCaseKeys: ["hub.plugins.useCase.rigorousEngineering.1", "hub.plugins.useCase.rigorousEngineering.2"]
+    )
 
     static let fallback = PickyHubPluginMetadata(category: .development, provider: "npm", systemImage: "puzzlepiece.extension", useCaseKeys: [])
 
@@ -109,10 +117,12 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     var externalResourceID: String? = nil
     /// The main agent's name, for a description that names it (`%@` in the wording). Nil when the description names no one.
     var summaryMainAgentName: String? = nil
+    /// Another language edition of this plugin is the one the catalog offers (`PickyPluginLanguageEditions`).
+    var isUnofferedLanguageEdition = false
 
     /// Cron is part of Picky, never something to pick from the catalog; the installed list and the calendar manage it.
     var isVisibleInCatalog: Bool {
-        guard externalResourceID == nil, plugin.kind != .cron else { return false }
+        guard externalResourceID == nil, plugin.kind != .cron, !isUnofferedLanguageEdition else { return false }
         return recommendation == nil || isInstalled || isBusy || errorMessage != nil
     }
 
@@ -140,7 +150,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     }
 
     var canInstall: Bool {
-        guard recommendation == nil, externalResourceID == nil else { return false }
+        guard recommendation == nil, externalResourceID == nil, !isUnofferedLanguageEdition else { return false }
         guard let bundledStatus else { return !isInstalled && blockingConflicts.isEmpty }
         return bundledStatus == .notInstalled || bundledStatus == .legacySymlink
     }
@@ -229,6 +239,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
             && lhs.displayTitle == rhs.displayTitle
             && lhs.externalResourceID == rhs.externalResourceID
             && lhs.summaryMainAgentName == rhs.summaryMainAgentName
+            && lhs.isUnofferedLanguageEdition == rhs.isUnofferedLanguageEdition
     }
 }
 
@@ -254,6 +265,8 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     let subagents: PickyHubSubagentsViewModel?
     /// The main agent's current name, which the descriptions of the app-operating skills use. Absent in tests that do not need it.
     private let mainAgentIdentity: PickyMainAgentIdentityStore?
+    /// The language Picky shows now, which decides the edition offered of a plugin published once per language.
+    private let preferredLanguageCode: @MainActor () -> String?
     private let pluginReloadController: PickyPluginReloadController
     /// Source of each package outside the catalog with an update in flight.
     private var externalUpdateSources: [String: String] = [:]
@@ -295,9 +308,13 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
          recommendations: [PickyPluginRecommendation] = PickyPluginRecommendation.current,
          installed: PickyHubInstalledResourcesViewModel? = nil,
          subagents: PickyHubSubagentsViewModel? = nil,
-         mainAgentIdentity: PickyMainAgentIdentityStore? = nil) {
+         mainAgentIdentity: PickyMainAgentIdentityStore? = nil,
+         preferredLanguageCode: @escaping @MainActor () -> String? = {
+             LocaleManager.shared.effectiveLocale.language.languageCode?.identifier
+         }) {
         self.defaults = defaults
         self.mainAgentIdentity = mainAgentIdentity
+        self.preferredLanguageCode = preferredLanguageCode
         self.recommendations = recommendations
         self.keptRecommendationIDs = Set(defaults.stringArray(forKey: Self.keptRecommendationsKey) ?? [])
         self.bundled = bundled
@@ -351,7 +368,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     }
 
     var items: [PickyHubPluginItem] {
-        let catalogItems = bundledItems + curated.rows.map { row in
+        var catalogItems = bundledItems + curated.rows.map { row in
             PickyHubPluginItem(
                 plugin: row.plugin,
                 metadata: PickyHubPluginMetadata.metadata(for: row.plugin),
@@ -366,6 +383,10 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
                 latestVersion: row.hasUpdate ? row.latestVersion : nil,
                 recommendation: recommendations.first { $0.pluginID == row.id }
             )
+        }
+        let unoffered = PickyPluginLanguageEditions.hiddenIDs(among: catalogItems, preferredLanguageCode: preferredLanguageCode())
+        for index in catalogItems.indices where unoffered.contains(catalogItems[index].id) {
+            catalogItems[index].isUnofferedLanguageEdition = true
         }
         return catalogItems + externalUpdateItems
     }

@@ -132,7 +132,7 @@ REST는 Standard에서도 한도가 훨씬 크지만, 에이전트가 쓰면 약
 
 확인 방법: 번들 client와 지금 scope로 받은 토큰으로 각 MCP 서버의 `tools/list`와, Picky 도구에 대응하는 `tools/call`을 하나씩 부른다. 실패하면 어떤 scope가 빠졌다고 답하는지 기록한다.
 
-**2026-12-05 Docs·Drive 실측:** 번들 client로 `docs`, `drive` 그룹만 요청하고 실제 승인 범위에 추가 scope가 없음을 확인했다. 같은 client로 빈 Google 문서를 만들고 REST로 다시 찾았다. Docs·Drive MCP의 `tools/list`는 인증 없이도 성공했지만, 같은 권한의 토큰으로 실행한 `read_doc`와 `search_files`는 각각 HTTP 403과 `result.isError: true`를 반환했다. 두 오류 모두 `czcz-init`의 해당 MCP API가 사용된 적이 없거나 비활성 상태이니 활성화하라는 내용이었다. **scope 부족을 확인한 결과가 아니다.** 공용 프로젝트에서 `docsmcp.googleapis.com`, `drivemcp.googleapis.com` 활성화를 승인한 뒤, 전파 시간을 두고 같은 문서와 권한으로 두 호출을 다시 확인한다. 그 전에는 scope를 추가하거나 재심사를 신청하지 않는다.
+**2026-12-05 Docs·Drive 실측:** 번들 client로 `docs`, `drive` 그룹만 요청하고 실제 승인 범위에 추가 scope가 없음을 확인했다. 같은 client로 빈 Google 문서를 만들고 REST로 다시 찾았다. Docs·Drive MCP의 `tools/list`는 인증 없이도 성공했지만, 같은 권한의 토큰으로 실행한 `read_doc`와 `search_files`는 각각 HTTP 403과 `result.isError: true`를 반환했다. 두 오류 모두 `czcz-init`의 해당 MCP API가 사용된 적이 없거나 비활성 상태이니 활성화하라는 내용이었다. **scope 부족을 확인한 결과가 아니다.** 공용 프로젝트에서 두 서비스를 활성화한 뒤 같은 문서와 권한으로 다시 호출했다. Docs `read_doc`와 Drive `search_files` 모두 HTTP 200, 도구 오류 없음, 대상 문서 일치를 확인했다. Drive는 제목만 보내면 HTTP 200이라도 `result.isError`로 실패한다. [공식 검색 문법](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/search_files)에 따라 `title = '<테스트 문서 제목>'`을 썼다. 앱이 만든 문서를 읽고 찾는 이 두 호출에는 `drive.readonly` 추가나 그에 따른 재심사가 필요하지 않다. Docs·Drive 쓰기, 다른 서비스, 사용자 확인 요청 및 쿼터는 이번 실측에 포함하지 않았다.
 
 ### 4.2 elicitation
 

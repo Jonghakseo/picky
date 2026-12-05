@@ -13,25 +13,14 @@ export function sanitizeForJson<T>(value: T): T {
   return value;
 }
 
+/** The two ES2024 string methods, declared here because the compile target's library stops at ES2022. Node has both. */
+type WellFormedString = string & { isWellFormed(): boolean; toWellFormed(): string };
+
+/**
+ * Each lone surrogate becomes U+FFFD and a valid pair stays, which is what `toWellFormed` does by definition. Nearly every string
+ * is already well formed and is returned as it is: building a copy one character at a time took 21 ms for a 1.85 MB snapshot.
+ */
 function repairLoneSurrogates(value: string): string {
-  let result = "";
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = value.charCodeAt(index + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        result += value[index] + value[index + 1];
-        index += 1;
-      } else {
-        result += "\uFFFD";
-      }
-      continue;
-    }
-    if (code >= 0xdc00 && code <= 0xdfff) {
-      result += "\uFFFD";
-      continue;
-    }
-    result += value[index];
-  }
-  return result;
+  const text = value as WellFormedString;
+  return text.isWellFormed() ? value : text.toWellFormed();
 }

@@ -291,7 +291,7 @@ Host를 다른 기기로 옮기는 일은 이 문서의 범위가 아니다. 그
 
 1. `picky-pi` 래퍼가 위 모양의 호출만 job runner(`dist/cron-job-runner.js`)로 넘긴다. 세션 job의 `--mode rpc` 호출과 서브에이전트 호출은 전처럼 번들 Pi다.
 2. runner가 Host의 세션 엔드포인트로 primary에 `runScheduledJob`(job ID, 실행용 프롬프트, 작업 폴더, 데몬의 시간 제한)을 보내고 `scheduledJobResult`를 기다린다.
-3. primary의 `ScheduledTaskRunner`가 자기 저장소(`scheduled-tasks`)에 Task를 만들어 돌린다. 메인 Task와 같은 worker 구성(번들 Pi, Picky의 계정과 모델 설정, MCP, 메모리, 읽기 전용 Google 도구)이고 Vault 도구는 없다. 메인 대화에는 나타나지 않는다.
+3. primary의 `ScheduledTaskRunner`가 자기 저장소(`scheduled-tasks`)에 Task를 만들어 돌린다. 메인 Task와 같은 worker 구성(번들 Pi, Picky의 계정과 모델 설정, MCP, 메모리, 읽기 전용 Google 도구)이고 Vault 도구는 없다. 메인 Task와 달리 Gmail 읽기 도구(사용자가 "Gmail 실행 전 확인"을 꺼 둔 동안, `docs/connectors.md`)와 수신함 도구(`inbox_post`, 그 잡의 항목만 읽는 `inbox`, `docs/inbox-plan.md` 4.3)가 붙는다(2026-12-05). 메인 대화에는 나타나지 않는다.
 4. runner가 worker의 보고를 stdout에 쓰고 끝난다. `success`는 0, `failed`는 1, `blocked`는 2다.
 
 | 지키는 것 | 어떻게 |

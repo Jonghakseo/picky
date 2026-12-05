@@ -67,7 +67,42 @@ export function createPickyInboxExtension(access: InboxAccess, sessionId: string
 
 export function createPickyInboxTools(access: InboxAccess, sessionId: string, now: () => number = Date.now): ToolDefinition[] {
   const isMain = sessionId === MAIN_AGENT_SESSION_ID;
-  const post = defineTool({
+  return [postTool(access, sessionId, now, isMain), readTool(access, sessionId, {
+    description: READ_DESCRIPTION,
+    promptSnippet: "inbox: list or read the user's Picky inbox items, or mark one handled when the user says so.",
+    parameters: ReadParams,
+  })];
+}
+
+/** Tool names a scheduled job's Task worker has (`runtime/task/worker-inbox.ts`), run by the primary for it. */
+export const SCHEDULED_JOB_INBOX_TOOL_NAMES = ["inbox_post", "inbox"] as const;
+
+const SCHEDULED_READ_DESCRIPTION = [
+  "Read the items this scheduled job posted to the user's Picky inbox on earlier runs: list them, or read one in full.",
+  "Use it to avoid posting what an earlier run already delivered. Other items of the inbox are not shown, and nothing can be marked handled here.",
+].join(" ");
+
+const ScheduledReadParams = Type.Object({
+  action: Type.Union([Type.Literal("list"), Type.Literal("read")]),
+  itemId: Type.Optional(Type.String({ description: "For read. The id from list." })),
+  state: ReadParams.properties.state,
+});
+
+/**
+ * The inbox tools of a scheduled job's run (docs/inbox-plan.md 4.5): `inbox_post` as a Pickle has it, and `inbox` limited to listing
+ * and reading. `access` is the job's (`ScheduledJobInboxAccess`): it posts as the job and shows only the job's own items.
+ */
+export function createScheduledJobInboxTools(access: InboxAccess, now: () => number = Date.now): ToolDefinition[] {
+  const sessionId = "scheduled-job";
+  return [postTool(access, sessionId, now, false), readTool(access, sessionId, {
+    description: SCHEDULED_READ_DESCRIPTION,
+    promptSnippet: "inbox: list or read the items this scheduled job posted on earlier runs.",
+    parameters: ScheduledReadParams,
+  })];
+}
+
+function postTool(access: InboxAccess, sessionId: string, now: () => number, isMain: boolean): ToolDefinition {
+  return defineTool({
     name: "inbox_post",
     label: "Leave in inbox",
     description: POST_DESCRIPTION,
@@ -93,12 +128,15 @@ export function createPickyInboxTools(access: InboxAccess, sessionId: string, no
       };
     },
   });
-  const read = defineTool({
+}
+
+function readTool(access: InboxAccess, sessionId: string, shape: { description: string; promptSnippet: string; parameters: typeof ReadParams | typeof ScheduledReadParams }): ToolDefinition {
+  return defineTool({
     name: "inbox",
     label: "Read inbox",
-    description: READ_DESCRIPTION,
-    promptSnippet: "inbox: list or read the user's Picky inbox items, or mark one handled when the user says so.",
-    parameters: ReadParams,
+    description: shape.description,
+    promptSnippet: shape.promptSnippet,
+    parameters: shape.parameters,
     execute: async (_toolCallId, params) => {
       const input = params as { action: "list" | "read" | "markDone"; itemId?: string; state?: "scheduled" | "new" | "pending" | "done" };
       if (input.action === "list") {
@@ -112,7 +150,6 @@ export function createPickyInboxTools(access: InboxAccess, sessionId: string, no
       return { content: [{ type: "text" as const, text: formatItem(item) }], details };
     },
   });
-  return [post, read];
 }
 
 /** Accepts an id or a `picky://inbox/<id>` link the user pasted, or the `picky://reminder/<id>` form 0.20.7 and 0.20.8-beta.1 copied. */

@@ -355,6 +355,8 @@ export class CompletionLinks {
     if (!parsed.success) return refuse("inboxInvalid", "The inbox request is not valid.");
     const { sessionId, operation } = parsed.data;
     if (entry.child && entry.child.sessionId !== sessionId) return refuse("inboxCallerRejected", "A Pickle's daemon can only use the inbox for its own Pickle.");
+    // Scheduled jobs run in the primary's Task workers; a Pickle's daemon cannot speak for one.
+    if (entry.child && operation.op === "post" && operation.cronJobId !== undefined) return refuse("inboxCallerRejected", "Only the primary can post for a scheduled job.");
     if (!this.options.inbox) return refuse("inboxUnavailable", "The inbox is not available.");
     void this.options.inbox(sessionId, operation).then(
       (result) => { this.write(entry, { type: "completeInboxRequest", requestId, result }); },

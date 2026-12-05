@@ -26,6 +26,11 @@ export interface PickyConnectorsExtensionOptions {
   fetch?: typeof fetch;
   /** Which of the allowed services' tools exist in this session. Default: all of them. */
   allow?: (tool: GoogleToolSpec) => boolean;
+  /**
+   * Nobody is there to answer (a Task worker): a call that would ask the user first is refused instead of asked, whatever dialog
+   * surface the session seems to have.
+   */
+  unattended?: boolean;
 }
 
 export function createPickyConnectorsExtension(access: ConnectorsAccess, options: PickyConnectorsExtensionOptions = {}): InlineExtension {
@@ -48,14 +53,14 @@ export async function registerGoogleTools(pi: Pick<ExtensionAPI, "registerTool" 
     for (const spec of googleToolsForServices(services)) {
       if (registered.has(spec.name) || options.allow?.(spec) === false) continue;
       registered.add(spec.name);
-      pi.registerTool(toTool(spec, access, spec.service === "gmail" ? apis.gmail : apis.workspace));
+      pi.registerTool(toTool(spec, access, spec.service === "gmail" ? apis.gmail : apis.workspace, options.unattended === true));
     }
   };
   await sync();
   pi.on("before_agent_start", async () => { await sync(); return undefined; });
 }
 
-function toTool(spec: GoogleToolSpec, access: ConnectorsAccess, api: GoogleApi): ToolDefinition {
+function toTool(spec: GoogleToolSpec, access: ConnectorsAccess, api: GoogleApi, unattended: boolean): ToolDefinition {
   return defineTool({
     name: spec.name,
     label: spec.label,
@@ -78,6 +83,9 @@ function toTool(spec: GoogleToolSpec, access: ConnectorsAccess, api: GoogleApi):
       }
       // Only Gmail tools carry a confirmation. Whether to ask is the user's setting.
       const mustAsk = spec.confirmation && (spec.service !== "gmail" || confirmGmail);
+      if (mustAsk && unattended) {
+        throw new Error("The user asked Picky to confirm every Gmail action (Hub > Integrations, Gmail card), and nobody is here to confirm during this run. It was not run. Report this as a blocker: a scheduled job can read mail only while that confirmation is off.");
+      }
       if (spec.confirmation && mustAsk && !(await askUserToAllow(ctx, spec.confirmation(params), signal))) {
         return { content: [{ type: "text" as const, text: "The user did not allow this action, so it was not run." }], details: { allowed: false } };
       }

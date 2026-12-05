@@ -32,6 +32,17 @@ export const ENV_TASK_APP_SUPPORT_DIR = "PICKY_TASK_APP_SUPPORT_DIR";
  * Absent when the Task has no Vault (a meeting's Task), and then the tools are not registered.
  */
 export const ENV_TASK_VAULT_KEY = "PICKY_TASK_VAULT_KEY";
+/**
+ * Set to `1` in the worker of a scheduled job's run (`application/scheduled-tasks.ts`), which the user set up to do exactly that
+ * work. Its Google tools then include Gmail's two reading tools, while the user has not asked to confirm every Gmail action
+ * (`worker-google`). Absent in the main agent's and meetings' Tasks.
+ */
+export const ENV_TASK_SCHEDULED_RUN = "PICKY_TASK_SCHEDULED_RUN";
+/**
+ * The worker's proof for its inbox tools (`worker-inbox`, `inbox-calls`): a random key the primary made for this worker process.
+ * Only a scheduled job's run has it; without it the tools are not registered.
+ */
+export const ENV_TASK_INBOX_KEY = "PICKY_TASK_INBOX_KEY";
 
 /**
  * Delegation tools that would spawn another agent layer from inside a Task. Matched case

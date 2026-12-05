@@ -233,6 +233,9 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     // The key is the worker's proof and the arguments can hold a request body; log neither.
     case "runTaskVaultTool":
       return { commandId: command.id, type: command.type, taskId: command.taskId, tool: command.tool };
+    // The key is the worker's proof and the arguments hold what the user is told; log neither.
+    case "runTaskInboxTool":
+      return { commandId: command.id, type: command.type, taskId: command.taskId, tool: command.tool };
     // Memory text is private; log only its shape.
     case "listMemories":
       return { commandId: command.id, type: command.type };
@@ -394,6 +397,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "pluginResourceList": case "pluginResourceOperationCompleted": return pluginResourceEventLogFields(event);
     case "memoryList": case "memoryOperationCompleted": return memoryEventLogFields(event);
     case "connectorList": case "connectorAuthUrlRequested": case "connectorOperationCompleted": case "connectorsChanged": case "connectorAccess": return connectorEventLogFields(event);
+    case "taskInboxToolResult":
     case "taskVaultToolResult": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, textChars: event.text?.length, errorChars: event.errorMessage?.length };
     case "memoryDreamingState": return memoryDreamingEventLogFields(event);
     case "toolHistoryDetailResult": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, status: event.status, textChars: event.text?.length };

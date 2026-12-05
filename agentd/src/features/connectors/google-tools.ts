@@ -488,3 +488,12 @@ export function googleToolsForServices(services: readonly GoogleService[]): Goog
 export function isUnattendedGoogleTool(tool: Pick<GoogleToolSpec, "readOnly" | "service">): boolean {
   return tool.readOnly === true && tool.service !== "gmail";
 }
+
+/**
+ * Whether a tool may run in a scheduled job's run: every tool that only reads, Gmail's search and thread reading included. The user
+ * set the job up to do exactly that work. Mail stays the service the user can ask to confirm call by call; with that on, nobody is
+ * there to answer and the tool refuses when it runs (`registerGoogleTools`'s `unattended`). Writing a draft is never offered.
+ */
+export function isScheduledJobGoogleTool(tool: Pick<GoogleToolSpec, "readOnly">): boolean {
+  return tool.readOnly === true;
+}

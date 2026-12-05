@@ -104,6 +104,53 @@ export class DaemonInboxAccess implements InboxAccess {
   }
 }
 
+/**
+ * The mailbox as one scheduled job's run sees it (docs/inbox-plan.md 4.5). The primary runs the tools of the job's Task worker over
+ * it (`runtime/task/inbox-calls.ts`), after checking that the worker is that job's run in flight. A post is the job's (`cron` source,
+ * so the Hub opens the job and the limits count per job); the list and reads are the job's own earlier items, so a run can tell what
+ * an earlier run already delivered without reading the rest of the user's inbox. Nothing is marked handled: only the user says that.
+ * The session ids the tools pass are ignored: the job is fixed when this object is made.
+ */
+export class ScheduledJobInboxAccess implements InboxAccess {
+  constructor(
+    private readonly jobId: string,
+    private readonly request: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>,
+  ) {}
+
+  async post(_sessionId: string, input: InboxPostInput): Promise<{ item: InboxItem; replaced: boolean }> {
+    const result = await this.request(MAIN_AGENT_SESSION_ID, {
+      op: "post",
+      title: input.title,
+      ...(input.body !== undefined ? { body: input.body } : {}),
+      ...(input.deliverAt !== undefined ? { deliverAt: input.deliverAt } : {}),
+      ...(input.attachments ? { attachments: input.attachments } : {}),
+      ...(input.key !== undefined ? { key: input.key } : {}),
+      cronJobId: this.jobId,
+    });
+    return { item: requireItem(result), replaced: result.replaced === true };
+  }
+
+  async list(_sessionId: string, state?: InboxItemState): Promise<InboxItemSummary[]> {
+    const result = await this.request(MAIN_AGENT_SESSION_ID, { op: "list", ...(state ? { state } : {}) });
+    return (result.items ?? []).filter((item) => this.owns(item));
+  }
+
+  async read(_sessionId: string, itemId: string): Promise<InboxItem> {
+    const item = requireItem(await this.request(MAIN_AGENT_SESSION_ID, { op: "read", itemId }));
+    // The same answer as for an id that does not exist: a run learns nothing about the rest of the inbox.
+    if (!this.owns(item)) throw new InboxRequestError("inboxNotFound", `No inbox item ${itemId} from this scheduled job.`);
+    return item;
+  }
+
+  async markDone(): Promise<InboxItem> {
+    throw new InboxRequestError("inboxInvalid", "A scheduled job's run cannot mark inbox items handled; only the user does.");
+  }
+
+  private owns(item: InboxItemSummary): boolean {
+    return item.source.kind === "cron" && item.source.cronJobId === this.jobId;
+  }
+}
+
 function requireItem(result: InboxAgentResult): InboxItem {
   if (!result.item) throw new InboxRequestError("inboxFailed", "The inbox answered without the item.");
   return result.item;

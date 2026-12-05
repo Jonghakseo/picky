@@ -396,8 +396,9 @@ describe("an agent's inbox request", () => {
 
     ask(child, "r1", "someone-else", { op: "list" });
     ask(child, "r2", "s1", { op: "erase" });
+    ask(child, "r3", "s1", { op: "post", title: "메일 특이사항", cronJobId: "mail-watch" });
 
-    expect(answers(child)).toMatchObject([{ requestId: "r1", errorCode: "inboxCallerRejected" }, { requestId: "r2", errorCode: "inboxInvalid" }]);
+    expect(answers(child)).toMatchObject([{ requestId: "r1", errorCode: "inboxCallerRejected" }, { requestId: "r2", errorCode: "inboxInvalid" }, { requestId: "r3", errorCode: "inboxCallerRejected" }]);
     expect(inbox).not.toHaveBeenCalled();
     links.stop();
   });

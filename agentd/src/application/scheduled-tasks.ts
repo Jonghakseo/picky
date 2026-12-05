@@ -116,6 +116,15 @@ export class ScheduledTaskRunner {
     return await this.wait(record.id, request.jobId, request.timeoutMs ?? SCHEDULED_TASK_TIMEOUT_MS, signal);
   }
 
+  /**
+   * The job whose run in flight is `taskId`, or undefined: another Task, a run that ended, or one the scheduler stopped. The primary
+   * asks before it acts for a worker as that job (its inbox tools, `runtime/task/inbox-calls.ts`).
+   */
+  jobOfRun(taskId: string): string | undefined {
+    for (const [jobId, running] of this.running) if (running === taskId) return jobId;
+    return undefined;
+  }
+
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;

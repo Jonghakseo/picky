@@ -88,6 +88,11 @@ export const InboxAgentOperationSchema = z.discriminatedUnion("op", [
     /** Main agent only: the item reports on this Task, named `taskLabel`. The daemon checked the Task is the main agent's. */
     taskId: z.string().min(1).optional(),
     taskLabel: z.string().optional(),
+    /**
+     * Primary only: the item comes from a run of this scheduled job (`source.kind: "cron"`). The primary checked that the caller is
+     * the Task worker of that job's run in flight (`runtime/task/inbox-calls.ts`). A Pickle's daemon may not send it.
+     */
+    cronJobId: z.string().min(1).max(200).optional(),
   }),
   z.object({ op: z.literal("list"), state: InboxItemStateSchema.optional() }),
   z.object({ op: z.literal("read"), itemId: z.string().min(1) }),

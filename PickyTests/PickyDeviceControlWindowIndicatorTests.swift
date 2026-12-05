@@ -143,6 +143,24 @@ struct PickyDeviceControlWindowIndicatorTests {
         #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: cut, isCut: true, windows: alike) == .ambiguous)
     }
 
+    /// The window server elides the middle of a long window title and adds ` 🔊` while the tab plays sound, so the front
+    /// tab of the e보건소 page and of a playing YouTube video matched no window and lost their marks (2026-12).
+    @Test func aWindowTitleWithItsMiddleElidedOrASoundMarkStillShowsItsTab() {
+        let portal: [PickyDeviceControlTabWindowMatch.Window] = [
+            .init(windowID: 321, title: "신청 현황 및 서비스 선택 > 임신 사전…> 민원서비스 > 공공보건포털 e보건소"),
+            .init(windowID: 1702, title: "𝐏𝐥𝐚𝐲𝐥𝐢𝐬𝐭 댓글 피드백으로 완성된 …immer OST 모음 [4k] - YouTube 🔊"),
+        ]
+        let whole = "신청 현황 및 서비스 선택 > 임신 사전건강관리 지원 > 의료비 지원 > 온라인 보건 서비스 > 민원서비스 > 공공보건포털 e보건소"
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: whole, windows: portal) == .frontTab(windowID: 321))
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: "신청 현황 및 서비스 선택 > 임신 사전건강관리 지원 > 의료비 지원 > 온라인 보건", isCut: true, windows: portal) == .frontTab(windowID: 321))
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: "𝐏𝐥𝐚𝐲𝐥𝐢𝐬𝐭 댓글 피드백으로 완성된 한스 짐머 끝판왕 플리ㅣHans", isCut: true, windows: portal) == .frontTab(windowID: 1702))
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: "Inbox - Mail", windows: [.init(windowID: 4, title: "Inbox - Mail 🔊")]) == .frontTab(windowID: 4))
+        // A page that only begins like the elided window, or ends otherwise, is another tab.
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: "신청 현황 및 서비스 선택 > 임신 사전건강관리 지원 > 기타", windows: portal) == .backgroundTab)
+        // Too short a visible beginning tells nothing about a cut title.
+        #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: "Request a Certificate of Employment · Haneul Sh", isCut: true, windows: [.init(windowID: 5, title: "Request…Workspace")]) == .backgroundTab)
+    }
+
     @Test func twoWindowsShowingTheSameTitleLeaveTheMatchOpenAndUnreadableTitlesTellNothing() {
         let same: [PickyDeviceControlTabWindowMatch.Window] = [.init(windowID: 7, title: "Roadmap"), .init(windowID: 8, title: "Roadmap")]
         #expect(PickyDeviceControlTabWindowMatch.match(pageTitle: "Roadmap", windows: same) == .ambiguous)

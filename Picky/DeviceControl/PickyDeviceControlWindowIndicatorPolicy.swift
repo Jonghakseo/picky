@@ -280,13 +280,36 @@ enum PickyDeviceControlTabWindowMatch {
         guard !page.isEmpty, windows.contains(where: { $0.title != nil }) else { return .unknown }
         let hits = windows.filter { window in
             guard let title = window.title?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
-            if isCut { return title.hasPrefix(page) }
-            return title == page || title.hasPrefix(page + " - ")
+            return [title, withoutAlertIndicator(title)].contains { shows(page, isCut: isCut, windowTitle: $0) }
         }
         switch hits.count {
         case 0: return .backgroundTab
         case 1: return .frontTab(windowID: hits[0].windowID)
         default: return .ambiguous
         }
+    }
+
+    /// The window server gives a long window title with its middle elided (`신청 현황 및 서비스 선택 > 임신 사전…> 민원서비스
+    /// > 공공보건포털 e보건소`, seen 2026-12 on an 80-character Korean title), so a front tab with a long title matched no
+    /// window and lost its mark. Such a title fits when its beginning and end are the page's. A cut page title has no
+    /// end to compare, so its beginning must agree with the window's over at least `elidedHeadMinimum` characters.
+    private static func shows(_ page: String, isCut: Bool, windowTitle title: String) -> Bool {
+        if isCut ? title.hasPrefix(page) : (title == page || title.hasPrefix(page + " - ")) { return true }
+        guard let ellipsis = title.range(of: "…") else { return false }
+        let head = String(title[..<ellipsis.lowerBound]).trimmingCharacters(in: .whitespaces)
+        let tail = String(title[ellipsis.upperBound...]).trimmingCharacters(in: .whitespaces)
+        guard head.count >= elidedHeadMinimum else { return false }
+        if isCut { return page.hasPrefix(head) || head.hasPrefix(page) }
+        return page.hasPrefix(head) && page.hasSuffix(tail)
+    }
+
+    private static let elidedHeadMinimum = 12
+
+    /// Chrome adds an emoji to the window server's title of a window whose front tab plays sound (` 🔊`, seen 2026-12);
+    /// the tab's own title has none.
+    private static func withoutAlertIndicator(_ title: String) -> String {
+        guard let last = title.last, title.dropLast().last == " ",
+              last.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) else { return title }
+        return String(title.dropLast(2))
     }
 }

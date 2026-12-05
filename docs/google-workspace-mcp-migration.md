@@ -1,6 +1,6 @@
 # Google Workspace MCP 의무화 대응
 
-_작성: 2026-11-27. 상태: 분석과 실측(2026-12-05, 4.4). 구현은 아직 시작하지 않았다._
+_작성: 2026-11-27. 상태: 분석과 실측(2026-12-05, 4.4), 실행 계획(6장). 구현은 아직 시작하지 않았다._
 
 Google이 2026-11-24 Workspace MCP 서버 8개를 GA로 내고, Google APIs 약관에 [Workspace AI Tools Addendum](https://workspace.google.com/terms/ai-tools)을 추가했다. 2027-02-01부터 AI 에이전트나 AI 하네스가 Workspace 데이터에 접근하려면 Google MCP 서버나 공식 CLI(`gwscli`)를 거쳐야 한다. Picky의 Google 연결([connectors.md](connectors.md))은 에이전트 도구가 REST를 직접 부르는 구조라서 이 규정에 바로 걸린다.
 
@@ -146,7 +146,7 @@ Hub 캘린더 한 번 열기, 회의 브리핑 한 번, 일반적인 Pickle 작�
 
 번들 client(`czcz-init`)로 배포본과 같은 scope만 승인받아(추가 scope 0개) 실계정에서 `/mcp/v1`의 `tools/call`을 불렀다. 내용은 기록하지 않고 상태와 개수만 봤다. 만든 일정과 임시 파일은 지웠고, 빈 테스트 문서 하나(`Picky MCP scope check ...`)만 Drive에 남겼다.
 
-**먼저 걸린 것: 프로젝트의 MCP 서비스.** `tools/list`는 인증 없이도 성공하지만, `tools/call`은 프로젝트에서 서비스를 켜기 전까지 HTTP 403과 `result.isError: true`("... MCP API has not been used in project ... or it is disabled")로 실패한다. scope 부족과는 다른 오류다. `docsmcp`, `drivemcp`, `calendarmcp`, `sheetsmcp`를 켰다. 켠 직후 몇 분 동안은 같은 403이 간헐적으로 다시 나온다. Gmail용 사용자 client의 프로젝트에도 `gmailmcp.googleapis.com`을 켜야 한다(설정 안내에 넣을 것).
+**먼저 걸린 것: 프로젝트의 MCP 서비스.** `tools/list`는 인증 없이도 성공하지만, `tools/call`은 프로젝트에서 서비스를 켜기 전까지 HTTP 403과 `result.isError: true`("... MCP API has not been used in project ... or it is disabled")로 실패한다. scope 부족과는 다른 오류다. `docsmcp`, `drivemcp`, `calendarmcp`, `sheetsmcp`를 켰다. 켠 직후 몇 분 동안은 같은 403이 간헐적으로 다시 나온다. Gmail용 사용자 client의 프로젝트에도 `gmailmcp.googleapis.com`을 켜야 한다(6.4 단계 7).
 
 **4.1 scope: 지금 scope로 13개 중 Workspace 도구 10개의 대응 호출이 모두 돈다.** `drive.readonly`를 더할 필요가 없으므로 CASA 평가와 scope 재심사도 필요 없다.
 
@@ -165,7 +165,7 @@ Hub 캘린더 한 번 열기, 회의 브리핑 한 번, 일반적인 Pickle 작�
 
 `search_files`의 `query`는 Drive REST의 `q`와 문법이 다르다. 이름은 `name`이 아니라 `title`이고(`title contains '...'`), 검색식 없이 글자만 보내면 HTTP 200에 `result.isError`로 실패한다([문법](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/search_files)). 방금 만든 파일은 검색 색인에 늦게 잡힌다(3개를 만든 직후 `title contains`가 1개만 찾았다).
 
-**Drive MCP는 `drive.file`의 파일 단위 제한을 지키지 않는다.** 같은 토큰으로 REST `files.list`는 Picky가 만든 파일 1개만 보여 주는데, `list_recent_files`는 20개 중 19개, `search_files`는 34개 중 33개가 그 밖의 파일이었다. 그중 하나는 REST `files.get`이 404인데도 `get_file_metadata`와 `read_file_content`가 승인 요청 없이 성공해 내용이 돌아왔다. `/mcp/v1self`도 같다. 즉 MCP로 옮기면 `drive.file` 토큰이 사용자 Drive 전체를 읽는 권한처럼 동작한다. 지금 Picky는 "Picky가 만들거나 사용자가 고른 파일만 보인다"고 약속한다(`google_drive_list_app_files`의 설명, [connectors.md](connectors.md), 동의 화면의 `drive.file` 문구). 전송만 바꾸면 이 약속이 깨지므로 5.5의 결정이 필요하다.
+**Drive MCP는 `drive.file`의 파일 단위 제한을 지키지 않는다.** 같은 토큰으로 REST `files.list`는 Picky가 만든 파일 1개만 보여 주는데, `list_recent_files`는 20개 중 19개, `search_files`는 34개 중 33개가 그 밖의 파일이었다. 그중 하나는 REST `files.get`이 404인데도 `get_file_metadata`와 `read_file_content`가 승인 요청 없이 성공해 내용이 돌아왔다. `/mcp/v1self`도 같다. 즉 MCP로 옮기면 `drive.file` 토큰이 사용자 Drive 전체를 읽는 권한처럼 동작한다. 지금 Picky는 "Picky가 만들거나 사용자가 고른 파일만 보인다"고 약속한다(`google_drive_list_app_files`의 설명, [connectors.md](connectors.md), 동의 화면의 `drive.file` 문구). 전송만 바꾸면 이 약속이 깨진다. 5.5에서 범위를 넓히기로 정했다.
 
 **4.2 elicitation: 직접 구현해야 하고, 구현하면 동작한다.**
 
@@ -176,7 +176,7 @@ Hub 캘린더 한 번 열기, 회의 브리핑 한 번, 일반적인 Pickle 작�
 - 선언하면 읽기에도 승인을 물을 수 있다. `list_recent_files`는 선언 없이 20개를 바로 돌려주고, 선언하면 승인을 먼저 묻는다(선언 없이는 승인 없이 볼 수 있는 부분만 돌려준다는 [가이드](https://developers.google.com/workspace/guides/mcp-elicitation) 설명과 맞는다). 어떤 호출이 물을지는 서버 정책이 매번 정하므로 모든 `tools/call`이 `input_required`를 받을 수 있다고 보고 만든다.
 - 전송 규칙(MCP 2026-07-28, 상태 없는 Streamable HTTP): `initialize` 세션이 없다. 요청마다 `params._meta`에 `protocolVersion`, `clientInfo`, `clientCapabilities`를 넣고, 헤더 `MCP-Protocol-Version: 2026-07-28`, `Mcp-Method: tools/call`, `Mcp-Name: <도구 이름>`을 본문과 같은 값으로 보낸다. 하나라도 빠지면 HTTP 400 `-32020`(Header mismatch)이다. `_meta`와 이 헤더들을 모두 빼면 예전 방식으로 받아 주지만 승인이 필요한 호출은 못 한다.
 
-Pi 내장 MCP 클라이언트는 이 왕복을 모르므로 5.1의 방향(Picky가 직접 부르고 `askUserQuestion`으로 묻기)이 맞다. 사용자에게 물을 수 없는 실행(Task worker, 예약 작업)은 승인이 필요한 호출을 할 수 없다. 지금도 worker에는 읽기 도구만 있으므로 달라지는 것은 없다.
+Pi 내장 MCP 클라이언트는 이 왕복을 모르므로 5.1의 방향(Picky가 직접 부르고 `askUserQuestion`으로 묻기)이 맞다. 사용자에게 물을 수 없는 실행(Task worker, 예약 작업)은 승인이 필요한 호출을 그대로는 할 수 없다. 읽기에도 승인이 필요한 경우가 있어서(아래) worker의 읽기 도구도 영향을 받는다.
 
 **Gmail(같은 날 추가 실측): 초안은 그대로 되고, 읽기는 승인이 있어야 한다.** 사용자 자신의 client("Picky Mac", `czcz-init`)로 `gmail.readonly`, `gmail.compose`만 승인받아 불렀다. 그 프로젝트에 `gmailmcp.googleapis.com`을 켜야 했다.
 
@@ -199,13 +199,13 @@ Pi 내장 MCP 클라이언트는 이 왕복을 모르므로 5.1의 방향(Picky�
 
 따라서 worker도 기능을 선언해 부르면 된다. 사용자가 대화에서 "항상 허용"을 해 둔 도구는 worker에서 바로 돌고, 그렇지 않은 호출은 `input_required`가 돌아오므로 worker는 "대화에서 먼저 허용해야 한다"는 오류로 끝내거나 그 질문을 대화로 올린다(Vault의 `main-question-queue`와 같은 방식). 남의 문서는 선택지가 "이 소유자 항상 허용"이나 "이 파일 항상 허용"이라서, 처음 보는 소유자의 회의 자료는 한 번은 사용자에게 물어야 한다. 승인은 2.4에 적은 대로 사용자가 직접 보거나 철회할 수 없고 90일 뒤 만료되므로, 만료 뒤 예약 작업이 조용히 실패하지 않게 그 오류를 수신함으로 알려야 한다. 이 시험으로 이 계정의 Gmail client에는 `search_threads` 항상 허용이 남아 있다.
 
-**4.3 호출 수: 공용 프로젝트는 한도에 한참 못 미친다.** Cloud console의 Project billing usage(2026-11-04~12-03, 성공한 요청만)에서 `czcz-init`은 30일 동안 Calendar REST 5,130회(하루 평균 171회), Drive 2회, Gmail 66회(이 사용자의 Gmail client가 같은 프로젝트에 있다)였다. Dashboard는 세 서비스 모두 "Low impact", 프로젝트 쿼터 사용 0%로 표시한다. Calendar MCP의 하루 5,000회와 비교하면 지금 사용량의 약 29배 여유다. 단, 하루 최대치는 보지 않았고(평균만), MCP 도구가 여러 요청으로 세어지는 배수도 재지 않았다. 사용자가 늘면 Calendar가 먼저 찬다는 3.3의 판단은 그대로다.
+**4.3 호출 수: 공용 프로젝트는 한도에 한참 못 미친다.** Cloud console의 Project billing usage(2026-11-04~12-03, 성공한 요청만)에서 `czcz-init`은 30일 동안 Calendar REST 5,130회(하루 평균 171회), Drive 2회, Gmail 66회(이 사용자의 Gmail client가 같은 프로젝트에 있다)였다. Dashboard는 세 서비스 모두 "Low impact", 프로젝트 쿼터 사용 0%로 표시한다. Calendar MCP의 하루 5,000회와 비교하면 지금 사용량의 약 29배다. 그런데 이 사용량은 Mac 한두 대의 것이다. 캘린더 동기화를 켠 Mac은 15분마다 일정을 읽어 하루 최대 96회를 쓰므로, 한도는 그런 Mac 약 50대에서 찬다(6.3의 D1). 단, 하루 최대치는 보지 않았고(평균만), MCP 도구가 여러 요청으로 세어지는 배수도 재지 않았다. 사용자가 늘면 Calendar가 먼저 찬다는 3.3의 판단은 그대로다.
 
 **확인하지 못한 것:** Workspace 조직 계정과 관리자 정책(조직 계정이 없다), 남이 만든 일정의 읽기와 참석자 있는 일정 만들기, MCP 요청 배수와 하루 최대 호출 수.
 
 ## 5. 옮기는 방향
 
-### 5.1 도구는 그대로 두고 전송만 바꾼다 (권장)
+### 5.1 도구는 그대로 두고 전송만 바꾼다
 
 `google-tools.ts`의 도구 이름, 설명, 입력 형식은 유지하고, `google-api.ts`의 REST 호출만 Google MCP 서버(streamable HTTP)를 부르는 클라이언트로 바꾼다. 토큰은 지금처럼 `ConnectorsAccess`에서 받는다.
 
@@ -215,6 +215,8 @@ Pi 내장 MCP 클라이언트는 이 왕복을 모르므로 5.1의 방향(Picky�
 - Gmail 실행 전 확인, `<untrusted_google_content>` 래핑, Task worker의 읽기 전용 목록(`worker-google.ts`), 401 재시도와 refresh 규칙을 그대로 쓴다.
 - elicitation을 Picky가 받아 `askUserQuestion`으로 보여 줄 수 있다. 4.2가 막히는 Pi MCP 경로와 달리 이 문제를 Picky 안에서 푼다.
 - MCP 도구가 Picky 도구보다 많아도 모델에는 지금 범위만 보인다. 새 도구는 필요할 때 하나씩 더한다.
+
+4.4의 실측 뒤에도 이 방향은 그대로다. 다만 "전송만"은 아니다. 입력과 결과의 모양이 도구마다 달라서 변환이 필요하고(6.4 단계 3의 표), Drive는 범위가 달라진다(5.5).
 
 Pi 내장 MCP에 Google 서버를 등록하는 방식은 고르지 않는다. elicitation 처리가 없고, Google은 동적 client 등록을 지원하지 않아 Pi의 MCP 로그인을 쓸 수 없으며, 토큰 refresh와 Gmail 확인을 Picky가 잃는다.
 
@@ -228,11 +230,11 @@ Pi 내장 MCP에 Google 서버를 등록하는 방식은 고르지 않는다. el
 
 C는 Google이 새로 낸 "Personal mode onboarding"으로 부담이 줄었다. 본인 계정 전용 client를 앱 심사나 동의 화면 설정 없이 한 화면에서 만들고, API와 MCP 서비스도 함께 켠다. 지금 Gmail 설정 흐름(Desktop client를 손으로 만들고 "확인되지 않은 앱" 경고를 넘김)보다 단계가 적다.
 
-권장 순서: **Gmail 설정을 먼저 Personal mode로 바꾼다.** Gmail은 이미 사용자 client를 쓰므로 바뀌는 범위가 작고, client 재생성이 어차피 필요하다(3.2). 공용 client는 4.3의 호출 수를 본 뒤 A로 버틸 수 있는지 판단한다.
+Gmail은 이미 사용자 client를 쓴다. 4.4에서 기존 client가 그대로 받아들여졌으므로 client를 다시 만들 필요는 없고, 프로젝트에 Gmail MCP 서비스만 켜면 된다(6.4 단계 7). 공용 client는 A로 시작하되, 한도가 사용자 수에 묶여 있으므로(6.3의 D1) 호출을 줄이고 C를 선택 사항으로 준비한다.
 
 ### 5.3 비에이전트 읽기
 
-Hub 캘린더 표시는 MCP로 함께 옮기는 쪽을 권한다. 비에이전트 client를 따로 두면 사용자가 Google 로그인을 두 번 해야 하고, 회의 요약처럼 같은 일정을 모델에 넘기는 경로와 경계가 흐려진다. 4.3에서 Hub 캘린더가 쿼터의 대부분을 쓴다고 나오면 그때 client 분리를 다시 본다.
+Hub 캘린더 표시는 MCP로 함께 옮기는 쪽을 권한다. 단, 초대받은 일정이 Google 승인 없이도 오는지 아직 모른다(6.2의 1). 오지 않는다면 6.3의 D6에서 다시 정한다. 비에이전트 client를 따로 두면 사용자가 Google 로그인을 두 번 해야 하고, 회의 요약처럼 같은 일정을 모델에 넘기는 경로와 경계가 흐려진다. 4.3에서 Hub 캘린더가 쿼터의 대부분을 쓴다고 나오면 그때 client 분리를 다시 본다.
 
 ### 5.4 데이터 보관
 
@@ -261,16 +263,175 @@ Hub 캘린더 표시는 MCP로 함께 옮기는 쪽을 권한다. 비에이전�
 - 내 파일은 승인 없이 읽히고, 남이 가진 파일은 Google이 승인을 묻는다(4.4). Picky가 따로 막지 않는 한 모델은 사용자의 모든 내 파일을 읽을 수 있다.
 - 읽은 파일 내용은 지금처럼 `<untrusted_google_content>`로 감싼다. 5.4의 보관 정리 대상도 그만큼 넓어진다.
 
-## 6. 할 일
+## 6. 실행 계획
 
-| 순서 | 일 | 기한 |
+_2026-12-05 갱신. 4.4의 실측과 5.5의 결정을 반영했다. 아직 아무것도 구현하지 않았다._
+
+### 6.1 목표와 기한
+
+2027-02-01에 Picky의 모든 에이전트 경로가 Google MCP를 거쳐야 한다. Picky는 사용자가 업데이트해야 바뀌므로, 2월 1일에 맞춰 내면 늦다. **stable 릴리즈를 1월 18일 주에 내고**, 남는 2주를 자동 업데이트가 퍼지는 시간과 예비로 쓴다.
+
+옮길 경로는 세 가지다(3.4).
+
+| 경로 | 코드 | 사용자가 앞에 있나 |
 |---|---|---|
-| 1 | 4.1~4.3 실측 스파이크. 2026-12-05에 끝났다(4.4). "항상 허용" 뒤의 동작까지 확인했다 | 12월 초 |
-| 2 | 방향 확정. scope 재심사는 필요 없다(4.4). Drive 범위는 B로 정했다(5.5). worker는 기능을 선언해 부르고, 승인이 없으면 대화로 올린다(4.4) | 실측 직후 |
-| 3 | Gmail 설정을 Personal mode + agent 지정으로 바꾸고, 기존 Gmail 사용자에게 다시 설정을 안내(`needsReauthReason`에 새 사유) | 2027-01 중순 |
-| 4 | `google-api.ts` 전송을 MCP로 교체, elicitation을 `askUserQuestion`으로 연결 | 2027-01 말 |
-| 5 | 연결 해제 때 Google 데이터 정리, 방침 문구 갱신 | 2027-01 말 |
-| 6 | 쿼터 대시보드로 공용 프로젝트 사용량 확인, 등급 결정 | 2027-03 말(과금 전) |
+| 도구 13개 (main agent, Pickle) | `google-tools.ts`, `picky-connectors-extension.ts` | 있다 |
+| 같은 도구의 읽기 전용 부분 (Task worker, 예약 작업) | `runtime/task/worker-google.ts` | 없다 |
+| 캘린더 읽기 (Hub 캘린더, 회의 동기화, 회의 요약) | `google-calendar-events.ts`의 `createMeetingCalendarReader` | 없다 |
+
+### 6.2 구현 전에 확인할 것
+
+4.4에서 보지 못했고, 결과에 따라 설계가 달라지는 것들이다. 1번이 가장 급하다.
+
+| # | 확인할 것 | 왜 | 방법 |
+|---|---|---|---|
+| 1 | **남이 만든 일정(초대받은 일정)이 `list_events`에서 어떻게 오는가** | Gmail은 남이 보낸 메일을 승인 없이는 뺐다. 일정도 그렇다면 Hub 캘린더와 회의 동기화가 초대받은 회의를 못 본다. 이 둘은 물어볼 사용자가 앞에 없다 | 다른 Google 계정에서 이 계정으로 일정을 초대하고, 선언 없이/선언하고 각각 부른다. 두 번째 계정이 필요하다 |
+| 2 | `list_events`가 취소된 일정을 주는가, 반복 일정을 회차별로 펴 주는가 | REST는 `showDeleted`, `singleEvents`로 받는다. MCP 입력에는 둘 다 없다. 회의 동기화는 취소된 일정을 보고 브리핑을 거둔다 | 반복 일정을 만들고 한 회차를 지운 뒤 읽는다 |
+| 3 | `create_event`, `update_event`의 차이 | 알림 기본값이 `ALL`이다(Picky는 "초대 메일을 보내지 않는다"고 약속한다. `notificationLevel: NONE`을 보내야 한다). 시각은 offset 없는 현지 시각과 `timeZone`을 권한다(Picky 도구는 offset 있는 RFC 3339를 받는다). 종일 일정은 날짜가 아니라 `allDay`다 | 테스트 일정으로 각각 부르고 REST로 결과를 읽는다 |
+| 4 | `update_values`가 값을 어떻게 해석하는가 | `valueInputOption`(`USER_ENTERED`/`RAW`) 입력이 없다. 수식은 `update_formulas`가 따로 있다 | `=1+1`, `007`, 날짜를 쓰고 읽는다 |
+| 5 | `read_doc`의 `content`에서 지금과 같은 글(표 포함)을 뽑을 수 있는가 | 지금은 REST 구조에서 문단과 표를 직접 편다 | 표가 있는 문서를 읽어 지금 도구의 결과와 비교한다 |
+| 6 | `create_draft`의 답장 | `threadId`가 아니라 `replyToMessageId`(메시지 id)를 받고, 본문을 원문 뒤에 붙인다고 적혀 있다 | 테스트 스레드에 답장 초안을 만든다 |
+| 7 | `create_file`의 변환 | 기본이 Google 형식으로 변환이다(`text/plain`도 문서가 된다). Picky는 `asGoogleDoc`일 때만 변환한다. `disableConversionToGoogleType`으로 맞춘다 | 두 경우를 만들고 mimeType을 읽는다 |
+| 8 | 거절과 취소의 응답 | "허용 안함", 창 닫기, 7일 지난 `requestState` | 테스트 일정 만들기에 각각 답한다 |
+| 9 | MCP 요청 배수 | Standard 한도는 도구 호출 수가 아니라 요청 수로 센다 | 콘솔의 Project billing usage는 이틀 뒤에 반영된다. 12월 7일 이후 12월 5일의 호출 수와 대조한다 |
+| 10 | 한도 초과(429)와 분당 제한의 응답 | 오류 문구와 재시도 규칙을 정하려면 필요하다 | 문서로 확인하고, 실측은 하지 않는다(공용 프로젝트를 막을 수 있다) |
+
+스파이크에 쓴 스크립트는 `/tmp`에만 있다. 이 단계에서 `tools/google-mcp-spike/`로 옮겨 같은 확인을 다시 돌릴 수 있게 한다(토큰과 내용을 출력하지 않는 지금 규칙을 유지한다).
+
+### 6.3 결정이 필요한 것
+
+| # | 결정 | 선택지와 권고 | 언제까지 |
+|---|---|---|---|
+| D1 | **공용 프로젝트의 쿼터** | 캘린더 동기화를 켠 Mac은 15분마다 일정을 읽는다(`CALENDAR_SYNC_INTERVAL_MS`). 하루 종일 켜 두면 Mac 한 대가 96회다. Calendar MCP는 프로젝트 전체가 하루 5,000회이므로 **그런 Mac 약 50대에서 찬다**(Hub 캘린더와 도구 호출을 빼고도). 선택지: (a) 동기화를 줄인다(간격을 늘리고, 회의가 없는 시간에는 쉬고, Hub 캘린더는 잠깐 캐시) (b) 사용자가 자기 client를 쓰게 한다(5.2 C, Personal mode) (c) Scaled로 올려 Picky가 낸다. 권고: 지금은 (a), 사용자가 늘면 (b)를 선택 사항으로 연다 | 단계 5 전 |
+| D2 | **Gmail 실행 전 확인(Hub 설정)** | Google이 읽기마다 승인을 묻게 되므로 Picky의 확인과 겹친다. 선택지: (a) Picky의 확인을 없앤다 (b) 초안 만들기처럼 Google이 묻지 않는 호출에만 남긴다 (c) 그대로 둔다(두 번 묻는다). 권고: (b) | 단계 3 전 |
+| D3 | **Drive 도구의 모양** (5.5 B의 세부) | (a) `google_drive_list_app_files`를 검색 도구로 바꾸고 읽기 도구를 더한다 (b) 기존 도구는 두고 검색·읽기 도구 둘을 더한다. 권고: (a). 이름과 설명이 실제와 맞아야 한다. Drive의 쓰기(고치기, 휴지통, 공유)는 내놓지 않는다 | 단계 6 전 |
+| D4 | **"항상 허용"** | Google의 선택지를 그대로 보여 준다(가이드의 요구다). 정할 것은 Picky가 권하는지다. 예약 작업이 Gmail을 읽으려면 사용자가 한 번은 "이 도구 항상 허용"을 골라야 한다. 권고: 평소에는 권하지 않고, 예약 작업이 승인 때문에 막혔을 때만 수신함에서 방법을 안내한다 | 단계 4 전 |
+| D5 | **업데이트하지 않은 사용자** | 2월 1일 뒤에도 옛 버전은 REST를 부른다. 공용 client가 제한되면 모든 사용자가 영향을 받는다. 선택지: (a) 릴리즈 노트와 Hub 안내만 (b) 옛 버전의 Google 연결을 끊는 방법을 만든다(지금은 그런 장치가 없다). 권고: (a)로 시작하고, stable 뒤 2주 동안 업데이트 비율을 본다 | stable 전 |
+| D6 | **Hub 캘린더와 회의 동기화** | 6.2의 1번 결과에 달렸다. 초대받은 일정이 승인 없이 오면 그대로 옮긴다. 빠진다면: (a) 대화에서 한 번 "항상 허용"을 받게 하고, 그 전에는 Hub 캘린더에 "Google 승인이 필요해요"를 보인다 (b) Hub 캘린더 표시만 에이전트가 아닌 별도 client로 REST에 남긴다(로그인이 두 번이 된다. 5.3) | 6.2의 1번 직후 |
+
+### 6.4 단계
+
+각 단계는 따로 커밋하고, 앞 단계의 검증이 끝나야 다음으로 간다. 3~7단계 동안은 core 설정 하나(`connectors.googleTransport`: `rest`/`mcp`)로 전송을 고르게 해서, beta에서 켜 보고 문제가 있으면 되돌릴 수 있게 한다. 이 설정은 2월 1일 뒤 REST와 함께 지운다.
+
+**단계 0. 남은 확인과 결정** (12월 6일~12일)
+
+- 6.2의 1~9번을 확인하고 4.4에 적는다. 6.3의 D1~D6을 정한다.
+- 끝: 6.2의 표에 결과가 모두 적혀 있고, 아래 도구 대응표의 "확인 필요"가 없어진다.
+
+**단계 1. MCP 클라이언트** (12월 13일~17일)
+
+- `agentd/src/features/connectors/google-mcp.ts`를 새로 만든다. `GoogleApi`와 같은 방식으로 토큰을 콜백에서 받는다.
+- 4.2의 전송 규칙: 요청마다 `params._meta`(프로토콜 버전, `clientInfo`, 기능 선언), 헤더 `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, 응답은 JSON과 SSE 둘 다 읽는다. 세션은 없다.
+- `Accept-Language`는 사용자의 Picky 언어로 보낸다. agentd에는 지금 이 값을 쓰는 곳이 없으므로, 앱이 도구 호출에 실어 보내는 경로를 정한다.
+- 오류를 나눠서 돌려준다: 401(지금처럼 토큰을 새로 받아 한 번 더), 프로젝트의 서비스가 꺼짐(403 + "has not been used ... or it is disabled"), 승인 필요(`input_required`), 승인을 받을 수 없음(`-32021`), 사용자가 거절, 관리자가 차단, 한도 초과, 도구 오류(`result.isError`).
+- 검증: 4.4에서 본 응답을 `contracts/google-mcp/`에 fixture로 두고(내용은 지어낸 값), 가짜 `fetch`로 각 경우를 지나는 테스트. 실계정은 `tools/google-mcp-spike/`로 한 번.
+
+**단계 2. 승인 왕복** (12월 17일~22일)
+
+- `input_required`가 오면 서버가 준 질문(`title`), 미리보기(`message`, Markdown), 선택지(`enum`과 `enumNames`)를 그대로 `askUserQuestion`에 올리고, 답을 `requestState`와 함께 같은 인자로 다시 보낸다. 최대 3번.
+- 지금의 Gmail 확인(`askUserToAllow`)과 같은 규칙을 따른다: 질문을 띄울 화면이 없거나, 닫히거나, 오류가 나면 허용하지 않는다.
+- 거절하면 도구 결과로 "사용자가 허용하지 않았다. 같은 일을 다른 도구로 다시 시도하지 말라"를 돌려준다. Google 가이드는 이 문장을 시스템 프롬프트에 넣으라고 하지만, 프롬프트를 바꾸지 않으려고 도구 결과에 둔다.
+- 화면: 질문 카드가 Markdown 미리보기와 선택지 네 개까지를 제대로 그리는지 Mac과 휴대폰에서 본다. 제목 줄에는 어느 Google 서비스의 어느 도구인지 보여 준다(새 `presentation` 코드. `connectorGmailSearch`와 같은 자리).
+- 검증: 승인, 거절, 닫기, 화면 없음, 턴 중단을 지나는 테스트. 테스트 일정 만들기를 실제 앱에서 한 번(사용자가 직접).
+
+**단계 3. 도구 옮기기** (12월 22일~1월 2일)
+
+도구의 이름, 설명, 입력은 그대로 두고 `run`만 바꾼다. 읽기부터 옮긴다.
+
+| 순서 | Picky 도구 | MCP 호출 | 맞춰야 할 차이 |
+|---|---|---|---|
+| 1 | `google_docs_read` | Docs `read_doc` | 결과 형식이 다르다. 지금과 같은 글을 뽑는다(확인 필요: 6.2의 5) |
+| 1 | `google_sheets_read_range` | Sheets `get_values` | 결과가 `range`, `values`로 같다 |
+| 2 | `google_calendar_list_calendars` | Calendar `list_calendars` | 결과 필드 이름 |
+| 2 | `google_calendar_list_events` | Calendar `list_events` | `timeMin`/`timeMax`를 `startTime`/`endTime`으로, `query`를 `fullText`로, 정렬은 `orderBy: startTime`. 반복 일정(확인 필요: 6.2의 2). 한 번에 250개까지 |
+| 3 | `google_docs_append_text` | Docs `update_doc` | `insertText` + `endOfSegmentLocation`. 4.4에서 됐다 |
+| 3 | `google_sheets_update_range` | Sheets `update_values` | `valueInputOption`이 없다(확인 필요: 6.2의 4). `RAW`를 못 맞추면 그 입력을 설명에서 뺀다 |
+| 4 | `google_calendar_create_event`, `_update_event` | Calendar `create_event`, `update_event` | `notificationLevel: NONE`, 시각과 종일 일정 변환, 참석자 형식(확인 필요: 6.2의 3). Google이 승인을 묻는다 |
+| 5 | `google_drive_create_file` | Drive `create_file` | `contentMimeType`, 변환 기본값(확인 필요: 6.2의 7) |
+| 5 | `google_drive_list_app_files` | 단계 6에서 바꾼다 | |
+| 6 | `google_gmail_search` | Gmail `search_threads` | 메시지 단위 목록이 스레드 단위가 된다. 최대 50개. 승인 없이 빠진 결과(`omittedContent`)는 "N개가 Google 승인이 없어 빠졌다"로 모델에 알린다 |
+| 6 | `google_gmail_read_thread` | Gmail `get_thread` | `PLAIN_TEXT` 형식. HTML을 직접 벗기는 코드가 필요 없어진다 |
+| 6 | `google_gmail_create_draft` | Gmail `create_draft` | 답장은 `replyToMessageId`(확인 필요: 6.2의 6). `threadId`로는 못 하면 입력이 바뀐다 |
+
+- 결과는 지금처럼 `<untrusted_google_content>`, `<untrusted_email_content>`로 감싼다.
+- 도구 정의가 바뀌는 것(위의 "설명에서 뺀다", "입력이 바뀐다", 단계 6의 Drive)은 **한 릴리즈에 모은다.** 정의가 바뀌면 실행 중인 세션이 프롬프트 캐시를 다시 쓴다.
+- 검증: 도구마다 fixture로 입력 변환과 결과 모양을 보는 테스트(지금의 `google-tools` 테스트 자리). 실계정에서 13개를 한 번씩.
+
+**단계 4. 사용자가 앞에 없는 실행** (1월 2일~8일)
+
+- Task worker와 예약 작업도 기능을 선언하고 부른다. 사용자가 "항상 허용"해 둔 호출은 그대로 돈다(4.4).
+- 승인이 필요하다고 돌아오면:
+  - main agent의 Task: 그 질문을 대화로 올린다. Vault가 쓰는 `main-question-queue`와 같은 길이다(`runtime/task/vault-calls.ts`, `features/task-vault/`가 본보기).
+  - 예약 작업: 실행을 "Google 승인이 필요해서 못 했다"로 끝내고 수신함에 남긴다. 무엇을 허용해야 하는지와, 대화에서 같은 일을 한 번 시키고 "항상 허용"을 고르면 된다는 안내를 적는다(D4).
+  - 회의 자료 Task: 그 자료를 "승인 필요"로 표시하고, 회의 화면에서 사용자가 눌러 다시 읽게 한다. 첫 릴리즈에서는 오류 문구만 내고 이 화면은 뒤로 미룰 수 있다.
+- `isUnattendedGoogleTool`, `isScheduledJobGoogleTool`의 규칙(읽기만, Gmail은 예약 작업만)은 그대로 둔다.
+- 검증: 승인이 저장된 경우와 아닌 경우를 worker에서 지나는 테스트. 예약 작업 하나를 실제로 돌려 수신함 글을 본다.
+
+**단계 5. 캘린더 읽기** (1월 5일~10일, D6에 따라)
+
+- `createMeetingCalendarReader`를 MCP로 옮긴다. 한 번에 250개, 4쪽까지인 지금 한도를 지킨다.
+- 취소된 일정을 못 받는다면(6.2의 2) 회의 동기화가 "목록에서 사라진 일정"을 취소로 보도록 바꾼다. 상태 규칙이 바뀌므로 `contracts/meetings/`의 시나리오를 먼저 더한다.
+- Google 승인이 필요해 일정이 빠진 경우를 `notConnected`와 다른 상태로 Host에 알리고, Hub 캘린더가 그 상태를 보여 준다(프로토콜에 값이 하나 는다: Swift와 TypeScript, fixture를 함께).
+- D1에 따라 호출을 줄인다. 줄인 뒤 Mac 한 대의 하루 호출 수를 세어 4.3에 적는다.
+- 검증: 동기화 시나리오 테스트, 실계정에서 Hub 캘린더와 브리핑 한 번.
+
+**단계 6. Drive 범위 넓히기** (1월 5일~12일, D3에 따라)
+
+- 검색 도구(`search_files`)와 읽기 도구(`read_file_content`)를 낸다. 검색식은 모델이 Drive MCP 문법으로 쓰게 하지 않고, 도구 입력(이름에 들어간 말, 본문에 들어간 말, 종류, 최근 순)을 Picky가 검색식으로 바꾼다. 문법이 REST와 다르고, 틀리면 HTTP 200에 오류로 온다(4.4).
+- 문구를 실제 범위에 맞춘다(`picky-ux-writing` 스킬로, 한국어와 영어 함께):
+  - 도구 설명의 "The tool can later see only files it created or the user chose", "Other Drive files are not visible"
+  - Hub 통합 화면의 Drive 항목 설명(`hub.connectors.google.service.drive.detail` 등)과 연결 확인 문구
+  - `docs/connectors.md`, `docs/user-manual.md`
+  - 개인정보처리방침 `picky-day/src/content/docs/privacy.md`와 `ko/privacy.md`의 "Drive(Picky에서 고르거나 만든 파일만)". 방침의 링크는 그대로이므로 Google 재심사 대상이 아니다. picky.day를 다시 배포한다
+- 이미 연결한 사용자는 다시 로그인하지 않아도 범위가 넓어진다. 업데이트 뒤 처음 한 번, Drive에서 Picky가 볼 수 있는 범위가 바뀌었다고 알린다(Hub 통합 화면의 안내 한 줄).
+- 검증: 검색식 변환 테스트, 실계정에서 내 파일 찾기와 읽기, 남의 파일 읽기(승인 질문).
+
+**단계 7. Gmail 설정 안내** (1월 8일~14일)
+
+- 새 사용자: `PickyGmailSetup`의 단계와 `pickleInstruction`에 Gmail MCP 서비스 켜기와 "Use this client for an AI-powered agent" 선택을 넣는다. Google의 Personal mode 설정 화면(한 화면에서 API, MCP 서비스, client를 만든다)으로 단계를 줄일 수 있는지 본다. 이 계정처럼 프로젝트를 더 만들 수 없는 경우에도 되는지 확인한다.
+- 이미 연결한 사용자: 다시 로그인할 필요는 없다. 프로젝트에서 서비스 하나만 켜면 된다. Gmail 호출이 "서비스가 꺼져 있다"로 실패하면 Gmail 카드에 "Google Cloud에서 Gmail MCP를 켜야 해요"와 그 프로젝트의 링크를 보인다(`GmailClientRecord.projectId`가 있다). 카드 상태가 하나 늘므로 프로토콜과 fixture를 함께 고친다. `needsReauthReason`은 쓰지 않는다. 로그인을 다시 시키는 사유가 아니다.
+- 검증: 서비스가 꺼진 응답 fixture로 카드 상태 테스트. 화면은 render gallery로.
+
+**단계 8. 연결 해제 뒤 데이터** (1월 10일~16일, 5.4)
+
+- 연결 해제 때 지울 것을 정하고 만든다: 세션 파일의 Google 도구 결과, 회의 자료 요약 중 Google 링크에서 온 것, Task 세션.
+- Drive 범위가 넓어져서(5.5) 남는 내용도 늘었다. 개인정보처리방침의 "연결 해제와 삭제"를 실제 동작에 맞춘다.
+- memory에 대한 2b의 해석은 이 단계에서 정하지 못하면 "Google 도구 결과는 기억의 원천으로 쓰지 않는다"를 먼저 적용한다.
+
+**단계 9. 내보내기** (1월 12일~2월 1일)
+
+- beta: 단계 3이 끝나면 `mcp`를 고를 수 있는 beta, 단계 7까지 끝나면 `mcp`가 기본인 beta.
+- stable: 1월 18일 주. 릴리즈 노트에 일정 만들기에 Google의 승인 질문이 생긴 것, Drive 범위, Gmail 사용자가 할 일을 적는다.
+- 2월 1일 뒤: `connectors.googleTransport`와 `google-api.ts`의 REST 경로를 지운다. `docs/connectors.md`의 "Google을 MCP로 쓰지 않은 이유"를 고친다.
+- `third-party/watchlist.json`에 MCP 프로토콜 버전(2026-07-28)과 Google의 승인 가이드를 지켜볼 항목으로 넣는다.
+
+**단계 10. 쿼터 등급** (3월 말까지)
+
+- 콘솔의 Dashboard에서 MCP 사용량을 보고 Standard로 버틸지 정한다. 4월 1일부터 한도가 강제되고 Scaled는 첫 요청부터 과금된다.
+
+### 6.5 일정
+
+| 주 | 할 일 |
+|---|---|
+| 12월 6일~12일 | 단계 0: 남은 확인, 결정 |
+| 12월 13일~26일 | 단계 1~3: 클라이언트, 승인 왕복, 읽기 도구. 고를 수 있는 beta |
+| 12월 27일~1월 9일 | 단계 3(쓰기, Gmail), 4, 5, 6 |
+| 1월 10일~16일 | 단계 7, 8. `mcp`가 기본인 beta |
+| 1월 18일 주 | stable |
+| 2월 1일 | Addendum 발효. 그 뒤 REST 제거 |
+| 3월 말 | 단계 10 |
+
+### 6.6 위험
+
+| 위험 | 대비 |
+|---|---|
+| 초대받은 일정이 승인 없이는 빠진다(6.2의 1) | 가장 먼저 확인한다. 빠지면 D6 |
+| 사용자가 늘면 Calendar 한도가 찬다 | D1. 단계 5에서 호출을 줄이고 센다 |
+| 승인 질문이 많아져 쓰기 불편하다 | Google의 "항상 허용" 선택지를 그대로 보여 준다. Gmail은 D2로 이중 질문을 없앤다 |
+| 저장된 승인이 90일 뒤 만료되어 예약 작업이 멈춘다 | 단계 4: 수신함에 이유와 방법을 남긴다 |
+| Google이 MCP 도구나 승인 규칙을 바꾼다(GA 2주째다) | 응답을 fixture로 두고, 스파이크 스크립트로 다시 확인한다. watchlist에 넣는다 |
+| 조직 계정의 관리자 정책을 본 적이 없다 | 관리자 차단 오류를 문구로만 대비한다. 조직 계정 사용자의 제보를 받는다 |
+| 업데이트하지 않은 사용자가 REST를 계속 부른다 | D5 |
 
 ## 7. Picky 밖의 영향
 

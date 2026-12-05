@@ -367,7 +367,7 @@ Open **Vault** (인증 정보) in Hub to keep web logins and API tokens for Pick
 
 Each item has an optional **Purpose** (용도): a sentence or two on what it is for or when to use it, up to 200 characters. Picky and Pickles are shown the purposes at every turn, so they can pick the right item without you naming it. It is not a secret; never put the token or password in it. You can also tell Picky what an item is for and it will write the purpose for you.
 
-Ask for the work and name the item, for example “use the reporting token to fetch this month's totals.” The main agent's Tasks can use API tokens for requests and commands, with questions shown in the main conversation and the Task's name in the use record. Tasks cannot fill web logins or register OTPs.
+Ask for the work and name the item, for example “use the reporting token to fetch this month's totals.” The main agent's Tasks and scheduled jobs that run while Picky is open can use API tokens for requests and commands, with questions shown in the main conversation and the Task's name (a scheduled job's id) in the use record. Tasks cannot fill web logins or register OTPs.
 
 #### Choose what happens before use
 
@@ -375,7 +375,9 @@ Each item has an on/off switch, a choice of who may use it (the main agent, Pick
 
 - **Notify, then use unless stopped** is the default for a manually added item, with a 5-second countdown (3 or 10 seconds are the other choices). Choose **Cancel use** on the notice card before time is up, or **Use now** to skip the wait.
 - **Ask before use** waits for you to choose **Allow** or **Deny** in the conversation. You can set a timeout that denies the request if you do not answer. Before allowing, pick how long: **Just this time** (the default), **Keep allowing this Pickle** (a Pickle's request only; lasts until that Pickle is deleted or Picky restarts), or **Always allow (stop asking for this item)**, which changes the item's setting for everyone permitted to use it.
-- **Use without asking** permits immediate use. Scheduled jobs without a screen need this setting; they cannot answer a question or show a countdown.
+- **Use without asking** permits immediate use.
+
+A scheduled job follows each item's own setting. An item set to **Ask before use** is asked in the main conversation and must be answered before the job's run time limit (10 minutes unless the job sets one), or the run stops.
 
 Requests the main agent starts from outside text, and Tasks created or instructed by those requests, ask each time regardless of the item's setting. An item's details show its use history and let you revoke remembered allowances. These controls govern Picky's normal tool path; they do not isolate credentials from programs running as your Mac user. The local CLI can change use settings too.
 
@@ -878,7 +880,7 @@ Timed options need the delayed action plugin; without it they stay visible but d
 
 The UI chooses the default based on session status. `Option + Return` can force follow-up when available.
 
-With the **Auto delivery** plugin on (Hub > Plugins > Extensions, off by default; its card stays under Recommended while it is on, with **Remove** to turn it off), Picky picks the delivery of a plain send to a working Pickle itself. It reads the message and what the Pickle is doing, and then sends guidance for the current task as a steer, holds a later request back as a follow-up, or stops the task and delivers the message right away when the task is going the wrong way. A reply that is being written stops at once; tools that are running get 10 seconds from when they started, unless the message says the running step must not finish. A stop leaves the line "Stopped the task to deliver your message" in the conversation. The decision takes about a second, and a follow-up you choose with `Option + Return` is never changed. The model that decides is the Fast task level's unless you choose one in Settings > Models > **Message auto delivery**.
+With the **Auto delivery** plugin on (Hub > Plugins > Extensions, off by default; its card stays under Recommended while it is on, with **Remove** to turn it off), Picky picks the delivery of a plain send to a working Pickle itself. It reads the message and what the Pickle is doing, and then sends guidance for the current task as a steer, or stops the task and delivers the message right away when the task is going the wrong way. A reply that is being written stops at once; tools that are running get 10 seconds from when they started, unless the message says the running step must not finish. A stop leaves the line "Stopped the task to deliver your message" in the conversation. The decision takes about a second. Auto delivery never holds a message until the task ends; only you choose that, as a follow-up with `Option + Return`, and it is never changed. The model that decides is the Fast task level's unless you choose one in Settings > Models > **Message auto delivery**.
 
 ### 8.5 Bash execution mode
 

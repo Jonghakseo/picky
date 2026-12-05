@@ -198,6 +198,35 @@ describe("curated package duplicate protection", () => {
     });
   });
 
+  // The Korean and English editions carry the same six skill names, so one hides the other when both load.
+  it("blocks installing one language edition of rigorous-engineering next to the other and offers removing it", async () => {
+    const korean = "npm:@ryan_nookpi/pi-skill-rigorous-engineering-ko";
+    const english = "npm:@ryan_nookpi/pi-skill-rigorous-engineering-en";
+    const skills = ["engineering-principles", "bug-fix", "refactor", "perf", "architect", "blast-radius"];
+    await installNpmPackage(korean, { pi: { skills: skills.map((skill) => `./skills/${skill}`) } }, Object.fromEntries(
+      skills.map((skill) => [`skills/${skill}/SKILL.md`, `---\nname: ${skill}\ndescription: Korean edition\n---\n`]),
+    ));
+    const installed = join(agentDir, "npm", "node_modules", "@ryan_nookpi", "pi-skill-rigorous-engineering-ko");
+
+    const { operations, events, manager } = subject();
+    await operations.runConflictInspection({} as WebSocket, "inspect", [korean, english]);
+    expect(events.at(-1)).toEqual({
+      type: "packageConflicts",
+      commandId: "inspect",
+      conflicts: skills.map((skill) => ({
+        source: english,
+        kind: "skill",
+        name: skill,
+        ownerPath: join(installed, "skills", skill, "SKILL.md"),
+        removal: { kind: "package", source: korean },
+      })),
+    });
+
+    await operations.runOperation({} as WebSocket, "install-english", "install", english);
+    expect(manager.installAndPersist).not.toHaveBeenCalled();
+    expect(events.find((event) => event.requestId === "install-english")).toMatchObject({ ok: false, errorCode: "duplicate" });
+  });
+
   it("fails closed when the duplicate check itself fails", async () => {
     const events: Array<Record<string, unknown>> = [];
     const installAndPersist = vi.fn(async () => {});

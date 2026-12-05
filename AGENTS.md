@@ -107,6 +107,7 @@ When the user asks about a feature, start here before broad searching:
 - App lifecycle / menu bar / permissions: `Picky/PickyApp.swift`, `Picky/App/`, `Picky/Companion/PickyPermissionMonitor.swift`
 - Hub guides feed (bundled GIF/screenshot guides rendered from production components): `runbook/hub-guides.md` (propose → render → user review → commit), `tools/hub-guides/README.md`, `Picky/Hub/Guides/`, `Picky/Resources/hub-guides.json` (generated)
 - Hub settings / prerequisites / plugin + main-agent settings UI: `Picky/Hub/Settings/`, `Picky/Hub/Plugins/`, `Picky/Hub/Pages/PickyHubSettingsPage.swift`
+- Plugin catalog (the recommended plugin cards; a plugin published once per language, such as the rigorous-engineering skills, is offered in the user's language and no other edition is offered once one is installed): `PickyCuratedPlugin.curatedDefaults` in `Picky/Hub/Plugins/CompanionPanelExtensionsView.swift`, `Picky/Hub/Plugins/PickyHubPluginCatalog.swift`, `Picky/Hub/Plugins/PickyPluginLanguageEditions.swift` (which edition is offered), `agentd/src/domain/curated-package-resources.ts` (the tools and skills each package provides, for the duplicate check)
 - Always-on main-agent transcript state: `Picky/MainAgent/PickyMainAgentConversationStore.swift`
 - Settings / default cwd / local paths: `Picky/App/Settings/`, `Picky/App/Settings/PickySettingsStore.swift`
 - Voice / push-to-talk / dictation: `Picky/Companion/CompanionManager.swift`, `Picky/BuddyDictationManager.swift`, `Picky/Companion/Dictation/`

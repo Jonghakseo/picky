@@ -63,7 +63,7 @@ describe("deciding how a message reaches a working Pickle", () => {
 
   it("does not ask the primary from a Pickle's daemon until the primary's settings file says the plugin is on", async () => {
     const prompts: string[] = [];
-    const { routes, root } = await primaryWith(new PickleInputRouteService({ completer: completer("queue", prompts), enabled: () => true }));
+    const { routes, root } = await primaryWith(new PickleInputRouteService({ completer: completer("interrupt", prompts), enabled: () => true }));
     const gated = new GatedPickleInputRoutes(() => pickleAutoRouteEnabled(root), routes);
 
     await expect(gated.suggest("later, add docs", "")).resolves.toEqual({ skipped: "disabled" });
@@ -71,7 +71,7 @@ describe("deciding how a message reaches a working Pickle", () => {
 
     await mkdir(join(root, "Core"), { recursive: true });
     await writeFile(join(root, "Core", "settings.json"), JSON.stringify({ schemaVersion: 1, revision: 1, settings: { "pickleAgent.autoRoute": true } }));
-    await expect(gated.suggest("later, add docs", "")).resolves.toEqual({ route: "queue" });
+    await expect(gated.suggest("later, add docs", "")).resolves.toEqual({ route: "interrupt" });
   });
 });
 

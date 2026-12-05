@@ -23,7 +23,8 @@ EXTENDS Naturals, Sequences, FiniteSets
 CONSTANTS K, N, MAX_T, MODE, SERIAL, STOP_CANCELS
 
 Msgs == 1..K
-Routes == {"steer", "queue", "interrupt", "urgent"}
+\* What auto delivery may decide. A follow-up is never decided: only the user queues one (UserFollowUp).
+Routes == {"steer", "interrupt", "urgent"}
 Takes == MODE = "built"
 Deadlines == MODE # "plan"
 
@@ -143,15 +144,24 @@ Apply(m, r) ==
      IF phase = "idle"
      THEN /\ StartRun(<<m>>, steerQ) /\ ms' = [ms EXCEPT ![m] = "done"]
           /\ UNCHANGED <<followQ, opActive, opSteers, killedShortBatch>>
-     ELSE IF r = "queue"
-       THEN /\ followQ' = Append(followQ, m) /\ ms' = [ms EXCEPT ![m] = "done"]
-            /\ UNCHANGED <<phase, abortSig, steerQ, ctx, opActive, opSteers, killedShortBatch, runAfterStop>>
      ELSE IF ~stopNow
        THEN /\ steerQ' = Append(steerQ, m) /\ ms' = [ms EXCEPT ![m] = "done"]
             /\ UNCHANGED <<phase, abortSig, followQ, ctx, opActive, opSteers, killedShortBatch, runAfterStop>>
      ELSE /\ StopAndDeliver(m, r, steerQ \o <<m>>) /\ ms' = [ms EXCEPT ![m] = "resending"]
           /\ UNCHANGED <<phase, followQ, ctx, runAfterStop>>
   /\ UNCHANGED <<now, batchStart, answered, snapPhase, snapElapsed, stopped, stopVictims, stops>>
+
+\* A follow-up the user chose (Option + Return): it skips auto delivery and goes straight to Pi's follow-up queue.
+UserFollowUp(m) ==
+  /\ ms[m] = "unsent" /\ IF m = 1 THEN TRUE ELSE ms[m-1] # "unsent"
+  /\ phase # "idle" /\ ~abortSig /\ ~opActive
+  /\ followQ' = Append(followQ, m)
+  /\ ms' = [ms EXCEPT ![m] = "done"]
+  /\ route' = [route EXCEPT ![m] = "followUp"]
+  /\ appliedAt' = [appliedAt EXCEPT ![m] = now]
+  /\ stopped' = FALSE
+  /\ UNCHANGED <<phase, abortSig, now, batchStart, steerQ, ctx, answered, snapPhase, snapElapsed, opActive, opSteers,
+                 killedShortBatch, runAfterStop, stopVictims, stops>>
 
 Overdue(m) ==
   /\ Due(m)
@@ -188,7 +198,7 @@ ManualStop ==
 
 Next ==
   \/ TaskStarts \/ StreamAborted \/ StreamToTools \/ StreamFinish \/ ToolBatchEnd \/ Tick
-  \/ \E m \in Msgs : Send(m) \/ Overdue(m)
+  \/ \E m \in Msgs : Send(m) \/ UserFollowUp(m) \/ Overdue(m)
   \/ \E m \in Msgs, r \in Routes : Apply(m, r)
   \/ Resend \/ ManualStop
 
@@ -200,13 +210,13 @@ Pos(m) == CHOOSE i \in DOMAIN ctx : ctx[i] = m /\ \A j \in DOMAIN ctx : ctx[j] =
 \* The model is never given the same message twice.
 NoDuplicate == \A i, j \in DOMAIN ctx : i # j => ctx[i] # ctx[j]
 
-\* Messages are read in the order they were sent. One held back as a follow-up may be passed.
+\* Messages are read in the order they were sent. A follow-up the user chose may be passed.
 OrderKept == \A a, b \in Msgs :
-  (a < b /\ InSeq(a, ctx) /\ InSeq(b, ctx) /\ ~(route[a] = "queue" /\ route[b] # "queue")) => Pos(a) < Pos(b)
+  (a < b /\ InSeq(a, ctx) /\ InSeq(b, ctx) /\ ~(route[a] = "followUp" /\ route[b] # "followUp")) => Pos(a) < Pos(b)
 
 \* A message that asks to be read soon waits at most N, and N more for each earlier steer that may still be queued ahead of
 \* it: sent again, such a steer starts a turn whose first tool batch gets its own N.
-SteersBefore(m) == Cardinality({j \in Msgs : j < m /\ route[j] \notin {"none", "queue"}})
+SteersBefore(m) == Cardinality({j \in Msgs : j < m /\ route[j] \notin {"none", "followUp"}})
 BoundedWait == \A m \in Msgs :
   (route[m] \in {"interrupt", "urgent"} /\ (InSeq(m, steerQ) \/ ms[m] = "resending")) => now - appliedAt[m] <= N * (1 + SteersBefore(m))
 

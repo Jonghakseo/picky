@@ -137,19 +137,11 @@ describe("auto delivery of a message sent to a working Pickle", () => {
     expect(handle.stops).toEqual([]);
   });
 
-  it("holds a later request back as a follow-up", async () => {
-    const { supervisor, router, handle, sessionId } = await workingPickle(sourceOf({ "then write the docs": "queue" }));
-
-    await router.submit(sessionId, "then write the docs");
-
-    await vi.waitFor(() => expect(queued(supervisor, sessionId)).toEqual({ steers: [], followUps: ["then write the docs"] }));
-    expect(handle.stops).toEqual([]);
-  });
-
-  it("stops a reply being written and delivers the message after the steers that were queued, keeping the follow-ups", async () => {
-    const { supervisor, router, handle, sessionId } = await workingPickle(sourceOf({ "use vitest": "steer", "commit when done": "queue", "stop, that is the wrong branch": "interrupt" }));
+  it("stops a reply being written and delivers the message after the steers that were queued, keeping the user's follow-ups", async () => {
+    const { supervisor, router, handle, sessionId } = await workingPickle(sourceOf({ "use vitest": "steer", "stop, that is the wrong branch": "interrupt" }));
     await router.submit(sessionId, "use vitest");
-    await router.submit(sessionId, "commit when done");
+    // A follow-up the user chose (Option + Return) does not go through auto delivery.
+    await supervisor.followUp(sessionId, "commit when done");
     await vi.waitFor(() => expect(queued(supervisor, sessionId).followUps).toEqual(["commit when done"]));
 
     await router.submit(sessionId, "stop, that is the wrong branch");
@@ -267,15 +259,14 @@ describe("auto delivery of a message sent to a working Pickle", () => {
 describe("the decision", () => {
   it("reads the first route word and falls back to a steer", () => {
     expect(parsePickleInputRoute("Interrupt.")).toBe("interrupt");
-    expect(parsePickleInputRoute("queue\nBecause it is a later task")).toBe("queue");
+    // Holding a message back is the user's choice only: a model that answers `queue` gets a steer.
+    expect(parsePickleInputRoute("queue\nBecause it is a later task")).toBe("steer");
     expect(parsePickleInputRoute("I think the user wants to stop")).toBe("steer");
     expect(parsePickleInputRoute("")).toBe("steer");
   });
 
   it.each([
     ["steer", { kind: "tools", batchElapsedMs: 60_000 }, "send"],
-    ["queue", { kind: "responding" }, "followUp"],
-    ["queue", { kind: "idle" }, "send"],
     ["interrupt", { kind: "responding" }, "interruptNow"],
     ["interrupt", { kind: "tools", batchElapsedMs: 9_999 }, "steerWithDeadline"],
     ["interrupt", { kind: "tools", batchElapsedMs: 10_000 }, "interruptNow"],

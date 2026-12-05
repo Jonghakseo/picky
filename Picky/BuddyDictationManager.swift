@@ -49,20 +49,12 @@ enum BuddyDictationSessionEvent: Equatable {
 final class BuddyDictationManager: NSObject, ObservableObject {
     private static let defaultFinalTranscriptFallbackDelaySeconds: TimeInterval = 2.4
     nonisolated static let minimumSubmittedRecordingDurationSeconds: TimeInterval = 1.0
-    private static let recordedAudioPowerHistoryLength = 44
-    private static let recordedAudioPowerHistoryBaselineLevel: CGFloat = 0.02
-    private static let recordedAudioPowerHistorySampleIntervalSeconds: TimeInterval = 0.07
 
     @Published private(set) var isRecordingFromMicrophoneButton = false
     @Published private(set) var isRecordingFromKeyboardShortcut = false
     @Published private(set) var isKeyboardShortcutSessionActiveOrFinalizing = false
     @Published private(set) var isFinalizingTranscript = false
     @Published private(set) var isPreparingToRecord = false
-    @Published private(set) var currentAudioPowerLevel: CGFloat = 0
-    @Published private(set) var recordedAudioPowerHistory = Array(
-        repeating: BuddyDictationManager.recordedAudioPowerHistoryBaselineLevel,
-        count: BuddyDictationManager.recordedAudioPowerHistoryLength
-    )
     @Published private(set) var microphoneButtonRecordingStartedAt: Date?
     @Published private(set) var transcriptionProviderDisplayName = ""
     @Published private(set) var isTranscriptionProviderConfigured = false
@@ -130,7 +122,6 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     /// session that is already recording; the next one picks the new name up.
     private var mainAgentDisplayName = PickyMainAgentNamePolicy.defaultName
     private var mainAgentIdentityCancellable: AnyCancellable?
-    private var lastRecordedAudioPowerSampleDate = Date.distantPast
     private var activePermissionRequestTask: Task<Bool, Never>?
     private let startPreparation: @MainActor () async -> Void
     /// Timestamp of the last completed permission request, used to debounce
@@ -331,14 +322,8 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         isRecordingFromMicrophoneButton = startSource == .microphoneButton
         isRecordingFromKeyboardShortcut = startSource == .keyboardShortcut
         isKeyboardShortcutSessionActiveOrFinalizing = startSource == .keyboardShortcut
-        currentAudioPowerLevel = 0
-        recordedAudioPowerHistory = Array(
-            repeating: Self.recordedAudioPowerHistoryBaselineLevel,
-            count: Self.recordedAudioPowerHistoryLength
-        )
         microphoneButtonRecordingStartedAt = nil
         activeRecordingStartedAt = nil
-        lastRecordedAudioPowerSampleDate = .distantPast
 
         guard !Task.isCancelled, ownsStartRequest(startRequestIdentifier) else {
             print("🎙️ BuddyDictationManager: start cancelled (shortcut released before recording began)")
@@ -568,7 +553,6 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         let installed = PickyTrapObjCException({
             inputNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
                 self?.activeTranscriptionSession?.appendAudioBuffer(buffer)
-                self?.updateAudioPowerLevel(from: buffer)
             }
         }, &trapError)
         if !installed {
@@ -747,14 +731,8 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         isRecordingFromKeyboardShortcut = false
         isKeyboardShortcutSessionActiveOrFinalizing = false
         isFinalizingTranscript = false
-        currentAudioPowerLevel = 0
-        recordedAudioPowerHistory = Array(
-            repeating: Self.recordedAudioPowerHistoryBaselineLevel,
-            count: Self.recordedAudioPowerHistoryLength
-        )
         microphoneButtonRecordingStartedAt = nil
         activeRecordingStartedAt = nil
-        lastRecordedAudioPowerSampleDate = .distantPast
     }
 
     /// Hints the next STT session will start with.
@@ -794,55 +772,6 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         }
 
         return orderedKeyterms
-    }
-
-    private func updateAudioPowerLevel(from audioBuffer: AVAudioPCMBuffer) {
-        guard let channelData = audioBuffer.floatChannelData else { return }
-
-        let channelSamples = channelData[0]
-        let frameCount = Int(audioBuffer.frameLength)
-        guard frameCount > 0 else { return }
-
-        var summedSquares: Float = 0
-        for sampleIndex in 0..<frameCount {
-            let sample = channelSamples[sampleIndex]
-            summedSquares += sample * sample
-        }
-
-        let rootMeanSquare = sqrt(summedSquares / Float(frameCount))
-        let boostedLevel = min(max(rootMeanSquare * 10.2, 0), 1)
-
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-
-            let smoothedAudioPowerLevel = max(
-                CGFloat(boostedLevel),
-                self.currentAudioPowerLevel * 0.72
-            )
-            self.currentAudioPowerLevel = smoothedAudioPowerLevel
-
-            let now = Date()
-            if now.timeIntervalSince(self.lastRecordedAudioPowerSampleDate)
-                >= Self.recordedAudioPowerHistorySampleIntervalSeconds {
-                self.lastRecordedAudioPowerSampleDate = now
-                self.appendRecordedAudioPowerSample(
-                    max(CGFloat(boostedLevel), Self.recordedAudioPowerHistoryBaselineLevel)
-                )
-            }
-        }
-    }
-
-    private func appendRecordedAudioPowerSample(_ audioPowerSample: CGFloat) {
-        var updatedRecordedAudioPowerHistory = recordedAudioPowerHistory
-        updatedRecordedAudioPowerHistory.append(audioPowerSample)
-
-        if updatedRecordedAudioPowerHistory.count > Self.recordedAudioPowerHistoryLength {
-            updatedRecordedAudioPowerHistory.removeFirst(
-                updatedRecordedAudioPowerHistory.count - Self.recordedAudioPowerHistoryLength
-            )
-        }
-
-        recordedAudioPowerHistory = updatedRecordedAudioPowerHistory
     }
 
     private func requestMicrophoneAndSpeechPermissionsIfNeeded() async -> Bool {

@@ -74,7 +74,6 @@ final class CompanionManager: ObservableObject {
     @Published private(set) var isSendingDirectMessage = false
     @Published private(set) var isResettingMainAgentSession = false
     @Published private(set) var directMessageError: String?
-    @Published private(set) var currentAudioPowerLevel: CGFloat = 0
     /// Owner of the macOS permission flags. Observe it directly from views;
     /// CompanionManager only reacts to its transitions (event tap, cursor overlay).
     let permissions: PickyPermissionMonitor
@@ -395,7 +394,6 @@ final class CompanionManager: ObservableObject {
     /// session.
     private var activeShortcutCaptureCount: Int = 0
     private var voiceStateCancellable: AnyCancellable?
-    private var audioPowerCancellable: AnyCancellable?
     private var dictationErrorCancellable: AnyCancellable?
     private var settingsChangeCancellable: AnyCancellable?
     private var permissionCancellables = Set<AnyCancellable>()
@@ -518,7 +516,6 @@ final class CompanionManager: ObservableObject {
             permissions.startPolling()
         }
         bindVoiceStateObservation()
-        bindAudioPowerLevel()
         bindDictationErrors()
         bindShortcutTransitions()
         bindQuickInputDoubleTap()
@@ -590,7 +587,6 @@ final class CompanionManager: ObservableObject {
         activeShortcutCaptureCount = 0
         globalPushToTalkShortcutMonitor.isCapturePaused = false
         voiceStateCancellable?.cancel()
-        audioPowerCancellable?.cancel()
         dictationErrorCancellable?.cancel()
         settingsChangeCancellable?.cancel()
         permissionCancellables.removeAll()
@@ -679,14 +675,6 @@ final class CompanionManager: ObservableObject {
         failedQuickInputInkCapture = nil
         inkCaptureCoordinator.cancel()
         overlayVisibility.setLocalReason(.activeInkCapture, visible: false)
-    }
-
-    private func bindAudioPowerLevel() {
-        audioPowerCancellable = buddyDictationManager.$currentAudioPowerLevel
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] powerLevel in
-                self?.currentAudioPowerLevel = powerLevel
-            }
     }
 
     // Internal so tests can exercise production terminal-event teardown without
@@ -1302,7 +1290,7 @@ final class CompanionManager: ObservableObject {
                     inputID: inputID,
                     currentDraftText: "",
                     updateDraftText: { _ in
-                        // Partial transcripts are hidden (waveform-only UI)
+                        // Partial transcripts are hidden (the listening mascot is the only UI)
                     },
                     submitDraftText: { [weak self] finalTranscript in
                         self?.lastTranscript = finalTranscript
@@ -1318,7 +1306,7 @@ final class CompanionManager: ObservableObject {
             // Cancel the pending start task in case the user released the shortcut
             // before the async startPushToTalk had a chance to begin recording.
             // Without this, a quick press-and-release drops the release event and
-            // leaves the waveform overlay stuck on screen indefinitely.
+            // leaves the listening overlay stuck on screen indefinitely.
             PickyAnalytics.trackPushToTalkReleased()
             pendingKeyboardShortcutStartTask?.cancel()
             pendingKeyboardShortcutStartTask = nil

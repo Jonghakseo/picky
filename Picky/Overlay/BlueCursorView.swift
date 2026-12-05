@@ -479,9 +479,9 @@ private struct PickleTargetCursorMascotView: View {
 // SwiftUI view for the blue glowing cursor pointer.
 // Each screen gets its own BlueCursorView. The view checks whether
 // the cursor is currently on THIS screen and only shows the buddy
-// pi icon when it is. During voice interaction, the pi icon is
-// replaced by a waveform (listening), spinner (processing), or
-// streaming text bubble (responding).
+// pi icon when it is. During voice interaction the icon itself
+// changes color and expression (listening, processing), and a
+// streaming text bubble shows the reply (responding).
 struct BlueCursorView: View {
     let screenFrame: CGRect
     let displayID: CGDirectDisplayID

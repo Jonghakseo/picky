@@ -5,3 +5,11 @@ onlyBuiltDependencies:
   - esbuild
 allowBuilds:
   esbuild: true
+
+# Security pins for packages a dependency names at an exact, vulnerable version.
+# Remove an entry once the dependency that pulls it in asks for a fixed version.
+overrides:
+  # @remotion/renderer pins 8.21.0 (pong flood, fixed in 8.23.0)
+  ws: 8.23.1
+  # execa 5.1.1 resolves 7.0.6 (Windows command injection, fixed in 7.1.0)
+  cross-spawn: 7.1.2

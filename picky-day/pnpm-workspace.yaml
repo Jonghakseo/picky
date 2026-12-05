@@ -7,3 +7,9 @@ onlyBuiltDependencies:
 allowBuilds:
   esbuild: true
   workerd: true
+
+# Security pins for packages a dependency names at an exact, vulnerable version.
+# Remove an entry once the dependency that pulls it in asks for a fixed version.
+overrides:
+  # miniflare pins 8.21.0 (pong flood, fixed in 8.23.0)
+  ws: 8.23.1

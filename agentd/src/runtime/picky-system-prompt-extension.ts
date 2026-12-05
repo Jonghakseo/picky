@@ -13,11 +13,15 @@ export const PI_DOCS_SECTION_NAME = "docs";
  * carrying that list as third-party usage: with extra usage off, every request fails with
  * 400 "Third-party apps now draw from your extra usage". Users who connect only through Picky
  * have no Pi to read about, so the section describes the app that runs the agent instead.
+ * Every session Picky runs carries it, so it also holds the one rule for all of them about
+ * mid-turn text: Pickles wrote English working notes beside tool calls (2026-12), which the
+ * conversation shows as messages.
  */
 export const PICKY_RUNTIME_SECTION_TEXT = [
   "This agent runs inside Picky, a macOS app. Picky installs, configures, and updates this runtime and its tools.",
   "When the user asks how Picky itself works, answer from what this session can observe and say when you are not sure.",
   "A `picky://meeting/<id>` link (it may end in `?t=mm:ss`) names a meeting Picky recorded. Read it with `picky meeting-show <link>`, and what was said with `picky meeting-transcript <link>`, which starts at the link's time.",
+  "Any text you write next to a tool call, while you are still working, shows in the user's Picky conversation as a message of its own. Never write working notes there (\"Now click Send.\", \"Fill the other fields first.\"): keep your plan in your thinking and call the tool. Write text before a tool call only when the user has to know or do something now, such as approving a sign-in on their phone, and write it in the user's language.",
 ].join("\n");
 
 /**

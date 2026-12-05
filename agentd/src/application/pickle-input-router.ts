@@ -5,6 +5,7 @@
  *
  * The rules the model checks:
  *   - Decisions are asked for at once, applied one at a time in the order the messages were sent.
+ *   - A follow-up the user chose is never decided, but waits behind earlier messages still waiting for their decision.
  *   - A decision is applied to the turn's state at that moment, never to the state the deciding model was shown.
  *   - A message that should be read soon while tools run goes in as a steer with a deadline: it stops the turn only when the
  *     tool batch has run for the deadline, or a new reply starts while the message is still queued.
@@ -26,6 +27,7 @@ import type { RuntimeEvent } from "../runtime/types.js";
 /** What the router needs of the session supervisor. */
 export interface PickleInputRouterPort {
   steer(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled?: boolean): Promise<PickyAgentSession>;
+  followUp(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled?: boolean): Promise<PickyAgentSession>;
   session(sessionId: string): PickyAgentSession | undefined;
   turnTakesQueuedInput(sessionId: string): boolean;
   /** Stops the turn and hands back the steers that were still queued. `undefined`: nothing was stopped. */
@@ -35,6 +37,7 @@ export interface PickleInputRouterPort {
 /** The session supervisor, as far as auto delivery uses it. */
 export interface PickleInputRoutingSupervisor {
   steer(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled?: boolean): Promise<PickyAgentSession>;
+  followUp(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled?: boolean): Promise<PickyAgentSession>;
   get(sessionId: string): PickyAgentSession | undefined;
   abortResponse(sessionId: string, reason?: TurnStopReason): Promise<unknown>;
   queueCommands: {
@@ -47,6 +50,7 @@ export interface PickleInputRoutingSupervisor {
 export function pickleInputRouterPort(supervisor: PickleInputRoutingSupervisor): PickleInputRouterPort {
   return {
     steer: (sessionId, text, context, visualDslEnabled) => supervisor.steer(sessionId, text, context, visualDslEnabled),
+    followUp: (sessionId, text, context, visualDslEnabled) => supervisor.followUp(sessionId, text, context, visualDslEnabled),
     session: (sessionId) => supervisor.get(sessionId),
     turnTakesQueuedInput: (sessionId) => supervisor.queueCommands.turnTakesQueuedInput(sessionId),
     interruptForInput: async (sessionId, requireQueuedItemId) => {
@@ -96,7 +100,8 @@ interface SessionRouting {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-type Decision = PickleInputRoute | "off";
+/** `followUp`: the user chose to send after the task (never a decision of the model). */
+type Decision = PickleInputRoute | "off" | "followUp";
 
 /** Slash commands and `!` shell lines are commands, not messages to weigh. */
 function isCommandInput(text: string): boolean {
@@ -131,17 +136,29 @@ export class PickleInputRouter {
     const weighed = this.port.turnTakesQueuedInput(sessionId) && !isCommandInput(text);
     // Nothing to decide and nothing ahead of it: the plain steer, as without the plugin.
     if (!weighed && routing.held.size === 0) return this.port.steer(sessionId, text, context, visualDslEnabled);
+    return this.hold(sessionId, routing, { text, ...(context ? { context } : {}), visualDslEnabled }, weighed ? this.decide(sessionId, text) : Promise.resolve("off"));
+  }
 
+  /**
+   * A follow-up the user chose. Nothing is decided, but it waits behind messages sent earlier that are still waiting for their
+   * decision: sent at once, a turn that ends in the meantime would read it before them.
+   */
+  async followUp(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled = false): Promise<PickyAgentSession> {
+    const routing = this.sessions.get(sessionId);
+    if (!routing || routing.held.size === 0) return this.port.followUp(sessionId, text, context, visualDslEnabled);
+    return this.hold(sessionId, routing, { text, ...(context ? { context } : {}), visualDslEnabled }, Promise.resolve("followUp"));
+  }
+
+  private async hold(sessionId: string, routing: SessionRouting, input: QueuedInputResend, decision: Promise<Decision>): Promise<PickyAgentSession> {
     let stop: () => void = () => undefined;
     const stopped = new Promise<never>((_resolve, reject) => { stop = () => reject(new PickleInputStoppedError()); });
     stopped.catch(() => undefined);
     const held: HeldInput = { stopped, stop };
     routing.held.add(held);
-    const decision: Promise<Decision> = weighed ? this.decide(sessionId, text) : Promise.resolve("off");
     const applied = routing.chain.then(async () => {
       const route = await Promise.race([decision, stopped]);
       routing.held.delete(held);
-      return this.apply(sessionId, routing, { text, ...(context ? { context } : {}), visualDslEnabled }, route);
+      return this.apply(sessionId, routing, input, route);
     });
     routing.chain = applied.then(() => undefined, () => undefined);
     try {
@@ -228,6 +245,7 @@ export class PickleInputRouter {
 
   private async apply(sessionId: string, routing: SessionRouting, input: QueuedInputResend, decision: Decision): Promise<PickyAgentSession> {
     const phase = this.phase(sessionId, routing);
+    if (decision === "followUp") return this.port.followUp(sessionId, input.text, input.context, input.visualDslEnabled);
     const action = decision === "off" ? "send" : pickleInputRouteAction(decision, phase, this.deadlineMs);
     if (decision !== "off") logAgentd("pickle input route applied", { sessionId, decision, action, phase: phase.kind, batchElapsedMs: phase.kind === "tools" ? phase.batchElapsedMs : undefined });
     if (action === "interruptNow") return this.interrupt(sessionId, routing, input);

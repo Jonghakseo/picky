@@ -217,6 +217,24 @@ describe("auto delivery of a message sent to a working Pickle", () => {
     expect(queued(supervisor, sessionId).steers).toEqual(["first", "second"]);
   });
 
+  it("holds the user's follow-up behind an earlier message still being decided, and queues it at once otherwise", async () => {
+    let answerFirst: (suggestion: PickleInputRouteSuggestion) => void = () => undefined;
+    const first = new Promise<PickleInputRouteSuggestion>((resolve) => { answerFirst = resolve; });
+    const { supervisor, router, sessionId } = await workingPickle(sourceOf({ "use vitest": first }));
+
+    const sentSteer = router.submit(sessionId, "use vitest");
+    const sentFollowUp = router.followUp(sessionId, "then commit");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Queued now, a turn ending before the decision would read the follow-up first.
+    expect(queued(supervisor, sessionId)).toEqual({ steers: [], followUps: [] });
+    answerFirst({ route: "steer" });
+    await Promise.all([sentSteer, sentFollowUp]);
+    await vi.waitFor(() => expect(queued(supervisor, sessionId)).toEqual({ steers: ["use vitest"], followUps: ["then commit"] }));
+
+    await router.followUp(sessionId, "and push");
+    await vi.waitFor(() => expect(queued(supervisor, sessionId).followUps).toEqual(["then commit", "and push"]));
+  });
+
   it("decides by the turn as it is when the answer arrives, not as it was when the message was sent", async () => {
     let answer: (suggestion: PickleInputRouteSuggestion) => void = () => undefined;
     const pending = new Promise<PickleInputRouteSuggestion>((resolve) => { answer = resolve; });

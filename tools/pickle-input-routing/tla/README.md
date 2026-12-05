@@ -5,24 +5,28 @@
 [`docs/pickle-input-routing.md`](../../../docs/pickle-input-routing.md)에 있다.
 
 ```bash
-tools/pickle-input-routing/tla/run.sh                    # 다섯 경우 × 여덟 불변식, 약 10분 (4 workers)
+tools/pickle-input-routing/tla/run.sh                    # 여섯 경우 × 여덟 불변식, 약 6분 (8 workers)
 TLA_CASES=built tools/pickle-input-routing/tla/run.sh    # 구현된 규칙만, 약 1분
 ```
 
 Java 11 이상과 `~/.cache/tla/tla2tools-1.7.4.jar`가 필요하다(`TLA_JAR`로 바꿀 수 있다). 출력은
 `/private/tmp/pickle-input-route-tla`에 남고, 반례의 동작 순서는 그 `.out` 파일의 `State N: <동작` 줄이다.
 
-| 경우 | 뜻 | 결과 (2026-11-27, 메시지 2개, N=2, 시간 5) |
+| 경우 | 뜻 | 결과 (2026-12-05, 메시지 2개, N=2, 시간 5) |
 | --- | --- | --- |
 | `plan` | 첫 기획: 판단 모델이 본 상태에 판단을 적용하고, 판단이 도착한 순서로 적용하고, 그 순간 N 이상 돈 도구만 끊는다 | `OrderKept`, `BoundedWait`, `NoKillShortBatch`, `NoRunAfterStop` 위반 |
 | `deadline` | 적용 순간의 상태를 보고, 마감이 달린 steer로 넣는다. 끊을 때 큐는 그대로 둔다 | `NoDuplicate`, `OrderKept` 위반 |
-| `built` | 구현된 규칙: 끊기 전에 큐의 steer를 꺼내 순서대로 다시 보낸다 | 여덟 불변식 모두 통과 (4,001,648 상태) |
+| `built` | 구현된 규칙: 끊기 전에 큐의 steer를 꺼내 순서대로 다시 보낸다 | 여덟 불변식 모두 통과 (2,389,500 상태) |
 | `built-unordered` | `built`에서 보낸 순서대로 적용하는 규칙을 뺌 | `OrderKept`, `BoundedWait` 위반 |
 | `built-stop-keeps` | `built`에서 정지 버튼이 아직 적용 안 된 메시지를 취소하는 규칙을 뺌 | `NoRunAfterStop` 위반 |
+| `built-followup-skips` | `built`에서 사용자의 후속 요청이 판단을 기다리는 앞선 메시지 뒤에 줄 서는 규칙을 뺌 | `OrderKept` 위반 |
 
-2026-12-05: 자동 전달이 후속 요청(`queue`)을 고르지 않게 바꿨다. 후속 요청은 사용자가 고른 것만 있고, 모델에서는
-판단 없이 바로 후속 큐에 들어가는 `UserFollowUp` 동작이다. 위 표와 아래 상한 결과는 바꾸기 전에 돌린 것이고, 바꾼 모델은
-아직 TLC로 돌리지 않았다(이 Mac에 Java가 없었다).
+2026-12-05: 자동 전달이 후속 요청(`queue`)을 고르지 않게 바꿨다. 후속 요청은 사용자가 고른 것(`UserFollowUp`)만 있다.
+처음에는 판단 없이 바로 후속 큐에 넣었는데, `built`에서 `OrderKept`가 깨졌다: 판단을 기다리는 steer 1 뒤에 사용자가 후속
+요청 2를 보내고, 판단이 오기 전에 턴이 끝나 2를 먼저 읽는다. 그래서 라우터의 `followUp`은 판단을 기다리는 앞선 메시지가
+있으면 그 뒤에 줄을 서고(`FOLLOWUP_WAITS`), 없으면 바로 넣는다. 그 결과가 위 표의 `built`(2,389,500 상태)와
+`built-followup-skips`(줄을 서지 않는 경우, `OrderKept` 위반)다. 표의 다른 줄도 이 날 다시 돌렸다. 아래 상한을 키운 결과는
+바꾸기 전에 돌린 것이다.
 
 반례 요약:
 

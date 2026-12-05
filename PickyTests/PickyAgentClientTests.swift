@@ -73,6 +73,12 @@ private final class ReconnectDelayRecorder {
     func record(_ delay: TimeInterval) { delays.append(delay) }
 }
 
+@MainActor
+private final class ReconnectTestClock {
+    private(set) var uptime: TimeInterval = 0
+    func advance(by seconds: TimeInterval) { uptime += seconds }
+}
+
 private enum EventJSON {
     static func hello() -> String {
         """
@@ -126,7 +132,7 @@ struct PickyAgentClientTests {
         helloThenDrop.enqueue(.failure(URLError(.networkConnectionLost)))
         let recorder = ReconnectDelayRecorder()
         let client = WebSocketPickyAgentClient(
-            configuration: .init(port: 19001, token: "secret", reconnectDelay: 1, maxReconnectDelay: 4),
+            configuration: .init(port: 19001, token: "secret", reconnectDelay: 1, maxReconnectDelay: 4, startupReconnectWindow: 0),
             factory: SequencedWebSocketFactory(tasks: [dropped(), dropped(), dropped(), dropped(), helloThenDrop, dropped()]),
             reconnectSleep: { recorder.record($0) }
         )
@@ -139,6 +145,85 @@ struct PickyAgentClientTests {
 
         // Four drops in a row double up to the cap; the successful hello starts the sequence over.
         #expect(recorder.delays == [1, 2, 4, 4, 1, 2])
+    }
+
+    @Test func reconnectsQuicklyUntilTheFirstHelloThenBacksOff() async throws {
+        func dropped() -> FakeWebSocketTask {
+            let task = FakeWebSocketTask()
+            task.enqueue(.failure(URLError(.cannotConnectToHost)))
+            return task
+        }
+        let helloThenDrop = FakeWebSocketTask()
+        helloThenDrop.enqueue(.success(.string(EventJSON.hello())))
+        helloThenDrop.enqueue(.failure(URLError(.networkConnectionLost)))
+        let recorder = ReconnectDelayRecorder()
+        let client = WebSocketPickyAgentClient(
+            configuration: .init(port: 19001, token: "secret", reconnectDelay: 1, maxReconnectDelay: 4),
+            factory: SequencedWebSocketFactory(tasks: [dropped(), dropped(), dropped(), helloThenDrop, dropped(), dropped()]),
+            reconnectSleep: { recorder.record($0) }
+        )
+
+        await client.connect()
+        try await withPickyTestTimeout("startup reconnect delays") {
+            while recorder.delays.count < 6 { await Task.yield() }
+        }
+        client.disconnect()
+
+        // The Host is not up yet at launch: short waits until the first hello, the usual backoff for every drop after it.
+        #expect(recorder.delays == [0.25, 0.25, 0.25, 1, 2, 4])
+    }
+
+    @Test func aDaemonThatNeverComesUpGetsTheBackoffFromItsFirstStepAfterTheStartupWindow() async throws {
+        func dropped() -> FakeWebSocketTask {
+            let task = FakeWebSocketTask()
+            task.enqueue(.failure(URLError(.cannotConnectToHost)))
+            return task
+        }
+        let recorder = ReconnectDelayRecorder()
+        let clock = ReconnectTestClock()
+        let client = WebSocketPickyAgentClient(
+            configuration: .init(port: 19001, token: "secret", reconnectDelay: 1, maxReconnectDelay: 4, startupReconnectWindow: 1),
+            factory: SequencedWebSocketFactory(tasks: (0..<8).map { _ in dropped() }),
+            // Each wait moves the clock by its own length, so the 1 s window is over after four short waits.
+            reconnectSleep: { delay in
+                recorder.record(delay)
+                clock.advance(by: delay)
+            },
+            uptime: { clock.uptime }
+        )
+
+        await client.connect()
+        try await withPickyTestTimeout("startup window reconnect delays") {
+            while recorder.delays.count < 7 { await Task.yield() }
+        }
+        client.disconnect()
+
+        #expect(Array(recorder.delays.prefix(7)) == [0.25, 0.25, 0.25, 0.25, 1, 2, 4])
+    }
+
+    @Test func connectingAgainAfterAHelloAndADisconnectKeepsTheBackoff() async throws {
+        let hello = FakeWebSocketTask()
+        hello.enqueue(.success(.string(EventJSON.hello())))
+        let dropped = FakeWebSocketTask()
+        dropped.enqueue(.failure(URLError(.cannotConnectToHost)))
+        let recorder = ReconnectDelayRecorder()
+        let client = WebSocketPickyAgentClient(
+            configuration: .init(port: 19001, token: "secret", reconnectDelay: 1, maxReconnectDelay: 4),
+            factory: SequencedWebSocketFactory(tasks: [hello, dropped]),
+            reconnectSleep: { recorder.record($0) }
+        )
+        await client.connect()
+        if case .connected? = try await nextPickyAgentClientEvent(from: client.events) {} else { Issue.record("Expected connected after hello") }
+
+        // The app does this to register again or to reload its sessions; it is not a launch.
+        client.disconnect()
+        await client.connect()
+        try await withPickyTestTimeout("reconnect delay after disconnect") {
+            while recorder.delays.isEmpty { await Task.yield() }
+        }
+        client.disconnect()
+
+        #expect(recorder.delays.first == 1)
     }
 
     @Test func sendWaitsForHelloWhenCommandFollowsConnectImmediately() async throws {

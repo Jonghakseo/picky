@@ -166,6 +166,7 @@ final class PickyToolHistoryViewerModel: ObservableObject {
     private var argumentDetails: [String: PickyToolHistoryDetailModel] = [:]
     private let detailLoader: PickyToolHistoryDetailLoader
     private var updatesSubscription: AnyCancellable?
+    private var entryMemo: PickyToolHistoryEntryMemo
 
     init(title: String, snapshot: PickyToolHistorySnapshot, scope: PickyToolHistoryScope,
          refresh: @escaping () -> PickyToolHistorySnapshot, detailLoader: @escaping PickyToolHistoryDetailLoader) {
@@ -175,7 +176,9 @@ final class PickyToolHistoryViewerModel: ObservableObject {
         self.sessionFilePath = snapshot.sessionFilePath
         self.scope = scope
         self.initialScope = scope
-        let entries = PickyToolHistoryRenderer.entries(from: snapshot.tools, scope: scope)
+        var memo = PickyToolHistoryEntryMemo()
+        let entries = PickyToolHistoryRenderer.entries(from: snapshot.tools, scope: scope, memo: &memo)
+        self.entryMemo = memo
         self.entries = entries
         self.summary = PickyToolHistorySummary(entries: entries)
         self.refresh = refresh
@@ -257,7 +260,7 @@ final class PickyToolHistoryViewerModel: ObservableObject {
     }
 
     private func recompute() {
-        let entries = PickyToolHistoryRenderer.entries(from: tools, scope: scope)
+        let entries = PickyToolHistoryRenderer.entries(from: tools, scope: scope, memo: &entryMemo)
         self.entries = entries
         self.summary = PickyToolHistorySummary(entries: entries)
     }

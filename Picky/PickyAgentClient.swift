@@ -314,6 +314,14 @@ final class WebSocketPickyAgentClient: PickyAgentClient {
         var connectionReadyTimeout: TimeInterval = 5
         /// Ceiling for the reconnect backoff. Never lower than `reconnectDelay`.
         var maxReconnectDelay: TimeInterval = 30
+        /// Wait between attempts until this client's first `hello`. At launch the socket is tried before the Host
+        /// listens and again before the primary is ready; with the backoff alone, the attempt that would have
+        /// connected sat out a 2 s wait, 1.8 s after the primary was ready (measured 2026-12-05). Never longer
+        /// than `reconnectDelay`.
+        var startupReconnectDelay: TimeInterval = 0.25
+        /// How long after the first `connect()` the startup delay is used. A daemon that is still not up by then
+        /// gets the backoff, from its first step. Zero turns the startup delay off.
+        var startupReconnectWindow: TimeInterval = 10
 
         var url: URL {
             var components = URLComponents()
@@ -346,6 +354,12 @@ final class WebSocketPickyAgentClient: PickyAgentClient {
     private var connectAttemptCount = 0
     /// Receive-loop drops since the last `hello`. Drives the reconnect backoff.
     private var consecutiveReconnectFailures = 0
+    /// When this instance first tried to connect, and whether any attempt reached `hello`. Together they say
+    /// whether the app is still starting (see `Configuration.startupReconnectDelay`).
+    private var firstConnectUptime: TimeInterval?
+    private var hasEverReceivedHello = false
+    /// Seconds on a clock that never goes back (the wall clock can, right after boot), read for the startup window only.
+    private let uptime: () -> TimeInterval
     private let reconnectSleep: (TimeInterval) async -> Void
     private let continuation: AsyncStream<PickyClientEvent>.Continuation
     let events: AsyncStream<PickyClientEvent>
@@ -355,11 +369,13 @@ final class WebSocketPickyAgentClient: PickyAgentClient {
         factory: PickyWebSocketTaskMaking = URLSessionPickyWebSocketTaskFactory(),
         reconnectSleep: @escaping (TimeInterval) async -> Void = { delay in
             try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000))
-        }
+        },
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.configuration = configuration
         self.factory = factory
         self.reconnectSleep = reconnectSleep
+        self.uptime = uptime
         var continuation: AsyncStream<PickyClientEvent>.Continuation!
         self.events = AsyncStream { continuation = $0 }
         self.continuation = continuation
@@ -368,6 +384,7 @@ final class WebSocketPickyAgentClient: PickyAgentClient {
     func connect() async {
         guard task == nil else { return }
         connectAttemptCount += 1
+        if firstConnectUptime == nil { firstConnectUptime = uptime() }
         connectStartedAt = Date()
         hasReceivedFirstFrame = false
         pickyAgentClientLog("connecting ws://\(configuration.host):\(configuration.port) attempt=#\(connectAttemptCount)")
@@ -433,6 +450,17 @@ final class WebSocketPickyAgentClient: PickyAgentClient {
         return min(base * pow(2, doublings), ceiling)
     }
 
+    /// The wait before the next attempt while the app is still starting: no `hello` yet on this instance and
+    /// the startup window not over. `nil` afterwards, when the backoff applies.
+    static func startupReconnectDelay(
+        configuration: Configuration,
+        hasEverReceivedHello: Bool,
+        sinceFirstConnect: TimeInterval?
+    ) -> TimeInterval? {
+        guard !hasEverReceivedHello, let sinceFirstConnect, sinceFirstConnect < configuration.startupReconnectWindow else { return nil }
+        return min(max(configuration.startupReconnectDelay, 0), configuration.reconnectDelay)
+    }
+
     private func startReceiveLoop(_ socket: PickyWebSocketTask) {
         receiveLoop?.cancel()
         pickyAgentClientLog("receive loop started awaiting first frame")
@@ -455,13 +483,24 @@ final class WebSocketPickyAgentClient: PickyAgentClient {
                     self.task = nil
                     self.continuation.yield(.disconnected)
                     guard !Task.isCancelled else { return }
-                    let delay = Self.reconnectDelay(
-                        base: self.configuration.reconnectDelay,
-                        maximum: self.configuration.maxReconnectDelay,
-                        consecutiveFailures: self.consecutiveReconnectFailures
+                    let delay: TimeInterval
+                    let startupDelay = Self.startupReconnectDelay(
+                        configuration: self.configuration,
+                        hasEverReceivedHello: self.hasEverReceivedHello,
+                        sinceFirstConnect: self.firstConnectUptime.map { self.uptime() - $0 }
                     )
-                    self.consecutiveReconnectFailures += 1
-                    pickyAgentClientLog("reconnecting in \(delay)s consecutiveFailures=\(self.consecutiveReconnectFailures)")
+                    if let startupDelay {
+                        // Not counted as a failure: when the window ends the backoff starts from its first step.
+                        delay = startupDelay
+                    } else {
+                        delay = Self.reconnectDelay(
+                            base: self.configuration.reconnectDelay,
+                            maximum: self.configuration.maxReconnectDelay,
+                            consecutiveFailures: self.consecutiveReconnectFailures
+                        )
+                        self.consecutiveReconnectFailures += 1
+                    }
+                    pickyAgentClientLog("reconnecting in \(delay)s consecutiveFailures=\(self.consecutiveReconnectFailures) startup=\(startupDelay != nil)")
                     await self.reconnectSleep(delay)
                     if !Task.isCancelled { await self.connect() }
                     return
@@ -508,6 +547,7 @@ final class WebSocketPickyAgentClient: PickyAgentClient {
             let event = try frame.result.get()
             if !connected, case .hello = event.event {
                 connected = true
+                hasEverReceivedHello = true
                 consecutiveReconnectFailures = 0
                 let elapsedMs = connectStartedAt.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1
                 pickyAgentClientLog("connected ws://\(configuration.host):\(configuration.port) elapsedSinceConnectMs=\(elapsedMs)")

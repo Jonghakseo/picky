@@ -6,7 +6,7 @@ import { ANNOTATION_STEP_PATTERN, ANNOTATION_TEXT_MAX_LENGTH } from "./domain/an
 import { PICKY_CLIENT_PROFILES } from "./domain/client-profile.js";
 import { CronSessionDelegateInfoSchema } from "./domain/cron-session-delegate.js";
 import { normalizeMainAgentName } from "./domain/main-agent-name.js";
-import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
+import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema, PickyCliIdentitySchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
 import { PickyGithubActivityReferenceSchema } from "./protocol-github-activity.js";
 import { PickyInboxItemReferenceSchema } from "./protocol-inbox-item.js";
 import { PickyMeetingReferenceSchema } from "./protocol-meeting-reference.js";
@@ -516,21 +516,8 @@ const PickyRenameTitleSchema = z.string()
 // The caller context schema lives in `protocol-base.ts` so feature slices can use it; re-exported for existing importers.
 export { PickyCliCallerContextSchema };
 
-export const PickyCliIdentitySchema = z.object({
-  schemaVersion: z.literal(1),
-  kind: z.enum(["picky", "pickle"]),
-  id: z.string(),
-  name: z.string(),
-  status: z.string(),
-  cwd: z.string().nullable(),
-  createdAt: isoTimestamp.nullable(),
-  group: z.object({ id: z.string(), name: z.string() }).nullable(),
-  /**
-   * The caller's current turn began on the phone (a request that may not drive the Mac's screen, microphone, or windows). Absent otherwise.
-   * The daemon says it for the main agent; the Host adds it for a Pickle, whose input it saw (`host/remote-turn-origins.ts`).
-   */
-  remote: z.literal(true).optional(),
-});
+// Lives in `protocol-base.ts` too: the `picky` CLI reads it on every call and must not build this whole file's schemas for it.
+export { PickyCliIdentitySchema };
 
 export const PickyAgentSessionSchema = z.object({
   id: z.string(),

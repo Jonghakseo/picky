@@ -1,5 +1,7 @@
 import { Command, Option } from "commander";
-import { PickyCliIdentitySchema, type DockGroup, type EventEnvelope, type PickyAgentSession } from "./protocol.js";
+import type { DockGroup, EventEnvelope, PickyAgentSession } from "./protocol.js";
+// Values come from protocol-base: importing protocol.js for one builds every command and event schema on each CLI call.
+import { PickyCliIdentitySchema } from "./protocol-base.js";
 import { loadCliConnection, PickyCliDaemonNotRunningError } from "./cli/connection-loader.js";
 import { readCliCallerContext } from "./cli/caller-context.js";
 import { awaitTerminalAfterAck, matchExternalEntryAck, matchMainReplyForContext, printAck, printWaitResult, type ExternalEntryAck } from "./cli/external-entry.js";

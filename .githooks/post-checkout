@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# A new worktree gets the main checkout's Signing.local.xcconfig as a symlink.
+#
+# The file is git-ignored, so `git worktree add` leaves it behind, and a Debug
+# build from that worktree falls back to ad-hoc signing. Every agent build shares
+# one DerivedData (~/Library/Caches/Picky/AgentDD), so one ad-hoc build from any
+# worktree changes the cdhash of the Picky.app that runs from it: macOS then
+# asks again for every Keychain item (Vault values, API keys) and drops TCC
+# grants. See Signing.xcconfig.
+#
+# Runs only for a fresh checkout (previous HEAD is the null id, which is what
+# `git worktree add` passes) and never fails the checkout.
+
+[[ "${1:-}" =~ ^0+$ ]] || exit 0
+
+{
+  top="$(git rev-parse --show-toplevel)" || exit 0
+  main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+  [[ -n "${main}" && "${main}" != "${top}" ]] || exit 0
+  source_file="${main}/Signing.local.xcconfig"
+  target_file="${top}/Signing.local.xcconfig"
+  if [[ -f "${source_file}" && ! -e "${target_file}" && ! -L "${target_file}" ]]; then
+    ln -s "${source_file}" "${target_file}" && echo "post-checkout: linked Signing.local.xcconfig from ${main}"
+  fi
+} 2>/dev/null
+
+exit 0

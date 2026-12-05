@@ -10,13 +10,21 @@
 // record shared with the signed app at build/dev-signed/export. Signing every
 // Debug build with the same Apple Development certificate gives all local Picky
 // copies one stable certificate-based requirement, and Microphone/Accessibility/
-// Screen Recording grants survive rebuilds.
+// Screen Recording grants survive rebuilds. The same holds for Keychain items
+// (Vault values, API keys): their access lists also name the app by its
+// designated requirement, so an ad-hoc build asks for each item again after
+// every rebuild, and "Always Allow" only lasts across builds once signed.
 //
 // To opt in, create Signing.local.xcconfig (git-ignored) next to this file:
 //
 //   PICKY_CODE_SIGNING_ALLOWED = YES
 //   PICKY_DEVELOPMENT_TEAM = YOURTEAMID
 //   CODE_SIGN_IDENTITY = Apple Development
+//
+// The file is git-ignored, so a new worktree does not have it. The
+// .githooks/post-checkout hook links the main checkout's copy into each new
+// worktree; all of them build into the one shared agent DerivedData, and a
+// single ad-hoc build from any of them would reset those grants.
 //
 // scripts/package-signed-app.sh keeps working either way because command-line
 // build settings override xcconfig values.

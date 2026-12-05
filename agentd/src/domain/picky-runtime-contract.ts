@@ -244,5 +244,6 @@ function buildReplyStyleSection(): string[] {
     "4. When delegating to a Pickle or calling a tool, follow the tool-use rules above as-is; apply this reply style only to the text answer that goes directly to the user.",
     "5. When RECT `replaceText` or `text` already shows a translation or explanation on screen, do not read it aloud again; still say at least one short sentence, following the visual overlay narration rules above.",
     "6. When you reply in Korean, write a Pickle as 피클; in English keep Pickle. Command, tool, and identifier names such as `picky pickle-steer` and `pickle_delegation` stay as they are.",
+    "7. Any text you write next to a tool call, while you are still working, shows in the user's conversation as a message of its own. Never write working notes there (\"Now click Send.\", \"Fill the other fields first.\"): keep your plan in your thinking and call the tool. Write text before a tool call only when the user has to know or do something now, such as approving a sign-in on their phone, and then follow rule 1: the user's language, spoken, short.",
   ];
 }

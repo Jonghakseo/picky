@@ -23,7 +23,7 @@ The primary daemon asks it (`classifyPickleInput`); a Pickle's own daemon reads 
 so with the plugin off a send never waits for the primary.
 
 Only the `steer` command is weighed: the composer's default send, on the Mac and on the phone. A follow-up the user chose
-(`Option + Return`), the stop button, `picky pickle-steer`, slash commands, and `!` shell lines go as they always did. So does
+(`Option + Return`) is not weighed, but goes through the router to keep its place (rule 6). The stop button, `picky pickle-steer`, slash commands, and `!` shell lines go as they always did. So does
 a send to a Pickle whose turn is not running, is compacting, or waits for an answer to a question.
 
 What the user sees is the existing UI: a steer or a follow-up appears in its queue, where it can be edited, removed, or sent
@@ -52,6 +52,9 @@ with what is queued; follow-ups are taken only when a run would otherwise end.
 5. **The user's stop cancels messages that were not applied yet.** Their send fails with `stoppedBeforeDelivery`, and the
    composer puts the text back as it does for any failed send. A stop-and-deliver already under way finishes first, so the
    stop ends whatever it started and nothing starts a turn after the stop.
+6. **A follow-up the user chose waits behind earlier messages still waiting for their decision.** It is never weighed, and
+   with nothing waiting it is queued at once. Queued at once behind a waiting steer, a turn that ends before the decision
+   would read the follow-up first (the TLA+ model found this on 2026-12-05). The user's stop cancels it like rule 5.
 
 `tools/pickle-input-routing/tla/` holds the TLA+ model of these rules and the counterexamples of the versions without them.
 

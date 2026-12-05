@@ -1000,7 +1000,11 @@ export class AgentdServer {
       syncTerminalSession: (cmd) => this.options.supervisor.syncTerminalSession(cmd.sessionId, cmd.baselinePiMessageId),
       setTerminalSessionTailEnabled: (cmd) => this.options.supervisor.setTerminalSessionTailEnabled(cmd.sessionId, cmd.enabled),
       followUp: (cmd) => {
-        return this.options.supervisor.followUp(cmd.sessionId, cmd.text, cmd.context, cmd.visualDslEnabled === true);
+        // Not weighed, but it waits behind earlier messages auto delivery is still deciding, so it is not read before them.
+        const router = this.options.supervisor.runsInChild(cmd.sessionId) ? undefined : this.options.inputRouter;
+        return router
+          ? router.followUp(cmd.sessionId, cmd.text, cmd.context, cmd.visualDslEnabled === true)
+          : this.options.supervisor.followUp(cmd.sessionId, cmd.text, cmd.context, cmd.visualDslEnabled === true);
       },
       steer: (cmd) => {
         // A Pickle that runs in its child has nothing to weigh here; the supervisor refuses it as before.

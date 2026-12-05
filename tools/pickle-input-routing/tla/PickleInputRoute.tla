@@ -17,10 +17,11 @@
      "deadline" + applied to the turn as it is, a steer with a deadline. The turn is stopped with the queue left as it is.
      "built"    as built: + the queued steers are taken out before the stop and sent again in order.
    SERIAL        decisions are applied in the order the messages were sent.
-   STOP_CANCELS  the stop button cancels messages that were not applied yet. *)
+   STOP_CANCELS  the stop button cancels messages that were not applied yet.
+   FOLLOWUP_WAITS  a follow-up the user chose waits behind earlier messages still waiting for their decision. *)
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANTS K, N, MAX_T, MODE, SERIAL, STOP_CANCELS
+CONSTANTS K, N, MAX_T, MODE, SERIAL, STOP_CANCELS, FOLLOWUP_WAITS
 
 Msgs == 1..K
 \* What auto delivery may decide. A follow-up is never decided: only the user queues one (UserFollowUp).
@@ -134,6 +135,7 @@ StopAndDeliver(m, r, first) ==
 
 Apply(m, r) ==
   /\ ms[m] = "held" /\ ~opActive /\ ~abortSig
+  /\ (route[m] = "followUp") = (r = "followUp")
   /\ SERIAL => \A j \in Msgs : j < m => ms[j] # "held"
   /\ route' = [route EXCEPT ![m] = r]
   /\ appliedAt' = [appliedAt EXCEPT ![m] = now]
@@ -144,6 +146,9 @@ Apply(m, r) ==
      IF phase = "idle"
      THEN /\ StartRun(<<m>>, steerQ) /\ ms' = [ms EXCEPT ![m] = "done"]
           /\ UNCHANGED <<followQ, opActive, opSteers, killedShortBatch>>
+     ELSE IF r = "followUp"
+       THEN /\ followQ' = Append(followQ, m) /\ ms' = [ms EXCEPT ![m] = "done"]
+            /\ UNCHANGED <<phase, abortSig, steerQ, ctx, opActive, opSteers, killedShortBatch, runAfterStop>>
      ELSE IF ~stopNow
        THEN /\ steerQ' = Append(steerQ, m) /\ ms' = [ms EXCEPT ![m] = "done"]
             /\ UNCHANGED <<phase, abortSig, followQ, ctx, opActive, opSteers, killedShortBatch, runAfterStop>>
@@ -151,15 +156,19 @@ Apply(m, r) ==
           /\ UNCHANGED <<phase, followQ, ctx, runAfterStop>>
   /\ UNCHANGED <<now, batchStart, answered, snapPhase, snapElapsed, stopped, stopVictims, stops>>
 
-\* A follow-up the user chose (Option + Return): it skips auto delivery and goes straight to Pi's follow-up queue.
+\* A follow-up the user chose (Option + Return). Nothing is decided: with no earlier message waiting for its decision it goes
+\* straight to Pi's follow-up queue; otherwise it is held behind them (FOLLOWUP_WAITS) and applied as a follow-up in turn.
 UserFollowUp(m) ==
   /\ ms[m] = "unsent" /\ IF m = 1 THEN TRUE ELSE ms[m-1] # "unsent"
   /\ phase # "idle" /\ ~abortSig /\ ~opActive
-  /\ followQ' = Append(followQ, m)
-  /\ ms' = [ms EXCEPT ![m] = "done"]
   /\ route' = [route EXCEPT ![m] = "followUp"]
-  /\ appliedAt' = [appliedAt EXCEPT ![m] = now]
   /\ stopped' = FALSE
+  /\ IF FOLLOWUP_WAITS /\ \E j \in Msgs : ms[j] = "held"
+       THEN /\ ms' = [ms EXCEPT ![m] = "held"]
+            /\ UNCHANGED <<followQ, appliedAt>>
+       ELSE /\ followQ' = Append(followQ, m)
+            /\ ms' = [ms EXCEPT ![m] = "done"]
+            /\ appliedAt' = [appliedAt EXCEPT ![m] = now]
   /\ UNCHANGED <<phase, abortSig, now, batchStart, steerQ, ctx, answered, snapPhase, snapElapsed, opActive, opSteers,
                  killedShortBatch, runAfterStop, stopVictims, stops>>
 
@@ -199,7 +208,7 @@ ManualStop ==
 Next ==
   \/ TaskStarts \/ StreamAborted \/ StreamToTools \/ StreamFinish \/ ToolBatchEnd \/ Tick
   \/ \E m \in Msgs : Send(m) \/ UserFollowUp(m) \/ Overdue(m)
-  \/ \E m \in Msgs, r \in Routes : Apply(m, r)
+  \/ \E m \in Msgs, r \in Routes \cup {"followUp"} : Apply(m, r)
   \/ Resend \/ ManualStop
 
 Spec == Init /\ [][Next]_vars

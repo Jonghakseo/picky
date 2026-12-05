@@ -78,7 +78,7 @@ export default defineConfig({
 				{
 					label: "Start",
 					translations: { ko: "시작하기" },
-					items: [{ slug: "download" }, { slug: "docs/getting-started" }],
+					items: [{ slug: "docs/why-picky" }, { slug: "download" }, { slug: "docs/getting-started" }],
 				},
 				{
 					label: "Guides",

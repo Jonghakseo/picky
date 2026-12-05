@@ -72,7 +72,7 @@ GA 서버 기준이다. 출처: 각 서버의 설정 가이드와 [techstackups 
 | client | 상태 | 영향 |
 |---|---|---|
 | 번들 client (`czcz-init`의 `Picky Mac App Connectors`) | 2026-10-31 생성 때 "AI-powered agent"로 지정 | MCP 서버가 받아 준다. 새로 만들 필요 없음 |
-| Gmail용 사용자 자신의 client | `PickyGmailSetup.pickleInstruction`과 Hub 직접 설정 안내에 지정 단계가 없다 | MCP가 `invalid token`으로 거절한다. 이미 연결한 사용자는 client에 지정을 붙이거나, 붙일 수 없으면 새 client를 만들어야 한다 |
+| Gmail용 사용자 자신의 client | `PickyGmailSetup.pickleInstruction`과 Hub 직접 설정 안내에 지정 단계가 없다 | 가이드대로면 MCP가 `invalid token`으로 거절한다. 2026-12-05 실측에서는 지정이 꺼진 client의 토큰도 받았다(4.4). 지정은 안내에 넣되, 기존 사용자에게 꼭 필요한 것은 프로젝트의 `gmailmcp` 활성화다 |
 
 ### 3.3 쿼터
 
@@ -178,7 +178,24 @@ Hub 캘린더 한 번 열기, 회의 브리핑 한 번, 일반적인 Pickle 작�
 
 Pi 내장 MCP 클라이언트는 이 왕복을 모르므로 5.1의 방향(Picky가 직접 부르고 `askUserQuestion`으로 묻기)이 맞다. 사용자에게 물을 수 없는 실행(Task worker, 예약 작업)은 승인이 필요한 호출을 할 수 없다. 지금도 worker에는 읽기 도구만 있으므로 달라지는 것은 없다.
 
-**확인하지 못한 것:** Gmail 3개 도구(사용자 자신의 client가 필요하고, 그 client에 agent 지정과 `gmailmcp` 활성화가 있어야 한다), 다른 사람이 가졌거나 조직 밖과 공유된 문서의 읽기·쓰기 승인, Workspace 조직 계정의 관리자 정책, 4.3의 호출 수(Cloud console의 쿼터 대시보드에서만 볼 수 있다).
+**Gmail(같은 날 추가 실측): 초안은 그대로 되고, 읽기는 승인이 있어야 한다.** 사용자 자신의 client("Picky Mac", `czcz-init`)로 `gmail.readonly`, `gmail.compose`만 승인받아 불렀다. 그 프로젝트에 `gmailmcp.googleapis.com`을 켜야 했다.
+
+| Picky 도구 | MCP 호출 | 결과 |
+|---|---|---|
+| `google_gmail_create_draft` | Gmail `create_draft` | 성공. 승인 요청 없음(선언하든 안 하든) |
+| `google_gmail_search` | Gmail `search_threads` | 선언 없이는 남이 보낸 메일이 결과에서 빠진다(`threads` 0개, `omittedContent`에 `DATA_PROTECTION_POLICY` 3건. `from:me`는 3건 중 1건만 온다). 선언하면 승인을 묻고, 한 번 허용하면 3건이 온다 |
+| `google_gmail_read_thread` | Gmail `get_thread` | 선언 없이는 `-32021`로 막힌다. 선언하면 승인을 묻고, 허용하면 메시지가 온다 |
+
+- 이 client는 콘솔에서 "Use this client for an AI-powered agent"가 꺼져 있는데도 MCP가 토큰을 받았다. 3.2에 적은 `invalid token` 거절은 이 날 관찰되지 않았다. Google 가이드는 여전히 지정을 요구하므로 설정 안내에는 넣는다.
+- Picky의 Gmail 실행 전 확인(Hub 설정)과 Google의 승인이 겹칠 수 있다. 둘 다 켜지면 한 번의 읽기에 두 번 묻는다.
+
+**남이 가진 문서: 읽을 때마다 승인을 묻는다.** 다른 사람이 공유한 Google 문서와 스프레드시트를 id로 읽었다(`read_doc`, `get_spreadsheet`). 선언 없이는 `/mcp/v1`과 `/mcp/v1self` 모두 "requires user confirmation"으로 실패하고, 선언하면 승인을 물은 뒤 내용이 온다. 선택지에 "이 소유자 항상 허용"(문서)이나 "이 파일 항상 허용"(스프레드시트), "이 도구 항상 허용"이 있다. Drive 검색도 같다: `sharedWithMe = true`는 선언 없이 0건이고(빠졌다는 표시도 없다), 선언하면 승인을 묻고 허용하면 5건이 온다. 내가 가졌고 링크로 공유한 파일은 승인 없이 읽힌다. Calendar `list_events`는 9~12월 44건을 승인 없이 돌려줬는데, 남이 만든 일정이 이 계정에 없어서 그 경우는 보지 못했다.
+
+**사용자에게 물을 수 없는 실행이 막힌다.** 지금 Task worker는 회의 자료의 Docs·Sheets 링크를 읽고(`worker-google.ts`), 예약 작업은 Gmail을 읽는다. MCP로 옮기면 동료가 공유한 문서와 받은 메일이 승인 없이는 읽히지 않으므로, 이 두 기능은 그대로는 동작하지 않는다. 사용자가 "항상 허용"을 고른 뒤 선언 없는 호출이 통과하는지는 확인하지 않았다(계정에 남는 승인이라 사용자 결정이 필요하다. 2.4에 적은 대로 사용자가 직접 보거나 철회할 수 없고 90일 뒤 만료된다). 통과한다면 "대화에서 한 번 항상 허용을 받아 두고 worker가 쓴다"가 가능하고, 아니면 worker의 승인 요청을 대화로 올리는 경로(Vault의 `main-question-queue`와 같은 방식)나 가이드의 비동기 승인(`requestState`를 최대 7일 보관했다가 다시 호출)이 필요하다.
+
+**4.3 호출 수: 공용 프로젝트는 한도에 한참 못 미친다.** Cloud console의 Project billing usage(2026-11-04~12-03, 성공한 요청만)에서 `czcz-init`은 30일 동안 Calendar REST 5,130회(하루 평균 171회), Drive 2회, Gmail 66회(이 사용자의 Gmail client가 같은 프로젝트에 있다)였다. Dashboard는 세 서비스 모두 "Low impact", 프로젝트 쿼터 사용 0%로 표시한다. Calendar MCP의 하루 5,000회와 비교하면 지금 사용량의 약 29배 여유다. 단, 하루 최대치는 보지 않았고(평균만), MCP 도구가 여러 요청으로 세어지는 배수도 재지 않았다. 사용자가 늘면 Calendar가 먼저 찬다는 3.3의 판단은 그대로다.
+
+**확인하지 못한 것:** Workspace 조직 계정과 관리자 정책(조직 계정이 없다), 남이 만든 일정의 읽기와 참석자 있는 일정 만들기, "항상 허용" 뒤의 동작, MCP 요청 배수와 하루 최대 호출 수.
 
 ## 5. 옮기는 방향
 
@@ -221,24 +238,29 @@ Hub 캘린더 표시는 MCP로 함께 옮기는 쪽을 권한다. 비에이전�
 
 개인정보처리방침(`picky-day/src/content/docs/privacy.md`와 `ko/`)과 동의 다이얼로그 문구도 바뀐 보관 범위에 맞춘다.
 
-### 5.5 Drive에서 보이는 범위 (결정 필요)
+### 5.5 Drive에서 보이는 범위 (2026-12-05 결정: B)
 
 4.4의 실측대로 Drive MCP는 `drive.file` 토큰으로도 사용자 Drive 전체를 찾고 읽는다. 선택지:
 
 | 선택지 | 내용 | 걸리는 점 |
 |---|---|---|
-| A. Picky가 범위를 지킨다 (권장) | Picky가 만든 파일의 id를 Picky가 기록해 두고, 목록과 읽기를 그 id로 걸러 낸다. Drive MCP의 검색·읽기 도구는 모델에 내놓지 않는다 | 지금 약속과 문구가 그대로다. 다른 기기나 재설치 뒤에는 예전에 만든 파일이 목록에서 빠진다. 사용자가 링크로 준 문서는 지금처럼 Docs·Sheets 도구로 읽는다 |
+| A. Picky가 범위를 지킨다 | Picky가 만든 파일의 id를 Picky가 기록해 두고, 목록과 읽기를 그 id로 걸러 낸다. Drive MCP의 검색·읽기 도구는 모델에 내놓지 않는다 | 지금 약속과 문구가 그대로다. 다른 기기나 재설치 뒤에는 예전에 만든 파일이 목록에서 빠진다. 사용자가 링크로 준 문서는 지금처럼 Docs·Sheets 도구로 읽는다 |
 | B. 범위를 넓힌다 | Drive 검색과 읽기를 새 기능으로 내놓는다 | 도구 설명, 연결 화면 문구, 개인정보처리방침, [connectors.md](connectors.md)를 바꿔야 한다. 동의 화면은 여전히 "이 앱에서 쓴 파일만"이라고 말하므로 사용자가 본 것과 실제가 다르다 |
 | C. 목록 도구를 뺀다 | `google_drive_list_app_files`를 없애고 만들기만 남긴다 | 도구 정의가 바뀐다. 만든 파일을 다시 찾을 수 없다 |
 
-어느 쪽이든 MCP 응답을 그대로 모델에 넘기면 안 된다. Drive가 아닌 서버의 도구(`read_doc` 등)는 지금 REST 도구와 범위가 같다.
+**사용자가 B를 골랐다.** Drive 검색과 읽기를 새 기능으로 내놓는다. 전송을 바꾸는 변경과 함께 해야 할 일:
+
+- `google_drive_list_app_files`의 이름과 설명("Other Drive files are not visible")이 맞지 않게 된다. 검색·읽기 도구로 바꾸거나 새 도구를 더한다. 도구 정의가 바뀌므로 그 릴리즈에서 프롬프트 캐시가 한 번 다시 쓰인다.
+- 연결 화면과 Hub의 Drive 항목 문구, [connectors.md](connectors.md)의 `drive.file` 설명, 개인정보처리방침(`picky-day/src/content/docs/privacy.md`와 `ko/`)을 실제 범위에 맞춘다. Google 동의 화면은 `drive.file`의 문구("이 앱에서 사용하는 파일만")를 그대로 보여 주므로, Picky의 연결 화면이 실제 범위를 말해야 한다.
+- 내 파일은 승인 없이 읽히고, 남이 가진 파일은 Google이 승인을 묻는다(4.4). Picky가 따로 막지 않는 한 모델은 사용자의 모든 내 파일을 읽을 수 있다.
+- 읽은 파일 내용은 지금처럼 `<untrusted_google_content>`로 감싼다. 5.4의 보관 정리 대상도 그만큼 넓어진다.
 
 ## 6. 할 일
 
 | 순서 | 일 | 기한 |
 |---|---|---|
-| 1 | 4.1~4.3 실측 스파이크. 4.1, 4.2는 2026-12-05에 끝났다(4.4). Gmail과 4.3 호출 수가 남았다 | 12월 초 |
-| 2 | 방향 확정. scope 재심사는 필요 없다(4.4). 5.5의 Drive 범위를 정한다 | 실측 직후 |
+| 1 | 4.1~4.3 실측 스파이크. 2026-12-05에 끝났다(4.4). "항상 허용" 뒤 선언 없는 호출이 통과하는지만 남았다 | 12월 초 |
+| 2 | 방향 확정. scope 재심사는 필요 없다(4.4). Drive 범위는 B로 정했다(5.5). worker의 승인 경로를 정한다(4.4) | 실측 직후 |
 | 3 | Gmail 설정을 Personal mode + agent 지정으로 바꾸고, 기존 Gmail 사용자에게 다시 설정을 안내(`needsReauthReason`에 새 사유) | 2027-01 중순 |
 | 4 | `google-api.ts` 전송을 MCP로 교체, elicitation을 `askUserQuestion`으로 연결 | 2027-01 말 |
 | 5 | 연결 해제 때 Google 데이터 정리, 방침 문구 갱신 | 2027-01 말 |

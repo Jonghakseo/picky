@@ -16,6 +16,7 @@ import { PROTOCOL_VERSION, type EventEnvelope, type PickyAgentSession, type Pick
 import { SessionStore } from "../session-store.js";
 import { SessionSupervisor } from "../session-supervisor.js";
 import { PiSdkRuntime } from "./pi-sdk-runtime.js";
+import { parsePiUsageJsonl } from "../application/hub-statistics-service.js";
 import { validatePickyCliContext } from "./picky-cli-context.js";
 import { readCliCallerContext } from "../cli/caller-context.js";
 import type { RuntimeEvent, RuntimeSessionHandle } from "./types.js";
@@ -103,7 +104,7 @@ process.on('SIGTERM', () => {});
 const socket = net.connect(${JSON.stringify(join(root, "child.sock"))});
 socket.on('connect', () => socket.write('ready\\n'));
 socket.on('data', data => {
- if (data.toString().includes('result')) console.log(JSON.stringify({type:'message_end',message:{role:'assistant',content:[{type:'text',text:'W0B_FINITE_CHILD_RESULT'}],stopReason:'stop',usage:{input:0,output:0,cacheRead:0,cacheWrite:0,cost:{total:0}}}}));
+ if (data.toString().includes('result')) console.log(JSON.stringify({type:'message_end',message:{role:'assistant',content:[{type:'text',text:'W0B_FINITE_CHILD_RESULT'}],provider:'w0b-child',model:'child-model',stopReason:'stop',usage:{input:11,output:7,cacheRead:5,cacheWrite:3,totalTokens:26,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}}}));
  if (data.toString().includes('exit')) process.exit(0);
 });
 socket.on('end', () => process.exit(0));
@@ -310,6 +311,13 @@ it("retains a real subagent result until its original child exits, then settles 
   expect(await readFile(join(f.root, "spawns"), "utf8")).toBe("spawn\n");
   expect(JSON.stringify(f.requests.at(-1))).toContain("W0B_FINITE_CHILD_RESULT");
   expect(f.transactions.slice(transactionStart).some(mutations => mutations.some(mutation => mutation.type === "asyncTaskDetailSet") && mutations.some(mutation => mutation.type === "metaPatch" && mutation.patch.status === "completed"))).toBe(true);
+  // The child's usage reaches the Pickle's own Pi transcript through the provider's appendUsage sink, and Hub reads it there.
+  const transcript = after!.piSessionFilePath!;
+  const usageLines = (await readFile(transcript, "utf8")).split("\n").filter(Boolean)
+    .map(line => JSON.parse(line) as Record<string, unknown>).filter(entry => entry.type === "usage");
+  expect(usageLines).toEqual([expect.objectContaining({ type: "usage", kind: "subagent", provider: "w0b-child", model: "child-model", note: "finite" })]);
+  expect(await parsePiUsageJsonl(transcript)).toContainEqual(expect.objectContaining({ provider: "w0b-child", model: "child-model",
+    inputTokens: 11, outputTokens: 7, cacheReadTokens: 5, cacheWriteTokens: 3 }));
   console.log("W0B_LATE_EXIT_TRACE", JSON.stringify({ before, after, transactions: f.transactions }));
 }, 20000);
 

@@ -196,6 +196,8 @@ private final class FakeReportSidePanelHost: PickyReportSidePanelHosting {
         return .presented
     }
 
+    func presentWorkProcess(_ model: PickyWorkProcessPanelModel) -> PickyReportSidePanelOutcome { outcome }
+
     func dismissReport() {
         dismissCount += 1
         presentedReportDocumentID = nil

@@ -61,27 +61,37 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(detail.text.isEmpty)
     }
 
-    @Test func runningTurnOpensItsRunningCallBesideTheCardAndTheWindowWhenThereIsNoRoom() throws {
+    @Test func presenceLineOpensTheRequestsThinkingAndCallsInOrderAndKeepsThinkingTheDaemonDrops() throws {
         let presenter = ToolHistoryCapturePresenter()
         let host = ToolCallPanelHostDouble()
         let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage(), toolHistoryPresenter: presenter)
         viewModel.reportSidePanelHost = host
+        let messages = #"[{"id":"u0","kind":"user_text","createdAt":"2026-08-25T00:00:00.000Z","text":"Earlier"},{"id":"th0","kind":"agent_thinking","createdAt":"2026-08-25T00:00:00.500Z","text":"Old request"},{"id":"u1","kind":"user_text","createdAt":"2026-08-25T00:00:01.000Z","text":"Look into it"},{"id":"th1","kind":"agent_thinking","createdAt":"2026-08-25T00:00:02.000Z","text":"Check the chip first"},{"id":"th2","kind":"agent_thinking","createdAt":"2026-08-25T00:00:05.000Z","text":"Now the daemon"}]"#
+        let tools = #"[{"toolCallId":"old","name":"read","status":"succeeded","startedAt":"2026-08-25T00:00:00.600Z"},{"toolCallId":"call-1","name":"read","status":"succeeded","startedAt":"2026-08-25T00:00:02.000Z"},{"toolCallId":"call-2","name":"bash","status":"succeeded","startedAt":"2026-08-25T00:00:03.000Z"},{"toolCallId":"call-3","name":"bash","status":"running","startedAt":"2026-08-25T00:00:06.000Z"}]"#
         apply(snapshot(sessionID: "calls", title: "Calls", status: .running, revision: 1,
-                       extraProjectionFields: #","piSessionFilePath":"/tmp/calls.jsonl","tools":[{"toolCallId":"call-1","name":"read","status":"succeeded"},{"toolCallId":"call-2","name":"bash","status":"running"},{"toolCallId":"call-3","name":"read","status":"succeeded"}]"#), to: viewModel)
+                       extraProjectionFields: #","piSessionFilePath":"/tmp/calls.jsonl","messages":\#(messages),"tools":\#(tools)"#), to: viewModel)
 
-        viewModel.openLatestToolCallForCurrentTurn(sessionID: "calls")
+        viewModel.openWorkProcessForCurrentTurn(sessionID: "calls")
 
-        let model = try #require(host.models.last)
-        #expect(model.selectedID == "call-2", "The call the turn is running is the one to watch")
-        #expect(model.entries.map(\.id) == ["call-1", "call-2", "call-3"])
+        let model = try #require(host.workProcesses.last)
         #expect(presenter.model == nil)
-        model.selectPrevious()
-        #expect(model.selectedID == "call-1")
-        #expect(!model.canSelectPrevious)
+        #expect(model.timeline.items.map(\.id) == ["thought:th1", "tools:call-1", "thought:th2", "tools:call-3"],
+                "Only the latest request, a thought before the call it led to")
+        #expect(model.timeline.toolCount == 3)
+
+        // The request ends: the daemon drops its thinking messages, and the open panel keeps them.
+        apply(transaction(sessionID: "calls", baseRevision: 1, revision: 2, mutations: #"[{"type":"metaPatch","patch":{"status":"completed"}},{"type":"messageRemove","messageId":"th1"},{"type":"messageRemove","messageId":"th2"}]"#), to: viewModel)
+        #expect(model.timeline.thoughtCount == 2)
+
+        // A tool line opens that call beside the card, among the request's calls.
+        model.openCall("call-2")
+        let calls = try #require(host.models.last)
+        #expect(calls.selectedID == "call-2")
+        #expect(calls.entries.map(\.id) == ["call-1", "call-2", "call-3"])
 
         host.outcome = .noRoom
-        viewModel.openLatestToolCallForCurrentTurn(sessionID: "calls")
-        #expect(host.models.count == 1)
+        viewModel.openWorkProcessForCurrentTurn(sessionID: "calls")
+        #expect(host.workProcesses.count == 1)
         #expect(presenter.model?.entries.map(\.id) == ["call-1", "call-2", "call-3"], "Without room beside the card the window opens")
     }
 
@@ -1774,6 +1784,12 @@ private final class ToolCallPanelHostDouble: PickyReportSidePanelHosting {
     func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome {
         guard outcome == .presented else { return outcome }
         models.append(model)
+        return .presented
+    }
+    private(set) var workProcesses: [PickyWorkProcessPanelModel] = []
+    func presentWorkProcess(_ model: PickyWorkProcessPanelModel) -> PickyReportSidePanelOutcome {
+        guard outcome == .presented else { return outcome }
+        workProcesses.append(model)
         return .presented
     }
     func dismissReport() {}

@@ -94,7 +94,8 @@ protocol PickySessionCommands: AnyObject {
     func openToolCall(sessionID: String, messageID: String, toolCallID: String)
     /// The calls an activity block lists, the same slice `openToolCall` opens.
     func toolCallScope(sessionID: String, messageID: String) -> PickyToolHistoryScope
-    func openLatestToolCallForCurrentTurn(sessionID: String)
+    /// The current request's thinking and tool calls beside the card; the presence line opens it.
+    func openWorkProcessForCurrentTurn(sessionID: String)
     func openReport(sessionID: String, messageID: String) async throws
     func openSubagentRunResponse(sessionID: String, invocationID: String, runId: Int) async throws
     func continueAfterRuntimeFailure(sessionID: String) async throws

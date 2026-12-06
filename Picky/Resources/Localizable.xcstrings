@@ -53684,6 +53684,183 @@
         }
       }
     },
+    "hud.workProcess.title": {
+      "comment": "Work process side panel (current request's thinking and tool calls, opened from the presence line): panel title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work Process"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 과정"
+          }
+        }
+      }
+    },
+    "hud.workProcess.thisRequest": {
+      "comment": "Work process side panel (current request's thinking and tool calls, opened from the presence line): first part of the summary line, before the counts.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This request"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번 요청"
+          }
+        }
+      }
+    },
+    "hud.workProcess.thoughtCount": {
+      "comment": "Work process side panel (current request's thinking and tool calls, opened from the presence line): number of thinking blocks in the summary line.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld thought"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld thoughts"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생각 %lld번"
+          }
+        }
+      }
+    },
+    "hud.workProcess.thinkingAt": {
+      "comment": "Work process side panel (current request's thinking and tool calls, opened from the presence line): label above a finished thinking block. %1$@ is the time it was written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thinking · %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생각 · %1$@"
+          }
+        }
+      }
+    },
+    "hud.workProcess.thinkingLive": {
+      "comment": "Work process side panel (current request's thinking and tool calls, opened from the presence line): label above the thinking block the model is still writing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thinking…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생각 중"
+          }
+        }
+      }
+    },
+    "hud.workProcess.moreTools": {
+      "comment": "Work process side panel (current request's thinking and tool calls, opened from the presence line): folded line standing for tool calls not shown; clicking shows them.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more tool call"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more tool calls"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도구 %lld개 더"
+          }
+        }
+      }
+    },
+    "hud.workProcess.empty.title": {
+      "comment": "Work process side panel (current request's thinking and tool calls, opened from the presence line): empty state title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to show for this request yet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번 요청에는 아직 보여 줄 과정이 없어요"
+          }
+        }
+      }
+    },
+    "hud.workProcess.empty.body": {
+      "comment": "Work process side panel (current request's thinking and tool calls, opened from the presence line): empty state body.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thinking and tool calls appear here as they happen."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생각이나 도구 실행이 시작되면 여기에 쌓여요."
+          }
+        }
+      }
+    },
+    "hud.workProcess.footnote": {
+      "comment": "Work process side panel (current request's thinking and tool calls, opened from the presence line): note under the list about where thinking text comes from.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thinking is shown as the model sent it. Some models send only a summary or leave parts out."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생각은 모델이 보낸 그대로예요. 모델에 따라 요약본만 오거나 일부가 빠질 수 있어요."
+          }
+        }
+      }
+    },
     "hud.workingFolder.chooseOther": {
       "comment": "Primary button: opens the folder picker to continue the Pickle's conversation in an existing folder.",
       "localizations": {

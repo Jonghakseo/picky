@@ -1,6 +1,6 @@
 # 생각 중 칩 → 작업 과정 패널 (제안 목업, 실데이터)
 
-피클 HUD의 presence 칩이 '생각 중'이나 '답 쓰는 중' 계열일 때 누르면, 도구 패널 대신 같은 사이드 패널 자리에 이번 턴의 작업 과정(생각과 도구 호출을 나온 순서대로)을 여는 제안안이다. 앱에는 적용되지 않았다. 현재는 칩이 항상 도구 패널을 열고, 생각 메시지(`.agentThinking`)는 `PickyTurnBodyPolicy`가 대화에서 걸러낸다(`design/proposals/messenger-ux-2026-10.md` §157 결정).
+피클 HUD의 presence 칩을 누르면 칩 문구('생각 중', '답 쓰는 중', '파일 읽는 중' 등)와 상관없이, 도구 패널 대신 같은 사이드 패널 자리에 이번 턴의 작업 과정(생각과 도구 호출을 나온 순서대로)을 여는 제안안이다. 앱에는 적용되지 않았다. 현재는 칩이 항상 도구 패널을 열고, 생각 메시지(`.agentThinking`)는 `PickyTurnBodyPolicy`가 대화에서 걸러낸다(`design/proposals/messenger-ux-2026-10.md` §157 결정).
 
 ## 데이터
 
@@ -16,7 +16,7 @@
 
 - 패널 이름은 '작업 과정'. 생각과 도구가 한 목록에 함께 나오므로 '생각 과정'이라고 부르지 않는다. 헤더는 `PickyToolCallPanelHeader`와 같은 줄(40pt, `PickyReportToolButtonStyle`)이고, 따로 '도구 기록' 버튼을 두지 않는다. 도구 줄을 누르면 그 호출의 상세가, 창 버튼을 누르면 기존 도구 기록 창이 열린다.
 - 생각 블록을 시간 순서로, 블록 사이에 실행된 도구를 한 줄로 끼운다. 연속 도구가 4개 이상이면 앞 2개와 '도구 N개 더'로 접는다.
-- 진행 중 블록은 강조색 막대와 커서로 표시하고, 패널은 아래를 따라간다(정적 렌더라 아래 기준으로 잘라 보여 준다).
+- 진행 중인 항목은 강조색으로 표시한다: 생각 블록은 막대와 커서, 도구 줄은 '실행 중'과 테두리. 패널은 아래를 따라간다(정적 렌더라 아래 기준으로 잘라 보여 준다).
 - production 재사용: `PickyUserBubbleView`, `PickyConversationPresenceRow`, `PickyConversationComposerView`, 사이드 패널 셸, `PickyReportSidePanelLayout`의 gap·최소 폭.
 
 재현:
@@ -31,4 +31,4 @@ THINKING_PANEL_FIXTURE="$PWD/$OUT/fixture.json" bash "$SKILL/scripts/render-mock
 python3 "$SKILL/scripts/make-gallery.py" "$OUT" --title "작업 과정 패널 시안 (실데이터)"
 ```
 
-장면은 fixture의 앞 세 턴을 쓴다(조사 턴, 긴 작업 턴, 도구 없는 짧은 턴). 정적 렌더라 클릭, 스트리밍, 자동 스크롤, hover, 130% 글자 크기는 검증하지 않는다.
+장면은 fixture의 앞 세 턴을 쓴다(조사 턴, 긴 작업 턴, 도구 없는 짧은 턴). 진행 중 장면은 턴을 특정 생각 블록이나 도구 호출에서 잘라 만든다. 정적 렌더라 클릭, 스트리밍, 자동 스크롤, hover, 130% 글자 크기는 검증하지 않는다.

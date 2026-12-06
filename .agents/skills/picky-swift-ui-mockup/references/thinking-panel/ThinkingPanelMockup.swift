@@ -38,7 +38,7 @@ struct ThinkingBlock {
 
 enum TimelineItem {
     case thinking(ThinkingBlock)
-    case tool(icon: String, title: String, detail: String)
+    case tool(icon: String, title: String, detail: String, running: Bool)
     case moreTools(Int)
 }
 
@@ -48,6 +48,7 @@ struct Scene {
     let title: String
     let note: String
     var presence: PickyConversationPresencePresentation.Phase = .thinking
+    var presenceDetail: String? = nil
     var userText: String
     var items: [TimelineItem]
     var facts: String
@@ -86,28 +87,39 @@ enum Timeline {
         return String(format: "%d:%02d", value / 60, value % 60)
     }
 
-    /// The turn up to and including its `thinkingLimit`-th thinking block, which is shown as live when cut there.
-    /// Runs of more than three consecutive tool calls keep their first two and fold the rest into one line.
-    static func scene(turn: FixtureFile.Turn, thinkingLimit: Int? = nil) -> (items: [TimelineItem], facts: String, live: Bool) {
+    /// The turn up to and including its `thinkingLimit`-th thinking block or its `toolLimit`-th tool call.
+    /// The item it is cut at is the one in progress: a live thinking block or a running tool.
+    /// Runs of more than three consecutive tool calls keep their first two and fold the rest into one line;
+    /// a running tool always stays visible after the fold.
+    static func scene(turn: FixtureFile.Turn, thinkingLimit: Int? = nil, toolLimit: Int? = nil)
+        -> (items: [TimelineItem], facts: String, live: Bool, running: FixtureFile.Item?) {
         var picked: [FixtureFile.Item] = []
-        var thinkingCount = 0
+        var thinkingCount = 0, toolCount = 0
         for item in turn.items {
             picked.append(item)
             if item.kind == "thinking" {
                 thinkingCount += 1
                 if let thinkingLimit, thinkingCount == thinkingLimit { break }
+            } else {
+                toolCount += 1
+                if let toolLimit, toolCount == toolLimit { break }
             }
         }
-        let live = thinkingLimit != nil && thinkingCount == thinkingLimit && picked.last?.kind == "thinking"
+        let cut = thinkingLimit != nil || toolLimit != nil
+        let live = cut && picked.last?.kind == "thinking"
+        let running = cut && picked.last?.kind == "tool" ? picked.last : nil
         var items: [TimelineItem] = []
         var run: [FixtureFile.Item] = []
-        func flushRun() {
+        func append(_ tool: FixtureFile.Item, running: Bool) {
+            let look = Self.tool(tool.name ?? "")
+            items.append(.tool(icon: look.icon, title: look.title, detail: tool.detail ?? "", running: running))
+        }
+        func flushRun(endsRunning: Bool = false) {
+            let tail = endsRunning ? run.popLast() : nil
             let shown = run.count > 3 ? Array(run.prefix(2)) : run
-            for tool in shown {
-                let look = Self.tool(tool.name ?? "")
-                items.append(.tool(icon: look.icon, title: look.title, detail: tool.detail ?? ""))
-            }
+            for tool in shown { append(tool, running: false) }
             if run.count > 3 { items.append(.moreTools(run.count - 2)) }
+            if let tail { append(tail, running: true) }
             run = []
         }
         for (index, item) in picked.enumerated() {
@@ -117,11 +129,11 @@ enum Timeline {
             let label = isLive ? "생각 중" : "생각 · \(clock.string(from: date(item.at)))"
             items.append(.thinking(ThinkingBlock(label: label, text: item.text ?? "", live: isLive)))
         }
-        flushRun()
+        flushRun(endsRunning: running != nil)
         let tools = picked.filter { $0.kind == "tool" }.count
-        let end = live ? date(picked.last!.at) : date(turn.endedAt)
+        let end = cut ? date(picked.last!.at) : date(turn.endedAt)
         let facts = "이번 턴 · 생각 \(thinkingCount)번 · 도구 \(tools)개 · \(elapsed(end.timeIntervalSince(date(turn.startedAt))))"
-        return (items, facts, live)
+        return (items, facts, live, running)
     }
 }
 
@@ -139,7 +151,7 @@ struct ThinkingPanel: View {
             } else {
                 // Static stand-in for the scroll view: a live turn follows its newest block,
                 // so the content is clipped from the bottom; a finished turn opens at the top.
-                ZStack {
+                ScrolledColumn(followsBottom: scene.followsBottom) {
                     VStack(alignment: .leading, spacing: DS.Spacing.space3) {
                         Text(verbatim: scene.facts)
                             .font(PickyHUDTypography.status)
@@ -147,7 +159,8 @@ struct ThinkingPanel: View {
                         ForEach(Array(scene.items.enumerated()), id: \.offset) { _, item in
                             switch item {
                             case .thinking(let block): ThinkingBlockView(block: block)
-                            case .tool(let icon, let title, let detail): ToolDivider(icon: icon, title: title, detail: detail)
+                            case .tool(let icon, let title, let detail, let running):
+                                ToolDivider(icon: icon, title: title, detail: detail, running: running)
                             case .moreTools(let count): ToolDivider(icon: "ellipsis", title: "도구 \(count)개 더", detail: "")
                             }
                         }
@@ -159,11 +172,9 @@ struct ThinkingPanel: View {
                     }
                     .padding(DS.Spacing.space4)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: Composite.height - PickyReportChromeMetrics.toolRowHeight,
-                       alignment: scene.followsBottom ? .bottom : .top)
+                .frame(height: Composite.height - PickyReportChromeMetrics.toolRowHeight)
                 .clipped()
             }
         }
@@ -218,6 +229,24 @@ struct ThinkingPanel: View {
     }
 }
 
+/// Places one child at its full height like a scroll view's content: at the top while it fits,
+/// and, when it follows the bottom, with only the overflow pushed out above the top edge.
+struct ScrolledColumn: Layout {
+    let followsBottom: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        let height = child.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        let overflow = followsBottom ? max(0, height - bounds.height) : 0
+        child.place(at: CGPoint(x: bounds.minX, y: bounds.minY - overflow), anchor: .topLeading,
+                    proposal: ProposedViewSize(width: bounds.width, height: height))
+    }
+}
+
 struct ThinkingBlockView: View {
     let block: ThinkingBlock
 
@@ -249,6 +278,7 @@ struct ToolDivider: View {
     let icon: String
     let title: String
     let detail: String
+    var running = false
 
     var body: some View {
         Button {} label: {
@@ -265,6 +295,12 @@ struct ToolDivider: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
+                if running {
+                    Text(verbatim: "실행 중")
+                        .font(PickyHUDTypography.statusSemibold)
+                        .foregroundStyle(DS.Colors.accentText)
+                        .fixedSize()
+                }
                 Text(Image(systemName: "chevron.right"))
                     .font(PickyHUDTypography.meta)
                     .foregroundStyle(DS.Colors.textTertiary)
@@ -273,7 +309,11 @@ struct ToolDivider: View {
             .padding(.vertical, DS.Spacing.space1)
             .background(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
-                    .fill(DS.Colors.surface2.opacity(0.7))
+                    .fill(running ? DS.Colors.accentSubtle.opacity(0.6) : DS.Colors.surface2.opacity(0.7))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous)
+                    .stroke(running ? DS.Colors.accentText.opacity(0.45) : .clear, lineWidth: 0.5)
             )
         }
         .buttonStyle(.plain)
@@ -318,7 +358,7 @@ struct HUDCard: View {
                 question: nil, cancelledAt: nil, activitySnapshot: nil, errorContext: nil, errorMessage: nil))
                 .padding(.bottom, DS.Spacing.space3) // design-token-exception: PickyTurnCardView's 12pt gap between request and response
             PickyConversationPresenceRow(
-                presentation: .init(phase: scene.presence, detail: nil, startedAt: Date(timeIntervalSince1970: 1_800_000_000)),
+                presentation: .init(phase: scene.presence, detail: scene.presenceDetail, startedAt: Date(timeIntervalSince1970: 1_800_000_000)),
                 onTap: {})
             Spacer(minLength: DS.Spacing.space4)
             PickyConversationComposerView(metaStore: fixture.store.metaStore,
@@ -366,16 +406,31 @@ struct Composite: View {
         guard file.turns.count >= 3 else { throw NSError(domain: "The fixture needs three turns", code: 3) }
         let investigation = file.turns[0], mockup = file.turns[1], answer = file.turns[2]
 
-        func make(_ id: String, _ title: String, _ note: String, turn: FixtureFile.Turn, cut: Int? = nil,
+        /// The chip reads what the cut item is doing, the way PickyConversationPresencePresentation.make does:
+        /// a running read is "reading file · name", any other running tool is "working · detail".
+        func make(_ id: String, _ title: String, _ note: String, turn: FixtureFile.Turn, cut: Int? = nil, toolCut: Int? = nil,
                   presence: PickyConversationPresencePresentation.Phase = .thinking) -> Scene {
-            let built = Timeline.scene(turn: turn, thinkingLimit: cut)
-            return Scene(pickleTitle: file.title, id: id, title: title, note: note, presence: presence, userText: turn.user,
-                         items: built.items, facts: built.facts, followsBottom: built.live)
+            let built = Timeline.scene(turn: turn, thinkingLimit: cut, toolLimit: toolCut)
+            var phase = presence
+            var detail: String?
+            if let running = built.running {
+                phase = running.name == "read" ? .readingFile : .working
+                detail = running.detail
+            }
+            return Scene(pickleTitle: file.title, id: id, title: title, note: note, presence: phase, presenceDetail: detail,
+                         userText: turn.user, items: built.items, facts: built.facts,
+                         followsBottom: built.live || built.running != nil)
         }
         let scenes: [Scene] = [
             make("01-live", "조사 턴, 세 번째 생각 중에 칩을 눌렀을 때",
-                 "실제 세션 첫 턴(생각 5번, 도구 11개)을 세 번째 생각 블록에서 자른 장면. 블록 문장·시각·도구 줄은 Pi 세션 파일 그대로입니다. 진행 중 블록은 아래를 따라가므로 위쪽이 잘려 보입니다. 첫 생각 전 도구 5개는 앞 2개 + '도구 3개 더'로 접었습니다.",
+                 "칩을 누르면 칩 문구와 상관없이 이 패널이 열립니다. 실제 세션 첫 턴(생각 5번, 도구 11개)을 세 번째 생각 블록에서 자른 장면. 블록 문장·시각·도구 줄은 Pi 세션 파일 그대로입니다. 진행 중 블록은 아래를 따라가므로 위쪽이 잘려 보입니다. 첫 생각 전 도구 5개는 앞 2개 + '도구 3개 더'로 접었습니다.",
                  turn: investigation, cut: 3),
+            make("01b-reading", "파일 읽는 중에 칩을 눌렀을 때",
+                 "칩 문구가 무엇이든 같은 '작업 과정' 패널이 열립니다. 실제 목업 작업 턴을 여섯 번째 도구(PickyToolCallPanelView.swift 읽기)에서 자른 장면으로, 그 줄이 '실행 중'으로 맨 아래에 보입니다. 줄을 누르면 그 호출의 상세가 열립니다.",
+                 turn: mockup, toolCut: 6),
+            make("01c-working", "명령 실행 중에 칩을 눌렀을 때",
+                 "실제 조사 턴을 열 번째 도구(bash, 'thinking 노출 지점 확인')에서 자른 장면. 직전 생각 블록 바로 아래에 실행 중인 줄이 이어집니다.",
+                 turn: investigation, toolCut: 10),
             make("02-finished", "조사 턴을 다 생각하고 답을 쓰는 중",
                  "같은 턴 전체. 생각 블록 머리의 시각은 그 블록을 담은 Pi 메시지가 끝난 시각(KST)입니다. 맨 위부터 보입니다.",
                  turn: investigation, presence: .writing),

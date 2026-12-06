@@ -1,6 +1,6 @@
 {
   "name": "@ryan_nookpi/pi-extension-subagent",
-  "version": "0.6.1",
+  "version": "0.7.1",
   "description": "Asynchronous subagent delegation for pi with run, batch, chain, and continuation workflows.",
   "license": "MIT",
   "repository": {
@@ -54,6 +54,7 @@
     "tool-execute.ts",
     "tool-render.ts",
     "types.ts",
+    "usage-ledger.ts",
     "widget.ts",
     "utils/agent-utils.ts",
     "utils/short-label.ts",

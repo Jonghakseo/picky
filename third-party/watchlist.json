@@ -706,15 +706,15 @@
           "npm": "@ryan_nookpi/pi-extension-subagent"
         }
       ],
-      "version": "0.6.1",
+      "version": "0.7.1",
       "pins": [
         {
           "path": "agentd/vendor/async-task-providers/PROVENANCE.txt",
-          "contains": "subagent 0.6.1 tarball"
+          "contains": "subagent 0.7.1 tarball"
         },
         {
           "path": "agentd/vendor/async-task-providers/packages/subagent/package.json",
-          "contains": "\"version\": \"0.6.1\""
+          "contains": "\"version\": \"0.7.1\""
         }
       ],
       "provenance": "agentd/vendor/async-task-providers/PROVENANCE.txt",

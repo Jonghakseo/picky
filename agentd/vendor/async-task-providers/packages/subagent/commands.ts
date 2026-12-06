@@ -35,13 +35,7 @@ import {
 	SUBVIEW_OVERLAY_WIDTH,
 } from "./constants.js";
 import { createRunDiagnosticSink } from "./diagnostics.js";
-import {
-	buildSubagentDisplayTaskFallback,
-	createDisplayTaskRefreshToken,
-	isDisplayTaskRefreshTokenCurrent,
-	shouldSummarizeSubagentTask,
-	summarizeSubagentDisplayTask,
-} from "./display-task.js";
+import { buildSubagentDisplayTaskFallback } from "./display-task.js";
 import {
 	classifySubagentFailure,
 	getSubagentRunStatusLabel,
@@ -68,11 +62,17 @@ import {
 	registerAgentMentionHighlighting,
 	replaceAgentMentions,
 } from "./mentions.js";
-import { appendDisplayTaskUpdate, getSessionFileSize } from "./persisted-session.js";
+import { getSessionFileSize } from "./persisted-session.js";
 import { SUBAGENT_COMMANDS, type SubagentCommandName } from "./registration-manifest.js";
 import { readSessionReplayItems, SubagentSessionReplayOverlay } from "./replay.js";
 import { invokeWithAutoRetry, MAX_SUBAGENT_AUTO_RETRIES } from "./retry.js";
-import { evictStaleFinishedGroups, getLatestRun, removeRun, trimCommandRunHistory } from "./run-utils.js";
+import {
+	evictStaleFinishedGroups,
+	getLatestRun,
+	refreshDisplayTaskInBackground,
+	removeRun,
+	trimCommandRunHistory,
+} from "./run-utils.js";
 import {
 	getFinalOutput,
 	getLastNonEmptyLine,
@@ -92,6 +92,7 @@ import {
 } from "./tool-render.js";
 import type { CommandRunState, SingleResult, SubagentDetails } from "./types.js";
 import { ListAgentsParams, SubagentParams } from "./types.js";
+import { createSubagentUsageSink } from "./usage-ledger.js";
 import { updateCommandRunsWidget, type WidgetRenderCtx } from "./widget.js";
 
 /**
@@ -104,43 +105,6 @@ function captureSwitchSession(store: SubagentStore, ctx: any): void {
 	if (typeof ctx?.switchSession === "function" && !store.switchSessionFn) {
 		store.switchSessionFn = ctx.switchSession.bind(ctx);
 	}
-}
-
-function refreshDisplayTaskInBackground(
-	store: SubagentStore,
-	runState: CommandRunState,
-	rawTask: string,
-	ctx: any,
-): void {
-	if (!shouldSummarizeSubagentTask(rawTask, runState.displayTask ?? "")) return;
-	if (!ctx?.model || typeof ctx?.modelRegistry?.getApiKeyAndHeaders !== "function") return;
-
-	const refreshToken = createDisplayTaskRefreshToken(runState);
-	void summarizeSubagentDisplayTask(rawTask, {
-		model: ctx.model,
-		modelRegistry: {
-			getApiKeyAndHeaders: ctx.modelRegistry.getApiKeyAndHeaders.bind(ctx.modelRegistry),
-		},
-	})
-		.then((displayTask) => {
-			if (!displayTask || runState.removed || store.disposed) return;
-			if (!isDisplayTaskRefreshTokenCurrent(runState, refreshToken)) return;
-			if (displayTask === runState.displayTask) return;
-			runState.displayTask = displayTask;
-			if (runState.deliveryMode !== "humanOnly") {
-				const originSessionFile = store.globalLiveRuns.get(runState.id)?.originSessionFile;
-				appendDisplayTaskUpdate(originSessionFile, {
-					runId: runState.id,
-					task: runState.task,
-					displayTask,
-					startedAt: runState.startedAt,
-				});
-			}
-			updateCommandRunsWidget(store);
-		})
-		.catch(() => {
-			// Ignore background summary failures.
-		});
 }
 
 // ─── SubagentHistoryOverlay ───────────────────────────────────────────────────
@@ -193,7 +157,7 @@ class SubagentHistoryOverlay {
 		tui.requestRender();
 	}
 
-	render(width: number, _height: number, theme: any): string[] {
+	render(width: number, _height: number, theme: any): readonly string[] {
 		const container = new Container();
 		const pad = "  ";
 		const innerWidth = Math.max(20, width - 6);
@@ -275,7 +239,7 @@ class SubagentHistoryOverlay {
 class SubagentLastResponseOverlay {
 	private scrollOffset = 0;
 	private cachedWidth = -1;
-	private wrappedLines: string[] = [];
+	private wrappedLines: readonly string[] = [];
 
 	constructor(
 		private title: string,
@@ -290,7 +254,7 @@ class SubagentLastResponseOverlay {
 		return Math.max(6, rows - 10);
 	}
 
-	private getWrappedLines(width: number): string[] {
+	private getWrappedLines(width: number): readonly string[] {
 		if (this.cachedWidth !== width) {
 			this.cachedWidth = width;
 			this.wrappedLines = new Text(this.content, 0, 0).render(width);
@@ -322,7 +286,7 @@ class SubagentLastResponseOverlay {
 		tui.requestRender();
 	}
 
-	render(width: number, _height: number, theme: any): string[] {
+	render(width: number, _height: number, theme: any): readonly string[] {
 		const container = new Container();
 		const pad = "  ";
 		const boxWidth = Math.max(24, width - 10);
@@ -1512,6 +1476,7 @@ export function registerAll(pi: ExtensionAPI, store: SubagentStore): SubagentReg
 											persistedSessionBaseOffset: runState.persistedSessionBaseOffset,
 											...(store.asyncTasks?.provider.supported ? { asyncRunId: runState.id } : {}),
 											onDiagnostic: createRunDiagnosticSink(pi, runState),
+											onAssistantMessage: createSubagentUsageSink(pi, selectedAgent, () => !store.disposed),
 										},
 									),
 								);

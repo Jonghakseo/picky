@@ -7,11 +7,31 @@ import SwiftUI
 // the side panel shell (surface1, panel radius, borderSubtle stroke) and its header chrome
 // (PickyReportToolButtonStyle, PickyReportToolDivider, PickyReportHairline, toolRowHeight).
 // New: the thinking panel's content (facts line, thinking blocks, tool dividers between them).
+// Data: a real Pi session file turned into JSON by extract_pi_session.py (THINKING_PANEL_FIXTURE).
 
-// MARK: - Scene data
+// MARK: - Scene data (read from a Pi session file by extract_pi_session.py)
+
+struct FixtureFile: Decodable {
+    struct Turn: Decodable {
+        let user: String
+        let startedAt: String
+        let endedAt: String
+        let items: [Item]
+    }
+    struct Item: Decodable {
+        let kind: String
+        let text: String?
+        let name: String?
+        let detail: String?
+        let at: String
+    }
+    let source: String
+    let title: String
+    let turns: [Turn]
+}
 
 struct ThinkingBlock {
-    let seconds: Int?
+    let label: String
     let text: String
     var live = false
 }
@@ -19,45 +39,90 @@ struct ThinkingBlock {
 enum TimelineItem {
     case thinking(ThinkingBlock)
     case tool(icon: String, title: String, detail: String)
+    case moreTools(Int)
 }
 
 struct Scene {
+    var pickleTitle = ""
     let id: String
     let title: String
     let note: String
     var presence: PickyConversationPresencePresentation.Phase = .thinking
+    var userText: String
     var items: [TimelineItem]
     var facts: String
+    var followsBottom = false
     var panelWidth: CGFloat = 480
     var cardWidth: CGFloat = PickyHUDDockLayout.detailWidth
 }
 
-enum Fixtures {
-    static let firstThought = ThinkingBlock(seconds: 9, text: """
-    사용자는 피클 HUD의 '생각 중' 칩을 눌렀을 때 생각 내용을 볼 수 있는지 묻고 있다. 먼저 칩이 어떤 뷰인지, 탭하면 무엇이 열리는지 확인해야 한다.
+enum Timeline {
+    static let parser: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    static let clock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        formatter.timeZone = TimeZone(identifier: "Asia/Seoul")
+        return formatter
+    }()
 
-    칩 문구가 '생각 중'이니 Localizable.xcstrings에서 키를 찾고, 그 키를 쓰는 뷰를 따라가면 된다.
-    """)
-    static let secondThought = ThinkingBlock(seconds: 14, text: """
-    PickyConversationPresenceRow는 Button이고 onTap은 PickyTurnCardView에서 onOpenActiveToolHistory로 연결된다. 즉 지금은 도구 기록 패널을 연다.
+    static func date(_ value: String) -> Date { parser.date(from: value) ?? Date(timeIntervalSince1970: 0) }
 
-    생각 메시지(.agentThinking)는 PickyTurnBodyPolicy에서 걸러지고 있다. 데몬은 텍스트를 저장하는지 확인해 봐야 한다.
-    """)
-    static let liveThought = ThinkingBlock(seconds: nil, text: """
-    runtime-event-handler가 appendThinkingDelta로 생각 메시지를 저장하고 thinkingPreview도 갱신한다. 데이터는 앱까지 오고 있으니, 화면에서만 빠져 있는 셈이다.
+    static func tool(_ name: String) -> (icon: String, title: String) {
+        switch name {
+        case "read": ("doc.text", "읽기")
+        case "bash": ("terminal", "실행")
+        case "edit": ("pencil", "수정")
+        case "write": ("square.and.pencil", "쓰기")
+        default: ("wrench.and.screwdriver", name)
+        }
+    }
 
-    정리하면: 칩은 도구 패널을 열고, 생각 내용은 설계상 숨겨져 있으며
-    """, live: true)
-    static let finishedThought = ThinkingBlock(seconds: 21, text: liveThought.text + " Ctrl+T 단축키도 d18f5b7a에서 제거됐다. 이 근거와 함께 결론을 답하자.")
+    static func elapsed(_ seconds: TimeInterval) -> String {
+        let value = Int(seconds.rounded())
+        return String(format: "%d:%02d", value / 60, value % 60)
+    }
 
-    static let timeline: [TimelineItem] = [
-        .thinking(firstThought),
-        .tool(icon: "magnifyingglass", title: "검색", detail: "\"생각 중\" Localizable.xcstrings"),
-        .tool(icon: "doc.text", title: "읽기", detail: "PickyConversationPresenceRow.swift"),
-        .thinking(secondThought),
-        .tool(icon: "terminal", title: "실행", detail: "rg -n \"thinkingPreview\" agentd/src"),
-        .thinking(liveThought),
-    ]
+    /// The turn up to and including its `thinkingLimit`-th thinking block, which is shown as live when cut there.
+    /// Runs of more than three consecutive tool calls keep their first two and fold the rest into one line.
+    static func scene(turn: FixtureFile.Turn, thinkingLimit: Int? = nil) -> (items: [TimelineItem], facts: String, live: Bool) {
+        var picked: [FixtureFile.Item] = []
+        var thinkingCount = 0
+        for item in turn.items {
+            picked.append(item)
+            if item.kind == "thinking" {
+                thinkingCount += 1
+                if let thinkingLimit, thinkingCount == thinkingLimit { break }
+            }
+        }
+        let live = thinkingLimit != nil && thinkingCount == thinkingLimit && picked.last?.kind == "thinking"
+        var items: [TimelineItem] = []
+        var run: [FixtureFile.Item] = []
+        func flushRun() {
+            let shown = run.count > 3 ? Array(run.prefix(2)) : run
+            for tool in shown {
+                let look = Self.tool(tool.name ?? "")
+                items.append(.tool(icon: look.icon, title: look.title, detail: tool.detail ?? ""))
+            }
+            if run.count > 3 { items.append(.moreTools(run.count - 2)) }
+            run = []
+        }
+        for (index, item) in picked.enumerated() {
+            if item.kind == "tool" { run.append(item); continue }
+            flushRun()
+            let isLive = live && index == picked.count - 1
+            let label = isLive ? "생각 중" : "생각 · \(clock.string(from: date(item.at)))"
+            items.append(.thinking(ThinkingBlock(label: label, text: item.text ?? "", live: isLive)))
+        }
+        flushRun()
+        let tools = picked.filter { $0.kind == "tool" }.count
+        let end = live ? date(picked.last!.at) : date(turn.endedAt)
+        let facts = "이번 턴 · 생각 \(thinkingCount)번 · 도구 \(tools)개 · \(elapsed(end.timeIntervalSince(date(turn.startedAt))))"
+        return (items, facts, live)
+    }
 }
 
 // MARK: - Proposal: thinking panel
@@ -72,7 +137,9 @@ struct ThinkingPanel: View {
             if scene.items.isEmpty {
                 emptyState
             } else {
-                ScrollView(.vertical) {
+                // Static stand-in for the scroll view: a live turn follows its newest block,
+                // so the content is clipped from the bottom; a finished turn opens at the top.
+                ZStack {
                     VStack(alignment: .leading, spacing: DS.Spacing.space3) {
                         Text(verbatim: scene.facts)
                             .font(PickyHUDTypography.status)
@@ -81,6 +148,7 @@ struct ThinkingPanel: View {
                             switch item {
                             case .thinking(let block): ThinkingBlockView(block: block)
                             case .tool(let icon, let title, let detail): ToolDivider(icon: icon, title: title, detail: detail)
+                            case .moreTools(let count): ToolDivider(icon: "ellipsis", title: "도구 \(count)개 더", detail: "")
                             }
                         }
                         Text(verbatim: "모델이 보낸 생각 내용이에요. 모델에 따라 요약본만 오거나 일부가 빠질 수 있어요.")
@@ -91,7 +159,12 @@ struct ThinkingPanel: View {
                     }
                     .padding(DS.Spacing.space4)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity)
+                .frame(height: Composite.height - PickyReportChromeMetrics.toolRowHeight,
+                       alignment: scene.followsBottom ? .bottom : .top)
+                .clipped()
             }
         }
         .frame(width: scene.panelWidth)
@@ -159,23 +232,9 @@ struct ThinkingBlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space1) {
             HStack(spacing: DS.Spacing.space1) {
-                if block.live {
-                    Text(verbatim: "생각 중")
-                        .font(PickyHUDTypography.statusSemibold)
-                        .foregroundStyle(DS.Colors.accentText)
-                    Text(verbatim: "· 0:18")
-                        .font(PickyHUDTypography.metaMonospacedMedium)
-                        .foregroundStyle(DS.Colors.textTertiary)
-                } else {
-                    Text(verbatim: "생각")
-                        .font(PickyHUDTypography.statusSemibold)
-                        .foregroundStyle(DS.Colors.textSecondary)
-                    if let seconds = block.seconds {
-                        Text(verbatim: "· \(seconds)초")
-                            .font(PickyHUDTypography.metaMonospacedMedium)
-                            .foregroundStyle(DS.Colors.textTertiary)
-                    }
-                }
+                Text(verbatim: block.label)
+                    .font(PickyHUDTypography.statusSemibold)
+                    .foregroundStyle(block.live ? DS.Colors.accentText : DS.Colors.textSecondary)
             }
             Text(verbatim: block.text + (block.live ? " ▍" : ""))
                 .font(PickyHUDTypography.bodyCompact)
@@ -257,13 +316,13 @@ struct HUDCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            Text(verbatim: "생각 중 칩 검토")
+            Text(verbatim: scene.pickleTitle)
                 .font(PickyHUDTypography.labelSemibold)
                 .foregroundStyle(DS.Colors.textPrimary)
                 .padding(.bottom, DS.Spacing.space2)
             PickyUserBubbleView(message: PickySessionMessage(
                 id: "user", kind: .userText, createdAt: Date(timeIntervalSince1970: 1_800_000_000), originatedBy: nil,
-                text: "피클 HUD에서 생각중 칩 눌렀을때 생각(thinking)내용을 볼 수 있는지 궁금해. 검토해줘",
+                text: scene.userText,
                 question: nil, cancelledAt: nil, activitySnapshot: nil, errorContext: nil, errorMessage: nil))
                 .padding(.bottom, DS.Spacing.space3) // design-token-exception: PickyTurnCardView's 12pt gap between request and response
             PickyConversationPresenceRow(
@@ -285,6 +344,7 @@ struct HUDCard: View {
 }
 
 struct Composite: View {
+    static let height: CGFloat = 560
     let scene: Scene
     let fixture: Fixture
     var body: some View {
@@ -292,7 +352,7 @@ struct Composite: View {
             HUDCard(scene: scene, fixture: fixture)
             ThinkingPanel(scene: scene)
         }
-        .frame(height: 560)
+        .frame(height: Self.height)
         .padding(DS.Spacing.space4) // design-token-exception: gallery backdrop margin
         .background(DS.Colors.background)
     }
@@ -307,18 +367,29 @@ struct Composite: View {
         _ = NSApplication.shared // Never activate, show a window, or launch Picky.
         NSApp.setActivationPolicy(.prohibited)
 
-        let facts = "이번 턴 · 생각 3번 · 도구 3개"
+        guard let fixturePath = ProcessInfo.processInfo.environment["THINKING_PANEL_FIXTURE"] else {
+            throw NSError(domain: "Set THINKING_PANEL_FIXTURE to the JSON written by extract_pi_session.py", code: 3)
+        }
+        let file = try JSONDecoder().decode(FixtureFile.self, from: Data(contentsOf: URL(fileURLWithPath: fixturePath)))
+        guard file.turns.count >= 3 else { throw NSError(domain: "The fixture needs three turns", code: 3) }
+        let investigation = file.turns[0], mockup = file.turns[1], answer = file.turns[2]
+
+        func make(_ id: String, _ title: String, _ note: String, turn: FixtureFile.Turn, cut: Int? = nil,
+                  presence: PickyConversationPresencePresentation.Phase = .thinking) -> Scene {
+            let built = Timeline.scene(turn: turn, thinkingLimit: cut)
+            return Scene(pickleTitle: file.title, id: id, title: title, note: note, presence: presence, userText: turn.user,
+                         items: built.items, facts: built.facts, followsBottom: built.live)
+        }
         let scenes: [Scene] = [
-            .init(id: "01-live", title: "생각 중 칩을 눌렀을 때 (생각하는 중)",
-                  note: "칩이 '생각 중'일 때 누르면 도구 패널 대신 같은 자리(카드 옆 사이드 패널)에 이번 턴의 생각 과정이 열립니다. 생각 블록 사이에는 그 사이 실행된 도구가 한 줄로 끼어 있고, 누르면 그 호출이 도구 패널에서 열립니다. 마지막 블록은 들어오는 대로 이어 붙고 아래를 따라갑니다.",
-                  items: Fixtures.timeline, facts: facts),
-            .init(id: "02-writing", title: "생각을 마치고 답을 쓰는 중",
-                  note: "칩이 '답 쓰는 중' 계열 문구일 때도 생각 패널을 엽니다. 마지막 블록도 '생각 · 21초'로 닫힙니다. 칩이 '파일 읽는 중'처럼 도구 단계일 때는 지금처럼 도구 패널을 엽니다(이 렌더에는 없음).",
-                  presence: .writing,
-                  items: Array(Fixtures.timeline.dropLast()) + [.thinking(Fixtures.finishedThought)], facts: facts),
-            .init(id: "03-empty", title: "생각 내용이 없는 턴",
-                  note: "생각 수준 off이거나 모델이 생각 텍스트를 보내지 않은 경우. 헤더의 '도구 기록'으로 기존 도구 패널로 갈 수 있습니다.",
-                  items: [], facts: ""),
+            make("01-live", "조사 턴, 세 번째 생각 중에 칩을 눌렀을 때",
+                 "실제 세션 첫 턴(생각 5번, 도구 11개)을 세 번째 생각 블록에서 자른 장면. 블록 문장·시각·도구 줄은 Pi 세션 파일 그대로입니다. 진행 중 블록은 아래를 따라가므로 위쪽이 잘려 보입니다. 첫 생각 전 도구 5개는 앞 2개 + '도구 3개 더'로 접었습니다.",
+                 turn: investigation, cut: 3),
+            make("02-finished", "조사 턴을 다 생각하고 답을 쓰는 중",
+                 "같은 턴 전체. 생각 블록 머리의 시각은 그 블록을 담은 Pi 메시지가 끝난 시각(KST)입니다. 맨 위부터 보입니다.",
+                 turn: investigation, presence: .writing),
+            make("03-long", "긴 턴 (목업 작업: 생각 14번, 도구 28개)",
+                 "실제 두 번째 턴. 2,000자가 넘는 블록이 있어 패널 높이에는 앞부분만 들어갑니다.",
+                 turn: mockup, presence: .writing),
         ]
 
         var manifest: [[String: Any]] = []
@@ -328,14 +399,16 @@ struct Composite: View {
                     try render(scene, light: light, output: output, manifest: &manifest)
                 }
             }
-            var narrow = Scene(id: "04-narrow", title: "좁은 패널 (최소 폭 420pt)",
-                               note: "사이드 패널 최소 폭. 긴 도구 줄은 가운데를 줄입니다.",
-                               items: Fixtures.timeline, facts: facts)
+            try render(make("04-single", "도구 없이 생각 한 번 하고 답한 턴",
+                            "실제 세 번째 턴('실 데이터 기반 시안이야?').", turn: answer, presence: .writing),
+                       light: false, output: output, manifest: &manifest)
+            var narrow = make("05-narrow", "좁은 패널 (최소 폭 420pt)", "01과 같은 데이터, 사이드 패널 최소 폭.",
+                              turn: investigation, cut: 3)
             narrow.panelWidth = PickyReportSidePanelLayout.minimumWidth
             try render(narrow, light: false, output: output, manifest: &manifest)
         }
         try JSONSerialization.data(withJSONObject: [
-            "renderer": "SwiftUI proposal / production user bubble, presence row, composer, side panel chrome",
+            "renderer": "SwiftUI proposal on a real Pi session file / production user bubble, presence row, composer, side panel chrome",
             "scenes": manifest,
         ], options: [.prettyPrinted, .sortedKeys]).write(to: output.appendingPathComponent("manifest.json"), options: .atomic)
         print("Rendered \(manifest.count) SwiftUI scenes. No Picky app launch or daemon connection.")

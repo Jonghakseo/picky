@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createAgentSessionFromServices, createAgentSessionServices, ModelRuntime, SettingsManager, type AgentSession, type EventBus, type ResourceLoader } from "@earendil-works/pi-coding-agent";
+import { createAgentSessionFromServices, createAgentSessionServices, createExtensionRuntime, ModelRuntime, SettingsManager, type AgentSession, type EventBus, type ResourceLoader } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
-import { asyncProviderLoaderOptions, qualifyAsyncProviders, type AsyncProviderLock } from "./qualified-async-providers.js";
+import { asyncProviderLoaderOptions, composeAsyncProviderLoader, qualifyAsyncProviders, type AsyncProviderLock } from "./qualified-async-providers.js";
 import { PiSdkRuntime } from "./pi-sdk-runtime.js";
 
 const roots: string[] = [];
@@ -211,6 +211,41 @@ it("binds settings and the MCP registry for ordinary extensions on the composed 
     api.registerMcpServer("registered", { url: "https://example.com/mcp", enabled: false });
     expect(api.getMcpServers()).toEqual([expect.objectContaining({ name: "registered" })]);
   } finally { await handle.dispose?.(); }
+});
+
+it("lets a qualified provider record usage in the Pickle's session on the composed loader", async () => {
+  const f = await capsule();
+  const qualified = qualifyAsyncProviders(f.packageRoot, f.lockPath)!;
+  let session!: AgentSession;
+  const runtime = new PiSdkRuntime({ agentDir: f.agentDir, asyncProviderPaths: qualified.paths,
+    createSessionFromServices: async options => { const result = await createAgentSessionFromServices(options); session = result.session; return result; },
+  });
+  const handle = await runtime.prewarm({ cwd: f.root, sessionId: "composed-usage" });
+  try {
+    // The capsule's provider API, as the subagent provider holds it when it records a child run's usage.
+    const owned = (globalThis as typeof globalThis & { __pickyOwnedAPI?: { appendUsage(record: object): void } }).__pickyOwnedAPI!;
+    const usage = { input: 11, output: 7, cacheRead: 5, cacheWrite: 3, totalTokens: 26, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    owned.appendUsage({ kind: "subagent", provider: "child-provider", model: "child-model", usage, note: "worker" });
+    expect(session.sessionManager.getEntries()).toContainEqual(expect.objectContaining({ type: "usage", kind: "subagent", model: "child-model", note: "worker" }));
+  } finally { await handle.dispose?.(); }
+});
+
+it("hands every action the SDK binds later to the capsule's providers as well", () => {
+  // The SDK creates a runtime whose actions all throw until a session binds them, and binds them on the one runtime
+  // it is given. An action missing from the composed runtime stays unbound for the capsule's providers: with Pi 1.8.0
+  // `appendUsage` did, and the subagent provider's usage records were dropped without a sign.
+  const [ordinary, providers] = [createExtensionRuntime(), createExtensionRuntime()];
+  const unbound = ordinary.sendMessage as unknown;
+  const actions = Object.entries(ordinary).filter(([, value]) => value === unbound).map(([key]) => key);
+  expect(actions).toEqual(expect.arrayContaining(["sendMessage", "appendEntry", "appendUsage"]));
+  const loader = (runtime: typeof ordinary): ResourceLoader => ({ getExtensions: () => ({ extensions: [], errors: [], runtime }) }) as unknown as ResourceLoader;
+  const composed = composeAsyncProviderLoader(loader(ordinary), loader(providers), async () => [loader(ordinary), loader(providers)]).getExtensions().runtime as unknown as Record<string, unknown>;
+
+  for (const action of actions) composed[action] = () => action;
+
+  const boundFor = (runtime: typeof ordinary) => actions.filter(action => (runtime as unknown as Record<string, () => unknown>)[action]!() === action);
+  expect(boundFor(providers)).toEqual(actions);
+  expect(boundFor(ordinary)).toEqual(actions);
 });
 
 it("matches a Picky prompt rewritten by a qualified provider so the echo is not a second user message", async () => {

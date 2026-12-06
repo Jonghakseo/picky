@@ -161,6 +161,7 @@ scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
 ### 실패했을 때
 
 - 빌드·노타라이즈 단계 실패: 원인을 고치고 같은 명령을 다시 실행한다. 아무것도 배포되지 않았다.
+- 패키지 agentd 점검 실패(`the packaged agentd failed its background job and subagent check`): 빌드 직후, DMG를 만들기 전에 멈춘다. `scripts/verify-packaged-async-runtime.mjs`가 앱 안의 agentd를 번들 Node로 띄워 백그라운드 bash와 subagent를 실제로 돌려 본 결과다. `build/package/async-runtime-check.log`와 `async-runtime-evidence/`의 `compiled-*-failure.json`(데몬 출력 포함)으로 원인을 찾는다. 태그 소스의 결함이면 고친 뒤 다음 버전으로 다시 낸다. 건너뛰는 옵션은 없다.
 - UI 게이트 실패: 배포하지 않고 멈춘다. 측정 불가도 실패다. 원인을 고친 뒤 다음 버전으로 다시 낸다.
 - 설치 게이트 실패(`the update did not install over the previous build`): 배포하지 않고 멈춘다. `scripts/sparkle-install-smoke.py`가 같은 채널에 게시된 직전 build 앱에 새 update zip을 Sparkle 자체 업데이터로 설치해 본 결과다. 출력의 Sparkle 오류(예: `error 4005`)로 원인을 찾아 고친 뒤 다시 빌드한다. 건너뛰는 옵션은 없다.
 - 배포 점검 실패(`the distribution check failed`): 이미 게시된 상태다. `scripts/check-distribution-health.py`의 `FAIL` 줄을 보고 고치거나 `runbook/rollback.md`로 회수한다. Slack 알림은 나가지 않는다.
@@ -189,6 +190,7 @@ VM 환경 문제가 의심되면 사용자에게 알리고, 사용자가 요청�
 
 - stable이면 WindowServer UI-effect gate 성공: 기본은 로컬 VM, 요청 시 GitHub-hosted `isolated-ui-tests.yml` (측정 불가는 실패이며, 오프스크린 검증으로 대체하지 않음). beta·alpha는 생략
 - 태그 소스의 agentd typecheck·테스트와 릴리즈 헬퍼 테스트 통과
+- 패키지된 agentd에서 백그라운드 bash와 subagent가 끝까지 돌고, subagent 사용량이 Pickle 세션에 기록됨(패키지 agentd 점검)
 - Developer ID 서명 및 Apple notarization 성공
 - 같은 채널의 직전 게시 build 앱에 새 update zip이 Sparkle로 실제 설치됨(설치 게이트, 게시 전)
 - DMG와 Sparkle update zip을 GitHub Release와 R2(`dl.picky.day`)에 업로드
@@ -231,7 +233,8 @@ curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
 - **UI 게이트**: stable 릴리즈에서 스크립트가 빌드 뒤 `scripts/vm-ui-gate/run.sh --source <worktree>`를 돌린다. 게스트 스크립트와 검사는 현재 체크아웃의 것을 쓴다. `--github-ui-gate`면 `.github/workflows/isolated-ui-tests.yml`(수동 실행 전용)을 `gh workflow run ... -f ref=<tag>`로 띄우고 기본 브랜치의 정책 스크립트로 태그 소스를 검사한다. beta·alpha는 게이트 옵션을 줄 때만 기다린다. self-hosted runner나 로컬 데스크톱에서 대신 돌리지 않는다(`docs/test-desktop-isolation.md`).
 - **나머지 CI**: agentd lint·typecheck·테스트, UI 토큰 가드, 릴리즈 헬퍼 테스트는 push 때 `scripts/pre-push-checks.sh`가, 릴리즈 때 스크립트가 태그 소스로 다시 돌린다. GitHub Actions에는 더 이상 없다.
 - **새 태그 검증**: stable=`X.Y.Z`, beta=`X.Y.Z-beta.N`, alpha=`X.Y.Z-alpha.N`. 숫자형 beta나 `*-stable` 같은 legacy 태그 재실행은 로컬 스크립트가 지원하지 않는다.
-- **동작**: 태그 checkout → agentd 테스트 → build → 중첩 Mach-O 재서명 → DMG notarize/staple → Sparkle update zip(`scripts/sparkle-update-zip.py`, 구조 검사) + `sign_update` → 설치 게이트(`scripts/sparkle-install-smoke.py`) → (UI 게이트: 로컬 VM 실행 또는 GitHub run 대기) → GitHub Release·`auto-update` appcast → R2 → 릴리즈 노트 → 배포 점검(`scripts/check-distribution-health.py`) → Slack.
+- **동작**: 태그 checkout → agentd 테스트 → build → 중첩 Mach-O 재서명 → 패키지 agentd 점검(`scripts/verify-packaged-async-runtime.mjs`) → DMG notarize/staple → Sparkle update zip(`scripts/sparkle-update-zip.py`, 구조 검사) + `sign_update` → 설치 게이트(`scripts/sparkle-install-smoke.py`) → (UI 게이트: 로컬 VM 실행 또는 GitHub run 대기) → GitHub Release·`auto-update` appcast → R2 → 릴리즈 노트 → 배포 점검(`scripts/check-distribution-health.py`) → Slack.
+- **패키지 agentd 점검**: 소스 테스트는 provider를 직접 불러오지만, 앱은 잠금 파일로 설치한 provider를 별도 로더로 합쳐 싣는다. 이 경로는 패키지에서만 돈다. 0.23.15는 다른 검사를 모두 통과하고도 subagent 사용량을 기록하지 못했다(합성 로더가 Pi 1.8.0의 `appendUsage`를 provider에 넘기지 않음). 점검은 실행 중인 Picky와 무관하게 임시 폴더에서 약 30초 돈다. 손으로 돌릴 때는 `node scripts/verify-packaged-async-runtime.mjs <Picky.app>`.
 - **설치 게이트**: Sparkle 바이너리 배포본에는 명령줄 업데이터가 없어서, 앱의 `Package.resolved`에 고정된 Sparkle 태그(커밋까지 확인)로 `sparkle-cli`를 한 번 빌드해 `~/Library/Caches/Picky/sparkle-cli/<버전>/`에 캐시한다. 기준 앱은 `https://dl.picky.day/appcast.xml`에서 같은 채널의, 새 build보다 낮은 최신 항목이다. 임시 폴더의 앱 사본만 바꾸고, Sparkle이 남기는 `SULastCheckTime`은 원래 값으로 되돌린다.
 - **동시 실행 금지**: 스크립트가 `$TMPDIR/picky-release-local.lock`으로 막는다. appcast는 통째로 읽고 다시 쓰므로 두 릴리즈가 겹치면 한쪽 항목이 사라진다.
 - **롤백·회수**: 문제 릴리즈의 appcast 항목 제거와 핫픽스 절차는 `runbook/rollback.md`를 따른다.

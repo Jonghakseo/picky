@@ -35,9 +35,12 @@ This records what was decided on 2026-11-15 and how it is built.
 | The provider appends two lines to Pi session files itself: a run's short label in the parent's session, and a completion marker in the child's | Changed: each is chained to the entry before it. Without that, Pi reopened the session at a line with no parent: a restarted Pickle lost its conversation, and `subagent continue` started the child without its earlier one. |
 | Each child assistant message's usage is recorded in the parent session (`pi.appendUsage()`, kind `subagent`, 0.7.0) | Kept. Hub Statistics counts it under the Pickle that started the run; the child's own transcript is never read for usage. |
 
-Not checked on a packaged build yet: the off switch reaching a running Pickle after a plugin reload, and a subagent
-run using the tier model end to end. The automated checks stop at the files the provider reads and at what the
-extension registers.
+Checked on the packaged agentd at each release (`scripts/verify-packaged-async-runtime.mjs`): a subagent run from start
+to its delivered result, with its usage recorded in the Pickle's session. The app loads the capsule's providers through
+a loader of their own, composed with the ordinary one (`agentd/src/runtime/qualified-async-providers.ts`), and every
+action Pi binds on a session must be handed to both: 0.23.15 shipped without `appendUsage` there, so the provider's
+usage records were dropped. Not checked on a packaged build yet: the off switch reaching a running Pickle after a
+plugin reload, and a subagent run using the tier model end to end.
 
 ## How it is built
 

@@ -2,8 +2,8 @@
 //  PickyReportSidePanelController.swift
 //  Picky
 //
-//  Shows a message as a report, or the tool calls of an activity block, in a
-//  panel attached beside the HUD card.
+//  Shows a message as a report, the tool calls of an activity block, or the
+//  current request's work process, in a panel attached beside the HUD card.
 //  It is a HUD-level surface: it appears only next to a visible card of the
 //  same Pickle, hides with the HUD, follows the card, and closes when the card
 //  closes or switches to another Pickle.
@@ -47,8 +47,12 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     private(set) var presented: PickyReportDocument?
     /// Tool calls on screen instead of a report. One panel shows one of them at a time.
     private(set) var presentedToolCalls: PickyToolCallPanelModel?
+    /// The current request's work process instead of a report or tool calls.
+    private(set) var presentedWorkProcess: PickyWorkProcessPanelModel?
 
-    private var presentedSessionID: String? { presented?.sessionID ?? presentedToolCalls?.sessionID }
+    private var presentedSessionID: String? {
+        presented?.sessionID ?? presentedToolCalls?.sessionID ?? presentedWorkProcess?.sessionID
+    }
 
     init(environment: Environment, state: PickyReportSidePanelState? = nil) {
         self.environment = environment
@@ -65,6 +69,7 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
         if content?.viewer == nil { content?.attach(viewer: environment.makeViewerModel(document)) }
         content?.show(document)
         replaceToolCalls(with: nil)
+        replaceWorkProcess(with: nil)
         presented = document
         state.setPresented(document)
         reveal(panel, at: frame)
@@ -75,12 +80,25 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
         guard let frame = placement(for: model.sessionID) else { return outcomeWithoutPanel(model.sessionID) }
         let panel = ensurePanel()
         replaceToolCalls(with: model)
+        replaceWorkProcess(with: nil)
         content?.show(model)
         presented = nil
         state.setPresented(sessionID: model.sessionID, documentID: model.documentID)
         model.onSelectionChange = { [weak state] documentID in
             state?.setPresented(sessionID: model.sessionID, documentID: documentID)
         }
+        reveal(panel, at: frame)
+        return .presented
+    }
+
+    func presentWorkProcess(_ model: PickyWorkProcessPanelModel) -> PickyReportSidePanelOutcome {
+        guard let frame = placement(for: model.sessionID) else { return outcomeWithoutPanel(model.sessionID) }
+        let panel = ensurePanel()
+        replaceToolCalls(with: nil)
+        replaceWorkProcess(with: model)
+        content?.show(model)
+        presented = nil
+        state.setPresented(sessionID: model.sessionID, documentID: model.documentID)
         reveal(panel, at: frame)
         return .presented
     }
@@ -102,6 +120,12 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
             previous.close()
         }
         presentedToolCalls = model
+    }
+
+    /// Stops following the session for the work process the panel showed before `model`.
+    private func replaceWorkProcess(with model: PickyWorkProcessPanelModel?) {
+        if let previous = presentedWorkProcess, previous !== model { previous.close() }
+        presentedWorkProcess = model
     }
 
     private func reveal(_ panel: PickyHUDPanel, at frame: CGRect) {
@@ -126,9 +150,10 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     }
 
     func dismissReport() {
-        guard presented != nil || presentedToolCalls != nil || panel?.isVisible == true else { return }
+        guard presented != nil || presentedToolCalls != nil || presentedWorkProcess != nil || panel?.isVisible == true else { return }
         presented = nil
         replaceToolCalls(with: nil)
+        replaceWorkProcess(with: nil)
         // A hidden panel stops observing the calls it showed.
         content?.clearToolCalls()
         state.setPresented(nil)
@@ -211,6 +236,12 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     }
 
     private func detach() {
+        if let workProcess = presentedWorkProcess {
+            let open = workProcess.onOpenHistoryWindow
+            dismissReport()
+            open?()
+            return
+        }
         if let toolCalls = presentedToolCalls {
             let open = toolCalls.onOpenHistoryWindow
             dismissReport()
@@ -228,6 +259,7 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
 final class PickyReportSidePanelContent: ObservableObject {
     @Published private(set) var document: PickyReportDocument?
     @Published private(set) var toolCalls: PickyToolCallPanelModel?
+    @Published private(set) var workProcess: PickyWorkProcessPanelModel?
     /// Built for the first report the panel shows and kept, so reopening keeps the reader's zoom.
     private(set) var viewer: PickyReportViewerModel?
 
@@ -242,16 +274,24 @@ final class PickyReportSidePanelContent: ObservableObject {
 
     func show(_ document: PickyReportDocument) {
         toolCalls = nil
+        workProcess = nil
         self.document = document
         viewer?.update(title: document.tabTitle, fileURL: document.fileURL, markdown: document.markdown)
     }
 
     func show(_ toolCalls: PickyToolCallPanelModel) {
+        workProcess = nil
         self.toolCalls = toolCalls
+    }
+
+    func show(_ workProcess: PickyWorkProcessPanelModel) {
+        toolCalls = nil
+        self.workProcess = workProcess
     }
 
     func clearToolCalls() {
         toolCalls = nil
+        workProcess = nil
     }
 }
 
@@ -263,7 +303,9 @@ struct PickyReportSidePanelRootView: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.panel, style: .continuous)
         Group {
-            if let toolCalls = content.toolCalls {
+            if let workProcess = content.workProcess {
+                PickyWorkProcessPanelView(model: workProcess, onDetach: onDetach, onClose: onClose)
+            } else if let toolCalls = content.toolCalls {
                 PickyToolCallPanelView(model: toolCalls, onDetach: onDetach, onClose: onClose)
             } else if let viewer = content.viewer, let document = content.document {
                 PickyReportViewerWindowView(

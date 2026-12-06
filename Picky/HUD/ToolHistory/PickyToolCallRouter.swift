@@ -3,10 +3,12 @@
 //  Picky
 //
 //  Decides where a Pickle's tool calls open: one call beside the HUD card in
-//  the side panel, with its activity block a step away, or the whole slice in
-//  the tool history window when the card has no room beside it.
+//  the side panel, with its activity block a step away, the current request's
+//  work process in the same panel, or the whole slice in the tool history
+//  window when the card has no room beside it.
 //
 
+import Combine
 import Foundation
 
 @MainActor
@@ -65,15 +67,39 @@ final class PickyToolCallRouter {
         present(sessionID: sessionID, scope: agentActivity(sessionID, messageID: messageID), selecting: toolCallID)
     }
 
-    /// Shows the call the current turn is running, or its last one, beside the card.
-    func openLatestCallForCurrentTurn(sessionID: String) {
+    /// Shows what the current request has thought and run beside the card, whatever the
+    /// presence line under it says. Opening it again closes it. Without room beside the
+    /// card the request's calls open in the tool history window.
+    func openWorkProcessForCurrentTurn(sessionID: String) {
         let scope = currentTurn(sessionID)
-        let entries = PickyToolHistoryRenderer.entries(from: card(sessionID)?.tools ?? [], scope: scope)
-        guard let latest = entries.last(where: { $0.status == .running }) ?? entries.last else {
+        if PickyReportSidePanelState.shared.presentedDocumentID == PickyReportDocumentID.workProcess(sessionID: sessionID) {
+            sidePanelHost()?.dismissReport()
+            return
+        }
+        guard let host = sidePanelHost() else {
             openHistory(sessionID: sessionID, scope: scope)
             return
         }
-        present(sessionID: sessionID, scope: scope, selecting: latest.id)
+        let model = PickyWorkProcessPanelModel(
+            sessionID: sessionID, card: storage.session(id: sessionID),
+            updates: storage.changes.map { $0.finalSnapshot.session(id: sessionID) }.eraseToAnyPublisher()
+        )
+        model.onOpenCall = { [weak self] toolCallID in
+            guard let self else { return }
+            present(sessionID: sessionID, scope: currentTurn(sessionID), selecting: toolCallID)
+        }
+        model.onOpenHistoryWindow = { [weak self] in
+            guard let self else { return }
+            openHistory(sessionID: sessionID, scope: currentTurn(sessionID))
+        }
+        pickySessionLog("open work process panel session=\(sessionID)")
+        switch host.presentWorkProcess(model) {
+        case .presented:
+            return
+        case .noRoom, .noCard:
+            model.close()
+            openHistory(sessionID: sessionID, scope: scope)
+        }
     }
 
     /// Side panel first, the tool history window when the card has no room beside it.

@@ -946,7 +946,7 @@ private struct DelayedTurnBoundaryHarness: View {
                 activeTool: staleTool,
                 startedAt: nil
             ) : nil,
-            onOpenActiveToolHistory: {}
+            onOpenWorkProcess: {}
         ) { message in
             Text(message.text ?? "message")
                 .font(PickyHUDTypography.body)

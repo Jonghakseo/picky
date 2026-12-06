@@ -454,9 +454,9 @@ struct PickyTurnCardView<MessageContent: View>: View {
     let group: PickyTurnGroup
     /// Presence line for the live turn. Only the active turn passes a value.
     var presence: PickyConversationPresencePresentation? = nil
-    /// Tap handler for the presence line, typically opening the session-scoped
-    /// tool history viewer.
-    var onOpenActiveToolHistory: (() -> Void)? = nil
+    /// Tap handler for the presence line: opens the request's work process
+    /// (thinking and tool calls) beside the card.
+    var onOpenWorkProcess: (() -> Void)? = nil
     @ViewBuilder let messageContent: (PickySessionMessage) -> MessageContent
 
     @State private var liveState = PickyTurnLiveStatePolicy()
@@ -481,7 +481,7 @@ struct PickyTurnCardView<MessageContent: View>: View {
                         messageContent(message)
                     }
                     if let presentedPresence {
-                        PickyConversationPresenceRow(presentation: presentedPresence, onTap: onOpenActiveToolHistory)
+                        PickyConversationPresenceRow(presentation: presentedPresence, onTap: onOpenWorkProcess)
                     }
                 }
                 // Keep the request bubble and the first response row as separate

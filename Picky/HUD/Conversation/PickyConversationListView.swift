@@ -531,8 +531,8 @@ struct PickyConversationListView: View {
             PickyTurnCardView(
                 group: group,
                 presence: presence(for: group),
-                onOpenActiveToolHistory: group.isCurrent ? { [weak viewModel] in
-                    viewModel?.openLatestToolCallForCurrentTurn(sessionID: session.id)
+                onOpenWorkProcess: group.isCurrent ? { [weak viewModel] in
+                    viewModel?.openWorkProcessForCurrentTurn(sessionID: session.id)
                 } : nil
             ) { message in
                 scrollableMessageRow(message, in: group)

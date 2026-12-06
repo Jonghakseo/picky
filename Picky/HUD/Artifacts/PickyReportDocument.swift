@@ -110,6 +110,8 @@ protocol PickyReportSidePanelHosting: AnyObject {
     func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome
     /// Shows tool calls of an activity block in the same panel, replacing a report.
     func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome
+    /// Shows the current request's thinking and tool calls in the same panel.
+    func presentWorkProcess(_ model: PickyWorkProcessPanelModel) -> PickyReportSidePanelOutcome
     func dismissReport()
 }
 
@@ -173,6 +175,10 @@ enum PickyReportDocumentID {
 
     static func toolCall(sessionID: String, toolCallID: String) -> String {
         "\(sessionID):tool-call:\(toolCallID)"
+    }
+
+    static func workProcess(sessionID: String) -> String {
+        "\(sessionID):work-process"
     }
 }
 

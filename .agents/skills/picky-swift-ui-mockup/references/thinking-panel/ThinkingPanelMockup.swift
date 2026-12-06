@@ -151,7 +151,7 @@ struct ThinkingPanel: View {
                             case .moreTools(let count): ToolDivider(icon: "ellipsis", title: "도구 \(count)개 더", detail: "")
                             }
                         }
-                        Text(verbatim: "모델이 보낸 생각 내용이에요. 모델에 따라 요약본만 오거나 일부가 빠질 수 있어요.")
+                        Text(verbatim: "생각은 모델이 보낸 그대로예요. 모델에 따라 요약본만 오거나 일부가 빠질 수 있어요.")
                             .font(PickyHUDTypography.meta)
                             .foregroundStyle(DS.Colors.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -177,28 +177,20 @@ struct ThinkingPanel: View {
     /// Same row as PickyToolCallPanelHeader: icon, title, then quiet tool buttons.
     private var header: some View {
         HStack(spacing: DS.Spacing.space2) {
-            Text(Image(systemName: "brain"))
+            Text(Image(systemName: "list.bullet.rectangle"))
                 .font(PickyHUDTypography.bodySemibold)
                 .foregroundStyle(DS.Colors.textSecondary)
-            Text(verbatim: "생각 과정")
+            Text(verbatim: "작업 과정")
                 .font(PickyHUDTypography.bodySemibold)
                 .foregroundStyle(DS.Colors.textPrimary)
                 .lineLimit(1)
             Spacer(minLength: DS.Spacing.space2)
-            Button {} label: {
-                HStack(spacing: DS.Spacing.space1) {
-                    Text(Image(systemName: "wrench.and.screwdriver"))
-                    Text(verbatim: "도구 기록")
-                }
-            }
-            .buttonStyle(PickyReportToolButtonStyle())
-            .help("이번 턴의 도구 호출 보기")
-            PickyReportToolDivider()
             Button {} label: { Text(Image(systemName: "doc.on.doc")) }
                 .buttonStyle(PickyReportToolButtonStyle())
                 .disabled(scene.items.isEmpty)
             Button {} label: { Text(Image(systemName: "macwindow")) }
                 .buttonStyle(PickyReportToolButtonStyle())
+                .help(L10n.t("hud.activity.summary.openHistoryWindow"))
             Button {} label: { Text(Image(systemName: "xmark")) }
                 .buttonStyle(PickyReportToolButtonStyle())
         }
@@ -211,10 +203,10 @@ struct ThinkingPanel: View {
     private var emptyState: some View {
         VStack(spacing: DS.Spacing.space2) {
             Spacer(minLength: 0)
-            Text(verbatim: "이번 턴에는 생각 내용이 없어요")
+            Text(verbatim: "이번 턴에는 아직 보여 줄 과정이 없어요")
                 .font(PickyHUDTypography.statusSemibold)
                 .foregroundStyle(DS.Colors.textSecondary)
-            Text(verbatim: "생각 수준이 꺼져 있거나, 모델이 생각 내용을 보내지 않았어요.")
+            Text(verbatim: "생각이나 도구 실행이 시작되면 여기에 쌓여요.")
                 .font(PickyHUDTypography.status)
                 .foregroundStyle(DS.Colors.textTertiary)
                 .multilineTextAlignment(.center)

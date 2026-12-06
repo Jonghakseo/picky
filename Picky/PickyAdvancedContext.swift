@@ -160,11 +160,6 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
 
     nonisolated static func defaultCandidateElements(pid: pid_t) -> [AXUIElement] {
         let app = AXUIElementCreateApplication(pid)
-        // A read of an app that stopped answering waits out the system's own timeout, about 6 s, and the walk's budget
-        // is only looked at between reads. This bounds the reads made on the app element itself, which are the first
-        // ones: the timeout belongs to this one object, not to the elements the app hands back (AXUIElement.h), so a
-        // read of those can still take the system's time.
-        AXUIElementSetMessagingTimeout(app, Float(walkTimeBudget))
         var candidates: [AXUIElement] = []
         for attribute in [kAXFocusedUIElementAttribute, kAXFocusedWindowAttribute] {
             var anyValue: AnyObject?

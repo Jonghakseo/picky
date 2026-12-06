@@ -7,6 +7,11 @@ Reproduce with: npm pack @ryan_nookpi/pi-extension-enhanced-bash@0.1.0 @ryan_noo
 The checked-in async-task-providers.lock.json pins every extracted package file byte.
 Do not replace these with a developer checkout, version-only npm lookup, or an unqualified tarball.
 
+subagent 0.7.0 and 0.7.1 (2026-12-05, upstream 9a92fe2) were reviewed and not taken. 0.7.0 adds `pi.appendUsage()`
+records (kind "subagent") to the parent session, but Hub statistics count only assistant `message` entries, so it
+would change nothing Picky shows; 0.7.1 only removes unused exports. Neither touches a locally patched file or
+seeds/. If re-vendored for it, Hub statistics must also read `usage` entries to show subagent tokens.
+
 enhanced-bash replaced bash-async 0.2.4 (provider id `bash-async`, tool `bash_async`). It overrides Pi's
 `bash` tool: a foreground command still running at its timeout moves to a background job, `runInBackground`
 starts one directly, and `bash_stop` stops one. Its async-task-provider.ts is byte-identical upstream to

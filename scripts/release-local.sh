@@ -281,6 +281,16 @@ PY
     | /usr/bin/plutil -extract 'com\.apple\.security\.cs\.allow-jit' raw -o - - 2>/dev/null || true)"
   [[ "${allow_jit}" == true ]] || die "bundled Node lost com.apple.security.cs.allow-jit"
 
+  # The agentd inside the app runs as one Pickle's daemon on the bundled Node, with the real Pi
+  # runtime and an offline model: a background bash job and a subagent go through the providers
+  # the package installed. 0.23.15 passed every other check and recorded no subagent usage,
+  # because only the packaged loader path kept Pi 1.8.0's appendUsage from those providers.
+  log "Running background jobs and a subagent on the packaged agentd"
+  async_check_log="${package_dir}/async-runtime-check.log"
+  PICKY_ASYNC_EVIDENCE_DIR="${package_dir}/async-runtime-evidence" \
+    "${node_bin}" "${POLICY_ROOT}/scripts/verify-packaged-async-runtime.mjs" "${app}" >"${async_check_log}" 2>&1 \
+    || die "the packaged agentd failed its background job and subagent check (${async_check_log}); nothing was published"
+
   # --- DMG, notarization, stapling -----------------------------------------
   log "Creating and notarizing the DMG"
   build_number="$(jq -r .buildNumber "${build_info}")"

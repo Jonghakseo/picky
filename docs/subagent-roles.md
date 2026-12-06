@@ -32,6 +32,7 @@ This records what was decided on 2026-11-15 and how it is built.
 | `/subagents` offers a starter pack of 8 agents and 2 skills copied into `~/.pi/agent` | Removed in Picky: it ships 5 roles and 3 skills itself. |
 | `defaultAgent` and `symbolMap` from `~/.pi/agent/settings.json` or `.pi/subagent.json` | Kept as is. A symbol mapped to a role Picky does not have fails as an unknown agent would. |
 | Run, batch, chain, continue, abort, async completion delivery | Unchanged. |
+| Each child assistant message's usage is recorded in the parent session (`pi.appendUsage()`, kind `subagent`, 0.7.0) | Kept. Hub Statistics counts it under the Pickle that started the run; the child's own transcript is never read for usage. |
 
 Not checked on a packaged build yet: the off switch reaching a running Pickle after a plugin reload, and a subagent
 run using the tier model end to end. The automated checks stop at the files the provider reads and at what the
@@ -68,5 +69,7 @@ every daemon: PI_SUBAGENT_AGENTS_DIR, PI_SUBAGENT_DISABLED_FILE
 
 - Roles the user kept under `~/.pi/agent/agents` stop applying in Picky. They still work in the Pi CLI.
 - Turning subagents off reaches a running Pickle at its next resource reload, not mid-turn.
+- Usage of a subagent that a subagent started is recorded in its parent child's transcript, which Hub Statistics does
+  not read, so only the first level counts. Runs before subagent 0.7.0 recorded no usage and stay uncounted.
 - Deleting a shipped role a skill uses leaves that skill unable to delegate to it. The delete confirmation names the
   skills; nothing blocks the deletion.

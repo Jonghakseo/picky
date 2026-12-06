@@ -37,7 +37,7 @@ export interface PickleStatisticsRecord {
   subagentCount: number;
   /** Sum of each turn's span from instruction to the last agent message. Idle time between turns is excluded. */
   activeDurationMs: number;
-  /** Input, output, and cache tokens from this Pickle's own Pi transcript. */
+  /** Input, output, and cache tokens from this Pickle's own Pi transcript, with the subagent usage recorded in it. */
   totalTokens: number;
 }
 

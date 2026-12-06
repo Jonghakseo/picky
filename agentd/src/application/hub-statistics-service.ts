@@ -744,16 +744,44 @@ export async function parsePiUsageJsonl(filePath: string): Promise<PiUsageEntry[
   return entries;
 }
 
+/**
+ * Usage the subagent provider records in its parent's transcript (`pi.appendUsage()`, kind "subagent") for each
+ * assistant message of a child run. The child's own transcript is never a usage source, so this counts it once,
+ * under the Pickle that started it. Other kinds (Pi's "cache_warm") are not counted.
+ */
+const COUNTED_USAGE_ENTRY_KINDS = new Set(["subagent"]);
+
 function piUsageEntry(value: unknown): PiUsageEntry | undefined {
-  if (!isRecord(value) || value.type !== "message" || typeof value.id !== "string" || !isRecord(value.message) || value.message.role !== "assistant") return undefined;
+  if (!isRecord(value) || typeof value.id !== "string") return undefined;
+  if (value.type === "usage") return recordedUsageEntry(value, value.id);
+  if (value.type !== "message" || !isRecord(value.message) || value.message.role !== "assistant") return undefined;
   const message = value.message;
   const usage = isRecord(message.usage) ? message.usage : undefined;
   const provider = stringValue(message.provider);
   const model = stringValue(message.model);
   if (!usage || !provider || !model) return undefined;
+  return usageEntryFields(value.id, timestampValue(message.timestamp) ?? timestampValue(value.timestamp), provider, model, usage);
+}
+
+function recordedUsageEntry(value: Record<string, unknown>, id: string): PiUsageEntry | undefined {
+  if (typeof value.kind !== "string" || !COUNTED_USAGE_ENTRY_KINDS.has(value.kind)) return undefined;
+  const usage = isRecord(value.usage) ? value.usage : undefined;
+  const provider = stringValue(value.provider);
+  const model = stringValue(value.model);
+  if (!usage || !provider || !model) return undefined;
+  return usageEntryFields(id, timestampValue(value.timestamp), provider, model, usage);
+}
+
+function usageEntryFields(
+  messageId: string,
+  timestamp: PiUsageEntry["timestamp"],
+  provider: string,
+  model: string,
+  usage: Record<string, unknown>,
+): PiUsageEntry {
   return {
-    messageId: value.id,
-    timestamp: timestampValue(message.timestamp) ?? timestampValue(value.timestamp),
+    messageId,
+    timestamp,
     provider,
     model,
     inputTokens: numberValue(usage.input),

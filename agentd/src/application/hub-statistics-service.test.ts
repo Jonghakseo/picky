@@ -59,6 +59,35 @@ describe("HubStatisticsService", () => {
     expect(snapshot.pendingClassificationCount).toBe(1);
   });
 
+  it("counts a subagent's usage recorded in the Pickle's transcript under that Pickle, and no other recorded usage", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-hub-statistics-subagent-"));
+    const sessions = join(root, "sessions");
+    const piFile = join(root, "pickle.jsonl");
+    await mkdir(sessions, { recursive: true });
+    await writeFile(join(sessions, "pickle-1.json"), JSON.stringify(session("pickle-1", 1, { piSessionFilePath: piFile })));
+    // The shape Pi's SessionManager.appendUsage writes; the subagent provider records kind "subagent", note <agent>.
+    const recorded = (id: string, kind: string, usage: Record<string, number>) => ({
+      type: "usage", id, parentId: "pickle-answer", timestamp: "2026-09-02T12:05:00.000Z",
+      kind, provider: "openai", model: "gpt-child", usage, note: "worker",
+    });
+    await writeFile(piFile, [
+      JSON.stringify(assistantEntry("pickle-answer")),
+      JSON.stringify(recorded("child-1", "subagent", { input: 100, output: 200, cacheRead: 30, cacheWrite: 40 })),
+      JSON.stringify(recorded("child-2", "subagent", { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 })),
+      JSON.stringify(recorded("warm-1", "cache_warm", { input: 5000, output: 1, cacheRead: 0, cacheWrite: 5000 })),
+    ].join("\n"));
+
+    const snapshot = await new HubStatisticsService(root).snapshot();
+
+    // 39 from the Pickle's own answer, 373 from the two child messages; the cache warm-up is left out.
+    expect(snapshot.records[0]).toMatchObject({ id: "pickle-1", totalTokens: 39 + 373 });
+    const child = snapshot.usageSamples.filter((sample) => sample.model === "gpt-child");
+    expect(child).toEqual([expect.objectContaining({
+      day: "2026-09-02", provider: "openai", project: "picky", owner: "pickle",
+      inputTokens: 101, outputTokens: 202, cacheTokens: 70, cacheReadTokens: 30, cacheWriteTokens: 40,
+    })]);
+  });
+
   it("counts a session file written in a legacy shape that the session store migrates on load", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-hub-statistics-legacy-"));
     const sessions = join(root, "sessions");

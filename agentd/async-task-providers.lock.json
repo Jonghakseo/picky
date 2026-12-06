@@ -54,7 +54,7 @@
         "live-preview.ts": "253ac4f671a50727960a62830c25458763db866578451255ffc05a8c22b89924",
         "mentions.ts": "35ccd041df461a1daa7d92dc5041a5aafaa839eab65697baef436e1ba1a68c71",
         "package.json": "8317e9ba9ca1a6e6c860ae530eb113944d6aa50a49a7446e53e06d01647f2f6c",
-        "persisted-session.ts": "00e050a277ce01403d4ee631a796b6c5670251e9cef0f48c17dd461badb7c09d",
+        "persisted-session.ts": "8f8f48514cd73dd9d5ca0b60a3f679fad289a4164b739b0c7c2d402b2b838841",
         "registration-manifest.ts": "7d36ee2f8183c751e38f4005891c8b54281e678633bf36ab3dd39ba4de64a545",
         "replay.ts": "8a1f27da126da4540a44dd652da12f3b4ebcc35e371c77e11d94398ffa36490c",
         "retry.ts": "e56f5aba0d35734ac4840eee1f878a0cb3bb46a9ac50d9cedd4409b7676dd8de",

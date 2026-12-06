@@ -122,8 +122,19 @@ describe("a sleeping Pickle's cron session lease", () => {
     expect(held.pid).toBe(host.pid);
     expect(await children(control)).toEqual([]);
 
-    // The daemon delivers: nothing was accepted (it retries), and the Pickle wakes as generation 2 with the lease in its environment.
-    expect(await deliver(held.endpoint)).toEqual({ ok: false, deferred: true, error: "session owner is waking" });
+    // The daemon delivers: nothing was accepted (it retries on its next tick), and the Pickle wakes as generation 2 with the lease in
+    // its environment. The Host takes the cron lease and gives the session back to the primary at the same time after the child's
+    // exit. A delivery that lands before the primary has the session again starts no child: the Host logs `retry` and leaves it to
+    // the daemon's next try. On a loaded machine the one delivery this test used to send landed there, and nothing ever woke the
+    // Pickle. So the test delivers again, as the daemon does, until the Host starts the child.
+    for (let attempt = 1, deadline = Date.now() + 60_000; ; attempt += 1) {
+      expect(await deliver(held.endpoint)).toEqual({ ok: false, deferred: true, error: "session owner is waking" });
+      const decision = await until(() => hostLog(host, "cron delivery wakes Pickle")[attempt - 1], "the Host's decision on the delivery");
+      if (decision.includes('outcome="starting"')) break;
+      expect(decision).toContain('outcome="retry"');
+      if (Date.now() > deadline) throw new Error("Timed out waiting for the Host to start the child for a delivery");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
     await until(() => (hostLog(host, "cron session reservation handed over").length > 0 ? true : undefined), "the child to receive the lease");
     // Generation 2 can already be asleep again here (its idle clock is 700 ms in this test, and a loaded machine takes longer than
     // that to answer the next request), which also gives the lease back to the Host. So read what happened, not what is now:

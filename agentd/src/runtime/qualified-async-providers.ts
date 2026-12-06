@@ -167,10 +167,16 @@ export function ordinaryExtensionBus(bus: EventBus): EventBus {
   };
 }
 
+/**
+ * What the SDK binds on a runtime once a session exists. It binds the one runtime it is given, so an action left out
+ * here stays unbound for the capsule's providers and throws when they call it. Pi 1.8.0 added `appendUsage`, which
+ * the subagent provider calls to record a child run's usage and whose failure it swallows. A test checks this list
+ * against the SDK's own unbound actions.
+ */
 const runtimeActions = [
-  "sendMessage", "sendUserMessage", "appendEntry", "setSessionName", "getSessionName",
+  "sendMessage", "sendUserMessage", "appendEntry", "appendUsage", "setSessionName", "getSessionName",
   "setLabel", "getActiveTools", "getAllTools", "getSettings", "setActiveTools", "refreshTools",
-  "getCommands", "setModel", "getThinkingLevel", "setThinkingLevel",
+  "getCommands", "setModel", "getThinkingLevel", "setThinkingLevel", "createContext",
   "registerProvider", "registerNativeProvider", "unregisterProvider",
 ] as const;
 

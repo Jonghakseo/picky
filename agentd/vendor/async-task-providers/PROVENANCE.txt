@@ -1,16 +1,13 @@
 Picky-owned async providers, extracted from the published npm registry tarballs.
 Source repository: https://github.com/Jonghakseo/pi-extension
 enhanced-bash 0.1.0 tarball SHA256: 6d959f0b28254b5a60be5eaba3c17072cd1709e8c89644d008c433fdb54f243a
-subagent 0.6.1 tarball SHA256: f3657eb9455b0d75c8deb6f4747877dd0721ab1ecc5de9405acdc999123d8738
-subagent 0.6.1 upstream commit: 27a4e96 (adds PI_SUBAGENT_PI_BIN to choose the child Pi executable; 0.6.0 at 0119f42ff8a3 removed runtime: claude)
-Reproduce with: npm pack @ryan_nookpi/pi-extension-enhanced-bash@0.1.0 @ryan_nookpi/pi-extension-subagent@0.6.1
+subagent 0.7.1 tarball SHA256: f7a55c7114f1169cef96f46ee946f8fffea30c7eadb50850b4e737e5f3d81dc5
+subagent 0.7.1 upstream commit: e1c78fa (0.7.0 at 65aad0d records each child run's model usage in the parent session
+  with pi.appendUsage(), kind "subagent", note <agent>; 0.7.1 at 9a92fe2 only merges the display-task refresh and
+  removes unused exports; 0.6.1 at 27a4e96 added PI_SUBAGENT_PI_BIN to choose the child Pi executable)
+Reproduce with: npm pack @ryan_nookpi/pi-extension-enhanced-bash@0.1.0 @ryan_nookpi/pi-extension-subagent@0.7.1
 The checked-in async-task-providers.lock.json pins every extracted package file byte.
 Do not replace these with a developer checkout, version-only npm lookup, or an unqualified tarball.
-
-subagent 0.7.0 and 0.7.1 (2026-12-05, upstream 9a92fe2) were reviewed and not taken. 0.7.0 adds `pi.appendUsage()`
-records (kind "subagent") to the parent session, but Hub statistics count only assistant `message` entries, so it
-would change nothing Picky shows; 0.7.1 only removes unused exports. Neither touches a locally patched file or
-seeds/. If re-vendored for it, Hub statistics must also read `usage` entries to show subagent tokens.
 
 enhanced-bash replaced bash-async 0.2.4 (provider id `bash-async`, tool `bash_async`). It overrides Pi's
 `bash` tool: a foreground command still running at its timeout moves to a background job, `runInBackground`
@@ -21,7 +18,7 @@ is unchanged apart from the provider id.
 Local patch on top of those tarballs (re-apply or upstream it before re-vendoring):
 - Optional executor-measured task timing in details.startedAt / details.finishedAt / details.elapsedMs.
   Files: enhanced-bash/background/{async-task-provider.ts,job-manager.ts}, subagent/{async-task-provider.ts,async-task-lifecycle.ts}.
-  Not upstream as of enhanced-bash 0.1.0 or subagent 0.6.1. The bash-async 0.2.4 patch of
+  Not upstream as of enhanced-bash 0.1.0 or subagent 0.7.1. The bash-async 0.2.4 patch of
   async-task-provider.ts applied unchanged; job-manager.ts got the same three edits (one start reading,
   timing on both finish paths, timing on the quarantine finish).
   Covered by tests/async-task-timing.test.ts; regenerate the lock with scripts/lock-async-task-providers.mjs after any edit.
@@ -30,7 +27,7 @@ Local patch on top of those tarballs (re-apply or upstream it before re-vendorin
   offer (the host ships its own roles and skills); project agents (`.pi/agents`, `.claude/agents`) are still read.
   `PI_SUBAGENT_DISABLED_FILE` names a file whose presence, checked at each extension load, makes the extension
   register only the async-task provider handshake: no tool, command, shortcut, or prompt hook.
-  Files: subagent/{agents.ts,starter-pack.ts,index.ts}. Not upstream as of subagent 0.6.1.
+  Files: subagent/{agents.ts,starter-pack.ts,index.ts}. Not upstream as of subagent 0.7.1.
   Covered by tests/host-owned-agents.test.ts.
 - Running reminders and the delivery guard handle `context_with_system` instead of `context` (both packages), and a
   reminder is pinned to the last message that is not a system message. When a `context` handler changes the message
@@ -39,6 +36,6 @@ Local patch on top of those tarballs (re-apply or upstream it before re-vendorin
   provider read none of its prompt cache: 5 `system_changed` requests, 1.16M tokens written again, in two days of log
   (2026-11-17 to 19). With `context_with_system` the handlers see and keep the system messages where they are.
   Files: enhanced-bash/background/{runtime.ts,running-reminder.ts,delivery-guard.ts},
-  subagent/{index.ts,running-reminder.ts,delivery-guard.ts}. Not upstream as of enhanced-bash 0.1.0 or subagent 0.6.1.
+  subagent/{index.ts,running-reminder.ts,delivery-guard.ts}. Not upstream as of enhanced-bash 0.1.0 or subagent 0.7.1.
   Covered by agentd/src/runtime/async-task-provider-admission.integration.test.ts ("keeps the earlier request as the
   prefix ...").

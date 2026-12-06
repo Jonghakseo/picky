@@ -98,7 +98,7 @@ npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/np
 
 - The Pi SDK and CLI (`@earendil-works/pi-ai`, `pi-coding-agent`, `pi-tui` and their `@earendil-works` dependencies) are MIT, copyright (c) 2025 Mario Zechner (<https://github.com/earendil-works/pi>). The published packages carry no license file, so the text in `licenses/npm-packages.txt` is the upstream repository's `LICENSE`.
 - Picky applies `patches/pi-coding-agent@1.5.2.patch` to `@earendil-works/pi-coding-agent` 1.5.2. It makes an abort that arrives while the working-directory check is pending stop the bash tool instead of running the command.
-- `@ryan_nookpi/pi-extension-enhanced-bash` 0.1.0 and `@ryan_nookpi/pi-extension-subagent` 0.6.1 are vendored under `agentd/vendor/async-task-providers/` with a local timing patch (see `PROVENANCE.txt` there). Both are MIT, copyright (c) 2026 Jonghak Seo.
+- `@ryan_nookpi/pi-extension-enhanced-bash` 0.1.0 and `@ryan_nookpi/pi-extension-subagent` 0.7.1 are vendored under `agentd/vendor/async-task-providers/` with a local timing patch (see `PROVENANCE.txt` there). Both are MIT, copyright (c) 2026 Jonghak Seo.
 - The built-in Task engine under `agentd/src/runtime/task/` is a port of `@ryan_nookpi/pi-extension-task` 0.0.1, MIT, copyright (c) 2026 Jonghak Seo. The license text is in `agentd/src/runtime/task/PROVENANCE.md`.
 
 ## 5. msedge-tts 2.1.1
@@ -166,7 +166,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @protobufjs/pool | 1.1.0 | BSD-3-Clause | agentd runtime |
 | @protobufjs/utf8 | 1.1.2 | BSD-3-Clause | agentd runtime |
 | @ryan_nookpi/pi-extension-enhanced-bash | 0.1.0 | MIT | async provider capsule (vendored source) |
-| @ryan_nookpi/pi-extension-subagent | 0.6.1 | MIT | async provider capsule (vendored source) |
+| @ryan_nookpi/pi-extension-subagent | 0.7.1 | MIT | async provider capsule (vendored source) |
 | @silvia-odwyer/photon-node | 0.3.4 | Apache-2.0 | agentd runtime |
 | @smithy/core | 3.34.1 | Apache-2.0 | agentd runtime |
 | @smithy/credential-provider-imds | 4.5.2 | Apache-2.0 | agentd runtime |

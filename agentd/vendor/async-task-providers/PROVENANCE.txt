@@ -39,3 +39,13 @@ Local patch on top of those tarballs (re-apply or upstream it before re-vendorin
   subagent/{index.ts,running-reminder.ts,delivery-guard.ts}. Not upstream as of enhanced-bash 0.1.0 or subagent 0.7.1.
   Covered by agentd/src/runtime/async-task-provider-admission.integration.test.ts ("keeps the earlier request as the
   prefix ...").
+- Lines the subagent provider writes into Pi session files itself are chained to the entry before them. Pi reopens a
+  session at its last line and walks `parentId` back from there, so a line without an id or a parent left the reopened
+  session with no conversation whenever it was the last line. The display task update (`subagent-display-task`, in the
+  parent's session) had an id and no parent: a Pickle whose daemon restarted before Pi wrote anything after it came back
+  with an empty context. The completion marker (`subagent_done`, in the child's session) had neither: every
+  `subagent continue` started the child with none of its earlier conversation. Both now carry `parentId` (the marker also
+  an `id`) of the file's last entry. The display task update is not written before Pi created the file, which Pi does
+  exclusively and fails on otherwise; the marker is still written for a child that left no session file.
+  File: subagent/persisted-session.ts. Not upstream as of subagent 0.7.1 (present since at least 0.6.1).
+  Covered by tests/session-file-entries.test.ts, which reopens the files with Pi's SessionManager.

@@ -32,6 +32,7 @@ This records what was decided on 2026-11-15 and how it is built.
 | `/subagents` offers a starter pack of 8 agents and 2 skills copied into `~/.pi/agent` | Removed in Picky: it ships 5 roles and 3 skills itself. |
 | `defaultAgent` and `symbolMap` from `~/.pi/agent/settings.json` or `.pi/subagent.json` | Kept as is. A symbol mapped to a role Picky does not have fails as an unknown agent would. |
 | Run, batch, chain, continue, abort, async completion delivery | Unchanged. |
+| The provider appends two lines to Pi session files itself: a run's short label in the parent's session, and a completion marker in the child's | Changed: each is chained to the entry before it. Without that, Pi reopened the session at a line with no parent: a restarted Pickle lost its conversation, and `subagent continue` started the child without its earlier one. |
 | Each child assistant message's usage is recorded in the parent session (`pi.appendUsage()`, kind `subagent`, 0.7.0) | Kept. Hub Statistics counts it under the Pickle that started the run; the child's own transcript is never read for usage. |
 
 Not checked on a packaged build yet: the off switch reaching a running Pickle after a plugin reload, and a subagent

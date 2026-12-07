@@ -34,18 +34,20 @@ One-liner: **Start UI on MainActor and keep it simple; only split off the bottle
 
 ## Clearing concurrency warnings without moving work (2026-12)
 
-A clean Debug build of the app target printed 453 warnings; after the 2026-12 cleanup it prints 21. The cleanup had one rule: no code may change the thread it runs on. What it taught:
+A clean Debug build of the app target printed 453 warnings; after the 2026-12 cleanup it prints 2. The cleanup had one rule: no code may change the thread it runs on. What it taught:
 
 - **A sync call to a main-actor function is not always inline.** In synchronous nonisolated code it is a plain call on the caller's thread. Inside an `async` body the compiler inserts a hop to the main actor around it, even without `await`. Adding `nonisolated` to such a callee moves the work off the main thread. To keep it where it runs, write the `await` at the call site.
 - **`IsolatedDefaultValues` is on.** A closure in a stored-property initializer or a default argument is main-actor isolated only if it says so. Write `{ @MainActor in ... }` (or `Task { @MainActor in }`) when the closure must start on the main actor.
 - **`@preconcurrency Animatable` is not a no-op**, whatever the compiler says. Deleting it makes the conformance main-actor isolated. Use `nonisolated Animatable`.
 - **Tests do not see threads.** Check a change like this by emitting whole-module SIL before and after (`swiftc -emit-sil -wmo` with the target's flags) and comparing, per function, the `// Isolation:` line and the number of `hop_to_executor` instructions.
 
-The 21 warnings left, on purpose:
+Twenty-one warnings could not be fixed without changing behavior. Nineteen are silenced where they occur, with a comment at each place; two still print:
 
-- 15 `NSSpeechSynthesizer` deprecations. Moving to `AVSpeechSynthesizer` was tried and reverted on 2026-05-17 (`906269fa`): it read Korean with an English voice.
-- 3 `onChange(of:perform:)` in `QuickInputPanelView.swift`. The new form reads the new view state, so the scroll would go to the new anchor instead of the previous one. A behavior change to decide on, not a cleanup.
-- 2 `appendAudioBuffer` calls in `PickyConversationListener.swift`. They are real: the transcription sessions are touched from audio threads.
-- 1 "will never be executed" in `PickyReviewContextExpansion.swift`, a false positive of the per-file Debug compile (the path runs and is tested; a Release build does not report it).
+- 15 `NSSpeechSynthesizer` deprecations, silenced with `@diagnose(DeprecatedDeclaration, as: ignored)` on the declarations that use it. Moving to `AVSpeechSynthesizer` was tried and reverted on 2026-05-17 (`906269fa`): it read Korean with an English voice.
+- 3 `onChange(of:perform:)` in `QuickInputPanelView.swift`, silenced the same way on that view's `body`. The new form reads the new view state, so the scroll would go to the new anchor instead of the previous one. A behavior change to decide on, not a cleanup.
+- 1 "will never be executed" in `PickyReviewContextExpansion.swift`, a false positive of the per-file Debug compile (the path runs and is tested; a Release build does not report it). It has no diagnostic group, so the flag is read through a local function, which the compiler does not fold.
+- 2 `appendAudioBuffer` calls in `PickyConversationListener.swift` still print. They are real: the transcription sessions are main-actor types touched from audio threads. `@diagnose` cannot ignore this warning (it is an error in Swift 6 mode), and `@preconcurrency` on the protocol does not silence it either. It goes away when the sessions are made safe to feed from an audio thread.
+
+`@diagnose` silences every warning of that group inside the declaration it is on, so keep it on the smallest declaration that holds the deprecated use, and say why next to it.
 
 Work whose comments say "off the main actor" but which runs on it today (found by the SIL comparison, left as is): the generated-report pruner at launch (`PickyApp.swift`), `lsof`/`ps` in `PickyPortOwnerLookup`, the attachment copy in `PickyFeedbackOutboxStore.enqueue`, the annotation scene comparison, the attachment thumbnail decode, and `PickyFeedbackSender` reading attachment files. Each is a main-thread stall to fix on its own, with its own check.

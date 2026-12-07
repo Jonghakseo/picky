@@ -567,6 +567,9 @@ private struct QuickInputHistoryCard: View {
         ) ?? 0
     }
 
+    // The three `onChange(of:perform:)` below are deprecated but stay: the new form reads the new view state, so the
+    // history would scroll to the new anchor instead of the previous one (docs/swift-concurrency.md).
+    @diagnose(DeprecatedDeclaration, as: ignored)
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: true) {

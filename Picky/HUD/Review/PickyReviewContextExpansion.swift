@@ -208,7 +208,10 @@ nonisolated enum PickyReviewContextExpansion {
         close()
         if let pendingHidden { gaps.below = pendingHidden }
         // Nothing revealed: the file as Git sent it.
-        guard rebuilt else { return (file, gaps) }
+        // Read through a function: the per-file Debug compile otherwise claims `rebuilt` is always false here
+        // and reports the rest as never executed, although `close()` sets it.
+        func anyHunkWasRebuilt() -> Bool { rebuilt }
+        guard anyHunkWasRebuilt() else { return (file, gaps) }
 
         let shownFile = PickyReviewFileDiff(
             path: file.path,

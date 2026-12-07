@@ -8,31 +8,31 @@
 //
 
 import Foundation
-@_implementationOnly import PickyGrammarCSS
-@_implementationOnly import PickyGrammarPython
-@_implementationOnly import PickyGrammarSQL
-@_implementationOnly import PickyGrammarVue
-@_implementationOnly import PickyGrammarYAML
-@_implementationOnly import SwiftTreeSitter
-@_implementationOnly import TreeSitterBash
-@_implementationOnly import TreeSitterC
-@_implementationOnly import TreeSitterDockerfile
-@_implementationOnly import TreeSitterGo
-@_implementationOnly import TreeSitterHCL
-@_implementationOnly import TreeSitterHTML
-@_implementationOnly import TreeSitterJava
-@_implementationOnly import TreeSitterJSON
-@_implementationOnly import TreeSitterKotlin
-@_implementationOnly import TreeSitterMarkdown
-@_implementationOnly import TreeSitterMarkdownInline
-@_implementationOnly import TreeSitterObjc
-@_implementationOnly import TreeSitterRuby
-@_implementationOnly import TreeSitterRust
-@_implementationOnly import TreeSitterSCSS
-@_implementationOnly import TreeSitterSwift
-@_implementationOnly import TreeSitterTOML
-@_implementationOnly import TreeSitterTSX
-@_implementationOnly import TreeSitterTypeScript
+internal import PickyGrammarCSS
+internal import PickyGrammarPython
+internal import PickyGrammarSQL
+internal import PickyGrammarVue
+internal import PickyGrammarYAML
+internal import SwiftTreeSitter
+internal import TreeSitterBash
+internal import TreeSitterC
+internal import TreeSitterDockerfile
+internal import TreeSitterGo
+internal import TreeSitterHCL
+internal import TreeSitterHTML
+internal import TreeSitterJava
+internal import TreeSitterJSON
+internal import TreeSitterKotlin
+internal import TreeSitterMarkdown
+internal import TreeSitterMarkdownInline
+internal import TreeSitterObjc
+internal import TreeSitterRuby
+internal import TreeSitterRust
+internal import TreeSitterSCSS
+internal import TreeSitterSwift
+internal import TreeSitterTOML
+internal import TreeSitterTSX
+internal import TreeSitterTypeScript
 
 /// Languages the review window can color.
 public enum PickySyntaxLanguage: String, CaseIterable, Sendable {

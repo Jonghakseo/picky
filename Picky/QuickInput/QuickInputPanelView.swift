@@ -3,8 +3,9 @@
 //  Picky
 //
 //  Compact composer card that floats next to the cursor when the user
-//  double-taps Control. The draft on top; under it who the draft goes to,
-//  whether the screen is sent with it, the Escape key that closes, and send.
+//  double-taps Control. The draft on top; under it the Pickle the draft goes
+//  to (nothing for the main agent, the usual recipient), whether the screen is
+//  sent with it, the Escape key that closes, and send.
 //  Until 2026-12 it was a one-line capsule whose only word about the recipient
 //  was the placeholder, which a typed letter replaced.
 //  A draft longer than the card wraps and the card grows upward, so the whole
@@ -230,7 +231,7 @@ struct QuickInputPanelView: View {
         .onChange(of: viewModel.presentationID) { _, _ in focusesField = true }
     }
 
-    /// Two rows: the draft, and under it the recipient, the screen toggle, Escape, and send. A draft
+    /// Two rows: the draft, and under it the Pickle it goes to, the screen toggle, Escape, and send. A draft
     /// too long for one line wraps and the card grows upward, like a chat composer: the panel's bottom
     /// edge is where it was invoked, so the line being typed and the controls stay where they are and
     /// the earlier lines move up. A failed send says so inside the card, above the controls.
@@ -254,7 +255,7 @@ struct QuickInputPanelView: View {
 
             HStack(spacing: DS.Spacing.space2) {
                 // A long Pickle name takes the room the spacer would, and is cut only when the row is full.
-                recipientLabel
+                pickleRecipientLabel
                     .layoutPriority(1)
                 if let screenCount = viewModel.screenContextIncludedCount {
                     QuickInputScreenContextButton(
@@ -276,25 +277,22 @@ struct QuickInputPanelView: View {
         )
     }
 
-    /// Who the draft goes to. It stays after the first typed letter, which the placeholder did not.
-    private var recipientLabel: some View {
-        HStack(spacing: DS.Spacing.space1) {
-            switch viewModel.recipient {
-            case .main:
-                PickyThemeGlyph(slot: .cursorNormal, tint: DS.Colors.accentText)
-                    .frame(width: 11, height: 11)
-                Text(verbatim: identity.displayName)
-            case .pickle(_, let label):
+    /// The Pickle the draft goes to. It stays after the first typed letter, which the placeholder does
+    /// not. The main agent is where a draft goes unless the user armed a Pickle, so it has no label:
+    /// the card says a recipient only when it is not the usual one.
+    @ViewBuilder private var pickleRecipientLabel: some View {
+        if case .pickle(_, let label) = viewModel.recipient {
+            HStack(spacing: DS.Spacing.space1) {
                 PickyThemeGlyph(slot: .pickle, tint: DS.Colors.accentText)
                     .frame(width: 10, height: 10)
                 Text(verbatim: label)
             }
+            .font(PickyHUDTypography.metaMedium)
+            .foregroundStyle(DS.Colors.textSecondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .accessibilityElement(children: .combine)
         }
-        .font(PickyHUDTypography.metaMedium)
-        .foregroundStyle(DS.Colors.textSecondary)
-        .lineLimit(1)
-        .truncationMode(.tail)
-        .accessibilityElement(children: .combine)
     }
 
     private func errorLine(_ message: String) -> some View {
@@ -343,7 +341,7 @@ struct QuickInputPanelView: View {
             Text(L10n.t("overlay.mainCancel.escapeKey"))
                 .font(PickyHUDTypography.minimumMonospacedMedium)
                 .foregroundColor(DS.Colors.textSecondary)
-                // A full row cuts the recipient's name, never the key's.
+                // A full row cuts the Pickle's name, never the key's.
                 .fixedSize()
                 .padding(.horizontal, DS.Spacing.space1)
                 .frame(height: 16)

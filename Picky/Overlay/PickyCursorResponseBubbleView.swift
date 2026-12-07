@@ -368,6 +368,7 @@ struct PickyCursorResponseBubbleView: View {
     var agentName: String = PickyMainAgentNamePolicy.defaultName
     /// The reply is being read aloud.
     var isReadAloud = false
+    var palette: PickyCursorResponseBubblePalette = .cursor
 
     var body: some View {
         let metrics = layout.metrics
@@ -381,7 +382,7 @@ struct PickyCursorResponseBubbleView: View {
                 }
             }
             .font(.system(size: metrics.fontSize, weight: .medium)) // design-token-exception: user-chosen reply text size step drives the bubble layout metrics
-            .foregroundColor(DS.Colors.textPrimary)
+            .foregroundColor(palette.text)
             .multilineTextAlignment(.leading)
             .frame(width: layout.textWidth, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -389,24 +390,55 @@ struct PickyCursorResponseBubbleView: View {
         .padding(.horizontal, metrics.horizontalPadding)
         .padding(.vertical, metrics.verticalPadding)
         .pickyFloatingChromeSurface(
-            RoundedRectangle(cornerRadius: PickyCursorResponseBubbleLayout.Metrics.cornerRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: PickyCursorResponseBubbleLayout.Metrics.cornerRadius, style: .continuous),
+            fill: palette.fill,
+            border: palette.border
         )
     }
 
     private var header: some View {
         let metrics = layout.metrics
         return HStack(spacing: DS.Spacing.space1) {
-            PickyThemeGlyph(slot: .cursorNormal, tint: DS.Colors.accentText)
+            PickyThemeGlyph(slot: .cursorNormal, tint: palette.mark)
                 .frame(width: metrics.headerFontSize, height: metrics.headerFontSize)
             Text(verbatim: agentName)
-                .foregroundStyle(DS.Colors.textSecondary)
+                .foregroundStyle(palette.name)
                 .lineLimit(1)
             // Always laid out: a reply of a few letters would otherwise change width when the voice starts and stops.
             Image(systemName: "speaker.wave.2.fill")
-                .foregroundStyle(DS.Colors.textTertiary)
+                .foregroundStyle(palette.speaker)
                 .opacity(isReadAloud ? 1 : 0)
         }
         .font(.system(size: metrics.headerFontSize, weight: .semibold)) // design-token-exception: follows the user-chosen reply text size, two points under it
         .accessibilityHidden(true)
+    }
+}
+
+/// The colors the reply card is drawn with. Beside the pointer it is the floating chrome surface. The preview in the
+/// Hub's settings draws the same card with the Hub's colors: the Hub window draws `hub.*` colors only, so a theme
+/// that restyles the dock leaves it alone. The reading highlight is not part of it; the preview never reads aloud.
+struct PickyCursorResponseBubblePalette {
+    let fill: Color
+    let border: Color
+    let text: Color
+    let name: Color
+    let mark: Color
+    let speaker: Color
+
+    static var cursor: Self {
+        Self(
+            fill: DS.Colors.surface1,
+            border: DS.Colors.borderSubtle.opacity(PickyFloatingChromeSurface.borderOpacity),
+            text: DS.Colors.textPrimary, name: DS.Colors.textSecondary, mark: DS.Colors.accentText, speaker: DS.Colors.textTertiary
+        )
+    }
+
+    static var hub: Self {
+        Self(
+            fill: PickyHubTheme.Colors.canvas,
+            border: PickyHubTheme.Colors.border.opacity(PickyFloatingChromeSurface.borderOpacity),
+            text: PickyHubTheme.Colors.textPrimary, name: PickyHubTheme.Colors.textSecondary,
+            mark: PickyHubTheme.Colors.action, speaker: PickyHubTheme.Colors.textTertiary
+        )
     }
 }

@@ -32,11 +32,12 @@ extension View {
     /// Fill, hairline, and the two shadows of `PickyFloatingChromeSurface`, behind this view.
     func pickyFloatingChromeSurface(
         _ shape: some InsettableShape,
+        fill: Color = DS.Colors.surface1,
         border: Color = DS.Colors.borderSubtle.opacity(PickyFloatingChromeSurface.borderOpacity)
     ) -> some View {
         background(
             shape
-                .fill(DS.Colors.surface1.opacity(PickyFloatingChromeSurface.fillOpacity))
+                .fill(fill.opacity(PickyFloatingChromeSurface.fillOpacity))
                 .overlay(shape.strokeBorder(border, lineWidth: PickyFloatingChromeSurface.borderWidth))
                 .shadow(
                     color: Color.black.opacity(PickyFloatingChromeSurface.mainShadowOpacity),

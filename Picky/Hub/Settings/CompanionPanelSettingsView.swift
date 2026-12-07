@@ -1260,13 +1260,13 @@ struct CompanionPanelSettingsView: View {
     }
 }
 
-/// The reply card as the cursor draws it, under the name the user gave the main agent. It observes the
-/// name so the preview follows a rename made on the same page.
+/// The reply card as the cursor draws it, in the Hub's colors and under the name the user gave the main agent.
+/// It observes the name so the preview follows a rename made on the same page.
 private struct PickyResponseBubblePreview: View {
     @ObservedObject var identity: PickyMainAgentIdentityStore
     let layout: PickyCursorResponseBubbleLayout
 
     var body: some View {
-        PickyCursorResponseBubbleView(layout: layout, agentName: identity.displayName)
+        PickyCursorResponseBubbleView(layout: layout, agentName: identity.displayName, palette: .hub)
     }
 }

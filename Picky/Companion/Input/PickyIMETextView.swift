@@ -245,6 +245,7 @@ struct PickyIMETextView: NSViewRepresentable {
         // Setting either rewrites the attributes of the whole text, which is then laid out again from the start, so only a
         // change is applied.
         if coordinator.appliedFont != font {
+            textView.lineMetricsFont = font
             textView.font = font
             coordinator.appliedFont = font
         }
@@ -409,6 +410,39 @@ struct PickyFormFieldKeys {
     }
 }
 
+/// Keeps a line at least as tall as a line of the editor's own font, with that font's baseline.
+///
+/// A text view sizes each line by the fonts its glyphs were drawn with. The system font has no Hangul, so a line of
+/// Hangul only is drawn with the substitute font alone and comes out shorter, with a higher baseline (13.4pt and 11pt
+/// against 16pt and 13pt at 13pt): the text sat 2pt higher until a space, a digit, or a Latin letter was typed, and then
+/// dropped. A line that is already as tall or taller (an emoji, a larger font) is left as the text view made it.
+nonisolated final class PickyLineFragmentFloor: NSObject, NSLayoutManagerDelegate {
+    private var lineHeight: CGFloat = 0
+    private var baselineOffset: CGFloat = 0
+
+    /// Nil stops it: no line is shorter than a height of zero.
+    func use(_ font: NSFont?) {
+        let metrics = NSLayoutManager()
+        lineHeight = font.map(metrics.defaultLineHeight(for:)) ?? 0
+        baselineOffset = font.map(metrics.defaultBaselineOffset(for:)) ?? 0
+    }
+
+    func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+        lineFragmentUsedRect: UnsafeMutablePointer<NSRect>,
+        baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in textContainer: NSTextContainer,
+        forGlyphRange glyphRange: NSRange
+    ) -> Bool {
+        guard lineFragmentRect.pointee.height < lineHeight else { return false }
+        lineFragmentRect.pointee.size.height = lineHeight
+        lineFragmentUsedRect.pointee.size.height = lineHeight
+        baselineOffset.pointee = self.baselineOffset
+        return true
+    }
+}
+
 final class PickyIMENSTextView: NSTextView {
     /// AppKit normally resolves one UndoManager through the containing window.
     /// SwiftUI replaces the composer when the selected Pickle changes, so a
@@ -441,6 +475,26 @@ final class PickyIMENSTextView: NSTextView {
     var activatesAppOnInput = false
 
     var routesMarkedTextReturnToReturnHandler = false
+
+    /// The font whose line every line is at least as tall as (see `PickyLineFragmentFloor`). Nil leaves lines as the
+    /// text view makes them, which is what an editor of several fonts wants.
+    var lineMetricsFont: NSFont? {
+        didSet {
+            guard lineMetricsFont != oldValue else { return }
+            lineFragmentFloor.use(lineMetricsFont)
+            // Installed once: a later font only changes what the same delegate answers.
+            if !installedLineFragmentFloor {
+                installedLineFragmentFloor = true
+                layoutManager?.delegate = lineFragmentFloor
+            }
+            if let layoutManager, let length = textStorage?.length, length > 0 {
+                layoutManager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: length), actualCharacterRange: nil)
+            }
+        }
+    }
+    /// The layout manager holds its delegate weakly.
+    private let lineFragmentFloor = PickyLineFragmentFloor()
+    private var installedLineFragmentFloor = false
 
     private func activateAppIfNeeded() {
         guard activatesAppOnInput, PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }

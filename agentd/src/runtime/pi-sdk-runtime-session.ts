@@ -1459,9 +1459,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   }
 
   private assertAutocompleteGeneration(generation: number): void {
-    if (generation !== this.autocompleteGeneration) {
-      throw new StaleAutocompleteGenerationError(this.id, this.autocompleteGeneration, generation);
-    }
+    if (generation !== this.autocompleteGeneration) throw new StaleAutocompleteGenerationError(this.id, this.autocompleteGeneration, generation);
   }
 
   private createBridge(): ExtensionUiBridge {

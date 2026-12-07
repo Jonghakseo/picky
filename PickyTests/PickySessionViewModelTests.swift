@@ -5000,6 +5000,32 @@ struct PickySessionViewModelTests {
         try await wait { viewModel.slashCommandsBySessionID["session-commands"]?.map(\.name) == ["new-command"] }
     }
 
+    /// After `/new` the daemon rebinds the Pi session and refuses queries carrying the generation the composer
+    /// fetched before (2026-12-07: every `/` in that Pickle showed no suggestions until the composer remounted).
+    /// The refusal goes to the composer that asked, which fetches the new generation, and is not shown as an error.
+    @Test func staleAutocompleteGenerationRefusalReachesTheAskingComposer() async throws {
+        let client = FakePickyAgentClient()
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+        var received: [PickyAutocompleteClientEvent] = []
+        let observer = viewModel.autocompleteEvents.sink { received.append($0) }
+        defer { observer.cancel() }
+        viewModel.start()
+        client.emit(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "session-commands"))))
+        try await settle()
+
+        let queryID = viewModel.queryAutocomplete(
+            sessionID: "session-commands", generation: 2, lines: ["/"], cursorLine: 0, cursorCol: 1,
+            draftRevision: 1, draftFingerprint: "draft-1"
+        )
+        try await wait { client.sentCommands.contains { $0.id == queryID } }
+        client.emit(.protocolEvent(.fixture(eventJSON: """
+        {"id":"event-stale","protocolVersion":"2026-07-23","timestamp":"2026-05-01T00:00:02.000Z","type":"error","code":"stale_autocomplete_generation","message":"Stale autocomplete generation for session session-commands: expected 4, received 2","commandId":"\(queryID)"}
+        """)))
+
+        try await wait { received.contains(.generationStale(commandID: queryID)) }
+        #expect(viewModel.lastError == nil)
+    }
+
     @Test func slashCommandCwdChangeDiscardsInFlightSnapshotFromPreviousEpoch() async throws {
         let client = FakePickyAgentClient()
         let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())

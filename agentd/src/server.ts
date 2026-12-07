@@ -4,7 +4,7 @@ import { GithubRequestHolder } from "./application/github-access.js";
 import { ControlFailure, RuntimeReleaseCommitFailure } from "./application/async-control-coordinator.js";
 import { SessionQueueCommandError } from "./domain/session-queue-commands.js";
 import { PickleNotCreatedError } from "./domain/pickle-creation-outcome.js";
-import { ChildSessionRuntimeRefused, ExtensionUiQuestionExpired, NothingToStopError, SessionInputUnavailableError } from "./domain/session-input-errors.js";
+import { ChildSessionRuntimeRefused, ExtensionUiQuestionExpired, NothingToStopError, SessionInputUnavailableError, StaleAutocompleteGenerationError } from "./domain/session-input-errors.js";
 import { SessionLeaseLentError } from "./session-store.js";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
@@ -194,7 +194,8 @@ const EXTERNAL_ENTRY_TIMEOUT_MS = 10_000;
 function protocolErrorCode(error: unknown): string {
   const coded = error instanceof RuntimeReleaseCommitFailure || error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof FeedbackSubmissionError || error instanceof AppControlError || error instanceof PiModelScopeConflictError
     || error instanceof ControlFailure || error instanceof SessionQueueCommandError || error instanceof SessionInputUnavailableError
-    || error instanceof PickleInputStoppedError || error instanceof ChildSessionRuntimeRefused || error instanceof ExtensionUiQuestionExpired || error instanceof NothingToStopError || error instanceof SessionLeaseLentError;
+    || error instanceof PickleInputStoppedError || error instanceof ChildSessionRuntimeRefused || error instanceof ExtensionUiQuestionExpired || error instanceof NothingToStopError || error instanceof SessionLeaseLentError
+    || error instanceof StaleAutocompleteGenerationError;
   return coded ? error.code : "bad_message";
 }
 

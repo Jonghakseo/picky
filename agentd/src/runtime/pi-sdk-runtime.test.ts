@@ -780,7 +780,7 @@ describe("PiSdkRuntime", () => {
       lines: [">w"],
       cursorLine: 0,
       cursorCol: 2,
-    })).rejects.toThrow(/Stale autocomplete generation/);
+    })).rejects.toMatchObject({ code: "stale_autocomplete_generation", message: expect.stringMatching(/Stale autocomplete generation/) });
   });
 
   it.each([false, true])("projects and persists a completed Pickle resuming after an asynchronous tool result (compacted=%s)", async (compacted) => {

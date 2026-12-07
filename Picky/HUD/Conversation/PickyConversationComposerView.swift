@@ -761,6 +761,14 @@ struct PickyConversationComposerView: View {
             requestAutocompleteCapabilities()
         case .pluginsReloaded:
             commands.ensureSlashCommandsLoaded(sessionID: session.id)
+        case .generationStale(let commandID):
+            // The Pi session was rebound (`/new`, for one) since the capabilities arrived. The typed text stays,
+            // so the new generation re-keys the query task and the current input is asked again at once.
+            guard commandID == autocompleteQueryRequestID || commandID == autocompleteApplyRequestID else { return }
+            autocompleteQueryRequestID = nil
+            autocompleteApplyRequestID = nil
+            autocompleteSuggestions = nil
+            requestAutocompleteCapabilities()
         case .capabilities(let snapshot):
             guard snapshot.sessionId == session.id,
                   snapshot.requestId == autocompleteCapabilitiesRequestID else { return }

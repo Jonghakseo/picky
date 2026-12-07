@@ -46,6 +46,10 @@ enum PickyAutocompleteClientEvent: Equatable {
     /// A plugin reload changed commands for every session; each mounted composer re-requests its own.
     case pluginsReloaded
     case capabilities(PickyAutocompleteCapabilitiesSnapshot)
+    /// The daemon refused an autocomplete query or apply for an older generation (`stale_autocomplete_generation`):
+    /// the Pi session was rebound, by `/new` for one, without the composer hearing of it. The composer that sent
+    /// `commandID` fetches the current capabilities and asks again.
+    case generationStale(commandID: String)
     case suggestions(PickyAutocompleteSuggestionsSnapshot)
     case completion(PickyAutocompleteCompletionApplied)
 }

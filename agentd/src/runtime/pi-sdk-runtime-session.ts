@@ -15,6 +15,7 @@ import { runtimeEventFromPiEvent } from "../domain/pi-event-normalizer.js";
 import { resolveTodoStateFromPiSessionEntries } from "../domain/todo-state.js";
 import { subagentGroupRunUpdatesFromCustomMessage,subagentRunUpdateFromCustomMessage } from "../domain/subagent-run-state.js";
 import { isTransientAgentBusyError } from "../domain/transient-runtime-error.js";
+import { StaleAutocompleteGenerationError } from "../domain/session-input-errors.js";
 import type { TurnStopReason,AnswerExtensionUiOptions,RewindBranchMessage,RewindResult,RewindTarget,RewindUndoRef,RuntimeAssistantRunMetadata,RuntimeAutocompleteApplyRequest,RuntimeAutocompleteCapabilities,RuntimeAutocompleteCompletion,RuntimeAutocompleteQuery,RuntimeAutocompleteSuggestions,RuntimeBashExecutionResult,RuntimeEvent,RuntimeExtensionCommandResult,RuntimeExtensionToolResult,RuntimeFastModeState,RuntimeLoadedResources,RuntimeResourceReloadHost,RuntimeResourceReloadOutcome,RuntimeSessionHandle,RuntimeSessionOptions,RuntimeSlashCommand,RuntimeSteerResult,ThinkingLevel } from "./types.js";
 import type { ModelCycleDirection,PickyQueueMode } from "../protocol.js";
 import { expectedInputDeliveryIndex,PiInputRewriteObserver } from "./pi-input-rewrite-observer.js";
@@ -1459,7 +1460,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
 
   private assertAutocompleteGeneration(generation: number): void {
     if (generation !== this.autocompleteGeneration) {
-      throw new Error(`Stale autocomplete generation for session ${this.id}: expected ${this.autocompleteGeneration}, received ${generation}`);
+      throw new StaleAutocompleteGenerationError(this.id, this.autocompleteGeneration, generation);
     }
   }
 

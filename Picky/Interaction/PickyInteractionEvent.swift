@@ -131,7 +131,7 @@ enum PickyQuickReplyKind: String, Codable, Equatable {
 
     /// Completion news shown at the cursor and spoken whatever surface the request was typed in.
     /// A Task result still stays on the phone that asked for it.
-    func announcesCompletion(for owner: PickyContextOwner?) -> Bool {
+    nonisolated func announcesCompletion(for owner: PickyContextOwner?) -> Bool {
         switch self {
         case .pickleCompletion: true
         case .taskCompletion: owner != .remote

@@ -17,7 +17,7 @@
 
 import Foundation
 
-enum PickyFeedbackCategory: String, CaseIterable, Identifiable, Codable, Sendable {
+nonisolated enum PickyFeedbackCategory: String, CaseIterable, Identifiable, Codable, Sendable {
     case bug
     case idea
     case other
@@ -50,12 +50,12 @@ struct PickyFeedbackPayload: Equatable, Sendable {
     var sentAt: Date
 }
 
-enum PickyFeedbackAttachmentKind: Equatable, Sendable {
+nonisolated enum PickyFeedbackAttachmentKind: Equatable, Sendable {
     case diagnostics
     case media
 }
 
-struct PickyFeedbackAttachment: Sendable {
+nonisolated struct PickyFeedbackAttachment: Sendable {
     enum Storage: Sendable {
         case data(Data)
         case file(URL, byteCount: Int)
@@ -135,7 +135,7 @@ protocol PickyFeedbackTransport {
     func upload(data: Data, to url: URL) async throws -> (Data, HTTPURLResponse)
 }
 
-struct PickyURLSessionFeedbackTransport: PickyFeedbackTransport {
+nonisolated struct PickyURLSessionFeedbackTransport: PickyFeedbackTransport {
     var session: URLSession = .shared
 
     func send(request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -158,7 +158,7 @@ struct PickyURLSessionFeedbackTransport: PickyFeedbackTransport {
     }
 }
 
-struct PickyFeedbackSender {
+nonisolated struct PickyFeedbackSender {
     var botToken: String
     var channelID: String
     var transport: PickyFeedbackTransport
@@ -178,11 +178,11 @@ struct PickyFeedbackSender {
         self.correlationID = correlationID
     }
 
-    func send(_ payload: PickyFeedbackPayload, attachment: PickyFeedbackAttachment? = nil) async throws {
+    @MainActor func send(_ payload: PickyFeedbackPayload, attachment: PickyFeedbackAttachment? = nil) async throws {
         try await send(payload, attachments: attachment.map { [$0] } ?? [])
     }
 
-    func send(_ payload: PickyFeedbackPayload, attachments: [PickyFeedbackAttachment]) async throws {
+    @MainActor func send(_ payload: PickyFeedbackPayload, attachments: [PickyFeedbackAttachment]) async throws {
         let trimmedMessage = payload.message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedMessage.isEmpty else { throw PickyFeedbackSendError.emptyMessage }
         guard !botToken.isEmpty, !channelID.isEmpty else {
@@ -202,7 +202,7 @@ struct PickyFeedbackSender {
         }
     }
 
-    private func postPlainMessage(messageText: String) async throws {
+    @MainActor private func postPlainMessage(messageText: String) async throws {
         var request = slackJSONRequest(path: "chat.postMessage")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "channel": channelID,
@@ -216,7 +216,7 @@ struct PickyFeedbackSender {
         }
     }
 
-    private func sendWithAttachments(messageText: String, attachments: [PickyFeedbackAttachment]) async throws {
+    @MainActor private func sendWithAttachments(messageText: String, attachments: [PickyFeedbackAttachment]) async throws {
         var files: [[String: String]] = []
 
         for attachment in attachments {
@@ -297,7 +297,7 @@ struct PickyFeedbackSender {
     /// Runs a Slack Web API call and returns the decoded JSON object. Throws
     /// when HTTP status is non-2xx, when JSON parsing fails, or when Slack's
     /// own envelope returns `ok: false`.
-    private func runSlackJSON(request: URLRequest) async throws -> [String: Any] {
+    @MainActor private func runSlackJSON(request: URLRequest) async throws -> [String: Any] {
         let stage = "slack." + (request.url?.lastPathComponent ?? "request")
         let startedAt = Date()
         let requestBytes = request.httpBody?.count ?? 0

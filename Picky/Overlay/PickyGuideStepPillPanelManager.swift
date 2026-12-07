@@ -91,7 +91,7 @@ final class PickyGuideStepPillPanelManager {
             panel?.orderOut(nil)
             return
         }
-        let complete: () -> Void = { [weak self, weak panel] in
+        let complete: @Sendable () -> Void = { [weak self, weak panel] in
             Task { @MainActor [weak self, weak panel] in
                 guard let self, self.dismissGeneration == generation else { return }
                 panel?.orderOut(nil)

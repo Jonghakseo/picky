@@ -64,7 +64,7 @@ struct PickyGuideTarget: Equatable {
 
     /// Replies carry at most one guide tag; later ones are ignored, as agentd drops them.
     static func first(in annotations: [PickyAgentAnnotation]) -> PickyGuideTarget? {
-        annotations.lazy.compactMap(PickyGuideTarget.init(annotation:)).first
+        annotations.lazy.compactMap { PickyGuideTarget(annotation: $0) }.first
     }
 }
 

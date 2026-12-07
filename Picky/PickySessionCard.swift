@@ -227,7 +227,7 @@ extension PickySessionCard {
         self.updatedAt = session.updatedAt
         self.lastSummary = session.lastSummary ?? ""
         self.thinkingPreview = session.thinkingPreview
-        self.logPreview = session.logs.reversed().first(where: Self.isDisplayableLogPreview) ?? session.tools.last?.preview ?? ""
+        self.logPreview = session.logs.reversed().first(where: { Self.isDisplayableLogPreview($0) }) ?? session.tools.last?.preview ?? ""
         self.lastRequestText = session.lastRequest?.text
         // The daemon's request record carries no wall-clock timestamp, so leave nil for
         // resumed sessions and let elapsedSinceLastRequest() fall back to updatedAt.
@@ -252,7 +252,7 @@ extension PickySessionCard {
         self.contextUsage = session.contextUsage
         self.currentAssistantRun = session.currentAssistantRun
         self.pendingExtensionUiRequest = session.pendingExtensionUiRequest
-        self.piSessionFilePath = session.piSessionFilePath ?? session.logs.compactMap(Self.piSessionFilePath(fromLogLine:)).last
+        self.piSessionFilePath = session.piSessionFilePath ?? session.logs.compactMap { Self.piSessionFilePath(fromLogLine: $0) }.last
         self.notifyMainOnCompletion = session.notifyMainOnCompletion
         self.notifyMacOSOnCompletion = session.notifyMacOSOnCompletion
         self.muteCompletionUnread = session.muteCompletionUnread

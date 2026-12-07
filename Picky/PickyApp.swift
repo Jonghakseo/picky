@@ -375,9 +375,12 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            PickyAppMenuInstaller.install(updaterController: self.updaterController)
-            self.statusItemController?.refreshLocalizedLabels()
-            self.usageStatusItemsController?.update()
+            // `queue: .main` delivers this block on the main thread.
+            MainActor.assumeIsolated {
+                PickyAppMenuInstaller.install(updaterController: self.updaterController)
+                self.statusItemController?.refreshLocalizedLabels()
+                self.usageStatusItemsController?.update()
+            }
         }
         // Touch the lazy property so Sparkle starts checking on launch when
         // the build channel allows it. Updater stays inert on alpha builds.
@@ -388,16 +391,19 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            let updated = self.settingsStore.load()
-            self.updaterController.updateAutomaticChecksPreference(updated.updatesAutomaticChecksEnabled)
-            self.remoteAccessController?.apply(
-                settings: updated.remoteAccess,
-                mainAgentDisplayName: updated.mainAgentDisplayName
-            )
-            // Re-applying the same choice is cheap and idempotent; this
-            // keeps the language in sync when the settings JSON is edited
-            // externally (tests, debug tooling).
-            LocaleManager.shared.apply(updated.appLanguage)
+            // `queue: .main` delivers this block on the main thread.
+            MainActor.assumeIsolated {
+                let updated = self.settingsStore.load()
+                self.updaterController.updateAutomaticChecksPreference(updated.updatesAutomaticChecksEnabled)
+                self.remoteAccessController?.apply(
+                    settings: updated.remoteAccess,
+                    mainAgentDisplayName: updated.mainAgentDisplayName
+                )
+                // Re-applying the same choice is cheap and idempotent; this
+                // keeps the language in sync when the settings JSON is edited
+                // externally (tests, debug tooling).
+                LocaleManager.shared.apply(updated.appLanguage)
+            }
         }
 
         PickyAnalytics.configure()
@@ -430,7 +436,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             // installs. Errors are swallowed inside the pruner so a
             // filesystem hiccup never blocks app launch.
             Task.detached(priority: .background) {
-                PickyGeneratedReportsPruner().prune()
+                await PickyGeneratedReportsPruner().prune()
             }
             secureSurfaceWindowCoordinator.start()
             companionManager.hudInkPassThroughHitTest = { [weak self] point in

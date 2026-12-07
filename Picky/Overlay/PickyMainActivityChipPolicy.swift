@@ -125,7 +125,7 @@ enum PickyMainActivityConcisePolicy {
     static let maxLabelLength = 44
 
     static func models(for activities: [PickyMainActivity]) -> [PickyMainActivityChipModel] {
-        let visible = activities.compactMap(model(for:))
+        let visible = activities.compactMap { model(for: $0) }
         if !visible.isEmpty { return visible }
         // The activity stack is cleared when the main turn ends, so any tool entry
         // means the turn is still working. Keeping the chip between hidden tools
@@ -158,7 +158,7 @@ enum PickyMainActivityConcisePolicy {
             }
             let value = { (key: String) in
                 PickyToolHistoryRenderer.recoverStringValue(from: activity.argsPreview, key: key)
-                    .map(oneLine).flatMap { $0.isEmpty ? nil : truncate($0) }
+                    .map { oneLine($0) }.flatMap { $0.isEmpty ? nil : truncate($0) }
             }
             switch toolName.lowercased() {
             case "bash", "bash_async":

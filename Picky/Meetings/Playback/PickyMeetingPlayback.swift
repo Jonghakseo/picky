@@ -33,7 +33,7 @@ final class PickyMeetingPlayback: ObservableObject {
     private var startedAt = Date.distantPast
 
     /// The players a background open produced, handed to the main actor once. Nothing else touches them in between.
-    private struct OpenedAudio: @unchecked Sendable {
+    nonisolated private struct OpenedAudio: @unchecked Sendable {
         let players: [AVAudioPlayer]
         let durationMs: Int
     }

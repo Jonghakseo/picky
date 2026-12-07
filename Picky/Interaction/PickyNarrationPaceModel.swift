@@ -4,7 +4,7 @@ import Foundation
 /// RuleDurationEstimator's Latin=1.0 relative scale. Absolute constants were
 /// calibrated on 2026-07-18 against 11 recovered real Edge TTS turns
 /// (Korean-dominant mixed prose, R²=0.995); recalibrate if provider or voice changes.
-enum PickyNarrationPaceModel {
+nonisolated enum PickyNarrationPaceModel {
     /// Delay between provider `speak()` acceptance and audible speech.
     static let speechPrerollSeconds: TimeInterval = 0.92
     static let secondsPerWeightUnit: TimeInterval = 0.0837

@@ -31,7 +31,7 @@ struct PickyScreenshotColorSampleGrid: Equatable, Sendable {
     let height: Int
     let pixels: [PickyScreenshotSampleColor]
 
-    init?(width: Int, height: Int, pixels: [PickyScreenshotSampleColor]) {
+    nonisolated init?(width: Int, height: Int, pixels: [PickyScreenshotSampleColor]) {
         guard width > 0, height > 0, pixels.count == width * height else { return nil }
         self.width = width
         self.height = height

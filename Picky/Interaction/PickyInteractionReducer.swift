@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-private extension PickyInputPhase {
+nonisolated private extension PickyInputPhase {
     var voiceInputID: UUID? {
         switch self {
         case .voiceListening(let inputID, _),
@@ -14,7 +14,7 @@ private extension PickyInputPhase {
     }
 }
 
-enum PickyAnnotationPointerTarget {
+nonisolated enum PickyAnnotationPointerTarget {
     /// Matches the existing rough draw-on duration closely enough for the buddy to hover
     /// while each annotation appears, without adding a second animation system.
     static let hoverDuration: TimeInterval = 0.5
@@ -77,7 +77,7 @@ struct PickyInteractionTransition: Equatable {
     var journalRecords: [PickyInteractionJournalRecord]
 }
 
-enum PickyInteractionReducer {
+nonisolated enum PickyInteractionReducer {
     static let minimumDisplayDuration: TimeInterval = 0.35
     static let maximumAgentAnnotationCount = 24
     static let maximumInvalidatedVisualNarrationTurnCount = 16
@@ -103,7 +103,7 @@ enum PickyInteractionReducer {
 
 /// Single reduction pass over one envelope. Each event has a dedicated pure
 /// handler so the dispatch switch below stays a flat routing table.
-struct PickyInteractionReducing {
+nonisolated struct PickyInteractionReducing {
     var state: PickyInteractionState
     let envelope: PickyInteractionEnvelope
     var effects: [PickyInteractionEffect] = []
@@ -1291,7 +1291,7 @@ struct PickyInteractionReducing {
     }
 }
 
-extension PickyInteractionState {
+nonisolated extension PickyInteractionState {
     var hasActiveVoiceInput: Bool {
         switch input {
         case .voiceListening, .voiceFinalizing, .voiceSubmitting:

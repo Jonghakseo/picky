@@ -140,7 +140,7 @@ git log <previous-stable-tag>..<new-stable-tag-or-HEAD> --oneline --no-merges
 ```bash
 git tag -a <X.Y.Z-beta.N> -m "<X.Y.Z-beta.N>"
 git push origin <X.Y.Z-beta.N>
-scripts/release-local.sh <X.Y.Z-beta.N> --notes-file <release-notes-file>
+caffeinate -d -i scripts/release-local.sh <X.Y.Z-beta.N> --notes-file <release-notes-file>
 ```
 
 ### Stable
@@ -148,7 +148,7 @@ scripts/release-local.sh <X.Y.Z-beta.N> --notes-file <release-notes-file>
 ```bash
 git tag -a <X.Y.Z> <tested-beta-commit> -m "<X.Y.Z>"
 git push origin <X.Y.Z>
-scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
+caffeinate -d -i scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
 ```
 
 - 채널은 태그 형식으로 정해진다: `X.Y.Z` stable(GitHub Latest), `-beta.N` beta, `-alpha.N` alpha(둘 다 Pre-release).
@@ -161,6 +161,7 @@ scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
 ### 실패했을 때
 
 - 빌드·노타라이즈 단계 실패: 원인을 고치고 같은 명령을 다시 실행한다. 아무것도 배포되지 않았다.
+  - `No Keychain password item found for profile: picky-notary`: 실행 중에 화면이 잠기면 `notarytool`이 로그인 키체인의 프로필을 읽지 못해 이렇게 실패한다(2026-12-06). 잠금을 푼 뒤 `xcrun notarytool history --keychain-profile picky-notary`가 기록을 보여 주면 같은 명령을 다시 실행한다. 릴리즈는 `caffeinate -d -i scripts/release-local.sh ...`로 실행해 화면이 꺼지거나 잠기지 않게 한다.
 - 패키지 agentd 점검 실패(`the packaged agentd failed its background job and subagent check`): 빌드 직후, DMG를 만들기 전에 멈춘다. `scripts/verify-packaged-async-runtime.mjs`가 앱 안의 agentd를 번들 Node로 띄워 백그라운드 bash와 subagent를 실제로 돌려 본 결과다. `build/package/async-runtime-check.log`와 `async-runtime-evidence/`의 `compiled-*-failure.json`(데몬 출력 포함)으로 원인을 찾는다. 태그 소스의 결함이면 고친 뒤 다음 버전으로 다시 낸다. 건너뛰는 옵션은 없다.
 - UI 게이트 실패: 배포하지 않고 멈춘다. 측정 불가도 실패다. 원인을 고친 뒤 다음 버전으로 다시 낸다.
 - 설치 게이트 실패(`the update did not install over the previous build`): 배포하지 않고 멈춘다. `scripts/sparkle-install-smoke.py`가 같은 채널에 게시된 직전 build 앱에 새 update zip을 Sparkle 자체 업데이터로 설치해 본 결과다. 출력의 Sparkle 오류(예: `error 4005`)로 원인을 찾아 고친 뒤 다시 빌드한다. 건너뛰는 옵션은 없다.

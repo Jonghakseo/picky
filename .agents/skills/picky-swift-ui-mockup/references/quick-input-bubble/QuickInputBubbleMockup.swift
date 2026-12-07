@@ -60,28 +60,29 @@ enum Fx {
 
 // MARK: - Desktop fixture
 
-/// Another app's window under the chrome. Its tone follows the scene's appearance, so each proposal is judged on a light and
-/// on a dark desktop.
+/// Another app's window under the chrome: a page of body text. Its tone follows the scene's appearance, so each proposal is
+/// judged on a light and on a dark desktop. Real words, not bars: a bar that happened to sit at a pill's edge read as an
+/// underline that belonged to the proposal.
 struct DesktopBackdrop: View {
     @Environment(\.colorScheme) private var scheme
 
+    private static let page = String(repeating: "분기 회고 초안입니다. 지난 석 달 동안 결제 모듈의 재시도 정책을 정리했고, 로그 수집을 미들웨어로 옮겼습니다. 다음 분기에는 정산 배치를 나누고 알림 설정 화면을 다시 만들 계획입니다. 일정과 담당은 아래 표를 참고해 주세요. ", count: 12)
+
     var body: some View {
         let paper = scheme == .dark ? Color(hex: "#1B1D22") : Color(hex: "#FBFBFA")
-        let ink = scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.12)
+        let ink = scheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.26)
         let wall = scheme == .dark ? Color(hex: "#0E0F12") : Color(hex: "#DDE1E6")
         GeometryReader { proxy in
-            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                ForEach(0..<max(1, Int(proxy.size.height / 15)), id: \.self) { row in
-                    Capsule().fill(ink.opacity(row % 5 == 0 ? 1 : 0.6))
-                        .frame(width: proxy.size.width * [0.78, 0.7, 0.84, 0.5, 0.75, 0.62, 0.86][row % 7], height: row % 5 == 0 ? 8 : 6)
-                }
-            }
-            .padding(DS.Spacing.space4)
-            .frame(width: proxy.size.width - DS.Spacing.space4, height: proxy.size.height - DS.Spacing.space4, alignment: .topLeading)
-            .background(paper)
-            .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous))
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .background(wall)
+            Text(Self.page)
+                .font(PickyHUDTypography.supporting)
+                .lineSpacing(DS.Spacing.space1)
+                .foregroundStyle(ink)
+                .padding(DS.Spacing.space4)
+                .frame(width: proxy.size.width - DS.Spacing.space4, height: proxy.size.height - DS.Spacing.space4, alignment: .topLeading)
+                .background(paper)
+                .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous))
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .background(wall)
         }
     }
 }

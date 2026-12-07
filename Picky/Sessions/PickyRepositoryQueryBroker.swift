@@ -93,7 +93,7 @@ final class PickyRepositoryQueryBroker: PickyRepositoryQuerying, PickyRepository
     private var pending: [String: Pending] = [:]
     private var pendingRemote: [String: PendingRemote] = [:]
     /// Commands go out one after the other, so a cancel never overtakes the query it ends.
-    private var sendTail: Task<Void, Never> = Task {}
+    private var sendTail: Task<Void, Never> = Task { @MainActor in }
 
     init(send: @escaping (PickyCommandEnvelope) async throws -> Void, log: @escaping (String) -> Void = { _ in }) {
         self.send = send

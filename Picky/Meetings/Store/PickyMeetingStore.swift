@@ -102,7 +102,7 @@ final class PickyMeetingStore: ObservableObject {
     /// Hub page do not send the same command on every refresh.
     private var notesReadSent: Set<String> = []
     /// The last command handed to the connection: commands go out one after the other, in the order they were made.
-    private var sendTail: Task<Void, Never> = Task {}
+    private var sendTail: Task<Void, Never> = Task { @MainActor in }
     private var observation: Task<Void, Never>?
 
     /// The worker requests a connection can leave waiting; more than the Host ever has in flight.

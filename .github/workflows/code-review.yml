@@ -10,18 +10,26 @@
 #
 # Two jobs keep the permissions apart:
 # - review:  gets the model credential and a read-only GitHub token.
-# - publish: gets a write token and no model credential. It validates the review
-#            job's result (a job output) and posts one review. When the review was
+# - publish: no model credential. It mints a short-lived token of the GitHub App
+#            jonghakseo-code-review, validates the review job's result (a job
+#            output), and posts one review as that App. When the review was
 #            skipped for size, or skipped after `/review`, it posts one comment
 #            that says so instead.
+#
+# The review is posted as jonghakseo-code-review[bot], not github-actions[bot].
+# GitHub does not let an App be requested as a reviewer (no "Re-request review"
+# button for it), so another pass is still asked for with the `/review` comment.
 #
 # Settings are optional. They live in .github/code-review/config.yml and are read
 # from the PR's base branch, never from the PR itself. Setup, settings, and
 # troubleshooting are in docs/guide/ of the action repository.
 #
 # The action is used at its main branch while it is being tested here. All three
-# action steps must use the same ref. Secret: CLAUDE_CODE_OAUTH_TOKEN
-# (`claude setup-token`). A profile whose credential is empty is skipped.
+# action steps must use the same ref. Secrets: CLAUDE_CODE_OAUTH_TOKEN
+# (`claude setup-token`; a profile whose credential is empty is skipped) and
+# CODE_REVIEW_APP_PRIVATE_KEY with the variable CODE_REVIEW_APP_CLIENT_ID (the App).
+# .github/code-review/config.yml names the App under identity.botLogins so that
+# its earlier reviews are recognized on a re-review.
 
 name: AI code review
 
@@ -79,7 +87,8 @@ jobs:
 
       # Do not add steps to this job that run the PR's code (dependency install,
       # build, scripts). They would hand this job's secrets and the review data to
-      # the PR. The reviewers need no dependencies.
+      # the PR. The reviewers need no dependencies. Do not mint the App token here
+      # either: the App's private key belongs to the publish job only.
 
       # Opens user namespaces for the agents' read-only sandbox (AppArmor blocks
       # them on hosted Ubuntu 24.04). Codex profiles and `exec: sandboxed`
@@ -131,12 +140,10 @@ jobs:
       group: code-review-publish-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: false
     # No model credential here, and no checkout: settings come from the base
-    # branch through the API.
+    # branch through the API. Posting uses the App's token, so this job's own
+    # GITHUB_TOKEN gets no write permission (it only downloads the action).
     permissions:
-      pull-requests: write # the review, replies, and skip notices
-      # Needed to resolve the threads of finished findings. GitHub refuses that
-      # with pull-requests: write alone.
-      contents: write
+      contents: read
     steps:
       # The result arrives as the review job's result-data output. The artifact is
       # read only when the result was too large for an output. A skip notice has no result.
@@ -146,8 +153,21 @@ jobs:
           name: code-review-result
           path: ${{ runner.temp }}/code-review-result
 
+      # The App's installation token: valid for this repository only, limited to
+      # what posting a review needs, and revoked when the job ends.
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.CODE_REVIEW_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CODE_REVIEW_APP_PRIVATE_KEY }}
+          permission-pull-requests: write # the review, replies, and skip notices
+          # Needed to resolve the threads of finished findings (GitHub refuses that
+          # with pull-requests: write alone) and to read settings from the base branch.
+          permission-contents: write
+
       - uses: Jonghakseo/code-review-action/actions/publish@main
         with:
+          github-token: ${{ steps.app-token.outputs.token }}
           # When not empty, posts one comment saying the review was skipped
           # instead of a review. result-dir is not used then.
           skip-reason: ${{ needs.review.outputs.announce-skip == 'true' && needs.review.outputs.skip-reason || '' }}

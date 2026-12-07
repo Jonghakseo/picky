@@ -4,19 +4,24 @@ import SwiftUI
 
 // Proposal only. Production code is unchanged.
 //
-// Three directions (A 정돈, B 중립, C 카드) for the chrome that lives beside the pointer: the Quick Input pill with its recent
-// conversation card, and the cursor overlay (reply bubble, activity chips, question chip, waiting dots). Every board shows
-// production ("현재") beside the proposals.
+// The chrome Picky draws outside its windows: the Quick Input composer with its recent conversation card, the cursor overlay
+// (reply bubble, activity, question, waiting dots), and the stop pill at the top of the screen while Picky works.
+//
+// Round 1 (2026-12-07) compared three directions, A 정돈, B 중립, C 카드; commit 634758c7 holds that source. The user chose C
+// for both surfaces, asked for a lighter Quick Input with smaller parts and a translucent recent conversation card, and asked
+// for proposals for the stop pill. This file is round 2: the confirmed overlay, two lighter takes of the Quick Input card, and
+// three takes of the stop pill on the same surface. Every board shows production ("현재") for comparison.
 //
 // Production views mounted as they are ("현재")
-//   QuickInputPanelView with its view model, PickyCursorResponseBubbleView, PickyMainActivityChipStackView.
+//   QuickInputPanelView with its view model, PickyCursorResponseBubbleView, PickyMainActivityChipStackView,
+//   PickyMainCancelPillView with its view model.
 // Reused inside the proposals
-//   PickyCursorResponseBubbleLayout (wrapping, the 8-line window, the reading highlight ranges: only the three text colors are
-//   swapped), QuickInputScreenContextButton, PickyGrowingTextEditor, PickyMainAgentTranscriptRow, QuickInputPanelLayout and
-//   QuickInputHistoryPolicy constants, PickyThemeGlyph (.pickle), the mascot asset, DS and PickyHUDTypography tokens.
+//   PickyCursorResponseBubbleLayout (wrapping, the 8-line window, the reading highlight ranges: only the text colors are
+//   swapped), PickyGrowingTextEditor, PickyMainAgentTranscriptRow, QuickInputPanelLayout and QuickInputHistoryPolicy constants,
+//   PickyThemeGlyph (.pickle), the mascot asset, DS and PickyHUDTypography tokens, the existing overlay.mainCancel strings.
 // Redrawn from production values because the production views are private
-//   the mascot at rest (PickyCursorMascotView), the waiting dots (CursorWaitingIndicatorView, one frame), the pill of A
-//   (composerPill), the history card (QuickInputHistoryCard, without its scroll view), the chips of B (PickyMainActivityChipView).
+//   the mascot at rest (PickyCursorMascotView), the waiting dots (CursorWaitingIndicatorView, one frame), the history card
+//   (QuickInputHistoryCard, without its scroll view).
 // The desktop under everything is a fixture standing in for another app.
 
 // MARK: - Fixtures
@@ -56,6 +61,8 @@ enum Fx {
     static let bubbleGap = CGSize(width: 12, height: 20)
     static let overlayStageWidth: CGFloat = 460
     static let quickInputStageWidth: CGFloat = 380
+    /// The stop pill's panel is 360pt wide in production (`PickyMainCancelPillPanelManager.panelSize`).
+    static let pillPanelWidth: CGFloat = 360
 }
 
 // MARK: - Desktop fixture
@@ -77,8 +84,16 @@ struct DesktopBackdrop: View {
                 .font(PickyHUDTypography.supporting)
                 .lineSpacing(DS.Spacing.space1)
                 .foregroundStyle(ink)
+                // Laid out whole and faded out at the page's end: no ellipsis, and no half-cut line that reads as a rule.
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(DS.Spacing.space4)
                 .frame(width: proxy.size.width - DS.Spacing.space4, height: proxy.size.height - DS.Spacing.space4, alignment: .topLeading)
+                .clipped()
+                .mask(VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: DS.Spacing.space6)
+                    Color.clear.frame(height: DS.Spacing.space1)
+                })
                 .background(paper)
                 .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous))
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -87,7 +102,7 @@ struct DesktopBackdrop: View {
     }
 }
 
-// MARK: - Mascot (production values, at rest)
+// MARK: - Shared pieces
 
 struct MascotGlyph: View {
     static let image: NSImage? = Bundle(for: QuickInputPanelViewModel.self).image(forResource: "PickyCursorNormal")
@@ -98,6 +113,7 @@ struct MascotGlyph: View {
     }
 }
 
+/// The cursor mascot at rest, with production `PickyCursorStyle` values.
 struct Mascot: View {
     var tint: Color = Fx.mascotBlue
     var body: some View {
@@ -107,75 +123,11 @@ struct Mascot: View {
     }
 }
 
-/// The mascot with what `PickyCursorBubblePlacementLayout` puts around it: chips above-right, the bubble below-right, at the
-/// production gaps.
-struct CursorStage<Chips: View, Bubble: View>: View {
-    var mascotTint: Color = Fx.mascotBlue
-    @ViewBuilder var chips: Chips
-    @ViewBuilder var bubble: Bubble
-
-    /// From the mascot frame's leading edge to the bubble: half the frame plus the horizontal gap.
-    private var bubbleLeading: CGFloat { Fx.mascotFrame / 2 + Fx.bubbleGap.width }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Fx.bubbleGap.height - Fx.mascotFrame / 2) {
-            chips.padding(.leading, bubbleLeading)
-            Mascot(tint: mascotTint)
-            bubble.padding(.leading, bubbleLeading)
-        }
-        .padding(DS.Spacing.space4)
-        .padding(.bottom, DS.Spacing.space2)
-        .frame(width: Fx.overlayStageWidth, alignment: .leading)
-        .background(DesktopBackdrop())
-    }
-}
-
-// MARK: - Variants
-
-enum Variant: String, CaseIterable {
-    case current, a, b, c
-
-    var title: String {
-        switch self {
-        case .current: "현재"
-        case .a: "A안 정돈"
-        case .b: "B안 중립"
-        case .c: "C안 카드"
-        }
-    }
-
-    var quickInputNote: String {
-        switch self {
-        case .current:
-            "production QuickInputPanelView 그대로입니다. 글자를 치면 받는 쪽(피키인지 피클인지)이 사라지고, 전송 실패 문구는 표면 없이 바탕 위에 놓입니다. 최근 대화 카드는 위쪽 45%가 흐려져 마지막에 보낸 말이 잘 안 보입니다."
-        case .a:
-            "캡슐과 버튼 배치는 그대로. 더한 것은 둘: 받는 쪽이 피클일 때 캡슐 위에 붙는 이름표, 실패 문구를 담는 표면. 익숙한 모양이 바뀌지 않아 위험이 가장 작습니다."
-        case .b:
-            "캡슐 안을 조용하게. 맨 앞은 받는 쪽(피키 얼굴 또는 피클 이름 토큰), 화면 포함은 배경 없는 아이콘, 맨 뒤 한 칸은 비었을 때 esc·글자가 있을 때 보내기로 바뀝니다. ×가 없어져 입력 중에 마우스로 닫는 방법은 사라집니다(Esc만). 최근 대화 카드는 흐림을 얕게 해서 마지막에 보낸 말이 읽힙니다."
-        case .c:
-            "2단 카드. 위는 글, 아래는 받는 쪽·화면 포함 여부를 글자로 적은 칩과 esc·보내기. 최근 대화가 있으면 같은 카드 위쪽에 진하게 붙고 '새 대화'가 늘 보입니다. 상태가 가장 분명하지만 한 줄 캡슐보다 26pt 높고, 잠깐 떴다 사라지는 표면치고는 무겁습니다."
-        }
-    }
-
-    var overlayNote: String {
-        switch self {
-        case .current:
-            "production 뷰 그대로입니다(글자 크기 '보통' 13pt). 파란 #3380FF 위 흰 글자는 대비 3.7:1, 흐리게 둔 안 읽은 문장은 2.3:1입니다. 말풍선·칩·대기 점이 각각 다른 색·모서리·그림자를 씁니다. 라이트에서 질문 대기 칩의 노란 글자는 흰 바탕과 대비가 낮습니다."
-        case .a:
-            "파란 말풍선은 유지하고 수치만 고칩니다. 채움을 blue600으로 낮춰 흰 글자 대비 5.2:1, 안 읽은 문장 3.7:1. 파란 광채와 흰 테두리를 빼고 그림자 하나만. 모서리 8→12. 칩과 대기 점은 그대로입니다."
-        case .b:
-            "말풍선·칩·질문 대기·대기 점이 모두 지금 활동 칩의 어두운 표면과 모서리(10)를 씁니다. 파랑은 마스코트에만 남습니다. 글자 대비 12:1 이상, 안 읽은 문장 4.7:1 이상. 먼저 시작한 칩은 표면째 흐리게 하지 않고 글자만 흐리게 해서 라이트 바탕에서 꺼진 버튼처럼 보이지 않습니다. 질문 대기 칩은 라이트에서 1.6:1이던 노란 글자가 10.7:1이 됩니다."
-        case .c:
-            "말풍선과 활동 표시가 퀵인풋과 같은 표면(앱의 라이트·다크를 따름)을 쓰는 카드가 됩니다. 말풍선 머리에 이름이 붙고 소리 내어 읽는 동안에는 스피커 표시가 붙습니다. 칩 여러 개는 카드 한 장의 줄이 됩니다. 읽는 문장 17:1/15:1, 나머지 7:1/8:1(라이트/다크)로 모두 읽기 좋지만, 그만큼 읽는 문장과 나머지의 차이는 셋 중 가장 약합니다. 머리 줄만큼(약 20pt) 높아지고, 흰 문서 위의 흰 카드는 그림자와 테두리로만 구분됩니다."
-        }
-    }
-}
-
-// MARK: - Shared surfaces
+func symbol(_ name: String) -> Text { Text(Image(systemName: name)) }
 
 extension View {
-    /// The Quick Input pill's surface, border, and two shadows (production values), at any radius.
-    func quickInputSurface(radius: CGFloat, opacity: Double = 0.96, border: Color = DS.Colors.borderSubtle.opacity(0.55)) -> some View {
+    /// The card surface the confirmed overlay shares with Quick Input: the production pill's fill, border, and two shadows.
+    func cardSurface(radius: CGFloat, opacity: Double = 0.97, border: Color = DS.Colors.borderSubtle.opacity(0.55)) -> some View {
         background(
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(DS.Colors.surface1.opacity(opacity))
@@ -186,40 +138,72 @@ extension View {
                         radius: QuickInputPanelLayout.tightShadowRadius, y: QuickInputPanelLayout.tightShadowYOffset)
         )
     }
+}
 
-    /// The always-dark cursor-overlay surface the production activity chips use.
-    func hudSurface(radius: CGFloat) -> some View {
-        background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Hud.fill))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Hud.border, lineWidth: 0.8))
-    }
-
-    func floatingShadow() -> some View {
-        shadow(color: Color.black.opacity(DS.Elevation.floatingPanelShadowOpacity),
-               radius: DS.Elevation.floatingPanelShadowRadius, y: DS.Elevation.floatingPanelShadowYOffset)
+/// A key name in a small rounded box. `isPressed` fills it, for the first of two presses.
+struct Keycap: View {
+    var label = "esc"
+    var isPressed = false
+    var tint: Color = DS.Colors.textTertiary
+    var body: some View {
+        Text(verbatim: label).font(PickyHUDTypography.minimumMonospacedMedium).foregroundStyle(tint)
+            .fixedSize()
+            .padding(.horizontal, DS.Spacing.space1)
+            .frame(height: 16)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.compact - 2, style: .continuous).fill(tint.opacity(isPressed ? 0.18 : 0)))
+            .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.compact - 2, style: .continuous).stroke(tint.opacity(0.45), lineWidth: 0.8))
     }
 }
 
-/// `PickyMainActivityChipColors.standard` (private in production) and its chip radius.
-enum Hud {
-    static let fill = Color(red: 28 / 255, green: 30 / 255, blue: 36 / 255).opacity(0.94)
-    static let border = Color.white.opacity(0.18)
-    static let text = Color.white.opacity(0.92)
-    static let dim = Color.white.opacity(0.5)
-    static let waiting = Color(hex: "#FAC775")
-    static let chipRadius: CGFloat = 10
-    static let chipHeight: CGFloat = 30
+/// The production screen-context icon: a display, cut by a slash while no screen is sent (SF Symbols has no display.slash).
+struct ScreenGlyph: View {
+    let isIncluded: Bool
+    let font: Font
+    var body: some View {
+        symbol("display").font(font)
+            .overlay {
+                if !isIncluded {
+                    GeometryReader { proxy in
+                        let slash = Path { path in
+                            path.move(to: .zero)
+                            path.addLine(to: CGPoint(x: proxy.size.width, y: proxy.size.height))
+                        }
+                        slash.stroke(DS.Colors.surface1, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+                        slash.stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                    }
+                }
+            }
+    }
 }
 
-func symbol(_ name: String) -> Text { Text(Image(systemName: name)) }
+// MARK: - Cursor overlay (C, confirmed)
 
-// MARK: - Reply bubble
+/// The mascot with what `PickyCursorBubblePlacementLayout` puts around it: activity above-right, the bubble below-right, at
+/// the production gaps.
+struct CursorStage<Activity: View, Bubble: View>: View {
+    var mascotTint: Color = Fx.mascotBlue
+    @ViewBuilder var activity: Activity
+    @ViewBuilder var bubble: Bubble
 
-/// The production bubble's text, laid out by the production layout, with the three text colors swapped.
+    /// From the mascot frame's leading edge to the bubble: half the frame plus the horizontal gap.
+    private var bubbleLeading: CGFloat { Fx.mascotFrame / 2 + Fx.bubbleGap.width }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Fx.bubbleGap.height - Fx.mascotFrame / 2) {
+            activity.padding(.leading, bubbleLeading)
+            Mascot(tint: mascotTint)
+            bubble.padding(.leading, bubbleLeading)
+        }
+        .padding(DS.Spacing.space4)
+        .padding(.bottom, DS.Spacing.space2)
+        .frame(width: Fx.overlayStageWidth, alignment: .leading)
+        .background(DesktopBackdrop())
+    }
+}
+
+/// The production bubble's text, laid out by the production layout, with the text colors swapped.
 struct BubbleText: View {
     let layout: PickyCursorResponseBubbleLayout
-    let base: Color
-    let reading: Color
-    let unread: Color
 
     var body: some View {
         let metrics = layout.metrics
@@ -229,7 +213,7 @@ struct BubbleText: View {
             }
         }
         .font(.system(size: metrics.fontSize, weight: .medium)) // design-token-exception: user-chosen reply text size step drives the bubble layout metrics
-        .foregroundColor(base)
+        .foregroundColor(DS.Colors.textPrimary)
         .multilineTextAlignment(.leading)
         .frame(width: layout.textWidth, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -239,144 +223,63 @@ struct BubbleText: View {
         var result = paragraph
         for run in paragraph.runs {
             if run.swiftUI.foregroundColor == DS.Colors.overlayCursorUnreadText {
-                result[run.range].swiftUI.foregroundColor = unread
+                result[run.range].swiftUI.foregroundColor = DS.Colors.textSecondary
             } else if run.swiftUI.foregroundColor == DS.Colors.overlayCursorReadingText {
-                result[run.range].swiftUI.foregroundColor = reading
+                result[run.range].swiftUI.foregroundColor = DS.Colors.textPrimary
             }
         }
         return result
     }
 }
 
-struct ReplyBubble: View {
-    let variant: Variant
+struct ReplyCard: View {
     let layout: PickyCursorResponseBubbleLayout
     let isReadAloud: Bool
 
     var body: some View {
-        let metrics = layout.metrics
-        switch variant {
-        case .current:
-            PickyCursorResponseBubbleView(layout: layout)
-        case .a:
-            BubbleText(layout: layout, base: .white, reading: .white, unread: Color.white.opacity(0.76))
-                .padding(.horizontal, metrics.horizontalPadding)
-                .padding(.vertical, metrics.verticalPadding)
-                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.blue600).floatingShadow())
-        case .b:
-            BubbleText(layout: layout, base: Hud.text, reading: .white, unread: Hud.dim)
-                .padding(.horizontal, metrics.horizontalPadding)
-                .padding(.vertical, metrics.verticalPadding)
-                .hudSurface(radius: Hud.chipRadius)
-                .floatingShadow()
-        case .c:
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: DS.Spacing.space1) {
-                    MascotGlyph().foregroundStyle(DS.Colors.accentText).frame(width: 12, height: 12)
-                    Text(PickyMainAgentNamePolicy.defaultName).font(PickyHUDTypography.statusSemibold).foregroundStyle(DS.Colors.textSecondary)
-                    if isReadAloud {
-                        symbol("speaker.wave.2.fill").font(PickyHUDTypography.meta).foregroundStyle(DS.Colors.textTertiary)
-                    }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: DS.Spacing.space1) {
+                MascotGlyph().foregroundStyle(DS.Colors.accentText).frame(width: 12, height: 12)
+                Text(PickyMainAgentNamePolicy.defaultName).font(PickyHUDTypography.statusSemibold).foregroundStyle(DS.Colors.textSecondary)
+                if isReadAloud {
+                    symbol("speaker.wave.2.fill").font(PickyHUDTypography.meta).foregroundStyle(DS.Colors.textTertiary)
                 }
-                BubbleText(layout: layout, base: DS.Colors.textPrimary, reading: DS.Colors.textPrimary, unread: DS.Colors.textSecondary)
             }
-            .padding(.horizontal, DS.Spacing.space3)
-            .padding(.vertical, DS.Spacing.space2)
-            .quickInputSurface(radius: DS.CornerRadius.panel, opacity: 0.97)
+            BubbleText(layout: layout)
         }
+        .padding(.horizontal, DS.Spacing.space3)
+        .padding(.vertical, DS.Spacing.space2)
+        .cardSurface(radius: DS.CornerRadius.panel)
     }
 }
 
-// MARK: - Activity and waiting
-
-struct ActivityStack: View {
-    let variant: Variant
+struct ActivityCard: View {
     let models: [PickyMainActivityChipModel]
     let isQuestionPending: Bool
 
     var body: some View {
-        switch variant {
-        case .current, .a:
-            PickyMainActivityChipStackView(presentation: .init(models: models, isQuestionPending: isQuestionPending))
-        case .b:
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             if isQuestionPending {
                 HStack(spacing: 6) {
                     symbol("questionmark.circle.fill").font(PickyHUDTypography.statusSemibold)
                     Text(L10n.t("overlay.question.waiting")).font(PickyHUDTypography.statusMedium)
                 }
-                .foregroundStyle(Hud.waiting)
-                .padding(.horizontal, DS.Spacing.sm)
-                .frame(minWidth: 132, minHeight: Hud.chipHeight, maxHeight: Hud.chipHeight, alignment: .leading)
-                .hudSurface(radius: Hud.chipRadius)
+                .foregroundStyle(DS.Colors.warningText)
             } else {
-                VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-                    ForEach(Array(models.enumerated()), id: \.offset) { index, model in
-                        HudChip(model: model, isDimmed: index == 0 && models.count > 1)
-                    }
-                }
-                .fixedSize()
-            }
-        case .c:
-            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-                if isQuestionPending {
-                    HStack(spacing: 6) {
-                        symbol("questionmark.circle.fill").font(PickyHUDTypography.statusSemibold)
-                        Text(L10n.t("overlay.question.waiting")).font(PickyHUDTypography.statusMedium)
-                    }
-                    .foregroundStyle(DS.Colors.warningText)
-                } else {
-                    ForEach(Array(models.enumerated()), id: \.offset) { index, model in
-                        ActivityLine(model: model).opacity(index == 0 && models.count > 1 ? 0.55 : 1)
-                    }
+                ForEach(Array(models.enumerated()), id: \.offset) { index, model in
+                    ActivityLine(model: model).opacity(index == 0 && models.count > 1 ? 0.55 : 1)
                 }
             }
-            .padding(.horizontal, DS.Spacing.space3)
-            .padding(.vertical, DS.Spacing.space2)
-            .frame(minWidth: 132, maxWidth: 300, alignment: .leading)
-            .fixedSize()
-            .quickInputSurface(radius: DS.CornerRadius.surface, opacity: 0.97)
         }
+        .padding(.horizontal, DS.Spacing.space3)
+        .padding(.vertical, DS.Spacing.space2)
+        .frame(minWidth: 132, maxWidth: 300, alignment: .leading)
+        .fixedSize()
+        .cardSurface(radius: DS.CornerRadius.surface)
     }
 }
 
-/// The production chip (private there) with one change: an older chip dims its text, not its surface.
-struct HudChip: View {
-    let model: PickyMainActivityChipModel
-    let isDimmed: Bool
-
-    var body: some View {
-        let isPickle = model.category == .pickle
-        let label = isPickle ? Color(hex: "#D6E5FF") : Hud.text
-        HStack(spacing: 6) {
-            Group {
-                if model.category == .thinking {
-                    HStack(spacing: 2) { ForEach(0..<3, id: \.self) { _ in Circle().frame(width: 3, height: 3) } }.frame(width: 13)
-                } else {
-                    Circle().frame(width: 6, height: 6)
-                }
-            }
-            Text(model.label).pickyFont(size: 11, weight: .medium).lineLimit(1)
-            if let detail = model.detail {
-                Text(detail).pickyFont(size: 11, weight: .regular, design: .monospaced).italic(model.category == .thinking)
-                    .foregroundStyle(isPickle ? label.opacity(0.7) : Hud.dim).lineLimit(1).truncationMode(.tail)
-            }
-        }
-        .foregroundStyle(label)
-        .opacity(isDimmed ? 0.55 : 1)
-        .padding(.horizontal, DS.Spacing.sm)
-        .frame(minWidth: 132, maxWidth: 300, minHeight: Hud.chipHeight, maxHeight: Hud.chipHeight, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Hud.chipRadius, style: .continuous)
-                .fill(isPickle ? Color(red: 23 / 255, green: 52 / 255, blue: 102 / 255).opacity(0.95) : Hud.fill)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Hud.chipRadius, style: .continuous)
-                .stroke(isPickle ? Color(red: 120 / 255, green: 170 / 255, blue: 1).opacity(0.5) : Hud.border, lineWidth: 0.8)
-        )
-    }
-}
-
-/// One activity as a line of the C card: the chip's indicator, label, and detail on the card's own surface.
+/// One activity as a line of the card: the chip's indicator, label, and detail on the card's own surface.
 struct ActivityLine: View {
     let model: PickyMainActivityChipModel
     var body: some View {
@@ -402,36 +305,81 @@ struct ActivityLine: View {
 }
 
 struct WaitingDots: View {
-    let variant: Variant
+    let isProposal: Bool
     var body: some View {
-        let dot: Color = switch variant {
-        case .current, .a: DS.Colors.overlayCursorBlue
-        case .b: Color.white
-        case .c: DS.Colors.textSecondary
-        }
+        let dot = isProposal ? DS.Colors.textSecondary : DS.Colors.overlayCursorBlue
         let dots = HStack(spacing: DS.Spacing.space1) {
             ForEach(0..<3, id: \.self) { index in Circle().fill(dot.opacity(index == 1 ? 0.95 : 0.55)).frame(width: 4, height: 4) }
         }
         .padding(.horizontal, DS.Spacing.space2)
         .padding(.vertical, 5.5) // design-token-exception: production CursorWaitingIndicatorView inset
-        switch variant {
-        case .current, .a:
+        if isProposal {
+            dots.cardSurface(radius: DS.CornerRadius.surface)
+        } else {
             dots.background(
                 Capsule(style: .continuous).fill(DS.Colors.surface1.opacity(0.88))
                     .shadow(color: Color.black.opacity(0.16), radius: 8, x: 0, y: 3) // design-token-exception: production CursorWaitingIndicatorView shadow
                     .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.18), radius: 6, x: 0, y: 0) // design-token-exception: production CursorWaitingIndicatorView glow
             )
             .overlay(Capsule(style: .continuous).stroke(DS.Colors.overlayCursorBlue.opacity(0.26), lineWidth: 0.8))
-        case .b:
-            dots.background(Capsule(style: .continuous).fill(Hud.fill))
-                .overlay(Capsule(style: .continuous).stroke(Hud.border, lineWidth: 0.8))
-        case .c:
-            dots.quickInputSurface(radius: DS.CornerRadius.surface, opacity: 0.97)
         }
     }
 }
 
-// MARK: - Quick Input parts
+enum OverlayScene: String, CaseIterable {
+    case short, reading, working, pickle, question, dots
+
+    var caption: String {
+        switch self {
+        case .short: "짧은 답"
+        case .reading: "긴 답 · 소리 내어 읽는 문장 강조"
+        case .working: "작업 중 · 생각과 도구"
+        case .pickle: "작업 중 · 피클 만들기"
+        case .question: "질문 대기(질문 패널은 다른 화면)"
+        case .dots: "커서 버디를 숨겼을 때의 대기 점"
+        }
+    }
+}
+
+@MainActor
+struct OverlayStage: View {
+    let isProposal: Bool
+    let scene: OverlayScene
+
+    var body: some View {
+        switch scene {
+        case .short:
+            CursorStage { EmptyView() } bubble: { bubble(Fx.short, reading: nil) }
+        case .reading:
+            CursorStage { EmptyView() } bubble: { bubble(Fx.long, reading: Fx.reading) }
+        case .working:
+            CursorStage(mascotTint: Fx.mascotAmber) { activity(Fx.chips, question: false) } bubble: { EmptyView() }
+        case .pickle:
+            CursorStage(mascotTint: Fx.mascotAmber) { activity(Fx.pickleChips, question: false) } bubble: { EmptyView() }
+        case .question:
+            CursorStage { activity([], question: true) } bubble: { EmptyView() }
+        case .dots:
+            CursorStage { EmptyView() } bubble: { WaitingDots(isProposal: isProposal).fixedSize() }
+        }
+    }
+
+    @ViewBuilder
+    private func bubble(_ text: String, reading: PickyResponseReadingPosition?) -> some View {
+        let layout = PickyCursorResponseBubbleLayout(sourceText: text).emphasizing(reading)
+        if isProposal { ReplyCard(layout: layout, isReadAloud: reading != nil) } else { PickyCursorResponseBubbleView(layout: layout) }
+    }
+
+    @ViewBuilder
+    private func activity(_ models: [PickyMainActivityChipModel], question: Bool) -> some View {
+        if isProposal {
+            ActivityCard(models: models, isQuestionPending: question)
+        } else {
+            PickyMainActivityChipStackView(presentation: .init(models: models, isQuestionPending: question))
+        }
+    }
+}
+
+// MARK: - Quick Input
 
 struct QuickInputState {
     var draft = ""
@@ -446,6 +394,36 @@ struct QuickInputState {
         return nil
     }
     var isEmpty: Bool { draft.isEmpty }
+    var screenLabel: String { screens == 0 ? "화면 포함 안 함" : screens == 1 ? "화면 포함" : "화면 \(screens)개 포함" }
+}
+
+enum QuickInputVariant: String {
+    case current
+    /// Round 1's C: the two-row card with the conversation in the same solid card.
+    case round1
+    /// The same rows with smaller parts.
+    case small
+    /// Send beside the text, and one caption line under it.
+    case caption
+
+    var title: String {
+        switch self {
+        case .current: "현재"
+        case .round1: "이전 C안"
+        case .small: "C-1 작게"
+        case .caption: "C-2 캡션 줄"
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .current, .round1: ""
+        case .small:
+            "이전 C안의 구조(위는 글, 아래는 상태와 버튼)는 그대로 두고 부품을 줄였습니다. 받는 쪽은 배경 없는 작은 글자, 화면 포함은 18pt 알약, esc는 16pt 키 모양, 보내기는 28→22pt. 모서리는 지금 캡슐과 같은 20이라 한 줄일 때 둥글게 보입니다. 높이 66→58pt. 최근 대화는 지금처럼 반투명 카드가 따로 위에 뜹니다."
+        case .caption:
+            "가장 가벼운 쪽. 보내기를 글 옆으로 올리고, 아래에는 받는 쪽·화면 포함·esc를 한 줄 캡션으로 둡니다. 높이 53pt로 지금 캡슐(40pt)에 캡션 한 줄을 더한 정도입니다. 화면 포함은 배경 없이 파란 글자라 누를 수 있다는 표시가 C-1보다 약합니다."
+        }
+    }
 }
 
 struct DraftField: View {
@@ -466,7 +444,11 @@ struct SendButton: View {
     var body: some View {
         let disabled = state.sending || state.isEmpty
         Group {
-            if state.sending { ProgressView().controlSize(.small) } else { symbol("arrow.up").font(PickyHUDTypography.supportingSemibold).bold() }
+            if state.sending {
+                ProgressView().controlSize(.small).scaleEffect(size < 26 ? 0.8 : 1)
+            } else {
+                symbol("arrow.up").font(size < 26 ? PickyHUDTypography.statusSemibold : PickyHUDTypography.supportingSemibold).bold()
+            }
         }
         .frame(width: size, height: size)
         .foregroundColor(disabled ? DS.Colors.textTertiary : Color.white)
@@ -474,50 +456,24 @@ struct SendButton: View {
     }
 }
 
-struct CloseGlyph: View {
-    var body: some View {
-        symbol("xmark").font(PickyHUDTypography.statusSemibold).foregroundColor(DS.Colors.textTertiary).frame(width: 22, height: 22)
-    }
-}
-
-/// Teaches the key and is the click target that closes: replaces the × where a proposal drops it.
-struct EscKeycap: View {
-    var body: some View {
-        Text(verbatim: "esc").font(PickyHUDTypography.metaMedium).foregroundStyle(DS.Colors.textTertiary)
-            .frame(width: 28, height: 18)
-            .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 0.8))
-    }
-}
-
-/// A's name tag and B's inline token: who the draft goes to when that is a Pickle.
-struct PickleToken: View {
-    let label: String
-    var emphasized = false
+/// Who the draft goes to: the mascot and the main agent's name, or the Pickle's glyph and name.
+struct RecipientLabel: View {
+    let state: QuickInputState
+    let font: Font
     var body: some View {
         HStack(spacing: DS.Spacing.space1) {
-            PickyThemeGlyph(slot: .pickle, tint: DS.Colors.accentText).frame(width: 11, height: 11)
-            Text(label).font(PickyHUDTypography.statusMedium).foregroundStyle(emphasized ? DS.Colors.accentText : DS.Colors.textSecondary)
+            if state.pickleLabel == nil {
+                MascotGlyph().foregroundStyle(DS.Colors.accentText).frame(width: 11, height: 11)
+            } else {
+                PickyThemeGlyph(slot: .pickle, tint: DS.Colors.accentText).frame(width: 10, height: 10)
+            }
+            Text(state.pickleLabel ?? PickyMainAgentNamePolicy.defaultName).font(font).foregroundStyle(DS.Colors.textSecondary)
                 .lineLimit(1).truncationMode(.tail)
         }
-        .padding(.horizontal, DS.Spacing.space2)
-        .frame(height: 22)
     }
 }
 
-struct ErrorChip: View {
-    let message: String
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            symbol("exclamationmark.circle.fill").font(PickyHUDTypography.status).foregroundStyle(DS.Colors.destructive)
-            Text(message).font(PickyHUDTypography.status).foregroundColor(DS.Colors.destructiveText).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, DS.Spacing.space3)
-        .padding(.vertical, DS.Spacing.space2)
-        .quickInputSurface(radius: DS.CornerRadius.surface, border: DS.Colors.destructive.opacity(0.35))
-    }
-}
-
-/// The history card above the pill, rebuilt from production rows and constants (the production card is private).
+/// The history card above the composer, rebuilt from production rows and constants (the production card is private).
 struct HistoryCard: View {
     enum Fade { case production, shallow }
     let messages: [PickyMainAgentMessage]
@@ -572,91 +528,119 @@ struct HistoryRows: View {
     }
 }
 
-// MARK: - Quick Input proposals
-
 struct QuickInputProposal: View {
-    let variant: Variant
+    let variant: QuickInputVariant
     let state: QuickInputState
-    @Environment(\.pickyAppFontScale) private var fontScale
+    var fade: HistoryCard.Fade = .production
 
-    private let capsule = QuickInputPanelLayout.capsuleHeight
     private var showsHistory: Bool { state.recipient.showsMainAgentHistory && !state.history.isEmpty }
+    private let inset = HistoryCard.columnInset
 
     var body: some View {
         VStack(alignment: .leading, spacing: QuickInputPanelLayout.historyPillSpacing) {
             switch variant {
             case .current:
                 EmptyView()
-            case .a:
-                if showsHistory { HistoryCard(messages: state.history, fade: .production) }
-                if let label = state.pickleLabel {
-                    PickleToken(label: label).quickInputSurface(radius: DS.CornerRadius.pill)
-                }
-                pillA
-                if let error = state.error { ErrorChip(message: error) }
-            case .b:
-                if showsHistory { HistoryCard(messages: state.history, fade: .shallow) }
-                pillB
-                if let error = state.error { ErrorChip(message: error) }
-            case .c:
-                cardC
+            case .round1:
+                round1
+            case .small:
+                if showsHistory { HistoryCard(messages: state.history, fade: fade) }
+                small
+            case .caption:
+                if showsHistory { HistoryCard(messages: state.history, fade: fade) }
+                caption
             }
         }
         .frame(width: QuickInputPanelLayout.pillWidth, alignment: .leading)
         .padding(QuickInputPanelLayout.shadowOutset)
     }
 
-    /// A: the production pill, part for part.
-    private var pillA: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            QuickInputScreenContextButton(includedCount: state.screens, toggle: {})
-                .padding(.leading, 6) // design-token-exception: production composerPill inset that centers the 28pt control in the capsule cap
-                .frame(height: capsule)
-            DraftField(state: state)
-                .padding(.leading, 2) // design-token-exception: production composerPill gap after the screen-context control
-                .padding(.vertical, QuickInputPanelLayout.draftVerticalInset(fontScale: fontScale))
-                .frame(maxWidth: .infinity, alignment: .leading)
-            SendButton(state: state).frame(height: capsule)
-            CloseGlyph()
-                .padding(.trailing, DS.Spacing.space2)
-                .frame(height: capsule)
+    private var errorLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            symbol("exclamationmark.circle.fill").font(PickyHUDTypography.status).foregroundStyle(DS.Colors.destructive)
+            Text(state.error ?? "").font(PickyHUDTypography.status).foregroundColor(DS.Colors.destructiveText).fixedSize(horizontal: false, vertical: true)
         }
-        .frame(minHeight: capsule, alignment: .bottom)
-        .quickInputSurface(radius: QuickInputPanelLayout.pillCornerRadius)
+        .padding(.horizontal, inset)
     }
 
-    /// B: recipient first, a bare screen toggle, and one trailing slot that is esc when empty and send when not.
-    private var pillB: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            Group {
-                if let label = state.pickleLabel {
-                    PickleToken(label: label, emphasized: true)
-                        .frame(maxWidth: 112)
-                        .background(Capsule(style: .continuous).fill(DS.Colors.accentSubtle))
-                        .fixedSize()
-                } else {
-                    MascotGlyph().foregroundStyle(DS.Colors.accentText).frame(width: 18, height: 18)
-                }
-            }
-            .padding(.leading, state.pickleLabel == nil ? DS.Spacing.space3 : DS.Spacing.space2)
-            .frame(height: capsule)
-            DraftField(state: state)
-                .padding(.vertical, QuickInputPanelLayout.draftVerticalInset(fontScale: fontScale))
-                .frame(maxWidth: .infinity, alignment: .leading)
-            BareScreenToggle(count: state.screens).frame(height: capsule)
-            Group {
-                if state.isEmpty && !state.sending { EscKeycap() } else { SendButton(state: state) }
-            }
-            .frame(width: 28, height: capsule)
-            .padding(.trailing, 6) // design-token-exception: production composerPill inset that centers the 28pt control in the capsule cap
+    // MARK: C-1
+
+    /// The screen toggle is the one thing in the footer a click changes, so it alone keeps a pill.
+    private var screenPill: some View {
+        let included = state.screens > 0
+        return HStack(spacing: 3) {
+            ScreenGlyph(isIncluded: included, font: PickyHUDTypography.minimumSemibold)
+            Text(state.screenLabel).font(PickyHUDTypography.metaMedium)
         }
-        .frame(minHeight: capsule, alignment: .bottom)
-        .quickInputSurface(radius: QuickInputPanelLayout.pillCornerRadius)
+        .foregroundStyle(included ? DS.Colors.accentText : DS.Colors.textTertiary)
+        .padding(.horizontal, 6) // design-token-exception: 18pt mini pill; the 8pt step reads as a full-size chip
+        .frame(height: 18)
+        .background(Capsule(style: .continuous).fill(included ? DS.Colors.accentSubtle : Color.clear))
+        .overlay(Capsule(style: .continuous).stroke(included ? Color.clear : DS.Colors.borderSubtle, lineWidth: 0.8))
     }
 
-    /// C: a two-row card, with the recent conversation in the same card when there is one.
-    private var cardC: some View {
+    private var small: some View {
         VStack(alignment: .leading, spacing: 0) {
+            DraftField(state: state)
+                .padding(.horizontal, inset)
+                .padding(.top, 9) // design-token-exception: with the 16pt line and 5pt gap this keeps the card at 58pt
+                .padding(.bottom, 5) // design-token-exception: with the 16pt line and 9pt top this keeps the card at 58pt
+            if state.error != nil { errorLine.padding(.bottom, 6) } // design-token-exception: same 6pt rhythm as the footer gap
+            HStack(spacing: DS.Spacing.space2) {
+                RecipientLabel(state: state, font: PickyHUDTypography.metaMedium).frame(maxWidth: 150, alignment: .leading).fixedSize()
+                screenPill
+                Spacer(minLength: DS.Spacing.space1)
+                Keycap()
+                SendButton(state: state, size: 22)
+            }
+            .padding(.leading, inset)
+            .padding(.trailing, 7) // design-token-exception: centers the 22pt send button in the 20pt corner
+            .padding(.bottom, 6) // design-token-exception: centers the 22pt send button in the 20pt corner
+        }
+        .cardSurface(radius: QuickInputPanelLayout.pillCornerRadius, opacity: 0.96)
+    }
+
+    // MARK: C-2
+
+    private var caption: some View {
+        let included = state.screens > 0
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom, spacing: 6) {
+                DraftField(state: state)
+                    .padding(.leading, inset)
+                    .padding(.top, 9) // design-token-exception: aligns the first line with the 24pt send button's center
+                    .padding(.bottom, 5) // design-token-exception: aligns the last line with the 24pt send button's center
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                SendButton(state: state, size: 24)
+                    .padding(.trailing, 6) // design-token-exception: centers the 24pt send button in the 20pt corner
+                    .padding(.bottom, 1) // design-token-exception: aligns the 24pt send button with the last text line
+            }
+            if state.error != nil { errorLine.padding(.bottom, DS.Spacing.space1) }
+            HStack(spacing: 5) {
+                RecipientLabel(state: state, font: PickyHUDTypography.minimumMedium).frame(maxWidth: 150, alignment: .leading).fixedSize()
+                Text(verbatim: "·").font(PickyHUDTypography.minimum).foregroundStyle(DS.Colors.textTertiary)
+                HStack(spacing: 3) {
+                    ScreenGlyph(isIncluded: included, font: PickyHUDTypography.minimumSemibold)
+                    Text(state.screenLabel).font(PickyHUDTypography.minimumMedium)
+                }
+                .foregroundStyle(included ? DS.Colors.accentText : DS.Colors.textTertiary)
+                Spacer(minLength: DS.Spacing.space1)
+                Keycap()
+            }
+            .padding(.leading, inset)
+            .padding(.trailing, DS.Spacing.space3)
+            .padding(.bottom, 7) // design-token-exception: 53pt card; the 8pt step leaves the caption floating above the round corner
+        }
+        .cardSurface(radius: QuickInputPanelLayout.pillCornerRadius, opacity: 0.96)
+    }
+
+    // MARK: Round 1's C, kept for comparison
+
+    private static let historyHeaderHeight: CGFloat = 30
+
+    private var round1: some View {
+        let included = state.screens > 0
+        return VStack(alignment: .leading, spacing: 0) {
             if showsHistory {
                 HStack(spacing: DS.Spacing.space1) {
                     Text(L10n.t("quickInput.recentConversation")).font(PickyHUDTypography.metaSemibold).foregroundStyle(DS.Colors.textTertiary)
@@ -664,7 +648,7 @@ struct QuickInputProposal: View {
                     symbol("arrow.counterclockwise").font(PickyHUDTypography.metaSemibold).foregroundStyle(DS.Colors.textSecondary)
                     Text("messages.newSession").font(PickyHUDTypography.statusMedium).foregroundStyle(DS.Colors.textSecondary)
                 }
-                .padding(.horizontal, HistoryCard.columnInset)
+                .padding(.horizontal, inset)
                 .frame(height: Self.historyHeaderHeight)
                 HistoryRows(messages: state.history)
                     .frame(height: QuickInputHistoryPolicy.defaultCardHeight - Self.historyHeaderHeight - DS.Spacing.space2, alignment: .top)
@@ -673,123 +657,48 @@ struct QuickInputProposal: View {
                 DS.Colors.borderSubtle.opacity(0.55).frame(height: 0.8)
             }
             DraftField(state: state)
-                .padding(.horizontal, HistoryCard.columnInset)
+                .padding(.horizontal, inset)
                 .padding(.top, DS.Spacing.space3)
                 .padding(.bottom, DS.Spacing.space2)
-            if let error = state.error {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    symbol("exclamationmark.circle.fill").font(PickyHUDTypography.status).foregroundStyle(DS.Colors.destructive)
-                    Text(error).font(PickyHUDTypography.status).foregroundColor(DS.Colors.destructiveText).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, HistoryCard.columnInset)
-                .padding(.bottom, DS.Spacing.space2)
-            }
+            if state.error != nil { errorLine.padding(.bottom, DS.Spacing.space2) }
             HStack(spacing: 6) {
-                recipientChip
-                screenChip
+                RecipientLabel(state: state, font: PickyHUDTypography.statusMedium)
+                    .padding(.horizontal, DS.Spacing.space2)
+                    .frame(height: 22)
+                    .frame(maxWidth: 132, alignment: .leading)
+                    .fixedSize()
+                    .background(Capsule(style: .continuous).fill(DS.Colors.surface3))
+                HStack(spacing: DS.Spacing.space1) {
+                    ScreenGlyph(isIncluded: included, font: PickyHUDTypography.metaSemibold)
+                    Text(state.screenLabel).font(PickyHUDTypography.statusMedium)
+                }
+                .foregroundStyle(included ? DS.Colors.accentText : DS.Colors.textTertiary)
+                .padding(.horizontal, DS.Spacing.space2)
+                .frame(height: 22)
+                .background(Capsule(style: .continuous).fill(included ? DS.Colors.accentSubtle : Color.clear))
+                .overlay(Capsule(style: .continuous).stroke(included ? Color.clear : DS.Colors.borderSubtle, lineWidth: 0.8))
                 Spacer(minLength: DS.Spacing.space1)
-                EscKeycap()
+                Text(verbatim: "esc").font(PickyHUDTypography.metaMedium).foregroundStyle(DS.Colors.textTertiary)
+                    .frame(width: 28, height: 18)
+                    .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 0.8))
                 SendButton(state: state, size: 26)
             }
             .padding(.horizontal, DS.Spacing.space2)
             .padding(.bottom, DS.Spacing.space2)
         }
-        .quickInputSurface(radius: DS.CornerRadius.panel)
-    }
-
-    private static let historyHeaderHeight: CGFloat = 30
-
-    private var recipientChip: some View {
-        HStack(spacing: DS.Spacing.space1) {
-            if state.pickleLabel == nil {
-                MascotGlyph().foregroundStyle(DS.Colors.accentText).frame(width: 12, height: 12)
-            } else {
-                PickyThemeGlyph(slot: .pickle, tint: DS.Colors.accentText).frame(width: 11, height: 11)
-            }
-            Text(state.pickleLabel ?? PickyMainAgentNamePolicy.defaultName).font(PickyHUDTypography.statusMedium)
-                .foregroundStyle(DS.Colors.textSecondary).lineLimit(1).truncationMode(.tail)
-        }
-        .padding(.horizontal, DS.Spacing.space2)
-        .frame(height: 22)
-        .frame(maxWidth: 132, alignment: .leading)
-        .fixedSize()
-        .background(Capsule(style: .continuous).fill(DS.Colors.surface3))
-    }
-
-    private var screenChip: some View {
-        let included = state.screens > 0
-        let label = state.screens == 0 ? "화면 포함 안 함" : state.screens == 1 ? "화면 포함" : "화면 \(state.screens)개 포함"
-        return HStack(spacing: DS.Spacing.space1) {
-            ScreenGlyph(isIncluded: included, font: PickyHUDTypography.metaSemibold)
-            Text(label).font(PickyHUDTypography.statusMedium)
-        }
-        .foregroundStyle(included ? DS.Colors.accentText : DS.Colors.textTertiary)
-        .padding(.horizontal, DS.Spacing.space2)
-        .frame(height: 22)
-        .background(Capsule(style: .continuous).fill(included ? DS.Colors.accentSubtle : Color.clear))
-        .overlay(Capsule(style: .continuous).stroke(included ? Color.clear : DS.Colors.borderSubtle, lineWidth: 0.8))
-    }
-}
-
-/// The production screen-context icon: a display, cut by a slash while no screen is sent (SF Symbols has no display.slash).
-struct ScreenGlyph: View {
-    let isIncluded: Bool
-    let font: Font
-    var body: some View {
-        symbol("display").font(font)
-            .overlay {
-                if !isIncluded {
-                    GeometryReader { proxy in
-                        let slash = Path { path in
-                            path.move(to: .zero)
-                            path.addLine(to: CGPoint(x: proxy.size.width, y: proxy.size.height))
-                        }
-                        slash.stroke(DS.Colors.surface1, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-                        slash.stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                    }
-                }
-            }
-    }
-}
-
-/// B's screen toggle: the production icon states without the filled capsule, so the pill has one accent, the send button.
-struct BareScreenToggle: View {
-    let count: Int
-    var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            ScreenGlyph(isIncluded: count > 0, font: PickyHUDTypography.bodySemibold)
-                .foregroundStyle(count > 0 ? DS.Colors.accentText : DS.Colors.textTertiary)
-                .frame(width: 24, height: 24)
-            if count >= 2 {
-                Text(verbatim: "\(count)").font(PickyHUDTypography.badgeSemibold).foregroundColor(DS.Colors.textOnAccent)
-                    .frame(minWidth: 13, minHeight: 13)
-                    .background(Circle().fill(DS.Colors.accent))
-            }
-        }
-    }
-}
-
-// MARK: - Boards
-
-struct Tile<Content: View>: View {
-    let caption: String
-    @ViewBuilder var content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            Text(caption).font(PickyHUDTypography.statusSemibold).foregroundStyle(DS.Colors.textSecondary)
-            content
-        }
+        .cardSurface(radius: DS.CornerRadius.panel, opacity: 0.96)
     }
 }
 
 @MainActor
 struct QuickInputStage: View {
-    let variant: Variant
+    let variant: QuickInputVariant
     let state: QuickInputState
+    var fade: HistoryCard.Fade = .production
 
     var body: some View {
         Group {
-            if variant == .current { current } else { QuickInputProposal(variant: variant, state: state) }
+            if variant == .current { current } else { QuickInputProposal(variant: variant, state: state, fade: fade) }
         }
         .padding(.top, DS.Spacing.space4)
         .padding(.horizontal, DS.Spacing.space3)
@@ -838,50 +747,261 @@ enum QuickInputScene: String, CaseIterable {
     }
 }
 
-enum OverlayScene: String, CaseIterable {
-    case short, reading, working, pickle, question, dots
+// MARK: - Stop pill (top of the screen while Picky works)
+
+enum StopPillVariant: String, CaseIterable {
+    case current
+    /// One capsule: stop with its key hint, a divider, close reply.
+    case joined
+    /// Production's two capsules and caption on the card surface.
+    case reskinned
+    /// One capsule that starts with what Picky is doing.
+    case status
+
+    var title: String {
+        switch self {
+        case .current: "현재"
+        case .joined: "가. 한 캡슐"
+        case .reskinned: "나. 표면만 교체"
+        case .status: "다. 상태가 앞에"
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .current:
+            "production PickyMainCancelPillView 그대로입니다. 남색 바탕 캡슐 둘과 그 아래 설명 캡슐, 세 조각이 따로 떠 있습니다. 설명은 10pt에 불투명도 0.65이고, 색은 앱의 라이트·다크와 무관하게 늘 어둡습니다."
+        case .joined:
+            "세 조각을 캡슐 하나로. '혹은 esc ×2로 중지' 설명 줄을 없애고 키 모양 esc ×2를 '작업 중지' 옆에 붙였습니다. 확정한 말풍선과 같은 표면이라 라이트·다크를 따릅니다. esc를 한 번 누르면 그 칸만 파랗게 바뀌어 한 번 더 누르라는 안내가 됩니다. '응답 닫기'의 설명은 지금처럼 올렸을 때만 아래에 뜹니다."
+        case .reskinned:
+            "배치와 문구는 지금 그대로, 표면과 글자색만 말풍선과 맞췄습니다. 바뀌는 것이 가장 적지만 세 조각이 따로 뜨는 것도 그대로입니다."
+        case .status:
+            "'가'의 앞에 마스코트와 '작업 중'을 붙였습니다. 커서에서 떨어진 화면 위쪽에서 이 알약이 무엇의 것인지 보이지만, 커서 옆 활동 표시와 같은 말을 한 번 더 하고 폭이 60pt쯤 늘어납니다."
+        }
+    }
+}
+
+enum StopPillScene: String, CaseIterable {
+    case rest, dismissHover, escapeArmed, replyDismissed, cancelled
 
     var caption: String {
         switch self {
-        case .short: "짧은 답"
-        case .reading: "긴 답 · 소리 내어 읽는 문장 강조"
-        case .working: "작업 중 · 생각과 도구"
-        case .pickle: "작업 중 · 피클 만들기"
-        case .question: "질문 대기(질문 패널은 다른 화면)"
-        case .dots: "커서 버디를 숨겼을 때의 대기 점"
+        case .rest: "기본"
+        case .dismissHover: "'응답 닫기'에 포인터를 올림"
+        case .escapeArmed: "esc를 한 번 누름"
+        case .replyDismissed: "응답을 닫은 직후"
+        case .cancelled: "중지한 직후"
+        }
+    }
+
+    var state: PickyMainCancelPillState {
+        switch self {
+        case .rest, .dismissHover, .replyDismissed: .rest
+        case .escapeArmed: .escapeArmed
+        case .cancelled: .cancelled
+        }
+    }
+
+    var replyControl: PickyMainCancelReplyControl {
+        switch self {
+        case .rest, .dismissHover, .escapeArmed: .available
+        case .replyDismissed: .dismissedConfirmation
+        case .cancelled: .hidden
         }
     }
 }
 
-@MainActor
-struct OverlayStage: View {
-    let variant: Variant
-    let scene: OverlayScene
+struct StopPillProposal: View {
+    let variant: StopPillVariant
+    let scene: StopPillScene
+
+    private let font = PickyHUDTypography.labelMedium
+    private let height: CGFloat = 28
+    private var isArmed: Bool { scene == .escapeArmed }
+    private var isCancelled: Bool { scene == .cancelled }
 
     var body: some View {
-        switch scene {
-        case .short:
-            CursorStage { EmptyView() } bubble: { bubble(Fx.short, reading: nil) }
-        case .reading:
-            CursorStage { EmptyView() } bubble: { bubble(Fx.long, reading: Fx.reading) }
-        case .working:
-            CursorStage(mascotTint: Fx.mascotAmber) { ActivityStack(variant: variant, models: Fx.chips, isQuestionPending: false) } bubble: { EmptyView() }
-        case .pickle:
-            CursorStage(mascotTint: Fx.mascotAmber) { ActivityStack(variant: variant, models: Fx.pickleChips, isQuestionPending: false) } bubble: { EmptyView() }
-        case .question:
-            CursorStage { ActivityStack(variant: variant, models: [], isQuestionPending: true) } bubble: { EmptyView() }
-        case .dots:
-            CursorStage { EmptyView() } bubble: { WaitingDots(variant: variant).fixedSize() }
+        VStack(spacing: 5) {
+            switch variant {
+            case .current: EmptyView()
+            case .joined, .status: joined
+            case .reskinned: reskinned
+            }
+            caption
+        }
+        .fixedSize()
+    }
+
+    private func stopIcon(_ color: Color) -> some View {
+        RoundedRectangle(cornerRadius: 2, style: .continuous).fill(color).frame(width: 7, height: 7) // design-token-exception: production stop glyph radius
+    }
+
+    /// The stop control's words: what a click does, what one more press of Escape does, or that it stopped.
+    @ViewBuilder private func stopLabel(showsKeyHint: Bool) -> some View {
+        if isCancelled {
+            HStack(spacing: 6) {
+                stopIcon(DS.Colors.textTertiary)
+                Text(L10n.t("overlay.mainCancel.cancelled")).fixedSize()
+            }
+            .foregroundStyle(DS.Colors.textTertiary)
+        } else if isArmed {
+            HStack(spacing: 6) {
+                stopIcon(DS.Colors.accentText)
+                Keycap(isPressed: true, tint: DS.Colors.accentText)
+                Text(L10n.t("overlay.mainCancel.escapeArmed")).fixedSize()
+            }
+            .foregroundStyle(DS.Colors.accentText)
+        } else {
+            HStack(spacing: 6) {
+                stopIcon(DS.Colors.textPrimary)
+                Text(L10n.t("overlay.mainCancel.stop")).fixedSize()
+                if showsKeyHint {
+                    HStack(spacing: 3) {
+                        Keycap()
+                        Text(verbatim: "×2").font(PickyHUDTypography.minimumMedium).foregroundStyle(DS.Colors.textTertiary).fixedSize()
+                    }
+                    .padding(.leading, 2) // design-token-exception: sets the key hint a little apart from the label it explains
+                }
+            }
+            .foregroundStyle(DS.Colors.textPrimary)
         }
     }
 
-    private func bubble(_ text: String, reading: PickyResponseReadingPosition?) -> some View {
-        ReplyBubble(variant: variant, layout: PickyCursorResponseBubbleLayout(sourceText: text).emphasizing(reading), isReadAloud: reading != nil)
+    @ViewBuilder private var replyLabel: some View {
+        switch scene.replyControl {
+        case .available:
+            Text(L10n.t("overlay.mainCancel.dismissReply")).fixedSize()
+                .foregroundStyle(scene == .dismissHover ? DS.Colors.textPrimary : DS.Colors.textSecondary)
+        case .dismissedConfirmation:
+            HStack(spacing: 5) {
+                symbol("checkmark").font(PickyHUDTypography.minimumSemibold)
+                Text(L10n.t("overlay.mainCancel.replyDismissed")).fixedSize()
+            }
+            .foregroundStyle(DS.Colors.textTertiary)
+        case .hidden:
+            EmptyView()
+        }
+    }
+
+    private var divider: some View { DS.Colors.borderStrong.frame(width: 1, height: 14) }
+
+    private var joined: some View {
+        HStack(spacing: 0) {
+            if variant == .status, !isCancelled {
+                HStack(spacing: 5) {
+                    MascotGlyph().foregroundStyle(Fx.mascotAmber).frame(width: 13, height: 13)
+                    Text(L10n.t("hud.liveStep.working")).fixedSize().foregroundStyle(DS.Colors.textSecondary)
+                }
+                .padding(.leading, DS.Spacing.space3)
+                .padding(.trailing, DS.Spacing.space2)
+                divider
+            }
+            stopLabel(showsKeyHint: true)
+                .padding(.horizontal, DS.Spacing.space3)
+                .frame(height: height)
+                .background(isArmed ? DS.Colors.accentSubtle : Color.clear)
+            if scene.replyControl != .hidden {
+                divider
+                replyLabel
+                    .padding(.horizontal, DS.Spacing.space3)
+                    .frame(height: height)
+                    .background(scene == .dismissHover ? DS.Colors.surface3 : Color.clear)
+            }
+        }
+        .font(font)
+        .lineLimit(1)
+        .clipShape(Capsule(style: .continuous))
+        .cardSurface(radius: DS.CornerRadius.pill)
+    }
+
+    private var reskinned: some View {
+        HStack(spacing: 6) {
+            stopLabel(showsKeyHint: false)
+                .padding(.horizontal, DS.Spacing.space3)
+                .frame(height: height)
+                .background(Capsule(style: .continuous).fill(isArmed ? DS.Colors.accentSubtle : Color.clear))
+                .cardSurface(radius: DS.CornerRadius.pill)
+            if scene.replyControl != .hidden {
+                replyLabel
+                    .padding(.horizontal, DS.Spacing.space3)
+                    .frame(height: height)
+                    .background(Capsule(style: .continuous).fill(scene == .dismissHover ? DS.Colors.surface3 : Color.clear))
+                    .cardSurface(radius: DS.CornerRadius.pill)
+            }
+        }
+        .font(font)
+        .lineLimit(1)
+    }
+
+    /// Under the pill. 나 keeps production's Escape line at rest; 가 and 다 say it inside the pill, so only the reply hint is left.
+    @ViewBuilder private var caption: some View {
+        if scene == .dismissHover {
+            captionSurface { Text(L10n.t("overlay.mainCancel.dismissReplyHint")).fixedSize() }
+        } else if variant == .reskinned, scene == .rest || scene == .replyDismissed {
+            captionSurface {
+                HStack(spacing: DS.Spacing.space1) {
+                    Text(L10n.t("overlay.mainCancel.escapeHintPrefix")).fixedSize()
+                    Keycap(tint: DS.Colors.textSecondary)
+                    Text(L10n.t("overlay.mainCancel.escapeHintSuffix")).fixedSize()
+                }
+            }
+        }
+    }
+
+    private func captionSurface(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .font(PickyHUDTypography.minimum)
+            .foregroundStyle(DS.Colors.textSecondary)
+            .lineLimit(1)
+            .padding(.horizontal, DS.Spacing.space2)
+            .frame(height: 22)
+            .cardSurface(radius: DS.CornerRadius.pill)
     }
 }
 
 @MainActor
-struct VariantBoard<Scene: Hashable, Stage: View>: View {
+struct StopPillStage: View {
+    let variant: StopPillVariant
+    let scene: StopPillScene
+
+    /// Room for the pill and one caption line, so every tile is the same height whether the caption shows or not.
+    private static let contentHeight: CGFloat = 58
+
+    var body: some View {
+        Group {
+            if variant == .current { current } else { StopPillProposal(variant: variant, scene: scene) }
+        }
+        .frame(width: Fx.pillPanelWidth, height: Self.contentHeight, alignment: .top)
+        .padding(.vertical, DS.Spacing.space4)
+        .padding(.horizontal, DS.Spacing.space2)
+        .background(DesktopBackdrop())
+    }
+
+    private var current: some View {
+        let model = PickyMainCancelPillViewModel()
+        model.state = scene.state
+        model.replyControl = scene.replyControl
+        model.isDismissReplyHovered = scene == .dismissHover
+        return PickyMainCancelPillView(viewModel: model, onHoverChanged: { _ in }, onCancel: {}, onDismissReplyHoverChanged: { _ in }, onDismissReply: {})
+    }
+}
+
+// MARK: - Boards
+
+struct Tile<Content: View>: View {
+    let caption: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            Text(caption).font(PickyHUDTypography.statusSemibold).foregroundStyle(DS.Colors.textSecondary)
+            content
+        }
+    }
+}
+
+/// Every state of one variant, stacked.
+@MainActor
+struct StateBoard<Scene: Hashable, Stage: View>: View {
     let scenes: [Scene]
     let caption: (Scene) -> String
     @ViewBuilder var stage: (Scene) -> Stage
@@ -895,21 +1015,23 @@ struct VariantBoard<Scene: Hashable, Stage: View>: View {
     }
 }
 
-/// The four variants of one state in a 2×2 grid, for the first look.
+/// Four takes of one state in a 2×2 grid, for the first look.
 @MainActor
-struct CompareBoard<Stage: View>: View {
-    @ViewBuilder var stage: (Variant) -> Stage
+struct CompareBoard<A: View, B: View, C: View, D: View>: View {
+    let captions: [String]
+    @ViewBuilder var first: A
+    @ViewBuilder var second: B
+    @ViewBuilder var third: C
+    @ViewBuilder var fourth: D
 
     var body: some View {
         Grid(alignment: .topLeading, horizontalSpacing: DS.Spacing.space5, verticalSpacing: DS.Spacing.space5) {
-            GridRow { tile(.current); tile(.a) }
-            GridRow { tile(.b); tile(.c) }
+            GridRow { Tile(caption: captions[0]) { first }; Tile(caption: captions[1]) { second } }
+            GridRow { Tile(caption: captions[2]) { third }; Tile(caption: captions[3]) { fourth } }
         }
         .padding(DS.Spacing.space5)
         .background(DS.Colors.background)
     }
-
-    private func tile(_ variant: Variant) -> some View { Tile(caption: variant.title) { stage(variant) } }
 }
 
 // MARK: - Render
@@ -922,28 +1044,56 @@ struct CompareBoard<Stage: View>: View {
         NSApp.setActivationPolicy(.prohibited)
         var manifest: [[String: Any]] = []
         try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            let historyState = QuickInputScene.history.state
+            let pickleState = QuickInputScene.pickle.state
             var boards: [(id: String, title: String, note: String, view: AnyView)] = [
-                ("01-compare-quick-input", "한눈에: 퀵인풋 · 최근 대화와 함께",
-                 "같은 상태를 네 가지로. 왼쪽 위가 지금 모습입니다. 대화가 카드보다 짧아 위에서부터 채운 경우라, 마지막에 보낸 말이 카드 맨 위의 흐린 띠에 놓입니다.",
-                 AnyView(CompareBoard { QuickInputStage(variant: $0, state: QuickInputScene.history.state) })),
-                ("02-compare-quick-input-pickle", "한눈에: 퀵인풋 · 피클에게 보낼 때",
-                 "글자를 친 뒤에도 받는 쪽이 보이는지 비교합니다. 지금은 자리 표시 글에만 이름이 있어, 치기 시작하면 사라집니다.",
-                 AnyView(CompareBoard { QuickInputStage(variant: $0, state: QuickInputScene.pickle.state) })),
-                ("03-compare-overlay-reading", "한눈에: 말풍선 · 긴 답을 읽는 중",
-                 "읽는 문장은 진하게, 나머지는 흐리게 두는 production 규칙과 줄바꿈은 네 가지 모두 같습니다(PickyCursorResponseBubbleLayout 그대로). 바뀌는 것은 표면과 글자색뿐입니다.",
-                 AnyView(CompareBoard { OverlayStage(variant: $0, scene: .reading) })),
-                ("04-compare-overlay-working", "한눈에: 작업 중 표시",
-                 "마스코트 위에 뜨는 활동 표시입니다. A는 production 칩 그대로, B는 같은 칩에서 먼저 시작한 쪽의 글자만 흐리게, C는 카드 한 장으로 묶습니다.",
-                 AnyView(CompareBoard { OverlayStage(variant: $0, scene: .working) })),
+                ("01-quick-input-compare", "퀵인풋 한눈에 · 최근 대화와 함께",
+                 "왼쪽 위가 이전 C안입니다. C-1과 C-2는 최근 대화를 지금처럼 반투명 카드로 따로 띄웁니다(스크롤하면 진해지고 '새 대화'가 뜨는 동작도 지금 그대로). 오른쪽 아래는 C-1에서 카드 위쪽 흐림만 얕게 한 것으로, 마지막에 보낸 말이 읽힙니다. 흐림은 C-1·C-2 어느 쪽과도 따로 고를 수 있습니다.",
+                 AnyView(CompareBoard(captions: ["이전 C안", "C-1 작게 · 지금의 흐림", "C-2 캡션 줄 · 지금의 흐림", "C-1 작게 · 얕은 흐림"]) {
+                     QuickInputStage(variant: .round1, state: historyState)
+                 } second: {
+                     QuickInputStage(variant: .small, state: historyState)
+                 } third: {
+                     QuickInputStage(variant: .caption, state: historyState)
+                 } fourth: {
+                     QuickInputStage(variant: .small, state: historyState, fade: .shallow)
+                 })),
+                ("02-quick-input-compare-pickle", "퀵인풋 한눈에 · 피클에게 보낼 때",
+                 "최근 대화가 없을 때의 크기와 무게를 비교합니다. 높이는 현재 40pt, 이전 C안 66pt, C-1 58pt, C-2 53pt입니다.",
+                 AnyView(CompareBoard(captions: ["현재", "이전 C안", "C-1 작게", "C-2 캡션 줄"]) {
+                     QuickInputStage(variant: .current, state: pickleState)
+                 } second: {
+                     QuickInputStage(variant: .round1, state: pickleState)
+                 } third: {
+                     QuickInputStage(variant: .small, state: pickleState)
+                 } fourth: {
+                     QuickInputStage(variant: .caption, state: pickleState)
+                 })),
+                ("03-stop-pill-compare", "상단 알약 한눈에 · 기본",
+                 "Picky가 일하는 동안 화면 위쪽 가운데에 뜨는 알약입니다. 왼쪽 위가 지금 모습입니다.",
+                 AnyView(CompareBoard(captions: StopPillVariant.allCases.map(\.title)) {
+                     StopPillStage(variant: .current, scene: .rest)
+                 } second: {
+                     StopPillStage(variant: .joined, scene: .rest)
+                 } third: {
+                     StopPillStage(variant: .reskinned, scene: .rest)
+                 } fourth: {
+                     StopPillStage(variant: .status, scene: .rest)
+                 })),
             ]
-            for variant in Variant.allCases {
-                boards.append(("1\(variant.rawValue)-quick-input", "퀵인풋 · \(variant.title)", variant.quickInputNote, AnyView(
-                    VariantBoard(scenes: QuickInputScene.allCases, caption: \.caption) { QuickInputStage(variant: variant, state: $0.state) })))
+            for variant in [QuickInputVariant.small, .caption] {
+                boards.append(("1-quick-input-\(variant.rawValue)", "퀵인풋 · \(variant.title)", variant.note, AnyView(
+                    StateBoard(scenes: QuickInputScene.allCases, caption: \.caption) { QuickInputStage(variant: variant, state: $0.state) })))
             }
-            for variant in Variant.allCases {
-                boards.append(("2\(variant.rawValue)-overlay", "말풍선 오버레이 · \(variant.title)", variant.overlayNote, AnyView(
-                    VariantBoard(scenes: OverlayScene.allCases, caption: \.caption) { OverlayStage(variant: variant, scene: $0) })))
+            for variant in StopPillVariant.allCases {
+                boards.append(("2-stop-pill-\(variant.rawValue)", "상단 알약 · \(variant.title)", variant.note, AnyView(
+                    StateBoard(scenes: StopPillScene.allCases, caption: \.caption) { StopPillStage(variant: variant, scene: $0) })))
             }
+            boards.append(("3-overlay-confirmed", "말풍선 오버레이 · C안(확정)",
+                "1차에서 고른 그대로입니다. 퀵인풋과 같은 표면을 쓰는 카드로, 말풍선 머리에 이름과 읽는 중 표시가 붙고 활동 칩은 카드 한 장의 줄이 됩니다. 줄바꿈·8줄 창·읽는 문장 강조는 production 레이아웃 그대로입니다.",
+                AnyView(StateBoard(scenes: OverlayScene.allCases, caption: \.caption) { OverlayStage(isProposal: true, scene: $0) })))
+            boards.append(("3-overlay-current", "말풍선 오버레이 · 현재", "비교용으로 둔 production 뷰입니다.",
+                AnyView(StateBoard(scenes: OverlayScene.allCases, caption: \.caption) { OverlayStage(isProposal: false, scene: $0) })))
             for board in boards {
                 for light in [false, true] {
                     try render(board.view, id: board.id, title: board.title, note: board.note, light: light, output: output, manifest: &manifest)
@@ -952,7 +1102,7 @@ struct CompareBoard<Stage: View>: View {
         }
         try JSONSerialization.data(
             withJSONObject: [
-                "renderer": "SwiftUI 제안 목업 / '현재' 칸은 production QuickInputPanelView·PickyCursorResponseBubbleView·PickyMainActivityChipStackView, 시안은 같은 레이아웃·토큰·하위 컴포넌트를 재사용",
+                "renderer": "SwiftUI 제안 목업 / '현재' 칸은 production QuickInputPanelView·PickyMainCancelPillView·PickyCursorResponseBubbleView·PickyMainActivityChipStackView, 시안은 같은 레이아웃·토큰·하위 컴포넌트를 재사용",
                 "scenes": manifest,
             ],
             options: [.prettyPrinted, .sortedKeys]

@@ -71,10 +71,11 @@ export function createMainTaskTool(port: MainTaskToolPort, evaluation: MainTaskE
     name: MAIN_TASK_TOOL,
     label: "Task",
     description:
-      "Run multi-step work in the background as a Picky Task: finding, editing, or opening files, researching several sources, one-off scripts, and other everyday procedures. Create returns a Task ID immediately and the final result arrives automatically as a later message; do not poll. Revise adds an instruction to the same worker. Stop shuts the worker and its background jobs down; use it only when the user asks. Production-level code work needs pickle_delegation first.",
+      "Run multi-step work in the background as a Picky Task: finding, editing, or opening files, researching several sources, one-off scripts, finding out why something does not work and fixing it, installing or building something, and other everyday procedures. Create returns a Task ID immediately and the final result arrives automatically as a later message; do not poll. Revise adds an instruction to the same worker. Stop shuts the worker and its background jobs down; use it only when the user asks. Production-level code work needs pickle_delegation first.",
     promptSnippet: "Task: run multi-step work in a background worker; the result arrives later as a message.",
     promptGuidelines: [
-      "Use Task for work that needs several tool calls; answer directly when one or two quick calls are enough.",
+      "Use Task for work that needs several tool calls or one call that may take long; answer directly only when one or two calls that each finish in a few seconds are enough.",
+      "When four calls of your own have not produced the answer, create a Task with what you found instead of making a fifth. The user cannot reach you while you run tools.",
       "Give each Task a short title in the user's language and a self-contained instruction; the worker cannot see your conversation beyond a snapshot.",
       "Do not poll list/detail to wait. Results arrive automatically. Stop a Task only when the user asks.",
       "Workers share the file system. Give parallel Tasks separate files or folders to change.",

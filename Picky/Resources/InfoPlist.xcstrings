@@ -8,13 +8,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky reads the front browser tab's address and title when you make a request, so your question comes with the page you are looking at."
+            "value": "Picky reads the front browser tab's address, title, and selected text when you make a request, so your question comes with the page you are looking at."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "요청할 때 맨 앞 브라우저 탭의 주소와 제목을 읽어, 보고 있는 페이지와 함께 질문을 보내요."
+            "value": "요청할 때 맨 앞 브라우저 탭의 주소와 제목, 선택한 글을 읽어, 보고 있는 페이지와 함께 질문을 보내요."
           }
         }
       }
@@ -62,13 +62,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky turns what you say into text on this Mac when you speak a request or record a meeting."
+            "value": "Picky turns speech into text when you speak a request or record a meeting. Meetings are transcribed on this Mac; a spoken request is too when your language supports it, otherwise it goes through Apple's servers."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "요청을 말하거나 회의를 기록할 때 말한 내용을 이 Mac에서 글로 바꿔요."
+            "value": "요청을 말하거나 회의를 기록할 때 말소리를 글로 바꿔요. 회의는 이 Mac에서 받아 적고, 말로 한 요청은 언어가 지원하면 이 Mac에서, 아니면 Apple 서버를 거쳐 받아 적어요."
           }
         }
       }

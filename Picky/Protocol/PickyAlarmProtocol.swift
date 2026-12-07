@@ -24,7 +24,7 @@ enum PickyAlarmState: String, Codable, Equatable {
     }
 }
 
-struct PickyAlarm: Codable, Equatable, Identifiable {
+struct PickyAlarm: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let message: String
     let label: String?

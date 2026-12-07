@@ -50,7 +50,7 @@ enum PickyHubWorkCategory: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct PickyHubPickleRecord: Codable, Identifiable, Equatable {
+struct PickyHubPickleRecord: Codable, Identifiable, nonisolated Equatable {
     let id: String
     let title: String
     /// Project label derived from the Pickle cwd (last path component).
@@ -263,7 +263,7 @@ struct PickyHubUsageOwnerSplit: Equatable {
 }
 
 /// A single model turn's usage, day-stamped so the client can filter by period.
-struct PickyHubUsageSample: Codable, Equatable {
+struct PickyHubUsageSample: Codable, nonisolated Equatable {
     /// `yyyy-MM-dd`. Samples built from the hourly list carry the hour's bucket key instead.
     let day: String
     let provider: String
@@ -310,7 +310,7 @@ extension PickyHubUsageSample {
 
 /// Usage of the last 24 hours in hourly steps. The daemon computes it on every
 /// snapshot and does not store it.
-struct PickyHubHourlyUsageSample: Codable, Equatable {
+struct PickyHubHourlyUsageSample: Codable, nonisolated Equatable {
     /// Start of the UTC hour the usage fell in.
     let hourStart: Date
     let provider: String
@@ -347,7 +347,7 @@ extension PickyHubHourlyUsageSample {
     }
 }
 
-struct PickyHubStatisticsSnapshot: Codable, Equatable {
+struct PickyHubStatisticsSnapshot: Codable, nonisolated Equatable {
     let generatedAt: Date
     let records: [PickyHubPickleRecord]
     let usageSamples: [PickyHubUsageSample]

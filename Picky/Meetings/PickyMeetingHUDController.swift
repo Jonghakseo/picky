@@ -24,7 +24,7 @@ struct PickyMeetingNotesBanner: Equatable {
     /// `meeting-notes:<meeting id>`. Notes written again for the same meeting replace the banner; a click routes by the prefix.
     let identifier: String
 
-    static let identifierPrefix = "meeting-notes:"
+    nonisolated static let identifierPrefix = "meeting-notes:"
 
     init(meeting: PickyMeetingSummary) {
         title = meeting.title
@@ -35,7 +35,7 @@ struct PickyMeetingNotesBanner: Equatable {
     }
 
     /// The meeting a banner's notification identifier stands for, or nil for notifications of other kinds.
-    static func meetingID(fromIdentifier identifier: String) -> String? {
+    nonisolated static func meetingID(fromIdentifier identifier: String) -> String? {
         guard identifier.hasPrefix(identifierPrefix) else { return nil }
         let id = String(identifier.dropFirst(identifierPrefix.count))
         return id.isEmpty ? nil : id

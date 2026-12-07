@@ -28,7 +28,7 @@ enum PickyPickleRenamePolicy {
     /// rather than laundered by the trim, so both ends agree on which names
     /// exist.
     static func normalizedTitle(_ raw: String) -> Result<String, Rejection> {
-        if raw.unicodeScalars.contains(where: isRejectedScalar) { return .failure(.controlCharacter) }
+        if raw.unicodeScalars.contains(where: { isRejectedScalar($0) }) { return .failure(.controlCharacter) }
         // Match ECMAScript trim: Foundation also trims U+200B and omits U+FEFF.
         let whitespace = CharacterSet.whitespacesAndNewlines
             .subtracting(.controlCharacters)

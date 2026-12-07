@@ -124,7 +124,7 @@ extension PickySessionMessage {
 extension PickyMessagePresentation {
     /// Picky's sentence for a main-agent reply it authored. Nil keeps the reply
     /// text: only codes the main agent can produce have a reply sentence.
-    var localizedMainReplyText: String? {
+    nonisolated var localizedMainReplyText: String? {
         guard code == .providerAuthRequired else { return nil }
         return L10n.t("main.reply.providerAuthRequired")
     }

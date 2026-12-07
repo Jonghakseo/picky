@@ -412,7 +412,7 @@ final class PickySwiftTermView: LocalProcessTerminalView {
     /// Space-separated shell-escaped paths with a trailing space so the user can
     /// keep typing (or drop more files) without inserting a separator manually.
     static func droppedFilesInputText(for paths: [String]) -> String {
-        paths.map(shellEscapedPath).joined(separator: " ") + " "
+        paths.map { shellEscapedPath($0) }.joined(separator: " ") + " "
     }
 
     /// Backslash-escapes shell metacharacters the way Terminal.app does for file

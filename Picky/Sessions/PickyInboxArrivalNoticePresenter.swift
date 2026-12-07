@@ -27,7 +27,7 @@ struct PickyInboxArrivalBanner: Equatable {
     /// The identifier of the earlier banner of the same burst, which this one takes the place of.
     let replacing: String?
 
-    static let identifierPrefix = "inbox:"
+    nonisolated static let identifierPrefix = "inbox:"
 
     init(
         item: PickyInboxItemSummary, subtitle: String, sourceLabel: String,
@@ -42,7 +42,7 @@ struct PickyInboxArrivalBanner: Equatable {
     }
 
     /// The item a banner's notification identifier stands for, or nil for notifications of other kinds.
-    static func itemID(fromIdentifier identifier: String) -> String? {
+    nonisolated static func itemID(fromIdentifier identifier: String) -> String? {
         guard identifier.hasPrefix(identifierPrefix) else { return nil }
         let id = String(identifier.dropFirst(identifierPrefix.count))
         return id.isEmpty ? nil : id

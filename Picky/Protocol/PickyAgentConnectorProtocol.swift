@@ -59,7 +59,7 @@ enum PickyConnectorUnavailableReason: String, Equatable {
 }
 
 /// Encodable only for the Hub's display cache (`PickyHubConnectorStatusCache`); the app never sends it.
-struct PickyConnectorStatus: Codable, Equatable, Identifiable {
+struct PickyConnectorStatus: Codable, nonisolated Equatable, Identifiable {
     let id: PickyConnectorID
     let state: PickyConnectorState
     /// The signed-in account's email. Google only.

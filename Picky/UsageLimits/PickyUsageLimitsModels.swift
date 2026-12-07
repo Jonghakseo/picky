@@ -64,7 +64,7 @@ enum PickyUsageLimitsProviderID: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct PickyUsageLimitWindow: Codable, Equatable {
+struct PickyUsageLimitWindow: Codable, nonisolated Equatable {
     let usedPercent: Double
     let resetsAt: Date?
 
@@ -93,7 +93,7 @@ enum PickyUsageLimitDisplayMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-struct PickyUsageLimitResets: Codable, Equatable {
+struct PickyUsageLimitResets: Codable, nonisolated Equatable {
     let available: Int
     let nextExpiresAt: Date?
 }
@@ -119,7 +119,7 @@ struct PickyUsageLimitModelResets: Codable, Equatable, Identifiable {
     var resets: PickyUsageLimitResets { PickyUsageLimitResets(available: available, nextExpiresAt: nextExpiresAt) }
 }
 
-struct PickyUsageLimitsProvider: Codable, Equatable, Identifiable {
+struct PickyUsageLimitsProvider: Codable, nonisolated Equatable, Identifiable {
     let provider: PickyUsageLimitsProviderID
     let plan: String?
     /// Last successful check.
@@ -157,7 +157,7 @@ struct PickyUsageLimitsAccount: Codable, Equatable, Identifiable {
     var id: String { "\(provider.rawValue)#\(accountId)" }
 }
 
-struct PickyUsageLimitsSnapshot: Codable, Equatable {
+struct PickyUsageLimitsSnapshot: Codable, nonisolated Equatable {
     let checkedAt: Date
     /// The account in use of each subscribed provider.
     let providers: [PickyUsageLimitsProvider]

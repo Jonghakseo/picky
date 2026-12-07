@@ -44,7 +44,7 @@ enum PickyMainTaskTier: String, Codable, Equatable {
 
 /// The model and thinking level a Task revision runs with. Thinking stays a raw
 /// string so a level a newer daemon adds cannot drop the snapshot.
-struct PickyMainTaskModelSelection: Codable, Equatable {
+struct PickyMainTaskModelSelection: Codable, nonisolated Equatable {
     let provider: String
     let model: String
     let thinking: String
@@ -84,7 +84,7 @@ enum PickyMainTaskEscalation: String, Codable, Equatable {
     }
 }
 
-struct PickyMainTaskReport: Codable, Equatable {
+struct PickyMainTaskReport: Codable, nonisolated Equatable {
     let status: PickyMainTaskReportStatus
     let summary: String
     let artifacts: [String]
@@ -95,12 +95,12 @@ struct PickyMainTaskReport: Codable, Equatable {
 }
 
 /// The Pickle that took a Task over. The Task keeps its own result as it was.
-struct PickyMainTaskHandoff: Codable, Equatable {
+struct PickyMainTaskHandoff: Codable, nonisolated Equatable {
     let decisionId: String
     let pickleSessionId: String?
 }
 
-struct PickyMainTask: Codable, Equatable, Identifiable {
+struct PickyMainTask: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let revision: Int
     let title: String
@@ -146,13 +146,13 @@ enum PickyMainDelegationPickleState: String, Codable, Equatable {
     }
 }
 
-struct PickyMainDelegationPickle: Codable, Equatable {
+struct PickyMainDelegationPickle: Codable, nonisolated Equatable {
     let state: PickyMainDelegationPickleState
     let sessionId: String?
     let error: String?
 }
 
-struct PickyMainDelegationDecision: Codable, Equatable, Identifiable {
+struct PickyMainDelegationDecision: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let state: PickyMainDelegationState
     let title: String
@@ -203,7 +203,7 @@ struct PickyMainTaskModelPresets: Codable, Equatable {
 
 /// What each level runs on automatic for the current main model, from
 /// `mainTaskModelPresets`. The daemon sends none before the main agent starts.
-struct PickyMainTaskAutomaticModels: Codable, Equatable {
+struct PickyMainTaskAutomaticModels: Codable, nonisolated Equatable {
     let fast: PickyMainTaskModelSelection
     let balanced: PickyMainTaskModelSelection
     let powerful: PickyMainTaskModelSelection

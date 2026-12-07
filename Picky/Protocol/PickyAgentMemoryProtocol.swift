@@ -25,7 +25,7 @@ enum PickyMemoryTier: String, Codable, Equatable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-struct PickyMemoryEntry: Codable, Equatable, Identifiable {
+struct PickyMemoryEntry: Codable, nonisolated Equatable, Identifiable {
     /// The 12-character ID `memory_recall` reports for the same entry.
     let memoryId: String
     let scope: PickyMemoryScope
@@ -57,7 +57,7 @@ enum PickyMemoryLockKind: String, Codable, Equatable, CaseIterable, Identifiable
 }
 
 /// Cleanup locks of one memory. They bind memory cleanup only: the user and the agents' memory tools still change it.
-struct PickyMemoryLocks: Codable, Equatable {
+struct PickyMemoryLocks: Codable, nonisolated Equatable {
     var move = false
     var edit = false
     var delete = false
@@ -84,7 +84,7 @@ struct PickyMemoryLocks: Codable, Equatable {
 }
 
 /// How one memory has been used. Times are ISO 8601. Counting starts at `trackedSince`.
-struct PickyMemoryUsage: Codable, Equatable {
+struct PickyMemoryUsage: Codable, nonisolated Equatable {
     let savedAt: String?
     /// `savedAt` is the latest the memory can have been saved; it may be older.
     let savedAtApprox: Bool
@@ -100,21 +100,21 @@ struct PickyMemoryUsage: Codable, Equatable {
     let keptAt: String?
 }
 
-struct PickyMemoryCleanupSuggestion: Codable, Equatable {
+struct PickyMemoryCleanupSuggestion: Codable, nonisolated Equatable {
     /// Raw string so a newer daemon's reason still decodes.
     let reason: String
     let idleDays: Int
     let indexedSessions: Int
 }
 
-struct PickyMemoryProject: Codable, Equatable, Identifiable {
+struct PickyMemoryProject: Codable, nonisolated Equatable, Identifiable {
     let projectId: String
     let displayName: String
 
     var id: String { projectId }
 }
 
-struct PickyMemorySnapshot: Codable, Equatable {
+struct PickyMemorySnapshot: Codable, nonisolated Equatable {
     let baseDir: String
     let entries: [PickyMemoryEntry]
     let projects: [PickyMemoryProject]
@@ -123,7 +123,7 @@ struct PickyMemorySnapshot: Codable, Equatable {
 }
 
 /// `saveMemory` payload. With the command's `memoryId` it replaces that entry.
-struct PickyMemoryDraft: Codable, Equatable {
+struct PickyMemoryDraft: Codable, nonisolated Equatable {
     var scope: PickyMemoryScope
     var projectId: String?
     var topic: String

@@ -10,7 +10,7 @@
 
 import Foundation
 
-enum PickyDuplicateResourceTrash {
+nonisolated enum PickyDuplicateResourceTrash {
     enum TrashError: LocalizedError, Equatable {
         case notAResourceEntry(String)
         case missing(String)

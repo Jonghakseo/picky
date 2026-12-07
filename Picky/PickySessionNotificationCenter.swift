@@ -11,7 +11,7 @@
 import Foundation
 import UserNotifications
 
-enum PickyNotificationPresentationPolicy {
+nonisolated enum PickyNotificationPresentationPolicy {
     static let foregroundOptions: UNNotificationPresentationOptions = [.banner, .list, .sound]
 }
 

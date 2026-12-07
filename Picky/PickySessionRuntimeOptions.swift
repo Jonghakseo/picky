@@ -5,7 +5,7 @@
 //  Value types for the main-agent and per-session runtime model/thinking selectors.
 //
 
-struct PickyMainAgentModelOption: Codable, Equatable, Identifiable {
+struct PickyMainAgentModelOption: Codable, nonisolated Equatable, Identifiable {
     var id: String { pattern }
     let provider: String
     let modelId: String
@@ -15,7 +15,7 @@ struct PickyMainAgentModelOption: Codable, Equatable, Identifiable {
     var fastModeSupported: Bool? = nil
 }
 
-struct PickySessionRuntimeModelOption: Codable, Equatable, Identifiable {
+struct PickySessionRuntimeModelOption: Codable, nonisolated Equatable, Identifiable {
     var id: String { "\(provider)/\(modelId)" }
     let provider: String
     let modelId: String
@@ -24,7 +24,7 @@ struct PickySessionRuntimeModelOption: Codable, Equatable, Identifiable {
     var fastModeSupported: Bool? = nil
 }
 
-struct PickySessionRuntimeModelIdentity: Codable, Equatable {
+struct PickySessionRuntimeModelIdentity: Codable, nonisolated Equatable {
     let provider: String
     let modelId: String
 }
@@ -45,7 +45,7 @@ enum PickyRuntimeModelScopeReason: String, Codable, Equatable {
     }
 }
 
-struct PickyRuntimeModelScope: Codable, Equatable {
+struct PickyRuntimeModelScope: Codable, nonisolated Equatable {
     let mode: PickyRuntimeModelScopeMode
     let patterns: [String]
     let editable: Bool

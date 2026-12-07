@@ -6,7 +6,7 @@ import Foundation
 /// A v2 `metaPatch`: an absent key leaves the value unchanged, `null` clears a
 /// clearable field, and any other value sets it. Unknown keys are rejected so
 /// a field the daemon sends can never be dropped without a decoding error.
-struct PickySessionMetaPatch: Decodable, Equatable {
+struct PickySessionMetaPatch: Decodable, nonisolated Equatable {
     let id: FieldUpdate<String>
     let title: FieldUpdate<String>
     let titleOrigin: FieldUpdate<String>

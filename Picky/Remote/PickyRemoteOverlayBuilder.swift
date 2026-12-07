@@ -72,7 +72,7 @@ enum PickyRemoteOverlayBuilder {
         var remoteCron: [String: [PickyRemoteCronSchedule]] = [:]
         for id in activeIDs {
             guard let schedules = cronSchedules[id], !schedules.isEmpty else { continue }
-            remoteCron[id] = schedules.prefix(Limits.cronSchedulesPerSession).map(remoteCronSchedule)
+            remoteCron[id] = schedules.prefix(Limits.cronSchedulesPerSession).map { remoteCronSchedule($0) }
         }
 
         return PickyRemoteOverlaySnapshot(

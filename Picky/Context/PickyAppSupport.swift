@@ -12,14 +12,14 @@ enum PickyRuntimeEnvironment {
     static let unitTestDefaultsSuiteName = "com.jonghakseo.picky.unit-tests.\(ProcessInfo.processInfo.processIdentifier)"
     private static let unitTestDefaults = UserDefaults(suiteName: unitTestDefaultsSuiteName)!
 
-    static var isRunningUnitTests: Bool {
+    nonisolated static var isRunningUnitTests: Bool {
         isUnitTestProcess(
             environment: ProcessInfo.processInfo.environment,
             arguments: ProcessInfo.processInfo.arguments
         )
     }
 
-    static func isUnitTestProcess(environment: [String: String], arguments: [String]) -> Bool {
+    nonisolated static func isUnitTestProcess(environment: [String: String], arguments: [String]) -> Bool {
         if environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil {
             return true
         }
@@ -32,7 +32,7 @@ enum PickyRuntimeEnvironment {
     /// that intentionally exercise WindowServer behavior opt in separately at
     /// the test declaration; production code never uses that opt-in to re-enable
     /// panels, permission probes, event monitors, or Keychain access.
-    static var allowsUserEnvironmentEffects: Bool {
+    nonisolated static var allowsUserEnvironmentEffects: Bool {
         !isRunningUnitTests
     }
 
@@ -56,10 +56,10 @@ enum PickyRuntimeEnvironment {
 }
 
 enum PickyAppSupport {
-    nonisolated(unsafe) private static let unitTestRootLock = NSLock()
+    nonisolated private static let unitTestRootLock = NSLock()
     nonisolated(unsafe) private static var cachedUnitTestRoot: URL?
 
-    static func defaultRoot() -> URL {
+    nonisolated static func defaultRoot() -> URL {
         if PickyRuntimeEnvironment.isRunningUnitTests {
             return unitTestRoot()
         }
@@ -69,7 +69,7 @@ enum PickyAppSupport {
         return base.appendingPathComponent("Picky", isDirectory: true)
     }
 
-    private static func unitTestRoot() -> URL {
+    nonisolated private static func unitTestRoot() -> URL {
         unitTestRootLock.lock()
         defer { unitTestRootLock.unlock() }
         if let cachedUnitTestRoot { return cachedUnitTestRoot }

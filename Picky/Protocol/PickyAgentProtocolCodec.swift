@@ -7,7 +7,7 @@
 
 import Foundation
 
-enum JSONValue: Codable, Equatable {
+nonisolated enum JSONValue: Codable, Equatable {
     case string(String), number(Double), bool(Bool), object([String: JSONValue]), array([JSONValue]), null
 
     init(from decoder: Decoder) throws {

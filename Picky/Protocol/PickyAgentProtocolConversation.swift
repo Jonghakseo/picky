@@ -35,7 +35,7 @@ enum PickyCommandReceiptStatus: String, Codable, Equatable {
     case failed
 }
 
-struct PickyCommandReceipt: Codable, Equatable {
+struct PickyCommandReceipt: Codable, nonisolated Equatable {
     let command: String
     let status: PickyCommandReceiptStatus
     let detail: String?
@@ -43,13 +43,13 @@ struct PickyCommandReceipt: Codable, Equatable {
 
 /// Pi compaction outcome attached to the "Session compacted" system message.
 /// `tokensAfter` is Pi's estimate of the context that survived compaction.
-struct PickyCompactionResult: Codable, Equatable {
+struct PickyCompactionResult: Codable, nonisolated Equatable {
     let tokensBefore: Double
     var tokensAfter: Double? = nil
     var summary: String? = nil
 }
 
-struct PickyAssistantRunMetadata: Codable, Equatable {
+struct PickyAssistantRunMetadata: Codable, nonisolated Equatable {
     var model: String?
     var thinkingLevel: PickyMainAgentThinkingLevel?
 
@@ -65,7 +65,7 @@ struct PickyAssistantRunMetadata: Codable, Equatable {
 
     /// Last path segment without the "claude-" / "openai-" vendor prefix.
     /// Shared by the header tooltip and the composer settings chip.
-    static func compactModelName(_ rawModel: String) -> String {
+    nonisolated static func compactModelName(_ rawModel: String) -> String {
         let leaf = rawModel.split(separator: "/").last.map(String.init) ?? rawModel
         for prefix in ["claude-", "openai-"] where leaf.hasPrefix(prefix) {
             return String(leaf.dropFirst(prefix.count))
@@ -77,7 +77,7 @@ struct PickyAssistantRunMetadata: Codable, Equatable {
 /// Semantic identity of a journal entry agentd wrote on Picky's behalf. The daemon never picks
 /// a language: it sends a code (plus any external detail it had to quote) and the app renders
 /// the sentence from its own catalog.
-enum PickyMessagePresentationCode: String, Codable, Equatable {
+nonisolated enum PickyMessagePresentationCode: String, Codable, Equatable {
     case sessionCancelledByUser
     /// Picky stopped the turn itself, to deliver a message the user sent (auto delivery).
     case turnStoppedForMessage
@@ -111,7 +111,7 @@ enum PickyMessagePresentationCode: String, Codable, Equatable {
 
 /// Values a presentation code needs that only the daemon knows. `detail` is text produced
 /// outside Picky (a shell failure, Pi's summarization error) and is shown verbatim.
-struct PickyMessagePresentationParams: Codable, Equatable {
+nonisolated struct PickyMessagePresentationParams: Codable, Equatable {
     var detail: String? = nil
     /// `nil` when Pi had not reported a token count yet.
     var contextTokens: Double? = nil
@@ -128,7 +128,7 @@ struct PickyMessagePresentationParams: Codable, Equatable {
     var login: String? = nil
 }
 
-struct PickyMessagePresentation: Codable, Equatable {
+nonisolated struct PickyMessagePresentation: Codable, Equatable {
     /// Nil when the daemon sent no usable presentation for this build (unknown code, or a
     /// payload this build cannot read); callers then keep the daemon's English
     /// `text`/`errorMessage`. `params` is nil whenever `code` is.
@@ -212,7 +212,7 @@ struct PickyMessagePresentation: Codable, Equatable {
     }
 }
 
-struct PickyToolImage: Codable, Equatable {
+struct PickyToolImage: Codable, nonisolated Equatable {
     var toolCallId: String? = nil
     let toolName: String
     let path: String
@@ -222,8 +222,8 @@ struct PickyToolImage: Codable, Equatable {
 /// The screen context that travelled with one user message: the screenshots the
 /// model received plus plain details. Files live in Picky's temporary screenshot
 /// folder and can disappear; the conversation then draws nothing for them.
-struct PickyScreenContextAttachment: Codable, Equatable {
-    struct Screenshot: Codable, Equatable {
+struct PickyScreenContextAttachment: Codable, nonisolated Equatable {
+    struct Screenshot: Codable, nonisolated Equatable {
         let path: String
         var label: String? = nil
         var widthInPixels: Int? = nil
@@ -246,7 +246,7 @@ struct PickyQuestionAnswerRow: Codable, Equatable {
     let value: String
 }
 
-struct PickySessionMessage: Codable, Equatable, Identifiable {
+struct PickySessionMessage: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let kind: PickySessionMessageKind
     let createdAt: Date

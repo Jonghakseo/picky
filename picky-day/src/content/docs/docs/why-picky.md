@@ -21,7 +21,7 @@ Asking an AI usually starts with a briefing, doesn't it? "So I'm in a spreadshee
 
 In Picky you hold **Control + Option** and say only the question. The app and window you're in, the browser URL, any selected text, and a screenshot ride along with it.
 
-Worried that Picky keeps watching your screen? It doesn't. It takes the screen at the moment you press the shortcut, and a blue outline shows which one will go before you send.
+Worried that Picky keeps watching your screen? It doesn't. It takes the screen only when you send the request, and a blue outline shows which one will go before you send.
 
 <img src="/guides-media/native-guide-voice-1-en.webp" alt="Asking a question by voice over a sales sheet while holding the shortcut" width="1440" height="900" decoding="async" />
 
@@ -55,7 +55,7 @@ Cloud agents such as dots and Grok Bot are seriously capable. But they work on a
 
 Picky works on your Mac. The Chrome, the network, and the signed-in accounts are the ones you already use. Banks, government portals, and internal systems are not fond of visitors from an overseas data center. Picky comes in the same way you do, so that's one less thing to worry about.
 
-What about passwords? A cloud agent needs each service connected and each password typed into its computer. That's tedious, and honestly a little uneasy. In Picky, open **Vault** in Hub and click **Import**, and the passwords you saved in Chrome come right in. The values stay in this Mac's Keychain, and Picky types them in on this Mac when it signs in. Passwords are never put in the conversation, so they don't reach the AI model. For each item you decide whether Picky asks first or only tells you.
+What about passwords? A cloud agent needs each service connected and each password typed into its computer. That's tedious, and honestly a little uneasy. In Picky, open **Vault** in Hub, click **Import**, review the list, and the passwords you saved in Chrome come in, off until you turn each on. The values stay in this Mac's Keychain, and Picky types them in on this Mac when it signs in. Passwords are never put in the conversation, so they don't reach the AI model. For each item you decide whether Picky asks first, only tells you, or uses it without asking.
 
 Your history is yours too. Conversations and results stay on your Mac as files. Switch the connected AI from ChatGPT to Claude and your past conversations are right where they were.
 
@@ -88,7 +88,7 @@ Picky fills in the sign-up form in Chrome, clicks through another Mac app, and e
 
 Handing work off doesn't stop you wondering what was done, does it?
 
-Work runs on your Mac, and conversations and results are stored there. Your request, and any screen included with it, is sent to the AI service you connected. Tool history keeps every command Picky ran and every file it touched.
+Work runs on your Mac, and conversations and results are stored there. Your request, and any screen included with it, is sent to the AI service you connected. Tool history shows each tool a Pickle used, such as the commands it ran and the files it read or edited, with its input and result.
 
 [See what a Pickle did](/guides/intermediate/tool-history/) · [Privacy](/privacy/)
 

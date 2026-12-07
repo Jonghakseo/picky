@@ -217,8 +217,8 @@
       },
       {
         "caption" : {
-          "en" : "While Picky is working, “Stop” appears at the top of the screen. Click it to stop the current work, including tools it was about to run. Work delegated to a separate Pickle keeps going.",
-          "ko" : "Picky가 일하는 동안 화면 위쪽에 ‘작업 중지’가 떠요. 누르면 이어서 실행할 도구까지 지금 작업을 멈춰요. 별도로 맡겨 둔 피클 작업은 계속돼요."
+          "en" : "While Picky is working, “Stop” appears at the top of the screen. Click it to stop the current work, including tools it was about to run. Background Tasks and work handed to a Pickle keep going.",
+          "ko" : "Picky가 일하는 동안 화면 위쪽에 ‘작업 중지’가 떠요. 누르면 이어서 실행할 도구까지 지금 작업을 멈춰요. 백그라운드 작업과 피클에 맡긴 작업은 계속돼요."
         },
         "media" : {
           "en" : "guide-clear-stop-2-en.gif",
@@ -309,7 +309,7 @@
       },
       {
         "caption" : {
-          "en" : "Option + Return sends a follow-up after the current reply. It waits in the scheduled bar above the composer; open the bar to Send now, Edit, or Delete.",
+          "en" : "Option + Return sends a follow-up after the current reply. It waits in the Scheduled messages bar above the composer; open it to Send now, Edit, or Delete.",
           "ko" : "Option + Return은 응답이 끝난 뒤에 보내는 후속 요청이에요. 입력창 위 예약 메시지 줄에 쌓이고, 펼치면 지금 보내기·수정·삭제를 고를 수 있어요."
         },
         "media" : {
@@ -831,8 +831,8 @@
       },
       {
         "caption" : {
-          "en" : "Check the new server's connection state. If it says “Sign-in required”, choose “Sign in” and approve access in your browser. If the connection fails, check the error on the card. In the ⋯ menu, set Available to → Main agent only to keep Pickles from using this server. Changes apply automatically, after any in-progress reply or background task finishes.",
-          "ko" : "추가한 서버의 연결 상태를 확인해요. ‘로그인 필요’로 보이면 ‘로그인’을 눌러 브라우저에서 권한을 승인해요. 연결에 실패하면 카드에 표시된 오류를 확인해요. ⋯ 메뉴의 ‘사용 범위’에서 ‘메인 에이전트만’을 고르면 피클에서는 이 서버를 쓰지 않아요. 변경은 자동으로 적용되며, 응답이나 백그라운드 작업이 진행 중이면 끝난 뒤 반영돼요."
+          "en" : "Check the new server's connection state. If it says “Sign-in required”, choose “Sign in” and approve access in your browser. If the connection fails, read the error on the server's row; Details shows the original message. In the ⋯ menu, set Available to → Main agent only to keep Pickles from using this server. Changes apply automatically, after any in-progress reply or background task finishes.",
+          "ko" : "추가한 서버의 연결 상태를 확인해요. ‘로그인 필요’로 보이면 ‘로그인’을 눌러 브라우저에서 권한을 승인해요. 연결에 실패하면 서버 줄에 표시된 오류를 확인하고, 원래 메시지는 ‘자세히’에서 봐요. ⋯ 메뉴의 ‘사용 범위’에서 ‘메인 에이전트만’을 고르면 피클에서는 이 서버를 쓰지 않아요. 변경은 자동으로 적용되며, 응답이나 백그라운드 작업이 진행 중이면 끝난 뒤 반영돼요."
         },
         "media" : {
           "en" : "guide-mcp-servers-2-en.png",
@@ -1026,7 +1026,7 @@
     ],
     "summary" : {
       "en" : "Ask Picky to tell you something at a set time. The alarm stays on screen until you dismiss or snooze it.",
-      "ko" : "정한 시간에 들어야 할 말을 Picky에게 맡겨요. 알람은 확인할 때까지 화면에 남아 있어요."
+      "ko" : "정한 시간에 들어야 할 말을 Picky에게 맡겨요. 알람은 ‘확인’이나 ‘5분 뒤’를 누를 때까지 화면에 남아 있어요."
     },
     "title" : {
       "en" : "Get an alarm at a set time",
@@ -1193,8 +1193,8 @@
       },
       {
         "caption" : {
-          "en" : "Click an example on a connected card to fill the conversation box. Send something like “Pull together tomorrow's events and the related documents,” and Picky reads your calendar and documents to answer. For Gmail, choose Set Up and let a Pickle do it; you only sign in and confirm.",
-          "ko" : "연결한 카드의 예시를 누르면 대화 입력칸에 채워져요. “내일 일정이랑 관련 문서를 같이 정리해 줘”처럼 보내면 Picky가 내 캘린더와 문서를 찾아 읽고 답해요. Gmail은 ‘연결 준비’에서 피클에게 맡기면 나는 로그인과 확인만 하면 돼요."
+          "en" : "Click an example on a connected card to fill the conversation field. Send something like “Pull together tomorrow's events and the related documents,” and Picky reads your calendar and documents to answer. For Gmail, choose Set Up and let a Pickle do it; you only sign in and confirm.",
+          "ko" : "연결한 카드의 예시를 누르면 대화 입력창에 채워져요. “내일 일정이랑 관련 문서를 같이 정리해 줘”처럼 보내면 Picky가 내 캘린더와 문서를 찾아 읽고 답해요. Gmail은 ‘연결 준비’에서 피클에게 맡기면 나는 로그인과 확인만 하면 돼요."
         },
         "media" : {
           "en" : "guide-connect-services-3-en.png",
@@ -1322,7 +1322,7 @@
       {
         "caption" : {
           "en" : "While the Pickle works, handed-off items show a blue ring and In Progress; when it finishes, a green check and Done. Click In Progress or Done to open the Pickle. Mark items you didn't hand off as done with the circle on the left.",
-          "ko" : "맡긴 할 일은 피클이 일하는 동안 파란 고리와 ‘진행 중’이, 끝나면 초록 체크와 ‘끝남’이 붙어요. ‘진행 중’이나 ‘끝남’을 누르면 그 피클이 열려요. 맡기지 않은 할 일은 왼쪽 동그라미를 눌러 끝냄으로 표시해요."
+          "ko" : "맡긴 할 일은 피클이 일하는 동안 파란 고리와 ‘진행 중’이, 끝나면 초록 체크와 ‘끝남’이 붙어요. ‘진행 중’이나 ‘끝남’을 누르면 그 피클이 열려요. 맡기지 않은 할 일은 왼쪽 동그라미를 눌러 끝낸 일로 표시해요."
         },
         "media" : {
           "en" : "guide-meeting-handoff-2-en.gif",
@@ -1377,8 +1377,8 @@
       }
     ],
     "summary" : {
-      "en" : "Picky finds duplicate and outdated memories and tidies them up. You choose what changes.",
-      "ko" : "쌓인 메모리에서 중복과 오래된 내용을 Picky가 찾아 정리해요. 무엇을 바꿀지는 직접 골라요."
+      "en" : "Picky finds duplicate and outdated memories and tidies them up. Apart from masking secrets and merging exact duplicates, you choose what changes.",
+      "ko" : "쌓인 메모리에서 중복과 오래된 내용을 Picky가 찾아 정리해요. 비밀값 가리기와 똑같은 메모리 합치기 말고는 무엇을 바꿀지 직접 골라요."
     },
     "title" : {
       "en" : "Let Picky tidy memories",
@@ -1532,7 +1532,7 @@
       {
         "caption" : {
           "en" : "While a Pickle works, its conversation shows the running tool on one line. Click that line to open the tool history window. For a finished reply, unfold the “Completed in …” line and click the counts.",
-          "ko" : "피클이 일하는 동안 대화에 실행 중인 도구가 한 줄로 보여요. 그 줄을 누르면 도구 실행 내역 창이 열려요. 끝난 응답은 ‘… 동안 완료’ 줄을 펼친 뒤 횟수를 눌러요."
+          "ko" : "피클이 일하는 동안 대화에 실행 중인 도구가 한 줄로 보여요. 그 줄을 누르면 도구 기록 창이 열려요. 끝난 응답은 ‘… 동안 완료’ 줄을 펼친 뒤 횟수를 눌러요."
         },
         "media" : {
           "en" : "guide-tool-history-1-en.gif",
@@ -1552,7 +1552,7 @@
     ],
     "summary" : {
       "en" : "Check the files a Pickle read, the commands it ran, and the edits it made, one by one, in the tool history.",
-      "ko" : "피클이 읽은 파일, 실행한 명령, 고친 내용을 도구 실행 내역에서 하나씩 확인해요."
+      "ko" : "피클이 읽은 파일, 실행한 명령, 고친 내용을 도구 기록에서 하나씩 확인해요."
     },
     "title" : {
       "en" : "See what a Pickle did",
@@ -1577,8 +1577,8 @@
       },
       {
         "caption" : {
-          "en" : "Open the item and choose what happens Before use. The default is “Notify, then use unless stopped,” after 5 seconds. With “Ask before use,” it is used only after you allow it in the conversation; with “Use without asking,” it is used right away. Scheduled jobs, which have no screen, can only use items set to “Use without asking.”",
-          "ko" : "항목을 눌러 열고 ‘쓰기 전에’를 골라요. 기본값은 ‘알리고, 멈추지 않으면 쓰기’(5초)예요. ‘물어보고 쓰기’는 대화에서 허용해야 쓰고, ‘바로 쓰기’는 묻지 않고 써요. 화면이 없는 예약 작업은 ‘바로 쓰기’인 항목만 쓸 수 있어요."
+          "en" : "Open the item and choose what happens Before use. The default is “Notify, then use unless stopped,” after 5 seconds. With “Ask before use,” it is used only after you allow it in the conversation; with “Use without asking,” it is used right away. Scheduled jobs follow each item's setting too. For an item set to “Ask before use,” the question appears in the main conversation; if you don't answer within the job's time limit (10 minutes by default), the run stops.",
+          "ko" : "항목을 눌러 열고 ‘쓰기 전에’를 골라요. 기본값은 ‘알리고, 멈추지 않으면 쓰기’(5초)예요. ‘물어보고 쓰기’는 대화에서 허용해야 쓰고, ‘바로 쓰기’는 묻지 않고 써요. 예약 작업도 항목마다 정한 설정을 따라요. ‘물어보고 쓰기’ 항목은 메인 대화에서 묻고, 작업의 실행 제한 시간(기본 10분) 안에 답하지 않으면 그 실행이 멈춰요."
         },
         "media" : {
           "en" : "guide-vault-2-en.gif",

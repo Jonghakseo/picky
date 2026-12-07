@@ -8,7 +8,7 @@ order: 32
 
 # Let Picky tidy memories
 
-Picky finds duplicate and outdated memories and tidies them up. You choose what changes.
+Picky finds duplicate and outdated memories and tidies them up. Apart from masking secrets and merging exact duplicates, you choose what changes.
 
 ## 1
 

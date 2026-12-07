@@ -25,7 +25,7 @@ final class PickyReviewHunkCell: PickyReviewInteractiveCell {
         self.header = header
         self.hiddenLines = hidden
         self.buttons = hidden == nil ? nil : buttons
-        let label = hidden.map(Self.hiddenLabel) ?? header
+        let label = hidden.map { Self.hiddenLabel($0) } ?? header
         setAccessibilityElement(true)
         setAccessibilityRole(self.buttons == nil ? .staticText : .group)
         setAccessibilityLabel(label)

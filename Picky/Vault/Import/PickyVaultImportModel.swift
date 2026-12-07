@@ -43,7 +43,7 @@ final class PickyVaultImportModel: ObservableObject {
         /// Moves a file to the Trash; false when it could not.
         var trash: @Sendable (URL) -> Bool
 
-        static let maxFileBytes = 20 * 1_024 * 1_024
+        nonisolated static let maxFileBytes = 20 * 1_024 * 1_024
 
         static func live() -> Environment {
             Environment(
@@ -158,9 +158,9 @@ final class PickyVaultImportModel: ObservableObject {
         readSource = .chrome(profileName: profile.name)
         let chrome = environment.chrome
         task = Task { @MainActor [weak self] in
-            let result = await Task.detached { () -> Result<PickyVaultChromeReadResult, PickyVaultImportFailure> in
+            let result = await Task.detached { [weak self] () -> Result<PickyVaultChromeReadResult, PickyVaultImportFailure> in
                 do {
-                    return .success(try chrome.read(profile) { stage in
+                    return .success(try chrome.read(profile) { [weak self] stage in
                         Task { @MainActor [weak self] in
                             guard let self, self.generation == current else { return }
                             self.stage = stage

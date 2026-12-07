@@ -63,7 +63,7 @@ enum PickyMemoryClient {
         match: @escaping @Sendable (PickyEvent, String) throws -> Value?
     ) async -> Result<Value, Failure> {
         // Subscribe before sending so a fast reply cannot be missed.
-        let stream = await client.events
+        let stream = client.events
         let commandID = command.id
         do {
             try await client.send(command)

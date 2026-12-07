@@ -77,7 +77,7 @@ enum PickyRelauncher {
         cancellationPath: String? = nil
     ) -> String {
         let initialDelay = max(0, delay)
-        let cancelPath = cancellationPath.map(shellQuoted)
+        let cancelPath = cancellationPath.map { shellQuoted($0) }
         let cancelCheck = cancelPath.map { "if [ -e \($0) ]; then /bin/rm -f \($0); exit 0; fi; " } ?? ""
         let cleanup = cancelPath.map { "/bin/rm -f \($0); " } ?? ""
         return "sleep \(initialDelay); _picky_wait=0; while [ $_picky_wait -lt 100 ]; do \(cancelCheck)if ! /bin/kill -0 \(parentPID) 2>/dev/null; then \(cancelCheck)\(cleanup)/usr/bin/open \(shellQuoted(bundlePath)); exit 0; fi; _picky_wait=$((_picky_wait + 1)); sleep 0.1; done; \(cleanup)exit 0"

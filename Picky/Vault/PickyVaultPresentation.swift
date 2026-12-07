@@ -106,12 +106,12 @@ enum PickyVaultApprovalChoice: Hashable, Sendable {
 
     /// The menu's entries for `item`: the standard ones, plus the item's own number when it set one the menu does not offer.
     static func options(for item: PickyVaultItem?) -> [PickyVaultApprovalChoice] {
-        options(current: item.map(PickyVaultApprovalChoice.init(item:)))
+        options(current: item.map { PickyVaultApprovalChoice(item: $0) })
     }
 
     /// The menu's entries for a login's OTP.
     static func options(forOtp otp: PickyVaultOtpSettings?) -> [PickyVaultApprovalChoice] {
-        options(current: otp.map(PickyVaultApprovalChoice.init(otp:)))
+        options(current: otp.map { PickyVaultApprovalChoice(otp: $0) })
     }
 
     private static func options(current: PickyVaultApprovalChoice?) -> [PickyVaultApprovalChoice] {
@@ -344,7 +344,7 @@ enum PickyVaultUsePresentation {
             tone = .neutral
         }
         // A login names what it typed after the page; a row from before the Host recorded it keeps its target as written.
-        let typed = use.route == .browser ? use.secrets.map(PickyVaultSecretText.typed) : nil
+        let typed = use.route == .browser ? use.secrets.map { PickyVaultSecretText.typed($0) } : nil
         let what = [routeLabel(use.route), use.target, typed, note].compactMap { $0 }.joined(separator: " · ")
         return PickyVaultUseRowPresentation(id: use.id, who: PickyVaultRequesterText.name(use.requester), what: what, result: result, tone: tone, at: use.at)
     }

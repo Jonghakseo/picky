@@ -148,7 +148,7 @@ extension PickyToolCallCard {
         case "web_search": fillWebSearch(&card, call, text)
         case "memory_recall": fillMemoryRecall(&card, call, text, name: name)
         default:
-            let summary = call.args.keys.sorted().compactMap { call.args[$0] as? String }.first.map(firstLine)
+            let summary = call.args.keys.sorted().compactMap { call.args[$0] as? String }.first.map { firstLine($0) }
             card.title = .text(summary ?? name)
             card.context = summary == nil ? nil : name
             let lines = trimmedLines(stripModelNotes(text))
@@ -189,7 +189,7 @@ extension PickyToolCallCard {
         let userCommand = call.argumentsJSON.flatMap { $0.hasPrefix("$ ") ? String($0.dropFirst(2)) : nil }
         let (directory, command) = splitLeadingCd(call.string("command") ?? userCommand ?? "")
         card.workingDirectory = (directory.map { resolve($0, against: call.sessionDirectory) } ?? call.string("cwd") ?? call.sessionDirectory)
-            .map(homeRelative)
+            .map { homeRelative($0) }
         card.command = command.components(separatedBy: "\n")
         card.title = .text(firstLine(call.string("title") ?? command))
         // `runInBackground` returns the finished job inline when it ends inside the sync window.
@@ -356,7 +356,7 @@ extension PickyToolCallCard {
             fillFailureReason(&card, text)
             return
         }
-        var lines = (call.details["diff"] as? String).map(parseDiff) ?? []
+        var lines = (call.details["diff"] as? String).map { parseDiff($0) } ?? []
         if lines.isEmpty { lines = diffFromEdits(call.args) }
         card.body = lines.isEmpty ? .none : .diff(lines)
         card.facts = [.diff(
@@ -437,7 +437,7 @@ extension PickyToolCallCard {
     private static func fillCodemode(_ card: inout PickyToolCallCard, _ call: ToolCall, _ text: String) {
         var text = text
         card.icon = .code
-        let calls = ((call.details["calls"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }.map(shortToolName)
+        let calls = ((call.details["calls"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }.map { shortToolName($0) }
         card.title = .script(calls: calls)
         card.command = (call.string("code") ?? "").components(separatedBy: "\n")
         card.commandIsShell = false

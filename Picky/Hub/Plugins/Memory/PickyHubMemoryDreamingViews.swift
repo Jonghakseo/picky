@@ -575,7 +575,7 @@ private struct PickyHubMemoryDreamChangeRow: View {
     /// For a deletion recommended because nothing read the memory: the measured days and conversations, whatever the model wrote.
     private var unusedFacts: String? {
         guard change.principle == "unused", !change.stale else { return nil }
-        return change.removes.first.flatMap(PickyMemoryUsagePresentation.unusedReason(for:))
+        return change.removes.first.flatMap { PickyMemoryUsagePresentation.unusedReason(for: $0) }
     }
 
     private var details: some View {

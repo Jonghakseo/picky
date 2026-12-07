@@ -130,7 +130,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     /// so they do not block the install. Once both are installed they are plain duplicates.
     var replacedConflicts: [PickyPackageConflict] {
         guard !isInstalled, !plugin.replacesSources.isEmpty else { return [] }
-        let replaced = Set(plugin.replacesSources.map(PickyCuratedPluginInstaller.npmPackageIdentity))
+        let replaced = Set(plugin.replacesSources.map { PickyCuratedPluginInstaller.npmPackageIdentity($0) })
         return conflicts.filter { conflict in
             guard case .package(let source)? = conflict.removal else { return false }
             return replaced.contains(PickyCuratedPluginInstaller.npmPackageIdentity(source))

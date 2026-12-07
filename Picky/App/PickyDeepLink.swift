@@ -82,7 +82,7 @@ struct PickyDeepLink: Equatable {
             self = PickyDeepLink(tab: .hub(.inbox), inboxItemID: firstPathComponent.isEmpty ? nil : firstPathComponent)
         case "meeting":
             let time = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "t" }?.value
-            let target = firstPathComponent.isEmpty ? nil : PickyMeetingLinkTarget(meetingID: firstPathComponent, atMs: time.flatMap(Self.offsetMs))
+            let target = firstPathComponent.isEmpty ? nil : PickyMeetingLinkTarget(meetingID: firstPathComponent, atMs: time.flatMap { Self.offsetMs($0) })
             self = PickyDeepLink(tab: .hub(.meetings), meeting: target)
         case "hub":
             guard let page = PickyHubPage.fromDeepLinkPath(firstPathComponent) else { return nil }

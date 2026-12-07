@@ -87,7 +87,7 @@ enum PickyAsyncTaskShelfPresentation {
         detail.tasks.filter { $0.taskId == $0.rootTaskId && $0.parentTaskId == nil }
             .compactMap { root -> RankedRoot? in
                 let members = index.members(of: root)
-                let current = members.contains(where: hasWork) || hasPendingResult(index.tickets(for: root))
+                let current = members.contains(where: { hasWork($0) }) || hasPendingResult(index.tickets(for: root))
                 guard current || members.contains(where: { $0.execution == .failed || $0.execution == .interrupted })
                 else { return nil }
                 return RankedRoot(task: root, isCurrent: current)

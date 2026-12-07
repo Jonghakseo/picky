@@ -140,7 +140,7 @@ final class PickyHubWindowController: NSObject, NSWindowDelegate {
         hubWindow.delegate = self
         hubWindow.identifier = NSUserInterfaceItemIdentifier("PickyHubWindow")
 
-        let rootView = PickyAppFontScaleRoot(store: dependencies.fontScaleStore) {
+        let rootView = PickyAppFontScaleRoot(store: dependencies.fontScaleStore) { [self] in
             PickyHubRootView(dependencies: self.dependencies, dockDisplayIDProvider: { [weak self] in self?.presentingDisplayID })
                 .environmentObject(self.dependencies.appearanceStore)
                 .environmentObject(self.dependencies.hudVisibilityStore)

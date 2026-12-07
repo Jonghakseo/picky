@@ -471,7 +471,7 @@ Behavior:
 2. A compact composer card appears near the cursor. Under the text field it shows the Pickle the message goes to (only when you chose one as the input target), a toggle that says whether the next request takes your screen with it (**Screen included**, **No screen**, or the number of screens; click it to change that), an **esc** key that closes the composer, and the send button. For main-agent input, recent main-session messages appear in a lightweight history card above it; scrolling the history makes the card solid until the next presentation. Picky's Tasks show there as one status line each. A question about handing work to a Pickle has the same **Hand to Pickle**, **Don't hand off**, and **Cancel request** buttons as in Conversation; when it belongs to your latest request, the card opens on it. An answered question stays as one line, with **Open Pickle** when it created one. Once you scroll the history, **New conversation** appears above the composer and starts a fresh main-agent conversation.
 3. Type a message. A message too long for one line wraps, and the card grows upward to show up to five lines; a longer one scrolls. `Option + Return` starts a new line.
 4. Press Return or click the up-arrow send button.
-5. Press Escape or click `x` to close.
+5. Press Escape or click the **esc** key to close.
 
 Quick Input captures the current context just like voice input.
 

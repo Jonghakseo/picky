@@ -22929,7 +22929,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "가이드 및 업데이트"
+            "value": "가이드"
           }
         }
       }
@@ -23100,13 +23100,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Learn how to get more out of Picky and catch up on what's new."
+            "value": "Learn how to get more out of Picky."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky를 더 잘 쓰는 방법과 새 소식을 확인하세요."
+            "value": "Picky를 더 잘 쓰는 방법을 확인하세요."
           }
         }
       }
@@ -24060,13 +24060,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guides and updates"
+            "value": "Guides"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "가이드 및 업데이트"
+            "value": "가이드"
           }
         }
       }
@@ -25780,13 +25780,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No guides or updates yet"
+            "value": "No guides yet"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 가이드와 업데이트가 없어요"
+            "value": "아직 가이드가 없어요"
           }
         }
       }
@@ -25796,13 +25796,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guides and product updates will appear here when available."
+            "value": "Guides will appear here when available."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 가이드와 제품 소식을 이곳에서 확인할 수 있어요."
+            "value": "새 가이드가 나오면 이곳에서 확인할 수 있어요."
           }
         }
       }
@@ -25812,13 +25812,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Latest guides and updates"
+            "value": "Latest guides"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최신 가이드 및 업데이트"
+            "value": "최신 가이드"
           }
         }
       }

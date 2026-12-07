@@ -1,0 +1,12 @@
+# Settings of the AI code review (.github/workflows/code-review.yml).
+# They are read from a pull request's base branch, never from the pull request.
+# Anything not written here keeps its default. All options are described in
+# docs/guide/configuration.md of Jonghakseo/code-review-action.
+version: 1
+
+# The account that posts the reviews: the GitHub App jonghakseo-code-review.
+# The review job reads earlier reviews with the default token (github-actions),
+# so the App has to be named here for its reviews to count as this bot's own.
+# Without it a `/review` would start over instead of re-reviewing.
+identity:
+  botLogins: [jonghakseo-code-review]

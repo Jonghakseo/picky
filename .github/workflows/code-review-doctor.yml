@@ -35,10 +35,10 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read # check out the repository
-      # Used only with pr-number, to create a pending review on that PR and delete it.
-      # This job also calls the model (live), but it sends fixed short requests with
-      # no PR content, and the agent process never receives the GitHub token.
-      pull-requests: write
+    # With pr-number the doctor creates a pending review on that PR and deletes it,
+    # using the App's token below. This job also calls the model (live), but it
+    # sends fixed short requests with no PR content, and the agent process never
+    # receives a GitHub token.
     steps:
       # Same options as the review job. The check fails on a shallow history or
       # on credentials left in .git/config.
@@ -53,8 +53,19 @@ jobs:
           sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
+      # The token that posts reviews: the GitHub App's, minted as in code-review.yml.
+      # The doctor reports this account and, with pr-number, checks posting with it.
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.CODE_REVIEW_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CODE_REVIEW_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+          permission-contents: write
+
       - uses: Jonghakseo/code-review-action/actions/doctor@main
         with:
+          github-token: ${{ steps.app-token.outputs.token }}
           live: ${{ inputs.live }}
           pr-number: ${{ inputs.pr-number }}
         env:

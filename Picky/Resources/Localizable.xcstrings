@@ -22920,22 +22920,6 @@
         }
       }
     },
-    "hub.nav.quickStart": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quick Start"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "빠른 시작"
-          }
-        }
-      }
-    },
     "hub.nav.integrations": {
       "localizations": {
         "en": {
@@ -23109,22 +23093,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Picky를 더 잘 쓰는 방법과 새 소식을 확인하세요."
-          }
-        }
-      }
-    },
-    "hub.page.quickStart.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a task. The agent asks for the details it needs to get started."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "원하는 작업을 고르면 필요한 내용을 물어보며 시작해요."
           }
         }
       }
@@ -23369,151 +23337,7 @@
         }
       }
     },
-    "hub.quickStart.workflow.landing.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Build a landing page"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "랜딩 페이지 만들기"
-          }
-        }
-      }
-    },
-    "hub.quickStart.workflow.landing.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Answer a few questions to get a web page that introduces your product or service."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "몇 가지 질문에 답하면 제품이나 서비스를 소개하는 웹페이지를 만들어요."
-          }
-        }
-      }
-    },
-    "hub.quickStart.workflow.native.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Build a native app"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "네이티브 앱 만들기"
-          }
-        }
-      }
-    },
-    "hub.quickStart.workflow.native.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Build the first version of a Mac or iPhone app through conversation."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대화하며 Mac이나 iPhone 앱의 첫 버전을 만들어요."
-          }
-        }
-      }
-    },
-    "hub.quickStart.workflow.guide.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Learn an app"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "앱 사용법 배우기"
-          }
-        }
-      }
-    },
-    "hub.quickStart.workflow.guide.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bring the app to the front and ask with Push to Talk or Quick Input. The main agent looks at your screen and walks you through it one step at a time. In the Hub conversation, it replies in text only."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "앱을 앞에 띄우고 눌러서 말하기나 빠른 입력으로 물어보면, 메인 에이전트가 화면을 보며 한 단계씩 알려 줘요. Hub 대화에 입력하면 글로만 답해요."
-          }
-        }
-      }
-    },
-    "hub.quickStart.workflow.files.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Organize files"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "파일 정리하기"
-          }
-        }
-      }
-    },
-    "hub.quickStart.workflow.files.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tidy a folder on this Mac by the rules you choose."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "원하는 기준에 맞춰 이 Mac의 폴더를 정리해요."
-          }
-        }
-      }
-    },
-    "hub.quickStart.guide.fallback": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask me what you need to know, one question at a time, and start once you have enough detail."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "필요한 내용을 한 번에 하나씩 물어보고, 정보가 충분해지면 시작하세요."
-          }
-        }
-      }
-    },
-    "hub.quickStart.error.notProjected": {
+    "hub.pickleLaunch.error.notProjected": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -24206,29 +24030,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start a workflow and Picky will keep the work here."
+            "value": "Hand work to a Pickle and Picky will keep the record here."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "빠른 시작으로 작업을 시작하면 이곳에 기록이 쌓여요."
-          }
-        }
-      }
-    },
-    "hub.dashboard.work.empty.action": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Browse quick starts"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "빠른 시작 보기"
+            "value": "피클에게 일을 맡기면 이곳에 기록이 쌓여요."
           }
         }
       }
@@ -24897,70 +24705,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "다음 가이드 보기"
-          }
-        }
-      }
-    },
-    "hub.dashboard.quickStart.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quick start"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "빠른 시작"
-          }
-        }
-      }
-    },
-    "hub.dashboard.quickStart.showAll": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View all"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모두 보기"
-          }
-        }
-      }
-    },
-    "hub.dashboard.quickStart.start": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "시작하기"
-          }
-        }
-      }
-    },
-    "hub.dashboard.quickStart.started": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your Pickle has started."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클을 시작했어요."
           }
         }
       }
@@ -26061,246 +25805,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "최신 가이드 및 업데이트"
-          }
-        }
-      }
-    },
-    "hub.quickStart.resume.lastStarted": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last started %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "마지막 시작 %@"
-          }
-        }
-      }
-    },
-    "hub.quickStart.resume.action": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continue"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이어서 하기"
-          }
-        }
-      }
-    },
-    "hub.quickStart.chooseWorkflow": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a task"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 선택"
-          }
-        }
-      }
-    },
-    "hub.quickStart.start": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "시작하기"
-          }
-        }
-      }
-    },
-    "hub.quickStart.chooseFolder": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start in another folder…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다른 폴더에서 시작…"
-          }
-        }
-      }
-    },
-    "hub.quickStart.starting": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starting %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 시작 중"
-          }
-        }
-      }
-    },
-    "hub.quickStart.retry": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try Again"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다시 시도"
-          }
-        }
-      }
-    },
-    "hub.quickStart.footer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Most tasks open a new Pickle that asks for what it needs, one question at a time. You can return to that Pickle later. Learn an app continues in the main agent conversation instead."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대부분의 작업은 새 피클에서 필요한 내용을 하나씩 물어보며 진행해요. 시작한 피클은 나중에 이어서 할 수 있어요. 앱 사용법 배우기는 메인 에이전트 대화에서 진행해요."
-          }
-        }
-      }
-    },
-    "hub.quickStart.success.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your Pickle has started"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클을 시작했어요"
-          }
-        }
-      }
-    },
-    "hub.quickStart.success.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A new Pickle is open and preparing the first question."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새 피클이 열렸어요. 첫 질문을 준비하고 있어요."
-          }
-        }
-      }
-    },
-    "hub.quickStart.success.showWorkflows": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View other tasks"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다른 작업 보기"
-          }
-        }
-      }
-    },
-    "hub.quickStart.success.openPickle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클 열기"
-          }
-        }
-      }
-    },
-    "hub.quickStart.folderPanel.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a working folder"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 폴더 선택"
-          }
-        }
-      }
-    },
-    "hub.quickStart.folderPanel.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose the folder where the new Pickle should run."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새 피클이 작업할 폴더를 선택하세요."
-          }
-        }
-      }
-    },
-    "hub.quickStart.folderPanel.prompt": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "시작"
           }
         }
       }
@@ -28239,38 +27743,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "작업 분류를 초기화하는 중…"
-          }
-        }
-      }
-    },
-    "hub.quickStart.resume.pending": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The first instruction has not been confirmed. Open this Pickle to check before sending again."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "첫 지시가 전달됐는지 확인하지 못했어요. 다시 보내기 전에 이 피클을 열어 확인해 주세요."
-          }
-        }
-      }
-    },
-    "hub.quickStart.recover": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open existing Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기존 피클 열기"
           }
         }
       }
@@ -42583,22 +42055,6 @@
         }
       }
     },
-    "hub.quickStart.error.mainSendFailed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t send this to the main agent conversation. Try again."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메인 에이전트 대화로 보내지 못했어요. 다시 시도해 주세요."
-          }
-        }
-      }
-    },
     "watchdog.alert.title": {
       "localizations": {
         "en": {
@@ -42824,23 +42280,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "스킬"
-          }
-        }
-      }
-    },
-    "hud.userBubble.meta.quickStart": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quick Start"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "빠른 시작"
           }
         }
       }
@@ -47236,40 +46675,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "창을 닫아도 메뉴 막대에서 Picky를 다시 열 수 있어요."
-          }
-        }
-      }
-    },
-    "hub.onboarding.next.pickle.detail": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can hand code or file work to a Pickle."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "코드나 파일 작업은 피클에게 맡길 수 있어요."
-          }
-        }
-      }
-    },
-    "hub.onboarding.next.pickle.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand off longer work"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오래 걸리는 일 맡기기"
           }
         }
       }

@@ -176,7 +176,7 @@ Picky/
     Components/                          shared Hub controls and modals
     Settings/                            settings/prerequisite/cron/main-agent settings UI
     Plugins/                             curated plugin catalog, MCP server admin
-    Statistics/, Guides/, QuickStart/    supporting Hub surfaces
+    Statistics/, Guides/                 supporting Hub surfaces
 
   HUD/
     PickyHUDOverlayManager.swift         NSPanel overlay lifecycle and sizing

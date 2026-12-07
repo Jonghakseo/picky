@@ -1,6 +1,6 @@
 # Hub component rules
 
-Applies only to the Hub window: Conversation, Inbox, Meetings, Dashboard, Quick Start, Guides, Statistics, Plugins, Integrations, Memory, Calendar, Web access, Settings, sidebar, and Hub dialogs. Pickle HUD, Dock, cursor overlays, standalone Companion settings, and shared conversation/bubble implementations retain their standalone appearance. Embedded shared UI opts into Hub typography through `pickyHubTypographyEnabled`; that environment defaults to false.
+Applies only to the Hub window: Conversation, Inbox, Meetings, Dashboard, Guides, Statistics, Plugins, Integrations, Memory, Calendar, Web access, Settings, sidebar, and Hub dialogs. Pickle HUD, Dock, cursor overlays, standalone Companion settings, and shared conversation/bubble implementations retain their standalone appearance. Embedded shared UI opts into Hub typography through `pickyHubTypographyEnabled`; that environment defaults to false.
 
 ## Decision
 
@@ -34,10 +34,9 @@ References: [Picky principles](../design/PRINCIPLES.md), [tokens](../design/TOKE
 
 ## Applied surfaces
 
-- Dashboard: greeting/prerequisite groups, summary cards, guide/quick-start sections, and plugin rows share spacing and card roles.
+- Dashboard: greeting/prerequisite groups, summary cards, guide sections, and plugin rows share spacing and card roles.
 - Statistics: filter labels and controls, tabs, summary cards and data-table text wrap without changing aggregation or numeric column geometry.
 - Guides: cards, empty states, and video-dialog action layout use common roles. The shipped `Picky/Resources/hub-guides.json` feed has guides, so the default page and the gallery's guide viewer render real cards; the empty state appears only when the feed fails to load or has no entries.
-- Quick Start: workflow cards and actions reflow; dispatch and folder-selection callbacks are unchanged.
 - Plugins: category chips wrap, card column counts account for font scale, and detail/removal/reload actions retain confirmation and busy/error state.
 - Conversation: only the Hub timeline/header/composer wrappers change, preserving its scroll owner and shared message behavior.
 - Settings: Hub rows and headings reflow with consistent card spacing. Shared Companion settings and permission views mark copy-worthy explanations and errors, while the Hub-local environment gate keeps standalone Companion surfaces unchanged.

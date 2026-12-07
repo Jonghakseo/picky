@@ -122,9 +122,6 @@ if [ "$TARGET" = "hub" ]; then
     hub-guides-wide-dark.png
     hub-guides-wide-light.png
     hub-guides-narrow-dark.png
-    hub-quickStart-wide-dark.png
-    hub-quickStart-wide-light.png
-    hub-quickStart-narrow-dark.png
     hub-calendar-wide-dark.png
     hub-calendar-wide-light.png
     hub-calendar-narrow-dark.png

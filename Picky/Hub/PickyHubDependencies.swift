@@ -23,7 +23,8 @@ struct PickyHubDependencies {
     let navigator: PickyHubNavigator
     let modalHost: PickyHubModalHost
     let statisticsStore: PickyHubStatisticsStore
-    let quickStartLauncher: PickyHubQuickStartLauncher
+    /// Shows a Pickle's card in the HUD on the Hub's display, restoring the HUD if it was hidden.
+    let presentSessionInHUD: (String) -> Void
     let pluginCatalog: PickyHubPluginCatalogViewModel
     /// Absent under unit tests and whenever the app runs without the remote
     /// hub composed, so the settings section renders its unavailable state.
@@ -37,7 +38,6 @@ struct PickyHubDependencies {
     var onboarding: PickyOnboardingStore? = nil
     var onboardingCoordinator: PickyOnboardingCoordinator? = nil
     var onOpenVoicePractice: (() -> Void)? = nil
-    var onPrepareFirstPickle: (() -> Void)? = nil
     /// Opens the dock's meeting card for a meeting (by id). Absent under unit tests and renders, which hides the page's button.
     var onOpenMeetingCard: ((String) -> Void)? = nil
     /// The recording time of a meeting this app is recording, by id, as the dock and the card read it. Absent under unit tests and
@@ -73,12 +73,12 @@ extension PickyHubDependencies {
         navigator.showConversation()
     }
 
-    /// Opens a Pickle from any Hub page. Mirrors Quick Start resume: an archived
-    /// Pickle returns to the dock first so the HUD can present it. Only Pickles
-    /// still on this Mac (open or archived) can be opened.
+    /// Opens a Pickle from any Hub page. An archived Pickle returns to the dock
+    /// first so the HUD can present it. Only Pickles still on this Mac (open or
+    /// archived) can be opened.
     var pickleOpener: PickyPickleOpener {
         let sessions = sessionListViewModel
-        let launcher = quickStartLauncher
+        let present = presentSessionInHUD
         return PickyPickleOpener(
             canOpen: { id in
                 sessions.sessions.contains { $0.id == id } || sessions.archivedSessions.contains { $0.id == id }
@@ -87,7 +87,7 @@ extension PickyHubDependencies {
                 if sessions.archivedSessions.contains(where: { $0.id == id }) {
                     sessions.unarchive(sessionID: id)
                 }
-                launcher.openSessionInHUD(sessionID: id)
+                present(id)
             }
         )
     }

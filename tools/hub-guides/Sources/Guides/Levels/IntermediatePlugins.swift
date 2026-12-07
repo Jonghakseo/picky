@@ -32,7 +32,7 @@ extension IntermediateGuides {
             settingsViewModel: d.settingsViewModel, settingsStore: d.settingsStore, appearanceStore: d.appearanceStore,
             fontScaleStore: d.fontScaleStore, hudVisibilityStore: d.hudVisibilityStore, updaterController: d.updaterController,
             pluginReloadController: d.pluginReloadController, agentClient: d.agentClient, navigator: d.navigator,
-            modalHost: PickyHubModalHost(), statisticsStore: d.statisticsStore, quickStartLauncher: d.quickStartLauncher,
+            modalHost: PickyHubModalHost(), statisticsStore: d.statisticsStore, presentSessionInHUD: d.presentSessionInHUD,
             pluginCatalog: catalog, remoteAccess: d.remoteAccess)
     }
 

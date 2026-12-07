@@ -178,13 +178,6 @@ final class StageHubFixture {
             pluginReloadController: pluginReloadController,
             bundled: PickyExtensionsSectionViewModel(bundleResourceURL: bundledResourceURL, homeURL: bundledHomeURL)
         )
-        let quickStartLauncher = PickyHubQuickStartLauncher(
-            sessions: sessionListViewModel,
-            defaultCwd: { "/tmp/hub-gallery" },
-            presentSessionInHUD: { _ in },
-            defaults: defaults,
-            projectionTimeoutNanoseconds: 100_000_000
-        )
         // Remote access renders from a controller with a fake gateway and a fake
         // socket: no Node process, no Tailscale CLI, no listening port. The
         // settings copy in the view model matches what the controller was built
@@ -245,7 +238,7 @@ final class StageHubFixture {
             navigator: navigator,
             modalHost: PickyHubModalHost(),
             statisticsStore: statisticsStore,
-            quickStartLauncher: quickStartLauncher,
+            presentSessionInHUD: { _ in },
             pluginCatalog: pluginCatalog,
             remoteAccess: remoteAccess
         )

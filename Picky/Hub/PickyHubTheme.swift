@@ -132,7 +132,6 @@ enum PickyHubTheme {
         static let twoColumnMinWidth: CGFloat = 460
         static let cardMinWidth: CGFloat = 280
         static let cardGap = Spacing.field
-        static let quickGap = Spacing.field
         static let navRowMinHeight: CGFloat = 36
     }
 

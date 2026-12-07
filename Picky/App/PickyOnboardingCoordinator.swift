@@ -181,12 +181,6 @@ final class PickyOnboardingCoordinator {
         showHub()
     }
 
-    func prepareFirstPickle() {
-        // Choosing a workflow is still explicit. Opening this page creates no task.
-        navigator.select(.quickStart)
-        showHub()
-    }
-
     /// The only place the practice is armed: after the gate passed and the page
     /// really opened. A failed open is shown and leaves the step as it was.
     private func openSamplePage(afterFailure: Bool = false) {

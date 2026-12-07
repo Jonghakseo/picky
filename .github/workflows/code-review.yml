@@ -11,7 +11,7 @@
 # Two jobs keep the permissions apart:
 # - review:  gets the model credential and a read-only GitHub token.
 # - publish: gets a write token and no model credential. It validates the review
-#            job's result (an artifact) and posts one review. When the review was
+#            job's result (a job output) and posts one review. When the review was
 #            skipped for size, or skipped after `/review`, it posts one comment
 #            that says so instead.
 #
@@ -60,6 +60,9 @@ jobs:
       pull-requests: read # PR data, changed files, this bot's earlier reviews
     outputs:
       publish: ${{ steps.review.outputs.publish }}
+      # The review result (result.json, compressed). The publish job posts from this,
+      # so posting does not depend on artifact storage.
+      result-data: ${{ steps.review.outputs.result-data }}
       # Whether the publish job should tell the PR that the review was skipped, and why.
       skip-reason: ${{ steps.prepare.outputs.skip-reason }}
       announce-skip: ${{ steps.prepare.outputs.announce-skip }}
@@ -100,9 +103,11 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
 
-      # Hands the result to the publish job. Uploaded even when part of the review
-      # failed, so the report and what did finish are kept.
+      # The report and the agents' transcripts, for people to read. Uploaded even
+      # when part of the review failed. Posting uses the result-data output above,
+      # so a full artifact storage quota (continue-on-error) does not stop the review.
       - if: always() && steps.prepare.outputs.run == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: code-review-result
@@ -133,8 +138,9 @@ jobs:
       # with pull-requests: write alone.
       contents: write
     steps:
-      # A skip notice has no result to download.
-      - if: needs.review.outputs.publish == 'true'
+      # The result arrives as the review job's result-data output. The artifact is
+      # read only when the result was too large for an output. A skip notice has no result.
+      - if: needs.review.outputs.publish == 'true' && needs.review.outputs.result-data == ''
         uses: actions/download-artifact@v8
         with:
           name: code-review-result
@@ -145,4 +151,5 @@ jobs:
           # When not empty, posts one comment saying the review was skipped
           # instead of a review. result-dir is not used then.
           skip-reason: ${{ needs.review.outputs.announce-skip == 'true' && needs.review.outputs.skip-reason || '' }}
+          result-data: ${{ needs.review.outputs.result-data }}
           result-dir: ${{ runner.temp }}/code-review-result

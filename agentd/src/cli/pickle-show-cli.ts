@@ -229,7 +229,7 @@ export function registerPickleShowCommands(program: Command, deps: CliDeps): voi
   program
     .command("pickle-show <pickle>")
     .description("Show a Pickle's state, its pending question, and its result. <pickle> is a session id, latest, or a title.")
-    .option("--messages [count]", "Also print the end of its conversation: the last [count] lines (default 20, at most 200)")
+    .option("--messages [count]", "Also print the end of its conversation: the last [count] messages (default 20, at most 200)")
     .option("--json", "Emit { schemaVersion: 1, pickle } to stdout")
     .addHelpText("after", `
 Text output, each line only when it has something to say: id, status, and

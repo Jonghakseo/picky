@@ -55,10 +55,10 @@ Some colors belong to one part and follow a general color until you set them, su
 
    Light values stay light and dark values stay dark. Native controls, hints in text fields, and some labels are colored by macOS, dark in light appearance and light in dark, so Picky refuses a theme whose surfaces in the dock or the Hub are dark in light appearance or bright in dark. For a dark look, put the colors in the `dark` values and switch Picky to dark appearance with `picky settings-set appearance dark` (or ask the user to choose Dark in Settings > General > Appearance).
 
-3. Read the answer. Picky writes it after it checked the theme, saved it, and started redrawing, so you do not need the user to confirm that it was applied. It is not a picture of the screen: Picky does not look at its own windows, and whether the result looks good is for the user to say. A clean answer is its first and last line. One with problems looks like this:
+3. Read the answer. Picky writes it after it checked the theme, saved it, and started redrawing, so you do not need the user to confirm that it was applied. It is not a picture of the screen: Picky does not look at its own windows, and whether the result looks good is for the user to say. A clean answer is its first and last line. One with problems, here from an earlier draft of this theme that set only `background`, `surface1`, and `accent`, looks like this:
 
    ```text
-   Applied "Paper": 3 of 69 colors changed. Picky saved it and is redrawing its open windows; no restart needed.
+   Applied "Paper": 3 of 104 colors changed. Picky saved it and is redrawing its open windows; no restart needed.
    Hard to read (applied anyway):
      textSecondary on surface1, dark: contrast 3.9 (recommended 4.5)
    Look alike: destructive and warning are nearly the same color in dark appearance, so a status is hard to tell from the other.

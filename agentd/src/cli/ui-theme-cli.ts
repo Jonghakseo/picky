@@ -209,7 +209,7 @@ export function registerUiThemeCommands(program: Command, deps: UiThemeCliDeps):
   program
     .command("ui-theme-tokens")
     .description("List every color and image slot a theme can change, with where it shows.")
-    .option("--group <group>", "Only one group, such as surface, text, hub, or images. An unknown name lists them all")
+    .option("--group <group>", "Only one group, such as surface, text, hub, or images. An unknown name is an error that lists the groups")
     .option("--json", "Emit { schemaVersion: 1, tokens, imageSlots } to stdout")
     .action(async (options: { group?: string; json?: boolean }) => {
       await deps.run(async () => {

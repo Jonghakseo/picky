@@ -116,7 +116,7 @@ function TaskBlock({ task, send }: { task: RemoteMainTask; send: Send }): JSX.El
             aria-label={t("remote.room.tasks.resume.accessibility", task.title)}
             onClick={() => control("resume")}
           >
-            {t("remote.room.tasks.resume")}
+            {t("hub.tasks.action.resume")}
           </button>
         ) : null}
       </div>
@@ -186,15 +186,15 @@ function DecisionCard({ decision, send }: { decision: RemoteMainDelegation; send
       {failure ? <p class="main-decision-error">{failure}</p> : null}
       <div class="main-decision-actions">
         <button class="q-btn is-ghost" type="button" disabled={busy} onClick={() => choose("cancel")}>
-          {t("remote.room.delegation.cancel")}
+          {t("hub.tasks.decision.cancel")}
         </button>
         {decision.canRunAsTask !== false ? (
           <button class="q-btn is-secondary" type="button" disabled={busy} onClick={() => choose("task")}>
-            {t("remote.room.delegation.task")}
+            {t("hub.tasks.decision.runAsTask")}
           </button>
         ) : null}
         <button class="q-btn is-primary" type="button" disabled={busy} onClick={() => choose("pickle")}>
-          {pending ? t("remote.room.delegation.pickle") : t("remote.room.delegation.retry")}
+          {pending ? t("hub.tasks.decision.handToPickle") : t("hub.tasks.decision.retry")}
         </button>
       </div>
     </div>

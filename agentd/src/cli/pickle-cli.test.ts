@@ -62,6 +62,16 @@ describe("naming a Pickle in pickle-steer and pickle-followup", () => {
     expect(byTitle.frames.at(-1)).toMatchObject({ pickleAction: "followUp", sessionId: "p-1" });
   });
 
+  it("asks to restore an archived Pickle first, naming the kind of message that was refused", async () => {
+    const archived = session({ id: "p-old", title: "Old work", status: "completed", archived: true });
+    const handlers = sessionHandlers([running, other, archived]);
+    const steer = await runFakeCli(registerPickleInputCommands, ["pickle-steer", "p-old", "x"], { ...handlers, controlPickle: updated() }, { now: NOW });
+    expect(steer.failure?.message).toBe("Pickle session p-old is archived; restore it from the Picky dock or with `picky pickle-unarchive p-old` before sending a steer.");
+    expect(steer.frames.map((frame) => frame.type)).not.toContain("controlPickle");
+    const followUp = await runFakeCli(registerPickleInputCommands, ["pickle-followup", "p-old", "x"], { ...handlers, controlPickle: updated() }, { now: NOW });
+    expect(followUp.failure?.message).toBe("Pickle session p-old is archived; restore it from the Picky dock or with `picky pickle-unarchive p-old` before sending a follow-up.");
+  });
+
   it("reads the text from standard input with --stdin, and refuses both sources or an empty one", async () => {
     const piped = await run(["pickle-followup", "p-1", "--stdin"], { controlPickle: updated() }, { stdin: "line one\nline two\n" });
     expect(piped.frames.at(-1)).toMatchObject({ text: "line one\nline two" });

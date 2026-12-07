@@ -36,7 +36,7 @@ export function printTerminalResult(deps: Pick<CliDeps, "write" | "fail">, resul
 }
 
 /** Archived work may be stopped, but ordinary input must explicitly restore visibility first. */
-export async function findSteerablePickle(deps: CliDeps, reference: string, action: "follow-up" | "abort"): Promise<PickyAgentSession> {
+export async function findSteerablePickle(deps: CliDeps, reference: string, action: "steer" | "follow-up" | "abort"): Promise<PickyAgentSession> {
   const target = await findPickle(deps, reference);
   if (target.archived === true && action !== "abort") {
     deps.fail(`Pickle session ${target.id} is archived; restore it from the Picky dock or with \`picky pickle-unarchive ${target.id}\` before sending a ${action}.`, 1);
@@ -120,7 +120,7 @@ export function registerPickleInputCommands(program: Command, deps: CliDeps): vo
     .action(async (reference: string, argument: string | undefined, options: { stdin?: boolean }) => {
       await run(async () => {
         const text = await readText(deps, argument, options.stdin);
-        const target = await findSteerablePickle(deps, reference, "follow-up");
+        const target = await findSteerablePickle(deps, reference, "steer");
         await sendPickleInput(deps, "steer", target.id, text);
         deps.write(`Steering sent to ${target.id}\n`);
       });

@@ -47,12 +47,12 @@ export function ContextLine({ line, onOpen }: ContextLineProps): JSX.Element {
         </button>
       ) : null}
       {line.ahead > 0 ? (
-        <span class="context-position" role="img" aria-label={t("remote.room.work.git.ahead", line.ahead)}>
+        <span class="context-position" role="img" aria-label={line.ahead === 1 ? t("remote.room.work.git.ahead.one", line.ahead) : t("remote.room.work.git.ahead.other", line.ahead)}>
           ↑{line.ahead}
         </span>
       ) : null}
       {line.behind > 0 ? (
-        <span class="context-position" role="img" aria-label={t("remote.room.work.git.behind", line.behind)}>
+        <span class="context-position" role="img" aria-label={line.behind === 1 ? t("remote.room.work.git.behind.one", line.behind) : t("remote.room.work.git.behind.other", line.behind)}>
           ↓{line.behind}
         </span>
       ) : null}

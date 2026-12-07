@@ -125,7 +125,7 @@ describe("Tasks and questions in the Picky room", () => {
 describe("how a Task reads on its block", () => {
   it("shows a blocked Task a Pickle took over as handed off, not as needing input", () => {
     const blocked = task("t", at(0), { status: "blocked", canStop: false });
-    expect(taskStatusKey(blocked)).toBe("remote.room.tasks.status.blocked");
+    expect(taskStatusKey(blocked)).toBe("hub.tasks.status.blocked");
     expect(taskTone(blocked)).toBe("attention");
 
     const handedOff = { ...blocked, handoffStarted: true as const, handoffSessionId: "s1" };
@@ -141,7 +141,7 @@ describe("how a Task reads on its block", () => {
       handoffStarted: true,
       report: { status: "blocked", summary: "", artifacts: [], verification: [], blockers: [], escalation: "production_code" },
     });
-    expect(taskStatusKey(creating)).toBe("remote.room.tasks.status.blocked");
+    expect(taskStatusKey(creating)).toBe("hub.tasks.status.blocked");
     expect(taskNoteKey(creating)).toBeNull();
   });
 

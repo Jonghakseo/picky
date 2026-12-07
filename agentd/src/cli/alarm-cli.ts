@@ -93,7 +93,7 @@ Examples:
 `)
     .action(async (alarmId: string | undefined, options: { label?: string; json?: boolean }) => {
       await runWithErrorHandling(async () => {
-        if ((alarmId === undefined) === (options.label === undefined)) fail("Pass an alarm id or --label, not both", 64);
+        if ((alarmId === undefined) === (options.label === undefined)) fail("Pass exactly one of an alarm id or --label", 64);
         let id = alarmId;
         if (options.label !== undefined) {
           const label = options.label.trim();

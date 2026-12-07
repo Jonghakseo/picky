@@ -94,6 +94,12 @@ final class PickyMainCancelPillPanelManager {
     /// shares its spot (the guide pill) can move out of the way.
     var onPresentationChanged: () -> Void = {}
     private var visibleContentObservation: AnyCancellable?
+    private let appearanceFollower = PickyWindowAppearanceFollower()
+
+    /// The pill is drawn with Picky's surface colors, so its panel takes Picky's light or dark mode.
+    func followAppearance(of store: PickyAppearanceStore) {
+        appearanceFollower.follow(store) { [weak self] in self?.panel.map { [$0] } ?? [] }
+    }
 
     /// The pill's rendered pill and caption in global screen points, or nil while the panel is not shown.
     var visibleContentScreenFrame: CGRect? {
@@ -248,6 +254,7 @@ final class PickyMainCancelPillPanelManager {
         panel.titlebarAppearsTransparent = true
         panel.sharingType = .none
         panel.contentView = host
+        appearanceFollower.apply(to: panel)
         self.panel = panel
         visibleContentObservation = viewModel.$visibleContentFrame
             .dropFirst()

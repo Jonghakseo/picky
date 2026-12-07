@@ -2,11 +2,12 @@
 //  QuickInputPanelView.swift
 //  Picky
 //
-//  Compact pill composer that floats next to the cursor when the user
-//  double-taps Control. Text field, send button, close button.
-//  Layout matches the design reference: rounded capsule, leading text input,
-//  trailing send (↑) glyph in a circle, and a dismissal × at the very right.
-//  A draft longer than the pill wraps and the pill grows upward, so the whole
+//  Compact composer card that floats next to the cursor when the user
+//  double-taps Control. The draft on top; under it who the draft goes to,
+//  whether the screen is sent with it, the Escape key that closes, and send.
+//  Until 2026-12 it was a one-line capsule whose only word about the recipient
+//  was the placeholder, which a typed letter replaced.
+//  A draft longer than the card wraps and the card grows upward, so the whole
 //  request stays readable while it is typed.
 //
 
@@ -40,21 +41,31 @@ enum QuickInputRecipientProjection: Equatable {
 
 enum QuickInputPanelLayout {
     static let pillWidth: CGFloat = 330
-    static let capsuleHeight: CGFloat = 40
+    /// The draft's row with one line of body text, and the row of controls under it.
+    static let draftRowHeight: CGFloat = 30
+    static let footerRowHeight: CGFloat = 22
+    /// Centers the 22pt send button in the card's 20pt corner.
+    static let footerBottomInset: CGFloat = 6
+    static let footerTrailingInset: CGFloat = 7
+    /// The card with a draft of one line. The panel is placed by it, so the
+    /// card's top is where the pointer was whatever the draft grows to.
+    static let composerHeight: CGFloat = draftRowHeight + footerRowHeight + footerBottomInset
     /// A draft wraps onto this many lines at most; past them the field scrolls.
     static let maxDraftLines = 5
-    /// Half the capsule's height: one line draws the capsule, and a wrapped
-    /// draft keeps the same corners.
-    static let pillCornerRadius: CGFloat = capsuleHeight / 2
-    /// The least space kept above and below the draft's lines.
-    static let minimumDraftVerticalInset: CGFloat = 6
+    /// The capsule's radius from before the card: a card of one line still reads as round.
+    static let pillCornerRadius: CGFloat = 20
+    /// The draft's text column, shared with the history card's transcript column.
+    static let contentInset: CGFloat = 14
+    /// The least space kept above the draft's lines, and the space under them.
+    static let minimumDraftTopInset: CGFloat = 6
+    static let draftBottomInset: CGFloat = 5
 
-    /// The space above and below the draft's lines: what centers one line of
-    /// body text in the capsule. It stays the same when the draft wraps, so the
-    /// line being typed does not move and the controls stay beside it.
-    static func draftVerticalInset(fontScale: CGFloat) -> CGFloat {
+    /// The space above the draft's lines: what puts one line of body text in
+    /// `draftRowHeight`. It stays the same when the draft wraps, so the line
+    /// being typed does not move and the controls stay under it.
+    static func draftTopInset(fontScale: CGFloat) -> CGFloat {
         let lineHeight = lineMeasure.defaultLineHeight(for: PickyHUDTypography.bodyNSFont(fontScale: fontScale))
-        return max(minimumDraftVerticalInset, (capsuleHeight - lineHeight) / 2)
+        return max(minimumDraftTopInset, draftRowHeight - draftBottomInset - lineHeight)
     }
 
     /// Asked for a line height on every keystroke, so it is made once.
@@ -83,17 +94,16 @@ enum QuickInputPanelLayout {
     static let historyDissolveCrispLocation: CGFloat = 0.7
     static let historyVerticalPadding: CGFloat = 10
     static let historyBackgroundTransitionDuration: Double = 0.15
-    static let mainShadowOpacity: Double = 0.08
-    static let mainShadowRadius: CGFloat = 4
-    static let mainShadowYOffset: CGFloat = 2
-    static let tightShadowOpacity: Double = 0.04
-    static let tightShadowRadius: CGFloat = 0.8
-    static let tightShadowYOffset: CGFloat = 0.3
-    static var shadowOutset: CGFloat {
-        mainShadowRadius + abs(mainShadowYOffset)
-    }
+    /// The composer card and the solid history card draw `PickyFloatingChromeSurface`'s shadows.
+    static let mainShadowOpacity = PickyFloatingChromeSurface.mainShadowOpacity
+    static let mainShadowRadius = PickyFloatingChromeSurface.mainShadowRadius
+    static let mainShadowYOffset = PickyFloatingChromeSurface.mainShadowYOffset
+    static let tightShadowOpacity = PickyFloatingChromeSurface.tightShadowOpacity
+    static let tightShadowRadius = PickyFloatingChromeSurface.tightShadowRadius
+    static let tightShadowYOffset = PickyFloatingChromeSurface.tightShadowYOffset
+    static var shadowOutset: CGFloat { PickyFloatingChromeSurface.shadowOutset }
     static let panelWidth: CGFloat = pillWidth + shadowOutset * 2
-    static let estimatedPanelHeight: CGFloat = capsuleHeight + shadowOutset * 2
+    static let estimatedPanelHeight: CGFloat = composerHeight + shadowOutset * 2
 }
 
 @MainActor
@@ -181,8 +191,6 @@ struct QuickInputPanelView: View {
     @State private var focusesField = false
     @Environment(\.pickyAppFontScale) private var fontScale
 
-    /// Capsule height — matches the reference pill shape.
-    private let capsuleHeight: CGFloat = QuickInputPanelLayout.capsuleHeight
     private let pillWidth: CGFloat = QuickInputPanelLayout.pillWidth
     private let shadowOutset: CGFloat = QuickInputPanelLayout.shadowOutset
 
@@ -207,15 +215,7 @@ struct QuickInputPanelView: View {
                 QuickInputHistorySection(viewModel: viewModel, tasks: tasks, items: items, mainAgentName: identity.displayName)
             }
 
-            composerPill
-
-            if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage)
-                    .font(PickyHUDTypography.status)
-                    .foregroundColor(DS.Colors.destructiveText)
-                    .padding(.horizontal, 14)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            composerCard
         }
         .frame(width: pillWidth, alignment: .leading)
         .padding(shadowOutset)
@@ -230,60 +230,85 @@ struct QuickInputPanelView: View {
         .onChange(of: viewModel.presentationID) { _, _ in focusesField = true }
     }
 
-    /// One line draws the reference capsule. A draft too long for it wraps and
-    /// the pill grows upward, like a chat composer: the panel's bottom edge is
-    /// where it was invoked, so the line being typed and the controls on the
-    /// last row stay where they are and the earlier lines move up.
-    private var composerPill: some View {
-        let draftInset = QuickInputPanelLayout.draftVerticalInset(fontScale: fontScale)
-        return HStack(alignment: .bottom, spacing: 6) {
-            if let screenCount = viewModel.screenContextIncludedCount {
-                QuickInputScreenContextButton(
-                    includedCount: screenCount,
-                    toggle: { viewModel.toggleScreenContext() }
-                )
-                .padding(.leading, 6) // design-token-exception: centers the 28pt control in the 40pt capsule's leading cap.
-                .frame(height: capsuleHeight)
-            }
-
+    /// Two rows: the draft, and under it the recipient, the screen toggle, Escape, and send. A draft
+    /// too long for one line wraps and the card grows upward, like a chat composer: the panel's bottom
+    /// edge is where it was invoked, so the line being typed and the controls stay where they are and
+    /// the earlier lines move up. A failed send says so inside the card, above the controls.
+    private var composerCard: some View {
+        let prompt = viewModel.recipient.prompt(mainAgentName: identity.displayName)
+        return VStack(alignment: .leading, spacing: 0) {
             PickyGrowingTextEditor(
-                text: $viewModel.draftText, placeholder: viewModel.recipient.prompt(mainAgentName: identity.displayName),
+                text: $viewModel.draftText, placeholder: prompt,
                 lines: 1...QuickInputPanelLayout.maxDraftLines, fontSize: PickyHUDTypography.bodyNSFont(fontScale: 1).pointSize,
                 fontWeight: .medium, textColor: DS.Colors.textPrimary, placeholderColor: Color(nsColor: .placeholderTextColor),
-                accessibilityLabel: viewModel.recipient.prompt(mainAgentName: identity.displayName), isFocused: $isFieldFocused,
+                accessibilityLabel: prompt, isFocused: $isFieldFocused,
                 focusRequest: $focusesField, onSubmit: { viewModel.submit() }, onCancel: { viewModel.close() })
-                .padding(.leading, viewModel.screenContextIncludedCount == nil ? 16 : 2)
-                .padding(.vertical, draftInset)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, QuickInputPanelLayout.contentInset)
+                .padding(.top, QuickInputPanelLayout.draftTopInset(fontScale: fontScale))
+                .padding(.bottom, QuickInputPanelLayout.draftBottomInset)
+                .frame(maxWidth: .infinity, minHeight: QuickInputPanelLayout.draftRowHeight, alignment: .bottomLeading)
 
-            sendButton
-                .frame(height: capsuleHeight)
+            if let errorMessage = viewModel.errorMessage {
+                errorLine(errorMessage)
+            }
 
-            closeButton
-                .padding(.trailing, 8)
-                .frame(height: capsuleHeight)
+            HStack(spacing: DS.Spacing.space2) {
+                // A long Pickle name takes the room the spacer would, and is cut only when the row is full.
+                recipientLabel
+                    .layoutPriority(1)
+                if let screenCount = viewModel.screenContextIncludedCount {
+                    QuickInputScreenContextButton(
+                        includedCount: screenCount,
+                        toggle: { viewModel.toggleScreenContext() }
+                    )
+                }
+                Spacer(minLength: DS.Spacing.space1)
+                closeButton
+                sendButton
+            }
+            .frame(height: QuickInputPanelLayout.footerRowHeight)
+            .padding(.leading, QuickInputPanelLayout.contentInset)
+            .padding(.trailing, QuickInputPanelLayout.footerTrailingInset)
+            .padding(.bottom, QuickInputPanelLayout.footerBottomInset)
         }
-        .frame(minHeight: capsuleHeight, alignment: .bottom)
-        .background(
+        .pickyFloatingChromeSurface(
             RoundedRectangle(cornerRadius: QuickInputPanelLayout.pillCornerRadius, style: .continuous)
-                .fill(DS.Colors.surface1.opacity(0.96))
-                .overlay(
-                    RoundedRectangle(cornerRadius: QuickInputPanelLayout.pillCornerRadius, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle.opacity(0.55), lineWidth: 0.8)
-                )
-                .shadow(
-                    color: Color.black.opacity(QuickInputPanelLayout.mainShadowOpacity),
-                    radius: QuickInputPanelLayout.mainShadowRadius,
-                    x: 0,
-                    y: QuickInputPanelLayout.mainShadowYOffset
-                )
-                .shadow(
-                    color: Color.black.opacity(QuickInputPanelLayout.tightShadowOpacity),
-                    radius: QuickInputPanelLayout.tightShadowRadius,
-                    x: 0,
-                    y: QuickInputPanelLayout.tightShadowYOffset
-                )
         )
+    }
+
+    /// Who the draft goes to. It stays after the first typed letter, which the placeholder did not.
+    private var recipientLabel: some View {
+        HStack(spacing: DS.Spacing.space1) {
+            switch viewModel.recipient {
+            case .main:
+                PickyThemeGlyph(slot: .cursorNormal, tint: DS.Colors.accentText)
+                    .frame(width: 11, height: 11)
+                Text(verbatim: identity.displayName)
+            case .pickle(_, let label):
+                PickyThemeGlyph(slot: .pickle, tint: DS.Colors.accentText)
+                    .frame(width: 10, height: 10)
+                Text(verbatim: label)
+            }
+        }
+        .font(PickyHUDTypography.metaMedium)
+        .foregroundStyle(DS.Colors.textSecondary)
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func errorLine(_ message: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundStyle(DS.Colors.destructive)
+                .accessibilityHidden(true)
+            Text(message)
+                .foregroundColor(DS.Colors.destructiveText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(PickyHUDTypography.status)
+        .padding(.horizontal, QuickInputPanelLayout.contentInset)
+        .padding(.bottom, QuickInputPanelLayout.footerBottomInset)
     }
 
     private var sendButton: some View {
@@ -292,12 +317,13 @@ struct QuickInputPanelView: View {
                 if viewModel.isSending {
                     ProgressView()
                         .controlSize(.small)
+                        .scaleEffect(0.8)
                 } else {
                     Image(systemName: "arrow.up")
-                        .pickyFont(size: 12, weight: .bold)
+                        .pickyFont(size: 10.5, weight: .bold)
                 }
             }
-            .frame(width: 28, height: 28)
+            .frame(width: QuickInputPanelLayout.footerRowHeight, height: QuickInputPanelLayout.footerRowHeight)
             .foregroundColor(isSendDisabled ? DS.Colors.textTertiary : Color.white)
             .background(
                 Circle().fill(isSendDisabled ? DS.Colors.borderSubtle.opacity(0.7) : DS.Colors.accent)
@@ -311,12 +337,21 @@ struct QuickInputPanelView: View {
         .accessibilityValue(viewModel.isSending ? L10n.t("common.sending") : "")
     }
 
+    /// The Escape key drawn as a key: it says which key closes, and a click on it closes too.
     private var closeButton: some View {
         Button(action: { viewModel.close() }) {
-            Image(systemName: "xmark")
-                .pickyFont(size: 11, weight: .semibold)
-                .foregroundColor(DS.Colors.textTertiary)
-                .frame(width: 22, height: 22)
+            Text(L10n.t("overlay.mainCancel.escapeKey"))
+                .font(PickyHUDTypography.minimumMonospacedMedium)
+                .foregroundColor(DS.Colors.textSecondary)
+                // A full row cuts the recipient's name, never the key's.
+                .fixedSize()
+                .padding(.horizontal, DS.Spacing.space1)
+                .frame(height: 16)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous) // design-token-exception: 16pt keycap; the 6pt compact radius reads as a pill at this height
+                        .strokeBorder(DS.Colors.borderStrong, lineWidth: 0.8)
+                )
+                .frame(minWidth: 28, minHeight: QuickInputPanelLayout.footerRowHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -333,32 +368,37 @@ struct QuickInputPanelView: View {
 
 }
 
-/// Leading screen-context button. Icon-only: a click toggles whether the
-/// screen is sent, and the icon's slash and tint show the current state.
+/// The screen toggle under the draft. Its words say whether the next request takes the screen with
+/// it, and a click flips that. Until 2026-12 it was an icon alone, and a slash was the only sign of "off".
 struct QuickInputScreenContextButton: View {
     let includedCount: Int
     let toggle: () -> Void
 
     private var isIncluded: Bool { includedCount > 0 }
-    private var showsCountBadge: Bool { includedCount >= 2 }
 
     var body: some View {
         Button {
             toggle()
         } label: {
-            icon
-                .foregroundColor(isIncluded ? DS.Colors.accentText : DS.Colors.textTertiary)
-                .frame(minWidth: 28, minHeight: 28)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(isIncluded ? DS.Colors.accent.opacity(0.18) : Color.clear)
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .stroke(isIncluded ? Color.clear : DS.Colors.borderSubtle.opacity(0.8), lineWidth: 0.8)
-                )
-                .contentShape(Capsule(style: .continuous))
-                .fixedSize()
+            HStack(spacing: 3) {
+                icon
+                Text(Self.label(includedCount: includedCount))
+                    .font(PickyHUDTypography.metaMedium)
+                    .lineLimit(1)
+            }
+            .foregroundColor(isIncluded ? DS.Colors.accentText : DS.Colors.textSecondary)
+            .padding(.horizontal, 6) // design-token-exception: 18pt mini pill; the 8pt step reads as a full-size chip
+            .frame(height: 18)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(isIncluded ? DS.Colors.accentSubtle : Color.clear)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(isIncluded ? Color.clear : DS.Colors.borderStrong, lineWidth: 0.8)
+            )
+            .contentShape(Capsule(style: .continuous))
+            .fixedSize()
         }
         .buttonStyle(.plain)
         .hoverAffordance()
@@ -367,33 +407,31 @@ struct QuickInputScreenContextButton: View {
         .accessibilityValue(Self.help(includedCount: includedCount))
     }
 
+    /// The glyph is as large as the text size makes it, and the slash is drawn over whatever that is.
     private var icon: some View {
-        ZStack {
-            Image(systemName: "display")
-                .pickyFont(size: 13, weight: .semibold)
-            if !isIncluded {
-                // SF Symbols has no display.slash; a surface-colored stroke cuts the glyph under the slash.
-                QuickInputSlashShape()
-                    .stroke(DS.Colors.surface1, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-                    .frame(width: 15, height: 13)
-                QuickInputSlashShape()
-                    .stroke(DS.Colors.textTertiary, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                    .frame(width: 15, height: 13)
+        Image(systemName: "display")
+            .pickyFont(size: 9.5, weight: .semibold)
+            .overlay {
+                if !isIncluded {
+                    // SF Symbols has no display.slash; a surface-colored stroke cuts the glyph under the slash.
+                    ZStack {
+                        QuickInputSlashShape()
+                            .stroke(DS.Colors.surface1, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                        QuickInputSlashShape()
+                            .stroke(DS.Colors.textSecondary, style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+                    }
+                }
             }
+            .accessibilityHidden(true)
+    }
+
+    /// The words on the toggle.
+    static func label(includedCount: Int) -> String {
+        switch includedCount {
+        case 0: L10n.t("quickInput.screenContext.label.excluded")
+        case 1: L10n.t("quickInput.screenContext.label.included")
+        default: L10n.t("quickInput.screenContext.label.includedCount", includedCount)
         }
-        .frame(width: 18, height: 18)
-        .overlay(alignment: .bottomTrailing) {
-            if showsCountBadge {
-                Text(verbatim: "\(includedCount)")
-                    .pickyFont(size: 9, weight: .bold, design: .rounded)
-                    .foregroundColor(DS.Colors.textOnAccent)
-                    .frame(minWidth: 13, minHeight: 13)
-                    .background(Circle().fill(DS.Colors.accent))
-                    .overlay(Circle().stroke(DS.Colors.surface1, lineWidth: 1.5))
-                    .offset(x: 6, y: 5) // Hangs off the icon's bottom-right corner.
-            }
-        }
-        .accessibilityHidden(true)
     }
 
     static func help(includedCount: Int) -> String {
@@ -590,7 +628,7 @@ private struct QuickInputHistoryCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, QuickInputPanelLayout.contentInset)
             }
             .coordinateSpace(name: scrollCoordinateSpaceName)
             .frame(height: scrollHeight)

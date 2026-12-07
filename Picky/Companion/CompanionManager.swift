@@ -258,16 +258,20 @@ final class CompanionManager: ObservableObject {
         self.annotationSceneMonitor = annotationSceneMonitor
             ?? (PickyRuntimeEnvironment.isRunningUnitTests ? nil : PickyAnnotationSceneMonitor())
         self.inkCaptureCoordinator = inkCaptureCoordinator
+        // One store for every surface beside the pointer, so they flip together.
+        let resolvedAppearanceStore = appearanceStore ?? PickyAppearanceStore()
         self.quickInputPanelManager = QuickInputPanelManager(
-            appearanceStore: appearanceStore,
+            appearanceStore: resolvedAppearanceStore,
             fontScaleStore: fontScaleStore,
             mainAgentIdentity: self.mainAgentIdentity
         )
         self.mainQuestionPanelManager = PickyMainQuestionPanelManager(
-            appearanceStore: appearanceStore,
+            appearanceStore: resolvedAppearanceStore,
             fontScaleStore: fontScaleStore,
             mainAgentIdentity: self.mainAgentIdentity
         )
+        overlayWindowManager.followAppearance(of: resolvedAppearanceStore)
+        mainCancelPillPanelManager.followAppearance(of: resolvedAppearanceStore)
         self.overlayVisibility.windowEffects = PickyOverlayWindowEffects(
             show: { [weak self] in
                 guard let self else { return }

@@ -704,8 +704,12 @@ struct BlueCursorView: View {
                     // animation unconditionally on the content subtree instead. Position stays
                     // smooth because the Layout springs its `animatableData` (cursorPosition),
                     // which is independent of this content transaction.
-                    PickyCursorResponseBubbleView(layout: responseBubbleLayout)
-                        .transaction { $0.animation = nil }
+                    PickyCursorResponseBubbleView(
+                        layout: responseBubbleLayout,
+                        agentName: companionManager.mainAgentIdentity.displayName,
+                        isReadAloud: companionManager.responseBubbleReadingPosition != nil
+                    )
+                    .transaction { $0.animation = nil }
                 }
                 .animation(cursorFollowAnimation, value: cursorPosition)
                 .animation(.easeOut(duration: 0.2), value: companionManager.voiceState)
@@ -1539,7 +1543,9 @@ private enum PickyShakeReactionText {
     }
 }
 
-private struct CursorWaitingIndicatorView: View {
+/// The three dots that stand in for the mascot while the cursor buddy is hidden and Picky works.
+/// Not private, so a render harness mounts this view instead of drawing a copy of it.
+struct CursorWaitingIndicatorView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
 
     /// One bounce leg (rest to peak) and the stagger between neighbouring dots.
@@ -1555,18 +1561,9 @@ private struct CursorWaitingIndicatorView: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: accessibilityReduceMotion)) { timeline in
             dots(at: timeline.date.timeIntervalSinceReferenceDate)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5.5)
-        .background(
-            Capsule(style: .continuous)
-                .fill(DS.Colors.surface1.opacity(0.88))
-                .shadow(color: Color.black.opacity(0.16), radius: 8, x: 0, y: 3)
-                .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.18), radius: 6, x: 0, y: 0)
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .stroke(DS.Colors.overlayCursorBlue.opacity(0.26), lineWidth: 0.8)
-        )
+        .padding(.horizontal, DS.Spacing.space2)
+        .padding(.vertical, 5.5) // design-token-exception: keeps the three 4pt dots in a 15pt capsule, between the 4pt and 8pt steps
+        .pickyFloatingChromeSurface(Capsule(style: .continuous))
         .fixedSize()
     }
 
@@ -1575,7 +1572,7 @@ private struct CursorWaitingIndicatorView: View {
             ForEach(0..<3, id: \.self) { index in
                 let lift = accessibilityReduceMotion ? 1.0 : bounceProgress(at: time, index: index)
                 Circle()
-                    .fill(DS.Colors.overlayCursorBlue.opacity(0.42 + 0.53 * lift))
+                    .fill(DS.Colors.textSecondary.opacity(0.42 + 0.53 * lift))
                     .frame(width: 4, height: 4)
                     .scaleEffect(0.72 + 0.28 * lift)
                     .offset(y: accessibilityReduceMotion ? 0 : 1.0 - 2.0 * lift)

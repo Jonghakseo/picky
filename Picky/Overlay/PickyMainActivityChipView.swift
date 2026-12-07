@@ -59,58 +59,53 @@ enum PickyMainActivityOverlayPolicy {
     }
 }
 
+/// What the main agent is doing, above the pointer: one card with a line per activity, or the line
+/// that says a question is waiting. Until 2026-12 each activity was a dark chip of its own (the type
+/// names keep "chip"); the card uses the reply card's surface, so the two read as one family.
 struct PickyMainActivityChipStackView: View, Equatable {
     let presentation: PickyMainActivityChipPresentation
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             if presentation.isQuestionPending {
-                PickyMainActivityWaitingChipView()
+                PickyMainActivityWaitingLine()
             } else {
                 ForEach(Array(presentation.models.enumerated()), id: \.offset) { index, model in
-                    PickyMainActivityChipView(model: model)
+                    // The line that started first steps back once a newer one is under it.
+                    PickyMainActivityLine(model: model)
                         .opacity(index == 0 && presentation.models.count > 1 ? 0.55 : 1)
                 }
             }
         }
+        .padding(.horizontal, DS.Spacing.space3)
+        .padding(.vertical, DS.Spacing.space2)
+        .frame(minWidth: 132, maxWidth: 300, alignment: .leading)
         .fixedSize(horizontal: true, vertical: true)
+        .pickyFloatingChromeSurface(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
 
-private struct PickyMainActivityChipView: View {
+private struct PickyMainActivityLine: View {
     let model: PickyMainActivityChipModel
-
-    private var colors: PickyMainActivityChipColors {
-        model.category == .pickle ? .pickle : .standard
-    }
 
     var body: some View {
         HStack(spacing: 6) {
             leadingIndicator
+                .frame(width: 13)
             Text(model.label)
                 .pickyFont(size: 11, weight: .medium)
+                .foregroundStyle(DS.Colors.textPrimary)
                 .lineLimit(1)
             if let detail = model.detail, !detail.isEmpty {
                 Text(detail)
                     .pickyFont(size: 11, weight: .regular, design: .monospaced)
                     .italic(model.category == .thinking)
-                    .foregroundStyle(colors.detail)
+                    .foregroundStyle(DS.Colors.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
         }
-        .foregroundStyle(colors.label)
-        .padding(.horizontal, DS.Spacing.sm)
-        .frame(minWidth: 132, maxWidth: 300, minHeight: 30, maxHeight: 30, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(colors.background)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(colors.border, lineWidth: 0.8)
-        )
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(model.isRunning ? L10n.t("hud.conversation.status.running") : L10n.t("hud.activity.summary.completed"))
     }
@@ -123,14 +118,21 @@ private struct PickyMainActivityChipView: View {
                 Circle().frame(width: 3, height: 3)
                 Circle().frame(width: 3, height: 3)
             }
-            .foregroundStyle(colors.label)
-            .frame(width: 13)
-        } else if model.isRunning {
-            PickyMainActivityPulsingDot(color: colors.label)
-        } else {
+            .foregroundStyle(DS.Colors.textSecondary)
+        } else if !model.isRunning {
             Image(systemName: "checkmark")
                 .pickyFont(size: 9, weight: .semibold)
-                .frame(width: 9, height: 9)
+                .foregroundStyle(DS.Colors.textSecondary)
+        } else if model.category == .pickle {
+            // Handing work to a Pickle is told apart by its glyph, where the chip had a blue fill.
+            PickyThemeGlyph(slot: .pickle, tint: DS.Colors.accentText)
+                .frame(width: 11, height: 11)
+                .pickyRepeatingPulse(dimmedOpacity: 0.38, halfPeriod: 0.75)
+        } else {
+            Circle()
+                .fill(DS.Colors.info)
+                .frame(width: 6, height: 6)
+                .pickyRepeatingPulse(dimmedOpacity: 0.38, halfPeriod: 0.75)
         }
     }
 
@@ -139,7 +141,7 @@ private struct PickyMainActivityChipView: View {
     }
 }
 
-private struct PickyMainActivityWaitingChipView: View {
+private struct PickyMainActivityWaitingLine: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "questionmark.circle.fill")
@@ -147,58 +149,7 @@ private struct PickyMainActivityWaitingChipView: View {
             Text(L10n.t("overlay.question.waiting"))
                 .pickyFont(size: 11, weight: .medium)
         }
-        .foregroundStyle(PickyMainActivityChipColors.waiting.label)
-        .padding(.horizontal, DS.Spacing.sm)
-        .frame(minWidth: 132, minHeight: 30, maxHeight: 30, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(PickyMainActivityChipColors.waiting.background)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(PickyMainActivityChipColors.waiting.border, lineWidth: 0.8)
-        )
+        .foregroundStyle(DS.Colors.warningText)
         .accessibilityLabel(L10n.t("overlay.question.waiting.accessibility"))
-    }
-}
-
-private struct PickyMainActivityPulsingDot: View {
-    let color: Color
-
-    var body: some View {
-        Circle()
-            .fill(color)
-            .frame(width: 6, height: 6)
-            .pickyRepeatingPulse(dimmedOpacity: 0.38, halfPeriod: 0.75)
-    }
-}
-
-private struct PickyMainActivityChipColors {
-    let background: Color
-    let border: Color
-    let label: Color
-    let detail: Color
-
-    // These component-specific colors are the approved cursor-overlay palette;
-    // no existing semantic token represents its translucent desktop layer.
-    static let standard = Self(
-        background: Color(red: 28 / 255, green: 30 / 255, blue: 36 / 255).opacity(0.92),
-        border: Color.white.opacity(0.22),
-        label: Color.white.opacity(0.92),
-        detail: Color.white.opacity(0.5)
-    )
-    static let pickle = Self(
-        background: Color(red: 23 / 255, green: 52 / 255, blue: 102 / 255).opacity(0.95),
-        border: Color(red: 120 / 255, green: 170 / 255, blue: 1).opacity(0.5),
-        label: Color(hex: "#D6E5FF"),
-        detail: Color(hex: "#D6E5FF").opacity(0.7)
-    )
-    static var waiting: Self {
-        Self(
-            background: DS.Colors.surface1.opacity(0.97),
-            border: Color(red: 250 / 255, green: 199 / 255, blue: 117 / 255).opacity(0.55),
-            label: Color(hex: "#FAC775"),
-            detail: Color(hex: "#FAC775")
-        )
     }
 }

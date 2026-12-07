@@ -850,7 +850,8 @@ struct CompanionPanelSettingsView: View {
                 .pickyHubSettingsMenuWidth()
                 .disabled(!isEnabled)
             }
-            PickyCursorResponseBubbleView(
+            PickyResponseBubblePreview(
+                identity: companionManager.mainAgentIdentity,
                 layout: PickyCursorResponseBubbleLayout(
                     sourceText: L10n.t("settings.cursorBubbles.textSize.preview"),
                     textSize: textSize
@@ -1256,5 +1257,16 @@ struct CompanionPanelSettingsView: View {
                 saveStatuses.clearSaved(section)
                 saveStatusResets[section] = nil
             }
+    }
+}
+
+/// The reply card as the cursor draws it, under the name the user gave the main agent. It observes the
+/// name so the preview follows a rename made on the same page.
+private struct PickyResponseBubblePreview: View {
+    @ObservedObject var identity: PickyMainAgentIdentityStore
+    let layout: PickyCursorResponseBubbleLayout
+
+    var body: some View {
+        PickyCursorResponseBubbleView(layout: layout, agentName: identity.displayName)
     }
 }

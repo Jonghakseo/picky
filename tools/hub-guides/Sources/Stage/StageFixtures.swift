@@ -260,7 +260,7 @@ struct StageVoicePromptBubble: View {
     }
 }
 
-/// Mirrors BlueCursorView's private CursorWaitingIndicatorView at a fixed phase.
+/// Mirrors BlueCursorView's CursorWaitingIndicatorView at a fixed phase (the production view runs on the clock).
 struct StageWaitingDots: View {
     var phase: Double = 0
     var body: some View {
@@ -268,15 +268,12 @@ struct StageWaitingDots: View {
             ForEach(0..<3, id: \.self) { index in
                 let p = (phase - Double(index) * 0.13) / 0.58
                 let lift = (1 - cos(p * .pi)) / 2
-                Circle().fill(DS.Colors.overlayCursorBlue.opacity(0.42 + 0.53 * lift))
+                Circle().fill(DS.Colors.textSecondary.opacity(0.42 + 0.53 * lift))
                     .frame(width: 4, height: 4).scaleEffect(0.72 + 0.28 * lift).offset(y: 1 - 2 * lift)
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5.5)
-        .background(Capsule(style: .continuous).fill(DS.Colors.surface1.opacity(0.88))
-            .shadow(color: Color.black.opacity(0.16), radius: 8, x: 0, y: 3)
-            .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.18), radius: 6, x: 0, y: 0))
-        .overlay(Capsule(style: .continuous).stroke(DS.Colors.overlayCursorBlue.opacity(0.26), lineWidth: 0.8))
+        .pickyFloatingChromeSurface(Capsule(style: .continuous))
         .fixedSize()
     }
 }

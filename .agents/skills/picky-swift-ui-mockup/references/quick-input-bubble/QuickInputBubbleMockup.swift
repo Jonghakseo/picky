@@ -12,6 +12,10 @@ import SwiftUI
 // for proposals for the stop pill. This file is round 2: the confirmed overlay, two lighter takes of the Quick Input card, and
 // three takes of the stop pill on the same surface. Every board shows production ("현재") for comparison.
 //
+// Applied 2026-12-07: the overlay (C), Quick Input C-1, and stop pill 가 are in the app. Since then the "현재" tiles render
+// the applied result, so a "현재" tile beside its proposal shows how close production came; the notes on the boards still
+// describe the look before, which the first two commits of this folder can render.
+//
 // Production views mounted as they are ("현재")
 //   QuickInputPanelView with its view model, PickyCursorResponseBubbleView, PickyMainActivityChipStackView,
 //   PickyMainCancelPillView with its view model.
@@ -222,9 +226,9 @@ struct BubbleText: View {
     private func recolored(_ paragraph: AttributedString) -> AttributedString {
         var result = paragraph
         for run in paragraph.runs {
-            if run.swiftUI.foregroundColor == DS.Colors.overlayCursorUnreadText {
+            if run.swiftUI.foregroundColor == PickyCursorResponseBubbleLayout.unreadTextColor {
                 result[run.range].swiftUI.foregroundColor = DS.Colors.textSecondary
-            } else if run.swiftUI.foregroundColor == DS.Colors.overlayCursorReadingText {
+            } else if run.swiftUI.foregroundColor == PickyCursorResponseBubbleLayout.readingTextColor {
                 result[run.range].swiftUI.foregroundColor = DS.Colors.textPrimary
             }
         }
@@ -304,25 +308,17 @@ struct ActivityLine: View {
     }
 }
 
+/// The confirmed dots, drawn before production had them. Production's are `CursorWaitingIndicatorView`.
 struct WaitingDots: View {
-    let isProposal: Bool
     var body: some View {
-        let dot = isProposal ? DS.Colors.textSecondary : DS.Colors.overlayCursorBlue
-        let dots = HStack(spacing: DS.Spacing.space1) {
-            ForEach(0..<3, id: \.self) { index in Circle().fill(dot.opacity(index == 1 ? 0.95 : 0.55)).frame(width: 4, height: 4) }
+        HStack(spacing: DS.Spacing.space1) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle().fill(DS.Colors.textSecondary.opacity(index == 1 ? 0.95 : 0.55)).frame(width: 4, height: 4)
+            }
         }
         .padding(.horizontal, DS.Spacing.space2)
         .padding(.vertical, 5.5) // design-token-exception: production CursorWaitingIndicatorView inset
-        if isProposal {
-            dots.cardSurface(radius: DS.CornerRadius.surface)
-        } else {
-            dots.background(
-                Capsule(style: .continuous).fill(DS.Colors.surface1.opacity(0.88))
-                    .shadow(color: Color.black.opacity(0.16), radius: 8, x: 0, y: 3) // design-token-exception: production CursorWaitingIndicatorView shadow
-                    .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.18), radius: 6, x: 0, y: 0) // design-token-exception: production CursorWaitingIndicatorView glow
-            )
-            .overlay(Capsule(style: .continuous).stroke(DS.Colors.overlayCursorBlue.opacity(0.26), lineWidth: 0.8))
-        }
+        .cardSurface(radius: DS.CornerRadius.surface)
     }
 }
 
@@ -359,14 +355,16 @@ struct OverlayStage: View {
         case .question:
             CursorStage { activity([], question: true) } bubble: { EmptyView() }
         case .dots:
-            CursorStage { EmptyView() } bubble: { WaitingDots(isProposal: isProposal).fixedSize() }
+            CursorStage { EmptyView() } bubble: {
+                if isProposal { WaitingDots().fixedSize() } else { CursorWaitingIndicatorView() }
+            }
         }
     }
 
     @ViewBuilder
     private func bubble(_ text: String, reading: PickyResponseReadingPosition?) -> some View {
         let layout = PickyCursorResponseBubbleLayout(sourceText: text).emphasizing(reading)
-        if isProposal { ReplyCard(layout: layout, isReadAloud: reading != nil) } else { PickyCursorResponseBubbleView(layout: layout) }
+        if isProposal { ReplyCard(layout: layout, isReadAloud: reading != nil) } else { PickyCursorResponseBubbleView(layout: layout, isReadAloud: reading != nil) }
     }
 
     @ViewBuilder
@@ -770,7 +768,7 @@ enum StopPillVariant: String, CaseIterable {
     var note: String {
         switch self {
         case .current:
-            "production PickyMainCancelPillView 그대로입니다. 남색 바탕 캡슐 둘과 그 아래 설명 캡슐, 세 조각이 따로 떠 있습니다. 설명은 10pt에 불투명도 0.65이고, 색은 앱의 라이트·다크와 무관하게 늘 어둡습니다."
+            "production PickyMainCancelPillView 그대로입니다. 2026-12-07에 '가'를 적용해서 지금은 그 결과가 그려집니다. 그 전에는 남색 바탕 캡슐 둘과 그 아래 설명 캡슐, 세 조각이 따로 떠 있었습니다."
         case .joined:
             "세 조각을 캡슐 하나로. '혹은 esc ×2로 중지' 설명 줄을 없애고 키 모양 esc ×2를 '작업 중지' 옆에 붙였습니다. 확정한 말풍선과 같은 표면이라 라이트·다크를 따릅니다. esc를 한 번 누르면 그 칸만 파랗게 바뀌어 한 번 더 누르라는 안내가 됩니다. '응답 닫기'의 설명은 지금처럼 올렸을 때만 아래에 뜹니다."
         case .reskinned:
@@ -933,16 +931,17 @@ struct StopPillProposal: View {
         .lineLimit(1)
     }
 
-    /// Under the pill. 나 keeps production's Escape line at rest; 가 and 다 say it inside the pill, so only the reply hint is left.
+    /// Under the pill. 나 keeps the Escape line production had at rest; 가 and 다 say it inside the pill, so only the reply hint is
+    /// left. The line's two strings left the catalog when 가 was applied, so they are written here.
     @ViewBuilder private var caption: some View {
         if scene == .dismissHover {
             captionSurface { Text(L10n.t("overlay.mainCancel.dismissReplyHint")).fixedSize() }
         } else if variant == .reskinned, scene == .rest || scene == .replyDismissed {
             captionSurface {
                 HStack(spacing: DS.Spacing.space1) {
-                    Text(L10n.t("overlay.mainCancel.escapeHintPrefix")).fixedSize()
+                    Text(verbatim: "혹은").fixedSize()
                     Keycap(tint: DS.Colors.textSecondary)
-                    Text(L10n.t("overlay.mainCancel.escapeHintSuffix")).fixedSize()
+                    Text(verbatim: "×2로 중지").fixedSize()
                 }
             }
         }
@@ -1059,7 +1058,7 @@ struct CompareBoard<A: View, B: View, C: View, D: View>: View {
                      QuickInputStage(variant: .small, state: historyState, fade: .shallow)
                  })),
                 ("02-quick-input-compare-pickle", "퀵인풋 한눈에 · 피클에게 보낼 때",
-                 "최근 대화가 없을 때의 크기와 무게를 비교합니다. 높이는 현재 40pt, 이전 C안 66pt, C-1 58pt, C-2 53pt입니다.",
+                 "최근 대화가 없을 때의 크기와 무게를 비교합니다. 높이는 적용 전 캡슐 40pt, 이전 C안 66pt, C-1 58pt, C-2 53pt입니다. C-1을 적용한 뒤로 '현재'는 C-1과 같은 58pt입니다.",
                  AnyView(CompareBoard(captions: ["현재", "이전 C안", "C-1 작게", "C-2 캡션 줄"]) {
                      QuickInputStage(variant: .current, state: pickleState)
                  } second: {
@@ -1081,6 +1080,8 @@ struct CompareBoard<A: View, B: View, C: View, D: View>: View {
                      StopPillStage(variant: .status, scene: .rest)
                  })),
             ]
+            boards.append(("1-quick-input-current", "퀵인풋 · 현재", "production QuickInputPanelView의 전체 상태입니다. C-1을 적용한 결과입니다.", AnyView(
+                StateBoard(scenes: QuickInputScene.allCases, caption: \.caption) { QuickInputStage(variant: .current, state: $0.state) })))
             for variant in [QuickInputVariant.small, .caption] {
                 boards.append(("1-quick-input-\(variant.rawValue)", "퀵인풋 · \(variant.title)", variant.note, AnyView(
                     StateBoard(scenes: QuickInputScene.allCases, caption: \.caption) { QuickInputStage(variant: variant, state: $0.state) })))
@@ -1092,7 +1093,7 @@ struct CompareBoard<A: View, B: View, C: View, D: View>: View {
             boards.append(("3-overlay-confirmed", "말풍선 오버레이 · C안(확정)",
                 "1차에서 고른 그대로입니다. 퀵인풋과 같은 표면을 쓰는 카드로, 말풍선 머리에 이름과 읽는 중 표시가 붙고 활동 칩은 카드 한 장의 줄이 됩니다. 줄바꿈·8줄 창·읽는 문장 강조는 production 레이아웃 그대로입니다.",
                 AnyView(StateBoard(scenes: OverlayScene.allCases, caption: \.caption) { OverlayStage(isProposal: true, scene: $0) })))
-            boards.append(("3-overlay-current", "말풍선 오버레이 · 현재", "비교용으로 둔 production 뷰입니다.",
+            boards.append(("3-overlay-current", "말풍선 오버레이 · 현재", "production 뷰입니다. C안을 적용한 뒤로는 위의 확정안과 같게 그려져야 합니다.",
                 AnyView(StateBoard(scenes: OverlayScene.allCases, caption: \.caption) { OverlayStage(isProposal: false, scene: $0) })))
             for board in boards {
                 for light in [false, true] {

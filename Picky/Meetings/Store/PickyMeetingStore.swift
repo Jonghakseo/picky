@@ -634,13 +634,13 @@ final class PickyMeetingStore: ObservableObject {
         return result.calendarEvents ?? PickyCalendarListing(state: .notConnected, events: [])
     }
 
-    /// Records a planned meeting on its own when it starts. The Host refuses it for a meeting that is not planned.
     /// Writes a planned meeting's briefing now and has it arrive as soon as it is written (the dock's, card's, and Hub's "브리핑 준비").
     /// Answers once the run starts: the meeting shows `briefingWriting` until it posts, and `briefingFailure` if it fails.
     func prepareBriefing(_ meetingID: String) async throws {
         _ = try await perform(.writeMeetingBriefing(meetingID, deliverAt: Date()))
     }
 
+    /// Records a planned meeting on its own when it starts. The Host refuses it for a meeting that is not planned.
     func setAutoRecord(_ meetingID: String, on: Bool) async throws -> PickyMeetingDetail {
         try Self.requireMeeting(try await perform(.setMeetingAutoRecord(meetingID, on: on)))
     }

@@ -94,7 +94,18 @@ let package = Package(
                 "PickyGrammarSQL",
                 "PickyGrammarVue",
             ],
-            resources: [.copy("Queries")]
+            resources: [.copy("Queries")],
+            // Clients such as the swiftc render harnesses that import Picky
+            // must not need the tree-sitter modules, so the highlighter keeps
+            // its `@_implementationOnly` imports (`internal import` would make
+            // clients load them, since the package has no library evolution).
+            // This feature makes those imports safe: a tree-sitter type in the
+            // package's layout or public interface is a compile error, so the
+            // private type that stores them must stay `@_implementationOnly`.
+            // An unknown feature name is accepted silently: if PickySyntax's
+            // import warnings come back, look up this feature's replacement
+            // in the toolchain's `ImplementationOnlyDeprecated` note.
+            swiftSettings: [.enableExperimentalFeature("CheckImplementationOnly")]
         ),
     ]
 )

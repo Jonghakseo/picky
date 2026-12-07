@@ -567,12 +567,9 @@ private struct QuickInputHistoryCard: View {
         ) ?? 0
     }
 
-    // The three `onChange(of:perform:)` below are deprecated but stay: the new form reads the new view state, so the
-    // history would scroll to the new anchor instead of the previous one (docs/swift-concurrency.md).
-    @diagnose(DeprecatedDeclaration, as: ignored)
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: true) {
+            let history = ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 0) {
                     GeometryReader { geometry in
                         Color.clear.preference(
@@ -635,6 +632,19 @@ private struct QuickInputHistoryCard: View {
                 value: effectiveBackgroundMode
             )
             .onAppear { scrollToAnchor(proxy) }
+            scrollToAnchorOnChange(history, proxy: proxy)
+                .onPreferenceChange(QuickInputHistoryContentAboveKey.self) { isAbove in
+                    guard let isAbove, hasContentAboveViewport != isAbove else { return }
+                    withoutAnimation { hasContentAboveViewport = isAbove }
+                }
+        }
+    }
+
+    // The three `onChange(of:perform:)` below are deprecated but stay: the new form reads the new view state, so the
+    // history would scroll to the new anchor instead of the previous one (docs/swift-concurrency.md).
+    @diagnose(DeprecatedDeclaration, as: ignored)
+    private func scrollToAnchorOnChange(_ content: some View, proxy: ScrollViewProxy) -> some View {
+        content
             .onChange(of: viewModel.presentationID) { _ in
                 scrollToAnchor(proxy)
             }
@@ -645,11 +655,6 @@ private struct QuickInputHistoryCard: View {
             .onChange(of: anchorItemID) { _ in
                 scrollToAnchor(proxy)
             }
-            .onPreferenceChange(QuickInputHistoryContentAboveKey.self) { isAbove in
-                guard let isAbove, hasContentAboveViewport != isAbove else { return }
-                withoutAnimation { hasContentAboveViewport = isAbove }
-            }
-        }
     }
 
     @ViewBuilder

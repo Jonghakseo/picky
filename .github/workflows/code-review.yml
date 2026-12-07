@@ -1,0 +1,148 @@
+# AI code review for pull requests.
+#
+# Runs the private action Jonghakseo/code-review-action once when a pull request
+# is opened or leaves draft. Pushes do not start a review. Ask for another pass
+# with a PR comment:
+#   /review        re-review: checks the earlier findings, then the new changes
+#   /review full   review everything again from the start
+# Only the repository owner, organization members, and collaborators can ask.
+# The review itself is written in Korean.
+#
+# Two jobs keep the permissions apart:
+# - review:  gets the model credential and a read-only GitHub token.
+# - publish: gets a write token and no model credential. It validates the review
+#            job's result (an artifact) and posts one review. When the review was
+#            skipped for size, or skipped after `/review`, it posts one comment
+#            that says so instead.
+#
+# Settings are optional. They live in .github/code-review/config.yml and are read
+# from the PR's base branch, never from the PR itself. Setup, settings, and
+# troubleshooting are in docs/guide/ of the action repository.
+#
+# The action is used at its main branch while it is being tested here. All three
+# action steps must use the same ref. Secret: CLAUDE_CODE_OAUTH_TOKEN
+# (`claude setup-token`). A profile whose credential is empty is skipped.
+
+name: AI code review
+
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+# Nothing at workflow level. Each job gets only what it needs.
+permissions: {}
+
+jobs:
+  review:
+    name: Review
+    # pull_request: drafts are not reviewed.
+    # issue_comment: only a comment on a PR that starts with `/review`, written by
+    # the repository owner, an organization member, or a collaborator. An
+    # issue_comment workflow runs from the default branch and receives secrets,
+    # so this check keeps other people from spending the subscription.
+    # "OWNER", "MEMBER", and "COLLABORATOR" are GitHub's author_association values.
+    if: >-
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       startsWith(github.event.comment.body, '/review') &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    # One review per PR. At job level on purpose: at workflow level any PR comment
+    # (issue_comment fires for every comment) would cancel a review in progress.
+    concurrency:
+      group: code-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read # check out the repository, read settings from the base branch
+      pull-requests: read # PR data, changed files, this bot's earlier reviews
+    outputs:
+      publish: ${{ steps.review.outputs.publish }}
+      # Whether the publish job should tell the PR that the review was skipped, and why.
+      skip-reason: ${{ steps.prepare.outputs.skip-reason }}
+      announce-skip: ${{ steps.prepare.outputs.announce-skip }}
+    steps:
+      # The PR head commit.
+      # - fetch-depth: 0 gives the merge base and the base branch's settings.
+      # - persist-credentials: false keeps the token out of .git/config, because
+      #   the agents read repository files. The prepare step fails if it is there.
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number || github.event.issue.number }}/head
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Do not add steps to this job that run the PR's code (dependency install,
+      # build, scripts). They would hand this job's secrets and the review data to
+      # the PR. The reviewers need no dependencies.
+
+      # Opens user namespaces for the agents' read-only sandbox (AppArmor blocks
+      # them on hosted Ubuntu 24.04). Codex profiles and `exec: sandboxed`
+      # reviewers need it. The runner is discarded after the job.
+      - name: Prepare sandbox
+        run: |
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - id: prepare
+        uses: Jonghakseo/code-review-action/actions/prepare@main
+        with:
+          mode: ${{ startsWith(github.event.comment.body, '/review full') && 'full' || 'auto' }}
+
+      - id: review
+        if: steps.prepare.outputs.run == 'true'
+        uses: Jonghakseo/code-review-action/actions/review@main
+        # Model credentials are given as this step's environment only, never as inputs.
+        # The default chain is claude, codex, claude-api, codex-api.
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+
+      # Hands the result to the publish job. Uploaded even when part of the review
+      # failed, so the report and what did finish are kept.
+      - if: always() && steps.prepare.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: code-review-result
+          path: ${{ steps.prepare.outputs.result-dir }}
+          if-no-files-found: ignore
+          retention-days: 14
+          # A re-run of a failed job finds an artifact of the same name.
+          overwrite: true
+
+  publish:
+    name: Publish
+    needs: review
+    # Runs when there is a result to post, or a skip to announce.
+    if: needs.review.outputs.publish == 'true' || needs.review.outputs.announce-skip == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Two publishes at once would delete each other's pending review, so they run
+    # one at a time for a PR. A publish in progress is never cancelled: stopping
+    # it midway leaves a pending review behind.
+    concurrency:
+      group: code-review-publish-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: false
+    # No model credential here, and no checkout: settings come from the base
+    # branch through the API.
+    permissions:
+      pull-requests: write # the review, replies, and skip notices
+      # Needed to resolve the threads of finished findings. GitHub refuses that
+      # with pull-requests: write alone.
+      contents: write
+    steps:
+      # A skip notice has no result to download.
+      - if: needs.review.outputs.publish == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: code-review-result
+          path: ${{ runner.temp }}/code-review-result
+
+      - uses: Jonghakseo/code-review-action/actions/publish@main
+        with:
+          # When not empty, posts one comment saying the review was skipped
+          # instead of a review. result-dir is not used then.
+          skip-reason: ${{ needs.review.outputs.announce-skip == 'true' && needs.review.outputs.skip-reason || '' }}
+          result-dir: ${{ runner.temp }}/code-review-result

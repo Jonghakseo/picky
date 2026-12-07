@@ -1,0 +1,62 @@
+# Environment check for the AI code review (code-review.yml).
+#
+# Run by hand: Actions tab > AI code review doctor > Run workflow, or
+#   gh workflow run code-review-doctor.yml                    no model calls
+#   gh workflow run code-review-doctor.yml -f live=true       also sends real requests
+#   gh workflow run code-review-doctor.yml -f pr-number=123   also checks posting on that PR
+# It checks the install, the checkout, the settings, the reviewer definitions, the
+# model credentials, and the token, and writes a table to the job summary. The job
+# fails when any check fails. Run it after changing the secrets or the settings.
+#
+# It reads the settings of the checked-out tree (the branch it is run on), not of
+# a PR's base branch. Give it the same secrets as the review step of code-review.yml.
+
+name: AI code review doctor
+
+on:
+  workflow_dispatch:
+    inputs:
+      live:
+        description: Send a short real request per profile (uses a little of the subscription)
+        type: boolean
+        default: false
+      pr-number:
+        description: PR number to check posting on. Creates a pending review and deletes it (empty skips)
+        type: string
+        default: ""
+
+# Nothing at workflow level. The job gets only what it needs.
+permissions: {}
+
+jobs:
+  doctor:
+    name: Doctor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out the repository
+      # Used only with pr-number, to create a pending review on that PR and delete it.
+      # This job also calls the model (live), but it sends fixed short requests with
+      # no PR content, and the agent process never receives the GitHub token.
+      pull-requests: write
+    steps:
+      # Same options as the review job. The check fails on a shallow history or
+      # on credentials left in .git/config.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Same step as in code-review.yml.
+      - name: Prepare sandbox
+        run: |
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - uses: Jonghakseo/code-review-action/actions/doctor@main
+        with:
+          live: ${{ inputs.live }}
+          pr-number: ${{ inputs.pr-number }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}

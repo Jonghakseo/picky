@@ -10,11 +10,20 @@ export const MAIN_DIRECT_WORK_EXTENSION_NAME = "picky-main-direct-work";
  *
  * The reminder is appended to a tool result, so it is stored with the conversation and stays where it was
  * written: later requests read the same text at the same place, and the prompt cache is kept. Calls a Task could
- * not make are not counted (`isDelegableMainToolCall`). Creating a Task starts the count again, since the work
- * left the main agent at that point.
+ * not make are not counted (`isDelegableMainToolCall`). Handing work to a Task (a create, revise, or resume that
+ * succeeded) starts the count again, since the work left the main agent at that point; looking at Tasks (list,
+ * detail), stopping one, or a call that failed hands nothing over and leaves the count as it was.
  *
  * `taskAvailable` is read per result: with the Task tool turned off in settings there is nothing to hand to.
  */
+/** The Task actions that give a worker work to do; `create` is the default when no action is given. */
+const HAND_OFF_ACTIONS = new Set(["create", "revise", "resume"]);
+
+function handsWorkToTask(input: Record<string, unknown>): boolean {
+  const action = input.action ?? "create";
+  return typeof action === "string" && HAND_OFF_ACTIONS.has(action);
+}
+
 export function createMainDirectWorkExtension(taskAvailable: () => boolean): InlineExtension {
   return {
     name: MAIN_DIRECT_WORK_EXTENSION_NAME,
@@ -28,7 +37,7 @@ export function createMainDirectWorkExtension(taskAvailable: () => boolean): Inl
         // Calls a tool issued (a codemode script) belong to the one call the model made.
         if (event.parentToolCallId !== undefined) return undefined;
         if (event.toolName === MAIN_TASK_TOOL) {
-          count = 0;
+          if (!event.isError && handsWorkToTask(event.input)) count = 0;
           return undefined;
         }
         if (!taskAvailable() || !isDelegableMainToolCall(event.toolName, event.input)) return undefined;

@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { HubStatisticsService, type HubStatisticsSnapshot } from "../agentd/src/application/hub-statistics-service.js";
 import { PickyAgentSessionSchema, PickyMainAgentStateSchema } from "../agentd/src/protocol.js";
+import { estimateUsageCostUsd } from "../agentd/src/runtime/usage-cost-estimator.js";
 
 const DEFAULT_OUTPUT = "/private/tmp/picky-dashboard-audit/live-statistics.json";
 const DEFAULT_SOURCE = join(homedir(), "Library", "Application Support", "Picky");
@@ -85,7 +86,7 @@ async function main(): Promise<void> {
   try {
     const projection = new LiveStatisticsProjection(source, temporaryRoot, counts);
     await projection.copyInputs();
-    const snapshot = await new HubStatisticsService(temporaryRoot).snapshot();
+    const snapshot = await new HubStatisticsService(temporaryRoot, { estimateCostUsd: estimateUsageCostUsd }).snapshot();
     // The service may write a derived usage cache, but only under this root.
     // Remove it before publishing either artifact so the provenance claim is
     // true even if a later output write fails.

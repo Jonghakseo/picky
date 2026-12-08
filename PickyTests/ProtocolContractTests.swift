@@ -438,10 +438,13 @@ struct ProtocolContractTests {
         #expect(sample.cacheReadTokens == 15)
         #expect(sample.cacheWriteTokens == 5)
         #expect(sample.owner == .pickle)
+        #expect(sample.costUsd == 0.0125)
+        #expect(result.snapshot?.recentUsageSamples.first?.costUsd == 0.002)
 
         let legacy = Data(#"{"day":"2026-09-01","provider":"anthropic","model":"m","inputTokens":1,"outputTokens":2,"cacheTokens":3}"#.utf8)
         let unsplit = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyHubUsageSample.self, from: legacy)
         #expect(unsplit.cacheUsage == nil)
+        #expect(unsplit.costUsd == nil)
     }
 
     @Test func decodesArtifactWithRawBacktickURL() throws {

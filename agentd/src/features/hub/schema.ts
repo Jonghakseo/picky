@@ -67,6 +67,8 @@ const PickyHubUsageSampleSchema = z.object({
   // Parts of cacheTokens. Omitted for history recorded before the split.
   cacheReadTokens: z.number().int().nonnegative().optional(),
   cacheWriteTokens: z.number().int().nonnegative().optional(),
+  // API list-price estimate in US dollars, not a charge. Older daemons and unpriced models omit it.
+  costUsd: z.number().nonnegative().optional(),
 });
 const PickyHubRecentUsageSampleSchema = z.object({
   /** Start of the UTC hour. */
@@ -80,6 +82,7 @@ const PickyHubRecentUsageSampleSchema = z.object({
   cacheTokens: z.number().int().nonnegative(),
   cacheReadTokens: z.number().int().nonnegative(),
   cacheWriteTokens: z.number().int().nonnegative(),
+  costUsd: z.number().nonnegative().optional(),
 });
 export const PickyHubStatisticsSnapshotSchema = z.object({
   generatedAt: isoTimestamp,

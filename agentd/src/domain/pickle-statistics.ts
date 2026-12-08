@@ -60,6 +60,8 @@ export interface PickleRecentUsageSample {
   cacheTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** API list-price estimate in US dollars; see `PickleUsageSample.costUsd`. */
+  costUsd?: number;
 }
 
 export interface OwnedPiUsageEntry {
@@ -86,6 +88,12 @@ export interface PickleUsageSample {
    */
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
+  /**
+   * What these tokens would cost at the API list price, in US dollars: the cost Pi recorded with each reply, or the
+   * model's price when a reply has none. Subscription use is not billed this way, so it is an estimate, never a charge.
+   * Absent when no reply in the sample had a known price, and from history recorded before costs were kept.
+   */
+  costUsd?: number;
 }
 
 /** An assistant entry's Pi JSONL ID is stable when Pi forks a transcript. */
@@ -98,7 +106,22 @@ export interface PiUsageEntry {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** `usage.cost.total` as Pi recorded it with the reply, in US dollars. Absent when the reply carried none. */
+  costUsd?: number;
 }
+
+/** Tokens of one reply or one sample, as a price estimate reads them. */
+export interface UsageCostInput {
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
+
+/** US dollars at the model's API list price, or `undefined` for a model whose price is unknown. */
+export type UsageCostEstimator = (usage: UsageCostInput) => number | undefined;
 
 const REVIEW_AGENT_PATTERN = /review|verif|challeng|audit|critic/i;
 const AGENT_WORK_MESSAGE_KINDS = new Set<PickySessionMessage["kind"]>([
@@ -226,7 +249,39 @@ export function usageSampleTokens(sample: Pick<PickleUsageSample, "inputTokens" 
   return sample.inputTokens + sample.outputTokens + sample.cacheTokens;
 }
 
-export function aggregateUsageSamples(entries: readonly PiUsageEntry[], project: string | undefined): PickleUsageSample[] {
+/** The recorded cost of a reply, or the model's list price for it. */
+export function entryCostUsd(entry: PiUsageEntry, estimate?: UsageCostEstimator): number | undefined {
+  return entry.costUsd ?? estimate?.(entry);
+}
+
+/**
+ * A sample without a cost (history from before costs were kept) priced at its model's list price. History without
+ * the cache split counts every cached token as a read, the cheaper side, so the estimate never runs high.
+ */
+export function withEstimatedCost<T extends PickleUsageSample>(sample: T, estimate: UsageCostEstimator | undefined): T {
+  if (sample.costUsd !== undefined || !estimate) return sample;
+  const costUsd = estimate({
+    provider: sample.provider,
+    model: sample.model,
+    inputTokens: sample.inputTokens,
+    outputTokens: sample.outputTokens,
+    cacheReadTokens: sample.cacheReadTokens ?? sample.cacheTokens,
+    cacheWriteTokens: sample.cacheWriteTokens ?? 0,
+  });
+  return costUsd === undefined ? sample : { ...sample, costUsd };
+}
+
+function addCost(target: { costUsd?: number }, cost: number | undefined): void {
+  // A negative or infinite cost would make the stored history unreadable.
+  if (cost === undefined || !Number.isFinite(cost) || cost < 0) return;
+  target.costUsd = (target.costUsd ?? 0) + cost;
+}
+
+export function aggregateUsageSamples(
+  entries: readonly PiUsageEntry[],
+  project: string | undefined,
+  estimate?: UsageCostEstimator,
+): PickleUsageSample[] {
   const totals = new Map<string, PickleUsageSample>();
   for (const entry of entries) {
     const day = localDay(entry.timestamp);
@@ -249,6 +304,7 @@ export function aggregateUsageSamples(entries: readonly PiUsageEntry[], project:
     current.cacheTokens += entry.cacheReadTokens + entry.cacheWriteTokens;
     current.cacheReadTokens = (current.cacheReadTokens ?? 0) + entry.cacheReadTokens;
     current.cacheWriteTokens = (current.cacheWriteTokens ?? 0) + entry.cacheWriteTokens;
+    addCost(current, entryCostUsd(entry, estimate));
     totals.set(key, current);
   }
   return sortedUsageSamples(totals.values());
@@ -279,6 +335,7 @@ export function mergeUsageSamples(samples: readonly PickleUsageSample[]): Pickle
       current.cacheReadTokens = (current.cacheReadTokens ?? 0) + (sample.cacheReadTokens ?? 0);
       current.cacheWriteTokens = (current.cacheWriteTokens ?? 0) + (sample.cacheWriteTokens ?? 0);
     }
+    addCost(current, sample.costUsd);
     totals.set(key, current);
   }
   return sortedUsageSamples(totals.values());
@@ -288,7 +345,11 @@ const HOUR_MS = 60 * 60 * 1000;
 export const RECENT_USAGE_WINDOW_MS = 24 * HOUR_MS;
 
 /** Sums entries from the last 24 hours (up to `nowMs`) by UTC hour, provider, model, project, and owner. */
-export function aggregateRecentUsageSamples(entries: readonly OwnedPiUsageEntry[], nowMs: number): PickleRecentUsageSample[] {
+export function aggregateRecentUsageSamples(
+  entries: readonly OwnedPiUsageEntry[],
+  nowMs: number,
+  estimate?: UsageCostEstimator,
+): PickleRecentUsageSample[] {
   const cutoff = nowMs - RECENT_USAGE_WINDOW_MS;
   const totals = new Map<string, PickleRecentUsageSample>();
   for (const { entry, owner, project } of entries) {
@@ -313,6 +374,7 @@ export function aggregateRecentUsageSamples(entries: readonly OwnedPiUsageEntry[
     current.cacheTokens += entry.cacheReadTokens + entry.cacheWriteTokens;
     current.cacheReadTokens += entry.cacheReadTokens;
     current.cacheWriteTokens += entry.cacheWriteTokens;
+    addCost(current, entryCostUsd(entry, estimate));
     totals.set(key, current);
   }
   return [...totals.values()].sort((lhs, rhs) => (

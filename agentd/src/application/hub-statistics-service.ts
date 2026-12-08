@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import type { Dirent } from "node:fs";
-import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -21,6 +21,8 @@ import {
   type PickleUsageOwner,
   type PickleUsageSample,
   type PiUsageEntry,
+  type UsageCostEstimator,
+  withEstimatedCost,
 } from "../domain/pickle-statistics.js";
 import { logAgentd } from "../local-log.js";
 import { MEETING_TASKS_DIRECTORY, SCHEDULED_TASKS_DIRECTORY } from "../domain/task-record.js";
@@ -78,6 +80,8 @@ export interface HubStatisticsServiceOptions {
    * Missing directories count as none. Defaults to none, so a test never reads the developer's own runs.
    */
   cronAgentDirs?: readonly string[];
+  /** The API list price of usage whose reply recorded no cost. Without it such usage has no cost. */
+  estimateCostUsd?: UsageCostEstimator;
   now?: () => number;
 }
 
@@ -130,7 +134,9 @@ const MAX_PI_USAGE_CACHE_ENTRIES = 64;
 /** Cron runs are read while their transcript changed this recently; older ones are already in history or past any view. */
 const CRON_TRANSCRIPT_WINDOW_MS = 40 * 24 * 60 * 60 * 1000;
 const CRON_TRANSCRIPT_SUFFIX = ".session.jsonl";
-const PI_USAGE_DERIVED_CACHE_VERSION = "v1";
+/** v2 keeps each reply's recorded cost; v1 records lacked it, so they are read again once and their folder removed. */
+const PI_USAGE_DERIVED_CACHE_VERSION = "v2";
+const RETIRED_PI_USAGE_DERIVED_CACHE_VERSIONS = ["v1"];
 const PI_USAGE_DERIVED_RECORD_KEYS = new Set(["version", "sourcePath", "mtimeMs", "size", "entries"]);
 
 export class HubStatisticsService implements HubStatisticsServiceLike {
@@ -142,7 +148,9 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
   private readonly parsePiUsage: (filePath: string) => Promise<PiUsageEntry[]>;
   private readonly fileSystem: HubStatisticsFileSystem;
   private readonly cronAgentDirs: readonly string[];
+  private readonly estimateCostUsd: UsageCostEstimator | undefined;
   private readonly now: () => number;
+  private retiredDerivedCachesRemoved = false;
   /** Insertion order is LRU order, with the oldest entry first. */
   private readonly piUsageCache = new Map<string, CachedPiSessionUsage>();
   private readonly piUsageReads = new Map<string, Promise<PiUsageEntry[]>>();
@@ -161,6 +169,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     this.parsePiUsage = options.parsePiUsageJsonl ?? parsePiUsageJsonl;
     this.fileSystem = options.fileSystem ?? { readFile, unlink };
     this.cronAgentDirs = [...new Set((options.cronAgentDirs ?? []).map((dir) => resolve(dir)))];
+    this.estimateCostUsd = options.estimateCostUsd;
     this.now = options.now ?? Date.now;
   }
 
@@ -177,7 +186,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
         seenMessageIds.add(entry.messageId);
         return true;
       });
-      live.set(filePath, aggregateUsageSamples(entries, TASK_PROJECT));
+      live.set(filePath, aggregateUsageSamples(entries, TASK_PROJECT, this.estimateCostUsd));
     }
     await this.enqueueHistoryPersistence(async () => {
       const { history, serialized } = await this.readHistory();
@@ -317,18 +326,19 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
       })),
     ].sort((lhs, rhs) => rhs.lastActivityAt.localeCompare(lhs.lastActivityAt));
     // Pickle usage comes from history so archived and deleted Pickles still count.
+    // History from before costs were kept is priced at its model's list price.
     const usageSamples = mergeUsageSamples([
       ...Object.values(merged.history.mainUsage ?? {}).flat().map((sample) => ({ ...sample, owner: "main" as const })),
       ...Object.values(merged.history.usage).flat().map((sample) => ({ ...sample, owner: "pickle" as const })),
       ...recordedOtherUsageSamples(merged.history, "task").map((sample) => ({ ...sample, owner: "task" as const })),
       ...recordedOtherUsageSamples(merged.history, "cron").map((sample) => ({ ...sample, owner: "cron" as const })),
       ...usage.memoryCleanup.map((sample) => ({ ...sample, owner: "memoryCleanup" as const })),
-    ]);
+    ].map((sample) => withEstimatedCost(sample, this.estimateCostUsd)));
     return {
       generatedAt: new Date(nowMs).toISOString(),
       records,
       usageSamples,
-      recentUsageSamples: aggregateRecentUsageSamples(usage.entries, nowMs),
+      recentUsageSamples: aggregateRecentUsageSamples(usage.entries, nowMs, this.estimateCostUsd),
       // Only Pickles still on disk can be classified.
       pendingClassificationCount: records.filter((record) => liveIds.has(record.id) && record.category === "unclassified").length,
       classificationEnabled,
@@ -477,7 +487,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
           loaded.entries.push({ entry, owner: source.kind, ...(source.project ? { project: source.project } : {}) });
         }
         if (source.previousMain) continue;
-        const sourceSamples = aggregateUsageSamples(uniqueEntries, source.project);
+        const sourceSamples = aggregateUsageSamples(uniqueEntries, source.project, this.estimateCostUsd);
         switch (source.kind) {
           case "pickle":
             loaded.samplesBySession.set(source.sessionId!, [...(loaded.samplesBySession.get(source.sessionId!) ?? []), ...sourceSamples]);
@@ -669,6 +679,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
   }
 
   private async pruneMissingPiUsageDerivedRecords(): Promise<void> {
+    await this.removeRetiredPiUsageDerivedCaches();
     let entries: Dirent<string>[];
     try {
       entries = await readdir(this.piUsageDerivedCacheDirectory, { withFileTypes: true, encoding: "utf8" });
@@ -692,6 +703,17 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
           await this.removeMissingPiUsageDerived(record.sourcePath);
         }
       }
+    }
+  }
+
+  private async removeRetiredPiUsageDerivedCaches(): Promise<void> {
+    if (this.retiredDerivedCachesRemoved) return;
+    this.retiredDerivedCachesRemoved = true;
+    for (const version of RETIRED_PI_USAGE_DERIVED_CACHE_VERSIONS) {
+      const directory = join(this.appSupportDir, "Statistics", "pi-usage-cache", version);
+      await rm(directory, { recursive: true, force: true }).catch((error: unknown) => {
+        logAgentd("hub statistics retired Pi usage cache removal skipped", { path: directory, error: messageOf(error) });
+      });
     }
   }
 
@@ -779,6 +801,7 @@ function usageEntryFields(
   model: string,
   usage: Record<string, unknown>,
 ): PiUsageEntry {
+  const costUsd = recordedCostUsd(usage.cost);
   return {
     messageId,
     timestamp,
@@ -788,7 +811,15 @@ function usageEntryFields(
     outputTokens: numberValue(usage.output),
     cacheReadTokens: numberValue(usage.cacheRead),
     cacheWriteTokens: numberValue(usage.cacheWrite),
+    ...(costUsd === undefined ? {} : { costUsd }),
   };
+}
+
+/** Pi's `usage.cost.total`, in US dollars. A missing, negative, or non-numeric total counts as unrecorded. */
+function recordedCostUsd(cost: unknown): number | undefined {
+  if (!isRecord(cost)) return undefined;
+  const total = cost.total;
+  return typeof total === "number" && Number.isFinite(total) && total >= 0 ? total : undefined;
 }
 
 async function directoryEntries(directory: string): Promise<Dirent<string>[]> {
@@ -857,7 +888,12 @@ function isPiUsageEntry(value: unknown): value is PiUsageEntry {
     && typeof value.cacheReadTokens === "number"
     && Number.isFinite(value.cacheReadTokens)
     && typeof value.cacheWriteTokens === "number"
-    && Number.isFinite(value.cacheWriteTokens);
+    && Number.isFinite(value.cacheWriteTokens)
+    && isOptionalCost(value.costUsd);
+}
+
+function isOptionalCost(value: unknown): boolean {
+  return value === undefined || (typeof value === "number" && Number.isFinite(value) && value >= 0);
 }
 
 function isClassifications(value: unknown): value is PickleClassifications {

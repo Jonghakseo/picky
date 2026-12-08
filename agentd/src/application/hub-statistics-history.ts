@@ -65,6 +65,8 @@ const HistoryUsageSchema = z.object({
   // Written since the cache hit rate shipped; older history omits both.
   cacheReadTokens: nonnegativeInt.optional(),
   cacheWriteTokens: nonnegativeInt.optional(),
+  // API list-price estimate in US dollars. History written before costs were kept omits it.
+  costUsd: z.number().nonnegative().finite().optional(),
 });
 const HistorySchema = z.object({
   version: z.literal(1),

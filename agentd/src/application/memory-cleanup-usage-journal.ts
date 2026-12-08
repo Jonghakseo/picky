@@ -12,6 +12,8 @@ export interface MemoryCleanupUsage {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** What Pi priced the reply at, in US dollars (`usage.cost.total`). */
+  costUsd?: number;
 }
 
 export function memoryCleanupUsageJournalPath(appSupportDir: string): string {
@@ -32,7 +34,13 @@ export function memoryCleanupUsageRecorder(journalPath: string): (usage: MemoryC
         role: "assistant",
         provider: usage.provider,
         model: usage.model,
-        usage: { input: usage.inputTokens, output: usage.outputTokens, cacheRead: usage.cacheReadTokens, cacheWrite: usage.cacheWriteTokens },
+        usage: {
+          input: usage.inputTokens,
+          output: usage.outputTokens,
+          cacheRead: usage.cacheReadTokens,
+          cacheWrite: usage.cacheWriteTokens,
+          ...(usage.costUsd === undefined ? {} : { cost: { total: usage.costUsd } }),
+        },
       },
     });
     void mkdir(dirname(journalPath), { recursive: true })

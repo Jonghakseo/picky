@@ -224,6 +224,49 @@ struct PickyHubStatisticsAggregatorTests {
         #expect(PickyHubUsagePeriod.default == .month)
     }
 
+    @Test func estimatedCostAddsUpPerWindowOwnerAndDayAndStaysAbsentWithoutPrices() {
+        let now = date("2026-07-16T12:00:00Z")
+        func priced(_ day: String, model: String = "Sonnet", owner: PickyHubUsageOwner, cost: Double?) -> PickyHubUsageSample {
+            PickyHubUsageSample(
+                day: day, provider: "Anthropic", model: model, project: "picky",
+                inputTokens: 10, outputTokens: 0, cacheTokens: 0, owner: owner, costUsd: cost
+            )
+        }
+        let snapshot = PickyHubStatisticsSnapshot(generatedAt: now, records: [], usageSamples: [
+            priced("2026-07-16", owner: .pickle, cost: 9.37),
+            priced("2026-07-16", owner: .main, cost: 0.51),
+            priced("2026-07-14", owner: .pickle, cost: 1.00),
+            // A model without a known price adds tokens and no cost.
+            priced("2026-07-14", model: "Local", owner: .task, cost: nil),
+            // Outside the week.
+            priced("2026-07-01", owner: .pickle, cost: 100)
+        ], pendingClassificationCount: 0)
+
+        let week = PickyHubStatisticsAggregator.usageSummary(in: snapshot, usagePeriod: .week, now: now, calendar: calendar)
+        #expect(abs((week.costUsd ?? 0) - 10.88) < 0.000_1)
+        let days = PickyHubStatisticsAggregator.continuousDays(week.days, start: date("2026-07-10T00:00:00Z"), now: now, calendar: calendar)
+        #expect(abs((days.last?.costUsd ?? 0) - 9.88) < 0.000_1)
+        #expect(days.first { $0.day == "2026-07-15" }?.costUsd == nil)
+
+        let split = PickyHubStatisticsAggregator.usageOwnerSplit(in: snapshot, usagePeriod: .week, now: now, calendar: calendar)
+        let costs = Dictionary(uniqueKeysWithValues: split.segments.map { ($0.owner, $0.costUsd) })
+        #expect(abs(((costs[.pickle] ?? nil) ?? 0) - 10.37) < 0.000_1)
+        #expect(costs[.main] == 0.51)
+        #expect(costs[.task] == .some(nil))
+
+        let unpriced = PickyHubStatisticsSnapshot(generatedAt: now, records: [], usageSamples: [
+            usage(day: "2026-07-16", project: "picky", input: 5, output: 0, cache: 0)
+        ], pendingClassificationCount: 0)
+        #expect(PickyHubStatisticsAggregator.usageSummary(in: unpriced, usagePeriod: .week, now: now, calendar: calendar).costUsd == nil)
+    }
+
+    @Test func costFormatterShowsCentsUnderAHundredDollarsAndWholeDollarsAbove() {
+        #expect(PickyHubCostFormatter.string(0) == "$0.00")
+        #expect(PickyHubCostFormatter.string(0.001) == "<$0.01")
+        #expect(PickyHubCostFormatter.string(12.346) == "$12.35")
+        #expect(PickyHubCostFormatter.string(1_601.4) == "$1,601")
+    }
+
     @Test func cacheHitRateCountsOnlyUsageThatReportsCacheReadsAndWrites() {
         let now = date("2026-07-16T12:00:00Z")
         func sample(_ day: String, _ model: String, input: Int, read: Int?, write: Int?, cache: Int? = nil) -> PickyHubUsageSample {

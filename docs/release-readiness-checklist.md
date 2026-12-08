@@ -186,7 +186,7 @@
 
 - [x] **Claude Agent SDK 재배포 검토(P1).** `@anthropic-ai/claude-agent-sdk`와 `-darwin-arm64` 0.2.141은 독점 라이선스("All rights reserved")이고, 약 207MB 네이티브 `claude` 실행파일이 provider capsule로 앱에 들어간다. 재배포 가능 여부를 법무 판단으로 확정해야 한다. `d053f9253` (subagent 0.6.0으로 올려 SDK를 번들에서 제거, capsule 의존성은 `yaml`만 남음)
 - [ ] `standardwebhooks` 1.1.1의 라이선스 상충(package.json MIT, upstream LICENSE Apache-2.0). 고지에는 둘 다 적었다.
-- [ ] 출처 불명 자산 `Picky/Assets.xcassets/steve.jpg`(코드 참조 없음)의 번들 포함 여부와 권리 확인.
+- [x] 출처 불명 자산 `Picky/Assets.xcassets/steve.jpg`(코드 참조 없음). 저작권 있는 보도 사진이라 2026-12-08 저장소 공개 준비 때 삭제했다.
 - [ ] 서비스 로고(Figma, Slack, Claude 등)의 브랜드 가이드라인 준수 확인. 고지에는 상표 안내만 넣었다.
 - [ ] 의존성이 바뀌면 `THIRD_PARTY_NOTICES.md`와 `licenses/npm-packages.txt`를 다시 만드는 스크립트를 `scripts/`에 추가.
 - [ ] `Picky/PickyProcessRunner.swift`의 `readabilityHandler`가 EOF에서 분리되지 않는다. 자연 종료한 프로세스에서 핸들러가 계속 불릴 수 있다.

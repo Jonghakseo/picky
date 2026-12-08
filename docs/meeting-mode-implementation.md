@@ -112,7 +112,7 @@ final class PickyGroqAudioBudget { /* shared with dictation; persisted under the
 - 각 단위는 시작 전에 이 문서와 기획서 4.5~4.8, 5절, `AGENTS.md`를 읽는다. 앱을 실행하거나 재시작하지 않는다. push하지 않는다.
 - 커밋은 자기 브랜치에, `.agents/skills/picky-commit/SKILL.md` 형식(영어, Origin 문단)으로 한다. worktree에 의존성이 없으면 그 스킬의 symlink 절차를 따른다.
 - TS 검증: 자기 테스트 파일을 `pnpm --dir agentd exec vitest run <files>`로, 그리고 `pnpm --dir agentd exec tsc --noEmit`. 전체 suite는 메인 에이전트가 병합 뒤에 돌린다.
-- Swift 검증: 자기 worktree 전용 DerivedData(`mktemp -d /private/tmp/PickyMeeting<unit>DD.XXXXXX`)로 `xcodebuild build`와 자기 테스트만. 동시에 둘 이상의 Xcode 빌드가 돌지 않게 `/Users/orbitlab/Documents/picky/tools/meeting-spike/xcode-lock.sh <명령>`으로 감싼다. 끝나면 AGENTS.md대로 `lsregister -u -R` 뒤에 DerivedData를 지운다.
+- Swift 검증: 자기 worktree 전용 DerivedData(`mktemp -d /private/tmp/PickyMeeting<unit>DD.XXXXXX`)로 `xcodebuild build`와 자기 테스트만. 동시에 둘 이상의 Xcode 빌드가 돌지 않게 `~/Documents/picky/tools/meeting-spike/xcode-lock.sh <명령>`으로 감싼다. 끝나면 AGENTS.md대로 `lsregister -u -R` 뒤에 DerivedData를 지운다.
 - 행동 테스트만 쓴다(AGENTS.md "Behavior-focused validation"). Host 서비스는 4.7의 불변식(TLA+ 모델의 이름)을 테스트 이름으로 드러낸다.
 
 ## 6. 2차: 텍스트 대본, 메모, Apple 남은 부분, 폰에서 시작된 턴

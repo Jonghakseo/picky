@@ -174,7 +174,9 @@ function GroupSection({
         aria-expanded={!collapsed}
         aria-controls={membersId}
         aria-label={
-          t("remote.roomList.group.label", group.name, rooms.length) +
+          (rooms.length === 1
+            ? t("remote.roomList.group.label.one", group.name, rooms.length)
+            : t("remote.roomList.group.label.other", group.name, rooms.length)) +
           (attention > 0 ? `, ${t("dock.unread")}` : "") +
           (collapsed && running > 0 ? `, ${t("group.folder.accessibility.running", running)}` : "")
         }

@@ -16,7 +16,7 @@ export const PICKY_USER_GUIDE_SECTIONS = [
   "1. First launch and prerequisites",
   "2. Picky Hub",
   "3. Global shortcuts",
-  "4. Push-to-Talk voice input",
+  "4. Push to Talk voice input",
   "5. Quick Input text input",
   "6. Drawing screen highlights",
   "7. Pickle HUD and dock",

@@ -1,6 +1,6 @@
 # Runbook: Hub 가이드 만들고 검수받기
 
-Hub → **가이드 및 업데이트**에 들어가는 GIF·스크린샷 가이드를 제안하고, 만들고, 사용자 검수를 받아 커밋하는 절차다. 렌더 도구의 구조와 명령은 [tools/hub-guides/README.md](../tools/hub-guides/README.md)가 정본이고, 이 런북은 작업 순서와 검수 기준만 다룬다.
+Hub → **가이드**에 들어가는 GIF·스크린샷 가이드를 제안하고, 만들고, 사용자 검수를 받아 커밋하는 절차다. 렌더 도구의 구조와 명령은 [tools/hub-guides/README.md](../tools/hub-guides/README.md)가 정본이고, 이 런북은 작업 순서와 검수 기준만 다룬다.
 
 `voice`, `quick-input`, `ink-mark`, `pickle`, `results`와 `phone-access` 3단계의 정적 장면은 [제품 콘텐츠 렌더러](../tools/product-content/README.md)가 만든다. 이 장면은 `tools/product-content/render.sh`로 렌더하고 검수 후 `export.py --apply`로 반영한다. 기존 `render-hub-guides.sh`는 `.native` 단계를 검증·보존하며, 나머지 GIF와 PNG만 다시 만든다.
 

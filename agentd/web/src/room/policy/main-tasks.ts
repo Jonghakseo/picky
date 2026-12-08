@@ -23,16 +23,16 @@ export type MainTaskTone = "running" | "attention" | "done";
  * nothing to do in either, matching the Mac.
  */
 export const TASK_STATUS_KEY: Record<TaskDisplayState, string> = {
-  queued: "remote.room.tasks.status.queued",
-  evaluating: "remote.room.tasks.status.running",
-  running: "remote.room.tasks.status.running",
-  waiting: "remote.room.tasks.status.running",
-  stopping: "remote.room.tasks.status.stopping",
-  completed: "remote.room.tasks.status.completed",
-  failed: "remote.room.tasks.status.failed",
-  blocked: "remote.room.tasks.status.blocked",
-  cancelled: "remote.room.tasks.status.cancelled",
-  interrupted: "remote.room.tasks.status.interrupted",
+  queued: "hub.tasks.status.queued",
+  evaluating: "hub.tasks.status.working",
+  running: "hub.tasks.status.working",
+  waiting: "hub.tasks.status.working",
+  stopping: "hub.tasks.status.stopping",
+  completed: "hub.tasks.status.completed",
+  failed: "hub.tasks.status.failed",
+  blocked: "hub.tasks.status.blocked",
+  cancelled: "hub.tasks.status.cancelled",
+  interrupted: "hub.tasks.status.interrupted",
   handedOff: "hub.tasks.status.handedOff",
 };
 

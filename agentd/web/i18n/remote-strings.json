@@ -8,7 +8,8 @@
 
   "remote.roomList.newPickle": { "ko": "새 피클", "en": "New Pickle" },
   "remote.wide.empty.title": { "ko": "대화를 골라 주세요", "en": "Choose a conversation" },
-  "remote.roomList.group.label": { "ko": "%1$@ 그룹, 피클 %2$lld개", "en": "%1$@ group, %2$lld Pickles" },
+  "remote.roomList.group.label.one": { "ko": "%1$@ 그룹, 피클 %2$lld개", "en": "%1$@ group, %2$lld Pickle" },
+  "remote.roomList.group.label.other": { "ko": "%1$@ 그룹, 피클 %2$lld개", "en": "%1$@ group, %2$lld Pickles" },
   "remote.roomList.pinned": { "ko": "고정됨", "en": "Pinned" },
   "remote.roomList.empty.title": { "ko": "아직 피클이 없어요", "en": "No Pickles yet" },
 
@@ -23,7 +24,7 @@
   "remote.connection.reconnecting": { "ko": "다시 연결하는 중이에요", "en": "Reconnecting" },
   "remote.connection.savedCopy": { "ko": "마지막으로 받은 내용 · %@", "en": "Last received · %@" },
   "remote.loading": { "ko": "불러오는 중", "en": "Loading" },
-  "remote.time.justNow": { "ko": "조금 전", "en": "Just now" },
+  "remote.time.justNow": { "ko": "방금", "en": "Just now" },
   "remote.time.minutesAgo": { "ko": "%lld분 전", "en": "%lld min ago" },
   "remote.time.hoursAgo": { "ko": "%lld시간 전", "en": "%lld hr ago" },
   "remote.time.yesterday": { "ko": "어제", "en": "Yesterday" },
@@ -36,7 +37,7 @@
   "remote.install.why": { "ko": "홈 화면 앱은 Safari와 로그인이 따로예요. 여기서 연결해도 홈 화면 앱에서는 다시 연결해야 해요", "en": "A Home Screen app keeps its own login, separate from Safari. Pairing here would not carry over." },
   "remote.install.continueAnyway": { "ko": "이 브라우저에서 연결", "en": "Pair in this browser" },
 
-  "remote.pair.title": { "ko": "이 폰 연결하기", "en": "Connect this phone" },
+  "remote.pair.title": { "ko": "이 기기 연결하기", "en": "Connect this device" },
   "remote.pair.body": { "ko": "Mac의 Picky Hub에서 웹 접속 > 기기 연결을 열고, 뜬 QR을 찍거나 코드를 입력해 주세요", "en": "On your Mac, open Web access > Connect a device in Picky Hub, then scan the QR or enter the code" },
   "remote.pair.scan.start": { "ko": "QR 찍기", "en": "Scan QR" },
   "remote.pair.scan.stop": { "ko": "카메라 끄기", "en": "Stop camera" },
@@ -49,7 +50,7 @@
   "remote.pair.error.locked": { "ko": "시도가 너무 많아요. 15분 뒤에 다시 해 주세요", "en": "Too many tries. Try again in 15 minutes." },
   "remote.pair.error.macOffline": { "ko": "Mac이 연결되어 있지 않아요. Mac에서 Picky를 열어 주세요", "en": "Your Mac isn't connected. Open Picky on your Mac." },
   "remote.pair.error.failed": { "ko": "연결하지 못했어요. 잠시 뒤 다시 해 주세요", "en": "Couldn't connect. Try again in a moment." },
-  "remote.pair.camera.denied": { "ko": "카메라를 쓸 수 없어요. 코드를 입력해 주세요", "en": "Camera access is off. Enter the code instead." },
+  "remote.pair.camera.denied": { "ko": "카메라 접근이 꺼져 있어요. 코드를 입력해 주세요", "en": "Camera access is off. Enter the code instead." },
   "remote.pair.camera.unavailable": { "ko": "이 기기에서는 카메라를 열 수 없어요. 코드를 입력해 주세요", "en": "The camera isn't available here. Enter the code instead." },
 
   "remote.revoked.title": { "ko": "이 기기의 연결이 해제됐어요", "en": "This device was disconnected" },
@@ -58,7 +59,7 @@
   "remote.settings.title": { "ko": "설정", "en": "Settings" },
   "remote.settings.device.section": { "ko": "이 기기", "en": "This device" },
   "remote.settings.device.name": { "ko": "기기 이름", "en": "Device name" },
-  "remote.settings.version": { "ko": "앱 버전", "en": "App version" },
+  "remote.settings.version": { "ko": "웹 앱 빌드", "en": "Web app build" },
   "remote.settings.notifications.section": { "ko": "알림", "en": "Notifications" },
   "remote.settings.notifications.label": { "ko": "피클 알림", "en": "Pickle notifications" },
   "remote.settings.notifications.turnOn": { "ko": "받기", "en": "Turn on" },

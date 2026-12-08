@@ -12,7 +12,7 @@ This document describes the current user-facing behavior: menu bar usage, shortc
 
 Picky is menu-bar-first. On launch, click the Picky icon in the macOS menu bar to open Picky Hub, its regular macOS workspace window. Picky appears in the Dock and app switcher only while that Hub window is open.
 
-Picky runs on Apple Silicon Macs with macOS 14.2 or later. Intel Macs are not supported.
+Picky runs on Apple silicon Macs with macOS 14.2 or later. Intel Macs are not supported.
 
 A new install opens a dedicated setup screen with three steps: connect an AI account, grant permissions, and try a first request. Setup connects a ChatGPT Plus or Pro account or a Claude Pro or Max account; you sign in to that service in your browser and do not need a separate Picky account. If the browser cannot finish the ChatGPT sign-in, choose **Sign in to ChatGPT with a code**. After an account connects, setup separately checks that a usable model is available; **Check again** repeats that check. A successful model check does not guarantee remaining subscription quota. Settings and Help remain available during setup.
 
@@ -25,7 +25,7 @@ Required items:
 | Item | Why Picky needs it |
 | --- | --- |
 | Microphone | Captures Push to Talk voice input, and your side of a recorded meeting. |
-| Accessibility | Enables global shortcuts, capture interactions, and operating an app when you ask Picky to (shown as **Device Control and Data Access** in System Settings on macOS 27; setup uses the name your Mac shows). |
+| Accessibility | Enables global shortcuts, capture interactions, and operating an app when you ask Picky to (shown as **Device Control and Data Access** in System Settings on macOS 27 and later; setup uses the name your Mac shows). |
 | Screen Recording | Captures screenshots for context, and the other side's audio when you record a meeting (shown as **Screen & System Audio Recording** in System Settings on macOS 15 and later). |
 | Screen content | Confirms Picky can read the screen. The row stays visible but becomes actionable only after Screen Recording is granted. |
 | Apple Speech Recognition | Required while Apple Speech, the default transcription provider, is selected, and for meeting transcription on this Mac (the live transcript while recording always uses it). Other providers do not require this permission. |
@@ -54,7 +54,7 @@ Hub behavior:
 
 Hub has thirteen pages. The Picky wordmark at the top of the sidebar opens **Dashboard**; the other twelve are sidebar rows, listed here in sidebar order:
 
-- **Dashboard**: what needs you and what is coming, on one page. An update card appears when a new Picky version is ready, and a card with the cause and a way out (usually **Try again**) appears when Picky's local service cannot start (see [14.10](#1410-when-something-goes-wrong)). While setup is unfinished, a card lists what is missing: permissions, an AI account, or a `picky` shell command that points at another copy of Picky (**Reinstall**). **Needs attention** lists questions waiting for your answer, scheduled jobs that can't run, memory suggestions waiting for review, and an expired service sign-in, each with a button that opens it. Below them are **Your days with Picky** (the same daily streak and activity calendar as Statistics **Rhythm**, with a **View statistics** link, and your newest or next medal), **Coming up** (the next run of up to three scheduled jobs in the next 7 days, with **View schedule**), guide previews, the web access state with its paired devices while web access is on, up to four recommended plugins (plugins you have not installed yet come first), and **Copy share link**.
+- **Dashboard**: what needs you and what is coming, on one page. An update card appears when a new Picky version is ready, and a card with the cause and a way out (usually **Try again**) appears when Picky's local service cannot start (see [14.10](#1410-when-something-goes-wrong)). While setup is unfinished, a card lists what is missing: permissions, an AI account, or a `picky` shell command that points at another copy of Picky (**Reinstall**). **Needs attention** lists questions waiting for your answer, scheduled jobs that can't run, memory suggestions waiting for review, and an expired service sign-in, each with a button that opens it. Below them are **Your days with Picky** (the same daily streak and activity calendar as Statistics **Rhythm**, with a **View statistics** link, and your newest or next medal), **Coming up** (the next run of up to three scheduled jobs in the next 7 days, with **View calendar**), guide previews, the web access state with its paired devices while web access is on, up to four recommended plugins (plugins you have not installed yet come first), and **Copy share link**.
 - **Conversation**: the Picky main-agent timeline and composer. See [2.3](#23-conversation).
 - **Inbox**: follow-ups you asked for, updates from scheduled jobs, and results you asked to keep. See [2.9](#29-inbox).
 - **Meetings**: meetings you recorded and recordings you imported, with their notes, action items, and transcripts. See [2.10](#210-meetings).
@@ -147,7 +147,7 @@ The **Integrations** page lists everything Picky connects to outside your Mac. I
 
 #### Services
 
-Service cards connect **Notion**, **Google Workspace** (Calendar, Docs and Sheets, Drive), and **Gmail** with your own account. Click **Connect** and sign in in the browser; the main agent and Pickles can then find, read, and work with your documents and events. Tasks, which run without you there, can only read: Docs, Sheets, your calendar, and the list of Drive files Picky can see, never Gmail. Sign-in details stay on this Mac. Notion connects through its official MCP server, so it is managed by its card and not listed again under MCP servers. For Google Workspace, choose which services to allow; **Change items** adjusts them later. Gmail connects through an OAuth client in your own Google Cloud project, because Google restricts mail access for apps many people share: on the Gmail card choose **Set Up**, then let a Pickle create the client in Chrome or follow the four steps yourself and drop the downloaded client file. **Confirm before Gmail actions** on a connected Gmail card (off by default) makes Picky ask before each Gmail search, read, or draft. **Change App** swaps the saved OAuth client while Gmail is not signed in, and the card reads **Needs setup again** when Google stops accepting it.
+Service cards connect **Notion**, **Google Workspace** (Calendar, Docs and Sheets, Drive), and **Gmail** with your own account. Click **Connect** and sign in in the browser; the main agent and Pickles can then find, read, and work with your documents and events. Tasks, which run without you there, can only read: Docs, Sheets, your calendar, and the list of Drive files Picky can see. A scheduled job's run can also search and read Gmail, but only while **Confirm before Gmail actions** is off; Picky's other Tasks never use Gmail. Sign-in details stay on this Mac. Notion connects through its official MCP server, so it is managed by its card and not listed again under MCP servers. For Google Workspace, choose which services to allow; **Change items** adjusts them later. Gmail connects through an OAuth client in your own Google Cloud project, because Google restricts mail access for apps many people share: on the Gmail card choose **Set Up**, then let a Pickle create the client in Chrome or follow the four steps yourself and drop the downloaded client file. **Confirm before Gmail actions** on a connected Gmail card (off by default) makes Picky ask before each Gmail search, read, or draft; a scheduled job, which has no one to ask, is refused instead. **Change App** swaps the saved OAuth client while Gmail is not signed in, and the card reads **Needs setup again** when Google stops accepting it.
 
 Each card lists example requests; once the service is connected, pressing one puts it in the conversation field without sending it. A connected card has **Disconnect**, which asks first: Notion is signed out, and Google Workspace and Gmail access is revoked with Google. When a sign-in expires the card shows **Reconnect needed** with **Reconnect**, and the Dashboard lists it under **Needs attention**. A service that offers its own MCP server, such as Linear or Sentry, is added under **MCP servers** below.
 
@@ -414,7 +414,7 @@ Supported shortcut shapes:
 
 The shortcut editor prevents invalid or conflicting shortcuts. **Restore all defaults** → **Restore** puts all three back.
 
-## 4. Push-to-Talk voice input
+## 4. Push to Talk voice input
 
 Basic flow:
 
@@ -449,13 +449,13 @@ Press `esc` while listening to cancel without changing the composer. If nothing 
 You can explicitly arm a Pickle as the target for the next Picky screen-context input:
 
 1. Open a Pickle card.
-2. Click the Pickle badge at the left of the header, or press `Cmd + K`. To arm a Pickle without opening it, right-click it in the dock and choose **Send Next Input to This Pickle**.
-3. The card closes. While the Pickle is armed, its composer shows: “The next voice or quick text input goes to this Pickle”.
+2. Click the input-target badge at the left of the header, or press `Cmd + K`. To arm a Pickle without opening it, right-click it in the dock and choose **Send Next Input to This Pickle**.
+3. The card closes. While the Pickle is armed, its composer shows: “The next voice or Quick Input message goes to this Pickle”.
 4. To keep targeting the Pickle until you clear it, press and hold that badge for about one second, or right-click / Control-click it in the dock and choose **Pin Input to This Pickle**.
 5. Use Push to Talk or Quick Input.
 6. The next screen-context input is sent directly to that Pickle.
 7. By default, the input is delivered **After current response**, so it waits for the Pickle's current turn to finish. Change **Hub → Settings → Voice and input → Sending to a working Pickle** to **During current work** if you want Push to Talk and Quick Input to steer the Pickle during its current turn instead.
-8. A one-shot target clears after delivery. A pinned target stays armed until you click the badge again, choose **Unpin Input** from its Dock context menu, or pin another Pickle.
+8. A one-shot target clears after delivery. A pinned target stays armed until you click the badge again, choose **Unpin Input** from its dock context menu, or pin another Pickle.
 9. If the request includes a screenshot, the Pickle can point at or draw on that screen to explain its answer. A text-only request does not enable screen drawings.
 10. Drawings appear alongside the sentence they explain. With spoken replies on, they appear as the sentence starts playing; some voice services play the full reply at once. With spoken replies off, the text and drawings still appear progressively.
 11. Clearing the one-shot input target does not cancel the reply. Drawings may stop or disappear if you send a newer screen request, cancel the reply, or the screen changes.
@@ -521,9 +521,9 @@ Details:
 - The app underneath does not receive mouse events while you can draw. The Quick Input panel and the HUD card stay clickable while you draw during **Quick Input** so you can still interact with them; drawing during Push to Talk blocks every other surface, Picky's own panels included; only the screen capsules described below stay clickable.
 - Use marks to show which area you mean, and say or type what you want Picky to do with it.
 - If macOS refuses the screen capture (for example, Screen Recording is off for Picky), the request is not sent and Picky shows why. Allow Picky in System Settings, then try again.
-- Any display whose pixels are about to be sent as context shows a subtle blue edge glow and an **Include this screen with the next request** capsule while you record or type, so you always know which screens are captured. Use the capsule's **Cancel** to exclude that display; an omitted display shows **Do not include this screen with the next request** with **Include** to add it back. Only the visible capsule is interactive; its transparent panel area does not block the app underneath. During Quick Input the display it opened on has no capsule; use the screen button at the left of the composer instead. It shows whether any screen goes with the request and, when two or more do, how many. Click it to remove every screen from the request, or, when none is included, to add the screen Quick Input is on. On other displays the capsules still work as above.
+- Any display whose pixels are about to be sent as context shows a subtle blue edge glow and an **Include this screen with the next request** capsule while you record or type, so you can see which screens will go with the request. Use the capsule's **Cancel** to exclude that display; an omitted display shows **Do not include this screen with the next request** with **Include** to add it back. Only the visible capsule is interactive; its transparent panel area does not block the app underneath. During Quick Input the display it opened on has no capsule; use the screen button at the left of the composer instead. It shows whether any screen goes with the request and, when two or more do, how many. Click it to remove every screen from the request, or, when none is included, to add the screen Quick Input is on. On other displays the capsules still work as above.
 - The included display set is frozen when you release Push to Talk or submit Quick Input. Moving the pointer or changing display topology afterward cannot silently add another screen to that submission.
-- With **Focused screen only** scope, drawing on a second monitor also pulls that monitor into the context for this turn (its edge glow appears as soon as your mark lands on it), so a highlight on a non-focused display is never lost.
+- With **Focused screen only** scope, drawing on a second monitor also pulls that monitor into the context for this turn (its edge glow appears as soon as your mark lands on it), so a highlight on a non-focused display goes with the request too.
 - If **Send only marked screens automatically** (**Hub → Settings → Screen and overlays → Screen capture**) is on, a display's screenshot is sent automatically only after you actually draw on that display, and the edge glow appears only once you start drawing. Displays you did not draw on or include yourself send only the transcript and non-visual context fields. Picky still captures the screen locally so you can draw on it. Step-by-step guides ([6.2](#62-step-by-step-guides)) are the exception: each step's new screenshot is sent even when this setting is on.
 
 ### 6.1 Picky screen guidance
@@ -731,7 +731,7 @@ Header actions:
 | Action | Behavior |
 | --- | --- |
 | Double-click title | Rename the Pickle. |
-| Click the Pickle badge | Arm or disarm this Pickle as the next screen-context target. Press and hold it to pin it ([4.3](#43-screen-context-target-to-a-pickle)). |
+| Click the input-target badge | Arm or disarm this Pickle as the next input target. Press and hold it to pin it ([4.3](#43-screen-context-target-to-a-pickle)). |
 | Click the archive box | Archive the Pickle straight from the header. Also available as `Cmd + Delete`, including when its empty message composer is focused. |
 | Open ellipsis menu | Shows the Pickle's actions and completion settings ([9.1](#91-conversation-card-ellipsis-menu)). |
 | Click `x` | Close the card. The Pickle keeps running. Also available as `Cmd + W`. |
@@ -842,7 +842,7 @@ Keyboard behavior inside the composer:
 | Return | Submit default action. |
 | Shift + Return | Insert newline. |
 | Option + Return | Submit follow-up when available. |
-| Escape | Cancel dictation; dismiss autocomplete; cancel editing a scheduled message; if armed, cancel screen context; otherwise stop an active session and keep the draft; steers and follow-ups still queued are added to it as text. Esc in the composer never closes the card. |
+| Escape | Cancel dictation; dismiss autocomplete; cancel editing a scheduled message; if this Pickle is the input target, clear the target; otherwise stop an active session and keep the draft; steers and follow-ups still queued are added to it as text. Esc in the composer never closes the card. |
 | Tab | Accept selected autocomplete. |
 | Shift + Tab | Cycle thinking level. |
 | Control + P | Cycle model forward. |
@@ -879,7 +879,7 @@ Timed options need the delayed action plugin; without it they stay visible but d
 
 The UI chooses the default based on session status. `Option + Return` can force follow-up when available.
 
-With the **Auto delivery** plugin on (Hub > Plugins > Extensions, off by default; its card stays under Recommended while it is on, with **Remove** to turn it off), Picky picks the delivery of a plain send to a working Pickle itself. It reads the message and what the Pickle is doing, and then sends guidance for the current task as a steer, or stops the task and delivers the message right away when the task is going the wrong way. A reply that is being written stops at once; tools that are running get 10 seconds from when they started, unless the message says the running step must not finish. A stop leaves the line "Stopped the task to deliver your message" in the conversation. The decision takes about a second. Auto delivery never holds a message until the task ends; only you choose that, as a follow-up with `Option + Return`, and it is never changed. The model that decides is the Fast task level's unless you choose one in Settings > Models > **Message auto delivery**.
+With the **Auto delivery** plugin on (**Hub → Plugins → Extensions**, off by default; its card stays under Recommended while it is on, with **Remove** to turn it off), Picky picks the delivery of a plain send to a working Pickle itself. It reads the message and what the Pickle is doing, and then sends guidance for the current task as a steer, or stops the task and delivers the message right away when the task is going the wrong way. A reply that is being written stops at once; tools that are running get 10 seconds from when they started, unless the message says the running step must not finish. A stop leaves the line "Stopped the task to deliver your message" in the conversation. The decision takes about a second. Auto delivery never holds a message until the task ends; only you choose that, as a follow-up with `Option + Return`, and it is never changed. The model that decides is the Fast task level's unless you choose one in **Hub → Settings → Accounts and agents → Models → Message auto delivery**.
 
 ### 8.5 Bash execution mode
 
@@ -1110,6 +1110,8 @@ Holding Command can reveal shortcut badges on relevant HUD controls.
 
 Picky has no Pi terminal of its own. When you want the raw Pi TUI, Picky gives you the command to open the same session in your terminal, and reads what you did there back into the HUD card.
 
+This needs a separate Pi installation, so that the `pi` command works in your terminal. It keeps its own sign-in apart from Picky's ([2.7](#27-settings)).
+
 From a Pickle card:
 
 1. Card menu → **Copy resume command** copies `cd <cwd> && pi --session <file>`.
@@ -1168,7 +1170,7 @@ Where Picky keeps your data and API keys on this Mac, and every Hub Settings gro
 
 #### Where your data lives
 
-Picky is local-first and keeps everything under one durable folder:
+Picky keeps its own data under one durable folder. Conversations also leave Pi session files in your Pi folder (`~/.pi/agent/sessions`), and memories live in `~/.pi/memory`. The main parts:
 
 ```text
 ~/Library/Application Support/Picky/
@@ -1180,7 +1182,10 @@ Picky is local-first and keeps everything under one durable folder:
   sessions/                 — Pickle session history (active + archived)
   picky.json                — main agent runtime state (compaction summaries, etc.)
   GeneratedReports/         — Markdown copies of reports (swept after 30 days)
-  Host/picky.db             — inbox items, alarms, and meetings (transcripts, notes, actions)
+  Auth/                     — Claude and ChatGPT sign-ins Picky keeps (see 2.7)
+  Host/picky.db             — inbox items, alarms, meetings (transcripts, notes, actions),
+                              and Vault item settings and use records
+                              (values stay in the Keychain)
   Host/meetings/            — meeting recordings and imported files, kept until you delete them
   Host/inbox-attachments/   — copies of files attached to inbox items
   Logs/                     — Picky's log files
@@ -1199,7 +1204,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 | Group | Cards |
 | --- | --- |
 | General | App language, **Open Picky at login**, appearance, text sizes, and **Updates**. |
-| Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, Task models, and the background-work models for memory cleanup, meeting notes, Meeting with Picky, and Pickle names). |
+| Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, Task models, and the background-work models for memory cleanup, meeting notes, Meeting with Picky, Pickle names, and Message auto delivery). |
 | Voice and input | **Speech recognition**, **Meeting transcription**, **Meeting helpers**, **Spoken replies**, **Shortcuts**, and **Sending to a working Pickle**. |
 | Screen and overlays | **Screen capture**, **Cursor**, and **Bubbles**. |
 | Pickles and workspace | **Work folders** and **Archive**. |
@@ -1253,6 +1258,7 @@ The **Main agent** card holds the agent's name, its working folder, and its inst
 | Meeting notes | **Follow Fast level** (default) uses the Fast Task level's model, or choose a model. Under **Background work**, next to **Automatic memory cleanup**. This model writes a meeting's notes and action items, and the briefings before meetings; its reasoning level is always the Fast level's. It never falls back to Pi's default model. |
 | Meeting with Picky | **Follow Fast level** (default) uses the Fast Task level's model, or choose a model. Under **Background work**. This model writes what the persona says in a Meeting with Picky ([2.10](#210-meetings)), with reasoning off or at the lowest level the model allows so the answer starts quickly. |
 | Pickle names | On (default) or off, and the model that names Pickles: **Follow Fast level** (default) uses the Fast Task level's model, or choose a model. Under **Background work**. A new Pickle without a name gets one from its first message, written in that message's language with the least reasoning the model allows; the turn does not wait for it. A name you give (renaming, `/name`, a title a hand-off or the CLI sets) stays. If the model fails, Picky tries again on the Pickle's next message. Picky's sessions leave out the **Auto name** plugin; Hub offers to remove an installed copy. |
+| Message auto delivery | **Follow Fast level** (default) uses the Fast Task level's model, or choose a model. Under **Background work**. This model decides how a plain send to a working Pickle is delivered, and is used only while the **Auto delivery** plugin is on ([8.4](#84-steer-vs-follow-up)). |
 
 Screen capture settings are in **Screen and overlays** ([13.7](#137-screen-overlays-notifications-and-privacy)), the input-target delivery choice is in **Voice and input** ([13.6](#136-voice-stt--tts-voice-and-input)), and the Pi paths are in **Advanced and diagnostics** ([13.9](#139-advanced-and-diagnostics)).
 
@@ -1325,11 +1331,12 @@ additional transcription-only provider with a free tier. **Edge TTS
 (Online)** is an additional playback-only, explicit opt-in provider; it sends
 spoken response text to Microsoft Edge Read Aloud.
 Each provider's relevant settings appear only when that provider is selected.
+The **Meeting transcription** and **Meeting helpers** cards in this group are described in [2.10](#210-meetings).
 
 | Setting | Values / behavior |
 | --- | --- |
 | Speech recognition service | Apple Speech (default), Groq (free), OpenAI, Azure OpenAI, ElevenLabs. Each provider shows a one-line note on cost and where speech is sent. Apple Speech transcribes on this Mac when the language supports on-device recognition and through Apple's servers otherwise, and offers a **Switch to Groq** shortcut. Groq uses Whisper through `api.groq.com/openai`. OpenAI uses `gpt-4o-transcribe` against `api.openai.com`. Azure OpenAI uses your deployment URL. ElevenLabs uses `scribe_v2` against `api.elevenlabs.io`. |
-| Read replies aloud | On/off (**Spoken replies** card). When off, text replies still appear but audio playback is skipped. Long narrated replies can begin playing sentence by sentence while the remaining response is still streaming. TTS reads rendered Markdown text rather than syntax markers (`**`, headings, list prefixes, or link destinations); inline code text is read, while fenced code blocks and anything in parentheses are skipped. A URL is spoken as "a link" and a file path as "that path". |
+| Read replies aloud | On (default) or off (**Spoken replies** card). When off, text replies still appear but audio playback is skipped. Long narrated replies can begin playing sentence by sentence while the remaining response is still streaming. TTS reads rendered Markdown text rather than syntax markers (`**`, headings, list prefixes, or link destinations); inline code text is read, while fenced code blocks and anything in parentheses are skipped. A URL is spoken as "a link" and a file path as "that path". |
 | Speech playback service | macOS Speech (default), OpenAI, Azure OpenAI, ElevenLabs, Edge TTS (Online, explicit opt-in; playback only). macOS Speech uses the system voice on this Mac. OpenAI uses `gpt-4o-mini-tts` against `api.openai.com`. ElevenLabs uses `eleven_flash_v2_5` with the Korean female voice Kyung against `api.elevenlabs.io` by default. If OpenAI, Azure OpenAI, ElevenLabs, or Edge TTS fails, the rest of that reply is read with macOS Speech. |
 | Choose voice | Opens the system Spoken Content settings to pick the macOS Speech voice. |
 | Skip speech while the Mac is muted | Off by default. Shown for OpenAI, Azure OpenAI, and ElevenLabs. When on, Picky checks the Mac's output before each sentence and sends no synthesis request while it is muted, so those sentences cost nothing; narration still advances on silent timing. Unmuting makes the next sentence audible. Volume 0 is not treated as muted, because some Multi-Output and virtual devices report 0 while still playing. |
@@ -1441,16 +1448,16 @@ The two completion defaults are independent and do not modify existing Pickles. 
 
 **Permissions**
 
-Each row says what the permission is for and shows **Allowed** or **Not allowed**. A row that is not allowed adds **Open System Settings**, which opens the matching pane; **Browser capture** adds **Request access** instead, which asks from within Picky.
+Each row says what the permission is for and shows **Allowed** or **Not allowed**. A row that is not allowed adds **Open System Settings**, which opens the matching pane; **Screen content** adds **Request access** instead, which asks from within Picky.
 
 | Permission | Used for |
 | --- | --- |
 | Screen Recording (**Screen & System Audio Recording** on macOS 15 and later) | Including what you're looking at in a request. |
 | Microphone | Hearing your voice when you speak a request. |
-| Accessibility (**Device Control and Data Access** on macOS 27) | Calling Picky with a shortcut from other apps, and operating an app when you ask Picky to ([16](#16-operating-mac-apps)). |
-| Browser capture | Checking, after Screen Recording is allowed, that Picky can capture the screen. |
+| Accessibility (**Device Control and Data Access** on macOS 27 and later) | Calling Picky with a shortcut from other apps, and operating an app when you ask Picky to ([16](#16-operating-mac-apps)). |
+| Screen content | Checking, after Screen Recording is allowed, that Picky can capture the screen. |
 
-**Data** holds **AI work classification** (off by default) and a notice. When classification is on, Picky sends each Pickle's title, up to five short excerpts of your messages, the names and counts of the tools it used, and activity counts to a model provider you are signed in to, so your statistics can be sorted by kind of work; this may use your model quota or cost money. Turning it off stops sending new work and keeps existing classifications. The notice says that conversations, Pickle history, and settings stay on this Mac by default, and when you use an AI or voice provider, the selected request text, audio, or screen context may be sent to that provider.
+**Data** holds **AI work classification** (off by default) and a notice. When classification is on, Picky sends each Pickle's title, up to five short excerpts of your messages, the names and counts of the tools it used, activity counts, the number of changed files, and the number of subagents to a model provider you are signed in to, so your statistics can be sorted by kind of work; this may use your model quota or cost money. Turning it off stops sending new work and keeps existing classifications. The notice says that conversations, Pickle history, and settings stay on this Mac by default, and when you use an AI or voice provider, the selected request text, audio, or screen context may be sent to that provider.
 
 ### 13.8 Updates (General)
 
@@ -1577,7 +1584,7 @@ Scripts that need session details omitted above can use `picky pickle-list --raw
 
 Wherever a command takes a Pickle (`<pickle>` in its help), you can give its session id, `latest` (the Pickle that is not archived and was created last, so it stays the same while Pickles run; when that is the Pickle the command runs in, the command fails instead of picking another), or its title: an exact match ignoring case, otherwise a title that contains what you typed. For `latest` or a title, the command first writes which Pickle it named to standard error, such as `picky: latest is <id> (<title>)`. If several Pickles match, the command lists them as `<id>` and title and changes nothing; an archived Pickle is found by its id only, and `picky pickle-list --archived` lists those ids.
 
-`picky pickle-show <pickle>` prints one Pickle: its id, status, and title, its folder and dock group, when it was created and last active, the model and thinking level it runs with, the question it waits on with how to answer it, its to-do progress, what is queued or scheduled, changed files, artifacts, its last summary, and its final answer in full. `--messages [count]` adds the end of the conversation (the last 20 lines, or `count` up to 200: what you and the Pickle said, its questions, and its errors, without tool activity). `--json` returns `{ schemaVersion: 1, pickle }` with the same facts. The main agent uses the same command to answer "what did that Pickle say?"; for it the final answer is cut at 6,000 characters.
+`picky pickle-show <pickle>` prints one Pickle: its id, status, and title, its folder and dock group, when it was created and last active, the model and thinking level it runs with, the question it waits on with how to answer it, its to-do progress, what is queued or scheduled, changed files, artifacts, its last summary, and its final answer in full. `--messages [count]` adds the end of the conversation (the last 20 messages, or `count` up to 200: what you and the Pickle said, its questions, and its errors, without tool activity). `--json` returns `{ schemaVersion: 1, pickle }` with the same facts. The main agent uses the same command to answer "what did that Pickle say?"; for it the final answer is cut at 6,000 characters.
 
 `picky pickle-answer <pickle> <answer>` answers the question a Pickle waits on, so you do not have to open its card: `yes` or `no` for a confirmation, an option's text or number for a choice, the text for an input. A form with several questions takes one `--question <key>=<value>` per question (repeat the key for several check boxes); `picky pickle-show` prints the keys and options. An answer that does not fit prints the question again and exits with 64. `--request <id>` answers only if that question is still the one pending, so an answer you wrote for one question never goes to a question the Pickle asked since; the answer command `picky pickle-show` prints includes it. `--cancel` dismisses the question. Approvals Picky itself asks for, such as a Vault use or a Gmail action, are answered in Picky (on the Pickle's card or your phone), never through this command, and a Pickle cannot answer its own question; neither can a process it started, such as a subagent.
 
@@ -1627,7 +1634,9 @@ An archived or detached Pickle can be renamed without resuming it. A connection 
 | `pickleAgent.thinkingLevel` | enum | Affects newly created Pickles only. |
 | `pickleAgent.autoName` | bool, `toggle` | Whether Picky names a new Pickle from its first message: the **Pickle names** setting in **Settings → Accounts and agents → Models**. |
 | `pickleAgent.autoNameModel` | string pattern | The model that names Pickles. Empty follows the fast Task model. |
-| `pickleAgent.defaultCwd` | path | The folder a new Pickle starts in when nothing else picks one. An absolute path to an existing folder; anything else is refused. |
+| `pickleAgent.autoRoute` | bool, `toggle` | Whether Picky decides how a plain send to a working Pickle is delivered: the **Auto delivery** plugin, off by default ([8.4](#84-steer-vs-follow-up)). |
+| `pickleAgent.autoRouteModel` | string pattern | The model that makes that decision: **Message auto delivery** in **Hub → Settings → Accounts and agents → Models**. Empty follows the fast Task model. |
+| `pickleAgent.defaultCwd` | string (path) | The folder a new Pickle starts in when nothing else picks one. An absolute path to an existing folder; anything else is refused. |
 | `notifications.newPicklesNotifyMainOnCompletion` | bool, `toggle` | New-Pickle default for reporting completion to the main agent. Pickles that already exist keep their own setting (`picky pickle-notify`). |
 | `notifications.newPicklesNotifyMacOSOnCompletion` | bool, `toggle` | New-Pickle default for macOS completion notifications. |
 | `memory.cleanupModel`, `meetingNotes.model`, `virtualMeeting.model` | string pattern | The model of memory cleanup, meeting notes, and virtual meetings. Empty follows the balanced Task model for memory cleanup and the fast one for the other two. |
@@ -1721,18 +1730,18 @@ The four cursor expressions fall back to the theme's `cursor.normal`; waiting, b
 ### 14.4 Send next screen context to a specific Pickle
 
 1. Open the Pickle card, or right-click / Control-click the Pickle in the dock.
-2. Click the Pickle badge, press `Cmd + K`, or choose **Send Next Input to This Pickle**.
+2. Click the input-target badge, press `Cmd + K`, or choose **Send Next Input to This Pickle**.
 3. Trigger Push to Talk or Quick Input.
 4. Send the request.
 5. Picky routes that input directly to the Pickle and clears the target.
 
-To continue a longer conversation through voice or Quick Input, right-click / Control-click the Pickle in the Dock and choose **Pin Input to This Pickle**. It remains the input target until you choose **Unpin Input**, click the header badge again, or pin another Pickle.
+To continue a longer conversation through voice or Quick Input, right-click / Control-click the Pickle in the dock and choose **Pin Input to This Pickle**. It remains the input target until you choose **Unpin Input**, click the input-target badge again, or pin another Pickle.
 
 ### 14.5 Inspect or resume in terminal
 
 1. Open the Pickle card.
 2. Pick the surface that fits the task:
-   - Card menu → **Copy resume command**, then paste it into your own terminal to continue the same Pi session. Afterwards, card menu → **Sync from Pi session** imports what you did back into the HUD card.
+   - Card menu → **Copy resume command**, then paste it into your own terminal to continue the same Pi session (needs the `pi` command, see [11](#11-resume-a-pi-session-in-your-own-terminal)). Afterwards, card menu → **Sync from Pi session** imports what you did back into the HUD card.
    - `Cmd + E` toggles the **Local Terminal** panel below the card composer. It opens directly to a terminal in the Pickle cwd and is **not** the Pi session; use it for ad-hoc commands. Closing it does not affect the Pi session or trigger any sync.
 
 ### 14.6 Clean up finished Pickles
@@ -1764,7 +1773,7 @@ To experiment without touching the default, point **Hub → Settings → Account
 ### 14.8 Resume the main agent session in a real Pi terminal
 
 1. Open **Hub → Conversation**.
-2. Open the **…** menu, choose **Copy resume command**, and paste the `cd … && pi --session …` command into your own shell.
+2. Open the **…** menu, choose **Copy resume command**, and paste the `cd … && pi --session …` command into your own shell (needs the `pi` command, see [11](#11-resume-a-pi-session-in-your-own-terminal)).
 3. Work directly in the Pi TUI. What you do there does not appear in **Conversation**.
 
 ### 14.9 Get told something at a time
@@ -1790,7 +1799,7 @@ Where to look first when Picky does not do what you expect:
 | A scheduled job in red on the Calendar | Open its day for the folder, the check, and the latest error, then **Recreate folder and resume** or **Ask Picky why** ([2.1](#21-sidebar-pages)). |
 | A service card reads **Reconnect needed**, or an MCP server shows an error | Sign in again from **Integrations**; **Details** on a server row shows the original message ([2.5](#25-integrations)). |
 | The phone cannot connect | Picky must be running and the Mac awake. A temporary Cloudflare address changes when the tunnel reopens, so pair again from the new address ([15.1](#151-turn-it-on)). |
-| Plan limits show **No data** | The provider did not answer the usage check. **Refresh** tries again; your subscription itself is unaffected ([2.2](#22-plan-limits)). |
+| Plan limits show **No data** | The provider's answer had no value for that limit, for example Session on a plan with only a weekly window. If a card says **Couldn't load limits. Try refreshing.** instead, choose **Refresh** to try again; your subscription itself is unaffected ([2.2](#22-plan-limits)). |
 
 If none of these fits, send feedback from the bug button at the bottom of the Hub sidebar with diagnostics included ([2.8](#28-sidebar-controls)). Picky masks the keys, tokens, and passwords it recognizes in the diagnostics before sending.
 
@@ -1833,7 +1842,7 @@ Pair inside the Home Screen app, not in Safari: iOS keeps the Home Screen app's 
 - **Background work**: a summary above the Pickle composer expands into command and subagent states, elapsed time, and delivery results. When only background work remains, the composer sends a follow-up instead of guidance to an active response. Stopping an individual background task stays on the Mac.
 - **Stop**: when background tasks are running, you choose between stopping the response only and stopping the background tasks too. Queued messages move back into the phone's composer.
 - **Questions** from Pickles and Picky can be answered in the room.
-- **Picky's Tasks**: the Picky room shows its background Tasks and its questions about handing work to a Pickle inside the conversation, where they started, as on the Mac: each Task with its state, elapsed time, details when you tap it, and **Stop** or **Resume**; a waiting question with **Cancel request**, **Don't hand off**, and **Hand to Pickle**; a question answered with **Hand to Pickle** as that Pickle's card with its status and **Open Pickle**, and any other answer as a line. When a waiting question scrolls out of view, the bar above the composer points back to it. The room list counts running Tasks, and a waiting question marks the room like other questions.
+- **Picky's Tasks**: the Picky room shows its background Tasks and its questions about handing work to a Pickle inside the conversation, where they started, as on the Mac: each Task with its state, elapsed time, details when you tap it, and **Stop** or **Continue**; a waiting question with **Cancel request**, **Don't hand off**, and **Hand to Pickle**; a question answered with **Hand to Pickle** as that Pickle's card with its status and **Open Pickle**, and any other answer as a line. When a waiting question scrolls out of view, the bar above the composer points back to it. The room list counts running Tasks, and a waiting question marks the room like other questions.
 - **Photos**: attach up to 10 images (20 MB each). They are saved on the Mac and sent as file paths, like files dropped on the HUD composer.
 - **Dictation**: the mic records on the phone; the Mac transcribes it with the speech recognition service and language set in Picky, adds the text to the composer, and does not send it. Recordings stop after 5 minutes and are deleted after transcription. If the Mac's speech recognition is not allowed, use **Dictation permission** → **Ask for permission** on the Mac first; a phone request never opens a permission prompt on the Mac.
 - **Files**: links to files in a conversation, tool images, and artifacts open a read-only preview (text up to its first 1 MB, Markdown, images, PDF; HTML and SVG open with scripts disabled). Only files the conversation refers to can be opened. Picky's main room also shows images read by the main agent; these image rows last until web access is turned off or Picky quits.
@@ -1892,6 +1901,7 @@ Five things still stop it:
 | --- | --- | --- | --- |
 | Operate apps | **Advanced and diagnostics → Pi runtime → Built-in tools** | On | When off, every request to operate an app is refused and the agents are told so. |
 | Apps Picky won't operate | **Advanced and diagnostics → Operate apps** | Empty | **Add app…** picks an app from Applications. Picky refuses every request that touches a listed app, even one that only reads it. Listing Google Chrome also stops Picky from operating Chrome pages. The **Operate apps** card that holds this list is hidden while **Operate apps** is off. |
+| Auto-allow or deny Chrome connections | **Advanced and diagnostics → Operate apps** | Allow after 5 seconds | **Off**, **Allow after 3/5/10 seconds**, **Allow right away**, or **Deny after 3/5/10 seconds**: how Picky answers Chrome's remote debugging prompt when it connects ([16.1](#161-who-operates-apps)). |
 
 Terminals, password managers, System Settings, Keychain Access, macOS password and login prompts, and Picky itself are always off limits, whatever this list says. Picky also refuses keyboard shortcuts that would change the address bar or switch tabs.
 

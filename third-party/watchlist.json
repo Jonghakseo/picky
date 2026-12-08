@@ -1394,11 +1394,11 @@
           "repo": "cirruslabs/macos-image-templates"
         }
       ],
-      "version": "2.41.1",
+      "version": "2.42.0",
       "pins": [
         {
           "path": "docs/local-macos-vm-ideas.md",
-          "contains": "Tart 2.41.1"
+          "contains": "Tart 2.42.0"
         },
         {
           "path": "scripts/vm-ui-gate/lib.sh",

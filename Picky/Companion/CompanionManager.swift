@@ -2151,6 +2151,8 @@ final class CompanionManager: ObservableObject {
         case .annotationOverlayRequested(let request):
             applyAnnotationOverlayRequest(request)
         case .error(let error):
+            // A Pickle composer's autocomplete refusal after a rebind: the composer asks again, the main agent is untouched.
+            if error.code == PickySessionListViewModel.staleAutocompleteGenerationCode { break }
             if let commandID = error.commandId,
                pendingMainQuestionAnswerCommandIDs.contains(commandID)
                 || pendingMainTurnCancellationCommandIDs.contains(commandID)

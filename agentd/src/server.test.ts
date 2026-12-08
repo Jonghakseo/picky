@@ -13,6 +13,7 @@ import { PI_MODEL_SCOPE_CONFLICT_CODE, PiModelScopeConflictError } from "./runti
 import { AgentdServer, createDefaultPackageManager, PICKLE_CREATION_UNAVAILABLE } from "./server.js";
 import { commandLogFields } from "./server-log-fields.js";
 import { sanitizeForJson } from "./domain/sanitize-for-json.js";
+import { StaleAutocompleteGenerationError } from "./domain/session-input-errors.js";
 import { EdgeTTSService, type EdgeTTSClient } from "./edge-tts-service.js";
 import { SessionStore } from "./session-store.js";
 import { createPickyCliCallerBinding } from "./runtime/picky-cli-context.js";
@@ -853,6 +854,31 @@ describe("AgentdServer", () => {
     await expect(waitForEvent(requester.ws, "error")).resolves.toMatchObject({
       commandId: "cmd-global-model-scope-stale",
       code: PI_MODEL_SCOPE_CONFLICT_CODE,
+    });
+    requester.ws.close();
+  });
+
+  it("answers a query for a replaced autocomplete generation with its own code, so the composer can fetch the new one", async () => {
+    const requester = await connectWithHello();
+    vi.spyOn(supervisor, "queryAutocomplete")
+      .mockRejectedValue(new StaleAutocompleteGenerationError("session-autocomplete", 4, 2));
+
+    requester.ws.send(JSON.stringify({
+      id: "cmd-autocomplete-stale",
+      protocolVersion: PROTOCOL_VERSION,
+      type: "autocompleteQuery",
+      sessionId: "session-autocomplete",
+      generation: 2,
+      lines: ["/"],
+      cursorLine: 0,
+      cursorCol: 1,
+      draftRevision: 1,
+      draftFingerprint: "draft-1",
+    }));
+
+    await expect(waitForEvent(requester.ws, "error")).resolves.toMatchObject({
+      commandId: "cmd-autocomplete-stale",
+      code: "stale_autocomplete_generation",
     });
     requester.ws.close();
   });

@@ -157,6 +157,8 @@ final class PickySessionListViewModel: ObservableObject {
     private var screenContextTargetCancellable: AnyCancellable?
     private var composerDraftAppendCancellable: AnyCancellable?
     private let slashCommandSuggestionSlowLogThreshold: TimeInterval = 0.02
+    /// agentd's `StaleAutocompleteGenerationError` code (`agentd/src/domain/session-input-errors.ts`).
+    static let staleAutocompleteGenerationCode = "stale_autocomplete_generation"
     private var hasExplicitSelection = false
     let sessionProjectionStorage: any PickySessionProjectionStorage
     /// App composition uses this narrow notification to wake bridge requests
@@ -1624,6 +1626,11 @@ final class PickySessionListViewModel: ObservableObject {
         case .sessionRewindUndone(let sessionId, _): applySessionRewindUndone(sessionID: sessionId)
         case .error(let error):
             pickySessionLog("protocol error code=\(error.code) command=\(error.commandId ?? "none")")
+            // Routine after a rebind of the Pi session: the composer that asked learns the new generation and asks again.
+            if error.code == Self.staleAutocompleteGenerationCode, let commandID = error.commandId {
+                autocompleteEvents.send(.generationStale(commandID: commandID))
+                break
+            }
             // A refused dock command is answered to its caller (a drop returns to the Host's layout, the CLI gets the error).
             if dockCoordinator.link.rejected(commandID: error.commandId, code: error.code, message: error.message) || PickyInboxCommandID.owns(error.commandId) || PickyGithubCommandID.owns(error.commandId) || PickyVaultCommandID.owns(error.commandId) { break } // the inbox, GitHub, and Vault stores answer their own refusals
             lastError = error.message

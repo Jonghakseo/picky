@@ -22,7 +22,7 @@ flowchart LR
   G --> F[GitHub publishing retained as a private archive]
 ```
 
-## Cloudflare (account `Unqocn@gmail.com's Account`, id `7232a7fd7726b6f888a5e2cfa5b87917`)
+## Cloudflare (account `<maintainer-email>'s Account`, id `<cloudflare-account-id>`)
 
 - [x] R2 subscription activated (free tier: 10 GB storage, zero egress).
 - [x] Bucket `picky-releases` (location Automatic, placed in APAC).
@@ -50,7 +50,7 @@ Public URLs are `https://dl.picky.day/<key>` . The script uploads the feed last 
 
 ### CLI access
 
-`cf` (Cloudflare CLI, `npm i -g cf`, 1.0.0-beta.18). The `picky` auth profile (unqocn@gmail.com) is bound to this repo directory with `cf auth activate picky`; the `default` profile is the employer's account and must not be used for this work. Pass `--profile picky` explicitly when running outside the repo.
+`cf` (Cloudflare CLI, `npm i -g cf`, 1.0.0-beta.18). The `picky` auth profile (`<maintainer-email>`) is bound to this repo directory with `cf auth activate picky`; the `default` profile is the employer's account and must not be used for this work. Pass `--profile picky` explicitly when running outside the repo.
 
 The S3 API endpoint returned TLS handshake failures for roughly 15 minutes right after the R2 subscription was activated, then started working. Nothing needed to change.
 

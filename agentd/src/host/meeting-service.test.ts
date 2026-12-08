@@ -582,7 +582,7 @@ describe("the summary", () => {
     const meeting = await importFile({
       event: {
         title: "대면 회의", start: "2026-11-05T10:00:00.000Z", origin: "google", ref: "google:room",
-        attendees: [{ name: "서종학", email: "jonghak@example.com", self: true }, { name: "김현기", email: "hyunki@example.com" }],
+        attendees: [{ name: "김피키", email: "piki@example.com", self: true }, { name: "김현기", email: "hyunki@example.com" }],
       },
     });
     await submitTranscript(meeting.id, [
@@ -591,7 +591,7 @@ describe("the summary", () => {
     ]);
     await untilStatus(meeting.id, "summarizing");
     // The user is not one of the attendees the summary reads, and no voice is anyone yet.
-    expect(summarizer.requests[0]).toMatchObject({ attendees: ["김현기"], user: "서종학 <jonghak@example.com>" });
+    expect(summarizer.requests[0]).toMatchObject({ attendees: ["김현기"], user: "김피키 <piki@example.com>" });
     expect(summarizer.requests[0]!.voiceNames).toBeUndefined();
     summarizer.answer(NOTES);
     await untilStatus(meeting.id, "ready");

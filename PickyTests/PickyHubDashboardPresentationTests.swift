@@ -12,9 +12,9 @@ struct PickyHubDashboardPresentationTests {
     @Test func buildsKoreanGreetingForEachDayPart() {
         let locale = Locale(identifier: "ko_KR")
 
-        #expect(PickyHubDashboardPresentation.greeting(date: date("2026-07-16T08:00:00Z"), locale: locale, name: "서 종학", calendar: calendar).title == "좋은 아침입니다, 서님")
-        #expect(PickyHubDashboardPresentation.greeting(date: date("2026-07-16T13:00:00Z"), locale: locale, name: "서 종학", calendar: calendar).title == "좋은 오후입니다, 서님")
-        #expect(PickyHubDashboardPresentation.greeting(date: date("2026-07-16T20:00:00Z"), locale: locale, name: "서 종학", calendar: calendar).title == "좋은 저녁입니다, 서님")
+        #expect(PickyHubDashboardPresentation.greeting(date: date("2026-07-16T08:00:00Z"), locale: locale, name: "김 피키", calendar: calendar).title == "좋은 아침입니다, 김님")
+        #expect(PickyHubDashboardPresentation.greeting(date: date("2026-07-16T13:00:00Z"), locale: locale, name: "김 피키", calendar: calendar).title == "좋은 오후입니다, 김님")
+        #expect(PickyHubDashboardPresentation.greeting(date: date("2026-07-16T20:00:00Z"), locale: locale, name: "김 피키", calendar: calendar).title == "좋은 저녁입니다, 김님")
     }
 
     @Test func omitsNameWhenItIsBlankAndUsesEnglishCopy() {

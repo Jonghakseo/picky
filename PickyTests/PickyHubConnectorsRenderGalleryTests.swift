@@ -64,18 +64,18 @@ struct PickyHubConnectorsRenderGalleryTests {
             PickyHubConnectorsTests.status(id, state, account: account, granted: granted, requested: requested, toolCount: toolCount, reason: reason)
         }
         let notionOn = status(.notion, .connected, toolCount: 14)
-        let googleOn = status(.google, .connected, account: "jonghak@example.com", granted: Self.allServices)
+        let googleOn = status(.google, .connected, account: "piki@example.com", granted: Self.allServices)
         let gmailOff = PickyHubConnectorsTests.status(.gmail, .disconnected, clientConfigured: false)
-        let gmailOn = PickyHubConnectorsTests.status(.gmail, .connected, account: "jonghak@gmail.com", confirmGmail: false, clientConfigured: true, clientProjectId: "picky-gmail-4821")
+        let gmailOn = PickyHubConnectorsTests.status(.gmail, .connected, account: "piki@gmail.com", confirmGmail: false, clientConfigured: true, clientProjectId: "picky-gmail-4821")
         let cardScenes: [(String, [PickyConnectorStatus], Bool)] = [
             ("01-off", [status(.notion, .disconnected), status(.google, .disconnected), gmailOff], false),
             ("03-connecting", [notionOn, status(.google, .disconnected), gmailOff], true),
             ("04-connected", [notionOn, googleOn, gmailOn], false),
-            ("05-partial", [notionOn, status(.google, .partial, account: "jonghak@example.com", granted: ["calendar", "docs"], requested: Self.allServices), gmailOff], false),
+            ("05-partial", [notionOn, status(.google, .partial, account: "piki@example.com", granted: ["calendar", "docs"], requested: Self.allServices), gmailOff], false),
             ("06-reauth", [status(.notion, .needsReauth), googleOn, gmailOn], false),
             ("07-unavailable", [notionOn, status(.google, .unavailable, reason: "clientNotConfigured"), gmailOff], false),
             ("40-gmail-moved", [notionOn, googleOn, PickyHubConnectorsTests.status(.gmail, .needsReauth, needsReauthReason: "connectionMoved", clientConfigured: false)], false),
-            ("41-gmail-client-rejected", [notionOn, googleOn, PickyHubConnectorsTests.status(.gmail, .needsReauth, account: "jonghak@gmail.com", needsReauthReason: "clientRejected", clientConfigured: true, clientProjectId: "picky-gmail-4821")], false),
+            ("41-gmail-client-rejected", [notionOn, googleOn, PickyHubConnectorsTests.status(.gmail, .needsReauth, account: "piki@gmail.com", needsReauthReason: "clientRejected", clientConfigured: true, clientProjectId: "picky-gmail-4821")], false),
         ]
         var scenes: [Scene] = []
         for dark in [false, true] {

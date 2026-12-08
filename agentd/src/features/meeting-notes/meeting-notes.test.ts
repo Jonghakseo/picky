@@ -289,7 +289,7 @@ async function askStep2(service: MeetingNotesService | undefined, command: Recor
 }
 
 const BRIEFING = {
-  type: "composeMeetingBriefing", meetingId: "meeting-1", title: "가격 검토", start: "2026-11-06T10:00:00+09:00", attendees: ["Minji Kim", "Jonghak Seo"],
+  type: "composeMeetingBriefing", meetingId: "meeting-1", title: "가격 검토", start: "2026-11-06T10:00:00+09:00", attendees: ["Minji Kim", "Piki Kim"],
   description: "Walk through the pricing sheet.",
   pastMeetings: [{ title: "주간 싱크", date: "2026-10-30", summary: "가격표와 회의실.", openActions: ["민지가 금요일까지 가격표 공유"] }],
 };
@@ -353,7 +353,7 @@ describe("composeMeetingBriefing", () => {
       entry("inside", "Names", "Minjikim is a different person."),
       entry("whole", "Minji", "Minji Kim, the partner lead, prefers short pre-reads."),
       entry("title", "Review", "Last time the 가격 검토 ran long."),
-      entry("particle", "People", "Jonghak Seo님은 오전 회의를 선호해요."),
+      entry("particle", "People", "Piki Kim님은 오전 회의를 선호해요."),
     ] as const;
     await askStep2(new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "ok" }), seen), memory: { list: async () => ({ entries: [...entries] }) } }), BRIEFING);
     const prompt = seen[0]?.prompt ?? "";

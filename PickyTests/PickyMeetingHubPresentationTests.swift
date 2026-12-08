@@ -685,7 +685,7 @@ struct PickyMeetingHubPresentationTests {
     @Test func aChipShowsTheAddressOnlyOnceWhenTheNameIsTheAddress() {
         typealias Draft = PickyHubMeetingsPresentation.AttendeeDraft
         #expect(Draft.chipLabel(PickyMeetingAttendee(name: "sam.lee@orbitlab.example", email: "sam.lee@orbitlab.example")) == "sam.lee@orbitlab.example")
-        #expect(Draft.chipLabel(PickyMeetingAttendee(name: "서종학", email: "jonghak@example.com")) == "서종학")
+        #expect(Draft.chipLabel(PickyMeetingAttendee(name: "김피키", email: "piki@example.com")) == "김피키")
         #expect(Draft.chipLabel(PickyMeetingAttendee(name: "", email: "ghost@example.com")) == "ghost@example.com")
         #expect(Draft.chipLabel(PickyMeetingAttendee(name: "마야")) == "마야")
     }
@@ -699,7 +699,7 @@ struct PickyMeetingHubPresentationTests {
 
         let attendees = [
             PickyMeetingAttendee(name: "sam.lee@orbitlab.example", email: "sam.lee@orbitlab.example"),
-            PickyMeetingAttendee(name: "jonghak@example.com", email: "jonghak@example.com", isSelf: true),
+            PickyMeetingAttendee(name: "piki@example.com", email: "piki@example.com", isSelf: true),
             PickyMeetingAttendee(name: "임가진"),
         ]
         // The menu offers the others (the user has their own row), and the facts list the user first, as 나.

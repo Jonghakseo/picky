@@ -114,13 +114,13 @@ describe("Google tool calls", () => {
     await load();
     respond.mockReturnValue({ items: [{
       id: "e1", summary: "Review", description: `${"x".repeat(1500)}`, organizer: { displayName: "Minji Kim" },
-      attendees: [{ displayName: "Jonghak Seo", email: "j@example.com", responseStatus: "accepted" }], hangoutLink: "https://meet.google.com/abc-defg-hij",
+      attendees: [{ displayName: "Piki Kim", email: "j@example.com", responseStatus: "accepted" }], hangoutLink: "https://meet.google.com/abc-defg-hij",
     }] });
     const text = (await tools.get("google_calendar_list_events")!.execute("1", {}, undefined, undefined, noUi)).content[0]!.text;
     const event = JSON.parse(text.slice(text.indexOf("[\n"), text.lastIndexOf("]") + 1))[0];
     expect(event).toMatchObject({
       organizer: "Minji Kim", conferenceUrl: "https://meet.google.com/abc-defg-hij",
-      attendees: [{ name: "Jonghak Seo", email: "j@example.com", response: "accepted" }],
+      attendees: [{ name: "Piki Kim", email: "j@example.com", response: "accepted" }],
     });
     expect(event.description.length).toBe(1000);
   });

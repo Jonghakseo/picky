@@ -193,7 +193,7 @@ export async function relevantMeetingMemories(
 
 /**
  * Finds `needle` as whole words: no letter or digit right before it, and none right after it. Korean may follow a name with a particle
- * ("Jonghak Seo님은", "김지원님과"), so a Hangul letter after the needle is allowed, and for a needle that ends in Hangul only the start is checked.
+ * ("Piki Kim님은", "김지원님과"), so a Hangul letter after the needle is allowed, and for a needle that ends in Hangul only the start is checked.
  */
 function wholeTextMatcher(needle: string): (haystack: string) => boolean {
   const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

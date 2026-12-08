@@ -4,7 +4,7 @@
   "type": "findMeetingActionCandidates",
   "meetingId": "meeting-1",
   "title": "Weekly sync",
-  "attendees": ["Minji Kim", "Jonghak Seo"],
+  "attendees": ["Minji Kim", "Piki Kim"],
   "recent": "[00:05] me: Hi everyone.\n[00:12] them: I will send the pricing sheet by Friday.",
   "known": ["Book the next review"]
 }

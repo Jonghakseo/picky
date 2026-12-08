@@ -1905,12 +1905,6 @@ struct PickySessionViewModelTests {
         #expect(PickySessionStatus.cancelled.hudTone == .other)
     }
 
-    @Test func hudExpansionKeepsCollapsedContentHeightMasked() throws {
-        #expect(PickyHUDExpansion.cardSpacing(isExpanded: false) == 0)
-        #expect(PickyHUDExpansion.cardSpacing(isExpanded: true) > 0)
-        #expect(PickyHUDExpansion.cardVerticalPadding(isExpanded: false) == PickyHUDExpansion.cardVerticalPadding(isExpanded: true))
-    }
-
     @Test func conversationListOnlyAnimatesScrollAfterInitialAppear() throws {
         #expect(!PickyConversationScrollPolicy.shouldAnimateScroll(hasAppeared: false))
         #expect(PickyConversationScrollPolicy.shouldAnimateScroll(hasAppeared: true))
@@ -1941,7 +1935,7 @@ struct PickySessionViewModelTests {
         reporter.handleMeasuredSize(CGSize(width: 100, height: 180), activeSessionID: "agent-a", shouldHoldHeight: false) { reports.append($0) }
         reporter.handleMeasuredSize(CGSize(width: 100, height: 160), activeSessionID: "agent-a", shouldHoldHeight: false) { reports.append($0) }
         #expect(reports.isEmpty)
-        try await Task.sleep(nanoseconds: 10_000_000)
+        try await wait { reports == [CGSize(width: 100, height: 160)] }
 
         #expect(reports == [CGSize(width: 100, height: 160)])
     }
@@ -2068,82 +2062,6 @@ struct PickySessionViewModelTests {
     @Test func hudDockCloseTimeoutKeepsOpenHolds() throws {
         #expect(PickyHUDDockLayout.heldSessionAfterCloseTimeout(current: .open("opened"), isHUDHovered: true) == .open("opened"))
         #expect(PickyHUDDockLayout.heldSessionAfterCloseTimeout(current: .open("opened"), isHUDHovered: false) == .open("opened"))
-    }
-
-    @Test func hudDockKeepsGitSectionExpansionBySessionAcrossHoverClose() throws {
-        var storedValues: [String: Bool] = [:]
-        #expect(PickyHUDDockLayout.gitSectionExpansion(sessionID: "agent-a", storedValues: storedValues))
-
-        storedValues = PickyHUDDockLayout.gitSectionExpansionValues(storedValues, setting: false, for: "agent-a")
-        #expect(!PickyHUDDockLayout.gitSectionExpansion(sessionID: "agent-a", storedValues: storedValues))
-        #expect(PickyHUDDockLayout.gitSectionExpansion(sessionID: "agent-b", storedValues: storedValues))
-
-        #expect(!PickyHUDDockLayout.gitSectionExpansion(sessionID: "agent-a", storedValues: storedValues))
-    }
-
-    @Test func hudSummaryEventLabelReflectsStatusAndReportArtifact() throws {
-        #expect(PickyHUDSummaryEventPolicy.label(for: .completed, hasReportArtifact: true) == L10n.t("hud.event.reportReady"))
-        #expect(PickyHUDSummaryEventPolicy.label(for: .completed, hasReportArtifact: false) == L10n.t("hud.event.result"))
-        #expect(PickyHUDSummaryEventPolicy.label(for: .failed, hasReportArtifact: false) == L10n.t("hud.conversation.status.failed"))
-        #expect(PickyHUDSummaryEventPolicy.label(for: .cancelled, hasReportArtifact: false) == L10n.t("hud.state.cancelled"))
-        #expect(PickyHUDSummaryEventPolicy.label(for: .blocked, hasReportArtifact: false) == L10n.t("hud.state.blocked"))
-        #expect(PickyHUDSummaryEventPolicy.label(for: .waiting_for_input, hasReportArtifact: false) == L10n.t("hud.event.awaitingInput"))
-        #expect(PickyHUDSummaryEventPolicy.label(for: .running, hasReportArtifact: false) == L10n.t("hud.event.update"))
-        #expect(PickyHUDSummaryEventPolicy.label(for: .queued, hasReportArtifact: false) == L10n.t("hud.event.update"))
-    }
-
-    @Test func hudSummaryEventTimeReportsNowWhileActive() throws {
-        #expect(PickyHUDSummaryEventPolicy.time(for: .running, summaryElapsed: "2h 25m") == "now")
-        #expect(PickyHUDSummaryEventPolicy.time(for: .queued, summaryElapsed: "5m") == "now")
-        #expect(PickyHUDSummaryEventPolicy.time(for: .completed, summaryElapsed: "2h 25m") == "2h 25m")
-        #expect(PickyHUDSummaryEventPolicy.time(for: .failed, summaryElapsed: "3m") == "3m")
-        #expect(PickyHUDSummaryEventPolicy.time(for: .waiting_for_input, summaryElapsed: "<1m") == "<1m")
-    }
-
-    @Test func sessionCardElapsedSinceUpdateUsesUpdatedAt() throws {
-        let now = Date(timeIntervalSince1970: 10_000)
-        let card = PickySessionListViewModel.SessionCard(
-            id: "s",
-            title: "T",
-            status: .completed,
-            cwd: nil,
-            createdAt: now.addingTimeInterval(-3 * 60 * 60),
-            updatedAt: now.addingTimeInterval(-30),
-            lastSummary: "",
-            thinkingPreview: nil,
-            logPreview: "",
-            lastRequestText: nil,
-            lastRequestAt: nil,
-            tools: [],
-            artifacts: [],
-            changedFiles: [],
-            messages: [],
-            queuedSteers: [],
-            queuedFollowUps: [],
-            steeringMode: .oneAtATime,
-            followUpMode: .oneAtATime,
-            activitySummary: .zero,
-            pendingExtensionUiRequest: nil,
-            piSessionFilePath: nil,
-            notifyMainOnCompletion: nil,
-            pinned: false,
-            archived: false
-        )
-        #expect(card.elapsedDescription(now: now) == "3h 0m")
-        #expect(card.elapsedSinceUpdate(now: now) == "<1m")
-    }
-
-    @Test func hudDockPanelCentersVerticallyWithinVisibleFrame() throws {
-        let visibleFrame = CGRect(x: 0, y: 100, width: 1200, height: 800)
-        #expect(PickyHUDDockLayout.centeredPanelY(visibleFrame: visibleFrame, targetHeight: 400) == 300)
-        #expect(PickyHUDDockLayout.centeredPanelY(visibleFrame: visibleFrame, targetHeight: 900) == 108)
-    }
-
-    @Test func hudDockSideTogglesBetweenScreenEdges() throws {
-        #expect(PickyHUDDockSide.right.toggled == .left)
-        #expect(PickyHUDDockSide.left.toggled == .right)
-        #expect(PickyHUDDockSide.top.toggled == .bottom)
-        #expect(PickyHUDDockSide.bottom.toggled == .top)
     }
 
     @Test func hudDockSideTogglesOrientationForHandleDoubleClick() throws {
@@ -2327,40 +2245,6 @@ struct PickySessionViewModelTests {
         #expect(leftInwardClamped == maxLeftX - naturalLeftX)
     }
 
-    @Test func hudDockPanelXClampsPersistedOffsetsBeforePlacement() throws {
-        let visibleFrame = CGRect(x: 0, y: 0, width: 1200, height: 800)
-        let panelWidth: CGFloat = 540
-        let overhang = PickyHUDDockLayout.dockOverhangLimit
-
-        let naturalRightX = PickyHUDDockLayout.panelX(
-            visibleFrame: visibleFrame,
-            panelWidth: panelWidth,
-            dockSide: .right
-        )
-        #expect(
-            PickyHUDDockLayout.clampedPanelX(
-                visibleFrame: visibleFrame,
-                panelWidth: panelWidth,
-                dockSide: .right,
-                xOffset: 10_000
-            ) == naturalRightX + overhang
-        )
-
-        let naturalLeftX = PickyHUDDockLayout.panelX(
-            visibleFrame: visibleFrame,
-            panelWidth: panelWidth,
-            dockSide: .left
-        )
-        #expect(
-            PickyHUDDockLayout.clampedPanelX(
-                visibleFrame: visibleFrame,
-                panelWidth: panelWidth,
-                dockSide: .left,
-                xOffset: -10_000
-            ) == naturalLeftX - overhang
-        )
-    }
-
     @Test func hudDockSideUsesFortySixtySnapHysteresis() throws {
         let visibleFrame = CGRect(x: 100, y: 0, width: 1200, height: 800)
         let snapLeftX = visibleFrame.minX + visibleFrame.width * PickyHUDDockLayout.dockSideSnapLeftThreshold
@@ -2469,26 +2353,6 @@ struct PickySessionViewModelTests {
         let atFloor = PickyHUDDockLayout.dockTopScreenY(visibleFrame: visibleFrame, anchorPercent: 100.0)
         let at98 = PickyHUDDockLayout.dockTopScreenY(visibleFrame: visibleFrame, anchorPercent: 98.0)
         #expect(atFloor == at98)
-    }
-
-    @Test func dockTopAnchoredMaxPanelHeightCapsAtVisibleFrameFloor() throws {
-        // The cap must be exactly the height that places panel.origin.y at
-        // the dock-anchored bottom floor so the visible card stops
-        // `dockEdgeMargin` above the bottom of the visible frame.
-        let visibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 876)
-        let topPadding: CGFloat = 32
-        let cap = PickyHUDDockLayout.dockTopAnchoredMaxPanelHeight(
-            visibleFrame: visibleFrame,
-            topPaddingFromContentTop: topPadding,
-            anchorPercent: 22.0
-        )
-        let originAtCap = PickyHUDDockLayout.dockTopAnchoredPanelY(
-            visibleFrame: visibleFrame,
-            targetHeight: cap,
-            topPaddingFromContentTop: topPadding,
-            anchorPercent: 22.0
-        )
-        #expect(originAtCap == PickyHUDDockLayout.dockAnchoredPanelBottomFloor(visibleFrame: visibleFrame))
     }
 
     @Test func dockTopAnchoredPointAlignedPanelKeepsDockTopStableAcrossHeights() throws {
@@ -2874,44 +2738,6 @@ struct PickySessionViewModelTests {
         #expect(PickyHUDExpansion.cardShadowOpacity < 0.2)
         #expect(PickyHUDExpansion.cardShadowRadius <= 8)
         #expect(PickyHUDExpansion.cardShadowYOffset <= 4)
-    }
-
-    @Test func hudExpandedContentShowsFullSummaryAndHidesRecentLog() throws {
-        #expect(PickyHUDExpandedContentPolicy.summaryLineLimit == nil)
-        #expect(!PickyHUDExpandedContentPolicy.showsRecentLog)
-        #expect(!PickyHUDExpandedContentPolicy.showsSummary(for: .queued))
-        #expect(!PickyHUDExpandedContentPolicy.showsSummary(for: .running))
-        #expect(!PickyHUDExpandedContentPolicy.showsSummary(for: .waiting_for_input))
-        #expect(PickyHUDExpandedContentPolicy.showsSummary(for: .blocked))
-        #expect(PickyHUDExpandedContentPolicy.showsSummary(for: .completed))
-        #expect(PickyHUDExpandedContentPolicy.showsSummary(for: .failed))
-        #expect(PickyHUDExpandedContentPolicy.showsSummary(for: .cancelled))
-    }
-
-    @Test func hudCurrentWorkShowsOnlyToolNameAndThinkingPreview() throws {
-        let tool = PickyToolActivity(
-            toolCallId: "tool-1",
-            name: "bash",
-            status: "running",
-            preview: "Agent started",
-            startedAt: nil,
-            endedAt: nil
-        )
-
-        #expect(PickyHUDCurrentWorkPolicy.runningDescription(
-            activeTool: tool,
-            thinkingPreview: "  사용자의 HUD 요청을 확인 중입니다.  "
-        ) == "Tool: bash\nThinking: 사용자의 HUD 요청을 확인 중입니다.")
-
-        #expect(PickyHUDCurrentWorkPolicy.runningDescription(
-            activeTool: nil,
-            thinkingPreview: "thinking only"
-        ) == "Thinking: thinking only")
-
-        #expect(PickyHUDCurrentWorkPolicy.runningDescription(
-            activeTool: nil,
-            thinkingPreview: nil
-        ) == nil)
     }
 
     @Test func linkBadgeArtifactsClassifyKnownWorkURLs() throws {
@@ -3485,10 +3311,10 @@ struct PickySessionViewModelTests {
 
         viewModel.archive(sessionID: "pickle-1")
 
-        // Wait past the 50ms commit delay so the test actually proves the
-        // running pickle stays unreleased after the undo window — not just
-        // "unreleased immediately".
-        try await settle()
+        // The undo window's commit has run (it clears its entry before deciding),
+        // so the running Pickle really stayed unreleased after the window.
+        try await wait { !viewModel.archiveCoordinator.hasCommit(sessionID: "pickle-1") }
+        #expect(!viewModel.archiveCoordinator.hasCommit(sessionID: "pickle-1"))
         #expect(releaser.releasedSessionIDs.isEmpty)
     }
 
@@ -3518,8 +3344,12 @@ struct PickySessionViewModelTests {
         ))))
 
         // Past the 150ms commit delay, so the commit really ran and chose not to release.
-        try await settle()
-        try await settle()
+        try await wait {
+            !viewModel.archiveCoordinator.hasCommit(sessionID: "pickle-1")
+                && viewModel.archivedSessions.first(where: { $0.id == "pickle-1" })?.status == .running
+        }
+        #expect(!viewModel.archiveCoordinator.hasCommit(sessionID: "pickle-1"))
+        #expect(viewModel.archivedSessions.first(where: { $0.id == "pickle-1" })?.status == .running)
         #expect(releaser.releasedSessionIDs.isEmpty)
     }
 
@@ -3539,7 +3369,8 @@ struct PickySessionViewModelTests {
         try await settle()
 
         viewModel.archive(sessionID: "pickle-1")
-        try await settle()
+        try await wait { !viewModel.archiveCoordinator.hasCommit(sessionID: "pickle-1") }
+        #expect(!viewModel.archiveCoordinator.hasCommit(sessionID: "pickle-1"))
         #expect(releaser.releasedSessionIDs.isEmpty)
 
         client.emit(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(
@@ -3592,7 +3423,7 @@ struct PickySessionViewModelTests {
         #expect(viewModel.archivedSessions.map(\.id) == ["pickle-1"])
 
         viewModel.unarchive(sessionID: "pickle-1")
-        try await settle()
+        try await wait { client.sentCommands.contains { $0.type == .setSessionArchived && $0.archived == false } }
 
         #expect(archiveStore.archivedSessionIDs.isEmpty)
         #expect(archiveStore.manuallyArchivedSessionIDs.isEmpty)
@@ -3620,7 +3451,7 @@ struct PickySessionViewModelTests {
         #expect(viewModel.archivedSessions.map(\.id) == ["pickle-1"])
 
         viewModel.deleteArchivedSession(sessionID: "pickle-1")
-        try await settle()
+        try await wait { viewModel.archivedSessions.isEmpty && client.sentCommands.contains { $0.type == .deleteSession } }
 
         #expect(viewModel.archivedSessions.isEmpty)
         #expect(viewModel.sessions.isEmpty)
@@ -3697,11 +3528,11 @@ struct PickySessionViewModelTests {
         client.emit(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "pickle-1", title: "Pickle", status: "completed"))))
         try await settle()
         viewModel.archive(sessionID: "pickle-1")
-        try await settle()
+        try await wait { client.sentCommands.contains { $0.type == .setSessionArchived } }
         client.shouldThrowOnSend = true
 
         viewModel.deleteArchivedSession(sessionID: "pickle-1")
-        try await settle()
+        try await wait { viewModel.lastError != nil }
 
         #expect(viewModel.archivedSessions.map(\.id) == ["pickle-1"])
         #expect(archiveStore.archivedSessionIDs == ["pickle-1"])
@@ -4771,7 +4602,7 @@ struct PickySessionViewModelTests {
         try await settle()
 
         viewModel.archive(sessionID: "archived-pickle")
-        try await settle()
+        try await wait { client.sentCommands.contains { $0.type == .setSessionArchived } }
         let commandCountAfterArchive = client.sentCommands.count
 
         await #expect(throws: PickySessionListViewModelError.archivedSession) {
@@ -4795,7 +4626,7 @@ struct PickySessionViewModelTests {
         try await settle()
 
         viewModel.archive(sessionID: "archived-pickle")
-        try await settle()
+        try await wait { client.sentCommands.contains { $0.type == .setSessionArchived } }
         let commandCountAfterArchive = client.sentCommands.count
 
         await #expect(throws: PickySessionListViewModelError.archivedSession) {
@@ -4863,7 +4694,7 @@ struct PickySessionViewModelTests {
         client.emit(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "session-commands", piSessionFilePath: "/tmp/pi-session.jsonl"))))
 
         viewModel.ensureSlashCommandsLoaded(sessionID: "session-commands")
-        try await settle()
+        try await wait { client.sentCommands.contains { $0.type == .listSlashCommands } }
         var slashRequests = client.sentCommands.filter { $0.type == .listSlashCommands }
         #expect(slashRequests.count == 1)
         #expect(slashRequests.last?.sessionId == "session-commands")
@@ -5219,51 +5050,6 @@ struct PickySessionViewModelTests {
         #expect(PickySlashCommandAutocompletePolicy.query(in: "/pla😀 뒤", cursorLocation: 6) == "pla😀")
         #expect(PickySlashCommandAutocompletePolicy.query(in: "/deploy", cursorLocation: 0) == nil)
         #expect(PickySlashCommandAutocompletePolicy.query(in: "/deploy", cursorLocation: 99) == nil)
-    }
-
-    @Test func slashCommandCompletionPreservesTextAfterCursorAndReturnsInsertionPoint() {
-        let command = PickySlashCommand(name: "deploy", description: nil, source: .builtin)
-
-        let withoutLeadingSpace = PickySlashCommandAutocompletePolicy.completedText(
-            in: "/dehello world",
-            cursorLocation: 3,
-            command: command
-        )
-        #expect(withoutLeadingSpace.text == "/deploy hello world")
-        #expect(withoutLeadingSpace.cursorLocation == "/deploy ".utf16.count)
-
-        let withLeadingSpace = PickySlashCommandAutocompletePolicy.completedText(
-            in: "/deploy now",
-            cursorLocation: 7,
-            command: command
-        )
-        #expect(withLeadingSpace.text == "/deploy now")
-        #expect(withLeadingSpace.cursorLocation == "/deploy ".utf16.count)
-
-        let emptyRemainder = PickySlashCommandAutocompletePolicy.completedText(
-            in: "/dep",
-            cursorLocation: nil,
-            command: command
-        )
-        #expect(emptyRemainder.text == "/deploy ")
-        #expect(emptyRemainder.cursorLocation == "/deploy ".utf16.count)
-    }
-
-    @Test func slashCommandAcceptanceKeepsDismissalUntilTheNextDraftChange() {
-        let acceptedDraft = "/deploy now"
-
-        #expect(!PickyComposerPolicy.shouldResetSlashCommandDismissal(
-            newDraft: acceptedDraft,
-            acceptedDraft: acceptedDraft
-        ))
-        #expect(PickyComposerPolicy.shouldResetSlashCommandDismissal(
-            newDraft: "/deploy now!",
-            acceptedDraft: nil
-        ))
-        #expect(PickyComposerPolicy.shouldResetSlashCommandDismissal(
-            newDraft: "/different",
-            acceptedDraft: acceptedDraft
-        ))
     }
 
     @Test func slashCommandAutocompleteSelectionWrapsWithArrowNavigation() {

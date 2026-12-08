@@ -59,9 +59,18 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
    - **Medium**: 유사 영역 패턴만 있다.
    - **Low**: 과한 mock, 임의 sleep, 실제 사용자 환경 의존, 구현 세부사항 고정, flaky 징후가 있다.
 
-### 3. Picky 불변조건을 먼저 쓴다
+### 3. 막을 회귀를 한 문장으로 쓴다
 
-최소 하나를 명시한다.
+테스트를 쓰기 전에 다음 문장을 채운다.
+
+> 이 테스트는 `<프로덕션 진입점>`이 `<관찰 가능한 결과>`를 내는지 확인하며, `<현실적인 회귀>`가 생기면 실패한다.
+
+- **관찰 가능한 결과**는 사용자에게 보이는 값, 공개 입출력, 저장된 상태, wire payload, 외부 효과(보낸 명령, 쓴 파일)다. private 상태, 헬퍼 호출 여부, view 계층은 결과가 아니다.
+- **현실적인 회귀**는 실제로 일어날 법한 코드 변경이다. 분기 하나 누락, stale 이벤트 수용, 다른 세션으로의 라우팅, 기본값 변경이 그 예다.
+- 문장을 채울 수 없으면 테스트를 만들지 않는다. 다른 테스트가 이미 같은 문장을 만족하면 새로 만들지 말고 그 테스트의 케이스를 늘린다.
+- 이 문장은 동작을 바꾸지 않는 리팩터링에서는 깨지지 않는 테스트를 가리켜야 한다. 리팩터링에 깨질 테스트라면 결과가 아니라 구현을 보고 있는 것이다.
+
+결과와 회귀는 보통 다음 Picky 불변조건 중 하나에서 나온다.
 
 - Picky는 neutral context를 캡처하고 Pi가 intent를 해석한다.
 - follow-up/steer/submit 대상은 명시적이고 예측 가능해야 한다.
@@ -124,7 +133,7 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
 다음 상황에서는 추측으로 테스트를 작성하지 말고 `ask_user_question`을 사용한다.
 
 - 실제 앱 재실행, macOS 권한, 실제 마이크/오디오, keychain, 외부 API 자격 증명이 필요하다.
-- UI/E2E가 필요해 보이지만 permission/UI harness와 안정적인 oracle이 없다.
+- 실제 WindowServer(앱 활성화, key window, 포커스 복귀)가 아니면 증명할 수 없어 격리 VM의 UI-effect 게이트 대상이 되는데, 그 범위가 사용자 기대보다 크다. 이런 테스트를 로컬 데스크톱에서 opt-in해 실행하지 않는다.
 - 테스트가 실제 사용자 홈, 설치된 Pi, 실행 중인 daemon 또는 영구 파일을 변경할 수 있다.
 - 문서와 가까운 테스트 패턴이 충돌해 계층 또는 mock 경계 선택이 크게 달라진다.
 - 패키지/서명/runtime smoke 범위가 사용자 기대보다 커질 수 있다.
@@ -135,7 +144,11 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
 
 - 기존 사용자 변경을 덮어쓰지 않는다.
 - `references/common-test-conventions.md`와 가까운 High 신뢰도 패턴을 따른다.
-- 외부 경계만 fake/mock하고 핵심 reducer/policy/SUT는 실제 구현을 사용한다.
+- 외부 경계만 fake/mock하고 핵심 reducer/policy/SUT는 실제 구현을 사용한다. mock이 돌려준 값을 그대로 다시 읽는 테스트는 아무것도 검증하지 않는다.
+- 기대값은 테스트 본문에 손으로 쓴 값이나 독립된 근거(스펙, 공유 fixture, 다른 구현)로 정한다. 프로덕션과 같은 헬퍼나 알고리즘으로 기대값을 다시 계산하면 둘이 함께 틀려도 통과한다.
+- 라우팅·상태 변경은 콜백이 불렸는지에서 멈추지 않는다. 실제 production 이벤트 경로(v1/v2처럼 경로가 둘이면 실제로 쓰는 쪽)를 따라 최종 저장 상태나 렌더 결과까지 확인한다.
+- 호출 횟수·순서는 그것이 계약일 때만 단언한다. 중복 억제, exactly-once 전송, 취소 후 외부 효과 없음이 그런 경우다.
+- 버그 회귀 테스트는 수정 전 코드에서 실패하는지 확인한다. 수정을 잠시 되돌린 채 실행해 보고, 실패하지 않으면 재현 조건이 틀린 것이다.
 - 정상 경로만이 아니라 관련 있는 오류, 취소, stale, duplicate, race를 검토한다.
 - protocol 변경이면 Swift 모델, TypeScript schema, fixture, 양쪽 테스트를 하나의 계약 세트로 다룬다.
 - 실제 앱을 재시작하지 않는다.
@@ -143,10 +156,9 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
 ### 8. 좁은 검증부터 확대한다
 
 1. 변경한 테스트 파일 또는 suite만 실행한다.
-2. 관련 contract 또는 패키지 suite를 실행한다.
-3. 필요할 때만 전체 agentd/Swift suite로 확대한다.
-4. Swift 전체 suite는 저장소의 serial runner 지침을 따른다.
-5. 실패 시 제품 회귀, 테스트 결함, 환경/flaky 가능성을 구분해 보고한다.
+2. 의도한 테스트가 실제로 실행됐는지 출력이나 `.xcresult`로 확인한다. 선택된 테스트가 0개이거나 `IDELaunchErrorDomain` Code 20(`Could not launch "PickyTests"`)이면 통과가 아니다. 빌드 성공은 컴파일만 증명한다.
+3. 변경한 동작을 덮는 테스트가 통과하면 멈춘다. 관련 contract suite나 전체 suite로는 protocol 변경, 실패, 덮이지 않은 위험이 있을 때만 넓힌다. 습관적으로 전체 suite를 돌리지 않는다.
+4. 실패 시 제품 회귀, 테스트 결함, 환경/flaky 가능성을 구분해 보고한다. 간헐적으로 보이면 그 파일만 한 번 다시 돌리고, 원인이 풀리지 않으면 flaky를 통과라고 부르지 않는다.
 
 ## 빠른 명령
 
@@ -180,6 +192,12 @@ pnpm --dir agentd run test:serial
 
 Swift 명령은 `AGENTS.md`의 Xcode 27.1·공유 DerivedData 규칙을 따른다. 같은 경로를 쓰는 다른 `xcodebuild`가 돌고 있으면 기다리고, 종료 상태 보존 패턴도 `AGENTS.md`를 따른다. 명령은 대상 파일과 현재 package scripts를 확인한 뒤 사용한다. 문서보다 실제 scripts가 달라졌다면 `rule gap`으로 보고한다.
 
+환경 때문에 생기는 거짓 실패:
+
+- 모든 디스플레이가 잠자고 있으면 스크롤과 애니메이션이 진행되지 않아 오프스크린 테스트 일부가 실패한다. `system_profiler SPDisplaysDataType | grep "Display Asleep"`로 확인하고, 잠들어 있으면 `caffeinate -d -u`를 앞에 붙인다.
+- Swift 테스트 호스트는 셸의 PATH를 물려받지 않는다. Picky.app에 번들된 Node만 있는 Mac에서는 `PickyAgentDaemonLauncherTests` 등이 "node not found in PATH"로 실패한다. 이것은 제품 회귀가 아니다.
+- `test:contracts`는 `protocol.test.ts`, `prompt-builder.test.ts`, `pi-event-normalizer.test.ts`만 돈다. Host, vault, meeting 같은 다른 `contracts/<영역>/` fixture는 그 fixture를 읽는 테스트 파일을 직접 실행한다.
+
 ## 완료 보고
 
 계획만 작성한 경우:
@@ -192,8 +210,9 @@ Swift 명령은 `AGENTS.md`의 Xcode 27.1·공유 DerivedData 규칙을 따른�
 테스트까지 작성한 경우:
 
 - 변경 파일
-- 실행한 명령과 결과
-- 검증한 계약
+- 실제로 실행된 테스트와 결과(몇 개가 돌았는지 포함)
+- 그 테스트가 증명한 계약(3단계 문장)
+- 버그 회귀라면 수정 전 코드에서 실패하는 것을 확인했는지
 - 미실행 검사와 남은 리스크
 
 ## 금지
@@ -201,6 +220,9 @@ Swift 명령은 `AGENTS.md`의 Xcode 27.1·공유 DerivedData 규칙을 따른�
 - 실행 중인 Picky 앱을 테스트 편의를 위해 재시작하지 않는다.
 - 테스트에서 실제 `~/.pi`, Picky Application Support, keychain, 마이크 또는 외부 서비스에 의존하지 않는다.
 - UI 구조, private state, 우연한 호출 순서만 고정하지 않는다.
+- 기대값을 프로덕션과 같은 로직으로 다시 계산하지 않는다.
+- 소스 텍스트를 읽어 특정 헬퍼나 코드 패턴이 있는지 검사하는 것으로 동작 검증을 대신하지 않는다. `AGENTS.md`가 요구하는 아키텍처·정적 가드는 예외다.
+- 렌더 이미지를 OCR(`VNRecognizeTextRequest`, `import Vision`)로 읽어 단언하지 않는다. 같은 렌더를 실행마다 다르게 읽어 무작위로 실패하며, 아키텍처 가드가 막는다.
 - 임의의 긴 sleep으로 async race를 숨기지 않는다.
 - 프로토콜 변경을 한 언어의 테스트만으로 완료 처리하지 않는다.
 - HUD 성능 회귀를 기능 테스트만으로 증명했다고 주장하지 않는다.

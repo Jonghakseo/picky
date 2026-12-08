@@ -99,7 +99,7 @@ describe("Pickle rename", () => {
 
     await supervisor.renamePickleSession(pickle.id, "사용자가 지은 이름");
     runtime.handle!.emit({ type: "session_info", name: "Pi가 다시 지은 이름" });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await supervisor.drainWrites(2_000)).toBe(true);
 
     expect(supervisor.get(pickle.id)?.title).toBe("사용자가 지은 이름");
   });
@@ -150,15 +150,16 @@ describe("Pickle rename", () => {
     const blocked = new Promise<void>((resolve) => { releaseSave = () => resolve(); });
     const save = store.save.bind(store);
     let gate: Promise<void> | undefined = blocked;
-    store.save = async (saved) => { const held = gate; gate = undefined; await held; await save(saved); };
+    let enteredSave!: () => void;
+    const entered = new Promise<void>((resolve) => { enteredSave = resolve; });
+    store.save = async (saved) => { const held = gate; gate = undefined; if (held) enteredSave(); await held; await save(saved); };
 
     const renaming = supervisor.renamePickleSession(pickle.id, "사용자 이름");
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await entered;
     runtime.handle!.emit({ type: "session_info", name: "Pi 자동 이름" });
-    await new Promise((resolve) => setTimeout(resolve, 10));
     releaseSave!();
     await renaming;
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await supervisor.drainWrites(2_000)).toBe(true);
 
     expect(supervisor.get(pickle.id)?.title).toBe("사용자 이름");
     expect(supervisor.get(pickle.id)?.titleOrigin).toBe("user");

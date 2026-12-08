@@ -45,6 +45,8 @@ class QueueHandle implements RuntimeSessionHandle {
   rejectSteerFor: string | undefined;
   /** Runs just before a cancel reaches the extension: lets a test fire the timer in that window. */
   beforeCancel: (() => Promise<void>) | undefined;
+  /** Wall-clock ms the fake extension stamps as a new task's creation time; its due time adds the delay. */
+  scheduleClockMs = 1_000;
   private nextDelayId = 1;
 
   constructor(readonly id: string, readonly storeDir: string) {}
@@ -107,7 +109,7 @@ class QueueHandle implements RuntimeSessionHandle {
     this.scheduleCalls.push({ delay, prompt, ...(params.id === undefined ? {} : { id }) });
     const delayMs = Number(delay.replace(/s$/, "")) * 1000;
     const tasks = await this.readStore();
-    tasks.push({ id, prompt, createdAt: 1_000, dueAt: 1_000 + delayMs });
+    tasks.push({ id, prompt, createdAt: this.scheduleClockMs, dueAt: this.scheduleClockMs + delayMs });
     await this.writeStore(tasks);
     return { isError: false, text: `scheduled ${id}` };
   }
@@ -288,9 +290,9 @@ describe("scheduled message commands", () => {
 
   it("keeps the original due time and id when the text is edited", async () => {
     const { supervisor, handle, sessionId } = await supervisorWithQueuedFollowUps([]);
+    handle.scheduleClockMs = Date.now() - 120_000; // scheduled two minutes ago for ten minutes: about 480 s are left
     await supervisor.scheduleMessage(sessionId, "first draft", 600_000);
     const original = supervisor.get(sessionId)!.scheduledMessages![0]!;
-    const remainingSeconds = Math.max(1, Math.round((Date.parse(original.dueAt) - Date.now()) / 1000));
 
     await supervisor.editScheduledMessage(sessionId, original.id, "second draft");
 
@@ -298,7 +300,8 @@ describe("scheduled message commands", () => {
     expect(handle.scheduleCalls.at(-1)).toMatchObject({ prompt: "second draft", id: original.id });
     // Re-scheduled with the time that was left, not the original delay.
     const rescheduledSeconds = Number(handle.scheduleCalls.at(-1)!.delay.replace(/s$/, ""));
-    expect(Math.abs(rescheduledSeconds - remainingSeconds)).toBeLessThanOrEqual(2);
+    expect(rescheduledSeconds).toBeGreaterThanOrEqual(470);
+    expect(rescheduledSeconds).toBeLessThanOrEqual(480);
     expect(supervisor.get(sessionId)?.scheduledMessages?.map((message) => ({ id: message.id, text: message.text })))
       .toEqual([{ id: original.id, text: "second draft" }]);
   });

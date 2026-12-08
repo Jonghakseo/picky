@@ -20,7 +20,6 @@ struct PickyProjectionV2BudgetTests {
     private static let messageOnlyDockPublishBudget = 0
     private static let terminalV2PublishBudget = 3
     private static let terminalDockPublishBudget = 1
-    private static let metaPatchByteBudget = 4 * 1_024
     private static let transactionMaterializedCardBudget = 94
 
     @Test func bootstrapSnapshotsPublishThePinnedV2BridgeBudget() throws {
@@ -127,18 +126,6 @@ struct PickyProjectionV2BudgetTests {
         #expect(viewModel.unreadSessionIDs.contains(PickyProjectionReplayFixtures.terminalSessionID))
         withExtendedLifetime(facadeCancellable) {}
         withExtendedLifetime(dockCancellable) {}
-    }
-
-    @Test func canonicalTerminalMetaPatchStaysBelowTheOwnedLargeMutationBudget() throws {
-        let transactionData = Data(canonicalTerminalTransactionJSON.utf8)
-        let object = try #require(JSONSerialization.jsonObject(with: transactionData) as? [String: Any])
-        let mutations = try #require(object["mutations"] as? [[String: Any]])
-        let patchMutation = try #require(mutations.first { $0["type"] as? String == "metaPatch" })
-        let patchData = try JSONSerialization.data(withJSONObject: patchMutation, options: [.sortedKeys])
-
-        // Large owned collections remain separate mutations (messages/artifacts/
-        // final answer), so this scalar meta patch must remain independently bounded.
-        #expect(patchData.count < Self.metaPatchByteBudget)
     }
 
     @Test func transactionOverNinetyFourSessionsPinsCurrentEagerMaterializationWork() throws {

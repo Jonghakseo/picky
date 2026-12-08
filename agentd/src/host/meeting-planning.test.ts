@@ -880,7 +880,7 @@ describe("recording on its own", () => {
     startClock();
 
     // Not yet.
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await expect.poll(() => calendar.calls.length).toBeGreaterThan(0);
     expect(captureStarts(planned.id)).toEqual([]);
 
     nowMs = NOW + 5 * MINUTE + 1_000;
@@ -905,7 +905,7 @@ describe("recording on its own", () => {
   it("waits for the app when it is not connected at the start, and records once it is", async () => {
     const planned = await plan("Standup", 0);
     startClock();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await expect.poll(() => calendar.calls.length).toBeGreaterThan(0);
     expect((await detail(planned.id)).status).toBe("planned");
 
     service.attachWorker(worker);
@@ -917,7 +917,7 @@ describe("recording on its own", () => {
     const over = await plan("Over", -2 * HOUR);
     service.attachWorker(worker);
     startClock();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await expect.poll(() => calendar.calls.length).toBeGreaterThan(0);
     expect(captureStarts(plain.id)).toEqual([]);
     expect(captureStarts(over.id)).toEqual([]);
   });
@@ -938,7 +938,7 @@ describe("recording on its own", () => {
     await call("stopMeetingRecording", { meetingId: second.id });
     const manual = (await call("startMeetingRecording", { title: "By hand" })).meeting!;
     const third = await plan("Third", 0);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await expect.poll(() => logs).toContain("meeting auto-record left to the user");
     expect(captureStarts(third.id)).toEqual([]);
     expect((await detail(third.id)).status).toBe("planned");
     expect((await detail(manual.id)).status).toBe("recording");

@@ -279,10 +279,13 @@ describe("live retry state", () => {
   });
 
   it("ignores a retry it cannot read", async () => {
-    const { host, pool } = await connect([session("s1", "one")]);
+    const { host, pool, recorder } = await connect([session("s1", "one"), session("s2", "two")]);
     host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s1", retry: { attempt: "x" } });
-    await delay(100);
+    // A readable retry sent after it on the same socket: once it is held, the unreadable one was handled too.
+    host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s2", retry: { attempt: 1, maxAttempts: 5, errorMessage: "x" } });
+    await until(() => pool.autoRetry("s2") !== undefined, "the sentinel retry never arrived");
     expect(pool.autoRetry("s1")).toBeUndefined();
+    expect(recorder.autoRetries).toEqual([["s2", { attempt: 1, maxAttempts: 5, errorMessage: "x" }]]);
   });
 });
 
@@ -306,7 +309,8 @@ describe("a removal frame", () => {
     recorder.resets.length = 0;
 
     host.broadcast({ type: "sessionProjectionRemoved", sessionId: "never-heard-of" });
-    await delay(100);
+    host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "kept", retry: { attempt: 1, maxAttempts: 5, errorMessage: "x" } });
+    await until(() => pool.autoRetry("kept") !== undefined, "the sentinel retry never arrived");
 
     expect(pool.projection("kept")?.title).toBe("kept");
     expect(recorder.resets).toEqual([]);
@@ -352,7 +356,8 @@ describe("a bootstrap completion", () => {
     // And one that repeats this link's own id after its completion was already taken: it counts once.
     const registrationId = host.commands.find((command) => command.type === "registerAppCapabilities")!.id;
     host.broadcast({ type: "sessionProjectionBootstrapComplete", epoch: host.epoch, bootstrapId: registrationId, sessionIds: [] });
-    await delay(150);
+    host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s1", retry: { attempt: 1, maxAttempts: 5, errorMessage: "x" } });
+    await until(() => pool.autoRetry("s1") !== undefined, "the sentinel retry never arrived");
 
     expect(pool.sessionIds().sort()).toEqual(["s1", "s2"]);
     expect(recorder.resets).toEqual([]);
@@ -435,6 +440,8 @@ describe("keeping the fold honest", () => {
     expect(pool.projection("s1")?.logs).toEqual(["new"]);
 
     // A straggler from the old epoch no longer continues anything and is repaired, not folded.
+    const snapshotRequests = () => host.commands.filter((command) => command.type === "getSessionProjectionSnapshot" && command.sessionId === "s1").length;
+    const snapshotRequestsBefore = snapshotRequests();
     host.broadcast({
       type: "sessionProjectionTransaction",
       sessionId: "s1",
@@ -443,7 +450,7 @@ describe("keeping the fold honest", () => {
       revision: 2,
       mutations: [{ type: "logAppend", line: "stale" }],
     });
-    await delay(150);
+    await until(() => snapshotRequests() > snapshotRequestsBefore, "the old-epoch straggler was not repaired");
     expect(pool.projection("s1")?.logs).toEqual(["new"]);
   });
 });

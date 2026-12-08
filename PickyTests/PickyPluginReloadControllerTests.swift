@@ -200,10 +200,11 @@ struct PickyPluginReloadControllerTests {
         await controller.reload()
 
         client.emit(makeErrorEvent(message: "other failed", commandId: "cmd-other"))
-        try await Task.sleep(nanoseconds: 50_000_000)
+        client.emit(makeReloadedEvent(picky: true, reloaded: 1, aborted: 0, deferred: 0, requestId: client.sentCommands[0].id))
+        try await waitUntil(timeoutMs: 2_000) { controller.isReloading == false }
 
-        #expect(controller.isReloading == true)
         #expect(controller.lastError == nil)
+        #expect(controller.lastResult?.pickleReloadedCount == 1)
     }
 
     @Test func reloadAggregatesPluginsReloadedAcrossMultipleDaemons() async throws {
@@ -304,13 +305,14 @@ struct PickyPluginReloadControllerTests {
         controller.notePluginsChanged()
         await controller.reload()
         try await waitUntil(timeoutMs: 2_000) { controller.isReloading == false }
+        #expect(controller.lastError == L10n.t("status.extensions.reload.error.timeout"))
 
         client.emit(makeReloadedEvent(picky: true, reloaded: 1, aborted: 0, deferred: 0, requestId: client.sentCommands[0].id))
-        try await Task.sleep(nanoseconds: 80_000_000)
+        // Events are handled in order, so the reconnect's re-apply marks the late reply as handled.
+        client.emit(.connected)
+        try await waitUntil(timeoutMs: 2_000) { client.sentCommands.filter { $0.type == .reloadPlugins }.count == 2 }
 
-        #expect(controller.lastError == L10n.t("status.extensions.reload.error.timeout"))
         #expect(controller.lastResult == nil)
-        #expect(controller.isReloading == false)
     }
 
     @Test func pluginsReloadedWithMismatchedRequestIdIsIgnored() async throws {
@@ -354,12 +356,14 @@ struct PickyPluginReloadControllerTests {
 
         client.emit(.disconnected)
         try await waitUntil(timeoutMs: 2_000) { controller.isReloading == false }
+        #expect(controller.lastError == L10n.t("status.extensions.reload.error.disconnected"))
 
         client.emit(makeReloadedEvent(picky: true, reloaded: 1, aborted: 0, deferred: 0, requestId: client.sentCommands[0].id))
-        try await Task.sleep(nanoseconds: 80_000_000)
+        // Events are handled in order, so the reconnect's re-apply marks the stale reply as handled.
+        client.emit(.connected)
+        try await waitUntil(timeoutMs: 2_000) { client.sentCommands.filter { $0.type == .reloadPlugins }.count == 2 }
 
         #expect(controller.lastResult == nil)
-        #expect(controller.lastError == L10n.t("status.extensions.reload.error.disconnected"))
     }
 
     // MARK: - Helpers

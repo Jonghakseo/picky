@@ -157,15 +157,13 @@ struct PickyMarkdownInlineTextViewTests {
         let attributed = PickyMarkdownInlineTextView.buildAttributedString(from: [
             .bullet("body")
         ])
-        // The "•" character (index 0) is rendered in textSecondary; the body
-        // text uses textPrimary. Test that the two ranges have different
-        // foreground colors so the visual hierarchy from the previous
-        // SwiftUI HStack composition is preserved.
+        // The "•" leader is drawn in textSecondary and the body in textBody, so the
+        // marker reads quieter than the text it introduces.
         let leaderColor = attributed.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
         let bodyColor = attributed.attribute(.foregroundColor, at: attributed.length - 1, effectiveRange: nil) as? NSColor
-        #expect(leaderColor != nil)
-        #expect(bodyColor != nil)
-        #expect(leaderColor != bodyColor)
+        #expect(Self.rgb(leaderColor) == Self.rgb(NSColor(DS.Colors.textSecondary)))
+        #expect(Self.rgb(bodyColor) == Self.rgb(NSColor(DS.Colors.textBody)))
+        #expect(Self.rgb(leaderColor) != Self.rgb(bodyColor))
     }
 
     @Test func headingUsesLargerSemiboldFont() {
@@ -244,8 +242,8 @@ struct PickyMarkdownInlineTextViewTests {
             .paragraph("see [docs](https://example.com)")
         ])
         // Find the link run and confirm it has a non-nil .link attribute
-        // and its foreground color is the accent (i.e., differs from the
-        // surrounding body color).
+        // and its foreground color is the accent (DS.Colors.link, while the
+        // surrounding text stays textBody).
         var linkRangeFound = false
         var bodyColor: NSColor?
         var linkColor: NSColor?
@@ -259,9 +257,8 @@ struct PickyMarkdownInlineTextViewTests {
             }
         }
         #expect(linkRangeFound)
-        #expect(linkColor != nil)
-        #expect(bodyColor != nil)
-        #expect(linkColor != bodyColor)
+        #expect(Self.rgb(linkColor) == Self.rgb(NSColor(DS.Colors.link)))
+        #expect(Self.rgb(bodyColor) == Self.rgb(NSColor(DS.Colors.textBody)))
     }
 
     @Test func strikethroughRunKeepsMarkdownPresentation() {

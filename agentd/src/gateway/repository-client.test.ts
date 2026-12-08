@@ -244,8 +244,11 @@ describe("runRepositoryRemote", () => {
     const link = await connectedLink(host);
 
     await expect(runRepositoryRemote(link, "/work/picky", "push", 50)).resolves.toEqual({ kind: "unknown" });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(host.received.map((command) => command.type)).toEqual(["runRepositoryRemote"]);
+    // A query sent after it on the same link, left unanswered until its own time limit cancels it: every frame the
+    // push could have sent has reached the Host by then.
+    await expect(queryRepository(link, "/work/picky", { kind: "summary" }, 50)).rejects.toMatchObject({ code: "timeout" });
+    await waitUntil(() => host.received.some((command) => command.type === "cancelRepositoryQuery"));
+    expect(host.received.map((command) => command.type)).toEqual(["runRepositoryRemote", "queryRepository", "cancelRepositoryQuery"]);
   });
 
   it("is unknown when the Host's worker died under it or the link dropped, and a failure when the Host refused it", async () => {

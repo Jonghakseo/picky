@@ -166,8 +166,8 @@ describe("ProcessRunner", () => {
 
   it("never starts a queued request that was cancelled, and starts the others in arrival order", async () => {
     const hold = await script("hold.sh", `sleep 30\n`);
-    const marker = (name: string) => path.join(dir, `${name}.started`);
-    const mark = async (name: string) => script(`${name}.sh`, `echo started > "${marker(name)}"\n`);
+    const orderLog = path.join(dir, "order.log");
+    const mark = async (name: string) => script(`${name}.sh`, `echo ${name} >> "${orderLog}"\n`);
     const blockers = [new AbortController(), new AbortController()];
     const running = blockers.map((controller) => runner.run(aliasRequest(hold, { signal: controller.signal })));
     const cancelledController = new AbortController();
@@ -177,14 +177,16 @@ describe("ProcessRunner", () => {
 
     cancelledController.abort();
     expect(await cancelled).toMatchObject({ cancelled: true, exitCode: null });
-    expect(existsSync(marker("first"))).toBe(false);
+    expect(existsSync(orderLog)).toBe(false);
 
-    blockers.forEach((controller) => controller.abort());
-    await Promise.all(running);
+    // One place frees, so the two left run one after the other and their order shows.
+    blockers[0].abort();
+    await running[0];
     await Promise.all([first, second]);
-    expect(existsSync(marker("first"))).toBe(true);
-    expect(existsSync(marker("second"))).toBe(true);
-    expect(existsSync(marker("cancelled"))).toBe(false);
+    expect((await readFile(orderLog, "utf8")).trim().split("\n")).toEqual(["first", "second"]);
+
+    blockers[1].abort();
+    await running[1];
   });
 
   it("starts an already aborted request as cancelled without spawning", async () => {

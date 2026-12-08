@@ -1034,7 +1034,7 @@ struct PickyHubRenderGalleryTests {
     }
 
     private func waitUntilLoaded(_ store: PickyHubStatisticsStore) async throws {
-        let deadline = Date().addingTimeInterval(1)
+        let deadline = Date().addingTimeInterval(10)
         while true {
             if case .loaded = store.state { return }
             if Date() >= deadline { throw RenderError.statisticsDidNotLoad }
@@ -1197,7 +1197,7 @@ final class PickyHubRenderGalleryFixture {
         hudVisibilityStore = PickyHUDVisibilityStore(settingsStore: settingsStore)
         updaterController = PickyUpdaterController(releaseChannel: "alpha", automaticChecksEnabled: false)
         pluginReloadController = PickyPluginReloadController(client: client)
-        statisticsStore = PickyHubStatisticsStore(client: client, timeoutNanoseconds: 100_000_000)
+        statisticsStore = PickyHubStatisticsStore(client: client, timeoutNanoseconds: 10_000_000_000)
         let packageHome = temporaryRoot.appendingPathComponent("package-home", isDirectory: true)
         if let packageSettings {
             let directory = packageHome.appendingPathComponent(".pi/agent", isDirectory: true)

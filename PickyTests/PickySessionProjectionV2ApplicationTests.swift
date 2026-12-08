@@ -1052,15 +1052,12 @@ struct PickySessionProjectionV2ApplicationTests {
             revision: 1,
             extraProjectionFields: ",\"logs\":[\"steer: Resume the investigation\",\"pi session: /tmp/pi-session.jsonl\",\"Latest output\"],\"tools\":[],\"lastRequest\":{\"source\":\"steer\",\"text\":\"Resume the investigation\"}"
         )
-        let expected = PickySessionListViewModel.SessionCard.fromAgentSession(incoming.projection)
-
         apply(incoming, to: viewModel)
 
         let card = try #require(viewModel.sessions.first)
         #expect(card.logPreview == "Latest output")
         #expect(card.lastRequestText == "Resume the investigation")
-        #expect(card.lastRequestText == expected.lastRequestText)
-        #expect(card.piSessionFilePath == expected.piSessionFilePath)
+        #expect(card.piSessionFilePath == "/tmp/pi-session.jsonl")
     }
 
     @Test func metaPatchLastRequestUpdatesTheCardWithoutParsingLogs() throws {

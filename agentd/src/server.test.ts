@@ -2482,7 +2482,8 @@ describe("AgentdServer", () => {
     await expect(waitForEvent(app.ws, "deviceControlCancelled")).resolves.toMatchObject({ requestId: request.requestId });
     // The app's late answer is dropped without an error frame.
     app.ws.send(JSON.stringify({ id: "cmd-device-late", protocolVersion: PROTOCOL_VERSION, type: "completeDeviceControl", requestId: request.requestId, result: { status: "stopped", steps: [] } }));
-    await sleep(100);
+    const reply = await waitForMatchingEvent(app.ws, (event) => (event.type === "ack" || event.type === "error") && event.commandId === "cmd-device-late");
+    expect(reply).toMatchObject({ type: "ack", commandId: "cmd-device-late" });
     expect(eventBuffers.get(app.ws)?.some((event) => event.type === "error")).toBe(false);
     app.ws.close();
   });
@@ -3482,28 +3483,27 @@ describe("AgentdServer", () => {
   });
 
   it("stop() does not hang when external entries are still queued", async () => {
-    // Real life: agentd is shutting down while a CLI submit is still queued. The
-    // chain must short-circuit so stop() returns promptly instead of waiting for
-    // every pending route call to settle naturally. We can't reliably assert that
-    // the queued entries receive an ack — stop() closes their ws before the chain
-    // reaches them — but the externalEntryStopping flag must drain the queue.
+    // agentd is shutting down while a CLI submit is still queued: stop() returns without
+    // waiting for the running entry, and the entry queued behind it is never routed.
+    let releaseRoute!: () => void;
+    const routeGate = new Promise<void>((resolve) => { releaseRoute = resolve; });
     const route = vi.spyOn(supervisor, "route").mockImplementation(async () => {
-      await sleep(500);
+      await routeGate;
       return undefined;
     });
     const { ws } = await connectWithHello();
     ws.send(JSON.stringify({ id: "cmd-stop-1", protocolVersion: PROTOCOL_VERSION, type: "submitMainFromExternal", text: "slow", captureContext: false }));
     ws.send(JSON.stringify({ id: "cmd-stop-2", protocolVersion: PROTOCOL_VERSION, type: "submitMainFromExternal", text: "queued", captureContext: false }));
-    await sleep(10);
+    await waitForMatchingEvent(ws, (event) => event.type === "ack" && event.commandId === "cmd-stop-2");
+    await vi.waitFor(() => expect(route).toHaveBeenCalledTimes(1));
 
-    const stopStartedAt = Date.now();
+    // A stop() that waited for the blocked route would time the test out.
     await server.stop();
-    const stopDurationMs = Date.now() - stopStartedAt;
 
-    // Without the stopping flag the chain would block stop() until both 500ms
-    // route mocks settled (>1s total); the short-circuit keeps it well under that.
-    expect(stopDurationMs).toBeLessThan(800);
-    void route;
+    releaseRoute();
+    await (server as unknown as { externalEntryChain: Promise<void> }).externalEntryChain;
+    expect(route).toHaveBeenCalledTimes(1);
+    expect(route.mock.calls[0]?.[0]).toMatchObject({ transcript: "slow" });
   });
 
 });

@@ -53,7 +53,8 @@ describe("placeholder", () => {
   });
 
   it("differs between a working and a finished session", () => {
-    expect(placeholderKey("running", false)).not.toBe(placeholderKey("completed", false));
+    expect(placeholderKey("running", false)).toBe("remote.room.composer.placeholder.steer");
+    expect(placeholderKey("completed", false)).toBe("hud.composer.placeholder.followUp");
   });
 });
 

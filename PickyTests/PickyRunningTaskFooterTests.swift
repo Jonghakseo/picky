@@ -264,8 +264,9 @@ struct PickyRunningTaskFooterTests {
             #expect(rowTimings(try footerModel(fixture)) == [PickyBackgroundWorkTiming.none])
 
             let formatter = ISO8601DateFormatter()
+            let startedAt = Date(timeIntervalSince1970: 1_775_000_000)
             fixture.session.asyncTasks?[1].details?["startedAt"] =
-                .string(formatter.string(from: Date(timeIntervalSinceNow: -90)))
+                .string(formatter.string(from: startedAt))
             try fixture.publish()
             let timings = rowTimings(try footerModel(fixture))
             #expect(timings.count == 1)
@@ -273,7 +274,7 @@ struct PickyRunningTaskFooterTests {
                 Issue.record("A reported start must produce a live elapsed time: \(timings)")
                 return
             }
-            #expect(abs(since.timeIntervalSinceNow + 90) < 2)
+            #expect(since == startedAt)
         }
     }
 

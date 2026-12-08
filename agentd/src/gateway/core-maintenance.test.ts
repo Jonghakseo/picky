@@ -71,8 +71,10 @@ describe("gateway housekeeping", () => {
     await vi.waitFor(async () => expect(await exists()).toBe(false));
 
     core.stop();
+    const sweep = vi.spyOn(core, "runMaintenance");
     await seed("tmp/orphan.m4a", staleAge);
     await vi.advanceTimersByTimeAsync(MAINTENANCE_INTERVAL_MS * 2);
+    expect(sweep).not.toHaveBeenCalled();
     expect(await exists()).toBe(true);
   });
 });

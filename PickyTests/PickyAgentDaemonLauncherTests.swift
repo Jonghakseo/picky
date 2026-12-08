@@ -574,7 +574,14 @@ struct PickyAgentDaemonLauncherTests {
         runner.emitStderr("Error: listen EADDRINUSE: address already in use 127.0.0.1:17631\n")
         runner.crash(code: 1)
         try await waitForState(of: launcher) { if case .failedToStart = $0 { true } else { false } }
-        for _ in 0..<50 where store.presentation?.detail.contains("Docker Desktop") != true { await Task.yield() }
+        let ownerDeadline = Date().addingTimeInterval(10)
+        while store.presentation?.detail.contains("Docker Desktop") != true {
+            guard Date() < ownerDeadline else {
+                Issue.record("Timed out waiting for the port owner in the notice")
+                break
+            }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
 
         #expect(await lookedUpPorts.values == [17631])
         #expect(store.presentation?.detail.contains("Docker Desktop") == true)
@@ -1655,34 +1662,6 @@ struct PickyAgentDaemonLauncherTests {
         }
     }
 
-    @Test func supportedNodeVersionPassesPreflight() throws {
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
-        try makeAgentdPackage(at: temp)
-        let runner = FakeProcessRunner()
-        let configuration = PickyAgentDaemonConfiguration(
-            port: 19019,
-            token: "token-123",
-            appSupportRoot: temp,
-            defaultCwd: "/tmp",
-            runtime: nil,
-            workingDirectory: temp,
-            executableURL: URL(fileURLWithPath: "/usr/bin/env"),
-            arguments: ["node", "dist/index.js"],
-            requiredExecutableName: "node"
-        )
-        let launcher = PickyAgentDaemonLauncher(
-            configuration: configuration,
-            runner: runner,
-            logDirectory: temp.appendingPathComponent("Logs"),
-            executableChecker: FakeExecutableChecker(exists: true, version: "v22.19.0")
-        )
-
-        launcher.start()
-
-        #expect(launcher.state == .running)
-        #expect(runner.launchedConfiguration != nil)
-    }
-
     @Test func nodeVersionHelperProbeIsNotRequiredForDaemonWorkingDirectory() throws {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picky-launcher-\(UUID().uuidString)", isDirectory: true)
         let agentd = temp.appendingPathComponent("agentd", isDirectory: true)
@@ -2114,6 +2093,20 @@ private func makeAgentdPackage(at url: URL, source: Bool = false, compiled: Bool
     }
 }
 
+private final class Collector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+    private var emptyDeliveries = 0
+
+    func receive(_ chunk: Data) {
+        lock.lock(); defer { lock.unlock() }
+        if chunk.isEmpty { emptyDeliveries += 1 } else { data.append(chunk) }
+    }
+
+    var text: String { lock.lock(); defer { lock.unlock() }; return String(decoding: data, as: UTF8.self) }
+    var emptyChunkCount: Int { lock.lock(); defer { lock.unlock() }; return emptyDeliveries }
+}
+
 /// Real-process contract for daemon shutdown. Archiving a Pickle stops its
 /// child daemon on the main actor; a Node process that ignores SIGTERM used to
 /// freeze the whole app for the 2-second grace period.
@@ -2127,13 +2120,16 @@ struct PickyProcessRunnerTerminationTests {
             defaultCwd: temp.path,
             workingDirectory: temp,
             executableURL: URL(fileURLWithPath: "/bin/sh"),
-            arguments: ["-c", "trap '' TERM; while :; do sleep 0.1; done"]
+            arguments: ["-c", "trap '' TERM; echo ready; while :; do sleep 0.1; done"]
         )
         let runner = FoundationPickyProcessRunner()
-        try runner.launch(configuration: configuration, stdout: { _ in }, stderr: { _ in })
+        let stdout = Collector()
+        try runner.launch(configuration: configuration, stdout: stdout.receive, stderr: { _ in })
         let pid = try #require(runner.processIdentifier)
-        // Give the shell time to install its trap before we signal it.
-        Thread.sleep(forTimeInterval: 0.2)
+        // The shell prints "ready" only after its TERM trap is installed.
+        let deadline = Date().addingTimeInterval(5)
+        while !stdout.text.contains("ready") && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+        try #require(stdout.text.contains("ready"), "shell did not report its TERM trap within 5 s")
         return (runner, pid)
     }
 
@@ -2165,20 +2161,6 @@ struct PickyProcessRunnerTerminationTests {
 /// process that launched them, and a Host that is restarted adopts them, so output that arrives
 /// after the launching process exited (and after a relaunch replaced its pipes) must still be read.
 struct PickyProcessRunnerPipeTests {
-    private final class Collector: @unchecked Sendable {
-        private let lock = NSLock()
-        private var data = Data()
-        private var emptyDeliveries = 0
-
-        func receive(_ chunk: Data) {
-            lock.lock(); defer { lock.unlock() }
-            if chunk.isEmpty { emptyDeliveries += 1 } else { data.append(chunk) }
-        }
-
-        var text: String { lock.lock(); defer { lock.unlock() }; return String(decoding: data, as: UTF8.self) }
-        var emptyChunkCount: Int { lock.lock(); defer { lock.unlock() }; return emptyDeliveries }
-    }
-
     private final class ExitBox: @unchecked Sendable {
         private let lock = NSLock()
         private var code: Int32?

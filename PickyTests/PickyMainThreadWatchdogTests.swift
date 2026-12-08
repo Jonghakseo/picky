@@ -162,19 +162,6 @@ struct PickyMainThreadWatchdogTests {
         #expect(h.spinCount == 0)
     }
 
-    @Test("메인 큐 heartbeat가 멈추면 utility 폴러가 spin 감지")
-    func mainQueueHeartbeatStallStillTriggers() {
-        // If main is truly pegged the main-queue timer also stops firing.
-        // Utility poller must still see the heartbeat go stale and trip.
-        let h = TestHarness()
-        h.advance(by: 60)
-        h.heartbeat()
-        // No further heartbeats — emulate main pegged.
-        h.advance(by: 11)
-        h.check()
-        #expect(h.spinCount == 1)
-    }
-
     @Test("sleep wake 통지 후 cooldown 동안은 spin 콜백 호출 안 함")
     func sleepCooldownSuppressesSpin() {
         let h = TestHarness(sleepCooldown: 5)

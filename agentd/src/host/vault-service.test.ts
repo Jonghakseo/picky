@@ -606,11 +606,14 @@ describe("getting the value (5.4 step 1 and 2)", () => {
 
   it("gives up after 20 seconds", async () => {
     app.mode = "hold";
-    const pending = begin();
+    let settled = false;
+    const pending = refusal(begin()).finally(() => { settled = true; });
     await flush();
     clock.advance(19_999);
+    await flush();
+    expect(settled).toBe(false);
     clock.advance(1);
-    expect(await refusal(pending)).toBe("vaultAppUnavailable");
+    expect(await pending).toBe("vaultAppUnavailable");
     expect(app.reply({ requestId: app.requests[0]!.requestId, value: SECRET })).toBe(false);
   });
 

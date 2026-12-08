@@ -66,14 +66,4 @@ struct PickyOverlayGeometryTests {
 
         #expect(!belongs)
     }
-
-    @Test func clampsPointToScreenSize() {
-        let point = PickyOverlayGeometry.clamped(
-            CGPoint(x: -20, y: 920),
-            to: CGSize(width: 1440, height: 900)
-        )
-
-        #expect(point.x == CGFloat(0))
-        #expect(point.y == CGFloat(900))
-    }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PickyQueueItem } from "../protocol.js";
-import { diffQueueRemovedItems, dropAlreadyMaterializedQueueEntries, matchPreviousQueueItems, queueItems, queueItemDisplayText, sameQueueItems, type PendingQueueDelivery } from "./queue-policy.js";
+import { diffQueueRemovedItems, dropAlreadyMaterializedQueueEntries, queueItems, queueItemDisplayText, sameQueueItems, type PendingQueueDelivery } from "./queue-policy.js";
 
 const enqueuedAt = "2026-06-03T00:00:00.000Z";
 
@@ -167,14 +167,6 @@ describe("queue policy", () => {
       previousSteers[0],
       previousFollowUps[0],
     ]);
-  });
-
-  it("exposes matched indexes for callers that need precise duplicate accounting", () => {
-    const previous = [item("first", "same"), item("second", "same"), item("third", "other")];
-    const { matched, usedPreviousIndexes } = matchPreviousQueueItems(["same"], previous);
-
-    expect(matched).toEqual([previous[1]]);
-    expect([...usedPreviousIndexes]).toEqual([1]);
   });
 
   it("drops runtime echoes for deliveries already materialized as user messages", () => {

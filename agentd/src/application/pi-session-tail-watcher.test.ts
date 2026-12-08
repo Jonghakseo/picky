@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile, appendFile, truncate, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PiSessionTailWatcher, type PiSessionTailEntry } from "./pi-session-tail-watcher.js";
 
 describe("PiSessionTailWatcher", () => {
@@ -112,14 +112,15 @@ describe("PiSessionTailWatcher", () => {
   });
 
   it("resets after truncation and suppresses the next emit so a compaction rewrite isn't replayed", async () => {
-    await startWatcher("");
+    let truncated = false;
+    await startWatcher("", { onTruncate: () => { truncated = true; } });
     await appendFile(filePath, line({ id: "before-trunc", message: { role: "user" } }));
     await waitForBatches(1);
     expect(entries.flat().map((entry) => entry.id)).toEqual(["before-trunc"]);
 
     // Pi compaction style: truncate file then re-write a fresh prefix.
     await truncate(filePath, 0);
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await vi.waitFor(() => expect(truncated).toBe(true), { timeout: 1_500 });
     await writeFile(filePath, line({ id: "rewritten-1", message: { role: "assistant" } }));
     await new Promise((resolve) => setTimeout(resolve, 150));
     // First batch after truncation is suppressed, nothing should land yet.
@@ -137,10 +138,7 @@ describe("PiSessionTailWatcher", () => {
     await appendFile(filePath, line({ id: "before-trunc", message: { role: "user" } }));
     await waitForBatches(1);
     await truncate(filePath, 0);
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    await writeFile(filePath, line({ id: "rewritten", message: { role: "assistant" } }));
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(truncations.length).toBeGreaterThanOrEqual(1);
+    await vi.waitFor(() => expect(truncations.length).toBeGreaterThanOrEqual(1), { timeout: 1_500 });
     expect(errors).toEqual([]);
   });
 
@@ -150,10 +148,9 @@ describe("PiSessionTailWatcher", () => {
     await appendFile(filePath, line({ id: "u1", message: { role: "user" } }));
     await waitForBatches(1);
     await truncate(filePath, 0);
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await vi.waitFor(() => expect(errors).toContain(boom), { timeout: 1_500 });
     await writeFile(filePath, line({ id: "rewritten", message: { role: "assistant" } }));
     await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(errors).toContain(boom);
     // Tail still works after the callback throws.
     await appendFile(filePath, line({ id: "post-trunc", message: { role: "user" } }));
     await waitForBatches(2);

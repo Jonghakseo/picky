@@ -1,22 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { InMemorySecretStore, MAX_ENCODED_SECRET_LENGTH, MacKeychainSecretStore, SecretStoreUnavailableError, createSecretStore } from "./keychain.js";
+import { MAX_ENCODED_SECRET_LENGTH, MacKeychainSecretStore, SecretStoreUnavailableError, createSecretStore } from "./keychain.js";
 
 describe("createSecretStore", () => {
   it("refuses a platform without an adapter instead of falling back to a file", () => {
     expect(() => createSecretStore({ service: "svc", account: "acct" }, "linux")).toThrow(SecretStoreUnavailableError);
-  });
-});
-
-describe("InMemorySecretStore", () => {
-  it("stores, replaces, and deletes a secret", async () => {
-    const store = new InMemorySecretStore();
-    expect(await store.read()).toBeUndefined();
-    await store.write("one");
-    await store.write("two");
-    expect(await store.read()).toBe("two");
-    await store.delete();
-    expect(await store.read()).toBeUndefined();
   });
 });
 

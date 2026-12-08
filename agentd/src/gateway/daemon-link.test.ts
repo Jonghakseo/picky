@@ -89,12 +89,15 @@ describe("DaemonLink against a Host that refuses with 503 until its primary is r
       onConnectionChange: (connected) => changes.push(connected),
     }, "test-host");
     link.start();
-    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    const deadline = Date.now() + 10_000;
+    while (host.attempts() < 2 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
     expect(host.attempts()).toBeGreaterThanOrEqual(2);
     expect(link.connected).toBe(false);
+    // One more loop turn lets the link handle the refusal and arm its reconnect timer, so stop() has a timer to clear.
+    await new Promise((resolve) => setImmediate(resolve));
     link.stop();
     const attemptsAtStop = host.attempts();
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
     expect(host.attempts()).toBe(attemptsAtStop);
     expect(changes).toEqual([]);
   });

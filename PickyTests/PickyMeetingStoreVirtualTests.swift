@@ -119,13 +119,20 @@ struct PickyMeetingStoreVirtualTests {
         #expect(sent.commands.isEmpty)
     }
 
-    /// The app never offers its string keys as personas: without the strings the seeds are empty, and with them they are words.
-    @Test func theAppsStartingPersonasAreWordsOrNothing() {
-        let seeds = PickyMeetingPersonaSeeds.current()
-        #expect(seeds.isEmpty || seeds.count == 6)
-        for seed in seeds {
-            #expect(seed.name?.hasPrefix("hub.meetings.") == false)
-            #expect(!seed.description.hasPrefix("hub.meetings.") && !seed.feedback.hasPrefix("hub.meetings."))
+    /// The app offers its six starting personas as words in each language, never its string keys
+    /// (docs/virtual-meeting-plan.md 3.5: the thinking partner and the investor hear the user first).
+    @Test func theAppsStartingPersonasAreSixWordedPersonasInEachLanguage() {
+        for language in [PickyLanguage.korean, .english] {
+            let seeds = LocaleManager.shared.withTemporaryChoiceForTesting(language) {
+                PickyMeetingPersonaSeeds.current()
+            }
+            #expect(seeds.count == 6, "\(language): a missing string must not drop every starting persona")
+            #expect(seeds.map(\.opens) == [.me, .persona, .persona, .persona, .me, .persona])
+            #expect(seeds.map { !$0.feedback.isEmpty } == [false, true, false, true, false, false])
+            for seed in seeds {
+                #expect(seed.name?.hasPrefix("hub.meetings.") == false)
+                #expect(!seed.description.hasPrefix("hub.meetings.") && !seed.feedback.hasPrefix("hub.meetings."))
+            }
         }
     }
 

@@ -23,6 +23,13 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
+/** A file the echo server waits for before it answers `initialize`: the test decides when it connects. */
+async function connectGate(name: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "picky-mcp-gate-"));
+  cleanups.push(() => rm(dir, { recursive: true, force: true }));
+  return join(dir, name);
+}
+
 async function home(servers: Record<string, unknown>) {
   const root = await mkdtemp(join(tmpdir(), "picky-mcp-summaries-"));
   cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }));
@@ -80,21 +87,25 @@ async function pickle(at: { root: string; agentDir: string }, sessionId: string)
 }
 
 it("gives a later session the same system prompt before and after a slow MCP server connects", async () => {
-  const at = await home({ docs: { command: process.execPath, args: [echoServer, "docs", INSTRUCTIONS, "1500"] } });
+  const gate = await connectGate("docs");
+  const at = await home({ docs: { command: process.execPath, args: [echoServer, "docs", INSTRUCTIONS, gate] } });
 
   // The first session ever has nothing remembered: its line gains the summary once the server has connected.
   const first = await pickle(at, "pickle-1");
   const early = await first.turn("one");
   expect(early.head).toContain(BARE);
+  await writeFile(gate, "");
   await first.connected("mcp__docs__echo");
   await first.turn("two");
   expect(JSON.parse(await readFile(mcpServerSummariesPath(at.agentDir), "utf8"))).toMatchObject({ servers: { docs: { summary: "Docs server: search and read the team handbook." } } });
   await first.handle.dispose?.();
+  await rm(gate, { force: true });
 
   // Every session after it starts with the summary, while the server is still connecting.
   const second = await pickle(at, "pickle-2");
   const beforeConnect = await second.turn("one");
   expect(beforeConnect.head).toContain(SUMMARIZED);
+  await writeFile(gate, "");
   await second.connected("mcp__docs__echo");
   const afterConnect = await second.turn("two");
   expect(afterConnect.head).toBe(beforeConnect.head);
@@ -118,7 +129,8 @@ it("leaves an entry with its own description alone, and forgets a summary when t
   await first.handle.dispose?.();
 
   // The same name now starts another server, slow to connect: the old summary must not describe it.
-  await writeFile(join(at.agentDir, "mcp.json"), JSON.stringify({ mcpServers: { wiki: { command: process.execPath, args: [echoServer, "wiki", "Another server altogether.", "1500"] } } }));
+  const wikiGate = await connectGate("wiki");
+  await writeFile(join(at.agentDir, "mcp.json"), JSON.stringify({ mcpServers: { wiki: { command: process.execPath, args: [echoServer, "wiki", "Another server altogether.", wikiGate] } } }));
   const second = await pickle(at, "pickle-2");
   expect((await second.turn("one")).head).toContain("- mcp__wiki (codemode)\n");
 }, 60_000);

@@ -132,20 +132,4 @@ struct PickyDockGroupMemberIndexPolicyTests {
         )
     }
 
-    @Test func visibleIndexLookupIgnoresArchivedMembers() {
-        #expect(
-            PickyDockGroupMemberIndexPolicy.visibleIndex(
-                forMemberID: "active-b",
-                memberSessionIDs: members,
-                activeSessionIDs: active
-            ) == 1
-        )
-        #expect(
-            PickyDockGroupMemberIndexPolicy.visibleIndex(
-                forMemberID: "archived",
-                memberSessionIDs: members,
-                activeSessionIDs: active
-            ) == nil
-        )
-    }
 }

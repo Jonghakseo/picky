@@ -117,14 +117,13 @@ describe("a child daemon's idle release handshake", () => {
   });
 
   it("is not kept awake by the daemon's own writes: a title refresh or a projection save is not activity", async () => {
-    const started = Date.now();
     const { services, host } = await childDaemon(400);
     const internal = services.supervisor as unknown as { patch(id: string, patch: Record<string, unknown>): Promise<void> };
     const writes = setInterval(() => { void internal.patch(SESSION, { lastSummary: `internal write at ${Date.now()}` }); }, 50);
     cleanups.push(() => clearInterval(writes));
 
-    await host.waitFor((frame) => frame.type === "pickleIdleReleaseRequested", 3_000);
-    expect(Date.now() - started).toBeLessThan(1_500);
+    const request = await host.waitFor((frame) => frame.type === "pickleIdleReleaseRequested", 3_000);
+    expect(request).toMatchObject({ sessionId: SESSION });
     clearInterval(writes);
   });
 

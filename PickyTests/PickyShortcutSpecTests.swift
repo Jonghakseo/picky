@@ -98,20 +98,20 @@ struct PickyShortcutSpecTests {
         #expect(decoded == original)
     }
 
-    @Test func decodingDropsTransientFlags() throws {
-        // Persisted modifier flags should be filtered to the device-independent set.
-        let original = PickyShortcutSpec.modifierCombo(
-            modifiers: [.control, .option, .capsLock],
-            keyCode: nil
+    @Test func decodingDropsDeviceDependentModifierBits() throws {
+        // Persisted modifier flags are filtered to the device-independent set:
+        // 262145 is control (1 << 18) plus the device-dependent left-control bit 0x1.
+        let combo = try JSONDecoder().decode(
+            PickyShortcutSpec.self,
+            from: Data(#"{"kind":"modifierCombo","modifiers":262145}"#.utf8)
         )
-        let encoded = try JSONEncoder().encode(original)
-        let decoded = try JSONDecoder().decode(PickyShortcutSpec.self, from: encoded)
-        if case .modifierCombo(let modifiers, _) = decoded {
-            #expect(modifiers.contains(.control))
-            #expect(modifiers.contains(.option))
-        } else {
-            #expect(Bool(false), "expected modifierCombo")
-        }
+        #expect(combo == .modifierCombo(modifiers: [.control], keyCode: nil))
+
+        let doubleTap = try JSONDecoder().decode(
+            PickyShortcutSpec.self,
+            from: Data(#"{"kind":"doubleTapModifier","modifiers":262145}"#.utf8)
+        )
+        #expect(doubleTap == .doubleTapModifier(.control))
     }
 }
 

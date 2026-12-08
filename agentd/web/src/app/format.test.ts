@@ -24,7 +24,7 @@ describe("formatRoomTime", () => {
   });
 
   it("falls back to yesterday, a weekday, then a date after a day", () => {
-    expect(formatRoomTime("2026-10-04T09:00:00+09:00", now, "ko", labels)).toBe("어제");
+    expect(formatRoomTime("2026-10-04T14:20:00+09:00", now, "ko", labels)).toBe("어제");
     expect(roomTimeStyle(new Date("2026-10-01T10:00:00+09:00"), now).kind).toBe("weekday");
     expect(roomTimeStyle(new Date("2026-09-20T10:00:00+09:00"), now).kind).toBe("date");
   });

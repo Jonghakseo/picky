@@ -1716,11 +1716,8 @@ struct PickyAnnotationScenePolicyTests {
             normalizedRegion: CGRect(x: 0.9, y: 0.9, width: 0.5, height: 0.5),
             imageWidth: 1280, imageHeight: 800
         )
-        #expect(overflowing != nil)
-        if let overflowing {
-            #expect(overflowing.maxX <= 1280)
-            #expect(overflowing.maxY <= 800)
-        }
+        // Clipped to the unit square: (0.9, 0.9, 0.1, 0.1) -> floor(0.9*1280)=1152, floor(0.9*800)=720, ceil(0.1*1280)=128, ceil(0.1*800)=80.
+        #expect(overflowing == CGRect(x: 1152, y: 720, width: 128, height: 80))
         #expect(PickyScreenCaptureAnnotationSceneCapturer.regionCropRect(
             normalizedRegion: CGRect(x: 2, y: 2, width: 0.5, height: 0.5),
             imageWidth: 1280, imageHeight: 800

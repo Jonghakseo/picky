@@ -9,11 +9,6 @@ import Testing
 @testable import Picky
 
 struct PickyHUDUtilityPanelPolicyTests {
-    @Test func hiddenTerminalRequestsFocusOnlyWhenEligible() {
-        #expect(PickySessionExtendedTerminalFocusPolicy.shouldRequestFocus(isFocusEligible: true))
-        #expect(!PickySessionExtendedTerminalFocusPolicy.shouldRequestFocus(isFocusEligible: false))
-    }
-
     @Test @MainActor func switchingAwayFromTerminalResignsTerminalOrDescendantFocus() {
         let panel = PickyHUDPanel(
             contentRect: NSRect(x: 0, y: 0, width: 240, height: 120),

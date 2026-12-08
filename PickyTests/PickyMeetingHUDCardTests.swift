@@ -148,9 +148,8 @@ struct PickyMeetingHUDCardTests {
 
     @Test func healthWarningsAppearOnlyWhenSomethingIsWrong() {
         #expect(PickyMeetingCardPolicy.healthNotice(.listening) == nil)
-        #expect(PickyMeetingCardPolicy.healthNotice(.stalled) != nil)
-        #expect(PickyMeetingCardPolicy.healthNotice(.silent) != nil)
-        #expect(PickyMeetingCardPolicy.healthNotice(.stalled) != PickyMeetingCardPolicy.healthNotice(.silent))
+        #expect(PickyMeetingCardPolicy.healthNotice(.stalled) == PickyMeetingCopy("meeting.card.health.stalled"))
+        #expect(PickyMeetingCardPolicy.healthNotice(.silent) == PickyMeetingCopy("meeting.card.health.silent"))
     }
 
     /// 2026-11-07: an English card on a Mac set to Korean read "Started 오전 11:00"; the card's times follow the app's language.
@@ -174,7 +173,8 @@ struct PickyMeetingHUDCardTests {
     }
 
     @Test func pauseAndResumeAreTheSameButtonInTwoStates() {
-        #expect(PickyMeetingCardPolicy.pauseButtonTitle(isPaused: false) != PickyMeetingCardPolicy.pauseButtonTitle(isPaused: true))
+        #expect(PickyMeetingCardPolicy.pauseButtonTitle(isPaused: false) == PickyMeetingCopy("meeting.card.pause"))
+        #expect(PickyMeetingCardPolicy.pauseButtonTitle(isPaused: true) == PickyMeetingCopy("meeting.card.resume"))
     }
 
     // MARK: Steps

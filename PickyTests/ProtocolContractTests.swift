@@ -1356,17 +1356,26 @@ struct ProtocolContractTests {
         #expect(legacy == current)
     }
 
-    @Test func rejectsRetiredAnnotationCircleTargetAndTextShapes() {
+    @Test func rejectsRetiredAnnotationCircleAndTextShapes() throws {
         let decoder = JSONDecoder.pickyAgentProtocolDecoder()
 
-        for shape in ["circle", "target", "text"] {
+        for shape in ["circle", "text"] {
             #expect(throws: DecodingError.self) {
                 _ = try decoder.decode(
                     PickyEventEnvelope.self,
-                    from: annotationOverlayEventData(annotation: "{\"id\":\"annotation-\\(shape)\",\"shape\":\"\\(shape)\"}")
+                    from: annotationOverlayEventData(
+                        annotation: #"{"id":"annotation-\#(shape)","shape":"\#(shape)","x":10,"y":20,"w":30,"h":40}"#
+                    )
                 )
             }
         }
+
+        // The same annotation with a current shape decodes, so the rejection above comes from the shape alone.
+        let target = try annotationOverlayRequest(
+            from: decoder,
+            annotation: #"{"id":"annotation-target","shape":"target","x":10,"y":20,"w":30,"h":40}"#
+        )
+        #expect(target.annotations.first?.shape == .target)
     }
 
     @Test func decodesSessionWithoutNewFields() throws {

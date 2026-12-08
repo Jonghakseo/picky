@@ -51,25 +51,11 @@ struct PickyErrorBubbleView: View {
                         .foregroundColor(DS.Colors.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if onConnectAccount != nil || onRetry != nil {
+                let chips = recoveryChips
+                if !chips.isEmpty {
                     HStack(spacing: 6) {
-                        if let onConnectAccount {
-                            recoveryChip(
-                                "hud.error.connectAccount",
-                                systemImage: "person.crop.circle.badge.plus",
-                                accessibilityLabelKey: "hud.error.connectAccount.accessibilityLabel",
-                                color: DS.Colors.accentText,
-                                action: onConnectAccount
-                            )
-                        }
-                        if let onRetry {
-                            recoveryChip(
-                                LocalizedStringKey(recoveryLabelKey),
-                                systemImage: "arrow.clockwise",
-                                accessibilityLabelKey: LocalizedStringKey(recoveryLabelKey + ".accessibilityLabel"),
-                                color: DS.Colors.accentText,
-                                action: onRetry
-                            )
+                        ForEach(chips, id: \.labelKey) { chip in
+                            recoveryChip(chip, color: DS.Colors.accentText)
                         }
                     }
                 }
@@ -108,9 +94,34 @@ struct PickyErrorBubbleView: View {
         Self.resendsOriginalRequest(message) ? "hud.error.retry" : "hud.error.continue"
     }
 
+    /// One recovery action under the error, in the order the bubble draws them.
+    struct RecoveryChip {
+        let labelKey: String
+        let systemImage: String
+        let action: () -> Void
+
+        var accessibilityLabelKey: String { labelKey + ".accessibilityLabel" }
+    }
+
+    /// The chips the bubble draws. `body` renders exactly this list, so the labels read from it are
+    /// the labels on screen.
+    var recoveryChips: [RecoveryChip] {
+        var chips: [RecoveryChip] = []
+        if let onConnectAccount {
+            chips.append(RecoveryChip(
+                labelKey: "hud.error.connectAccount",
+                systemImage: "person.crop.circle.badge.plus",
+                action: onConnectAccount
+            ))
+        }
+        if let onRetry {
+            chips.append(RecoveryChip(labelKey: recoveryLabelKey, systemImage: "arrow.clockwise", action: onRetry))
+        }
+        return chips
+    }
+
     var recoveryChipLabels: [String] {
-        (onConnectAccount == nil ? [] : [L10n.t("hud.error.connectAccount")])
-            + (onRetry == nil ? [] : [L10n.t(recoveryLabelKey)])
+        recoveryChips.map { L10n.t($0.labelKey) }
     }
 
     /// Whether the failed request never reached the model, so recovery must
@@ -139,15 +150,9 @@ struct PickyErrorBubbleView: View {
         return text
     }
 
-    private func recoveryChip(
-        _ labelKey: LocalizedStringKey,
-        systemImage: String,
-        accessibilityLabelKey: LocalizedStringKey,
-        color: Color,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Label(labelKey, systemImage: systemImage)
+    private func recoveryChip(_ chip: RecoveryChip, color: Color) -> some View {
+        Button(action: chip.action) {
+            Label(LocalizedStringKey(chip.labelKey), systemImage: chip.systemImage)
                 .font(PickyHUDTypography.statusSemibold)
                 .foregroundColor(color)
                 .lineLimit(1)
@@ -157,6 +162,6 @@ struct PickyErrorBubbleView: View {
                 .overlay(Capsule().stroke(color.opacity(0.32), lineWidth: 0.5))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(accessibilityLabelKey))
+        .accessibilityLabel(Text(LocalizedStringKey(chip.accessibilityLabelKey)))
     }
 }

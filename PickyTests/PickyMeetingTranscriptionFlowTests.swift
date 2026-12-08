@@ -83,7 +83,7 @@ struct PickyMeetingTranscriptionFlowTests {
             runID: "run-1",
             transcriber: "groq:whisper-large-v3-turbo",
             files: [PickyMeetingTrackFile(role: .system, url: system), PickyMeetingTrackFile(role: .mic, url: mic)],
-            vocabulary: ["서종학", "Picky"]
+            vocabulary: ["김피키", "Picky"]
         )
     }
 
@@ -99,7 +99,7 @@ struct PickyMeetingTranscriptionFlowTests {
         #expect(recorder.bodies.count == 1)
         let body = String(decoding: recorder.bodies[0], as: UTF8.self)
         #expect(body.contains("verbose_json"))
-        #expect(body.contains("서종학, Picky"))
+        #expect(body.contains("김피키, Picky"))
         #expect(output.segments.map(\.text) == ["안녕하세요", "네 알겠습니다"])
         #expect(output.segments.map(\.speaker) == [.me, .them])
         #expect(abs(Double(output.durationMs) - 4_000) < 100)

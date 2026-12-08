@@ -18,8 +18,8 @@
       "end": "2026-11-04T02:45:00.000Z",
       "attendees": [
         {
-          "name": "서종학",
-          "email": "jonghak@example.com",
+          "name": "김피키",
+          "email": "piki@example.com",
           "self": true
         },
         {
@@ -36,8 +36,8 @@
     },
     "attendees": [
       {
-        "name": "서종학",
-        "email": "jonghak@example.com",
+        "name": "김피키",
+        "email": "piki@example.com",
         "self": true
       },
       {

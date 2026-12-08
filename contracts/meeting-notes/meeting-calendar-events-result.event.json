@@ -16,7 +16,7 @@
       "status": "confirmed",
       "attendees": [
         { "name": "Minji Kim", "email": "minji@example.com", "response": "accepted" },
-        { "name": "Jonghak Seo", "email": "jonghak@example.com", "self": true, "response": "needsAction" }
+        { "name": "Piki Kim", "email": "piki@example.com", "self": true, "response": "needsAction" }
       ],
       "organizer": "Minji Kim",
       "description": "Walk through the new pricing sheet.",

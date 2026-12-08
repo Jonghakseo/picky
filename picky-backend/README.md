@@ -164,13 +164,13 @@ pnpm run dev                     # http://localhost:8787
 
 ### 다시 배포하기
 
-`picky.day` 존과 다른 서비스가 같은 계정에 있습니다. 반드시 개인 계정 `7232a7fd…`(`wrangler.jsonc`의 `account_id`)로 인증하고, 회사 계정 프로필을 쓰지 마세요.
+`picky.day` 존과 다른 서비스가 같은 계정에 있습니다. 반드시 개인 계정(`wrangler.jsonc`의 `account_id`)으로 인증하고, 회사 계정 프로필을 쓰지 마세요.
 
 1. `pnpm run typecheck && pnpm test && pnpm run db:check && pnpm run build`.
 2. 인증. `pnpm exec wrangler login`을 쓰거나, 이 저장소에 바인딩된 `cf` CLI `picky` 프로필의 OAuth 토큰을 그 셸에서만 넘깁니다. 토큰을 출력하거나 파일에 쓰지 마세요.
 
    ```bash
-   export CLOUDFLARE_ACCOUNT_ID=7232a7fd7726b6f888a5e2cfa5b87917
+   export CLOUDFLARE_ACCOUNT_ID="$(sed -n 's/.*"account_id": "\(.*\)".*/\1/p' wrangler.jsonc)"
    export CLOUDFLARE_API_TOKEN="$(python3 -c "import json;print(json.load(open('$HOME/Library/Preferences/cloudflare/config/picky.json'))['oauth_token'])")"
    ```
 

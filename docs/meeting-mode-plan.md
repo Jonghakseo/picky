@@ -365,7 +365,7 @@ flowchart LR
 | `meeting_audio` | 회의별 파일: 역할(`system`, `mic`, `original`), 상대 경로, 형식, 길이, 크기 |
 | `transcript_runs` | 전사 한 번: 전사기(`apple`, `groq:<model>`), 언어, 시작·끝 시각, 상태, 보낸 오디오 초(사용량), 오류. 사용자가 정한 화자 이름(`voice_names`, 번호별로 나 또는 이름). 다시 전사하면 새 행이 생기고 회의에는 "보이는 전사"를 가리키는 id가 있다 |
 | `transcript_segments` | 전사 조각: run id, 시작·끝 ms, 화자(`me`, `them`, 없음), 화자 번호(`voice`, 화자 분리가 붙인 1부터의 번호, 없을 수 있음), 글, 신뢰도, 환각 후보 표시 |
-| `transcript_segments_fts` | `transcript_segments.text`의 FTS5 색인, `trigram` 토크나이저. 한국어 부분 일치 검색용이다. 번들 Node 24.22.2(SQLite 3.53.4)에서 동작을 확인했다. trigram은 세 글자보다 짧은 검색어("가격", "종학", "AI")를 찾지 못하므로(8.6), 짧은 검색어는 같은 테이블에 `LIKE '%검색어%'`로 찾는다. 이때는 색인을 못 쓰고 전체를 훑는다 |
+| `transcript_segments_fts` | `transcript_segments.text`의 FTS5 색인, `trigram` 토크나이저. 한국어 부분 일치 검색용이다. 번들 Node 24.22.2(SQLite 3.53.4)에서 동작을 확인했다. trigram은 세 글자보다 짧은 검색어("가격", "피키", "AI")를 찾지 못하므로(8.6), 짧은 검색어는 같은 테이블에 `LIKE '%검색어%'`로 찾는다. 이때는 색인을 못 쓰고 전체를 훑는다 |
 | `meeting_notes` | 정리 결과: 요약, 결정, 만든 세션 id. `inbox_item_id`는 정리를 우편함에 올리던 때의 값으로, 이제 쓰지 않는다 |
 | `meeting_actions` | 할 일: 회의 id, 번호, 제목, 담당자(`owner`: `me`, `other`, `unknown`, 그리고 `other`일 때 `owner_name`), 상태(`open`, `handing`, `running`, `drafted`, `done`), 실패나 Pickle 삭제 이유, 근거 조각 id와 시각, 맡긴 Pickle 세션 id 또는 Gmail 초안 id. 화면 두 곳(카드, 회의 페이지)과 CLI가 모두 이 행을 읽는다 |
 
@@ -436,7 +436,7 @@ flowchart LR
 | 20초 넘게 빈 구간 | 1:1 없음, 휴대폰 2곳(걸으며 녹음한 첫 1분 등) | 없음 |
 | 반복, "시청해주셔서" 류 환각 | 없음 | 없음 |
 
-- 두 전사기의 글자 차이는 약 10%다. 같은 구간을 읽으면 Groq가 낫다. 사람 이름("종학님"을 Apple은 "중앙님"), "장기근속"과 "자잘한"을 Groq는 맞게 적었고 Apple은 빠뜨리거나 비슷한 말로 바꿨다.
+- 두 전사기의 글자 차이는 약 10%다. 같은 구간을 읽으면 Groq가 낫다. 사람 이름(사용자 이름을 Apple은 비슷한 다른 말로 적음), "장기근속"과 "자잘한"을 Groq는 맞게 적었고 Apple은 빠뜨리거나 비슷한 말로 바꿨다.
 - 회사명과 SRE 같은 사내 용어는 둘 다 틀렸다. 사용자 어휘와 참석자 이름을 Groq `prompt`에 넣는 일이 필수다. Apple 쪽 어휘 힌트는 SpeechAnalyzer의 문맥 기능으로 따로 확인해야 한다.
 - 결론: Apple은 실시간 표시와 기본 최종본으로 충분히 빠르고 쓸 만하다. 이름과 맥락이 중요한 회의는 Groq 마무리가 눈에 띄게 낫다. 두 갈래 전사(2절)를 이 결과로 정했다.
 
@@ -459,12 +459,12 @@ flowchart LR
 | --- | --- | --- |
 | 녹음 중 강제 종료(`kill -9`, 4.5초 녹음) | AAC m4a, AAC CAF, WAV는 읽히지 않음. ADTS AAC는 4.1초, LPCM CAF는 4.4초 읽힘 | 녹음 중에는 ADTS로 쓴다(5.1) |
 | Apple 실시간(35초 문장을 100ms 버퍼로 실시간 투입) | `.volatileResults`만: 첫 글 11.6초, 화면 지연 중간 6.1초, 최대 11.8초. `.fastResults` 추가: 첫 글 1.0초, 중간 0.9초, 최대 1.9초 | 실시간 표시는 `.fastResults`(3.2) |
-| Apple 어휘 힌트 | `SpeechTranscriber`는 `contextualStrings`를 넣어도 결과가 한 글자도 같음(서종학→서종양, 피키→피피, SRE→SIA). `DictationTranscriber`는 일부 반영하지만 전체가 훨씬 나쁨 | 이름은 정리 턴이 고친다(3.2) |
-| Groq `prompt` 어휘(13초 문장, 통째 m4a 업로드) | 없을 때 회사 이름·서종양·하루샤·SI로 틀림. 있을 때 회사 이름·서종학·하르샤·Sentry·SRE 모두 맞음, Groq만 "그로우" | 참석자와 사용자 어휘를 꼭 넣는다. 통째 m4a 업로드 경로도 동작 확인 |
+| Apple 어휘 힌트 | `SpeechTranscriber`는 `contextualStrings`를 넣어도 결과가 한 글자도 같음(사용자 실명이 비슷한 다른 이름으로, 피키→피피, SRE→SIA). `DictationTranscriber`는 일부 반영하지만 전체가 훨씬 나쁨 | 이름은 정리 턴이 고친다(3.2) |
+| Groq `prompt` 어휘(13초 문장, 통째 m4a 업로드) | 없을 때 회사 이름·사용자 실명·하루샤·SI로 틀림. 있을 때 회사 이름·사용자 실명·하르샤·Sentry·SRE 모두 맞음, Groq만 "그로우" | 참석자와 사용자 어휘를 꼭 넣는다. 통째 m4a 업로드 경로도 동작 확인 |
 | 마이크 사용 감지 | Core Audio 프로세스 목록에서 입력 중인 프로세스의 pid와 번들 ID가 나옴. ScreenCaptureKit 마이크는 `com.apple.replayd`로 보임 | 회의 시작 제안(4.2) |
 | 받아쓰기와 동시 녹음 | 녹음 중 `AVAudioEngine` 마이크 탭을 켜도 두 트랙과 탭 모두 정상 | 충돌 없음 |
 | 회의 앱 음성처리(VPIO)와 동시 녹음 | 다른 프로세스가 VPIO를 켜자 시스템 트랙의 다른 앱 소리 -13.6dB→-43.6dB, 마이크 트랙의 스피커 소리 -45dB→-70dB | 에코는 회의 앱이 지운다(3.3). 실제 통화 확인 필요 |
-| FTS5 trigram 한국어 | 세 글자 이상은 찾지만 "가격", "종학", "절감", "AI"는 0건. 같은 테이블 `LIKE`는 모두 찾음. unicode61은 조사가 붙은 말("가격표는")을 못 찾음 | 짧은 검색어는 `LIKE`(5.2) |
+| FTS5 trigram 한국어 | 세 글자 이상은 찾지만 "가격", "피키", "절감", "AI"는 0건. 같은 테이블 `LIKE`는 모두 찾음. unicode61은 조사가 붙은 말("가격표는")을 못 찾음 | 짧은 검색어는 `LIKE`(5.2) |
 
 ### 8.7 2026-11-04 TLA+ 모델 검사
 

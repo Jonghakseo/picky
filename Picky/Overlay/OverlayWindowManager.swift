@@ -25,6 +25,13 @@ class OverlayWindowManager {
     private let annotationDismissPanelController = PickyAnnotationDismissPanelController()
     private let captureContextControlPanelController = PickyCaptureContextPanelController()
     private let agentAnnotationPanelController = PickyAgentAnnotationPanelController()
+    private let appearanceFollower = PickyWindowAppearanceFollower()
+
+    /// The reply card, the activity card, and the waiting dots are drawn in these windows with
+    /// Picky's surface colors, so the windows take Picky's light or dark mode, not the system's.
+    func followAppearance(of store: PickyAppearanceStore) {
+        appearanceFollower.follow(store) { [weak self] in self?.overlayWindows ?? [] }
+    }
 
     func showOverlay(onScreens screens: [NSScreen], companionManager: CompanionManager) {
         // Rebinding can happen after display reconstruction; discard any panel whose
@@ -81,6 +88,7 @@ class OverlayWindowManager {
         // Create one overlay window per screen
         for screen in screens {
             let window = OverlayWindow(screen: screen)
+            appearanceFollower.apply(to: window)
 
             let contentView = BlueCursorView(
                 screenFrame: screen.frame,

@@ -14,7 +14,7 @@ struct PickyResponseReadingHighlightTests {
     private func textShown(
         _ source: String,
         reading: PickyResponseReadingPosition?,
-        in color: Color = DS.Colors.overlayCursorReadingText
+        in color: Color = PickyCursorResponseBubbleLayout.readingTextColor
     ) -> [String] {
         PickyCursorResponseBubbleLayout(sourceText: source).emphasizing(reading).paragraphs.map { paragraph in
             paragraph.runs
@@ -41,7 +41,7 @@ struct PickyResponseReadingHighlightTests {
         #expect(textShown(
             text,
             reading: PickyResponseReadingPosition(current: "둘째 문장이에요.", upcoming: ["셋째 문장이에요."]),
-            in: DS.Colors.overlayCursorUnreadText
+            in: PickyCursorResponseBubbleLayout.unreadTextColor
         ) == ["첫 문장이에요.  셋째 문장이에요."])
     }
 
@@ -114,7 +114,7 @@ struct PickyResponseReadingHighlightTests {
 
     private func coloredText(_ layout: PickyCursorResponseBubbleLayout) -> String {
         layout.paragraphs.flatMap { paragraph in
-            paragraph.runs.filter { $0.foregroundColor == DS.Colors.overlayCursorReadingText }.map { String(paragraph[$0.range].characters) }
+            paragraph.runs.filter { $0.foregroundColor == PickyCursorResponseBubbleLayout.readingTextColor }.map { String(paragraph[$0.range].characters) }
         }.joined()
     }
 

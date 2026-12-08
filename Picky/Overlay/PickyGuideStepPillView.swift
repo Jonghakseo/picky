@@ -3,10 +3,11 @@
 //  Picky
 //
 //  The pill that stays up while a guide step waits for the user: "Guide 2/3 | Done | Stop guide".
-//  Same chrome as `PickyMainCancelPillView` (dark base, cursor-blue tint and hairline, label-size
-//  medium text, 26 pt height). Text and spacing come from the design tokens, which match the cancel
-//  pill's raw values at the default text size; unlike that legacy view, this one follows the app's
-//  text size setting.
+//  Dark base, cursor-blue tint and hairline, label-size medium text, 26 pt height: the chrome the
+//  stop pill (`PickyMainCancelPillView`) had until 2026-12, when that pill moved to the neutral
+//  `PickyFloatingChromeSurface`. This pill was not part of that change and keeps the blue chrome,
+//  so the two differ when both are up. Text and spacing come from the design tokens, and this view
+//  follows the app's text size setting.
 //
 
 import Combine

@@ -2,7 +2,7 @@
 //  QuickInputPanelManager.swift
 //  Picky
 //
-//  Owns the floating Quick Input pill — a non-activating NSPanel that appears
+//  Owns the floating Quick Input composer — a non-activating NSPanel that appears
 //  near the cursor when the user double-taps Control. Mirrors the panel
 //  patterns used by MenuBarPanelManager (KeyablePanel) and
 //  CompanionResponseOverlay (cursor-relative positioning + screen clamping).
@@ -48,6 +48,7 @@ final class QuickInputPanelManager {
     private var isRepositionScheduled = false
     private var isDraftResizeScheduled = false
     private var draftObservation: AnyCancellable?
+    private var errorObservation: AnyCancellable?
 
     /// Called when the user submits a non-empty message. The host (typically
     /// CompanionManager) is responsible for performing the actual delivery and
@@ -103,7 +104,11 @@ final class QuickInputPanelManager {
             self?.dismiss()
         }
         draftObservation = viewModel.$draftText.dropFirst().removeDuplicates().sink { [weak self] _ in
-            self?.scheduleResizeForDraftChange()
+            self?.scheduleResizeForContentChange()
+        }
+        // The error line is inside the card, above the controls, so it changes the card's height like a draft line does.
+        errorObservation = viewModel.$errorMessage.dropFirst().removeDuplicates().sink { [weak self] _ in
+            self?.scheduleResizeForContentChange()
         }
     }
 
@@ -203,8 +208,15 @@ final class QuickInputPanelManager {
             PickyHubActivityLedger.shared.record(.quickInput)
             dismiss()
         } else {
-            presentPanel(near: NSEvent.mouseLocation, recipient: recipient)
+            let cursorLocation = NSEvent.mouseLocation
+            presentPanel(near: cursorLocation, recipient: recipient)
             viewModel.errorMessage = errorMessage ?? L10n.t("error.directMessage.fallback")
+            // The error line makes the card taller. Place the panel again now, before the reopened
+            // panel is drawn: left to the next turn of the run loop, AppKit can grow the panel first,
+            // keeping its top edge, and the card's bottom edge drops by the line and comes back.
+            if PickyRuntimeEnvironment.allowsUserEnvironmentEffects {
+                positionPanelNearCursor(cursorLocation)
+            }
         }
     }
 
@@ -264,14 +276,15 @@ final class QuickInputPanelManager {
         }
     }
 
-    /// A draft that wraps makes the pill taller and one that lost a line makes
-    /// it shorter, and the panel with it. This runs after the key event that
-    /// changed the draft and before that change is drawn: the new draft is laid
-    /// out here, and when its height differs from the panel's, the panel is
-    /// resized in the same pass, so the new line and the taller panel show
-    /// together. The panel's bottom edge stays put (see
-    /// `positionPanelNearCursor`), so the pill grows and shrinks at its top.
-    private func scheduleResizeForDraftChange() {
+    /// A draft that wraps makes the card taller and one that lost a line makes
+    /// it shorter, and the panel with it; so does the error line of a failed
+    /// send. This runs after the event that changed the content and before that
+    /// change is drawn: the new content is laid out here, and when its height
+    /// differs from the panel's, the panel is resized in the same pass, so the
+    /// new line and the taller panel show together. The panel's bottom edge
+    /// stays put (see `positionPanelNearCursor`), so the card grows and shrinks
+    /// at its top.
+    private func scheduleResizeForContentChange() {
         guard panel?.isVisible == true, lastCursorLocation != nil, !isDraftResizeScheduled else { return }
         isDraftResizeScheduled = true
         DispatchQueue.main.async { [weak self] in
@@ -332,7 +345,7 @@ final class QuickInputPanelManager {
         // the SwiftUI stack, so this origin is independent of the transcript's
         // height and of how many lines the draft takes.
         var originX = cursorLocation.x + cursorOffsetX - shadowOutset
-        var originY = cursorLocation.y - cursorOffsetY - QuickInputPanelLayout.capsuleHeight - shadowOutset
+        var originY = cursorLocation.y - cursorOffsetY - QuickInputPanelLayout.composerHeight - shadowOutset
 
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(cursorLocation) })
             ?? NSScreen.main {

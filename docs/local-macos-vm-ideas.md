@@ -63,7 +63,7 @@ flowchart LR
 
 | 단계 | 결과 |
 | --- | --- |
-| 도구 | Tart 2.41.1(`openai/tart` 릴리즈, Developer ID notarize, SHA256 확인). Homebrew tap 공식은 최신 brew에서 설치되지 않아 `~/.local/opt`에 직접 설치했다 |
+| 도구 | Tart 2.42.0(`openai/tart` 릴리즈, Developer ID notarize, SHA256 확인). Homebrew tap 공식은 최신 brew에서 설치되지 않아 `~/.local/opt`에 직접 설치했다 |
 | 기반 이미지 | `ghcr.io/cirruslabs/macos-golden-gate-vanilla:27.0`(admin/admin, SSH, 자동 로그인). 압축 약 24GB, 받는 데 20분대 |
 | 골든 준비 | Xcode 27.1(27A9275)을 SSH tar 스트림으로 복사, 라이선스·first launch, `AppleKeyboardUIMode=3`, 화면 잠자기 끔. 3~4분 |
 | 실행 1회 | 호스트 증분 빌드 + clone + 부팅 + 7개 계약 + 삭제가 76초. 계약은 각 2~9초 |

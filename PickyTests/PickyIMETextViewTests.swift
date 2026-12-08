@@ -79,6 +79,41 @@ struct PickyIMETextViewTests {
         #expect(textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == .systemFont(ofSize: 15))
     }
 
+    /// The system font has no Hangul, so a line of Hangul only is drawn with the substitute font alone. Left to the text
+    /// view, that line is shorter and its baseline higher than a line that also has a space, a digit, or a Latin letter:
+    /// the draft jumped 2pt down when a space followed the first Korean word.
+    @Test(arguments: [13.0, 11.7, 16.9])
+    func aLineOfHangulOnlySitsWhereALineWithLatinDoes(fontSize: Double) throws {
+        func firstLine(_ text: String) throws -> (baseline: CGFloat, height: CGFloat, usedHeight: CGFloat) {
+            let host = NSHostingView(rootView: PickyIMETextView(
+                text: .constant(text), font: .systemFont(ofSize: fontSize, weight: .medium), textColor: .labelColor,
+                textContainerInsetHeight: 0
+            ).frame(width: 300, height: 120))
+            host.frame = NSRect(x: 0, y: 0, width: 300, height: 120)
+            host.layoutSubtreeIfNeeded()
+            func textViews(in view: NSView) -> [PickyIMENSTextView] {
+                ((view as? PickyIMENSTextView).map { [$0] } ?? []) + view.subviews.flatMap { textViews(in: $0) }
+            }
+            let textView = try #require(textViews(in: host).first)
+            let layoutManager = try #require(textView.layoutManager)
+            let container = try #require(textView.textContainer)
+            layoutManager.ensureLayout(for: container)
+            let fragment = layoutManager.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil)
+            return (fragment.minY + layoutManager.location(forGlyphAt: 0).y, fragment.height, layoutManager.usedRect(for: container).height)
+        }
+
+        let latin = try firstLine("abc 123")
+        for hangulOnly in ["한", "요약해줘"] {
+            let line = try firstLine(hangulOnly)
+            #expect(line.baseline == latin.baseline, "\(hangulOnly)")
+            #expect(line.height == latin.height, "\(hangulOnly)")
+        }
+        #expect(try firstLine("요약해줘 ").baseline == latin.baseline)
+        #expect(try firstLine("요약해줘1").baseline == latin.baseline)
+        // Three lines of Hangul take the room of three lines, which is what a box that grows by lines reserves.
+        #expect(try firstLine("한글\n한글\n한글").usedHeight == latin.height * 3)
+    }
+
     @Test func editorsKeepUndoHistoriesIndependentInsideTheSameWindow() throws {
         let panel = PickyHUDPanel(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 120),

@@ -19,10 +19,18 @@ let deviceId: string;
 const APPLE = "https://web.push.apple.com/one";
 const FCM = "https://fcm.googleapis.com/fcm/send/two";
 
+/**
+ * The phone's key pair. Made per run instead of copied from RFC 8291, so the
+ * test carries no private key; the payload check below is a round trip and
+ * does not depend on which key it is.
+ */
+const userAgent = createECDH("prime256v1");
+userAgent.generateKeys();
+
 const subscription = (endpoint: string) => ({
   endpoint,
   keys: {
-    p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+    p256dh: userAgent.getPublicKey("base64url"),
     auth: "BTBZMqHH6r4Tts7J_aSIgg",
   },
 });
@@ -47,17 +55,12 @@ function service(fetchImpl: PushFetch): PushService {
 
 const notification = { roomId: "s1", roomTitle: "Pickle", kind: "completed" as const, badge: 2 };
 
-/** RFC 8291 Appendix A: the private key of the `p256dh` above (encryption.test.ts uses the same vector). */
-const USER_AGENT_PRIVATE_KEY = "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94";
-
 /** Opens one aes128gcm push body the way the phone does, from the user agent's private key. */
 function openPush(body: Buffer): unknown {
   const salt = body.subarray(0, 16);
   const keyLength = body[20] ?? 0;
   const serverPublicKey = body.subarray(21, 21 + keyLength);
   const record = body.subarray(21 + keyLength);
-  const userAgent = createECDH("prime256v1");
-  userAgent.setPrivateKey(Buffer.from(USER_AGENT_PRIVATE_KEY, "base64url"));
   const { keys } = subscription(APPLE);
   const { contentEncryptionKey, nonce } = deriveKeys({
     ecdhSecret: userAgent.computeSecret(serverPublicKey),

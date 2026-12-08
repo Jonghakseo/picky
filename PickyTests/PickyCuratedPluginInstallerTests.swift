@@ -418,7 +418,7 @@ struct PickyCuratedPluginInstallerTests {
         published = [plugin.source]
         clock.addTimeInterval(60)
         catalog.refresh()
-        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(!curated.isCheckingForUpdates, "A recent result is reused without starting another check")
         #expect(checks == 1, "A recent result is reused")
         #expect(catalog.updatesSection == nil)
 

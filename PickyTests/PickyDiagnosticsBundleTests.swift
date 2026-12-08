@@ -48,7 +48,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .logsOnly,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "fake oslog entries" }
+            oslogProvider: { "fake oslog entries" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -78,7 +79,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .full,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "fake oslog entries" }
+            oslogProvider: { "fake oslog entries" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -101,7 +103,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .logsOnly,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
         #expect(bundle.filename.hasPrefix("picky-diagnostics-logs-"))
@@ -115,7 +118,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .full,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
         #expect(bundle.filename.hasPrefix("picky-diagnostics-full-"))
@@ -134,7 +138,8 @@ struct PickyDiagnosticsBundleTests {
             metadata: makeMetadata(),
             appSupportRoot: fixture,
             maxLogBytes: 8,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -161,7 +166,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .logsOnly,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -191,7 +197,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .logsOnly,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -289,7 +296,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .logsOnly,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -312,7 +320,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .logsOnly,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -336,7 +345,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .logsOnly,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -355,7 +365,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .logsOnly,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -369,7 +380,8 @@ struct PickyDiagnosticsBundleTests {
         let fixture = try makeFixture(scope: .logsOnly)
         defer { try? FileManager.default.removeItem(at: fixture) }
         let absent = try PickyDiagnosticsBundleBuilder.build(
-            scope: .logsOnly, metadata: makeMetadata(), appSupportRoot: fixture, oslogProvider: { "" }
+            scope: .logsOnly, metadata: makeMetadata(), appSupportRoot: fixture, oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: absent.zipURL.deletingLastPathComponent()) }
         #expect(try extractZipEntryText(named: "host.daemons.json", from: absent.zipURL).contains("absent"))
@@ -380,7 +392,8 @@ struct PickyDiagnosticsBundleTests {
             to: hostDir.appendingPathComponent("daemons.json"), atomically: true, encoding: .utf8
         )
         let bundle = try PickyDiagnosticsBundleBuilder.build(
-            scope: .logsOnly, metadata: makeMetadata(), appSupportRoot: fixture, oslogProvider: { "" }
+            scope: .logsOnly, metadata: makeMetadata(), appSupportRoot: fixture, oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
         let staged = try extractZipEntryText(named: "host.daemons.json", from: bundle.zipURL)
@@ -409,7 +422,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .logsOnly,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -433,7 +447,8 @@ struct PickyDiagnosticsBundleTests {
             scope: .logsOnly,
             metadata: makeMetadata(),
             appSupportRoot: fixture,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -471,7 +486,8 @@ struct PickyDiagnosticsBundleTests {
             metadata: makeMetadata(),
             appSupportRoot: fixture,
             maxWatchdogSampleBytes: 180,
-            oslogProvider: { oslog }
+            oslogProvider: { oslog },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -509,7 +525,8 @@ struct PickyDiagnosticsBundleTests {
             metadata: makeMetadata(),
             appSupportRoot: fixture,
             oslogProvider: { "" },
-            portOccupancyProvider: { ports in "ports=\(ports.map(String.init).joined(separator: ","))\nnode 123 jane" }
+            portOccupancyProvider: { ports in "ports=\(ports.map(String.init).joined(separator: ","))\nnode 123 jane" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 
@@ -540,7 +557,8 @@ struct PickyDiagnosticsBundleTests {
             metadata: makeMetadata(),
             appSupportRoot: fixture,
             maxLogBytes: 123,
-            oslogProvider: { "" }
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
         )
         defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
 

@@ -162,6 +162,7 @@ describe("RuntimeEventHandler", () => {
       pinned: true,
     });
     expect(harness.recordUserText).not.toHaveBeenCalled();
+    expect(harness.recordExtensionText).not.toHaveBeenCalled();
     expect(harness.onInputMessage).not.toHaveBeenCalled();
     expect(harness.patchSession).not.toHaveBeenCalled();
   });
@@ -188,6 +189,7 @@ describe("RuntimeEventHandler", () => {
     expect(harness.current().finalAnswer).toBeUndefined();
     expect(harness.onInputMessage).toHaveBeenCalledTimes(1);
     expect(harness.recordUserText).not.toHaveBeenCalled();
+    expect(harness.recordExtensionText).not.toHaveBeenCalled();
   });
 
   it("processes terminal completion after an extension turn resets the previous terminal dedupe", async () => {

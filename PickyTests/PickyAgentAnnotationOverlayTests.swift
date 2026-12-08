@@ -305,9 +305,15 @@ struct PickyAgentAnnotationOverlayTests {
             screenBounds: nil,
             screenshotSize: nil
         )))
+        // Something sent after the clear, then the turn settles: only it may be revealed.
+        manager.applyAgentEvent(.annotationOverlayRequested(request(
+            annotations: [annotation(id: "after-clear", shape: .rect, x: 220, y: 120, w: 20, h: 20)],
+            mode: .append
+        )))
+        manager.applyAgentEvent(.mainTurnSettled(contextId: "context"))
 
-        try await waitUntil { manager.agentAnnotations.isEmpty }
-        #expect(manager.agentAnnotations.isEmpty)
+        try await waitUntil { !manager.agentAnnotations.isEmpty }
+        #expect(manager.agentAnnotations.map(\.id) == ["after-clear"])
     }
 
     @Test func dropsAnnotationOverlayFromAnOlderCaptureGeneration() async throws {
@@ -318,14 +324,15 @@ struct PickyAgentAnnotationOverlayTests {
             contextGeneration: 2
         )))
         try await waitUntil { manager.interactionProjectionSequence > sequenceBeforeEvent }
-        let sequenceAfterCurrent = manager.interactionProjectionSequence
 
         manager.applyAgentEvent(.annotationOverlayRequested(request(
             annotations: [annotation(id: "stale", shape: .rect, x: 100, y: 100, w: 20, h: 20)],
             contextGeneration: 1
         )))
+        manager.applyAgentEvent(.mainTurnSettled(contextId: "context"))
 
-        #expect(manager.interactionProjectionSequence == sequenceAfterCurrent)
+        try await waitUntil { !manager.agentAnnotations.isEmpty }
+        #expect(manager.agentAnnotations.map(\.id) == ["current"])
     }
 
     @Test func reducerBuffersReplacesAppendsAndClearsAnnotations() {

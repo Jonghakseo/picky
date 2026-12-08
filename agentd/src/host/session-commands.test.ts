@@ -44,7 +44,8 @@ describe("the Host's command to a Pickle's daemon", () => {
     });
     await commands.send("s1", { type: "followUp", sessionId: "s1", text: "hi" }, { wake: true, timeoutMs: 5_000 });
     expect(woke).toEqual(["s1"]);
-    expect(sent).toHaveLength(2);
+    const toChild = { target: { kind: "child", sessionId: "s1", generation: 1 }, body: { type: "followUp", sessionId: "s1", text: "hi" } };
+    expect(sent).toEqual([toChild, toChild]);
   });
 
   it("goes to the primary for a Pickle no child can serve", async () => {

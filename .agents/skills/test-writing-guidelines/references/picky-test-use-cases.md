@@ -83,6 +83,7 @@
 
 - `renderSnapshot`, presentation policy, interaction controller를 우선한다.
 - 실제 SwiftUI hierarchy나 modifier order를 고정하지 않는다.
+- 화면에 보이는 문구는 OCR이 아니라 presentation 값이나 localization key로, 위치·스크롤은 실제 AppKit geometry로 검증한다(`common-test-conventions.md`의 "렌더 이미지는 단언의 대상이 아니다").
 - IME/AppKit bridge처럼 framework behavior가 핵심이면 focused integration test를 사용한다.
 - cursor-side bubble 변경은 관련된 두 presentation component를 모두 조사한다.
 - layout identity나 성능 문제는 signpost/profile을 병행한다.
@@ -94,25 +95,27 @@
 - `PickyTests/PickyIMETextViewTests.swift`
 - `docs/perf-profiling.md`
 
-### 오프스크린 호스트의 AX 조회 정지 진단
+### 오프스크린 호스트에서 무엇을 검증할 수 있나
 
-비표시 `NSHostingView`의 AX 트리 조회가 멈추면 같은 suite를 긴 제한 시간으로 반복하지 않는다. 모든 AX API의 결함으로 일반화하지 말고, 정지한 호출과 검증하려던 계약을 먼저 분리한다.
+한 번도 보여지지 않은 오프스크린 창의 SwiftUI는 접근성 자식을 만들지 않는다(`fd70ff35`에서 확인). 렌더 OCR은 실행마다 결과가 달라 금지되어 있다. 그러므로 화면 테스트는 다음 순서로 경계를 고른다.
 
-1. 정확한 테스트 ID로 단독 실행하고 mount, 초기 스크롤, AX 탐색 전후에 단계 로그를 남긴다. `AGENTS.md`의 Xcode·DerivedData 규칙을 유지한다.
-2. 짧은 캘린더 진단에는 `-test-timeouts-enabled YES -default-test-execution-time-allowance 30 -maximum-test-execution-time-allowance 30`을 사용할 수 있다. 외부 작업 timeout도 별도로 설정한다. 30초를 모든 테스트나 빌드의 전역 제한으로 적용하지 않는다.
-3. 마지막 단계 로그로 정지 범위를 좁힌다. 내부 프레임워크 원인은 stack 등 직접 증거 없이 확정하지 않는다. 실제 선택 테스트 수와 최종 종료 상태를 확인하고, 재시도 로그의 `0 tests passed`가 앞선 실패를 덮지 않게 한다.
-4. 계약이 **이력 도착 후 표시 위치**라면 production 입력 경계에 이력 응답을 전달하고 실제 `NSScrollView` offset과 viewport 안의 기록을 함께 검증한다. private SwiftUI state를 조작하거나 이 검증만을 위한 production 추상화를 추가하지 않는다.
-5. 입력 응답 검증을 이전 주 버튼 클릭·keyboard·popover 동작의 통과로 보고하지 않는다. 클릭이 변경 계약이면 기존 격리 UI 게이트 또는 승인된 실기 검증을 별도로 수행한다. 로컬 UI-effect opt-in이나 앱 재시작으로 우회하지 않는다.
+1. 계약을 다시 쓴다. "문구가 보인다"는 대개 "view가 이 값을 그린다"이고, "기록이 보인다"는 "기록이 viewport 안에 있다"다.
+2. 값이 계약이면 presentation 모델이나 순수 함수를 검증한다. view 안에만 있는 판단이면 동작을 바꾸지 않고 꺼낸다.
+3. 위치가 계약이면 production 입력 경계(예: 이력 응답)를 통해 상태를 만들고 실제 `NSScrollView` offset과 viewport 안의 항목을 검증한다. private SwiftUI state를 조작하거나 이 검증만을 위한 production 추상화를 추가하지 않는다.
+4. 픽셀로만 보이는 계약은 렌더 갤러리 PNG로 사람이 검토한다. 자동 테스트로 흉내 내지 않는다.
+5. 입력 응답 검증을 버튼 클릭·keyboard·popover 동작의 통과로 보고하지 않는다. 클릭이나 포커스가 계약이면 격리 VM의 UI-effect 게이트나 승인된 실기 검증으로 별도 확인한다. 로컬 UI-effect opt-in이나 앱 재시작으로 우회하지 않는다.
 
-관련 구현과 검증 경계는 저장소의 `PickyTests/PickyHubCalendarRenderTests.swift`, `docs/render-gallery.md`, `docs/test-desktop-isolation.md`를 따른다.
+오프스크린 테스트가 멈추면 정확한 테스트 ID로 단독 실행하고, mount·초기 스크롤·조회 전후에 단계 로그를 남겨 정지 지점을 좁힌다. 짧은 진단에는 `-test-timeouts-enabled YES -default-test-execution-time-allowance 30 -maximum-test-execution-time-allowance 30`을 쓸 수 있지만 전역 제한으로 쓰지 않는다. 재시도 로그의 `0 tests passed`가 앞선 실패를 덮지 않게 최종 종료 상태와 실제 선택 테스트 수를 확인한다. 모든 디스플레이가 잠들면 스크롤이 진행되지 않으므로(`AGENTS.md`) 먼저 그것부터 확인한다.
+
+대표 근거: `PickyTests/PickyHubCalendarRenderTests.swift`, `docs/render-gallery.md`, `docs/test-desktop-isolation.md`.
 
 ## 5. app-agentd protocol
 
-변경 세트:
+변경 세트(파일 찾는 법은 `test-layer-decision.md`의 Cross-language contract 절):
 
-- Swift Codable model
-- TypeScript Zod schema/type
-- shared JSON fixture
+- Swift Codable model (`Picky/Protocol/`)
+- TypeScript Zod schema/type (`protocol.ts`, `features/<slice>/schema.ts`, `host/*-protocol.ts`)
+- shared JSON fixture (`contracts/<영역>/`)
 - Swift fixture decode/compatibility test
 - TypeScript exact schema/fixture test
 
@@ -131,6 +134,7 @@
 - `PickyTests/ProtocolContractTests.swift`
 - `agentd/src/protocol.test.ts`
 - `contracts/protocol/`
+- `PickyTests/PickyVaultProtocolContractTests.swift`, `agentd/src/host/vault-protocol.test.ts`, `contracts/vault/`
 
 ## 6. agentd session lifecycle
 
@@ -148,6 +152,7 @@
 - lifecycle은 temporary `SessionStore` + `MockRuntime`/manual runtime으로 검증한다.
 - Promise continuation으로 race 순서를 직접 제어한다.
 - 실제 Pi process 또는 사용자 session file은 contract/smoke 목적이 아니면 사용하지 않는다.
+- Pickle 생성, 세션 소유, 명령 라우팅은 Host가 맡는다. Host 없이 띄운 primary는 Pickle을 만들지 못하므로 이 계약은 `agentd/src/host/__tests__/real-host.ts`로 실제 Host를 띄워 검증하고, 시나리오는 `contracts/session-routing/`에 둔다.
 
 대표 근거:
 
@@ -213,9 +218,9 @@
 버그 회귀 테스트는 다음을 명시한다.
 
 1. 버그가 발생한 정확한 state/context/session 조건
-2. 이전 구현에서 실패하는 관찰 가능한 결과
-3. 수정 후 기대 결과
+2. 이전 구현에서 실패하는 관찰 가능한 결과. 수정을 잠시 되돌린 코드에서 실제로 실패하는지 확인한다. 실패하지 않으면 재현 조건이 틀린 것이다.
+3. 수정 후 기대 결과. 라우팅·상태 버그면 중간 콜백이 아니라 최종 저장·렌더 결과다.
 4. 인접 정상 경로가 유지되는지
 5. race/stale/duplicate가 원인이면 event 순서를 결정적으로 제어하는 방법
 
-스크린샷으로 구현 의도를 우회하지 않는다. 가능한 경우 underlying policy/state contract를 고정한다.
+스크린샷이나 OCR로 구현 의도를 우회하지 않는다. 가능한 경우 underlying policy/state contract를 고정한다.

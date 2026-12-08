@@ -507,17 +507,20 @@ struct PickyAdvancedContextTests {
         provider.instanceCountProvider = { _ in 1 }
         provider.frontmostWindowTitleProvider = { "Picky Docs" }
         provider.scriptExecutionTimeout = 0.2
+        let release = DispatchSemaphore(value: 0)
+        let runnerFinished = ScriptCallCounter()
         provider.scriptRunner = { _ in
-            Thread.sleep(forTimeInterval: 5.0) // would beachball the UI under the old sync path
+            // Hangs like an unresponsive browser until the test releases it (5 s cap so a regression cannot deadlock).
+            _ = release.wait(timeout: .now() + 5)
+            runnerFinished.increment()
             return ""
         }
 
-        let started = Date()
         let result = await provider.browserContextResult()
-        let elapsed = Date().timeIntervalSince(started)
 
         #expect(result.value == nil)
-        #expect(elapsed < 1.0, "browserContextResult must honor scriptExecutionTimeout instead of waiting for the runner")
+        #expect(runnerFinished.count == 0, "browserContextResult must return on scriptExecutionTimeout before the runner finishes")
+        release.signal()
     }
 }
 

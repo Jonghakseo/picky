@@ -1613,7 +1613,11 @@ struct PickyCompanionManagerTests {
             contextId: contextID, text: "로그를 확인해 볼게요. 원인을 찾았어요.", originSource: .text, replyKind: .main,
             didStreamNarration: true, isFinal: true
         )))
-        try await settle()
+        try await waitUntil {
+            !manager.isWaitingForCursorResponse
+                && manager.voiceState == .idle
+                && manager.pendingAgentResponseStartedAt == nil
+        }
 
         #expect(!manager.isWaitingForCursorResponse)
         #expect(manager.voiceState == .idle)
@@ -1859,12 +1863,6 @@ struct PickyCompanionManagerTests {
         #expect(bubbleState.displayText.hasSuffix("…"))
     }
 
-    @Test func speechPlaybackPreparationDoesNotInjectEmbeddedSpeechMarkers() {
-        let prepared = PickySpeechPlaybackPreparation.prepareForPlayback("안녕하세요")
-
-        #expect(prepared == "안녕하세요")
-    }
-
     @Test func systemSpeechProviderDelaysPrerollWithoutEmbeddedMarkers() async throws {
         let synthesizer = FakeNSSpeechSynthesizer()
         let provider = PickySystemSpeechPlaybackProvider(speechSynthesizer: synthesizer, prerollDelay: 0.01)
@@ -2068,7 +2066,7 @@ struct PickyCompanionManagerTests {
         let manager = CompanionManager(agentClient: client, selectionStore: FakeVoiceSelectionStore())
 
         manager.interruptSpokenResponseForVoiceInput()
-        try await settle()
+        try await waitUntil { client.calls == ["send:abortMainAgent"] }
         _ = try await manager.submitToMainAgent(PickyAgentSubmission(transcript: "새 작업", context: context(source: "voice")))
 
         #expect(client.calls == ["send:abortMainAgent", "submit"])
@@ -3578,10 +3576,12 @@ struct PickyCompanionManagerTests {
 
     @Test func pickleCompletionStaysRespondingWhileTtsIsActive() async throws {
         let speechProvider = FakeSpeechPlaybackProvider()
+        let timerScheduler = FakeInteractionTimerScheduler()
         let manager = CompanionManager(
             agentClient: FakeVoiceClient(),
             selectionStore: FakeVoiceSelectionStore(),
-            speechPlaybackProvider: speechProvider
+            speechPlaybackProvider: speechProvider,
+            interactionTimerScheduler: timerScheduler
         )
 
         manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(
@@ -3591,13 +3591,21 @@ struct PickyCompanionManagerTests {
             replyKind: .pickleCompletion,
             sessionId: "session-pickle"
         )))
-        try await waitUntil { manager.voiceState == .responding }
+        try await waitUntil { manager.voiceState == .responding && speechProvider.isSpeaking }
+        #expect(timerScheduler.scheduledDelays == [PickyInteractionReducer.minimumDisplayDuration])
 
         // The minimum-display timer fires, producing another projection update
         // with state.output still .speaking (timerID cleared, no finishPending).
         // The safety net must NOT mistake this for a stuck-state and clear
         // voiceState — projection.isSpeaking is still true.
-        try await sleepPast(PickyInteractionReducer.minimumDisplayDuration, margin: 0.15)
+        timerScheduler.fireNext()
+        try await waitUntil {
+            if case .speaking(_, _, _, nil, _, false) = manager.interactionCoordinator.projection.state.output {
+                return true
+            }
+            return false
+        }
+
         #expect(manager.voiceState == .responding)
         #expect(speechProvider.isSpeaking)
     }

@@ -484,7 +484,7 @@ struct PickyGuideSessionTests {
         #expect(coordinator.isActive)
 
         coordinator.apply(.quickReply(PickyQuickReplyEvent(contextId: "follow-up", text: "여기서 볼 수 있어요.", replyKind: .main, isFinal: true)))
-        try await Task.sleep(for: .milliseconds(100))
+        for _ in 0..<200 where coordinator.isActive { try await Task.sleep(for: .milliseconds(10)) }
         #expect(!coordinator.isActive)
     }
 

@@ -1482,16 +1482,19 @@ struct PickyInteractionReducerTests {
 
     @Test func sessionTerminatedClearsPendingInputStateForAbortedSession() {
         // After abort the pending input slot for that turn must also be released so the
-        // input phase returns to idle. Otherwise the next user input would race with stale
-        // pendingTextInputs/pendingVoiceInputs entries.
-        let packet = context(id: "ctx-cleanup", source: "cli", transcript: "hi")
-        var state = reduce(PickyInteractionState(), .externalContextCaptured(inputID: inputA, text: "hi", context: packet), id: timerA).state
-        state = reduce(state, .agentSubmissionAccepted(contextID: "ctx-cleanup", sessionID: "pickle-C", inputID: inputA), id: timerB).state
+        // composer stops showing a send in flight and the next input does not race with a
+        // stale pendingTextInputs entry.
+        var state = PickyInteractionState()
+        state = reduce(state, .textSubmitted(text: "hi", inputID: inputA), id: timerA, correlation: .init(inputID: inputA, source: .quickInput)).state
+        state = reduce(state, .textContextCaptured(inputID: inputA, context: context(id: "ctx-cleanup", source: "quickInput", transcript: "hi")), id: timerB).state
+        state = reduce(state, .agentSubmissionAccepted(contextID: "ctx-cleanup", sessionID: "pickle-C", inputID: inputA), id: UUID()).state
+        #expect(state.pendingTextInputs[inputA] != nil, "precondition: the quick-input submission is still pending")
+        #expect(PickyInteractionProjection(state: state).hasPendingTextSubmission)
 
         let terminated = reduce(state, .sessionTerminated(sessionID: "pickle-C"), id: UUID())
 
         #expect(terminated.state.pendingTextInputs[inputA] == nil)
-        #expect(terminated.state.pendingVoiceInputs[inputA] == nil)
+        #expect(PickyInteractionProjection(state: terminated.state).hasPendingTextSubmission == false)
     }
 
     @Test func sessionTerminatedJSONRoundTripsViaProtocol() throws {

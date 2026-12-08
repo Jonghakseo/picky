@@ -28,6 +28,16 @@
 - assertion 실패만 보고도 어떤 계약이 깨졌는지 알 수 있어야 한다.
 - 전체 object/snapshot 고정보다 관련 field, state, effect, event를 직접 검증한다.
 
+## 기대값과 판별력
+
+좋은 테스트는 현실적인 회귀가 생기면 실패하고, 동작이 그대로인 리팩터링에서는 실패하지 않는다. 두 방향을 모두 확인한다.
+
+- 기대값은 테스트 본문에 손으로 쓴 리터럴이나 독립된 oracle(스펙, 공유 fixture, 다른 구현)에서 가져온다. 프로덕션 헬퍼를 불러 기대값을 만들거나 분기를 테스트에 다시 구현하면, 프로덕션이 틀려도 테스트가 같이 틀려 통과한다.
+- 입력은 회귀를 구분할 수 있게 고른다. 기본값과 같은 값, 모든 분기가 같은 답을 내는 값, 빈 목록만 쓰면 분기 하나가 사라져도 통과한다. 경계값과 "바로 옆의 틀린 답"이 다른 값을 고른다.
+- 라우팅·상태 변경은 중간 콜백이 아니라 최종 저장 상태나 렌더 결과를 단언한다. 콜백이 불리고도 값이 엉뚱한 세션에 저장되는 회귀는 콜백 assertion으로 잡히지 않는다.
+- "아무 일도 일어나지 않아야 한다"는 테스트는 먼저 관련 처리가 끝났음을 확인한 뒤 비교한다. 처리 전에 비교하면 항상 통과한다.
+- 버그 회귀 테스트는 수정을 잠시 되돌린 코드에서 실패하는지 한 번 확인한다. 새 계약 테스트도 확신이 없으면 해당 분기를 잠시 깨뜨려 실패하는지 본다.
+
 ## Swift Testing
 
 `PickyTests`는 기본적으로 Swift Testing을 사용한다.
@@ -104,18 +114,23 @@ Swift protocol 또는 공통 client의 global-actor 계약을 바꿀 때에는 �
 
 - private SwiftUI state, view hierarchy, modifier 순서, pixel 상수를 우연히 고정하지 않는다.
 - 사용자에게 보이는 text, status, enabled state, projection, routing action을 검증한다.
-- Picky의 `renderSnapshot`이나 pure presentation policy로 충분하면 실제 window를 띄우지 않는다.
-- WindowServer ordering이나 key-window가 계약인 테스트는 `PickyRuntimeEnvironment.runsPrePushUIEffectTests`로 gate한다. opt-in은 GitHub-hosted `isolated-ui-tests.yml`이 호출한 `scripts/pre-push-checks.sh --ui-effects`만 소유하며, 로컬 명령에서 환경 변수를 설정하거나 UI-effect/performance 모드를 호출하지 않는다. `docs/test-desktop-isolation.md`의 실제 포커스 검증 경계를 따른다.
+- Picky의 `renderSnapshot`이나 pure presentation policy로 충분하면 실제 window를 띄우지 않는다. view 안에만 있는 판단(표시할 문구, 보일지 여부)을 검증해야 한다면, 동작을 바꾸지 않고 그 판단을 presentation 모델이나 순수 함수로 꺼내 검증한다.
+- 오프스크린에서 한 번도 보여지지 않은 SwiftUI 창은 접근성 자식을 만들지 않는다. SwiftUI 텍스트를 AX 트리로 읽는 방식에 기대지 않는다.
+- WindowServer ordering이나 key-window가 계약인 테스트는 `PickyRuntimeEnvironment.runsPrePushUIEffectTests`로 gate한다. 이 테스트는 격리 VM에서만 돈다. 기본은 로컬 Tart VM(`scripts/vm-ui-gate/run.sh`)이고, 사용자가 GitHub를 요청할 때만 `isolated-ui-tests.yml`을 쓴다. 개발자 데스크톱에서 `TEST_RUNNER_` opt-in을 설정하거나 UI-effect/performance 모드를 호출하지 않는다. 경계는 `docs/test-desktop-isolation.md`를 따른다.
 - snapshot/golden은 serialization 또는 diff 자체가 계약일 때만 사용한다.
 - HUD identity/performance 변경은 `docs/perf-profiling.md`의 측정 근거를 별도로 요구한다.
 
-### OCR 실패와 화면 결함 구분
+### 렌더 이미지는 단언의 대상이 아니다
 
-- OCR assertion이 실패하면 저장된 production PNG와 OCR 원문을 먼저 대조한다. 미표시·clipping·대비 문제인지, 줄 분할·glyph 오인인지 구분하기 전에 제품 레이아웃을 바꾸거나 같은 테스트를 무작정 반복하지 않는다.
-- 줄바꿈 자체가 계약이 아니면 OCR 줄을 공백으로 연결해 필요한 문구를 검증한다. 한 줄 표시가 계약이면 이 정규화로 줄바꿈 결함을 숨기지 않는다.
-- 렌더 scene은 실제 surface에 맞는 배경과 appearance를 명시한다. OCR용 fixture를 짧고 구분 가능한 이름으로 바꾸더라도 동일한 폭·상태·사건 수를 유지하고, 긴 제목 wrapping은 기존 scene에서 계속 검증한다.
-- 핵심 단어를 무시하는 fuzzy matcher, 기대 사건 수 축소, 사용자 정보 제거는 관찰 보정이 아니다. 정상 wrapping은 통과하되 필수 문구나 과거 사건 하나가 빠지면 실패해야 한다.
-- 보정한 PNG를 직접 확인하고 실제 pointer·keyboard 검증과 구분해 보고한다. 이 절차만을 위해 전체 suite를 실행하지 말고 영향받은 scene과 기존 검증을 사용한다. 렌더 해상도와 interaction 한계는 저장소의 `docs/render-gallery.md`를 따른다.
+`PickyTests`에서 렌더 이미지를 OCR(`VNRecognizeTextRequest`, `import Vision`)로 읽어 단언하지 않는다. Vision은 같은 오프스크린 렌더를 실행마다 다르게 읽는다("Read this first"를 "Read this tirst"로 읽어 push가 실패한 사례). `scripts/check-architecture-rules.js`가 이를 막는다(2026-10-20, `fd70ff35`). 화면에 보이는 계약은 다음 경계에서 검증한다.
+
+| 지키려는 것 | 단언할 값 |
+|---|---|
+| 특정 문구·상태가 표시된다 | view가 그리는 presentation 값(footer·shelf 모델, 스케줄 문구, 카드 상태) |
+| 번역 문구가 맞다 | localization key와 그것이 풀리는 문자열 |
+| 위치·크기·스크롤이 맞다 | 실제 AppKit geometry(`NSScrollView` offset, viewport 안의 행, 카드 높이) |
+
+픽셀로만 보이는 계약(고정 배지가 스크롤 내용을 가리는지, 라벨이 잘리는지)은 흉내 낸 assertion으로 만들지 않는다. 렌더 갤러리 PNG를 내보내 사람이 검토하고, 그 검토를 자동 테스트 통과나 실제 pointer·keyboard 확인과 구분해 보고한다. 렌더 해상도와 interaction 한계는 `docs/render-gallery.md`를 따른다.
 
 ## Protocol
 
@@ -131,7 +146,10 @@ Swift 전체 suite는 system framework 충돌을 피하기 위해 `-parallel-tes
 
 ## 빠른 체크리스트
 
-- [ ] 사용자/시스템 계약과 Picky 불변조건이 명확한가?
+- [ ] "이 테스트는 `<진입점>`이 `<관찰 가능한 결과>`를 내는지 확인하며, `<회귀>`가 생기면 실패한다"를 채울 수 있는가?
+- [ ] 동작을 바꾸지 않는 리팩터링에서는 통과하는가?
+- [ ] 기대값이 프로덕션 로직과 독립적인가?
+- [ ] 버그 회귀라면 수정 전 코드에서 실패하는 것을 봤는가?
 - [ ] 더 작은 계층에서 같은 신뢰를 얻을 수 없는가?
 - [ ] SUT 또는 핵심 정책을 mock하지 않았는가?
 - [ ] async test가 event-driven이고 bounded인가?

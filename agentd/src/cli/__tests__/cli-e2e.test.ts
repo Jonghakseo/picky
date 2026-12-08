@@ -481,7 +481,7 @@ describe("picky CLI against a real agentd server", () => {
       expect(result.stderr).toContain(`picky ${refused[0]}\` is not available inside a Picky Task`);
     }
     expect(supervisor.list()).toHaveLength(pickleCount);
-    expect(supervisor.get(target.id)?.status).not.toBe("aborted");
+    expect(supervisor.get(target.id)?.status).not.toBe("cancelled");
 
     // Archiving last: an archived Pickle refuses further input.
     const archived = await picky("pickle-archive", target.id);

@@ -3,6 +3,7 @@
 //  PickyTests
 //
 
+import AVFoundation
 import Foundation
 import Testing
 @testable import Picky
@@ -59,12 +60,28 @@ struct OpenAITranscriptionProviderTests {
     }
 
     // 6) 빈 modelName → default로 fallback
-    @Test func emptyModelNameFallsBackToDefault() {
+    @Test func emptyModelNameFallsBackToDefault() async throws {
+        OpenAISTTStubURLProtocol.reset()
         let provider = OpenAITranscriptionProvider(
             configuration: OpenAIAudioConfiguration(apiKey: "sk-test"),
-            modelName: "  "
+            modelName: "  ",
+            urlSession: OpenAISTTStubURLProtocol.session()
         )
-        #expect(provider.isConfigured == true)
+        let finished = AsyncStream<Void>.makeStream()
+        let session = try await provider.startStreamingSession(
+            hints: BuddyTranscriptionHints(),
+            onTranscriptUpdate: { _ in },
+            onFinalTranscriptReady: { _ in finished.continuation.finish() },
+            onError: { _ in finished.continuation.finish() }
+        )
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1_600))
+        buffer.frameLength = 1_600
+        session.appendAudioBuffer(buffer)
+        session.requestFinalTranscript()
+        for await _ in finished.stream {}
+
+        #expect(OpenAISTTStubURLProtocol.lastBodyText.contains("name=\"model\"\r\n\r\ngpt-4o-transcribe\r\n"))
     }
 
     // 7) Factory: settings.sttProvider == .openai 이고 key 있으면 OpenAI provider 라우팅
@@ -139,5 +156,52 @@ struct OpenAITranscriptionProviderTests {
             environment: [:]
         )
         #expect(provider is AppleSpeechTranscriptionProvider)
+    }
+}
+
+private final class OpenAISTTStubURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var lastBodyText = ""
+
+    static func reset() {
+        lastBodyText = ""
+    }
+
+    static func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [OpenAISTTStubURLProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.lastBodyText = String(decoding: Self.bodyData(of: request), as: UTF8.self)
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"text":"ok"}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+
+    private static func bodyData(of request: URLRequest) -> Data {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4_096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { break }
+            data.append(buffer, count: count)
+        }
+        return data
     }
 }

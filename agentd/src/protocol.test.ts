@@ -534,46 +534,6 @@ describe("protocol contract fixtures", () => {
     });
   });
 
-  it("parses completed Pickle-session pin commands", () => {
-    expect(() =>
-      CommandEnvelopeSchema.parse({
-        id: "cmd-pin",
-        protocolVersion: PROTOCOL_VERSION,
-        type: "pinPickleSession",
-        title: "Pinned Pi session",
-        context: {
-          id: "context-pin",
-          source: "text",
-          capturedAt: "2026-05-02T00:00:00.000Z",
-          transcript: "Pin this completed Pi session",
-          screenshots: [],
-          inkMarks: [],
-  warnings: [],
-        },
-      }),
-    ).not.toThrow();
-  });
-
-  it("parses manual empty Pickle-session commands", () => {
-    expect(() =>
-      CommandEnvelopeSchema.parse({
-        id: "cmd-empty-pickle",
-        protocolVersion: PROTOCOL_VERSION,
-        type: "createEmptyPickleSession",
-        context: {
-          id: "context-empty-pickle",
-          source: "system",
-          capturedAt: "2026-05-05T00:00:00.000Z",
-          cwd: "/tmp/project",
-          screenshots: [],
-          warnings: ["manualPickle=true"],
-        },
-        notifyMainOnCompletion: true,
-        notifyMacOSOnCompletion: true,
-      }),
-    ).not.toThrow();
-  });
-
   it("lets createEmptyPickleSession name its session, and rejects an empty name", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "create-empty-pickle-session-named.request.json"), "utf8"));
     expect(CommandEnvelopeSchema.parse(fixture)).toMatchObject({ type: "createEmptyPickleSession", sessionId: "session-manual-pickle-001", dockGroupId: "group-001" });

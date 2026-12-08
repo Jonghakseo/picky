@@ -354,7 +354,7 @@ struct PickyHubOnboardingConversationTests {
 
         #expect(!sent)
         #expect(draft.text == "Plan three days in Seoul")
-        #expect(companion.directMessageError != nil)
+        #expect(companion.directMessageError == L10n.t("onboarding.input.finishSetup"))
     }
 
     @Test func aSentDraftClearsButWordsTypedWhileSendingStay() async {

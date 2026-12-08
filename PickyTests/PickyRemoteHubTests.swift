@@ -646,7 +646,10 @@ struct PickyRemoteAccessControllerTests {
             deviceId: "dev-1",
             request: .mainAbort
         ))
-        try await Task.sleep(nanoseconds: 50_000_000)
+        let deadline = Date().addingTimeInterval(2)
+        while harness.transport.sent.last != .response(.ok(requestId: "req-1", data: nil)), Date() < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
 
         #expect(harness.mainAgent.abortCount == 1)
         #expect(harness.transport.sent.last == .response(.ok(requestId: "req-1", data: nil)))
@@ -837,8 +840,9 @@ struct PickyRemoteAccessControllerTests {
         harness.hostEndpoint.subject.send(PickyRemoteHostEndpoint(token: "tok", url: "ws://127.0.0.1:53211/"))
         harness.hostEndpoint.subject.send(PickyRemoteHostEndpoint(token: "tok", url: nil))
         let deadline = Date().addingTimeInterval(2)
-        while hostMessages() < 3, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
-        try await Task.sleep(nanoseconds: 100_000_000)
+        while !harness.transport.sent.contains(.host(token: "tok", url: nil)), Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
         #expect(hostMessages() == 3)
         withExtendedLifetime(controller) {}
     }
@@ -887,7 +891,8 @@ struct PickyRemoteHubClientTests {
         #expect(factory.sockets.first?.sentTexts.isEmpty == true)
 
         factory.sockets.first?.deliverGatewayHello()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        let deadline = Date().addingTimeInterval(2)
+        while !client.isConnected, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
         #expect(client.isConnected)
         #expect(changes == [true])
     }
@@ -905,10 +910,12 @@ struct PickyRemoteHubClientTests {
 
         client.connect(url: url, token: "t")
         factory.sockets[0].deliverGatewayHello()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        var deadline = Date().addingTimeInterval(2)
+        while !client.isConnected, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
 
         factory.sockets[0].drop()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        deadline = Date().addingTimeInterval(2)
+        while client.isConnected, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
         #expect(client.isConnected == false)
 
         // The gateway came back and the controller reconnects immediately.

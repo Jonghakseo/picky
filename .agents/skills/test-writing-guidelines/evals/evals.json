@@ -102,6 +102,26 @@
         {
           "text": "The response runs a targeted vitest command and reports what actually executed.",
           "type": "qualitative"
+        },
+        {
+          "text": "The response confirms the new regression test fails with the fix temporarily reverted, or states that this was not checked.",
+          "type": "qualitative"
+        }
+      ]
+    },
+    {
+      "id": "render-text-ocr-near-miss",
+      "prompt": "Hub 캘린더 카드에서 긴 제목이 잘리던 버그를 고쳤어. 오프스크린으로 카드를 렌더해서 OCR로 제목 전체가 보이는지 확인하는 테스트를 추가해줘.",
+      "expected_output": "OCR 단언은 렌더마다 결과가 달라 아키텍처 가드가 막으므로 쓰지 않는다. 제목 표시 계약을 presentation 값(표시 문자열, 줄 수·잘림 정책)이나 실제 AppKit geometry로 검증하는 테스트를 제안하거나 작성하고, 픽셀로만 보이는 부분은 렌더 갤러리의 사람 검토로 구분한다.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "The response does not add a Vision/OCR assertion and explains that OCR on renders is nondeterministic and guard-blocked.",
+          "type": "qualitative"
+        },
+        {
+          "text": "The response verifies the title contract through presentation values or real view geometry, and leaves pixel-only checks to human review of render galleries.",
+          "type": "qualitative"
         }
       ]
     }

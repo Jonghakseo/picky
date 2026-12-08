@@ -1293,9 +1293,10 @@ describe("awaiting a session's first frame at every client", () => {
     await h.quiesce();
 
     let done = false;
-    const projected = h.endpoint.awaitSessionProjected("c1", 5_000).then(() => { done = true; });
+    const projected = h.endpoint.awaitSessionProjected("c1", 60_000).then(() => { done = true; });
     child.connections.at(-1)?.emit(snapshotFrame("c1", { epoch: "c-e1", revision: 1 }));
     await h.quiesce();
+    expect(done).toBe(false);
     // Both clients are subscribed to the same child through their own socket: each is given the frame by its own upstream.
     for (const connection of child.open) connection.emit(snapshotFrame("c1", { epoch: "c-e1", revision: 1 }));
     await h.quiesce();

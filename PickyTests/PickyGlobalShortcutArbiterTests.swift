@@ -173,7 +173,7 @@ struct PickyGlobalShortcutArbiterTests {
             rawEvent(type: .flagsChanged, keyCode: 58, flags: .option, date: base.addingTimeInterval(0.20)),
             wasPushToTalkPreviouslyPressed: false
         )
-        try await Task.sleep(for: .milliseconds(120))
+        for _ in 0..<200 where focusCount == 0 { try await Task.sleep(for: .milliseconds(10)) }
 
         #expect(focusCount == 1)
     }

@@ -54,12 +54,7 @@ struct ShortcutCaptureRecorderTests {
         recorder.handleEvent(type: .flagsChanged, keyCode: leftOption, modifierFlags: [.control])
         recorder.handleEvent(type: .flagsChanged, keyCode: leftControl, modifierFlags: [])
 
-        if case .modifierCombo(let mods, let key) = recorder.draftSpec {
-            #expect(mods.contains(.control))
-            #expect(key == nil)
-        } else {
-            #expect(Bool(false), "expected modifierCombo, got \(String(describing: recorder.draftSpec))")
-        }
+        #expect(recorder.draftSpec == .modifierCombo(modifiers: [.control], keyCode: nil))
     }
 
     @Test

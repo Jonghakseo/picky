@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { drainWriteChains } from "./write-barrier.js";
 
 describe("drainWriteChains", () => {
@@ -24,9 +24,18 @@ describe("drainWriteChains", () => {
   });
 
   it("gives up on a write that never finishes", async () => {
-    const stuck = new Promise<void>(() => {});
-    const startedAt = Date.now();
-    expect(await drainWriteChains([() => [stuck]], 40)).toBe(false);
-    expect(Date.now() - startedAt).toBeLessThan(500);
+    vi.useFakeTimers();
+    try {
+      const stuck = new Promise<void>(() => {});
+      let settled = false;
+      const result = drainWriteChains([() => [stuck]], 40);
+      void result.then(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(39);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await result).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

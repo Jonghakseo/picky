@@ -2,10 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PICKY_CLI_CONTEXT_ENV_VAR,
   type PickyCliCallerContext,
-  PickyCliCallerContextError,
-  parsePickyCliCallerContext,
   pickyCliCallerContextExport,
-  serializePickyCliCallerContext,
   withPickyCliCallerContext,
 } from "./picky-cli-context.js";
 
@@ -15,26 +12,6 @@ const context: PickyCliCallerContext = {
   piSessionId: "pi-abc",
   generation: 2,
 };
-
-function errorCode(run: () => unknown): string {
-  try {
-    run();
-  } catch (error) {
-    return error instanceof PickyCliCallerContextError ? error.code : `unexpected:${String(error)}`;
-  }
-  return "no-error";
-}
-
-describe("picky CLI caller context wire shape", () => {
-  it("rejects values that cannot be trusted as an identity", () => {
-    expect(errorCode(() => parsePickyCliCallerContext("not json"))).toBe("malformed");
-    expect(errorCode(() => parsePickyCliCallerContext("[]"))).toBe("malformed");
-    expect(errorCode(() => parsePickyCliCallerContext(JSON.stringify({ ...context, sessionId: "" })))).toBe("malformed");
-    expect(errorCode(() => parsePickyCliCallerContext(JSON.stringify({ ...context, generation: 1.5 })))).toBe("malformed");
-    expect(errorCode(() => parsePickyCliCallerContext(JSON.stringify({ ...context, generation: -1 })))).toBe("malformed");
-    expect(errorCode(() => parsePickyCliCallerContext(JSON.stringify({ bindingId: "b", sessionId: "s" })))).toBe("malformed");
-  });
-});
 
 describe("caller context command injection", () => {
   it("keeps the model's command intact underneath the export", () => {

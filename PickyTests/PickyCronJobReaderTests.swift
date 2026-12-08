@@ -201,9 +201,10 @@ struct PickyCronJobReaderTests {
         #expect(jobs.first?.scheduleText == "2026-08-25T01:02:03.456+09:00")
     }
 
-    @Test func parsesFractionalAndWholeSecondTimestamps() {
-        #expect(PickyCronJobReader.parseDate("2026-08-25T01:02:03.456Z") != nil)
-        #expect(PickyCronJobReader.parseDate("2026-08-25T01:02:03Z") != nil)
+    @Test func parsesFractionalAndWholeSecondTimestamps() throws {
+        let fractional = try #require(PickyCronJobReader.parseDate("2026-08-25T01:02:03.456Z"))
+        #expect(abs(fractional.timeIntervalSince1970 - 1_787_619_723.456) < 0.0005)
+        #expect(PickyCronJobReader.parseDate("2026-08-25T01:02:03Z") == Date(timeIntervalSince1970: 1_787_619_723))
         #expect(PickyCronJobReader.parseDate("not-a-date") == nil)
     }
 

@@ -121,7 +121,10 @@ final class PickySessionComposerDraftControllerTests: XCTestCase {
         // so an accepted bubble must not stay forever.
         controller.acceptOptimisticMessage(id: accepted, sessionID: "session-1")
         XCTAssertEqual(controller.optimisticMessages(for: "session-1").map(\.isAccepted), [true])
-        try await Task.sleep(for: .milliseconds(200))
+        let deadline = Date().addingTimeInterval(2)
+        while !controller.optimisticMessages(for: "session-1").isEmpty, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         XCTAssertTrue(controller.optimisticMessages(for: "session-1").isEmpty)
     }
 

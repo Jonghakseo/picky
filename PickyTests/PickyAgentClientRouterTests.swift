@@ -308,6 +308,34 @@ private func waitUntil(timeout: TimeInterval = 10, _ predicate: @escaping @MainA
     Issue.record("Timed out waiting for condition")
 }
 
+/// Records every event the router fans out, from the moment it is made.
+@MainActor
+private final class RouterEventLog {
+    private(set) var events: [PickyClientEvent] = []
+    private var task: Task<Void, Never>?
+
+    init(_ router: PickyAgentClientRouter) {
+        let stream = router.events // registers the subscriber now, before any later emit
+        task = Task { @MainActor [weak self] in
+            for await event in stream { self?.events.append(event) }
+        }
+    }
+
+    func stop() { task?.cancel() }
+
+    func received(recoverableError message: String) -> Bool {
+        events.contains { if case .recoverableError(let received) = $0 { received == message } else { false } }
+    }
+}
+
+/// The router forwards events one at a time in arrival order, so once `tag` comes out of it
+/// every event emitted before it has been handled.
+@MainActor
+private func drain(_ client: StubAgentClient, _ log: RouterEventLog, tag: String) async throws {
+    client.emit(.recoverableError(tag))
+    try await waitUntil { log.received(recoverableError: tag) }
+}
+
 @Suite(.serialized)
 @MainActor
 struct PickyAgentClientRouterTests {
@@ -452,6 +480,8 @@ struct PickyAgentClientRouterTests {
             supportsSessionProjectionV2: true,
             capabilityRegistrationRetryBackoffNanoseconds: 1_000_000
         )
+        let log = RouterEventLog(router)
+        defer { log.stop() }
 
         await router.connect()
 
@@ -467,8 +497,8 @@ struct PickyAgentClientRouterTests {
             try await waitUntil { primary.disconnectCalls == attempt }
         }
 
-        // The budget is spent, so the fourth rejection must not reconnect again.
-        try await Task.sleep(nanoseconds: 100_000_000)
+        // The budget is spent: the fourth rejection reports the failure instead of reconnecting again.
+        try await waitUntil { log.received(recoverableError: L10n.t("error.connection.reconnectFailed")) }
         #expect(primary.disconnectCalls == 3)
         #expect(primary.sentCommands.filter { $0.type == .registerAppCapabilities }.count == 4)
     }
@@ -585,6 +615,8 @@ struct PickyAgentClientRouterTests {
 
     @Test func acceptsOnlyCurrentCorrelatedBootstrapCompletionOnce() async throws {
         let (router, primary, registration) = try await makeV2Router()
+        let log = RouterEventLog(router)
+        defer { log.stop() }
         var completions: [Set<String>] = []
         router.onSessionProjectionBootstrapCompletion = { removed in completions.append(removed) }
         let current = try registration()
@@ -597,7 +629,7 @@ struct PickyAgentClientRouterTests {
         primary.emit(projectionCompletionEvent(epoch: "epoch-1", bootstrapID: current.id, sessionIDs: ["keep"]))
         primary.emit(projectionCompletionEvent(epoch: "other", bootstrapID: current.id, sessionIDs: ["keep"]))
         primary.emit(projectionCompletionEvent(epoch: "epoch-1", bootstrapID: "wrong", sessionIDs: ["keep"]))
-        try await Task.sleep(nanoseconds: 20_000_000)
+        try await drain(primary, log, tag: "after-rejected-completions")
         #expect(completions.count == 1)
     }
 
@@ -605,6 +637,8 @@ struct PickyAgentClientRouterTests {
     /// list may omit live sessions. Nothing is removed, and the completion still counts once.
     @Test func partialBootstrapCompletionRemovesNothingAndIsNotApplied() async throws {
         let (router, primary, registration) = try await makeV2Router()
+        let log = RouterEventLog(router)
+        defer { log.stop() }
         var completions: [Set<String>] = []
         router.onSessionProjectionBootstrapCompletion = { removed in completions.append(removed) }
         let current = try registration()
@@ -613,7 +647,7 @@ struct PickyAgentClientRouterTests {
         primary.emit(projectionCompletionEvent(epoch: "epoch-1", bootstrapID: current.id, sessionIDs: ["keep"], partial: true))
         // A later full completion for the same registration is a duplicate, so the card survives it too.
         primary.emit(projectionCompletionEvent(epoch: "epoch-1", bootstrapID: current.id, sessionIDs: ["keep"]))
-        try await Task.sleep(nanoseconds: 30_000_000)
+        try await drain(primary, log, tag: "after-partial")
         #expect(completions.isEmpty)
 
         // The next registration prunes what the Host no longer lists.
@@ -630,6 +664,8 @@ struct PickyAgentClientRouterTests {
     /// registers again; until that registration's completion arrives every card stays.
     @Test func droppedConnectionKeepsEveryCardUntilTheNextRegistrationCompletes() async throws {
         let (router, primary, registration) = try await makeV2Router()
+        let log = RouterEventLog(router)
+        defer { log.stop() }
         var completions: [Set<String>] = []
         router.onSessionProjectionBootstrapCompletion = { removed in completions.append(removed) }
         let first = try registration()
@@ -641,7 +677,7 @@ struct PickyAgentClientRouterTests {
         primary.emit(.disconnected)
         // A completion of the dropped registration changes nothing, even if the Host answers late.
         primary.emit(projectionCompletionEvent(epoch: "host-epoch-1", bootstrapID: first.id, sessionIDs: ["keep"]))
-        try await Task.sleep(nanoseconds: 20_000_000)
+        try await drain(primary, log, tag: "after-late-completion")
         #expect(completions == [[]])
 
         primary.emit(.connected)
@@ -686,13 +722,15 @@ struct PickyAgentClientRouterTests {
 
     @Test func mixedEpochSnapshotsPoisonBootstrapUntilReconnect() async throws {
         let (router, primary, registration) = try await makeV2Router()
+        let log = RouterEventLog(router)
+        defer { log.stop() }
         var completions: [Set<String>] = []
         router.onSessionProjectionBootstrapCompletion = { removed in completions.append(removed) }
         let firstRegistration = try registration()
         primary.emit(projectionSnapshotEvent(sessionID: "stale", epoch: "epoch-1"))
         primary.emit(projectionSnapshotEvent(sessionID: "stale", epoch: "epoch-2"))
         primary.emit(projectionCompletionEvent(epoch: "epoch-1", bootstrapID: firstRegistration.id, sessionIDs: []))
-        try await Task.sleep(nanoseconds: 20_000_000)
+        try await drain(primary, log, tag: "after-mixed-epoch")
         #expect(completions.isEmpty)
 
         primary.emit(.connected)
@@ -1793,12 +1831,7 @@ struct PickyAgentClientRouterTests {
         // arriving event out to every active for-await loop. A single-
         // consumer AsyncStream would silently drop one of the subscribers.
         //
-        // Both subscribers run concurrently via `async let` so they observe
-        // the same emitted event. After emit we schedule a `router.disconnect()`
-        // so the streams finish in bounded time — AsyncStream does NOT honor
-        // task cancellation by itself, so without a `finish()`-triggering
-        // disconnect the for-await loops would hang forever even when wrapped
-        // in a task group.
+        // Each subscriber's loop raises its own flag; disconnect() at the end finishes both streams.
         let primary = StubAgentClient(id: "primary")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
@@ -1808,42 +1841,36 @@ struct PickyAgentClientRouterTests {
 
         let subscriberA = router.events
         let subscriberB = router.events
-
-        async let resultA: Bool = {
+        var seenA = false
+        var seenB = false
+        let loopA = Task { @MainActor in
             for await event in subscriberA {
                 if case .protocolEvent(let envelope) = event,
                    case .sessionProjectionSnapshot(let snapshot) = envelope.event,
                    snapshot.sessionId == "session-broadcast" {
-                    return true
+                    seenA = true
+                    return
                 }
             }
-            return false
-        }()
-        async let resultB: Bool = {
+        }
+        let loopB = Task { @MainActor in
             for await event in subscriberB {
                 if case .protocolEvent(let envelope) = event,
                    case .sessionProjectionSnapshot(let snapshot) = envelope.event,
                    snapshot.sessionId == "session-broadcast" {
-                    return true
+                    seenB = true
+                    return
                 }
             }
-            return false
-        }()
+        }
 
-        // Yield a moment so both for-await loops attach to the stream
-        // before the broadcast event is emitted.
-        try await Task.sleep(nanoseconds: 50_000_000)
         primary.emit(.protocolEvent(makeSessionUpdatedEvent(id: "session-broadcast")))
-        // Give the forwarder + subscribers a moment, then close the streams
-        // so the for-await loops terminate even if they did not receive the
-        // broadcast event (single-subscriber AsyncStream case).
-        try await Task.sleep(nanoseconds: 200_000_000)
+        try await waitUntil { seenA && seenB }
         router.disconnect()
-
-        let receivedByA = await resultA
-        let receivedByB = await resultB
-        #expect(receivedByA)
-        #expect(receivedByB)
+        loopA.cancel()
+        loopB.cancel()
+        #expect(seenA)
+        #expect(seenB)
     }
 
     @Test func sendAwaitingErrorIgnoresErrorEventsForUnrelatedCommandIds() async throws {
@@ -3617,6 +3644,8 @@ extension PickyAgentClientRouterTests {
         try await rig.showArchivedAndTriggerRelease()
         try await waitUntil { rig.viewModel.archiveCoordinator.states["tracked"] != nil }
         try rig.emit(archived: true, from: 2)
+        // The archived projection is applied first, so the window below only watches for a retry.
+        try await waitUntil { rig.viewModel.projectedSessionRevisionForCLI(sessionID: "tracked") == 3 }
         try await Task.sleep(nanoseconds: 100_000_000)
 
         #expect(rig.viewModel.archiveCoordinator.states["tracked"]

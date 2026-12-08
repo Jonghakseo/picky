@@ -89,11 +89,12 @@ struct PickyCronSessionScheduleTests {
         #expect(soon.text(now: now, calendar: calendar, locale: locale)
             == L10n.t("dock.schedule.send", L10n.t("dock.schedule.minutes", Int64(30))))
 
+        // now is 2026-09-21 14:13 UTC. The clock time is written in the calendar's zone, the same zone that
+        // decides "tomorrow", whatever zone the Mac running the test is in.
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now)!
         let run = PickySessionNextSchedule(kind: .cronRun, date: tomorrow)
-        let time = tomorrow.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
         #expect(run.text(now: now, calendar: calendar, locale: locale)
-            == L10n.t("dock.schedule.run", L10n.t("dock.schedule.tomorrow", time)))
+            == L10n.t("dock.schedule.run", L10n.t("dock.schedule.tomorrow", "2:13\u{202F}PM")))
     }
 
     @Test func composerListMergesCronRunsIntoTheTimedGroups() {

@@ -30,7 +30,6 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Send your next input to one Pickle](arm-pickle.md): Send voice or Quick Input requests to the Pickle you choose instead of the main agent.
 - [Attach files, and use @ and / suggestions](attach-mention.md): Drop in files, then pick files with @ and commands with /.
 - [Check the results](results.md): Open the quote comparison in a larger view, then find and copy what you need.
-- [Start your first task from Quick Start](quick-start.md): Pick a task in Hub Quick Start and Picky asks for what it needs, one question at a time.
 - [Install a plugin](plugins.md): Find a capability in Hub and add it to Picky and your Pickles.
 - [Have Picky operate other apps](app-control.md): Ask for something done in another app, and Picky clicks and types in it while you keep working.
 - [Connect Google and Notion](connect-services.md): Connect your accounts, and Picky and Pickles can find and read your events and documents themselves.

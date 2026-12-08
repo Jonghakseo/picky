@@ -16,7 +16,6 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
     case inbox
     case meetings
     case dashboard
-    case quickStart
     case guides
     case statistics
     case plugins
@@ -38,7 +37,6 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .dashboard: "hub.nav.dashboard"
         case .statistics: "hub.nav.statistics"
         case .guides: "hub.nav.guides"
-        case .quickStart: "hub.nav.quickStart"
         case .calendar: "hub.nav.calendar"
         case .plugins: "hub.nav.plugins"
         case .integrations: "hub.nav.integrations"
@@ -57,7 +55,6 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .dashboard: L10n.t("hub.nav.dashboard")
         case .statistics: L10n.t("hub.nav.statistics")
         case .guides: L10n.t("hub.nav.guides")
-        case .quickStart: L10n.t("hub.nav.quickStart")
         case .calendar: L10n.t("hub.nav.calendar")
         case .plugins: L10n.t("hub.nav.plugins")
         case .integrations: L10n.t("hub.nav.integrations")
@@ -77,7 +74,6 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .dashboard: "square.grid.2x2"
         case .statistics: "chart.line.uptrend.xyaxis"
         case .guides: "book"
-        case .quickStart: "bolt"
         case .calendar: "calendar"
         case .plugins: "powerplug"
         case .integrations: "point.3.connected.trianglepath.dotted"
@@ -97,7 +93,6 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case "dashboard", "home", "": .dashboard
         case "statistics", "stats": .statistics
         case "guides", "updates": .guides
-        case "quickstart", "quick-start": .quickStart
         case "calendar", "cron": .calendar
         case "plugins", "extensions": .plugins
         case "integrations", "services", "mcp": .integrations

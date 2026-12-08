@@ -2,7 +2,7 @@
 //
 // Layers and clips for each guide live beside this file:
 //   IntermediateArm.swift, IntermediateAttach.swift, IntermediateResults.swift,
-//   IntermediateQuickStart.swift, IntermediatePlugins.swift,
+//   IntermediatePlugins.swift,
 //   IntermediateAppControl.swift (+ IntermediateAppControlLayers.swift),
 //   IntermediateRewind.swift, IntermediateToolHistory.swift, IntermediateVault.swift
 // `IntermediateSupport.swift` holds the shared stores and card/Dock helpers.
@@ -31,13 +31,6 @@ enum IntermediateGuides {
         ),
         GuideDefinition(id: "results", steps: [.native]),
         GuideDefinition(
-            id: "quick-start",
-            steps: [
-                .init(clip: qsHub),
-                .init(clip: qsPickle),
-            ]
-        ),
-        GuideDefinition(
             id: "plugins",
             steps: [
                 .init(clip: pluginOpen),
@@ -59,7 +52,6 @@ enum IntermediateGuides {
         try renderArmLayers()
         try renderAttachLayers()
         try renderResultsLayers()
-        try renderQuickStartLayers(hub: hub)
         try renderPluginLayers(hub: hub)
         try renderAppControlLayers(hub: hub)
         try renderCalendarLayers(hub: hub)

@@ -77,21 +77,12 @@ struct PickyUserBubbleView: View {
         if let command = displayedCommandInvocation {
             return PickyUserBubbleHeader(kind: command.failed ? .failedCommand : .command, title: command.name)
         }
-        if let quickStart = displayedQuickStartWorkflow {
-            return PickyUserBubbleHeader(kind: .quickStart, title: quickStart.title)
-        }
         return displayedSkillName.map { PickyUserBubbleHeader(kind: .skill, title: $0) }
-    }
-    /// A quick start's first instruction: shown as its workflow name, the guide behind "Show more".
-    var displayedQuickStartWorkflow: PickyHubQuickStartWorkflow? {
-        guard message.kind == .userText, let text = message.text else { return nil }
-        return PickyHubQuickStartWorkflow.kickoffWorkflow(in: text)
     }
     var displayedMarkdownPreview: String {
         if let command = displayedCommandInvocation {
             return PickyAgentResponsePreview.truncatedMarkdown(command.arguments)
         }
-        if displayedQuickStartWorkflow != nil { return "" }
         if let invocation = PickySkillInvocationPresentation.invocation(for: message) {
             return PickyAgentResponsePreview.truncatedMarkdown(invocation.instruction)
         }
@@ -108,14 +99,13 @@ struct PickyUserBubbleView: View {
             return PickyAgentResponsePreview.isTruncated(command.arguments)
         }
         return PickySkillInvocationPresentation.invocation(for: message) != nil
-            || displayedQuickStartWorkflow != nil
             || PickyAgentResponsePreview.isTruncated(referenceText.body)
     }
     /// The text without the `picky://` links the composer appended, which are drawn as reference lines instead.
     /// Commands and skills keep their text whole. Copy and edit still use the full message text.
     var referenceText: (body: String, links: [PickyMessageReferenceLink]) {
         let text = message.text ?? ""
-        guard displayedCommandInvocation == nil, displayedSkillName == nil, displayedQuickStartWorkflow == nil else { return (text, []) }
+        guard displayedCommandInvocation == nil, displayedSkillName == nil else { return (text, []) }
         return PickyMessageReferenceText.split(text)
     }
     /// A message that was only pasted links shows just their lines, with no empty bubble.
@@ -187,14 +177,12 @@ struct PickyUserBubbleView: View {
 struct PickyUserBubbleHeader: Equatable {
     enum Kind: Equatable {
         case skill
-        case quickStart
         case command
         case failedCommand
 
         var symbolName: String {
             switch self {
             case .skill: "bolt.fill"
-            case .quickStart: "bolt"
             case .command: "slash.circle"
             case .failedCommand: "exclamationmark.circle"
             }
@@ -202,7 +190,7 @@ struct PickyUserBubbleHeader: Equatable {
 
         var iconColor: Color {
             switch self {
-            case .skill, .quickStart: DS.Colors.info
+            case .skill: DS.Colors.info
             case .command: DS.Colors.textSecondary
             case .failedCommand: DS.Colors.destructiveText
             }
@@ -211,7 +199,6 @@ struct PickyUserBubbleHeader: Equatable {
         var metaText: String {
             switch self {
             case .skill: L10n.t("hud.userBubble.meta.skill")
-            case .quickStart: L10n.t("hud.userBubble.meta.quickStart")
             case .command: L10n.t("hud.userBubble.meta.command")
             case .failedCommand: L10n.t("hud.command.failed")
             }

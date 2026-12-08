@@ -48,7 +48,6 @@ export const PICKY_DEEP_LINK_ROUTES: ReadonlyArray<readonly [string, string]> = 
   ["picky://inbox/<id>", "Hub Inbox with that item open; <id> is the inbox item id."],
   ["picky://hub/meetings", "Hub Meetings: recorded and imported meetings."],
   ["picky://meeting/<id>", "Hub Meetings with that meeting open; <id> is the meeting id. Add ?t=mm:ss to open its transcript at that time."],
-  ["picky://hub/quickstart", "Hub Quick Start."],
   ["picky://hub/guides", "Hub Guides and release updates."],
   ["picky://hub/statistics", "Hub Statistics: rhythm, badges, AI usage, plan limits."],
   ["picky://hub/plugins", "Hub Plugins: extensions and skills."],

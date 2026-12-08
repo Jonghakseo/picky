@@ -21,7 +21,6 @@ struct PickyHubConversationPage: View {
             draft: dependencies.conversationDraft,
             onboarding: dependencies.onboarding,
             onOpenVoicePractice: dependencies.onOpenVoicePractice,
-            onPrepareFirstPickle: dependencies.onPrepareFirstPickle,
             onChangeName: {
                 // One editor, in Hub settings. No second rename form here.
                 dependencies.navigator.showSettings(group: .agents, leaf: .mainAgentName)
@@ -44,7 +43,6 @@ private struct PickyHubConversationTimeline: View {
     let draft: PickyHubConversationDraftStore
     let onboarding: PickyOnboardingStore?
     let onOpenVoicePractice: (() -> Void)?
-    let onPrepareFirstPickle: (() -> Void)?
     let onChangeName: () -> Void
     @State private var didCopyResumeCommand = false
 
@@ -65,8 +63,7 @@ private struct PickyHubConversationTimeline: View {
                 sessions: sessions,
                 navigator: navigator,
                 onboarding: onboarding,
-                onOpenVoicePractice: onOpenVoicePractice,
-                onPrepareFirstPickle: onPrepareFirstPickle
+                onOpenVoicePractice: onOpenVoicePractice
             )
             // The draft lives in the composer, so typing re-renders only it.
             PickyHubConversationComposer(companionManager: companionManager, identity: identity, draftStore: draft)
@@ -169,7 +166,6 @@ private struct PickyHubConversationTranscript: View {
     let navigator: PickyHubNavigator
     let onboarding: PickyOnboardingStore?
     let onOpenVoicePractice: (() -> Void)?
-    let onPrepareFirstPickle: (() -> Void)?
     /// The reply a navigation request asked to see, kept until the transcript has it.
     @State private var pendingReplyDate: Date?
     @State private var isNearBottom = true
@@ -221,8 +217,7 @@ private struct PickyHubConversationTranscript: View {
                                 PickyHubOnboardingNextStepsGate(
                                     onboarding: onboarding,
                                     items: items,
-                                    onOpenVoicePractice: onOpenVoicePractice,
-                                    onPrepareFirstPickle: onPrepareFirstPickle
+                                    onOpenVoicePractice: onOpenVoicePractice
                                 )
                                 .padding(.bottom, PickyHubTheme.Spacing.group)
                             }

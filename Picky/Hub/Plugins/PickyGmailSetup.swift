@@ -61,13 +61,13 @@ enum PickyGmailSetup {
 }
 
 /// Starts the Gmail setup Pickle: an empty Pickle in the default folder, the setup instruction as its first message,
-/// and the Pickle opened in the HUD. Mirrors Quick Start's launch without touching Quick Start's resume record.
+/// and the Pickle opened in the HUD.
 @MainActor
 final class PickyGmailSetupPickleLauncher {
     enum LaunchError: LocalizedError {
         case notProjected
 
-        var errorDescription: String? { L10n.t("hub.quickStart.error.notProjected") }
+        var errorDescription: String? { L10n.t("hub.pickleLaunch.error.notProjected") }
     }
 
     private let sessions: PickySessionListViewModel

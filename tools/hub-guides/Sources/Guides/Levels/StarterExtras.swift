@@ -111,7 +111,7 @@ extension StarterGuides {
                     StageHubWindow(raw: "hub-raw-\(name)")
                 }
             }
-            // The Dashboard scrolled down to its guides, Quick Start, and recommended plugins. The root view cannot be scrolled
+            // The Dashboard scrolled down to its guides and recommended plugins. The root view cannot be scrolled
             // offscreen, so the production page sits in the Hub's shell with its content moved up under a still sidebar.
             hub.navigator.select(.dashboard)
             for (n, scroll) in hubDashboardScrolls.enumerated() {
@@ -393,14 +393,14 @@ extension StarterGuides {
     /// The Picky wordmark at the top of the sidebar, the only way to the Dashboard (desktop points).
     static let hubWordmark = CGPoint(x: hubOrigin.x + 60, y: hubOrigin.y + 47)
 
-    /// Where step 2 scrolls the Dashboard, in points: to Guides and updates with Quick Start below it, then to the rest of Quick
-    /// Start and Recommended plugins (measured on a full-height render of the page). The last one puts page point 1980 at the
-    /// window's bottom: the end of the Korean page, with its share line; the English page wraps longer and goes on below.
-    static var hubDashboardScrolls: [CGFloat] { [680, 1980 - PickyHubTheme.Layout.defaultWindowSize.height] }
+    /// Where step 2 scrolls the Dashboard, in points: to Guides and updates, then to Recommended plugins (measured on the
+    /// rendered page). The last one puts page point 1472 at the window's bottom: the end of the Korean page, with its share
+    /// line; the English page wraps longer and goes on below.
+    static var hubDashboardScrolls: [CGFloat] { [440, 1472 - PickyHubTheme.Layout.defaultWindowSize.height] }
     /// Where the pointer rests over the page while it scrolls (desktop points).
     static var hubDashboardScrollPoint: CGPoint { CGPoint(x: hubOrigin.x + 600, y: hubOrigin.y + 420) }
 
-    /// The wordmark opens the Dashboard; the page then scrolls down to the guides, Quick Start, and recommended plugins.
+    /// The wordmark opens the Dashboard; the page then scrolls down to the guides and recommended plugins.
     static let hubDashboard = GuideClip(duration: 7.0) { t in
         var s = DesktopState()
         s.mascot = nil

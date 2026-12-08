@@ -531,7 +531,7 @@ struct PickyConversationContextLineView: View {
     private var contextSummaryPresentation: PickyConversationContextSummaryPresentation {
         PickyConversationContextSummaryPolicy.presentation(
             repositoryDisplayName: gitStatus?.repositoryDisplayName,
-            branchDisplayName: gitStatus.map(PickyConversationUncommittedDiffPolicy.summaryBranchLabel(status:)),
+            branchDisplayName: gitStatus.map { PickyConversationUncommittedDiffPolicy.summaryBranchLabel(status: $0) },
             cwd: session.cwd
         )
     }

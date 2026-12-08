@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A single shell grows toward the screen interior. Its icon row and the
 /// surrounding reserved footprint never move when the name row is revealed.
-struct PickyHUDHorizontalDockChrome<Content: View, Utilities: View, Handle: View, Preview: View>: View, @preconcurrency Animatable {
+struct PickyHUDHorizontalDockChrome<Content: View, Utilities: View, Handle: View, Preview: View>: View, nonisolated Animatable {
     let dockSide: PickyHUDDockSide
     let metrics: PickyHUDDockMetrics
     let railLength: CGFloat

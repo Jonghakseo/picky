@@ -113,7 +113,7 @@ struct PickyComposerRuntimePresentation: Equatable {
     init(assistantRun: PickyAssistantRunMetadata?) {
         let modelIdentifier = Self.normalized(assistantRun?.model)
         self.modelIdentifier = modelIdentifier
-        modelText = modelIdentifier.map(Self.visibleModelName)
+        modelText = modelIdentifier.map { Self.visibleModelName($0) }
         thinkingText = assistantRun?.thinkingLevel.map { Self.normalized($0.rawValue) } ?? nil
     }
 

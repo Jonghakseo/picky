@@ -55,7 +55,7 @@ struct PickyAnnotationPathCommand: Codable, Equatable {
     }
 }
 
-struct PickyAnnotationOverlayAnnotation: Codable, Equatable, Identifiable {
+struct PickyAnnotationOverlayAnnotation: Codable, nonisolated Equatable, Identifiable {
     /// Matches agentd ANNOTATION_TEXT_MAX_LENGTH (JavaScript string length).
     static let maximumTextUTF16Length = 500
 
@@ -119,7 +119,7 @@ struct PickyAnnotationOverlayAnnotation: Codable, Equatable, Identifiable {
     }
 }
 
-struct PickyAnnotationOverlayRequest: Codable, Equatable, Identifiable {
+struct PickyAnnotationOverlayRequest: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let mode: PickyAnnotationOverlayMode
     let annotations: [PickyAnnotationOverlayAnnotation]
@@ -150,7 +150,7 @@ struct PickyAnnotationOverlayRequest: Codable, Equatable, Identifiable {
     }
 }
 
-struct PickyVisualNarrationSegmentIdentity: Codable, Equatable, Hashable {
+struct PickyVisualNarrationSegmentIdentity: Codable, nonisolated Equatable, Hashable {
     let contextId: String
     let contextGeneration: Int
     let turnToken: String
@@ -158,7 +158,7 @@ struct PickyVisualNarrationSegmentIdentity: Codable, Equatable, Hashable {
     let ordinal: Int
 }
 
-enum PickyPreparedVisualNarrationVisual: Codable, Equatable {
+enum PickyPreparedVisualNarrationVisual: Codable, nonisolated Equatable {
     case point(PickyPointerOverlayRequest)
     case annotations(PickyAnnotationOverlayRequest)
 

@@ -9,7 +9,7 @@ import Foundation
 
 /// Removes Markdown presentation syntax and neutralizes speech-hostile supplementary
 /// detail so TTS reads only the user-visible prose. Visible UI text remains unchanged.
-func sanitizedTextForSpeech(_ text: String) -> String {
+nonisolated func sanitizedTextForSpeech(_ text: String) -> String {
     let markdownText = markdownPlainTextForSpeech(text)
     let parentheticalPattern = #"[\(\uFF08][^\(\)\uFF08\uFF09]*[\)\uFF09]"#
     guard let parentheticalRegex = try? NSRegularExpression(pattern: parentheticalPattern, options: []) else { return markdownText }
@@ -40,7 +40,7 @@ func sanitizedTextForSpeech(_ text: String) -> String {
     return collapsed
 }
 
-private func markdownPlainTextForSpeech(_ markdown: String) -> String {
+nonisolated private func markdownPlainTextForSpeech(_ markdown: String) -> String {
     let blockText = markdownBlockTextForSpeech(markdown)
     let options = AttributedString.MarkdownParsingOptions(
         interpretedSyntax: .inlineOnlyPreservingWhitespace
@@ -51,7 +51,7 @@ private func markdownPlainTextForSpeech(_ markdown: String) -> String {
     return String(attributed.characters)
 }
 
-private func markdownBlockTextForSpeech(_ markdown: String) -> String {
+nonisolated private func markdownBlockTextForSpeech(_ markdown: String) -> String {
     var lines: [String] = []
     var openFence: (character: Character, length: Int)?
 
@@ -87,20 +87,20 @@ private func markdownBlockTextForSpeech(_ markdown: String) -> String {
     return lines.joined(separator: "\n")
 }
 
-private func markdownFence(in line: String) -> (character: Character, length: Int)? {
+nonisolated private func markdownFence(in line: String) -> (character: Character, length: Int)? {
     guard let first = line.first, first == "`" || first == "~" else { return nil }
     let length = line.prefix(while: { $0 == first }).count
     return length >= 3 ? (first, length) : nil
 }
 
-private func isMarkdownHorizontalRule(_ line: String) -> Bool {
+nonisolated private func isMarkdownHorizontalRule(_ line: String) -> Bool {
     let compact = line.replacingOccurrences(of: " ", with: "")
     guard compact.count >= 3, let marker = compact.first,
           marker == "*" || marker == "-" || marker == "_" else { return false }
     return compact.allSatisfy { $0 == marker }
 }
 
-private func isMarkdownTableSeparator(_ line: String) -> Bool {
+nonisolated private func isMarkdownTableSeparator(_ line: String) -> Bool {
     guard line.contains("|") else { return false }
     let cells = line.trimmingCharacters(in: CharacterSet(charactersIn: "|"))
         .split(separator: "|", omittingEmptySubsequences: false)
@@ -111,7 +111,7 @@ private func isMarkdownTableSeparator(_ line: String) -> Bool {
     }
 }
 
-private func markdownTableRowText(_ line: String) -> String? {
+nonisolated private func markdownTableRowText(_ line: String) -> String? {
     let cells = line.trimmingCharacters(in: CharacterSet(charactersIn: "|"))
         .split(separator: "|", omittingEmptySubsequences: false)
         .map { $0.trimmingCharacters(in: .whitespaces) }

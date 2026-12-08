@@ -1285,7 +1285,7 @@ final class CompanionManager: ObservableObject {
             PickyAnalytics.trackPushToTalkStarted()
 
             pendingKeyboardShortcutStartTask?.cancel()
-            pendingKeyboardShortcutStartTask = Task {
+            pendingKeyboardShortcutStartTask = Task { [self] in
                 await buddyDictationManager.startPushToTalkFromKeyboardShortcut(
                     inputID: inputID,
                     currentDraftText: "",
@@ -1970,7 +1970,6 @@ final class CompanionManager: ObservableObject {
         }
     }
 
-    @discardableResult
     /// Clear resident overlay, progressive, and visual-narration state when the daemon
     /// connection drops or reports a terminal protocol error mid-response. Reuses the
     /// local session-reset cleanup (annotations, progressive narration, active visual

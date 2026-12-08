@@ -24,7 +24,7 @@ enum L10n {
     /// snapshot maintained by `LocaleManager`. Both SwiftUI views (main actor)
     /// and background closures (e.g. scenario builders called off-actor) can
     /// invoke this freely.
-    static func t(_ key: String, _ args: CVarArg...) -> String {
+    nonisolated static func t(_ key: String, _ args: CVarArg...) -> String {
         // Reading the snapshot registers an Observation dependency, so view
         // bodies that call this re-render after a runtime language switch.
         let bundle = LocaleManager.nonisolatedStringsBundle

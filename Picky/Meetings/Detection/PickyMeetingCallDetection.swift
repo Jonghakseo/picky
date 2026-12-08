@@ -218,7 +218,7 @@ final class PickyCoreAudioInputProcessMonitor: PickyAudioInputProcessSource {
         self.onChange = onChange
         var address = Self.address(kAudioHardwarePropertyProcessObjectList)
         let block: AudioObjectPropertyListenerBlock = { @Sendable [weak self] _, _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.syncProcessListeners()
                 self?.scheduleNotification()
             }
@@ -230,7 +230,7 @@ final class PickyCoreAudioInputProcessMonitor: PickyAudioInputProcessSource {
         } else {
             log("call detection: process list listener failed status=\(status); polling every \(Int(Self.fallbackInterval)) s")
             fallbackTimer = Timer.scheduledTimer(withTimeInterval: Self.fallbackInterval, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.onChange?() }
+                Task { @MainActor [weak self] in self?.onChange?() }
             }
         }
     }
@@ -273,7 +273,7 @@ final class PickyCoreAudioInputProcessMonitor: PickyAudioInputProcessSource {
         for object in objects where processListeners[object] == nil {
             var address = Self.address(kAudioProcessPropertyIsRunningInput)
             let block: AudioObjectPropertyListenerBlock = { @Sendable [weak self] _, _ in
-                Task { @MainActor in self?.scheduleNotification() }
+                Task { @MainActor [weak self] in self?.scheduleNotification() }
             }
             if AudioObjectAddPropertyListenerBlock(object, &address, queue, block) == noErr { processListeners[object] = block }
         }
@@ -307,6 +307,9 @@ final class PickyCoreAudioInputProcessMonitor: PickyAudioInputProcessSource {
         var address = address(selector)
         var value = initial
         var size = UInt32(MemoryLayout<T>.size)
-        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : nil
+        let status = withUnsafeMutableBytes(of: &value) { bytes in
+            AudioObjectGetPropertyData(object, &address, 0, nil, &size, bytes.baseAddress!)
+        }
+        return status == noErr ? value : nil
     }
 }

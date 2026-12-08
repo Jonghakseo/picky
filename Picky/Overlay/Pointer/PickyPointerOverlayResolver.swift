@@ -10,7 +10,7 @@
 import CoreGraphics
 import Foundation
 
-struct PickyPointerOverlayRequest: Codable, Equatable, Identifiable {
+struct PickyPointerOverlayRequest: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let contextId: String?
     let contextGeneration: Int?
@@ -23,7 +23,7 @@ struct PickyPointerOverlayRequest: Codable, Equatable, Identifiable {
     let screenshotSize: PickyPointerScreenshotSize
 }
 
-struct PickyPointerScreenshotSize: Codable, Equatable {
+struct PickyPointerScreenshotSize: Codable, nonisolated Equatable {
     let width: Double
     let height: Double
 }

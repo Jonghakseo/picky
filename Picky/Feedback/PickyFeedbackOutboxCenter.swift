@@ -160,7 +160,7 @@ final class PickyFeedbackOutboxCenter: ObservableObject {
         let startedAt = Date()
         let store = self.store
         let task = Task.detached(priority: .userInitiated) {
-            try store.enqueue(draft)
+            try await store.enqueue(draft)
         }
         enqueueTasks[draft.submissionID] = task
         defer { enqueueTasks[draft.submissionID] = nil }

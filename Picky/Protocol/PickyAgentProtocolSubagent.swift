@@ -11,14 +11,14 @@ enum PickySubagentRunStatus: String, Codable, Equatable {
     case running, done, error
 }
 
-struct PickySubagentLastActivity: Codable, Equatable {
+struct PickySubagentLastActivity: Codable, nonisolated Equatable {
     var toolName: String? = nil
     var toolCallCount: Int? = nil
     var lastLine: String? = nil
     var contextUsage: PickyContextUsage? = nil
 }
 
-struct PickySubagentInvocationPlan: Codable, Equatable, Identifiable {
+struct PickySubagentInvocationPlan: Codable, nonisolated Equatable, Identifiable {
     let agent: String
     let task: String
 
@@ -34,14 +34,14 @@ enum PickySubagentInvocationAction: String, Codable, Equatable {
     }
 }
 
-struct PickySubagentInvocation: Codable, Equatable {
+struct PickySubagentInvocation: Codable, nonisolated Equatable {
     let invocationId: String
     let action: PickySubagentInvocationAction
     let planned: [PickySubagentInvocationPlan]
     var completed: Bool? = nil
 }
 
-struct PickySubagentRun: Codable, Equatable, Identifiable {
+struct PickySubagentRun: Codable, nonisolated Equatable, Identifiable {
     let runId: Int
     let agent: String
     let task: String

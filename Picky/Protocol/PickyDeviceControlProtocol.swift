@@ -15,7 +15,7 @@ enum PickyDeviceControlRole: String, Codable, Equatable, CaseIterable, Sendable 
     case statictext, radio, tab, cell, row, image, other
 }
 
-struct PickyDeviceControlSelector: Codable, Equatable, Sendable {
+struct PickyDeviceControlSelector: Codable, nonisolated Equatable, Sendable {
     var app: String
     var window: String?
     var role: PickyDeviceControlRole?
@@ -44,7 +44,7 @@ struct PickyDeviceControlSelector: Codable, Equatable, Sendable {
 }
 
 /// `{ ref }` names an element a snapshot printed; the other form is a selector.
-enum PickyDeviceControlTarget: Codable, Equatable, Sendable {
+enum PickyDeviceControlTarget: Codable, nonisolated Equatable, Sendable {
     case ref(String)
     case selector(PickyDeviceControlSelector)
 
@@ -98,7 +98,7 @@ enum PickyDeviceControlScrollDirection: String, Codable, Equatable, Sendable {
 
 /// One step of the IR. A flat shape keeps the wire form identical to the TypeScript union:
 /// the fields a given `op` uses are the only ones the daemon lets through.
-struct PickyDeviceControlStep: Codable, Equatable, Sendable {
+struct PickyDeviceControlStep: Codable, nonisolated Equatable, Sendable {
     var op: PickyDeviceControlOp
     var app: String?
     var window: String?
@@ -177,7 +177,7 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
     }
 }
 
-struct PickyDeviceControlCaller: Codable, Equatable, Sendable {
+struct PickyDeviceControlCaller: Codable, nonisolated Equatable, Sendable {
     enum Surface: String, Codable, Sendable { case cli, tool }
     enum Origin: String, Codable, Sendable { case desktop, remote, external }
 
@@ -193,12 +193,12 @@ struct PickyDeviceControlCaller: Codable, Equatable, Sendable {
     var parentSessionId: String? = nil
 }
 
-struct PickyDeviceControlLimits: Codable, Equatable, Sendable {
+struct PickyDeviceControlLimits: Codable, nonisolated Equatable, Sendable {
     var maxDurationMs: Int
 }
 
 /// The IR the executor receives (`deviceControlRequested.request`).
-struct PickyDeviceControlRequest: Codable, Equatable, Sendable {
+struct PickyDeviceControlRequest: Codable, nonisolated Equatable, Sendable {
     var version: Int
     var caller: PickyDeviceControlCaller
     var steps: [PickyDeviceControlStep]
@@ -323,7 +323,7 @@ extension PickyDeviceControlRunResult {
 /// The daemon telling the app to stop showing or running something: `deviceControlCancelled` (it gave up on a run, so
 /// the executor ends it) and `deviceControlTurnEnded` (the caller's turn ended, so its window stops waiting for the
 /// next run, design 8.12).
-enum PickyDeviceControlSignal: Equatable, Sendable {
+enum PickyDeviceControlSignal: nonisolated Equatable, Sendable {
     case cancelled(requestID: String)
     case turnEnded(sessionID: String)
 }

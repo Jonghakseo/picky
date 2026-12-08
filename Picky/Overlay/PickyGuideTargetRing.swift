@@ -11,7 +11,7 @@ import CoreGraphics
 import SwiftUI
 
 /// Pure geometry shared by the ring view, the buddy anchor, and click detection.
-enum PickyGuideTargetGeometry {
+nonisolated enum PickyGuideTargetGeometry {
     /// The ring is drawn this far outside the target rectangle.
     static let ringMargin: CGFloat = 8
     static let ringCornerRadius: CGFloat = 7

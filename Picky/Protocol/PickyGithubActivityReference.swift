@@ -34,7 +34,7 @@ nonisolated struct PickyGithubActivityReference: Codable, Equatable, Sendable {
     var conflict: Bool? = nil
 }
 
-extension PickyGithubActivityReference {
+nonisolated extension PickyGithubActivityReference {
     private enum CodingKeys: String, CodingKey {
         case repo, number, url, trigger, reviews, comments, ciFailed, approvedBy, ciPassed, conflict
     }

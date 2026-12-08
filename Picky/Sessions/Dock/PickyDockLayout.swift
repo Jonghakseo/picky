@@ -109,7 +109,7 @@ enum PickyDockGroupColor: Int, Codable, CaseIterable, Identifiable {
 
 /// A single user-created group in the dock. Membership order matches the
 /// rendered vertical (or horizontal) order inside the group.
-struct PickyDockGroup: Codable, Equatable, Identifiable {
+struct PickyDockGroup: Codable, nonisolated Equatable, Identifiable {
     let id: String
     var name: String
     var colorRaw: Int
@@ -146,7 +146,7 @@ struct PickyDockGroup: Codable, Equatable, Identifiable {
 
 /// One slot in the dock's top-level layout. `session` is an ungrouped Pickle;
 /// `group` is a user-created bucket that may contain zero or more Pickles.
-enum PickyDockEntry: Codable, Equatable {
+enum PickyDockEntry: Codable, nonisolated Equatable {
     case session(id: String)
     case group(PickyDockGroup)
 
@@ -178,7 +178,7 @@ enum PickyDockEntry: Codable, Equatable {
 /// Persisted dock layout — the canonical ordering of icons and group
 /// containers shown in the rail. Top of the dock = `entries.first`,
 /// bottom of the dock = `entries.last` (closest to the `+` slot).
-struct PickyDockLayout: Codable, Equatable {
+struct PickyDockLayout: Codable, nonisolated Equatable {
     var entries: [PickyDockEntry]
 
     static let empty = PickyDockLayout(entries: [])

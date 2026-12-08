@@ -297,7 +297,7 @@ struct AppleScriptBrowserContextProvider: PickyAdvancedBrowserContextProviding {
     }
 
     var frontmostBundleIdProvider: () -> String? = { PickyHUDKeyboardLease.applicationForContext()?.bundleIdentifier }
-    var instanceCountProvider: (String) -> Int = AppleScriptBrowserContextProvider.visibleBrowserInstanceCount
+    var instanceCountProvider: (String) -> Int = { AppleScriptBrowserContextProvider.visibleBrowserInstanceCount(bundleId: $0) }
     var frontmostWindowTitleProvider: () -> String? = {
         CGWindowPickyWindowContextProvider().activeWindowContext()?.title
     }
@@ -569,7 +569,7 @@ final class AppleScriptResolveOnce {
 
 struct ClipboardSelectedTextProvider: PickySelectedTextProviding {
     var pasteboard: NSPasteboard = .general
-    var keyboardCopier: () -> Bool = ClipboardSelectedTextProvider.copySelectionWithKeyboardShortcut
+    var keyboardCopier: () -> Bool = { ClipboardSelectedTextProvider.copySelectionWithKeyboardShortcut() }
     var pickyOwnsKeyWindowProvider: () -> Bool = { NSApp.keyWindow != nil }
     var truncator = PickySelectedTextTruncator()
 

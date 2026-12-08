@@ -7,7 +7,7 @@
 
 import Foundation
 
-struct PickyContextUsage: Codable, Equatable {
+struct PickyContextUsage: Codable, nonisolated Equatable {
     var tokens: Int?
     var contextWindow: Int
     var percent: Double?
@@ -54,7 +54,7 @@ enum FieldUpdate<Value: Equatable>: Equatable {
 
 /// All v2 mutation variants. Unknown variant discriminators deliberately throw;
 /// the containing transaction is then discarded as `.unknown` by `PickyEvent`.
-enum PickySessionProjectionMutation: Decodable, Equatable {
+enum PickySessionProjectionMutation: Decodable, nonisolated Equatable {
     case metaPatch(PickySessionMetaPatch)
     case messageAppend(PickySessionMessage)
     case messageReplace(messageId: String, message: PickySessionMessage)

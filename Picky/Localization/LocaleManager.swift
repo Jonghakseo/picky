@@ -63,7 +63,7 @@ final class LocaleManager: ObservableObject {
     /// actor; this snapshot is updated atomically inside `apply(_:)`. `Bundle`
     /// is itself reference-thread-safe to read, and reassigning the snapshot
     /// pointer goes through `snapshotLock` so we can't tear the reference.
-    private static let snapshotLock = NSLock()
+    nonisolated private static let snapshotLock = NSLock()
     nonisolated(unsafe) private static var _snapshotBundle: Bundle = .main
     nonisolated(unsafe) private static var _snapshotLocale: Locale = Locale(identifier: "en")
 

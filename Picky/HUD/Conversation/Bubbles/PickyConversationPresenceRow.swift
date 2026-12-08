@@ -150,7 +150,7 @@ struct PickyConversationPresencePresentation: Equatable {
             }
             return Self(phase: .working, detail: detail(for: activeTool), startedAt: startedAt)
         }
-        let finishedWork = lastTool.flatMap(finishedWork(for:))
+        let finishedWork = lastTool.flatMap { finishedWork(for: $0) }
         if isPreparingToolCall {
             return Self(phase: .preparing, detail: nil, startedAt: startedAt, finishedWork: finishedWork)
         }
@@ -180,7 +180,7 @@ struct PickyConversationPresencePresentation: Equatable {
     /// provider's own text, shown as-is because it names the actual cause.
     static func retryDetail(_ retry: PickyAutoRetryStatus) -> String? {
         let message = nonEmptyLine(retry.errorMessage)
-        let code = retry.errorCode.flatMap(nonEmptyLine)
+        let code = retry.errorCode.flatMap { nonEmptyLine($0) }
         let detail = [code, message].compactMap { $0 }.joined(separator: " · ")
         return detail.isEmpty ? nil : detail
     }
@@ -201,7 +201,7 @@ struct PickyConversationPresencePresentation: Equatable {
         }
         let path = ["path", "file_path", "filePath", "file"].lazy
             .compactMap { PickyToolHistoryRenderer.recoverStringValue(from: tool.argsPreview, key: $0) }
-            .compactMap(nonEmptyLine)
+            .compactMap { nonEmptyLine($0) }
             .first
         guard let path, !path.hasSuffix("/") else { return (phase, nil, nil) }
         let name = (path as NSString).lastPathComponent
@@ -237,9 +237,9 @@ struct PickyConversationPresencePresentation: Equatable {
         switch tool.name.lowercased() {
         case "bash", "bash_async":
             return PickyToolHistoryRenderer.recoverStringValue(from: tool.argsPreview, key: "title")
-                .flatMap(nonEmptyLine)
+                .flatMap { nonEmptyLine($0) }
         case "subagent":
-            let agents = tool.subagentSummary?.agents.compactMap(nonEmptyLine) ?? []
+            let agents = tool.subagentSummary?.agents.compactMap { nonEmptyLine($0) } ?? []
             guard !agents.isEmpty else { return nil }
             return L10n.t("hud.presence.subagent", agents.joined(separator: ", "))
         default:

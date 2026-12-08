@@ -8,7 +8,7 @@
 
 import Foundation
 
-extension PickyInteractionReducing {
+nonisolated extension PickyInteractionReducing {
     // MARK: - Visual narration
 
     mutating func applyVisualNarrationSegmentPrepared(

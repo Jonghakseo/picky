@@ -22,7 +22,7 @@ struct PickyHubGithubCard: View {
     var body: some View {
         PickyHubGithubCardContent(
             presentation: store.presentation(now: Date()),
-            styleRows: styles.styles.map(PickyHubGithubStyleRow.make),
+            styleRows: styles.styles.map { PickyHubGithubStyleRow.make($0) },
             onAction: perform,
             onWatchingChange: { store.setWatching($0) },
             onEditStyle: { onEditStyle($0) },

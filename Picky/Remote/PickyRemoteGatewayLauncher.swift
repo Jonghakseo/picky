@@ -140,7 +140,7 @@ enum PickyRemoteGatewayCommandResolver {
 
     /// 32 random bytes, base64url without padding so it survives any env/header
     /// round trip unescaped.
-    static func randomHubToken() -> String {
+    nonisolated static func randomHubToken() -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         if SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) != errSecSuccess {
             bytes = (0..<32).map { _ in UInt8.random(in: UInt8.min...UInt8.max) }

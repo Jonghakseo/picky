@@ -747,7 +747,7 @@ struct PickyHUDView: View {
         )
     }
 
-    private static func isExistingDirectory(_ path: String) -> Bool {
+    nonisolated private static func isExistingDirectory(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }

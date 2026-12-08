@@ -33,7 +33,7 @@ struct PickyFeedbackOutboxDraft: Sendable {
     var attachmentSources: [URL]
 }
 
-struct PickyFeedbackOutboxAttachment: Codable, Equatable, Sendable {
+nonisolated struct PickyFeedbackOutboxAttachment: Codable, Equatable, Sendable {
     var filename: String
     /// Path relative to the job directory, so the record stays valid if the
     /// Application Support tree is moved.
@@ -42,7 +42,7 @@ struct PickyFeedbackOutboxAttachment: Codable, Equatable, Sendable {
 }
 
 /// Delivery state of one queued submission.
-enum PickyFeedbackOutboxState: Codable, Equatable, Sendable {
+nonisolated enum PickyFeedbackOutboxState: Codable, Equatable, Sendable {
     /// Queued, with no attempt started. The only state the worker may pick up
     /// on its own.
     case pending
@@ -116,7 +116,7 @@ enum PickyFeedbackOutboxState: Codable, Equatable, Sendable {
     }
 }
 
-struct PickyFeedbackOutboxItem: Codable, Equatable, Sendable, Identifiable {
+nonisolated struct PickyFeedbackOutboxItem: Codable, Equatable, Sendable, Identifiable {
     var id: UUID
     var createdAt: Date
     var requestedAt: Date

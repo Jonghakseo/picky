@@ -155,7 +155,7 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
     func ensureSubagentSkills() {
         let bundleResourceURL = self.bundleResourceURL
         let homeURL = self.homeURL
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .utility).async { [self] in
             let changed = PickySkillInstaller.ensureInstalled(bundleResourceURL: bundleResourceURL, homeURL: homeURL)
             guard !changed.isEmpty else { return }
             DispatchQueue.main.async { [weak self] in self?.onSubagentSkillsInstalled?() }
@@ -193,7 +193,7 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
         lastError = nil
         let bundleResourceURL = self.bundleResourceURL
         let homeURL = self.homeURL
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
             let result: Result<Void, Error>
             switch row.kind {
             case .extension:
@@ -221,7 +221,7 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
         lastError = nil
         let bundleResourceURL = self.bundleResourceURL
         let homeURL = self.homeURL
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
             let result: Result<Void, Error>
             switch row.kind {
             case .extension:

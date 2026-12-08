@@ -26,7 +26,7 @@ final class PickyBubbleMarkdownContentView: NSView {
         var leadingSpacingKind: PickyMarkdownBlockSpacing.Kind {
             switch self {
             case .inline(let blocks):
-                blocks.first.map(PickyMarkdownInlineTextView.spacingKind) ?? .paragraph
+                blocks.first.map { PickyMarkdownInlineTextView.spacingKind(for: $0) } ?? .paragraph
             case .table, .codeBlock, .mermaid:
                 .embedded
             }
@@ -36,7 +36,7 @@ final class PickyBubbleMarkdownContentView: NSView {
         var trailingSpacingKind: PickyMarkdownBlockSpacing.Kind {
             switch self {
             case .inline(let blocks):
-                blocks.last.map(PickyMarkdownInlineTextView.spacingKind) ?? .paragraph
+                blocks.last.map { PickyMarkdownInlineTextView.spacingKind(for: $0) } ?? .paragraph
             case .table, .codeBlock, .mermaid:
                 .embedded
             }

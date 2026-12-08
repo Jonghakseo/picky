@@ -128,7 +128,7 @@ final class PickyGithubPullRequestStore {
     @ObservationIgnored private var pendingHandOffs: [String: String] = [:]
     @ObservationIgnored private var pendingAutoManage: [String: String] = [:]
     @ObservationIgnored private var pendingRelinks: [String: (sessionID: String, repo: String, number: Int, reportsInToast: Bool)] = [:]
-    @ObservationIgnored private var sendTail: Task<Void, Never> = Task {}
+    @ObservationIgnored private var sendTail: Task<Void, Never> = Task { @MainActor in }
     @ObservationIgnored private var observation: Task<Void, Never>?
 
     init(environment: Environment, styles: PickyGithubResponseStyleStore? = nil) {

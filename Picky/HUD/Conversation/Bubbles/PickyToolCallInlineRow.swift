@@ -241,7 +241,7 @@ private struct PickyToolCallPulsingDot: View {
                     )
                 )
                 // Keep parent layout changes out of the repeating pulse.
-                .transaction(PickyToolCallPulseAnimationPolicy.isolate)
+                .transaction { PickyToolCallPulseAnimationPolicy.isolate(&$0) }
         }
         .onAppear {
             guard !accessibilityReduceMotion else { return }

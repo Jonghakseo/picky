@@ -227,7 +227,7 @@ extension PickyCommandEnvelope {
     /// Opens a finished virtual meeting again. Without `mode` it talks the way it did.
     static func continueVirtualMeeting(_ meetingId: String, mode: PickyMeetingTalkMode? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.continueVirtualMeeting, meetingId: meetingId, id: id)
-        command.mode = mode.map(PickyCommandMode.init)
+        command.mode = mode.map { PickyCommandMode($0) }
         return command
     }
 

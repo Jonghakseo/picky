@@ -11,7 +11,7 @@
 import Darwin
 import Foundation
 
-struct PickyWatchdogSystemLoad: Equatable {
+nonisolated struct PickyWatchdogSystemLoad: Equatable {
     var loadAverage1: Double
     var loadAverage5: Double
     var loadAverage15: Double

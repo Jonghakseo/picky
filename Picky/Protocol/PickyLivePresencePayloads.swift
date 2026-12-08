@@ -15,7 +15,7 @@ nonisolated struct PickySessionToolCallPreparingUpdatedPayload: Decodable, Equat
 
 /// Why a Pickle's model request is being retried: the attempt and the
 /// provider's status code and message for the failed attempt.
-struct PickyAutoRetryStatus: Decodable, Equatable, Hashable {
+struct PickyAutoRetryStatus: Decodable, nonisolated Equatable, Hashable {
     let attempt: Int
     let maxAttempts: Int
     let errorCode: String?

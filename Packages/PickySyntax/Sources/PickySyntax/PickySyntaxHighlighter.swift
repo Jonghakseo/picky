@@ -222,7 +222,7 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
         let length: Int
     }
 
-    private struct GrammarSetup {
+    @_implementationOnly private struct GrammarSetup {
         let parser: Parser
         let highlights: Query
         let injections: Query?

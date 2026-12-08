@@ -254,6 +254,10 @@ final class PickyConversationClipVoice: PickySpeechPlaybackProvider {
 
 /// The system voice written to a file instead of the speakers. One synthesizer per sentence, so the next one can be made
 /// while the current one plays.
+///
+/// NSSpeechSynthesizer is deprecated but stays (see `PickyNSSpeechSynthesizing`), so its deprecation warnings are
+/// silenced for this type.
+@diagnose(DeprecatedDeclaration, as: ignored)
 @MainActor
 enum PickyConversationSystemSynthesis {
     static func synthesize(_ text: String) async throws -> PickyPCMClip {

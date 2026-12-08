@@ -102,7 +102,7 @@ final class PickyMeetingStore: ObservableObject {
     /// Hub page do not send the same command on every refresh.
     private var notesReadSent: Set<String> = []
     /// The last command handed to the connection: commands go out one after the other, in the order they were made.
-    private var sendTail: Task<Void, Never> = Task {}
+    private var sendTail: Task<Void, Never> = Task { @MainActor in }
     private var observation: Task<Void, Never>?
 
     /// The worker requests a connection can leave waiting; more than the Host ever has in flight.
@@ -634,14 +634,13 @@ final class PickyMeetingStore: ObservableObject {
         return result.calendarEvents ?? PickyCalendarListing(state: .notConnected, events: [])
     }
 
-    /// Records a planned meeting on its own when it starts. The Host refuses it for a meeting that is not planned.
-    @discardableResult
     /// Writes a planned meeting's briefing now and has it arrive as soon as it is written (the dock's, card's, and Hub's "브리핑 준비").
     /// Answers once the run starts: the meeting shows `briefingWriting` until it posts, and `briefingFailure` if it fails.
     func prepareBriefing(_ meetingID: String) async throws {
         _ = try await perform(.writeMeetingBriefing(meetingID, deliverAt: Date()))
     }
 
+    /// Records a planned meeting on its own when it starts. The Host refuses it for a meeting that is not planned.
     func setAutoRecord(_ meetingID: String, on: Bool) async throws -> PickyMeetingDetail {
         try Self.requireMeeting(try await perform(.setMeetingAutoRecord(meetingID, on: on)))
     }

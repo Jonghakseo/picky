@@ -448,6 +448,9 @@ final class PickyFallbackSpeechPlaybackProvider: PickySpeechPlaybackProvider {
     }
 }
 
+// NSSpeechSynthesizer is deprecated but stays: AVSpeechSynthesizer does not follow the system voice
+// (tried and reverted in 906269fa). Its deprecation warnings are silenced on the declarations that use it.
+@diagnose(DeprecatedDeclaration, as: ignored)
 @MainActor
 protocol PickyNSSpeechSynthesizing: AnyObject {
     var delegate: NSSpeechSynthesizerDelegate? { get set }
@@ -458,8 +461,10 @@ protocol PickyNSSpeechSynthesizing: AnyObject {
     func stopSpeaking()
 }
 
+@diagnose(DeprecatedDeclaration, as: ignored)
 extension NSSpeechSynthesizer: PickyNSSpeechSynthesizing {}
 
+@diagnose(DeprecatedDeclaration, as: ignored)
 @MainActor
 private final class PickySilentNSSpeechSynthesizer: PickyNSSpeechSynthesizing {
     var delegate: NSSpeechSynthesizerDelegate?
@@ -476,6 +481,7 @@ private final class PickySilentNSSpeechSynthesizer: PickyNSSpeechSynthesizing {
     }
 }
 
+@diagnose(DeprecatedDeclaration, as: ignored)
 private final class PickyNSSpeechSynthesizerDelegate: NSObject, NSSpeechSynthesizerDelegate {
     private let onFinish: @MainActor (Bool) -> Void
 
@@ -519,6 +525,7 @@ final class PickySystemSpeechPlaybackProvider: PickySpeechPlaybackProvider {
     private var onFinish: ((Bool) -> Void)?
     private var prerollTask: Task<Void, Never>?
 
+    @diagnose(DeprecatedDeclaration, as: ignored)
     init(
         speechSynthesizer: (any PickyNSSpeechSynthesizing)? = nil,
         prerollDelay: TimeInterval = PickySpeechPlaybackPreparation.prerollSilenceSeconds,

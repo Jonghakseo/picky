@@ -166,7 +166,7 @@ final class PickyMainCancelPillPanelManager {
         // Fade out (keeps the current label — e.g. “Stopped” — visible during
         // the transition), then reset for the next presentation. Reduce Motion
         // keeps the same state change without an opacity animation.
-        let completeDismissal: () -> Void = { [weak self, weak panel] in
+        let completeDismissal: @Sendable () -> Void = { [weak self, weak panel] in
             Task { @MainActor [weak self, weak panel] in
                 guard let self, self.dismissGeneration == generation else { return }
                 panel?.orderOut(nil)

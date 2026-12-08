@@ -443,7 +443,7 @@ final class PickyPiOAuthLoginAgentRunner: PickyPiOAuthLoginRunning {
                     )
                 },
                 onCancel: { [weak self] in
-                    Task { @MainActor in self?.cancelRequest(provider: provider, requestId: command.id) }
+                    Task { @MainActor [weak self] in self?.cancelRequest(provider: provider, requestId: command.id) }
                 }
             )
         } catch {

@@ -378,7 +378,7 @@ struct PickyConversationCardView: View {
     }
 
     private func handleFileDrop(_ providers: [NSItemProvider]) -> Bool {
-        let fileProviders = providers.filter(PickyConversationFileDrop.acceptsDrop)
+        let fileProviders = providers.filter { PickyConversationFileDrop.acceptsDrop($0) }
         guard !fileProviders.isEmpty else { return false }
 
         Task {

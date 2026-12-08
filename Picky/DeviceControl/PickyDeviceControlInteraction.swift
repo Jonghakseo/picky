@@ -118,7 +118,7 @@ enum PickyDeviceControlInterventionPolicy {
         /// Checked on macOS: an event built from a `.hidSystemState` source and posted by a process keeps
         /// `eventSourceStateID == 1` but carries the poster's pid, while `.combinedSessionState` and
         /// `.privateState` sources carry another state ID. Real mouse movement read 1 and 0.
-        static func classify(sourceStateID: Int64, sourceUnixProcessID: Int64) -> Origin {
+        nonisolated static func classify(sourceStateID: Int64, sourceUnixProcessID: Int64) -> Origin {
             sourceStateID == Int64(CGEventSourceStateID.hidSystemState.rawValue) && sourceUnixProcessID == 0 ? .hardware : .synthetic
         }
     }

@@ -871,14 +871,14 @@ enum PickySlashCommandSource: String, Codable, Equatable {
     }
 }
 
-struct PickySlashCommand: Codable, Equatable, Identifiable {
+struct PickySlashCommand: Codable, nonisolated Equatable, Identifiable {
     var id: String { "\(source.rawValue):\(name)" }
     let name: String
     let description: String?
     let source: PickySlashCommandSource
 }
 
-struct PickyAutocompleteItem: Codable, Equatable, Sendable {
+nonisolated struct PickyAutocompleteItem: Codable, Equatable, Sendable {
     let value: String
     let label: String
     let description: String?
@@ -920,7 +920,7 @@ nonisolated struct PickyAutocompleteCompletionApplied: Codable, Equatable, Senda
     let cursorCol: Int
 }
 
-struct PickyMainAgentMessage: Codable, Equatable, Identifiable {
+struct PickyMainAgentMessage: Codable, nonisolated Equatable, Identifiable {
     enum Role: String, Codable, Equatable { case user, assistant }
 
     var id: String { "\(createdAt.timeIntervalSince1970)-\(role.rawValue)-\(text.hashValue)" }
@@ -965,7 +965,7 @@ enum PickyQueueMode: String, Codable, Equatable {
     case all
 }
 
-struct PickyQueueItem: Codable, Equatable {
+struct PickyQueueItem: Codable, nonisolated Equatable {
     /// The text the runtime holds, which for a Picky submission is the built prompt envelope.
     let text: String
     /// The user's own instruction, resolved by agentd. Nil for queue items journaled before
@@ -995,7 +995,7 @@ struct PickyQueueItem: Codable, Equatable {
 /// A delayed-action timed message the daemon projects from the plugin's own
 /// store. Picky never writes that store directly; it sends schedule/cancel
 /// commands and re-reads the projection.
-struct PickyScheduledMessage: Codable, Equatable, Identifiable {
+struct PickyScheduledMessage: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let text: String
     let dueAt: Date
@@ -1009,7 +1009,7 @@ struct PickyScheduledMessage: Codable, Equatable, Identifiable {
     }
 }
 
-struct PickyActivitySummary: Codable, Equatable {
+struct PickyActivitySummary: Codable, nonisolated Equatable {
     var edit: Int
     var bash: Int
     var thinking: Int
@@ -1064,7 +1064,7 @@ enum PickyTodoStatus: String, Codable, Equatable {
     case completed
 }
 
-struct PickyTodoTask: Codable, Equatable, Identifiable {
+struct PickyTodoTask: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let content: String
     let status: PickyTodoStatus
@@ -1086,7 +1086,7 @@ struct PickyTodoTask: Codable, Equatable, Identifiable {
     }
 }
 
-struct PickyTodoState: Codable, Equatable {
+struct PickyTodoState: Codable, nonisolated Equatable {
     let tasks: [PickyTodoTask]
     let updatedAt: Date
 
@@ -1095,7 +1095,7 @@ struct PickyTodoState: Codable, Equatable {
     }
 }
 
-struct PickySessionLastRequest: Codable, Equatable {
+struct PickySessionLastRequest: Codable, nonisolated Equatable {
     enum Source: String, Codable, Equatable {
         case steer, followUp, handoff, extensionAnswer, transcript
     }
@@ -1113,7 +1113,7 @@ enum PickyMainActivityKind: String, Codable, Equatable {
     case tool
 }
 
-struct PickyMainActivity: Codable, Equatable {
+struct PickyMainActivity: Codable, nonisolated Equatable {
     let kind: PickyMainActivityKind
     let toolCallId: String?
     let toolName: String?
@@ -1138,12 +1138,12 @@ struct PickyMainActivity: Codable, Equatable {
     }
 }
 
-struct PickySubagentToolSummary: Codable, Equatable {
+struct PickySubagentToolSummary: Codable, nonisolated Equatable {
     let action: String
     let agents: [String]
 }
 
-struct PickyToolActivity: Codable, Equatable, Identifiable {
+struct PickyToolActivity: Codable, nonisolated Equatable, Identifiable {
     var id: String { toolCallId }
     let toolCallId: String
     let name: String
@@ -1191,7 +1191,7 @@ struct PickyToolActivity: Codable, Equatable, Identifiable {
     }
 }
 
-struct PickyArtifact: Codable, Equatable, Identifiable {
+struct PickyArtifact: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let kind: String
     let title: String
@@ -1238,7 +1238,7 @@ struct PickyArtifact: Codable, Equatable, Identifiable {
     }
 }
 
-struct PickyChangedFile: Codable, Equatable {
+struct PickyChangedFile: Codable, nonisolated Equatable {
     let path: String
     let status: String
     let summary: String?

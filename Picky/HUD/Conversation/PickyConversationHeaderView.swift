@@ -919,7 +919,7 @@ struct PickyConversationHeaderMetaPresentation {
     let usageLimitsProvider: PickyUsageLimitsProviderID?
 
     init(assistantRun: PickyAssistantRunMetadata?, contextUsage: PickyContextUsage?) {
-        contextDisplay = contextUsage.map(PickyHeaderContextUsageDisplay.init(usage:))
+        contextDisplay = contextUsage.map { PickyHeaderContextUsageDisplay(usage: $0) }
         modelText = assistantRun?.headerModelText
         thinkingLevelText = assistantRun?.headerThinkingLevelText
         usageLimitsProvider = PickyUsageLimitsProviderID.forModel(assistantRun?.model)

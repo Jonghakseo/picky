@@ -19,13 +19,19 @@ import PackageDescription
 
 /// A grammar vendored under Grammars/<folder>, built from its generated parser
 /// and optional external scanner.
-func vendoredGrammar(_ name: String, folder: String, scanner: Bool = true) -> Target {
+///
+/// `quietScanner` silences -Wshorten-64-to-32, which Xcode turns on and some
+/// upstream scanners trip when they return a buffer size. The vendored sources
+/// stay unmodified (PROVENANCE.md), so the flag is set here, only for those
+/// grammars. unsafeFlags is accepted because this is a local path package.
+func vendoredGrammar(_ name: String, folder: String, scanner: Bool = true, quietScanner: Bool = false) -> Target {
     .target(
         name: name,
         path: "Grammars/\(folder)",
         sources: scanner ? ["src/parser.c", "src/scanner.c"] : ["src/parser.c"],
         publicHeadersPath: "include",
         cSettings: [.headerSearchPath("src")]
+            + (quietScanner ? [.unsafeFlags(["-Wno-shorten-64-to-32"])] : [])
     )
 }
 
@@ -57,9 +63,9 @@ let package = Package(
     ],
     targets: [
         vendoredGrammar("PickyGrammarCSS", folder: "css"),
-        vendoredGrammar("PickyGrammarPython", folder: "python"),
-        vendoredGrammar("PickyGrammarYAML", folder: "yaml"),
-        vendoredGrammar("PickyGrammarSQL", folder: "sql"),
+        vendoredGrammar("PickyGrammarPython", folder: "python", quietScanner: true),
+        vendoredGrammar("PickyGrammarYAML", folder: "yaml", quietScanner: true),
+        vendoredGrammar("PickyGrammarSQL", folder: "sql", quietScanner: true),
         vendoredGrammar("PickyGrammarVue", folder: "vue"),
         .target(
             name: "PickySyntax",
@@ -88,7 +94,18 @@ let package = Package(
                 "PickyGrammarSQL",
                 "PickyGrammarVue",
             ],
-            resources: [.copy("Queries")]
+            resources: [.copy("Queries")],
+            // Clients such as the swiftc render harnesses that import Picky
+            // must not need the tree-sitter modules, so the highlighter keeps
+            // its `@_implementationOnly` imports (`internal import` would make
+            // clients load them, since the package has no library evolution).
+            // This feature makes those imports safe: a tree-sitter type in the
+            // package's layout or public interface is a compile error, so the
+            // private type that stores them must stay `@_implementationOnly`.
+            // An unknown feature name is accepted silently: if PickySyntax's
+            // import warnings come back, look up this feature's replacement
+            // in the toolchain's `ImplementationOnlyDeprecated` note.
+            swiftSettings: [.enableExperimentalFeature("CheckImplementationOnly")]
         ),
     ]
 )

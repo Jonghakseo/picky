@@ -10,7 +10,7 @@
 
 import Foundation
 
-enum PickyDiagnosticsBundleScope: String, Codable, Sendable {
+nonisolated enum PickyDiagnosticsBundleScope: String, Codable, Sendable {
     case logsOnly
     case full
 

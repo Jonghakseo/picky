@@ -987,7 +987,7 @@ struct PickyConversationListView: View {
         } else {
             messages = session.messages
         }
-        return messages.filter(PickyConversationBackgroundWorkVisibility.isVisible)
+        return messages.filter { PickyConversationBackgroundWorkVisibility.isVisible($0) }
     }
 
     var hiddenHistoryCount: Int {

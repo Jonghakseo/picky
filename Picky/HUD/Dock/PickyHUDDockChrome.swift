@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Shared production shell, also used by the offscreen dock gallery.
-struct PickyHUDDockChrome<Content: View, Utilities: View, Handle: View>: View, @preconcurrency Animatable {
+struct PickyHUDDockChrome<Content: View, Utilities: View, Handle: View>: View, nonisolated Animatable {
     let dockSide: PickyHUDDockSide
     let metrics: PickyHUDDockMetrics
     let railLength: CGFloat

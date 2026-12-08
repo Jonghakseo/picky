@@ -61,7 +61,7 @@ struct PickyGitRepositoryStatus: Equatable {
         await refreshCache.load(cwd: cwd, maximumAge: maximumAge)
     }
 
-    struct GitCommandOutcome: Equatable {
+    nonisolated struct GitCommandOutcome: Equatable {
         let exitCode: Int32
         let combinedOutput: String
         var isSuccess: Bool { exitCode == 0 }

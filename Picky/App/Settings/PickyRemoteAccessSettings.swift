@@ -135,7 +135,7 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
             return "https://\(host)"
         case .cloudflare:
             switch cloudflareMode {
-            case .quick: return quickTunnelURL.flatMap(Self.normalizedPublicURL)
+            case .quick: return quickTunnelURL.flatMap { Self.normalizedPublicURL($0) }
             case .custom: return Self.normalizedPublicURL(cloudflareURL)
             }
         case .localOnly:

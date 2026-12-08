@@ -111,7 +111,7 @@ final class PickyHubMemoryDreamingViewModel: ObservableObject {
 
     /// Follows broadcasts while the tab is visible. Returns when the view's task is cancelled.
     func observe() async {
-        let stream = await client.events
+        let stream = client.events
         await refresh()
         for await clientEvent in stream {
             guard case .protocolEvent(let envelope) = clientEvent,

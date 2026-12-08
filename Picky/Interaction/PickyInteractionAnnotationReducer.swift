@@ -7,7 +7,7 @@
 
 import Foundation
 
-extension PickyInteractionReducing {
+nonisolated extension PickyInteractionReducing {
     // MARK: - Agent annotations
 
     mutating func applyAgentAnnotationsRequested(mode: PickyAnnotationOverlayMode, annotations: [PickyAgentAnnotation]) {

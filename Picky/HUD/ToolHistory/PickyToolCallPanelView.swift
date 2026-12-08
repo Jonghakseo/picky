@@ -300,7 +300,7 @@ private struct PickyToolCallPanelContent: View {
             } else if let placeholder = card.placeholder, isOriginalSettled {
                 Text(PickyToolCallCardText.placeholder(placeholder)).foregroundStyle(DS.Colors.textTertiary).fixedSize()
             }
-            ForEach(Array(card.facts.flatMap(PickyToolCallCardText.fact).enumerated()), id: \.offset) { _, mark in
+            ForEach(Array(card.facts.flatMap { PickyToolCallCardText.fact($0) }.enumerated()), id: \.offset) { _, mark in
                 Text(mark.text)
                     .font(mark.tone == .added || mark.tone == .removed ? PickyHUDTypography.statusMonospacedMedium : PickyHUDTypography.status)
                     .foregroundStyle(PickyToolCallPanelBody.color(mark.tone))

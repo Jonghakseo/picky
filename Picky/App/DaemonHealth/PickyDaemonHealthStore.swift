@@ -87,7 +87,7 @@ enum PickyPortOwnerLookup {
     /// Processes of other users (for example root) are not visible and yield `nil`.
     static let listeningProcess: PickyDaemonHealthStore.PortOwnerLookup = { port in
         let pid: Int32? = await Task.detached(priority: .utility) {
-            guard let output = run("/usr/sbin/lsof", ["-nP", "-iTCP:\(port)", "-sTCP:LISTEN", "-t"]) else { return nil }
+            guard let output = await run("/usr/sbin/lsof", ["-nP", "-iTCP:\(port)", "-sTCP:LISTEN", "-t"]) else { return nil }
             return output.split(whereSeparator: \.isNewline).lazy.compactMap { Int32($0) }.first
         }.value
         guard let pid else { return nil }
@@ -95,7 +95,7 @@ enum PickyPortOwnerLookup {
             return PickyPortOwner(pid: pid, name: app)
         }
         let executable: String? = await Task.detached(priority: .utility) {
-            run("/bin/ps", ["-p", String(pid), "-o", "comm="])?.trimmingCharacters(in: .whitespacesAndNewlines)
+            await run("/bin/ps", ["-p", String(pid), "-o", "comm="])?.trimmingCharacters(in: .whitespacesAndNewlines)
         }.value
         // No name means no useful hint; the generic copy is better than "PID n (PID n)".
         guard let executable, !executable.isEmpty else { return nil }

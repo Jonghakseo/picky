@@ -141,7 +141,7 @@ enum PickyHubInstalledPresentation {
         var groups: [PickyHubInstalledGroup] = []
         let needle = normalized(query)
         func append(_ kind: PickyHubInstalledGroup.Kind, _ rows: [PickyHubInstalledRow]) {
-            let visible = rows.filter { matches($0, needle: needle) }.sorted(by: titleOrder)
+            let visible = rows.filter { matches($0, needle: needle) }.sorted { titleOrder($0, $1) }
             if !visible.isEmpty { groups.append(PickyHubInstalledGroup(kind: kind, rows: visible)) }
         }
         append(.catalog, catalogRows)
@@ -172,7 +172,7 @@ enum PickyHubInstalledPresentation {
             .filter { $0.kind == kind }
             .map { row(for: $0, origin: .folder) }
             .filter { matches($0, needle: needle) }
-            .sorted(by: titleOrder)
+            .sorted { titleOrder($0, $1) }
     }
 
     /// Extensions Pi could not load and skills it skipped for a name collision, among the user's own.

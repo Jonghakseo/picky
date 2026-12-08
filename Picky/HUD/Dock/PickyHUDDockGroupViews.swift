@@ -11,7 +11,7 @@ import AppKit
 
 /// Named SwiftUI coordinate space the rail establishes so child tiles can
 /// publish their layout centers in a single shared frame.
-let PickyHUDDockRailCoordinateSpace = "PickyHUDDockRail"
+nonisolated let PickyHUDDockRailCoordinateSpace = "PickyHUDDockRail"
 /// Root coordinate space shared with the overlay manager's child-panel geometry.
 let PickyHUDVisibleChromeCoordinateSpaceName = "PickyHUDVisibleChrome"
 

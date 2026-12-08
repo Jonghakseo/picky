@@ -104,7 +104,7 @@ struct PickyMeetingTranscriptionGroqTests {
 
     private func request() -> PickyGroqTranscriptionClient.Request {
         .init(apiKey: "key", baseURL: URL(string: "https://api.groq.com/openai")!, model: "whisper-large-v3-turbo",
-              language: "ko", prompt: "서종학", audio: Data([1, 2, 3]), fileName: "meeting.m4a", contentType: "audio/mp4")
+              language: "ko", prompt: "김피키", audio: Data([1, 2, 3]), fileName: "meeting.m4a", contentType: "audio/mp4")
     }
 
     @Test func aRateLimitedRequestWaitsForRetryAfterOrTenSecondsAndThenSucceeds() async throws {

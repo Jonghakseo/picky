@@ -263,10 +263,10 @@ struct PickyMeetingProtocolTests {
         #expect(meeting.runs.last?.sentSeconds == 2528.5 && meeting.runs.first?.sentSeconds == nil)
         #expect(meeting.runs.allSatisfy { $0.state == .done })
         #expect(meeting.runs.first?.voiceNames == [] && meeting.runs.last?.voiceName(1)?.isMe == true && meeting.runs.last?.voiceName(2)?.name == "마야")
-        #expect(meeting.summary.event?.attendees.first == PickyMeetingAttendee(name: "서종학", email: "jonghak@example.com", isSelf: true))
+        #expect(meeting.summary.event?.attendees.first == PickyMeetingAttendee(name: "김피키", email: "piki@example.com", isSelf: true))
         #expect(meeting.summary.event?.attendees.dropFirst().allSatisfy { !$0.isSelf } == true)
         // The meeting's own list, which differs from the event's once the user edited it.
-        #expect(meeting.summary.people.map(\.name) == ["서종학", "마야", "민지"])
+        #expect(meeting.summary.people.map(\.name) == ["김피키", "마야", "민지"])
         #expect(meeting.context == "마야(PM), 하르샤(디자이너), Altos(고객사)\n결제 연동 B안을 정하는 자리")
         // The materials: a link Picky read, one being read, one it could not read, a text of the user's, and one the briefing found.
         #expect(meeting.materials.map(\.id) == ["mat_notion1", "mat_slack1", "mat_gdoc1", "mat_text1", "mat_found1"])

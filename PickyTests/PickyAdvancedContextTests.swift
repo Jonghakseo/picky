@@ -673,7 +673,7 @@ struct PickyAccessibilityBrowserContextProviderTests {
         #expect(AccessibilityBrowserContextProvider.looksLikeBrowserURL("github.com/example/product/pull/1005"))
         #expect(AccessibilityBrowserContextProvider.looksLikeBrowserURL("localhost:5173/admin"))
         #expect(!AccessibilityBrowserContextProvider.looksLikeBrowserURL("search query with spaces"))
-        #expect(!AccessibilityBrowserContextProvider.looksLikeBrowserURL("jonghak@example.com"))
+        #expect(!AccessibilityBrowserContextProvider.looksLikeBrowserURL("piki@example.com"))
     }
 
     @Test func accessibilityProviderReturnsUnavailableWhenNoTitleAndNoURL() async {

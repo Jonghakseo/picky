@@ -1,7 +1,7 @@
 ---
 title: Privacy
 description: What the Picky app, the optional Picky account, and the Picky website collect.
-lastUpdated: 2026-11-25
+lastUpdated: 2026-12-07
 ---
 
 Picky is a local-first app, and this notice keeps the app, the optional account, and the website apart because they behave differently.
@@ -17,7 +17,7 @@ Values you save under **Vault** in Picky Hub are kept in your Mac's Keychain and
 The app contacts Picky-operated addresses only in these cases:
 
 - **Update checks**: Picky reads `https://dl.picky.day/appcast.xml` when it starts and every 4 hours while **Check for updates automatically** is on (the default), or when you choose **Check for updates**, and downloads the update when you choose **Update**. These requests reach Cloudflare, which serves `dl.picky.day`, with your IP address and the app version, like any web request.
-- **Feedback**: when you choose **Send feedback** in Picky Hub, your message, the attachments you add, and, if you leave them on, masked diagnostics (error logs by default) are posted to the maintainer's Slack workspace. When you ask Picky to report a problem, Picky writes the report from your conversation and sends it the same way, with recent logs unless you ask it not to. Nothing is sent until you choose **Send** or ask Picky to send the report.
+- **Feedback**: when you choose **Send feedback** in Picky Hub, your message, the attachments you add, and, if you leave them on, diagnostics (error logs by default; known secrets such as API keys are masked, but logs may still contain sensitive text) are posted to the maintainer's Slack workspace. When you ask Picky to report a problem, Picky writes the report from your conversation and sends it the same way, with recent logs unless you ask it not to. Nothing is sent until you choose **Send** or ask Picky to send the report.
 - **Phone access**: off by default. When you turn it on, traffic goes between your own devices over the network path you set up (your Tailscale tailnet or Cloudflare Tunnel). Optional notifications go through your browser's push service.
 
 ## Picky account (optional)

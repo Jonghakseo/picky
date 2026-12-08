@@ -98,7 +98,8 @@ export function relativeTitle(now: number, dueAt: number): string {
   if (minutes < 60) return t("hud.scheduled.relative.minutes", minutes);
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return t("hud.scheduled.relative.hours", hours);
-  return t("hud.scheduled.relative.days", Math.floor(hours / 24));
+  const days = Math.floor(hours / 24);
+  return t(days === 1 ? "hud.scheduled.relative.days.one" : "hud.scheduled.relative.days.other", days);
 }
 
 /**

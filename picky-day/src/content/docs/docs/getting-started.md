@@ -22,14 +22,14 @@ On first launch, Hub opens a setup screen with three steps: **Connect AI**, **Ma
 | Permission | What it is for |
 | --- | --- |
 | Microphone | Push to Talk voice input. |
-| Apple Speech Recognition | Turns what you say into text. |
+| Apple Speech Recognition | Turns what you say into text. Asked for only while Apple Speech, the default, is the speech recognition service. |
 | Accessibility | Global shortcuts, capture interactions, and operating an app when you ask. Shown as **Device Control and Data Access** on macOS 27 or later. |
 | Screen Recording | Screenshots that go with a request. Shown as **Screen & System Audio Recording** on macOS 15 or later. |
 | Screen content | Checks that Picky can capture the screen. Its **Check** button becomes available after Screen Recording is allowed. |
 
 If you just allowed Screen Recording and Picky still can't use it, choose **Reopen Picky**; setup continues where you left off.
 
-**First request**: choose **Open sample page** to practice on a page in your browser with Quick Input, or **Start using Picky** to skip. **Open Picky at login** is on for a new install; you can turn it off on this screen or in **Settings → General**.
+**First request**: choose **Open sample page** to practice on a page in your browser with Quick Input, or **Skip practice and start using Picky** to skip. **Open Picky at login** is on for a new install; you can turn it off on this screen or in **Settings → General**.
 
 ## 3. Ask something
 

@@ -93,11 +93,17 @@ function generateStrings(files) {
   const wanted = referencedKeys(files);
   const strings = { ko: {}, en: {} };
   for (const key of wanted) {
-    const entry = catalog[key];
+    // A plural catalog key is read as `<key>.one` / `<key>.other`; the plain key gets the `other` form.
+    const plural = catalog[key] ? null : key.match(/^(.*)\.(one|other)$/);
+    const entry = catalog[key] ?? (plural ? catalog[plural[1]] : undefined);
     if (!entry) continue;
     for (const lang of ["ko", "en"]) {
-      const value = entry.localizations?.[lang]?.stringUnit?.value;
-      if (typeof value === "string") strings[lang][key] = value;
+      const localization = entry.localizations?.[lang];
+      const forms = localization?.variations?.plural;
+      const value = localization?.stringUnit?.value
+        ?? (forms ? (forms[plural?.[2] ?? "other"] ?? forms.other)?.stringUnit?.value : undefined);
+      if (typeof value !== "string") throw new Error(`web: catalog key ${key} has no ${lang} string the phone can show`);
+      strings[lang][key] = value;
     }
   }
   const remote = phoneStrings();

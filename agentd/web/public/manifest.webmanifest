@@ -1,7 +1,7 @@
 {
   "name": "Picky",
   "short_name": "Picky",
-  "description": "맥에서 도는 Picky와 피클을 폰에서 보고 조작해요",
+  "description": "Mac에서 실행 중인 Picky와 피클을 폰에서 확인하고 조작해요",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",

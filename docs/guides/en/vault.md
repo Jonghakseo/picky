@@ -18,7 +18,7 @@ In Vault in Hub, choose Add, then API token, and enter a name and the token. Ent
 
 ## 2
 
-Open the item and choose what happens Before use. The default is “Notify, then use unless stopped,” after 5 seconds. With “Ask before use,” it is used only after you allow it in the conversation; with “Use without asking,” it is used right away. Scheduled jobs, which have no screen, can only use items set to “Use without asking.”
+Open the item and choose what happens Before use. The default is “Notify, then use unless stopped,” after 5 seconds. With “Ask before use,” it is used only after you allow it in the conversation; with “Use without asking,” it is used right away. Scheduled jobs follow each item's setting too. For an item set to “Ask before use,” the question appears in the main conversation; if you don't answer within the job's time limit (10 minutes by default), the run stops.
 
 ![Keep an API token in the Vault (2)](../../../Picky/Resources/HubGuides/guide-vault-2-en.gif)
 

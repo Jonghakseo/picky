@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 
 import type { PickyAgentSession, ThinkingLevel } from "../../../../src/protocol";
 import type { RemoteCommand, RemoteDictationAvailability } from "../../../../src/remote/protocol";
+import { currentPlatform } from "../../app/platform";
 import type { RoomActions } from "../contract";
 import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
 import { t } from "../i18n";
@@ -393,7 +394,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
       <div class="room-composer">
         {/* How many suggestions there are, said once when the list changes. */}
         <span class="sr-only" role="status">
-          {rows.length > 0 ? t("remote.room.slash.count", rows.length) : ""}
+          {rows.length > 0 ? (rows.length === 1 ? t("remote.room.slash.count.one", rows.length) : t("remote.room.slash.count.other", rows.length)) : ""}
         </span>
         {rows.length > 0 ? (
           <SlashPanel
@@ -840,7 +841,8 @@ function VoiceRow({
     case "permission":
       tone = " is-failed";
       primary = t("hud.composer.voice.permission");
-      hint = t("remote.room.voice.permission.hint");
+      // The Safari settings path exists only on iOS; other browsers keep the setting per site.
+      hint = t(currentPlatform().ios ? "remote.room.voice.permission.hint" : "remote.room.voice.permission.hint.browser");
       break;
     case "macUnavailable":
       tone = " is-failed";

@@ -1,6 +1,6 @@
 # Picky guides
 
-Picky is a Mac app for asking about what is on your screen. Mark what you mean, ask by voice or text, and hand off longer work while you keep going. You can also read them on [picky.day](https://picky.day/guides/).
+Picky is a Mac app for asking about what is on your screen. Mark what you mean, ask by voice or text, and hand off longer work while you keep going. You can also read these guides on [picky.day](https://picky.day/guides/).
 
 [한국어](../ko/README.md) · [Picky](https://picky.day)
 
@@ -49,5 +49,5 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Watch GitHub pull requests](github-pr.md): Check reviews and CI for the PRs your Pickles open on the Pickle's card, and hand a new review or CI failure to the Pickle.
 - [Continue on your phone](phone-access.md): Turn on web access and pair your phone to continue the same conversations you see on your Mac. The Mac must be awake with Picky running.
 - [Hand a Pi session to Picky](pi-handoff.md): Hand the work from a Pi terminal to a new Pickle and keep going.
-- [Let Picky tidy memories](memory-cleanup.md): Picky finds duplicate and outdated memories and tidies them up. You choose what changes.
+- [Let Picky tidy memories](memory-cleanup.md): Picky finds duplicate and outdated memories and tidies them up. Apart from masking secrets and merging exact duplicates, you choose what changes.
 - [Review changes in the review window](review-window.md): Read what a Pickle changed in one window, and send your line comments back together.

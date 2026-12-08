@@ -48,7 +48,7 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
   - Use `--no-context` only when live app-side context should be skipped.
   - Use `--wait` only when the caller needs the final Pickle answer before continuing.
   - Use `--group <name>` to assign the Pickle to a dock group.
-  - Use `--notify-main on|off` and/or `--notify-macos on|off` only when the user asks how this Pickle should report completion (`main` = report to Main Picky, `macos` = macOS notification). An omitted one takes the new-Pickle default in Settings.
+  - Use `--notify-main on|off` and/or `--notify-macos on|off` only when the user asks how this Pickle should report completion (`main` = report completion to the main agent, `macos` = macOS notification). An omitted one takes the new-Pickle default in Settings.
   - Use `picky pickle-create --empty` only when the user asks for a blank Pickle. It runs nothing until its first message, so it takes no `--wait`.
   - Long instructions: `--instructions-file <path>`, or `--instructions -` to read them from standard input. Do not paste a long brief into the command line.
   - `--model <name>` and/or `--thinking <level>` start the Pickle on a chosen model and thinking level, only when the user asks for one. A Pickle takes the models enabled in Picky's settings (`picky pickle-model <pickle>` prints them); a name outside them is refused. Picky then creates the Pickle blank, names it, sets them, and sends the instructions as its first message, without desktop context.
@@ -77,15 +77,19 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
 
 - `picky pickle-queue <pickle>` lists the queued and scheduled messages of a Pickle; `--cancel <item-id>`, `--send-now <item-id>` (a scheduled message goes now; a queued follow-up moves ahead to the Pickle's next step), and `--clear` change them. `picky pickle-followup <pickle> <text> --at <HH:MM>` (or `--in <duration>`) schedules a follow-up instead of sending it now; scheduling needs the delayed action plugin.
 
-- `picky pickle-archive <pickle>` hides a Pickle from the dock; `picky pickle-unarchive <session-id>` restores it within the retention window.
+- `picky pickle-archive <pickle>` hides a Pickle from the dock; `picky pickle-unarchive <session-id>` restores it within the retention window. When the Pickle still has background work running, the archive needs `--archive-mode continue` (the work keeps running) or `--archive-mode stopThenArchive` (stop it first); without one it fails with `archive_mode_required`.
 
-- `picky pickle-notify <session-id>` shows a Pickle's completion notifications (`main` = report to Main Picky, `macos` = macOS notification). Change them only when asked, with `--main on|off` and/or `--macos on|off`; omitted channels stay unchanged. Add `--json` for `{ schemaVersion: 1, id, notifications: { main, macos }, changed }`. New-Pickle defaults in Settings are not affected.
+- `picky pickle-notify <pickle>` shows a Pickle's completion notifications (`main` = report completion to the main agent, `macos` = macOS notification). Change them only when asked, with `--main on|off` and/or `--macos on|off`; omitted channels stay unchanged. Add `--json` for `{ schemaVersion: 1, id, notifications: { main, macos }, changed }`. New-Pickle defaults in Settings are not affected.
 
 - `picky alarm-add "<message>" --at <HH:MM>` (or `--in <duration>` such as `10m` or `1h30m`) sets an alarm. At that time Picky shows the message in the dock until it is dismissed, plays a sound, and reads it aloud when idle. Add `--label <name>` to find it again. A time that already passed today is an error; pass `--at "YYYY-MM-DD HH:MM"` for another day. Use it when the user only needs to be told something at a time; an alarm runs no work.
 
   - `picky alarm-list` lists alarms soonest first (`scheduled`, `ringing`, `missed`).
   - `picky alarm-cancel <alarm-id>` or `picky alarm-cancel --label <name>` cancels or dismisses one.
   - `picky alarm-snooze <alarm-id> [duration]` rings it again later (default `5m`).
+
+- `picky inbox-add "<title>"` leaves an item in the user's Picky inbox, now or with `--at <time>` / `--in <duration>` later; `--body <text>` (or `--body-file <path>`, or `--body -` for standard input) holds the details, `--attach <path...>` keeps files with it, and `--key <key>` groups items on one topic. Use it only when the user asked for something to be delivered to the inbox; for a short line that only rings, use `alarm-add`.
+
+  - `picky inbox-list` lists items (`--scheduled`, `--new`, `--pending`, `--done` narrow it); `picky inbox-read <item>` prints one without marking it opened; `picky inbox-done <item>` marks it handled (`--undo` puts it back). Add `--json` to read results.
 
 - `picky vault-list` lists the credentials kept in Picky's Vault with their settings (on or off, who may use each, what happens before a use, and the note on when to use one). Narrow with `--on`, `--off`, or `--search <text>`; add `--json` for `{ schemaVersion: 1, items }`. Values are never shown.
 
@@ -95,7 +99,7 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
   - `picky vault-add "<name>" --kind login --host <site> [--username <name>]` or `--kind token [--host <api host>...] [--header <name>] [--prefix <text>] [--method <m>...] [--path <prefix>...]` adds an item (a token without `--host` is tied to no destination: agents may send it to any host and use it in commands); `--off`, `--for`, `--before`, and `--note` set it up as in `vault-set`. The password or token is read from standard input only: pipe it (`pbpaste | picky vault-add ...`) or run the command in a terminal, which asks without showing it. Never put a value in the command line. When the value is not in the conversation yet, never ask the user to paste it into the chat: ask them to copy it and use `pbpaste`. When the user already gave it in the conversation (typed, pasted, or in a screenshot), do not ask them to copy it again: pass it on standard input with a quoted here-document (`picky vault-add ... <<'PICKY_VAULT_VALUE'`, the value on the next line, then `PICKY_VAULT_VALUE`), and ask only about a character you could not read for sure. Picky.app must be running: it keeps the value in the Keychain.
   - Changing a stored value, a name, or the sites, and one-time codes, are on the Vault page in Picky's Hub.
 
-- `picky meeting-*` works on Picky's meetings: recordings, transcripts, notes, action items, and planned meetings. `picky meeting-list` lists them (`--since 6h` for recent ones), `picky meeting-show <id|latest>` prints one with its notes, and `picky meeting-list --help` names the rest. Add `--json` to read results. A `picky://meeting/<id>` link works wherever a command takes an id.
+- `picky meeting-*` works on Picky's meetings: recordings, transcripts, notes, action items, and planned meetings. `picky meeting-list` lists them (`--since 6h` for recent ones), `picky meeting-show <id|latest>` prints one with its notes, and `picky --help` lists the rest (`picky <command> --help` for each one's options). Add `--json` to read results. A `picky://meeting/<id>` link works wherever a command takes an id.
 
   - `picky meeting-record-start`, `meeting-record-pause`, `meeting-record-resume`, and `meeting-record-stop` control the recording. They need the Picky app running on this Mac.
   - Pass `--yes` to `meeting-delete` or `meeting-audio-delete` only when the user asked to delete.
@@ -118,7 +122,7 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
     --material https://example.com/pricing-doc
   ```
 
-- `picky pickle-group-list` lists dock groups. Prefer `--json` for programmatic use. Main-agent calls hide archived member IDs by default; pass `--include-archived` only when archived Pickles are relevant.
+- `picky pickle-group-list` lists dock groups. Prefer `--json` for programmatic use. Archived members are hidden by default for every caller; pass `--include-archived` only when archived Pickles are relevant.
 
 - `picky pickle-followup <pickle> <text>` sends a follow-up to an existing Pickle, and `picky pickle-steer <pickle> <text>` steers the work in progress. Both take `--stdin` for long text.
 
@@ -147,4 +151,4 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
 - Push-to-talk is stateful. Every `picky ptt press` must be paired with a `picky ptt release` unless the user explicitly asks to keep PTT held.
 - Prefer explicit text and explicit session IDs. Do not guess which Pickle to control when multiple sessions match; ask the user or show the candidates.
 - Do not use this CLI for ordinary shell/file tasks. Use it only for Picky.app control or Picky session orchestration.
-- The main Picky agent runs multi-step work as its own background Tasks and creates a Pickle only when the user asks for one or chooses it. Inside a Picky Task worker (`PICKY_TASK_WORKER=1`), Pickle and control commands are refused; do the work in the Task or report what you need.
+- The main Picky agent runs multi-step work as its own background Tasks and creates a Pickle only when the user asks for one or chooses it. Inside a Picky Task worker (`PICKY_TASK_WORKER=1`), only inspection commands (`whoami`, `status`, `pickle-list`, `pickle-show`, `model-list`, `pickle-group-list`, `settings-list`, `settings-get`, `mcp-list`, `alarm-list`, and the read-only `meeting-list`, `meeting-show`, `meeting-search`, `meeting-transcript`, `meeting-actions`, `meeting-materials`) and input to or tidying of existing Pickles (`pickle-followup`, `pickle-steer`, `pickle-rename`, `pickle-notify`, `pickle-archive`, `pickle-unarchive`) run. Everything else, such as creating or stopping a Pickle, changing dock groups, or controlling the app, is refused with exit code 77; do the work in the Task or report what you need.

@@ -144,7 +144,7 @@ const cliDeps: CliDeps = {
 const program = new Command();
 program
   .name("picky")
-  .description("Programmatic interface to a running Picky.app. Creates and manages Pickles, dock groups, push-to-talk, and main-session submissions.")
+  .description("Programmatic interface to a running Picky.app: Pickles and dock groups, the main conversation, meetings, the inbox, alarms, the Vault, settings and themes, MCP servers, accounts, app and Chrome control, and push-to-talk.")
   .version(VERSION, "-v, --version", "Print the picky CLI version and exit")
   .option("--from-main", "Live Picky main agent only, never ordinary Pi/Pickles: marks inspect and manage commands as the main agent's. The main agent creates Pickles with its pickle_delegation tool, so pickle-create rejects it")
   .addHelpText("after", `
@@ -271,7 +271,7 @@ const pickleCreate = program
   .option("--branch <name>", "With --worktree: new branch name (default: a slug of the title)")
   .option("--base <ref>", "With --worktree: start point (default: origin's default branch after a fetch, else HEAD)")
   .option("--group <name>", "Assign the new Pickle to a dock group by name (created if it doesn't exist; first match wins on duplicate names)")
-  .option("--no-context", "Use for self-contained handoffs: skip desktop context (omit --from-main, which currently overrides this option)")
+  .option("--no-context", "Skip desktop context; for self-contained handoffs, put everything the Pickle needs in --instructions")
   .option("--notify-main <on|off>", "Report this Pickle's completion to the main agent (default: the new-Pickle setting)")
   .option("--notify-macos <on|off>", "Show a macOS notification when this Pickle completes (default: the new-Pickle setting)")
   .option("--json", "Emit the raw ack JSON to stdout")
@@ -454,7 +454,7 @@ Examples:
 program
   .command("pickle-archive <pickle>")
   .addOption(new Option("--archive-mode <mode>", "Required while work remains: continue running, or stop before archiving").choices(["continue", "stopThenArchive"]))
-  .description("Archive a Pickle session (by session id, latest, or title) so it is hidden from the Picky dock. Archived terminal Pickles are deleted after 30 days unless automatic deletion is turned off in Picky settings.")
+  .description("Archive a Pickle session (by session id, latest, or title) so it is hidden from the Picky dock. Pickles archived for more than 30 days are deleted, whatever their status, unless automatic deletion is turned off in Picky settings.")
   .option("--json", "Emit the archive-state event JSON to stdout")
   .addHelpText("after", `
 Examples:
@@ -873,7 +873,7 @@ device
 
 const chrome = program
   .command("chrome [command] [args...]")
-  .description("Operate web pages in the user's own Google Chrome (tabs by page id) through Picky's Chrome connection. Picky does not ask before a command runs; the Operate apps setting and blocked apps still refuse. Not for Safari or other browsers: use picky device there.")
+  .description("Operate web pages in the user's own Google Chrome (tabs by page id) through Picky's Chrome connection. Picky does not ask before a command runs; the Operate apps setting and blocked apps still refuse. Google Chrome only: use picky device for Safari; Edge and Brave pages are not supported.")
   .allowUnknownOption(true)
   .helpOption(false)
   .addHelpText("after", `

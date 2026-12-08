@@ -58,7 +58,7 @@ I handed it the numbers for my month-end report: "Read last month's spend and co
 
 The window Picky operates gets a blue border and a tag on its top edge that reads **Picky** and **Operating**. The chip beside the cursor says **Operating Google Chrome**. My pointer is left alone, so I kept writing the report in the next window. **Stop** at the top of the screen ends it.
 
-At a step that needs my OK, such as submitting a form, it asks **Continue with this step?** Checking a log of what happened on someone else's computer and watching it happen on my own screen are different experiences.
+At a step the agent marks for confirmation, such as submitting a form, it asks **Continue with this step?** Checking a log of what happened on someone else's computer and watching it happen on my own screen are different experiences.
 
 Files work the same way. The CSV in Downloads and last month's report in Documents don't need uploading anywhere. Picky reads and edits them where they are.
 
@@ -80,7 +80,7 @@ When an agent lives in a messenger, I open the messenger to know how things stan
 
 Cloud agents keep their memory in the cloud. In Meta's own words, Muse Secure VM is where Muse lives and where the data and credentials for any service a person connects are stored.
 
-Picky saves conversations on the Mac. Passwords and API tokens I put in the Hub's **Vault** stay in this Mac's Keychain, and the values never enter the conversation. When one is about to be used, a card appears in the top-right corner, and **Cancel use** stops it before time is up. Any item can be set to ask first instead.
+Picky saves conversations on the Mac. Passwords and API tokens I put in the Hub's **Vault** stay in this Mac's Keychain. Picky puts the value into the request, the form, or the command itself instead of sending it to the AI model. When one is about to be used, a card appears in the top-right corner, and **Cancel use** stops it before time is up. Any item can be set to ask first instead.
 
 <Figure src="/images/blog/picky-vs-cloud-agents/vault-notice-en.png" alt="A card in the top-right corner of the screen saying the Ads API token is about to be used, with 4 seconds left, the request address, and Cancel use and Use now buttons">
 	Before a token is used, Picky says where it is going and waits.
@@ -126,7 +126,7 @@ Away from my desk, I use my phone. With web access on and the phone paired, the 
 	</Card>
 </CardGrid>
 
-For mail and calendar, connect Google and Notion in the Hub's **Integrations**. Other services come in as MCP servers.
+For mail and calendar, connect Google in the Hub's **Integrations**; Notion connects there too. Other services come in as MCP servers.
 
 ## At a glance
 
@@ -136,7 +136,7 @@ For mail and calendar, connect Google and Notion in the Hub's **Integrations**. 
 | My apps and sites | Bots sign in to my tools; connectors | Connected apps, the VM's browser | Connected apps (plugins), the cloud browser | My signed-in Chrome, my Mac apps and files; Google and Notion connections, MCP servers |
 | Where I ask | Desktop and iOS apps, Slack, Teams | Muse app, WhatsApp | ChatGPT, Slack, call, text | By voice or text from the screen I'm on; the phone web app |
 | Progress | Reports back by message | A full record of what it did and plans to do | Activity View; open the dot's computer | The dock on screen; a blue border on the window being operated |
-| Sign-in details | Bots sign in to tools themselves | Secure storage in the VM; Muse can't see the values | Filled from 1Password or ChatGPT's Password Manager after approval | The Mac's Keychain; values never enter the conversation |
+| Sign-in details | Bots sign in to tools themselves | Secure storage in the VM; Muse can't see the values | Filled from 1Password or ChatGPT's Password Manager after approval | The Mac's Keychain; values aren't sent to the model |
 | When I step away | Keeps going in the cloud | Keeps going in the cloud | Keeps going in the cloud | Keeps going while the Mac is awake: scheduled jobs, Inbox, phone |
 | Models and plans | Paid Grok plans | Muse Spark; free for most use, with subscriptions | GPT models; ChatGPT Plus and up | The models of my connected ChatGPT or Claude account |
 
@@ -152,7 +152,7 @@ No. Picky's work and its scheduled jobs run while the Mac is on and awake. The s
 
 ### Can I use ChatGPT or Claude models in Picky?
 
-Yes. Sign in with your ChatGPT or Claude account under connected accounts in Picky Hub, and Picky uses that account's models. No separate Picky account is needed.
+Yes. Sign in with your ChatGPT or Claude account under **Connected accounts** in Picky Hub **Settings**, and Picky uses that account's models. No separate Picky account is needed.
 
 ### Can I give Picky work from my phone?
 
@@ -160,7 +160,7 @@ Yes. Turn on web access in the Hub and pair your phone to check on Pickles, answ
 
 ### Where are the passwords Picky uses stored?
 
-In your Mac's Keychain. When Picky uses one, your Mac sends the request to that site or types it into that site's Chrome tab, and the value never enters the conversation with the AI model.
+In your Mac's Keychain. When Picky uses one, your Mac sends the request to that site, types it into that site's Chrome tab, or hands it to a command you allowed. The value isn't sent to the AI model, and a command's output comes back with it masked.
 
 ### Does Picky run on Windows?
 

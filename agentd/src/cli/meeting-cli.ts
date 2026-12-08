@@ -523,7 +523,7 @@ export function buildMeetingAutoRecordCommand(meetingId: string, state: string, 
  */
 export function buildMeetingSeriesCommand(meetingId: string | undefined, options: { series?: string; undo?: boolean }): MeetingFrame {
   const series = options.series?.trim();
-  if ((meetingId === undefined) === (series === undefined)) throw new MeetingCliInputError("Name the series with a meeting or with --series google:<id>, not both");
+  if ((meetingId === undefined) === (series === undefined)) throw new MeetingCliInputError("Name the series with exactly one of a meeting or --series google:<id>");
   if (series !== undefined && !/^google:\S+$/.test(series)) throw new MeetingCliInputError("--series must be google:<id>, as meeting-calendar prints it");
   return { type: "setMeetingSeriesExcluded", ...(series !== undefined ? { seriesRef: series } : { meetingId: meetingId as string }), excluded: options.undo !== true };
 }
@@ -984,7 +984,7 @@ Examples:
 
   program
     .command("meeting-edit <meeting>")
-    .description("Change a meeting's title, start, place, attendees, or number of speakers. --attendee replaces the whole list, and the meeting keeps it from then on even when its event's changes.")
+    .description("Change a meeting's title, start, place, attendees, or number of speakers. --attendee replaces the whole list, and the meeting keeps it from then on even when its event's attendee list changes.")
     .option("--title <title>", "New title")
     .option("--at <time>", `When a recorded or imported meeting really started, such as an import whose file dates were wrong; its length stays: ${EVENT_TIME_HELP}`)
     .option("--attendee <person>", 'An attendee, "Name" or "Name <email>". Repeat for several', collect, [] as string[])
@@ -1168,7 +1168,7 @@ function registerPlanningCommands({ program, exec, caller }: MeetingCliKit): voi
 
   program
     .command("meeting-sync")
-    .description("Read the connected Google Calendar now (the next day and a half) and plan, update, or cancel the upcoming meetings to match. The Host also does this every 15 minutes. With no calendar connected nothing changes.")
+    .description("Read the connected Google Calendar now (the next day and a half) and plan, update, or cancel the upcoming meetings to match. Picky also does this every 15 minutes. With no calendar connected nothing changes.")
     .option("--json", "Emit { schemaVersion: 1, meetings, calendar } to stdout")
     .action(async (options: { json?: boolean }) => {
       await exec(options.json, () => ({ type: "syncMeetingCalendar" }), (result) => {

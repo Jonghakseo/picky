@@ -15,13 +15,13 @@ const COPY: Record<PushLocale, Record<PushKind, string>> = {
   ko: {
     question: "답을 기다리고 있어요",
     completed: "작업을 마쳤어요",
-    failed: "작업이 멈췄어요",
+    failed: "작업을 끝내지 못했어요",
     reply: "답장이 도착했어요",
   },
   en: {
     question: "Waiting for your answer",
     completed: "Finished the task",
-    failed: "Stopped before finishing",
+    failed: "Couldn't finish the task",
     reply: "Replied to you",
   },
 };

@@ -18,7 +18,7 @@ If annotations stay on screen after the reply, “Clear annotations” appears a
 
 ## 2
 
-While Picky is working, “Stop” appears at the top of the screen. Click it to stop the current work, including tools it was about to run. Work delegated to a separate Pickle keeps going.
+While Picky is working, “Stop” appears at the top of the screen. Click it to stop the current work, including tools it was about to run. Background Tasks and work handed to a Pickle keep going.
 
 ![Clear annotations or stop work (2)](../../../Picky/Resources/HubGuides/guide-clear-stop-2-en.gif)
 

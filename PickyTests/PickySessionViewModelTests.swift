@@ -491,7 +491,7 @@ struct PickySessionViewModelTests {
             _ = try await h.viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
         }
         #expect(h.viewModel.lastError == "The daemon for this session did not become ready in time.")
-        // Hub Quick Start and the phone call this too and show their own errors;
+        // Hub setup Pickles and the phone call this too and show their own errors;
         // a remote action must not pop a toast on the Mac.
         #expect(failures.isEmpty)
         #expect(h.host.folderCommands.isEmpty)

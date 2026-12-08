@@ -526,25 +526,14 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             navigator: hubNavigator,
             modalHost: hubModalHost,
             statisticsStore: PickyHubStatisticsStore(client: hudAgentClientRouter),
-            quickStartLauncher: PickyHubQuickStartLauncher(
-                sessions: hudSessionViewModel,
-                defaultCwd: { [settingsStore] in settingsStore.load().normalizedPaths().defaultCwd },
-                presentSessionInHUD: { [weak self] sessionID in
-                    guard let self else { return }
-                    if let displayID = self.hubWindowController?.displayID {
-                        self.hudOverlayManager.focusSession(id: sessionID, targetDisplayID: displayID)
-                    } else {
-                        self.hudOverlayManager.focusSession(id: sessionID)
-                    }
-                },
-                sendToMainAgent: { [weak companionManager] text in
-                    guard let companionManager else { throw PickyHubQuickStartLauncher.LaunchError.mainConversationUnavailable }
-                    guard await companionManager.sendDirectMessage(text) else {
-                        throw PickyHubQuickStartLauncher.LaunchError.mainConversationRejected(companionManager.directMessageError)
-                    }
-                },
-                openMainConversation: { [hubNavigator] in hubNavigator.select(.conversation) }
-            ),
+            presentSessionInHUD: { [weak self] sessionID in
+                guard let self else { return }
+                if let displayID = self.hubWindowController?.displayID {
+                    self.hudOverlayManager.focusSession(id: sessionID, targetDisplayID: displayID)
+                } else {
+                    self.hudOverlayManager.focusSession(id: sessionID)
+                }
+            },
             pluginCatalog: PickyHubPluginCatalogViewModel(
                 curated: PickyCuratedPluginsViewModel(),
                 pluginReloadController: pluginReloadController,
@@ -563,7 +552,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onboarding: Self.isRunningUnitTests ? nil : onboardingStore,
             onboardingCoordinator: Self.isRunningUnitTests ? nil : onboardingCoordinator,
             onOpenVoicePractice: { [weak self] in self?.onboardingCoordinator.openVoicePractice() },
-            onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() },
             onOpenMeetingCard: { [weak self] meetingID in self?.meetingHUDController?.openCard(meetingID) },
             liveElapsed: { [weak self] meetingID in self?.meetingHUDController?.liveElapsed(for: meetingID) },
             inbox: inboxStore,
@@ -579,7 +567,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onboardingCoordinator.showHub = { [weak hubWindowController] in hubWindowController?.show() }
             onboardingCoordinator.dismissHub = { [weak hubWindowController] in hubWindowController?.close() }
             hudSessionViewModel.requestReadinessGate = { [weak self] in self?.onboardingCoordinator.admitRequest() ?? false }
-            hubDependencies.quickStartLauncher.requestReadinessGate = { [weak self] in self?.onboardingCoordinator.admitRequest() ?? false }
         }
         statusItemController = PickyStatusItemController(
             hubWindowController: hubWindowController,

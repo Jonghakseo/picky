@@ -32,7 +32,7 @@ struct PickyHubLayoutPolicyTests {
         #expect(PickyHubGridPolicy.columnCount(for: threeColumns, maximum: 4, itemCount: 2) == 2)
     }
 
-    @Test func minimumCardWidthNeverCreatesAnOverflowingQuickStartGrid() {
+    @Test func minimumCardWidthNeverCreatesAnOverflowingTwoColumnGrid() {
         let width = PickyHubGridPolicy.contentWidth(forViewportWidth: 760 - PickyHubTheme.Layout.sidebarWidth)
         #expect(PickyHubGridPolicy.columnCount(for: width, maximum: 2, minimumCardWidth: 280, spacing: 12) == 1)
         #expect(PickyHubGridPolicy.columnCount(for: 780, maximum: 2, minimumCardWidth: 280, spacing: 12) == 2)

@@ -67,7 +67,7 @@ This target writes twelve 2× Korean scenes under `build/render-gallery/messenge
 ./scripts/render-ui-gallery.sh hub
 ```
 
-This target writes fifty-seven 2× PNGs under `build/render-gallery/hub/`: every production Hub destination (Recent Conversation, Inbox, Meetings, Dashboard, Quick Start, Guides, Statistics, Plugins, Integrations, Vault, Memory, Calendar, Web access, and Settings) at the 1020×720 default window size in light and dark appearance, plus a 760×560 narrow dark scene for each page. The same three size/appearance variants also cover the production plugin-detail dialog, the statistics-reset confirmation, the guide viewer opened on the first step of the shipped feed, and the Statistics Badges and Pickle Hall of Fame tabs (the page scene shows the default Rhythm tab). `PickyHubRenderGalleryTests` mounts the actual `PickyHubRootView`, not a gallery-only duplicate, and writes `index.html` and `manifest.json` alongside the images.
+This target writes fifty-four 2× PNGs under `build/render-gallery/hub/`: every production Hub destination (Recent Conversation, Inbox, Meetings, Dashboard, Guides, Statistics, Plugins, Integrations, Vault, Memory, Calendar, Web access, and Settings) at the 1020×720 default window size in light and dark appearance, plus a 760×560 narrow dark scene for each page. The same three size/appearance variants also cover the production plugin-detail dialog, the statistics-reset confirmation, the guide viewer opened on the first step of the shipped feed, and the Statistics Badges and Pickle Hall of Fame tabs (the page scene shows the default Rhythm tab). `PickyHubRenderGalleryTests` mounts the actual `PickyHubRootView`, not a gallery-only duplicate, and writes `index.html` and `manifest.json` alongside the images.
 
 Calendar-specific regression checks live in `PickyHubCalendarRenderTests`. They mount the production week view in an unshown window to assert the actual initial scroll offset and the visible meeting, then deliver Google events that arrive after the first render and verify the viewport refocuses on them. Static scenes also cover the month, the jobs lane, the compact agenda, and instruction-focused details. To save these scenes, write an output directory to `build/render-gallery/.calendar-output-path` before running that suite, and remove the request file afterward. These checks do not activate Picky or prove desktop pointer/focus behavior.
 
@@ -77,7 +77,7 @@ The Hub suite also renders the production Plugins page with bundled Handoff and 
 
 The Integrations page's Services section has its own suite. `PickyHubConnectorsRenderGalleryTests` mounts the production `PickyHubConnectorCardGrid`, `PickyHubGoogleConnectDialog`, and `PickyHubGmailSetupDialog` for the off, connecting, connected, partial, expired-login, and unavailable states, Gmail's own states (setup Pickle working, signing in with the user's project, connection moved, client rejected), and the Gmail setup choice and manual steps (light and dark), plus a 510pt connected scene and a Gmail setup scene at 130% font scale. It writes these PNGs only when an output directory is written to `build/render-gallery/.connectors-output-path`; remove the request file afterward. The rest of the page (MCP servers, modal backdrop) is not mounted, and the dialog sits on the modal surface without the host's backdrop. Card states and actions are asserted in `PickyHubConnectorsTests` instead of through pixels.
 
-The fixture is local and disposable. It uses a unique temporary `PickySettingsStore` root and `UserDefaults` suite, an in-memory agent client that returns a fixed populated statistics snapshot, fixed main-conversation messages with a Task that stopped before product code work and its waiting Pickle question, two plugin rows with one installed and one uninstalled state, and an idle Quick Start launcher with all four workflows available. Its permission probes are fixed and it never starts `CompanionManager`, a microphone, a daemon, or an updater. The fixture accepts only simulated `getHubStatistics` and `checkPackageUpdates` commands, then asserts no other lifecycle command was requested.
+The fixture is local and disposable. It uses a unique temporary `PickySettingsStore` root and `UserDefaults` suite, an in-memory agent client that returns a fixed populated statistics snapshot, fixed main-conversation messages with a Task that stopped before product code work and its waiting Pickle question, and two plugin rows with one installed and one uninstalled state. Its permission probes are fixed and it never starts `CompanionManager`, a microphone, a daemon, or an updater. The fixture accepts only simulated `getHubStatistics` and `checkPackageUpdates` commands, then asserts no other lifecycle command was requested.
 
 Guide cards and the guide viewer read the shipped `hub-guides.json` and its bundled PNG/GIF files, so the scenes show real guide media without network access. A static render shows only the first GIF frame; it does not prove animation playback, step navigation, or arrow-key handling.
 
@@ -176,17 +176,14 @@ window scroll behavior; use the normal-size scenes alongside them.
 
 ### Hub typography refinement scenes
 
-The Hub gallery also writes `typography/resume-130-light.png` and
-`typography/resume-130-dark.png` from the production Quick Start resume card.
-The OCR contract requires exactly one Continue action and the unconfirmed
-first-instruction warning. The populated `component-audit/guide-card-130-*.png`
+The populated `component-audit/guide-card-130-*.png`
 scenes require the final title word and no decorative publication date.
 `typography/markdown-130-*.png` shows the shared main-agent Markdown renderer
 with Hub typography, including strong emphasis, italic text, a strong link,
 and code. A separate attributed-text contract verifies the emphasis font and
 that Hub styling does not alter the default Markdown cache.
 
-These four additional PNGs do not change the standard 30-scene manifest.
+These additional PNGs do not change the standard 30-scene manifest.
 Compare the full-height `component-audit/dashboard-*.png` scenes as well as the
 normal window; the normal viewport alone cannot establish that lower cards and
 plugin rows remain readable. The font policy applies to Picky-owned Hub content,

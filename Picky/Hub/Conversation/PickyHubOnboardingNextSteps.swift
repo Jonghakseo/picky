@@ -2,10 +2,9 @@
 //  PickyHubOnboardingNextSteps.swift
 //  Picky
 //
-//  Two optional next steps after the first answer: speak a request, or hand
-//  longer work to a Pickle. They sit at the end of the conversation while it is
-//  still new, and neither sends anything. Each one only asks the app to open
-//  the place where the user takes that step.
+//  An optional next step after the first answer: speak a request. It sits at
+//  the end of the conversation while it is still new and sends nothing. It only
+//  asks the app to open the place where the user takes that step.
 //
 
 import SwiftUI
@@ -41,27 +40,16 @@ struct PickyHubOnboardingNextStepsGate: View {
     @ObservedObject var onboarding: PickyOnboardingStore
     let items: [PickyMainConversationTimelineItem]
     var onOpenVoicePractice: (() -> Void)?
-    var onPrepareFirstPickle: (() -> Void)?
 
     var body: some View {
         if PickyHubOnboardingNextStepsPolicy.isVisible(firstReplyDate: onboarding.firstReplyDate, items: items) {
-            PickyHubOnboardingNextSteps(
-                onOpenVoicePractice: onOpenVoicePractice,
-                onPrepareFirstPickle: onPrepareFirstPickle
-            )
+            PickyHubOnboardingNextSteps(onOpenVoicePractice: onOpenVoicePractice)
         }
     }
 }
 
 struct PickyHubOnboardingNextSteps: View {
     var onOpenVoicePractice: (() -> Void)?
-    var onPrepareFirstPickle: (() -> Void)?
-    @Environment(\.pickyHubContentWidth) private var contentWidth
-    @Environment(\.pickyAppFontScale) private var fontScale
-
-    /// Two cards share a row only while each keeps a readable measure. Text
-    /// has no useful ideal width, so this reads the column instead of ViewThatFits.
-    private var sitsSideBySide: Bool { contentWidth >= 600 * fontScale }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
@@ -69,12 +57,13 @@ struct PickyHubOnboardingNextSteps: View {
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .accessibilityAddTraits(.isHeader)
-            if sitsSideBySide {
-                // Equal height: the shorter card stretches to the taller one.
-                HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) { cards }
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) { cards }
+            if let onOpenVoicePractice {
+                PickyHubNextStepCard(
+                    systemImage: "mic",
+                    title: "hub.onboarding.next.voice.title",
+                    detail: "hub.onboarding.next.voice.detail",
+                    action: onOpenVoicePractice
+                )
             }
             Text("hub.onboarding.menuBarHint")
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
@@ -83,26 +72,6 @@ struct PickyHubOnboardingNextSteps: View {
         }
         // The whole conversation column, not the reading measure of a message.
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private var cards: some View {
-        if let onOpenVoicePractice {
-            PickyHubNextStepCard(
-                systemImage: "mic",
-                title: "hub.onboarding.next.voice.title",
-                detail: "hub.onboarding.next.voice.detail",
-                action: onOpenVoicePractice
-            )
-        }
-        if let onPrepareFirstPickle {
-            PickyHubNextStepCard(
-                systemImage: "square.stack.3d.up",
-                title: "hub.onboarding.next.pickle.title",
-                detail: "hub.onboarding.next.pickle.detail",
-                action: onPrepareFirstPickle
-            )
-        }
     }
 }
 

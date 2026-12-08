@@ -210,9 +210,7 @@ enum ContentRenderer {
                 PickyReportWindowRootView(windowModel: reportWindow, onOpenPickle: {}, onCloseLastTab: {})
             }
         }
-        for (name, page) in [("hub-statistics",PickyHubPage.statistics),("hub-quickstart",.quickStart)] {
-            try StageLayers.renderHub(name, hub: hub, page: page)
-        }
+        try StageLayers.renderHub("hub-statistics", hub: hub, page: .statistics)
     }
     /// Blog-only frame sequence (picky.day "Mac AI apps" post): idle, asking by
     /// voice, processing, then the answer and numbered card on the sheet. Frames
@@ -295,7 +293,7 @@ enum ContentRenderer {
         }.frame(width: phoneSize.width, height: phoneSize.height).clipped()
         try png(phones, to: work.appendingPathComponent("frames/phone-question.png"), size: phoneSize, scale: 1.5)
         scenes.append(["id":"phone-question","title":tr("폰에서 기다리는 질문", "A waiting question on the phone"),"file":"frames/phone-question.png","width":960,"height":600,"pixelWidth":1440,"pixelHeight":900,"note":"Production PWA captured with a data-only demo fixture; device bezel staged."])
-        for name in ["quick","reply","voice","quote-followup","quote-report","files-plan","files-done","hub-quickstart"] { layerScene(name,name) }
+        for name in ["quick","reply","voice","quote-followup","quote-report","files-plan","files-done"] { layerScene(name,name) }
         return states
     }
     /// Approved guide stills: scene -> `native-guide-<id>-<step>-<lang>.png`.

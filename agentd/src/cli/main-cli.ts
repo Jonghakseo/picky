@@ -13,7 +13,7 @@ const MAIN_LOG_DEFAULT = 20;
 const MAIN_LOG_MAX = 200;
 const OPEN_TARGET_MAX_CHARS = 2_000;
 
-export const HUB_PAGES = ["conversation", "inbox", "meetings", "dashboard", "quickstart", "guides", "statistics", "plugins", "integrations", "vault", "memory", "calendar", "remote", "settings"] as const;
+export const HUB_PAGES = ["conversation", "inbox", "meetings", "dashboard", "guides", "statistics", "plugins", "integrations", "vault", "memory", "calendar", "remote", "settings"] as const;
 export const SETTINGS_SECTIONS = ["general", "accounts", "mainAgent", "voice", "shortcuts", "overlayAndNotifications", "pickle", "notification", "tools"] as const;
 
 type AppControlResult = Extract<EventEnvelope, { type: "appControlResult" }>;

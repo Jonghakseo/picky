@@ -95,7 +95,6 @@ struct PickyHubRootView: View {
         .environmentObject(navigator)
         .environmentObject(modalHost)
         .environmentObject(dependencies.statisticsStore)
-        .environmentObject(dependencies.quickStartLauncher)
         .environmentObject(dependencies.pluginCatalog)
         .environment(\.pickyHubTextSelectionEnabled, true)
         .environment(\.pickyHubTypographyEnabled, true)
@@ -119,8 +118,6 @@ struct PickyHubRootView: View {
             PickyHubStatisticsPage(dependencies: dependencies)
         case .guides:
             PickyHubGuidesPage(dependencies: dependencies)
-        case .quickStart:
-            PickyHubQuickStartPage(dependencies: dependencies)
         case .calendar:
             PickyHubCalendarPage(dependencies: dependencies)
         case .plugins:

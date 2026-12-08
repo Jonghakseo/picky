@@ -757,20 +757,6 @@ struct PickyConversationCardViewTests {
         #expect(bubble.displayedOriginLabel == nil)
     }
 
-    @Test func quickStartKickoffShowsTheWorkflowNameInsteadOfTheGuide() {
-        let guide = PickyHubQuickStartLauncher.firstInstruction(for: .fileOrganizing, locale: Locale(identifier: "en"))
-        let bubble = PickyUserBubbleView(message: message("m-quick-start", kind: .userText, text: guide))
-
-        #expect(bubble.displayedHeader == PickyUserBubbleHeader(kind: .quickStart, title: PickyHubQuickStartWorkflow.fileOrganizing.title))
-        #expect(bubble.displayedMarkdownPreview.isEmpty)
-        #expect(bubble.shouldOfferExpansion)
-
-        // The user's own message that only starts like a guide stays an ordinary message.
-        let own = PickyUserBubbleView(message: message("m-own", kind: .userText, text: "# Quick start: my notes"))
-        #expect(own.displayedHeader == nil)
-        #expect(own.displayedMarkdownPreview == "# Quick start: my notes")
-    }
-
     @Test func slashTextInUserMessageDoesNotRenderCommandHeader() {
         let bubble = PickyUserBubbleView(message: message("m-user", kind: .userText, text: "/Users/me/project 확인해줘"))
 

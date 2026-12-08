@@ -776,7 +776,7 @@ struct PickyHUDView: View {
                 })
             } catch {
                 // A Pickle that never appeared opens nothing, and the currently-open card stays. Report here,
-                // not in the view model: Hub Quick Start and remote callers show their own errors.
+                // not in the view model: other callers (Hub setup Pickles, remote) show their own errors.
                 let failedSessionID = namedSessionID
                 await MainActor.run {
                     if let failedSessionID, pendingManualAutoOpenSessionID == failedSessionID { pendingManualAutoOpenSessionID = nil }

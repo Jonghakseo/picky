@@ -77,7 +77,7 @@ cp -R "$APP/Contents/Resources/ko.lproj" "$APP/Contents/Resources/en.lproj" "$AP
 # Working-tree catalog and legacy guide media, so the production catalog resolves every
 # step. Guide stills this tool renders are written over/next to them at render time.
 clone() { cp -c "$@" 2>/dev/null || cp "$@"; }
-clone "$ROOT/Picky/Resources/hub-guides.json" "$ROOT"/Picky/Resources/quick-start-*.md "$RES/"
+clone "$ROOT/Picky/Resources/hub-guides.json" "$RES/"
 for media in "$ROOT"/Picky/Resources/HubGuides/*.png "$ROOT"/Picky/Resources/HubGuides/*.gif; do
   [ -f "$media" ] && clone "$media" "$RES/"
 done

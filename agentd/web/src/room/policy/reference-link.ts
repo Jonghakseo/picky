@@ -33,8 +33,6 @@ function hubPageTitle(page: HubPage): string {
       return t("hub.nav.statistics");
     case "guides":
       return t("hub.nav.guides");
-    case "quickStart":
-      return t("hub.nav.quickStart");
     case "calendar":
       return t("hub.nav.calendar");
     case "plugins":
@@ -60,7 +58,6 @@ type HubPage =
   | "dashboard"
   | "statistics"
   | "guides"
-  | "quickStart"
   | "calendar"
   | "plugins"
   | "integrations"
@@ -84,9 +81,6 @@ function hubPageForPath(path: string): HubPage | null {
     case "guides":
     case "updates":
       return "guides";
-    case "quickstart":
-    case "quick-start":
-      return "quickStart";
     case "calendar":
     case "cron":
       return "calendar";

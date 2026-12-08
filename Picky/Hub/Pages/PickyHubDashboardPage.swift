@@ -15,7 +15,6 @@ struct PickyHubDashboardPage: View {
     private var navigator: PickyHubNavigator { dependencies.navigator }
     @EnvironmentObject private var modalHost: PickyHubModalHost
     @EnvironmentObject private var statisticsStore: PickyHubStatisticsStore
-    @EnvironmentObject private var quickStartLauncher: PickyHubQuickStartLauncher
     @EnvironmentObject private var pluginCatalog: PickyHubPluginCatalogViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shellCommandStatus: ShellCommandInstaller.InstallStatus = .notInstalled
@@ -93,8 +92,6 @@ struct PickyHubDashboardPage: View {
                     }
                 }
 
-                quickStartSection
-                    .padding(.top, PickyHubTheme.Layout.sectionSpacing)
                 pluginsSection
                     .padding(.top, PickyHubTheme.Layout.sectionSpacing)
                 shareRow
@@ -275,9 +272,6 @@ struct PickyHubDashboardPage: View {
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .pickyHubSelectableText()
-            PickyHubTextLink(title: "hub.dashboard.work.empty.action") {
-                navigator.select(.quickStart)
-            }
         }
         .padding(PickyHubTheme.Spacing.cardInset)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -409,39 +403,6 @@ struct PickyHubDashboardPage: View {
         }
         if focusedDashboardControl?.hasPrefix("guide.") == true {
             focusedDashboardControl = "guide.\(guides[target].id)"
-        }
-    }
-
-    private var quickStartSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PickyHubSectionHeading(
-                systemImage: "bolt.fill",
-                title: "hub.dashboard.quickStart.title",
-                linkTitle: "hub.dashboard.quickStart.showAll"
-            ) {
-                navigator.select(.quickStart)
-            }
-            PickyHubDashboardQuickStartGrid(workflows: PickyHubQuickStartWorkflow.all) { workflow in
-                Task { await quickStartLauncher.start(workflow) }
-            }
-            quickStartStatus
-        }
-    }
-
-    @ViewBuilder
-    private var quickStartStatus: some View {
-        switch quickStartLauncher.phase {
-        case .idle, .starting:
-            EmptyView()
-        case .failed(_, let message):
-            PickyHubInlineStatus(tone: .error, message: message,
-                                 actionTitle: quickStartLauncher.retryWillOpenExistingSession ? "hub.quickStart.recover" : "hub.common.retry") {
-                Task { await quickStartLauncher.retry() }
-            }
-            .padding(.top, PickyHubTheme.Spacing.field)
-        case .started:
-            PickyHubInlineStatus(tone: .success, message: L10n.t("hub.dashboard.quickStart.started"))
-                .padding(.top, PickyHubTheme.Spacing.field)
         }
     }
 
@@ -584,59 +545,6 @@ struct PickyHubDashboardGuideCard: View {
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.cardCompact)
         .onHover { isHovering = $0 }
         .accessibilityLabel(entry.title.resolved(for: locale))
-    }
-}
-
-private struct PickyHubDashboardQuickStartGrid: View {
-    let workflows: [PickyHubQuickStartWorkflow]
-    let start: (PickyHubQuickStartWorkflow) -> Void
-    @EnvironmentObject private var launcher: PickyHubQuickStartLauncher
-    @Environment(\.pickyHubContentWidth) private var contentWidth
-    @Environment(\.pickyAppFontScale) private var fontScale
-
-    var body: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: PickyHubTheme.Layout.quickGap), count: PickyHubGridPolicy.columnCount(
-            for: contentWidth, maximum: 2,
-            minimumCardWidth: PickyHubTheme.Layout.cardMinWidth * fontScale,
-            spacing: PickyHubTheme.Layout.quickGap
-        ))
-        LazyVGrid(columns: columns, spacing: PickyHubTheme.Layout.quickGap) {
-            ForEach(workflows) { workflow in
-                HStack(spacing: PickyHubTheme.Spacing.field) {
-                    PickyHubPlaceholderVisual(systemImage: workflow.systemImage)
-                        .frame(width: 112)
-                        .frame(maxHeight: .infinity)
-                    VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                        Text(workflow.titleKey)
-                            .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
-                            .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(workflow.descriptionKey)
-                            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .pickyHubSelectableText()
-                        Spacer(minLength: 4)
-                        PickyHubPillButton(
-                            title: "hub.dashboard.quickStart.start",
-                            systemImage: "play.fill",
-                            isBusy: isStarting(workflow)
-                        ) {
-                            start(workflow)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(minHeight: 150)
-                .padding(PickyHubTheme.Spacing.cardInset)
-                .pickyHubCard(radius: PickyHubTheme.Radius.card)
-            }
-        }
-    }
-
-    private func isStarting(_ workflow: PickyHubQuickStartWorkflow) -> Bool {
-        if case .starting(let workflowID) = launcher.phase { return workflowID == workflow.id }
-        return false
     }
 }
 

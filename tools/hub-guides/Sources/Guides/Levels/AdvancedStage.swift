@@ -257,7 +257,6 @@ struct AdvHubShell<Content: View>: View {
         .environmentObject(hub.navigator)
         .environmentObject(deps.modalHost)
         .environmentObject(deps.statisticsStore)
-        .environmentObject(deps.quickStartLauncher)
         .environmentObject(deps.pluginCatalog)
         .environment(\.pickyHubTextSelectionEnabled, true)
         .environment(\.pickyHubTypographyEnabled, true)

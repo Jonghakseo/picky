@@ -26,13 +26,15 @@ extension IntermediateGuides {
         )
         let catalog = PickyHubPluginCatalogViewModel(
             curated: curated, pluginReloadController: d.pluginReloadController,
-            bundled: PickyExtensionsSectionViewModel(bundleResourceURL: temp.appendingPathComponent("res"), homeURL: temp.appendingPathComponent("home")))
+            // No bundled features: their cards would lead the recommended list and move the plugin the clips click.
+            bundled: PickyExtensionsSectionViewModel(bundleResourceURL: temp.appendingPathComponent("res"),
+                                                     homeURL: temp.appendingPathComponent("home"), features: []))
         return PickyHubDependencies(
             companionManager: d.companionManager, sessionListViewModel: d.sessionListViewModel,
             settingsViewModel: d.settingsViewModel, settingsStore: d.settingsStore, appearanceStore: d.appearanceStore,
             fontScaleStore: d.fontScaleStore, hudVisibilityStore: d.hudVisibilityStore, updaterController: d.updaterController,
             pluginReloadController: d.pluginReloadController, agentClient: d.agentClient, navigator: d.navigator,
-            modalHost: PickyHubModalHost(), statisticsStore: d.statisticsStore, quickStartLauncher: d.quickStartLauncher,
+            modalHost: PickyHubModalHost(), statisticsStore: d.statisticsStore, presentSessionInHUD: d.presentSessionInHUD,
             pluginCatalog: catalog, remoteAccess: d.remoteAccess)
     }
 
@@ -131,6 +133,10 @@ extension IntermediateGuides {
     static var plInstallButton: CGPoint {
         CGPoint(x: 736, y: PickyHubTheme.Layout.defaultWindowSize.height / 2 + (StageLang.isEnglish ? 128 : 120))
     }
+
+    /// Where the Hub window sits on the desktop, and the shadow margin around its layer.
+    static let hubWindowOrigin = CGPoint(x: 290, y: 100)
+    static let hubPad: CGFloat = 24
 
     private static func hubPoint(_ p: CGPoint) -> CGPoint { CGPoint(x: hubWindowOrigin.x + p.x, y: hubWindowOrigin.y + p.y) }
     private static var hubLayerOrigin: CGPoint { CGPoint(x: hubWindowOrigin.x - hubPad, y: hubWindowOrigin.y - hubPad) }

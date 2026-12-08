@@ -287,42 +287,6 @@ struct PickyHubRenderGalleryTests {
         #expect(unstyled.runs.allSatisfy { $0.font == nil }, "Hub fonts must not leak through the shared Markdown cache")
     }
 
-    @Test func resumeCardHasOneContinueActionAndKeepsUnconfirmedDeliveryWarning() throws {
-        let workflow = try #require(PickyHubQuickStartWorkflow.all.first)
-        let output = (try? String(contentsOf: Self.outputRequestFile, encoding: .utf8))?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
-            // An unconfirmed first instruction keeps its recovery warning in the shipped copy.
-            let warning = L10n.t("hub.quickStart.resume.pending")
-            #expect(warning.contains("The first instruction has not been confirmed."), "Do not delete the recovery warning: \(warning)")
-            #expect(warning.contains("check before sending again"), "Keep the recovery action in the warning: \(warning)")
-            for appearance in [Appearance.light, .dark] {
-                let record = PickyHubQuickStartRecord(
-                    workflowID: workflow.id, sessionID: "typography-resume", cwd: "/tmp/project",
-                    startedAt: Date(timeIntervalSince1970: 1_784_000_000), deliveryState: .deliveryUnknown
-                )
-                let size = CGSize(width: 540, height: 280)
-                let root = PickyHubQuickStartResumeCard(workflow: workflow, record: record, action: {})
-                    .environment(\.pickyAppFontScale, 1.3)
-                    .environment(\.pickyHubTypographyEnabled, true)
-                    .environment(\.locale, Locale(identifier: "en_US"))
-                    .padding(PickyHubTheme.Spacing.field)
-                    .frame(width: size.width, height: size.height, alignment: .topLeading)
-                    .background(PickyHubTheme.Colors.canvas)
-                    .preferredColorScheme(appearance.colorScheme)
-                let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
-                    root, logicalSize: size, scale: Self.renderScale, appearance: appearance.nsAppearance
-                ))
-                if let output, !output.isEmpty {
-                    let directory = URL(fileURLWithPath: output).appendingPathComponent("typography")
-                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                    let png = try #require(bitmap.representation(using: .png, properties: [:]))
-                    try png.write(to: directory.appendingPathComponent("resume-130-\(appearance.rawValue).png"))
-                }
-            }
-        }
-    }
-
     @Test func fontScaleMenusRetainPercentageOptionsAcrossControlActivation() throws {
         let fixture = try PickyHubRenderGalleryFixture()
         defer { fixture.removeTemporaryState() }
@@ -1274,13 +1238,6 @@ final class PickyHubRenderGalleryFixture {
             defaults: defaults,
             installed: PickyHubInstalledResourcesViewModel(client: client, pluginReloadController: pluginReloadController)
         )
-        let quickStartLauncher = PickyHubQuickStartLauncher(
-            sessions: sessionListViewModel,
-            defaultCwd: { "/tmp/hub-gallery" },
-            presentSessionInHUD: { _ in },
-            defaults: defaults,
-            projectionTimeoutNanoseconds: 100_000_000
-        )
         // Remote access renders from a controller with a fake gateway and a fake
         // socket: no Node process, no Tailscale CLI, no listening port. The
         // settings copy in the view model matches what the controller was built
@@ -1341,7 +1298,7 @@ final class PickyHubRenderGalleryFixture {
             navigator: navigator,
             modalHost: PickyHubModalHost(),
             statisticsStore: statisticsStore,
-            quickStartLauncher: quickStartLauncher,
+            presentSessionInHUD: { _ in },
             pluginCatalog: pluginCatalog,
             remoteAccess: remoteAccess
         )

@@ -2526,6 +2526,24 @@ struct PickyCompanionManagerTests {
         #expect(manager.isWaitingForCursorResponse)
     }
 
+    @Test func staleAutocompleteRefusalFromAPickleComposerLeavesTheMainTurnRunning() async throws {
+        let client = FakeVoiceClient()
+        let manager = CompanionManager(agentClient: client, selectionStore: FakeVoiceSelectionStore())
+        manager.noteExternalSubmission(kind: .submitMain, text: "keep working", context: context(source: "cli"))
+        try await waitUntil { manager.isWaitingForCursorResponse }
+
+        let summaryBefore = manager.latestAgentSessionSummary
+        manager.applyAgentEvent(.error(PickyErrorEvent(
+            code: PickySessionListViewModel.staleAutocompleteGenerationCode,
+            message: "Stale autocomplete generation for session pickle-a: expected 4, received 2",
+            commandId: "autocomplete-query-1"
+        )))
+
+        // The refusal is not shown in the cursor bubble and the main turn keeps waiting for its reply.
+        #expect(manager.latestAgentSessionSummary == summaryBefore)
+        #expect(manager.isWaitingForCursorResponse)
+    }
+
     @Test func cancellationErrorBroadcastAfterWaiterResolutionKeepsTheTurnRetryable() async throws {
         let client = FakeVoiceClient()
         let rejection = PickyErrorEvent(code: "disconnected", message: "picky-agentd disconnected", commandId: nil)

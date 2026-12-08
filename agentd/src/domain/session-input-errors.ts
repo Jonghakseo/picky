@@ -42,6 +42,19 @@ export class NothingToStopError extends Error {
   }
 }
 
+/**
+ * An autocomplete query or apply that carried an older generation than the session's current one. Every rebind of the
+ * Pi session (a `/new`, a session switch inside Pi) starts a new generation without telling the composer, so the code
+ * lets the composer fetch the current capabilities and ask again instead of showing no suggestions.
+ */
+export class StaleAutocompleteGenerationError extends Error {
+  readonly code = "stale_autocomplete_generation";
+  constructor(sessionId: string, expected: number, received: number) {
+    super(`Stale autocomplete generation for session ${sessionId}: expected ${expected}, received ${received}`);
+    this.name = "StaleAutocompleteGenerationError";
+  }
+}
+
 /** An answer to a question that died with the child daemon that asked it. The Pickle asks again when it continues. */
 export class ExtensionUiQuestionExpired extends Error {
   readonly code = "extension_ui_expired";

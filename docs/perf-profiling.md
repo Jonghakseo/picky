@@ -732,9 +732,9 @@ counts above → 0. The time no longer grows with the text (4,000 characters:
   again on every SwiftUI update (3.7 ms per set for 1,974 characters).
 - `PickyHubModalOverlay` draws the dialog as an overlay of the window's
   content, so the window's sizing passes no longer reach it
-  (`PickyHubModalTests.dialogIsBuiltOnceHoweverOftenItsContentChanges`). In a
-  window too short for the dialog the scrolling copy is the one on screen and
-  stays: 0 text boxes built per keystroke.
+  (`PickyHubModalTests.dialogIsBuiltOnceHoweverOftenItsContentChanges`). The
+  dialog exists once, inside one scroll view (`PickyHubModalBody`), whether or
+  not it fits the window: 0 text boxes built per keystroke.
 - A probe of a Hub dialog must mount the root with a minimum size in a hosting
   view with the default sizing options. With a fixed-size root the same sheet
   measured 4 ms per keystroke before the fix and showed nothing.

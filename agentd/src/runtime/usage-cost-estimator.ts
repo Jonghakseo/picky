@@ -4,7 +4,8 @@ import type { UsageCostEstimator } from "../domain/pickle-statistics.js";
 
 /**
  * Prices usage that recorded no cost at the API list price of Pi's built-in model table, with Pi's own formula
- * (tiers by request size, cache reads and writes). A model Pi does not know, such as a custom provider's, has no price.
+ * (tiers by request size, cache reads and writes). A summed sample (a day of history) is priced without the
+ * request-size tiers, which describe one reply; the base rate is the lowest, so the estimate does not run high. A model Pi does not know, such as a custom provider's, has no price.
  * Used for history and journals written before costs were kept; replies Pi priced keep the cost Pi recorded.
  */
 export const estimateUsageCostUsd: UsageCostEstimator = (usage) => {
@@ -23,6 +24,7 @@ export const estimateUsageCostUsd: UsageCostEstimator = (usage) => {
     totalTokens: usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
   };
-  const total = calculateCost(model, piUsage).total;
+  const priced = usage.summed ? { ...model, cost: { ...model.cost, tiers: undefined } } : model;
+  const total = calculateCost(priced, piUsage).total;
   return Number.isFinite(total) && total >= 0 ? total : undefined;
 };

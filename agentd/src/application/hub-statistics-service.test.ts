@@ -256,6 +256,8 @@ describe("HubStatisticsService", () => {
         JSON.stringify(assistantEntry("unpriced", { usage: { input: 30, output: 0, cacheRead: 0, cacheWrite: 0 } })),
         // A model without a known price adds tokens and no cost.
         JSON.stringify(assistantEntry("unknown", { model: "custom", usage: { input: 5, output: 0, cacheRead: 0, cacheWrite: 0 } })),
+        // Pi records a total of 0 for a model it has no price for; that is no price, not a free reply.
+        JSON.stringify(assistantEntry("unknown-zero", { model: "custom", usage: { input: 5, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } } })),
       ].join("\n"));
       await mkdir(join(root, "Statistics", "pi-usage-cache", "v1"), { recursive: true });
       await writeFile(join(root, "Statistics", "history.json"), JSON.stringify({

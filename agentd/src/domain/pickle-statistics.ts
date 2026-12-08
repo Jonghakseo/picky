@@ -118,6 +118,11 @@ export interface UsageCostInput {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /**
+   * Set for a sample that sums many replies (a day of history). Request-size price tiers describe one reply,
+   * so such a sample is priced at the base rate instead of the tier its summed tokens would reach.
+   */
+  summed?: true;
 }
 
 /** US dollars at the model's API list price, or `undefined` for a model whose price is unknown. */
@@ -267,6 +272,7 @@ export function withEstimatedCost<T extends PickleUsageSample>(sample: T, estima
     outputTokens: sample.outputTokens,
     cacheReadTokens: sample.cacheReadTokens ?? sample.cacheTokens,
     cacheWriteTokens: sample.cacheWriteTokens ?? 0,
+    summed: true,
   });
   return costUsd === undefined ? sample : { ...sample, costUsd };
 }

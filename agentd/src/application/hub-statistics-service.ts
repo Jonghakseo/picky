@@ -801,25 +801,34 @@ function usageEntryFields(
   model: string,
   usage: Record<string, unknown>,
 ): PiUsageEntry {
-  const costUsd = recordedCostUsd(usage.cost);
+  const tokens = {
+    inputTokens: numberValue(usage.input),
+    outputTokens: numberValue(usage.output),
+    cacheReadTokens: numberValue(usage.cacheRead),
+    cacheWriteTokens: numberValue(usage.cacheWrite),
+  };
+  const costUsd = recordedCostUsd(usage.cost, tokens.inputTokens + tokens.outputTokens + tokens.cacheReadTokens + tokens.cacheWriteTokens);
   return {
     messageId,
     timestamp,
     provider,
     model,
-    inputTokens: numberValue(usage.input),
-    outputTokens: numberValue(usage.output),
-    cacheReadTokens: numberValue(usage.cacheRead),
-    cacheWriteTokens: numberValue(usage.cacheWrite),
+    ...tokens,
     ...(costUsd === undefined ? {} : { costUsd }),
   };
 }
 
-/** Pi's `usage.cost.total`, in US dollars. A missing, negative, or non-numeric total counts as unrecorded. */
-function recordedCostUsd(cost: unknown): number | undefined {
+/**
+ * Pi's `usage.cost.total`, in US dollars. A missing, negative, or non-numeric total counts as unrecorded, and so does
+ * 0 for a reply that spent tokens: Pi writes 0 for a model it has no price for (a custom or local provider), which
+ * means "unknown", not "free". Such a reply goes to the list-price estimate, which leaves it out when the price is
+ * unknown there too.
+ */
+function recordedCostUsd(cost: unknown, tokens: number): number | undefined {
   if (!isRecord(cost)) return undefined;
   const total = cost.total;
-  return typeof total === "number" && Number.isFinite(total) && total >= 0 ? total : undefined;
+  if (typeof total !== "number" || !Number.isFinite(total) || total < 0) return undefined;
+  return total === 0 && tokens > 0 ? undefined : total;
 }
 
 async function directoryEntries(directory: string): Promise<Dirent<string>[]> {

@@ -261,11 +261,13 @@ struct PickyVaultRenderGalleryTests {
         }
         /// The dialog as the Hub's modal host lays it out in a window of `height`: as is when it fits, scrolling when it does not.
         func fitted<Content: View>(_ content: Content, height: CGFloat) -> AnyView {
-            dialog(ViewThatFits(in: .vertical) {
-                content
-                ScrollView { content }
-            }
-            .frame(maxHeight: height))
+            dialog(PickyHubModalBody { content }.frame(maxHeight: height))
+        }
+        /// The dialog presented by the Hub's modal host over a window of `height`, backdrop included.
+        func modal<Content: View>(_ content: Content, width: CGFloat = 1020, height: CGFloat) -> AnyView {
+            let host = PickyHubModalHost()
+            host.present(width: 560, accessibilityLabel: "Vault") { content }
+            return AnyView(PickyHubModalOverlay(host: host) { PickyHubTheme.Colors.canvas }.frame(width: width, height: height))
         }
         func strip<Content: View>(_ line: String, @ViewBuilder _ content: () -> Content) -> AnyView {
             let built = content()
@@ -360,6 +362,11 @@ struct PickyVaultRenderGalleryTests {
             Scene(name: "dialog-edit-login", width: 560) { dialog(PickyHubVaultDetailDialog(store: detailStore, itemID: "aws", onClose: {}, startsEditing: true)) },
             Scene(name: "dialog-edit-no-destination", width: 560) { dialog(PickyHubVaultDetailDialog(store: detailStore, itemID: "eleven", onClose: {}, startsEditing: true)) },
             Scene(name: "dialog-edit-tall-window", width: 560) { fitted(PickyHubVaultDetailDialog(store: detailStore, itemID: "eleven", onClose: {}, startsEditing: true), height: 760) },
+            Scene(name: "modal-edit-tall-window", width: 1020) { modal(PickyHubVaultDetailDialog(store: detailStore, itemID: "eleven", onClose: {}, startsEditing: true), height: 900) },
+            Scene(name: "modal-detail-short-window", width: 1020) { modal(detailWithUses, height: 560) },
+            Scene(name: "modal-edit-login", width: 1020) { modal(PickyHubVaultDetailDialog(store: detailStore, itemID: "aws", onClose: {}, startsEditing: true), height: 900) },
+            Scene(name: "modal-edit-narrow-window", width: 760) { modal(PickyHubVaultDetailDialog(store: detailStore, itemID: "eleven", onClose: {}, startsEditing: true), width: 760, height: 560) },
+            Scene(name: "modal-add-token", width: 1020) { modal(PickyHubVaultAddDialog(store: populated, startsAs: .token, onClose: {}), height: 900) },
             Scene(name: "approval-command", width: PickyHUDDockLayout.detailWidth, backdrop: .hud) {
                 strip("ElevenLabs로 나레이션을 만들게요.") {
                     PickyQuestionBubbleView(request: commandCard, cancelledAt: nil, isActiveRequest: true, commands: commands, draftStore: PickyQuestionDraftStore())

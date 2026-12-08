@@ -166,7 +166,6 @@ struct PickyHubVaultLinesField: View {
             .foregroundColor(PickyHubTheme.Colors.textPrimary)
             .focused($isFocused)
             .frame(minHeight: minHeight, maxHeight: maxHeight)
-            .fixedSize(horizontal: false, vertical: !fillsSpareHeight)
             .onAppear { if focusesOnAppear { isFocused = true } }
             .overlay(alignment: .topLeading) {
                 if text.isEmpty {
@@ -179,6 +178,10 @@ struct PickyHubVaultLinesField: View {
             }
             .accessibilityLabel(Text(verbatim: accessibilityLabel))
             .pickyHubInputChrome(isFocused: isFocused, isInvalid: isInvalid, isMultiline: true)
+            // The chrome's frame has only a lower bound, so offered less height than the editor needs it takes the offer and the
+            // editor spills out of it: in the Hub's modal the Vault edit form's first box came out one control high, with its
+            // placeholder and text over the label above it, while the note box took the rest. Each box keeps its own height.
+            .fixedSize(horizontal: false, vertical: !fillsSpareHeight)
     }
 }
 

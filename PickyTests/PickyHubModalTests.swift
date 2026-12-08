@@ -96,6 +96,70 @@ struct PickyHubModalTests {
         #expect(counter.made == 1)
     }
 
+    /// The Vault detail dialog is taller than the window and scrolls; its edit form is short. Opening the form has to leave a dialog
+    /// of the form's height in the middle of the window, not a window-high box with the form at its top and empty space below.
+    @Test func dialogThatBecomesShorterIsDrawnAtItsNewHeight() throws {
+        final class Handle {
+            var shrink: (() -> Void)?
+            weak var marker: NSView?
+        }
+        struct Marker: NSViewRepresentable {
+            let handle: Handle
+            func makeNSView(context: Context) -> NSView {
+                let view = NSView()
+                handle.marker = view
+                return view
+            }
+            func updateNSView(_ view: NSView, context: Context) { handle.marker = view }
+        }
+        struct Dialog: View {
+            let handle: Handle
+            @State private var isTall = true
+            var body: some View {
+                VStack(spacing: 0) {
+                    Marker(handle: handle).frame(height: 40)
+                    Color.clear.frame(height: isTall ? 2_000 : 100)
+                }
+                .onAppear { handle.shrink = { isTall = false } }
+            }
+        }
+        let modalHost = PickyHubModalHost()
+        let handle = Handle()
+        let windowHeight: CGFloat = 900
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1020, height: windowHeight), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: PickyHubModalOverlay(host: modalHost) { Color.clear })
+        host.frame = window.contentView!.bounds
+        host.autoresizingMask = [.width, .height]
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        func settle() {
+            for _ in 0..<5 {
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+                window.updateConstraintsIfNeeded()
+                window.layoutIfNeeded()
+            }
+        }
+        func markerTop() throws -> CGFloat {
+            let marker = try #require(handle.marker)
+            return windowHeight - marker.convert(marker.bounds, to: nil).maxY
+        }
+        modalHost.present(width: 400, accessibilityLabel: "Dialog") { Dialog(handle: handle) }
+        settle()
+        // Too tall for the window: the dialog fills it and its top sits near the window's top.
+        #expect(try markerTop() < 100)
+
+        let shrink = try #require(handle.shrink)
+        shrink()
+        settle()
+        // 140 points of dialog, centered in 900.
+        #expect(abs(try markerTop() - (windowHeight - 140) / 2) < 2)
+    }
+
     @Test func dismissalCompletesOnceWithoutAViewLifecycleCallback() async {
         let host = PickyHubModalHost()
         var restorations = 0

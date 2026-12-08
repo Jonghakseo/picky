@@ -228,12 +228,16 @@ struct PickyScheduledMessagesPresentation: Equatable {
         calendar: Calendar = .current,
         locale: Locale = LocaleManager.nonisolatedEffectiveLocale
     ) -> String {
-        let time = dueAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
+        // Written in the calendar's time zone, the same one that decides whether it is the same day.
+        let time = dueAt.formatted(
+            Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        )
         guard !calendar.isDate(dueAt, inSameDayAs: now) else { return time }
         // Month/day/weekday only: the year never helps for a send time the user
         // just picked, and it pushes the row into truncation.
         let day = dueAt.formatted(
-            Date.FormatStyle().locale(locale).month(.abbreviated).day().weekday(.abbreviated)
+            Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+                .month(.abbreviated).day().weekday(.abbreviated)
         )
         return "\(day) \(time)"
     }

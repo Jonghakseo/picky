@@ -118,6 +118,21 @@ struct PickyScheduledMessagesPresentationTests {
         )))
     }
 
+    /// The time and the date are written in the calendar's zone, the zone that decides whether the send
+    /// is on the same day, not in the zone of the Mac running the test.
+    @Test func absoluteDetailWritesTheTimeInTheCalendarsTimeZone() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let locale = Locale(identifier: "en_US")
+        // now is Mon 2026-09-21 14:13 UTC.
+        #expect(PickyScheduledMessagesPresentation.absoluteDetail(
+            for: now.addingTimeInterval(300), now: now, calendar: calendar, locale: locale
+        ) == "2:18\u{202F}PM")
+        #expect(PickyScheduledMessagesPresentation.absoluteDetail(
+            for: now.addingTimeInterval(2 * 86_400), now: now, calendar: calendar, locale: locale
+        ) == "Wed, Sep 23 2:13\u{202F}PM")
+    }
+
     @Test func followUpRowsShowTheUserInstructionWithoutThePromptEnvelope() {
         let envelope = """
         # Picky follow-up

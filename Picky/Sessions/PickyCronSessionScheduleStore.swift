@@ -198,7 +198,10 @@ struct PickySessionNextSchedule: Equatable {
         let seconds = date.timeIntervalSince(now)
         if seconds < 60 { return L10n.t("dock.schedule.soon") }
         if seconds < 3600 { return L10n.t("dock.schedule.minutes", Int64(seconds / 60)) }
-        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
+        // The clock time is written in the calendar's time zone, the same one that decides "today" and "tomorrow".
+        let time = date.formatted(
+            Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        )
         if calendar.isDate(date, inSameDayAs: now) { return time }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
             return L10n.t("dock.schedule.tomorrow", time)

@@ -23,7 +23,7 @@ struct PickyThemeImage {
         if let symbol = source.symbol {
             image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         } else {
-            image = source.file.flatMap(PickyThemeImageLibrary.storedImage(atPath:))
+            image = source.file.flatMap { PickyThemeImageLibrary.storedImage(atPath: $0) }
         }
         return image.map { Self(image: $0, rendering: source.rendering) }
     }
@@ -95,7 +95,7 @@ struct PickyThemeImageLibrary {
 
     /// Deletes the stored copies `document` does not use. Only files in this library are ever removed.
     func removeUnreferenced(by document: PickyThemeDocument?) throws {
-        let retained = Set((document?.images.values.compactMap(\.file) ?? []).map(Self.resolved))
+        let retained = Set((document?.images.values.compactMap(\.file) ?? []).map { Self.resolved($0) })
         guard FileManager.default.fileExists(atPath: root.path) else { return }
         for file in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isRegularFileKey]) {
             guard !retained.contains(Self.resolved(file.path)),

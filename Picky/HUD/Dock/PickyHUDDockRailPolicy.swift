@@ -455,7 +455,7 @@ enum PickyHUDDockDragGeometry {
         }
     }
 
-    static func axisDelta(_ translation: CGSize, orientation: PickyHUDDockOrientation) -> CGFloat {
+    nonisolated static func axisDelta(_ translation: CGSize, orientation: PickyHUDDockOrientation) -> CGFloat {
         switch orientation {
         case .horizontal: translation.width
         case .vertical: translation.height
@@ -486,7 +486,7 @@ enum PickyHUDDockDragGeometry {
     /// Compensates for a reordered item's new Stack-assigned home in the same
     /// layout pass, keeping its visual center under the cursor without waiting
     /// for a geometry preference to publish on a later pass.
-    static func cursorLockedOffset(
+    nonisolated static func cursorLockedOffset(
         translation: CGSize,
         dragStartCenter: CGFloat,
         currentHomeCenter: CGFloat,

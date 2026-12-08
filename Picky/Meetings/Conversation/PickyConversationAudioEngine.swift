@@ -196,6 +196,8 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
     /// Plays `buffer` after what is already queued. `onPlayed` runs once it was heard, never for a buffer dropped by
     /// `interrupt()` or by a restart after a device change (that one calls `Hooks.playbackDropped`). Called from any thread.
     func schedule(_ buffer: AVAudioPCMBuffer, onPlayed: @escaping @Sendable () -> Void) {
+        // Each buffer is freshly made and never touched again by its producer: ownership moves to `queue`.
+        nonisolated(unsafe) let buffer = buffer
         queue.async { [self] in
             guard engine != nil, let converted = convertForPlayer(buffer) else {
                 onPlayed()
@@ -203,9 +205,11 @@ nonisolated final class PickyConversationAudioEngine: @unchecked Sendable {
             }
             let epoch = scheduleEpoch
             unplayed += 1
-            player.scheduleBuffer(converted, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-                self?.queue.async {
-                    guard let self, epoch == self.scheduleEpoch else { return }
+            // The handler holds the engine until it has run. It always did: the implicit `self` of
+            // `unplayed` used to capture the engine strongly here, next to a `[weak self]` that never went nil.
+            player.scheduleBuffer(converted, completionCallbackType: .dataPlayedBack) { [self] _ in
+                queue.async { [self] in
+                    guard epoch == scheduleEpoch else { return }
                     unplayed -= 1
                     onPlayed()
                 }

@@ -38,14 +38,14 @@ struct PickyAvailablePackageUpdates: Equatable, Sendable {
 }
 
 /// Another installed tool or skill with the same name as one a curated package provides.
-struct PickyPackageConflict: Decodable, Equatable, Hashable {
+struct PickyPackageConflict: Decodable, nonisolated Equatable, Hashable {
     enum Kind: String, Decodable, Equatable, Hashable {
         case tool
         case skill
     }
 
     /// How the other copy can be removed, decided by agentd from Pi's resource metadata.
-    enum Removal: Decodable, Equatable, Hashable {
+    enum Removal: Decodable, nonisolated Equatable, Hashable {
         /// Another user-scope Pi package; remove it with the package manager.
         case package(source: String)
         /// An auto-discovered local folder or file directly under a Pi resource root.

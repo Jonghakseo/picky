@@ -98,7 +98,7 @@ final class PickyConversationAttachmentThumbnailLoader {
             defer { self?.inFlightTasks[key] = nil }
 
             let decodeTask = Task.detached(priority: .utility) { [standardizedURL] in
-                PickyPerf.interval("attachment_thumbnail_decode") {
+                await PickyPerf.interval("attachment_thumbnail_decode") {
                     Self.decodeCGImage(for: standardizedURL)
                 }
             }

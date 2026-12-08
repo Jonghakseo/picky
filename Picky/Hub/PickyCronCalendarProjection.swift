@@ -105,7 +105,7 @@ enum PickyCronCalendarProjection {
                 heads.remove(at: index)
             }
         }
-        return .init(occurrences: entries.sorted(by: precedes), truncated: truncated || !heads.isEmpty, unsupportedJobIDs: unsupported)
+        return .init(occurrences: entries.sorted { precedes($0, $1) }, truncated: truncated || !heads.isEmpty, unsupportedJobIDs: unsupported)
     }
 
     private static func precedes(_ lhs: PickyCronCalendarOccurrence, _ rhs: PickyCronCalendarOccurrence) -> Bool {

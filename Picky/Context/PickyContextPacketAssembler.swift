@@ -114,7 +114,7 @@ struct PickyContextPacketAssembler {
         let activeApp = appProvider.activeApplicationContext()
         let activeWindow = windowProvider.activeWindowContext()
         let fallbackBrowser = advancedBrowserProvider == nil ? browserProvider.browserContext() : nil
-        async let advancedBrowserResult: PickyContextCaptureResult<PickyBrowserContext>? = {
+        async let advancedBrowserResult: PickyContextCaptureResult<PickyBrowserContext>? = { [advancedBrowserProvider] in
             guard let advancedBrowserProvider else { return nil }
             return await advancedBrowserProvider.browserContextResult()
         }()

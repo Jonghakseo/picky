@@ -73,7 +73,7 @@ final class PickyInboxStore: ObservableObject {
     private var quietCommands: Set<String> = []
     private var removalTask: Task<Void, Never>?
     /// The last command handed to the connection: commands go out one after the other, in the order they were made.
-    private var sendTail: Task<Void, Never> = Task {}
+    private var sendTail: Task<Void, Never> = Task { @MainActor in }
 
     private var observation: Task<Void, Never>?
 

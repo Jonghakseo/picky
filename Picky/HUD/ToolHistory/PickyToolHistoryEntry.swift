@@ -411,7 +411,7 @@ enum PickyToolHistoryRenderer {
 
     private static func todoDetail(args: [String: Any]) -> PickyToolHistoryDetail? {
         if let todos = args["todos"] as? [[String: Any]] {
-            let items = todos.compactMap(todoReplacementItem)
+            let items = todos.compactMap { todoReplacementItem($0) }
             guard items.count == todos.count else { return nil }
             return .todo(summary: "replace · \(items.count) tasks", items: items)
         }
@@ -422,8 +422,8 @@ enum PickyToolHistoryRenderer {
         let remove = args["remove"] as? [String] ?? []
         guard !set.isEmpty || !add.isEmpty || !remove.isEmpty else { return nil }
 
-        let setItems = set.compactMap(todoPatchSetItem)
-        let addItems = add.compactMap(todoAddedItem)
+        let setItems = set.compactMap { todoPatchSetItem($0) }
+        let addItems = add.compactMap { todoAddedItem($0) }
         guard setItems.count == set.count, addItems.count == add.count,
               remove.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
         else { return nil }

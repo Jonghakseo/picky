@@ -14,7 +14,7 @@ enum PickyPluginResourceKind: String, Codable, Equatable, CaseIterable, Sendable
     case skill
 }
 
-struct PickyPluginResource: Decodable, Equatable, Identifiable, Sendable {
+struct PickyPluginResource: Decodable, nonisolated Equatable, Identifiable, Sendable {
     enum Origin: String, Decodable, Equatable, Sendable {
         case package
         case local
@@ -46,7 +46,7 @@ struct PickyPluginResource: Decodable, Equatable, Identifiable, Sendable {
         }
     }
 
-    struct Shadow: Decodable, Equatable, Sendable {
+    struct Shadow: Decodable, nonisolated Equatable, Sendable {
         let name: String
         let path: String
     }

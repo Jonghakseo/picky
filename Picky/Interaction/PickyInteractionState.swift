@@ -88,7 +88,7 @@ struct PickyInteractionState: Equatable, Codable {
     /// nothing; the turn itself still runs and settles normally.
     var dismissedReplyContextIDs: [String]
 
-    init(
+    nonisolated init(
         input: PickyInputPhase = .idle,
         output: PickyOutputPhase = .idle,
         pointer: PickyPointerPhase = .idle,
@@ -259,7 +259,7 @@ struct PickyQueuedSpeechReply: Equatable, Codable {
     /// How this sentence joins the one before it when the bubble is rebuilt from queued sentences.
     let leadingBreak: PickyNarrationLeadingBreak
 
-    init(
+    nonisolated init(
         contextID: String,
         text: String,
         timerID: UUID,
@@ -299,7 +299,7 @@ struct PickyQueuedSpeechReply: Equatable, Codable {
     }
 }
 
-struct PickyVisualNarrationTurnIdentity: Hashable, Codable {
+nonisolated struct PickyVisualNarrationTurnIdentity: Hashable, Codable {
     let contextId: String
     let generation: Int
     let turnToken: String
@@ -341,7 +341,7 @@ struct PickyVisualNarrationSegmentState: Equatable, Codable, Identifiable {
     var expectedSentenceCount: Int?
 }
 
-struct PickyVisualNarrationSpeechMarker: Equatable, Codable {
+nonisolated struct PickyVisualNarrationSpeechMarker: Equatable, Codable {
     let identity: PickyVisualNarrationSegmentIdentity
     let sentenceIndex: Int
 }
@@ -353,7 +353,7 @@ enum PickyPointerPhase: Equatable, Codable {
     case pointing(PickyPointerTarget)
     case returning(PickyPointerTarget)
 
-    var target: PickyPointerTarget? {
+    nonisolated var target: PickyPointerTarget? {
         switch self {
         case .idle: nil
         case .requested(let target), .navigating(let target), .pointing(let target), .returning(let target): target
@@ -361,7 +361,7 @@ enum PickyPointerPhase: Equatable, Codable {
     }
 }
 
-extension PickyInteractionState {
+nonisolated extension PickyInteractionState {
     /// True while a device control run owns the mascot. Agent pointing, annotation visits, and
     /// narration points skip their mascot visit then; their drawings still render.
     var deviceControlHoldsPointer: Bool { pointer.target?.source == .deviceControl }
@@ -378,7 +378,7 @@ struct PickyTextInputState: Equatable, Codable {
     var contextID: String?
     var source: PickyInteractionSource
 
-    init(text: String, contextID: String? = nil, source: PickyInteractionSource = .text) {
+    nonisolated init(text: String, contextID: String? = nil, source: PickyInteractionSource = .text) {
         self.text = text
         self.contextID = contextID
         self.source = source
@@ -390,14 +390,14 @@ struct PickyVoiceInputState: Equatable, Codable {
     var targetSessionID: String?
     var contextID: String?
 
-    init(transcript: String? = nil, targetSessionID: String? = nil, contextID: String? = nil) {
+    nonisolated init(transcript: String? = nil, targetSessionID: String? = nil, contextID: String? = nil) {
         self.transcript = transcript
         self.targetSessionID = targetSessionID
         self.contextID = contextID
     }
 }
 
-enum PickyContextOwner: Equatable, Codable {
+nonisolated enum PickyContextOwner: Equatable, Codable {
     case text(inputID: UUID)
     case quickInputText(inputID: UUID)
     case voice(inputID: UUID)
@@ -571,7 +571,7 @@ struct PickyPointerTarget: Equatable, Codable, Identifiable {
     /// Keeps a final annotation target hovering until its streaming turn settles.
     let parksAtTarget: Bool
 
-    init(
+    nonisolated init(
         id: String,
         source: PickyPointerSource = .agent,
         screenLocation: CGPoint,
@@ -608,7 +608,7 @@ struct PickyPointerTarget: Equatable, Codable, Identifiable {
     }
 }
 
-enum PickyPointerSource: String, Equatable, Codable {
+nonisolated enum PickyPointerSource: String, Equatable, Codable {
     case agent
     case system
     /// The mascot's visit to the element a device control run is operating. While one holds
@@ -636,7 +636,7 @@ enum PickyReplySuppressionReason: String, Equatable, Codable {
     case unknown
 }
 
-enum PickyOverlayReason: String, Equatable, Codable, Hashable {
+nonisolated enum PickyOverlayReason: String, Equatable, Codable, Hashable {
     case cursorPreferenceEnabled
     case activeVoiceInput
     case waitingForVoiceResponse

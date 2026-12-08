@@ -13,7 +13,7 @@ import Foundation
 
 struct PickyCuaBrowserOrphanReaper {
     /// Every isolated profile the engine creates lives under this path.
-    static let profileMarker = "/CuaDriver/BrowserProfiles/isolated-"
+    nonisolated static let profileMarker = "/CuaDriver/BrowserProfiles/isolated-"
 
     let recordURL: URL
     var commandLine: (Int) -> String? = Self.commandLine(ofProcess:)

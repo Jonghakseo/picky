@@ -13,7 +13,7 @@ enum PickyExtensionNotifyType: String, Codable, Equatable {
     case error
 }
 
-struct PickyExtensionUiRequest: Codable, Equatable, Identifiable {
+struct PickyExtensionUiRequest: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let sessionId: String
     let method: String
@@ -66,7 +66,7 @@ enum PickyExtensionUiPresentationCode: String, Codable, Equatable {
 }
 
 /// Values the user supplied (a search query, a thread id, recipients, a subject), shown verbatim.
-struct PickyExtensionUiPresentationParams: Codable, Equatable {
+struct PickyExtensionUiPresentationParams: Codable, nonisolated Equatable {
     var query: String? = nil
     var threadId: String? = nil
     var to: String? = nil
@@ -91,7 +91,7 @@ struct PickyExtensionUiPresentationParams: Codable, Equatable {
 /// language: it sends a code plus the user's own values and the app renders the sentence from its
 /// catalog, while the request's English `title` / `description` / option labels stay as the
 /// fallback for older apps.
-struct PickyExtensionUiPresentation: Codable, Equatable {
+struct PickyExtensionUiPresentation: Codable, nonisolated Equatable {
     /// Nil when this build cannot read the presentation (unknown code, or missing or malformed
     /// `params` for a code that needs them); callers then keep the daemon's English text.
     let code: PickyExtensionUiPresentationCode?

@@ -89,9 +89,9 @@ enum PickyCuaEngineParsing {
     /// `get_window_state` with `tree_format: "both"`.
     static func windowState(from result: PickyCuaToolResult) -> PickyCuaWindowState? {
         guard let snapshotID = result.string("snapshot_id") else { return nil }
-        var elements = (result.structured["elements"]?.arrayValue ?? []).compactMap(axElement)
+        var elements = (result.structured["elements"]?.arrayValue ?? []).compactMap { axElement($0) }
         let markdown = result.string("tree_markdown")
-        let textRows = markdown.map(textRows(fromTreeMarkdown:)) ?? []
+        let textRows = markdown.map { textRows(fromTreeMarkdown: $0) } ?? []
         // Each text goes to the numbered row that holds it, so a row can be named by what it shows.
         let indexByRow = Dictionary(elements.enumerated().map { ($1.row, $0) }, uniquingKeysWith: { first, _ in first })
         for text in textRows {
@@ -104,7 +104,7 @@ enum PickyCuaEngineParsing {
             truncated: result.bool("truncated") ?? false,
             title: result.string("window_title"),
             degradedReason: result.string("degraded_reason"),
-            contentSignature: markdown.map(contentSignature(fromTreeMarkdown:)),
+            contentSignature: markdown.map { contentSignature(fromTreeMarkdown: $0) },
             textRows: textRows
         )
     }

@@ -24,14 +24,14 @@ enum PickyFeedbackConfiguration {
     /// Destination channel ID. Loaded from `PickyFeedbackSecrets.json` inside
     /// the app bundle, populated at package time from the
     /// `PICKY_SLACK_CHANNEL_ID` environment variable.
-    static var channelID: String {
+    nonisolated static var channelID: String {
         Self.loadedSecrets.slackChannelID
     }
 
     /// Bot User OAuth Token (xoxb-…). Loaded from `PickyFeedbackSecrets.json`
     /// inside the app bundle, populated at package time from the
     /// `PICKY_SLACK_BOT_TOKEN` environment variable.
-    static var botToken: String {
+    nonisolated static var botToken: String {
         Self.loadedSecrets.slackBotToken
     }
 
@@ -40,7 +40,7 @@ enum PickyFeedbackConfiguration {
             && !channelID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private static let loadedSecrets: (slackBotToken: String, slackChannelID: String) = {
+    nonisolated private static let loadedSecrets: (slackBotToken: String, slackChannelID: String) = {
         guard let path = Bundle.main.path(forResource: "PickyFeedbackSecrets", ofType: "json"),
               let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]

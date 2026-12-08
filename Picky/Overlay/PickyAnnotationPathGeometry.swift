@@ -21,7 +21,7 @@ enum PickyAgentAnnotationPathCommand: Equatable, Codable {
     }
 }
 
-enum PickyAnnotationPathGeometry {
+nonisolated enum PickyAnnotationPathGeometry {
     static let samplesPerCubic = 16
 
     /// Includes control points, so the returned rectangle conservatively contains

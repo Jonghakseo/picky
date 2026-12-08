@@ -486,7 +486,7 @@ struct PickyHubCalendarItemDetail: View {
             names = item.googleEvent?.guests.map(\.name) ?? []
         }
         guard !names.isEmpty else { return "" }
-        let readable = names.map(PickyCalendarItems.guestName)
+        let readable = names.map { PickyCalendarItems.guestName($0) }
         let shown = readable.prefix(4).joined(separator: ", ")
         return readable.count > 4 ? L10n.t("hub.calendar.item.guestsMore", shown, Int64(readable.count - 4)) : shown
     }

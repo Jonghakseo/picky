@@ -52,7 +52,7 @@ final class PickyPickleFoldersHostCoordinator {
     private var seedAttemptedOnThisConnection = false
     private var lastMirrored: PickyPickleFoldersCopy?
     /// The last command handed to the connection: commands go out one after the other, in the order they were made.
-    private var sendTail: Task<Void, Never> = Task {}
+    private var sendTail: Task<Void, Never> = Task { @MainActor in }
 
     init(store: PickyRecentPickleFolderStoring, environment: Environment) {
         let copy = store.loadCopy()

@@ -45,7 +45,7 @@ enum PickyResponseReadingHighlight {
         let current = keyCharacters(of: reading.current)
         guard !current.isEmpty, current.count < keys.count else { return nil }
 
-        let upcoming = reading.upcoming.map(keyCharacters(of:))
+        let upcoming = reading.upcoming.map { keyCharacters(of: $0) }
         var start: Int?
         // Fewer following sentences each round: the bubble cuts long replies, and the
         // final reply can hold text between two sentences that speech skips (a table).
@@ -73,7 +73,7 @@ enum PickyResponseReadingHighlight {
     }
 
     private static func keyCharacters(of source: String) -> [Character] {
-        PickyBubbleMarkdown.displayString(for: source).filter(isKey)
+        PickyBubbleMarkdown.displayString(for: source).filter { isKey($0) }
     }
 
     private static func isKey(_ character: Character) -> Bool {

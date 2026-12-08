@@ -32,7 +32,7 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
     /// The meeting the user asks about. Only the id and title travel: the agent reads the meeting with `picky meeting-show`.
     let meeting: PickyMeetingReference?
 
-    init(
+    nonisolated init(
         id: String,
         source: String,
         capturedAt: Date,
@@ -293,7 +293,7 @@ struct PickyScreenContext: Equatable {
     }
 }
 
-struct PickyCGPoint: Codable, Equatable {
+nonisolated struct PickyCGPoint: Codable, Equatable {
     let x: Double
     let y: Double
 
@@ -308,7 +308,7 @@ struct PickyCGPoint: Codable, Equatable {
     }
 }
 
-struct PickyCGRect: Codable, Equatable {
+nonisolated struct PickyCGRect: Codable, Equatable {
     let x: Double
     let y: Double
     let width: Double

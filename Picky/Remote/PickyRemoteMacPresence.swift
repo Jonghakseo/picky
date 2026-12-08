@@ -24,14 +24,14 @@ struct PickyRemoteMacPresence: Equatable, Sendable {
         .object(["idleSeconds": .number(idleSeconds), "locked": .bool(locked)])
     }
 
-    static func current() -> PickyRemoteMacPresence {
+    nonisolated static func current() -> PickyRemoteMacPresence {
         // kCGAnyInputEventType: keyboard, mouse and tablet input, not app-defined events.
         let anyInput = CGEventType(rawValue: ~0)!
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
         return PickyRemoteMacPresence(idleSeconds: idle.isFinite ? max(0, idle) : 0, locked: nobodyCanSeeTheScreen())
     }
 
-    private static func nobodyCanSeeTheScreen() -> Bool {
+    nonisolated private static func nobodyCanSeeTheScreen() -> Bool {
         if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return true }
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
         if (session["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue == true { return true }

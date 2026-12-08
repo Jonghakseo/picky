@@ -351,7 +351,7 @@ enum PickyHubMeetingsPresentation {
     /// The names the speaker menu offers: the attendees other than the user, as their chips read them, without repeats.
     static func voiceNameChoices(_ attendees: [PickyMeetingAttendee]) -> [String] {
         var seen = Set<String>()
-        return attendees.filter { !$0.isSelf }.map(AttendeeDraft.chipLabel).filter { !$0.isEmpty && seen.insert($0).inserted }
+        return attendees.filter { !$0.isSelf }.map { AttendeeDraft.chipLabel($0) }.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     /// The one name a transcriber has on screen (design/proposals/meeting-ux-2026-11.md 0-2): "Apple", "Groq · Fast", "Groq · Accurate",

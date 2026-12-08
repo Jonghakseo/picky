@@ -45,9 +45,9 @@ enum PickyToolDescriptorRegistry {
             return .init(displayName: name, glyph: .web, summary: listSummary(args, single: "query", list: "queries"))
         case "fetch_content":
             let url = listSummary(args, single: "url", list: "urls")
-            return .init(displayName: name, glyph: .web, summary: url.map(stripScheme))
+            return .init(displayName: name, glyph: .web, summary: url.map { stripScheme($0) })
         case "get_search_content":
-            let value = args.string("query") ?? args.string("url").map(stripScheme) ?? args.string("responseId")
+            let value = args.string("query") ?? args.string("url").map { stripScheme($0) } ?? args.string("responseId")
             return .init(displayName: name, glyph: .web, summary: value)
         case "recall", "memory_recall":
             return .init(displayName: name, glyph: .memory, summary: args.string("query") ?? args.string("id"))

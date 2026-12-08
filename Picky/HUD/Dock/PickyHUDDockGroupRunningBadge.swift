@@ -75,7 +75,7 @@ struct PickyOpticallyCenteredGlyphs: Shape {
         return Path(glyphs).offsetBy(dx: rect.midX, dy: rect.midY)
     }
 
-    private struct Key: Hashable {
+    private nonisolated struct Key: Hashable {
         let string: String
         let pointSize: CGFloat
     }

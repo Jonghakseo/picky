@@ -67,7 +67,7 @@ final class PickyDockLayoutHostCoordinator {
     private var seedAttemptedOnThisConnection = false
     /// The last command handed to the connection. Commands go out one after the other in the order they were made, so
     /// the Host applies them in that order too (a rename and the color change after it).
-    private var sendTail: Task<Void, Never> = Task {}
+    private var sendTail: Task<Void, Never> = Task { @MainActor in }
 
     init(store: PickyDockLayoutStoring, environment: Environment) {
         let copy = store.loadCopy()

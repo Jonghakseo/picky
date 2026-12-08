@@ -29,7 +29,7 @@ struct PickyHubMemorySection: View {
 
     @ViewBuilder private var content: some View {
         PickyHubMemoryDreamingCard(model: dreaming, onReview: presentReview, onShowApplied: presentApplied, lockedMemoryCount: model.lockedMemoryCount, onShowRules: presentRules)
-            .task {
+            .task { [model] in
                 dreaming.onMemoriesChanged = { [weak model] in await model?.refresh() }
                 dreaming.currentEntry = { [weak model] in model?.entry(withID: $0) }
                 await dreaming.observe()

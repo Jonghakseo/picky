@@ -467,7 +467,7 @@ final class PickyAnnotationSceneMonitor {
             let regions = target.normalizedRegions
             let comparisonStartedAt = CFAbsoluteTimeGetCurrent()
             let result = await Task.detached(priority: .utility) {
-                PickyPerf.interval("annotation_scene_compare") {
+                await PickyPerf.interval("annotation_scene_compare") {
                     let current = PickyAnnotationSceneVisualPolicy.ignoringPickyChrome(
                         current: captured,
                         baseline: baselineFingerprint,
@@ -936,23 +936,23 @@ final class PickyAnnotationSceneMonitor {
                       let monitor = context.monitor,
                       monitor.session?.identity == context.identity else { return }
                 switch name {
-                case kAXFocusedWindowChangedNotification as String:
+                case kAXFocusedWindowChangedNotification:
                     monitor.handleAccessibilityWindowChange(
                         identity: context.identity,
                         refreshObservedWindow: true
                     )
-                case kAXWindowMovedNotification as String,
-                     kAXWindowResizedNotification as String:
+                case kAXWindowMovedNotification,
+                     kAXWindowResizedNotification:
                     monitor.handleAccessibilityWindowChange(
                         identity: context.identity,
                         refreshObservedWindow: false
                     )
-                case kAXTitleChangedNotification as String,
-                     kAXLayoutChangedNotification as String,
-                     kAXValueChangedNotification as String:
+                case kAXTitleChangedNotification,
+                     kAXLayoutChangedNotification,
+                     kAXValueChangedNotification:
                     monitor.verifyRegionsAfterSemanticSignal(identity: context.identity, reason: .window)
-                case kAXWindowMiniaturizedNotification as String,
-                     kAXUIElementDestroyedNotification as String:
+                case kAXWindowMiniaturizedNotification,
+                     kAXUIElementDestroyedNotification:
                     monitor.suspendImmediately(reason: .window)
                 default:
                     break

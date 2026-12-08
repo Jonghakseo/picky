@@ -14,7 +14,7 @@ enum PickyMemoryDreamChangeKind: String, Codable, Equatable {
     case merge, update, add, move, delete, redact
 }
 
-struct PickyMemoryDreamChange: Codable, Equatable, Identifiable {
+struct PickyMemoryDreamChange: Codable, nonisolated Equatable, Identifiable {
     let id: String
     /// Raw string so a newer daemon's kind still decodes; unknown kinds show as an update.
     let kind: String
@@ -48,7 +48,7 @@ struct PickyMemoryDreamChange: Codable, Equatable, Identifiable {
     var changeKind: PickyMemoryDreamChangeKind { PickyMemoryDreamChangeKind(rawValue: kind) ?? .update }
 }
 
-struct PickyMemoryDreamProposal: Codable, Equatable, Identifiable {
+struct PickyMemoryDreamProposal: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let createdAt: String
     let sessionsReviewed: Int
@@ -56,7 +56,7 @@ struct PickyMemoryDreamProposal: Codable, Equatable, Identifiable {
     let changes: [PickyMemoryDreamChange]
 }
 
-struct PickyMemoryDreamLastRun: Codable, Equatable {
+struct PickyMemoryDreamLastRun: Codable, nonisolated Equatable {
     let finishedAt: String
     /// `noChanges`, `proposed`, `autoApplied`, `failed`, or `cancelled`.
     let outcome: String
@@ -78,7 +78,7 @@ struct PickyMemoryDreamRule: Codable, Equatable, Identifiable {
     let origin: String?
 }
 
-struct PickyMemoryDreamUndo: Codable, Equatable {
+struct PickyMemoryDreamUndo: Codable, nonisolated Equatable {
     let backupId: String
     let appliedAt: String
     let changeCount: Int
@@ -88,18 +88,18 @@ struct PickyMemoryDreamUndo: Codable, Equatable {
     var changes: [PickyMemoryDreamChange]? = nil
 }
 
-struct PickyMemoryDreamUndoResult: Codable, Equatable {
+struct PickyMemoryDreamUndoResult: Codable, nonisolated Equatable {
     let at: String
     let restored: Int
     let skipped: Int
 }
 
-struct PickyMemoryDreamRunning: Codable, Equatable {
+struct PickyMemoryDreamRunning: Codable, nonisolated Equatable {
     let startedAt: String
     let sessionCount: Int
 }
 
-struct PickyMemoryDreamingState: Codable, Equatable {
+struct PickyMemoryDreamingState: Codable, nonisolated Equatable {
     /// Memory Layer is installed.
     let available: Bool
     let enabled: Bool

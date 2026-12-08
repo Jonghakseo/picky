@@ -1054,7 +1054,7 @@ final class PickyHUDOverlayManager {
     }
 
     private func makeArchiveUndoToastHostingView(displayID: CGDirectDisplayID, toast: PickyHUDArchiveUndoToast) -> NSView {
-        let root = PickyAppFontScaleRoot(store: fontScaleStore) {
+        let root = PickyAppFontScaleRoot(store: fontScaleStore) { [self] in
             PickyHUDArchiveUndoToastPanelRoot(
                 toast: toast,
                 onUndo: { [weak self] in
@@ -1095,7 +1095,7 @@ final class PickyHUDOverlayManager {
             context.duration = PickyHUDExpansion.duration
             entry.panel.animator().alphaValue = 0
         } completionHandler: { [weak self, weak panel = entry.panel] in
-            Task { @MainActor in
+            Task { @MainActor [weak self, weak panel] in
                 guard let current = self?.archiveUndoToastsByDisplayID[displayID], current.toast == nil else { return }
                 panel?.orderOut(nil)
                 self?.archiveUndoToastsByDisplayID.removeValue(forKey: displayID)

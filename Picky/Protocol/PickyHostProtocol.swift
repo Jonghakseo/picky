@@ -79,7 +79,7 @@ struct PickyHostCommandEnvelope: Codable, Equatable {
     }
 }
 
-enum PickyHostErrorCode: Equatable {
+enum PickyHostErrorCode: nonisolated Equatable {
     case invalidCommand
     case hostShuttingDown
     case pickleDaemonAlreadyRunning

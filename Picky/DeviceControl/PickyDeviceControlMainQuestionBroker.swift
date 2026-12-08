@@ -39,7 +39,7 @@ final class PickyDeviceControlMainQuestionBroker: PickyDeviceControlMainQuestion
     private let log: (String) -> Void
     private var pending: [String: Pending] = [:]
     /// Commands go out in order, so a withdraw never overtakes the ask it ends.
-    private var sendTail: Task<Void, Never> = Task {}
+    private var sendTail: Task<Void, Never> = Task { @MainActor in }
 
     init(send: @escaping (PickyCommandEnvelope) async throws -> Void, log: @escaping (String) -> Void = { _ in }) {
         self.send = send

@@ -447,7 +447,7 @@ enum PickyMeetingPresentationBuilder {
                 // Whole minutes, rounded up, as the dock's row counts: "10분 뒤" until the clock reaches the start.
                 minutes: max(0, Int((start.timeIntervalSince(now) / 60).rounded(.up))),
                 briefing: PickyMeetingBriefingStatus.of(meeting, settings: settings),
-                briefingPreview: briefingBody.flatMap(PickyMeetingCardPolicy.briefingPreview(of:)),
+                briefingPreview: briefingBody.flatMap { PickyMeetingCardPolicy.briefingPreview(of: $0) },
                 canRecordNow: PickyMeetingRecordWindow.contains(meeting, now: now),
                 autoRecord: meeting.recordsAutomatically
             )))

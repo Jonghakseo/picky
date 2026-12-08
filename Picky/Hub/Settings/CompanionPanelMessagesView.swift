@@ -64,10 +64,10 @@ struct CompanionPanelMessagesView: View {
                     // down rather than flashing the oldest message first.
                     scrollToBottom(proxy: proxy, animated: false)
                 }
-                .onChange(of: conversation.messages.count) { _ in
+                .onChange(of: conversation.messages.count) {
                     scrollToBottom(proxy: proxy, animated: true)
                 }
-                .onChange(of: conversation.messages.last?.id) { _ in
+                .onChange(of: conversation.messages.last?.id) {
                     // Catches in-place edits to the trailing message (e.g. streaming
                     // updates that keep the count the same but mutate the last entry).
                     scrollToBottom(proxy: proxy, animated: true)

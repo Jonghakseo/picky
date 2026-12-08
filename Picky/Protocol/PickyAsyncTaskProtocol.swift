@@ -8,7 +8,7 @@ enum PickyRegistrationState: String, Codable { case reserved, approved, starting
 enum PickyAdmissionState: String, Codable { case open, closing, closed }
 enum PickyAsyncOperationOutcome: String, Codable { case accepted, settled, rejected, unsupported, stale, blocked_delivery, blocked_cleanup }
 
-struct PickyAgentCycle: Codable, Equatable {
+struct PickyAgentCycle: Codable, nonisolated Equatable {
     enum Phase: String, Codable { case idle, responding, compacting, settled }
     enum Outcome: String, Codable { case completed, failed, cancelled }
     var cycleId: String
@@ -18,8 +18,8 @@ struct PickyAgentCycle: Codable, Equatable {
     var controlGeneration: Int
 }
 
-struct PickyAsyncWorkSummary: Codable, Equatable {
-    struct Episode: Codable, Equatable {
+struct PickyAsyncWorkSummary: Codable, nonisolated Equatable {
+    struct Episode: Codable, nonisolated Equatable {
         var id: String
         var settled: Bool
         var finalizedCycleId: String?
@@ -62,7 +62,7 @@ struct PickyAsyncTaskOwner: Codable, Equatable, Hashable {
     var providerInstanceId: String
 }
 
-struct PickyAsyncTask: Codable, Equatable {
+struct PickyAsyncTask: Codable, nonisolated Equatable {
     var sessionId: String
     var piSessionId: String
     var runtimeInstanceId: String
@@ -91,7 +91,7 @@ struct PickyAsyncTask: Codable, Equatable {
     }
 }
 
-struct PickyCompletionTicket: Codable, Equatable {
+struct PickyCompletionTicket: Codable, nonisolated Equatable {
     enum Target: String, Codable { case model, human }
     var sessionId: String
     var piSessionId: String
@@ -112,7 +112,7 @@ struct PickyCompletionTicket: Codable, Equatable {
     }
 }
 
-struct PickyAsyncTaskDetail: Codable, Equatable {
+struct PickyAsyncTaskDetail: Codable, nonisolated Equatable {
     var tasks: [PickyAsyncTask]
     var tickets: [PickyCompletionTicket]
 
@@ -171,7 +171,7 @@ nonisolated struct PickyReleaseApproval: Codable, Equatable {
     var controlGeneration: Int
 }
 
-struct PickyAsyncControlOperation: Codable, Equatable {
+struct PickyAsyncControlOperation: Codable, nonisolated Equatable {
     var requestId: String
     var operationId: String
     var outcome: PickyAsyncOperationOutcome
@@ -179,7 +179,7 @@ struct PickyAsyncControlOperation: Codable, Equatable {
     var reason: String?
 }
 
-struct PickyAsyncControlState: Codable, Equatable {
+struct PickyAsyncControlState: Codable, nonisolated Equatable {
     var controlGeneration: Int
     var admissionState: PickyAdmissionState
     var operations: [PickyAsyncControlOperation]
@@ -211,7 +211,7 @@ struct PickyAsyncTaskCommand: Codable, Equatable {
     var releaseToken: String?
 }
 
-struct PickyAsyncTaskCommandResult: Codable, Equatable {
+struct PickyAsyncTaskCommandResult: Codable, nonisolated Equatable {
     var type: String
     var requestId: String
     var sessionId: String

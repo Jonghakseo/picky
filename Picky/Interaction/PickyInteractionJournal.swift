@@ -17,7 +17,7 @@ struct PickyInteractionJournalRecord: Equatable, Codable, Identifiable {
     let kind: Kind
     let message: String
 
-    init(
+    nonisolated init(
         id: UUID,
         sequence: UInt64? = nil,
         envelopeID: UUID,
@@ -35,7 +35,7 @@ struct PickyInteractionJournalRecord: Equatable, Codable, Identifiable {
         self.message = message
     }
 
-    func withSequence(_ sequence: UInt64) -> Self {
+    nonisolated func withSequence(_ sequence: UInt64) -> Self {
         Self(
             id: id,
             sequence: sequence,

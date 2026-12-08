@@ -49,7 +49,7 @@ struct PickyGitHubPullRequestStatus: Equatable {
     let url: URL
     let state: State
 
-    init(number: Int, title: String, url: URL, state: State) {
+    nonisolated init(number: Int, title: String, url: URL, state: State) {
         self.number = number
         self.title = title
         self.url = url

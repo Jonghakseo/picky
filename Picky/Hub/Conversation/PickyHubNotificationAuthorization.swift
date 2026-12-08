@@ -32,12 +32,12 @@ struct PickyHubNotificationAuthorization {
     /// it touches nothing: it reports `notDetermined` and refuses a request, so
     /// no code path can prompt from a test, a snapshot or a render.
     static let live = PickyHubNotificationAuthorization(
-        currentStatus: {
+        currentStatus: { @MainActor in
             guard Self.canUseSystemNotifications else { return .notDetermined }
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             return Self.status(for: settings.authorizationStatus)
         },
-        requestAuthorization: {
+        requestAuthorization: { @MainActor in
             guard Self.canUseSystemNotifications else { return .denied }
             let center = UNUserNotificationCenter.current()
             do {

@@ -1,6 +1,6 @@
 import Foundation
 
-struct PickyAgentSession: Codable, Equatable, Identifiable {
+struct PickyAgentSession: Codable, nonisolated Equatable, Identifiable {
     let id: String
     let title: String
     /// `"user"` once someone renamed the Pickle explicitly. While it is absent the

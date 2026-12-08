@@ -1,7 +1,7 @@
 import Foundation
 
 /// Automatic restart of a Pickle runtime the daemon could not tear down.
-struct PickyRuntimeRecovery: Codable, Equatable {
+struct PickyRuntimeRecovery: Codable, nonisolated Equatable {
     enum Phase: String, Codable, Equatable {
         /// A fresh runtime is being attached; input is rejected until it finishes.
         case restarting

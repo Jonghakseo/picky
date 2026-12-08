@@ -7,7 +7,7 @@ struct PickyAnnotationSceneIdentity: Equatable, Codable, Sendable {
     let token: UUID
 }
 
-enum PickyAnnotationScenePhase: String, Equatable, Codable, Sendable {
+nonisolated enum PickyAnnotationScenePhase: String, Equatable, Codable, Sendable {
     case inactive
     case validating
     case visible
@@ -46,7 +46,7 @@ struct PickyAnnotationSceneFingerprint: Equatable, Sendable {
     let luminance: [UInt8]
     let dilatedEdgeMask: [UInt8]
 
-    init?(width: Int, height: Int, luminance: [UInt8]) {
+    nonisolated init?(width: Int, height: Int, luminance: [UInt8]) {
         guard width > 0, height > 0, luminance.count == width * height else { return nil }
         self.width = width
         self.height = height
@@ -90,7 +90,7 @@ struct PickyAnnotationSceneFingerprint: Equatable, Sendable {
         return Self(width: width, height: height, luminance: luminance)
     }
 
-    private static func computeDilatedEdgeMask(
+    nonisolated private static func computeDilatedEdgeMask(
         luminance: [UInt8],
         width: Int,
         height: Int
@@ -139,7 +139,7 @@ struct PickyAnnotationSceneFingerprint: Equatable, Sendable {
     }
 }
 
-enum PickyAnnotationSceneInvalidationProfile: String, Equatable, Sendable {
+nonisolated enum PickyAnnotationSceneInvalidationProfile: String, Equatable, Sendable {
     /// TTS can cause bounded animation and highlight drift while annotations are visible.
     case lenient
     /// Once TTS ends, return to prompt invalidation of stale annotation geometry.
@@ -183,7 +183,7 @@ enum PickyAnnotationSceneInvalidationProfile: String, Equatable, Sendable {
     }
 }
 
-enum PickyAnnotationSceneVisualPolicy {
+nonisolated enum PickyAnnotationSceneVisualPolicy {
     /// Per-pixel luminance noise below this value is ignored. This absorbs JPEG,
     /// color-management, and subpixel rendering differences without hiding real UI changes.
     static let changedPixelThreshold = 18

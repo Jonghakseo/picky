@@ -161,7 +161,7 @@ final class PickyHUDNoticePanelsController {
             context.duration = PickyHUDExpansion.duration
             entry.panel.animator().alphaValue = 0
         } completionHandler: { [weak self, weak panel = entry.panel] in
-            Task { @MainActor in
+            Task { @MainActor [weak self, weak panel] in
                 // A replacement toast on the same display reuses nothing from this panel.
                 guard let panel, self?.errorToastsByDisplayID[displayID]?.panel !== panel else { return }
                 panel.orderOut(nil)

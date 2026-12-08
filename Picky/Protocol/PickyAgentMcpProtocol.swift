@@ -18,7 +18,7 @@ enum PickyMcpScope: String, Codable, Equatable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-struct PickyMcpServer: Decodable, Equatable, Identifiable {
+struct PickyMcpServer: Decodable, nonisolated Equatable, Identifiable {
     /// Connection state as Pi reports it. Unknown future states decode as `failed`.
     enum State: String, Decodable, Equatable {
         case disabled

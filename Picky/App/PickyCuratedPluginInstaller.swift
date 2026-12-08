@@ -27,7 +27,7 @@ enum PickyCuratedPluginInstaller {
 
     /// A package operation agentd finished without success. `detail` is the raw
     /// daemon/npm text; agentd already logs it, so the UI never shows it.
-    struct Rejection: Equatable {
+    struct Rejection: nonisolated Equatable {
         let operation: PickyPackageOperation
         let code: PickyPackageErrorCode?
         let detail: String
@@ -231,7 +231,7 @@ enum PickyCuratedPluginInstaller {
         timeoutNanoseconds: UInt64,
         match: @escaping @Sendable (PickyEvent, String) throws -> Value?
     ) async -> Result<Value, CommandError> {
-        let stream = await client.events
+        let stream = client.events
         let commandID = command.id
         do {
             try await client.send(command)
@@ -285,7 +285,7 @@ enum PickyCuratedPluginInstaller {
         }
         let command = PickyCommandEnvelope(type: commandType, source: source)
         // Subscribe before sending so a fast daemon completion cannot be missed.
-        let stream = await client.events
+        let stream = client.events
 
         do {
             try await client.send(command)

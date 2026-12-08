@@ -260,7 +260,7 @@ final class PickyTableMarkdownBlockView: PickyMarkdownBlockNSView {
         func naturalContentWidths() -> [CGFloat] {
             (0..<columnCount).map { column in
                 cellFields.compactMap { $0.indices.contains(column) ? $0[column] : nil }
-                    .map(PickyBubbleMarkdownTableCell.naturalWidth(for:))
+                    .map { PickyBubbleMarkdownTableCell.naturalWidth(for: $0) }
                     .max() ?? 0
             }
         }

@@ -100,7 +100,7 @@ struct PickyCursorResponseBubbleLayout {
             )
         }.max() ?? 1
         textWidth = measuredWidth
-        allParagraphs = sources.map(PickyBubbleMarkdown.attributedText(for:))
+        allParagraphs = sources.map { PickyBubbleMarkdown.attributedText(for: $0) }
         lineStarts = allParagraphs.map {
             PickyBubbleLayout.visualLineStartOffsets($0, font: font, lineSpacing: metrics.lineSpacing, width: measuredWidth)
         }

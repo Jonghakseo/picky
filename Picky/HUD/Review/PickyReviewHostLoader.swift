@@ -129,7 +129,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func diffChanged(shown: PickyReviewDiff, repository: PickyReviewRepository, scope: PickyReviewScope) async -> Bool {
-        let query = PickyRepositoryQuery.diff(PickyReviewHostDocuments.wireScope(scope), repository: repository.facts)
+        let query = PickyRepositoryQuery.diff(PickyReviewHostDocuments.wireScope(scope), repository: await repository.facts)
         let key = Key(root: repository.root, query: query)
         if let remembered = withLock({ memory.diff.flatMap { $0.key == key ? $0.answer : nil } }), remembered.value == shown {
             guard let fingerprint = await fingerprint(cwd: repository.root, query: query, limit: TimeLimit.large) else { return false }
@@ -140,7 +140,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func listingChanged(shown: PickyReviewFileListing, repository: PickyReviewRepository, revision: PickyReviewRevision) async -> Bool {
-        let query = PickyRepositoryQuery.files(commit: PickyReviewHostDocuments.wireCommit(revision), repository: repository.facts)
+        let query = PickyRepositoryQuery.files(commit: PickyReviewHostDocuments.wireCommit(revision), repository: await repository.facts)
         let key = Key(root: repository.root, query: query)
         if let remembered = withLock({ memory.listing.flatMap { $0.key == key ? $0.answer : nil } }), remembered.value == shown {
             guard let fingerprint = await fingerprint(cwd: repository.root, query: query, limit: TimeLimit.large) else { return false }
@@ -150,7 +150,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func fileChanged(shown: PickyReviewShownFile, repository: PickyReviewRepository, revision: PickyReviewRevision) async -> Bool {
-        let query = PickyRepositoryQuery.file(path: shown.path, commit: PickyReviewHostDocuments.wireCommit(revision), repository: repository.facts)
+        let query = PickyRepositoryQuery.file(path: shown.path, commit: PickyReviewHostDocuments.wireCommit(revision), repository: await repository.facts)
         let key = Key(root: repository.root, query: query)
         if let remembered = withLock({ memory.file.flatMap { $0.key == key ? $0.answer : nil } }), remembered.value == shown.content {
             guard let fingerprint = await fingerprint(cwd: repository.root, query: query, limit: TimeLimit.large) else { return false }
@@ -185,7 +185,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope, tag: PickyReviewHostTimings.Tag) async throws -> PickyReviewDiff {
-        let query = PickyRepositoryQuery.diff(PickyReviewHostDocuments.wireScope(scope), repository: repository.facts)
+        let query = PickyRepositoryQuery.diff(PickyReviewHostDocuments.wireScope(scope), repository: await repository.facts)
         let answer = try await ask(PickyRepositoryDiffDocument.self, cwd: repository.root, query: query, tag: tag, limit: TimeLimit.large)
         let diff = try PickyReviewHostDocuments.diff(answer.document, scope: scope)
         if let fingerprint = answer.fingerprint {
@@ -201,7 +201,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision, tag: PickyReviewHostTimings.Tag) async -> PickyReviewFileListing {
-        let query = PickyRepositoryQuery.files(commit: PickyReviewHostDocuments.wireCommit(revision), repository: repository.facts)
+        let query = PickyRepositoryQuery.files(commit: PickyReviewHostDocuments.wireCommit(revision), repository: await repository.facts)
         guard let answer = try? await ask(PickyRepositoryFilesDocument.self, cwd: repository.root, query: query, tag: tag, limit: TimeLimit.large) else {
             return PickyReviewFileListing(paths: [], isTruncated: false)
         }
@@ -213,7 +213,7 @@ nonisolated final class PickyReviewHostLoader: PickyReviewLoading, @unchecked Se
     }
 
     private func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision, tag: PickyReviewHostTimings.Tag) async -> PickyReviewFileContent {
-        let query = PickyRepositoryQuery.file(path: path, commit: PickyReviewHostDocuments.wireCommit(revision), repository: repository.facts)
+        let query = PickyRepositoryQuery.file(path: path, commit: PickyReviewHostDocuments.wireCommit(revision), repository: await repository.facts)
         guard let answer = try? await ask(PickyRepositoryFileDocument.self, cwd: repository.root, query: query, tag: tag, limit: TimeLimit.large),
               let content = try? PickyReviewHostDocuments.content(answer.document) else { return .unreadable }
         if let fingerprint = answer.fingerprint {

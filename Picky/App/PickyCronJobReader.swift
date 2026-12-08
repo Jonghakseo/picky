@@ -219,7 +219,7 @@ struct PickyCronJobReader {
                 }
             }
             return job
-        }.sorted(by: Self.isOrderedBefore)
+        }.sorted { Self.isOrderedBefore($0, $1) }
         return jobs.isEmpty ? .empty : .jobs(jobs)
     }
 

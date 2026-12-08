@@ -116,10 +116,10 @@ final class PickyConversationAudio: PickyConversationRecording {
             micSamples: { start, samples in mic.samples(start: start, samples) },
             micBuffer: { buffer in mic.buffer(buffer) },
             stopped: { [weak self] message in
-                Task { @MainActor in self?.onUnexpectedStop?(message) }
+                Task { @MainActor [weak self] in self?.onUnexpectedStop?(message) }
             },
             playbackDropped: { [weak self] in
-                Task { @MainActor in self?.output.playbackDropped() }
+                Task { @MainActor [weak self] in self?.output.playbackDropped() }
             }
         )
         do {

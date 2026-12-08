@@ -273,7 +273,7 @@ enum PickyCronLaneMarks {
 
     static func subtitle(_ row: PickyCronLaneRow) -> String {
         switch row.kind {
-        case .job(let job): job.blocker.map(PickyCronBlockerPresentation.short) ?? PickyCronCalendarPresentation.schedule(job)
+        case .job(let job): job.blocker.map { PickyCronBlockerPresentation.short($0) } ?? PickyCronCalendarPresentation.schedule(job)
         case .oneTime: L10n.t("hub.calendar.once")
         }
     }
@@ -294,7 +294,7 @@ enum PickyCronLaneMarks {
         let sorted = cell.occurrences.sorted { $0.date < $1.date }
         if !sorted.isEmpty, sorted.count <= 3 {
             var parts = sorted.map { occurrence -> String in
-                let word = PickyCronRunOutcome(occurrence).map(label) ?? L10n.t(occurrence.job.blocker == nil ? "hub.calendar.scheduled" : "hub.calendar.blocked")
+                let word = PickyCronRunOutcome(occurrence).map { label($0) } ?? L10n.t(occurrence.job.blocker == nil ? "hub.calendar.scheduled" : "hub.calendar.blocked")
                 return clock(occurrence.date) + " " + word
             }
             if cell.offSchedule { parts.append(L10n.t("hub.calendar.lane.offSchedule")) }

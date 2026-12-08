@@ -81,12 +81,12 @@ final class PickyVaultStore: ObservableObject {
     /// When a seed an agent's registration wrote (state `.succeeded`) stops being given the benefit of the doubt: the Host's answer
     /// to the app's reply is a list that shows the OTP, and one that does not, after this, settles the seed as nobody's.
     private var otpAnswerDeadlines: [String: ContinuousClock.Instant] = [:]
-    private var maintenanceTail: Task<Void, Never> = Task {}
+    private var maintenanceTail: Task<Void, Never> = Task { @MainActor in }
     private var valueCheckSequence = 0
     private var answers: [String: Task<Void, Never>] = [:]
     private var pending: [String: PendingCommand] = [:]
     /// The last command handed to the connection: commands go out one after the other, in the order they were made.
-    private var sendTail: Task<Void, Never> = Task {}
+    private var sendTail: Task<Void, Never> = Task { @MainActor in }
     private var observation: Task<Void, Never>?
 
     private enum AddState: Equatable {

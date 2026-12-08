@@ -126,7 +126,7 @@ final class PickyGithubResponseStyleStore: ObservableObject {
     /// The command whose answer the preview shows: the newest one asked.
     private(set) var previewCommandID: String?
     private var lastLanguageSent: PickyGithubStyleLanguage?
-    private var sendTail: Task<Void, Never> = Task {}
+    private var sendTail: Task<Void, Never> = Task { @MainActor in }
     private var observation: Task<Void, Never>?
     private var localeObservation: AnyCancellable?
 

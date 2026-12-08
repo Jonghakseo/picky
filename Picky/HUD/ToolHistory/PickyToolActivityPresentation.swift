@@ -11,7 +11,7 @@ import Foundation
 enum PickyToolActivityPresentation {
     static func bashDisplayText(title: String?, command: String?) -> String? {
         [title, command]
-            .compactMap(firstNonemptyLine)
+            .compactMap { firstNonemptyLine($0) }
             .first
     }
 

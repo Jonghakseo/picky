@@ -35,7 +35,8 @@ struct PickyReviewGitPanel: View {
                     .font(PickyHUDTypography.meta)
                     .foregroundColor(DS.Colors.destructiveText)
                     .fixedSize(horizontal: false, vertical: true)
-            case .idle, .loading where timeline.nodes.isEmpty: // `where` guards only `.loading`; idle has nothing to list yet.
+            case .idle,
+                 .loading where timeline.nodes.isEmpty: // `where` guards only `.loading`; idle has nothing to list yet.
                 PickyReviewLoadingState()
                     .frame(height: DS.Spacing.space8)
             default:

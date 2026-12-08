@@ -110,7 +110,7 @@ enum PickyCronJobClient {
     static func remove(id: String, client: any PickyAgentClient, timeoutNanoseconds: UInt64 = 30_000_000_000) async -> Result<Void, Failure> {
         let command = PickyCommandEnvelope.removeCronJob(id: id)
         // Subscribe before sending so a fast reply cannot be missed.
-        let stream = await client.events
+        let stream = client.events
         let commandID = command.id
         do {
             try await client.send(command)

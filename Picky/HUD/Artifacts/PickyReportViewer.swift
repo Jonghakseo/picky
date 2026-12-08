@@ -335,7 +335,7 @@ final class PickyReportViewerPresenter: PickyReportPresenting {
         panel.setFrame(panel.constrainFrameRect(initialFrame, to: nil), display: false)
         lastFramesBySessionID[sessionID] = panel.frame
 
-        let rootView = PickyAppFontScaleRoot(store: fontScaleStore) {
+        let rootView = PickyAppFontScaleRoot(store: fontScaleStore) { [self, panel] in
             PickyReportWindowRootView(
                 windowModel: windowModel,
                 onOpenPickle: { [weak self] in self?.onOpenPickle?(sessionID) },

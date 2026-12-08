@@ -51,7 +51,7 @@ struct PickyToolHistoryViewerWindowView: View {
                 } else {
                     let entries = filterResult.entries
                     let nameWidth = PickyToolHistoryPresentation.nameColumnWidth(
-                        for: entries.map(PickyToolHistoryPresentation.displayName(for:)),
+                        for: entries.map { PickyToolHistoryPresentation.displayName(for: $0) },
                         fontSize: PickyHUDTypography.Size.supporting
                     )
                     LazyVStack(alignment: .leading, spacing: 2) {

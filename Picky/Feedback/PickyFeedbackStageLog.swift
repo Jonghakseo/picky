@@ -13,7 +13,7 @@
 
 import Foundation
 
-enum PickyFeedbackStageLog {
+nonisolated enum PickyFeedbackStageLog {
     enum Outcome: Equatable, Sendable {
         case succeeded
         case failed(String)

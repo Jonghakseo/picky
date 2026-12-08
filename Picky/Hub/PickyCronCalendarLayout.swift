@@ -39,7 +39,7 @@ struct PickyCronCalendarLayout {
         )
         events = result.occurrences.filter { input.showsHistory || $0.kind != .actual }
         eventsByDay = Dictionary(grouping: events) { input.calendar.startOfDay(for: $0.date) }
-        dayGroups = eventsByDay.mapValues(PickyCronCalendarPresentation.groups)
+        dayGroups = eventsByDay.mapValues { PickyCronCalendarPresentation.groups($0) }
         jobRows = PickyCronCalendarPresentation.jobRows(events, now: input.now, calendar: input.calendar)
         lane = input.laneDays.isEmpty ? .empty : PickyCronLane(
             jobs: input.jobs, events: events, order: jobRows.map(\.job), days: input.laneDays, now: input.now, calendar: input.calendar)

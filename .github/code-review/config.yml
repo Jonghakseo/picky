@@ -15,9 +15,11 @@ identity:
 # action's built-in `claude` profile, which sets no model, so the review ran
 # on the subscription token's default model (Sonnet 5.5). Authentication stays
 # the same subscription token (CLAUDE_CODE_OAUTH_TOKEN).
-# `effort` is left out: the action then runs the reviewer at `high` and the
-# verifier at `xhigh`. `model: opus` would pick the newest Opus the runtime
-# knows; both ran as claude-opus-5-5 with this token on 2026-12-07.
+# `effort` is left out: the action then runs every agent at `high`, except the
+# orchestrator's finalize run, which runs at `xhigh` when there are findings
+# to check (it merges the reviewers' findings, re-reads the code to confirm
+# them, and decides the verdict). `model: opus` would pick the newest Opus the
+# runtime knows; both ran as claude-opus-5-5 with this token on 2026-12-07.
 # Opus uses up the subscription's limits faster than Sonnet.
 backends:
   claude:

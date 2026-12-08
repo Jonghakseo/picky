@@ -122,7 +122,8 @@ jobs:
           name: code-review-result
           path: ${{ steps.prepare.outputs.result-dir }}
           if-no-files-found: ignore
-          retention-days: 14
+          # Kept briefly: the account's artifact storage is small and shared.
+          retention-days: 3
           # A re-run of a failed job finds an artifact of the same name.
           overwrite: true
 

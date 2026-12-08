@@ -17,6 +17,8 @@
 | 구조적 refactor | `docs/refactoring-principles.md` | characterization test, invariant ownership, protocol set |
 | Swift async/UI | `docs/swift-concurrency.md` | MainActor-first, Task/actor 경계 |
 | HUD rendering/perf | `docs/perf-profiling.md` | signpost와 profile 근거 |
+| 렌더 갤러리·실제 창 테스트 | `docs/render-gallery.md`, `docs/test-desktop-isolation.md` | 사람이 보는 PNG와 자동 단언의 구분, 격리 VM UI-effect 게이트 |
+| Host 라우팅·Pickle 생성 | `docs/per-pickle-daemon-topology.md`, `docs/multi-platform-plan.md` | 세션 소유, 명령 라우팅, child 수명 |
 | 전체 architecture | `ARCHITECTURE.md` | app-agentd 책임과 local-first 경계 |
 | packaging/runtime | `AGENTS.md`, package scripts | bundled Node와 smoke 절차 |
 
@@ -38,6 +40,7 @@
 |---|---|---|
 | WebSocket server/protocol | `agentd/src/server.ts`, `agentd/src/protocol.ts` | `agentd/src/server.test.ts`, `agentd/src/protocol.test.ts` |
 | session lifecycle | `agentd/src/session-supervisor.ts`, `agentd/src/session-store.ts` | `agentd/src/session-supervisor.test.ts`, `agentd/src/session-store.test.ts` |
+| Host routing/creation | `agentd/src/host/session-directory.ts`, `agentd/src/host/command-routing.ts`, `agentd/src/host/pickle-creator.ts` | 같은 디렉터리의 `*.test.ts`, `agentd/src/host/__tests__/real-host.ts`, `contracts/session-routing/` |
 | runtime adapters | `agentd/src/runtime/` | `agentd/src/runtime/pi-sdk-runtime.test.ts`, `agentd/src/runtime/mock-runtime.test.ts` |
 | prompt/context | `agentd/src/prompt-builder.ts`, `contracts/prompts/`, `contracts/context/` | `agentd/src/prompt-builder.test.ts` |
 | extension UI/tools | `agentd/src/runtime/` (`ask-user-question-tool`, `extension-ui-bridge`), `agentd/src/application/` (`pointer-overlay-request`, `extension-ui-request-mapper`) | 가까운 `*.test.ts`, 특히 `runtime/ask-user-question-tool.test.ts`, `application/extension-ui-request-mapper.test.ts` |
@@ -45,13 +48,7 @@
 
 ## Cross-language protocol
 
-항상 함께 확인한다.
-
-- `Picky/Protocol/PickyAgentProtocol.swift`
-- `agentd/src/protocol.ts`
-- `contracts/protocol/`
-- `PickyTests/ProtocolContractTests.swift`
-- `agentd/src/protocol.test.ts`
+Swift 모델(`Picky/Protocol/`), TypeScript schema, `contracts/<영역>/` fixture, 그 fixture를 읽는 양쪽 테스트를 함께 확인한다. 파일을 찾는 방법과 세션 필드 생성 절차는 `test-layer-decision.md`의 Cross-language contract 절에 있다.
 
 ## 검증 명령 라우팅
 
@@ -86,7 +83,7 @@ pnpm --dir agentd exec vitest run src/path/to/file.test.ts
 ### agentd contract/전체
 
 ```bash
-pnpm --dir agentd run test:contracts
+pnpm --dir agentd run test:contracts  # protocol/prompt-builder/pi-event-normalizer만. 다른 contracts/<영역>은 해당 테스트 파일을 직접 실행
 pnpm --dir agentd run test:ci
 pnpm --dir agentd run test:serial  # flaky 분류용 완전 serial 재현
 pnpm --dir agentd run typecheck

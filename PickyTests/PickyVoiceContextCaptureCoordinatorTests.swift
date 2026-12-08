@@ -38,7 +38,10 @@ struct PickyVoiceContextCaptureCoordinatorTests {
         var didStartPreflight = false
         let coordinator = PickyVoiceContextCaptureCoordinator(
             screenCapture: { _, _, _, _, _, _ in
-                await Task.yield()
+                let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+                while !didStartPreflight, ContinuousClock.now < deadline {
+                    try? await Task.sleep(for: .milliseconds(1))
+                }
                 #expect(didStartPreflight)
                 return []
             },

@@ -20,9 +20,12 @@ beforeEach(async () => {
   cwd = join(root, "work");
   await mkdir(cwd, { recursive: true });
   await mkdir(agentDir, { recursive: true });
+  // Pi also loads skills from `$HOME/.agents/skills`; the developer's own skills must not count as duplicates.
+  vi.stubEnv("HOME", join(root, "home"));
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true });
 });
 

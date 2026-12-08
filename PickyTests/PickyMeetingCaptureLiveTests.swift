@@ -164,6 +164,11 @@ struct PickyMeetingCaptureLiveTests {
         private(set) var maxActive = 0
         private(set) var received: [Float] = []
         var onFirstCall: (() -> Void)?
+        private(set) var concurrentFeedArrived = false
+
+        func recordConcurrentFeed(_ result: DispatchTimeoutResult) {
+            lock.withLock { concurrentFeedArrived = result == .success }
+        }
 
         func call(_ samples: [Float]) {
             lock.withLock {
@@ -190,7 +195,7 @@ struct PickyMeetingCaptureLiveTests {
                 feed.feed(start: 2, samples: [3])
                 delivered.signal()
             }
-            _ = delivered.wait(timeout: .now() + 0.3)
+            probe.recordConcurrentFeed(delivered.wait(timeout: .now() + 5))
         }
 
         #expect(feed.install { probe.call($0) })
@@ -199,5 +204,6 @@ struct PickyMeetingCaptureLiveTests {
         #expect(probe.received == [1, 2, 3, 4])
         #expect(probe.maxActive == 1)
         #expect(feed.originSeconds == 0)
+        #expect(probe.concurrentFeedArrived)
     }
 }

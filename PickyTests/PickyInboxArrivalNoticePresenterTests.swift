@@ -20,9 +20,12 @@ struct PickyInboxArrivalNoticePresenterTests {
     private final class ManualCountdown {
         private(set) var requested: [Duration] = []
         private var finished: Set<Int> = []
+        /// Tickets whose sleep has returned or thrown: the countdown task has reacted to them.
+        private(set) var ended: Set<Int> = []
 
         func sleep(_ duration: Duration) async throws {
             let ticket = requested.count
+            defer { ended.insert(ticket) }
             requested.append(duration)
             while !finished.contains(ticket) { try await Task.sleep(for: .milliseconds(1)) }
         }
@@ -156,8 +159,9 @@ struct PickyInboxArrivalNoticePresenterTests {
         await countdowns(rig, started: 1)
         rig.shown?.onHoverChanged(.row, true)
 
+        let elapsed = rig.countdown.requested.count - 1
         rig.countdown.elapse()
-        await letPass()
+        await settle { rig.countdown.ended.contains(elapsed) }
         #expect(rig.shown?.itemID == "a")
 
         rig.shown?.onHoverChanged(.row, false)
@@ -176,8 +180,9 @@ struct PickyInboxArrivalNoticePresenterTests {
         rig.shown?.onHoverChanged(.nameRow, true)
         rig.shown?.onHoverChanged(.cell, false)
 
+        let elapsed = rig.countdown.requested.count - 1
         rig.countdown.elapse()
-        await letPass()
+        await settle { rig.countdown.ended.contains(elapsed) }
         #expect(rig.shown?.itemID == "a")
 
         rig.shown?.onHoverChanged(.nameRow, false)
@@ -196,8 +201,9 @@ struct PickyInboxArrivalNoticePresenterTests {
         #expect(rig.shown?.itemID == "b")
         #expect(rig.shown?.othersCount == 1)
 
+        let elapsed = rig.countdown.requested.count - 1
         rig.countdown.elapse()
-        await letPass()
+        await settle { rig.countdown.ended.contains(elapsed) }
         #expect(rig.shown?.itemID == "b")
 
         rig.shown?.onHoverChanged(.row, false)

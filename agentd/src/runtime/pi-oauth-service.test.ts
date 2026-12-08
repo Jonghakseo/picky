@@ -3,9 +3,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { AuthInteraction, AuthPrompt, Credential, Provider } from "@earendil-works/pi-ai";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PiOAuthService, type PiOAuthRuntime } from "./pi-oauth-service.js";
 import { ProviderAccountStore } from "./provider-account-store.js";
+
+/** Credentials from the developer's shell would make "no account" untrue. */
+beforeEach(() => {
+  for (const name of Object.keys(process.env)) {
+    if (/API_KEY|TOKEN|^AWS_|^AZURE_|^GOOGLE_|^GEMINI_|^ANTHROPIC_|^OPENAI_|COPILOT/.test(name)) vi.stubEnv(name, undefined);
+  }
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const anthropicProvider = {
   id: "anthropic",
@@ -16,16 +26,20 @@ const anthropicProvider = {
 describe("PiOAuthService", () => {
   it("reads built-in provider status through the public ModelRuntime API", async () => {
     const agentDir = await mkdtemp(join(tmpdir(), "picky-pi-oauth-"));
-    const service = new PiOAuthService({
-      createRuntime: () => ModelRuntime.create({
-        authPath: join(agentDir, "auth.json"),
-        modelsPath: join(agentDir, "models.json"),
-        allowModelNetwork: false,
-      }),
-    });
+    try {
+      const service = new PiOAuthService({
+        createRuntime: () => ModelRuntime.create({
+          authPath: join(agentDir, "auth.json"),
+          modelsPath: join(agentDir, "models.json"),
+          allowModelNetwork: false,
+        }),
+      });
 
-    await expect(service.status("anthropic")).resolves.toEqual({ configured: false });
-    await expect(service.status("openai-codex")).resolves.toEqual({ configured: false });
+      await expect(service.status("anthropic")).resolves.toEqual({ configured: false });
+      await expect(service.status("openai-codex")).resolves.toEqual({ configured: false });
+    } finally {
+      await rm(agentDir, { recursive: true, force: true });
+    }
   });
 
   it("deletes only the selected provider from the shared credential file", async () => {

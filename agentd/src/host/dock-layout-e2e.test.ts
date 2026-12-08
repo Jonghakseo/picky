@@ -121,10 +121,10 @@ describe("Host dock layout with a real primary", () => {
     const late = await Peer.open(url);
     await late.request({ ...REGISTER_WITH_LAYOUT, capabilities: ["sessionProjectionV2"] }, 60_000);
     expect(((await late.waitFor((frame) => frame.type === "sessionProjectionBootstrapComplete", 0, 60_000)).sessionIds as string[]).sort()).toEqual([firstId, secondId, thirdId].sort());
-    await delay(300);
+    expect((await app.request({ type: "seedDockLayout", layout: { entries: [] } })).type).toBe("ack");
     expect(shape(app)).toEqual([secondId, firstId, `G[${thirdId}]`]);
     expect((await app.request({ type: "setSessionArchived", sessionId: thirdId, archived: false })).type).toBe("ack");
-    await delay(300);
+    expect((await app.request({ type: "seedDockLayout", layout: { entries: [] } })).type).toBe("ack");
     expect(shape(app)).toEqual([secondId, firstId, `G[${thirdId}]`]);
 
     // A move that names a neighbour lands next to it.

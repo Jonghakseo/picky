@@ -500,6 +500,7 @@ struct PickyHubPluginCatalogTests {
         fixture.catalog.install(conflict)
         fixture.catalog.update(conflict)
         fixture.catalog.remove(conflict)
+        #expect(fixture.catalog.item(id: id)?.isBusy == false, "A user-owned folder starts no install, update, or removal")
         #expect(try String(contentsOf: marker, encoding: .utf8) == "user-owned")
         #expect(!fixture.reload.hasPendingChanges)
 
@@ -513,6 +514,7 @@ struct PickyHubPluginCatalogTests {
         #expect(!override.canInstall && !override.canRemove && !override.hasUpdate)
         fixture.catalog.install(override)
         fixture.catalog.remove(override)
+        #expect(fixture.catalog.item(id: id)?.isBusy == false, "A developer link starts no install or removal")
         #expect(try fm.destinationOfSymbolicLink(atPath: target.path) == developer.path)
 
         try fm.removeItem(at: target)
@@ -739,6 +741,7 @@ struct PickyHubPluginCatalogTests {
         #expect(!change.canInstallReplacement && !change.canRemoveCurrent)
         catalog.installReplacement(for: id)
         catalog.removeReplacedPlugin(for: id)
+        #expect(!catalog.items.contains { $0.isBusy })
         #expect(fixture.packageCommands.isEmpty)
     }
 
@@ -756,6 +759,7 @@ struct PickyHubPluginCatalogTests {
             let item = try #require(catalog.item(id: plugin.id))
             #expect(!item.canInstall)
             catalog.install(item)
+            #expect(catalog.item(id: plugin.id)?.isBusy == false, "\(plugin.id) must not start installing")
         }
         #expect(fixture.packageCommands.isEmpty)
     }
@@ -840,6 +844,7 @@ struct PickyHubPluginCatalogTests {
         #expect(!change.canRemoveCurrent)
         #expect(change.errorMessage == L10n.t("hub.plugins.error.partial"))
         catalog.removeReplacedPlugin(for: id)
+        #expect(catalog.item(id: "generative-ui")?.isBusy == false)
         #expect(fixture.packageCommands.count == 1)
         #expect(catalog.item(id: "generative-ui")?.isInstalled == true)
     }
@@ -858,6 +863,8 @@ struct PickyHubPluginCatalogTests {
         #expect(catalog.filtered.map(\.id) == [offered], "Searching for one of its skills finds only the offered edition")
         catalog.query = ""
         catalog.install(try #require(catalog.item(id: other)))
+        #expect(catalog.item(id: other)?.isBusy == false, "Installing the edition that is not offered starts nothing")
+        #expect(catalog.item(id: other)?.canInstall == false)
         #expect(fixture.client.sentCommands.isEmpty, "The edition that is not offered cannot be installed from the catalog")
     }
 
@@ -871,6 +878,8 @@ struct PickyHubPluginCatalogTests {
         #expect(catalog.item(id: "rigorous-engineering-ko")?.title == L10n.t("extensions.curated.rigorousEngineeringKo.title"))
 
         catalog.install(try #require(catalog.item(id: "rigorous-engineering-en")))
+        #expect(catalog.item(id: "rigorous-engineering-en")?.isBusy == false)
+        #expect(catalog.item(id: "rigorous-engineering-en")?.canInstall == false)
         #expect(fixture.client.sentCommands.isEmpty)
     }
 

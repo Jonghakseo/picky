@@ -86,6 +86,14 @@ async function settled(check: () => void): Promise<void> {
   await vi.waitFor(check, { timeout: 2_000 });
 }
 
+/**
+ * Waits until every change the service queued before this call (append, prune, cancel) has been written and published:
+ * a second seed changes nothing, sends nothing to the attached clients, and runs behind them.
+ */
+async function afterQueuedChanges(): Promise<void> {
+  await service.handle(new Recorder(), command("seedDockLayout", { layout: layoutOf() }));
+}
+
 describe("attaching", () => {
   it("gives a client the stored snapshot first, and only once", () => {
     const client = new Recorder();
@@ -220,8 +228,7 @@ describe("keeping up with the sessions the Host sees", () => {
     await seedWith(client, layoutOf(s("a"), g("G", ["b"])));
     report("b");
     report("a");
-    await Promise.resolve();
-    await Promise.resolve();
+    await afterQueuedChanges();
     expect(store.snapshot().layout).toEqual(layoutOf(s("a"), g("G", ["b"])));
     expect(store.snapshot().revision).toBe(1);
   });
@@ -248,8 +255,7 @@ describe("keeping up with the sessions the Host sees", () => {
       const client = await seededWith(layoutOf(s("a"), s("gone"), g("G", ["b", "also-gone"])), "a", "b");
       children = [{ sessionId: "b", generation: 1, port: 2000 }];
       service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
-      await Promise.resolve();
-      await Promise.resolve();
+      await afterQueuedChanges();
       // The child has not reported: the view is partial, so nothing goes.
       expect(client.shape()).toEqual(["a", "gone", "G[b,also-gone]"]);
 
@@ -260,8 +266,7 @@ describe("keeping up with the sessions the Host sees", () => {
     it("does not count a partial completion", async () => {
       const client = await seededWith(layoutOf(s("a"), s("gone")), "a");
       service.noteBootstrapCompleted(PRIMARY_DAEMON, false);
-      await Promise.resolve();
-      await Promise.resolve();
+      await afterQueuedChanges();
       expect(client.shape()).toEqual(["a", "gone"]);
     });
 
@@ -269,8 +274,7 @@ describe("keeping up with the sessions the Host sees", () => {
       const client = await seededWith(layoutOf(s("a"), s("moving")), "a");
       directory.pin("moving");
       service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
-      await Promise.resolve();
-      await Promise.resolve();
+      await afterQueuedChanges();
       expect(client.shape()).toEqual(["a", "moving"]);
 
       directory.unpin("moving");
@@ -282,14 +286,12 @@ describe("keeping up with the sessions the Host sees", () => {
       const client = await seededWith(layoutOf(s("a"), s("gone")), "a");
       children = [{ sessionId: "x", generation: 1, port: 2000 }];
       service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
-      await Promise.resolve();
-      await Promise.resolve();
+      await afterQueuedChanges();
       expect(client.shape()).toEqual(["a", "gone"]);
       // A respawned child is a new daemon: the old generation's completion does not stand for it.
       children = [{ sessionId: "x", generation: 2, port: 2001 }];
       service.noteBootstrapCompleted(childDaemonId("x", 1), true);
-      await Promise.resolve();
-      await Promise.resolve();
+      await afterQueuedChanges();
       expect(client.shape()).toEqual(["a", "gone"]);
     });
 
@@ -297,8 +299,7 @@ describe("keeping up with the sessions the Host sees", () => {
       // The Host does not know a session is archived; that is the point. An archived session is reported like any other.
       const client = await seededWith(layoutOf(s("active"), s("archived-top"), g("G", ["archived-member"])), "active", "archived-top", "archived-member");
       service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
-      await Promise.resolve();
-      await Promise.resolve();
+      await afterQueuedChanges();
       expect(client.shape()).toEqual(["active", "archived-top", "G[archived-member]"]);
       expect(store.snapshot().revision).toBe(1);
     });
@@ -307,16 +308,14 @@ describe("keeping up with the sessions the Host sees", () => {
       const client = await seededWith(layoutOf(s("a"), s("child-died-while-no-host-ran")), "a");
       restartReconciled = false;
       service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
-      await Promise.resolve();
-      await Promise.resolve();
+      await afterQueuedChanges();
       expect(client.shape()).toEqual(["a", "child-died-while-no-host-ran"]);
 
       // The returns started: the primary reloaded the session and reports it, so the next view still holds it.
       restartReconciled = true;
       report("child-died-while-no-host-ran");
       service.reevaluate();
-      await Promise.resolve();
-      await Promise.resolve();
+      await afterQueuedChanges();
       expect(client.shape()).toEqual(["a", "child-died-while-no-host-ran"]);
       // And a session that really is gone goes, once the Host is sure.
       service.noteSessionDeleted("a");
@@ -327,8 +326,7 @@ describe("keeping up with the sessions the Host sees", () => {
       const client = await seededWith(layoutOf(s("a"), s("gone")), "a");
       restartReconciled = false;
       service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
-      await Promise.resolve();
-      await Promise.resolve();
+      await afterQueuedChanges();
       expect(client.shape()).toEqual(["a", "gone"]);
       restartReconciled = true;
       service.reevaluate();
@@ -611,8 +609,7 @@ describe("placing a new Pickle in a group before it exists", () => {
     expect(client.shape()).toEqual(["a", "G[new,b]"]);
     const revision = store.snapshot().revision;
     report("new");
-    await Promise.resolve();
-    await Promise.resolve();
+    await afterQueuedChanges();
     expect(store.snapshot().layout).toEqual(layoutOf(s("a"), g("G", ["new", "b"])));
     expect(store.snapshot().revision).toBe(revision);
   });
@@ -656,7 +653,7 @@ describe("placing a new Pickle in a group before it exists", () => {
 
     // A complete view (every live daemon has completed a bootstrap) that does not list `new` must not prune it.
     service.noteBootstrapCompleted(PRIMARY_DAEMON, true);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await afterQueuedChanges();
     expect(client.shape()[1]).toMatch(/\[new\]$/);
 
     service.cancelNewSessionPlacement("new");

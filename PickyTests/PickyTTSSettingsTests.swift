@@ -49,6 +49,20 @@ private final class TTSTestLongRunningSpeechProvider: PickySpeechPlaybackProvide
     }
 }
 
+@MainActor
+private final class TTSTestInteractionTimerScheduler: PickyInteractionTimerScheduling {
+    private var operations: [(delay: TimeInterval, operation: @MainActor () -> Void)] = []
+    var scheduledDelays: [TimeInterval] { operations.map(\.delay) }
+
+    func schedule(after delay: TimeInterval, operation: @escaping @MainActor () -> Void) {
+        operations.append((delay, operation))
+    }
+
+    func fireNext() {
+        operations.removeFirst().operation()
+    }
+}
+
 private struct TTSTestTimeoutError: Error, CustomStringConvertible {
     let description: String
 }
@@ -129,15 +143,17 @@ struct PickyTTSSettingsTests {
 
     @MainActor
     @Test func mutedTTSKeepsCursorReplyVisiblePastMinimumDisplayWindow() async throws {
-        // Use a manually controlled provider so the assertion is not affected by
-        // wall-clock delays from other highly parallel MainActor-heavy tests.
+        // Timers and speech are both controlled by the test, so the assertion
+        // runs after the minimum display timer has actually fired.
         // The production muted provider's duration is covered by
         // mutedTTSDisplayDurationExceedsCursorMinimumDisplayWindow().
         let speechProvider = TTSTestLongRunningSpeechProvider()
+        let scheduler = TTSTestInteractionTimerScheduler()
         let manager = CompanionManager(
             agentClient: TTSTestVoiceClient(),
             selectionStore: TTSTestVoiceSelectionStore(),
-            speechPlaybackProvider: speechProvider
+            speechPlaybackProvider: speechProvider,
+            interactionTimerScheduler: scheduler
         )
 
         manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(
@@ -147,10 +163,15 @@ struct PickyTTSSettingsTests {
             replyKind: .main
         )))
         try await waitForTTSCondition(description: "muted TTS response to enter responding state") {
-            manager.voiceState == .responding && speechProvider.isSpeaking
+            manager.voiceState == .responding && speechProvider.isSpeaking && !scheduler.scheduledDelays.isEmpty
         }
+        #expect(scheduler.scheduledDelays == [PickyInteractionReducer.minimumDisplayDuration])
 
-        try await Task.sleep(nanoseconds: 500_000_000)
+        let sequenceBeforeTimer = manager.interactionProjectionSequence
+        scheduler.fireNext()
+        try await waitForTTSCondition(description: "minimum display timer to reach the projection") {
+            manager.interactionProjectionSequence > sequenceBeforeTimer
+        }
 
         #expect(manager.voiceState == .responding)
         #expect(speechProvider.isSpeaking == true)

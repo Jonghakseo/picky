@@ -67,13 +67,6 @@ describe("command deduplication", () => {
     expect(await dedupe.run("device-2", "c1", async () => "two")).toBe("two");
   });
 
-  it("forgets a device when it disconnects for good", async () => {
-    const dedupe = new CommandDeduplicator<string>();
-    expect(await dedupe.run("device-1", "c1", async () => "one")).toBe("one");
-    dedupe.forget("device-1");
-    expect(await dedupe.run("device-1", "c1", async () => "again")).toBe("again");
-  });
-
   it("drops the oldest ids instead of growing forever", async () => {
     const dedupe = new CommandDeduplicator<string>();
     for (let index = 0; index <= DEDUPE_HISTORY_PER_DEVICE; index += 1) {

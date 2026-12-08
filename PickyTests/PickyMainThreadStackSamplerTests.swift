@@ -96,8 +96,15 @@ struct PickyMainThreadStackSamplerTests {
         thread.start()
         ready.wait()
         defer { blocked.signal() }
-        // Give the thread time to reach the kernel wait after signalling.
-        Thread.sleep(forTimeInterval: 0.1)
+        // Wait until the thread is parked in the kernel wait instead of assuming 0.1 s is enough.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !Self.isWaitingInKernel(portBox.port) {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("blocked thread never reached a kernel wait")
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
 
         let stack = try #require(PickyMainThreadStackSampler.stackCapture(for: portBox.port)())
         #expect(stack.count > 2)
@@ -113,6 +120,18 @@ struct PickyMainThreadStackSamplerTests {
         #expect(report.contains("--- 2 of 2 samples ---"))
         #expect(report.contains("semaphore_wait"))
         #expect(report.contains("Binary images"))
+    }
+
+    /// True once `thread` sits in a kernel wait (here: `blocked.wait()`).
+    private static func isWaitingInKernel(_ thread: thread_t) -> Bool {
+        var info = thread_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<thread_basic_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                thread_info(thread, thread_flavor_t(THREAD_BASIC_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS && info.run_state == TH_STATE_WAITING
     }
 }
 

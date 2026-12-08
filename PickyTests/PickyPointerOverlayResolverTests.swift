@@ -102,6 +102,7 @@ struct PickyPointerOverlayResolverTests {
             screenshotSize: PickyPointerScreenshotSize(width: 100, height: 100)
         )))
         try await waitUntil { manager.detectedElementBubbleText == "Current" }
+        let summaryAfterCurrent = manager.latestAgentSessionSummary
         // The stale (older-generation) request is dropped synchronously before dispatch.
         manager.applyAgentEvent(.pointerOverlayRequested(request(
             x: 10,
@@ -112,6 +113,7 @@ struct PickyPointerOverlayResolverTests {
             screenshotSize: PickyPointerScreenshotSize(width: 100, height: 100)
         )))
 
+        #expect(manager.latestAgentSessionSummary == summaryAfterCurrent)
         #expect(manager.detectedElementBubbleText == "Current")
         #expect(manager.detectedElementScreenLocation == CGPoint(x: 50, y: 75))
     }

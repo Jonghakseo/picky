@@ -28,7 +28,7 @@ class UIDesignTokenLintTests(unittest.TestCase):
     def commit_current_tree(self, root: Path) -> str:
         def git(*arguments: str) -> str:
             result = subprocess.run(
-                ["git", "-C", str(root), *arguments],
+                ["git", "-C", str(root), "-c", "commit.gpgsign=false", *arguments],
                 check=True,
                 capture_output=True,
                 text=True,

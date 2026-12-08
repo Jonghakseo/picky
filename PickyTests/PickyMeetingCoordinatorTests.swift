@@ -97,6 +97,7 @@ struct PickyMeetingCoordinatorTests {
 
     private final class TestClock {
         var date = Date(timeIntervalSince1970: 5_000)
+        var reads = 0
     }
 
     private func settingsSnapshot(liveCandidates: Bool) -> PickyMeetingsSnapshot {
@@ -105,7 +106,7 @@ struct PickyMeetingCoordinatorTests {
 
     @Test func whileRecordingTheFinalLiveLinesGoToTheHostAboutEveryTwoMinutes() async throws {
         let clock = TestClock()
-        let rig = makeRig(now: { clock.date }, liveTextCheckInterval: .milliseconds(10))
+        let rig = makeRig(now: { clock.reads += 1; return clock.date }, liveTextCheckInterval: .milliseconds(10))
         rig.store.apply(settingsSnapshot(liveCandidates: true))
         rig.coordinator.meetingCaptureRequested(capture("a", 7, .start))
         _ = try await waitForReports(rig, 1)
@@ -113,7 +114,8 @@ struct PickyMeetingCoordinatorTests {
         rig.capture.live.updateElapsed(61, now: 61)
         rig.capture.live.apply(text: "가격표는 제가 보낼게요", isFinal: true, speaker: .me, now: 61)
         // Less than two minutes in: nothing goes out yet.
-        try await Task.sleep(for: .milliseconds(80))
+        let readsBeforeFirstWindow = clock.reads
+        try await waitUntil { clock.reads >= readsBeforeFirstWindow + 2 }
         #expect(rig.sent.commands.map(\.type) == [.reportMeetingCapture])
 
         clock.date.addTimeInterval(125)
@@ -124,7 +126,8 @@ struct PickyMeetingCoordinatorTests {
 
         // The same line is not sent twice.
         clock.date.addTimeInterval(125)
-        try await Task.sleep(for: .milliseconds(80))
+        let readsAfterReport = clock.reads
+        try await waitUntil { clock.reads >= readsAfterReport + 2 }
         #expect(rig.sent.commands.count == 2)
     }
 

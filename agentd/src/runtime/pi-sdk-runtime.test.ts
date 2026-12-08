@@ -1291,14 +1291,14 @@ describe("PiSdkRuntime", () => {
 
     const writeEvents = events.filter((event): event is Extract<RuntimeEvent, { type: "tool" }> => event.type === "tool" && event.name === "write");
     expect(writeEvents).toEqual([
-      expect.objectContaining({ toolCallId: "write-new", status: "running", filePath: writeFilePathFromRawArgs({ path: longPath }, process.cwd()), fileExistedBefore: false }),
-      expect.objectContaining({ toolCallId: "write-new", status: "running", filePath: writeFilePathFromRawArgs({ path: longPath }, process.cwd()), fileExistedBefore: false }),
-      expect.objectContaining({ toolCallId: "write-new", status: "succeeded", filePath: writeFilePathFromRawArgs({ path: longPath }, process.cwd()), fileExistedBefore: false }),
-      expect.objectContaining({ toolCallId: "write-existing", status: "running", filePath: writeFilePathFromRawArgs({ path: "package.json" }, process.cwd()), fileExistedBefore: true }),
-      expect.objectContaining({ toolCallId: "write-existing", status: "succeeded", filePath: writeFilePathFromRawArgs({ path: "package.json" }, process.cwd()), fileExistedBefore: true }),
+      expect.objectContaining({ toolCallId: "write-new", status: "running", filePath: join(process.cwd(), longPath), fileExistedBefore: false }),
+      expect.objectContaining({ toolCallId: "write-new", status: "running", filePath: join(process.cwd(), longPath), fileExistedBefore: false }),
+      expect.objectContaining({ toolCallId: "write-new", status: "succeeded", filePath: join(process.cwd(), longPath), fileExistedBefore: false }),
+      expect.objectContaining({ toolCallId: "write-existing", status: "running", filePath: join(process.cwd(), "package.json"), fileExistedBefore: true }),
+      expect.objectContaining({ toolCallId: "write-existing", status: "succeeded", filePath: join(process.cwd(), "package.json"), fileExistedBefore: true }),
     ]);
     const editEvents = events.filter((event): event is Extract<RuntimeEvent, { type: "tool" }> => event.type === "tool" && event.name === "edit");
-    expect(editEvents.at(-1)).toEqual(expect.objectContaining({ toolCallId: "edit-existing", status: "succeeded", filePath: writeFilePathFromRawArgs({ path: "package.json" }, process.cwd()), fileExistedBefore: true }));
+    expect(editEvents.at(-1)).toEqual(expect.objectContaining({ toolCallId: "edit-existing", status: "succeeded", filePath: join(process.cwd(), "package.json"), fileExistedBefore: true }));
   });
 
   it("executes user bash directly through the Pi session and preserves context inclusion flag", async () => {

@@ -18,7 +18,8 @@ describe("picky inbox-add", () => {
 
   it("refuses both --at and --in, and a time that already passed", () => {
     expect(() => buildInboxAddCommand("x", { at: "16:00", in: "10m" }, { cwd: "/", now: NOW })).toThrow(InboxCliInputError);
-    expect(() => buildInboxAddCommand("x", { at: "09:00" }, { cwd: "/", now: NOW })).toThrow(InboxCliInputError);
+    // Local wall-clock 15:00, so 09:00 has passed in any time zone.
+    expect(() => buildInboxAddCommand("x", { at: "09:00" }, { cwd: "/", now: new Date(2026, 10, 2, 15, 0) })).toThrow(InboxCliInputError);
   });
 });
 

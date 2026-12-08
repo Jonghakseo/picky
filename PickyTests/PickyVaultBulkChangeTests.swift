@@ -188,7 +188,7 @@ struct PickyVaultBulkChangeTests {
         #expect(host.commands.map { $0.itemIds ?? [] } == [["a", "b"]])
         #expect(host.commands.first?.patch == patch)
         #expect(store.items.map(\.enabled) == [true, true, true])
-        #expect(store.items.map(\.approval) == [.direct, .direct, store.item(id: "c")?.approval])
+        #expect(store.items.map(\.approval) == [.direct, .direct, .notify])
         #expect(PickyVaultBulkChange.note(for: outcome) == nil)
     }
 

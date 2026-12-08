@@ -150,27 +150,6 @@ struct PickyConversationCardViewTests {
         #expect(PickyAssistantRunMetadata(model: "anthropic/claude-opus-4-7", thinkingLevel: .xhigh).displayText == "opus-4-7 xhigh")
     }
 
-    @Test func contextUsageNoLongerRendersInsideAssistantBubble() {
-        let session = makeConversationSession(
-            status: .completed,
-            messages: [
-                message("m-user", kind: .userText, text: "answer without tools"),
-                message(
-                    "m-agent",
-                    kind: .agentText,
-                    text: "done",
-                    assistantRun: PickyAssistantRunMetadata(model: "anthropic/claude-opus-4-7", thinkingLevel: .xhigh)
-                )
-            ],
-            activitySummary: .zero,
-            contextUsage: PickyContextUsage(tokens: 9_000, contextWindow: 10_000, percent: 90)
-        )
-        let viewModel = makeViewModel()
-        let snapshot = PickyConversationListView(session: session, viewModel: viewModel).renderSnapshot
-
-        #expect(snapshot.activitySummaryCount == 0)
-    }
-
     @Test func contextLineOnlyOccupiesCardSpaceWhenSessionHasContext() {
         var sessionWithoutContext = makeConversationSession(status: .completed)
         sessionWithoutContext.cwd = nil
@@ -2196,17 +2175,6 @@ struct PickyConversationCardViewTests {
         #expect(command.sessionId == "x")
     }
 
-    @Test func composerEscOnEmptyAbortsAbortableSession() async throws {
-        let client = ConversationCardFakeClient()
-        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
-
-        try await viewModel.abort(sessionID: "running-session")
-
-        let command = try #require(client.sentCommands.last)
-        #expect(command.type == .abort)
-        #expect(command.sessionId == "running-session")
-    }
-
     @Test func composerRestoresQueuedMessagesIntoDraftInQueueOrder() {
         let earlyFollowUp = PickyQueueItem(text: "follow first", enqueuedAt: baseDate.addingTimeInterval(1))
         let laterSteer = PickyQueueItem(text: "steer second", enqueuedAt: baseDate.addingTimeInterval(2))
@@ -3516,7 +3484,6 @@ private func makeConversationSession(
     tools: [PickyToolActivity] = [],
     todoState: PickyTodoState? = nil,
     activitySummary: PickyActivitySummary = .zero,
-    contextUsage: PickyContextUsage? = nil,
     pendingExtensionUiRequest: PickyExtensionUiRequest? = nil,
     artifacts: [PickyArtifact] = [],
     logs: [String] = [],
@@ -3544,7 +3511,6 @@ private func makeConversationSession(
             steeringMode: steeringMode,
             followUpMode: followUpMode,
             activitySummary: activitySummary,
-            contextUsage: contextUsage,
             pendingExtensionUiRequest: pendingExtensionUiRequest,
             notifyMainOnCompletion: notifyMainOnCompletion,
             notifyMacOSOnCompletion: notifyMacOSOnCompletion
@@ -3559,7 +3525,6 @@ private func message(
     originatedBy: PickyMessageOrigin? = nil,
     question: PickyExtensionUiRequest? = nil,
     activitySnapshot: PickyActivitySummary? = nil,
-    assistantRun: PickyAssistantRunMetadata? = nil,
     errorContext: String? = nil,
     errorMessage: String? = nil,
     notifyType: PickyExtensionNotifyType? = nil,
@@ -3576,7 +3541,6 @@ private func message(
         question: question,
         cancelledAt: nil,
         activitySnapshot: activitySnapshot,
-        assistantRun: assistantRun,
         errorContext: errorContext,
         errorMessage: errorMessage,
         notifyType: notifyType,

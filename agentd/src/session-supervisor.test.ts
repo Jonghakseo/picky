@@ -477,17 +477,23 @@ describe("SessionSupervisor", () => {
     const session = await supervisor.create(context("initial"));
     runtime.handle!.emit({ type: "status", status: "completed", summary: "Initial done" });
     await waitUntil(() => supervisor.get(session.id)?.status === "completed");
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let releaseSecond!: () => void;
+    const secondGate = new Promise<void>((resolve) => { releaseSecond = resolve; });
     runtime.handle!.onUserBash = async (_handle, _command, options) => {
       options?.onOutputChunk?.("first line\n");
-      await delay(30);
+      await firstGate;
       options?.onOutputChunk?.("second line\n");
-      await delay(30);
+      await secondGate;
     };
 
     const running = supervisor.followUp(session.id, "!printf live");
 
     await waitUntil(() => supervisor.get(session.id)?.messages?.some((message) => message.kind === "system" && message.text?.includes("⏳ Running") && message.text.includes("first line")) === true);
+    releaseFirst();
     await waitUntil(() => supervisor.get(session.id)?.messages?.some((message) => message.kind === "system" && message.text?.includes("⏳ Running") && message.text.includes("second line")) === true);
+    releaseSecond();
     await running;
     const bashMessages = supervisor.get(session.id)?.messages?.filter((message) => message.kind === "system" && message.text?.includes("### 🖥️ printf live")) ?? [];
     expect(bashMessages).toHaveLength(1);
@@ -7637,7 +7643,8 @@ describe("SessionSupervisor", () => {
     const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
     await supervisor.load();
     const session = await supervisor.create(context("slash commands"));
-    runtime.handle = undefined;
+    runtime.handle!.slashCommands = [{ name: "attached", description: "Attached runtime", source: "extension" }];
+    (supervisor as unknown as { runtimeHandles: Map<string, RuntimeSessionHandle> }).runtimeHandles.delete(session.id);
 
     await expect(supervisor.listSlashCommands(session.id)).resolves.toEqual([]);
   });
@@ -9384,8 +9391,8 @@ describe("SessionSupervisor", () => {
 
     await supervisor.setTerminalSessionTailEnabled("terminal-tail-cancelled", true);
     await appendFile(piSessionFile, JSON.stringify({ type: "message", id: "u1", parentId: null, timestamp: "2026-05-01T00:00:11.000Z", message: { role: "user", content: "hi", timestamp: 0 } }) + "\n");
-    // Give the tail watcher a couple of beats; status must not flip.
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // The tail import applies lastRequest and any status change in one patch; wait for it first.
+    await waitUntil(() => supervisor.get("terminal-tail-cancelled")?.lastRequest?.text === "hi");
     expect(supervisor.get("terminal-tail-cancelled")?.status).toBe("cancelled");
     await supervisor.setTerminalSessionTailEnabled("terminal-tail-cancelled", false);
   });
@@ -9431,12 +9438,13 @@ describe("SessionSupervisor", () => {
     // in-memory handle that the truncation must invalidate.
     await supervisor.followUp("terminal-tail-truncate", "before TUI follow-up");
     expect(runtime.resumeCalls).toHaveLength(1);
+    const staleHandle = runtime.handle!;
 
     await supervisor.setTerminalSessionTailEnabled("terminal-tail-truncate", true);
 
     // Simulate `pi --session ... /compact` rewriting the JSONL from the TUI process.
     await truncate(piSessionFile, 0);
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await waitUntil(() => staleHandle.disposes === 1);
     await writeFile(piSessionFile, [
       JSON.stringify({ type: "session", version: 3, id: "pi-session", timestamp: "2026-05-01T00:00:30.000Z", cwd: "/tmp/project" }),
       JSON.stringify({ type: "message", id: "compact-u", parentId: null, timestamp: "2026-05-01T00:00:31.000Z", message: { role: "user", content: "please compact", timestamp: 0 } }),

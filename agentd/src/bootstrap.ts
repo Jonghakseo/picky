@@ -89,7 +89,8 @@ import { createPickyTaskWorkerFactory, MainTaskEvaluationContext, taskWorkerComm
 import { TaskVaultCalls } from "./runtime/task/vault-calls.js";
 import { TaskInboxCalls } from "./runtime/task/inbox-calls.js";
 import { MainQuestionQueue } from "./application/main-question-queue.js";
-import { createMainTaskTool, createPickleDelegationTool } from "./runtime/main-task-tools.js";
+import { createMainTaskTool, createPickleDelegationTool, MAIN_TASK_TOOL } from "./runtime/main-task-tools.js";
+import { createMainDirectWorkExtension } from "./runtime/main-direct-work-extension.js";
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
 import { CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, NEW_PICKLE_NOTIFY_MACOS_ENV, NEW_PICKLE_NOTIFY_MAIN_ENV } from "./host/environment.js";
 import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_ENV, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./application/child-idle-release.js";
@@ -1145,7 +1146,7 @@ function buildPrimaryMainRuntime(
           disabledMainBuiltinTools,
           supervisorRef.current?.mainAgentDisplayName() ?? config.mainAgentDisplayName ?? DEFAULT_MAIN_AGENT_DISPLAY_NAME,
         )),
-        ...(mainTasks ? [mainTasks.evaluation.extension()] : []),
+        ...(mainTasks ? [mainTasks.evaluation.extension(), createMainDirectWorkExtension(() => !disabledMainBuiltinTools.has(MAIN_TASK_TOOL))] : []),
         // Main compaction always uses the bundled vcc-ko summarizer, whatever the user installed.
         createPickyMainCompactionExtension(),
       ],

@@ -152,8 +152,9 @@ struct PickyHubVaultLinesField: View {
     /// Lines of room before the box scrolls: a list of hosts is a few lines, a role's instructions are dozens.
     var minHeight: CGFloat = 56
     var maxHeight: CGFloat = 96
-    /// Grows into spare room up to `maxHeight`. Only for a form with one such box: several share the room unevenly, and one ends
-    /// up squeezed under its placeholder while another grows.
+    /// Asks for `maxHeight` and takes less when offered less. The Hub's modal scrolls and offers no height, so there the box is
+    /// `maxHeight` high and a dialog taller than the window scrolls. Only for a form with one such box: offered a height, several
+    /// share it unevenly, and one ends up squeezed under its placeholder while another grows.
     var fillsSpareHeight = false
     /// Takes the cursor when the box appears: the user opened the form to write in this one.
     var focusesOnAppear = false
@@ -165,8 +166,7 @@ struct PickyHubVaultLinesField: View {
             .pickyFont(size: PickyHubTheme.Typography.bodySmall, design: monospaced ? .monospaced : .default)
             .foregroundColor(PickyHubTheme.Colors.textPrimary)
             .focused($isFocused)
-            .frame(minHeight: minHeight, maxHeight: maxHeight)
-            .fixedSize(horizontal: false, vertical: !fillsSpareHeight)
+            .frame(minHeight: minHeight, idealHeight: fillsSpareHeight ? maxHeight : nil, maxHeight: maxHeight)
             .onAppear { if focusesOnAppear { isFocused = true } }
             .overlay(alignment: .topLeading) {
                 if text.isEmpty {
@@ -179,6 +179,10 @@ struct PickyHubVaultLinesField: View {
             }
             .accessibilityLabel(Text(verbatim: accessibilityLabel))
             .pickyHubInputChrome(isFocused: isFocused, isInvalid: isInvalid, isMultiline: true)
+            // The chrome's frame has only a lower bound, so offered less height than the editor needs it takes the offer and the
+            // editor spills out of it: in the Hub's modal the Vault edit form's first box came out one control high, with its
+            // placeholder and text over the label above it, while the note box took the rest. Each box keeps its own height.
+            .fixedSize(horizontal: false, vertical: !fillsSpareHeight)
     }
 }
 

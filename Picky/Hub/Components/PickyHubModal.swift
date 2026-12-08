@@ -165,7 +165,8 @@ struct PickyHubModalOverlay<Content: View>: View {
             .accessibilityHidden(host.renderedPresentation != nil)
             // Over the window, not beside its content in a stack: after every change the window asks its root for its smallest,
             // ideal, and largest size, and a stack would measure the dialog for each. At the smallest size a tall dialog does not
-            // fit, so `ViewThatFits` built its scrolling copy, text boxes included, and threw it away again on every keystroke.
+            // fit, so the `ViewThatFits` this used then built its scrolling copy, text boxes included, and threw it away again on
+            // every keystroke.
             .overlay { dialog }
     }
 
@@ -179,10 +180,7 @@ struct PickyHubModalOverlay<Content: View>: View {
                     .accessibilityHidden(true)
                     .transition(.opacity)
 
-                ViewThatFits(in: .vertical) {
-                    presentation.content
-                    ScrollView { presentation.content }
-                }
+                PickyHubModalBody { presentation.content }
                     .environment(\.pickyHubModalIsSettled, host.settledPresentationID == presentation.id)
                     .frame(maxWidth: presentation.width)
                     .background(
@@ -210,6 +208,38 @@ struct PickyHubModalOverlay<Content: View>: View {
             }
         }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.modal, value: host.renderedPresentation?.id)
+    }
+}
+
+/// A dialog at its own height while the window has room for it, scrolling when it does not.
+///
+/// One copy of the dialog, inside one scroll view. `ViewThatFits` with a plain and a scrolling copy kept two dialogs, each with its
+/// own state, and showed whichever fit: after the Vault detail dialog's tall view had put the scrolling copy on screen, opening its
+/// shorter edit form changed only that copy, so the window-high scroll view stayed with the form at its top and empty space below,
+/// and a dialog that grew past the window would have switched to the copy that had not seen the user's input.
+struct PickyHubModalBody<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        PickyHubModalFitLayout {
+            ScrollView(.vertical) { content }
+                .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+}
+
+/// Gives its one subview the height it asks for with no limit (a scroll view's content height), or the offered height when that
+/// is less.
+private struct PickyHubModalFitLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let natural = subview.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let height = proposal.height.map { min(natural.height, $0) } ?? natural.height
+        return CGSize(width: proposal.width ?? natural.width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

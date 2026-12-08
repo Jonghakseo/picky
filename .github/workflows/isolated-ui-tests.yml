@@ -89,7 +89,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: picky-hub-focus-${{ github.run_id }}
-          retention-days: 14
+          retention-days: 7
           if-no-files-found: warn
           path: |
             build/perf/hub-focus/

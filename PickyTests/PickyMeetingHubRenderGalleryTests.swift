@@ -555,7 +555,7 @@ extension PickyMeetingHubRenderGalleryTests {
                 plain.agenda = "유료 플랜 가격을 20% 올려도 되는지"
                 let filled = PickyHubVirtualMeetingStartDraft(choice: .saved("devil"), mode: .handsFree)
                 filled.agenda = "유료 플랜 가격을 20% 올려도 되는지"
-                filled.context = "지난 분기 고객 인터뷰 10건을 근거로 삼고 있어요.\nhttps://www.notion.so/creatrip/pricing-interviews-q3"
+                filled.context = "지난 분기 고객 인터뷰 10건을 근거로 삼고 있어요.\nhttps://www.notion.so/orbitlab/pricing-interviews-q3"
                 let custom = PickyHubVirtualMeetingStartDraft(choice: .custom, mode: .pushToTalk)
                 custom.agenda = "내년 예산안 리허설"
                 custom.customDescription = "숫자와 현금흐름만 본다. 근거 없는 낙관에는 바로 되묻는다. 말은 짧고 건조하게 한다."

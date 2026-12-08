@@ -158,7 +158,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 ],
                 moreThreads: 1,
                 ciJobs: [
-                    PickyGithubCIJob(name: "lint (ubuntu-latest)", state: .failing, url: URL(string: "https://github.com/creatrip/api/actions/runs/1")),
+                    PickyGithubCIJob(name: "lint (ubuntu-latest)", state: .failing, url: URL(string: "https://github.com/orbitlab/api/actions/runs/1")),
                     PickyGithubCIJob(name: "e2e-tests", state: .running, url: nil),
                 ],
                 passedCount: 10

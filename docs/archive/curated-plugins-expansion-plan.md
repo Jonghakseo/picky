@@ -57,7 +57,7 @@
 
 ### 2.2 Pickle 런타임과 사용자 Pi
 
-- 실행 중인 Pickle child 데몬은 모두 `PI_CODING_AGENT_DIR=/Users/creatrip/.pi/agent`다.
+- 실행 중인 Pickle child 데몬은 모두 `PI_CODING_AGENT_DIR=/Users/orbitlab/.pi/agent`다.
 - Pickle은 사용자 확장·스킬·AGENTS.md·설정·인증을 그대로 로드한다. 예외는 `bash-async`, `subagent` 두 개뿐이다. 이 둘은 Picky 고정본으로 바뀐다(`qualified-async-providers.ts` `asyncProviderLoaderOptions`의 `isLegacyProvider`).
 - 따라서 curated로 설치한 패키지는 다음 reload부터 Pickle과 메인 모두에 로드된다.
 

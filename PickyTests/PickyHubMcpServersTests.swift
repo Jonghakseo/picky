@@ -123,12 +123,12 @@ struct PickyHubMcpServersTests {
         let model = PickyHubMcpServersViewModel(client: client)
         await model.refresh()
 
-        let failure = await model.saveConfig(#"{"url":"https://mcp.sentry.dev/mcp/creatrip"}"#, scope: .main, for: model.servers[0])
+        let failure = await model.saveConfig(#"{"url":"https://mcp.sentry.dev/mcp/orbitlab"}"#, scope: .main, for: model.servers[0])
 
         #expect(failure == nil)
         let update = client.sent.last
         #expect(update?.type == .updateMcpServer)
-        #expect(update?.configJson == #"{"url":"https://mcp.sentry.dev/mcp/creatrip"}"#)
+        #expect(update?.configJson == #"{"url":"https://mcp.sentry.dev/mcp/orbitlab"}"#)
         #expect(update?.pickyScope == .main)
     }
 

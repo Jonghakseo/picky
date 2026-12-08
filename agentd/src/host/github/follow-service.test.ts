@@ -16,7 +16,7 @@ import { BUILT_IN_DEFAULTS } from "./response-styles.js";
 import { MemoryGithubWatchStore } from "./watch-store.js";
 
 const MIN = 60_000;
-const REPO = "creatrip/picky";
+const REPO = "orbitlab/picky";
 const REF = { repo: REPO, number: 812 };
 /** A pull request whose CI has not finished: turning auto-management on finds no CI result standing on it. */
 const RUNNING: FakePr["jobs"] = [{ name: "build", status: "IN_PROGRESS" }];
@@ -289,12 +289,12 @@ describe("linking a Pickle to its pull request", () => {
     expect(h.lookups).toEqual(["feature", "other"]);
     // `gh pr create` finished: without the sign the branch would not be asked about again for minutes.
     h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
-    h.service.pullRequestHinted("s1", ["tool:t1", "url:https://github.com/creatrip/picky/pull/812"]);
+    h.service.pullRequestHinted("s1", ["tool:t1", "url:https://github.com/orbitlab/picky/pull/812"]);
     await h.after(1_000);
     expect(h.summary("s1")).toMatchObject({ repo: REPO, number: 812, state: "open" });
     // The same signs again, and a link to a PR that is not its branch's in another Pickle: nothing new is linked or asked.
-    h.service.pullRequestHinted("s1", ["url:https://github.com/creatrip/picky/pull/812"]);
-    h.service.pullRequestHinted("s2", ["url:https://github.com/creatrip/picky/pull/812"]);
+    h.service.pullRequestHinted("s1", ["url:https://github.com/orbitlab/picky/pull/812"]);
+    h.service.pullRequestHinted("s2", ["url:https://github.com/orbitlab/picky/pull/812"]);
     await h.after(1_000);
     expect(h.lookups).toEqual(["feature", "other", "feature", "other"]);
     expect(h.store.listFollowed().map((record) => `${record.sessionId}:${record.number}`)).toEqual(["s1:812"]);

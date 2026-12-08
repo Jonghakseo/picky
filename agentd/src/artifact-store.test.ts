@@ -134,13 +134,13 @@ describe("session link extraction", () => {
 
   it("extracts markdown-wrapped links without their closing parentheses", () => {
     expect(extractSessionLinks([
-      "PR [#123](https://github.com/creatrip/picky/pull/123)",
+      "PR [#123](https://github.com/orbitlab/picky/pull/123)",
       "Slack [thread](https://example.slack.com/archives/C0000000000/p1700000000000000)",
       "Sentry [issue](https://example.sentry.io/issues/1234567890/)",
       "Notion [page](https://www.notion.so/foo(bar))",
       "Prose 근거(https://github.com/acme/repo/pull/5546)에서 설명",
     ].join("\n"))).toEqual([
-      { kind: "github", title: "#123", url: "https://github.com/creatrip/picky/pull/123" },
+      { kind: "github", title: "#123", url: "https://github.com/orbitlab/picky/pull/123" },
       { kind: "slack", title: "Slack", url: "https://example.slack.com/archives/C0000000000/p1700000000000000" },
       { kind: "sentry", title: "Sentry", url: "https://example.sentry.io/issues/1234567890/" },
       { kind: "notion", title: "Notion", url: "https://www.notion.so/foo(bar)" },
@@ -150,27 +150,27 @@ describe("session link extraction", () => {
 
   it("excludes closing quote and backtick wrappers from links", () => {
     expect(extractSessionLinks([
-      "Code `https://github.com/creatrip/picky/pull/123`",
+      "Code `https://github.com/orbitlab/picky/pull/123`",
       "Korean suffix `https://github.com/acme/product/pull/1001`를 참고",
-      "Quote 'https://github.com/creatrip/picky/pull/124',",
+      "Quote 'https://github.com/orbitlab/picky/pull/124',",
     ].join("\n"))).toEqual([
-      { kind: "github", title: "#123", url: "https://github.com/creatrip/picky/pull/123" },
+      { kind: "github", title: "#123", url: "https://github.com/orbitlab/picky/pull/123" },
       { kind: "github", title: "#1001", url: "https://github.com/acme/product/pull/1001" },
-      { kind: "github", title: "#124", url: "https://github.com/creatrip/picky/pull/124" },
+      { kind: "github", title: "#124", url: "https://github.com/orbitlab/picky/pull/124" },
     ]);
   });
 
   it("excludes markdown emphasis wrappers from links", () => {
     expect(extractSessionLinks([
       "Bold **https://github.com/acme/product/pull/1002**",
-      "Italic *https://github.com/creatrip/picky/pull/123*",
-      "Strike ~~https://github.com/creatrip/picky/pull/124~~",
-      "**PR: https://github.com/creatrip/picky/issues/125**",
+      "Italic *https://github.com/orbitlab/picky/pull/123*",
+      "Strike ~~https://github.com/orbitlab/picky/pull/124~~",
+      "**PR: https://github.com/orbitlab/picky/issues/125**",
     ].join("\n"))).toEqual([
       { kind: "github", title: "#1002", url: "https://github.com/acme/product/pull/1002" },
-      { kind: "github", title: "#123", url: "https://github.com/creatrip/picky/pull/123" },
-      { kind: "github", title: "#124", url: "https://github.com/creatrip/picky/pull/124" },
-      { kind: "github", title: "#125", url: "https://github.com/creatrip/picky/issues/125" },
+      { kind: "github", title: "#123", url: "https://github.com/orbitlab/picky/pull/123" },
+      { kind: "github", title: "#124", url: "https://github.com/orbitlab/picky/pull/124" },
+      { kind: "github", title: "#125", url: "https://github.com/orbitlab/picky/issues/125" },
     ]);
   });
 

@@ -5,7 +5,7 @@ import { createPickyGithubTools, parsePullRequestReference } from "./picky-githu
 
 class FakeAccess implements GithubFollowAccess {
   calls: Array<[string, string, object]> = [];
-  result: GithubAgentResult = { repo: "creatrip/picky", number: 812, title: "Follow PRs", state: "open", alreadyFollowing: false };
+  result: GithubAgentResult = { repo: "orbitlab/picky", number: 812, title: "Follow PRs", state: "open", alreadyFollowing: false };
   error: Error | undefined;
   async follow(sessionId: string, input: { repo?: string; number: number; move?: boolean }) {
     this.calls.push(["follow", sessionId, input]);
@@ -26,9 +26,9 @@ async function run(tool: ToolDefinition, params: object): Promise<string> {
 
 describe("reading what the model names", () => {
   it.each([
-    ["https://github.com/creatrip/picky/pull/812", { repo: "creatrip/picky", number: 812 }],
-    ["https://github.com/creatrip/picky/pull/812/files?w=1#diff", { repo: "creatrip/picky", number: 812 }],
-    ["creatrip/picky#812", { repo: "creatrip/picky", number: 812 }],
+    ["https://github.com/orbitlab/picky/pull/812", { repo: "orbitlab/picky", number: 812 }],
+    ["https://github.com/orbitlab/picky/pull/812/files?w=1#diff", { repo: "orbitlab/picky", number: 812 }],
+    ["orbitlab/picky#812", { repo: "orbitlab/picky", number: 812 }],
     ["#812", { number: 812 }],
     [" 812 ", { number: 812 }],
   ])("%s", (text, expected) => {
@@ -36,7 +36,7 @@ describe("reading what the model names", () => {
   });
 
   it("refuses text that names no pull request, so nothing odd reaches the Host", () => {
-    for (const text of ["", "latest", "creatrip/picky", "https://example.com/o/r/pull/1", "0 && rm", "-1"]) expect(() => parsePullRequestReference(text), text).toThrow();
+    for (const text of ["", "latest", "orbitlab/picky", "https://example.com/o/r/pull/1", "0 && rm", "-1"]) expect(() => parsePullRequestReference(text), text).toThrow();
   });
 });
 
@@ -44,9 +44,9 @@ describe("pr_follow and pr_unfollow", () => {
   it("follow for the session the tool belongs to, and tell the agent what the user can expect", async () => {
     const access = new FakeAccess();
     const [follow] = createPickyGithubTools(access, "s-pay");
-    const text = await run(follow!, { pr: "https://github.com/creatrip/picky/pull/812" });
-    expect(access.calls).toEqual([["follow", "s-pay", { repo: "creatrip/picky", number: 812 }]]);
-    expect(text).toContain('Now watching creatrip/picky#812 ("Follow PRs")');
+    const text = await run(follow!, { pr: "https://github.com/orbitlab/picky/pull/812" });
+    expect(access.calls).toEqual([["follow", "s-pay", { repo: "orbitlab/picky", number: 812 }]]);
+    expect(text).toContain('Now watching orbitlab/picky#812 ("Follow PRs")');
     expect(text).toContain("Auto-management is off unless the user turns it on");
   });
 

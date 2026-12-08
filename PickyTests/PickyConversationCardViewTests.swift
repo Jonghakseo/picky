@@ -431,7 +431,7 @@ struct PickyConversationCardViewTests {
 
         let existingFile = reports.appendingPathComponent("final-report.md")
         try "report".write(to: existingFile, atomically: true, encoding: .utf8)
-        let artifactURL = try #require(URL(string: "https://github.com/creatrip/picky/pull/42"))
+        let artifactURL = try #require(URL(string: "https://github.com/orbitlab/picky/pull/42"))
         let httpURL = try #require(URL(string: "http://example.com/path"))
         let ftpURL = try #require(URL(string: "ftp://example.com/path"))
         let urlArtifact = PickyArtifact(
@@ -473,7 +473,7 @@ struct PickyConversationCardViewTests {
         let unavailablePresentation = PickyArtifactTrayPresentation(artifact: unavailableArtifact, homeURL: root)
 
         #expect(PickyArtifactTrayPresentation.trayCount(for: [urlArtifact, existingArtifact, missingArtifact, unavailableArtifact]) == 4)
-        #expect(urlPresentation.subtitle == "github.com/creatrip/picky/pull/42")
+        #expect(urlPresentation.subtitle == "github.com/orbitlab/picky/pull/42")
         #expect(urlPresentation.copyValue == artifactURL.absoluteString)
         #expect(urlPresentation.action == .openURL(artifactURL))
         #expect(PickyArtifactTrayPresentation.displayURL(httpURL) == "example.com/path")
@@ -497,7 +497,7 @@ struct PickyConversationCardViewTests {
     @Test func artifactTrayExcludesFileArtifactsWithoutHidingExistingReportsOrLinks() {
         let file = PickyArtifact(id: "file", kind: "file", title: "Generated report", path: "/tmp/generated.md", url: nil, updatedAt: baseDate)
         let report = PickyArtifact(id: "report", kind: "report", title: "Existing report", path: "/tmp/report.md", url: nil, updatedAt: baseDate)
-        let link = PickyArtifact(id: "link", kind: "github", title: "Pull request", path: nil, url: URL(string: "https://github.com/creatrip/picky/pull/42"), updatedAt: baseDate)
+        let link = PickyArtifact(id: "link", kind: "github", title: "Pull request", path: nil, url: URL(string: "https://github.com/orbitlab/picky/pull/42"), updatedAt: baseDate)
 
         #expect(PickyArtifactTrayPresentation.trayArtifacts(from: [file, report, link]).map(\.id) == ["report", "link"])
         #expect(PickyArtifactTrayPresentation.trayCount(for: [file]) == 0)
@@ -634,7 +634,7 @@ struct PickyConversationCardViewTests {
 
         ## Captured context
         - Captured at: 2026-05-26T08:38:00Z
-        - CWD: /Users/creatrip/picky
+        - CWD: /Users/orbitlab/picky
 
         ## Screenshots
         - focused screen — shot-1.jpg

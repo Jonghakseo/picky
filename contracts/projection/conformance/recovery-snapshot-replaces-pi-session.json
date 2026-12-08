@@ -16,7 +16,7 @@
         "id": "session-conformance",
         "title": "Before recovery",
         "status": "running",
-        "piSessionFilePath": "/Users/creatrip/.pi/sessions/first.jsonl",
+        "piSessionFilePath": "/Users/orbitlab/.pi/sessions/first.jsonl",
         "createdAt": "2026-08-24T00:00:00.000Z",
         "updatedAt": "2026-08-24T00:00:00.000Z",
         "logs": ["daemon ready"]
@@ -37,7 +37,7 @@
         "id": "session-conformance",
         "title": "After recovery",
         "status": "running",
-        "piSessionFilePath": "/Users/creatrip/.pi/sessions/second.jsonl",
+        "piSessionFilePath": "/Users/orbitlab/.pi/sessions/second.jsonl",
         "createdAt": "2026-08-24T00:00:00.000Z",
         "updatedAt": "2026-08-24T00:00:01.000Z",
         "logs": []
@@ -58,7 +58,7 @@
         "id": "session-conformance",
         "title": "After recovery",
         "status": "completed",
-        "piSessionFilePath": "/Users/creatrip/.pi/sessions/second.jsonl",
+        "piSessionFilePath": "/Users/orbitlab/.pi/sessions/second.jsonl",
         "createdAt": "2026-08-24T00:00:00.000Z",
         "updatedAt": "2026-08-24T00:00:02.000Z",
         "logs": ["runtime settled"]
@@ -75,7 +75,7 @@
           "revision": 6,
           "title": "After recovery",
           "status": "completed",
-          "piSessionFilePath": "/Users/creatrip/.pi/sessions/second.jsonl"
+          "piSessionFilePath": "/Users/orbitlab/.pi/sessions/second.jsonl"
         }
       },
       "logs": { "state": "loaded", "value": ["runtime settled"] }

@@ -460,7 +460,7 @@ flowchart LR
 | 녹음 중 강제 종료(`kill -9`, 4.5초 녹음) | AAC m4a, AAC CAF, WAV는 읽히지 않음. ADTS AAC는 4.1초, LPCM CAF는 4.4초 읽힘 | 녹음 중에는 ADTS로 쓴다(5.1) |
 | Apple 실시간(35초 문장을 100ms 버퍼로 실시간 투입) | `.volatileResults`만: 첫 글 11.6초, 화면 지연 중간 6.1초, 최대 11.8초. `.fastResults` 추가: 첫 글 1.0초, 중간 0.9초, 최대 1.9초 | 실시간 표시는 `.fastResults`(3.2) |
 | Apple 어휘 힌트 | `SpeechTranscriber`는 `contextualStrings`를 넣어도 결과가 한 글자도 같음(서종학→서종양, 피키→피피, SRE→SIA). `DictationTranscriber`는 일부 반영하지만 전체가 훨씬 나쁨 | 이름은 정리 턴이 고친다(3.2) |
-| Groq `prompt` 어휘(13초 문장, 통째 m4a 업로드) | 없을 때 크리에이트랩·서종양·하루샤·SI. 있을 때 크리에이트립·서종학·하르샤·Sentry·SRE 모두 맞음, Groq만 "그로우" | 참석자와 사용자 어휘를 꼭 넣는다. 통째 m4a 업로드 경로도 동작 확인 |
+| Groq `prompt` 어휘(13초 문장, 통째 m4a 업로드) | 없을 때 회사 이름·서종양·하루샤·SI로 틀림. 있을 때 회사 이름·서종학·하르샤·Sentry·SRE 모두 맞음, Groq만 "그로우" | 참석자와 사용자 어휘를 꼭 넣는다. 통째 m4a 업로드 경로도 동작 확인 |
 | 마이크 사용 감지 | Core Audio 프로세스 목록에서 입력 중인 프로세스의 pid와 번들 ID가 나옴. ScreenCaptureKit 마이크는 `com.apple.replayd`로 보임 | 회의 시작 제안(4.2) |
 | 받아쓰기와 동시 녹음 | 녹음 중 `AVAudioEngine` 마이크 탭을 켜도 두 트랙과 탭 모두 정상 | 충돌 없음 |
 | 회의 앱 음성처리(VPIO)와 동시 녹음 | 다른 프로세스가 VPIO를 켜자 시스템 트랙의 다른 앱 소리 -13.6dB→-43.6dB, 마이크 트랙의 스피커 소리 -45dB→-70dB | 에코는 회의 앱이 지운다(3.3). 실제 통화 확인 필요 |

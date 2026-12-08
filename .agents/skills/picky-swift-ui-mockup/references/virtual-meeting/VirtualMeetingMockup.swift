@@ -1237,7 +1237,7 @@ struct SceneSpec {
                   note: "고른 상대가 어떻게 말하는지 칩 아래 한 줄로 보입니다. 새로 만든 상대('깐깐한 CFO')는 목록 끝에 나옵니다. 링크는 대화를 시작하면서 읽고, 다 읽기 전에도 대화는 시작됩니다.",
                   view: AnyView(StartSheet(
                     selected: "devil", mode: .handsFree, agenda: "유료 플랜 가격을 20% 올려도 되는지",
-                    context: "지난 분기 고객 인터뷰 10건을 근거로 삼고 있어요.\nhttps://www.notion.so/creatrip/pricing-interviews-q3",
+                    context: "지난 분기 고객 인터뷰 10건을 근거로 삼고 있어요.\nhttps://www.notion.so/orbitlab/pricing-interviews-q3",
                     saved: Persona(id: "cfo", name: "깐깐한 CFO", line: "숫자와 현금흐름만 본다. 근거 없는 낙관에는 바로 되묻는다."))), hub: true),
             .init(id: "12-sheet-custom", title: "시작 시트: 상대 직접 만들기",
                   note: "'직접 만들기'를 고르면 설명 칸이 열립니다. '다음에도 쓰게 저장'을 켜고 이름을 붙이면 다음부터 상대 목록에 나옵니다. 끄면 이번 대화에만 씁니다.",

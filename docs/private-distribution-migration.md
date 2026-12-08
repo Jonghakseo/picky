@@ -50,7 +50,7 @@ Public URLs are `https://dl.picky.day/<key>` . The script uploads the feed last 
 
 ### CLI access
 
-`cf` (Cloudflare CLI, `npm i -g cf`, 1.0.0-beta.18). The `picky` auth profile (unqocn@gmail.com) is bound to this repo directory with `cf auth activate picky`; the `default` profile is the company account (Creatrip) and must not be used for this work. Pass `--profile picky` explicitly when running outside the repo.
+`cf` (Cloudflare CLI, `npm i -g cf`, 1.0.0-beta.18). The `picky` auth profile (unqocn@gmail.com) is bound to this repo directory with `cf auth activate picky`; the `default` profile is the employer's account and must not be used for this work. Pass `--profile picky` explicitly when running outside the repo.
 
 The S3 API endpoint returned TLS handshake failures for roughly 15 minutes right after the R2 subscription was activated, then started working. Nothing needed to change.
 

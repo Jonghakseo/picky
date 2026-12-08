@@ -333,7 +333,7 @@ struct ProposedPRPopover: View {
                     .padding(.horizontal, DS.Spacing.space2)
                     .padding(.vertical, 1)
                     .background(Capsule().fill(spec.chip.state.color.opacity(0.10)))
-                Text(verbatim: "creatrip/api · feat/payment-cache-flag → main")
+                Text(verbatim: "orbitlab/api · feat/payment-cache-flag → main")
                     .font(PickyHUDTypography.meta)
                     .foregroundColor(DS.Colors.textTertiary)
                     .lineLimit(1)

@@ -11,10 +11,10 @@
       "sessionId": "pickle-3f9a",
       "pullRequests": [
         {
-          "repo": "creatrip/picky",
+          "repo": "orbitlab/picky",
           "number": 812,
           "title": "Follow pull requests from the HUD",
-          "url": "https://github.com/creatrip/picky/pull/812",
+          "url": "https://github.com/orbitlab/picky/pull/812",
           "state": "open",
           "isDraft": false,
           "headRef": "feature/follow-prs",
@@ -99,10 +99,10 @@
       "sessionId": "pickle-77c1",
       "pullRequests": [
         {
-          "repo": "creatrip/picky",
+          "repo": "orbitlab/picky",
           "number": 790,
           "title": "Fix the dock hover",
-          "url": "https://github.com/creatrip/picky/pull/790",
+          "url": "https://github.com/orbitlab/picky/pull/790",
           "state": "merged",
           "isDraft": false,
           "headRef": "feature/follow-prs",

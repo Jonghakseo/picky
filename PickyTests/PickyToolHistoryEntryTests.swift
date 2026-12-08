@@ -232,7 +232,7 @@ struct PickyToolHistoryEntryTests {
             ("memory_recall", #"{"query":"release policy"}"#, "memory_recall", "release policy"),
             ("memory_remember", #"{"title":"Release rule","content":"Use beta tags"}"#, "memory_remember", "Release rule"),
             ("subagent", #"{"command":"subagent help"}"#, "subagent", "help"),
-            ("mcp__creatrip__jira_getissue", #"{"fields":"summary","issue_key":"COM-123"}"#, "jira_getissue", "COM-123"),
+            ("mcp__orbitlab__jira_getissue", #"{"fields":"summary","issue_key":"COM-123"}"#, "jira_getissue", "COM-123"),
             // Truncated preview: regex recovery still finds the command head.
             ("bash_async", #"{"action":"start","command":"xcodebuild -project Picky.xcodeproj test"#, "bash_async", "xcodebuild -project Picky.xcodeproj test"),
             // Unknown tool: neutral key/value, never a promoted label or `{`.

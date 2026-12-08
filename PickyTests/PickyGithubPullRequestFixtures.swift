@@ -39,7 +39,7 @@ enum PickyGithubFixtures {
     }
 
     static func summary(
-        repo: String = "creatrip/api",
+        repo: String = "orbitlab/api",
         number: Int = 812,
         title: String = "결제 캐시 플래그 정리",
         url: URL? = nil,
@@ -144,7 +144,7 @@ enum PickyGithubFixtures {
     static func thread(_ path: String, line: Int?, author: String, preview: String, replies: Int = 0, outdated: Bool = false) -> PickyGithubThread {
         PickyGithubThread(
             path: path, line: line, author: author, preview: preview, replyCount: replies,
-            url: URL(string: "https://github.com/creatrip/api/pull/812#discussion_r1"), isOutdated: outdated
+            url: URL(string: "https://github.com/orbitlab/api/pull/812#discussion_r1"), isOutdated: outdated
         )
     }
 }

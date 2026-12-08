@@ -64,29 +64,29 @@ struct PickyGithubPullRequestProtocolContractTests {
             "github-track-sessions-none.command.json": .githubTrackSessions([], id: "github-cmd-track-002"),
             "github-track-sessions-language.command.json": .githubTrackSessions(["pickle-3f9a"], language: .ko, id: "github-cmd-track-003"),
             "github-set-auto-manage-on.command.json": .githubSetAutoManage(
-                sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, on: true, styleId: "style-3b1c", note: "e2e 테스트까지 돌려줘", id: "github-cmd-auto-001"
+                sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, on: true, styleId: "style-3b1c", note: "e2e 테스트까지 돌려줘", id: "github-cmd-auto-001"
             ),
             // A style or note change names no switch: the Host keeps the switch and a pause as they are.
             "github-set-auto-manage-style-only.command.json": .githubSetAutoManage(
-                sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, styleId: "style-3b1c", note: "e2e 테스트까지 돌려줘", id: "github-cmd-auto-009"
+                sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, styleId: "style-3b1c", note: "e2e 테스트까지 돌려줘", id: "github-cmd-auto-009"
             ),
-            "github-set-auto-manage-off.command.json": .githubSetAutoManage(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, on: false, id: "github-cmd-auto-002"),
-            "github-unlink.command.json": .githubUnlink(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, id: "github-cmd-unlink-001"),
-            "github-relink.command.json": .githubRelink(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, id: "github-cmd-relink-001"),
-            "github-hand-off.command.json": .githubHandOff(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, id: "github-cmd-handoff-001"),
-            "github-hand-off-style.command.json": .githubHandOff(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, styleId: "act", id: "github-cmd-handoff-002"),
+            "github-set-auto-manage-off.command.json": .githubSetAutoManage(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, on: false, id: "github-cmd-auto-002"),
+            "github-unlink.command.json": .githubUnlink(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-unlink-001"),
+            "github-relink.command.json": .githubRelink(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-relink-001"),
+            "github-hand-off.command.json": .githubHandOff(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-handoff-001"),
+            "github-hand-off-style.command.json": .githubHandOff(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, styleId: "act", id: "github-cmd-handoff-002"),
             "github-hand-off-instruction.command.json": .githubHandOff(
-                sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812,
+                sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812,
                 instruction: "Reply to the reviewer politely and do not change any code.", id: "github-cmd-handoff-003"
             ),
-            "github-dismiss-activity.command.json": .githubDismissActivity(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, id: "github-cmd-dismiss-001"),
-            "github-pull-request-detail-open.command.json": .githubPullRequestDetail(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, open: true, id: "github-cmd-detail-001"),
-            "github-pull-request-detail-close.command.json": .githubPullRequestDetail(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, open: false, id: "github-cmd-detail-002"),
-            "github-action-merge.command.json": .githubAction(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, kind: .merge, method: .squash, headSha: sha, deleteBranch: true, id: "github-cmd-action-001"),
-            "github-action-enable-auto-merge.command.json": .githubAction(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, kind: .enableAutoMerge, method: .squash, headSha: sha, id: "github-cmd-action-002"),
-            "github-action-disable-auto-merge.command.json": .githubAction(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, kind: .disableAutoMerge, id: "github-cmd-action-003"),
-            "github-action-update-branch.command.json": .githubAction(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, kind: .updateBranch, rebase: true, id: "github-cmd-action-004"),
-            "github-action-add-reviewer.command.json": .githubAction(sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, kind: .addReviewer, login: "reviewer-one", id: "github-cmd-action-005"),
+            "github-dismiss-activity.command.json": .githubDismissActivity(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-dismiss-001"),
+            "github-pull-request-detail-open.command.json": .githubPullRequestDetail(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, open: true, id: "github-cmd-detail-001"),
+            "github-pull-request-detail-close.command.json": .githubPullRequestDetail(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, open: false, id: "github-cmd-detail-002"),
+            "github-action-merge.command.json": .githubAction(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, kind: .merge, method: .squash, headSha: sha, deleteBranch: true, id: "github-cmd-action-001"),
+            "github-action-enable-auto-merge.command.json": .githubAction(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, kind: .enableAutoMerge, method: .squash, headSha: sha, id: "github-cmd-action-002"),
+            "github-action-disable-auto-merge.command.json": .githubAction(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, kind: .disableAutoMerge, id: "github-cmd-action-003"),
+            "github-action-update-branch.command.json": .githubAction(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, kind: .updateBranch, rebase: true, id: "github-cmd-action-004"),
+            "github-action-add-reviewer.command.json": .githubAction(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, kind: .addReviewer, login: "reviewer-one", id: "github-cmd-action-005"),
         ]
         #expect(try Set(built.keys) == Set(pullRequestFixtures().commands), "a pull request command fixture has no Swift builder, or the reverse")
         for (name, command) in built {
@@ -114,7 +114,7 @@ struct PickyGithubPullRequestProtocolContractTests {
         #expect(update.sessions.map(\.sessionId) == ["pickle-3f9a", "pickle-77c1", "pickle-9d02"])
 
         let open = try #require(update.sessions[0].pullRequests.first)
-        #expect(open.id == "creatrip/picky#812")
+        #expect(open.id == "orbitlab/picky#812")
         #expect(open.state == .open && !open.isDraft)
         #expect(open.reviewDecision == .changesRequested)
         #expect(open.reviewers == [
@@ -204,14 +204,14 @@ struct PickyGithubPullRequestProtocolContractTests {
             throw Failure.wrongEvent("github-pull-request-detail.event.json")
         }
         #expect(detail.commandId == "github-cmd-detail-001")
-        #expect(detail.sessionId == "pickle-3f9a" && detail.repo == "creatrip/picky" && detail.number == 812)
+        #expect(detail.sessionId == "pickle-3f9a" && detail.repo == "orbitlab/picky" && detail.number == 812)
         #expect(detail.threads.count == 2)
         #expect(detail.threads[0].location == "agentd/src/host/github/follow-service.ts:214")
         #expect(detail.threads[1].location == "Picky/HUD/Conversation/PickyConversationContextLineView.swift")
         #expect(detail.threads[1].isOutdated)
         #expect(detail.unresolvedTotal == 5 && detail.threadsTotal == 9 && detail.moreThreads == 3)
         #expect(detail.ciJobs.map(\.state) == [.failing, .running])
-        #expect(detail.ciJobs[0].url == URL(string: "https://github.com/creatrip/picky/actions/runs/1/job/2"))
+        #expect(detail.ciJobs[0].url == URL(string: "https://github.com/orbitlab/picky/actions/runs/1/job/2"))
         #expect(detail.ciJobs[1].url == nil)
         #expect(detail.passedCount == 10)
     }

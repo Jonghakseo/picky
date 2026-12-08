@@ -63,7 +63,7 @@ function input(event: Extract<RuntimeEvent, { type: "status" }>): TerminalSessio
         id: "artifact-pr-123",
         kind: "link",
         title: "Pull request",
-        url: "https://github.com/creatrip/picky/pull/123",
+        url: "https://github.com/orbitlab/picky/pull/123",
         updatedAt: now,
       }],
       activitySummary: { read: 1, bash: 0, edit: 0, write: 0, thinking: 1, other: 0 },

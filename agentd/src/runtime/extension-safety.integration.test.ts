@@ -2,7 +2,7 @@
  * Real extension safety contract against Picky's bundled Pi SDK.
  *
  * Run explicitly with the extension checkout to exercise this test:
- * PICKY_TEST_EXTENSION_ROOT=/Users/creatrip/Documents/pi-extension \
+ * PICKY_TEST_EXTENSION_ROOT=/Users/orbitlab/Documents/pi-extension \
  *   pnpm --dir agentd exec vitest run src/runtime/extension-safety.integration.test.ts
  *
  * The ordinary suite skips this optional checkout-dependent smoke test. It copies

@@ -97,10 +97,10 @@ struct PickyToolHistoryPresentationTests {
     }
 
     @Test func rowLabelsKeepToolNamesShortAndMoveDisambiguationToContext() {
-        let mcp = entry("mcp__creatrip__jira_getIssue", preview: #"{"issue_key":"COM-123"}"#)
+        let mcp = entry("mcp__orbitlab__jira_getIssue", preview: #"{"issue_key":"COM-123"}"#)
         #expect(Presentation.displayName(for: mcp) == "jira_getIssue")
         #expect(Presentation.title(for: mcp) == "COM-123")
-        #expect(Presentation.context(for: mcp) == "creatrip")
+        #expect(Presentation.context(for: mcp) == "orbitlab")
 
         let read = entry("read", preview: #"{"path":"frontend/apps/admin/src/page/Settlements.tsx"}"#)
         #expect(Presentation.title(for: read) == "Settlements.tsx")
@@ -112,7 +112,7 @@ struct PickyToolHistoryPresentationTests {
     @MainActor @Test func codemodeTitleNamesCalledToolsInsteadOfRepeatingItsName() throws {
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             let code = "const a = await tools.bash({command: 'ls'}); await tools.read({path}); "
-                + "await tools.bash({command: 'pwd'}); await tools.mcp__creatrip__jira_getIssue({issue_key: 'X'})"
+                + "await tools.bash({command: 'pwd'}); await tools.mcp__orbitlab__jira_getIssue({issue_key: 'X'})"
             let args = try json(["code": code])
             #expect(Presentation.title(for: entry("codemode", preview: args)) == "Calls bash \u{00B7} read \u{00B7} jira_getIssue")
             #expect(Presentation.title(for: entry("codemode", preview: try json(["code": "return 1"]))) == "codemode")

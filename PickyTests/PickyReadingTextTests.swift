@@ -26,7 +26,7 @@ struct PickyReadingTextTests {
         let markdown = """
         **판정: 우회 시도 의심**
 
-        `graph.creatrip.com`의 요청이 막혔습니다.
+        `graph.orbitlab.example`의 요청이 막혔습니다.
 
         | 시각 | 메서드 |
         |---|---|
@@ -48,7 +48,7 @@ struct PickyReadingTextTests {
         #expect(selected.location == 0 && selected.length == (view.string as NSString).length)
         let copied = (view.string as NSString).substring(with: selected)
 
-        let expectedOrder = ["판정: 우회 시도 의심", "graph.creatrip.com의 요청이 막혔습니다.", "시각", "메서드", "19:19:26", "GET",
+        let expectedOrder = ["판정: 우회 시도 의심", "graph.orbitlab.example의 요청이 막혔습니다.", "시각", "메서드", "19:19:26", "GET",
                              "let answer = 42", "현재 피해는 없습니다.", "결정", "16일부터 합류한다.", "/Users/me/work"]
         var cursor = copied.startIndex
         for piece in expectedOrder {

@@ -196,7 +196,7 @@ describe("neutral prompt builder", () => {
       transcript: "이 내용을 확인해줘",
       browser: {
         title: "Picky issue",
-        url: "https://github.com/creatrip/picky/issues/128",
+        url: "https://github.com/orbitlab/picky/issues/128",
       },
       selectedText: "The selected error details",
       screenshots: [],
@@ -208,7 +208,7 @@ describe("neutral prompt builder", () => {
 
     expect(prompt.text).toContain("# Picky follow-up");
     expect(prompt.text).toContain("- Browser title: Picky issue");
-    expect(prompt.text).toContain("- Browser URL: https://github.com/creatrip/picky/issues/128");
+    expect(prompt.text).toContain("- Browser URL: https://github.com/orbitlab/picky/issues/128");
     expect(prompt.text).toContain("## Selected text\nThe selected error details");
     expect(prompt.imagePaths).toEqual([]);
   });

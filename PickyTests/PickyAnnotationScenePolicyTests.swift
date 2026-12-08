@@ -570,13 +570,14 @@ struct PickyAnnotationScenePolicyTests {
     }
 
     @Test func structuralRestoreKeepsAnnotationWhenOnlyHeroBannerRotates() throws {
-        // Two real captures of the same creatrip page where only the center hero-carousel banner
-        // rotated (BIAS/MONSTA X -> K-Trekking). Chrome, nav, search box, and footer are identical.
+        // Two real captures of the same travel site page where only the center hero-carousel banner
+        // rotated. Chrome, nav, search box, and footer are identical. The site logo, the browser bars,
+        // and the banner are blurred identically in both images so the fixtures show no brand.
         // The whole-frame tone shift is large (mean luminance difference ~30), which the coarse
         // global luminance mismatch alone would reject; the surrounding structure still identifies
         // the same screen, so the annotation is kept as long as its anchor is not on the banner.
-        let baseline = try fixtureFingerprint("creatrip-banner-bias")
-        let rotated = try fixtureFingerprint("creatrip-banner-trekking")
+        let baseline = try fixtureFingerprint("travel-site-banner-a")
+        let rotated = try fixtureFingerprint("travel-site-banner-b")
 
         // Anchored on the stable search box below the banner -> keep.
         let onSearchBox = PickyAnnotationSceneVisualPolicy.compare(

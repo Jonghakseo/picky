@@ -37,7 +37,7 @@ struct PickyGithubPullRequestStoreTests {
     }
 
     private func unlinked(_ number: Int) -> PickyGithubUnlinkedPullRequest {
-        .init(repo: "creatrip/api", number: number, url: URL(string: "https://github.com/creatrip/api/pull/\(number)")!, title: "t")
+        .init(repo: "orbitlab/api", number: number, url: URL(string: "https://github.com/orbitlab/api/pull/\(number)")!, title: "t")
     }
 
     // MARK: The picture
@@ -154,7 +154,7 @@ struct PickyGithubPullRequestStoreTests {
         await store.settleForTesting()
         #expect(recorder.sent.map(\.type) == [.githubPullRequestDetail, .githubPullRequestDetail])
         #expect(recorder.sent.map(\.open) == [true, false])
-        #expect(recorder.sent.allSatisfy { $0.repo == "creatrip/api" && $0.number == 812 && $0.sessionId == "a" })
+        #expect(recorder.sent.allSatisfy { $0.repo == "orbitlab/api" && $0.number == 812 && $0.sessionId == "a" })
     }
 
     // MARK: Buttons
@@ -166,7 +166,7 @@ struct PickyGithubPullRequestStoreTests {
         store.handOff(sessionID: "a", summary: summary)
         store.setAutoManage(sessionID: "a", summary: summary, on: true)
         store.setAutoManage(sessionID: "a", summary: summary, on: false)
-        store.relink(sessionID: "a", repo: "creatrip/api", number: 44)
+        store.relink(sessionID: "a", repo: "orbitlab/api", number: 44)
         await store.settleForTesting()
         #expect(recorder.sent.map(\.type) == [.githubHandOff, .githubSetAutoManage, .githubSetAutoManage, .githubRelink])
         #expect(recorder.sent[1].on == true && recorder.sent[1].styleId == nil && recorder.sent[1].note == nil)
@@ -286,17 +286,17 @@ struct PickyGithubPullRequestStoreTests {
         let store = makeStore(recorder)
         store.apply(F.update([("a", [], [unlinked(44), unlinked(45)])]))
 
-        store.relink(sessionID: "a", repo: "creatrip/api", number: 44)
+        store.relink(sessionID: "a", repo: "orbitlab/api", number: 44)
         await store.settleForTesting()
         #expect(store.handleError(commandID: recorder.sent[0].id, message: "GitHub is not connected.") == true)
-        #expect(store.model(for: "a").relinkFailures == ["creatrip/api#44": "GitHub is not connected."])
+        #expect(store.model(for: "a").relinkFailures == ["orbitlab/api#44": "GitHub is not connected."])
 
-        store.relink(sessionID: "a", repo: "creatrip/api", number: 44)
+        store.relink(sessionID: "a", repo: "orbitlab/api", number: 44)
         #expect(store.model(for: "a").relinkFailures.isEmpty)
         await store.settleForTesting()
         #expect(store.handleError(commandID: recorder.sent[1].id, message: "again") == true)
         // The Host linked it after all: the row is gone from the unlinked list, and its failure goes with it.
-        store.apply(F.update(revision: 2, full: false, [("a", [F.summary(repo: "creatrip/api", number: 44)], [unlinked(45)])]))
+        store.apply(F.update(revision: 2, full: false, [("a", [F.summary(repo: "orbitlab/api", number: 44)], [unlinked(45)])]))
         #expect(store.model(for: "a").relinkFailures.isEmpty)
     }
 
@@ -307,18 +307,18 @@ struct PickyGithubPullRequestStoreTests {
         var notices: [PickyGithubPullRequestStore.RelinkFailureNotice] = []
         let subscription = store.relinkFailureNotices.sink { notices.append($0) }
 
-        store.relink(sessionID: "a", repo: "creatrip/api", number: 44, reportsInToast: true)
+        store.relink(sessionID: "a", repo: "orbitlab/api", number: 44, reportsInToast: true)
         await store.settleForTesting()
         #expect(store.handleError(commandID: recorder.sent[0].id, message: "GitHub is not connected.") == true)
         #expect(notices == [.init(sessionID: "a", number: 44, reason: "GitHub is not connected.")])
         #expect(store.model(for: "a").relinkFailures.isEmpty)
 
         // The details row's own button keeps saying it under the row, with no toast.
-        store.relink(sessionID: "a", repo: "creatrip/api", number: 44)
+        store.relink(sessionID: "a", repo: "orbitlab/api", number: 44)
         await store.settleForTesting()
         #expect(store.handleError(commandID: recorder.sent[1].id, message: "again") == true)
         #expect(notices.count == 1)
-        #expect(store.model(for: "a").relinkFailures == ["creatrip/api#44": "again"])
+        #expect(store.model(for: "a").relinkFailures == ["orbitlab/api#44": "again"])
         subscription.cancel()
     }
 
@@ -353,7 +353,7 @@ struct PickyGithubPullRequestStoreTests {
         await store.settleForTesting()
         #expect(recorder.sent.map(\.type) == [.githubPullRequestDetail, .githubPullRequestDetail, .githubUnlink])
         #expect(recorder.sent[1].open == false)
-        #expect(notices == [.init(sessionID: "a", repo: "creatrip/api", number: 812)])
+        #expect(notices == [.init(sessionID: "a", repo: "orbitlab/api", number: 812)])
         subscription.cancel()
     }
 
@@ -364,30 +364,30 @@ struct PickyGithubPullRequestStoreTests {
         let quiet = F.summary(number: 7)
         store.openOnGitHub(sessionID: "a", summary: withActivity)
         store.openOnGitHub(sessionID: "a", summary: quiet)
-        store.open(URL(string: "https://github.com/creatrip/api/pull/812#discussion_r1")!)
+        store.open(URL(string: "https://github.com/orbitlab/api/pull/812#discussion_r1")!)
         await store.settleForTesting()
         #expect(recorder.sent.map(\.type) == [.githubDismissActivity])
         #expect(recorder.opened.map(\.absoluteString) == [
-            "https://github.com/creatrip/api/pull/812", "https://github.com/creatrip/api/pull/7",
-            "https://github.com/creatrip/api/pull/812#discussion_r1",
+            "https://github.com/orbitlab/api/pull/812", "https://github.com/orbitlab/api/pull/7",
+            "https://github.com/orbitlab/api/pull/812#discussion_r1",
         ])
     }
 
     @Test func onlyAnHttpsPageFromGithubOpensAndACIJobMayBeOnAnotherHost() async {
         let recorder = Recorder()
         let store = makeStore(recorder)
-        for refused in ["javascript:alert(1)", "http://github.com/creatrip/api", "https://github.com.evil.example/creatrip/api", "https://github.com@evil.example/x", "file:///etc/passwd", "https://ci.example.com/build/9"] {
+        for refused in ["javascript:alert(1)", "http://github.com/orbitlab/api", "https://github.com.evil.example/orbitlab/api", "https://github.com@evil.example/x", "file:///etc/passwd", "https://ci.example.com/build/9"] {
             store.open(URL(string: refused)!)
         }
-        store.open(URL(string: "https://gist.github.com/creatrip/1")!)
+        store.open(URL(string: "https://gist.github.com/orbitlab/1")!)
         for refused in ["file:///etc/passwd", "http://ci.example.com/build/9", "https://github.com@evil.example/x", "ftp://ci.example.com/1"] {
             store.open(URL(string: refused)!, as: .ciJob)
         }
         store.open(URL(string: "https://ci.example.com/build/9")!, as: .ciJob)
-        #expect(recorder.opened.map(\.absoluteString) == ["https://gist.github.com/creatrip/1", "https://ci.example.com/build/9"])
+        #expect(recorder.opened.map(\.absoluteString) == ["https://gist.github.com/orbitlab/1", "https://ci.example.com/build/9"])
 
         // A pull request whose address is not GitHub's opens nothing, and its new activity stays for the user to see.
-        let odd = F.summary(url: URL(string: "https://evil.example/creatrip/api/pull/812")!, activity: F.activity())
+        let odd = F.summary(url: URL(string: "https://evil.example/orbitlab/api/pull/812")!, activity: F.activity())
         store.openOnGitHub(sessionID: "a", summary: odd)
         await store.settleForTesting()
         #expect(recorder.sent.isEmpty)

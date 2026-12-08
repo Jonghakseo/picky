@@ -5,7 +5,7 @@
   "type": "githubActionResult",
   "commandId": "github-cmd-action-001",
   "sessionId": "pickle-3f9a",
-  "repo": "creatrip/picky",
+  "repo": "orbitlab/picky",
   "number": 812,
   "kind": "merge",
   "ok": false,

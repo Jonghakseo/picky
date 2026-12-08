@@ -16,7 +16,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 function fullRecord(): FollowedPrRecord {
   return {
-    ...newFollowedRecord({ repo: "Creatrip/Picky", number: 812, sessionId: "s1", origin: "manual", branch: "feature", nowMs: 1_000 }),
+    ...newFollowedRecord({ repo: "Orbitlab/Picky", number: 812, sessionId: "s1", origin: "manual", branch: "feature", nowMs: 1_000 }),
     autoManage: true,
     responseStyleId: "act",
     note: "Run the e2e tests too.",
@@ -32,7 +32,7 @@ function fullRecord(): FollowedPrRecord {
     autoManagePaused: true,
     activity: { counts: { reviews: 2, comments: 1, ciFailures: 1, approvals: 0, ciPasses: 0, conflicts: 0 }, sent: { reviews: 1, comments: 0, ciFailures: 0, approvals: 0, ciPasses: 0, conflicts: 0 }, actors: ["alice"], failingJob: "lint", ciAttempts: 3, firstAtMs: 1_500, atMs: 1_800, handling: "acting", handedAtMs: 1_900 },
     lastTitle: "Fix the dock",
-    lastUrl: "https://github.com/Creatrip/Picky/pull/812",
+    lastUrl: "https://github.com/Orbitlab/Picky/pull/812",
     cursorAtMs: 1_800,
   };
 }
@@ -44,10 +44,10 @@ describe.each([
   it("keeps a followed PR with everything the guards need, and finds it by repository without case", () => {
     const store = make();
     store.saveFollowed(fullRecord());
-    expect(store.getFollowed({ repo: "creatrip/picky", number: 812 })).toEqual(fullRecord());
+    expect(store.getFollowed({ repo: "orbitlab/picky", number: 812 })).toEqual(fullRecord());
     store.saveFollowed({ ...fullRecord(), autoManage: false });
     expect(store.listFollowed()).toHaveLength(1);
-    store.removeFollowed({ repo: "CREATRIP/PICKY", number: 812 });
+    store.removeFollowed({ repo: "ORBITLAB/PICKY", number: 812 });
     expect(store.listFollowed()).toEqual([]);
   });
 
@@ -110,7 +110,7 @@ it("turns the response mode of a PR followed before the styles into the built-in
   const before = new PickyDatabase(file);
   const record = (number: number, mode: string): void => {
     before.db
-      .prepare("INSERT INTO github_followed_pr (repo, number, session_id, origin, response_mode, cursor_at, followed_at) VALUES ('creatrip/picky', ?, 's1', 'auto', ?, 1, 1)")
+      .prepare("INSERT INTO github_followed_pr (repo, number, session_id, origin, response_mode, cursor_at, followed_at) VALUES ('orbitlab/picky', ?, 's1', 'auto', ?, 1, 1)")
       .run(number, mode);
   };
   record(1, "ask");
@@ -122,9 +122,9 @@ it("turns the response mode of a PR followed before the styles into the built-in
 
   const after = new PickyDatabase(file);
   const store = new SqliteGithubFollowStore(after);
-  expect(store.getFollowed({ repo: "creatrip/picky", number: 1 })).toMatchObject({ responseStyleId: "ask" });
-  expect(store.getFollowed({ repo: "creatrip/picky", number: 2 })).toMatchObject({ responseStyleId: "act" });
-  expect(store.getFollowed({ repo: "creatrip/picky", number: 2 })?.note).toBeUndefined();
+  expect(store.getFollowed({ repo: "orbitlab/picky", number: 1 })).toMatchObject({ responseStyleId: "ask" });
+  expect(store.getFollowed({ repo: "orbitlab/picky", number: 2 })).toMatchObject({ responseStyleId: "act" });
+  expect(store.getFollowed({ repo: "orbitlab/picky", number: 2 })?.note).toBeUndefined();
   expect(store.readStyleSettings()).toEqual({ defaultStyleId: "ask" });
   after.close();
 });

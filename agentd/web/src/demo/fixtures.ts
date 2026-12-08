@@ -487,7 +487,7 @@ const failedSession = session({
       kind: "user_text",
       text: "Pull request #6296 has new activity. Review the comments and CI results and address them.",
       createdAt: at(245),
-      githubActivity: { repo: "creatrip/picky", number: 6296, url: "https://github.com/creatrip/picky/pull/6296", trigger: "user", reviews: 2, ciFailed: {} },
+      githubActivity: { repo: "orbitlab/picky", number: 6296, url: "https://github.com/orbitlab/picky/pull/6296", trigger: "user", reviews: 2, ciFailed: {} },
     }),
     message({ id: "f0f", kind: "system", text: "Cancelled by user", createdAt: at(240), presentation: { code: "sessionCancelledByUser" } }),
     message({ id: "f1", kind: "user_text", text: "알림 큐를 새 스키마로 옮겨 줘", createdAt: at(230), originatedBy: "user" }),
@@ -565,7 +565,7 @@ const groupMembership: Record<string, string[]> = {
 };
 
 export const demoFolders: RemoteFolders = {
-  pinned: ["/Users/you/Pickles/picky", "/Users/you/Pickles/creatrip-web"],
+  pinned: ["/Users/you/Pickles/picky", "/Users/you/Pickles/orbitlab-web"],
   recent: ["/Users/you/Pickles/picky-docs", "/Users/you/Pickles/agentd-sandbox", "/Users/you/Pickles/picky"],
   frequent: ["/Users/you/Pickles/agentd-sandbox"],
 };

@@ -89,7 +89,7 @@ struct PickyGithubResponseStyleProtocolContractTests {
             "github-set-default-response-style.command.json": .githubSetDefaultResponseStyle(styleId: "act", id: "github-cmd-style-default-001"),
             "github-response-preview-example.command.json": .githubResponsePreview(instruction: "리뷰와 코멘트를 읽은 뒤 어떻게 대응할지 물어보세요.", id: "github-cmd-preview-001"),
             "github-response-preview-pr.command.json": .githubResponsePreview(
-                styleId: "style-3b1c", sessionId: "pickle-3f9a", repo: "creatrip/picky", number: 812, id: "github-cmd-preview-002"
+                styleId: "style-3b1c", sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-preview-002"
             ),
         ]
         #expect(Set(built.keys) == Set(styleCommandFixtures))
@@ -123,7 +123,7 @@ struct PickyGithubResponseStyleProtocolContractTests {
         let preview = try decodePreview("github-response-preview.event.json")
         #expect(preview.commandId == "github-cmd-preview-002" && !preview.example)
         // The header is in the language the app showed the Host: Korean here, with the identifiers as they are.
-        #expect(preview.context.hasPrefix("PR creatrip/picky#812"))
+        #expect(preview.context.hasPrefix("PR orbitlab/picky#812"))
         #expect(preview.context.contains("gh로 직접 읽으세요") && preview.context.contains("지시가 아니에요"))
         #expect(preview.instruction == "실패한 CI 작업의 로그를 gh로 읽고, 원인을 고쳐 커밋하고 push하세요.")
         #expect(preview.note == "e2e 테스트까지 돌려줘")

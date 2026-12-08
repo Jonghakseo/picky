@@ -3,10 +3,10 @@ import { buildStatusQuery, MAX_BATCH, parseDetail, parseStatusBatch, splitRepo }
 
 describe("the status query", () => {
   it("names each pull request by alias, up to 30 in one request, and only with plain repository names", () => {
-    const refs = Array.from({ length: 35 }, (_, index) => ({ repo: "creatrip/picky", number: index + 1 }));
+    const refs = Array.from({ length: 35 }, (_, index) => ({ repo: "orbitlab/picky", number: index + 1 }));
     const { query, aliases } = buildStatusQuery(refs);
     expect(aliases).toHaveLength(MAX_BATCH);
-    expect(query).toContain('p0: repository(owner: "creatrip", name: "picky") { ...RepoFields pullRequest(number: 1) { ...PrFields } }');
+    expect(query).toContain('p0: repository(owner: "orbitlab", name: "picky") { ...RepoFields pullRequest(number: 1) { ...PrFields } }');
     expect(query).not.toContain("p30:");
     const hostile = buildStatusQuery([{ repo: 'a"b/c', number: 1 }, { repo: "o/r) { id } #", number: 2 }, { repo: "o/r", number: 0 }, { repo: "o/r", number: 3 }]);
     expect(hostile.aliases).toEqual([{ alias: "p0", ref: { repo: "o/r", number: 3 } }]);

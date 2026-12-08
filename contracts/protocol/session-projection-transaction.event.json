@@ -35,7 +35,7 @@
       "type": "queueSet",
       "queuedSteers": [
         {
-          "text": "# Picky steering message\n\n## User steering instruction\n- Source: text-follow-up\n\nPrioritize tests\n\n## Captured context\n- CWD: /Users/creatrip/picky",
+          "text": "# Picky steering message\n\n## User steering instruction\n- Source: text-follow-up\n\nPrioritize tests\n\n## Captured context\n- CWD: /Users/orbitlab/picky",
           "displayText": "Prioritize tests",
           "enqueuedAt": "2026-08-24T00:00:00.000Z",
           "attachedImagesCount": 2

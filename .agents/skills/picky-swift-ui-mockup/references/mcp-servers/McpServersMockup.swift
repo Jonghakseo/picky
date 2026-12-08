@@ -300,7 +300,7 @@ struct AddDialog: View {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
                 FieldLabel(title: "무엇을 연결할까요?")
                 Text(verbatim: typed
-                     ? "Sentry 연결해줘. 조직은 creatrip이고 이슈랑 이벤트 조회만 되면 돼."
+                     ? "Sentry 연결해줘. 조직은 orbitlab이고 이슈랑 이벤트 조회만 되면 돼."
                      : "서비스 이름, 설치 문서 링크, README 내용 무엇이든 괜찮아요.")
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                     .foregroundColor(typed ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textTertiary)
@@ -324,7 +324,7 @@ struct AddDialog: View {
 
     private var working: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            Text(verbatim: "“Sentry 연결해줘. 조직은 creatrip이고…”")
+            Text(verbatim: "“Sentry 연결해줘. 조직은 orbitlab이고…”")
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
             SummaryBox {
@@ -418,7 +418,7 @@ struct AddDialog: View {
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            PickyHubInlineStatus(tone: .neutral, message: "이제 “creatrip 최근 에러 보여줘”처럼 말하면 Picky가 이 도구를 써요.")
+            PickyHubInlineStatus(tone: .neutral, message: "이제 “orbitlab 최근 에러 보여줘”처럼 말하면 Picky가 이 도구를 써요.")
             Footer(secondary: nil, primary: "완료")
         }
     }
@@ -524,7 +524,7 @@ struct EditDialog: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
                 FieldLabel(title: "서버 주소")
-                StaticInput(text: "https://mcp.sentry.dev/mcp/creatrip", focused: true)
+                StaticInput(text: "https://mcp.sentry.dev/mcp/orbitlab", focused: true)
             }
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel(title: "헤더", hint: "Authorization 헤더가 없으면 Sentry 계정 로그인으로 연결해요.")
@@ -573,7 +573,7 @@ struct EditDialog: View {
             FieldLabel(title: "이렇게 바꿀게요", hint: "아직 저장하지 않았어요.")
             SummaryBox {
                 DiffRow(label: "인자에 추가", before: "(없음)", after: "-e GITHUB_HOST")
-                DiffRow(label: "환경 변수", before: "(없음)", after: "GITHUB_HOST = https://github.creatrip.com")
+                DiffRow(label: "환경 변수", before: "(없음)", after: "GITHUB_HOST = https://github.orbitlab.example")
                 Text(verbatim: "토큰은 Enterprise 서버에서 새로 만들어야 해요.")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)

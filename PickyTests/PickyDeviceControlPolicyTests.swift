@@ -358,10 +358,10 @@ struct PickyDeviceControlPolicyTests {
             window(135729, "", z: 60, on: false, height: 84),
             window(139993, "", z: 95, height: 22),
             window(133136, "Notifications", z: 117),
-            window(140350, "관리자 고문 | Creatrip Inc. Slack", z: 284),
-            window(140412, "Creatrip Inc. - Calendar - October 2026", z: 288),
+            window(140350, "general | Orbitlab Inc. Slack", z: 284),
+            window(140412, "Orbitlab Inc. - Calendar - October 2026", z: 288),
         ]
-        let slack = "관리자 고문 | Creatrip Inc. Slack - Chrome - Jonghak (creatrip.com)"
+        let slack = "general | Orbitlab Inc. Slack - Chrome - Alex (orbitlab.example)"
         #expect(PickyDeviceControlWindowPicker.pick(from: chrome, matching: nil, mainWindowTitles: [160: slack]) == .one(chrome[3]))
         #expect(PickyDeviceControlWindowPicker.pick(from: chrome, matching: nil) == .one(chrome[4]))
         #expect(PickyDeviceControlWindowPicker.pick(from: chrome, matching: nil, mainWindowTitles: [160: "Something else"]) == .one(chrome[4]))

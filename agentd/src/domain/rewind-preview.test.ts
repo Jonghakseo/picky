@@ -16,7 +16,7 @@ describe("makeRewindPreview", () => {
   });
 
   it("shortens a long backticked path to its trailing folders", () => {
-    const text = reply("Open `/Users/creatrip/Documents/picky/build/render-gallery/rewind-proposal-v2/index.html` now").text;
+    const text = reply("Open `/Users/orbitlab/Documents/picky/build/render-gallery/rewind-proposal-v2/index.html` now").text;
     expect(text).toBe("Open …/rewind-proposal-v2/index.html now");
   });
 

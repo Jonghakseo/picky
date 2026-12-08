@@ -216,7 +216,7 @@ struct PickyMessengerUXRenderGalleryTests {
             [PickyMainActivity(kind: .thinking, thinkingPreview: "The user wants the Korean translation of the pricing header, so I should read the screenshot first.")],
             [mainTool("t6", "bash", #"{"command":"git log --oneline -5"}"#)],
             [mainTool("t7", "web_search", #"{"query":"SwiftUI TimelineView 성능"}"#)],
-            [mainTool("t8", "codemode", #"{"code":"const r = await tools.mcp__creatrip__jira_search({ jql: \"project = PK\" })"}"#)],
+            [mainTool("t8", "codemode", #"{"code":"const r = await tools.mcp__orbitlab__jira_search({ jql: \"project = PK\" })"}"#)],
         ]
         return VStack(alignment: .leading, spacing: DS.Spacing.space4) {
             ForEach(Array(scenarios.enumerated()), id: \.offset) { _, activities in

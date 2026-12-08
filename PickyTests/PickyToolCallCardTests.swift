@@ -119,7 +119,7 @@ struct PickyToolCallCardTests {
 
     @Test func scriptOutputLosesTheRunnersPreamble() {
         let card = card("codemode", args: ["code": "return 1"], result: "Script completed\nWall time 0.1 seconds\nOutput:\n\ntrue",
-                        details: ["calls": [["name": "mcp__creatrip__slack_send"]]])
+                        details: ["calls": [["name": "mcp__orbitlab__slack_send"]]])
         #expect(card.title == .script(calls: ["slack_send"]))
         #expect(card.commandIsShell == false)
         #expect(card.body == .code(lines: ["true"], firstLineNumber: nil))

@@ -14,7 +14,7 @@ const current = (): PickyAgentSession => ({
     id: "artifact-1",
     kind: "link",
     title: "Pull request",
-    url: "https://github.com/creatrip/picky/pull/123",
+    url: "https://github.com/orbitlab/picky/pull/123",
     updatedAt: "2026-08-24T13:00:01.000Z",
   }],
   changedFiles: [],
@@ -34,7 +34,7 @@ describe("isSemanticNoOpPatch", () => {
         id: "artifact-1",
         kind: "link",
         title: "Pull request",
-        url: "https://github.com/creatrip/picky/pull/123",
+        url: "https://github.com/orbitlab/picky/pull/123",
         updatedAt: "2026-08-24T13:00:01.000Z",
       }],
     })).toBe(true);
@@ -43,7 +43,7 @@ describe("isSemanticNoOpPatch", () => {
         id: "artifact-1",
         kind: "link",
         title: "Different pull request",
-        url: "https://github.com/creatrip/picky/pull/123",
+        url: "https://github.com/orbitlab/picky/pull/123",
         updatedAt: "2026-08-24T13:00:01.000Z",
       }],
     })).toBe(false);

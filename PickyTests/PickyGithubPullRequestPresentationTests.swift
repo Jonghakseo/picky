@@ -148,11 +148,11 @@ struct PickyGithubPullRequestPresentationTests {
     }
 
     @Test func theBranchLookupsPullRequestStaysHiddenOnceTheUserUnlinkedIt() {
-        let status = PickyGitHubPullRequestStatus(number: 812, title: "t", url: URL(string: "https://github.com/Creatrip/Picky/pull/812")!, state: .open)
-        let unlinked = [PickyGithubUnlinkedPullRequest(repo: "creatrip/picky", number: 812, url: status.url, title: nil)]
+        let status = PickyGitHubPullRequestStatus(number: 812, title: "t", url: URL(string: "https://github.com/Orbitlab/Picky/pull/812")!, state: .open)
+        let unlinked = [PickyGithubUnlinkedPullRequest(repo: "orbitlab/picky", number: 812, url: status.url, title: nil)]
         #expect(PickyGithubPullRequestSelection.isUnlinked(status, in: unlinked))
         // A new pull request on the same branch has another number and is not hidden.
-        let other = PickyGitHubPullRequestStatus(number: 813, title: "t", url: URL(string: "https://github.com/creatrip/picky/pull/813")!, state: .open)
+        let other = PickyGitHubPullRequestStatus(number: 813, title: "t", url: URL(string: "https://github.com/orbitlab/picky/pull/813")!, state: .open)
         #expect(!PickyGithubPullRequestSelection.isUnlinked(other, in: unlinked))
         #expect(!PickyGithubPullRequestSelection.isUnlinked(status, in: []))
     }
@@ -418,7 +418,7 @@ struct PickyGithubPullRequestPresentationTests {
     @Test func aCIRowIsOneSpokenLineWithItsStateAndNameAndSaysWhenItOpensAPage() {
         let summary = F.summary(unresolved: 0, ci: F.ci(.failing, total: 3, passed: 1, failing: 1, running: 1))
         let detail = F.detail(sessionID: "s", for: summary, ciJobs: [
-            PickyGithubCIJob(name: "lint", state: .failing, url: URL(string: "https://github.com/creatrip/api/actions/runs/1")),
+            PickyGithubCIJob(name: "lint", state: .failing, url: URL(string: "https://github.com/orbitlab/api/actions/runs/1")),
             PickyGithubCIJob(name: "e2e", state: .running, url: nil),
         ], passedCount: 1)
         let rows = popover(summary, detail: detail).ci?.rows ?? []
@@ -512,7 +512,7 @@ struct PickyGithubPullRequestPresentationTests {
             ]
         )
         let shown = popover(summary, detail: detail)
-        #expect(shown.threads?.rows.map { $0.url?.absoluteString } == [nil, "https://github.com/creatrip/api/pull/812#discussion_r1"])
+        #expect(shown.threads?.rows.map { $0.url?.absoluteString } == [nil, "https://github.com/orbitlab/api/pull/812#discussion_r1"])
         #expect(shown.ci?.rows.prefix(3).map { $0.url?.absoluteString } == ["https://ci.example.com/build/9", nil, nil])
     }
 

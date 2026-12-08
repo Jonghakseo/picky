@@ -224,7 +224,7 @@ struct PickyHubConnectorsRenderGalleryTests {
             ("18-github-connected-throttled", update(.connected, login: "Jonghakseo", tool: .init(source: .picky, version: "2.103.3"), throttledUntil: now.addingTimeInterval(1_800))),
             ("19-github-status-failed", update(.statusFailed, tool: homebrew, failure: .init(kind: .status, code: .toolTooOld))),
             ("22-github-throttled-stopped", update(.connected, login: "Jonghakseo", tool: picky, throttledUntil: now.addingTimeInterval(1_800), throttleMode: .stopped)),
-            ("23-github-account-changed", update(.connected, login: "creatrip-dev", tool: picky, accountChanged: .init(from: "Jonghakseo", to: "creatrip-dev"))),
+            ("23-github-account-changed", update(.connected, login: "orbitlab-dev", tool: picky, accountChanged: .init(from: "Jonghakseo", to: "orbitlab-dev"))),
         ]
         func card(_ update: PickyGithubConnectorUpdate?) -> PickyHubGithubCardContent {
             PickyHubGithubCardContent(presentation: .make(update: update, now: now))

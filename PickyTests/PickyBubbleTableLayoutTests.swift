@@ -118,11 +118,11 @@ struct PickyBubbleTableLayoutTests {
 
         | PR | 피클 | 막힌 이유 |
         |---|---|---|
-        | #5897 | GA codegen Nullable 출력 수정 (신규) | HiCreatrip과 사람 리뷰어 승인 없음, CI 진행 중 |
+        | #5897 | GA codegen Nullable 출력 수정 (신규) | HiOrbitlab과 사람 리뷰어 승인 없음, CI 진행 중 |
         | #5826 | FCM 푸시 이미지 표시 PR | 사람 리뷰어 승인 필요 |
         | #5785 | 뉴스피드 전체 제거 리서치·PR 준비 | CI 실패 (`Backward Compatibility Check`) |
-        | #5762 | 이탈리아 문자전송 핫픽스 | HiCreatrip 승인 필요 (사람 리뷰어 2명은 승인함) |
-        | #5696 | ct cli 가드레일 | draft, HiCreatrip과 사람 리뷰어 승인 없음 |
+        | #5762 | 이탈리아 문자전송 핫픽스 | HiOrbitlab 승인 필요 (사람 리뷰어 2명은 승인함) |
+        | #5696 | ct cli 가드레일 | draft, HiOrbitlab과 사람 리뷰어 승인 없음 |
 
         머지와 아카이브는 실행하지 않았어요.
         """

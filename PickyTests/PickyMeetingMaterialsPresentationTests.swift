@@ -39,7 +39,7 @@ struct PickyMeetingMaterialsPresentationTests {
     @Test func aRowIsNamedFromItsLinksHostAndAnUnknownHostKeepsItsOwnName() {
         let names: [(String, String)] = [
             ("https://www.notion.so/team/pricing", "Notion"),
-            ("https://creatrip.slack.com/archives/C1/p1", "Slack"),
+            ("https://orbitlab.slack.com/archives/C1/p1", "Slack"),
             ("https://github.com/acme/app/pull/12", "GitHub"),
             ("https://acme.atlassian.net/browse/PAY-481", "Jira"),
             ("https://acme.atlassian.net/wiki/spaces/PAY/pages/1", "Confluence"),
@@ -64,7 +64,7 @@ struct PickyMeetingMaterialsPresentationTests {
             func meta(_ material: PickyMeetingMaterial, now: Date) -> String { Presentation.meta(material, now: now, calendar: calendar, locale: korean) }
             #expect(meta(link("https://www.notion.so/a"), now: sameDay) == "Notion · 메모의 링크 · 오전 10:42에 읽음")
             #expect(meta(link("https://www.notion.so/a", origin: .briefing), now: sameDay) == "Notion · 브리핑이 찾음 · 오전 10:42에 읽음")
-            #expect(meta(link("https://creatrip.slack.com/a", origin: .context, state: .reading), now: sameDay) == "Slack · 맥락의 링크")
+            #expect(meta(link("https://orbitlab.slack.com/a", origin: .context, state: .reading), now: sameDay) == "Slack · 맥락의 링크")
             #expect(meta(link("https://docs.google.com/a", origin: .added, state: .failed, failure: .noTool), now: sameDay) == "Google Docs · 직접 추가")
             #expect(meta(text(), now: sameDay) == "붙여 넣은 글 · 오전 10:42에 추가")
             // A link whose content the user pasted keeps its service and says the text is theirs.

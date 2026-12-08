@@ -11,7 +11,7 @@ enum PickyProjectionReplayFixtures {
     static let bootstrapDate = Date(timeIntervalSince1970: 1_787_544_000)
     static let terminalDate = Date(timeIntervalSince1970: 1_787_544_007)
     static let terminalSessionID = "terminal-session"
-    static let terminalFinalAnswer = "Completed the investigation. Review https://github.com/creatrip/picky/pull/123 for the implementation."
+    static let terminalFinalAnswer = "Completed the investigation. Review https://github.com/orbitlab/picky/pull/123 for the implementation."
 
     static func makeViewModel(
         notificationCenter: PickyNoopNotificationCenter = PickyNoopNotificationCenter(),
@@ -175,7 +175,7 @@ enum PickyProjectionReplayFixtures {
             kind: "github",
             title: "#123",
             path: nil,
-            url: URL(string: "https://github.com/creatrip/picky/pull/123"),
+            url: URL(string: "https://github.com/orbitlab/picky/pull/123"),
             updatedAt: terminalDate
         )
     }

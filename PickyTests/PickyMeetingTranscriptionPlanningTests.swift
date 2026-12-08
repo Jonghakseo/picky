@@ -65,11 +65,11 @@ struct PickyMeetingTranscriptionPlanningTests {
     }
 
     @Test func thePromptKeepsTheOrderDropsRepeatsAndStaysUnderTheTokenLimit() {
-        let names = ["서종학", "Picky", "picky", "크리에이트립"] + (0..<200).map { "참석자 \($0)번 홍길동" }
+        let names = ["서종학", "Picky", "picky", "오르빗랩"] + (0..<200).map { "참석자 \($0)번 홍길동" }
 
         let prompt = PickyMeetingGroqPrompt.make(vocabulary: names)
 
-        #expect(prompt?.hasPrefix("서종학, Picky, 크리에이트립") == true)
+        #expect(prompt?.hasPrefix("서종학, Picky, 오르빗랩") == true)
         #expect(prompt.map(PickyMeetingGroqPrompt.estimatedTokens).map { $0 <= PickyMeetingGroqPrompt.maximumTokens } == true)
         #expect(PickyMeetingGroqPrompt.make(vocabulary: ["", "  "]) == nil)
     }

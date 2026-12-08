@@ -117,7 +117,7 @@ describe("the GitHub commands", () => {
 });
 
 describe("the followed pull request commands", () => {
-  const REF = { repo: "creatrip/picky", number: 812 };
+  const REF = { repo: "orbitlab/picky", number: 812 };
 
   /** The follow service as the relay sees it: it records the calls and answers with what a test sets. */
   function fakeFollow() {
@@ -281,7 +281,7 @@ describe("the followed pull request commands", () => {
     app.send(register("r1", ["github"]));
     await network.quiesce();
     primary.current.emit(snapshotFrame("s1", { epoch: "e1", revision: 1 }));
-    const url = "https://github.com/creatrip/picky/pull/812";
+    const url = "https://github.com/orbitlab/picky/pull/812";
     const transaction = (revision: number, mutations: object[]) => ({ type: "sessionProjectionTransaction", sessionId: "s1", epoch: "e1", baseRevision: revision - 1, revision, mutations });
     primary.current.emit(transaction(2, [{ type: "toolUpsert", tool: { toolCallId: "t1", name: "bash", status: "running", preview: "gh pr create --fill" } }]));
     primary.current.emit(transaction(3, [{ type: "toolUpsert", tool: { toolCallId: "t1", name: "bash", status: "succeeded", preview: "git push && gh pr create --fill", resultPreview: `ok\n${url}` } }]));
@@ -291,8 +291,8 @@ describe("the followed pull request commands", () => {
     // The clients still get every frame; the follow is told only about finished work that names a pull request or makes one.
     expect(app.client.framesOfType("sessionProjectionTransaction")).toHaveLength(4);
     expect(calls.filter((call) => call[0] === "hinted" && (call[2] as string[]).length > 0)).toEqual([
-      ["hinted", "s1", ["tool:t1", "url:https://github.com/creatrip/picky/pull/812"]],
-      ["hinted", "s1", ["url:https://github.com/creatrip/picky/pull/812"]],
+      ["hinted", "s1", ["tool:t1", "url:https://github.com/orbitlab/picky/pull/812"]],
+      ["hinted", "s1", ["url:https://github.com/orbitlab/picky/pull/812"]],
     ]);
   });
 

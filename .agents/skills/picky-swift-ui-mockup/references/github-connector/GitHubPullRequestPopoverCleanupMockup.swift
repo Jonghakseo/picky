@@ -552,12 +552,12 @@ struct SceneView: View {
             open: true,
             children: [
                 Child(symbol: "text.bubble", color: DS.Colors.textTertiary, text: "useHandleGraphqlError.ts", mono: true,
-                      sub: "@HiCreatrip · 번역을 기다리는 시간이 끝나면…", trailing: "지난 코드"),
+                      sub: "@HiOrbitlab · 번역을 기다리는 시간이 끝나면…", trailing: "지난 코드"),
                 Child(symbol: "text.bubble", color: DS.Colors.textTertiary, text: "i18n/store.tsx:97", mono: true,
-                      sub: "@HiCreatrip · 로더가 생기기 전에 못 찾은 번역…"),
+                      sub: "@HiOrbitlab · 로더가 생기기 전에 못 찾은 번역…"),
             ]
         )
-        let waitingReview = CheckRow(symbol: Verdict.waiting.symbol, color: DS.Colors.textSecondary, title: "리뷰", trailing: "@HiCreatrip 대기 중")
+        let waitingReview = CheckRow(symbol: Verdict.waiting.symbol, color: DS.Colors.textSecondary, title: "리뷰", trailing: "@HiOrbitlab 대기 중")
         let ciRunning = CheckRow(symbol: CI.running.symbol, color: CI.running.color, title: "CI", trailing: "8/11 통과 · 3개 진행 중", trailingColor: DS.Colors.info)
 
         // 1. The screenshot's state, cleaned up.
@@ -573,7 +573,7 @@ struct SceneView: View {
         let blocked = PopoverSpec(
             chip: ChipSpec(verdict: .changes, threads: 2, ci: .failed, unread: true),
             statusSymbol: "hand.raised", statusColor: DS.Colors.warningText, status: "변경 요청과 CI 실패로 병합할 수 없어요",
-            activity: Activity(title: "@HiCreatrip 님이 변경을 요청했어요", counts: "리뷰 1개 · 코멘트 2개 · CI 실패 1개", mode: .manual),
+            activity: Activity(title: "@HiOrbitlab 님이 변경을 요청했어요", counts: "리뷰 1개 · 코멘트 2개 · CI 실패 1개", mode: .manual),
             rows: [
                 CheckRow(symbol: Verdict.changes.symbol, color: Verdict.changes.color, title: "리뷰", trailing: "변경 요청 1명", trailingColor: DS.Colors.warningText),
                 CheckRow(symbol: "text.bubble", color: DS.Colors.textSecondary, title: "해결 안 된 대화", trailing: "2개"),

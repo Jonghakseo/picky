@@ -684,7 +684,7 @@ struct PickyMeetingHubPresentationTests {
 
     @Test func aChipShowsTheAddressOnlyOnceWhenTheNameIsTheAddress() {
         typealias Draft = PickyHubMeetingsPresentation.AttendeeDraft
-        #expect(Draft.chipLabel(PickyMeetingAttendee(name: "hyunki.kim@creatrip.com", email: "hyunki.kim@creatrip.com")) == "hyunki.kim@creatrip.com")
+        #expect(Draft.chipLabel(PickyMeetingAttendee(name: "sam.lee@orbitlab.example", email: "sam.lee@orbitlab.example")) == "sam.lee@orbitlab.example")
         #expect(Draft.chipLabel(PickyMeetingAttendee(name: "서종학", email: "jonghak@example.com")) == "서종학")
         #expect(Draft.chipLabel(PickyMeetingAttendee(name: "", email: "ghost@example.com")) == "ghost@example.com")
         #expect(Draft.chipLabel(PickyMeetingAttendee(name: "마야")) == "마야")
@@ -698,15 +698,15 @@ struct PickyMeetingHubPresentationTests {
         #expect(Presentation.speakerLabel(.me, voice: 3) == L10n.t("hub.meetings.speaker.voice", 3))
 
         let attendees = [
-            PickyMeetingAttendee(name: "hyunki.kim@creatrip.com", email: "hyunki.kim@creatrip.com"),
+            PickyMeetingAttendee(name: "sam.lee@orbitlab.example", email: "sam.lee@orbitlab.example"),
             PickyMeetingAttendee(name: "jonghak@example.com", email: "jonghak@example.com", isSelf: true),
             PickyMeetingAttendee(name: "임가진"),
         ]
         // The menu offers the others (the user has their own row), and the facts list the user first, as 나.
-        #expect(Presentation.voiceNameChoices(attendees) == ["hyunki.kim@creatrip.com", "임가진"])
+        #expect(Presentation.voiceNameChoices(attendees) == ["sam.lee@orbitlab.example", "임가진"])
         #expect(Presentation.AttendeeDraft.chipLabel(attendees[1]) == me)
         let event = PickyMeetingCalendarEvent(title: "싱크", start: now, attendees: attendees, origin: .google, ref: "google:x")
-        #expect(Presentation.attendeeNames(meeting("m", event: event)) == "\(me), hyunki.kim@creatrip.com, 임가진")
+        #expect(Presentation.attendeeNames(meeting("m", event: event)) == "\(me), sam.lee@orbitlab.example, 임가진")
     }
 
     @Test func attendeesAreWrittenWithCommasAndAnAddressInAngleBrackets() {

@@ -328,7 +328,7 @@ struct CardScene: View {
         NSApp.setActivationPolicy(.prohibited)
 
         let rows = [
-            FollowedPR(number: "812", title: "결제 캐시 플래그 정리", detail: "creatrip/api · 결제 캐시 정리 Pickle", status: "리뷰 2개", tone: .neutral, symbol: "text.bubble"),
+            FollowedPR(number: "812", title: "결제 캐시 플래그 정리", detail: "orbitlab/api · 결제 캐시 정리 Pickle", status: "리뷰 2개", tone: .neutral, symbol: "text.bubble"),
             FollowedPR(number: "809", title: "수신함 첨부 보관 위치 변경", detail: "Jonghakseo/picky · 수신함 Pickle", status: "CI 실패", tone: .warning, symbol: "xmark.octagon"),
             FollowedPR(number: "801", title: "독 레이아웃 이동 기준 정리", detail: "Jonghakseo/picky · 독 정리 Pickle", status: "승인됨", tone: .success, symbol: "checkmark.circle"),
         ]
@@ -344,7 +344,7 @@ struct CardScene: View {
             .init(id: "05-signing-in", title: "로그인 중", note: "gh가 stderr로 준 일회용 코드를 크게 보여 줍니다. 브라우저는 버튼을 눌렀을 때만 엽니다. 5분 제한.", state: .signingIn(code: "8F2C-41DA", remaining: "4:12")),
             .init(id: "06-missing-scopes", title: "권한 부족", note: "토큰 범위에 repo가 없을 때만 나타납니다. 웹 로그인 사용자는 거의 보지 않습니다.", state: .missingScopes(account: "Jonghakseo")),
             .init(id: "07-connected", title: "연결됨, PR 지켜보기 켬", note: "연결 해제 버튼은 두지 않습니다(로그아웃은 gh의 일). 지켜보는 PR의 최근 상태를 보여 줍니다.", state: .connected(account: "Jonghakseo", notice: nil, rows: rows)),
-            .init(id: "08-account-changed", title: "gh 계정이 바뀜", note: "gh auth switch를 감지하면 한 번 알리고, 새 계정이 읽을 수 없는 PR은 행에 \"볼 수 없어요\"로 표시합니다. 이유는 위 안내 줄이 말합니다.", state: .connected(account: "creatrip-dev", notice: "gh 계정이 @Jonghakseo에서 @creatrip-dev로 바뀌었어요. 이제 이 계정으로 PR을 확인해요.", rows: changedRows)),
+            .init(id: "08-account-changed", title: "gh 계정이 바뀜", note: "gh auth switch를 감지하면 한 번 알리고, 새 계정이 읽을 수 없는 PR은 행에 \"볼 수 없어요\"로 표시합니다. 이유는 위 안내 줄이 말합니다.", state: .connected(account: "orbitlab-dev", notice: "gh 계정이 @Jonghakseo에서 @orbitlab-dev로 바뀌었어요. 이제 이 계정으로 PR을 확인해요.", rows: changedRows)),
         ]
 
         var manifest: [[String: Any]] = []

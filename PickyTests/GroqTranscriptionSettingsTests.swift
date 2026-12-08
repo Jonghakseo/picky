@@ -28,14 +28,14 @@ struct GroqTranscriptionSettingsTests {
 
     @MainActor @Test func koreanInterfaceStartsWithKoreanSpellingsOfTheProductNames() throws {
         let legacyDefault = #"{"sttVocabulary": "Picky, Pickle"}"#.data(using: .utf8)!
-        let custom = #"{"sttVocabulary": "Picky, 크리에이트립"}"#.data(using: .utf8)!
+        let custom = #"{"sttVocabulary": "Picky, 오르빗랩"}"#.data(using: .utf8)!
 
         LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
             #expect(PickyTranscriptionVocabulary.parseTerms(PickyTranscriptionVocabulary.defaultTermsText)
                 == ["Picky", "Pickle", "피키", "피클"])
             #expect(try! JSONDecoder().decode(PickySettings.self, from: legacyDefault).sttVocabulary
                 == PickyTranscriptionVocabulary.defaultTermsText)
-            #expect(try! JSONDecoder().decode(PickySettings.self, from: custom).sttVocabulary == "Picky, 크리에이트립")
+            #expect(try! JSONDecoder().decode(PickySettings.self, from: custom).sttVocabulary == "Picky, 오르빗랩")
         }
         LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             #expect(PickyTranscriptionVocabulary.parseTerms(PickyTranscriptionVocabulary.defaultTermsText) == ["Picky", "Pickle"])
@@ -47,7 +47,7 @@ struct GroqTranscriptionSettingsTests {
         settings.sttProvider = .groq
         settings.groqSTTModel = "whisper-large-v3-turbo"
         settings.groqSTTLanguage = "ko"
-        settings.sttVocabulary = "Picky, 크리에이트립"
+        settings.sttVocabulary = "Picky, 오르빗랩"
         settings.sttIncludesContextTerms = false
 
         let encoded = try JSONEncoder().encode(settings)
@@ -58,7 +58,7 @@ struct GroqTranscriptionSettingsTests {
         #expect(!String(decoding: encoded, as: UTF8.self).lowercased().contains("groqsttapikey"))
         #expect(decoded.groqSTTModel == "whisper-large-v3-turbo")
         #expect(decoded.groqSTTLanguage == "ko")
-        #expect(decoded.sttVocabulary == "Picky, 크리에이트립")
+        #expect(decoded.sttVocabulary == "Picky, 오르빗랩")
         #expect(decoded.sttIncludesContextTerms == false)
     }
 
@@ -99,24 +99,24 @@ struct GroqTranscriptionSettingsTests {
     }
 
     @Test func frequentWordsAreParsedFromCommasAndNewlines() {
-        let vocabulary = PickyTranscriptionVocabulary(termsText: " Picky,Pickle，크리에이트립\npicky\n\n", includesContextTerms: true)
-        #expect(vocabulary.userTerms == ["Picky", "Pickle", "크리에이트립"])
+        let vocabulary = PickyTranscriptionVocabulary(termsText: " Picky,Pickle，오르빗랩\npicky\n\n", includesContextTerms: true)
+        #expect(vocabulary.userTerms == ["Picky", "Pickle", "오르빗랩"])
     }
 
     @Test func requestPromptPutsFrequentWordsFirstAndCanOmitScreenTerms() async throws {
         let withContext = try await sentPrompt(
-            vocabulary: PickyTranscriptionVocabulary(termsText: "Pickle, 크리에이트립", includesContextTerms: true),
+            vocabulary: PickyTranscriptionVocabulary(termsText: "Pickle, 오르빗랩", includesContextTerms: true),
             sessionKeyterms: ["Xcode", "Slack"]
         )
-        let pickleIndex = try #require(withContext.range(of: "Pickle, 크리에이트립"))
+        let pickleIndex = try #require(withContext.range(of: "Pickle, 오르빗랩"))
         let xcodeIndex = try #require(withContext.range(of: "Xcode"))
         #expect(pickleIndex.lowerBound < xcodeIndex.lowerBound)
 
         let withoutContext = try await sentPrompt(
-            vocabulary: PickyTranscriptionVocabulary(termsText: "Pickle, 크리에이트립", includesContextTerms: false),
+            vocabulary: PickyTranscriptionVocabulary(termsText: "Pickle, 오르빗랩", includesContextTerms: false),
             sessionKeyterms: ["Xcode", "Slack"]
         )
-        #expect(withoutContext.contains("Pickle, 크리에이트립"))
+        #expect(withoutContext.contains("Pickle, 오르빗랩"))
         #expect(!withoutContext.contains("Xcode"))
         #expect(!withoutContext.contains("Slack"))
     }
@@ -124,12 +124,12 @@ struct GroqTranscriptionSettingsTests {
     @Test func mainAgentNameLeadsHintsAndSurvivesTheScreenTermsToggle() throws {
         let hints = BuddyTranscriptionHints(mainAgentDisplayName: " 루미 ", contextTerms: ["Xcode", "루미", "Slack"])
 
-        let withContext = PickyTranscriptionVocabulary(termsText: "Pickle, 크리에이트립", includesContextTerms: true)
-        #expect(withContext.keyterms(for: hints) == ["루미", "Pickle", "크리에이트립", "Xcode", "Slack"])
+        let withContext = PickyTranscriptionVocabulary(termsText: "Pickle, 오르빗랩", includesContextTerms: true)
+        #expect(withContext.keyterms(for: hints) == ["루미", "Pickle", "오르빗랩", "Xcode", "Slack"])
 
-        let withoutContext = PickyTranscriptionVocabulary(termsText: "Pickle, 크리에이트립", includesContextTerms: false)
-        #expect(withoutContext.keyterms(for: hints) == ["루미", "Pickle", "크리에이트립"])
-        #expect(withoutContext.userTerms == ["Pickle", "크리에이트립"])
+        let withoutContext = PickyTranscriptionVocabulary(termsText: "Pickle, 오르빗랩", includesContextTerms: false)
+        #expect(withoutContext.keyterms(for: hints) == ["루미", "Pickle", "오르빗랩"])
+        #expect(withoutContext.userTerms == ["Pickle", "오르빗랩"])
     }
 
     @Test func hintCapKeepsTheNameAndUserTermsAheadOfScreenTerms() {

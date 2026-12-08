@@ -33,7 +33,7 @@
 | 생각 중 | `생각 중...` 만, 생각 내용은 표시하지 않음 | `● 생각 중...` |
 | 질문 대기 | 기존 waiting 칩 유지 | |
 | web_search | `웹 검색` + 검색어 | `● 웹 검색  SwiftUI TimelineView 성능` |
-| MCP 도구(직접 `mcp__서버__도구` 또는 codemode 안의 호출) | `{서버} MCP 사용 중` 으로 통일, 인자 없음 | `● creatrip MCP 사용 중` |
+| MCP 도구(직접 `mcp__서버__도구` 또는 codemode 안의 호출) | `{서버} MCP 사용 중` 으로 통일, 인자 없음 | `● orbitlab MCP 사용 중` |
 | 그 외(read, grep, edit, fetch_content, todo …) | 숨김 | |
 | 위 규칙으로 보일 칩이 없지만 이번 응답에서 도구를 쓰는 중 | `작업 중` 한 개, 응답이 끝날 때까지 유지 | 숨김 도구 사이에서 깜빡이지 않게 |
 

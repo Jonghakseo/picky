@@ -20,7 +20,7 @@
       "id": "7a2b3c4d-1111-4e5f-8a9b-0c1d2e3f4a5b",
       "name": "sentry",
       "kind": "update",
-      "configJson": "{\n  \"url\": \"https://mcp.sentry.dev/mcp/creatrip\"\n}",
+      "configJson": "{\n  \"url\": \"https://mcp.sentry.dev/mcp/orbitlab\"\n}",
       "secrets": [],
       "summary": "조직 주소로 바꿔요.",
       "previousConfigJson": "{\n  \"url\": \"https://mcp.sentry.dev/mcp\"\n}",

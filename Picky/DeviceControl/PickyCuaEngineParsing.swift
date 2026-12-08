@@ -244,7 +244,7 @@ enum PickyDeviceControlWindowPicker {
     }
 
     /// Whether `text` is the window's title as accessibility and Picky's captured context give it: the engine's title,
-    /// alone or followed by a suffix such as " - Chrome - Jonghak (creatrip.com)".
+    /// alone or followed by a suffix such as " - Chrome - Alex (orbitlab.example)".
     static func isAccessibilityTitle(_ text: String, of title: String) -> Bool {
         !title.isEmpty && (text == title || text.hasPrefix(title + " - "))
     }

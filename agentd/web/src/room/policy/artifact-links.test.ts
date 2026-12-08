@@ -9,13 +9,13 @@ describe("linkBadgeKind", () => {
       ["https://github.com/jonghakseo/picky/pull/42", "github"],
       ["https://github.com/jonghakseo/picky/issues/7", "github"],
       ["https://github.com/jonghakseo/picky", "generic"],
-      ["https://creatrip.slack.com/archives/C1/p1", "slack"],
-      ["https://creatrip.slack.com/team/U1", "generic"],
+      ["https://orbitlab.slack.com/archives/C1/p1", "slack"],
+      ["https://orbitlab.slack.com/team/U1", "generic"],
       ["https://www.notion.so/Page-123", "notion"],
-      ["https://creatrip.atlassian.net/browse/PICKY-12", "jira"],
-      ["https://creatrip.atlassian.net/wiki/spaces/X", "generic"],
-      ["https://creatrip.sentry.io/issues/123/", "sentry"],
-      ["https://linear.app/creatrip/issue/PIC-9/title", "linear"],
+      ["https://orbitlab.atlassian.net/browse/PICKY-12", "jira"],
+      ["https://orbitlab.atlassian.net/wiki/spaces/X", "generic"],
+      ["https://orbitlab.sentry.io/issues/123/", "sentry"],
+      ["https://linear.app/orbitlab/issue/PIC-9/title", "linear"],
       ["https://www.figma.com/design/abc/Name", "figma"],
       ["https://docs.google.com/document/d/1/edit", "googleDocs"],
       ["https://docs.google.com/spreadsheets/d/1/edit", "googleSheets"],
@@ -41,7 +41,7 @@ describe("linkBadgeKind", () => {
 describe("linkBadgeLabel", () => {
   it("names the brand and adds the reference the address carries", () => {
     expect(linkBadgeLabel(link("https://github.com/o/r/pull/42"), "github")).toBe("GitHub #42");
-    expect(linkBadgeLabel(link("https://creatrip.atlassian.net/browse/PICKY-12"), "jira")).toBe("Jira PICKY-12");
+    expect(linkBadgeLabel(link("https://orbitlab.atlassian.net/browse/PICKY-12"), "jira")).toBe("Jira PICKY-12");
     expect(linkBadgeLabel(link("https://www.notion.so/Page"), "notion")).toBe("Notion");
   });
 

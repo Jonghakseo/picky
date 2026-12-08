@@ -535,8 +535,8 @@ struct PickyReviewDiffTableTests {
 
     /// Lines of every length: some wrap at a narrow width, some never do.
     private static let mixedLengthLines = [
-        "import { useIsomorphicLayoutEffect } from '@creatrip/hooks';",
-        "import { PopConfirm } from '@creatrip/ui';",
+        "import { useIsomorphicLayoutEffect } from '@orbitlab/hooks';",
+        "import { PopConfirm } from '@orbitlab/ui';",
         "",
         "type Props = {",
         "  locale?: RouterLanguage;",

@@ -23,9 +23,9 @@ function installCatalogStrings(keys: readonly string[]): void {
 
 
 const reference: PickyGithubActivityReference = {
-  repo: "creatrip/picky",
+  repo: "orbitlab/picky",
   number: 6296,
-  url: "https://github.com/creatrip/picky/pull/6296",
+  url: "https://github.com/orbitlab/picky/pull/6296",
   trigger: "user",
 };
 
@@ -56,7 +56,7 @@ describe("pull request hand-off line", () => {
   });
 
   it("opens only an https github.com page", () => {
-    expect(githubActivityUrl(reference)).toBe("https://github.com/creatrip/picky/pull/6296");
+    expect(githubActivityUrl(reference)).toBe("https://github.com/orbitlab/picky/pull/6296");
     expect(githubActivityUrl({ url: "https://ghe.github.com/a/b/pull/1" })).toBe("https://ghe.github.com/a/b/pull/1");
     expect(githubActivityUrl({ url: "http://github.com/a/b/pull/1" })).toBeNull();
     expect(githubActivityUrl({ url: "https://evilgithub.com/a/b/pull/1" })).toBeNull();

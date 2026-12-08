@@ -201,7 +201,7 @@ enum PickyGithubPullRequestSelection {
         }
     }
 
-    /// "creatrip/picky" of a PR URL, lowercased, for matching the branch lookup's PR to an unlinked one.
+    /// "orbitlab/picky" of a PR URL, lowercased, for matching the branch lookup's PR to an unlinked one.
     static func repository(of url: URL) -> String? {
         let parts = url.pathComponents.filter { $0 != "/" }
         guard parts.count >= 2 else { return nil }
@@ -252,7 +252,7 @@ struct PickyGithubPopoverPresentation: Equatable {
         let number: Int
         let title: String
         let state: PickyGithubChipPresentation.State
-        /// "creatrip/api · feat/payment-cache-flag → main"
+        /// "orbitlab/api · feat/payment-cache-flag → main"
         let branchLine: String
     }
 

@@ -81,7 +81,7 @@ struct PickyMainActivityChipPolicyTests {
         let activity = PickyMainActivity(
             kind: .tool,
             toolCallId: "mcp-1",
-            toolName: "mcp__creatrip__slack_searchmessages",
+            toolName: "mcp__orbitlab__slack_searchmessages",
             status: "running",
             argsPreview: #"{"query":"release readiness"}"#
         )
@@ -235,11 +235,11 @@ struct PickyMainActivityChipPolicyTests {
         #expect(web.map(\.label) == [L10n.t("overlay.activity.webSearch")])
         #expect(web.map(\.detail) == ["SwiftUI TimelineView"])
 
-        let direct = concise(.init(kind: .tool, toolCallId: "d", toolName: "mcp__creatrip__jira_search", status: "running",
+        let direct = concise(.init(kind: .tool, toolCallId: "d", toolName: "mcp__orbitlab__jira_search", status: "running",
                                    argsPreview: #"{"jql":"project = PK"}"#))
         let viaCodemode = concise(.init(kind: .tool, toolCallId: "c", toolName: "codemode", status: "running",
-                                        argsPreview: #"{"code":"await tools.mcp__creatrip__jira_search({})"}"#))
-        let expected = L10n.t("overlay.activity.mcp", "creatrip")
+                                        argsPreview: #"{"code":"await tools.mcp__orbitlab__jira_search({})"}"#))
+        let expected = L10n.t("overlay.activity.mcp", "orbitlab")
         #expect(direct.map(\.label) == [expected])
         #expect(viaCodemode.map(\.label) == [expected])
         #expect(direct.first?.detail == nil)

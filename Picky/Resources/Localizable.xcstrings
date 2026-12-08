@@ -17715,38 +17715,6 @@
         }
       }
     },
-    "overlay.mainCancel.escapeHintPrefix": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Or"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "혹은"
-          }
-        }
-      }
-    },
-    "overlay.mainCancel.escapeHintSuffix": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "×2 to stop"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "×2로 중지"
-          }
-        }
-      }
-    },
     "overlay.mainCancel.escapeKey": {
       "localizations": {
         "en": {
@@ -79243,6 +79211,57 @@
           }
         }
       }
+    },
+    "quickInput.screenContext.label.included": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen included"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 포함"
+          }
+        }
+      },
+      "comment": "Quick Input: the toggle under the draft while one screen is sent with the next request."
+    },
+    "quickInput.screenContext.label.includedCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld screens"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 %lld개 포함"
+          }
+        }
+      },
+      "comment": "Quick Input: the toggle under the draft while two or more screens are sent with the next request. %lld is that number, always 2 or more."
+    },
+    "quickInput.screenContext.label.excluded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No screen"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 포함 안 함"
+          }
+        }
+      },
+      "comment": "Quick Input: the toggle under the draft while no screen is sent with the next request."
     }
   },
   "version": "1.0"

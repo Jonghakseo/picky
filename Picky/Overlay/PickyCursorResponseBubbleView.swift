@@ -2,8 +2,8 @@
 //  PickyCursorResponseBubbleView.swift
 //  Picky
 //
-//  Cached layout + SwiftUI surface for the short response bubble that follows
-//  the cursor. BlueCursorView itself re-renders at cursor/timeline cadence, so
+//  Cached layout + SwiftUI surface for the reply card that follows the cursor
+//  (a blue bubble until 2026-12; "bubble" in names here means that card). BlueCursorView itself re-renders at cursor/timeline cadence, so
 //  markdown parsing and CoreText truncation live here and run only when the
 //  response text changes.
 //
@@ -17,15 +17,18 @@ struct PickyCursorResponseBubbleLayout {
         /// Lines the bubble shows at once. A longer reply shows a window of this many
         /// lines that follows the sentence being read.
         static let maxLines: Int = 8
-        static let cornerRadius: CGFloat = DS.CornerRadius.medium
+        static let cornerRadius: CGFloat = DS.CornerRadius.panel
 
         /// The 11pt bubble Picky shipped with wrapped at 302pt. Width and padding
         /// grow with the font so a line holds the same number of characters at
         /// every size and the wrap points do not move when the user changes it.
+        /// The padding is the card's: 12pt and 8pt at the standard 13pt size.
         private static let referenceFontSize: CGFloat = 11
         private static let referenceTextWidth: CGFloat = 302
-        private static let referenceHorizontalPadding: CGFloat = 9
-        private static let referenceVerticalPadding: CGFloat = 6
+        private static let referenceHorizontalPadding: CGFloat = 10
+        private static let referenceVerticalPadding: CGFloat = 7
+        /// The name line above the reply is this much smaller than the reply's text.
+        private static let headerFontSizeStep: CGFloat = 2
         /// Pickle message body size that `PickyMarkdownBlockSpacing.bubble` is tuned for.
         private static let pickleBodySize: CGFloat = 13
 
@@ -33,6 +36,9 @@ struct PickyCursorResponseBubbleLayout {
         let maxTextWidth: CGFloat
         let horizontalPadding: CGFloat
         let verticalPadding: CGFloat
+        /// Size of the name line above the reply, and the gap under it.
+        let headerFontSize: CGFloat
+        let headerSpacing: CGFloat
         /// Extra space between wrapped lines. SwiftUI on macOS 14 has no line-height
         /// multiple, so the Pickle message multiple is converted to the absolute gap
         /// it adds on top of the font's natural line height.
@@ -59,6 +65,8 @@ struct PickyCursorResponseBubbleLayout {
             maxTextWidth = (Self.referenceTextWidth * scale).rounded()
             horizontalPadding = (Self.referenceHorizontalPadding * scale).rounded()
             verticalPadding = (Self.referenceVerticalPadding * scale).rounded()
+            headerFontSize = size - Self.headerFontSizeStep
+            headerSpacing = (verticalPadding / 2).rounded()
             let naturalLineHeight = NSLayoutManager().defaultLineHeight(
                 for: .systemFont(ofSize: size, weight: .medium)
             )
@@ -204,7 +212,7 @@ struct PickyCursorResponseBubbleLayout {
                 slice = cut(slice + AttributedString("\n") + allParagraphs[index + 1], toLines: upper - lower)
             }
             if reading != nil {
-                slice.foregroundColor = DS.Colors.overlayCursorUnreadText
+                slice.foregroundColor = unreadTextColor
             }
             if let range = reading?[index] {
                 let length = slice.characters.count
@@ -213,7 +221,7 @@ struct PickyCursorResponseBubbleLayout {
                 if lowerOffset < upperOffset {
                     let start = slice.characters.index(slice.startIndex, offsetBy: lowerOffset)
                     let end = slice.characters.index(slice.startIndex, offsetBy: upperOffset)
-                    slice[start..<end].foregroundColor = DS.Colors.overlayCursorReadingText
+                    slice[start..<end].foregroundColor = readingTextColor
                 }
             }
             visible.append(slice)
@@ -222,6 +230,11 @@ struct PickyCursorResponseBubbleLayout {
         // Text CoreText lays out to no line at all (whitespace only) is shown as it is.
         return visible.isEmpty ? (allParagraphs, totalLines) : (visible, visibleLines)
     }
+
+    /// The sentence being read aloud, and the rest of the reply set back around it. Theme colors that
+    /// resolve when drawn, so a cached layout follows a theme or appearance change.
+    static var readingTextColor: Color { DS.Colors.textPrimary }
+    static var unreadTextColor: Color { DS.Colors.textSecondary }
 
     /// Splits at lines that are empty or whitespace only. Text without a blank line
     /// stays one paragraph, so single newlines (list items, short line breaks) keep
@@ -348,32 +361,84 @@ final class PickyCursorResponseBubbleLayoutCache: ObservableObject {
     }
 }
 
+/// The reply beside the pointer: who is speaking, then the reply, on the surface Quick Input uses.
 struct PickyCursorResponseBubbleView: View {
     let layout: PickyCursorResponseBubbleLayout
+    /// The main agent's name as the user set it.
+    var agentName: String = PickyMainAgentNamePolicy.defaultName
+    /// The reply is being read aloud.
+    var isReadAloud = false
+    var palette: PickyCursorResponseBubblePalette = .cursor
 
     var body: some View {
         let metrics = layout.metrics
-        let shape = RoundedRectangle(cornerRadius: PickyCursorResponseBubbleLayout.Metrics.cornerRadius, style: .continuous)
-        VStack(alignment: .leading, spacing: metrics.lineSpacing + metrics.paragraphSpacing) {
-            ForEach(Array(layout.paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                Text(paragraph)
-                    .lineSpacing(metrics.lineSpacing)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: metrics.headerSpacing) {
+            header
+            VStack(alignment: .leading, spacing: metrics.lineSpacing + metrics.paragraphSpacing) {
+                ForEach(Array(layout.paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                    Text(paragraph)
+                        .lineSpacing(metrics.lineSpacing)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .font(.system(size: metrics.fontSize, weight: .medium)) // design-token-exception: user-chosen reply text size step drives the bubble layout metrics
+            .foregroundColor(palette.text)
+            .multilineTextAlignment(.leading)
+            .frame(width: layout.textWidth, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: metrics.fontSize, weight: .medium)) // design-token-exception: user-chosen reply text size step drives the bubble layout metrics
-        .foregroundColor(.white)
-        .multilineTextAlignment(.leading)
-        .frame(width: layout.textWidth, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, metrics.horizontalPadding)
         .padding(.vertical, metrics.verticalPadding)
-        .background(
-            shape
-                .fill(DS.Colors.overlayCursorBlue)
-                .shadow(color: Color.black.opacity(0.28), radius: 12, x: 0, y: 4)
-                .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.48), radius: 8, x: 0, y: 0)
+        .pickyFloatingChromeSurface(
+            RoundedRectangle(cornerRadius: PickyCursorResponseBubbleLayout.Metrics.cornerRadius, style: .continuous),
+            fill: palette.fill,
+            border: palette.border
         )
-        .overlay(shape.stroke(Color.white.opacity(0.38), lineWidth: 0.8))
+    }
+
+    private var header: some View {
+        let metrics = layout.metrics
+        return HStack(spacing: DS.Spacing.space1) {
+            PickyThemeGlyph(slot: .cursorNormal, tint: palette.mark)
+                .frame(width: metrics.headerFontSize, height: metrics.headerFontSize)
+            Text(verbatim: agentName)
+                .foregroundStyle(palette.name)
+                .lineLimit(1)
+            // Always laid out: a reply of a few letters would otherwise change width when the voice starts and stops.
+            Image(systemName: "speaker.wave.2.fill")
+                .foregroundStyle(palette.speaker)
+                .opacity(isReadAloud ? 1 : 0)
+        }
+        .font(.system(size: metrics.headerFontSize, weight: .semibold)) // design-token-exception: follows the user-chosen reply text size, two points under it
+        .accessibilityHidden(true)
+    }
+}
+
+/// The colors the reply card is drawn with. Beside the pointer it is the floating chrome surface. The preview in the
+/// Hub's settings draws the same card with the Hub's colors: the Hub window draws `hub.*` colors only, so a theme
+/// that restyles the dock leaves it alone. The reading highlight is not part of it; the preview never reads aloud.
+struct PickyCursorResponseBubblePalette {
+    let fill: Color
+    let border: Color
+    let text: Color
+    let name: Color
+    let mark: Color
+    let speaker: Color
+
+    static var cursor: Self {
+        Self(
+            fill: DS.Colors.surface1,
+            border: DS.Colors.borderSubtle.opacity(PickyFloatingChromeSurface.borderOpacity),
+            text: DS.Colors.textPrimary, name: DS.Colors.textSecondary, mark: DS.Colors.accentText, speaker: DS.Colors.textTertiary
+        )
+    }
+
+    static var hub: Self {
+        Self(
+            fill: PickyHubTheme.Colors.canvas,
+            border: PickyHubTheme.Colors.border.opacity(PickyFloatingChromeSurface.borderOpacity),
+            text: PickyHubTheme.Colors.textPrimary, name: PickyHubTheme.Colors.textSecondary,
+            mark: PickyHubTheme.Colors.action, speaker: PickyHubTheme.Colors.textTertiary
+        )
     }
 }

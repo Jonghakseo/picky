@@ -74,6 +74,9 @@ HARNESS="$HARNESS_ROOT/Renderer.app"
 mkdir -p "$HARNESS/Contents/MacOS" "$HARNESS/Contents/Resources" "$OUT"
 cp -R "$APP/Contents/Resources/ko.lproj" "$HARNESS/Contents/Resources/"
 cp -R "$APP/Contents/Resources/en.lproj" "$HARNESS/Contents/Resources/"
+# Production views draw asset images by name from the main bundle (the cursor mascot in the reply card and Quick Input);
+# without the catalog they render as blank space. The guide and product-content harnesses copy it for the same reason.
+[ ! -f "$APP/Contents/Resources/Assets.car" ] || cp "$APP/Contents/Resources/Assets.car" "$HARNESS/Contents/Resources/"
 cat > "$HARNESS/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

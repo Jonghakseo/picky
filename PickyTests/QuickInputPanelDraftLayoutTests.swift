@@ -43,31 +43,62 @@ struct QuickInputPanelDraftLayoutTests {
         Array(repeating: "line", count: count).joined(separator: "\n")
     }
 
-    @Test func aDraftThatFitsOneLineKeepsTheCapsule() {
-        let capsule = CGSize(
+    /// The panel is placed by this height (`QuickInputPanelManager.positionPanelNearCursor`), so a card of one
+    /// line that came out taller or shorter would open above or below where the pointer was.
+    @Test func aDraftThatFitsOneLineKeepsTheCardAtItsRestingHeight() {
+        let resting = CGSize(
             width: QuickInputPanelLayout.panelWidth,
             height: QuickInputPanelLayout.estimatedPanelHeight
         )
-        #expect(panelSize(draft: "") == capsule)
-        #expect(panelSize(draft: "Summarize this page") == capsule)
-        #expect(panelSize(draft: "Summarize this page", screens: nil) == capsule)
+        #expect(panelSize(draft: "") == resting)
+        #expect(panelSize(draft: "Summarize this page") == resting)
+        #expect(panelSize(draft: "Summarize this page", screens: nil) == resting)
+        #expect(panelSize(draft: "Summarize this page", screens: 0) == resting)
+        #expect(panelSize(draft: "Summarize this page", screens: 3) == resting)
+    }
+
+    /// The line that says a send failed is inside the card, above the controls, so it makes the card taller, and
+    /// the height `QuickInputPanelManager` sizes the panel to follows it in the same layout pass. Where the panel
+    /// is then placed (its bottom edge kept) is the manager's part, which needs a visible panel and is not run here.
+    @Test func theLineOfAFailedSendMakesTheCardTallerAndLeavesWithIt() throws {
+        let panel = hostedPanel(draft: "Summarize this page")
+        let resting = panel.host.fittingSize
+        panel.viewModel.errorMessage = "Picky could not be reached. Send it again."
+        panel.host.layoutSubtreeIfNeeded()
+        let failed = panel.host.fittingSize
+        #expect(failed.width == resting.width)
+        #expect(failed.height > resting.height)
+
+        panel.viewModel.errorMessage = nil
+        panel.host.layoutSubtreeIfNeeded()
+        #expect(panel.host.fittingSize == resting)
     }
 
     /// The field was one line that scrolled, so a request longer than about thirty letters lost its beginning
     /// while it was typed: "ne proof of employment for the bank", the English feature film's sentence (2026-11-28).
-    @Test func aDraftTooLongForOneLineWrapsAndThePillGrowsWithIt() {
-        let oneLine = panelSize(draft: "Summarize this page")
-        let long = panelSize(draft: "Get me proof of employment for the bank")
-        let longer = panelSize(
+    /// The card's draft runs its whole width (the capsule gave a third of it to its buttons), so that sentence
+    /// is one line now and these are longer.
+    @Test func aDraftTooLongForOneLineWrapsAndTheCardGrowsWithIt() {
+        let oneLine = panelSize(draft: "Get me proof of employment for the bank")
+        let long = panelSize(
             draft: "Have a Pickle compare the three quotes and tell me which one is cheapest with logo printing"
         )
+        let longer = panelSize(
+            draft: "Have a Pickle compare the three quotes and tell me which one is cheapest with logo printing, "
+                + "then draft a reply to each vendor that asks for delivery before the end of the month"
+        )
+        #expect(oneLine.height == QuickInputPanelLayout.estimatedPanelHeight)
         #expect(long.width == oneLine.width && longer.width == oneLine.width)
         #expect(long.height > oneLine.height)
         #expect(longer.height > long.height)
-        #expect(panelSize(draft: "Get me proof of employment for the bank", screens: nil).height > oneLine.height)
+        // The screen toggle is under the draft, so the draft wraps at the same width with and without it.
+        #expect(panelSize(
+            draft: "Have a Pickle compare the three quotes and tell me which one is cheapest with logo printing",
+            screens: nil
+        ) == long)
     }
 
-    @Test func thePillStopsGrowingAtItsMostLinesAndTheDraftScrollsFromThere() {
+    @Test func theCardStopsGrowingAtItsMostLinesAndTheDraftScrollsFromThere() {
         let most = panelSize(draft: lines(QuickInputPanelLayout.maxDraftLines))
         #expect(panelSize(draft: lines(QuickInputPanelLayout.maxDraftLines - 1)).height < most.height)
         #expect(panelSize(draft: lines(QuickInputPanelLayout.maxDraftLines + 7)).height == most.height)
@@ -76,7 +107,7 @@ struct QuickInputPanelDraftLayoutTests {
     /// The panel is anchored at its bottom edge, and `QuickInputPanelManager` makes it shorter after the draft lost
     /// lines. AppKit used to do that first, keeping the top edge: the pill floated 64 pt above where it was invoked
     /// once five lines were deleted, and stayed there (2026-11-28, in the running app).
-    @Test func aDraftThatLosesLinesLeavesThePanelsFrameAloneAndThePillOnItsBottomEdge() throws {
+    @Test func aDraftThatLosesLinesLeavesThePanelsFrameAloneAndTheCardOnItsBottomEdge() throws {
         let panel = hostedPanel(draft: lines(QuickInputPanelLayout.maxDraftLines))
         let tall = panel.host.fittingSize
         // Never ordered in.

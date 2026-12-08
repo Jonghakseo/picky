@@ -287,14 +287,14 @@ struct PickyTests {
     }
 
     @Test func quickInputPanelReservesRoomForItsShadows() throws {
-        // The panel frame must enclose the pill plus the shadow outset on every
-        // side, and the outset must cover both shadows' blur and vertical offset,
-        // so no shadow gets clipped at the panel edge.
+        // The panel frame must enclose the composer card plus the shadow outset on
+        // every side, and the outset must cover both shadows' blur and vertical
+        // offset, so no shadow gets clipped at the panel edge.
         let outset = QuickInputPanelLayout.shadowOutset
         #expect(outset >= QuickInputPanelLayout.mainShadowRadius + abs(QuickInputPanelLayout.mainShadowYOffset))
         #expect(outset >= QuickInputPanelLayout.tightShadowRadius + abs(QuickInputPanelLayout.tightShadowYOffset))
         #expect(QuickInputPanelLayout.panelWidth >= QuickInputPanelLayout.pillWidth + outset * 2)
-        #expect(QuickInputPanelLayout.estimatedPanelHeight >= QuickInputPanelLayout.capsuleHeight + outset * 2)
+        #expect(QuickInputPanelLayout.estimatedPanelHeight >= QuickInputPanelLayout.composerHeight + outset * 2)
     }
 
     @Test func archiveUndoToastLayoutPinsToScreenBottomRight() throws {

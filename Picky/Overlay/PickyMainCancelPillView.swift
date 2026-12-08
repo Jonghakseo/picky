@@ -2,6 +2,11 @@
 //  PickyMainCancelPillView.swift
 //  Picky
 //
+//  The pill at the top of the screen while the main agent works: stop, with the
+//  Escape shortcut beside it, and close the reply. One capsule on the surface
+//  of the reply card (`PickyFloatingChromeSurface`). Until 2026-12 it was two
+//  navy capsules and a caption capsule under them that said the shortcut.
+//
 
 import SwiftUI
 
@@ -24,21 +29,33 @@ struct PickyMainCancelPillView: View {
 
     private var state: PickyMainCancelPillState { viewModel.state }
 
+    /// The cursor overlay does not follow the HUD text size, so the pill's sizes are fixed.
+    private static let segmentHeight: CGFloat = 28
+    private static let labelSize: CGFloat = 11.5
+    private static let hintSize: CGFloat = 10
+
     var body: some View {
         VStack(spacing: 5) {
-            HStack(spacing: 6) {
+            HStack(spacing: 0) {
                 stopButton
-                replyControl
+                if viewModel.replyControl != .hidden {
+                    divider
+                    replyControl
+                }
             }
+            .font(.system(size: Self.labelSize, weight: .medium)) // design-token-exception: fixed label size; the cursor overlay does not follow HUD text scale
+            .clipShape(Capsule(style: .continuous))
+            .pickyFloatingChromeSurface(Capsule(style: .continuous))
+            .background(visibleContentFrameReporter)
 
-            if state == .rest {
-                caption
+            if state == .rest, viewModel.isDismissReplyHovered {
+                dismissReplyHint
                     .background(visibleContentFrameReporter)
             }
         }
         .fixedSize()
-        // Top-aligned within the fixed panel so the pill row does not jump
-        // vertically when the caption appears/disappears across states.
+        // Top-aligned within the fixed panel so the pill does not jump
+        // vertically when the hint appears and disappears.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .coordinateSpace(name: "PickyMainCancelPill")
         .onPreferenceChange(PickyMainCancelPillVisibleContentFramePreferenceKey.self) {
@@ -46,36 +63,22 @@ struct PickyMainCancelPillView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: DS.Animation.fast), value: state)
         .animation(reduceMotion ? nil : .easeOut(duration: DS.Animation.fast), value: viewModel.replyControl)
+        .animation(reduceMotion ? nil : .easeOut(duration: DS.Animation.fast), value: viewModel.isDismissReplyHovered)
     }
 
     private var stopButton: some View {
         Button(action: onCancel) {
-            pillLabel
-                .padding(.horizontal, 11)
-                .frame(minHeight: 26)
-                .background(
-                    // Dark base under the blue tint so the pill stays
-                    // legible over bright desktops (mirrors the capture
-                    // context pill's opaque dark capsule).
-                    ZStack {
-                        Capsule(style: .continuous)
-                            .fill(Color(hex: "#0A1423").opacity(0.72))
-                        Capsule(style: .continuous)
-                            .fill(tintColor)
-                    }
-                )
-                .overlay(
-                    // Keep the hairline fully within the top-aligned
-                    // hosting view rather than clipping its outer half.
-                    Capsule(style: .continuous)
-                        .strokeBorder(borderColor, lineWidth: 0.8)
-                )
+            stopLabel
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, DS.Spacing.space3)
+                .frame(height: Self.segmentHeight)
+                .background(stopFill)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contentShape(Capsule(style: .continuous))
         .onHover(perform: onHoverChanged)
         .accessibilityLabel(Text(accessibilityLabel))
-        .background(visibleContentFrameReporter)
     }
 
     @ViewBuilder
@@ -86,86 +89,82 @@ struct PickyMainCancelPillView: View {
                 Text(L10n.t("overlay.mainCancel.dismissReply"))
                     .lineLimit(1)
                     .fixedSize()
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(viewModel.isDismissReplyHovered ? 1 : 0.86))
-                    .padding(.horizontal, 11) // design-token-exception: same fixed inset as the stop pill beside it; the cursor overlay does not follow HUD text scale
-                    .frame(minHeight: 26)
-                    .background(
-                        // Neutral, unlike the blue stop control: closing the reply leaves the work alone.
-                        ZStack {
-                            Capsule(style: .continuous)
-                                .fill(Color(hex: "#0A1423").opacity(0.72))
-                            Capsule(style: .continuous)
-                                .fill(.white.opacity(viewModel.isDismissReplyHovered ? 0.14 : 0.04))
-                        }
-                    )
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .strokeBorder(.white.opacity(viewModel.isDismissReplyHovered ? 0.55 : 0.24), lineWidth: 0.8)
-                    )
+                    .foregroundStyle(viewModel.isDismissReplyHovered ? DS.Colors.textPrimary : DS.Colors.textSecondary)
+                    .padding(.horizontal, DS.Spacing.space3)
+                    .frame(height: Self.segmentHeight)
+                    .background(viewModel.isDismissReplyHovered ? DS.Colors.surface3 : Color.clear)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .contentShape(Capsule(style: .continuous))
             .onHover(perform: onDismissReplyHoverChanged)
             .accessibilityLabel(Text(L10n.t("overlay.mainCancel.accessibility.dismissReply")))
-            .background(visibleContentFrameReporter)
         case .dismissedConfirmation:
             HStack(spacing: 5) {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 9, weight: .semibold)) // design-token-exception: checkmark glyph sized to the 11.5pt pill label, as in the stop pill
+                    .font(.system(size: 9, weight: .semibold)) // design-token-exception: checkmark glyph sized to the fixed 11.5pt pill label
                 Text(L10n.t("overlay.mainCancel.replyDismissed"))
                     .lineLimit(1)
                     .fixedSize()
             }
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(Color(hex: "#CFE1FF").opacity(0.75))
-            .padding(.horizontal, 11) // design-token-exception: same fixed inset as the stop pill beside it; the cursor overlay does not follow HUD text scale
-            .frame(minHeight: 26)
-            .background(Capsule(style: .continuous).fill(Color(hex: "#0A1423").opacity(0.55)))
-            .overlay(Capsule(style: .continuous).strokeBorder(Color(hex: "#CFE1FF").opacity(0.22), lineWidth: 0.8))
+            .foregroundStyle(DS.Colors.textTertiary)
+            .padding(.horizontal, DS.Spacing.space3)
+            .frame(height: Self.segmentHeight)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(L10n.t("overlay.mainCancel.accessibility.replyDismissed")))
-            .background(visibleContentFrameReporter)
         case .hidden:
             EmptyView()
         }
     }
 
+    /// What a click does, what one more press of Escape does, or that the work stopped.
     @ViewBuilder
-    private var pillLabel: some View {
+    private var stopLabel: some View {
         switch state {
         case .rest, .hover:
-            // Hover only brightens the control; the label already says what a click does.
             HStack(spacing: 6) {
-                stopIcon(.white)
+                stopIcon(DS.Colors.textPrimary)
                 Text(L10n.t("overlay.mainCancel.stop"))
-                    .lineLimit(1)
-                    .fixedSize()
+                    .foregroundStyle(DS.Colors.textPrimary)
+                // The shortcut, where a caption under the pill used to say it.
+                HStack(spacing: 3) {
+                    keycap(tint: DS.Colors.textTertiary, isPressed: false)
+                    Text(verbatim: "×2")
+                        .font(.system(size: Self.hintSize, weight: .medium)) // design-token-exception: fixed hint size; the cursor overlay does not follow HUD text scale
+                        .foregroundStyle(DS.Colors.textTertiary)
+                }
+                .padding(.leading, 2) // design-token-exception: sets the key hint a little apart from the label it explains
+                .accessibilityHidden(true)
             }
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(.white)
         case .escapeArmed:
             HStack(spacing: 6) {
-                stopIcon(.white)
-                HStack(spacing: 5) {
-                    keycap
-                    Text(L10n.t("overlay.mainCancel.escapeArmed"))
-                        .lineLimit(1)
-                        .fixedSize()
-                }
+                stopIcon(DS.Colors.accentText)
+                keycap(tint: DS.Colors.accentText, isPressed: true)
+                Text(L10n.t("overlay.mainCancel.escapeArmed"))
             }
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(.white)
+            .foregroundStyle(DS.Colors.accentText)
         case .cancelled:
             HStack(spacing: 6) {
-                stopIcon(Color(hex: "#CFE1FF").opacity(0.6))
+                stopIcon(DS.Colors.textTertiary)
                 Text(L10n.t("overlay.mainCancel.cancelled"))
-                    .lineLimit(1)
-                    .fixedSize()
             }
-            .font(.system(size: 11.5, weight: .medium)) // design-token-exception: same fixed 11.5pt label as the stop pill; the cursor overlay does not follow HUD text scale
-            .foregroundStyle(Color(hex: "#CFE1FF").opacity(0.75))
+            .foregroundStyle(DS.Colors.textTertiary)
         }
+    }
+
+    /// Hover is a neutral fill; the first press of Escape tints the control so the second press is expected.
+    private var stopFill: Color {
+        switch state {
+        case .rest, .cancelled: Color.clear
+        case .hover: DS.Colors.surface3
+        case .escapeArmed: DS.Colors.accentSubtle
+        }
+    }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(DS.Colors.borderStrong)
+            .frame(width: 1, height: 14)
+            .accessibilityHidden(true)
     }
 
     private var visibleContentFrameReporter: some View {
@@ -189,74 +188,38 @@ struct PickyMainCancelPillView: View {
     }
 
     private func stopIcon(_ color: Color) -> some View {
-        RoundedRectangle(cornerRadius: 2, style: .continuous)
+        RoundedRectangle(cornerRadius: 2, style: .continuous) // design-token-exception: 7pt stop glyph; the 6pt compact radius would make it a circle
             .fill(color)
             .frame(width: 7, height: 7)
     }
 
-    private var caption: some View {
-        Group {
-            if viewModel.isDismissReplyHovered {
-                Text(L10n.t("overlay.mainCancel.dismissReplyHint"))
-            } else {
-                HStack(spacing: 4) {
-                    Text(L10n.t("overlay.mainCancel.escapeHintPrefix"))
-                    keycap
-                    Text(L10n.t("overlay.mainCancel.escapeHintSuffix"))
-                }
-            }
-        }
-        .lineLimit(1)
-        .fixedSize()
-        .font(.system(size: 10, weight: .regular))
-        .foregroundStyle(Color(hex: "#CFE1FF").opacity(0.65))
-        .padding(.horizontal, 7)
-        .padding(.vertical, 2)
-        .background(
-            // Own backdrop: the caption floats over arbitrary desktops and
-            // needs contrast independent of what is behind it.
-            Capsule(style: .continuous)
-                .fill(Color(hex: "#0A1423").opacity(0.55))
-        )
-        .accessibilityHidden(true)
+    /// Under the pill only while the pointer is on "close reply": what that leaves running.
+    private var dismissReplyHint: some View {
+        Text(L10n.t("overlay.mainCancel.dismissReplyHint"))
+            .lineLimit(1)
+            .fixedSize()
+            .font(.system(size: Self.hintSize, weight: .regular)) // design-token-exception: fixed hint size; the cursor overlay does not follow HUD text scale
+            .foregroundStyle(DS.Colors.textSecondary)
+            .padding(.horizontal, DS.Spacing.space2)
+            .frame(height: 22)
+            .pickyFloatingChromeSurface(Capsule(style: .continuous))
+            .accessibilityHidden(true)
     }
 
-    private var keycap: some View {
+    private func keycap(tint: Color, isPressed: Bool) -> some View {
         Text(L10n.t("overlay.mainCancel.escapeKey"))
-            .font(.system(size: 10, weight: .medium, design: .monospaced))
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
+            .font(.system(size: Self.hintSize, weight: .medium, design: .monospaced)) // design-token-exception: fixed hint size; the cursor overlay does not follow HUD text scale
+            .foregroundStyle(tint)
+            .fixedSize()
+            .padding(.horizontal, DS.Spacing.space1)
+            .frame(height: 16)
             .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(.white.opacity(0.07))
+                RoundedRectangle(cornerRadius: 4, style: .continuous) // design-token-exception: 16pt keycap; the 6pt compact radius reads as a pill at this height
+                    .fill(tint.opacity(isPressed ? 0.18 : 0))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .stroke(.white.opacity(0.18), lineWidth: 0.8)
+                RoundedRectangle(cornerRadius: 4, style: .continuous) // design-token-exception: 16pt keycap; the 6pt compact radius reads as a pill at this height
+                    .strokeBorder(tint.opacity(0.45), lineWidth: 0.8)
             )
-    }
-
-    private var tintColor: Color {
-        switch state {
-        case .rest:
-            DS.Colors.overlayCursorBlue.opacity(0.28)
-        case .hover, .escapeArmed:
-            DS.Colors.overlayCursorBlue.opacity(0.55)
-        case .cancelled:
-            Color.clear
-        }
-    }
-
-    private var borderColor: Color {
-        switch state {
-        case .rest:
-            Color(hex: "#7FB2FF").opacity(0.5)
-        case .hover:
-            Color(hex: "#7FB2FF").opacity(0.95)
-        case .escapeArmed:
-            Color(hex: "#7FB2FF")
-        case .cancelled:
-            Color(hex: "#CFE1FF").opacity(0.22)
-        }
     }
 }

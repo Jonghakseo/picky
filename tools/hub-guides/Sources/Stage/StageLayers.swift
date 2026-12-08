@@ -97,11 +97,11 @@ enum StageLayers {
         }
         var out = pixels(captured)
         let ref = pixels(reference)
-        // The capsule is the bottom row of the panel: its band in pixels, and the width of each end cap plus a margin.
+        // The composer card is the bottom row of the panel: its band in pixels, and the width of each rounded end plus a margin.
         let outset = (pad + QuickInputPanelLayout.shadowOutset) * scale
-        let capsule = QuickInputPanelLayout.capsuleHeight * scale
+        let capsule = QuickInputPanelLayout.composerHeight * scale
         let rows = max(0, Int(CGFloat(height) - outset - capsule) - 4)..<min(height, Int(CGFloat(height) - outset) + 4)
-        let cap = Int(outset + capsule / 2)
+        let cap = Int(outset + QuickInputPanelLayout.pillCornerRadius * scale)
         // A pixel the capture covers well beyond the reference is the line: it takes the capture's own shadow from the
         // pixel just outside it, so the shadow stays one smooth gradient.
         for y in rows {

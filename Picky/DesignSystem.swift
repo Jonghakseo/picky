@@ -192,15 +192,11 @@ enum DS {
 
         // ── Overlay Cursor ───────────────────────────────────────────
 
-        /// The blue cursor/bubble color used in OverlayWindow.
-        /// Kept distinct from the accent since it serves a different purpose
-        /// (screen overlay vs in-app UI).
+        /// The blue of the cursor mascot and the marks it draws on the screen (pointer label,
+        /// guide ring, capture border). Kept distinct from the accent since it serves a
+        /// different purpose (screen overlay vs in-app UI). The reply and activity cards
+        /// beside the mascot are not blue: they use `PickyFloatingChromeSurface`.
         static let overlayCursorBlue = Color(hex: "#3380FF")
-        /// The sentence the voice is reading inside the blue cursor bubble, and the rest
-        /// of the reply dimmed around it. Fixed in both appearances because the bubble is
-        /// always blue.
-        static let overlayCursorReadingText = Color.white
-        static let overlayCursorUnreadText = Color.white.opacity(0.6)
 
         // ── Subagent / Memory Accent ─────────────────────────────────
 

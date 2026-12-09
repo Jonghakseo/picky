@@ -73,6 +73,7 @@ import { mockVirtualMeetingStreamer } from "./features/virtual-meeting/mock-stre
 import { virtualMeetingModel } from "./features/virtual-meeting/model.js";
 import { HubStatisticsService } from "./application/hub-statistics-service.js";
 import { memoryCleanupUsageJournalPath, memoryCleanupUsageRecorder } from "./application/memory-cleanup-usage-journal.js";
+import { estimateUsageCostUsd } from "./runtime/usage-cost-estimator.js";
 import { PickleClassifier } from "./application/pickle-classifier.js";
 import { MemoryFileStore } from "./features/memory/memory-store.js";
 import { MemoryDreamingService } from "./features/memory-dreaming/dreaming-service.js";
@@ -388,6 +389,7 @@ function enterFolderWhenItReturns(config: AgentdConfig, stabilization: ProcessCw
 function createHubStatisticsService(config: AgentdConfig): HubStatisticsService {
   return new HubStatisticsService(config.appSupportDir, {
     cronAgentDirs: [getAgentDir(), join(homedir(), ".pi", "agent"), join(config.appSupportDir, "Pi")],
+    estimateCostUsd: estimateUsageCostUsd,
   });
 }
 

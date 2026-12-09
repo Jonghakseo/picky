@@ -160,6 +160,7 @@ export class PiTextStreamer implements RuntimeTextStreamer {
       this.options.onUsage({
         provider: model.provider, model: model.id, timestamp: Date.now(),
         inputTokens: usage.input ?? 0, outputTokens: usage.output ?? 0, cacheReadTokens: usage.cacheRead ?? 0, cacheWriteTokens: usage.cacheWrite ?? 0,
+        ...(typeof usage.cost?.total === "number" ? { costUsd: usage.cost.total } : {}),
       });
     } catch (error) {
       logAgentd("pi text stream usage callback failed", { error: error instanceof Error ? error.message : String(error) });

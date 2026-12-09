@@ -237,6 +237,57 @@ describe("HubStatisticsService", () => {
     }
   });
 
+  it("prices usage at the cost Pi recorded, falls back to the list price, and prices history kept before costs", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-cost-"));
+    try {
+      const sessions = join(root, "sessions");
+      const piFile = join(root, "pickle.jsonl");
+      await mkdir(sessions, { recursive: true });
+      await writeFile(join(sessions, "pickle-1.json"), JSON.stringify(session("pickle-1", 1, { piSessionFilePath: piFile })));
+      await writeFile(piFile, [
+        // Pi priced this reply; its cost wins over any list price.
+        JSON.stringify(assistantEntry("priced", { usage: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0.5 } } })),
+        // A subagent's usage recorded in the parent transcript, with its own cost.
+        JSON.stringify({
+          type: "usage", id: "child", timestamp: "2026-09-02T12:05:00.000Z", kind: "subagent",
+          provider: "anthropic", model: "claude", usage: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0.25 } },
+        }),
+        // No recorded cost: priced at the model's list price.
+        JSON.stringify(assistantEntry("unpriced", { usage: { input: 30, output: 0, cacheRead: 0, cacheWrite: 0 } })),
+        // A model without a known price adds tokens and no cost.
+        JSON.stringify(assistantEntry("unknown", { model: "custom", usage: { input: 5, output: 0, cacheRead: 0, cacheWrite: 0 } })),
+        // Pi records a total of 0 for a model it has no price for; that is no price, not a free reply.
+        JSON.stringify(assistantEntry("unknown-zero", { model: "custom", usage: { input: 5, output: 0, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } } })),
+      ].join("\n"));
+      await mkdir(join(root, "Statistics", "pi-usage-cache", "v1"), { recursive: true });
+      await writeFile(join(root, "Statistics", "history.json"), JSON.stringify({
+        version: 1,
+        records: {},
+        usage: { gone: [{ day: "2026-08-01", provider: "anthropic", model: "claude", inputTokens: 40, outputTokens: 0, cacheTokens: 0 }] },
+      }));
+      const estimateCostUsd = vi.fn((usage: { model: string; inputTokens: number }) => (
+        usage.model === "claude" ? usage.inputTokens / 100 : undefined
+      ));
+      const service = new HubStatisticsService(root, { estimateCostUsd, now: () => Date.parse("2026-09-02T13:00:00.000Z") });
+
+      const snapshot = await service.snapshot();
+
+      const cost = (day: string, model: string) => snapshot.usageSamples.find((sample) => sample.day === day && sample.model === model)?.costUsd;
+      expect(cost("2026-09-02", "claude")).toBeCloseTo(0.5 + 0.25 + 0.3);
+      expect(cost("2026-09-02", "custom")).toBeUndefined();
+      expect(cost("2026-08-01", "claude")).toBeCloseTo(0.4);
+      const recentClaude = snapshot.recentUsageSamples?.find((sample) => sample.model === "claude");
+      expect(recentClaude?.costUsd).toBeCloseTo(1.05);
+      // The Pickle's cost is kept in history, so it survives the transcript.
+      const history = JSON.parse(await readFile(join(root, "Statistics", "history.json"), "utf8"));
+      expect(history.usage["pickle-1"].find((sample: { model: string }) => sample.model === "claude").costUsd).toBeCloseTo(1.05);
+      // Cached parses from before costs were read are dropped, so every transcript is read again.
+      await expect(readdir(join(root, "Statistics", "pi-usage-cache"))).resolves.toEqual(["v2"]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("sums the last 24 hours by UTC hour per owner and leaves older messages out", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-recent-"));
     try {
@@ -356,7 +407,7 @@ describe("HubStatisticsService", () => {
       await service.snapshot();
       expect(parseCount).toBe(65);
 
-      const derivedDirectory = join(root, "Statistics", "pi-usage-cache", "v1");
+      const derivedDirectory = join(root, "Statistics", "pi-usage-cache", "v2");
       const derivedRecords = (await readdir(derivedDirectory)).filter((file) => file.endsWith(".json"));
       expect(derivedRecords).toHaveLength(65);
       await Promise.all(derivedRecords.map(async (file) => {
@@ -458,7 +509,7 @@ describe("HubStatisticsService", () => {
         },
       });
       await service.snapshot();
-      const derivedDirectory = join(root, "Statistics", "pi-usage-cache", "v1");
+      const derivedDirectory = join(root, "Statistics", "pi-usage-cache", "v2");
 
       blockParser = true;
       await writeFile(piFile, [assistantEntry("answer"), assistantEntry("answer-new")].map((entry) => JSON.stringify(entry)).join("\n"));
@@ -523,7 +574,7 @@ describe("HubStatisticsService", () => {
         return await parsePiUsageJsonl(filePath);
       };
       await new HubStatisticsService(root, { parsePiUsageJsonl: parser }).snapshot();
-      const derivedDirectory = join(root, "Statistics", "pi-usage-cache", "v1");
+      const derivedDirectory = join(root, "Statistics", "pi-usage-cache", "v2");
       const [derivedFile] = await readdir(derivedDirectory);
       await writeFile(join(derivedDirectory, derivedFile!), "not JSON");
 
@@ -558,7 +609,7 @@ describe("HubStatisticsService", () => {
       await mkdir(sessions, { recursive: true });
       await writeFile(piFile, JSON.stringify(assistantEntry("answer")));
       await writeFile(join(sessions, "pickle.json"), JSON.stringify(session("pickle", 1, { piSessionFilePath: piFile })));
-      const cacheDirectory = join(root, "Statistics", "pi-usage-cache", "v1");
+      const cacheDirectory = join(root, "Statistics", "pi-usage-cache", "v2");
       const cacheFileName = createHash("sha256").update(piFile).digest("hex") + ".json";
       // Writing a sibling temp file succeeds; replacing this directory does not.
       await mkdir(join(cacheDirectory, cacheFileName), { recursive: true });

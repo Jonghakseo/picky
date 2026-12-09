@@ -25652,13 +25652,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "We do not estimate costs. Check costs with your connected provider."
+            "value": "Amounts are estimates at API list prices. Usage covered by a subscription is not billed this way."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "비용은 추정하지 않아요. 연결된 제공업체에서 확인해 주세요."
+            "value": "금액은 API 요금표로 계산한 예상치예요. 구독으로 쓴 사용량에는 이 금액이 청구되지 않아요."
           }
         }
       }
@@ -78761,6 +78761,70 @@
         }
       },
       "comment": "Quick Input: the toggle under the draft while no screen is sent with the next request."
+    },
+    "hub.stats.usage.cost.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About %@ at API rates"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 요금으로 약 %@"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.cost.approx": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "약 %@"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.chart.point": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ tokens"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ 토큰"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.chart.point.cost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ tokens · about %3$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ 토큰 · 약 %3$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

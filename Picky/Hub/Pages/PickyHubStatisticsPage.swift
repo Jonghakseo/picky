@@ -462,6 +462,14 @@ private struct PickyHubUsageOwnerSplitCard: View {
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
             }
             .pickyHubSelectableText()
+            if let costUsd = segment.costUsd {
+                Text(verbatim: L10n.t("hub.stats.usage.cost.approx", PickyHubCostFormatter.string(costUsd)))
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .monospacedDigit()
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .lineLimit(1)
+                    .pickyHubSelectableText()
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -480,7 +488,11 @@ private struct PickyHubUsageSummaryCards: View {
             itemCount: 4
         ))
         LazyVGrid(columns: columns, spacing: PickyHubTheme.Spacing.field) {
-            card("hub.stats.usage.total", PickyHubTokenFormatter.string(summary.totalTokens))
+            card(
+                "hub.stats.usage.total",
+                PickyHubTokenFormatter.string(summary.totalTokens),
+                detail: summary.costUsd.map { L10n.t("hub.stats.usage.cost.detail", PickyHubCostFormatter.string($0)) }
+            )
             card("hub.stats.usage.input", PickyHubTokenFormatter.string(summary.inputTokens))
             card("hub.stats.usage.output", PickyHubTokenFormatter.string(summary.outputTokens))
             card(

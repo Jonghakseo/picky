@@ -571,8 +571,8 @@ struct PickyAnnotationScenePolicyTests {
 
     @Test func structuralRestoreKeepsAnnotationWhenOnlyHeroBannerRotates() throws {
         // Two real captures of the same travel site page where only the center hero-carousel banner
-        // rotated. Chrome, nav, search box, and footer are identical. The site logo, the browser bars,
-        // and the banner are blurred identically in both images so the fixtures show no brand.
+        // rotated. Chrome, nav, search box, and footer are identical. Both images are pixelated
+        // the same way so no text is readable and the site cannot be identified.
         // The whole-frame tone shift is large (mean luminance difference ~30), which the coarse
         // global luminance mismatch alone would reject; the surrounding structure still identifies
         // the same screen, so the annotation is kept as long as its anchor is not on the banner.
@@ -603,14 +603,15 @@ struct PickyAnnotationScenePolicyTests {
     }
 
     @Test func structuralRestoreKeepsAnnotationOnStableSidebarWhileVideoPlays() throws {
-        // Two real captures of the same YouTube watch page while the video plays: the player fills
-        // most of the screen and its content changes completely (news graphic -> on-scene
-        // reporter), but the right related-videos sidebar and page chrome are identical. Because
+        // Two real captures of the same video watch page while the video plays: the player fills
+        // most of the screen and its content changes completely (a graphic -> a person speaking),
+        // but the right related-videos sidebar and page chrome are identical. Both images are
+        // pixelated the same way so no text is readable and no face is identifiable. Because
         // the video dominates the frame, global structural persistence alone is ambiguous; the
         // annotation is kept only because its own anchor (the sidebar) is unchanged, and it breaks
         // when anchored on the video itself.
-        let baseline = try fixtureFingerprint("youtube-news-graphic")
-        let laterFrame = try fixtureFingerprint("youtube-news-interview")
+        let baseline = try fixtureFingerprint("video-page-frame-a")
+        let laterFrame = try fixtureFingerprint("video-page-frame-b")
 
         // Anchored on the unchanged related-videos sidebar -> keep.
         let onSidebar = PickyAnnotationSceneVisualPolicy.compare(

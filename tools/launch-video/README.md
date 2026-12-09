@@ -94,7 +94,7 @@ Limits found on 2026-11-10 (Tart 2.41.1, macOS 27.0 guest):
 
 ## The company portal (feature film A)
 
-`studio/assets/portal/` is 하늘상점 그룹웨어, a fictional company portal: a sign-in, a one-time code, a certificate form, and a PDF, served in the guest at `https://gw.haneulshop.example`. Film A's request is carried out on it for real. The account, its password, and its OTP key are made up and sit in `server.mjs`. So are the people: names in the films are invented ones no real person carries (김도키, 박모키, 이피코, 한루키), and the bank is 구름은행.
+`studio/assets/portal/` is 하늘상점 그룹웨어, a fictional company portal: a sign-in, a one-time code, a certificate form, and a PDF, served in the guest at `https://gw.haneulshop.example`. Film A's request is carried out on it for real. The account, its password, and its OTP key are made up and sit in `server.mjs`. So are the people: names in the films are invented ones no real person carries (김도키, 박모키, 이피코, 한루키), and the bank is 구름은행. The resident registration number and the business registration number on the certificate are obvious placeholders (`940412-2000000`, `000-00-00000`), not numbers anyone holds, and the home and office addresses are on made-up streets (예시로, 샘플로).
 
 ```bash
 studio/assets/portal/check.sh     # makes the private CA and certificate under build/launch-video/studio/portal-tls/ (git-ignored), then walks the portal with curl

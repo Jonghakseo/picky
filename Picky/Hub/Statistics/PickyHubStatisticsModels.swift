@@ -117,8 +117,19 @@ struct PickyHubUsageDay: Codable, Equatable, Identifiable {
     /// the hourly window it is the hour's bucket key (see `PickyHubStatisticsAggregator.hourKey`).
     let day: String
     let totalTokens: Int
+    /// API list-price estimate in US dollars; `nil` when no usage that day had a price.
+    var costUsd: Double? = nil
 
     var id: String { day }
+
+    /// Two entries for the same bucket summed.
+    func adding(_ other: PickyHubUsageDay) -> PickyHubUsageDay {
+        let cost: Double? = switch (costUsd, other.costUsd) {
+        case (nil, nil): nil
+        case let (lhs, rhs): (lhs ?? 0) + (rhs ?? 0)
+        }
+        return PickyHubUsageDay(day: day, totalTokens: totalTokens + other.totalTokens, costUsd: cost)
+    }
 }
 
 struct PickyHubModelUsage: Codable, Equatable, Identifiable {
@@ -235,19 +246,23 @@ struct PickyHubUsageOwnerSplit: Equatable {
         let owner: PickyHubUsageOwner
         let tokens: Int
         let share: Double
+        /// API list-price estimate in US dollars; `nil` when none of the owner's usage had a price.
+        var costUsd: Double? = nil
 
         var id: PickyHubUsageOwner { owner }
     }
 
     private(set) var tokensByOwner: [PickyHubUsageOwner: Int] = [:]
+    private(set) var costByOwner: [PickyHubUsageOwner: Double] = [:]
 
     init(tokens: [PickyHubUsageOwner: Int] = [:]) {
         tokensByOwner = tokens.filter { $0.value > 0 }
     }
 
-    mutating func add(_ tokens: Int, to owner: PickyHubUsageOwner) {
+    mutating func add(_ tokens: Int, costUsd: Double? = nil, to owner: PickyHubUsageOwner) {
         guard tokens > 0 else { return }
         tokensByOwner[owner, default: 0] += tokens
+        if let costUsd { costByOwner[owner, default: 0] += costUsd }
     }
 
     var totalTokens: Int { tokensByOwner.values.reduce(0, +) }
@@ -257,7 +272,7 @@ struct PickyHubUsageOwnerSplit: Equatable {
         let total = totalTokens
         return PickyHubUsageOwner.allCases.compactMap { owner in
             guard let tokens = tokensByOwner[owner], tokens > 0 else { return nil }
-            return Segment(owner: owner, tokens: tokens, share: Double(tokens) / Double(total))
+            return Segment(owner: owner, tokens: tokens, share: Double(tokens) / Double(total), costUsd: costByOwner[owner])
         }
     }
 }
@@ -278,6 +293,10 @@ struct PickyHubUsageSample: Codable, nonisolated Equatable {
     /// Who spent it. Missing from older daemons and for owners this app does
     /// not know, so such samples count only toward the combined view.
     var owner: PickyHubUsageOwner? = nil
+    /// What the tokens would cost at the API list price, in US dollars. An
+    /// estimate, not a charge: subscription use is not billed this way.
+    /// Missing from older daemons and for models without a known price.
+    var costUsd: Double? = nil
 
     var cacheUsage: PickyHubCacheUsage? {
         guard let cacheReadTokens, let cacheWriteTokens else { return nil }
@@ -286,7 +305,7 @@ struct PickyHubUsageSample: Codable, nonisolated Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case day, provider, model, project, inputTokens, outputTokens, cacheTokens
-        case cacheReadTokens, cacheWriteTokens, owner
+        case cacheReadTokens, cacheWriteTokens, owner, costUsd
     }
 }
 
@@ -303,7 +322,8 @@ extension PickyHubUsageSample {
             cacheTokens: try container.decode(Int.self, forKey: .cacheTokens),
             cacheReadTokens: try container.decodeIfPresent(Int.self, forKey: .cacheReadTokens),
             cacheWriteTokens: try container.decodeIfPresent(Int.self, forKey: .cacheWriteTokens),
-            owner: PickyHubUsageOwner.lenient(container, forKey: .owner)
+            owner: PickyHubUsageOwner.lenient(container, forKey: .owner),
+            costUsd: try container.decodeIfPresent(Double.self, forKey: .costUsd)
         )
     }
 }
@@ -322,10 +342,11 @@ struct PickyHubHourlyUsageSample: Codable, nonisolated Equatable {
     var cacheReadTokens: Int? = nil
     var cacheWriteTokens: Int? = nil
     var owner: PickyHubUsageOwner? = nil
+    var costUsd: Double? = nil
 
     private enum CodingKeys: String, CodingKey {
         case hourStart, provider, model, project, inputTokens, outputTokens, cacheTokens
-        case cacheReadTokens, cacheWriteTokens, owner
+        case cacheReadTokens, cacheWriteTokens, owner, costUsd
     }
 }
 
@@ -342,7 +363,8 @@ extension PickyHubHourlyUsageSample {
             cacheTokens: try container.decode(Int.self, forKey: .cacheTokens),
             cacheReadTokens: try container.decodeIfPresent(Int.self, forKey: .cacheReadTokens),
             cacheWriteTokens: try container.decodeIfPresent(Int.self, forKey: .cacheWriteTokens),
-            owner: PickyHubUsageOwner.lenient(container, forKey: .owner)
+            owner: PickyHubUsageOwner.lenient(container, forKey: .owner),
+            costUsd: try container.decodeIfPresent(Double.self, forKey: .costUsd)
         )
     }
 }
@@ -480,6 +502,8 @@ struct PickyHubUsageSummary: Equatable {
     /// Cached tokens from history that predates the read/write split, which
     /// the hit rate leaves out.
     var excludesUnsplitCache = false
+    /// API list-price estimate in US dollars; `nil` when no usage had a price.
+    var costUsd: Double? = nil
 
     var cacheHitRate: Double? { cache.hitRate }
 }
@@ -616,8 +640,10 @@ enum PickyHubStatisticsAggregator {
             return scope.includes(sample.owner)
         }
         var input = 0, output = 0, cache = 0
+        var cost: Double?
         var excludesUnsplitCache = false
         var byDay: [String: Int] = [:]
+        var costByDay: [String: Double] = [:]
         var byModel: [String: PickyHubModelUsage] = [:]
         for sample in samples {
             input += sample.inputTokens
@@ -625,6 +651,10 @@ enum PickyHubStatisticsAggregator {
             cache += sample.cacheTokens
             if sample.cacheUsage == nil, sample.cacheTokens > 0 { excludesUnsplitCache = true }
             byDay[sample.day, default: 0] += sample.inputTokens + sample.outputTokens + sample.cacheTokens
+            if let sampleCost = sample.costUsd {
+                cost = (cost ?? 0) + sampleCost
+                costByDay[sample.day, default: 0] += sampleCost
+            }
             let key = modelKey(sample)
             let previous = byModel[key]
             var modelCache = previous?.cache ?? PickyHubCacheUsage()
@@ -639,7 +669,7 @@ enum PickyHubStatisticsAggregator {
                 cache: modelCache
             )
         }
-        let days = byDay.keys.sorted().map { PickyHubUsageDay(day: $0, totalTokens: byDay[$0] ?? 0) }
+        let days = byDay.keys.sorted().map { PickyHubUsageDay(day: $0, totalTokens: byDay[$0] ?? 0, costUsd: costByDay[$0]) }
         let models = byModel.values.sorted { $0.totalTokens > $1.totalTokens }
         let reportingModels = Set(byModel.filter { $0.value.cache.hitRate != nil }.keys)
         var totalCache = PickyHubCacheUsage()
@@ -659,7 +689,8 @@ enum PickyHubStatisticsAggregator {
             models: models,
             cache: totalCache,
             cacheHitDays: cacheHitDays,
-            excludesUnsplitCache: excludesUnsplitCache
+            excludesUnsplitCache: excludesUnsplitCache,
+            costUsd: cost
         )
     }
 
@@ -690,7 +721,7 @@ enum PickyHubStatisticsAggregator {
         for sample in samples {
             if let project, sample.project != project { continue }
             guard let owner = sample.owner else { continue }
-            split.add(sample.inputTokens + sample.outputTokens + sample.cacheTokens, to: owner)
+            split.add(sample.inputTokens + sample.outputTokens + sample.cacheTokens, costUsd: sample.costUsd, to: owner)
         }
         return split
     }
@@ -753,17 +784,18 @@ enum PickyHubStatisticsAggregator {
             return PickyHubUsageSample(
                 day: hourKey(hour), provider: sample.provider, model: sample.model, project: sample.project,
                 inputTokens: sample.inputTokens, outputTokens: sample.outputTokens, cacheTokens: sample.cacheTokens,
-                cacheReadTokens: sample.cacheReadTokens, cacheWriteTokens: sample.cacheWriteTokens, owner: sample.owner
+                cacheReadTokens: sample.cacheReadTokens, cacheWriteTokens: sample.cacheWriteTokens, owner: sample.owner,
+                costUsd: sample.costUsd
             )
         }
     }
 
     /// All 24 hours ending now, with zero where nothing was spent.
     static func continuousHours(_ days: [PickyHubUsageDay], now: Date = Date()) -> [PickyHubUsageDay] {
-        let byHour = Dictionary(days.map { ($0.day, $0.totalTokens) }, uniquingKeysWith: +)
+        let byHour = Dictionary(days.map { ($0.day, $0) }, uniquingKeysWith: { lhs, rhs in lhs.adding(rhs) })
         return hourStarts(now: now).map { hour in
             let key = hourKey(hour)
-            return PickyHubUsageDay(day: key, totalTokens: byHour[key] ?? 0)
+            return byHour[key] ?? PickyHubUsageDay(day: key, totalTokens: 0)
         }
     }
 
@@ -817,7 +849,7 @@ enum PickyHubStatisticsAggregator {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [PickyHubUsageDay] {
-        let byDay = Dictionary(days.map { ($0.day, $0.totalTokens) }, uniquingKeysWith: +)
+        let byDay = Dictionary(days.map { ($0.day, $0) }, uniquingKeysWith: { lhs, rhs in lhs.adding(rhs) })
         let end = calendar.startOfDay(for: now)
         var start = periodStart
         if start == nil {
@@ -828,7 +860,7 @@ enum PickyHubStatisticsAggregator {
         var result: [PickyHubUsageDay] = []
         while cursor <= end {
             let key = dayString(cursor, calendar: calendar)
-            result.append(PickyHubUsageDay(day: key, totalTokens: byDay[key] ?? 0))
+            result.append(byDay[key] ?? PickyHubUsageDay(day: key, totalTokens: 0))
             guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
             cursor = next
         }
@@ -857,6 +889,22 @@ enum PickyHubStatisticsAggregator {
         var wire = Calendar(identifier: .gregorian)
         wire.timeZone = calendar.timeZone
         return wire
+    }
+}
+
+/// US dollar amounts for the API list-price estimates: cents below $100,
+/// whole dollars above, and `<$0.01` for a cost too small to show.
+enum PickyHubCostFormatter {
+    static func string(_ usd: Double) -> String {
+        if usd > 0, usd < 0.005 { return "<$0.01" }
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "USD"
+        let digits = usd >= 100 ? 0 : 2
+        formatter.minimumFractionDigits = digits
+        formatter.maximumFractionDigits = digits
+        return formatter.string(from: NSNumber(value: usd)) ?? String(format: "$%.2f", usd)
     }
 }
 

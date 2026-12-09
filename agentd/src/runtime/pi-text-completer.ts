@@ -34,6 +34,8 @@ export interface TextCompletionUsage {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** Pi's price for the reply in US dollars (`usage.cost.total`), when it recorded one. */
+  costUsd?: number;
 }
 
 interface LowCostModel {
@@ -67,7 +69,7 @@ interface CompletionInput {
   maxTurns?: number;
 }
 
-interface ReplyUsage { input?: number; output?: number; cacheRead?: number; cacheWrite?: number }
+interface ReplyUsage { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; cost?: { total?: number } }
 
 const DEFAULT_MAX_TURNS = 8;
 /** Turns past `maxTurns` the model gets to call `tool` before the run is stopped. */
@@ -241,6 +243,7 @@ export class PiTextCompleter implements RuntimeTextCompleter {
         outputTokens: usage.output ?? 0,
         cacheReadTokens: usage.cacheRead ?? 0,
         cacheWriteTokens: usage.cacheWrite ?? 0,
+        ...(typeof usage.cost?.total === "number" ? { costUsd: usage.cost.total } : {}),
       });
     } catch (error) {
       logAgentd("pi text completion usage callback failed", { error: error instanceof Error ? error.message : String(error) });

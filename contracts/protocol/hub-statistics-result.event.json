@@ -39,7 +39,8 @@
         "outputTokens": 30,
         "cacheTokens": 20,
         "cacheReadTokens": 15,
-        "cacheWriteTokens": 5
+        "cacheWriteTokens": 5,
+        "costUsd": 0.0125
       },
       {
         "day": "2026-09-01",
@@ -65,7 +66,8 @@
         "outputTokens": 1,
         "cacheTokens": 2,
         "cacheReadTokens": 1,
-        "cacheWriteTokens": 1
+        "cacheWriteTokens": 1,
+        "costUsd": 0.002
       }
     ],
     "pendingClassificationCount": 0,

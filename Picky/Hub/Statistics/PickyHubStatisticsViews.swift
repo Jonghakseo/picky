@@ -122,6 +122,16 @@ struct PickyHubUsageLineChart: View {
                         .frame(width: 8, height: 8)
                         .position(x: inset + CGFloat(index) * step, y: y)
                 }
+                // Hovering anywhere in a point's column names its tokens and estimated cost.
+                HStack(spacing: 0) {
+                    ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .frame(width: Self.hoverWidth(index: index, count: days.count, step: step, inset: inset, total: proxy.size.width))
+                            .help(pointDescription(day))
+                    }
+                }
+                .frame(height: chartHeight)
                 ForEach(labelIndices, id: \.self) { index in
                     Text(granularity.axisLabel(days[index].day, locale: locale))
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
@@ -135,9 +145,21 @@ struct PickyHubUsageLineChart: View {
         .frame(height: 160)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(granularity == .hour ? "hub.stats.usage.chart.accessibility.hour" : "hub.stats.usage.chart.accessibility"))
-        .accessibilityValue(days.map {
-            "\(granularity.axisLabel($0.day, locale: locale)): \(PickyHubTokenFormatter.string($0.totalTokens))"
-        }.joined(separator: ", "))
+        .accessibilityValue(days.map(pointDescription).joined(separator: ", "))
+    }
+
+    private func pointDescription(_ day: PickyHubUsageDay) -> String {
+        let label = granularity.axisLabel(day.day, locale: locale)
+        let tokens = PickyHubTokenFormatter.string(day.totalTokens)
+        guard let costUsd = day.costUsd else { return L10n.t("hub.stats.usage.chart.point", label, tokens) }
+        return L10n.t("hub.stats.usage.chart.point.cost", label, tokens, PickyHubCostFormatter.string(costUsd))
+    }
+
+    /// Each point owns the span halfway to its neighbors; the first and last also take the edge inset.
+    private static func hoverWidth(index: Int, count: Int, step: CGFloat, inset: CGFloat, total: CGFloat) -> CGFloat {
+        guard count > 1 else { return max(total, 1) }
+        let edge = index == 0 || index == count - 1
+        return max(edge ? inset + step / 2 : step, 1)
     }
 }
 

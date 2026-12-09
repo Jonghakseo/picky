@@ -185,9 +185,14 @@
 ## 5. 이번 작업에서 새로 드러난 항목
 
 - [x] **Claude Agent SDK 재배포 검토(P1).** `@anthropic-ai/claude-agent-sdk`와 `-darwin-arm64` 0.2.141은 독점 라이선스("All rights reserved")이고, 약 207MB 네이티브 `claude` 실행파일이 provider capsule로 앱에 들어간다. 재배포 가능 여부를 법무 판단으로 확정해야 한다. `d053f9253` (subagent 0.6.0으로 올려 SDK를 번들에서 제거, capsule 의존성은 `yaml`만 남음)
-- [ ] `standardwebhooks` 1.1.1의 라이선스 상충(package.json MIT, upstream LICENSE Apache-2.0). 고지에는 둘 다 적었다.
+- [x] `standardwebhooks` 1.1.1의 라이선스 상충(package.json MIT, upstream LICENSE Apache-2.0). 고지(`THIRD_PARTY_NOTICES.md`)에 두 라이선스 이름을 적고, 업스트림 LICENSE인 Apache-2.0 전문을 `licenses/npm-packages.txt`에 실었다. 업스트림과 npm 패키지 어디에도 저작권 표시와 NOTICE 파일이 없다. MIT 허가 문구는 따로 싣지 않았다. 이 상태로 2026-12-09에 닫았다(법률 판단 아님).
 - [x] 출처 불명 자산 `Picky/Assets.xcassets/steve.jpg`(코드 참조 없음). 저작권 있는 보도 사진이라 2026-12-08 저장소 공개 준비 때 삭제했다.
-- [ ] 서비스 로고(Figma, Slack, Claude 등)의 브랜드 가이드라인 준수 확인. 고지에는 상표 안내만 넣었다.
+- [ ] 서비스 로고(Figma, Slack, Claude 등)의 브랜드 가이드라인 준수 확인. 고지에는 상표 안내만 넣었다. 2026-12-09 확인한 것(법률 판단 아님):
+  - Slack 브랜드 약관(slack.com/terms-of-service/slack-brand)은 대부분의 사용에 서면 라이선스가 필요하다고 하고, "Don't distribute or otherwise make available our logos, marks or assets"를 금지 항목에 둔다. `slack-logo.svg`는 이미 배포 앱에 들어 있어(`PickyArtifactTrayView`, `PickyConversationContextLineView`) 저장소 공개 여부와 관계없이 걸리고, 공개하면 파일을 내려받을 수도 있게 된다.
+  - Anthropic 상표 지침(2024-08-01 시행)은 미리 허락받은 자료에서만 상표를 쓰게 한다. OpenAI 브랜드 지침은 로고를 "exactly as provided" 쓰라고 하고, 그 밖의 사용은 partnercomms@openai.com의 허락을 요구한다.
+  - `ProviderClaudeLogo`와 `ProviderOpenAILogo`는 메뉴 막대 사용량 항목(`PickyUsageStatusItemsController`, `isTemplate`)에서 메뉴 막대 색 한 가지로 다시 칠해진다. Hub 사용량 화면에서 Claude 로고는 브랜드 주황(#D97757)을 지키고, OpenAI 로고는 Hub 글자색을 따르는데 테마를 적용하면 다른 색이 될 수 있다. 메뉴 막대와 테마 색으로 칠하는 것이 두 지침("exactly as provided", 미리 허락받은 자료)에 걸릴 수 있다.
+  - Figma, GitHub, Gmail, Google(Docs, Drive, Sheets, Slides, 로고), Jira, Linear, Notion, Sentry 로고는 아직 각 지침과 대조하지 않았다.
+  - 남은 결정: 앱 안의 로고를 그대로 둘지, 허락을 받을지, 텍스트나 일반 아이콘으로 바꿀지.
 - [ ] 의존성이 바뀌면 `THIRD_PARTY_NOTICES.md`와 `licenses/npm-packages.txt`를 다시 만드는 스크립트를 `scripts/`에 추가.
 - [ ] `Picky/PickyProcessRunner.swift`의 `readabilityHandler`가 EOF에서 분리되지 않는다. 자연 종료한 프로세스에서 핸들러가 계속 불릴 수 있다.
 - [x] 세션 파일 `.corrupt-<ts>` 사본의 보존 기간과 정리. 데몬 시작 시 30일 지난 사본 삭제(`SessionStore.pruneCorruptCopies`).

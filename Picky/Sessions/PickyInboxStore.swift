@@ -175,7 +175,10 @@ final class PickyInboxStore: ObservableObject {
         changeFailed = false
         let known = Set(snapshot.items.map(\.id))
         loadedItems = loadedItems.filter { known.contains($0.key) }
-        sentOpened.formIntersection(known)
+        // A mark stands only while the Host still shows the item new. Once it is not (opened, or put back on the schedule
+        // with "remind me again"), its next arrival is new again and has to be opened again.
+        let stillNew = Set(snapshot.items.filter { $0.state == .new }.map(\.id))
+        sentOpened.formIntersection(stillNew)
         if let pending = pendingRemoval, !known.contains(pending.id) { cancelPendingRemoval() }
         loadBodyIfNeeded()
     }
@@ -206,7 +209,7 @@ final class PickyInboxStore: ObservableObject {
         if summary.state == .new, sentOpened.insert(id).inserted {
             let command = PickyCommandEnvelope.markInboxItemOpened(id)
             quietCommands.insert(command.id)
-            send(command, label: "mark opened")
+            send(command, label: "mark opened") { [weak self] in self?.sentOpened.remove(id) }
         }
         loadBodyIfNeeded()
     }
@@ -271,7 +274,7 @@ final class PickyInboxStore: ObservableObject {
 
     // MARK: - Sending
 
-    private func send(_ command: PickyCommandEnvelope, label: String) {
+    private func send(_ command: PickyCommandEnvelope, label: String, onFailure: (() -> Void)? = nil) {
         let previous = sendTail
         let work = Task { @MainActor [send = environment.send] in
             await previous.value
@@ -285,6 +288,7 @@ final class PickyInboxStore: ObservableObject {
                 guard let self else { return }
                 self.environment.log("inbox \(label) not sent: \(error)")
                 self.loadCommands[command.id] = nil
+                onFailure?()
                 if self.quietCommands.remove(command.id) == nil { self.changeFailed = true }
             }
         }

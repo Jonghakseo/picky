@@ -5,7 +5,9 @@
 //  The "메신저" part of the remote access page: the Telegram row
 //  (docs/remote-messenger-plan.md). Everything reads from
 //  `PickyRemoteAccessController`; the view owns only what the user is still
-//  typing (a token, a connection code).
+//  typing (a token, a connection code). The owner link (a QR code and a
+//  t.me link) is the first way to connect an account, the code the bot sends
+//  the second.
 //
 
 import SwiftUI
@@ -27,6 +29,15 @@ private struct PickyHubRemoteTelegramCard: View {
     @ObservedObject var settingsViewModel: PickySettingsViewModel
     @ObservedObject var controller: PickyRemoteAccessController
     let modalHost: PickyHubModalHost
+    /// Shows the confirmation `picky telegram-connect` waits for, after any other dialog has closed.
+    @StateObject private var confirmation: PickyHubTelegramConfirmationPresenter
+
+    init(settingsViewModel: PickySettingsViewModel, controller: PickyRemoteAccessController, modalHost: PickyHubModalHost) {
+        self.settingsViewModel = settingsViewModel
+        self.controller = controller
+        self.modalHost = modalHost
+        _confirmation = StateObject(wrappedValue: PickyHubTelegramConfirmationPresenter(modalHost: modalHost, controller: controller))
+    }
 
     private var telegram: PickyRemoteMessengerSettings { settingsViewModel.settings.remoteAccess.telegram }
 
@@ -73,10 +84,21 @@ private struct PickyHubRemoteTelegramCard: View {
     private var statusRow: some View {
         let current = line
         PickyHubSettingsRowContent {
-            if let retry = current.retryTitle {
-                PickyHubInlineStatus(tone: current.tone, message: current.message, actionTitle: retry, action: { controller.restartGateway() })
-            } else {
-                PickyHubInlineStatus(tone: current.tone, message: current.message)
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                if let retry = current.retryTitle {
+                    PickyHubInlineStatus(tone: current.tone, message: current.message, actionTitle: retry, action: { controller.restartGateway() })
+                } else {
+                    PickyHubInlineStatus(tone: current.tone, message: current.message)
+                }
+                if confirmation.isWaitingForAnotherDialog {
+                    PickyHubInlineStatus(tone: .neutral, message: L10n.t("settings.remote.telegram.confirm.waiting"))
+                }
+                if current.suggestsAskingPicky {
+                    Text(l10n: "settings.remote.telegram.askPicky")
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -100,6 +122,7 @@ private struct PickyHubRemoteTelegramCard: View {
                 )
             }
         } else if line.acceptsConnectionCode {
+            PickyHubRemoteTelegramOwnerLinkRow(controller: controller)
             PickyHubRemoteTelegramCodeRow(controller: controller, bot: botHandle)
         }
     }
@@ -289,7 +312,7 @@ private struct PickyHubRemoteTelegramCodeRow: View {
                     .accessibilityLabel(Text(l10n: "settings.remote.telegram.pair"))
                 PickyHubButton(
                     title: "settings.remote.telegram.pair.approve",
-                    role: .primary,
+                    role: .secondary,
                     isBusy: controller.isApprovingTelegram,
                     isEnabled: !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !controller.isApprovingTelegram,
                     action: approve
@@ -315,5 +338,74 @@ private struct PickyHubRemoteTelegramCodeRow: View {
     private func approve() {
         guard !controller.isApprovingTelegram else { return }
         if controller.approveTelegram(code: code) { code = "" }
+    }
+}
+
+/// The first way to connect an account: a one-time link, as a QR code for the phone and a button for
+/// Telegram on this Mac. Whoever opens it and presses Start becomes the owner, which the row says.
+private struct PickyHubRemoteTelegramOwnerLinkRow: View {
+    @ObservedObject var controller: PickyRemoteAccessController
+
+    var body: some View {
+        PickyHubSettingsRow(title: "settings.remote.telegram.link", detail: "settings.remote.telegram.link.detail") {
+            PickyHubButton(
+                title: controller.telegramOwnerLink == nil ? "settings.remote.telegram.link.create" : "settings.remote.telegram.link.renew",
+                role: controller.telegramOwnerLink == nil ? .primary : .secondary,
+                isBusy: controller.isRequestingTelegramOwnerLink,
+                isEnabled: controller.isHubConnected && !controller.isRequestingTelegramOwnerLink,
+                action: { controller.requestTelegramOwnerLink() }
+            )
+            .fixedSize()
+        }
+        if let link = controller.telegramOwnerLink {
+            PickyHubSettingsRowContent {
+                linkContent(link)
+            }
+        } else if let unavailable = controller.telegramOwnerLinkUnavailable {
+            PickyHubRemoteRowMessage(tone: .warning, message: unavailable.message)
+        }
+    }
+
+    @ViewBuilder
+    private func linkContent(_ link: PickyRemoteMessengerOwnerLink) -> some View {
+        HStack(alignment: .top, spacing: PickyHubTheme.Spacing.cardInset) {
+            if let image = PickyRemoteQRCode.image(for: link.url, sideLength: PickyHubRemoteLayout.qrSide) {
+                Image(nsImage: image)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: PickyHubRemoteLayout.qrSide, height: PickyHubRemoteLayout.qrSide)
+                    .background(Color.white)
+                    .pickyHubCard(radius: PickyHubTheme.Radius.cardCompact, fill: Color.white)
+                    .accessibilityLabel(Text(l10n: "settings.remote.telegram.link.qr.accessibility"))
+            }
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                Text(l10n: "settings.remote.telegram.link.steps")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                countdown(link)
+                PickyHubInlineStatus(tone: .warning, message: L10n.t("settings.remote.telegram.link.warning"))
+                PickyHubButton(
+                    title: "settings.remote.telegram.link.openHere",
+                    role: .secondary,
+                    action: { controller.openTelegramOwnerLinkOnThisMac() }
+                )
+                .fixedSize()
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func countdown(_ link: PickyRemoteMessengerOwnerLink) -> some View {
+        let now = Date()
+        return HStack(spacing: PickyHubTheme.Spacing.related) {
+            Text(l10n: "settings.remote.pair.expiresIn")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            Text(timerInterval: now...max(link.expiresAt, now), countsDown: true)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                .monospacedDigit()
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+        }
     }
 }

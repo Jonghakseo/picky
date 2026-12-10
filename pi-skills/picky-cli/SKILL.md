@@ -1,13 +1,13 @@
 ---
 name: picky-cli
-description: Use the Picky CLI only when the user explicitly asks to control Picky.app, create or steer Pickles, submit to the main Picky session, start or manage a meeting or a virtual meeting (a spoken 1:1 with a persona), or operate Picky push-to-talk.
+description: Use the Picky CLI only when the user explicitly asks to control Picky.app, create or steer Pickles, submit to the main Picky session, start or manage a meeting or a virtual meeting (a spoken 1:1 with a persona), operate Picky push-to-talk, or connect Telegram to Picky ("Telegram 연결해 줘", "connect Telegram to Picky", talk to Picky from Telegram).
 ---
 
 # Picky CLI
 
 Use this skill only when the user explicitly asks to control Picky.app from Pi or asks for a Picky CLI workflow.
 
-The `picky` CLI is Picky.app's local programmatic interface. It can submit text to the main Picky session, create, read, answer, and manage Pickle sessions in the Picky dock, show what waits for the user, open Picky's windows, record and read meetings, start a virtual meeting, and control Picky push-to-talk.
+The `picky` CLI is Picky.app's local programmatic interface. It can submit text to the main Picky session, create, read, answer, and manage Pickle sessions in the Picky dock, show what waits for the user, open Picky's windows, record and read meetings, start a virtual meeting, control Picky push-to-talk, and connect a Telegram bot so the user can talk to Picky from Telegram.
 
 ## First checks
 
@@ -143,6 +143,26 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
 - `picky ptt press` starts Picky push-to-talk.
 
 - `picky ptt release` ends Picky push-to-talk.
+
+## Telegram
+
+Picky's Telegram channel lets one Telegram account (the owner) talk to the main Picky conversation from Telegram. Follow these steps when the user asks to connect Telegram. Answer in the user's language.
+
+Before connecting, say once: the Telegram account that connects can use Picky the way the person at this Mac can, including the Mac's files and shell.
+
+1. `picky telegram-status` shows the state, the bot, the owner, and whether a bot token is saved. If it is already connected with an owner, tell the user and stop.
+2. No bot token yet: tell the user the two steps in @BotFather. Open https://t.me/BotFather (you may run `open https://t.me/BotFather` for them), send `/newbot`, choose a name and a username that ends in `bot`, then tap the token BotFather sends to copy it. Never ask the user to paste the token into the conversation, and never write a token in a reply.
+3. When the user says the token is copied: `picky telegram-connect --from-clipboard`. Add `--open-here` when the user has the Telegram app on this Mac; it opens the link only in that app, never in a browser, and does nothing when the app is not installed. With a token already saved, `picky telegram-connect` without a token option uses it. Turning Telegram on waits for the user to click Turn on (켜기) in Picky's Hub, and a token other than the saved one waits for Replace (바꾸기) while it is on, or Replace and turn on (바꾸고 켜기) while it is off: tell them which one to click there. The command waits for them, the way `picky mcp-login` waits for a sign-in; nothing is saved until they confirm. If the command was interrupted, running it again takes over the same confirmation in the Hub.
+4. You never see the owner link, and you must not try to get it or pass it on. The output only says that Picky's Hub shows it as a QR code until a time (and whether it was opened in Telegram on this Mac). Tell the user to look at Hub > Remote access (원격 접속), scan the QR code with their phone's camera, open it in Telegram, and press Start; with `--open-here`, they can press Start in the Telegram app on this Mac instead, when the output says it was opened there. `picky telegram-link [--open-here]` makes a new link if this one expired (10 minutes).
+5. Ask the user to tell you once they pressed Start. Then run `picky telegram-status` once; with an owner, confirm that the user can now message the bot. Do not wait for the owner with `--wait-owner` from the main agent: the CLI refuses it there.
+
+Errors come with a code: `MESSENGER_TOKEN_INVALID` (the clipboard held something else; ask them to copy the token again), `MESSENGER_TOKEN_REQUIRED` (no token given or saved), `MESSENGER_NOT_CONFIRMED` (the user did not confirm in the Hub; do not retry unless they ask), `MESSENGER_CONFIRM_TIMEOUT` (nobody answered in the Hub), `MESSENGER_SUPERSEDED` (a newer `picky telegram-connect` took over this confirmation; follow the newer one). With Picky.app not running nothing can be set up.
+
+Doing it all for the user: only when the user asked Picky to do every step, and Telegram Web is signed in in Chrome, you may create the bot with the picky-chrome skill. Go straight to the @BotFather chat at https://web.telegram.org/k/#@BotFather. Do not open, read, or act on any other chat, and send nothing except to BotFather. Create the bot, click the token BotFather sends to copy it, and run `picky telegram-connect --from-clipboard`. The token shows in the page text you read: never repeat it, write it to a file, or send it anywhere; the only place it goes is the clipboard for `picky telegram-connect --from-clipboard`, and it never appears in a reply. The user still confirms in the Hub and presses Start.
+
+What the owner gets in Telegram: Vault approvals offer only Allow once and Allow in this conversation; Always allow can be chosen only on the Mac. New inbox items arrive as their titles only; the owner can ask Picky in Telegram to read one.
+
+`picky telegram-off` turns the channel off; the token stays saved. Connecting and making a link are refused for a request that came from the phone or from Telegram itself.
 
 ## Safety rules
 

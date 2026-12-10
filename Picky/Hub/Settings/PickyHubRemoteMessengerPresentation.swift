@@ -120,10 +120,24 @@ enum PickyHubRemoteMessengerLine: Equatable {
         }
     }
 
-    /// The code entry is useful only while the bot runs and has no owner.
+    /// The owner link and the code entry are useful only while the bot runs and has no owner.
     var acceptsConnectionCode: Bool {
         if case .awaitingOwner = self { return true }
         return false
+    }
+
+    /// Before there is a bot, the row says Picky can do the setup when asked.
+    var suggestsAskingPicky: Bool {
+        self == .off || self == .tokenRequired
+    }
+}
+
+extension PickyRemoteMessengerOwnerLinkUnavailable {
+    var message: String {
+        switch self {
+        case .hasOwner: L10n.t("settings.remote.telegram.link.unavailable.hasOwner")
+        case .notConnected: L10n.t("settings.remote.telegram.link.unavailable.notConnected")
+        }
     }
 }
 

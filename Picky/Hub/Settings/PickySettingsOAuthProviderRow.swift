@@ -36,7 +36,8 @@ struct PickySettingsOAuthProviderRow: View {
             return nil
         }()
         let notices = noticeLines(status: status, accounts: accounts)
-        let hasDetails = deviceCode != nil || failure != nil || !notices.isEmpty
+        let planNotes = PickyOAuthProviderPlanNote.notes(for: provider)
+        let hasDetails = deviceCode != nil || failure != nil || !notices.isEmpty || !planNotes.isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             PickyHubSettingsRow(
                 titleText: Text(L10n.t(provider.titleKey)),
@@ -51,6 +52,14 @@ struct PickySettingsOAuthProviderRow: View {
             }
             if hasDetails {
                 PickyHubSettingsRowContent(showsDivider: accounts.isEmpty) {
+                    ForEach(planNotes) { note in
+                        PickyHubInlineStatus(
+                            tone: .neutral,
+                            message: L10n.t(note.messageKey),
+                            actionTitle: note.link.map { PickyL10nKey($0.titleKey) },
+                            action: note.link.map { link in { NSWorkspace.shared.open(link.url) } }
+                        )
+                    }
                     ForEach(Array(notices.enumerated()), id: \.offset) { _, notice in
                         PickyHubInlineStatus(tone: notice.tone, message: notice.message)
                     }
@@ -96,7 +105,7 @@ struct PickySettingsOAuthProviderRow: View {
     // MARK: - Accounts
 
     private func accountRow(_ account: PickyPiOAuthAccount, in accounts: [PickyPiOAuthAccount], isBusy: Bool) -> some View {
-        let limits = usage?.account(account.id, of: provider.usageProvider)
+        let limits = provider.usageProvider.flatMap { usage?.account(account.id, of: $0) }
         let name = PickyPiOAuthLoginController.displayName(of: account.id, in: accounts)
         let presentation = PickyOAuthAccountRowPresentation(
             account: account,
@@ -233,7 +242,7 @@ struct PickySettingsOAuthProviderRow: View {
         case .failed(let message): lines.append((.error, message))
         case nil: break
         }
-        let limits = usage?.accounts(of: provider.usageProvider) ?? []
+        let limits = provider.usageProvider.flatMap { usage?.accounts(of: $0) } ?? []
         if accounts.count > 1, limits.first(where: { $0.active })?.isSessionExhausted == true {
             lines.append((.warning, L10n.t("settings.oauth.account.limitReached")))
         }
@@ -392,6 +401,37 @@ struct PickySettingsOAuthProviderRow: View {
             return controller.accounts(for: provider).isEmpty
         default:
             return false
+        }
+    }
+}
+
+/// What a provider's plan asks the user to know before and after signing in, shown under its row.
+struct PickyOAuthProviderPlanNote: Identifiable, Equatable {
+    struct Link: Equatable {
+        let titleKey: String
+        let url: URL
+    }
+
+    let messageKey: String
+    var link: Link? = nil
+
+    var id: String { messageKey }
+
+    /// Google's terms for the plan ask for the logging notice at sign-in; the 7-day sign-in and the shared monthly
+    /// allowance, which Picky cannot read, explain what the user will meet later.
+    static func notes(for provider: PickyPiOAuthLoginProvider) -> [PickyOAuthProviderPlanNote] {
+        switch provider {
+        case .googleAIUltra:
+            [
+                PickyOAuthProviderPlanNote(
+                    messageKey: "settings.oauth.googleAiUltra.terms",
+                    link: Link(titleKey: "settings.oauth.googleAiUltra.terms.link", url: URL(string: "https://ai.google.dev/gemini-api/terms#unpaid-services")!)
+                ),
+                PickyOAuthProviderPlanNote(messageKey: "settings.oauth.googleAiUltra.signInExpiry"),
+                PickyOAuthProviderPlanNote(messageKey: "settings.oauth.googleAiUltra.allowance"),
+            ]
+        case .anthropic, .openAICodex:
+            []
         }
     }
 }

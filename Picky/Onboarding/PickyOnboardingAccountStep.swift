@@ -50,7 +50,7 @@ struct PickyOnboardingAccountStep: View {
                 subtitle: L10n.t("onboarding.account.subtitle")
             )
             PickyOnboardingCard {
-                ForEach(Array(PickyPiOAuthLoginProvider.allCases.enumerated()), id: \.offset) { index, provider in
+                ForEach(Array(PickyPiOAuthLoginProvider.onboardingCases.enumerated()), id: \.offset) { index, provider in
                     if index > 0 { PickyOnboardingHairline() }
                     providerRow(provider)
                 }
@@ -146,7 +146,11 @@ struct PickyOnboardingAccountStep: View {
                 subtitle: L10n.t("onboarding.waiting.subtitle")
             )
             PickyOnboardingCard {
-                ForEach(Array(PickyPiOAuthLoginProvider.allCases.enumerated()), id: \.offset) { index, provider in
+                // A Google AI Ultra sign-in started from Settings joins the list setup offers.
+                let listed = PickyPiOAuthLoginProvider.onboardingCases.contains(signingIn)
+                    ? PickyPiOAuthLoginProvider.onboardingCases
+                    : PickyPiOAuthLoginProvider.onboardingCases + [signingIn]
+                ForEach(Array(listed.enumerated()), id: \.offset) { index, provider in
                     if index > 0 { PickyOnboardingHairline() }
                     if provider == signingIn {
                         PickyOnboardingRow(
@@ -269,6 +273,7 @@ struct PickyOnboardingAccountStep: View {
         switch provider {
         case .openAICodex: L10n.t("onboarding.account.chatgpt.title")
         case .anthropic: L10n.t("onboarding.account.claude.title")
+        case .googleAIUltra: L10n.t(provider.titleKey)
         }
     }
 
@@ -276,6 +281,7 @@ struct PickyOnboardingAccountStep: View {
         switch provider {
         case .openAICodex: L10n.t("onboarding.account.chatgpt.detail")
         case .anthropic: L10n.t("onboarding.account.claude.detail")
+        case .googleAIUltra: L10n.t(provider.subtitleKey)
         }
     }
 }

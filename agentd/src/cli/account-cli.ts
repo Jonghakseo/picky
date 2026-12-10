@@ -7,7 +7,7 @@ import { PickyCliServerError } from "./ws-client.js";
 
 /** `picky usage`, `picky account-list`, and `picky account-switch`: plan limits and the provider sign-ins Picky keeps. */
 
-const PROVIDERS = ["anthropic", "openai-codex"] as const;
+const PROVIDERS = ["anthropic", "openai-codex", "google-ai-ultra"] as const;
 type ProviderId = (typeof PROVIDERS)[number];
 type PiOAuthStatus = Extract<EventEnvelope, { type: "piOAuthStatus" }>;
 type PiOAuthAccount = NonNullable<PiOAuthStatus["accounts"]>[number];
@@ -20,6 +20,10 @@ const PROVIDER_ALIASES: Record<string, ProviderId> = {
   chatgpt: "openai-codex",
   openai: "openai-codex",
   codex: "openai-codex",
+  "google-ai-ultra": "google-ai-ultra",
+  google: "google-ai-ultra",
+  gemini: "google-ai-ultra",
+  ultra: "google-ai-ultra",
 };
 
 export function parseProvider(raw: string): ProviderId | undefined {
@@ -119,7 +123,7 @@ Output: "<provider>\\t<account id>\\t<name or label>", and "\\t(in use)" for the
 
   program
     .command("account-switch <provider> <account>")
-    .description("Choose which stored sign-in of a provider Picky uses everywhere. <provider>: anthropic (claude) or openai-codex (chatgpt, openai, codex). <account>: its id, name, or label.")
+    .description("Choose which stored sign-in of a provider Picky uses everywhere. <provider>: anthropic (claude), openai-codex (chatgpt, openai, codex), or google-ai-ultra (google, gemini, ultra). <account>: its id, name, or label.")
     .option("--json", "Emit { schemaVersion: 1, provider, accountId, changed } to stdout")
     .addHelpText("after", `
 Conversations in progress use the chosen account from their next request.
@@ -132,7 +136,7 @@ Examples:
     .action(async (rawProvider: string, rawAccount: string, options: { json?: boolean }) => {
       await deps.run(async () => {
         const provider = parseProvider(rawProvider);
-        if (!provider) deps.fail(`Unknown provider "${rawProvider}". Use anthropic (claude) or openai-codex (chatgpt, openai, codex)`, 64);
+        if (!provider) deps.fail(`Unknown provider "${rawProvider}". Use anthropic (claude), openai-codex (chatgpt, openai, codex), or google-ai-ultra (google, gemini, ultra)`, 64);
         const status = await fetchStatus(deps, provider);
         const accounts = status.accounts ?? [];
         const found = findAccount(rawAccount, accounts);

@@ -89,6 +89,15 @@ nonisolated enum PickyMessagePresentationCode: String, Codable, Equatable {
     case userBashFailed
     /// Pi refused the prompt before delivery because no AI account could authenticate.
     case providerAuthRequired
+    /// A request on the Google AI Ultra plan failed. `detail` quotes Pi's text (Google's message, a reset time).
+    /// The account has no AI Ultra plan (a Pro plan, or none).
+    case googleAiUltraNotEligible
+    /// Google turned the plan off for Pi's client; the user cannot fix it.
+    case googleAiUltraUnavailable
+    /// The sign-in ended (Google ends it every 7 days) or lost access.
+    case googleAiUltraSignInRequired
+    /// The plan's monthly allowance, shared by all its models, is used up.
+    case googleAiUltraAllowanceReached
     /// A daemon restart stopped the Pickle mid-work. `detail`, when present, quotes the
     /// queued input that was never sent.
     case sessionInterruptedByRestart
@@ -149,7 +158,8 @@ nonisolated struct PickyMessagePresentation: Codable, Equatable {
     /// agentd/src/protocol-message-presentation.ts.
     private static func hasRequiredParams(_ code: PickyMessagePresentationCode, _ params: PickyMessagePresentationParams?) -> Bool {
         switch code {
-        case .userBashFailed, .sessionCompactionFailed, .workingDirectoryRecreated, .workingDirectoryMoved:
+        case .userBashFailed, .sessionCompactionFailed, .workingDirectoryRecreated, .workingDirectoryMoved,
+             .googleAiUltraNotEligible, .googleAiUltraUnavailable, .googleAiUltraSignInRequired, .googleAiUltraAllowanceReached:
             return params?.detail != nil
         case .githubPullRequestMerged, .githubPullRequestAutoMergeEnabled:
             return params?.number != nil && params?.method != nil

@@ -206,9 +206,11 @@ The card at the top of the page. It is on unless you turn it off.
 
 Settings keeps its category jump links visible while you scroll through seven groups: **General**, **Accounts and agents**, **Voice and input**, **Screen and overlays**, **Pickles and workspace**, **Notifications, permissions, and privacy**, and **Advanced and diagnostics**. Each group is a set of cards with the label on the left and the control on the right; [13](#13-settings-reference) lists every card. Most toggles and menus save immediately. Directory and provider text fields retain their own drafts and show **Save changes** / **Saved** status.
 
-The **Accounts and agents** group starts with **Connected accounts**, the sign-ins for **ChatGPT / OpenAI Codex** and **Anthropic / Claude**. Picky keeps them in its own file on this Mac, apart from a Pi CLI you may also use, so signing in or out here does not change the Pi CLI and the other way around. The first time Picky runs with its own file it takes over the sign-ins the Pi CLI already had; if both keep using the same account afterwards, one of them may ask you to sign in again once.
+The **Accounts and agents** group starts with **Connected accounts**, the sign-ins for **ChatGPT / OpenAI Codex**, **Anthropic / Claude**, and **Google AI Ultra**. Picky keeps them in its own file on this Mac, apart from a Pi CLI you may also use, so signing in or out here does not change the Pi CLI and the other way around. The first time Picky runs with its own file it takes over the sign-ins the Pi CLI already had; if both keep using the same account afterwards, one of them may ask you to sign in again once.
 
 Use **Sign in** to authenticate in your browser. ChatGPT also offers **Sign in with code**: copy the displayed code, open the sign-in page, and enter it there. Picky waits for approval and connects the account automatically; **Cancel** stops the attempt and clears the code. Claude uses browser sign-in only. **Refresh status** queries the current status.
+
+**Google AI Ultra** connects a Google account on the Google AI Ultra plan and gives Gemini 4 Hydrogen, Neon, Carbon, and Gemini 3.5 Flash-Lite in every model menu. The Google AI Pro plan is not supported: an account without the Ultra plan connects, but its requests fail with a message saying so. The row shows three notes. Requests on the plan follow Google's Unpaid Services terms, so Google may log and review prompts and responses (**View terms** opens them). Google ends the sign-in after 7 days; requests then fail with a message asking you to sign in again here. All four models share the plan's monthly allowance, and Google does not report how much is left, so the plan has no limits card; when it runs out, requests fail with a message that says when it resets. Setup does not offer this account; connect it here.
 
 A provider can hold several accounts. **Add account** (and **Add with code** for ChatGPT) signs in to another one; the browser connects whichever account it is signed in to, so switch accounts there first. Signing in to an account that is already listed refreshes it instead of listing it twice. Each account shows its plan and what is left of its session and weekly limits. Picky uses one account per provider everywhere: the main agent, every Pickle, Tasks, subagents, and scheduled jobs. Click another account to switch to it. Nothing restarts; conversations in progress use the new account from their next request. The account menu (**...**) has **Rename** (a name shown only in Picky), **Sign in again**, and **Disconnect**. Disconnecting the account in use hands over to the next one in the list. An account whose sign-in expired says so and offers **Sign in again**; it cannot be chosen until then.
 
@@ -1182,7 +1184,7 @@ Picky keeps its own data under one durable folder. Conversations also leave Pi s
   sessions/                 — Pickle session history (active + archived)
   picky.json                — main agent runtime state (compaction summaries, etc.)
   GeneratedReports/         — Markdown copies of reports (swept after 30 days)
-  Auth/                     — Claude and ChatGPT sign-ins Picky keeps (see 2.7)
+  Auth/                     — Claude, ChatGPT, and Google AI Ultra sign-ins Picky keeps (see 2.7)
   Host/picky.db             — inbox items, alarms, meetings (transcripts, notes, actions),
                               and Vault item settings and use records
                               (values stay in the Keychain)
@@ -1226,7 +1228,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 
 #### Connected accounts (Accounts and agents)
 
-The **Connected accounts** card lists **ChatGPT / OpenAI Codex** and **Anthropic / Claude** independently, each with its accounts and the one in use. Sign-in, the ChatGPT code sign-in, several accounts, switching, and disconnecting are described in [2.7](#27-settings).
+The **Connected accounts** card lists **ChatGPT / OpenAI Codex**, **Anthropic / Claude**, and **Google AI Ultra** independently, each with its accounts and the one in use. Sign-in, the ChatGPT code sign-in, several accounts, switching, and disconnecting are described in [2.7](#27-settings).
 
 ### 13.2 Shortcuts (Voice and input)
 
@@ -1602,7 +1604,7 @@ Wherever a command takes a Pickle (`<pickle>` in its help), you can give its ses
 
 `picky stop` is the main agent's **Stop** control ([5.1](#51-main-agent-activity-questions-and-cancellation)): it stops the turn in progress and Picky's speech, and a hand-off to a Pickle that has not gone out yet. A Pickle that is already working keeps going; stop one with `picky pickle-abort`. `picky main-new` starts a new main conversation, the same as **New conversation** in Hub, and `picky main-log [--limit <count>]` prints the end of the main conversation. When the Picky app is not connected, `stop` and `main-new` still stop or reset the main agent in the daemon, and say so; `open` needs the app. The main agent itself cannot run these three.
 
-`picky usage` prints what is left of each subscription's session and weekly limits with their reset times, the per-model limits, and what the other stored accounts have left ([2.2](#22-plan-limits)); `--refresh` asks the providers again. `picky account-list` lists the stored Claude and ChatGPT sign-ins and marks the one in use, and `picky account-switch <provider> <account>` chooses the account Picky uses everywhere, by its id, name, or email. As in Settings, nothing restarts: conversations in progress use it from their next request. Adding an account or signing in again stays in **Settings → Accounts and agents**.
+`picky usage` prints what is left of each subscription's session and weekly limits with their reset times, the per-model limits, and what the other stored accounts have left ([2.2](#22-plan-limits)); `--refresh` asks the providers again. `picky account-list` lists the stored Claude, ChatGPT, and Google AI Ultra sign-ins and marks the one in use, and `picky account-switch <provider> <account>` (provider `claude`, `chatgpt`, or `gemini`) chooses the account Picky uses everywhere, by its id, name, or email. As in Settings, nothing restarts: conversations in progress use it from their next request. Adding an account or signing in again stays in **Settings → Accounts and agents**.
 
 #### Caller identity and Pickle names
 

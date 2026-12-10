@@ -37,6 +37,8 @@ describe("PiOAuthService", () => {
 
       await expect(service.status("anthropic")).resolves.toEqual({ configured: false });
       await expect(service.status("openai-codex")).resolves.toEqual({ configured: false });
+      // Pi 1.9.0 adds the Google AI Ultra plan to every ModelRuntime with Pi's own Google client.
+      await expect(service.status("google-ai-ultra")).resolves.toEqual({ configured: false });
     } finally {
       await rm(agentDir, { recursive: true, force: true });
     }

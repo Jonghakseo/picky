@@ -32,6 +32,12 @@ export const PickyMessagePresentationSchema = z.discriminatedUnion("code", [
   z.object({ code: z.literal("userBashFailed"), params: z.object({ detail: z.string() }) }),
   // The turn failed because no AI account could authenticate. Pi's own text stays in errorMessage.
   z.object({ code: z.literal("providerAuthRequired") }),
+  // A request on the Google AI Ultra plan failed in a way Picky can explain better than Pi's text, which tells the user
+  // to run `/login`. `detail` quotes Pi's text verbatim (Google's own message, with a reset time when Google sent one).
+  z.object({ code: z.literal("googleAiUltraNotEligible"), params: z.object({ detail: z.string() }) }),
+  z.object({ code: z.literal("googleAiUltraUnavailable"), params: z.object({ detail: z.string() }) }),
+  z.object({ code: z.literal("googleAiUltraSignInRequired"), params: z.object({ detail: z.string() }) }),
+  z.object({ code: z.literal("googleAiUltraAllowanceReached"), params: z.object({ detail: z.string() }) }),
   // A daemon restart stopped this Pickle mid-work. `detail` quotes the queued input it could not
   // deliver, verbatim; absent when nothing was queued.
   z.object({ code: z.literal("sessionInterruptedByRestart"), params: z.object({ detail: z.string() }).optional() }),

@@ -10,10 +10,12 @@
 import SwiftUI
 
 extension PickyPiOAuthLoginProvider {
-    var usageProvider: PickyUsageLimitsProviderID {
+    /// Nil for a provider whose plan limits Picky cannot read: Google reports no usage for the AI Ultra plan.
+    var usageProvider: PickyUsageLimitsProviderID? {
         switch self {
         case .anthropic: .anthropic
         case .openAICodex: .openaiCodex
+        case .googleAIUltra: nil
         }
     }
 }

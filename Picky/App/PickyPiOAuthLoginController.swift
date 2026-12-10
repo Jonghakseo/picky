@@ -47,13 +47,19 @@ enum PickyPiOAuthLoginStatus: Equatable {
 enum PickyPiOAuthLoginProvider: String, CaseIterable, Identifiable, Codable, Sendable {
     case openAICodex = "openai-codex"
     case anthropic = "anthropic"
+    /// Pi 1.9.0's Google AI Ultra plan sign-in. The Pro plan is not included.
+    case googleAIUltra = "google-ai-ultra"
 
     var id: String { rawValue }
+
+    /// The providers setup offers. Google AI Ultra is connected from Settings, where its terms and limits are shown.
+    static let onboardingCases: [PickyPiOAuthLoginProvider] = [.openAICodex, .anthropic]
 
     var titleKey: String {
         switch self {
         case .openAICodex: "settings.oauth.provider.openai.title"
         case .anthropic: "settings.oauth.provider.anthropic.title"
+        case .googleAIUltra: "settings.oauth.provider.googleAiUltra.title"
         }
     }
 
@@ -61,6 +67,7 @@ enum PickyPiOAuthLoginProvider: String, CaseIterable, Identifiable, Codable, Sen
         switch self {
         case .openAICodex: "settings.oauth.provider.openai.subtitle"
         case .anthropic: "settings.oauth.provider.anthropic.subtitle"
+        case .googleAIUltra: "settings.oauth.provider.googleAiUltra.subtitle"
         }
     }
 
@@ -68,6 +75,7 @@ enum PickyPiOAuthLoginProvider: String, CaseIterable, Identifiable, Codable, Sen
         switch self {
         case .openAICodex: "sparkles"
         case .anthropic: "a.circle"
+        case .googleAIUltra: "g.circle"
         }
     }
 
@@ -76,7 +84,7 @@ enum PickyPiOAuthLoginProvider: String, CaseIterable, Identifiable, Codable, Sen
     var supportedLoginMethods: [PickyPiOAuthLoginMethod] {
         switch self {
         case .openAICodex: [.browser, .deviceCode]
-        case .anthropic: [.browser]
+        case .anthropic, .googleAIUltra: [.browser]
         }
     }
 }

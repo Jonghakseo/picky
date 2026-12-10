@@ -16,7 +16,7 @@ import type { RuntimeEvent, RuntimeLoadedResources, RuntimeSessionHandle, Thinki
 import { buildAppendedMainMessageState, type MainMessageReferences, projectMainAgentSessionInfo, projectMainReplyMetadata, projectMainRolloverPickleSessions, type MainReplyMetadata } from "../domain/session-supervisor-projection-policy.js";
 import { normalizeDslWhitespace } from "../domain/session-text-policy.js";
 import { cleanFinalAnswer } from "../domain/session-summary.js";
-import { isProviderAuthFailure } from "../domain/failed-turn-presentation.js";
+import { googleAiUltraFailurePresentation, isProviderAuthFailure } from "../domain/failed-turn-presentation.js";
 import { piSessionFilePathFromLogLine } from "../domain/pi-session-files.js";
 import { buildMainAgentRolloverSummary, MAIN_AGENT_COMPACT_IDLE_MS, MAIN_AGENT_MESSAGE_LIMIT, MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES, MAIN_AGENT_RESTART_TEARDOWN_TOTAL_BYTES, MAIN_AGENT_SUMMARY_PICKLE_SESSION_LIMIT, mainRolloverReason, normalizeMainAgentState, piSessionImageDataChars, quickReplyOriginFromContextSource, RETIRED_PICKLE_CLI_CAPABILITIES, type QuickReplyMetadata } from "../domain/main-agent-policy.js";
 import { logAgentd } from "../local-log.js";
@@ -1304,8 +1304,8 @@ export class MainAgentCoordinator {
         const rawReply = draftReply ?? failureSummary;
         // A sign-in Pi refused before delivery reaches the user as Picky's own sentence; the
         // reply text keeps Pi's wording for the CLI, the web app, and older apps.
-        const replyPresentation = draftReply === undefined && failureSummary !== undefined && isProviderAuthFailure(failureSummary)
-          ? { code: "providerAuthRequired" as const }
+        const replyPresentation = draftReply === undefined && failureSummary !== undefined
+          ? (isProviderAuthFailure(failureSummary) ? { code: "providerAuthRequired" as const } : googleAiUltraFailurePresentation(failureSummary))
           : undefined;
         if (rawReply) {
           const reply = cleanFinalAnswer(rawReply);

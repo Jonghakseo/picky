@@ -516,6 +516,9 @@ async function adoptRecorded(): Promise<void> {
     if (decision.entry.role === "primary") supervisor.adoptPrimary(decision.entry);
     else supervisor.adoptChild(decision.entry);
   }
+  // Every decision is applied: a shutdown may go on now. The daemons being stopped are in the supervisor's list, whose shutdown gives
+  // them its own short grace and waits for them.
+  finishAdoptionPlan();
   // A session must not get a new child while its unready one is still exiting.
   await Promise.all(terminations);
 }
@@ -593,8 +596,12 @@ async function shutdown(exitCode = 0): Promise<void> {
   parentWatcher?.stop();
   // Every daemon is signalled at once and killed after 1.5 s (see HostSupervisor.shutdown), so the
   // update that replaces this bundle finds nothing running from it.
-  const forceExit = setTimeout(() => process.exit(exitCode), SHUTDOWN_DEADLINE_MS);
-  forceExit.unref();
+  const armForceExit = (): NodeJS.Timeout => {
+    const timer = setTimeout(() => process.exit(exitCode), SHUTDOWN_DEADLINE_MS);
+    timer.unref();
+    return timer;
+  };
+  let forceExit = armForceExit();
   logHost("shutting down");
   scheduledMessageWake.stop();
   inbox?.stop();
@@ -615,8 +622,11 @@ async function shutdown(exitCode = 0): Promise<void> {
   const chromeStopped = stopChromeEngine();
   // First: a CLI that reads the file after this point is told the Host is not running, not sent to a port about to close.
   await connectionFile?.remove();
-  // The adoption plan first (bounded): the daemons it finds must be among those the shutdown stops and waits for.
+  // The adoption plan first (bounded): the daemons it finds must be among those the shutdown stops and waits for. The deadline starts
+  // again after it, so the plan's wait does not eat the daemons' grace. It is settled at once unless a Host stops while it still probes.
+  clearTimeout(forceExit);
   await Promise.race([adoptionPlanned, new Promise<void>((resolve) => setTimeout(resolve, ADOPTION_PLAN_WAIT_MS).unref())]);
+  forceExit = armForceExit();
   await supervisor.shutdown();
   pickyDatabase?.close();
   await repositoryStopped;

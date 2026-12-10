@@ -110,4 +110,21 @@ describe("Hub messenger commands when the owner cannot be saved", () => {
     await expect(store.setOwner(undefined)).rejects.toThrow();
     expect(store.owner).toBeUndefined();
   });
+
+  it("takes a failed approval back even when a cursor was saved while it was being written", async () => {
+    const store = new MessengerStore(core.config.dataDir, "telegram");
+    await store.load();
+    const owner = { userId: "4242", chatId: "4242", name: "Jong", approvedAt: new Date().toISOString() };
+    await store.setOwner(owner);
+    await rm(channelFile, { force: true });
+    await mkdir(channelFile);
+
+    const approving = store.setOwner({ ...owner, userId: "9999", chatId: "9999" });
+    const cursor = store.setCursor("41");
+    await expect(approving).rejects.toThrow();
+    await expect(cursor).rejects.toThrow();
+    expect(store.owner?.userId).toBe("4242");
+    expect(store.cursor).toBe("41");
+  });
 });
+

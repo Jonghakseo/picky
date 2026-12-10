@@ -719,6 +719,8 @@ struct PickyReviewSendBar: View {
                 .font(PickyHUDTypography.supporting)
                 .foregroundColor(DS.Colors.textTertiary)
                 .lineLimit(1)
+                // Cut in a narrow window; the whole sentence is the only how-to for commenting.
+                .help(L10n.t("hud.review.hint"))
         case .summary(let summary):
             Label(summary, systemImage: "text.bubble")
                 .font(PickyHUDTypography.supportingMedium)
@@ -870,7 +872,7 @@ struct PickyReviewSendSheet: View {
             text: $note.text,
             lines: Self.noteLines,
             fontSize: PickyHUDTypography.Size.supporting,
-            textColor: DS.Colors.textPrimary,
+            textColor: store.sendState == .sending ? DS.Colors.textSecondary : DS.Colors.textPrimary,
             placeholderColor: DS.Colors.textTertiary,
             accessibilityLabel: L10n.t("hud.review.send.confirm.overallHeading"),
             isFocused: $isNoteFocused,
@@ -882,7 +884,8 @@ struct PickyReviewSendSheet: View {
         .padding(DS.Spacing.space2)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(shape.fill(DS.Colors.surface2))
-        .overlay(shape.stroke(isNoteFocused ? DS.Colors.accent : DS.Colors.borderSubtle))
+        // Locked while sending: no focus ring, and dimmer text, so the box does not look ready for typing.
+        .overlay(shape.stroke(isNoteFocused && store.sendState != .sending ? DS.Colors.accent : DS.Colors.borderSubtle))
     }
 
     private func send() {

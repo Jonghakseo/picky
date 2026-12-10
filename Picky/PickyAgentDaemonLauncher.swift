@@ -508,7 +508,8 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     /// the port of a Host that is gone. The primary's own readiness line is separate.
     @Published private(set) var hostEndpoint: PickyHostEndpoint?
 
-    let configuration: PickyAgentDaemonConfiguration
+    /// Background mode becomes `appChild` for the rest of the run when the LaunchAgent cannot run the Host (`continueAsAppChild`).
+    private(set) var configuration: PickyAgentDaemonConfiguration
     private let runner: PickyProcessRunning
     private let logDirectory: URL
     private let fileManager: FileManager
@@ -590,7 +591,13 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     private var liveProcessGeneration: Int?
     /// Set in background mode (`configuration.hostLifetime`): the Host is not this launcher's child, and the connector finds,
     /// starts, and watches it instead of the process runner.
-    private let backgroundConnector: PickyBackgroundHostConnector?
+    private var backgroundConnector: PickyBackgroundHostConnector?
+    /// Called when this run gives up on the background Host and runs its own (`continueAsAppChild`).
+    var onContinueAsAppChild: (() -> Void)?
+    /// Release builds wake the LaunchAgent's Host instead of starting one detached (`PickyBackgroundHostConnector`).
+    func useLaunchAgent(_ wake: @escaping () async -> PickyBackgroundHostWakeResult) {
+        backgroundConnector?.wakeLaunchAgent = wake
+    }
     private var backgroundTask: Task<Void, Never>?
     /// The background Host this launcher is attached to, for the status snapshot.
     private var backgroundAttachment: PickyBackgroundHostAttachment?
@@ -724,6 +731,25 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         backgroundConnector.stopHostSynchronously()
         backgroundAttachment = nil
         updateState(.stopped)
+    }
+
+    /// Lets go of the background Host first (the watch would start it again), then asks it to stop and waits until it is gone.
+    /// True when no Host of this app is left running.
+    func stopBackgroundHost() async -> Bool {
+        guard let backgroundConnector else { return true }
+        stop()
+        return await backgroundConnector.stopRunningHost()
+    }
+
+    /// For the rest of this run the Host is the app's child: the LaunchAgent cannot run it, or the user turned it off.
+    func continueAsAppChild() {
+        guard backgroundConnector != nil else { return }
+        pickyDaemonLog("continuing with an app-child host")
+        stop()
+        configuration.hostLifetime = .appChild
+        backgroundConnector = nil
+        onContinueAsAppChild?()
+        start()
     }
 
     /// The user confirmed stopping another Picky's background Host that kept this app's Host from starting: stop it (its
@@ -1019,6 +1045,8 @@ final class PickyAgentDaemonLauncher: ObservableObject {
                 // As in app-child mode: the restart limit ends it in the port-in-use failure, which names the app holding it.
                 recordLastFailure(kind: "portConflict", port: port)
                 scheduleRestart(afterExitCode: -1)
+            case .launchAgentUnavailable:
+                continueAsAppChild()
             case .spawnFailed, .notReady, .buildMismatchAfterLaunch:
                 scheduleRestart(afterExitCode: -1)
             }

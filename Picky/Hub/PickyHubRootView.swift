@@ -16,6 +16,8 @@ struct PickyHubRootView: View {
     @ObservedObject private var modalHost: PickyHubModalHost
     @ObservedObject private var settingsViewModel: PickySettingsViewModel
     @ObservedObject private var identity: PickyMainAgentIdentityStore
+    /// The quit button's Restart also follows this run's background Host state (a fallback, approval), not only the settings.
+    @ObservedObject private var backgroundHost: PickyBackgroundHostController
     @StateObject private var pageMountLifecycle: PickyHubPageMountLifecycle
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedSidebarControl: String?
@@ -28,6 +30,7 @@ struct PickyHubRootView: View {
         _modalHost = ObservedObject(wrappedValue: dependencies.modalHost)
         _settingsViewModel = ObservedObject(wrappedValue: dependencies.settingsViewModel)
         _identity = ObservedObject(wrappedValue: dependencies.mainAgentIdentity)
+        _backgroundHost = ObservedObject(wrappedValue: dependencies.backgroundHost)
         _pageMountLifecycle = StateObject(
             wrappedValue: PickyHubPageMountLifecycle(initialPage: dependencies.navigator.selectedPage)
         )
@@ -57,6 +60,10 @@ struct PickyHubRootView: View {
         .environment(\.pickyHubTypographyEnabled, true)
         .environment(\.pickySubtleMenuPalette, .hub)
         .environment(\.pickyMainAgentName, identity.displayName)
+        // macOS approval in System Settings changes the background Host's state, and with it the Restart button.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            backgroundHost.refresh()
+        }
     }
 
     private var workspace: some View {
@@ -67,6 +74,7 @@ struct PickyHubRootView: View {
                     inbox: dependencies.inbox,
                     meetings: dependencies.meetings,
                     restartRequirement: restartRequirement,
+                    backgroundHost: dependencies.backgroundHost,
                     dockDisplayIDProvider: dockDisplayIDProvider,
                     focusedControl: $focusedSidebarControl,
                     onFeedbackTapped: presentFeedback

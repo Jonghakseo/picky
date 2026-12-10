@@ -309,6 +309,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Whether a fresh install still owes its default open-at-login registration (SMAppService on this Mac), applied when the switch is first shown; it belongs with loginItemChoiceRecorded.",
   }],
+  ["settings:backgroundHost", {
+    owner: "mac-app",
+    reason: "Whether this Mac's app registers the Host's LaunchAgent with SMAppService so the Host outlives the app (docs/host-background-mode.md, U3); only the Mac app can register it, and the Host itself never reads it.",
+  }],
   ["settings:pickleAutoNameEnabled", {
     owner: "core-pending",
     reason: "Mirror of the core setting pickleAgent.autoName, which the primary daemon owns and reads when a Pickle asks for a name. The settings.json copy goes with the other core mirrors (taskModelPresets) when step 1c drops them.",

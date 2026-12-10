@@ -22,6 +22,19 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		A2C3E5F7091B2D4F6A8C0E21 /* Embed LaunchAgents */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Library/LaunchAgents;
+			dstSubfolderSpec = 1;
+			files = (
+			);
+			name = "Embed LaunchAgents";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		28F22CBF2F56440300A0FC59 /* Picky.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Picky.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		28F22CCC2F56440300A0FC59 /* PickyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PickyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -32,6 +45,8 @@
 		28F22CE92F56440300A0FC59 /* Exceptions for "Picky" folder in "Picky" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				BackgroundHost/com.jonghakseo.picky.host.plist,
+				BackgroundHost/PickyHostLauncher/main.swift,
 				Info.plist,
 				Watchdog/PickyWatchdogAlertHelper/main.swift,
 			);
@@ -39,11 +54,22 @@
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
+/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+		A2C3E5F7091B2D4F6A8C0E22 /* Exceptions for "Picky" folder in "Embed LaunchAgents" phase from "Picky" target */ = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = A2C3E5F7091B2D4F6A8C0E21 /* Embed LaunchAgents */;
+			membershipExceptions = (
+				BackgroundHost/com.jonghakseo.picky.host.plist,
+			);
+		};
+/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		28F22CC12F56440300A0FC59 /* Picky */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				28F22CE92F56440300A0FC59 /* Exceptions for "Picky" folder in "Picky" target */,
+				A2C3E5F7091B2D4F6A8C0E22 /* Exceptions for "Picky" folder in "Embed LaunchAgents" phase from "Picky" target */,
 			);
 			path = Picky;
 			sourceTree = "<group>";
@@ -105,6 +131,7 @@
 				28F22CBB2F56440300A0FC59 /* Sources */,
 				28F22CBC2F56440300A0FC59 /* Frameworks */,
 				28F22CBD2F56440300A0FC59 /* Resources */,
+				A2C3E5F7091B2D4F6A8C0E21 /* Embed LaunchAgents */,
 			);
 			buildRules = (
 			);

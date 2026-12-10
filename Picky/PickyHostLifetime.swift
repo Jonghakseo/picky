@@ -18,18 +18,39 @@ enum PickyHostLifetimeMode: String, Equatable {
     /// The Host runs on its own. The app attaches to it, starts it when none runs, and leaves it running when it quits.
     case background
 
-    /// `PICKY_BACKGROUND_HOST=1` or `0` decides for one launch; otherwise the `backgroundHost.enabled` setting does. The unit
-    /// test host (which the VM UI gate also runs) always uses `appChild`, so no test leaves a Host running.
-    static func resolve(environment: [String: String], settings: PickyBackgroundHostSettings, isRunningUnitTests: Bool) -> Self {
+    /// `PICKY_BACKGROUND_HOST=1` or `0` decides for one launch; otherwise the `backgroundHost.enabled` setting does, and only
+    /// in a copy of Picky that may register the LaunchAgent (a development build stays in `appChild`, decision D6). The unit
+    /// test host (which the VM UI gate also runs) always uses `appChild`, so no test leaves a Host running. A release whose
+    /// agent macOS will not run (waiting for approval, or missing from the bundle) keeps a Host of its own for this run.
+    static func resolve(
+        environment: [String: String],
+        settings: PickyBackgroundHostSettings,
+        availability: PickyBackgroundHostAvailability,
+        agentStatus: PickyBackgroundHostAgentStatus,
+        isRunningUnitTests: Bool
+    ) -> Self {
         if isRunningUnitTests { return .appChild }
-        switch environment[environmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines) {
-        case "1": return .background
-        case "0": return .appChild
-        default: return settings.enabled ? .background : .appChild
+        let wanted = environmentOverride(environment) ?? (settings.enabled && availability == .available)
+        guard wanted else { return .appChild }
+        // A development build started with PICKY_BACKGROUND_HOST=1 starts its Host itself (PickyDetachedHostSpawner).
+        guard availability == .available else { return .background }
+        switch agentStatus {
+        // Not registered yet: waking the Host registers it, and RunAtLoad starts it.
+        case .enabled, .notRegistered: return .background
+        case .requiresApproval, .notFound: return .appChild
         }
     }
 
     static let environmentKey = "PICKY_BACKGROUND_HOST"
+
+    /// The variable's answer when it is one of the two values it takes; anything else is no override.
+    static func environmentOverride(_ environment: [String: String]) -> Bool? {
+        switch environment[environmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case "1": true
+        case "0": false
+        default: nil
+        }
+    }
 
     /// The value of `PICKY_HOST_LIFETIME` the Host is started with.
     var hostLifetimeValue: String {

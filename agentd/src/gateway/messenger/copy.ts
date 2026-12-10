@@ -31,6 +31,8 @@ const ko = {
   queueFull: "보낼 메시지가 너무 많이 쌓였어요. 앞의 답을 받은 뒤 다시 보내 주세요.",
   macOffline: "Mac의 Picky와 연결돼 있지 않아요. Mac이 깨어 있고 Picky가 실행 중인지 확인해 주세요.",
   sendFailed: "메시지를 Mac에 보내지 못했어요. 잠시 뒤 다시 보내 주세요.",
+  sendUnconfirmed: "Mac이 아직 받았다고 알리지 않았어요. 답이 오면 보내 드릴게요. 같은 메시지를 다시 보내지 마세요.",
+  messengerRestarted: (count: number) => `Picky의 메신저 연결을 다시 시작해서 보내지 못한 메시지가 ${count}개 있어요. 필요하면 다시 보내 주세요.`,
   noReply: "답 없이 끝났어요.",
   interrupted: "Mac에서 새 입력이 들어와 이 요청은 중단됐어요. 필요하면 다시 보내 주세요.",
   stoppedOnMac: "Mac에서 이 요청을 멈췄어요.",
@@ -97,6 +99,10 @@ const en: Copy = {
   queueFull: "Too many messages are waiting. Send this again after the earlier replies arrive.",
   macOffline: "Picky on your Mac isn't connected. Check that the Mac is awake and Picky is running.",
   sendFailed: "Couldn't send the message to your Mac. Try again in a moment.",
+  sendUnconfirmed: "The Mac hasn't confirmed it got this yet. The reply will come here if it arrives; don't send the same message again.",
+  messengerRestarted: (count) => (count === 1
+    ? "Picky restarted its messenger connection, so 1 message wasn't sent. Send it again if you still need it."
+    : `Picky restarted its messenger connection, so ${count} messages weren't sent. Send them again if you still need them.`),
   noReply: "Finished without a reply.",
   interrupted: "New input on the Mac interrupted this request. Send it again if you still need it.",
   stoppedOnMac: "This request was stopped on the Mac.",

@@ -7,12 +7,13 @@
  * asking main-agent questions, notifications, and the status the Hub shows.
  * The adapter it drives only moves text and buttons.
  */
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import type { PickyExtensionUiRequest } from "../../protocol.js";
 import type { HubRequest, MessengerApprovalResult, MessengerChannelStatus, MessengerFailureCode } from "../../remote/hub-protocol.js";
 import { MAIN_ROOM_ID } from "../../remote/constants.js";
 import type { RemoteRoom } from "../../remote/protocol.js";
 import type { AuditLog } from "../audit.js";
+import { HubRequestError } from "../hub-link.js";
 import { errorMessage, logGateway } from "../log.js";
 import { isMacInUse, isWithinMainReplyWindow, PushThrottle, type MacPresence, type PushEvent } from "../push/triggers.js";
 import { submissionTextWithAttachments } from "../submission-text.js";
@@ -46,9 +47,12 @@ export const RUNNING_QUIET_LIMIT_MS = 10 * 60 * 1000;
 export const MESSENGER_MAX_MESSAGE_AGE_MS = 10 * 60 * 1000;
 /** After a reconnect or a turn's end, the agent may start a turn of its own (a Task or Pickle report) that shows nothing yet; wait this long before sending. */
 export const DISPATCH_SETTLE_MS = 3_000;
+/** Stopping the channel says goodbye (unsent messages, the open question) for at most this long before the adapter stops. */
+export const STOP_NOTICE_TIMEOUT_MS = 2_000;
 /** While a question takes a typed answer, only these stay commands; any other `/...` text is the answer (a path, say). */
 const QUESTION_TIME_COMMANDS = new Set(["stop", "status", "help", "start"]);
 const DEDUPE_LIMIT = 1_000;
+const CANCELLED_UNSHOWN_LIMIT = 50;
 const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
 
 /** `/stop@MyBot` is how Telegram writes a command picked from the menu in some clients. */
@@ -118,6 +122,21 @@ interface OpenQuestion {
   /** The first send of the question; an update waits for it so it edits that message instead of adding one. */
   shown?: Promise<void>;
   language: MessengerLanguage;
+  /** The daemon closed the question while our answer was on its way; a failed answer then ends it instead of reopening. */
+  closedElsewhere?: boolean;
+}
+
+/** Waits for `work`, but never longer than `ms`. */
+function settleWithin(work: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref?.();
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    work.then(done, done);
+  });
 }
 
 export class MessengerChannel {
@@ -145,8 +164,13 @@ export class MessengerChannel {
   private configuring: Promise<void> = Promise.resolve();
   /** One "not run" notice per run of old messages; a fresh owner message resets it. */
   private staleNoticeSent = false;
+  /** When the hub or the Host link dropped; queued messages are not run after a gap longer than `maxMessageAgeMs`. */
+  private disconnectedAtMs?: number;
   private question?: OpenQuestion;
-  private questionSerial = 0;
+  /** Questions the daemon closed before they were shown (the presence check was still pending). */
+  private readonly cancelledUnshown = new Set<string>();
+  /** Starts somewhere random so buttons from an earlier gateway process never match this one's questions. */
+  private questionSerial = randomInt(1, 1_000_000);
   private lastOwnerMessageMs?: number;
   private ownerLanguage: MessengerLanguage = "en";
   private readonly notifyThrottle = new PushThrottle();
@@ -327,14 +351,30 @@ export class MessengerChannel {
 
   private async stopAdapter(): Promise<void> {
     const adapter = this.adapter;
+    const open = this.question;
+    const unsent = this.queue.length + (this.running ? 1 : 0);
     this.adapter = undefined;
     this.adapterCredential = undefined;
     this.connection = { state: "connecting" };
     this.pairing.clear();
     this.dropQueue();
-    this.closeQuestion();
+    this.question = undefined;
     if (this.running) this.finishRunning();
-    if (adapter) await adapter.stop();
+    if (!adapter) return;
+    await settleWithin(this.farewell(adapter, open, unsent), STOP_NOTICE_TIMEOUT_MS);
+    await adapter.stop();
+  }
+
+  /** The last words of a stopping adapter: the open question closes, and messages that will not be sent are counted. */
+  private async farewell(adapter: MessengerAdapter, open: OpenQuestion | undefined, unsent: number): Promise<void> {
+    const owner = this.store.owner;
+    const closing = open ? this.editQuestionWith(adapter, open, { text: messengerCopy(open.language).questionClosed, format: "plain", buttons: [] }) : Promise.resolve();
+    const notice = owner && unsent > 0
+      ? adapter.sendText(owner.chatId, { text: this.copy().messengerRestarted(unsent), format: "plain" }).catch((error: unknown) => {
+        logGateway("messenger send failed", { channel: this.channel, error: errorMessage(error) });
+      })
+      : Promise.resolve();
+    await Promise.all([closing, notice]);
   }
 
   private adapterHost(adapter: MessengerAdapter): MessengerAdapterHost {
@@ -611,7 +651,10 @@ export class MessengerChannel {
       await this.deps.hubRequest(this.deviceId(), { type: "main.send", text: request.text, contextId });
     } catch (error) {
       logGateway("messenger main send failed", { channel: this.channel, error: errorMessage(error) });
-      if (this.running === running) {
+      if (this.running === running && error instanceof HubRequestError && error.code === "timeout") {
+        // The Mac may have taken it anyway: keep waiting for its turn (the quiet limit still ends it).
+        void this.say(request.chatId, messengerCopy(request.language).sendUnconfirmed);
+      } else if (this.running === running) {
         this.finishRunning();
         this.deps.onMainSettled();
         const copy = messengerCopy(request.language);
@@ -636,13 +679,14 @@ export class MessengerChannel {
     if (result.settled) this.settle(result.settled);
     if (result.foreignReply) void this.forwardForeignReply(result.foreignReply.text, result.foreignReply.replyKind);
     if (event.type === "mainExtensionUiRequested") void this.offerQuestion(event.request as PickyExtensionUiRequest);
-    if (event.type === "mainExtensionUiCancelled" && typeof event.requestId === "string") this.questionClosedElsewhere(event.requestId);
+    if (event.type === "mainExtensionUiCancelled" && typeof event.requestId === "string") this.questionCancelled(event.requestId);
     this.pump();
   }
 
   /** The hub or the Host link went away or came back. */
   connectionChanged(connected: boolean): void {
     if (!connected) {
+      this.disconnectedAtMs ??= this.now();
       this.watcher.reset();
       if (this.running) {
         const running = this.running;
@@ -652,9 +696,22 @@ export class MessengerChannel {
       }
       this.closeQuestion();
     } else {
+      this.dropQueueAfterLongDisconnect();
       this.holdDispatch();
     }
     this.pump();
+  }
+
+  /** Messages queued before a long disconnect are as old as the ones Telegram kept meanwhile: not run, and said so once. */
+  private dropQueueAfterLongDisconnect(): void {
+    const since = this.disconnectedAtMs;
+    this.disconnectedAtMs = undefined;
+    if (since === undefined || this.now() - since <= this.timing.maxMessageAgeMs || this.queue.length === 0) return;
+    const dropped = this.queue;
+    this.dropQueue();
+    for (const request of dropped) this.recordDrop("stale", this.store.owner?.userId ?? request.chatId);
+    this.staleNoticeSent = true;
+    void this.say(dropped[0].chatId, messengerCopy(dropped[0].language).staleMessage);
   }
 
   private settle(outcome: MainTurnOutcome): void {
@@ -766,7 +823,7 @@ export class MessengerChannel {
     const owner = this.store.owner;
     if (!owner || !this.adapter) return;
     if (replyKind !== "pickleCompletion" && replyKind !== "taskCompletion") return;
-    if (!isWithinMainReplyWindow(this.lastOwnerMessageMs, this.now())) return;
+    if (!(await this.otherTurnBelongsHere())) return;
     await this.deliver(owner.chatId, text);
   }
 
@@ -777,7 +834,11 @@ export class MessengerChannel {
   private async offerQuestion(request: PickyExtensionUiRequest | undefined): Promise<void> {
     const owner = this.store.owner;
     if (!request || !owner || !this.adapter || !isQuestionRequest(request)) return;
-    if (!this.running && !(await this.otherTurnQuestionBelongsHere())) return;
+    if (!this.running) {
+      if (!(await this.otherTurnBelongsHere())) return;
+      // The question may have been answered or closed on the Mac while presence was asked.
+      if (this.cancelledUnshown.has(request.id) || this.deps.pendingMainQuestion()?.id !== request.id) return;
+    }
     if (!this.adapter || this.question?.session.requestId === request.id) return;
     this.closeQuestion();
     const language = this.running?.language ?? this.ownerLanguage;
@@ -799,10 +860,10 @@ export class MessengerChannel {
   }
 
   /**
-   * A question from a turn no request from here started (a Pickle or Task report asking) comes here soon after
-   * a message from here, and only while nobody uses the Mac unless the Hub says to send anyway.
+   * A question or completion report from a turn no request from here started (a Pickle or Task report) comes here
+   * soon after a message from here, and only while nobody uses the Mac unless the Hub says to send anyway.
    */
-  private async otherTurnQuestionBelongsHere(): Promise<boolean> {
+  private async otherTurnBelongsHere(): Promise<boolean> {
     if (!isWithinMainReplyWindow(this.lastOwnerMessageMs, this.now())) return false;
     if (this.config.notifications.whileMacInUse) return true;
     const presence = await this.deps.macPresence().catch(() => undefined);
@@ -813,7 +874,8 @@ export class MessengerChannel {
     const adapter = this.adapter;
     if (!adapter) return;
     const open = this.question;
-    if (!open) {
+    // A button on another message (an earlier question, one from before a restart) is never this question's.
+    if (!open || (open.messageId !== undefined && event.messageId !== undefined && event.messageId !== open.messageId)) {
       await adapter.answerButton(event.callbackId, messengerCopy(language).questionStale);
       return;
     }
@@ -842,6 +904,14 @@ export class MessengerChannel {
           await this.deps.hubRequest(this.deviceId(), { type: "main.answer", requestId: open.session.requestId, value: effect.value });
         } catch (error) {
           logGateway("messenger answer failed", { channel: this.channel, error: errorMessage(error) });
+          if (open.closedElsewhere) {
+            // The daemon closed it meanwhile: there is nothing left to answer.
+            if (callbackId) await adapter.answerButton(callbackId);
+            if (this.question === open) this.question = undefined;
+            await this.showQuestion(open, { text: copy.questionClosed, format: "plain", buttons: [] });
+            this.pump();
+            return;
+          }
           open.session.reopen();
           if (callbackId) await adapter.answerButton(callbackId, copy.questionAnswerFailed);
           else await this.say(open.chatId, copy.questionAnswerFailed);
@@ -860,6 +930,10 @@ export class MessengerChannel {
   private async showQuestion(open: OpenQuestion, message: MessengerOutbound): Promise<void> {
     const adapter = this.adapter;
     if (!adapter) return;
+    await this.editQuestionWith(adapter, open, message);
+  }
+
+  private async editQuestionWith(adapter: MessengerAdapter, open: OpenQuestion, message: MessengerOutbound): Promise<void> {
     await open.shown;
     try {
       if (open.messageId && adapter.capabilities.editMessages) {
@@ -873,11 +947,19 @@ export class MessengerChannel {
     }
   }
 
-  private questionClosedElsewhere(requestId: string): void {
+  private questionCancelled(requestId: string): void {
     const open = this.question;
-    if (!open || open.session.requestId !== requestId) return;
+    if (!open || open.session.requestId !== requestId) {
+      // Not shown yet (or never here): remember it so a pending offer does not show a closed question.
+      this.cancelledUnshown.add(requestId);
+      if (this.cancelledUnshown.size > CANCELLED_UNSHOWN_LIMIT) this.cancelledUnshown.delete(this.cancelledUnshown.values().next().value as string);
+      return;
+    }
     // Our own answer closes it too, and its cancel often comes before the hub's reply: the answer branch writes the last line.
-    if (open.session.isFinished) return;
+    if (open.session.isFinished) {
+      open.closedElsewhere = true;
+      return;
+    }
     this.question = undefined;
     void this.showQuestion(open, { text: messengerCopy(open.language).questionClosed, format: "plain", buttons: [] });
   }

@@ -18,6 +18,8 @@ export type TelegramFetch = (url: string, init: { method: string; headers?: Reco
 }>;
 
 export const TELEGRAM_API_ORIGIN = "https://api.telegram.org";
+/** A call made without a signal of its own gives up after this long instead of hanging on a stuck connection. */
+export const TELEGRAM_CALL_TIMEOUT_MS = 30_000;
 /** `<digits>:<35ish url-safe characters>`, what BotFather hands out. */
 export const TELEGRAM_TOKEN_PATTERN = /^\d{3,20}:[A-Za-z0-9_-]{20,100}$/;
 
@@ -132,19 +134,18 @@ export class TelegramBotApi {
     private readonly origin: string = TELEGRAM_API_ORIGIN,
   ) {}
 
-  async call<T>(method: string, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
+  async call<T>(method: string, params: Record<string, unknown> = {}, signal: AbortSignal = AbortSignal.timeout(TELEGRAM_CALL_TIMEOUT_MS)): Promise<T> {
     let response: Awaited<ReturnType<TelegramFetch>>;
     try {
       response = await this.fetchImpl(`${this.origin}/bot${this.token}/${method}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(params),
-        ...(signal ? { signal } : {}),
+        signal,
       });
     } catch (error) {
       // The fetch error message can quote the URL, which holds the token. Only its kind leaves.
-      const aborted = signal?.aborted === true || (error instanceof Error && error.name === "AbortError");
-      throw new TelegramApiError(method, aborted ? "aborted" : "network", undefined, "");
+      throw new TelegramApiError(method, fetchFailureKind(signal, error), undefined, "");
     }
     let body: { ok?: boolean; result?: unknown; error_code?: number; description?: string; parameters?: { retry_after?: number } } | undefined;
     try {
@@ -158,19 +159,27 @@ export class TelegramBotApi {
     throw new TelegramApiError(method, errorKind(status), status, description, body?.parameters?.retry_after);
   }
 
-  async downloadFile(filePath: string, maxBytes: number, signal?: AbortSignal): Promise<Buffer> {
+  async downloadFile(filePath: string, maxBytes: number, signal: AbortSignal = AbortSignal.timeout(TELEGRAM_CALL_TIMEOUT_MS)): Promise<Buffer> {
     if (!/^[A-Za-z0-9_./-]{1,512}$/.test(filePath) || filePath.includes("..")) throw new TelegramApiError("downloadFile", "badRequest", undefined, "unexpected file path");
     let response: Awaited<ReturnType<TelegramFetch>>;
     try {
-      response = await this.fetchImpl(`${this.origin}/file/bot${this.token}/${filePath}`, { method: "GET", ...(signal ? { signal } : {}) });
-    } catch {
-      throw new TelegramApiError("downloadFile", "network", undefined, "");
+      response = await this.fetchImpl(`${this.origin}/file/bot${this.token}/${filePath}`, { method: "GET", signal });
+    } catch (error) {
+      throw new TelegramApiError("downloadFile", fetchFailureKind(signal, error), undefined, "");
     }
     if (!response.ok) throw new TelegramApiError("downloadFile", errorKind(response.status), response.status, "");
     const bytes = Buffer.from(await response.arrayBuffer());
     if (bytes.byteLength > maxBytes) throw new TelegramApiError("downloadFile", "badRequest", undefined, "file too large");
     return bytes;
   }
+}
+
+/** A timed-out call is a network failure (worth retrying); a call stopped on purpose is aborted. */
+function fetchFailureKind(signal: AbortSignal, error: unknown): TelegramErrorKind {
+  const reason: unknown = signal.reason;
+  if (signal.aborted && reason instanceof Error && reason.name === "TimeoutError") return "network";
+  if (signal.aborted || (error instanceof Error && error.name === "AbortError")) return "aborted";
+  return "network";
 }
 
 function errorKind(status: number): TelegramErrorKind {

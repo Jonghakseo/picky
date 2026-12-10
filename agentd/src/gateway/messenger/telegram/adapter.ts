@@ -6,7 +6,7 @@
  * over in order; who may talk, what a message means, and what to answer are
  * the common layer's (`MessengerChannel`).
  */
-import { TelegramApiError, TelegramBotApi, type TelegramCallbackQuery, type TelegramChat, type TelegramFetch, type TelegramMessage, type TelegramUpdate, type TelegramUser } from "./bot-api.js";
+import { TELEGRAM_CALL_TIMEOUT_MS, TelegramApiError, TelegramBotApi, type TelegramCallbackQuery, type TelegramChat, type TelegramFetch, type TelegramMessage, type TelegramUpdate, type TelegramUser } from "./bot-api.js";
 import { markdownToTelegramHtml } from "./format.js";
 import type {
   MessengerAdapter,
@@ -88,6 +88,11 @@ export class TelegramAdapter implements MessengerAdapter {
 
   private get stopped(): boolean {
     return this.abort.signal.aborted;
+  }
+
+  /** A send, edit, or download ends when the adapter stops, and on its own after `TELEGRAM_CALL_TIMEOUT_MS`. */
+  private callSignal(): AbortSignal {
+    return AbortSignal.any([this.abort.signal, AbortSignal.timeout(TELEGRAM_CALL_TIMEOUT_MS)]);
   }
 
   private async run(host: MessengerAdapterHost): Promise<void> {
@@ -208,7 +213,7 @@ export class TelegramAdapter implements MessengerAdapter {
       ...rendered,
       ...(markup ? { reply_markup: markup } : {}),
       link_preview_options: { is_disabled: true },
-    })));
+    }, this.callSignal())));
     return { messageId: String(sent.message_id) };
   }
 
@@ -221,7 +226,7 @@ export class TelegramAdapter implements MessengerAdapter {
         ...rendered,
         reply_markup: markup,
         link_preview_options: { is_disabled: true },
-      })));
+      }, this.callSignal())));
     } catch (error) {
       if (error instanceof TelegramApiError && error.isNotModified) return;
       throw error;
@@ -242,19 +247,19 @@ export class TelegramAdapter implements MessengerAdapter {
   }
 
   async answerButton(callbackId: string, notice?: string): Promise<void> {
-    await this.api.call("answerCallbackQuery", { callback_query_id: callbackId, ...(notice ? { text: notice } : {}) }).catch(() => {});
+    await this.api.call("answerCallbackQuery", { callback_query_id: callbackId, ...(notice ? { text: notice } : {}) }, this.callSignal()).catch(() => {});
   }
 
   async sendTyping(chatId: string): Promise<void> {
-    await this.api.call("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
+    await this.api.call("sendChatAction", { chat_id: chatId, action: "typing" }, this.callSignal()).catch(() => {});
   }
 
   async download(attachment: Extract<MessengerAttachment, { kind: "photo" }>, maxBytes: number): Promise<MessengerDownload> {
     const limit = Math.min(maxBytes, TELEGRAM_DOWNLOAD_MAX_BYTES);
-    const file = await this.withRetry("getFile", () => this.api.call<{ file_path?: string; file_size?: number }>("getFile", { file_id: attachment.ref }));
+    const file = await this.withRetry("getFile", () => this.api.call<{ file_path?: string; file_size?: number }>("getFile", { file_id: attachment.ref }, this.callSignal()));
     if (!file.file_path) throw new TelegramApiError("getFile", "badRequest", undefined, "no file path");
     if (file.file_size !== undefined && file.file_size > limit) throw new TelegramApiError("getFile", "badRequest", undefined, "file too large");
-    const bytes = await this.api.downloadFile(file.file_path, limit, this.abort.signal);
+    const bytes = await this.api.downloadFile(file.file_path, limit, this.callSignal());
     const name = file.file_path.split("/").pop();
     return { bytes, ...(name ? { name } : {}), mime: mimeFor(file.file_path) };
   }

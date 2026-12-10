@@ -32,6 +32,7 @@
   "remote.room.voice.macUnavailable": { "ko": "Mac에서 받아쓸 수 없어요", "en": "Can't transcribe on your Mac" },
   "remote.room.voice.macUnavailable.permission.hint": { "ko": "Mac의 시스템 설정에서 Picky의 음성 인식을 허용해 주세요", "en": "Allow speech recognition for Picky in System Settings on your Mac" },
   "remote.room.voice.macUnavailable.service.hint": { "ko": "Mac의 Picky 설정에서 음성 인식 서비스를 확인해 주세요", "en": "Check the speech recognition service in Picky settings on your Mac" },
+  "remote.room.voice.macUnavailable.appClosed.hint": { "ko": "Mac에서 Picky를 열면 받아쓸 수 있어요", "en": "Open Picky on your Mac to use dictation" },
   "remote.room.work.git.branchTotal": { "ko": "브랜치 전체", "en": "Branch total" },
   "remote.room.work.git.uncommitted": { "ko": "커밋되지 않음", "en": "Uncommitted" },
   "remote.room.work.git.ahead.one": { "ko": "푸시할 커밋 %lld개", "en": "%lld commit to push" },

@@ -272,6 +272,8 @@ final class PickyRemoteGatewayLauncher {
 
     var isRunning: Bool { process?.isRunning == true }
 
+    var hubToken: String? { desiredToken }
+
     func start(port: Int, hubToken: String, appSupportRoot: URL, webEnabled: Bool) {
         desiredWebEnabled = webEnabled
         desiredPort = port

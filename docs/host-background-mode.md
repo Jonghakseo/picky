@@ -11,7 +11,7 @@
 | U3 | LaunchAgent 등록과 끄는 길 | 구현됨(2026-12) |
 | U4 | 실행본 복사(`<app support>/Runtime/<buildId>/`)와 버전 교체(`retireHost idle`) | 구현됨, 자세한 내용은 [host-version-handover.md](host-version-handover.md) |
 | U5 | 앱이 없는 동안의 기능 점검, 잠자기 방지, 기본값 켜기 | 구현됨(2026-12) |
-| U6 | Host가 띄우는 원격 게이트웨이 | 계획 |
+| U6 | Host가 띄우는 원격 게이트웨이와 터널, 앱 없이 쓰는 폰·Telegram | 구현됨(2026-12) |
 
 지휘 세션이 정한 결정(사용자가 뒤집을 수 있음):
 
@@ -278,7 +278,7 @@ Pi 확장의 `copy_to_clipboard`는 터미널 프로그램처럼 stdout에 OSC 5
 
 백그라운드 Host만 `KeepAwake`(`host/keep-awake.ts`)를 켠다. 30초마다 `hostStatus.work`와 같은 값(실행 중이거나 시작 중인 Pickle, 메인 턴, Task와 예약 작업·회의 Task의 실행 `otherTaskRuns`, 받아 둔 작업 명령)을 읽고, 하나라도 있으면 `/usr/bin/caffeinate -i -w <Host pid>`를 쥐고, 없으면 놓는다(`platform/sleep-prevention.ts`). `-w`라서 Host가 끝나면 함께 풀리고, `-i`라서 화면은 잠들 수 있다. 덮개를 닫으면 여전히 잔다. 일을 읽지 못한 회차는 직전 판단을 유지하고, 한 회차의 실패가 다음 회차를 막지 않는다. caffeinate가 스스로 끝나면 다음 회차에 다시 띄운다. macOS 외에는 어댑터가 없다.
 
-원격 접속은 아직 세지 않는다. 게이트웨이가 아직 앱의 자식이라 앱과 함께 사라지기 때문이다. U6에서 Host가 게이트웨이를 띄우면 `remoteEnabled`를 연결한다. `PICKY_HOST_CAFFEINATE_PATH`와 `PICKY_HOST_KEEP_AWAKE_INTERVAL_MS`는 e2e용이다.
+원격 접속도 센다(U6): Host가 게이트웨이를 띄워 둔 동안 사용자가 원격 접속의 "잠자기 방지"를 켜 두었으면 `remoteEnabled`가 참이다(아래 U6 절). `PICKY_HOST_CAFFEINATE_PATH`와 `PICKY_HOST_KEEP_AWAKE_INTERVAL_MS`는 e2e용이다.
 
 ### 메모리 (재기만 함)
 
@@ -324,3 +324,67 @@ Host는 70MB 안팎, 확장·MCP가 없는 primary는 150~250MB다. 2026-11-04�
 - **pid 파일과 PID 재사용.** 남은 `host.pid`의 PID를 다른 지원 폴더의 Host가 재사용하면 그 Host가 폴더를 쥔 것으로 본다(명령줄만 확인한다). 드물지만 파일을 지우기 전까지 풀리지 않는다.
 - 같은 빌드라도 background Host가 죽은 뒤 app 모드 Host가 뜨면 background 데몬을 이어받지 않으므로(`other-app`), 고아 규칙으로 끝날 때까지 아래와 같은 겹침이 생길 수 있다.
 - **이어받지 않은 데몬과 겹치기(U4에서 처리).** 새 Host는 이어받지 않은 데몬 중 아직 데몬으로 도는 것(다른 빌드, 다른 앱 실행, `unverified`, `instance-mismatch`)을 찾으면, 명령과 primary 시작을 붙잡은 채 스스로 끝나기를 10초(`PICKY_HOST_LINGERING_WAIT_MS`) 기다리고 그래도 살아 있으면 시작하다 만 데몬처럼 SIGTERM, 유예 뒤 SIGKILL로 내린다(`host/lingering-daemons.ts`). 그래서 primary 둘이나 같은 세션의 child 둘이 겹치지 않는다. 끊긴 Pickle은 재시작 복구로 이어 간다. 정상 교체(`retireHost`)는 데몬을 모두 내리고 끝나므로 이 겹침은 Host가 죽은 뒤에만 생긴다. 남은 한계: 이 기다림은 레지스트리에 남기지 않으므로, 기다리는 중에 새 Host마저 죽으면 다음 Host는 그 데몬을 모른다.
+
+## 원격 게이트웨이 (U6)
+
+원격 접속(웹, Telegram)을 켠 사용자는 Picky 앱을 닫아도 폰과 Telegram에서 Pickle을 보고, 답하고, 후속 지시를 보내고, 새로 만들고, Picky와 대화할 수 있다. 제품 결정은 `docs/remote-pwa-plan.md` 결정 13, 구현 세부는 `docs/remote-pwa-implementation.md` 3.1절이 정본이다.
+
+### 누가 띄우나
+
+- background 수명의 Host만 게이트웨이와 Cloudflare 임시 주소 터널(`cloudflared`)을 띄운다(`agentd/src/host/remote-access/`, `parseHostLifetime`). `app` 수명의 Host는 띄우지 않고, 지금처럼 앱이 띄운다.
+- 앱은 그 실행의 Host 수명을 따른다(`launcher.hostLifetime == .background`, `PickyRemoteGatewaySwitch`, `PickyQuickTunnelSwitch`). 시작할 때마다 다시 보고, Host 엔드포인트가 바뀌면(앱이 자기 자식 Host로 떨어졌거나 그 반대) 게이트웨이와 터널을 맞는 쪽으로 옮긴다. app-child 앱 옆에는 background Host가 돌 수 없으므로(U2의 가드) 앱과 Host가 같은 포트를 두고 다투지 않는다.
+- Host 쪽 입력은 앱의 `Settings/settings.json`의 `remoteAccess` 하나다(2초마다 크기와 수정 시각을 보고 읽기만 한다). 웹(`enabled`)이나 Telegram(`telegram.enabled`) 중 하나가 켜져 있으면 게이트웨이를 띄우고, 웹 스위치는 `PICKY_GATEWAY_WEB`으로 넘긴다. 파일이 있는데 읽지 못하면 마지막 설정을 유지한다.
+- 미러 쪽 앱이 20초 동안 Host의 상태 파일을 못 보면 게이트웨이와 임시 주소 줄 모두 "시작 중" 대신 "백그라운드 작업이 원격 접속을 열지 않았어요. 설정 > 일반의 백그라운드 작업 다시 시작을 눌러 보세요"를 보인다. U6 앱이 U6 전 background Host를 만난 경우(그 Host가 일을 마치고 교체될 때까지)가 그렇다. 그동안은 원격 접속이 없다. 앱이 대신 게이트웨이를 띄우면 교체 뒤 새 Host와 포트를 두고 다투므로 띄우지 않는다. 이 공백은 사용자가 감수하기로 정했다(2026-12-11).
+- 앱을 U6 전 버전으로 되돌렸는데 U6 Host가 남아 있으면, 옛 앱의 게이트웨이는 포트가 쓰이고 있어 멈춘다(옛 앱은 다시 시도하지 않는다). 그 Host가 게이트웨이를 맡고 있으므로 폰은 계속 쓸 수 있고, 옛 앱의 hub만 붙지 못한다. 옛 앱이 교체 절차로 그 Host를 내리면 "다시 시도"로 돌아온다.
+
+### 버전을 넘어 고정된 파일
+
+앱과 Host가 주고받는 파일은 `contracts/host-remote-access/`에 fixture로 고정했다. 새 앱과 옛 Host가 함께 읽을 수 있어야 하므로(U4의 교체) 필드를 더할 수만 있고 이름·뜻·타입을 바꾸지 않는다. 양쪽 테스트가 같은 fixture를 읽는다(`agentd/src/host/remote-access/contracts.test.ts`, `PickyTests/PickyHostRemoteAccessContractTests.swift`).
+
+| 파일 | 쓰는 쪽 | 읽는 쪽 |
+|---|---|---|
+| `Settings/settings.json`의 `remoteAccess` | 앱 | Host(읽기만) |
+| `Remote/host-remote-access.json` | Host(바뀔 때마다, 끝날 때 지움) | 앱, 게이트웨이(공개 주소) |
+| `Remote/hub-token`(0600) | Host가 한 번 만들고 계속 씀 | 앱의 hub |
+| `Remote/restart-request` | 앱의 "다시 시도" | Host(크기·수정 시각만 본다) |
+
+Host 생명주기 명령(위 "생명주기 명령")을 더하지 않고 파일로 주고받는다. 고정 명령 집합을 건드리지 않고, Hub·CLI·Host 재시작 어느 쪽의 설정 변경도 같은 길로 닿게 하려는 것이다.
+
+### 앱이 닫혀 있을 때
+
+| 기능 | 동작 |
+|---|---|
+| Pickle 보기, 답하기, 후속 지시, 새로 만들기, 보관 | Host 링크로 그대로 된다(폰, Telegram의 질문 버튼) |
+| Picky와의 대화(`main.send`, `main.answer`, `main.abort`, `main.new`) | 게이트웨이가 앱의 hub가 보내던 데몬 명령(`routeTask`, `answerMainExtensionUi`, `abortMainAgent`, `resetMainAgent`)을 Host로 primary에 바로 보낸다(`gateway/main-requests.ts`). 맥락은 앱이 만들던 것과 같은 화면 없는 맥락(`source: "text"`, `warnings: ["remote=true"]`)이다. U5가 `picky submit`을 앱 없이 맥락 없이 진행하게 한 것과 같은 결정이다. 화면 캡처, 음성, 커서는 앱이 없으니 자연히 일어나지 않는다 |
+| 받아쓰기(폰 마이크, Telegram 음성 메모) | 앱 전용. 폰은 `appClosed`로 "Mac에서 Picky를 열면 받아쓸 수 있어요"를, Telegram은 "음성 메모는 Mac에서 Picky가 열려 있어야 받아쓸 수 있어요"를 보인다 |
+| 수신함·알람 알림(Telegram) | Host 링크로 온다 |
+| 페어링, 기기 해제, Telegram 주인 연결 | 앱 전용(Mac 화면에서 시작한다) |
+| 웹 푸시 | 공개 주소가 있으면 계속 간다. 앱이 붙어 있으면 앱의 주소, 아니면 Host의 주소(임시 주소, 내 도메인), 아니면 앱이 마지막으로 보낸 주소(Tailscale) |
+| Mac을 쓰는 중인지(`mac.presence`) | 앱이 없으면 "쓰지 않음"으로 보고 푸시를 보낸다(기존 규칙) |
+| 도크 순서·그룹·최근 폴더·예약 표시 | 앱이 떨어지면 게이트웨이가 앱의 `hub.overlay`를 버리고, 방은 만든 순서와 데몬의 보관 표시로 보인다 |
+
+폰의 설정 화면은 "Picky 앱: 닫혀 있음"과 한 줄 설명을 보인다. `RemoteMacState.app`이 그 값이다.
+
+### 잠자기 방지와 끄는 길
+
+- 잠자기 방지는 U5의 `KeepAwake` 하나다. 게이트웨이가 떠 있고(시작 중 포함) 원격 접속의 "잠자기 방지"가 켜져 있으면 `remoteEnabled`가 참이다. 사용 중인 포트를 다시 시도하는 동안은 쥐지 않는다. 앱의 `beginActivity`는 앱이 게이트웨이를 띄울 때만 쓴다.
+- 앱을 닫아도 원격 접속은 계속 열려 있다. Hub의 원격 접속 화면이 이것을 한 줄로 알리고, 사용자 매뉴얼에도 적었다. 끄는 길은 둘로 충분하다고 봤다: Hub에서 원격 접속(웹과 Telegram)을 끄면 Host가 2초 안에 게이트웨이와 터널을 내리고, 메뉴 막대의 "백그라운드 작업까지 종료"(U3)는 Host와 함께 모두 내린다. 앱 없이 끄는 CLI(`picky settings-*`의 원격 키)는 더하지 않았다. 원격 접속은 기기 해제처럼 Mac 화면에서 확인하며 다루는 기능이라서다.
+
+### 계약과 다른 점
+
+- 사용 중인 포트도 포기하지 않고 백오프 뒤 1분마다 다시 시도한다(앱 런처는 바로 멈췄다). 앞 Host가 남긴 게이트웨이는 1초 안에 내려가고, 자기 게이트웨이를 띄우던 앱은 종료할 때 포트를 놓는데 바로 그때 폰에 Host의 게이트웨이가 필요하다. 시도하는 동안 상태는 `portInUse`로 둔다.
+- `cloudflared`에는 PATH, HOME 같은 기본 변수만 넘긴다. Picky 토큰은 넘기지 않는다.
+
+### 알려진 한계
+
+- **Telegram 봇 토큰은 Keychain에 있다.** 앱이 hub로 게이트웨이에 넘기므로, 앱이 한 번 붙은 뒤 닫히면 Telegram은 계속 돈다. 앱이 닫힌 동안 Host가 다시 뜨거나(크래시, 로그인) Host 아래 게이트웨이가 죽었다 다시 뜨면, 앱을 열 때까지 Telegram 채널은 토큰이 없다. Keychain 항목은 옮기지 않았다(앱이 만든 항목을 Host가 읽으면 macOS가 허락을 묻는다).
+- **Cloudflare 임시 주소는 Host가 다시 뜰 때마다 바뀐다.** Host가 `cloudflared`를 함께 내리고, 남은 것도 다음 Host가 정리한다. 새 주소로 폰을 다시 연결하려면 앱이 필요하다. Tailscale과 내 도메인 방식은 그대로다.
+- 앱이 닫혀 있는 동안 기기 해제와 Telegram 주인 바꾸기는 할 수 없다(Mac 화면에서 한다). 폰을 잃어버렸으면 Hub에서 원격 접속을 끄거나 "백그라운드 작업까지 종료"를 고른다. 둘 다 앱을 열어야 하므로, 앱이 닫힌 채 Mac에서 떨어져 있으면 막을 길이 없다. 사용자가 감수하기로 정했다(2026-12-11).
+- 앱이 닫힌 동안 Picky에게 보낸 대화 중에 앱이 다시 열리면, 그 턴의 답은 앱이 아는 원격 맥락이 아니라서 Mac에서 보통 답처럼 보일 수 있다.
+
+### U6에서 확인하지 못한 것
+
+- 실제 폰, Tailscale, Cloudflare 터널, Telegram 봇으로 앱을 닫은 뒤 쓰는 흐름. 가짜 폰과 실제 background Host(mock runtime)로만 확인했다(`agentd/src/gateway/gateway-under-host-e2e.test.ts`).
+- launchd가 띄운 Host에서 `caffeinate`와 게이트웨이 실행.
+- mock runtime에는 메인 에이전트가 없어 앱 없이 보낸 메인 대화의 답이 오는 것까지는 보지 못했다. primary가 화면 없는 맥락으로 `routeTask`를 받는 것까지 확인했다.
+

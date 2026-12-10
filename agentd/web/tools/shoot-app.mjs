@@ -51,6 +51,7 @@ const SHOTS = [
   },
   { name: "settings", url: "/settings?demo=1" },
   { name: "settings-push-blocked", url: "/settings?demo=1&state=ios" },
+  { name: "settings-app-closed", url: "/settings?demo=1&state=appClosed" },
   { name: "preview-text", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/agentd/src/server.ts&demo=1" },
   { name: "preview-markdown", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/docs/report.md&demo=1" },
   { name: "preview-image", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/shot.png&demo=1" },
@@ -99,6 +100,11 @@ const SHOTS = [
   { name: "room-input", url: "/room/s-keys?demo=1", steps: [{ wait: 300 }] },
   { name: "room-editor", url: "/room/s-notes?demo=1", steps: [{ wait: 300 }] },
   { name: "room-mac-offline", url: "/room/s-archive?demo=1&state=offline", steps: [{ wait: 300 }] },
+  {
+    name: "room-dictation-app-closed",
+    url: "/room/s-archive?demo=1&state=appClosed",
+    steps: [{ wait: 300 }, { click: ".actions-leading button.toolbar-icon:nth-of-type(2)" }, { wait: 200 }],
+  },
   { name: "room-long-markdown", url: "/room/s-release?demo=1", steps: [{ wait: 300 }, { scrollToBottom: ".room-scroll" }] },
   {
     name: "room-work-artifacts",

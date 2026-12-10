@@ -852,7 +852,9 @@ function VoiceRow({
           ? t("remote.room.voice.macUnavailable.permission.hint")
           : state.reason === "macService"
             ? t("remote.room.voice.macUnavailable.service.hint")
-            : null;
+            : state.reason === "appClosed"
+              ? t("remote.room.voice.macUnavailable.appClosed.hint")
+              : null;
       break;
   }
   const recording = state.kind === "listening" || state.kind === "preparing";

@@ -1262,7 +1262,9 @@ final class PickyHubRenderGalleryFixture {
             appSupportRoot: temporaryRoot,
             appVersion: "gallery",
             macName: "Gallery Mac",
-            tokenFactory: { "gallery-token" }
+            tokenFactory: { "gallery-token" },
+            // The release default: a background Host runs remote access, so the page says it stays open after quitting.
+            hostRunsGateway: { true }
         )
         remoteTransport.deliver(.devices([
             PickyRemoteDevice(

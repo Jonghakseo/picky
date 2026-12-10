@@ -36,6 +36,8 @@ const REPLY_DELAY_MS = 1_400;
 export interface DemoOptions {
   /** false puts the Mac-asleep banner on the room list. */
   macConnected?: boolean;
+  /** The Mac is reachable but Picky.app is closed: no dictation. */
+  appClosed?: boolean;
   /** true keeps only the Picky room, so the empty state shows. */
   noPickles?: boolean;
 }
@@ -67,7 +69,9 @@ export class DemoTransport implements Transport {
         type: "welcome",
         protocolVersion: 1,
         device: { id: "demo-device", name: "iPhone" },
-        mac: { ...demoMac, connected: this.options.macConnected ?? true },
+        mac: this.options.appClosed
+          ? { ...demoMac, connected: true, app: false, dictation: { available: false, reason: "appClosed" } }
+          : { ...demoMac, connected: this.options.macConnected ?? true },
         serverTime: new Date().toISOString(),
         vapidPublicKey: undefined,
       });

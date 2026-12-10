@@ -725,9 +725,14 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private func composeRemoteAccess() {
         let transcriber = remoteDictationTranscriber
         hudSessionViewModel.remoteCronScheduleStore = Self.isRunningUnitTests ? nil : cronScheduleStore
+        // A background Host runs the gateway and the tunnel itself (docs/host-background-mode.md U6); the app then
+        // only mirrors them and connects its hub. Read at every start: a launch can fall back to its own child Host.
+        let hostRunsGateway: () -> Bool = { [weak launcher = daemonLauncher] in launcher?.hostLifetime == .background }
+        let appSupportRoot = daemonConfiguration.appSupportRoot
+        let processes = PickyRemoteAccessProcesses(appSupportRoot: appSupportRoot, hostRunsGateway: hostRunsGateway)
         remoteAccessController = PickyRemoteAccessController(
             settings: settingsStore.load().remoteAccess,
-            gateway: PickyRemoteGatewayLauncher(appSupportRoot: daemonConfiguration.appSupportRoot),
+            gateway: processes.gateway,
             transport: PickyRemoteHubClient(),
             overlaySource: hudSessionViewModel,
             hostEndpointSource: PickyRemoteHostEndpointProvider(
@@ -741,6 +746,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             ),
             dictationReadiness: { transcriber.readiness() },
             mainAgentDisplayName: mainAgentIdentity.displayName,
+            quickTunnel: processes.quickTunnel,
+            appSupportRoot: appSupportRoot,
             // `picky telegram-*` writes the switch through the Hub's own settings model, as the switch does,
             // so the Hub never shows a value the file no longer has.
             setTelegramEnabled: { [weak self] enabled in
@@ -748,7 +755,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 model.settings.remoteAccess.telegram.enabled = enabled
                 model.save()
             },
-            showRemoteAccessPage: { [weak self] in self?.hubWindowController?.show(page: .remote) }
+            showRemoteAccessPage: { [weak self] in self?.hubWindowController?.show(page: .remote) },
+            hostRunsGateway: hostRunsGateway
         )
     }
 

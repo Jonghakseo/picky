@@ -21,7 +21,8 @@ afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) awai
 async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: (pi: ExtensionAPI) => void; onSessionStart?: (pi: ExtensionAPI) => void; extension?: (pi: ExtensionAPI) => void; failModel?: boolean; readyOnDiscovery?: boolean; deferReady?: boolean; holdCloseAck?: boolean; captureSaved?: boolean; acceptCancel?: boolean; rateLimitedRequests?: number; readyDelayMs?: number } = {}) {
   const rateLimitedRequests = options.rateLimitedRequests ?? 0;
   const root = await mkdtemp(join(tmpdir(), "picky-w3-sdk-"));
-  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  // A session store or daemon may still be writing as the test ends; retry the removal so that write does not fail it (ENOTEMPTY).
+  cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }));
   const agentDir = join(root, "home/.pi/agent"); await mkdir(agentDir, { recursive: true });
   vi.stubEnv("HOME", join(root, "home")); vi.stubEnv("PI_CODING_AGENT_DIR", agentDir); vi.stubEnv("PI_OFFLINE", "1");
   let api!: ExtensionAPI;
@@ -585,7 +586,7 @@ interface StandInTask { id: string; prompt: string; createdAt: number; dueAt: nu
  */
 async function delayedActionStandIn() {
   const dir = await mkdtemp(join(tmpdir(), "picky-delayed-action-"));
-  cleanups.push(() => rm(dir, { recursive: true, force: true }));
+  cleanups.push(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }));
   vi.stubEnv("PI_DELAYED_ACTION_DIR", dir);
   const counts = { starts: 0, shutdowns: 0 };
   const timers = new Set<NodeJS.Timeout>();

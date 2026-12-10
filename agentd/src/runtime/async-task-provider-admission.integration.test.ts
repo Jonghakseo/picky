@@ -65,7 +65,8 @@ async function fixture(tool: ToolPlan, includeBuiltinTools = false, pausedReques
   expect(VERSION).toBe("1.9.0");
   const extensionRoot = providerPackageRoot();
   const root = await mkdtemp(join(tmpdir(), "picky-w0b-provider-"));
-  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  // A session store or daemon may still be writing as the test ends; retry the removal so that write does not fail it (ENOTEMPTY).
+  cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }));
   const agentDir = join(root, "home/.pi/agent"); await mkdir(agentDir, { recursive: true });
   vi.stubEnv("HOME", join(root, "home")); vi.stubEnv("PI_CODING_AGENT_DIR", agentDir); vi.stubEnv("PI_OFFLINE", "1");
   // Background starts return at once, as the scenarios below expect a job still running after its tool call.

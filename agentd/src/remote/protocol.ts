@@ -94,15 +94,24 @@ export interface RemoteFolders {
   frequent?: string[];
 }
 
-export type RemoteDictationUnavailableReason = "macPermission" | "macService" | "macUnavailable";
+/** `appClosed`: Picky.app is not running, so nothing on the Mac can transcribe (the Host runs without it, docs/host-background-mode.md U6). */
+export type RemoteDictationUnavailableReason = "macPermission" | "macService" | "macUnavailable" | "appClosed";
 
 export type RemoteDictationAvailability =
   | { available: true }
   | { available: false; reason: RemoteDictationUnavailableReason };
 
 export interface RemoteMacState {
-  /** True while Picky.app (the hub) is connected to the gateway. */
+  /**
+   * True while the gateway reaches the Mac's Pickles: Picky.app (the hub) is connected, or the Host that started this
+   * gateway is linked (background lifetime, docs/host-background-mode.md U6).
+   */
   connected: boolean;
+  /**
+   * Whether Picky.app itself is connected. Talking with the main agent and dictation need it; Pickles do not. A gateway
+   * from before U6 leaves it out, and then `connected` says both.
+   */
+  app?: boolean;
   name?: string;
   appVersion?: string;
   dictation: RemoteDictationAvailability;

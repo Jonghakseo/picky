@@ -10,6 +10,8 @@ import { DeviceStore } from "./device-store.js";
 import { DaemonPool } from "./daemon-pool.js";
 import { HubLink, type HubConfig, type HubHost, type HubHello, type HubMessengerChannel, type HubMessengerConfig, type HubOverlay } from "./hub-link.js";
 import { LocalOpenTokens } from "./local-open.js";
+import { PublicAddress } from "./public-address.js";
+import { mainRequestWithoutApp } from "./main-requests.js";
 import { LockoutTracker } from "./lockout.js";
 import { MainConversation } from "./main-conversation.js";
 import { PairingSession } from "./pairing.js";
@@ -115,6 +117,10 @@ export class GatewayCore {
   /** When each Pickle room last sent its sleeping child a warm-up hint, so a reconnect that re-opens every room hints once. */
   private readonly warmHintAt = new Map<string, number>();
   private macPresenceAnswer?: { askedAtMs: number; presence: Promise<MacPresence | undefined> };
+  /** The app's last `hub.hello`, kept after it disconnects so the phone still sees the Mac's name. */
+  private lastHello?: HubHello;
+  /** The phone's address for pairing links and the Web Push subject, with or without the app. */
+  readonly publicAddress: PublicAddress;
 
   constructor(options: GatewayCoreOptions) {
     this.config = options.config;
@@ -150,14 +156,21 @@ export class GatewayCore {
         this.scheduleRoomRebuild();
       },
     });
+    this.publicAddress = new PublicAddress({
+      dataDir: this.config.dataDir,
+      ...(this.config.hostStateFile ? { hostStateFile: this.config.hostStateFile } : {}),
+      hubConnected: () => this.hub.connected,
+      // With the web off there is no app for a push to open (every route is 404), so Web Push stays off too.
+      onChange: (publicUrl) => this.push.setSubject(this.config.webEnabled ? publicUrl : undefined),
+    });
     this.hub = new HubLink(this.hubListener());
     this.daemons = new DaemonPool(this.daemonListener());
     this.messenger = new MessengerService({
       dataDir: this.config.dataDir,
       audit: this.audit,
-      hubConnected: () => this.hub.connected,
+      hubConnected: () => this.mainReachable(),
       hostConnected: () => this.daemons.host() !== undefined,
-      hubRequest: (deviceId, request) => this.hub.request(deviceId, request),
+      hubRequest: (deviceId, request) => this.mainRequest(deviceId, request),
       pendingMainQuestion: () => this.main.pendingQuestionRequest,
       mainAgentName: () => this.mainRoomTitle(),
       rooms: () => this.roomsResult.rooms,
@@ -180,6 +193,9 @@ export class GatewayCore {
   async start(): Promise<void> {
     await this.devices.load();
     await this.push.init();
+    await this.publicAddress.start();
+    // A gateway the Host started links to that Host itself, so Pickles stay reachable with no app connected.
+    if (this.config.host) this.daemons.setHost(this.config.host);
     await this.messenger.start();
     await this.runMaintenance();
     if (!this.maintenanceTimer) {
@@ -201,6 +217,7 @@ export class GatewayCore {
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
     if (this.maintenanceTimer) clearInterval(this.maintenanceTimer);
     this.maintenanceTimer = undefined;
+    this.publicAddress.stop();
     this.daemons.stop();
     for (const client of this.clients) client.close(1001, "gateway shutting down");
     this.clients.clear();
@@ -226,14 +243,49 @@ export class GatewayCore {
     return [...this.clients].filter((client) => client.deviceId === deviceId);
   }
 
+  /**
+   * The Mac as a phone sees it. With the app connected, as before. With the app closed and the Host's own link up (a
+   * gateway the Host started), Pickles still work: `connected` stays true, `app` is false, and dictation says why it is
+   * off. The last name and version the app gave stay, so the phone still knows which Mac it is.
+   */
   macState(): RemoteMacState {
-    const hello = this.hub.hello;
+    const hello = this.hub.hello ?? (this.config.host ? this.lastHello : undefined);
+    const app = this.hub.connected;
+    const connected = app || this.pickleLinkUp();
     return {
-      connected: this.hub.connected,
+      connected,
+      app,
       ...(hello?.macName ? { name: hello.macName } : {}),
       ...(hello?.appVersion ? { appVersion: hello.appVersion } : {}),
-      dictation: this.hub.config?.dictation ?? { available: false, reason: "macUnavailable" },
+      dictation: app
+        ? this.hub.config?.dictation ?? { available: false, reason: "macUnavailable" }
+        : { available: false, reason: connected ? "appClosed" : "macUnavailable" },
     };
+  }
+
+  /** Room commands can reach the Mac: through the app's hub, or through the Host link of a gateway the Host started. */
+  private pickleLinkUp(): boolean {
+    return this.config.host !== undefined && this.daemons.host() !== undefined;
+  }
+
+  /**
+   * The main conversation's requests: to Picky.app's hub while it is connected; with the app closed and the Host that started
+   * this gateway linked, straight to the primary through that Host, without screen context (`main-requests.ts`).
+   */
+  mainRequest(deviceId: string | undefined, request: HubRequest): Promise<unknown> {
+    const host = this.config.host ? this.daemons.host() : undefined;
+    if (this.hub.connected || !host) return this.hub.request(deviceId, request);
+    return mainRequestWithoutApp(host, request);
+  }
+
+  /** Whether the main conversation can be reached now (dictation still needs the app). */
+  mainReachable(): boolean {
+    return this.hub.connected || this.pickleLinkUp();
+  }
+
+  /** Whether commands for Pickle rooms can go out now. */
+  roomsReachable(): boolean {
+    return this.hub.connected || this.pickleLinkUp();
   }
 
   rooms(): RoomListResult {
@@ -332,7 +384,7 @@ export class GatewayCore {
       if (!room.unread || room.id === MAIN_ROOM_ID || this.markReadInFlight.has(room.id)) continue;
       const viewer = [...this.clients].find((client) => client.visible && client.openRooms.has(room.id));
       const owner = this.daemons.host();
-      if (!viewer || !owner || !this.hub.connected) continue;
+      if (!viewer || !owner || !this.roomsReachable()) continue;
       this.markReadInFlight.add(room.id);
       void owner.send({ type: "markSessionRead", sessionId: room.id })
         .catch((error: unknown) => logGateway("mark read failed", { sessionId: room.id, error: errorMessage(error) }))
@@ -349,7 +401,7 @@ export class GatewayCore {
    */
   private warmRoom(sessionId: string): void {
     const owner = this.daemons.host();
-    if (sessionId === MAIN_ROOM_ID || !owner || !this.hub.connected) return;
+    if (sessionId === MAIN_ROOM_ID || !owner || !this.roomsReachable()) return;
     if (pickleArchivedState(sessionId, this.daemons.projection(sessionId), this.hub.overlay) !== false) return;
     const now = Date.now();
     const last = this.warmHintAt.get(sessionId);
@@ -452,8 +504,9 @@ export class GatewayCore {
 
   commandContext(): CommandContext {
     return {
-      hubConnected: this.hub.connected,
-      hubRequest: (deviceId: string, request: HubRequest) => this.hub.request(deviceId, request),
+      hubConnected: this.mainReachable(),
+      roomsReachable: this.roomsReachable(),
+      hubRequest: (deviceId: string, request: HubRequest) => this.mainRequest(deviceId, request),
       daemon: () => this.daemons.host(),
       resolveUploads: (uploadIds: readonly string[]) => this.uploads.resolveAll(uploadIds),
       waitForSession: (sessionId: string, timeoutMs: number) => this.waitForSession(sessionId, timeoutMs),
@@ -521,18 +574,20 @@ export class GatewayCore {
   private hubListener() {
     return {
       onHello: (hello: HubHello) => {
+        this.lastHello = hello;
         logGateway("hub connected", { appVersion: hello.appVersion });
         this.broadcast({ type: "mac", mac: this.macState() });
         this.publishDevices();
         this.messenger.publishAll();
       },
       onHost: (host: HubHost) => {
+        // The Host that started this gateway is the one to link to; the app's report names the same Host.
+        if (this.config.host) return;
         this.daemons.setHost({ token: host.token, ...(host.url ? { url: normalizeHostUrl(host.url) } : {}) });
       },
       onOverlay: (_overlay: HubOverlay) => this.scheduleRoomRebuild(),
       onConfig: (config: HubConfig) => {
-        // With the web off there is no app for a push to open (every route is 404), so Web Push stays off too.
-        this.push.setSubject(this.config.webEnabled ? config.publicUrl : undefined);
+        this.publicAddress.noteHubAddress(config.publicUrl);
         this.broadcast({ type: "mac", mac: this.macState() });
         // HubLink has already replaced `hub.config`, so comparing it with `config` would always
         // say "unchanged". Compare with what the room list shows instead. Until a list exists the
@@ -547,7 +602,7 @@ export class GatewayCore {
           type: "gateway.pairing",
           code: code.display,
           expiresAt: code.expiresAt,
-          ...(this.hub.config?.publicUrl ? { url: `${this.hub.config.publicUrl}/#pair=${code.code}` } : {}),
+          ...(this.publicAddress.current() ? { url: `${this.publicAddress.current()}/#pair=${code.code}` } : {}),
         });
       },
       onPairingCancel: () => {
@@ -588,9 +643,18 @@ export class GatewayCore {
         this.messenger.connectionChanged(connected);
         this.broadcast({ type: "mac", mac: this.macState() });
         if (connected) this.publishDevices();
-        // Without the app there is no Host endpoint to hold. The link stops; the projections stay
-        // until the next Host's bootstrap says what is gone.
-        else this.daemons.setHost({ token: "" });
+        // Without the app there is no Host endpoint to hold, unless the Host started this gateway: then the link is
+        // the Host's own and stays. Otherwise it stops; the projections stay until the next Host's bootstrap says
+        // what is gone.
+        else if (!this.config.host) this.daemons.setHost({ token: "" });
+        else {
+          // The Host keeps the Pickles going, but the app's dock is no longer watched: a Pickle made or restored from the
+          // phone would be missing from a stale overlay, or still read as archived. The rooms fall back to the
+          // projections (creation order, the daemon's own archive flag) until the app connects again.
+          this.hub.overlay = undefined;
+          this.scheduleRoomRebuild();
+        }
+        this.publicAddress.refresh();
       },
     };
   }
@@ -682,7 +746,7 @@ export class GatewayCore {
     const entry = this.daemons.entry(sessionId);
     const projection = this.daemons.projection(sessionId);
     if (!entry || !projection) {
-      client.send({ type: "session.unavailable", sessionId, reason: this.hub.connected ? "notFound" : "macOffline" });
+      client.send({ type: "session.unavailable", sessionId, reason: this.roomsReachable() ? "notFound" : "macOffline" });
       return;
     }
     client.send({

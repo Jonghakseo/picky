@@ -71,6 +71,7 @@ import { SessionEndpoint } from "./session-endpoint.js";
 import { HostSupervisor } from "./supervisor.js";
 import { stopChromeEngine } from "../features/chrome/engine.js";
 import { createWsUpstreamConnector } from "./ws-upstream-connector.js";
+import { startHostRemoteAccess, type HostRemoteAccessHandle } from "./remote-access/host-wiring.js";
 
 /**
  * The Host: a small Node process that owns daemon lifecycle (docs/multi-platform-plan.md 6.3). It
@@ -470,13 +471,17 @@ server = new HostServer({
 
 // A background Host keeps the Mac from idle sleep while it has work (docs/host-background-mode.md, "잠자기 방지"): the app is not there to.
 // The work is what `hostStatus` reports, so a retiring Host and this agree on what "work" is. It is read strictly while a primary
-// runs, as a retiring Host reads it: a primary slow to answer keeps the last decision instead of reading as idle. Remote access does not count yet: its gateway
-// is still the app's child, so it is gone with the app (A2 U6 moves it here). The two variables are test stand-ins only.
+// runs, as a retiring Host reads it: a primary slow to answer keeps the last decision instead of reading as idle. Remote access counts while
+// its gateway runs here with "keep awake" on (`remoteAccess` below, A2 U6). The two variables are test stand-ins only.
+/** Set by remote access (U6): the gateway runs here and the user asked to keep the Mac awake for the phone. */
+let remoteWantsAwake = false;
+/** The gateway and the tunnel a background Host runs for remote access; stopped with the Host. */
+let remoteAccess: HostRemoteAccessHandle | undefined;
 const sleepPreventer = lifetime === "background"
   ? createSleepPreventer({ watchPid: process.pid, ...(env.PICKY_HOST_CAFFEINATE_PATH?.trim() ? { command: env.PICKY_HOST_CAFFEINATE_PATH.trim() } : {}), log: logHost })
   : undefined;
 const keepAwake = sleepPreventer
-  ? new KeepAwake({ preventer: sleepPreventer, readWork: () => readWork({ strict: supervisor.primaryPort() !== undefined }), remoteEnabled: () => false, ...(positiveInteger(env.PICKY_HOST_KEEP_AWAKE_INTERVAL_MS) ? { intervalMs: positiveInteger(env.PICKY_HOST_KEEP_AWAKE_INTERVAL_MS) } : {}), log: logHost })
+  ? new KeepAwake({ preventer: sleepPreventer, readWork: () => readWork({ strict: supervisor.primaryPort() !== undefined }), remoteEnabled: () => remoteWantsAwake, ...(positiveInteger(env.PICKY_HOST_KEEP_AWAKE_INTERVAL_MS) ? { intervalMs: positiveInteger(env.PICKY_HOST_KEEP_AWAKE_INTERVAL_MS) } : {}), log: logHost })
   : undefined;
 
 let shuttingDown = false;
@@ -510,6 +515,21 @@ connectionFile = new HostConnectionFile({
   log: logHost,
 });
 await connectionFile.publish();
+// Remote access with the app closed (docs/host-background-mode.md, U6): only a background Host runs the gateway and the tunnel; an
+// app-lifetime Host leaves them to the app as before.
+if (lifetime === "background" && !shuttingDown) {
+  remoteAccess = startHostRemoteAccess({
+    appSupportDir,
+    hostUrl,
+    hostToken: token,
+    env,
+    keepAwake: (wanted) => {
+      remoteWantsAwake = wanted;
+      void keepAwake?.check();
+    },
+    log: logHost,
+  });
+}
 logHost("startup", { port: boundPort, parentPid, appSupportDir, lifetime, buildId: build.buildId });
 // The app reads this line to learn where to reach the Host; the primary's own listening line follows.
 writeHostStdout(`picky-host listening on 127.0.0.1:${boundPort}`);
@@ -692,6 +712,8 @@ async function shutdown(exitCode = 0): Promise<void> {
   const githubStopped = github.stop();
   // picky chrome's daemon is a detached process holding a connection to the user's Chrome; it ends with Picky (bounded).
   const chromeStopped = stopChromeEngine();
+  // The gateway and the tunnel go with the Host; the phone keeps its saved copy and reconnects to the next Host's gateway.
+  const remoteStopped = remoteAccess?.stop() ?? Promise.resolve();
   // First: a CLI that reads the file after this point is told the Host is not running, not sent to a port about to close.
   await connectionFile?.remove();
   // The adoption plan first (bounded): the daemons it finds must be among those the shutdown stops and waits for. The deadline starts
@@ -706,6 +728,7 @@ async function shutdown(exitCode = 0): Promise<void> {
   await repositoryStopped;
   await githubStopped;
   await chromeStopped;
+  await remoteStopped;
   await cronLeasesReleased;
   await server?.stop();
   process.exit(exitCode);

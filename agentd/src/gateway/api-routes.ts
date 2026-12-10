@@ -318,6 +318,14 @@ export class ApiRouter {
       sendJson(response, 200, { ok: false, reason: "tooLarge" } satisfies RemoteDictationResponse);
       return;
     }
+    // Only Picky.app transcribes. With the app closed while the Host runs on, the phone says to open it; with no Mac at
+    // all, that the Mac cannot transcribe (the same reasons `macState().dictation` gives).
+    if (!this.core.hub.connected) {
+      const reason = this.core.roomsReachable() ? "appClosed" : "macUnavailable";
+      this.core.audit.record({ action: "dictation", deviceId: device.id, bytes: body.byteLength, ok: false, reason });
+      sendJson(response, 200, { ok: false, reason } satisfies RemoteDictationResponse);
+      return;
+    }
     const mime = headerOf(request, "content-type") ?? "audio/mp4";
     const temporaryDirectory = dataPath(this.core.config.dataDir, "tmp");
     await ensureDirectory(temporaryDirectory);

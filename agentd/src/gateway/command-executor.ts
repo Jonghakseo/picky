@@ -40,7 +40,16 @@ export const ARCHIVED_SESSION_REFUSAL = "Cannot send input to an archived sessio
 export const NOT_ARCHIVED_DELETE_REFUSAL = "Cannot delete a session that is not archived";
 
 export interface CommandContext {
+  /**
+   * The main conversation can be reached: Picky.app's hub is connected, or, with the app closed, the Host that started this
+   * gateway is linked (`GatewayCore.mainRequest` sends the main commands straight to the primary then).
+   */
   hubConnected: boolean;
+  /**
+   * Room commands can reach the Mac: the app is connected, or the Host that started this gateway is linked
+   * (docs/host-background-mode.md U6). A context that leaves it out reads `hubConnected`, as before.
+   */
+  roomsReachable?: boolean;
   hubRequest: (deviceId: string, request: HubRequest) => Promise<unknown>;
   /**
    * The link to the Host, whose session endpoint acts as one daemon: it sends a command with a
@@ -94,7 +103,7 @@ export async function executeCommand(
   /** The phone's id for this command: a retry carries the same one, which is what makes a creation repeatable. */
   commandId: string,
 ): Promise<unknown> {
-  if (!context.hubConnected) throw new RemoteCommandError("macOffline", "Picky on the Mac is not connected.");
+  if (!(context.roomsReachable ?? context.hubConnected)) throw new RemoteCommandError("macOffline", "Picky on the Mac is not connected.");
 
   refuseUnsafeCommand(context, command);
 

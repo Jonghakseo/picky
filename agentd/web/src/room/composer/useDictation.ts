@@ -24,7 +24,7 @@ export type DictationState =
   /** The browser denied the microphone. */
   | { kind: "permission" }
   /** The Mac cannot transcribe: permission or an unconfigured service. */
-  | { kind: "macUnavailable"; reason: "macPermission" | "macService" | "macUnavailable" };
+  | { kind: "macUnavailable"; reason: "macPermission" | "macService" | "macUnavailable" | "appClosed" };
 
 export interface Dictation {
   state: DictationState;
@@ -142,7 +142,7 @@ export function useDictation({ availability, send, onTranscript }: DictationOpti
         setState({ kind: "idle" });
         return;
       }
-      if (response.reason === "macPermission" || response.reason === "macService" || response.reason === "macUnavailable") {
+      if (response.reason === "macPermission" || response.reason === "macService" || response.reason === "macUnavailable" || response.reason === "appClosed") {
         setState({ kind: "macUnavailable", reason: response.reason });
         return;
       }

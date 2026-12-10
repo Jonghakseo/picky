@@ -798,6 +798,16 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         }
     }
 
+    /// Who holds the support folder after this app's Host exited with 73: the Host's marker line, completed from the connection
+    /// file when the line lacks the lifetime (the holder had not written its file yet when the line was written).
+    private func currentFolderHolder() -> PickyHostHolder? {
+        let marker = PickyAppChildHostGuard.holder(fromStderr: stderrDiagnosticBuffer)
+        let file = runningHost().map(PickyHostHolder.init)
+        guard let marker else { return file }
+        guard marker.lifetime == nil, let file, marker.pid == nil || marker.pid == file.pid else { return marker }
+        return file
+    }
+
     private func runningHost() -> PickyHostConnectionRecord? {
         PickyAppChildHostGuard.runningHost(appSupportRoot: configuration.appSupportRoot, fileManager: fileManager, processes: processProbe)
     }
@@ -1064,9 +1074,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         pickyDaemonLog("terminated exitCode=\(exitCode)")
         // Another Host came up between the check before the launch and the Host's own start: restarting finds it again.
         if exitCode == PickyAppChildHostGuard.supportFolderBusyExitCode {
-            failBecauseAnotherHostRuns(
-                PickyAppChildHostGuard.holder(fromStderr: stderrDiagnosticBuffer) ?? runningHost().map(PickyHostHolder.init)
-            )
+            failBecauseAnotherHostRuns(currentFolderHolder())
             return
         }
         if let terminalLaunchFailureMessage {
@@ -1134,6 +1142,13 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         stderrDiagnosticBuffer.append(text)
         if stderrDiagnosticBuffer.count > Self.stderrDiagnosticBufferLimit {
             stderrDiagnosticBuffer = String(stderrDiagnosticBuffer.suffix(Self.stderrDiagnosticBufferLimit))
+        }
+        // The exit and the Host's last stderr reach the main actor in either order: a marker line that arrives after the 73
+        // still names the holder.
+        if terminalFailure?.cause == .otherHostRunning {
+            let holder = currentFolderHolder()
+            if let holder, holder != terminalFailure?.otherHost { failTerminally(.otherHostRunning(holder)) }
+            return
         }
         if let port = Self.eaddrinusePort(from: stderrDiagnosticBuffer, fallbackPort: configuration.port) {
             recordLastFailure(kind: "portConflict", port: port)

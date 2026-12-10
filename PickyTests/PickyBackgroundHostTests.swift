@@ -688,9 +688,41 @@ extension PickyAppChildNextToBackgroundHostTests {
         #expect(harness.runner.launches == 1)
         #expect(harness.querier.stopRequests.isEmpty)
     }
+
+    /// The marker line can reach the launcher after the exit; the holder it names still decides what the panel offers.
+    @Test func aMarkerThatArrivesAfterTheExitStillNamesABackgroundHolder() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = ChildHarness(fixture: fixture)
+        harness.launcher.start()
+        harness.runner.exit(code: PickyAppChildHostGuard.supportFolderBusyExitCode)
+        try await waitUntil { harness.launcher.state.isFailedToStart }
+        #expect(harness.launcher.terminalFailure?.otherHost == nil)
+
+        try fixture.writeRecord(pid: 803, port: 19100, build: "0.31.0+release")
+        harness.processes.alive = [803]
+        harness.runner.emitStderr(#"picky-host-already-running {"pid":803}"# + "\n")
+        try await waitUntil { harness.launcher.terminalFailure?.otherHost?.isBackground == true }
+        #expect(harness.launcher.terminalFailure?.otherHost == PickyHostHolder(pid: 803, lifetime: "background", buildId: "0.31.0+release"))
+        let presentation = try #require(PickyDaemonHealthPresentation.make(
+            state: harness.launcher.state, terminalFailure: harness.launcher.terminalFailure, nodeSource: .bundled
+        ))
+        #expect(presentation.primaryAction == .stopOtherHostAndStart)
+    }
 }
 
 struct PickyHostProcessIdentityTests {
+    /// A real process whose arguments name the Host entry is a Host; the parsing of its argv is what every decision rests on.
+    @Test func aProcessRunningTheHostEntryIsAHost() async throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // `; :` keeps sh from replacing itself with sleep, so the entry stays in its argv.
+        process.arguments = ["-c", "sleep 5; :", "/tmp/picky test/agentd/dist/host/index.js"]
+        try process.run()
+        defer { process.terminate() }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(PickyDarwinProcessProbe().isHostProcess(pid: process.processIdentifier))
+    }
+
     @Test func onlyTheHostEntryCountsAsAHost() throws {
         #expect(PickyDarwinProcessProbe.isHostEntry("/Applications/Picky.app/Contents/Resources/agentd/dist/host/index.js"))
         #expect(PickyDarwinProcessProbe.isHostEntry("src/host/index.ts"))

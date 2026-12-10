@@ -72,8 +72,9 @@ enum PickyBackgroundHostDecision: Equatable {
     ) -> PickyBackgroundHostDecision {
         guard let record, processAlive else { return .launch }
         guard record.token == appToken else { return .otherPickysHost }
-        // Alive and holding the token, but not answering: most likely a pid some other process reuses now. A Host started
-        // now either binds the port or finds the running one and leaves it.
+        // A Host process holding this app's token that does not answer (still adopting its daemons, or stuck). A Host started
+        // now either binds the port or finds that one and leaves it; the readiness wait then attaches once it answers, and a
+        // Host that never does ends in the launcher's hostNotReady failure. It is not stopped: its build is unknown.
         guard let status else { return .launch }
         guard status.lifetime == .background else { return .replace(.notBackground) }
         guard PickyHostBuildIdentity.matches(appBuildId: appBuildId, hostBuildId: status.buildId) else {
@@ -236,9 +237,13 @@ final class PickyBackgroundHostConnector {
                 }
                 return .success(PickyBackgroundHostAttachment(record: record, status: status))
             }
-            // Code 0 is a second Host that found one running and left it: keep looking for that one's file.
+            // Code 0 is a second Host that found one running and left it: keep looking for that one's file, unless that one is
+            // another Picky's (another token), which this app does not wait for.
             if let code = exit.code, code != 0 {
                 return .failure(.exitedBeforeReady(exitCode: code))
+            }
+            if exit.code == 0, let record = readRecord(), record.token != token, processes.isRunningHost(pid: record.pid) {
+                return .failure(.otherHostRunning(record))
             }
             await sleep(timing.readinessPollInterval)
         }

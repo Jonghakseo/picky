@@ -42,6 +42,13 @@ export interface CompletionRouterOptions {
   deliverMain(completion: PickleCompletion): Promise<void>;
   /** Sends the notice to every desktop client and returns how many it was sent to. */
   notifyDesktops(notice: PickleCompletionNotice): number;
+  /**
+   * Keeps a banner that reached no desktop client somewhere lasting, and resolves whether it did. Only a background Host passes it
+   * (docs/host-background-mode.md): it posts an inbox item, which the app announces when it connects again. A banner kept this way
+   * is delivered, so it is neither held nor sent to a desktop client later. When it is absent, or resolves false or rejects, the
+   * banner is held as before.
+   */
+  keepWithoutDesktop?: (notice: PickleCompletionNotice) => Promise<boolean>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
   /** The clock for the time bound on a held notice; tests inject their own. */
   now?: () => number;
@@ -66,20 +73,27 @@ const MAX_REMEMBERED = 4_096;
  *
  * A banner that reached no desktop client (the app is reconnecting or relaunching) is held, because the daemon that reported it
  * counts it as delivered and does not report it again. The next desktop client that registers is sent the held banners
- * (`deliverHeldNotices`). The hold is bounded in time and count; a banner dropped at a bound is logged.
+ * (`deliverHeldNotices`). The hold is bounded in time and count; a banner dropped at a bound is logged. A background Host, which
+ * outlives the app, keeps such a banner as an inbox item instead (`keepWithoutDesktop`), and holds it only when that fails.
  */
 export class CompletionRouter {
   private readonly delivered = new Set<string>();
   private readonly held = new Map<string, { notice: PickleCompletionNotice; heldAt: number }>();
   private readonly mainInFlight = new Map<string, Promise<void>>();
+  /** Banners being kept through `keepWithoutDesktop`, so the same completion reported meanwhile waits for that one. */
+  private readonly keeping = new Map<string, Promise<void>>();
 
   constructor(private readonly options: CompletionRouterOptions) {}
 
   /** Resolves when every channel the completion asked for is delivered (or needed no delivery); rejects with the main agent's refusal. */
   async route(completion: PickleCompletion): Promise<void> {
     const channels = completionChannels(completion);
-    if (channels.macOS) this.notifyDesktops(completion);
-    if (channels.main) await this.deliverMainOnce(completion);
+    const macOS = channels.macOS ? this.notifyDesktops(completion) : Promise.resolve();
+    try {
+      if (channels.main) await this.deliverMainOnce(completion);
+    } finally {
+      await macOS;
+    }
   }
 
   /**
@@ -100,9 +114,11 @@ export class CompletionRouter {
     return sent;
   }
 
-  private notifyDesktops(completion: PickleCompletion): void {
+  private async notifyDesktops(completion: PickleCompletion): Promise<void> {
     const key = `${completion.completionId}:macos`;
     if (this.delivered.has(key)) return;
+    const keeping = this.keeping.get(key);
+    if (keeping) return await keeping;
     const notice: PickleCompletionNotice = {
       completionId: completion.completionId,
       sessionId: completion.sessionId,
@@ -115,7 +131,34 @@ export class CompletionRouter {
       this.remember(key);
       return;
     }
+    const keep = this.options.keepWithoutDesktop;
+    if (keep) {
+      const attempt = this.keepOnce(key, notice, keep);
+      this.keeping.set(key, attempt);
+      try {
+        await attempt;
+      } finally {
+        this.keeping.delete(key);
+      }
+      return;
+    }
     this.options.log?.("completion notice has no desktop client", { sessionId: completion.sessionId, completionId: completion.completionId, held: true });
+    this.hold(notice);
+  }
+
+  private async keepOnce(key: string, notice: PickleCompletionNotice, keep: (notice: PickleCompletionNotice) => Promise<boolean>): Promise<void> {
+    let kept = false;
+    try {
+      kept = await keep(notice);
+    } catch (error) {
+      this.options.log?.("completion notice not kept in the inbox", { sessionId: notice.sessionId, completionId: notice.completionId, error: error instanceof Error ? error.message : String(error) });
+    }
+    if (kept) {
+      this.remember(key);
+      this.options.log?.("completion notice has no desktop client", { sessionId: notice.sessionId, completionId: notice.completionId, keptInInbox: true });
+      return;
+    }
+    this.options.log?.("completion notice has no desktop client", { sessionId: notice.sessionId, completionId: notice.completionId, held: true });
     this.hold(notice);
   }
 

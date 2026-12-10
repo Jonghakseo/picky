@@ -227,7 +227,7 @@ private struct Harness {
 struct PickyHostLifetimeModeTests {
     @Test func theEnvironmentSwitchDecidesOverTheSetting() {
         let on = PickyBackgroundHostSettings(enabled: true)
-        let off = PickyBackgroundHostSettings.defaults
+        let off = PickyBackgroundHostSettings(enabled: false)
         #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: off, availability: .available, agentStatus: .enabled, isRunningUnitTests: false) == .appChild)
         #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: on, availability: .available, agentStatus: .enabled, isRunningUnitTests: false) == .background)
         #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "1"], settings: off, availability: .available, agentStatus: .enabled, isRunningUnitTests: false) == .background)
@@ -236,16 +236,29 @@ struct PickyHostLifetimeModeTests {
         #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "1"], settings: on, availability: .available, agentStatus: .enabled, isRunningUnitTests: true) == .appChild)
     }
 
-    @Test func theSettingIsOffInOlderFilesAndRoundTrips() throws {
+    /// D6: a user who never chose follows the default, which is on, including settings written before the default changed; a
+    /// user who turned it off stays off across a save and a load.
+    @Test func theSettingIsOnUntilTheUserTurnsItOffAndRoundTrips() throws {
         let older = try JSONDecoder().decode(PickySettings.self, from: Data("{}".utf8))
-        #expect(older.backgroundHost.enabled == false)
+        #expect(older.backgroundHost.enabled)
+        let unmarked = try JSONDecoder().decode(PickySettings.self, from: Data(#"{"backgroundHost":{"enabled":false}}"#.utf8))
+        #expect(unmarked.backgroundHost.enabled)
 
         var settings = older
-        settings.backgroundHost.enabled = true
+        settings.backgroundHost.enabled = false
         let data = try JSONEncoder().encode(settings)
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect((object["backgroundHost"] as? [String: Any])?["enabled"] as? Bool == true)
-        #expect(try JSONDecoder().decode(PickySettings.self, from: data).backgroundHost.enabled)
+        #expect((object["backgroundHost"] as? [String: Any])?["enabled"] as? Bool == false)
+        #expect((object["backgroundHost"] as? [String: Any])?["userChose"] as? Bool == true)
+        #expect(try JSONDecoder().decode(PickySettings.self, from: data).backgroundHost.enabled == false)
+    }
+
+    /// The default is on, but only an installed release build acts on it; the unit test host never does.
+    @Test func theDefaultStartsABackgroundHostOnlyInAnAvailableBuild() {
+        let untouched = PickyBackgroundHostSettings.defaults
+        #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: untouched, availability: .available, agentStatus: .notRegistered, isRunningUnitTests: false) == .background)
+        #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: untouched, availability: .developmentBuild, agentStatus: .notRegistered, isRunningUnitTests: false) == .appChild)
+        #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: untouched, availability: .available, agentStatus: .notRegistered, isRunningUnitTests: true) == .appChild)
     }
 
     @Test func aBackgroundHostIsStartedWithoutTheAppsPidAndWithItsLifetime() throws {

@@ -273,6 +273,19 @@ describe("keys and limits", () => {
     expect(second.item.topic).toBe(first.item.topic);
   });
 
+  it("posts one item per key with postOnce, in any state, and does not count it toward the source's own limit", async () => {
+    for (let n = 0; n < 60; n += 1) await service.post({ title: `item ${n}`, source: pickle });
+
+    const first = await service.postOnce({ title: "결제 모듈 리팩터 끝났어요", key: "pickle-completion:s-pay:4", source: pickle });
+    await service.setDone(first!.item.id, true);
+    const again = await service.postOnce({ title: "결제 모듈 리팩터 끝났어요", key: "pickle-completion:s-pay:4", source: pickle });
+
+    expect(first?.item).toMatchObject({ title: "결제 모듈 리팩터 끝났어요", state: "new" });
+    expect(again).toBeUndefined();
+    // The Pickle's own sixty were not joined by Picky's post: the hour's window still refuses only the Pickle's sixty-first.
+    await expect(service.post({ title: "sixty-first", source: pickle })).rejects.toMatchObject({ code: "inboxRateLimited" });
+  });
+
   it("allows sixty new items per source an hour, then only replacements, and frees the source after the hour", async () => {
     for (let n = 0; n < 60; n += 1) await service.post({ title: `item ${n}`, key: `k${n}`, ...(n === 0 ? { deliverAt: START + HOUR } : {}), source: pickle });
     await expect(service.post({ title: "sixty-first", source: pickle })).rejects.toMatchObject({ code: "inboxRateLimited" });

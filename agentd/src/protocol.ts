@@ -1289,6 +1289,8 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     sessionId: z.string().min(1).optional(),
     contextId: z.string().min(1).optional(),
     errorMessage: z.string().min(1).optional(),
+    /** The caller asked for the desktop context, but no app was connected to capture it: the entry went ahead without it. */
+    contextOmitted: z.literal(true).optional(),
   }),
   EventBaseSchema.extend({
     type: z.literal("externalEntryAccepted"),

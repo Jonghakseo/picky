@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PickyContextPacket } from "../protocol.js";
+import { logAgentd } from "../local-log.js";
 
 /** What a terminal or script sends to submit to the main agent or create a Pickle. */
 export interface ExternalEntryPayload {
@@ -46,4 +47,24 @@ export function buildNeutralCliContext(payload: { cwd?: string; transcript?: str
     ...(payload.transcript !== undefined ? { transcript: payload.transcript } : {}),
     ...(payload.cwd !== undefined ? { cwd: payload.cwd } : {}),
   };
+}
+
+/**
+ * The context of a CLI entry. The desktop context is what the app sees on the screen. With no app connected (quit while a background
+ * Host keeps running) there is no screen to describe, so the entry goes ahead with the neutral CLI context instead of failing every
+ * `picky submit`; the ack says so (`contextOmitted`), and the CLI tells its caller on stderr.
+ */
+export async function externalEntryContext(input: {
+  commandId: string;
+  kind: "submitMain" | "createPickle";
+  payload: { captureContext?: boolean; cwd?: string; text?: string };
+  hasApp: boolean;
+  capture: () => Promise<PickyContextPacket>;
+}): Promise<{ context: PickyContextPacket; ackFields: { contextOmitted?: true } }> {
+  const { payload, kind } = input;
+  if (payload.captureContext && input.hasApp) return { context: await input.capture(), ackFields: {} };
+  const neutral = buildNeutralCliContext({ cwd: payload.cwd, transcript: kind === "submitMain" ? payload.text : undefined });
+  if (!payload.captureContext) return { context: neutral, ackFields: {} };
+  logAgentd("external entry without the app, neutral context", { commandId: input.commandId, kind });
+  return { context: neutral, ackFields: { contextOmitted: true } };
 }

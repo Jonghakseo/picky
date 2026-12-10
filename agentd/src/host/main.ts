@@ -51,7 +51,11 @@ import { HOST_RETIRE_EXIT_CODE } from "./lifecycle-protocol.js";
 import { appendFileSync, mkdirSync, writeSync } from "node:fs";
 import { ChildLifecycle } from "./child-lifecycle.js";
 import { CompletionLinks } from "./completion-links.js";
-import { CompletionRouter } from "./completion-router.js";
+import { CompletionRouter, type PickleCompletionNotice } from "./completion-router.js";
+import { KeepAwake } from "./keep-awake.js";
+import { createSleepPreventer } from "../platform/sleep-prevention.js";
+import { COMPLETION_INBOX_KEY_PREFIX, completionInboxPost } from "./completion-inbox.js";
+import { hostTextLanguage } from "./app-language.js";
 import { CronSessionDelegates, cronSessionDelegatesPath } from "./cron-session-delegates.js";
 import { HostConnectionFile } from "./connection-file.js";
 import { PrimaryLeaseClient } from "./lease-client.js";
@@ -274,6 +278,8 @@ childLifecycle.onChange(() => topologyChanged());
 const completionRouter = new CompletionRouter({
   deliverMain: (completion) => completionLinks?.deliverMain(completion) ?? Promise.reject(new Error("The Host is not connected to the primary.")),
   notifyDesktops: (notice) => sessions?.notifyDesktopClients(notice) ?? 0,
+  // A background Host outlives the app: a banner with no app to show it becomes an inbox item the app announces when it connects again.
+  ...(lifetime === "background" ? { keepWithoutDesktop: async (notice: PickleCompletionNotice) => (mailbox ? (await mailbox.postOnce(completionInboxPost(notice, hostTextLanguage(appSupportDir))), true) : false) } : {}),
   log: logHost,
 });
 // The mailbox (docs/inbox-plan.md) is the first user of the Host's SQLite file; its clock delivers scheduled items with no model turn.
@@ -425,7 +431,7 @@ githubFollow.start();
 if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
 // A client's PR badge that finds an open pull request lets the follow service link that Pickle now, not on its next round.
 const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), retiring: () => retirement.retiring, acceptedWork, log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
 /** What runs under this Host: `hostStatus.work`, and what a retiring Host waits for. */
 function readWork(options: { strict?: boolean } = {}): ReturnType<typeof collectHostWork> {
   return collectHostWork({
@@ -461,6 +467,17 @@ server = new HostServer({
     retiring: () => retirement.retiring,
   },
 });
+
+// A background Host keeps the Mac from idle sleep while it has work (docs/host-background-mode.md, "잠자기 방지"): the app is not there to.
+// The work is what `hostStatus` reports, so a retiring Host and this agree on what "work" is. It is read strictly while a primary
+// runs, as a retiring Host reads it: a primary slow to answer keeps the last decision instead of reading as idle. Remote access does not count yet: its gateway
+// is still the app's child, so it is gone with the app (A2 U6 moves it here). The two variables are test stand-ins only.
+const sleepPreventer = lifetime === "background"
+  ? createSleepPreventer({ watchPid: process.pid, ...(env.PICKY_HOST_CAFFEINATE_PATH?.trim() ? { command: env.PICKY_HOST_CAFFEINATE_PATH.trim() } : {}), log: logHost })
+  : undefined;
+const keepAwake = sleepPreventer
+  ? new KeepAwake({ preventer: sleepPreventer, readWork: () => readWork({ strict: supervisor.primaryPort() !== undefined }), remoteEnabled: () => false, ...(positiveInteger(env.PICKY_HOST_KEEP_AWAKE_INTERVAL_MS) ? { intervalMs: positiveInteger(env.PICKY_HOST_KEEP_AWAKE_INTERVAL_MS) } : {}), log: logHost })
+  : undefined;
 
 let shuttingDown = false;
 const parentWatcher = startParentExitWatcher({
@@ -519,6 +536,8 @@ try {
 // An adopted primary is already running from before a Host restart; otherwise start one. A primary
 // that never became ready has been terminated by now, so two primaries never share the store.
 if (!shuttingDown && !supervisor.hasPrimary()) supervisor.startPrimary();
+// Adopted daemons may already be working; the first check runs now.
+if (!shuttingDown) keepAwake?.start();
 
 async function adoptRecordedDaemons(): Promise<void> {
   try {
@@ -655,6 +674,7 @@ async function shutdown(exitCode = 0): Promise<void> {
   };
   let forceExit = armForceExit();
   logHost("shutting down");
+  keepAwake?.stop();
   scheduledMessageWake.stop();
   inbox?.stop();
   meetingService?.stop();
@@ -689,4 +709,19 @@ async function shutdown(exitCode = 0): Promise<void> {
   await cronLeasesReleased;
   await server?.stop();
   process.exit(exitCode);
+}
+
+function positiveInteger(raw: string | undefined): number | undefined {
+  const value = Number(raw);
+  return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+/** The user read a Pickle: the completions of it kept in the inbox while no app was connected are handled (docs/host-background-mode.md). */
+async function settleKeptCompletions(box: InboxService, sessionId: string): Promise<void> {
+  try {
+    const settled = await box.settleKeyPrefix({ kind: "pickle", sessionId }, COMPLETION_INBOX_KEY_PREFIX);
+    if (settled > 0) logHost("kept completions settled", { sessionId, settled });
+  } catch (error) {
+    logHost("kept completions not settled", { sessionId, error: error instanceof Error ? error.message : String(error) });
+  }
 }

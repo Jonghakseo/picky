@@ -144,6 +144,15 @@ daemon's recorded build matches its own (not by the app pid), and a second Host 
 with 0 (not 73) before touching anything. Its daemons get `PICKY_AGENTD_HOST_PID` and end by themselves only after no Host has
 owned them for 10 minutes and they are idle.
 
+### Without the app (background mode)
+
+In background mode (`PICKY_HOST_LIFETIME=background`, `docs/host-background-mode.md`) the Host and its daemons keep running after the
+app quits. What the app used to do for them while it ran is covered this way: a finished Pickle's macOS banner that reaches no desktop
+client becomes an inbox item from that Pickle (`host/completion-inbox.ts`), announced once to the next app that connects and settled when the Pickle is read; every request
+for an app capability ends at once with a reason, except a Vault approval, which waits for the app or the phone; a daemon copies an
+extension's OSC 52 request to the clipboard itself, since its stdout is a log file nobody reads; and the Host holds `caffeinate -i -w`
+while it has the work `hostStatus` reports (`host/keep-awake.ts`).
+
 ### Legacy flat Pickles move into child homes
 
 Before step 2f Phase 2 the primary ran Pickles itself and stored them flat (`sessions/<id>.json`). A primary the Host started moves

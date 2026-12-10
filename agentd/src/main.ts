@@ -14,6 +14,8 @@ import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_WRITE_BARRIER_MS } from "./doma
 import { exposeInternalPickyCli, installInternalPickyCli } from "./application/internal-picky-cli.js";
 import { exposePickyGh } from "./host/github/gh-environment.js";
 import { exposeGitShim } from "./platform/git-shim.js";
+import { createClipboardWriter } from "./platform/clipboard.js";
+import { filterTerminalOutput, TerminalClipboardFilter } from "./application/terminal-clipboard.js";
 import { usePickySubagentRoles } from "./features/subagents/paths.js";
 import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, useBundledPiForSubagents } from "./runtime/bundled-pi-cli.js";
 import { usePickyCredentialFile } from "./runtime/provider-account-store.js";
@@ -27,6 +29,16 @@ import { usePickyCredentialFile } from "./runtime/provider-account-store.js";
 // whoever inspects logs) can recognise unsupported references, while real
 // daemon bugs are still re-thrown.
 installExtensionCrashGuard();
+// A background Host gives its daemons the log files as stdout, which no app reads: an extension's OSC 52 copy goes to the clipboard here
+// instead of through the app (docs/host-background-mode.md). Only a background Host sets `PICKY_AGENTD_HOST_PID` on its daemons; under
+// the app mode the app still reads the daemons' output and does the copy, so this is off.
+if (process.env[HOST_PID_ENV]?.trim()) {
+  const copy = createClipboardWriter({ onError: (error) => logAgentd("terminal clipboard copy failed", { error: error.message }) });
+  filterTerminalOutput(process.stdout, new TerminalClipboardFilter((text) => {
+    if (copy) copy(text);
+    else logAgentd("terminal clipboard copy has no clipboard on this platform", { chars: [...text].length });
+  }));
+}
 
 const config = parseAgentdConfig(process.env);
 // Child daemons do not inherit the primary's mutated PATH. Publish its shared

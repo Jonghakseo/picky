@@ -18,7 +18,7 @@ Click the chip with the model name under the card to open Pickle settings, then 
 
 ## 2
 
-You receive a macOS notification when this Pickle finishes with its card closed. If no notification arrives, check that Picky is allowed to send notifications under Notifications in macOS System Settings.
+You receive a macOS notification when this Pickle finishes with its card closed. A Pickle that finishes in the background while Picky is quit leaves an Inbox item, “<Pickle title> finished”, and Picky usually tells you about those items in one notice the next time it opens. If no notification arrives, check that Picky is allowed to send notifications under Notifications in macOS System Settings.
 
 ![Get notified when it's done (2)](../../../Picky/Resources/HubGuides/guide-notify-done-2-en.gif)
 

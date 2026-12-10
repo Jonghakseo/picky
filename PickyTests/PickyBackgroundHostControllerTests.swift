@@ -447,7 +447,8 @@ struct PickyBackgroundHostControllerTests {
         }
 
         var settings = PickySettings.defaults(seedDefaultWorkspace: false)
-        #expect(!settings.backgroundHost.enabled)
+        // On by default (D6) until the user turns it off.
+        #expect(settings.backgroundHost.enabled)
         #expect(try stored(settings)?.isEmpty ?? true)
 
         settings.backgroundHost.enabled = false

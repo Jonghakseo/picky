@@ -179,3 +179,37 @@ describe("a banner that had no desktop client to go to", () => {
     expect(logs.filter((event) => event === "held completion notice dropped")).toHaveLength(2);
   });
 });
+
+describe("a banner with no desktop client, on a background Host", () => {
+  function keeping(keep: (notice: PickleCompletionNotice) => Promise<boolean>) {
+    const kept: PickleCompletionNotice[] = [];
+    const router = new CompletionRouter({
+      deliverMain: async () => {},
+      notifyDesktops: () => 0,
+      keepWithoutDesktop: async (notice) => { kept.push(notice); return await keep(notice); },
+      now: () => 1_000_000,
+    });
+    return { router, kept };
+  }
+
+  it("is kept once, even when reported again or twice at once, and is not held for a desktop client", async () => {
+    const { router, kept } = keeping(async () => true);
+
+    await Promise.all([router.route(macOnly("s1:4")), router.route(macOnly("s1:4"))]);
+    await router.route(macOnly("s1:4"));
+
+    expect(kept.map((notice) => notice.completionId)).toEqual(["s1:4"]);
+    expect(router.deliverHeldNotices(() => true)).toBe(0);
+  });
+
+  it("is held as before when it could not be kept", async () => {
+    const refused = keeping(async () => false);
+    const failed = keeping(async () => { throw new Error("inbox full"); });
+
+    await refused.router.route(macOnly("s1:4"));
+    await failed.router.route(macOnly("s2:1"));
+
+    expect(refused.router.deliverHeldNotices(() => true)).toBe(1);
+    expect(failed.router.deliverHeldNotices(() => true)).toBe(1);
+  });
+});

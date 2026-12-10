@@ -60,6 +60,57 @@ struct PickyInboxStoreTests {
         #expect(sent.commands.filter { $0.type == .getInboxItem }.map(\.itemId) == ["a"])
     }
 
+    /// The item was opened, put back on the schedule with "remind me again" (the Host clears its opened time), and arrived
+    /// again later in the same connection. Opening it then has to reach the Host, or it stays new with its dot and badge.
+    @Test func anItemThatArrivesAgainAfterBeingRescheduledIsOpenedAgain() async {
+        let (store, sent) = makeStore()
+        store.apply(snapshot(1, [item("a", .new)]))
+        store.select("a")
+        store.apply(snapshot(2, [item("a", .pending)]))
+        store.apply(snapshot(3, [item("a", .scheduled)]))
+        store.select(nil)
+        store.apply(snapshot(4, [item("a", .new)]))
+        store.select("a")
+        await store.settleForTesting()
+        #expect(sent.commands.filter { $0.type == .markInboxItemOpened }.map(\.itemId) == ["a", "a"])
+    }
+
+    @Test func anOpenedMarkThatCouldNotBeSentIsSentOnTheNextSelection() async {
+        struct Offline: Error {}
+        let attempts = Sent()
+        var failureLogged = false
+        let store = PickyInboxStore(environment: .init(send: { command in
+            guard command.type == .markInboxItemOpened else { return }
+            attempts.commands.append(command)
+            if attempts.commands.count == 1 { throw Offline() }
+        }, log: { _ in failureLogged = true }, undoWindow: .seconds(60)))
+        store.apply(snapshot(1, [item("a", .new)]))
+        store.select("a")
+        await store.settleForTesting()
+        // The failure is handled on its own task after the send; wait for it.
+        for _ in 0..<100 where !failureLogged { await Task.yield() }
+        #expect(failureLogged)
+        store.select(nil)
+        store.select("a")
+        await store.settleForTesting()
+        #expect(attempts.commands.map(\.itemId) == ["a", "a"])
+    }
+
+    /// The Host got the mark but could not save it (an `error` answer, no new snapshot): the item is still new, so the next
+    /// selection sends the mark again.
+    @Test func anOpenedMarkTheHostRefusedIsSentOnTheNextSelection() async throws {
+        let (store, sent) = makeStore()
+        store.apply(snapshot(1, [item("a", .new)]))
+        store.select("a")
+        await store.settleForTesting()
+        let first = try #require(sent.commands.first { $0.type == .markInboxItemOpened })
+        #expect(store.handleError(commandID: first.id, code: "inboxWriteFailed", message: "disk full"))
+        store.select(nil)
+        store.select("a")
+        await store.settleForTesting()
+        #expect(sent.commands.filter { $0.type == .markInboxItemOpened }.map(\.itemId) == ["a", "a"])
+    }
+
     @Test func selectingAnItemThatIsNotNewOnlyLoadsIt() async {
         let (store, sent) = makeStore()
         store.apply(snapshot(1, [item("a", .pending), item("b", .scheduled)]))

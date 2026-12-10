@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema } from "../../protocol-base.js";
 
-export const PiOAuthProviderIdSchema = z.enum(["openai-codex", "anthropic"]);
+export const PiOAuthProviderIdSchema = z.enum(["openai-codex", "anthropic", "google-ai-ultra"]);
 export type PiOAuthProviderId = z.infer<typeof PiOAuthProviderIdSchema>;
 export const PiOAuthPromptTypeSchema = z.enum(["text", "secret", "select", "manual_code"]);
 export const PiOAuthPromptOptionSchema = z.object({

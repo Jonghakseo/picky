@@ -1,6 +1,6 @@
 # Provider accounts
 
-Picky keeps its Claude and ChatGPT sign-ins in its own file and can hold several per provider, with one in use everywhere. This note records the decisions (2026-11-12) and what is not covered. The user-facing description is in [the user manual, 2.7](user-manual.md#27-settings).
+Picky keeps its Claude, ChatGPT, and Google AI Ultra plan sign-ins in its own file and can hold several per provider, with one in use everywhere. This note records the decisions (2026-11-12) and what is not covered. The user-facing description is in [the user manual, 2.7](user-manual.md#27-settings).
 
 ## What the user asked for
 
@@ -46,3 +46,4 @@ This departs from the stricter line in `picky-grok-bot-port-prd-b.md` ("do not r
 - **Expired sign-ins** are recognized from the limits check (a refused refresh, or a 401 right after reading the token), so a waiting account is marked only at the next check.
 - **Several Picky installs** with different app support folders each take over Pi's sign-in and then share its refresh token the same way.
 - **Keychain.** The file has the same protection as Pi's (`0600` in a `0700` folder). Moving it to the Keychain needs a backend with the SDK's synchronous lock contract.
+- **Google AI Ultra plan** (since Pi 1.9.0, 2026-12-10). The account is named by Google's OpenID userinfo (`sub`, email). Google ends the sign-in after 7 days; the refresh token is bound to a DPoP key made on this Mac and stored in the credential, so a copied `auth.json` works only together with that key. Google reports no remaining allowance, so the plan has no limits card; a used-up allowance shows when a request fails, with Google's reset time. Requests follow Google's Unpaid Services terms, which Settings shows under the provider. A sign-in made in the Pi CLI is taken over only on Picky's first start, like Claude and ChatGPT.

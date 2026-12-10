@@ -24,6 +24,7 @@ struct PickyOnboardingReadyStep: View {
             let name = switch provider {
             case .openAICodex: L10n.t("onboarding.account.chatgpt.name")
             case .anthropic: L10n.t("onboarding.account.claude.name")
+            case .googleAIUltra: L10n.t("settings.oauth.provider.googleAiUltra.title")
             }
             // Setup skipped the sign-in for this one; say where the sign-in came from.
             let takenFromPi = oauth.accounts(for: provider).first(where: \.active)?.importedFromPi == true

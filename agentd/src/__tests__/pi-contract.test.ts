@@ -20,9 +20,10 @@
 // docs/pi-coupling.md.
 //
 
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import * as pi from "@earendil-works/pi-coding-agent";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
@@ -133,6 +134,31 @@ describe("pi-coding-agent contract", () => {
     const state = session.state;
     expect(state, "AgentSession.state must exist").toBeDefined();
     expect(Array.isArray(state.messages), "AgentSession.state.messages must be an array").toBe(true);
+  });
+});
+
+describe("pi-ai Google AI Ultra wording", () => {
+  // `failed-turn-presentation.ts` reads these phrases from a failed turn's summary without knowing its provider.
+  // Pi must still write them, and the one that does not name the plan must stay the plan's own: another provider
+  // writing it would show a Claude or ChatGPT user Picky's Google sentence.
+  it("keeps the phrases Picky classifies inside the Google AI Ultra modules", async () => {
+    const dist = fileURLToPath(new URL("../../node_modules/@earendil-works/pi-ai/dist", import.meta.url));
+    const files = (await readdir(dist, { recursive: true })).filter((file) => file.endsWith(".js"));
+    const sources = await Promise.all(files.map(async (file) => ({ file: relative(dist, join(dist, file)), text: await readFile(join(dist, file), "utf8") })));
+    const ultraModules = ["api/google-interactions-errors.js", "auth/oauth/google-ai-ultra.js"];
+    for (const phrase of [
+      "Run /login to sign in again.",
+      "does not have an eligible Google AI Ultra plan",
+      "Google AI Ultra plan is currently unavailable in Pi",
+      "Google AI Ultra plan sign-in is no longer valid",
+      "Monthly Google AI Ultra allowance reached",
+    ]) {
+      const writers = sources.filter((source) => source.text.includes(phrase)).map((source) => source.file);
+      expect(writers.length, `pi-ai no longer writes "${phrase}"`).toBeGreaterThan(0);
+    }
+    // The other phrases name the plan; this one does not, so only the plan's own modules may write it.
+    const signInAgain = sources.filter((source) => source.text.includes("Run /login to sign in again.")).map((source) => source.file);
+    expect(signInAgain.filter((file) => !ultraModules.includes(file)), "\"Run /login to sign in again.\" outside the Google AI Ultra modules").toEqual([]);
   });
 });
 

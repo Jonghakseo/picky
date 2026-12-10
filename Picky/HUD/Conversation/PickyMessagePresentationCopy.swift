@@ -28,6 +28,8 @@ extension PickySessionMessage {
         case .providerAuthRequired:
             // Pi's own text asks for `/login`, which Picky does not offer.
             return L10n.t("hud.message.providerAuthRequired")
+        case .googleAiUltraNotEligible, .googleAiUltraUnavailable, .googleAiUltraSignInRequired, .googleAiUltraAllowanceReached:
+            return presentation?.localizedGoogleAiUltraText
         case .sessionInterruptedByRestart:
             let sentence = L10n.t("hud.message.interruptedByRestart")
             let unsent = presentation?.params?.detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -121,11 +123,71 @@ extension PickySessionMessage {
     }
 }
 
+extension PickyMessagePresentationCode {
+    /// Failures the user fixes under Connected accounts, so the error offers to open it.
+    nonisolated var isFixedByConnectingAnAccount: Bool {
+        switch self {
+        case .providerAuthRequired, .googleAiUltraSignInRequired, .googleAiUltraNotEligible: true
+        default: false
+        }
+    }
+}
+
 extension PickyMessagePresentation {
     /// Picky's sentence for a main-agent reply it authored. Nil keeps the reply
     /// text: only codes the main agent can produce have a reply sentence.
     nonisolated var localizedMainReplyText: String? {
-        guard code == .providerAuthRequired else { return nil }
-        return L10n.t("main.reply.providerAuthRequired")
+        switch code {
+        case .providerAuthRequired:
+            return L10n.t("main.reply.providerAuthRequired")
+        case .googleAiUltraNotEligible, .googleAiUltraUnavailable, .googleAiUltraSignInRequired, .googleAiUltraAllowanceReached:
+            return localizedGoogleAiUltraText
+        default:
+            return nil
+        }
+    }
+
+    /// Picky's sentence for a failed request on the Google AI Ultra plan. Pi's text ends in hints for its terminal
+    /// (`/login`, a Gemini API key), so only the reset time Google sent is taken from it.
+    nonisolated var localizedGoogleAiUltraText: String? {
+        switch code {
+        case .googleAiUltraNotEligible:
+            return L10n.t("hud.message.googleAiUltra.notEligible")
+        case .googleAiUltraUnavailable:
+            return L10n.t("hud.message.googleAiUltra.unavailable")
+        case .googleAiUltraSignInRequired:
+            return L10n.t("hud.message.googleAiUltra.signInRequired")
+        case .googleAiUltraAllowanceReached:
+            let sentence = L10n.t("hud.message.googleAiUltra.allowanceReached")
+            guard let resetsIn = Self.googleAiUltraResetsIn(params?.detail) else { return sentence }
+            return "\(sentence) \(L10n.t("hud.message.googleAiUltra.resetsIn", resetsIn))"
+        default:
+            return nil
+        }
+    }
+
+    /// The time until the allowance resets, from Pi's "resets in 12d 4h" (or Google's "Resets in 5h 18m"), formatted
+    /// for the user's language. Nil when Google sent no reset time.
+    nonisolated static func googleAiUltraResetsIn(_ detail: String?) -> String? {
+        guard let detail,
+              let range = detail.range(of: #"[Rr]esets in ((?:\d+[dhm] ?)+)"#, options: .regularExpression) else { return nil }
+        var components = DateComponents()
+        let text = String(detail[range])
+        for match in text.matches(of: /(\d+)([dhm])/) {
+            guard let value = Int(match.1) else { continue }
+            switch match.2 {
+            case "d": components.day = value
+            case "h": components.hour = value
+            default: components.minute = value
+            }
+        }
+        guard components.day != nil || components.hour != nil || components.minute != nil else { return nil }
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .short
+        formatter.allowedUnits = [.day, .hour, .minute]
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = LocaleManager.nonisolatedEffectiveLocale
+        formatter.calendar = calendar
+        return formatter.string(from: components)
     }
 }

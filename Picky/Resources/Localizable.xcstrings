@@ -78825,6 +78825,193 @@
           }
         }
       }
+    },
+    "settings.oauth.provider.googleAiUltra.title": {
+      "comment": "Settings > Connected accounts: name of the Google AI Ultra plan sign-in. Also used where setup lists a connected account.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google AI Ultra"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google AI Ultra"
+          }
+        }
+      }
+    },
+    "settings.oauth.provider.googleAiUltra.subtitle": {
+      "comment": "Settings > Connected accounts: what signing in to the Google AI Ultra plan gives, and that the Pro plan is not included.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Gemini models with a Google AI Ultra plan. The Google AI Pro plan isn’t supported."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google AI Ultra 요금제로 Gemini 모델을 사용해요. Google AI Pro 요금제는 지원하지 않아요."
+          }
+        }
+      }
+    },
+    "settings.oauth.googleAiUltra.terms": {
+      "comment": "Settings > Connected accounts, under Google AI Ultra: Google's terms for requests on the plan. Required notice at sign-in.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requests on this plan follow Google’s Unpaid Services terms: Google may log and review prompts and responses."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 요금제로 보내는 요청에는 Google의 무료 서비스(Unpaid Services) 약관이 적용돼요. Google이 프롬프트와 응답을 기록하고 검토할 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.oauth.googleAiUltra.terms.link": {
+      "comment": "Link after the Google AI Ultra terms notice. Opens Google's Unpaid Services terms in the browser.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View terms"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "약관 보기"
+          }
+        }
+      }
+    },
+    "settings.oauth.googleAiUltra.signInExpiry": {
+      "comment": "Settings > Connected accounts, under Google AI Ultra: the sign-in lasts 7 days.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google ends this sign-in after 7 days. Sign in again then."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google이 로그인을 7일 뒤에 끝내요. 그때 다시 로그인해 주세요."
+          }
+        }
+      }
+    },
+    "settings.oauth.googleAiUltra.allowance": {
+      "comment": "Settings > Connected accounts, under Google AI Ultra: the monthly allowance, which Google does not report to Picky.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All four Gemini models share the plan’s monthly allowance. Picky can’t show how much is left."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini 모델 네 개가 요금제의 월 사용 한도를 함께 써요. 남은 한도는 Picky에서 볼 수 없어요."
+          }
+        }
+      }
+    },
+    "hud.message.googleAiUltra.notEligible": {
+      "comment": "Error bubble and main-agent reply: the Google account signed in for the Google AI Ultra plan has no Ultra plan.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t complete this request because this Google account doesn’t have a Google AI Ultra plan. The Google AI Pro plan isn’t supported. Sign in with an account on the Ultra plan under Connected accounts in Settings, or choose another model."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Google 계정에 Google AI Ultra 요금제가 없어 요청을 처리하지 못했어요. Google AI Pro 요금제는 지원하지 않아요. 설정의 계정 연결에서 Ultra 요금제 계정으로 로그인하거나 다른 모델을 골라 주세요."
+          }
+        }
+      }
+    },
+    "hud.message.googleAiUltra.unavailable": {
+      "comment": "Error bubble and main-agent reply: Google turned off the plan for this app; the user cannot fix it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t complete this request because the Google AI Ultra plan isn’t available in Picky right now. Choose another model."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금은 Picky에서 Google AI Ultra 요금제를 쓸 수 없어 요청을 처리하지 못했어요. 다른 모델을 골라 주세요."
+          }
+        }
+      }
+    },
+    "hud.message.googleAiUltra.signInRequired": {
+      "comment": "Error bubble and main-agent reply: the Google AI Ultra sign-in expired or lost access.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t complete this request because the Google AI Ultra sign-in ended. Google ends it every 7 days. Sign in again under Connected accounts in Settings, then try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google AI Ultra 로그인이 끝나 요청을 처리하지 못했어요. Google은 7일마다 로그인을 끝내요. 설정의 계정 연결에서 다시 로그인한 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hud.message.googleAiUltra.allowanceReached": {
+      "comment": "Error bubble and main-agent reply: the plan's monthly allowance, shared by all its models, is used up.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t complete this request because the Google AI Ultra plan’s monthly allowance is used up. Choose another model until it resets."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google AI Ultra 요금제의 이번 달 사용 한도를 다 써서 요청을 처리하지 못했어요. 한도가 초기화될 때까지 다른 모델을 골라 주세요."
+          }
+        }
+      }
+    },
+    "hud.message.googleAiUltra.resetsIn": {
+      "comment": "After hud.message.googleAiUltra.allowanceReached when Google sent a reset time. %1$@: a duration such as '12 days, 4 hr'.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It resets in %1$@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 뒤에 초기화돼요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

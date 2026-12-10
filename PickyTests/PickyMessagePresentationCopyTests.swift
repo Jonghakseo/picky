@@ -161,6 +161,29 @@ struct PickyMessagePresentationCopyTests {
         }
     }
 
+    // Pi's text for the Google AI Ultra plan ends in hints for its terminal (`/login`, a Gemini API key). The bubble
+    // says what to do in Picky instead, keeps the reset time Google sent, and does not offer to resend: the request
+    // reached Google.
+    @Test func googleAiUltraFailureShowsPickysSentenceWithTheResetTime() throws {
+        let json = #"""
+        {"id":"m-ultra","kind":"agent_error","createdAt":"2026-12-10T00:00:00.000Z","errorMessage":"429 Exhausted. Monthly Google AI Ultra allowance reached (resets in 12d 4h). Use a Gemini API key until then.","presentation":{"code":"googleAiUltraAllowanceReached","params":{"detail":"429 Exhausted. Monthly Google AI Ultra allowance reached (resets in 12d 4h). Use a Gemini API key until then."}}}
+        """#
+        let message = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionMessage.self, from: Data(json.utf8))
+        let notEligible = try JSONDecoder.pickyAgentProtocolDecoder().decode(
+            PickySessionMessage.self,
+            from: Data(#"{"id":"m-pro","kind":"agent_error","createdAt":"2026-12-10T00:00:00.000Z","errorMessage":"403","presentation":{"code":"googleAiUltraNotEligible","params":{"detail":"403 Your Google account does not have an eligible Google AI Ultra plan."}}}"#.utf8)
+        )
+
+        #expect(!PickyErrorBubbleView.resendsOriginalRequest(message))
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            let text = PickyErrorBubbleView(message: message, onRetry: {}).displayedErrorMessage ?? ""
+            #expect(text.hasPrefix(L10n.t("hud.message.googleAiUltra.allowanceReached")))
+            #expect(text.contains("12일 4시간"))
+            #expect(!text.contains("/login"))
+            #expect((PickyErrorBubbleView(message: notEligible, onRetry: {}).displayedErrorMessage ?? "").contains("Google AI Pro 요금제는 지원하지 않아요"))
+        }
+    }
+
     // A restart stopped the Pickle mid-work. The row says so in Picky's words and quotes what was
     // waiting in the queue, exactly as the user wrote it; without queued input it is one sentence.
     @Test func restartNoticeQuotesTheMessagesThatWereNotSent() throws {

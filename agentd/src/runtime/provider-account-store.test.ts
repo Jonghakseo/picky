@@ -54,6 +54,27 @@ describe("ProviderAccountStore", () => {
     expect(await store.list("openai-codex")).toEqual([]);
   });
 
+  // A Google sign-in whose userinfo lookup failed is stored without an identity, and no limits check names it later.
+  // Signing that account in again from its row, with Google answering this time, must refresh it, not add a twin.
+  it("refreshes the chosen account that was stored without an identity when its new sign-in has one", async () => {
+    await store.add("google-ai-ultra", oauth("expired"));
+
+    const again = await store.add("google-ai-ultra", oauth("fresh"), { identity: { identity: "sub-1", label: "me@example.com" }, replaceAccountId: "acct-1" });
+
+    expect(again).toEqual({ accountId: "acct-1", outcome: "refreshed" });
+    expect(await store.list("google-ai-ultra")).toEqual([{ id: "acct-1", label: "me@example.com", active: true }]);
+    expect((await credentials())["google-ai-ultra"]).toMatchObject({ access: "fresh" });
+  });
+
+  it("adds another account when the chosen one already belongs to someone else", async () => {
+    await store.add("google-ai-ultra", oauth("a"), { identity: { identity: "sub-a", label: "a@example.com" } });
+
+    const other = await store.add("google-ai-ultra", oauth("b"), { identity: { identity: "sub-b", label: "b@example.com" }, replaceAccountId: "acct-1" });
+
+    expect(other.outcome).toBe("added");
+    expect((await credentials())["google-ai-ultra"]).toMatchObject({ access: "a" });
+  });
+
   it("refreshes the stored account when the same account signs in again", async () => {
     await store.add("anthropic", oauth("token-a"), { identity: { identity: "a", label: "a@example.com" } });
     await store.add("anthropic", oauth("token-b"), { identity: { identity: "b", label: "b@example.com" } });

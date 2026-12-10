@@ -57,6 +57,11 @@ describe("picky account-switch", () => {
     const missing = await runFakeCli(registerAccountCommands, ["account-switch", "codex", "other"], { getPiOAuthStatus: status("acct-1") });
     expect(missing.failure?.code).toBe(1);
     expect(missing.failure?.message).toContain("openai-codex\tacct-2\tHome");
-    expect((await runFakeCli(registerAccountCommands, ["account-switch", "gemini", "x"], {})).failure?.code).toBe(64);
+    expect((await runFakeCli(registerAccountCommands, ["account-switch", "grok", "x"], {})).failure?.code).toBe(64);
+  });
+
+  it("switches the Google AI Ultra plan's accounts through its aliases", async () => {
+    const result = await runFakeCli(registerAccountCommands, ["account-switch", "gemini", "me@home"], { getPiOAuthStatus: status("acct-1"), switchPiOAuthAccount: status("acct-2") });
+    expect(result.frames.at(-1)).toEqual({ type: "switchPiOAuthAccount", providerId: "google-ai-ultra", accountId: "acct-2" });
   });
 });

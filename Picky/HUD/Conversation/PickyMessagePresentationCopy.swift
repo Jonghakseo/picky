@@ -123,6 +123,16 @@ extension PickySessionMessage {
     }
 }
 
+extension PickyMessagePresentationCode {
+    /// Failures the user fixes under Connected accounts, so the error offers to open it.
+    nonisolated var isFixedByConnectingAnAccount: Bool {
+        switch self {
+        case .providerAuthRequired, .googleAiUltraSignInRequired, .googleAiUltraNotEligible: true
+        default: false
+        }
+    }
+}
+
 extension PickyMessagePresentation {
     /// Picky's sentence for a main-agent reply it authored. Nil keeps the reply
     /// text: only codes the main agent can produce have a reply sentence.

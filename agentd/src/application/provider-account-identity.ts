@@ -8,7 +8,8 @@ export const GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/user
  * Asks who a fresh sign-in belongs to, so signing in to an account Picky already stores refreshes
  * that account instead of listing it twice. ChatGPT's access token says so itself; Claude's profile
  * and Google's userinfo have to be read. Resolves `undefined` when the provider does not answer: the
- * sign-in is then kept as an account of its own, and a later limits check names it.
+ * sign-in is then kept as an account of its own. A later limits check names a Claude account; Google has no
+ * limits check, so a Google account learns its identity when it is signed in again from its row.
  */
 export function createAccountIdentifier(options: { fetch?: UsageLimitsFetch; timeoutMs?: number } = {}) {
   const fetch = options.fetch ?? ((url, init) => globalThis.fetch(url, init));

@@ -107,7 +107,7 @@ export function registerAccountCommands(program: Command, deps: CliDeps): void {
 
   program
     .command("account-list")
-    .description("List the Claude and ChatGPT sign-ins Picky keeps, and which one of each is in use.")
+    .description("List the Claude, ChatGPT, and Google AI Ultra sign-ins Picky keeps, and which one of each is in use.")
     .option("--json", "Emit { schemaVersion: 1, providers: [{ provider, configured, accounts }] } to stdout")
     .addHelpText("after", `
 Output: "<provider>\\t<account id>\\t<name or label>", and "\\t(in use)" for the account in use.

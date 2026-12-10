@@ -110,6 +110,7 @@ struct PickySettingsOAuthProviderRow: View {
         let presentation = PickyOAuthAccountRowPresentation(
             account: account,
             limits: limits,
+            readsLimits: provider.usageProvider != nil,
             accountCount: accounts.count,
             isSwitching: controller.switchingAccountIDs[provider] != nil,
             isBusy: isBusy
@@ -152,7 +153,7 @@ struct PickySettingsOAuthProviderRow: View {
             .accessibilityLabel(Text(verbatim: L10n.t("settings.oauth.account.use.accessibility", name)))
             .accessibilityAddTraits(account.active ? .isSelected : [])
 
-            if presentation.needsLogin {
+            if presentation.showsSignInAgain {
                 PickyHubButton(title: "settings.oauth.account.signInAgain", role: .secondary, isEnabled: !isBusy) {
                     controller.signIn(provider: provider, accountID: account.id)
                 }
@@ -442,10 +443,14 @@ struct PickyOAuthAccountRowPresentation: Equatable {
     let showsChoice: Bool
     let showsInUse: Bool
     let needsLogin: Bool
+    /// The row's own sign-in-again button. Shown when the limits check found the sign-in expired, and always for a
+    /// provider Picky cannot check (the Google AI Ultra plan, whose sign-in Google ends every 7 days).
+    let showsSignInAgain: Bool
     let canSwitch: Bool
 
-    init(account: PickyPiOAuthAccount, limits: PickyUsageLimitsAccount?, accountCount: Int, isSwitching: Bool, isBusy: Bool) {
+    init(account: PickyPiOAuthAccount, limits: PickyUsageLimitsAccount?, readsLimits: Bool = true, accountCount: Int, isSwitching: Bool, isBusy: Bool) {
         needsLogin = limits?.needsLogin == true
+        showsSignInAgain = needsLogin || !readsLimits
         showsChoice = accountCount > 1
         showsInUse = account.active && accountCount > 1
         canSwitch = !account.active && !needsLogin && !isSwitching && !isBusy

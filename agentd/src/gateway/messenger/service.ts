@@ -5,7 +5,9 @@
  * Adding Slack means one more entry in `ADAPTER_FACTORIES` (and in the hub
  * protocol's channel list); nothing here changes per platform.
  */
-import type { HubRequest, MessengerApprovalResult, MessengerChannelStatus } from "../../remote/hub-protocol.js";
+import type { InboxItemSummary } from "../../domain/inbox.js";
+import type { Alarm } from "../../features/alarms/schema.js";
+import type { HubRequest, MessengerApprovalResult, MessengerChannelStatus, MessengerOwnerLinkAnswer } from "../../remote/hub-protocol.js";
 import type { PickyExtensionUiRequest } from "../../protocol.js";
 import type { RemoteRoom } from "../../remote/protocol.js";
 import type { AuditLog } from "../audit.js";
@@ -90,6 +92,10 @@ export class MessengerService {
     return this.channels.get(channel)?.approve(code) ?? "unavailable";
   }
 
+  async ownerLink(channel: MessengerChannelId): Promise<MessengerOwnerLinkAnswer> {
+    return this.channels.get(channel)?.ownerLink() ?? { unavailable: "notConnected" };
+  }
+
   async resetOwner(channel: MessengerChannelId): Promise<void> {
     await this.channels.get(channel)?.resetOwner();
   }
@@ -105,6 +111,14 @@ export class MessengerService {
 
   connectionChanged(connected: boolean): void {
     for (const channel of this.channels.values()) channel.connectionChanged(connected);
+  }
+
+  notifyInboxArrival(item: InboxItemSummary): void {
+    for (const channel of this.channels.values()) void channel.notifyInboxArrival(item);
+  }
+
+  notifyAlarms(alarms: readonly Alarm[]): void {
+    for (const channel of this.channels.values()) void channel.notifyAlarms(alarms);
   }
 
   notifyRoomEvents(events: readonly PushEvent[]): void {

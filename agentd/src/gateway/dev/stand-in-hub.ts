@@ -12,7 +12,7 @@
  */
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
-import { HUB_PROTOCOL_VERSION, type GatewayToHubMessage, type HubRequest, type MessengerChannelStatus } from "../../remote/hub-protocol.js";
+import { HUB_PROTOCOL_VERSION, type GatewayToHubMessage, type HubRequest, type MessengerChannelStatus, type MessengerOwnerLinkAnswer } from "../../remote/hub-protocol.js";
 import { DaemonLink } from "../daemon-link.js";
 import { randomId } from "../storage.js";
 import { HostControl, type DevHost } from "./host-process.js";
@@ -33,7 +33,7 @@ export interface StandInHubOptions {
    * Answers `main.*` requests instead of the daemon. The mock runtime has no main agent, so a test that needs the
    * main conversation to answer stands in for it here.
    */
-  mainRequests?: (request: Extract<HubRequest, { type: "main.send" | "main.abort" | "main.answer" }>) => Promise<unknown>;
+  mainRequests?: (request: Extract<HubRequest, { type: "main.send" | "main.abort" | "main.answer" | "main.new" }>) => Promise<unknown>;
 }
 
 const DICTATION_DEMO_TEXT = "받아쓰기 데모 문장이에요";
@@ -52,6 +52,7 @@ export class StandInHub {
   /** Every messenger status and approval result the gateway sent, oldest first. */
   readonly messengerStatuses: MessengerChannelStatus[] = [];
   readonly messengerApprovals: string[] = [];
+  private ownerLinkWaiters: Array<(answer: MessengerOwnerLinkAnswer) => void> = [];
 
   constructor(private readonly options: StandInHubOptions) {
     this.daemon = new DaemonLink(options.host.url, options.daemonToken, {
@@ -110,6 +111,18 @@ export class StandInHub {
 
   approveMessenger(code: string): void {
     this.send({ type: "hub.messenger.approve", channel: "telegram", code });
+  }
+
+  /** Like the Hub's "Connect in Telegram": resolves with the owner link, or why there is none. */
+  requestMessengerOwnerLink(): Promise<MessengerOwnerLinkAnswer> {
+    return new Promise((resolve) => {
+      this.ownerLinkWaiters.push(resolve);
+      this.send({ type: "hub.messenger.ownerLink", channel: "telegram" });
+    });
+  }
+
+  resetMessengerOwner(): void {
+    this.send({ type: "hub.messenger.resetOwner", channel: "telegram" });
   }
 
   /** Like "Open in browser" on the Mac: resolves with the one-time loopback link. */
@@ -233,6 +246,11 @@ export class StandInHub {
       this.messengerApprovals.push(message.result);
       return;
     }
+    if (message.type === "gateway.messenger.ownerLink") {
+      const { type: _type, channel: _channel, ...answer } = message;
+      this.ownerLinkWaiters.shift()?.(answer as MessengerOwnerLinkAnswer);
+      return;
+    }
     if (message.type !== "gateway.request") return;
     await this.answer(message.requestId, message.request);
   }
@@ -252,7 +270,7 @@ export class StandInHub {
   }
 
   private async run(request: HubRequest): Promise<unknown> {
-    if (this.options.mainRequests && (request.type === "main.send" || request.type === "main.abort" || request.type === "main.answer")) {
+    if (this.options.mainRequests && (request.type === "main.send" || request.type === "main.abort" || request.type === "main.answer" || request.type === "main.new")) {
       return this.options.mainRequests(request);
     }
     switch (request.type) {
@@ -266,6 +284,10 @@ export class StandInHub {
         return undefined;
       case "main.answer":
         await this.daemon.send({ type: "answerMainExtensionUi", requestId: request.requestId, value: request.value });
+        return undefined;
+      case "main.new":
+        // The app's New conversation control resets the main agent's session.
+        await this.daemon.send({ type: "resetMainAgent" });
         return undefined;
       case "dictation.transcribe":
         return { text: DICTATION_DEMO_TEXT };

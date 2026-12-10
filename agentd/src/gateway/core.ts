@@ -45,6 +45,8 @@ import type { CommandContext } from "./command-executor.js";
 import type { FileReferenceSource } from "./file-references.js";
 import { GATEWAY_LOOPBACK_HOST, type GatewayConfig } from "./config.js";
 import type { PushFetch } from "./push/sender.js";
+import type { InboxItemSummary } from "../domain/inbox.js";
+import type { Alarm } from "../features/alarms/schema.js";
 
 export const ROOM_REBUILD_DEBOUNCE_MS = 150;
 const SESSION_WAIT_POLL_MS = 100;
@@ -577,6 +579,11 @@ export class GatewayCore {
           logGateway("messenger owner reset failed", { channel, error: errorMessage(error) });
         });
       },
+      onMessengerOwnerLink: (channel: HubMessengerChannel) => {
+        void this.messenger.ownerLink(channel)
+          .then((answer) => this.hub.send({ type: "gateway.messenger.ownerLink", channel, ...answer }))
+          .catch((error: unknown) => logGateway("messenger owner link failed", { channel, error: errorMessage(error) }));
+      },
       onConnectionChange: (connected: boolean) => {
         this.messenger.connectionChanged(connected);
         this.broadcast({ type: "mac", mac: this.macState() });
@@ -615,6 +622,8 @@ export class GatewayCore {
       },
       onSessionsChanged: () => this.scheduleRoomRebuild(),
       onMainEvent: (event: { type: string; [key: string]: unknown }) => this.handleMainEvent(event),
+      onInboxArrival: (item: InboxItemSummary) => this.messenger.notifyInboxArrival(item),
+      onAlarms: (alarms: readonly Alarm[]) => this.messenger.notifyAlarms(alarms),
       onAutoRetry: (sessionId: string, retry: RemoteAutoRetry | undefined) => {
         for (const client of this.clients) {
           if (client.openRooms.has(sessionId)) client.send({ type: "session.autoRetry", sessionId, ...(retry ? { retry } : {}) });

@@ -34,6 +34,8 @@ protocol PickyRemoteMainAgentActions: AnyObject {
     func submitMainFromRemote(text: String, contextId: String?) async throws
     func abortMainFromRemote() async throws
     func answerMainQuestionFromRemote(requestID: String, value: JSONValue) async throws
+    /// The app's New conversation control, for a messenger's `/new`. Throws when none was started.
+    func startNewMainConversationFromRemote() async throws
 }
 
 @MainActor
@@ -83,6 +85,9 @@ final class PickyRemoteHubRequestHandler {
             return nil
         case .mainAnswer(let requestId, let value):
             try await requireMainAgent().answerMainQuestionFromRemote(requestID: requestId, value: value)
+            return nil
+        case .mainNew:
+            try await requireMainAgent().startNewMainConversationFromRemote()
             return nil
         case .dictationTranscribe(let filePath, let mime):
             guard let dictation else {

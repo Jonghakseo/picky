@@ -1,5 +1,5 @@
-import { INBOX_CAPABILITY, INBOX_COMMAND_TYPES, InboxCommandSchema, type InboxCommand, type InboxSource } from "./inbox-protocol.js";
-import { InboxError, type InboxClient, type InboxService } from "./inbox-service.js";
+import { INBOX_ARRIVALS_CAPABILITY, INBOX_CAPABILITY, INBOX_COMMAND_TYPES, InboxCommandSchema, type InboxCommand, type InboxSource } from "./inbox-protocol.js";
+import { InboxError, type InboxArrivalObserver, type InboxClient, type InboxService } from "./inbox-service.js";
 import type { HostProtocol } from "./session-relay.js";
 
 type Frame = Record<string, unknown>;
@@ -20,27 +20,43 @@ export interface RelayInboxPort {
 /**
  * One session connection's side of the Host's mailbox (docs/inbox-plan.md). Any client may send the inbox commands (the CLI
  * connects once without registering) and is answered with `inboxCommandResult` and then the ack, alone. Registering `inbox` only
- * subscribes the client to the snapshot and arrivals, so the Host protocol entry lists no command types.
+ * subscribes the client to the snapshot and arrivals, so the Host protocol entry lists no command types. Registering
+ * `inboxArrivals` subscribes it to live arrivals only (the gateway's messenger notifications).
  */
 export class RelayInbox {
-  readonly hostProtocol: HostProtocol;
+  /** `inbox`, then `inboxArrivals`. */
+  readonly hostProtocols: readonly HostProtocol[];
   private readonly client: InboxClient;
+  private readonly observer: InboxArrivalObserver;
 
   constructor(private readonly inbox: InboxService, private readonly port: RelayInboxPort) {
     this.client = {
       sendInboxSnapshot: (snapshot) => port.send({ type: "inboxSnapshot", ...snapshot }),
       sendInboxArrival: (item) => port.send({ type: "inboxItemArrived", item }),
     };
-    this.hostProtocol = {
-      capability: INBOX_CAPABILITY,
-      types: new Set<string>(),
-      notRegisteredCode: "inboxNotRegistered",
-      schema: InboxCommandSchema,
-      served: true,
-      attach: () => inbox.attach(this.client),
-      detach: () => inbox.detach(this.client),
-      handle: () => undefined,
-    };
+    this.observer = { sendInboxArrival: (item) => port.send({ type: "inboxItemArrived", item }) };
+    this.hostProtocols = [
+      {
+        capability: INBOX_CAPABILITY,
+        types: new Set<string>(),
+        notRegisteredCode: "inboxNotRegistered",
+        schema: InboxCommandSchema,
+        served: true,
+        attach: () => inbox.attach(this.client),
+        detach: () => inbox.detach(this.client),
+        handle: () => undefined,
+      },
+      {
+        capability: INBOX_ARRIVALS_CAPABILITY,
+        types: new Set<string>(),
+        notRegisteredCode: "inboxNotRegistered",
+        schema: InboxCommandSchema,
+        served: true,
+        attach: () => inbox.observe(this.observer),
+        detach: () => inbox.unobserve(this.observer),
+        handle: () => undefined,
+      },
+    ];
   }
 
   /** Takes an inbox command and answers it; returns false for any other frame. */

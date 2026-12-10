@@ -1,0 +1,8 @@
+{
+  "type": "gateway.messenger.ownerLink",
+  "channel": "telegram",
+  "link": {
+    "url": "https://t.me/my_picky_bot?start=pk_Q2xK9vR3mT7wZ1aB4cD6eF8gH0jL2nP5",
+    "expiresAt": "2026-12-10T09:32:00.000Z"
+  }
+}

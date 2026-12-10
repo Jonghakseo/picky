@@ -43,12 +43,70 @@ struct PickyHUDNoticePanelsTests {
         ).isEmpty)
     }
 
-    @Test func errorToastPrefersThePointerDisplayThenTheFirstNoticeDisplay() {
-        #expect(PickyHUDNoticeDisplayPolicy.errorToastDisplay(preferredDisplayID: right, noticeDisplays: [left, right]) == right)
-        #expect(PickyHUDNoticeDisplayPolicy.errorToastDisplay(preferredDisplayID: 99, noticeDisplays: [left, right]) == left)
-        #expect(PickyHUDNoticeDisplayPolicy.errorToastDisplay(preferredDisplayID: nil, noticeDisplays: [right]) == right)
-        #expect(PickyHUDNoticeDisplayPolicy.errorToastDisplay(preferredDisplayID: left, noticeDisplays: []) == nil)
+    @Test func cardPrefersTheUsersDisplayThenTheFirstNoticeDisplay() {
+        #expect(PickyHUDNoticeDisplayPolicy.cardDisplay(preferredDisplayID: right, noticeDisplays: [left, right]) == right)
+        #expect(PickyHUDNoticeDisplayPolicy.cardDisplay(preferredDisplayID: 99, noticeDisplays: [left, right]) == left)
+        #expect(PickyHUDNoticeDisplayPolicy.cardDisplay(preferredDisplayID: nil, noticeDisplays: [right]) == right)
+        #expect(PickyHUDNoticeDisplayPolicy.cardDisplay(preferredDisplayID: left, noticeDisplays: []) == nil)
     }
+
+    @Test func cardOnScreenStaysOnItsDisplayUntilThatDisplayStopsCarryingNotices() {
+        #expect(PickyHUDNoticeDisplayPolicy.cardDisplay(current: right, preferredDisplayID: left, noticeDisplays: [left, right]) == right)
+        #expect(PickyHUDNoticeDisplayPolicy.cardDisplay(current: right, preferredDisplayID: left, noticeDisplays: [left]) == left)
+        #expect(PickyHUDNoticeDisplayPolicy.cardDisplay(current: 99, preferredDisplayID: nil, noticeDisplays: [left, right]) == left)
+    }
+
+    /// Regression (2026-12-10): with several displays the Vault countdown card always opened on the display with the lowest id
+    /// (the built-in one), not where the user was, and the countdown ran out unseen.
+    @Test func vaultCardOpensOnThePointerDisplayAndDoesNotFollowThePointer() {
+        let third: CGDirectDisplayID = 3
+        var pointer: CGDirectDisplayID? = right
+        var docks: Set<CGDirectDisplayID> = [left, right, third]
+        let controller = PickyHUDNoticePanelsController(environment: .init(
+            makeHostingView: { NSHostingView(rootView: $0) },
+            isDockVisible: { docks.contains($0) },
+            // No screen: the panel is chosen but never put on the developer's desktop.
+            screen: { _ in nil },
+            hudDisplayIDs: { [left, right, third] },
+            pointerDisplayID: { pointer },
+            onHealthAction: { _ in },
+            onShowHealthDetails: {}
+        ))
+        defer { controller.tearDown() }
+        let now = Date()
+        func notice(_ id: String) -> PickyVaultNotice {
+            PickyVaultNotice(
+                id: id, itemId: "a", itemName: "API", requester: PickyVaultRequester(kind: .main, sessionId: "picky"),
+                route: .browser, target: "api.example.com", secrets: ["token"],
+                startedAt: now, firesAt: now.addingTimeInterval(5)
+            )
+        }
+
+        controller.setVaultNotices([notice("1")], onAction: { _, _ in })
+        #expect(controller.vaultNoticeDisplayID == right)
+
+        // The user moves to another display while the card counts down: it stays where it opened.
+        pointer = third
+        controller.setVaultNotices([notice("1"), notice("2")], onAction: { _, _ in })
+        #expect(controller.vaultNoticeDisplayID == right)
+        controller.setVaultNotices([notice("1"), notice("2")], resolutions: ["1": .resolving], onAction: { _, _ in })
+        #expect(controller.vaultNoticeDisplayID == right)
+        controller.sync()
+        #expect(controller.vaultNoticeDisplayID == right)
+
+        // Its display stops carrying notices: the card goes to where the user is.
+        docks.remove(right)
+        controller.sync()
+        #expect(controller.vaultNoticeDisplayID == third)
+
+        // Once every card is gone, the next one opens where the pointer is again.
+        controller.setVaultNotices([], onAction: { _, _ in })
+        #expect(controller.vaultNoticeDisplayID == nil)
+        pointer = left
+        controller.setVaultNotices([notice("3")], onAction: { _, _ in })
+        #expect(controller.vaultNoticeDisplayID == left)
+    }
+
 
     /// Regression: the persistent panel swallowed clicks over its whole frame,
     /// including the transparent inset around the chrome, until it was dismissed.

@@ -68,10 +68,20 @@ export class MessengerStore {
     await this.save();
   }
 
+  /**
+   * An approval that could not be written is taken back, so the account is not an owner this process alone believes in.
+   * A removal stays in effect even when its write fails: denying now is the safe side.
+   */
   async setOwner(owner: MessengerOwner | undefined): Promise<void> {
-    const { owner: _previous, ...rest } = this.record;
-    this.record = owner ? { ...rest, owner } : rest;
-    await this.save();
+    const { owner: previous, ...rest } = this.record;
+    const next: MessengerChannelRecord = owner ? { ...rest, owner } : rest;
+    this.record = next;
+    try {
+      await this.save();
+    } catch (error) {
+      if (owner && this.record === next) this.record = previous ? { ...rest, owner: previous } : rest;
+      throw error;
+    }
   }
 
   /** Writes are serialized so a cursor save cannot overtake an owner save. */

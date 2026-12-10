@@ -1,5 +1,5 @@
-// review-window: the review window over a Pickle's uncommitted work with line comments, then the confirmation that sends
-// them as one follow-up. The window is the production `PickyReviewWindowView` reading a fixed diff through the loader
+// review-window: the review window over a Pickle's uncommitted work with line comments, then the confirmation where the
+// overall comment is written and everything is sent as one follow-up. The window is the production `PickyReviewWindowView` reading a fixed diff through the loader
 // protocol the Host answers in the app; its native send sheet cannot render offscreen, so the production sheet content is
 // drawn in a sheet frame at the top of the window.
 import AppKit
@@ -114,6 +114,9 @@ extension AdvancedGuides {
             store.submitDraft(text: comment.text)
         }
         guard store.pendingCommentCount == reviewComments.count else { throw StageError.bitmap("review comments were not added") }
+        // The overall comment is written in the send sheet; the bar under the viewer counts it in its summary.
+        store.overallComment = tr("테스트는 모두 통과했어요. 상수 이름만 한 번 더 확인해 주세요.",
+                                  "The tests pass. Just double-check the constant names.")
         reviewStore = store
         let title = L10n.t("hud.review.window.title", tr("로그인 테스트 수정", "Fix login tests"))
         // 30pt around the window keeps its shadow in the layer.
@@ -122,7 +125,8 @@ extension AdvancedGuides {
                 .padding(30)
         }
         // The send sheet: the production content on a sheet's surface, as macOS draws it below the title bar.
-        try StageLayers.render("ar-review-sheet", pad: 30) {
+        // Settled, so the overall comment's box (a text view) has measured its lines.
+        try StageLayers.render("ar-review-sheet", pad: 30, settle: true) {
             PickyReviewSendSheet(store: store, isPresented: .constant(true))
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Colors.surface1))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(DS.Colors.borderStrong, lineWidth: 1))
@@ -170,8 +174,8 @@ extension AdvancedGuides {
         var s = DesktopState()
         s.showBrowser = false
         s.mascot = nil
-        // The sheet's send button, measured on the rendered sheet.
-        s.cursor = CGPoint(x: 1000, y: 444)
+        // The lower right of the sheet's send button, measured on the rendered sheet, so the pointer leaves its label readable.
+        s.cursor = CGPoint(x: 1050, y: 549)
         s.windows = [StageOverlay(name: "ar-review", origin: CGPoint(x: reviewOrigin.x - 30, y: reviewOrigin.y - 30))]
         let sheet = StageLayers.load("ar-review-sheet")
         s.aboveHUD = [StageOverlay(name: "ar-review-sheet",

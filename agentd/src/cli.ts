@@ -18,6 +18,7 @@ import { registerPickleShowCommands } from "./cli/pickle-show-cli.js";
 import { registerModelCommands } from "./cli/model-cli.js";
 import { registerAccountCommands } from "./cli/account-cli.js";
 import { registerMainCommands } from "./cli/main-cli.js";
+import { registerMessengerCommands } from "./cli/messenger-cli.js";
 import { registerStatusCommand } from "./cli/status-cli.js";
 import { registerMcpCommands } from "./cli/mcp-cli.js";
 import { registerAlarmCommands } from "./cli/alarm-cli.js";
@@ -906,6 +907,7 @@ registerPickleShowCommands(program, cliDeps);
 registerModelCommands(program, cliDeps);
 registerAccountCommands(program, cliDeps);
 registerMainCommands(program, cliDeps);
+registerMessengerCommands(program, cliDeps);
 registerStatusCommand(program, cliDeps);
 
 /** The text of `submit`: its argument, or standard input with --stdin. */

@@ -725,7 +725,8 @@ private extension PickyEventEnvelope {
         case .feedbackSubmissionRequested(let request):
             return "type=feedbackSubmissionRequested id=\(id) request=\(request.requestId) category=\(request.category.rawValue) messageChars=\(request.message.count) attachments=\(request.attachmentPaths.count)"
         case .appControlRequested(let request):
-            return "type=appControlRequested id=\(id) request=\(request.requestId) action=\(request.action.rawValue) targetChars=\(request.target?.count ?? 0)"
+            // Never the messenger token: only which channel and where the token comes from.
+            return "type=appControlRequested id=\(id) request=\(request.requestId) action=\(request.action.rawValue) targetChars=\(request.target?.count ?? 0) messenger=\(request.messenger?.channel ?? "-") token=\(request.messenger?.token != nil ? "given" : request.messenger?.tokenFromClipboard == true ? "clipboard" : "-")"
         case .pickySettingsRequested(let request):
             return "type=pickySettingsRequested id=\(id) request=\(request.requestId) action=\(request.action.rawValue) key=\(request.key ?? "none")"
         case .deviceControlSignal(.cancelled(let requestID)):

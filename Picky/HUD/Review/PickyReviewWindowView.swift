@@ -685,28 +685,58 @@ struct PickyReviewSendBar: View {
     let onSend: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-            HStack(spacing: DS.Spacing.space2) {
-                Label(store.sendSummary, systemImage: "text.bubble")
-                    .font(PickyHUDTypography.supportingMedium)
-                    .foregroundColor(DS.Colors.textSecondary)
+        let presentation = PickyReviewSendBarPresentation.make(
+            pendingCount: store.pendingCommentCount,
+            hasOverallComment: store.hasOverallComment,
+            sendState: store.sendState
+        )
+        HStack(spacing: DS.Spacing.space3) {
+            status(presentation.status)
+            Spacer(minLength: DS.Spacing.space3)
+            switch presentation.action {
+            case .send(let isEnabled):
+                PickyReviewSendButton(isEnabled: isEnabled, action: onSend)
+            case .writeOverallComment:
+                // Nothing to send yet: no switched-off button, only a quiet way to write an overall comment.
+                Button(L10n.t("hud.review.send.overallOnly"), action: onSend)
+                    .buttonStyle(PickyReviewTextButtonStyle(color: DS.Colors.textSecondary))
                     .fixedSize()
-                PickyReviewFilterField(text: $store.overallComment, placeholderKey: "hud.review.overall.placeholder", systemImage: nil)
-                PickyReviewSendButton(isEnabled: store.canSend, action: onSend)
-            }
-            if case .failed(let message) = store.sendState {
-                Text(L10n.t("hud.review.send.failed", message))
-                    .font(PickyHUDTypography.meta)
-                    .foregroundColor(DS.Colors.destructiveText)
-            } else {
-                Text(L10n.t("hud.review.hint"))
-                    .font(PickyHUDTypography.meta)
-                    .foregroundColor(DS.Colors.textTertiary)
+                    .keyboardShortcut(.return, modifiers: [.command, .shift])
+                    .help(L10n.t("hud.review.send.help"))
             }
         }
+        .frame(height: PickyComposerToolbarMetrics.controlSize)
         .padding(.horizontal, DS.Spacing.space4)
         .padding(.vertical, DS.Spacing.space2)
         .background(DS.Colors.surface1)
+    }
+
+    @ViewBuilder
+    private func status(_ status: PickyReviewSendBarPresentation.Status) -> some View {
+        switch status {
+        case .hint:
+            Label(L10n.t("hud.review.hint"), systemImage: "text.bubble")
+                .font(PickyHUDTypography.supporting)
+                .foregroundColor(DS.Colors.textTertiary)
+                .lineLimit(1)
+                // Cut in a narrow window; the whole sentence is the only how-to for commenting.
+                .help(L10n.t("hud.review.hint"))
+        case .summary(let summary):
+            Label(summary, systemImage: "text.bubble")
+                .font(PickyHUDTypography.supportingMedium)
+                .foregroundColor(DS.Colors.textSecondary)
+                .lineLimit(1)
+        case .failed(let message):
+            // The sheet may have been closed while the send was on its way, so the failure stays here until the next send
+            // or until nothing is left to send.
+            let text = L10n.t("hud.review.send.failed", message)
+            Label(text, systemImage: "exclamationmark.circle")
+                .font(PickyHUDTypography.supportingMedium)
+                .foregroundColor(DS.Colors.destructiveText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(text)
+        }
     }
 }
 
@@ -743,14 +773,25 @@ struct PickyReviewSendButton: View {
 struct PickyReviewSendSheet: View {
     @ObservedObject var store: PickyReviewStore
     @Binding var isPresented: Bool
+    /// The overall note as typed here; the store gets it a moment later, so typing redraws only this sheet.
+    @StateObject private var note: PickyReviewOverallNoteEditor
     @State private var showsMessage = false
+    @State private var isNoteFocused = false
+    @State private var focusesNote = false
 
     /// Rows that fit without scrolling; more scroll inside a fixed height.
     private static let rowsWithoutScrolling = 4
     private static let listHeight: CGFloat = 260
+    /// The note box is three lines tall and grows to eight before it scrolls.
+    private static let noteLines = 3...8
+
+    init(store: PickyReviewStore, isPresented: Binding<Bool>) {
+        self.store = store
+        _isPresented = isPresented
+        _note = StateObject(wrappedValue: PickyReviewOverallNoteEditor(store: store))
+    }
 
     var body: some View {
-        let message = store.pendingMessage() ?? ""
         let pending = store.pendingComments
         VStack(alignment: .leading, spacing: DS.Spacing.space3) {
             Text(L10n.t("hud.review.send.confirm.title"))
@@ -776,21 +817,16 @@ struct PickyReviewSendSheet: View {
                 }
                 .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface2))
             }
-            if store.hasOverallComment {
-                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-                    Text(L10n.t("hud.review.send.confirm.overallHeading"))
-                        .font(PickyHUDTypography.labelSemibold)
-                        .foregroundColor(DS.Colors.textSecondary)
-                    Text(store.overallComment.trimmingCharacters(in: .whitespacesAndNewlines))
-                        .font(PickyHUDTypography.supporting)
-                        .foregroundColor(DS.Colors.textPrimary)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            Text(L10n.t("hud.review.send.confirm.overallHeading"))
+                .font(PickyHUDTypography.labelSemibold)
+                .foregroundColor(DS.Colors.textSecondary)
+            // Locked while a send is on its way: words added then would stay pending with the sent ones and go out twice.
+            noteEditor
+                .disabled(store.sendState == .sending)
             DisclosureGroup(isExpanded: $showsMessage) {
                 ScrollView {
-                    Text(message)
+                    // Built only while open: the message follows the note as it is typed.
+                    Text(showsMessage ? note.message ?? "" : "")
                         .font(PickyHUDTypography.supportingMonospaced)
                         .foregroundColor(DS.Colors.textBody)
                         .textSelection(.enabled)
@@ -814,18 +850,49 @@ struct PickyReviewSendSheet: View {
                 Spacer()
                 Button(L10n.t("hud.review.draft.cancel")) { isPresented = false }
                     .keyboardShortcut(.cancelAction)
-                Button(confirmTitle) {
-                    Task {
-                        await store.send()
-                        if store.sendState == .idle { isPresented = false }
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!store.canSend)
+                Button(confirmTitle, action: send)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!note.canSend)
             }
         }
         .padding(DS.Spacing.space5)
         .frame(width: 560)
+        .onAppear {
+            // Opened to write an overall comment: start in the box.
+            if pending.isEmpty { focusesNote = true }
+        }
+        .onDisappear { note.push() }
+    }
+
+    /// Return starts a line and Command-Return sends, as in the comment editor of the diff; Escape closes the sheet. While an
+    /// input method composes, the keys only commit.
+    private var noteEditor: some View {
+        let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
+        return PickyGrowingTextEditor(
+            text: $note.text,
+            lines: Self.noteLines,
+            fontSize: PickyHUDTypography.Size.supporting,
+            textColor: store.sendState == .sending ? DS.Colors.textSecondary : DS.Colors.textPrimary,
+            placeholderColor: DS.Colors.textTertiary,
+            accessibilityLabel: L10n.t("hud.review.send.confirm.overallHeading"),
+            isFocused: $isNoteFocused,
+            focusRequest: $focusesNote,
+            onSubmit: { if note.canSend { send() } },
+            onCancel: { isPresented = false },
+            returnStartsLine: true
+        )
+        .padding(DS.Spacing.space2)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(shape.fill(DS.Colors.surface2))
+        // Locked while sending: no focus ring, and dimmer text, so the box does not look ready for typing.
+        .overlay(shape.stroke(isNoteFocused && store.sendState != .sending ? DS.Colors.accent : DS.Colors.borderSubtle))
+    }
+
+    private func send() {
+        Task {
+            await note.send()
+            if store.sendState == .idle { isPresented = false }
+        }
     }
 
     private var confirmTitle: String {

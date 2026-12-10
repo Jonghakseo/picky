@@ -1113,6 +1113,132 @@ struct PickyReviewStoreTests {
         }
     }
 
+    // MARK: The overall note in the send sheet
+
+    /// The overall note is written in the send sheet. What is typed there is in the message at once, reaches the saved draft
+    /// when the sheet closes, survives a restart, comes back when the sheet opens again, and is gone from both after delivery.
+    @Test func anOverallNoteWrittenInTheSendSheetIsSentSavedAndClearedAfterDelivery() async throws {
+        let suiteName = "PickyReviewDraftTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let persistence = PickyReviewDraftPersistence.userDefaults(defaults)
+        let sent = SentMessages()
+        func store() -> PickyReviewStore {
+            PickyReviewStore(
+                context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { sent.append($0) }),
+                loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+                draftPersistence: persistence
+            )
+        }
+
+        let first = store()
+        await first.open(.changes(.uncommitted)).value
+        let sheet = PickyReviewOverallNoteEditor(store: first)
+        #expect(!sheet.canSend)
+
+        sheet.text = "Ship it\nafter the tests pass"
+        #expect(sheet.canSend)
+        #expect(sheet.message?.contains("Ship it\nafter the tests pass") == true)
+        // Keystrokes stay in the sheet; the window behind it does not redraw for each one.
+        #expect(first.overallComment.isEmpty)
+
+        sheet.push() // the sheet closes
+        #expect(first.overallComment == "Ship it\nafter the tests pass")
+        first.flushDraft() // quit
+        #expect(persistence.load("pickle")?.overallComment == "Ship it\nafter the tests pass")
+
+        let afterRestart = store()
+        await afterRestart.open(.changes(.uncommitted)).value
+        let reopened = PickyReviewOverallNoteEditor(store: afterRestart)
+        #expect(reopened.text == "Ship it\nafter the tests pass")
+
+        await reopened.send()
+
+        #expect(sent.messages.count == 1)
+        #expect(sent.messages.first?.contains("Ship it\nafter the tests pass") == true)
+        #expect(reopened.text.isEmpty)
+        #expect(afterRestart.overallComment.isEmpty)
+        #expect(persistence.load("pickle") == nil)
+    }
+
+    /// The sheet locks its box while a send is on its way, but the note can still change under it (the sheet closed with
+    /// typing not yet pushed). The delivered note clears; words that are newer than the send stay in the box and pending.
+    @Test func typingInTheSheetDuringASendStaysPendingWhenTheSentNoteIsCleared() async throws {
+        let gate = GatedSender()
+        let store = makeStore(
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            send: { await gate.send($0) }
+        )
+        await store.open(.changes(.uncommitted)).value
+        let sheet = PickyReviewOverallNoteEditor(store: store)
+        sheet.text = "First thought"
+
+        let sending = Task { await sheet.send() }
+        try await waitUntil { gate.isWaiting }
+        #expect(!sheet.canSend)
+        sheet.text = "First thought, and a second"
+        gate.finish()
+        await sending.value
+
+        #expect(gate.messages.first?.contains("First thought") == true)
+        #expect(gate.messages.first?.contains("a second") == false)
+        #expect(sheet.text == "First thought, and a second")
+        sheet.push()
+        #expect(store.overallComment == "First thought, and a second")
+        #expect(store.canSend)
+    }
+
+    /// Quitting right after typing in the open sheet saves what was typed, though it had not reached the store yet. A
+    /// deleted Pickle's sheet, closing after the review was discarded, saves nothing.
+    @Test func quittingWithTheSheetOpenSavesItsTypingAndADiscardedReviewStaysGone() async throws {
+        let suiteName = "PickyReviewDraftTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let persistence = PickyReviewDraftPersistence.userDefaults(defaults)
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            draftPersistence: persistence
+        )
+        await store.open(.changes(.uncommitted)).value
+        let sheet = PickyReviewOverallNoteEditor(store: store)
+
+        sheet.text = "Typed just before quitting"
+        store.flushDraft() // quit
+        #expect(persistence.load("pickle")?.overallComment == "Typed just before quitting")
+
+        sheet.text = "Typed while the Pickle was deleted"
+        store.discardDraft() // the Pickle is deleted
+        sheet.push() // then its window and sheet close
+        store.flushDraft()
+        try await Task.sleep(for: PickyReviewStore.draftSaveDelay + .milliseconds(200))
+        #expect(persistence.load("pickle") == nil)
+    }
+
+    /// A failed send is about what it carried. Once the reviewer deletes all of it, a new comment is shown as pending
+    /// instead of under the old failure.
+    @Test func deletingEverythingAFailedSendCarriedForgetsTheFailure() async throws {
+        let store = makeStore(
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            send: { _ in throw FakeSendError.offline }
+        )
+        await store.open(.changes(.uncommitted)).value
+        let anchor = PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 1, endLine: 1)
+        store.beginDraft(anchor: anchor, excerpt: "new", origin: .changes)
+        store.submitDraft(text: "Please rename")
+        await store.send()
+        if case .failed = store.sendState {} else { Issue.record("expected a failed send state") }
+
+        store.deleteComment(id: try #require(store.comments.first).id)
+        store.beginDraft(anchor: anchor, excerpt: "new", origin: .changes)
+        store.submitDraft(text: "A new thought")
+
+        #expect(store.sendState == .idle)
+        #expect(PickyReviewSendBarPresentation.make(pendingCount: store.pendingCommentCount, hasOverallComment: store.hasOverallComment,
+                                                    sendState: store.sendState)
+            == PickyReviewSendBarPresentation(status: .summary(L10n.t("hud.review.send.summary.comments", Int64(1))), action: .send(isEnabled: true)))
+    }
+
     // MARK: Sending while writing
 
     @Test func aSendCountsOnlyWhatItCarriedWhileTheReviewerKeepsWriting() async throws {

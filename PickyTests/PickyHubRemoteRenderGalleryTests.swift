@@ -6,7 +6,8 @@
 //  (`PickyHubRemoteAccessSection`: the overall line, the Web part, and the
 //  Messengers part with the Telegram row) in each Telegram state the Hub shows
 //  (docs/remote-messenger-plan.md "Hub에 보이는 상태"): off, token required,
-//  waiting for an account, connected, and failed. Light and dark.
+//  waiting for an account (before and after an owner link with its QR code),
+//  connected, and failed. Light and dark.
 //
 //  Writes PNGs only when `PICKY_REMOTE_GALLERY_OUTPUT` names an output directory,
 //  e.g. `TEST_RUNNER_PICKY_REMOTE_GALLERY_OUTPUT=/private/tmp/remote-gallery xcodebuild test
@@ -32,6 +33,7 @@ struct PickyHubRemoteRenderGalleryTests {
         var token = true
         var status: PickyRemoteMessengerStatus?
         var approval: PickyRemoteMessengerApprovalResult?
+        var ownerLink: PickyRemoteMessengerOwnerLink?
     }
 
     private static let bot = PickyRemoteMessengerPerson(name: "Picky Bot", username: "my_picky_bot")
@@ -48,6 +50,16 @@ struct PickyHubRemoteRenderGalleryTests {
                     candidates: [PickyRemoteMessengerCandidate(name: "종학", username: "jong", expiresAt: expires)], failure: nil
                 ),
                 approval: .wrongCode
+            ),
+            Scene(
+                name: "awaiting-owner-link",
+                status: PickyRemoteMessengerStatus(
+                    channel: .telegram, state: .awaitingOwner, account: bot, owner: nil, candidates: [], failure: nil
+                ),
+                ownerLink: PickyRemoteMessengerOwnerLink(
+                    url: "https://t.me/my_picky_bot?start=pk_Q2xK9vR3mT7wZ1aB4cD6eF8gH0jL2nP5",
+                    expiresAt: Date().addingTimeInterval(600)
+                )
             ),
             Scene(
                 name: "connected",
@@ -83,9 +95,12 @@ struct PickyHubRemoteRenderGalleryTests {
             )
         }
         #expect(lines == [
-            .off, .tokenRequired, .awaitingOwner(bot: "@my_picky_bot"), .connected(owner: "@jong"),
+            .off, .tokenRequired, .awaitingOwner(bot: "@my_picky_bot"), .awaitingOwner(bot: "@my_picky_bot"), .connected(owner: "@jong"),
             .failed(.unauthorized), .reconnecting(.rateLimited),
         ])
+        // Before there is a bot the row says Picky can set it up; after, it offers the owner link.
+        #expect(lines.map(\.suggestsAskingPicky) == [true, true, false, false, false, false, false])
+        #expect(lines.map(\.acceptsConnectionCode) == [false, false, true, true, false, false, false])
     }
 
     @Test func writesRemoteGalleryWhenOutputDirectoryIsRequested() throws {
@@ -128,6 +143,10 @@ struct PickyHubRemoteRenderGalleryTests {
         )
         if let status = scene.status { transport.deliver(.messengerStatus(status)) }
         if let approval = scene.approval { transport.deliver(.messengerApproval(channel: .telegram, result: approval)) }
+        if let link = scene.ownerLink {
+            controller.requestTelegramOwnerLink()
+            transport.deliver(.messengerOwnerLink(channel: .telegram, answer: .link(link)))
+        }
         let store = PickySettingsStore(appSupportRoot: root)
         let viewModel = PickySettingsViewModel(store: store)
         viewModel.settings.remoteAccess = settings

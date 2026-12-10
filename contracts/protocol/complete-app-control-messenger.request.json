@@ -1,0 +1,20 @@
+{
+  "id": "cmd-complete-app-control-messenger",
+  "protocolVersion": "2026-08-25",
+  "type": "completeAppControl",
+  "requestId": "app-control-7",
+  "messenger": {
+    "channel": "telegram",
+    "enabled": true,
+    "tokenSaved": true,
+    "state": "awaitingOwner",
+    "account": {
+      "name": "Picky Bot",
+      "username": "my_picky_bot"
+    },
+    "ownerLink": {
+      "expiresAt": "2026-12-10T09:32:00.000Z",
+      "openedOnMac": false
+    }
+  }
+}

@@ -14,10 +14,17 @@ import { isoTimestamp } from "../protocol-base.js";
  */
 const AnyVersionCommandSchema = z.object({ id: z.string(), protocolVersion: z.string() });
 
+/**
+ * `runId`, optional on `stopHost` and `retireHost`: the Host run (`hostStatus.runId`, `hostRunId` in the connection file) the sender
+ * means. A Host of another run refuses with `hostRunMismatch`, so a stop meant for a Host that has since restarted does not stop its
+ * successor.
+ */
+const TargetRunSchema = z.string().min(1).optional();
+
 export const HostLifecycleCommandSchema = z.discriminatedUnion("type", [
   AnyVersionCommandSchema.extend({ type: z.literal("hostStatus") }),
-  AnyVersionCommandSchema.extend({ type: z.literal("stopHost") }),
-  AnyVersionCommandSchema.extend({ type: z.literal("retireHost"), when: z.enum(["idle", "now"]) }),
+  AnyVersionCommandSchema.extend({ type: z.literal("stopHost"), runId: TargetRunSchema }),
+  AnyVersionCommandSchema.extend({ type: z.literal("retireHost"), when: z.enum(["idle", "now"]), runId: TargetRunSchema }),
 ]);
 export type HostLifecycleCommand = z.infer<typeof HostLifecycleCommandSchema>;
 
@@ -25,11 +32,18 @@ export type HostLifecycleCommand = z.infer<typeof HostLifecycleCommandSchema>;
 export const HOST_RETIRE_EXIT_CODE = 75;
 
 export const HostWorkSchema = z.object({
-  /** Pickles whose child runs a turn or has one queued, as their stored session says (`running` or `queued`). */
+  /**
+   * Pickles at work: a child whose stored session runs a turn or has one queued (`running`, `queued`; one waiting for the user's answer
+   * is not counted), and a child the Host is still starting (a creation or a wake it has not answered yet).
+   */
   runningPickles: z.number().int().nonnegative(),
   /** The main agent is in a turn. False when the primary did not answer in time. */
   mainTurnRunning: z.boolean(),
-  /** The main agent's Tasks that have not ended. 0 when the primary did not answer in time. */
+  /**
+   * The main agent's Tasks that have not ended, plus the requests the Host handed to the primary and still waits on (a meeting summary,
+   * a briefing, a virtual meeting reply). The primary's Tasks count as 0 when it did not answer in time. Scheduled-job runs are not
+   * counted yet (U4).
+   */
   runningTasks: z.number().int().nonnegative(),
 });
 export type HostWork = z.infer<typeof HostWorkSchema>;

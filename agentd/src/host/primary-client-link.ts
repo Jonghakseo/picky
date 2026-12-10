@@ -229,6 +229,13 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     });
   }
 
+  /** Requests the Host handed to the primary and still waits on (meeting summaries, briefings, material reads, virtual meeting replies). */
+  pendingRequests(): number {
+    let pending = this.meetingReplies.size;
+    for (const request of this.meetingRequests.values()) if (request.reply !== "mainAgentStatus") pending += 1;
+    return pending;
+  }
+
   /**
    * Whether the main agent is in a turn and how many of its Tasks have not ended, from the primary's `getMainAgentStatus`, for the
    * Host's `hostStatus`. Rejects when the primary is not reachable or does not answer within `timeoutMs`.

@@ -416,6 +416,13 @@ export class HostSupervisor {
     return record?.port !== undefined ? { sessionId, generation: record.generation, port: record.port } : undefined;
   }
 
+  /** Children spawned and not ready yet. */
+  startingChildCount(): number {
+    let starting = 0;
+    for (const record of this.children.values()) if (record.phase === "starting") starting += 1;
+    return starting;
+  }
+
   /** Every child `childFor` would answer for. */
   liveChildren(): LiveChild[] {
     return [...this.children.values()].flatMap((record) => (record.port !== undefined ? [{ sessionId: record.sessionId, generation: record.generation, port: record.port }] : []));

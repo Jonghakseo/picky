@@ -83,12 +83,21 @@ background 모드에서는 앱이 데몬 출력 파이프를 쥐지 않는다(`a
 
 | 명령 | 응답 | 동작 |
 | --- | --- | --- |
-| `hostStatus` | `hostStatusReport { buildId, lifetime, pid, runId, retiring, work: { runningPickles, mainTurnRunning, runningTasks } }` | `runningPickles`는 살아 있는 child 중 저장된 상태가 `running`이나 `queued`인 수다. 메인 값은 primary의 `getMainAgentStatus`이며 2초 안에 답이 없으면 `false`, `0`이다. `runningTasks`는 메인 Task만 센다(예약 실행과 회의 Task는 빠진다. primary의 고아 규칙은 셋 다 본다). `retiring`은 U4 전까지 늘 `false` |
-| `stopHost` | `hostStopping` | 답을 보낸 뒤 지금의 종료 절차(모든 데몬에 신호, 1.5초 뒤 강제)로 끝나고 **종료 코드 0** |
-| `retireHost { when: "now" }` | `hostRetiring` | `stopHost`와 같지만 **종료 코드 75**(launchd가 다시 띄운다) |
+| `hostStatus` | `hostStatusReport { buildId, lifetime, pid, runId, retiring, work: { runningPickles, mainTurnRunning, runningTasks } }` | 아래 "남은 일" 참고. `retiring`은 U4 전까지 늘 `false` |
+| `stopHost { runId? }` | `hostStopping` | 답을 보낸 뒤 지금의 종료 절차(모든 데몬에 신호, 1.5초 뒤 강제)로 끝나고 **종료 코드 0** |
+| `retireHost { when: "now", runId? }` | `hostRetiring { when }` | `stopHost`와 같지만 **종료 코드 75**(launchd가 다시 띄운다) |
 | `retireHost { when: "idle" }` | `error { code: "notSupported" }` | U4가 구현한다. 생명주기의 `error`는 `code`가 열린 문자열이다. 모르는 코드는 그 명령의 실패로 읽는다 |
 
-앱의 디코딩 모델(`PickyHostProtocolContractTests`)은 U2가 단다. 그래서 fixture를 `contracts/host/`가 아닌 `contracts/host-lifecycle/`에 두었다.
+`runId`(선택)는 보내는 쪽이 뜻하는 Host 실행(`hostStatus.runId`, 연결 파일의 `hostRunId`)이다. 값이 있고 이 Host의 실행과 다르면 `error { code: "hostRunMismatch" }`로 거절한다. 그사이 다시 뜬 Host가 옛 실행에 보낸 교체·중지 명령을 받지 않게 하려는 것이다.
+
+남은 일(`work`)을 세는 기준(`agentd/src/host/host-status.ts`):
+
+- `runningPickles`: 살아 있는 child 중 저장된 상태가 `running`이나 `queued`인 Pickle, 그리고 Host가 아직 시작하고 있는 child(답하지 않은 생성이나 깨우기). 사용자 답을 기다리는 Pickle(`waiting_for_input`)은 세지 않는다.
+- `mainTurnRunning`: primary의 `getMainAgentStatus`. 2초 안에 답이 없으면 `false`.
+- `runningTasks`: 끝나지 않은 메인 Task(같은 응답, 답이 없으면 0)와, Host가 primary에 맡기고 아직 답을 기다리는 요청(회의 요약, 브리핑, 자료 읽기, 가상 회의 답).
+- 아직 세지 않는 것(U4가 채운다): Cron 예약 실행 Task와 회의 Task. primary의 `getMainAgentStatus`가 이 둘을 알리지 않는다. primary의 고아 규칙은 이 둘도 일로 본다.
+
+fixture는 **버전을 넘어 고정**이다. 다른 `protocolVersion`으로 보낸 `hostStatus`와 `retireHost`도 fixture로 고정했다. 위치는 `contracts/host/`가 아닌 `contracts/host-lifecycle/`이다. `PickyHostProtocolContractTests.everyHostFixtureIsExercised`가 `contracts/host/`의 파일 목록 전체를 Swift 모델로 디코딩하도록 묶여 있어, 앱 모델(U2) 없이 그 폴더에 넣으면 Swift 테스트가 깨진다. U2가 모델을 달 때 옮겨도 된다. 응답 이벤트 이름은 `hostStatusReport`, `hostStopping`, `hostRetiring`이다(지휘 세션의 제안 `hostStatus`, `hostStopAccepted { kind }`와 다르다).
 
 ## 검증
 

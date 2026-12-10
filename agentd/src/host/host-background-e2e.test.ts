@@ -200,14 +200,14 @@ describe("a background Host", () => {
     const supportDir = await supportFolder();
     const host = await startHost(supportDir);
     const child = await createPickle(host, supportDir, "pickle-1");
-    const connectionBefore = readFileSync(join(supportDir, "agentd-connection.json"), "utf8");
+    const connectionBefore = hostIdentity(supportDir);
     const registryBefore = readFileSync(registryPath(supportDir), "utf8");
 
     const second = launch(supportDir, await freePort());
     expect(await Promise.race([second.exitCode, delay(60_000).then(() => "still running")])).toBe(0);
 
     expect(isPidAlive(child)).toBe(true);
-    expect(readFileSync(join(supportDir, "agentd-connection.json"), "utf8")).toBe(connectionBefore);
+    expect(hostIdentity(supportDir)).toEqual(connectionBefore);
     expect(readFileSync(registryPath(supportDir), "utf8")).toBe(registryBefore);
     expect(logText(supportDir)).toContain("picky-host host already running");
   }, 300_000);
@@ -215,14 +215,14 @@ describe("a background Host", () => {
   it("makes an app-lifetime Host beside it exit with its own code and a marker line, without opening anything", async () => {
     const supportDir = await supportFolder();
     const host = await startHost(supportDir);
-    const connectionBefore = readFileSync(join(supportDir, "agentd-connection.json"), "utf8");
+    const connectionBefore = hostIdentity(supportDir);
     const registryBefore = readFileSync(registryPath(supportDir), "utf8");
 
     const beside = await runAppHost(supportDir, await freePort());
     expect(beside.code).toBe(HOST_ALREADY_RUNNING_EXIT_CODE);
     expect(beside.stdout).toBe("");
     expect(beside.stderr.split("\n").map(parseHostAlreadyRunningLine).find(Boolean)).toEqual({ pid: host.process.pid, lifetime: "background", buildId: "dev" });
-    expect(readFileSync(join(supportDir, "agentd-connection.json"), "utf8")).toBe(connectionBefore);
+    expect(hostIdentity(supportDir)).toEqual(connectionBefore);
     expect(readFileSync(registryPath(supportDir), "utf8")).toBe(registryBefore);
     expect(readFileSync(join(supportDir, "Host", "host.pid"), "utf8").trim()).toBe(String(host.process.pid));
 
@@ -282,7 +282,10 @@ describe("a background Host", () => {
     const control = await open(host, supportDir, "/host");
     expect(await control.requestRaw({ type: "retireHost", when: "idle" })).toMatchObject({ type: "error", code: "notSupported" });
 
-    expect(await control.request({ type: "stopHost" })).toMatchObject({ type: "hostStopping" });
+    // A command meant for another run of the Host is refused; the right run is accepted.
+    expect(await control.requestRaw({ type: "stopHost", runId: "an-earlier-run" })).toMatchObject({ type: "error", code: "hostRunMismatch" });
+    const { runId } = await control.request({ type: "hostStatus" });
+    expect(await control.request({ type: "stopHost", runId })).toMatchObject({ type: "hostStopping" });
     expect(await host.exitCode).toBe(0);
     await waitUntil(() => !isPidAlive(child), 10_000, "the child to stop");
     expect(existsSync(join(supportDir, "agentd-connection.json"))).toBe(false);
@@ -323,6 +326,12 @@ async function runAppHost(supportDir: string, port: number): Promise<{ code: num
   const code = await new Promise<number | null>((done) => child.once("close", (exitCode) => done(exitCode)));
   clearTimeout(timer);
   return { code, stdout, stderr };
+}
+
+/** Who the connection file says the Host is. The file is written again as the primary reports its settings, so only these count. */
+function hostIdentity(supportDir: string): Record<string, unknown> {
+  const { pid, port, token: fileToken, hostRunId, hostBuildId, hostLifetime } = JSON.parse(readFileSync(join(supportDir, "agentd-connection.json"), "utf8")) as Record<string, unknown>;
+  return { pid, port, token: fileToken, hostRunId, hostBuildId, hostLifetime };
 }
 
 function logText(supportDir: string): string {

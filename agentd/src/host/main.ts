@@ -408,10 +408,13 @@ server = new HostServer({
       retiring: false,
       work: await collectHostWork({
         liveChildSessionIds: () => supervisor.liveChildren().map((child) => child.sessionId),
+        startingChildren: () => supervisor.startingChildCount(),
+        pendingPrimaryRequests: () => pickleAgentSettings.pendingRequests(),
         isPickleRunning: async (sessionId) => isTurnStatus(await readStoredSessionStatus(appSupportDir, sessionId)),
         mainAgentWork: () => pickleAgentSettings.mainAgentWork(MAIN_AGENT_WORK_TIMEOUT_MS),
       }),
     }),
+    runId: hostRunId,
     stop: (exitCode) => void shutdown(exitCode),
   },
 });

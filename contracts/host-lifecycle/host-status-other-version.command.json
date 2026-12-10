@@ -1,0 +1,5 @@
+{
+  "id": "cmd-host-status-2",
+  "protocolVersion": "2099-01-01",
+  "type": "hostStatus"
+}

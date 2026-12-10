@@ -1,5 +1,6 @@
 {
   "id": "cmd-stop-host-1",
   "protocolVersion": "2026-08-25",
-  "type": "stopHost"
+  "type": "stopHost",
+  "runId": "5d0c7b2e-3f1a-4c8e-9a51-1b2c3d4e5f60"
 }

@@ -11,6 +11,10 @@ export function isTurnStatus(status: string | undefined): boolean | undefined {
 export interface HostWorkSources {
   /** Sessions whose child is alive (`HostSupervisor.liveChildren`). */
   liveChildSessionIds(): string[];
+  /** Children the Host is still starting: a creation or a wake not answered yet. */
+  startingChildren(): number;
+  /** Requests the Host handed to the primary and still waits on. */
+  pendingPrimaryRequests(): number;
   /** Whether the stored session says the Pickle is busy; undefined when it cannot be read. */
   isPickleRunning(sessionId: string): Promise<boolean | undefined>;
   /** The primary's answer; rejects when it is not reachable or slow. */
@@ -23,5 +27,9 @@ export async function collectHostWork(sources: HostWorkSources): Promise<HostWor
     Promise.all(sources.liveChildSessionIds().map((sessionId) => sources.isPickleRunning(sessionId).catch(() => undefined))),
     sources.mainAgentWork().catch(() => ({ mainTurnRunning: false, runningTasks: 0 })),
   ]);
-  return { runningPickles: pickles.filter((running) => running === true).length, ...main };
+  return {
+    runningPickles: pickles.filter((running) => running === true).length + sources.startingChildren(),
+    mainTurnRunning: main.mainTurnRunning,
+    runningTasks: main.runningTasks + sources.pendingPrimaryRequests(),
+  };
 }

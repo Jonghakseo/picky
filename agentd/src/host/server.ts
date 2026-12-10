@@ -17,6 +17,8 @@ import { HOST_RETIRE_EXIT_CODE, HostLifecycleCommandSchema, HostLifecycleEventSc
 /** What the lifecycle commands (`lifecycle-protocol.ts`) act on. */
 export interface HostLifecycleHandler {
   status(): Promise<HostStatus>;
+  /** This Host process's run id, which a `stopHost` or `retireHost` naming another run is refused against. */
+  runId: string;
   /** Stops every daemon and exits the Host with this code. Called once the reply has been written. */
   stop(exitCode: number): void;
 }
@@ -214,11 +216,13 @@ export class HostServer {
         return;
       }
       case "stopHost": {
+        if (this.refuseOtherRun(ws, command.id, command.runId, lifecycle.runId)) return;
         logHost("stop requested");
         this.sendLifecycle(ws, { type: "hostStopping", commandId: command.id }, () => lifecycle.stop(0));
         return;
       }
       case "retireHost": {
+        if (this.refuseOtherRun(ws, command.id, command.runId, lifecycle.runId)) return;
         if (command.when === "idle") {
           this.sendLifecycle(ws, { type: "error", code: "notSupported", message: "This Host cannot finish its work before it retires; retire it now instead.", commandId: command.id });
           return;
@@ -228,6 +232,12 @@ export class HostServer {
         return;
       }
     }
+  }
+
+  private refuseOtherRun(ws: WebSocket, commandId: string, wanted: string | undefined, current: string): boolean {
+    if (wanted === undefined || wanted === current) return false;
+    this.sendLifecycle(ws, { type: "error", code: "hostRunMismatch", message: "This command was meant for another run of the Host, which is no longer running.", commandId });
+    return true;
   }
 
   /** `then` runs once the frame is written, or at once when the client is gone. */

@@ -36,6 +36,11 @@ describe("Host lifecycle contract fixtures", () => {
     }
   });
 
+  it("pins a hostStatus and a retireHost sent with another protocol version", () => {
+    const names = fixtures(".command.json").filter(({ json }) => json.protocolVersion !== "2026-08-25").map(({ json }) => json.type);
+    expect(names.sort()).toEqual(["hostStatus", "retireHost"]);
+  });
+
   it("keeps the lifecycle commands apart from the other Host commands", () => {
     for (const { json } of fixtures(".command.json")) expect(HostCommandEnvelopeSchema.safeParse(json).success).toBe(false);
   });

@@ -27,7 +27,8 @@ export type PickyPushToTalkControlAction = z.infer<typeof PushToTalkControlActio
  * `messengerStatus` reads the channel, `messengerConnect` saves a bot token (given, or read from the
  * Mac's clipboard by the app) and turns the channel on after the user confirms it on the Mac,
  * `messengerOwnerLink` makes a one-time owner link, `messengerOff` turns the channel off. Each answer
- * carries the channel's snapshot.
+ * carries the channel's snapshot. The owner link itself never leaves the app: the Hub shows it as a QR code and, when asked, the
+ * app opens it in Telegram on this Mac, so no model that runs `picky` can read it or pass it on.
  */
 export const APP_CONTROL_ACTIONS = ["open", "stopMain", "newMainConversation", "messengerStatus", "messengerConnect", "messengerOwnerLink", "messengerOff"] as const;
 export const MESSENGER_APP_CONTROL_ACTIONS = ["messengerStatus", "messengerConnect", "messengerOwnerLink", "messengerOff"] as const satisfies readonly AppControlAction[];
@@ -44,11 +45,13 @@ export type MessengerControlChannel = z.infer<typeof MessengerChannelSchema>;
  * Which channel a messenger action is about, and for `messengerConnect` where the bot token comes from: `token` as given, or
  * `tokenFromClipboard` for the app to read the Mac's clipboard (so the token never passes through the CLI's arguments). The token
  * is never logged: the log fields project only where it came from, and a schema failure names the field, not the value.
+ * `openLinkOnMac` (only on `messengerConnect` and `messengerOwnerLink`) asks the app to open the owner link in Telegram on this Mac.
  */
 const MessengerControlRequestSchema = z.object({
   channel: MessengerChannelSchema,
   token: z.string().min(1).max(512).optional(),
   tokenFromClipboard: z.literal(true).optional(),
+  openLinkOnMac: z.literal(true).optional(),
 });
 export type MessengerControlRequest = z.infer<typeof MessengerControlRequestSchema>;
 
@@ -61,8 +64,11 @@ export const MessengerControlSnapshotSchema = z.object({
   account: z.object({ name: z.string(), username: z.string().optional() }).optional(),
   owner: z.object({ name: z.string(), username: z.string().optional(), approvedAt: z.string() }).optional(),
   failure: z.object({ code: z.string().min(1), retryAt: z.string().optional() }).optional(),
-  /** A one-time link that makes whoever opens it and presses Start the owner. */
-  ownerLink: z.object({ url: z.string().min(1), expiresAt: z.string() }).optional(),
+  /**
+   * A one-time link that makes whoever opens it and presses Start the owner exists until `expiresAt`. The link is not here: only
+   * the Hub shows it (as a QR code), and `openedOnMac` says whether the app also opened it in Telegram on this Mac.
+   */
+  ownerLink: z.object({ expiresAt: z.string(), openedOnMac: z.boolean() }).optional(),
 });
 export type MessengerControlSnapshot = z.infer<typeof MessengerControlSnapshotSchema>;
 

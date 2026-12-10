@@ -5,5 +5,9 @@
   "type": "appControlRequested",
   "requestId": "app-control-7",
   "action": "messengerConnect",
-  "messenger": { "channel": "telegram", "tokenFromClipboard": true }
+  "messenger": {
+    "channel": "telegram",
+    "tokenFromClipboard": true,
+    "openLinkOnMac": true
+  }
 }

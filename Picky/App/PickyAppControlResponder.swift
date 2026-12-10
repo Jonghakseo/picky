@@ -58,8 +58,9 @@ struct PickyAppControlFailure: Error, Equatable {
 enum PickyAppControlMessengerOperation: Equatable {
     case status
     /// `token` as given, else the clipboard when `fromClipboard`, else the token already saved.
-    case connect(token: String?, fromClipboard: Bool)
-    case ownerLink
+    /// `openLinkOnMac` also opens the owner link in Telegram on this Mac.
+    case connect(token: String?, fromClipboard: Bool, openLinkOnMac: Bool = false)
+    case ownerLink(openLinkOnMac: Bool = false)
     case off
 }
 
@@ -168,9 +169,13 @@ final class PickyAppControlResponder {
                     message: "Give the token or read it from the clipboard, not both."
                 ))
             }
-            return .success(.connect(token: messenger.token, fromClipboard: fromClipboard))
+            return .success(.connect(
+                token: messenger.token,
+                fromClipboard: fromClipboard,
+                openLinkOnMac: messenger.openLinkOnMac == true
+            ))
         case .messengerOwnerLink:
-            return .success(.ownerLink)
+            return .success(.ownerLink(openLinkOnMac: messenger.openLinkOnMac == true))
         case .messengerOff:
             return .success(.off)
         default:

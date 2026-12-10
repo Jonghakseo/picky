@@ -10,7 +10,7 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { InboxItem } from "../../domain/inbox.js";
+import type { InboxItemSummary } from "../../domain/inbox.js";
 import type { Alarm } from "../../features/alarms/schema.js";
 import type { PickyExtensionUiRequest } from "../../protocol.js";
 import type { HubRequest, MessengerApprovalResult, MessengerChannelStatus, MessengerFailureCode, MessengerOwnerLinkAnswer } from "../../remote/hub-protocol.js";
@@ -205,6 +205,11 @@ export class MessengerChannel {
   /** Owner messages behind a voice memo wait here, so a text sent after it never overtakes it. */
   private intake: Promise<void> = Promise.resolve();
   private intakePending = 0;
+  /**
+   * Bumped by `/stop`, an owner reset, a long disconnect, and stopping the adapter: a voice memo or a message still on its way in
+   * (transcribing, a photo downloading) then drops its result instead of quoting or sending it.
+   */
+  private intakeGeneration = 0;
   /** Alarm rings (`id@firedAt`) already forwarded, so a list sent again does not ring twice. */
   private readonly forwardedRings = new Set<string>();
   private readonly timing: MessengerTiming;
@@ -378,6 +383,7 @@ export class MessengerChannel {
     await this.store.setOwner(undefined);
     this.pairing.clear();
     this.dropQueue();
+    this.dropIntake();
     this.closeQuestion();
     if (this.running) this.finishRunning();
     if (hadOwner) this.deps.audit.record({ action: "messenger.owner.reset", channel: this.channel });
@@ -409,6 +415,7 @@ export class MessengerChannel {
     this.connection = { state: "connecting" };
     this.pairing.clear();
     this.dropQueue();
+    this.dropIntake();
     this.question = undefined;
     if (this.running) this.finishRunning();
     if (!adapter) return;
@@ -507,13 +514,12 @@ export class MessengerChannel {
     await this.say(event.chatId, messengerCopy(messengerLanguage(event.sender.languageCode)).staleMessage);
   }
 
-  /** `/start <code>` from an owner link. True when it made the sender the owner; a wrong code counts as a wrong guess. */
+  /** `/start <code>` from an owner link. True when it made the sender the owner; a wrong code is not counted as a guess. */
   private async redeemOwnerLink(event: InboundMessage, payload: string): Promise<boolean> {
     if (!this.adapter || this.store.owner) return false;
     const outcome = this.pairing.redeemLink(payload);
     if (outcome.result !== "approved") {
-      this.deps.audit.record({ action: "messenger.link.redeem", channel: this.channel, result: outcome.exhausted ? "exhausted" : "refused", userId: event.sender.id });
-      if (outcome.exhausted) this.publish();
+      this.deps.audit.record({ action: "messenger.link.redeem", channel: this.channel, result: "refused", userId: event.sender.id });
       return false;
     }
     await this.makeOwner({
@@ -553,31 +559,50 @@ export class MessengerChannel {
       await this.say(event.chatId, unsupported);
       return;
     }
+    const wanted = this.intakeStillWanted(event);
     if (voice || this.intakePending > 0) {
       // Transcribing takes a while and must not hold up the next update (a /stop, a button), but what the owner sent after
       // the memo goes in after it.
       this.intakePending += 1;
-      const adapter = this.adapter;
-      // A channel that stopped or changed bot meanwhile drops what was waiting, as it drops its queue.
+      const generation = this.intakeGeneration;
+      // `/stop`, an owner reset, or a channel that stopped or changed bot meanwhile drops what was waiting, as it drops its queue.
       const step = async () => {
-        if (this.adapter !== adapter) return;
-        if (voice) await this.voiceMessage(event, voice, text, language);
-        else await this.contentMessage(event, text, language);
+        if (!wanted()) return;
+        if (voice) await this.voiceMessage(event, voice, text, language, wanted);
+        else await this.contentMessage(event, text, language, wanted);
       };
       this.intake = this.intake.then(step).catch((error: unknown) => {
         logGateway("messenger receive failed", { channel: this.channel, error: errorMessage(error) });
       }).finally(() => {
-        this.intakePending -= 1;
+        // A drop already reset the count for this generation.
+        if (generation === this.intakeGeneration) this.intakePending -= 1;
       });
       return;
     }
-    await this.contentMessage(event, text, language);
+    await this.contentMessage(event, text, language, wanted);
+  }
+
+  /** Whether what `event` brings in may still be quoted and sent: nothing dropped intake since, and its sender is still the owner. */
+  private intakeStillWanted(event: InboundMessage): () => boolean {
+    const generation = this.intakeGeneration;
+    const adapter = this.adapter;
+    return () => generation === this.intakeGeneration && this.adapter === adapter && this.store.owner?.userId === event.sender.id;
+  }
+
+  /** Drops every voice memo and message still on its way in; returns how many there were. */
+  private dropIntake(): number {
+    const dropped = this.intakePending;
+    this.intakeGeneration += 1;
+    this.intakePending = 0;
+    this.intake = Promise.resolve();
+    return dropped;
   }
 
   /** Text and photos for the open question or the queue. */
-  private async contentMessage(event: InboundMessage, text: string, language: MessengerLanguage): Promise<void> {
+  private async contentMessage(event: InboundMessage, text: string, language: MessengerLanguage, wanted: () => boolean): Promise<void> {
     const copy = messengerCopy(language);
     const paths = await this.savePhotos(event);
+    if (!wanted()) return;
     if (!paths) {
       await this.say(event.chatId, copy.photoFailed);
       return;
@@ -595,7 +620,7 @@ export class MessengerChannel {
    * A voice memo: the Mac transcribes it (`dictation.transcribe`, the phone's dictation path), the owner sees what was heard, and
    * the transcript goes on as if it had been typed. A transcript is never a command, even when it starts with `/`.
    */
-  private async voiceMessage(event: InboundMessage, voice: VoiceAttachment, caption: string, language: MessengerLanguage): Promise<void> {
+  private async voiceMessage(event: InboundMessage, voice: VoiceAttachment, caption: string, language: MessengerLanguage, wanted: () => boolean): Promise<void> {
     const copy = messengerCopy(language);
     if ((voice.durationSeconds ?? 0) > VOICE_MAX_SECONDS || (voice.bytes ?? 0) > VOICE_MAX_BYTES) {
       await this.say(event.chatId, copy.voiceTooLong);
@@ -605,9 +630,8 @@ export class MessengerChannel {
       await this.say(event.chatId, copy.macOffline);
       return;
     }
-    const adapter = this.adapter;
     const transcript = await this.transcribe(voice, copy);
-    if (this.adapter !== adapter) return;
+    if (!wanted()) return;
     if (transcript.kind === "failed") {
       await this.say(event.chatId, transcript.line);
       return;
@@ -730,7 +754,8 @@ export class MessengerChannel {
   }
 
   private async stopCommand(chatId: string, copy: MessengerCopy): Promise<void> {
-    const dropped = this.queue.length;
+    // Voice memos still being transcribed (and what waits behind them) count as waiting messages too.
+    const dropped = this.queue.length + this.dropIntake();
     this.dropQueue();
     const mainBusy = this.running !== undefined || !this.watcher.isIdle();
     if (!mainBusy) {
@@ -765,6 +790,8 @@ export class MessengerChannel {
   /* --------------------------------------------------------------- */
 
   private enqueue(request: QueuedRequest): void {
+    // Nothing reaches the Mac without an owner, whatever path brought it here.
+    if (!this.store.owner) return;
     const copy = messengerCopy(request.language);
     if (this.queue.length >= MESSENGER_QUEUE_LIMIT) {
       void this.say(request.chatId, copy.queueFull);
@@ -816,6 +843,10 @@ export class MessengerChannel {
   }
 
   private async dispatch(request: QueuedRequest): Promise<void> {
+    if (!this.store.owner) {
+      this.dropQueue();
+      return;
+    }
     this.dispatching = true;
     const contextId = this.newContextId();
     const running: RunningRequest = { ...request, contextId };
@@ -886,7 +917,10 @@ export class MessengerChannel {
   private dropQueueAfterLongDisconnect(): void {
     const since = this.disconnectedAtMs;
     this.disconnectedAtMs = undefined;
-    if (since === undefined || this.now() - since <= this.timing.maxMessageAgeMs || this.queue.length === 0) return;
+    if (since === undefined || this.now() - since <= this.timing.maxMessageAgeMs) return;
+    // A voice memo that waited out the gap is as old as the queue.
+    this.dropIntake();
+    if (this.queue.length === 0) return;
     const dropped = this.queue;
     this.dropQueue();
     for (const request of dropped) this.recordDrop("stale", this.store.owner?.userId ?? request.chatId);
@@ -1172,15 +1206,17 @@ export class MessengerChannel {
     }
   }
 
-  /** An item that just reached the inbox (`inboxItemArrived`), under the same switches and presence rule as Pickle events. */
-  async notifyInboxArrival(item: InboxItem): Promise<void> {
+  /**
+   * An item that just reached the inbox (`inboxItemArrived`), under the same switches and presence rule as Pickle events. Only its
+   * title and how many files it carries, as plain text, like a Pickle notification's "title and status only"
+   * (docs/remote-messenger-plan.md, "알림"): the owner asks Picky here to read the rest.
+   */
+  async notifyInboxArrival(item: InboxItemSummary): Promise<void> {
     const owner = this.store.owner;
     if (!owner || !(await this.mayNotify())) return;
     const copy = messengerCopy(this.ownerLanguage);
-    const parts = [`**${copy.inboxItem(item.title)}**`];
-    if (item.body.trim()) parts.push(item.body.trim());
-    if (item.attachments.length > 0) parts.push(copy.inboxAttachments(item.attachments.length));
-    await this.deliver(owner.chatId, parts.join("\n\n"));
+    const head = [copy.inboxItem(item.title), ...(item.attachmentCount > 0 ? [copy.inboxAttachments(item.attachmentCount)] : [])];
+    await this.say(owner.chatId, `${head.join("\n")}\n\n${copy.inboxWhere}`, "plain");
   }
 
   /** The alarm list (`alarmsUpdated`); each alarm that has just started ringing is sent once. */

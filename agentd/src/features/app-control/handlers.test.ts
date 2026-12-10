@@ -19,7 +19,7 @@ const snapshot: MessengerControlSnapshot = {
   tokenSaved: true,
   state: "awaitingOwner",
   account: { name: "Picky Bot", username: "my_picky_bot" },
-  ownerLink: { url: "https://t.me/my_picky_bot?start=pk_abc", expiresAt: "2026-12-10T09:32:00.000Z" },
+  ownerLink: { expiresAt: "2026-12-10T09:32:00.000Z", openedOnMac: true },
 };
 
 function harness(options: { app: boolean }) {
@@ -82,6 +82,26 @@ describe("messenger app control", () => {
     expect(h.results().at(-1)).toMatchObject({ action: "messengerConnect", messenger: snapshot });
   });
 
+  it("passes the request to open the owner link on this Mac to the app", async () => {
+    const h = harness({ app: true });
+    const running = h.run({ action: "messengerOwnerLink", messenger: { channel: "telegram", openLinkOnMac: true } });
+    await vi.waitFor(() => expect(h.asked()).toHaveLength(1));
+    expect(h.asked()[0]).toMatchObject({ action: "messengerOwnerLink", messenger: { channel: "telegram", openLinkOnMac: true } });
+    h.answer({ requestId: h.asked()[0]!.requestId, messenger: snapshot });
+    await running;
+    expect(h.results()).toEqual([{ type: "appControlResult", commandId: "cmd-1", action: "messengerOwnerLink", handledBy: "app", messenger: snapshot }]);
+  });
+
+  it("never hands the owner link itself to the caller, even if an app sends it", async () => {
+    const h = harness({ app: true });
+    const running = h.run({ action: "messengerOwnerLink", messenger: { channel: "telegram" } });
+    await vi.waitFor(() => expect(h.asked()).toHaveLength(1));
+    h.answer({ requestId: h.asked()[0]!.requestId, messenger: { ...snapshot, ownerLink: { url: "https://t.me/my_picky_bot?start=pk_abc", expiresAt: "2026-12-10T09:32:00.000Z", openedOnMac: false } } });
+    await running;
+    expect(JSON.stringify(h.results())).not.toContain("pk_abc");
+    expect(h.results()[0]).toMatchObject({ messenger: { ownerLink: { expiresAt: "2026-12-10T09:32:00.000Z", openedOnMac: false } } });
+  });
+
   it("refuses a messenger action without a channel, a token where none belongs, and two token sources", async () => {
     const h = harness({ app: true });
     const refused = async (frame: Record<string, unknown>) => (await h.run(frame).catch((error: unknown) => error)) as AppControlError;
@@ -89,6 +109,9 @@ describe("messenger app control", () => {
     expect((await refused({ action: "messengerStatus", messenger: { channel: "telegram", token: TOKEN } })).code).toBe("APP_CONTROL_MESSENGER_TOKEN_UNEXPECTED");
     expect((await refused({ action: "messengerConnect", messenger: { channel: "telegram", token: TOKEN, tokenFromClipboard: true } })).code).toBe("APP_CONTROL_MESSENGER_TOKEN_CONFLICT");
     expect((await refused({ action: "stopMain", messenger: { channel: "telegram" } })).code).toBe("APP_CONTROL_MESSENGER_UNEXPECTED");
+    for (const action of ["messengerStatus", "messengerOff"]) {
+      expect((await refused({ action, messenger: { channel: "telegram", openLinkOnMac: true } })).code, action).toBe("APP_CONTROL_MESSENGER_OPEN_UNEXPECTED");
+    }
     expect(h.asked()).toEqual([]);
   });
 });

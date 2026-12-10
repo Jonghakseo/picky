@@ -48,7 +48,10 @@ function isMessengerAction(action: AppControlAction): action is MessengerAppCont
   return (MESSENGER_APP_CONTROL_ACTIONS as readonly string[]).includes(action);
 }
 
-/** What a messenger action must carry: the channel always, a token source only to connect, and never two token sources. */
+/**
+ * What a messenger action must carry: the channel always, a token source only to connect, never two token sources, and the
+ * request to open the owner link on this Mac only where a link can be made.
+ */
 function checkMessengerRequest(action: AppControlAction, messenger: MessengerControlRequest | undefined): void {
   if (!isMessengerAction(action)) {
     if (messenger !== undefined) throw new AppControlError("APP_CONTROL_MESSENGER_UNEXPECTED", `${action} takes no messenger`);
@@ -58,6 +61,9 @@ function checkMessengerRequest(action: AppControlAction, messenger: MessengerCon
   const sources = (messenger.token !== undefined ? 1 : 0) + (messenger.tokenFromClipboard ? 1 : 0);
   if (action !== "messengerConnect" && sources > 0) throw new AppControlError("APP_CONTROL_MESSENGER_TOKEN_UNEXPECTED", `${action} takes no token`);
   if (sources > 1) throw new AppControlError("APP_CONTROL_MESSENGER_TOKEN_CONFLICT", "Give the token or read it from the clipboard, not both");
+  if (messenger.openLinkOnMac && action !== "messengerConnect" && action !== "messengerOwnerLink") {
+    throw new AppControlError("APP_CONTROL_MESSENGER_OPEN_UNEXPECTED", `${action} makes no owner link to open`);
+  }
 }
 
 export function appControlCommandHandlers(ctx: AppControlFeatureContext): CommandHandlersFor<AppControlCommandType> {

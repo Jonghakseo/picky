@@ -10,7 +10,7 @@ const awaiting = {
   tokenSaved: true,
   state: "awaitingOwner",
   account: { name: "Picky Bot", username: "my_picky_bot" },
-  ownerLink: { url: "https://t.me/my_picky_bot?start=pk_Q2xK9vR3mT7wZ1aB4cD6eF8gH0jL2nP5", expiresAt: new Date(2026, 11, 10, 9, 32).toISOString() },
+  ownerLink: { expiresAt: new Date(2026, 11, 10, 9, 32).toISOString(), openedOnMac: false },
 };
 const connected = {
   channel: "telegram",
@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 describe("picky telegram-connect", () => {
-  it("asks the app to read the clipboard and prints the owner link with what to do with it", async () => {
+  it("asks the app to read the clipboard and says where the owner link is, without printing it", async () => {
     const result = await runFakeCli(registerMessengerCommands, ["telegram-connect", "--from-clipboard"], { runAppControl: answer(awaiting) }, { now });
     expect(result.frames).toEqual([{ type: "runAppControl", action: "messengerConnect", messenger: { channel: "telegram", tokenFromClipboard: true } }]);
     expect(result.out).toBe([
@@ -43,11 +43,11 @@ describe("picky telegram-connect", () => {
       "Bot: @my_picky_bot",
       "Owner: none yet",
       "Bot token: saved on this Mac",
-      `Owner link: ${awaiting.ownerLink.url}`,
-      "Expires: 09:32",
-      "Open this link in the Telegram app on the owner's phone (or scan the QR code in Picky's Hub > Remote access) and press Start. Whoever opens it becomes the owner, so do not share it.",
+      "Picky's Hub shows the owner link as a QR code until 09:32. Scan it with the phone's camera, open it in Telegram, and press Start.",
       "",
     ].join("\n"));
+    expect(result.out).not.toMatch(/https?:|t\.me|start=/);
+    expect(result.notes).toEqual(["Turning Telegram on or changing its bot token waits for the user to confirm in Picky's Hub on this Mac."]);
     // The user may have to confirm on the Mac, so the CLI waits longer than the daemon's 6 minutes.
     expect(result.sendOptions[0]?.timeoutMs).toBeGreaterThan(6 * 60_000);
   });
@@ -84,6 +84,22 @@ describe("picky telegram-connect", () => {
 });
 
 describe("picky telegram-link", () => {
+  it("asks the app to open the link on this Mac with --open-here and says it did", async () => {
+    const opened = { ...awaiting, ownerLink: { ...awaiting.ownerLink, openedOnMac: true } };
+    const result = await runFakeCli(registerMessengerCommands, ["telegram-link", "--open-here"], { runAppControl: answer(opened) }, { now });
+    expect(result.frames).toEqual([{ type: "runAppControl", action: "messengerOwnerLink", messenger: { channel: "telegram", openLinkOnMac: true } }]);
+    expect(result.failure).toBeUndefined();
+    expect(result.out.split("\n").slice(-3)).toEqual([
+      "Picky's Hub shows the owner link as a QR code until 09:32. Scan it with the phone's camera, open it in Telegram, and press Start.",
+      "It was also opened in Telegram on this Mac.",
+      "",
+    ]);
+    expect(result.out).not.toMatch(/https?:|t\.me/);
+
+    const connect = await runFakeCli(registerMessengerCommands, ["telegram-connect", "--from-clipboard", "--open-here"], { runAppControl: answer(opened) }, { now });
+    expect(connect.frames).toEqual([{ type: "runAppControl", action: "messengerConnect", messenger: { channel: "telegram", tokenFromClipboard: true, openLinkOnMac: true } }]);
+  });
+
   it("says why there is no link", async () => {
     const result = await runFakeCli(registerMessengerCommands, ["telegram-link"], { runAppControl: answer(connected) }, { now });
     expect(result.frames).toEqual([{ type: "runAppControl", action: "messengerOwnerLink", messenger: { channel: "telegram" } }]);

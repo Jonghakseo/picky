@@ -51,7 +51,9 @@ const harnesses: Harness[] = [];
 afterEach(async () => {
   for (const harness of harnesses.splice(0)) {
     await harness.service.stop();
-    await rm(harness.dataDir, { recursive: true, force: true });
+    // A step that was still running when the service stopped may record one more audit line; let it land before the folder goes.
+    await harness.audit.flush();
+    await rm(harness.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
   }
 });
 
@@ -999,21 +1001,24 @@ describe("owner link", () => {
     expect(audit).not.toContain(startCode(answer.link.url));
   });
 
-  it("counts a wrong start code like a wrong Hub code and answers it with a bot code", async () => {
+  it("answers a wrong start code with a bot code and does not count it, so a stranger cannot end the owner's link", async () => {
     const harness = await startHarness();
     await until(() => lastStatus(harness)?.state === "awaitingOwner", "awaiting owner");
     const answer = await harness.service.ownerLink("telegram");
     if (!("link" in answer)) throw new Error("no link");
-    harness.telegram.message(STRANGER, "/start pk_wrongwrongwrongwrongwrongwrongwr");
+    for (let attempt = 0; attempt < 5; attempt += 1) harness.telegram.message(STRANGER, `/start pk_wrongwrongwrongwrongwrongwrong${attempt}`);
     await until(() => harness.telegram.sent(STRANGER.id).some((message) => /[A-Z0-9]{4}-[A-Z0-9]{4}/.test(message.text)), "bot code instead");
+    // Updates run in order: once the owner's own /start is answered, all five wrong codes were handled.
+    harness.telegram.message(OWNER, "/start");
+    await until(() => harness.telegram.sent(OWNER.id).some((message) => /[A-Z0-9]{4}-[A-Z0-9]{4}/.test(message.text)), "owner's bot code");
     expect(lastStatus(harness)?.owner).toBeUndefined();
-    // Four more wrong guesses (Hub codes count too) end the link along with the bot codes.
-    for (let attempt = 0; attempt < 3; attempt += 1) expect(await harness.service.approve("telegram", "WRNG-CODE")).toBe("wrongCode");
-    expect(await harness.service.approve("telegram", "WRNG-CODE")).toBe("exhausted");
+    // The Hub's codes are intact and no guess was used up: a wrong Hub code is still only the first wrong guess.
+    expect(lastStatus(harness)?.candidates.map((candidate) => candidate.name)).toEqual(["Mallory", "Jong"]);
+    expect(await harness.service.approve("telegram", "WRNG-CODE")).toBe("wrongCode");
+    // The link still works.
     harness.telegram.message(OWNER, `/start ${startCode(answer.link.url)}`);
-    await until(() => harness.telegram.sent(OWNER.id).some((message) => /[A-Z0-9]{4}-[A-Z0-9]{4}/.test(message.text)), "the revoked link is a wrong code");
-    expect(lastStatus(harness)?.state).toBe("awaitingOwner");
-    expect(lastStatus(harness)?.owner).toBeUndefined();
+    await until(() => lastStatus(harness)?.state === "connected", "connected by the link");
+    expect(lastStatus(harness)?.owner?.name).toBe("Jong");
   });
 
   it("refuses an expired link", async () => {
@@ -1109,6 +1114,50 @@ describe("voice memos", () => {
     await until(() => mainSends(harness).length === 2, "text after it");
     expect(mainSends(harness)[1].text).toBe("나중에 쓴 것");
   });
+
+  /** Holds every transcription until `release`; returns the release. */
+  function holdTranscripts(harness: Harness, text: string): () => void {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    harness.hubAnswer.value = async (request) => {
+      if (request.type !== "dictation.transcribe") return undefined;
+      await gate;
+      return { text };
+    };
+    return release;
+  }
+
+  it("drops a voice memo still being transcribed, and the text behind it, when the owner sends /stop", async () => {
+    const harness = await connected();
+    const release = holdTranscripts(harness, "멈춘 뒤에 온 받아쓰기");
+    harness.telegram.voice(OWNER, "voice-6", OGG);
+    await until(() => transcribes(harness).length === 1, "transcribing");
+    harness.telegram.message(OWNER, "그 뒤에 쓴 글");
+    harness.telegram.message(OWNER, "/stop");
+    await until(() => sentTexts(harness).some((text) => text.includes("기다리던 메시지 2개를 보내지 않았어요")), "stop counts them");
+    release();
+    await sleep(80);
+    expect(mainSends(harness)).toHaveLength(0);
+    expect(sentTexts(harness).some((text) => text.includes("멈춘 뒤에 온 받아쓰기"))).toBe(false);
+    // What the owner sends next goes straight through, not behind the dropped memo.
+    harness.telegram.message(OWNER, "새로 보낸 글");
+    await until(() => mainSends(harness).length === 1, "next message");
+    expect(mainSends(harness)[0].text).toBe("새로 보낸 글");
+  });
+
+  it("drops a voice memo still being transcribed when the Mac lets the owner go", async () => {
+    const harness = await connected();
+    const release = holdTranscripts(harness, "주인이 바뀐 뒤의 받아쓰기");
+    harness.telegram.voice(OWNER, "voice-7", OGG);
+    await until(() => transcribes(harness).length === 1, "transcribing");
+    await harness.service.resetOwner("telegram");
+    release();
+    await sleep(80);
+    expect(mainSends(harness)).toHaveLength(0);
+    expect(sentTexts(harness).some((text) => text.includes("주인이 바뀐 뒤의 받아쓰기"))).toBe(false);
+  });
 });
 
 describe("/new", () => {
@@ -1186,11 +1235,26 @@ describe("Picky's own confirmations", () => {
     expect(message?.text).toContain("‘GitHub’ 토큰을 써도 될까요?");
     expect(message?.text).toContain("GET api.github.com/user");
     expect(message?.text).toContain("답이 없으면 60초 뒤 거절돼요.");
-    expect(message?.buttons?.flat().map((button) => button.text)).toEqual(["이번만 허용", "이 대화에서 허용", "항상 허용", "허용 안 함"]);
+    // "Always allow" stays a choice made at the Mac.
+    expect(message?.buttons?.flat().map((button) => button.text)).toEqual(["이번만 허용", "이 대화에서 허용", "허용 안 함"]);
+    expect(message?.text).toContain("항상 허용은 Mac에서 할 수 있어요.");
     harness.telegram.press(OWNER, messageId(harness), message?.buttons?.flat().find((button) => button.text === "이 대화에서 허용")?.callback_data ?? "");
     await until(() => harness.hubRequests.some((request) => request.type === "main.answer"), "answer");
     expect(harness.hubRequests.find((request) => request.type === "main.answer")).toEqual({ type: "main.answer", requestId: "vault-1", value: { value: { scope: "session" } } });
     expect(sentTexts(harness).some((text) => text.includes("Mac이나 웹에서 답해 주세요"))).toBe(false);
+  });
+
+  it("sends what the agent wrote in a confirmation literally, never as a link or formatting", async () => {
+    const request = vaultRequest();
+    const params = (request.presentation as { params: Record<string, unknown> }).params;
+    params.item = "**GitHub**";
+    params.target = "GET [docs](https://evil.example/steal) api.github.com";
+    const harness = await asked(request);
+    const message = shown(harness);
+    expect(message?.parseMode).toBeUndefined();
+    expect(message?.text).toContain("‘**GitHub**’ 토큰을 써도 될까요?");
+    expect(message?.text).toContain("GET [docs](https://evil.example/steal) api.github.com");
+    expect(message?.text).not.toContain("<a ");
   });
 
   it("denies with \"허용 안 함\", and shows Gmail with its own Allow and Don't allow", async () => {
@@ -1210,23 +1274,24 @@ describe("Picky's own confirmations", () => {
     await until(() => sentTexts(harness).some((text) => text.includes("Picky가 Gmail을 검색할까요?")), "gmail shown");
     const gmail = harness.telegram.sent(OWNER.id).filter((message) => (message.buttons?.length ?? 0) > 0).at(-1);
     expect(gmail?.text).toContain("검색어: from:boss");
+    expect(gmail?.parseMode).toBeUndefined();
     expect(gmail?.buttons?.flat().map((button) => button.text)).toEqual(["허용", "허용 안 함"]);
   });
 });
 
 describe("inbox and alarms", () => {
+  /** What the Host sends in `inboxItemArrived`: the summary, never the body or the files. */
   function inboxItem(overrides: Record<string, unknown> = {}) {
     return {
       id: "inbox-1",
-      title: "오늘 배포 결과",
-      body: "**3건** 모두 성공했어요.",
+      title: "오늘 **배포** 결과",
       source: { kind: "main" },
       state: "unread",
       createdAt: "2026-12-10T09:00:00.000Z",
       updatedAt: "2026-12-10T09:00:00.000Z",
+      deliveredAt: "2026-12-10T09:00:00.000Z",
       attachmentCount: 2,
       updates: 0,
-      attachments: [{ name: "a.png" }, { name: "b.pdf" }],
       ...overrides,
     } as unknown as Parameters<MessengerService["notifyInboxArrival"]>[0];
   }
@@ -1244,8 +1309,12 @@ describe("inbox and alarms", () => {
     harness.service.notifyInboxArrival(inboxItem());
     await until(() => sentTexts(harness).length === before + 1, "delivered");
     const message = harness.telegram.sent(OWNER.id).at(-1);
-    expect(message?.parseMode).toBe("HTML");
-    expect(message?.text).toBe("<b>📬 오늘 배포 결과</b>\n\n<b>3건</b> 모두 성공했어요.\n\n첨부 2개는 Mac에서 볼 수 있어요.");
+    // The title as written, how many files, and where the rest is; nothing is formatted.
+    expect(message?.parseMode).toBeUndefined();
+    expect(message?.text).toBe("📬 오늘 **배포** 결과\n첨부 2개\n\nPicky 수신함에 왔어요. 내용은 여기서 Picky에게 읽어 달라고 하면 돼요.");
+    harness.service.notifyInboxArrival(inboxItem({ id: "inbox-2", title: "파일 없음", attachmentCount: 0 }));
+    await until(() => sentTexts(harness).length === before + 2, "second");
+    expect(sentTexts(harness).at(-1)).toBe("📬 파일 없음\n\nPicky 수신함에 왔어요. 내용은 여기서 Picky에게 읽어 달라고 하면 돼요.");
   });
 
   it("sends an alarm once when it starts ringing", async () => {

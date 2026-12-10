@@ -157,7 +157,7 @@ struct PickyAppControlResponderTests {
         rig.messengerResult = .success(try #require(decoded.messenger))
 
         let reply = try await rig.answer(fixture("app-control-requested-messenger-connect.event.json"))
-        #expect(rig.messengerOperations == [.connect(token: nil, fromClipboard: true)])
+        #expect(rig.messengerOperations == [.connect(token: nil, fromClipboard: true, openLinkOnMac: true)])
         #expect(reply.requestId == expected["requestId"] as? String)
         #expect(reply.errorCode == nil)
         let encoded = try #require(
@@ -172,7 +172,11 @@ struct PickyAppControlResponderTests {
         _ = try await rig.answer("messengerConnect", messenger: ["channel": "telegram", "token": "123:abc"])
         _ = try await rig.answer("messengerOwnerLink", messenger: ["channel": "telegram"])
         _ = try await rig.answer("messengerOff", messenger: ["channel": "telegram"])
-        #expect(rig.messengerOperations == [.status, .connect(token: "123:abc", fromClipboard: false), .ownerLink, .off])
+        #expect(rig.messengerOperations == [.status, .connect(token: "123:abc", fromClipboard: false), .ownerLink(), .off])
+        // `--open-here`: the link opens in Telegram on this Mac as well as in the Hub.
+        _ = try await rig.answer("messengerOwnerLink", messenger: ["channel": "telegram", "openLinkOnMac": true])
+        #expect(rig.messengerOperations.last == .ownerLink(openLinkOnMac: true))
+        rig.messengerOperations.removeLast()
 
         let both = try await rig.answer("messengerConnect", messenger: ["channel": "telegram", "token": "123:abc", "tokenFromClipboard": true])
         #expect(both.errorCode == "MESSENGER_TOKEN_SOURCE")

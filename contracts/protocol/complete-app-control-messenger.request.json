@@ -8,10 +8,13 @@
     "enabled": true,
     "tokenSaved": true,
     "state": "awaitingOwner",
-    "account": { "name": "Picky Bot", "username": "my_picky_bot" },
+    "account": {
+      "name": "Picky Bot",
+      "username": "my_picky_bot"
+    },
     "ownerLink": {
-      "url": "https://t.me/my_picky_bot?start=pk_Q2xK9vR3mT7wZ1aB4cD6eF8gH0jL2nP5",
-      "expiresAt": "2026-12-10T09:32:00.000Z"
+      "expiresAt": "2026-12-10T09:32:00.000Z",
+      "openedOnMac": false
     }
   }
 }

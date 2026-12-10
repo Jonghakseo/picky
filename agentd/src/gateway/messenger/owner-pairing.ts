@@ -13,7 +13,9 @@
  * one-time code, shows it as a link and a QR code, and whoever opens it in the
  * messenger and presses Start becomes the owner. Here the secret travels from
  * the Mac to the owner, so holding it proves the same thing as typing a code
- * the bot sent. Wrong start codes count toward the same five guesses.
+ * the bot sent. A wrong start code is not a guess worth counting: the link's
+ * 24 random bytes cannot be guessed, and counting would let a stranger who
+ * sends `/start x` five times end the owner's link and the Hub's codes.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { formatPairingCode, generatePairingCode, normalizePairingCode, PAIRING_MAX_ATTEMPTS } from "../pairing.js";
@@ -40,8 +42,8 @@ export interface OwnerLinkCode {
 
 export type OwnerLinkRedeem =
   | { result: "approved" }
-  /** Wrong or expired; `exhausted` when this guess ended every code and the link. */
-  | { result: "refused"; exhausted: boolean };
+  /** Wrong, expired, or no link issued. Nothing else changes. */
+  | { result: "refused" };
 
 export interface OwnerCandidate {
   userId: string;
@@ -79,7 +81,7 @@ export class OwnerPairing {
 
   /**
    * A `/start <code>` from someone who may become the owner. The right, unexpired code ends every code and the link; anything
-   * else counts as a wrong guess, and the fifth ends them all.
+   * else is refused without counting as a wrong guess and leaves the link and the Hub's codes as they are.
    */
   redeemLink(input: string): OwnerLinkRedeem {
     const link = this.link;
@@ -88,12 +90,7 @@ export class OwnerPairing {
       return { result: "approved" };
     }
     if (link && link.expiresAtMs <= this.now()) this.link = undefined;
-    this.wrongGuesses += 1;
-    if (this.wrongGuesses >= PAIRING_MAX_ATTEMPTS) {
-      this.clear();
-      return { result: "refused", exhausted: true };
-    }
-    return { result: "refused", exhausted: false };
+    return { result: "refused" };
   }
 
   issue(sender: MessengerSender, chatId: string): CodeIssue {

@@ -7,7 +7,9 @@ import { refuseRemoteCaller } from "./mac-origin.js";
 /**
  * `picky telegram-status | telegram-connect | telegram-link | telegram-off`: set up the Telegram channel of remote access by asking
  * Picky (docs/remote-messenger-plan.md decision 14). The app does the work: it keeps the bot token in the Keychain, asks the user on
- * the Mac before turning the channel on, and runs the gateway. A request that began on the phone or in Telegram changes nothing.
+ * the Mac before turning the channel on or changing its bot token, and runs the gateway. A request that began on the phone or in
+ * Telegram changes nothing. The owner link never reaches this output: the Hub shows it as a QR code, and `--open-here` has the app
+ * open it in Telegram on this Mac, so a model that runs these commands cannot read it or pass it on.
  */
 
 type MessengerSnapshot = NonNullable<Extract<EventEnvelope, { type: "appControlResult" }>["messenger"]>;
@@ -19,7 +21,8 @@ const ACTION_TIMEOUT_MS = 45_000;
 const WAIT_OWNER_POLL_MS = 2_000;
 const WAIT_OWNER_MAX_SECONDS = 3_600;
 
-const OWNER_LINK_ADVICE = "Open this link in the Telegram app on the owner's phone (or scan the QR code in Picky's Hub > Remote access) and press Start. Whoever opens it becomes the owner, so do not share it.";
+const OPENED_ON_MAC = "It was also opened in Telegram on this Mac.";
+const CONFIRM_NOTE = "Turning Telegram on or changing its bot token waits for the user to confirm in Picky's Hub on this Mac.";
 
 const STATE_WORDS: Record<MessengerSnapshot["state"], string> = {
   off: "off",
@@ -43,9 +46,11 @@ function matchResult(event: EventEnvelope, commandId: string): Extract<EventEnve
   return event.type === "appControlResult" && event.commandId === commandId ? event : null;
 }
 
-async function runMessengerAction(deps: CliDeps, action: MessengerAction, token: { token?: string; tokenFromClipboard?: true } = {}): Promise<MessengerSnapshot> {
+type MessengerRequestOptions = { token?: string; tokenFromClipboard?: true; openLinkOnMac?: true };
+
+async function runMessengerAction(deps: CliDeps, action: MessengerAction, options: MessengerRequestOptions = {}): Promise<MessengerSnapshot> {
   const result = await deps.send(
-    { type: "runAppControl", action, messenger: { channel: "telegram", ...token } },
+    { type: "runAppControl", action, messenger: { channel: "telegram", ...options } },
     matchResult,
     { timeoutMs: action === "messengerConnect" ? CONNECT_TIMEOUT_MS : ACTION_TIMEOUT_MS },
   );
@@ -57,7 +62,7 @@ function person(value: { name: string; username?: string }): string {
   return value.username ? `${value.name} (@${value.username})` : value.name;
 }
 
-/** One line per fact, then the owner link and what to do with it. */
+/** One line per fact, then where the owner link is and what to do with it. The link itself is never printed. */
 export function messengerLines(snapshot: MessengerSnapshot, now: Date): string[] {
   const lines = [`Telegram: ${STATE_WORDS[snapshot.state]}`];
   if (snapshot.account) lines.push(`Bot: ${snapshot.account.username ? `@${snapshot.account.username}` : snapshot.account.name}`);
@@ -70,7 +75,8 @@ export function messengerLines(snapshot: MessengerSnapshot, now: Date): string[]
     lines.push(`Problem: ${words}${retry} (${snapshot.failure.code})`);
   }
   if (snapshot.ownerLink) {
-    lines.push(`Owner link: ${snapshot.ownerLink.url}`, `Expires: ${formatAlarmTime(snapshot.ownerLink.expiresAt, now)}`, OWNER_LINK_ADVICE);
+    lines.push(`Picky's Hub shows the owner link as a QR code until ${formatAlarmTime(snapshot.ownerLink.expiresAt, now)}. Scan it with the phone's camera, open it in Telegram, and press Start.`);
+    if (snapshot.ownerLink.openedOnMac) lines.push(OPENED_ON_MAC);
   }
   return lines;
 }
@@ -126,24 +132,27 @@ Examples:
 
   program
     .command("telegram-connect")
-    .description("Save a Telegram bot token and turn on Picky's Telegram channel. Picky asks the user to confirm on the Mac before it turns on.")
+    .description("Save a Telegram bot token and turn on Picky's Telegram channel. Turning it on or changing the token waits for the user to confirm in Picky's Hub on this Mac.")
     .option("--from-clipboard", "Read the bot token from the Mac's clipboard (copy it from @BotFather first)")
     .option("--token-stdin", "Read the bot token from standard input")
+    .option("--open-here", "Also open the owner link in Telegram on this Mac")
     .option("--json", "Emit { schemaVersion: 1, messenger } to stdout")
     .addHelpText("after", `
 Without a token option, the token Picky already saved is used.
-The Telegram account that connects as the owner can use Picky the way the person at this Mac can.
-When Picky waits for the owner, the output has a one-time owner link to open in Telegram.
-A request that began on the phone or in Telegram changes nothing.
+Turning Telegram on, or giving a different token while it is on, waits for a click in Picky's Hub on this Mac;
+until then nothing is saved. The Telegram account that connects as the owner can use Picky the way the person
+at this Mac can. When Picky waits for the owner, the Hub shows a one-time owner link as a QR code; the link is
+never printed. A request that began on the phone or in Telegram changes nothing.
 
 Examples:
   $ picky telegram-connect --from-clipboard
+  $ picky telegram-connect --from-clipboard --open-here
   $ pbpaste | picky telegram-connect --token-stdin
 `)
-    .action(async (options: { fromClipboard?: boolean; tokenStdin?: boolean; json?: boolean }) => {
+    .action(async (options: { fromClipboard?: boolean; tokenStdin?: boolean; openHere?: boolean; json?: boolean }) => {
       await deps.run(async () => {
         if (options.fromClipboard && options.tokenStdin) deps.fail("Use --from-clipboard or --token-stdin, not both", 64);
-        let token: { token?: string; tokenFromClipboard?: true } = {};
+        let token: MessengerRequestOptions = {};
         if (options.tokenStdin) {
           const value = (await deps.readStdin()).trim();
           if (!value) deps.fail("No bot token on standard input. Pipe it in, such as pbpaste | picky telegram-connect --token-stdin", 64);
@@ -153,23 +162,26 @@ Examples:
           token = { tokenFromClipboard: true };
         }
         await refuseRemoteCaller(deps, "nothing was changed");
-        const snapshot = await runMessengerAction(deps, "messengerConnect", token);
+        if (!options.json) deps.note(CONFIRM_NOTE);
+        const snapshot = await runMessengerAction(deps, "messengerConnect", { ...token, ...(options.openHere ? { openLinkOnMac: true as const } : {}) });
         printResult(deps, options.json, { messenger: snapshot }, messengerLines(snapshot, deps.now()));
       });
     });
 
   program
     .command("telegram-link")
-    .description("Make a new one-time owner link for Picky's Telegram channel. Whoever opens it and presses Start becomes the owner.")
+    .description("Make a new one-time owner link for Picky's Telegram channel and show it as a QR code in Picky's Hub. Whoever opens it and presses Start becomes the owner.")
+    .option("--open-here", "Also open the owner link in Telegram on this Mac")
     .option("--json", "Emit { schemaVersion: 1, messenger } to stdout")
     .addHelpText("after", `
 The link works once and for 10 minutes; a new link replaces the old one. There is no link once Telegram has an owner.
+The link is never printed: it is shown only in Picky's Hub, and with --open-here opened in Telegram on this Mac.
 A request that began on the phone or in Telegram makes no link.
 `)
-    .action(async (options: { json?: boolean }) => {
+    .action(async (options: { openHere?: boolean; json?: boolean }) => {
       await deps.run(async () => {
         await refuseRemoteCaller(deps, "no link was made");
-        const snapshot = await runMessengerAction(deps, "messengerOwnerLink");
+        const snapshot = await runMessengerAction(deps, "messengerOwnerLink", options.openHere ? { openLinkOnMac: true } : {});
         if (!snapshot.ownerLink) {
           printResult(deps, options.json, { messenger: snapshot }, messengerLines(snapshot, deps.now()));
           deps.fail(noLinkReason(snapshot), 1);

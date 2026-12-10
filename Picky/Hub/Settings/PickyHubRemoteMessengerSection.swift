@@ -29,8 +29,15 @@ private struct PickyHubRemoteTelegramCard: View {
     @ObservedObject var settingsViewModel: PickySettingsViewModel
     @ObservedObject var controller: PickyRemoteAccessController
     let modalHost: PickyHubModalHost
-    /// The confirmation shown for `picky telegram-connect`, so it can be closed when the request ends.
-    @State private var enableRequestPresentation: UUID?
+    /// Shows the confirmation `picky telegram-connect` waits for, after any other dialog has closed.
+    @StateObject private var confirmation: PickyHubTelegramConfirmationPresenter
+
+    init(settingsViewModel: PickySettingsViewModel, controller: PickyRemoteAccessController, modalHost: PickyHubModalHost) {
+        self.settingsViewModel = settingsViewModel
+        self.controller = controller
+        self.modalHost = modalHost
+        _confirmation = StateObject(wrappedValue: PickyHubTelegramConfirmationPresenter(modalHost: modalHost, controller: controller))
+    }
 
     private var telegram: PickyRemoteMessengerSettings { settingsViewModel.settings.remoteAccess.telegram }
 
@@ -54,8 +61,6 @@ private struct PickyHubRemoteTelegramCard: View {
             }
             PickyHubSettingsNotice(text: "settings.remote.messenger.notice")
         }
-        .onAppear { followEnableRequest(controller.telegramEnableRequest) }
-        .onChange(of: controller.telegramEnableRequest) { _, request in followEnableRequest(request) }
     }
 
     private var toggleRow: some View {
@@ -84,6 +89,9 @@ private struct PickyHubRemoteTelegramCard: View {
                     PickyHubInlineStatus(tone: current.tone, message: current.message, actionTitle: retry, action: { controller.restartGateway() })
                 } else {
                     PickyHubInlineStatus(tone: current.tone, message: current.message)
+                }
+                if confirmation.isWaitingForAnotherDialog {
+                    PickyHubInlineStatus(tone: .neutral, message: L10n.t("settings.remote.telegram.confirm.waiting"))
                 }
                 if current.suggestsAskingPicky {
                     Text(l10n: "settings.remote.telegram.askPicky")
@@ -165,51 +173,6 @@ private struct PickyHubRemoteTelegramCard: View {
                 onCancel: { modalHost.dismiss() },
                 onConfirm: {
                     update { $0.enabled = true }
-                    modalHost.dismiss()
-                }
-            )
-        }
-    }
-
-    /// `picky telegram-connect` asks the user here: turning on with the same dialog the switch shows,
-    /// replacing the bot of a channel that is on with its own.
-    private func followEnableRequest(_ request: PickyTelegramConfirmationRequest?) {
-        guard let request else {
-            modalHost.dismiss(ifPresenting: enableRequestPresentation)
-            enableRequestPresentation = nil
-            return
-        }
-        guard enableRequestPresentation == nil || modalHost.presentationID != enableRequestPresentation else { return }
-        let copy: (title: String, message: String, action: String) = switch request.kind {
-        case .turnOn:
-            (
-                L10n.t("settings.remote.telegram.confirm.title"),
-                L10n.t("settings.remote.telegram.confirm.message"),
-                "settings.remote.telegram.confirm.action"
-            )
-        case .replaceBot:
-            (
-                L10n.t("settings.remote.telegram.replaceBot.title"),
-                L10n.t("settings.remote.telegram.replaceBot.message"),
-                "settings.remote.telegram.replaceBot.action"
-            )
-        }
-        enableRequestPresentation = modalHost.present(
-            width: 460,
-            accessibilityLabel: copy.title,
-            onDismiss: { controller.answerTelegramEnableRequest(confirmed: false) }
-        ) {
-            PickyHubConfirmDialog(
-                title: copy.title,
-                message: copy.message,
-                confirmTitle: copy.action,
-                confirmRole: .primary,
-                onCancel: {
-                    controller.answerTelegramEnableRequest(confirmed: false)
-                    modalHost.dismiss()
-                },
-                onConfirm: {
-                    controller.answerTelegramEnableRequest(confirmed: true)
                     modalHost.dismiss()
                 }
             )

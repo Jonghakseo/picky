@@ -290,8 +290,16 @@ final class PickyRemoteAccessController: ObservableObject {
         let previous = settings
         settings = updated
         defer { reconcileQuickTunnel() }
-        // The switch turned on by any way (the row's own switch included) answers a pending `picky telegram-connect`.
-        if updated.telegram.enabled { finishTelegramEnableRequest(.confirmed) }
+        // The switch turned on by any way (the row's own switch included) answers a pending `picky telegram-connect`
+        // that only asked to turn it on. A request that brings another bot stays: the switch says nothing about the bot.
+        // Its token (there was none saved, or it was the same one) is what that request came to save.
+        if updated.telegram.enabled, telegramEnableRequest?.kind == .turnOn {
+            if let token = telegramPendingToken, !saveTelegramToken(token) {
+                finishTelegramEnableRequest(.saveFailed)
+            } else {
+                finishTelegramEnableRequest(.confirmed)
+            }
+        }
         if !updated.telegram.enabled { clearTelegramOwnerLink() }
         if previous.telegram.enabled, !updated.telegram.enabled {
             // An answer to a code typed while the channel was on means nothing once it is off.
@@ -686,7 +694,9 @@ final class PickyRemoteAccessController: ObservableObject {
     func requestTelegramOwnerLink() {
         guard isHubConnected, !isRequestingTelegramOwnerLink else { return }
         isRequestingTelegramOwnerLink = true
-        telegramOwnerLinkUnavailable = nil
+        // The gateway voids the old link when it makes a new one, and an answer that comes after the
+        // timeout is dropped, so keeping the old one would leave a QR code on screen that no longer works.
+        clearTelegramOwnerLink()
         transport.send(.messengerOwnerLink(channel: .telegram))
         ownerLinkTimeout?.cancel()
         ownerLinkTimeout = Task { [weak self] in
@@ -760,13 +770,14 @@ final class PickyRemoteAccessController: ObservableObject {
 
     /// Shows the Telegram row's confirmation for `picky telegram-connect` and waits for the answer.
     /// `token`, when given, is saved to the Keychain only after the user confirms; a decline or no answer
-    /// leaves the saved token and the settings as they were. Only one request waits at a time; a second gets `nil`.
+    /// leaves the saved token and the settings as they were. One request waits at a time: a newer one takes the
+    /// confirmation over (a connect run again after the first was interrupted), and the older one ends as `.superseded`.
     func askToConfirmTelegram(
         _ kind: PickyTelegramConfirmationRequest.Kind,
         token: String?,
         timeout: Duration
-    ) async -> PickyTelegramEnableAnswer? {
-        guard telegramEnableRequest == nil else { return nil }
+    ) async -> PickyTelegramEnableAnswer {
+        finishTelegramEnableRequest(.superseded)
         return await withCheckedContinuation { continuation in
             telegramEnableContinuation = continuation
             telegramPendingToken = token
@@ -791,7 +802,7 @@ final class PickyRemoteAccessController: ObservableObject {
             finishTelegramEnableRequest(.saveFailed)
             return
         }
-        if request.kind == .turnOn { setTelegramEnabled?(true) }
+        if request.kind.turnsOn, !settings.telegram.enabled { setTelegramEnabled?(true) }
         finishTelegramEnableRequest(.confirmed)
     }
 

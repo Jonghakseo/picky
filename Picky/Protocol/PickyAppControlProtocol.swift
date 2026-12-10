@@ -7,8 +7,9 @@
 //  controls does (`appControlRequested`), and the app answers with
 //  `completeAppControl`, carrying `errorCode` and `errorMessage` when it could
 //  not, and for a messenger action the channel's snapshot in `messenger`. The
-//  daemon waits 20 seconds for most answers, 6 minutes for `messengerConnect`
-//  (the user may have to confirm on the Mac). Schema:
+//  daemon waits 20 seconds for `open`, `stopMain`, and `newMainConversation`,
+//  6 minutes for `messengerConnect` (the user may have to confirm on the
+//  Mac), and 30 seconds for the other messenger actions. Schema:
 //  agentd/src/features/app-control/schema.ts.
 //
 

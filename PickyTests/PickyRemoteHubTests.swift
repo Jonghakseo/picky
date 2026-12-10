@@ -10,6 +10,7 @@ import AVFoundation
 import Combine
 import Foundation
 import Speech
+import SwiftUI
 import Testing
 @testable import Picky
 
@@ -707,6 +708,10 @@ struct PickyRemoteAccessControllerTests {
 
     private static let token = "123456789:AAH-example_token_not_real_000000"
     private static let bot = PickyRemoteMessengerPerson(name: "Picky Bot", username: "my_picky_bot")
+    /// For a connect that is confirmed while no gateway answers: it gives up waiting for the bot at once.
+    private static let quickChannel = PickyRemoteMessengerControlTimeouts(
+        confirmation: .seconds(5), channel: .milliseconds(50), ownerLink: .milliseconds(50), settings: .milliseconds(50), poll: .milliseconds(10)
+    )
 
     private func waitUntil(_ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(5)
@@ -776,9 +781,6 @@ struct PickyRemoteAccessControllerTests {
         let controller = make(harness, settings: .defaults)
         let declined = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
         try await waitUntil { controller.telegramEnableRequest != nil }
-        // A second connect while the first waits is refused, not queued behind a dialog.
-        let second = await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false))
-        #expect(second.failureCode == "MESSENGER_BUSY")
         controller.answerTelegramEnableRequest(confirmed: false)
         #expect(await declined.value.failureCode == "MESSENGER_NOT_CONFIRMED")
         // The token waited for the answer, so a decline leaves the Keychain as it was.
@@ -796,6 +798,152 @@ struct PickyRemoteAccessControllerTests {
         #expect(quick.secrets.secret(for: .telegramBotToken) == nil)
         #expect(unanswered.telegramEnableRequest == nil)
         #expect(!unanswered.settings.telegram.enabled)
+    }
+
+    /// A connect run again after the first was interrupted (the CLI killed, the turn stopped) takes the waiting
+    /// confirmation over: the older one ends at once, and the user's answer goes to the newer one with its own token.
+    @Test func aNewerConnectTakesTheWaitingConfirmationOverWithItsOwnToken() async throws {
+        let harness = Harness()
+        let otherToken = "555555555:AAH-other_token_not_real_0000000000"
+        let controller = make(harness, settings: .defaults, timeouts: Self.quickChannel)
+        let older = Task { await controller.runMessengerControl(.connect(token: otherToken, fromClipboard: false)) }
+        try await waitUntil { controller.telegramEnableRequest != nil }
+        let first = controller.telegramEnableRequest
+
+        let newer = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
+        let superseded = await older.value
+        #expect(superseded.failureCode == "MESSENGER_SUPERSEDED")
+        #expect(controller.telegramEnableRequest != nil && controller.telegramEnableRequest != first)
+
+        controller.answerTelegramEnableRequest(confirmed: true)
+        #expect(harness.secrets.secret(for: .telegramBotToken) == Self.token)
+        #expect(controller.settings.telegram.enabled)
+        _ = await newer.value
+    }
+
+    /// The channel off with a token saved: a different token replaces the bot just as it would while the channel is on,
+    /// so the user reads the replace warning, and confirming also turns Telegram on.
+    @Test func aDifferentTokenWhileTheChannelIsOffAsksToReplaceTheBotAndTurnsItOn() async throws {
+        let harness = Harness()
+        let oldToken = "987654321:AAH-old_token_not_real_00000000000"
+        harness.secrets.setSecret(oldToken, for: .telegramBotToken)
+        let controller = make(harness, settings: .defaults, timeouts: Self.quickChannel)
+
+        let declined = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
+        try await waitUntil { controller.telegramEnableRequest != nil }
+        #expect(controller.telegramEnableRequest?.kind == .replaceBotAndTurnOn)
+        controller.answerTelegramEnableRequest(confirmed: false)
+        #expect(await declined.value.failureCode == "MESSENGER_NOT_CONFIRMED")
+        #expect(harness.secrets.secret(for: .telegramBotToken) == oldToken)
+        #expect(!controller.settings.telegram.enabled)
+
+        let confirmed = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
+        try await waitUntil { controller.telegramEnableRequest != nil }
+        controller.answerTelegramEnableRequest(confirmed: true)
+        #expect(harness.secrets.secret(for: .telegramBotToken) == Self.token)
+        #expect(controller.settings.telegram.enabled)
+        #expect(controller.telegramEnableRequest == nil)
+        _ = await confirmed.value
+
+        // The saved token itself, or none at all, only turns it on.
+        let sameHarness = Harness()
+        sameHarness.secrets.setSecret(oldToken, for: .telegramBotToken)
+        let same = make(sameHarness, settings: .defaults)
+        let turnOn = Task { await same.runMessengerControl(.connect(token: oldToken, fromClipboard: false)) }
+        try await waitUntil { same.telegramEnableRequest != nil }
+        #expect(same.telegramEnableRequest?.kind == .turnOn)
+        same.answerTelegramEnableRequest(confirmed: false)
+        _ = await turnOn.value
+    }
+
+    /// Any settings save while Telegram is on used to end a waiting replace as confirmed, dropping the new token and
+    /// telling the CLI it worked with the old bot. Only a request that asked to turn Telegram on ends when it turns on.
+    @Test func anUnrelatedSettingsSaveLeavesAWaitingReplaceWaiting() async throws {
+        let harness = Harness()
+        let oldToken = "987654321:AAH-old_token_not_real_00000000000"
+        harness.secrets.setSecret(oldToken, for: .telegramBotToken)
+        var settings = PickyRemoteAccessSettings.defaults
+        settings.telegram.enabled = true
+        let controller = make(harness, settings: settings, timeouts: Self.quickChannel)
+        let replace = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
+        try await waitUntil { controller.telegramEnableRequest != nil }
+
+        var unrelated = controller.settings
+        unrelated.telegram.notifyPickles.toggle()
+        controller.apply(settings: unrelated)
+        #expect(controller.telegramEnableRequest?.kind == .replaceBot)
+        #expect(harness.secrets.secret(for: .telegramBotToken) == oldToken)
+
+        controller.answerTelegramEnableRequest(confirmed: true)
+        #expect(harness.secrets.secret(for: .telegramBotToken) == Self.token)
+        _ = await replace.value
+    }
+
+    /// The user turning the row's switch on answers a waiting `telegram-connect` that only asked to turn it on,
+    /// and the token that request brought (there was none saved) is saved with it.
+    @Test func turningTheSwitchOnWhileConnectWaitsSavesTheTokenItBrought() async throws {
+        let harness = Harness()
+        let controller = make(harness, settings: .defaults, timeouts: Self.quickChannel)
+        let connect = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
+        try await waitUntil { controller.telegramEnableRequest != nil }
+        #expect(controller.telegramEnableRequest?.kind == .turnOn)
+
+        var on = controller.settings
+        on.telegram.enabled = true
+        controller.apply(settings: on)
+        #expect(controller.telegramEnableRequest == nil)
+        #expect(harness.secrets.secret(for: .telegramBotToken) == Self.token)
+        #expect(controller.hasTelegramToken)
+        _ = await connect.value
+    }
+
+    /// The gateway voids a link when it makes the next one, and an answer after the timeout is dropped,
+    /// so asking again must not leave the old QR code on screen.
+    @Test func askingForANewOwnerLinkTakesTheOldOneOffTheScreen() {
+        let harness = Harness()
+        harness.secrets.setSecret(Self.token, for: .telegramBotToken)
+        var settings = PickyRemoteAccessSettings.defaults
+        settings.telegram.enabled = true
+        let controller = make(harness, settings: settings)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.transport.onMessage?(.messengerStatus(PickyRemoteMessengerStatus(
+            channel: .telegram, state: .awaitingOwner, account: Self.bot, owner: nil, candidates: [], failure: nil
+        )))
+        controller.requestTelegramOwnerLink()
+        let link = PickyRemoteMessengerOwnerLink(url: "https://t.me/my_picky_bot?start=pk_old", expiresAt: Date().addingTimeInterval(600))
+        harness.transport.onMessage?(.messengerOwnerLink(channel: .telegram, answer: .link(link)))
+        #expect(controller.telegramOwnerLink == link)
+
+        controller.requestTelegramOwnerLink()
+        #expect(controller.telegramOwnerLink == nil)
+        #expect(controller.isRequestingTelegramOwnerLink)
+    }
+
+    /// The CLI's confirmation never closes a dialog the user has open in the Hub: it waits, the Telegram row says so,
+    /// and it opens once that dialog closes. The modal host is real (nothing is drawn).
+    @Test func theConnectConfirmationWaitsForAnOpenDialogToClose() async throws {
+        let harness = Harness()
+        let controller = make(harness, settings: .defaults)
+        let host = PickyHubModalHost()
+        let presenter = PickyHubTelegramConfirmationPresenter(modalHost: host, controller: controller)
+        let other = host.present(accessibilityLabel: "other dialog") { EmptyView() }
+
+        let connect = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
+        try await waitUntil { presenter.isWaitingForAnotherDialog }
+        #expect(host.presentationID == other)
+        #expect(controller.telegramEnableRequest != nil)
+
+        host.dismiss()
+        let title = L10n.t("settings.remote.telegram.confirm.title")
+        try await waitUntil { host.presentation?.accessibilityLabel == title }
+        #expect(!presenter.isWaitingForAnotherDialog)
+
+        // Answered (here as Cancel does), the confirmation closes and the CLI hears the answer.
+        controller.answerTelegramEnableRequest(confirmed: false)
+        #expect(await connect.value.failureCode == "MESSENGER_NOT_CONFIRMED")
+        try await waitUntil { !host.isPresenting }
+        #expect(!host.isPresenting)
     }
 
     /// While Telegram is on, a token other than the saved one replaces the bot, so it waits for the Hub too:

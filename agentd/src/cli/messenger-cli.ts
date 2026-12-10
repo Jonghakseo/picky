@@ -105,6 +105,7 @@ export function registerMessengerCommands(program: Command, deps: CliDeps): void
     .option("--json", "Emit { schemaVersion: 1, messenger } to stdout")
     .addHelpText("after", `
 Picky.app must be running. With --wait-owner the command exits 1 when no owner connected in time.
+The Picky main agent cannot use --wait-owner.
 
 Examples:
   $ picky telegram-status
@@ -114,6 +115,10 @@ Examples:
       await deps.run(async () => {
         const waitSeconds = parseWaitOwnerSeconds(options.waitOwner);
         if (waitSeconds !== undefined && Number.isNaN(waitSeconds)) deps.fail(`--wait-owner must be a whole number of seconds from 1 to ${WAIT_OWNER_MAX_SECONDS}`, 64);
+        // The main agent's turn would block while it waits (picky-runtime-contract: no --wait option from the main agent).
+        if (waitSeconds !== undefined && deps.isMainAgent()) {
+          deps.fail("telegram-status --wait-owner cannot be called from the Picky main agent; after the user says they pressed Start, run picky telegram-status once", 64);
+        }
         let snapshot = await runMessengerAction(deps, "messengerStatus");
         if (waitSeconds !== undefined) {
           const deadline = deps.now().getTime() + waitSeconds * 1_000;

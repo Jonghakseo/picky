@@ -80306,6 +80306,70 @@
           }
         }
       }
+    },
+    "settings.remote.telegram.replaceBotAndTurnOn.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the Telegram bot and turn it on?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 봇을 바꾸고 연결을 켤까요?"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.replaceBotAndTurnOn.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky will use the bot of the new token instead of the saved one and turn Telegram on. If it's a different bot, the connected Telegram account is disconnected, and you connect it again in the new bot.\n\nThe account you approve there uses Picky with the same permissions as typing on the Mac. It can read files, run commands, and create Pickles.\n\nBot chats go through Telegram's servers and aren't end-to-end encrypted.\n\nIf the bot token or the Telegram account is compromised, someone else can operate this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 봇 대신 새 토큰의 봇을 쓰고 Telegram 연결을 켜요. 다른 봇이면 연결된 Telegram 계정이 끊기고, 새 봇에서 다시 연결해야 해요.\n\n새 봇에서 승인한 계정은 Mac에서 직접 입력할 때와 같은 권한으로 Picky를 써요. 파일을 읽고, 명령을 실행하고, 피클을 만들 수 있어요.\n\n봇 대화는 Telegram 서버를 거치고 종단간 암호화가 아니에요.\n\n봇 토큰이나 Telegram 계정이 털리면 다른 사람이 이 Mac을 조작할 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.replaceBotAndTurnOn.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace and turn on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾸고 켜기"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.confirm.waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky is waiting for you to confirm Telegram. The confirmation opens when the current dialog closes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 Telegram 확인을 기다려요. 지금 열린 창을 닫으면 확인 창이 떠요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

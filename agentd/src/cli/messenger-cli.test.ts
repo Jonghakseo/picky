@@ -139,6 +139,15 @@ describe("picky telegram-status", () => {
     expect(result.frames.length).toBeLessThanOrEqual(4);
     expect((await runFakeCli(registerMessengerCommands, ["telegram-status", "--wait-owner", "soon"], {})).failure?.code).toBe(64);
   });
+
+  it("refuses --wait-owner for the main agent, whose turn it would block, and asks nothing of the app", async () => {
+    const result = await runFakeCli(registerMessengerCommands, ["telegram-status", "--wait-owner", "300"], { runAppControl: answer(awaiting) }, { mainAgent: true });
+    expect(result.failure?.code).toBe(64);
+    expect(result.failure?.message).toContain("run picky telegram-status once");
+    expect(result.frames).toEqual([]);
+    const once = await runFakeCli(registerMessengerCommands, ["telegram-status"], { runAppControl: answer(connected) }, { mainAgent: true });
+    expect(once.failure).toBeUndefined();
+  });
 });
 
 describe("picky telegram-off", () => {

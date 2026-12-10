@@ -64,6 +64,9 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("`picky open <target> --from-main`");
     expect(contract).toContain("A request that came from the phone is refused");
     expect(contract).toContain("never pass `--yes` unless the user asked to remove that server");
+    // Connecting Telegram waits for a click in the Hub as an MCP sign-in does; waiting for the owner would block the turn.
+    expect(contract).toContain("`picky telegram-connect` waits for the user's click in Picky's Hub");
+    expect(contract).toContain("run `picky telegram-status --from-main` once");
     // The commands that act on the main agent itself stay off limits, and the CLI enforces it.
     expect(contract).toContain("Never call `picky submit`, `picky ptt`, `picky stop`, `picky main-new`, `picky main-log`, `picky pickle-wait`, or any `--wait` option");
   });

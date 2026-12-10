@@ -13,12 +13,19 @@
 
 import Foundation
 
-/// What `picky telegram-connect` asks the user to confirm in the Hub: turning Telegram on, or, while it is
-/// on, replacing its bot with the one of a new token (docs/remote-messenger-plan.md, decision 14).
+/// What `picky telegram-connect` asks the user to confirm in the Hub: turning Telegram on, replacing its bot with
+/// the one of a new token, or both at once (docs/remote-messenger-plan.md, decision 14).
 struct PickyTelegramConfirmationRequest: Equatable {
     enum Kind: Equatable {
+        /// Off, with no token or the saved one.
         case turnOn
+        /// On, with a token other than the saved one.
         case replaceBot
+        /// Off, with a token other than the saved one: the replace warning, and confirming also turns it on.
+        case replaceBotAndTurnOn
+
+        var turnsOn: Bool { self != .replaceBot }
+        var replacesBot: Bool { self != .turnOn }
     }
 
     let id: UUID
@@ -32,6 +39,8 @@ enum PickyTelegramEnableAnswer: Equatable {
     case timedOut
     /// Confirmed, but the Keychain refused the token; nothing else changed.
     case saveFailed
+    /// A newer `picky telegram-connect` took the confirmation over.
+    case superseded
 }
 
 /// How long each step of a CLI messenger action waits. The daemon gives `messengerConnect`
@@ -107,12 +116,13 @@ extension PickyRemoteAccessController {
             }
         }
 
-        // Every change the CLI makes waits for a click on the Mac: turning Telegram on, and while it is on,
-        // a token other than the saved one. The token reaches the Keychain only once the user confirms.
+        // Every change the CLI makes waits for a click on the Mac: turning Telegram on, and a token other than
+        // the saved one, whether the channel is on or off. The token reaches the Keychain only once the user confirms.
         let confirmation: PickyTelegramConfirmationRequest.Kind?
         if !settings.telegram.enabled {
             guard setTelegramEnabled != nil else { return .failure(PickyAppControlFailure.messengerUnavailable) }
-            confirmation = .turnOn
+            let replaces = token.map { hasTelegramToken && !isSavedTelegramToken($0) } ?? false
+            confirmation = replaces ? .replaceBotAndTurnOn : .turnOn
         } else if let token, !isSavedTelegramToken(token) {
             confirmation = .replaceBot
         } else {
@@ -120,7 +130,11 @@ extension PickyRemoteAccessController {
         }
         if let confirmation {
             showRemoteAccessPage()
-            let subject = confirmation == .turnOn ? "turn Telegram on" : "replace the Telegram bot"
+            let subject = switch confirmation {
+            case .turnOn: "turn Telegram on"
+            case .replaceBot: "replace the Telegram bot"
+            case .replaceBotAndTurnOn: "replace the Telegram bot and turn Telegram on"
+            }
             switch await askToConfirmTelegram(confirmation, token: token, timeout: messengerControlTimeouts.confirmation) {
             case .confirmed:
                 break
@@ -136,10 +150,10 @@ extension PickyRemoteAccessController {
                     code: "MESSENGER_TOKEN_SAVE_FAILED",
                     message: "Picky could not save the token in the Keychain. Try again."
                 ))
-            case nil:
+            case .superseded:
                 return .failure(PickyAppControlFailure(
-                    code: "MESSENGER_BUSY",
-                    message: "Picky is already waiting for the user to confirm Telegram in the Hub."
+                    code: "MESSENGER_SUPERSEDED",
+                    message: "A newer picky telegram-connect took over this confirmation."
                 ))
             }
         }

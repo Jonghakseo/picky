@@ -9,6 +9,8 @@
  * each piece renders on its own.
  */
 const FENCE = "```";
+/** A reopened fence keeps at most this much of its language, so the reopening line can never eat a piece. */
+const MAX_FENCE_LANGUAGE = 32;
 
 export function splitMessageText(text: string, limit: number): string[] {
   if (limit < 16) throw new Error("limit too small");
@@ -18,12 +20,17 @@ export function splitMessageText(text: string, limit: number): string[] {
   const budget = limit - (FENCE.length + 2) * 2;
   let reopen = "";
   while (rest.length > 0) {
-    const source = reopen + rest;
+    let source = reopen + rest;
     if ([...source].length <= limit) {
       pieces.push(source);
       break;
     }
-    const cut = cutPoint(source, budget);
+    let cut = cutPoint(source, budget);
+    // Every piece must take something from `rest`; one that would hold only the reopened fence is cut without it.
+    if (cut <= reopen.length) {
+      source = rest;
+      cut = cutPoint(source, budget);
+    }
     let piece = source.slice(0, cut).trimEnd();
     rest = source.slice(cut).trimStart();
     reopen = "";
@@ -62,5 +69,5 @@ function hasOpenFence(text: string): boolean {
 
 function openFenceLanguage(text: string): string {
   const fences = [...text.matchAll(/^```([^\n`]*)$/gm)];
-  return fences.at(-1)?.[1]?.trim() ?? "";
+  return (fences.at(-1)?.[1] ?? "").trim().split(/\s/)[0].replace(/[^A-Za-z0-9_+-]/g, "").slice(0, MAX_FENCE_LANGUAGE);
 }

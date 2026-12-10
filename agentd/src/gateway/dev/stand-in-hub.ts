@@ -92,6 +92,11 @@ export class StandInHub {
     this.send({ type: "hub.pairing.start" });
   }
 
+  /** Sends `hub.config` again, as the app does when its address or dictation changes. */
+  sendConfig(config: { publicUrl?: string }): void {
+    this.send({ type: "hub.config", ...(config.publicUrl ? { publicUrl: config.publicUrl } : {}), dictation: { available: true } });
+  }
+
   /** Like the Hub's messenger row: the token and switches the app keeps, sent to the gateway. */
   configureMessenger(config: { enabled: boolean; credential?: string; pickles?: boolean; whileMacInUse?: boolean }): void {
     this.send({

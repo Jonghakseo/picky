@@ -32,7 +32,14 @@ export interface WatchResult {
   armIdleCheck?: boolean;
   /** Activity came back; drop a pending idle check. */
   disarmIdleCheck?: boolean;
+  /** The event belongs to a turn (activity, a message, a reply, a question), not to some other main state. */
+  turnEvent?: boolean;
+  /** A turn was seen to end (a final reply or a final settle); the next one may start inside the agent at once. */
+  turnEnded?: boolean;
 }
+
+/** Events that say something about a main turn. Anything else (task lists, titles) does not keep a turn alive. */
+const TURN_EVENTS = new Set(["mainActivityUpdated", "mainMessageAppended", "quickReply", "mainTurnSettled", "mainExtensionUiRequested"]);
 
 /** Without any main event for this long, an open turn that shows no activity is taken as over. */
 export const MAIN_TURN_STALE_MS = 2 * 60 * 1000;
@@ -53,6 +60,11 @@ export class MainTurnWatcher {
     return this.now() - this.lastEventMs > MAIN_TURN_STALE_MS;
   }
 
+  /** The agent shows activity right now. */
+  get activityShown(): boolean {
+    return this.activityVisible;
+  }
+
   get activeContextId(): string | undefined {
     return this.active?.contextId;
   }
@@ -67,6 +79,23 @@ export class MainTurnWatcher {
   /** The request ended without a turn event (send failed, `/stop`, the link dropped). */
   forget(): void {
     this.active = undefined;
+  }
+
+  /** The turn was stopped from here (`/stop`): nothing of it is waited on any more. */
+  abandon(): void {
+    this.active = undefined;
+    this.turnOpen = false;
+  }
+
+  /**
+   * The idle check for a turn no messenger request started: its activity cleared
+   * and no end came within the grace, so it was stopped on the Mac. True when
+   * that closed the turn.
+   */
+  closeIfQuiet(): boolean {
+    if (this.active || this.activityVisible || !this.turnOpen) return false;
+    this.turnOpen = false;
+    return true;
   }
 
   /** Called when the idle check fires: still quiet, so the turn is over without a word. */
@@ -84,7 +113,12 @@ export class MainTurnWatcher {
   }
 
   observe(event: { type: string; [key: string]: unknown }): WatchResult {
+    if (!TURN_EVENTS.has(event.type)) return {};
     this.lastEventMs = this.now();
+    return { ...this.observeTurn(event), turnEvent: true };
+  }
+
+  private observeTurn(event: { type: string; [key: string]: unknown }): WatchResult {
     switch (event.type) {
       case "mainActivityUpdated":
         return this.observeActivity(event.activity !== undefined && event.activity !== null);
@@ -106,7 +140,7 @@ export class MainTurnWatcher {
       this.turnOpen = true;
       return { disarmIdleCheck: true };
     }
-    return this.active ? { armIdleCheck: true } : {};
+    return this.active || this.turnOpen ? { armIdleCheck: true } : {};
   }
 
   private observeReply(event: { [key: string]: unknown }): WatchResult {
@@ -120,12 +154,13 @@ export class MainTurnWatcher {
       }
       this.active = undefined;
       this.turnOpen = false;
-      return { settled: text.trim() ? { kind: "reply", text } : { kind: "noReply" } };
+      return { settled: text.trim() ? { kind: "reply", text } : { kind: "noReply" }, turnEnded: true };
     }
     if (!final) return {};
     this.turnOpen = false;
     const replyKind = typeof event.replyKind === "string" ? event.replyKind : undefined;
     return {
+      turnEnded: true,
       ...(this.active ? this.interrupt() : {}),
       ...(text.trim() ? { foreignReply: { contextId, text, ...(replyKind ? { replyKind } : {}) } } : {}),
     };
@@ -137,10 +172,10 @@ export class MainTurnWatcher {
       const steps = this.active.steps;
       this.active = undefined;
       this.turnOpen = false;
-      return { settled: steps.length > 0 ? { kind: "reply", text: steps.join("\n\n") } : { kind: "noReply" } };
+      return { settled: steps.length > 0 ? { kind: "reply", text: steps.join("\n\n") } : { kind: "noReply" }, turnEnded: true };
     }
     this.turnOpen = false;
-    return this.active ? this.interrupt() : {};
+    return { turnEnded: true, ...(this.active ? this.interrupt() : {}) };
   }
 
   private interrupt(): WatchResult {

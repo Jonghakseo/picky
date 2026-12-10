@@ -93,6 +93,8 @@ export interface TelegramMessage {
   from?: TelegramUser;
   sender_chat?: TelegramChat;
   chat: TelegramChat;
+  /** Unix seconds. */
+  date?: number;
   text?: string;
   caption?: string;
   photo?: TelegramPhotoSize[];

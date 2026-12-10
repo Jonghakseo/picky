@@ -112,6 +112,13 @@ describe("a gateway with only the messenger on", () => {
     expect(upgrade).toBe(404);
     expect(gateway.core.hub.connected).toBe(true);
   });
+
+  it("sends no Web Push even when the Mac reports a public address", async () => {
+    // The app still knows its tunnel address; a push would open a site that answers 404 everywhere.
+    hub.sendConfig({ publicUrl: "https://mac.tailnet-1234.ts.net" });
+    await until(() => gateway.core.hub.config?.publicUrl === "https://mac.tailnet-1234.ts.net", "config applied");
+    expect(gateway.core.push.enabled).toBe(false);
+  });
 });
 
 describe("Telegram from pairing to a Pickle notification", () => {

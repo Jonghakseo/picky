@@ -170,6 +170,15 @@ export class QuestionSession {
     return { kind: "stale" };
   }
 
+  /** The current step takes a typed answer, so a message (even one starting with `/`) answers it. */
+  acceptsText(): boolean {
+    if (this.finished) return false;
+    const method = this.request.method;
+    if (method === "input" || method === "editor") return true;
+    const current = this.currentFormQuestion();
+    return current !== undefined && (current.type === "text" || (current.type === "radio" && current.allowOther !== false));
+  }
+
   /** A plain message arrived while this question is open. */
   text(input: string): QuestionEffect {
     if (this.finished) return { kind: "stale" };

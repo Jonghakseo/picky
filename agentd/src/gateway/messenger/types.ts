@@ -48,6 +48,8 @@ export type MessengerInbound =
     forwarded: boolean;
     /** An edit of an earlier message. */
     edited: boolean;
+    /** When the person sent it (Telegram `message.date`), when the platform says. */
+    sentAtMs?: number;
   })
   | (InboundBase & {
     kind: "button";

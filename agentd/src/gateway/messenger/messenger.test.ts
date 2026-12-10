@@ -14,8 +14,11 @@ import type { RemoteRoom } from "../../remote/protocol.js";
 import { AuditLog } from "../audit.js";
 import type { MacPresence } from "../push/triggers.js";
 import { FakeTelegram, type FakeUser } from "./__tests__/fake-telegram.js";
+import type { MessengerTiming } from "./channel.js";
 import { MessengerService } from "./service.js";
+import { splitMessageText } from "./text.js";
 import { OWNER_CODE_TTL_MS } from "./owner-pairing.js";
+import { MAIN_TURN_STALE_MS } from "./main-turns.js";
 
 const TOKEN = "123456789:AAH-fake_token_for_tests_only_0123456";
 const OWNER: FakeUser = { id: 4242, first_name: "Jong", username: "jong", language_code: "ko" };
@@ -33,6 +36,9 @@ interface Harness {
   rooms: { value: RemoteRoom[] };
   pendingQuestion: { value: PickyExtensionUiRequest | undefined };
   hubFailure: { value: Error | undefined };
+  /** While set, a `main.answer` waits for it before the hub replies. */
+  answerGate: { value: Promise<void> | undefined };
+  settledCount: { value: number };
 }
 
 const harnesses: Harness[] = [];
@@ -44,7 +50,7 @@ afterEach(async () => {
   }
 });
 
-async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram; enable?: boolean; pickles?: boolean; whileMacInUse?: boolean } = {}): Promise<Harness> {
+async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram; enable?: boolean; pickles?: boolean; whileMacInUse?: boolean; timing?: Partial<MessengerTiming> } = {}): Promise<Harness> {
   const dataDir = options.dataDir ?? await mkdtemp(join(tmpdir(), "picky-messenger-"));
   const telegram = options.telegram ?? new FakeTelegram(TOKEN);
   const hubRequests: HubRequest[] = [];
@@ -54,6 +60,9 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
   const rooms: { value: RemoteRoom[] } = { value: [] };
   const pendingQuestion: { value: PickyExtensionUiRequest | undefined } = { value: undefined };
   const hubFailure: { value: Error | undefined } = { value: undefined };
+  const answerGate: { value: Promise<void> | undefined } = { value: undefined };
+  const settledCount = { value: 0 };
+  telegram.now = () => clock.now;
   const audit = new AuditLog(dataDir);
   const service = new MessengerService({
     dataDir,
@@ -61,6 +70,7 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
     hubConnected: () => true,
     hubRequest: async (_deviceId, request) => {
       hubRequests.push(request);
+      if (request.type === "main.answer" && answerGate.value) await answerGate.value;
       if (hubFailure.value) throw hubFailure.value;
       return undefined;
     },
@@ -71,13 +81,15 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
     saveUpload: async (_bytes, name) => ({ path: `/tmp/uploads/${name ?? "image.jpg"}` }),
     publishStatus: (status) => statuses.push(status),
     onMainSend: () => {},
-    onMainSettled: () => {},
+    onMainSettled: () => {
+      settledCount.value += 1;
+    },
     telegram: { fetch: telegram.fetch, apiOrigin: telegram.origin, backoffStartMs: 5, backoffMaxMs: 20, pollTimeoutSeconds: 0 },
     now: () => clock.now,
-    timing: { idleGraceMs: 60, queueRecheckMs: 30, typingRefreshMs: 10_000 },
+    timing: { idleGraceMs: 60, queueRecheckMs: 30, typingRefreshMs: 10_000, dispatchSettleMs: 20, runningQuietLimitMs: 10_000, ...options.timing },
   });
   await service.start();
-  const harness: Harness = { telegram, service, hubRequests, statuses, dataDir, audit, clock, presence, rooms, pendingQuestion, hubFailure };
+  const harness: Harness = { telegram, service, hubRequests, statuses, dataDir, audit, clock, presence, rooms, pendingQuestion, hubFailure, answerGate, settledCount };
   harnesses.push(harness);
   if (options.enable !== false) {
     await service.configure("telegram", {
@@ -96,6 +108,10 @@ async function until(check: () => boolean, label: string, timeoutMs = 3000): Pro
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   throw new Error(`timed out: ${label}`);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function lastStatus(harness: Harness): MessengerChannelStatus | undefined {
@@ -481,6 +497,54 @@ describe("main-agent questions", () => {
     await until(() => harness.telegram.sent(OWNER.id).some((message) => message.method === "editMessageText" && message.text.includes("Mac에서 답했거나")), "closed");
     expect(harness.hubRequests.filter((request) => request.type === "main.answer")).toHaveLength(0);
   });
+
+  it("takes a typed answer that starts with / as the answer, and keeps /status a command", async () => {
+    const harness = await askedDuringRequest(question({ id: "i-2", method: "input", title: "저장할 경로?" }));
+    harness.telegram.message(OWNER, "/status");
+    await until(() => sentTexts(harness).some((text) => text.startsWith("Mac: 연결됨")), "status still a command");
+    harness.telegram.message(OWNER, "/Users/jong/out.txt");
+    await until(() => answers(harness).length === 1, "answer");
+    expect(answers(harness)[0]).toMatchObject({ requestId: "i-2", value: "/Users/jong/out.txt" });
+    expect(sentTexts(harness).some((text) => text.includes("모르는 명령"))).toBe(false);
+  });
+
+  it("keeps the answered line when the Mac reports the question closed before the answer is confirmed", async () => {
+    const harness = await askedDuringRequest(question({ id: "g-1", method: "select", options: ["a", "b"] }));
+    let release = () => {};
+    harness.answerGate.value = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    harness.telegram.press(OWNER, questionMessageId(harness), lastButtons(harness).find((button) => button.text === "b")?.callback_data ?? "");
+    await until(() => answers(harness).length === 1, "answer pending");
+    // Answering closes the question in the daemon, whose cancel event comes before the hub's reply.
+    harness.service.handleMainEvent({ type: "mainExtensionUiCancelled", requestId: "g-1" });
+    await sleep(40);
+    release();
+    await until(() => harness.telegram.sent(OWNER.id).some((message) => message.text === "답했어요: b"), "answered line");
+    await sleep(40);
+    const edits = harness.telegram.sent(OWNER.id).filter((message) => message.method === "editMessageText");
+    expect(edits.at(-1)?.text).toBe("답했어요: b");
+    expect(sentTexts(harness).some((text) => text.includes("Mac에서 답했거나"))).toBe(false);
+  });
+
+  it("does not bring a question from another turn here while someone uses the Mac", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "작업");
+    await until(() => mainSends(harness).length === 1, "sent");
+    harness.service.handleMainEvent({ type: "quickReply", contextId: mainSends(harness)[0].contextId, text: "끝났어요" });
+    await until(() => sentTexts(harness).includes("끝났어요"), "reply");
+    const before = sentTexts(harness).length;
+
+    harness.presence.value = { idleSeconds: 5, locked: false };
+    harness.service.handleMainEvent({ type: "mainExtensionUiRequested", request: question({ id: "p-1", method: "select", options: ["맥에서"] }) });
+    await sleep(80);
+    expect(sentTexts(harness).length).toBe(before);
+
+    harness.presence.value = { idleSeconds: 600, locked: false };
+    harness.service.handleMainEvent({ type: "mainExtensionUiRequested", request: question({ id: "p-2", method: "select", options: ["여기서"] }) });
+    await until(() => harness.telegram.sent(OWNER.id).some((message) => message.buttons?.flat().some((button) => button.text === "여기서")), "shown while the Mac is idle");
+  });
 });
 
 describe("notifications", () => {
@@ -589,5 +653,138 @@ describe("status and failures", () => {
     expect(thrown).toBeInstanceOf(TelegramApiError);
     expect(String((thrown as Error).message)).not.toContain(TOKEN.split(":")[1]);
     expect(String((thrown as Error).stack)).not.toContain(TOKEN.split(":")[1]);
+  });
+});
+
+describe("hardening: configuration, old messages, and turn edges", () => {
+  const enabled = { enabled: true, credential: TOKEN, notifications: { pickles: true, whileMacInUse: false } };
+  const disabled = { enabled: false, credential: TOKEN, notifications: { pickles: true, whileMacInUse: false } };
+
+  it("runs one adapter when two configurations race, and nothing calls Telegram after stop", async () => {
+    const harness = await startHarness({ enable: false });
+    await Promise.all([harness.service.configure("telegram", enabled), harness.service.configure("telegram", enabled)]);
+    await until(() => lastStatus(harness)?.state === "awaitingOwner", "polling");
+    await sleep(60);
+    expect(harness.telegram.calls.filter((call) => call.method === "getMe")).toHaveLength(1);
+    await harness.service.stop();
+    const after = harness.telegram.calls.length;
+    await sleep(150);
+    expect(harness.telegram.calls.length).toBe(after);
+  });
+
+  it("ends off and silent when turning on and off race", async () => {
+    const harness = await startHarness({ enable: false });
+    await Promise.all([harness.service.configure("telegram", enabled), harness.service.configure("telegram", disabled)]);
+    await sleep(60);
+    expect(lastStatus(harness)?.state).toBe("off");
+    const after = harness.telegram.calls.length;
+    await sleep(150);
+    expect(harness.telegram.calls.length).toBe(after);
+  });
+
+  it("splits a reply whose code fence opens with a very long line, every piece under the limit", () => {
+    const body = "b ".repeat(4500).trim();
+    const pieces = splitMessageText(`\`\`\`${"a".repeat(5000)}\n${body}\n\`\`\``, 3500);
+    for (const piece of pieces) expect([...piece].length).toBeLessThanOrEqual(3500);
+    expect(pieces.join("").split("b").length - 1).toBe(4500);
+  });
+
+  it("does not run messages that waited while the Mac was away, and says so once", async () => {
+    const harness = await startHarness();
+    await until(() => lastStatus(harness)?.state === "awaitingOwner", "awaiting owner");
+    const hourAgo = Math.floor((harness.clock.now - 60 * 60 * 1000) / 1000);
+    harness.telegram.message(STRANGER, "/start", { date: hourAgo });
+    await sleep(80);
+    expect(harness.telegram.sent(STRANGER.id)).toHaveLength(0);
+
+    await pairOwner(harness);
+    const before = sentTexts(harness).length;
+    harness.telegram.message(OWNER, "어제 보낸 지시", { date: hourAgo });
+    harness.telegram.message(OWNER, "이것도 오래됨", { date: hourAgo + 60 });
+    harness.telegram.message(OWNER, "지금 보낸 지시");
+    await until(() => mainSends(harness).length === 1, "the fresh message");
+    await sleep(40);
+    expect(mainSends(harness).map((request) => request.text)).toEqual(["지금 보낸 지시"]);
+    expect(sentTexts(harness).slice(before).filter((text) => text.includes("실행하지 않았어요"))).toHaveLength(1);
+    await harness.audit.flush();
+    expect(await readFile(join(harness.dataDir, "audit.jsonl"), "utf8")).toContain(`"reason":"stale"`);
+  });
+
+  it("sends the next message right after /stop instead of waiting for the stopped turn to time out", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "작업");
+    await until(() => mainSends(harness).length === 1, "sent");
+    harness.telegram.message(OWNER, "/stop");
+    await until(() => sentTexts(harness).some((text) => text.includes("진행 중인 대화를 멈췄어요")), "stopped");
+    harness.telegram.message(OWNER, "다음 작업");
+    await until(() => mainSends(harness).length === 2, "next sent");
+    expect(mainSends(harness)[1].text).toBe("다음 작업");
+  });
+
+  it("sends a waiting message after a Mac turn goes quiet without an end of its own", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.service.handleMainEvent({ type: "mainMessageAppended", message: { role: "user", text: "Mac 입력", createdAt: "2026-12-10T09:00:00Z" } });
+    harness.service.handleMainEvent({ type: "mainActivityUpdated", activity: { kind: "thinking" } });
+    harness.telegram.message(OWNER, "기다리는 글");
+    await until(() => sentTexts(harness).some((text) => text.includes("끝나면 보낼게요")), "queued");
+    harness.service.handleMainEvent({ type: "mainActivityUpdated" });
+    await until(() => mainSends(harness).length === 1, "sent after the grace");
+  });
+
+  it("does not let events of other main state keep an old turn open", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.service.handleMainEvent({ type: "mainMessageAppended", message: { role: "user", text: "Mac 입력", createdAt: "2026-12-10T09:00:00Z" } });
+    harness.telegram.message(OWNER, "기다리는 글");
+    await until(() => sentTexts(harness).some((text) => text.includes("끝나면 보낼게요")), "queued");
+    harness.clock.now += MAIN_TURN_STALE_MS + 1;
+    harness.service.handleMainEvent({ type: "mainTasksUpdated", tasks: [] });
+    await until(() => mainSends(harness).length === 1, "sent once the turn is stale");
+  });
+
+  it("ends a request nothing is heard of, tells the web room, and goes on with the queue", async () => {
+    const harness = await startHarness({ timing: { runningQuietLimitMs: 120 } });
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "조용한 작업");
+    harness.telegram.message(OWNER, "다음 작업");
+    await until(() => mainSends(harness).length === 1, "sent");
+    await until(() => sentTexts(harness).some((text) => text.includes("Mac에서 이 요청을 멈췄어요")), "ended");
+    expect(harness.settledCount.value).toBeGreaterThanOrEqual(1);
+    await until(() => mainSends(harness).length === 2, "next sent");
+  });
+
+  it("tells the web room the request ended when the Mac link drops", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "작업");
+    await until(() => mainSends(harness).length === 1, "sent");
+    harness.service.connectionChanged(false);
+    expect(harness.settledCount.value).toBe(1);
+  });
+
+  it("waits a moment after a turn ends before sending, and holds off when the agent starts another turn", async () => {
+    const harness = await startHarness({ timing: { dispatchSettleMs: 300 } });
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "첫 번째");
+    await until(() => mainSends(harness).length === 1, "first sent");
+    harness.telegram.message(OWNER, "두 번째");
+    await until(() => sentTexts(harness).some((text) => text.includes("끝나면 보낼게요")), "second queued");
+    harness.service.handleMainEvent({ type: "quickReply", contextId: mainSends(harness)[0].contextId, text: "첫 답" });
+    await sleep(100);
+    expect(mainSends(harness)).toHaveLength(1);
+    await until(() => mainSends(harness).length === 2, "second sent after the wait");
+
+    harness.telegram.message(OWNER, "세 번째");
+    await until(() => sentTexts(harness).filter((text) => text.includes("끝나면 보낼게요")).length === 2, "third queued");
+    harness.service.handleMainEvent({ type: "quickReply", contextId: mainSends(harness)[1].contextId, text: "둘째 답" });
+    // A Task report turn starts inside the agent right after.
+    harness.service.handleMainEvent({ type: "mainActivityUpdated", activity: { kind: "thinking" } });
+    await sleep(450);
+    expect(mainSends(harness)).toHaveLength(2);
+    harness.service.handleMainEvent({ type: "mainActivityUpdated" });
+    harness.service.handleMainEvent({ type: "quickReply", contextId: "context-task-report", text: "보고", replyKind: "taskCompletion" });
+    await until(() => mainSends(harness).length === 3, "third sent after the report turn");
   });
 });

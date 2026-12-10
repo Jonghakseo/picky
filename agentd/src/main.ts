@@ -6,6 +6,9 @@ import { PROTOCOL_VERSION } from "./protocol.js";
 import { logAgentd } from "./local-log.js";
 import { parseReadyFd, READY_FD_ENV, reportReadyOnFd } from "./ready-fd.js";
 import { parseParentPid, startParentExitWatcher } from "./parent-watchdog.js";
+import { OrphanExitWatch, ORPHAN_EXIT_ENV, parseOrphanExitMs, sameBuildHostHoldsFolder } from "./application/orphan-exit.js";
+import { HOST_BUILD_ID_ENV, HOST_PID_ENV } from "./host/lifetime.js";
+import { isHostProcess, isPidAlive } from "./host/process.js";
 import { CRON_SESSION_RESERVATION_ENV } from "./domain/cron-session-delegate.js";
 import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_WRITE_BARRIER_MS } from "./domain/shutdown-policy.js";
 import { exposeInternalPickyCli, installInternalPickyCli } from "./application/internal-picky-cli.js";
@@ -67,11 +70,24 @@ let shuttingDown = false;
 let connectionInfo: ConnectionInfoPublisher | undefined;
 /** A Host started this primary and owns the connection file. */
 const startedByHost = config.hostUrl !== undefined;
+const parentPid = parseParentPid(process.env.PICKY_AGENTD_PARENT_PID);
 const parentWatcher = startParentExitWatcher({
-  parentPid: parseParentPid(process.env.PICKY_AGENTD_PARENT_PID),
+  parentPid,
   onParentExit: () => {
     void shutdown(0, { forceExitAfterMs: PARENT_EXIT_FORCE_SHUTDOWN_MS });
   },
+});
+// A background Host's daemon watches no app: it outlives the Host, and ends by itself only when no Host has owned it for a while and
+// it is idle (docs/host-background-mode.md). Started once the daemon serves, so a Host that restarts meanwhile can link to it.
+const hostPid = parentPid === undefined ? parseParentPid(process.env[HOST_PID_ENV]) : undefined;
+const orphanWatch = hostPid === undefined ? undefined : new OrphanExitWatch({
+  hostPid,
+  orphanMs: parseOrphanExitMs(process.env[ORPHAN_EXIT_ENV]),
+  isPidAlive,
+  isHostProcess,
+  hostLinked: () => services.server.hostLinked() || sameBuildHostHoldsFolder(config.appSupportDir, process.env[HOST_BUILD_ID_ENV], { isPidAlive, isHostProcess }),
+  blocker: services.orphanBlocker,
+  onOrphaned: () => void shutdown(0, { forceExitAfterMs: PARENT_EXIT_FORCE_SHUTDOWN_MS }),
 });
 
 // A child that committed its runtime release has already finished its writes; it exits once the reply (the
@@ -93,6 +109,7 @@ primeSessionIdFactoryForResume(services);
 const boundPort = await services.server.start();
 // A child that serves starts its idle clock; the Host decides whether a quiet Pickle's child may go.
 services.childIdle?.start();
+orphanWatch?.start();
 services.memoryDreaming?.start();
 services.requiredPackages?.start();
 
@@ -143,6 +160,11 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
+function stopWatchers(): void {
+  parentWatcher?.stop();
+  orphanWatch?.stop();
+}
+
 function connectionInfoPublisher(port: number): ConnectionInfoPublisher {
   const startedAt = new Date().toISOString();
   return new ConnectionInfoPublisher(config.appSupportDir, () => ({
@@ -160,7 +182,7 @@ function connectionInfoPublisher(port: number): ConnectionInfoPublisher {
 async function shutdown(exitCode: number, options: { forceExitAfterMs?: number } = {}): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
-  parentWatcher?.stop();
+  stopWatchers();
   services.childIdle?.stop();
   const forceExitTimer = options.forceExitAfterMs
     ? setTimeout(() => process.exit(exitCode), options.forceExitAfterMs)

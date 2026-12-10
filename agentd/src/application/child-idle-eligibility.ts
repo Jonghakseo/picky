@@ -64,3 +64,28 @@ function storedStateBlocker(session: PickyAgentSession): string | undefined {
   if (session.scheduledMessages?.length) return "scheduled messages pending";
   return undefined;
 }
+
+/**
+ * The first reason a Pickle child that no Host owns any more must stay up (`application/orphan-exit.ts`), or undefined when it may end.
+ * The idle release's rule, less what only matters to a release the Host approves: whether the async coordinator tracks the Pickle (a
+ * Pickle it does not track is idle when its stored state says so) and whether the Pi session file is still there (with no Host, nobody
+ * starts this child again anyway), and whether it is archived. A working Pickle, a question, queued or scheduled input, and a completion on its way all keep it.
+ */
+export function orphanExitBlocker(facts: IdleReleaseFacts): string | undefined {
+  // The rule runs only once the daemon serves, after its load: a child with no session by then (its Host died between starting it and
+  // sending the creation, or its session file could not be read) has nothing to finish.
+  if (facts.session() === undefined) return undefined;
+  return idleReleaseBlocker({
+    ...facts,
+    // An archived Pickle's child is not at work: in the app's lifetime it ended with the app, so here it ends by this rule.
+    session: () => {
+      const session = facts.session();
+      return session?.archived === true ? { ...session, archived: false } : session;
+    },
+    asyncBlocker: () => {
+      const blocker = facts.asyncBlocker();
+      return blocker === "not async-tracked" ? undefined : blocker;
+    },
+    piSessionFileExists: () => true,
+  });
+}

@@ -21,6 +21,28 @@ export const MainTaskStatusSchema = z.enum([
   "interrupted",
 ]);
 
+/**
+ * Which Task states have not ended. A table over every status, so a status added to the schema fails to compile until it is decided
+ * here: the Host's work count and a primary's orphan rule read it, and a Task they took for ended would be cut short.
+ */
+const MAIN_TASK_UNFINISHED: Record<z.infer<typeof MainTaskStatusSchema>, boolean> = {
+  queued: true,
+  evaluating: true,
+  running: true,
+  waiting: true,
+  stopping: true,
+  completed: false,
+  failed: false,
+  blocked: false,
+  cancelled: false,
+  interrupted: false,
+};
+
+/** Whether a Task in this state has not ended. A string that is no status (a report from another build) is not counted. */
+export function isUnfinishedMainTaskStatus(status: string): boolean {
+  return (MAIN_TASK_UNFINISHED as Record<string, boolean | undefined>)[status] ?? false;
+}
+
 export const MainTaskReportSchema = z.object({
   status: z.enum(["success", "failed", "blocked"]),
   summary: z.string(),

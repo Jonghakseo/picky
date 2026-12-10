@@ -70,6 +70,18 @@ export function isDaemonProcess(pid: number, entryPath: string): boolean {
   }
 }
 
+/** Whether a live pid runs a Host entry, of any build: `host/index.js` (built) or `host/index.ts` (tsx). */
+export function isHostProcess(pid: number): boolean {
+  try {
+    const command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 3_000, stdio: ["ignore", "pipe", "ignore"] });
+    return HOST_ENTRY.test(command);
+  } catch {
+    return false;
+  }
+}
+
+const HOST_ENTRY = /[/\\]host[/\\]index\.(?:js|ts)(?:\s|$)/;
+
 function sendSignal(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
   try {
     process.kill(pid, signal);
@@ -86,14 +98,20 @@ export class NodeDaemonLauncher implements DaemonProcessLauncher {
   constructor(
     private readonly entryPath: string,
     private readonly adoptedPollIntervalMs = 1_000,
+    /**
+     * The files a background Host gives its daemons as stdout and stderr (`host/log-files.ts`). Without it they inherit the Host's own,
+     * which the app reads.
+     */
+    private readonly outputFiles?: () => { stdout: number; stderr: number } | undefined,
   ) {}
 
   spawn(request: SpawnDaemonRequest): DaemonProcess {
-    // stdout and stderr are the Host's own, so daemon logs reach the same place whether or not this
-    // Host is still alive. Readiness comes back over the extra pipe.
+    // stdout and stderr are the Host's own, or the log files a background Host opened, so daemon logs reach the same place whether or
+    // not this Host is still alive. Readiness comes back over the extra pipe.
+    const files = this.outputFiles?.();
     const child = spawn(process.execPath, [...process.execArgv, this.entryPath], {
       env: request.env,
-      stdio: ["ignore", "inherit", "inherit", "pipe"],
+      stdio: ["ignore", files?.stdout ?? "inherit", files?.stderr ?? "inherit", "pipe"],
     });
     const readyListeners: Array<(port: number) => void> = [];
     let readyPort: number | undefined;

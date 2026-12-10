@@ -1,0 +1,246 @@
+import { randomBytes } from "node:crypto";
+import { chmodSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import path from "node:path";
+import { z } from "zod";
+import { REGISTRY_DIRECTORY } from "./registry.js";
+
+/**
+ * How long the Host lives (docs/host-background-mode.md). `app`, the default: the app starts the Host as its child, and the Host and
+ * its daemons end with the app (`PICKY_AGENTD_PARENT_PID`). `background`: the Host watches no app; launchd or a detached start runs it,
+ * the app is one client among others, and the Host ends only when it is told to (`stopHost`, `retireHost`) or fails.
+ */
+export type HostLifetime = "app" | "background";
+
+export const HOST_LIFETIME_ENV = "PICKY_HOST_LIFETIME";
+
+/**
+ * Set by a background Host on every daemon it starts, instead of `PICKY_AGENTD_PARENT_PID`: the daemon does not end with that pid, it
+ * starts its orphan clock when the pid is gone and no Host is linked to it (`application/orphan-exit.ts`).
+ */
+export const HOST_PID_ENV = "PICKY_AGENTD_HOST_PID";
+
+/** Set by a background Host on every daemon it starts: the Host's build, which the daemon's orphan rule compares a new Host against. */
+export const HOST_BUILD_ID_ENV = "PICKY_AGENTD_BUILD_ID";
+
+/** Only the exact word turns background on; anything else, or nothing, is the app's lifetime. */
+export function parseHostLifetime(raw: string | undefined): HostLifetime {
+  return raw?.trim() === "background" ? "background" : "app";
+}
+
+// MARK: Build id
+
+/**
+ * The build id of a source run (tsx), which has no `build-info.json`. The packaging script writes the release's id into the bundled
+ * agentd and the app's Info.plist (`PickyBuildId`); `scripts/build.mjs` writes a `dev-` id for a local compile.
+ */
+export const DEV_BUILD_ID = "dev";
+export const BUILD_INFO_FILE = "build-info.json";
+
+const BuildInfoSchema = z.object({
+  buildId: z.string().trim().min(1).max(200),
+  appVersion: z.string().trim().min(1).max(100).optional(),
+});
+export type BuildInfo = z.infer<typeof BuildInfoSchema>;
+
+/**
+ * `<distRoot>/build-info.json`, where `distRoot` is the folder `index.js` (or `index.ts` under tsx) is in. A missing or unreadable file
+ * is a source run: `dev`. Two builds are compatible only when their ids are equal as strings.
+ */
+export function readBuildInfo(distRoot: string): BuildInfo {
+  try {
+    const parsed = BuildInfoSchema.safeParse(JSON.parse(readFileSync(path.join(distRoot, BUILD_INFO_FILE), "utf8")));
+    if (parsed.success) return parsed.data;
+  } catch {
+    // A source run, or a damaged file: either way not a release build.
+  }
+  return { buildId: DEV_BUILD_ID };
+}
+
+// MARK: Token
+
+export const HOST_TOKEN_FILE = "host-token";
+
+export function hostTokenPath(appSupportDir: string): string {
+  return path.join(appSupportDir, REGISTRY_DIRECTORY, HOST_TOKEN_FILE);
+}
+
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,}$/;
+
+/**
+ * A background Host's own token: `<appSupportDir>/Host/host-token`, mode 0600. Made once and read again by every later Host, so a Host
+ * that restarted still shares the token of the daemons it adopts. A file that does not hold a usable token is replaced.
+ */
+export function readOrCreateHostToken(appSupportDir: string): string {
+  const file = hostTokenPath(appSupportDir);
+  prepareHostDirectory(appSupportDir);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const existing = readTrimmed(file);
+    if (existing !== undefined && TOKEN_PATTERN.test(existing)) {
+      chmodSync(file, 0o600);
+      return existing;
+    }
+    if (existing !== undefined) rmSync(file, { force: true });
+    const token = randomBytes(32).toString("base64url");
+    try {
+      // Exclusive: when two Hosts start at once, the second reads the first one's token on its next round.
+      writeFileSync(file, `${token}\n`, { flag: "wx", mode: 0o600 });
+      return token;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
+  throw new Error("The Host token file could not be created.");
+}
+
+// MARK: One Host per support folder
+
+export const HOST_PID_FILE = "host.pid";
+
+export function hostPidPath(appSupportDir: string): string {
+  return path.join(appSupportDir, REGISTRY_DIRECTORY, HOST_PID_FILE);
+}
+
+export type HostLock =
+  | { acquired: true; release: () => void }
+  /** Another Host runs for this support folder: this one opens nothing and exits (0 in the background, 73 in the app's lifetime). */
+  | { acquired: false; holderPid: number };
+
+export interface HostLockEffects {
+  isPidAlive: (pid: number) => boolean;
+  /** Whether the live process behind this pid runs a Host entry (any build's). */
+  isHostProcess: (pid: number) => boolean;
+}
+
+/**
+ * `<appSupportDir>/Host/host.pid`, created exclusively. A file left by a Host that is gone (its pid is not running, or runs something
+ * else now) is replaced. The listening port stays the last word: two Hosts that both took a stale file at the same moment still cannot
+ * both bind the one port.
+ */
+export function acquireHostLock(appSupportDir: string, pid: number, effects: HostLockEffects): HostLock {
+  const file = hostPidPath(appSupportDir);
+  prepareHostDirectory(appSupportDir);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    // Written whole under another name first, then linked into place: nobody ever reads a pid file that is still empty.
+    const temporary = `${file}.${pid}.tmp`;
+    writeFileSync(temporary, `${pid}\n`, { mode: 0o600 });
+    try {
+      linkSync(temporary, file);
+      return { acquired: true, release: () => releaseHostLock(file, pid) };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    } finally {
+      rmSync(temporary, { force: true });
+    }
+    const recorded = readTrimmed(file);
+    const holderPid = recorded !== undefined && /^[0-9]+$/.test(recorded) ? Number(recorded) : undefined;
+    if (holderPid !== undefined && holderPid !== pid && effects.isPidAlive(holderPid) && effects.isHostProcess(holderPid)) {
+      return { acquired: false, holderPid };
+    }
+    // Stale. Removed only while it still says what was read, so a Host that took it meanwhile keeps it.
+    if (readTrimmed(file) === recorded) rmSync(file, { force: true });
+  }
+  throw new Error("The Host pid file could not be taken.");
+}
+
+/**
+ * Whether nothing listens on 127.0.0.1:`port` now, checked by binding it for a moment. Every Host asks before it opens the
+ * database: the port may be held by a Host that takes no pid file (one the app started, or another build's), and a Host that will
+ * fail to bind must not change that Host's state first. Port 0 is always free.
+ */
+export function isPortFree(port: number): Promise<boolean> {
+  if (port === 0) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const probe = createServer();
+    probe.once("error", (error: NodeJS.ErrnoException) => resolve(error.code !== "EADDRINUSE"));
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+  });
+}
+
+function releaseHostLock(file: string, pid: number): void {
+  try {
+    if (readTrimmed(file) === String(pid)) rmSync(file, { force: true });
+  } catch {
+    // Gone already.
+  }
+}
+
+function prepareHostDirectory(appSupportDir: string): void {
+  const directory = path.join(appSupportDir, REGISTRY_DIRECTORY);
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  chmodSync(directory, 0o700);
+}
+
+function readTrimmed(file: string): string | undefined {
+  try {
+    return readFileSync(file, "utf8").trim();
+  } catch {
+    return undefined;
+  }
+}
+
+// MARK: Another Host holds the folder
+
+/**
+ * The exit code of an app-lifetime Host that found another Host holding its support folder (its `host.pid`, or the port with a live Host
+ * named in the connection file). It opened nothing. A port held by anything else stays the old `EADDRINUSE` failure (exit 1). The app reads it, with the stderr line below, as "another Picky Host is already running", not as a crash. A background Host in
+ * the same case exits with 0 instead, so launchd does not start it again.
+ */
+export const HOST_ALREADY_RUNNING_EXIT_CODE = 73;
+/** The first word of the one stderr line such a Host writes, followed by a space and a JSON `HostHolder`. */
+export const HOST_ALREADY_RUNNING_MARKER = "picky-host-already-running";
+
+/** What is known of the Host that holds the folder. Lifetime and build come from its connection file when it is that Host's. */
+export interface HostHolder {
+  /** Unknown when only the port said so; an app-lifetime Host then reports a plain port conflict instead of the marker. */
+  pid?: number;
+  lifetime?: HostLifetime;
+  /** Set for a background holder. */
+  buildId?: string;
+}
+
+export function formatHostAlreadyRunningLine(holder: HostHolder): string {
+  return `${HOST_ALREADY_RUNNING_MARKER} ${JSON.stringify(holder)}`;
+}
+
+/** The holder a marker line names, or undefined for any other line. */
+export function parseHostAlreadyRunningLine(line: string): HostHolder | undefined {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith(`${HOST_ALREADY_RUNNING_MARKER} `)) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(trimmed.slice(HOST_ALREADY_RUNNING_MARKER.length + 1));
+    if (typeof parsed !== "object" || parsed === null) return undefined;
+    const { pid, lifetime, buildId } = parsed as Record<string, unknown>;
+    return {
+      ...(typeof pid === "number" ? { pid } : {}),
+      ...(lifetime === "app" || lifetime === "background" ? { lifetime } : {}),
+      ...(typeof buildId === "string" ? { buildId } : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The holder as far as the folder tells: its pid, and from `agentd-connection.json` its lifetime and, for a background Host, its build.
+ * The file counts only when it names that pid (or, with no pid known, a live Host process): a file an earlier Host left says nothing.
+ */
+export function describeHostHolder(appSupportDir: string, holderPid: number | undefined, effects: HostLockEffects): HostHolder {
+  const recorded = readConnectionHolder(appSupportDir);
+  const fileIsHolders = recorded?.pid !== undefined
+    && (holderPid !== undefined ? recorded.pid === holderPid : effects.isPidAlive(recorded.pid) && effects.isHostProcess(recorded.pid));
+  if (!fileIsHolders) return holderPid !== undefined ? { pid: holderPid } : {};
+  const { lifetime, buildId } = recorded;
+  return { pid: recorded.pid, ...(lifetime ? { lifetime } : {}), ...(lifetime === "background" && buildId ? { buildId } : {}) };
+}
+
+function readConnectionHolder(appSupportDir: string): (HostHolder & { pid: number }) | undefined {
+  try {
+    const file = JSON.parse(readFileSync(path.join(appSupportDir, "agentd-connection.json"), "utf8")) as { pid?: unknown; hostLifetime?: unknown; hostBuildId?: unknown };
+    if (typeof file.pid !== "number") return undefined;
+    const lifetime = file.hostLifetime === "background" || file.hostLifetime === "app" ? file.hostLifetime : undefined;
+    return { pid: file.pid, ...(lifetime ? { lifetime } : {}), ...(typeof file.hostBuildId === "string" ? { buildId: file.hostBuildId } : {}) };
+  } catch {
+    return undefined;
+  }
+}

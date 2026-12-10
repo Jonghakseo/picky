@@ -100,6 +100,22 @@ export interface StoredSessionRun {
 
 const BUSY_STATUSES = new Set(["queued", "running", "waiting_for_input"]);
 
+/** The stored `status` of a Pickle (its child's file, then the flat one), or nothing when neither can be read. */
+export async function readStoredSessionStatus(appSupportDir: string, sessionId: string): Promise<string | undefined> {
+  if (!addressable(sessionId)) return undefined;
+  for (const file of [path.join(appSupportDir, "sessions", sessionId, `${sessionId}.json`), path.join(appSupportDir, "sessions", `${sessionId}.json`)]) {
+    try {
+      const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
+      if (typeof parsed !== "object" || parsed === null || (parsed as { id?: unknown }).id !== sessionId) continue;
+      const { status } = parsed as { status?: unknown };
+      return typeof status === "string" ? status : undefined;
+    } catch {
+      // The other home, or nothing.
+    }
+  }
+  return undefined;
+}
+
 /** The GitHub follow reads this to tell a Pickle's own comments from the user's, and to see whether it is still handling what it was handed. */
 export async function readStoredSessionRun(appSupportDir: string, sessionId: string): Promise<StoredSessionRun | undefined> {
   if (!addressable(sessionId)) return undefined;

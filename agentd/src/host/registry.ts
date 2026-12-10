@@ -14,7 +14,12 @@ const PositiveInt = z.number().int().positive();
  * trace the next Host can act on. A primary and a child have no port until they reported ready (each
  * binds a free one: the Host owns the port clients know), and a primary records whether it did.
  */
-export const PrimaryEntrySchema = z.object({ role: z.literal("primary"), pid: PositiveInt, port: PositiveInt.optional(), ready: z.boolean() });
+/**
+ * `buildId` is the build of the Host that started the daemon (`host/lifetime.ts`), the same build the daemon runs. A background Host
+ * adopts only daemons of its own build; one recorded without it is of another build.
+ */
+const BuildId = z.string().min(1).optional();
+export const PrimaryEntrySchema = z.object({ role: z.literal("primary"), pid: PositiveInt, port: PositiveInt.optional(), ready: z.boolean(), buildId: BuildId });
 export const ChildEntrySchema = z.object({
   role: z.literal("child"),
   sessionId: z.string().min(1),
@@ -22,6 +27,7 @@ export const ChildEntrySchema = z.object({
   pid: PositiveInt,
   port: PositiveInt.optional(),
   generation: PositiveInt,
+  buildId: BuildId,
 });
 export type PrimaryEntry = z.infer<typeof PrimaryEntrySchema>;
 export type ChildEntry = z.infer<typeof ChildEntrySchema>;
@@ -43,6 +49,10 @@ const RegistryFileSchema = z.object({
    * only this id says which run `childSessions` belongs to.
    */
   appRunId: z.string().min(1).optional(),
+  /** How the Host that wrote the file lives. Absent in files written before background Hosts existed: `app`. */
+  hostLifetime: z.enum(["app", "background"]).optional(),
+  /** The build of the Host that wrote the file. A background Host's `childSessions` are valid for the next Host of the same build. */
+  hostBuildId: z.string().min(1).optional(),
   primary: PrimaryEntrySchema.omit({ role: true }).optional(),
   children: z.array(ChildEntrySchema.omit({ role: true })),
   /** Last generation handed out per session; never reset, so a generation names one spawn forever. */
@@ -59,6 +69,8 @@ export interface RegistryState {
   hostPid: number;
   parentPid?: number | undefined;
   appRunId?: string | undefined;
+  hostLifetime?: "app" | "background" | undefined;
+  hostBuildId?: string | undefined;
   primary?: Omit<PrimaryEntry, "role"> | undefined;
   children: Array<Omit<ChildEntry, "role">>;
   generations: Record<string, number>;
@@ -80,6 +92,14 @@ export function registryPath(appSupportDir: string): string {
  */
 export function respawnRecordsFor(state: RegistryState | undefined, appRunId: string | undefined): Pick<RegistryState, "childSessions"> {
   return state && appRunId !== undefined && state.appRunId === appRunId ? { childSessions: state.childSessions } : {};
+}
+
+/**
+ * A background Host's counterpart of `respawnRecordsFor`: there is no app run, so the records belong to the line of Hosts of one build.
+ * A registry a background Host of the same build wrote yields its records; one of another build, or of an app-run Host, yields nothing.
+ */
+export function backgroundRespawnRecords(state: RegistryState | undefined, buildId: string): Pick<RegistryState, "childSessions"> {
+  return state && state.hostLifetime === "background" && state.hostBuildId === buildId ? { childSessions: state.childSessions } : {};
 }
 
 /** Entries to consider for adoption, primary first. */

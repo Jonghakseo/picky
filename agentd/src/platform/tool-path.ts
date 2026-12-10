@@ -16,3 +16,27 @@ export function extraToolDirectories(platform: NodeJS.Platform = process.platfor
 export function homebrewToolDirectories(platform: NodeJS.Platform = process.platform): readonly string[] {
   return platform === "darwin" ? ["/opt/homebrew/bin", "/usr/local/bin"] : [];
 }
+
+/**
+ * The folders a background Host appends to `PATH` before it starts its daemons, after the entries `PATH` already has. launchd gives a
+ * LaunchAgent the same minimal `PATH` that Finder gives an app, so this is the list the app appended for the Host it started
+ * (`augmentedExecutablePATH` in `Picky/PickyAgentDaemonLauncher.swift`), in the same order.
+ */
+export function launchPathFallbacks(home: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): readonly string[] {
+  const pnpmHome = env.PNPM_HOME?.trim() || undefined;
+  if (platform === "darwin") {
+    return [`${home}/Library/pnpm`, ...(pnpmHome ? [pnpmHome] : []), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+  }
+  if (platform === "win32") return pnpmHome ? [pnpmHome] : [];
+  return [...(pnpmHome ? [pnpmHome] : []), "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+}
+
+/**
+ * The folders searched for the `pi` executable after `PATH`, when the user named none (`searchPathDirectories` in
+ * `Picky/App/PickyPiInstallation.swift`, without its leading `~/.pi/agent/bin`, which the caller adds).
+ */
+export function piSearchFallbacks(platform: NodeJS.Platform = process.platform): readonly string[] {
+  if (platform === "darwin") return ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+  if (platform === "win32") return [];
+  return ["/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+}

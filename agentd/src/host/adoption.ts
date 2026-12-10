@@ -19,7 +19,7 @@ export interface AdoptionProbe {
   instance?: ObservedInstance | undefined;
 }
 
-export type DropReason = "other-app" | "pid-not-running" | "unverified" | "instance-mismatch";
+export type DropReason = "other-app" | "other-build" | "pid-not-running" | "unverified" | "instance-mismatch";
 
 export type AdoptionDecision =
   | { action: "adopt"; entry: AdoptableEntry }
@@ -32,6 +32,13 @@ export interface AdoptionContext {
   parentPid?: number | undefined;
   /** The app pid recorded with the registry. */
   recordedParentPid?: number | undefined;
+  /**
+   * Set for a background Host: no app pid binds the daemons to a run, so the build does. Only a daemon recorded with this build id
+   * is considered; any other is left alone, whatever its state (`docs/host-background-mode.md`).
+   */
+  backgroundBuildId?: string | undefined;
+  /** How the Host that wrote the registry lived. A background Host takes nothing an app-run Host recorded: those daemons end with that app. */
+  recordedHostLifetime?: "app" | "background" | undefined;
 }
 
 /**
@@ -43,10 +50,16 @@ export interface AdoptionContext {
  *   verifiably one of our daemons. Nobody knows it, and a second primary must not run on the same
  *   store next to the one this Host starts.
  * - drop: everything else. The process is left alone: a pid we cannot verify may belong to
- *   something unrelated by now.
+ *   something unrelated by now, and a daemon of another build is the business of the version
+ *   change (it ends by its own orphan rule when no Host takes it).
  */
 export function decideAdoption(entry: RegistryEntry, probe: AdoptionProbe, context: AdoptionContext): AdoptionDecision {
-  if (context.parentPid !== context.recordedParentPid) return { action: "drop", entry, reason: "other-app" };
+  if (context.backgroundBuildId !== undefined) {
+    if (context.recordedHostLifetime !== "background") return { action: "drop", entry, reason: "other-app" };
+    if (entry.buildId !== context.backgroundBuildId) return { action: "drop", entry, reason: "other-build" };
+  } else if (context.parentPid !== context.recordedParentPid) {
+    return { action: "drop", entry, reason: "other-app" };
+  }
   if (!probe.pidAlive) return { action: "drop", entry, reason: "pid-not-running" };
   if (!isAdoptable(entry)) {
     return probe.isDaemonProcess ? { action: "terminate", entry, reason: "never-ready" } : { action: "drop", entry, reason: "unverified" };
@@ -74,13 +87,13 @@ export interface AdoptionEffects {
 /** Probes every recorded entry (skipping dead pids) and decides each one. */
 export async function planAdoption(
   state: RegistryState,
-  context: { parentPid?: number | undefined },
+  context: { parentPid?: number | undefined; backgroundBuildId?: string | undefined },
   effects: AdoptionEffects,
 ): Promise<AdoptionDecision[]> {
   const decisions = registryEntries(state).map(async (entry) => {
-    const decisionContext = { parentPid: context.parentPid, recordedParentPid: state.parentPid };
+    const decisionContext: AdoptionContext = { parentPid: context.parentPid, recordedParentPid: state.parentPid, backgroundBuildId: context.backgroundBuildId, recordedHostLifetime: state.hostLifetime };
     // Not worth a connection when the answer is already no.
-    if (decisionContext.parentPid !== decisionContext.recordedParentPid) {
+    if (isOtherOwner(entry, decisionContext)) {
       return decideAdoption(entry, { pidAlive: false }, decisionContext);
     }
     const pidAlive = effects.isPidAlive(entry.pid);
@@ -92,4 +105,10 @@ export async function planAdoption(
     return decideAdoption(entry, { pidAlive, instance, isDaemonProcess }, decisionContext);
   });
   return Promise.all(decisions);
+}
+
+function isOtherOwner(entry: RegistryEntry, context: AdoptionContext): boolean {
+  return context.backgroundBuildId !== undefined
+    ? context.recordedHostLifetime !== "background" || entry.buildId !== context.backgroundBuildId
+    : context.parentPid !== context.recordedParentPid;
 }

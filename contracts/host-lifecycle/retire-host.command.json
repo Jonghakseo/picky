@@ -1,0 +1,6 @@
+{
+  "id": "cmd-retire-host-1",
+  "protocolVersion": "2026-08-25",
+  "type": "retireHost",
+  "when": "idle"
+}

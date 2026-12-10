@@ -3,7 +3,7 @@ import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { RegistryStore, isAdoptable, registryEntries, registryPath, respawnRecordsFor, type RegistryState } from "./registry.js";
+import { RegistryStore, backgroundRespawnRecords, isAdoptable, registryEntries, registryPath, respawnRecordsFor, type RegistryState } from "./registry.js";
 
 let root: string;
 beforeEach(async () => { root = await mkdtemp(path.join(tmpdir(), "picky-host-registry-")); });
@@ -92,6 +92,14 @@ describe("daemon registry", () => {
     const withoutRunId: RegistryState = { ...withRecords, appRunId: undefined };
     expect(respawnRecordsFor(withoutRunId, "run-a")).toEqual({});
     expect(respawnRecordsFor(withoutRunId, undefined)).toEqual({});
+  });
+
+  it("offers a background Host the spawn records of a background Host of its own build only", () => {
+    const background: RegistryState = { ...state, hostLifetime: "background", hostBuildId: "build-a", childSessions: { s1: { cwd: "/work" } } };
+    expect(backgroundRespawnRecords(background, "build-a")).toEqual({ childSessions: background.childSessions });
+    expect(backgroundRespawnRecords(background, "build-b")).toEqual({});
+    expect(backgroundRespawnRecords({ ...background, hostLifetime: "app" }, "build-a")).toEqual({});
+    expect(backgroundRespawnRecords(undefined, "build-a")).toEqual({});
   });
 
   it("keeps the app run id in the file", () => {

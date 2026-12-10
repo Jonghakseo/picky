@@ -15,6 +15,9 @@ export interface HostConnectionFileOptions {
   fallbackCwd?: string;
   /** The version of the app that started this Host, when it passed one. */
   appVersion?: string;
+  hostBuildId: string;
+  hostLifetime: "app" | "background";
+  hostRunId: string;
   /** The primary's port while it is ready. */
   primaryPort: () => number | undefined;
   log?: (event: string, fields?: Record<string, LogField>) => void;
@@ -69,6 +72,9 @@ export class HostConnectionFile {
       defaultCwd: this.defaultCwd,
       startedAt: this.options.startedAt,
       ...(this.options.appVersion ? { appVersion: this.options.appVersion } : {}),
+      hostBuildId: this.options.hostBuildId,
+      hostLifetime: this.options.hostLifetime,
+      hostRunId: this.options.hostRunId,
     };
   }
 }

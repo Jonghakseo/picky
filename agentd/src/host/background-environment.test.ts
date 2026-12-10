@@ -1,0 +1,77 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { appSettingsPath, buildBackgroundLaunchEnvironment, readAppLaunchSettings } from "./background-environment.js";
+
+const home = "/Users/someone";
+const launchd: NodeJS.ProcessEnv = { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin", PICKY_HOST_LIFETIME: "background" };
+
+function build(settings: Parameters<typeof buildBackgroundLaunchEnvironment>[0]["settings"], env: NodeJS.ProcessEnv = launchd, executables: string[] = []) {
+  return buildBackgroundLaunchEnvironment({
+    env, appSupportDir: "/support", token: "t".repeat(43), settings, build: { buildId: "0.21.0+812.abc", appVersion: "0.21.0" }, homeDir: home, platform: "darwin",
+    isExecutableFile: (file) => executables.includes(file),
+  });
+}
+
+describe("a background Host's launch environment", () => {
+  it("is what the app passed for a Host it started, from the app's settings", () => {
+    const env = build({
+      defaultCwd: "~/work", piCodingAgentDir: "~/custom-pi", mainAgentThinkingLevel: "high", mainAgentModelPattern: " opus ",
+      pickleAgentModelPattern: "sonnet", pickleAgentThinkingLevel: "low", mainAgentDisplayName: "Jun", archivedPickleAutoDeleteEnabled: false,
+    }, launchd, [`${home}/custom-pi/bin/pi`]);
+    expect(env).toMatchObject({
+      PICKY_AGENTD_TOKEN: "t".repeat(43),
+      PICKY_APP_SUPPORT_DIR: "/support",
+      PICKY_APP_VERSION: "0.21.0",
+      PICKY_AGENTD_MODE: "primary",
+      PICKY_AGENTD_PORT: "17631",
+      PICKY_DEFAULT_CWD: `${home}/work`,
+      PICKY_MAIN_AGENT_CWD: `${home}/work`,
+      PICKY_MAIN_AGENT_THINKING_LEVEL: "high",
+      PICKY_MAIN_AGENT_MODEL: "opus",
+      PICKY_PICKLE_MODEL: "sonnet",
+      PICKY_PICKLE_THINKING_LEVEL: "low",
+      PICKY_MAIN_AGENT_DISPLAY_NAME: "Jun",
+      PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "0",
+      PI_CODING_AGENT_DIR: `${home}/custom-pi`,
+      PICKY_PI_BINARY_PATH: `${home}/custom-pi/bin/pi`,
+    });
+    // The app's fallbacks follow what PATH held, and Pi's bin comes first.
+    expect(env.PATH).toBe(`${home}/custom-pi/bin:/usr/bin:/bin:/usr/sbin:/sbin:${home}/Library/pnpm:/opt/homebrew/bin:/usr/local/bin`);
+  });
+
+  it("ties no daemon to an app process", () => {
+    const env = build({}, { ...launchd, PICKY_AGENTD_PARENT_PID: "123", PICKY_APP_RUN_ID: "run" });
+    expect(env.PICKY_AGENTD_PARENT_PID).toBeUndefined();
+    expect(env.PICKY_APP_RUN_ID).toBeUndefined();
+  });
+
+  it("uses the app's defaults where neither the settings nor the start environment name a value", () => {
+    const env = build({ pickleAgentThinkingLevel: "automatic" }, { ...launchd, PICKY_PICKLE_THINKING_LEVEL: "high" });
+    expect(env).toMatchObject({
+      PICKY_DEFAULT_CWD: "/support/Workspace",
+      PICKY_MAIN_AGENT_CWD: "/support/Workspace",
+      PICKY_MAIN_AGENT_THINKING_LEVEL: "off",
+      PICKY_MAIN_AGENT_DISPLAY_NAME: "Picky",
+      PICKY_ARCHIVED_PICKLE_AUTO_DELETE: "1",
+      PI_CODING_AGENT_DIR: `${home}/.pi/agent`,
+    });
+    expect(env.PICKY_PICKLE_THINKING_LEVEL).toBeUndefined();
+    expect(env.PICKY_PI_BINARY_PATH).toBeUndefined();
+  });
+
+  it("finds pi on the augmented PATH when the user named none", () => {
+    expect(build({}, launchd, ["/opt/homebrew/bin/pi"]).PICKY_PI_BINARY_PATH).toBe("/opt/homebrew/bin/pi");
+  });
+});
+
+describe("reading the app's settings", () => {
+  it("keeps each usable key and leaves out the rest", () => {
+    const dir = mkdtempSync(join(tmpdir(), "picky-host-settings-"));
+    expect(readAppLaunchSettings(dir)).toEqual({});
+    mkdirSync(join(dir, "Settings"));
+    writeFileSync(appSettingsPath(dir), JSON.stringify({ defaultCwd: "/w", mainAgentThinkingLevel: "loud", pickleAgentThinkingLevel: "automatic", archivedPickleAutoDeleteEnabled: "no", piBinaryPath: 3, ttsEnabled: true }));
+    expect(readAppLaunchSettings(dir)).toEqual({ defaultCwd: "/w", pickleAgentThinkingLevel: "automatic" });
+  });
+});

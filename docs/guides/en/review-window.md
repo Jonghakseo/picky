@@ -24,6 +24,6 @@ Pick Uncommitted changes or commits in the list on the left, and everything they
 
 ## 3
 
-When you're done, choose Send to Pickle. Check what the Pickle will receive, then send; the comments go together as one follow-up. If the Pickle is working, they arrive after its current response.
+When you're done, choose Send to Pickle in the bar below. In the confirmation, check the comments, add an overall comment if you like, then send; they go together as one follow-up. To send only an overall comment, choose Send Overall Comment Only. If the Pickle is working, they arrive after its current response.
 
 ![Review changes in the review window (3)](../../../Picky/Resources/HubGuides/guide-review-window-3-en.png)

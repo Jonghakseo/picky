@@ -1413,8 +1413,8 @@
       },
       {
         "caption" : {
-          "en" : "When you're done, choose Send to Pickle. Check what the Pickle will receive, then send; the comments go together as one follow-up. If the Pickle is working, they arrive after its current response.",
-          "ko" : "다 달았으면 ‘피클에 보내기’를 눌러요. 피클이 받을 내용을 확인하고 보내면 코멘트가 후속 요청 하나로 모여서 가요. 피클이 작업 중이면 지금 응답이 끝난 뒤에 전달돼요."
+          "en" : "When you're done, choose Send to Pickle in the bar below. In the confirmation, check the comments, add an overall comment if you like, then send; they go together as one follow-up. To send only an overall comment, choose Send Overall Comment Only. If the Pickle is working, they arrive after its current response.",
+          "ko" : "다 달았으면 아래 바의 ‘피클에 보내기’를 눌러요. 확인 창에서 보낼 코멘트를 보고 전체 의견도 적은 뒤 보내면 후속 요청 하나로 모여서 가요. 코멘트 없이 전체 의견만 보내려면 ‘전체 의견만 보내기’를 눌러요. 피클이 작업 중이면 지금 응답이 끝난 뒤에 전달돼요."
         },
         "media" : {
           "en" : "guide-review-window-3-en.png",

@@ -3265,7 +3265,9 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
-  it("submitMainFromExternal with captureContext=true acks with error when no app is registered", async () => {
+  it("submitMainFromExternal with captureContext=true goes ahead with the CLI's neutral context when no app is registered", async () => {
+    // With no app there is no screen to describe (the app is quit while a background Host runs); failing would stop every `picky submit`.
+    const route = vi.spyOn(supervisor, "route");
     const { ws } = await connectWithHello();
     ws.send(JSON.stringify({
       id: "cmd-cli-submit-no-app",
@@ -3275,11 +3277,9 @@ describe("AgentdServer", () => {
       captureContext: true,
     }));
     const ack = await waitForEvent(ws, "externalEntryAck");
-    expect(ack).toMatchObject({
-      commandId: "cmd-cli-submit-no-app",
-      kind: "submitMain",
-      errorMessage: expect.stringContaining("unavailable"),
-    });
+    expect(ack).toMatchObject({ commandId: "cmd-cli-submit-no-app", kind: "submitMain" });
+    expect(ack).not.toHaveProperty("errorMessage");
+    expect(route).toHaveBeenCalledWith(expect.objectContaining({ source: "cli", transcript: "need context", screenshots: [] }));
     ws.close();
   });
 

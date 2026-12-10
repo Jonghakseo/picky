@@ -186,52 +186,87 @@ export class InboxService {
   }
 
   post(request: InboxPostRequest): Promise<InboxPostResult> {
-    return this.serialize(async () => {
-      const now = this.now();
-      const title = this.policy(() => normalizeInboxTitle(request.title));
-      const body = this.policy(() => validateInboxBody(request.body ?? ""));
-      const deliverAt = this.policy(() => validateDeliverAt(request.deliverAt, now));
-      const sourceKey = inboxSourceKey(request.source);
-      const key = request.key?.trim() || undefined;
-      // Only an item that never arrived is replaced; once one has, a post with its key is a new item on the same topic.
-      const existing = key ? this.options.store.findReplaceable(sourceKey, key) : undefined;
-      const files = await this.inspectAttachments(request.attachments ?? []);
-      const attachmentBytes = files.reduce((sum, file) => sum + file.size, 0);
-      const counts = this.options.store.counts(sourceKey, now - INBOX_LIMITS.postWindowMs, existing?.id);
-      this.policy(() => checkInboxPost(counts, { replacing: existing !== undefined, scheduled: deliverAt !== undefined, attachmentBytes }));
+    return this.serialize(() => this.postNow(request));
+  }
 
-      const id = existing?.id ?? this.idFactory();
-      const staged = await this.stageAttachments(id, files);
-      const { attachments } = staged;
-      // The files go in place before the record is saved, so a saved item never points at files that are not there; a failed save puts the earlier ones back.
-      const installed = await staged.install();
-      const record: InboxRecord = {
-        id,
-        title,
-        body,
-        attachments,
-        attachmentBytes,
-        source: request.source,
-        sourceKey,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-        updates: existing ? existing.updates + 1 : 0,
-        ...(key ? { dedupeKey: key } : {}),
-        ...(deliverAt !== undefined ? { deliverAt } : { deliveredAt: now }),
-      };
-      try {
-        this.write(() => this.options.store.save(record, { countPost: existing === undefined }));
-      } catch (error) {
-        await installed.rollback();
-        throw error;
-      }
-      await installed.finish();
-      this.options.log?.("inbox item posted", { itemId: id, source: request.source.kind, scheduled: deliverAt !== undefined, replaced: existing !== undefined });
-      this.publish();
-      if (record.deliveredAt !== undefined) this.announce(record);
-      else this.scheduleCheck();
-      return { item: toInboxItem(record), replaced: existing !== undefined };
+  /**
+   * Posts unless the source already has an item with this key, in any state (scheduled, arrived, opened, handled). For a post that stands
+   * for one event, such as a Pickle's completion kept while no app was connected: the same event reported again, even after a Host
+   * restart, adds nothing. Resolves undefined when an item was already there. It is Picky's own post about the source, not the source's:
+   * it does not count toward the source's hourly posting limit, so a Pickle that posted a lot still gets its completion kept.
+   */
+  postOnce(request: InboxPostRequest & { key: string }): Promise<InboxPostResult | undefined> {
+    return this.serialize(async () => {
+      const key = request.key.trim();
+      if (key && this.options.store.hasKey(inboxSourceKey(request.source), key)) return undefined;
+      return await this.postNow(request, { countsTowardLimit: false });
     });
+  }
+
+  private async postNow(request: InboxPostRequest, options: { countsTowardLimit: boolean } = { countsTowardLimit: true }): Promise<InboxPostResult> {
+    const now = this.now();
+    const title = this.policy(() => normalizeInboxTitle(request.title));
+    const body = this.policy(() => validateInboxBody(request.body ?? ""));
+    const deliverAt = this.policy(() => validateDeliverAt(request.deliverAt, now));
+    const sourceKey = inboxSourceKey(request.source);
+    const key = request.key?.trim() || undefined;
+    // Only an item that never arrived is replaced; once one has, a post with its key is a new item on the same topic.
+    const existing = key ? this.options.store.findReplaceable(sourceKey, key) : undefined;
+    const files = await this.inspectAttachments(request.attachments ?? []);
+    const attachmentBytes = files.reduce((sum, file) => sum + file.size, 0);
+    const stored = this.options.store.counts(sourceKey, now - INBOX_LIMITS.postWindowMs, existing?.id);
+    const counts = options.countsTowardLimit ? stored : { ...stored, recentPosts: 0 };
+    this.policy(() => checkInboxPost(counts, { replacing: existing !== undefined, scheduled: deliverAt !== undefined, attachmentBytes }));
+
+    const id = existing?.id ?? this.idFactory();
+    const staged = await this.stageAttachments(id, files);
+    const { attachments } = staged;
+    // The files go in place before the record is saved, so a saved item never points at files that are not there; a failed save puts the earlier ones back.
+    const installed = await staged.install();
+    const record: InboxRecord = {
+      id,
+      title,
+      body,
+      attachments,
+      attachmentBytes,
+      source: request.source,
+      sourceKey,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      updates: existing ? existing.updates + 1 : 0,
+      ...(key ? { dedupeKey: key } : {}),
+      ...(deliverAt !== undefined ? { deliverAt } : { deliveredAt: now }),
+    };
+    try {
+      this.write(() => this.options.store.save(record, { countPost: existing === undefined && options.countsTowardLimit }));
+    } catch (error) {
+      await installed.rollback();
+      throw error;
+    }
+    await installed.finish();
+    this.options.log?.("inbox item posted", { itemId: id, source: request.source.kind, scheduled: deliverAt !== undefined, replaced: existing !== undefined });
+    this.publish();
+    if (record.deliveredAt !== undefined) this.announce(record);
+    else this.scheduleCheck();
+    return { item: toInboxItem(record), replaced: existing !== undefined };
+  }
+
+  /**
+   * Marks handled the source's arrived items whose key starts with `prefix` (a Pickle's completions kept while no app was connected,
+   * once the user read that Pickle). Resolves how many changed.
+   */
+  async settleKeyPrefix(source: InboxSource, prefix: string): Promise<number> {
+    const ids = await this.serialize(async () => this.options.store.openIdsWithKeyPrefix(inboxSourceKey(source), prefix));
+    let changed = 0;
+    for (const id of ids) {
+      try {
+        await this.setDone(id, true);
+        changed += 1;
+      } catch {
+        // Deleted or moved back to the schedule meanwhile: nothing to settle.
+      }
+    }
+    return changed;
   }
 
   markOpened(id: string): Promise<InboxItem> {

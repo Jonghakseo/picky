@@ -4,6 +4,9 @@ import { PickyCliServerError } from "./ws-client.js";
 
 /** Ack matching, `--wait` reply matching, and output for the CLI's external entry commands (`submit`, `pickle-create`). */
 
+/** The app was not running, so nothing on the screen went with the request (docs/host-background-mode.md). */
+export const CONTEXT_OMITTED_NOTICE = "Picky app is not open, so this was sent without screen context.";
+
 export type ExternalEntryAck = Extract<EventEnvelope, { type: "externalEntryAck" }>;
 
 export function matchExternalEntryAck(kind: "submitMain" | "createPickle"): (event: EventEnvelope, commandId: string) => ExternalEntryAck | null {
@@ -14,6 +17,7 @@ export function matchExternalEntryAck(kind: "submitMain" | "createPickle"): (eve
     if (event.errorMessage) {
       throw new PickyCliServerError("external_entry_failed", event.errorMessage, commandId);
     }
+    if (event.contextOmitted) process.stderr.write(`${CONTEXT_OMITTED_NOTICE}\n`);
     return event;
   };
 }

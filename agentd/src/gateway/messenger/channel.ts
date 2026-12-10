@@ -40,8 +40,21 @@ export const IDLE_SETTLE_GRACE_MS = 8_000;
 export const TYPING_REFRESH_MS = 4_000;
 /** How often a queue that waits for the main conversation looks again (covers a turn seen to start but never to end). */
 export const QUEUE_RECHECK_MS = 5_000;
+/** A running request with no turn event and no visible activity for this long ended unseen (stopped before it showed anything, a missed reply). */
+export const RUNNING_QUIET_LIMIT_MS = 10 * 60 * 1000;
+/** Owner messages older than this (Telegram keeps undelivered ones for a day) are not run: the person may no longer mean them. */
+export const MESSENGER_MAX_MESSAGE_AGE_MS = 10 * 60 * 1000;
+/** After a reconnect or a turn's end, the agent may start a turn of its own (a Task or Pickle report) that shows nothing yet; wait this long before sending. */
+export const DISPATCH_SETTLE_MS = 3_000;
+/** While a question takes a typed answer, only these stay commands; any other `/...` text is the answer (a path, say). */
+const QUESTION_TIME_COMMANDS = new Set(["stop", "status", "help", "start"]);
 const DEDUPE_LIMIT = 1_000;
 const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
+
+/** `/stop@MyBot` is how Telegram writes a command picked from the menu in some clients. */
+function commandName(text: string): string {
+  return text.slice(1).split(/\s/)[0].split("@")[0].toLowerCase();
+}
 
 export interface MessengerNotificationSettings {
   pickles: boolean;
@@ -81,6 +94,9 @@ export interface MessengerTiming {
   idleGraceMs: number;
   queueRecheckMs: number;
   typingRefreshMs: number;
+  runningQuietLimitMs: number;
+  maxMessageAgeMs: number;
+  dispatchSettleMs: number;
 }
 
 interface QueuedRequest {
@@ -122,6 +138,13 @@ export class MessengerChannel {
   private dispatching = false;
   private idleTimer?: NodeJS.Timeout;
   private recheckTimer?: NodeJS.Timeout;
+  private quietTimer?: NodeJS.Timeout;
+  /** Set while dispatching waits out `DISPATCH_SETTLE_MS`. */
+  private settleTimer?: NodeJS.Timeout;
+  /** Configuration and stop run one at a time, so two never start or leave behind an adapter. */
+  private configuring: Promise<void> = Promise.resolve();
+  /** One "not run" notice per run of old messages; a fresh owner message resets it. */
+  private staleNoticeSent = false;
   private question?: OpenQuestion;
   private questionSerial = 0;
   private lastOwnerMessageMs?: number;
@@ -132,13 +155,23 @@ export class MessengerChannel {
   private readonly timing: MessengerTiming;
 
   constructor(private readonly deps: MessengerChannelDeps) {
-    this.timing = { idleGraceMs: IDLE_SETTLE_GRACE_MS, queueRecheckMs: QUEUE_RECHECK_MS, typingRefreshMs: TYPING_REFRESH_MS, ...deps.timing };
+    this.timing = {
+      idleGraceMs: IDLE_SETTLE_GRACE_MS,
+      queueRecheckMs: QUEUE_RECHECK_MS,
+      typingRefreshMs: TYPING_REFRESH_MS,
+      runningQuietLimitMs: RUNNING_QUIET_LIMIT_MS,
+      maxMessageAgeMs: MESSENGER_MAX_MESSAGE_AGE_MS,
+      dispatchSettleMs: DISPATCH_SETTLE_MS,
+      ...deps.timing,
+    };
     this.channel = deps.channel;
     this.now = deps.now ?? (() => Date.now());
     this.newContextId = deps.newContextId ?? (() => `context-${randomUUID()}`);
     this.store = new MessengerStore(deps.dataDir, deps.channel);
     this.pairing = new OwnerPairing(this.now);
     this.watcher = new MainTurnWatcher(this.now);
+    // Nothing is known yet about the main conversation the gateway just joined.
+    this.holdDispatch();
   }
 
   /** Loads the saved owner and cursor once. */
@@ -153,20 +186,42 @@ export class MessengerChannel {
   /* Configuration and status                                         */
   /* --------------------------------------------------------------- */
 
-  async configure(config: MessengerChannelConfig): Promise<void> {
+  configure(config: MessengerChannelConfig): Promise<void> {
+    return this.serially(() => this.applyConfig(config));
+  }
+
+  stop(): Promise<void> {
+    return this.serially(async () => {
+      await this.stopAdapter();
+      this.clearTimers();
+    });
+  }
+
+  private serially(step: () => Promise<void>): Promise<void> {
+    const run = this.configuring.then(step);
+    this.configuring = run.catch(() => {});
+    return run;
+  }
+
+  private async applyConfig(config: MessengerChannelConfig): Promise<void> {
     await this.load();
     this.config = config;
-    const wanted = config.enabled ? config.credential : undefined;
-    if (wanted !== this.adapterCredential || (wanted && !this.adapter && this.connection.state !== "invalid")) {
+    if (this.needsAdapterChange()) {
       await this.stopAdapter();
+      // What to run is read again after the stop, from the configuration that is current now.
+      const wanted = this.wantedCredential();
       if (wanted) this.startAdapter(wanted);
     }
     this.publish(true);
   }
 
-  async stop(): Promise<void> {
-    await this.stopAdapter();
-    this.clearTimers();
+  private wantedCredential(): string | undefined {
+    return this.config.enabled ? this.config.credential : undefined;
+  }
+
+  private needsAdapterChange(): boolean {
+    const wanted = this.wantedCredential();
+    return wanted !== this.adapterCredential || (wanted !== undefined && !this.adapter && this.connection.state !== "invalid");
   }
 
   status(): MessengerChannelStatus {
@@ -288,6 +343,7 @@ export class MessengerChannel {
       account: async (account: MessengerAccount) => {
         if (!current()) return;
         const { changed } = await this.store.useAccount(account);
+        if (!current()) return;
         if (changed) {
           this.pairing.clear();
           logGateway("messenger account changed", { channel: this.channel });
@@ -300,7 +356,8 @@ export class MessengerChannel {
         this.publish();
       },
       readCursor: () => this.store.cursor,
-      writeCursor: (cursor) => this.store.setCursor(cursor),
+      // A stopped adapter must not move the position the next one starts from; the refusal also ends its loop.
+      writeCursor: (cursor) => (current() ? this.store.setCursor(cursor) : Promise.reject(new Error("adapter stopped"))),
       receive: async (event) => {
         if (!current()) return;
         try {
@@ -326,6 +383,10 @@ export class MessengerChannel {
       this.recordDrop(decision.reason, event.sender.id);
       return;
     }
+    if (event.kind === "message" && this.isStale(event)) {
+      await this.dropStale(event, decision.kind === "owner");
+      return;
+    }
     const language = messengerLanguage(event.sender.languageCode);
     if (decision.kind === "pairing") {
       if (event.kind === "message") await this.sendCode(event, language);
@@ -337,6 +398,18 @@ export class MessengerChannel {
       return;
     }
     await this.ownerMessage(event, language);
+  }
+
+  private isStale(event: Extract<MessengerInbound, { kind: "message" }>): boolean {
+    return event.sentAtMs !== undefined && this.now() - event.sentAtMs > this.timing.maxMessageAgeMs;
+  }
+
+  /** An old message is never run and never gets a code; the owner hears once that it was not run. */
+  private async dropStale(event: Extract<MessengerInbound, { kind: "message" }>, fromOwner: boolean): Promise<void> {
+    this.recordDrop("stale", event.sender.id);
+    if (!fromOwner || this.staleNoticeSent) return;
+    this.staleNoticeSent = true;
+    await this.say(event.chatId, messengerCopy(messengerLanguage(event.sender.languageCode)).staleMessage);
   }
 
   private async sendCode(event: Extract<MessengerInbound, { kind: "message" }>, language: MessengerLanguage): Promise<void> {
@@ -352,9 +425,10 @@ export class MessengerChannel {
 
   private async ownerMessage(event: Extract<MessengerInbound, { kind: "message" }>, language: MessengerLanguage): Promise<void> {
     this.lastOwnerMessageMs = this.now();
+    this.staleNoticeSent = false;
     const copy = messengerCopy(language);
     const text = event.text?.trim() ?? "";
-    if (text.startsWith("/")) {
+    if (text.startsWith("/") && !this.answersQuestion(text)) {
       await this.command(event.chatId, text, language);
       return;
     }
@@ -377,6 +451,12 @@ export class MessengerChannel {
     this.enqueue({ chatId: event.chatId, text: submissionTextWithAttachments(text, paths), language, queuedNoticeSent: false });
   }
 
+  /** A `/...` text that is the answer to the open question rather than a command. */
+  private answersQuestion(text: string): boolean {
+    if (!this.question?.session.acceptsText()) return false;
+    return !QUESTION_TIME_COMMANDS.has(commandName(text));
+  }
+
   /** The photos' paths on the Mac, or undefined when one could not be received. */
   private async savePhotos(event: Extract<MessengerInbound, { kind: "message" }>): Promise<string[] | undefined> {
     const paths: string[] = [];
@@ -394,7 +474,7 @@ export class MessengerChannel {
     return paths;
   }
 
-  private recordDrop(reason: InboundDropReason, userId: string): void {
+  private recordDrop(reason: InboundDropReason | "stale", userId: string): void {
     this.deps.audit.record({ action: "messenger.drop", channel: this.channel, reason, userId });
   }
 
@@ -404,9 +484,7 @@ export class MessengerChannel {
 
   private async command(chatId: string, text: string, language: MessengerLanguage): Promise<void> {
     const copy = messengerCopy(language);
-    // `/stop@MyBot` is how Telegram writes a command picked from the menu in some clients.
-    const name = text.slice(1).split(/\s/)[0].split("@")[0].toLowerCase();
-    switch (name) {
+    switch (commandName(text)) {
       case "start":
       case "help":
         await this.say(chatId, copy.help(this.deps.mainAgentName()), "plain");
@@ -454,6 +532,9 @@ export class MessengerChannel {
     this.closeQuestion();
     // The abort has no settle event of its own; the request ends here, with the line below as its answer.
     if (this.running) this.finishRunning();
+    // The stopped turn, whoever started it, is not waited on any more.
+    this.watcher.abandon();
+    this.clearIdleTimer();
     this.deps.onMainSettled();
     await this.say(chatId, copy.stopped(dropped));
     this.pump();
@@ -471,19 +552,17 @@ export class MessengerChannel {
     }
     this.queue.push(request);
     this.pump();
-    // Still in the queue after a pump means it waits behind something: say so once.
-    if (this.queue.includes(request) && !request.queuedNoticeSent) {
-      request.queuedNoticeSent = true;
-      void this.say(request.chatId, copy.queued);
-    }
     this.scheduleRecheck();
   }
 
   /** Sends the next waiting message when the main conversation is free. */
   pump(): void {
-    if (this.dispatching || this.running || this.queue.length === 0) return;
-    if (!this.deps.hubConnected() || !this.watcher.isIdle() || this.deps.pendingMainQuestion() !== undefined) {
-      this.scheduleRecheck();
+    if (this.queue.length === 0) return;
+    const blocked = this.dispatchBlocked();
+    if (blocked) {
+      // Waiting behind something the person would call a conversation: say so once. A settle wait is too short to mention.
+      if (blocked !== "settling") this.announceQueued();
+      if (blocked !== "running") this.scheduleRecheck();
       return;
     }
     const next = this.queue.shift();
@@ -491,12 +570,40 @@ export class MessengerChannel {
     void this.dispatch(next);
   }
 
+  private dispatchBlocked(): "running" | "busy" | "settling" | undefined {
+    if (this.dispatching || this.running) return "running";
+    if (!this.deps.hubConnected() || !this.watcher.isIdle() || this.deps.pendingMainQuestion() !== undefined) return "busy";
+    if (this.settleTimer) return "settling";
+    return undefined;
+  }
+
+  private announceQueued(): void {
+    for (const request of this.queue) {
+      if (request.queuedNoticeSent) continue;
+      request.queuedNoticeSent = true;
+      void this.say(request.chatId, messengerCopy(request.language).queued);
+    }
+  }
+
+  /** Holds dispatching for `DISPATCH_SETTLE_MS`; a turn event inside it opens the turn as usual. */
+  private holdDispatch(): void {
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(() => {
+      this.settleTimer = undefined;
+      this.pump();
+    }, this.timing.dispatchSettleMs);
+    this.settleTimer.unref?.();
+  }
+
   private async dispatch(request: QueuedRequest): Promise<void> {
     this.dispatching = true;
     const contextId = this.newContextId();
     const running: RunningRequest = { ...request, contextId };
     this.running = running;
+    // An idle check armed for an earlier turn must not judge this one.
+    this.clearIdleTimer();
     this.watcher.begin(contextId);
+    this.armQuietTimer();
     this.startTyping(running);
     this.deps.onMainSend();
     this.deps.audit.record({ action: "messenger.command", channel: this.channel, type: "main.send", textChars: request.text.length });
@@ -519,7 +626,12 @@ export class MessengerChannel {
   /** A main event from the Host link, after `MainConversation` folded it. */
   handleMainEvent(event: { type: string; [key: string]: unknown }): void {
     const result = this.watcher.observe(event);
+    if (result.turnEvent && this.running) this.armQuietTimer();
     if (result.disarmIdleCheck) this.clearIdleTimer();
+    if (result.turnEnded) {
+      this.clearIdleTimer();
+      this.holdDispatch();
+    }
     if (result.armIdleCheck) this.armIdleTimer();
     if (result.settled) this.settle(result.settled);
     if (result.foreignReply) void this.forwardForeignReply(result.foreignReply.text, result.foreignReply.replyKind);
@@ -535,9 +647,12 @@ export class MessengerChannel {
       if (this.running) {
         const running = this.running;
         this.finishRunning();
+        this.deps.onMainSettled();
         void this.say(running.chatId, messengerCopy(running.language).disconnected);
       }
       this.closeQuestion();
+    } else {
+      this.holdDispatch();
     }
     this.pump();
   }
@@ -558,6 +673,9 @@ export class MessengerChannel {
         void this.say(running.chatId, copy.interrupted);
         break;
       case "stoppedOnMac":
+        // No event of the daemon ends this turn, so the web's Picky room is told here.
+        this.deps.onMainSettled();
+        this.holdDispatch();
         void this.say(running.chatId, copy.stoppedOnMac);
         break;
     }
@@ -572,6 +690,7 @@ export class MessengerChannel {
     this.running = undefined;
     this.watcher.forget();
     this.clearIdleTimer();
+    this.clearQuietTimer();
   }
 
   private startTyping(running: RunningRequest): void {
@@ -590,7 +709,15 @@ export class MessengerChannel {
     this.idleTimer = setTimeout(() => {
       this.idleTimer = undefined;
       const outcome = this.watcher.idleCheck();
-      if (outcome) this.settle(outcome);
+      if (outcome) {
+        this.settle(outcome);
+        return;
+      }
+      // A Mac turn went quiet without an end of its own: it was stopped there, and the queue may go.
+      if (this.watcher.closeIfQuiet()) {
+        this.holdDispatch();
+        this.pump();
+      }
     }, this.timing.idleGraceMs);
     this.idleTimer.unref?.();
   }
@@ -598,6 +725,27 @@ export class MessengerChannel {
   private clearIdleTimer(): void {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = undefined;
+  }
+
+  /** Ends a running request that nothing has been heard of for `RUNNING_QUIET_LIMIT_MS` while no activity shows. */
+  private armQuietTimer(): void {
+    this.clearQuietTimer();
+    this.quietTimer = setTimeout(() => {
+      this.quietTimer = undefined;
+      if (!this.running) return;
+      if (this.watcher.activityShown) {
+        this.armQuietTimer();
+        return;
+      }
+      const outcome = this.watcher.idleCheck();
+      if (outcome) this.settle(outcome);
+    }, this.timing.runningQuietLimitMs);
+    this.quietTimer.unref?.();
+  }
+
+  private clearQuietTimer(): void {
+    if (this.quietTimer) clearTimeout(this.quietTimer);
+    this.quietTimer = undefined;
   }
 
   private scheduleRecheck(): void {
@@ -629,9 +777,8 @@ export class MessengerChannel {
   private async offerQuestion(request: PickyExtensionUiRequest | undefined): Promise<void> {
     const owner = this.store.owner;
     if (!request || !owner || !this.adapter || !isQuestionRequest(request)) return;
-    // A question belongs here while a request from here runs, or soon after one (a Pickle or Task report asking).
-    if (!this.running && !isWithinMainReplyWindow(this.lastOwnerMessageMs, this.now())) return;
-    if (this.question?.session.requestId === request.id) return;
+    if (!this.running && !(await this.otherTurnQuestionBelongsHere())) return;
+    if (!this.adapter || this.question?.session.requestId === request.id) return;
     this.closeQuestion();
     const language = this.running?.language ?? this.ownerLanguage;
     const copy = messengerCopy(language);
@@ -649,6 +796,17 @@ export class MessengerChannel {
       logGateway("messenger question send failed", { channel: this.channel, error: errorMessage(error) });
     });
     await open.shown;
+  }
+
+  /**
+   * A question from a turn no request from here started (a Pickle or Task report asking) comes here soon after
+   * a message from here, and only while nobody uses the Mac unless the Hub says to send anyway.
+   */
+  private async otherTurnQuestionBelongsHere(): Promise<boolean> {
+    if (!isWithinMainReplyWindow(this.lastOwnerMessageMs, this.now())) return false;
+    if (this.config.notifications.whileMacInUse) return true;
+    const presence = await this.deps.macPresence().catch(() => undefined);
+    return !isMacInUse(presence);
   }
 
   private async pressButton(event: Extract<MessengerInbound, { kind: "button" }>, language: MessengerLanguage): Promise<void> {
@@ -718,6 +876,8 @@ export class MessengerChannel {
   private questionClosedElsewhere(requestId: string): void {
     const open = this.question;
     if (!open || open.session.requestId !== requestId) return;
+    // Our own answer closes it too, and its cancel often comes before the hub's reply: the answer branch writes the last line.
+    if (open.session.isFinished) return;
     this.question = undefined;
     void this.showQuestion(open, { text: messengerCopy(open.language).questionClosed, format: "plain", buttons: [] });
   }
@@ -803,6 +963,9 @@ export class MessengerChannel {
 
   private clearTimers(): void {
     this.clearIdleTimer();
+    this.clearQuietTimer();
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = undefined;
     if (this.recheckTimer) clearTimeout(this.recheckTimer);
     this.recheckTimer = undefined;
     if (this.candidateTimer) clearTimeout(this.candidateTimer);

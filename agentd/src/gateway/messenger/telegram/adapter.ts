@@ -277,6 +277,7 @@ export function normalizeUpdate(update: TelegramUpdate): MessengerInbound | unde
     attachments: attachmentsOf(message),
     forwarded: isForwarded(message),
     edited: edited !== undefined,
+    ...(typeof message.date === "number" && message.date > 0 ? { sentAtMs: message.date * 1000 } : {}),
   };
 }
 

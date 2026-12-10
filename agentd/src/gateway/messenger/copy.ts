@@ -42,6 +42,7 @@ const ko = {
   unsupportedAttachment: "글과 사진만 받을 수 있어요.",
   voiceUnsupported: "음성 메시지는 아직 받을 수 없어요. 글로 보내 주세요.",
   photoFailed: "사진을 받지 못했어요. 다시 보내 주세요.",
+  staleMessage: "Mac에 연결되지 않은 동안 온 메시지라 실행하지 않았어요. 필요하면 다시 보내 주세요.",
   status: (lines: { mac: boolean; mainBusy: boolean; queued: number; question: boolean; running: number; waiting: number }) => [
     lines.mac ? "Mac: 연결됨" : "Mac: 연결 안 됨",
     `대화: ${lines.mainBusy ? "답하는 중" : "쉬는 중"}${lines.queued > 0 ? ` · 보낼 메시지 ${lines.queued}개` : ""}`,
@@ -107,6 +108,7 @@ const en: Copy = {
   unsupportedAttachment: "Only text and photos can be sent.",
   voiceUnsupported: "Voice messages can't be received yet. Send text instead.",
   photoFailed: "Couldn't receive the photo. Send it again.",
+  staleMessage: "This message arrived while the Mac wasn't connected, so it wasn't run. Send it again if you still need it.",
   status: (lines) => [
     lines.mac ? "Mac: Connected" : "Mac: Not connected",
     `Conversation: ${lines.mainBusy ? "Replying" : "Idle"}${lines.queued > 0 ? ` · ${lines.queued} waiting to send` : ""}`,

@@ -528,7 +528,8 @@ export class GatewayCore {
       },
       onOverlay: (_overlay: HubOverlay) => this.scheduleRoomRebuild(),
       onConfig: (config: HubConfig) => {
-        this.push.setSubject(config.publicUrl);
+        // With the web off there is no app for a push to open (every route is 404), so Web Push stays off too.
+        this.push.setSubject(this.config.webEnabled ? config.publicUrl : undefined);
         this.broadcast({ type: "mac", mac: this.macState() });
         // HubLink has already replaced `hub.config`, so comparing it with `config` would always
         // say "unchanged". Compare with what the room list shows instead. Until a list exists the

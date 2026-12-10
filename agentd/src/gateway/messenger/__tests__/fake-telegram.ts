@@ -35,6 +35,8 @@ export class FakeTelegram {
   readonly calls: FakeCall[] = [];
   readonly offsets: Array<number | undefined> = [];
   bot = { id: 777000111, is_bot: true, first_name: "Picky Bot", username: "picky_test_bot" };
+  /** The clock `message.date` is read from; tests share the channel's fake clock. */
+  now: () => number = () => Date.now();
   /** When set, getUpdates ignores `offset` and hands everything over again, as a confused server would. */
   redeliver = false;
   private updates: TelegramUpdate[] = [];
@@ -82,14 +84,14 @@ export class FakeTelegram {
     this.files.set(fileId, { path, bytes });
   }
 
-  /** A private message from `from`. `chat` defaults to the private chat with that user. */
+  /** A private message from `from`. `chat` defaults to the private chat with that user. `extra.date` (Unix seconds) sends an old one. */
   message(from: FakeUser, text: string | undefined, extra: Record<string, unknown> = {}, chat: { id: number; type: string } = { id: from.id, type: "private" }): number {
     return this.push({
       message: {
         message_id: this.nextMessageId++,
         from: { is_bot: false, ...from },
         chat,
-        date: Math.floor(Date.now() / 1000),
+        date: Math.floor(this.now() / 1000),
         ...(text !== undefined ? { text } : {}),
         ...extra,
       },

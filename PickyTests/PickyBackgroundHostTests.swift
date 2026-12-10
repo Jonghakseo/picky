@@ -46,7 +46,9 @@ private final class FakeLifecycleQuerier: PickyHostLifecycleQuerying {
         return status
     }
 
-    func stop(endpoint: PickyHostEndpoint, token: String) async throws {
+    private(set) var stopRunIds: [String?] = []
+    func stop(endpoint: PickyHostEndpoint, token: String, runId: String?) async throws {
+        stopRunIds.append(runId)
         tokens.append(token)
         stopRequests.append(endpoint.port)
         onStop?(endpoint.port)
@@ -237,25 +239,38 @@ struct PickyHostLifetimeModeTests {
 
     @Test func theHostTokenIsCreatedOncePrivatelyAndThenKept() throws {
         let fixture = try BackgroundFixture()
-        let first = try #require(PickyHostTokenFile.readOrCreate(appSupportRoot: fixture.root, makeToken: { "made-1" }))
-        #expect(first == "made-1")
+        let made = String(repeating: "a", count: 43)
+        let first = try #require(PickyHostTokenFile.readOrCreate(appSupportRoot: fixture.root, makeToken: { made }))
+        #expect(first == made)
         let url = PickyHostTokenFile.url(appSupportRoot: fixture.root)
         let mode = try #require(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)
         #expect(mode.intValue & 0o777 == 0o600)
-        #expect(PickyHostTokenFile.readOrCreate(appSupportRoot: fixture.root, makeToken: { "made-2" }) == "made-1")
+        #expect(PickyHostTokenFile.readOrCreate(appSupportRoot: fixture.root, makeToken: { "b" + made }) == made)
+    }
+
+    /// A value the Host would replace is replaced here too, so the app and the Host it starts hold the same token.
+    @Test func aTokenTheHostWouldNotUseIsReplaced() throws {
+        let fixture = try BackgroundFixture()
+        let url = PickyHostTokenFile.url(appSupportRoot: fixture.root)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "short\n".write(to: url, atomically: true, encoding: .utf8)
+        let token = try #require(PickyHostTokenFile.readOrCreate(appSupportRoot: fixture.root))
+        #expect(PickyHostTokenFile.isUsable(token))
+        #expect(token.count >= 43)
+        #expect(try String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == token)
     }
 
     @Test func theBackgroundConfigurationUsesTheHostsTokenForEveryClient() throws {
         let fixture = try BackgroundFixture()
         try FileManager.default.createDirectory(at: fixture.root.appendingPathComponent("Host"), withIntermediateDirectories: true)
-        try "kept-token\n".write(to: PickyHostTokenFile.url(appSupportRoot: fixture.root), atomically: true, encoding: .utf8)
+        try "kept-token-0123456789-0123456789-0123\n".write(to: PickyHostTokenFile.url(appSupportRoot: fixture.root), atomically: true, encoding: .utf8)
         var base = fixture.configuration
         base.hostLifetime = .appChild
         base.token = "per-run"
 
         let background = base.applyingHostLifetime(.background, environment: [:], bundleResourceURL: nil)
         #expect(background.hostLifetime == .background)
-        #expect(background.token == "kept-token")
+        #expect(background.token == "kept-token-0123456789-0123456789-0123")
         #expect(base.applyingHostLifetime(.appChild, environment: [:], bundleResourceURL: nil) == base)
     }
 
@@ -383,6 +398,8 @@ struct PickyBackgroundHostLauncherTests {
         harness.launcher.start()
         try await waitUntil { harness.launcher.state == .running }
         #expect(harness.querier.stopRequests == [19100])
+        // Meant for the run the file named, so a Host that restarted meanwhile is not stopped by it.
+        #expect(harness.querier.stopRunIds == ["run-600"])
         #expect(harness.spawner.spawns.count == 1)
         let attachedPid = try #require(PickyHostConnectionRecordReader.read(appSupportRoot: fixture.root).get().pid)
         #expect(attachedPid != 600)
@@ -707,6 +724,51 @@ extension PickyAppChildNextToBackgroundHostTests {
             state: harness.launcher.state, terminalFailure: harness.launcher.terminalFailure, nodeSource: .bundled
         ))
         #expect(presentation.primaryAction == .stopOtherHostAndStart)
+    }
+}
+
+/// What an app-child launcher does when its Host ends on request (agentd `host/main.ts`): 0 for `stopHost` or a signal, 75 for
+/// `retireHost now`.
+extension PickyAppChildNextToBackgroundHostTests {
+    @Test func aHostStoppedOnRequestIsNotStartedAgainUntilTheUserSaysSo() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = ChildHarness(fixture: fixture)
+        harness.launcher.start()
+        harness.runner.exit(code: 0)
+        try await waitUntil { harness.launcher.state.isFailedToStart }
+        #expect(harness.launcher.terminalFailure?.cause == .hostStopped)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(harness.runner.launches == 1)
+        let presentation = try #require(PickyDaemonHealthPresentation.make(
+            state: harness.launcher.state, terminalFailure: harness.launcher.terminalFailure, nodeSource: .bundled
+        ))
+        #expect(presentation.primaryAction == .retry)
+
+        harness.launcher.retryAfterFailure()
+        #expect(harness.launcher.state == .running)
+        #expect(harness.runner.launches == 2)
+    }
+
+    @Test func aRetiredHostIsStartedAgainAtOnceOutsideTheBackoff() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = ChildHarness(fixture: fixture)
+        harness.launcher.start()
+        var states: [PickyDaemonLifecycleState] = []
+        let observation = harness.launcher.$state.sink { states.append($0) }
+        defer { observation.cancel() }
+
+        harness.runner.exit(code: 75)
+        try await waitUntil { harness.runner.launches == 2 }
+        #expect(harness.launcher.state == .running)
+        #expect(!states.contains { if case .restarting = $0 { true } else { false } })
+
+        // A Host that keeps retiring right after it starts falls back to the ordinary backoff.
+        for expected in 3...4 {
+            harness.runner.exit(code: 75)
+            try await waitUntil { harness.runner.launches == expected }
+        }
+        harness.runner.exit(code: 75)
+        try await waitUntil { states.contains { if case .restarting = $0 { true } else { false } } }
     }
 }
 

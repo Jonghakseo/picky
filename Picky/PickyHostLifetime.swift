@@ -10,6 +10,7 @@
 
 import Darwin
 import Foundation
+import Security
 
 enum PickyHostLifetimeMode: String, Equatable {
     /// The app starts the Host as its child; the Host and its daemons end with the app.
@@ -94,9 +95,12 @@ enum PickyHostTokenFile {
 
     /// The token in the file, creating the file with a new random token when there is none. `nil` only when the folder
     /// cannot be written.
-    static func readOrCreate(appSupportRoot: URL, fileManager: FileManager = .default, makeToken: () -> String = { UUID().uuidString }) -> String? {
+    static func readOrCreate(appSupportRoot: URL, fileManager: FileManager = .default, makeToken: () -> String = randomToken) -> String? {
         let fileURL = url(appSupportRoot: appSupportRoot)
         if let existing = read(fileURL) { return existing }
+        // A file the Host would not use (agentd's `readOrCreateHostToken` replaces it) must not become this app's token either:
+        // the Host would then hold another one, and this app would take its own Host for another Picky's.
+        if fileManager.fileExists(atPath: fileURL.path) { try? fileManager.removeItem(at: fileURL) }
         do {
             try fileManager.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         } catch {
@@ -106,7 +110,7 @@ enum PickyHostTokenFile {
         // O_EXCL: when a starting Host wrote the file between the read above and here, its token wins.
         let descriptor = open(fileURL.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         if descriptor < 0 { return read(fileURL) }
-        let bytes = Array(token.utf8)
+        let bytes = Array("\(token)\n".utf8)
         let written = bytes.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
         close(descriptor)
         guard written == bytes.count else {
@@ -116,15 +120,54 @@ enum PickyHostTokenFile {
         return token
     }
 
+    /// agentd's `TOKEN_PATTERN`: what a Host keeps; anything else it replaces.
+    static func isUsable(_ token: String) -> Bool {
+        token.range(of: "^[A-Za-z0-9_-]{32,}$", options: .regularExpression) != nil
+    }
+
+    /// 32 random bytes in base64url, as agentd makes one.
+    static func randomToken() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return Data(bytes).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
     private static func read(_ fileURL: URL) -> String? {
         guard let data = FileManager.default.contents(atPath: fileURL.path),
               let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty else { return nil }
+              isUsable(text) else { return nil }
         return text
     }
 }
 
 extension PickyAgentDaemonConfiguration {
+    /// The configuration the app runs the Host with, from its settings (already `normalizedPaths()`). The background Host builds
+    /// the same launch environment from the same settings file (agentd/src/host/background-environment.ts); the cases in
+    /// contracts/host-environment/ keep the two equal.
+    static func app(
+        settings: PickySettings,
+        appSupportRoot: URL = PickyAppSupport.defaultRoot(),
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        bundleResourceURL: URL? = Bundle.main.resourceURL
+    ) -> PickyAgentDaemonConfiguration {
+        .development(
+            appSupportRoot: appSupportRoot,
+            defaultCwd: settings.defaultCwd,
+            mainAgentCwd: settings.mainAgentCwd,
+            mainAgentThinkingLevel: settings.mainAgentThinkingLevel,
+            mainAgentModelPattern: settings.mainAgentModelPattern,
+            pickleAgentThinkingLevel: settings.pickleAgentThinkingLevel,
+            pickleAgentModelPattern: settings.pickleAgentModelPattern,
+            piBinaryPath: settings.piBinaryPath,
+            piCodingAgentDir: settings.piCodingAgentDir,
+            environment: environment,
+            bundleResourceURL: bundleResourceURL
+        )
+    }
+
     /// This configuration in the given mode. Background takes the Host's own token (so every client of this app run uses
     /// the token the running Host has) and the build id to compare with it. When the token file cannot be written the app
     /// falls back to `appChild`, which works without it.

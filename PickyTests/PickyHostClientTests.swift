@@ -164,9 +164,9 @@ struct PickyHostClientTests {
         let socket = try #require(factory.sockets.first)
         socket.deliver(HostJSON.hello)
 
-        let stop = Task { try await client.stopHost() }
+        let stop = Task { try await client.stopHost(runId: "run-7") }
         try await waitUntil { socket.sent.count == 1 }
-        #expect(try socket.sentCommands().first?.command == .stopHost)
+        #expect(try socket.sentCommands().first?.command == .stopHost(runId: "run-7"))
         socket.drop()
         try await stop.value
     }
@@ -182,7 +182,7 @@ struct PickyHostClientTests {
         let stop = Task { try await client.stopHost() }
         try await waitUntil { socket.sent.count == 1 }
         let command = try #require(try socket.sentCommands().first)
-        socket.deliver(HostJSON.event("hostStopping", #""commandId":"\#(command.id)""#))
+        socket.deliver(HostJSON.event("hostStoppingLater", #""commandId":"\#(command.id)""#))
         try await stop.value
         #expect(!socket.cancelled)
     }

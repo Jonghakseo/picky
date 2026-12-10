@@ -665,6 +665,13 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     private let processProbe: PickyProcessProbing
     private let otherHostStopper: PickyRunningHostStopper
     private var otherHostStopTask: Task<Void, Never>?
+    /// The Host's exit codes for a requested end (agentd `host/main.ts`): 0 for `stopHost` and a signal, 75 for `retireHost now`.
+    nonisolated static let hostStoppedExitCode: Int32 = 0
+    nonisolated static let hostRetiredExitCode: Int32 = 75
+    /// A Host that keeps retiring right after it starts goes through the ordinary backoff after this many immediate restarts.
+    private static let maxConsecutiveRetireRestarts = 3
+    private var consecutiveRetireRestarts = 0
+    private var retireCountResetTask: Task<Void, Never>?
 
     var hostLifetime: PickyHostLifetimeMode { configuration.hostLifetime }
 
@@ -808,6 +815,17 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         return file
     }
 
+    /// A run that stays up as long as the backoff reset counts as stable: a later `retireHost now` restarts at once again.
+    private func scheduleRetireCountReset() {
+        retireCountResetTask?.cancel()
+        let generation = launchGeneration
+        retireCountResetTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.restartBackoffResetUptime * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.launchGeneration == generation, self.state == .running else { return }
+            self.consecutiveRetireRestarts = 0
+        }
+    }
+
     private func runningHost() -> PickyHostConnectionRecord? {
         PickyAppChildHostGuard.runningHost(appSupportRoot: configuration.appSupportRoot, fileManager: fileManager, processes: processProbe)
     }
@@ -875,6 +893,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
             }
             lastRunningAt = now()
             updateState(.running)
+            scheduleRetireCountReset()
             pickyDaemonLog("running pid=\(runner.processIdentifier.map(String.init) ?? "unknown") logDir=\(logDirectory.path)")
         } catch let error as PickyDaemonLaunchPreflightError {
             recordLastFailure(kind: error.diagnosticsKind)
@@ -1075,6 +1094,27 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         // Another Host came up between the check before the launch and the Host's own start: restarting finds it again.
         if exitCode == PickyAppChildHostGuard.supportFolderBusyExitCode {
             failBecauseAnotherHostRuns(currentFolderHolder())
+            return
+        }
+        if exitCode == Self.hostStoppedExitCode, terminalLaunchFailureMessage == nil {
+            // `stopHost` or a signal: something stopped this Host on purpose. Starting it again on our own would fight that
+            // (the Picky that stopped it to start its own would find this one holding the folder); the user starts it again.
+            recordLastFailure(kind: "hostStopped")
+            failTerminally(PickyDaemonTerminalFailure(
+                cause: .hostStopped,
+                message: "picky-agentd's Host was asked to stop (exit code 0) and was not started again.",
+                lastExitCode: exitCode,
+                restartAttempts: attempts
+            ))
+            return
+        }
+        if exitCode == Self.hostRetiredExitCode, terminalLaunchFailureMessage == nil,
+           consecutiveRetireRestarts < Self.maxConsecutiveRetireRestarts {
+            // `retireHost now` asks for a new Host right away: not a crash, so no backoff and no count toward the limit.
+            consecutiveRetireRestarts += 1
+            updateState(.crashed(exitCode: exitCode))
+            pickyDaemonLog("host retired; starting it again")
+            launch()
             return
         }
         if let terminalLaunchFailureMessage {

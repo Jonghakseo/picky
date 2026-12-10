@@ -124,16 +124,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             settings: settings.backgroundHost,
             isRunningUnitTests: PickyRuntimeEnvironment.isRunningUnitTests
         )
-        return PickyAgentDaemonConfiguration.development(
-            defaultCwd: settings.defaultCwd,
-            mainAgentCwd: settings.mainAgentCwd,
-            mainAgentThinkingLevel: settings.mainAgentThinkingLevel,
-            mainAgentModelPattern: settings.mainAgentModelPattern,
-            pickleAgentThinkingLevel: settings.pickleAgentThinkingLevel,
-            pickleAgentModelPattern: settings.pickleAgentModelPattern,
-            piBinaryPath: settings.piBinaryPath,
-            piCodingAgentDir: settings.piCodingAgentDir
-        ).applyingHostLifetime(hostLifetime)
+        return PickyAgentDaemonConfiguration.app(settings: settings).applyingHostLifetime(hostLifetime)
     }()
     private lazy var daemonLauncher = PickyAgentDaemonLauncher(configuration: daemonConfiguration)
     /// Daemon restart/failure state for the HUD status panel and the Hub dashboard card.

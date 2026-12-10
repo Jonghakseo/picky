@@ -234,8 +234,8 @@ final class PickyHostClient {
     /// Asks the Host to stop every daemon and exit. Returns once the Host acknowledged it, or once the connection dropped
     /// after the command went out (a Host that is exiting may close the socket before its answer arrives); the caller
     /// confirms the exit from the Host's process.
-    func stopHost() async throws {
-        _ = try await request(.stopHost, timeout: configuration.stopTimeout, answeredByDrop: true)
+    func stopHost(runId: String? = nil) async throws {
+        _ = try await request(.stopHost(runId: runId), timeout: configuration.stopTimeout, answeredByDrop: true)
     }
 
     private func request(_ command: PickyHostCommand, timeout: TimeInterval, answeredByDrop: Bool = false) async throws -> PickyHostEvent {

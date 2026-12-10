@@ -87,7 +87,8 @@ enum PickyBackgroundHostDecision: Equatable {
 /// Asks a Host for its status or to stop, over its `/host` endpoint. A seam for tests.
 protocol PickyHostLifecycleQuerying {
     func status(endpoint: PickyHostEndpoint, token: String) async throws -> PickyHostStatusEvent
-    func stop(endpoint: PickyHostEndpoint, token: String) async throws
+    /// `runId` is the run the caller means (the connection file's `hostRunId`): a Host that restarted meanwhile refuses it.
+    func stop(endpoint: PickyHostEndpoint, token: String, runId: String?) async throws
 }
 
 /// Opens a short-lived `PickyHostClient` per question.
@@ -101,11 +102,11 @@ struct PickyHostClientLifecycleQuerier: PickyHostLifecycleQuerying {
         return try await client.hostStatus()
     }
 
-    func stop(endpoint: PickyHostEndpoint, token: String) async throws {
+    func stop(endpoint: PickyHostEndpoint, token: String, runId: String?) async throws {
         let client = makeClient(token: token)
         client.setEndpoint(endpoint)
         defer { client.stop() }
-        try await client.stopHost()
+        try await client.stopHost(runId: runId)
     }
 
     private func makeClient(token: String) -> PickyHostClient {
@@ -315,7 +316,7 @@ struct PickyRunningHostStopper {
     let sleep: (TimeInterval) async -> Void
 
     func stop(_ record: PickyHostConnectionRecord) async {
-        try? await querier.stop(endpoint: record.endpoint, token: record.token)
+        try? await querier.stop(endpoint: record.endpoint, token: record.token, runId: record.hostRunId)
         await waitForExit(pid: record.pid)
     }
 

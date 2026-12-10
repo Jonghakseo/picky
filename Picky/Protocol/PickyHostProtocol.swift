@@ -18,11 +18,13 @@ enum PickyHostCommand: Equatable {
     case releaseAllPickleDaemons
     case listPickleDaemons
     /// The three lifecycle commands below keep their shape across versions: they are what a newer app says to an older Host
-    /// (docs/host-background-mode.md).
+    /// (docs/host-background-mode.md, "Lifecycle commands"; fixtures in `contracts/host-lifecycle/`).
     case hostStatus
-    /// The Host answers, then stops every daemon and exits with code 0.
-    case stopHost
-    case retireHost(when: PickyHostRetireWhen)
+    /// The Host answers `hostStopping`, then stops every daemon and exits with code 0. `runId` (from `hostStatus`) makes a Host
+    /// that restarted meanwhile refuse it with `hostRunMismatch`.
+    case stopHost(runId: String?)
+    /// `now`: like `stopHost` but exits with 75, which launchd restarts. `idle` is answered `notSupported` until the version change.
+    case retireHost(when: PickyHostRetireWhen, runId: String?)
 }
 
 /// When a retiring Host ends: once its work is done, or right away (exit code 75 either way).
@@ -43,7 +45,7 @@ struct PickyHostCommandEnvelope: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, protocolVersion, type, sessionId, cwd, generation, when
+        case id, protocolVersion, type, sessionId, cwd, generation, when, runId
     }
 
     init(from decoder: Decoder) throws {
@@ -68,9 +70,12 @@ struct PickyHostCommandEnvelope: Codable, Equatable {
         case "hostStatus":
             command = .hostStatus
         case "stopHost":
-            command = .stopHost
+            command = .stopHost(runId: try container.decodeIfPresent(String.self, forKey: .runId))
         case "retireHost":
-            command = .retireHost(when: try container.decode(PickyHostRetireWhen.self, forKey: .when))
+            command = .retireHost(
+                when: try container.decode(PickyHostRetireWhen.self, forKey: .when),
+                runId: try container.decodeIfPresent(String.self, forKey: .runId)
+            )
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "Unknown Host command \(other)")
         }
@@ -95,11 +100,13 @@ struct PickyHostCommandEnvelope: Codable, Equatable {
             try container.encode("listPickleDaemons", forKey: .type)
         case .hostStatus:
             try container.encode("hostStatus", forKey: .type)
-        case .stopHost:
+        case .stopHost(let runId):
             try container.encode("stopHost", forKey: .type)
-        case .retireHost(let when):
+            try container.encodeIfPresent(runId, forKey: .runId)
+        case .retireHost(let when, let runId):
             try container.encode("retireHost", forKey: .type)
             try container.encode(when, forKey: .when)
+            try container.encodeIfPresent(runId, forKey: .runId)
         }
     }
 }
@@ -276,6 +283,10 @@ enum PickyHostEvent: Equatable {
     case pickleDaemonList(PickyHostDaemonListEvent)
     case pickleDaemonExited(PickyHostDaemonExitedEvent)
     case hostStatus(PickyHostStatusEvent)
+    /// The answer to `stopHost`: the Host stops its daemons next, and the connection closes when it exits.
+    case hostStopping(commandId: String)
+    /// The answer to `retireHost`.
+    case hostRetiring(commandId: String, when: PickyHostRetireWhen)
     case error(PickyHostErrorEvent)
     /// An event type added after this app was built. Ignored by the client.
     case unknown(type: String)
@@ -288,6 +299,7 @@ enum PickyHostEvent: Equatable {
         case .allPickleDaemonsReleased(let event): event.commandId
         case .pickleDaemonList(let event): event.commandId
         case .hostStatus(let event): event.commandId
+        case .hostStopping(let commandId), .hostRetiring(let commandId, _): commandId
         case .error(let event): event.commandId
         case .hello, .pickleDaemonExited, .unknown: nil
         }
@@ -304,7 +316,7 @@ struct PickyHostEventEnvelope: Decodable, Equatable {
     var commandId: String?
 
     private enum CodingKeys: String, CodingKey {
-        case id, protocolVersion, timestamp, type, serverName, supportedProtocolVersions, commandId
+        case id, protocolVersion, timestamp, type, serverName, supportedProtocolVersions, commandId, when
     }
 
     init(from decoder: Decoder) throws {
@@ -326,6 +338,12 @@ struct PickyHostEventEnvelope: Decodable, Equatable {
         case "pickleDaemonList": event = .pickleDaemonList(try PickyHostDaemonListEvent(from: decoder))
         case "pickleDaemonExited": event = .pickleDaemonExited(try PickyHostDaemonExitedEvent(from: decoder))
         case "hostStatusReport": event = .hostStatus(try PickyHostStatusEvent(from: decoder))
+        case "hostStopping": event = .hostStopping(commandId: try container.decode(String.self, forKey: .commandId))
+        case "hostRetiring":
+            event = .hostRetiring(
+                commandId: try container.decode(String.self, forKey: .commandId),
+                when: try container.decode(PickyHostRetireWhen.self, forKey: .when)
+            )
         case "error": event = .error(try PickyHostErrorEvent(from: decoder))
         default: event = .unknown(type: type)
         }

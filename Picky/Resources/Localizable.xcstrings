@@ -79172,6 +79172,38 @@
           }
         }
       }
+    },
+    "daemonHealth.hostStopped.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local Picky service was stopped"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky 로컬 서비스가 멈췄어요"
+          }
+        }
+      }
+    },
+    "daemonHealth.hostStopped.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something on this Mac asked it to stop, so Picky didn't start it again. Try again to start it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에서 멈추라는 요청을 받아 멈췄고, Picky가 다시 시작하지 않았어요. 다시 시도하면 시작해요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

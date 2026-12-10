@@ -165,6 +165,15 @@ struct PickyDaemonHealthPresentation: Equatable {
                 primaryAction: .stopOtherHostAndStart,
                 secondaryActions: [.viewLogs]
             )
+        case .hostStopped:
+            return PickyDaemonHealthPresentation(
+                kind: .failed,
+                title: L10n.t("daemonHealth.hostStopped.title"),
+                detail: L10n.t("daemonHealth.hostStopped.detail"),
+                technicalDetail: nil,
+                primaryAction: .retry,
+                secondaryActions: [.viewLogs]
+            )
         case .launchFailed:
             return PickyDaemonHealthPresentation(
                 kind: .failed,

@@ -25,6 +25,8 @@ enum PickyDaemonFailureCause: String, Equatable {
     case launchFailed
     /// Another Picky's background Host holds the support folder (`PickyAppChildHostGuard`). Nothing is retried on its own.
     case otherHostRunning
+    /// The Host the app started was asked to stop (`stopHost`, a signal). It is not started again on its own.
+    case hostStopped
 }
 
 struct PickyDaemonTerminalFailure: Equatable {

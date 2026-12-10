@@ -1,0 +1,496 @@
+//
+//  PickyBackgroundHostTests.swift
+//  PickyTests
+//
+//  The app's background Host mode (docs/host-background-mode.md, U2): which mode a launch uses, the files it reads, and the
+//  launcher attaching to, replacing, starting, and re-finding a Host. The Host, its process, and its `hostStatus` answers are
+//  fakes here; nothing is started and no port is bound.
+//
+
+import Combine
+import Darwin
+import Foundation
+import Testing
+@testable import Picky
+
+// MARK: - Fakes
+
+/// The Mac's processes, as far as the connector can see them.
+private final class FakeProcesses: PickyProcessProbing {
+    var alive: Set<Int32> = []
+    private(set) var signals: [(pid: Int32, signal: Int32)] = []
+    /// Processes that end when they receive SIGTERM.
+    var endOnTerm = true
+
+    func isAlive(pid: Int32) -> Bool { alive.contains(pid) }
+    func signal(pid: Int32, _ signal: Int32) {
+        signals.append((pid, signal))
+        if signal == SIGKILL || (signal == SIGTERM && endOnTerm) { alive.remove(pid) }
+    }
+}
+
+/// Answers `hostStatus` for the Hosts the test put in `statuses`, keyed by port; `stop` ends that Host's process.
+private final class FakeLifecycleQuerier: PickyHostLifecycleQuerying {
+    var statuses: [Int: PickyHostStatusEvent] = [:]
+    private(set) var stopRequests: [Int] = []
+    private(set) var tokens: [String] = []
+    var onStop: ((Int) -> Void)?
+
+    func status(endpoint: PickyHostEndpoint, token: String) async throws -> PickyHostStatusEvent {
+        tokens.append(token)
+        guard let status = statuses[endpoint.port] else { throw PickyHostClientError.notConnected("no Host on \(endpoint.port)") }
+        return status
+    }
+
+    func stop(endpoint: PickyHostEndpoint, token: String) async throws {
+        tokens.append(token)
+        stopRequests.append(endpoint.port)
+        onStop?(endpoint.port)
+    }
+}
+
+/// Records every start; `onSpawn` plays the Host that starts (writes its connection file, answers its status).
+private final class FakeSpawner: PickyDetachedHostSpawning {
+    struct Spawn { var executableURL: URL; var arguments: [String]; var environment: [String: String] }
+    private(set) var spawns: [Spawn] = []
+    var nextPid: Int32 = 7000
+    var onSpawn: ((Int32, @escaping @Sendable (Int32) -> Void) -> Void)?
+
+    func spawn(executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL, onExit: @escaping @Sendable (Int32) -> Void) throws -> Int32 {
+        spawns.append(Spawn(executableURL: executableURL, arguments: arguments, environment: environment))
+        nextPid += 1
+        onSpawn?(nextPid, onExit)
+        return nextPid
+    }
+}
+
+private final class UnusedRunner: PickyProcessRunning {
+    var terminationHandler: ((Int32) -> Void)?
+    private(set) var launches = 0
+    private(set) var terminations = 0
+    func launch(configuration: PickyAgentDaemonConfiguration, stdout: @escaping (Data) -> Void, stderr: @escaping (Data) -> Void) throws { launches += 1 }
+    func terminate() { terminations += 1 }
+}
+
+private struct NodeOnPath: PickyExecutableChecking {
+    func executableExists(named name: String, environment: [String: String]) -> Bool { true }
+    func executablePath(named name: String, environment: [String: String]) -> String? { "/fake/bin/\(name)" }
+}
+
+// MARK: - Fixtures
+
+private struct BackgroundFixture {
+    let root: URL
+    let agentd: URL
+    let token = "host-token-1"
+    let appBuild = "0.30.0+aaa"
+
+    init() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-bg-host-\(UUID().uuidString)", isDirectory: true)
+        agentd = root.appendingPathComponent("agentd", isDirectory: true)
+        try FileManager.default.createDirectory(at: agentd, withIntermediateDirectories: true)
+        try "{}".write(to: agentd.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+    }
+
+    var configuration: PickyAgentDaemonConfiguration {
+        var configuration = PickyAgentDaemonConfiguration(
+            port: 19100,
+            token: token,
+            appSupportRoot: root,
+            defaultCwd: "/tmp",
+            runtime: "mock",
+            workingDirectory: agentd,
+            executableURL: URL(fileURLWithPath: "/usr/bin/env"),
+            arguments: ["node", "dist/host/index.js"]
+        )
+        configuration.hostLifetime = .background
+        configuration.expectedHostBuildId = appBuild
+        configuration.baseEnvironment = ["PATH": "/usr/bin", "HOME": NSHomeDirectory(), "PICKY_AGENTD_PARENT_PID": "1"]
+        return configuration
+    }
+
+    /// What a Host writes once it listens.
+    func writeRecord(pid: Int32, port: Int, token: String? = nil, build: String? = nil, mode: Int = 0o600) throws {
+        let url = PickyHostConnectionRecord.url(appSupportRoot: root)
+        let json = #"{"protocolVersion":"x","url":"ws://127.0.0.1:\#(port)","token":"\#(token ?? self.token)","port":\#(port),"pid":\#(pid),"hostBuildId":"\#(build ?? appBuild)","hostLifetime":"background","hostRunId":"run-\#(pid)"}"#
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+    }
+
+    func removeRecord() {
+        try? FileManager.default.removeItem(at: PickyHostConnectionRecord.url(appSupportRoot: root))
+    }
+
+    func status(pid: Int32, build: String? = nil, lifetime: PickyHostLifetime = .background) -> PickyHostStatusEvent {
+        PickyHostStatusEvent(commandId: "c", buildId: build ?? appBuild, lifetime: lifetime, pid: Int(pid), runId: "run-\(pid)")
+    }
+}
+
+@MainActor
+private func waitUntil(timeout: TimeInterval = 3, _ predicate: @escaping @MainActor () -> Bool) async throws {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        if predicate() { return }
+        try await Task.sleep(nanoseconds: 5_000_000)
+    }
+    Issue.record("Timed out waiting")
+}
+
+@MainActor
+private struct Harness {
+    let fixture: BackgroundFixture
+    let processes = FakeProcesses()
+    let querier = FakeLifecycleQuerier()
+    let spawner = FakeSpawner()
+    let runner = UnusedRunner()
+    let launcher: PickyAgentDaemonLauncher
+
+    init(fixture: BackgroundFixture, maxRestartAttempts: Int = 5) {
+        self.fixture = fixture
+        var timing = PickyBackgroundHostConnector.Timing()
+        timing.readinessTimeout = 1
+        timing.readinessPollInterval = 0.01
+        timing.stopGrace = 0.3
+        timing.killGrace = 0.1
+        timing.exitPollInterval = 0.01
+        timing.watchInterval = 0.01
+        let connector = PickyBackgroundHostConnector(
+            appSupportRoot: fixture.root,
+            token: fixture.token,
+            appBuildId: fixture.appBuild,
+            querier: querier,
+            spawner: spawner,
+            processes: processes,
+            timing: timing,
+            sleep: { delay in try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+        )
+        launcher = PickyAgentDaemonLauncher(
+            configuration: fixture.configuration,
+            runner: runner,
+            logDirectory: fixture.root.appendingPathComponent("Logs"),
+            executableChecker: NodeOnPath(),
+            maxRestartAttempts: maxRestartAttempts,
+            restartSleep: { _ in try? await Task.sleep(nanoseconds: 5_000_000) },
+            backgroundConnector: connector
+        )
+    }
+
+    /// The next start plays a Host that comes up on `port` and runs `build`.
+    func hostStarts(port: Int, build: String? = nil) {
+        let fixture = fixture
+        spawner.onSpawn = { [processes, querier] pid, _ in
+            processes.alive.insert(pid)
+            querier.statuses[port] = fixture.status(pid: pid, build: build)
+            try? fixture.writeRecord(pid: pid, port: port, build: build)
+        }
+    }
+}
+
+// MARK: - Mode and files
+
+struct PickyHostLifetimeModeTests {
+    @Test func theEnvironmentSwitchDecidesOverTheSetting() {
+        let on = PickyBackgroundHostSettings(enabled: true)
+        let off = PickyBackgroundHostSettings.defaults
+        #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: off, isRunningUnitTests: false) == .appChild)
+        #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: on, isRunningUnitTests: false) == .background)
+        #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "1"], settings: off, isRunningUnitTests: false) == .background)
+        #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "0"], settings: on, isRunningUnitTests: false) == .appChild)
+        // The unit test host never leaves a Host running, whatever the switches say.
+        #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "1"], settings: on, isRunningUnitTests: true) == .appChild)
+    }
+
+    @Test func theSettingIsOffInOlderFilesAndRoundTrips() throws {
+        let older = try JSONDecoder().decode(PickySettings.self, from: Data("{}".utf8))
+        #expect(older.backgroundHost.enabled == false)
+
+        var settings = older
+        settings.backgroundHost.enabled = true
+        let data = try JSONEncoder().encode(settings)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect((object["backgroundHost"] as? [String: Any])?["enabled"] as? Bool == true)
+        #expect(try JSONDecoder().decode(PickySettings.self, from: data).backgroundHost.enabled)
+    }
+
+    @Test func aBackgroundHostIsStartedWithoutTheAppsPidAndWithItsLifetime() throws {
+        let fixture = try BackgroundFixture()
+        let background = fixture.configuration.environment
+        #expect(background["PICKY_HOST_LIFETIME"] == "background")
+        #expect(background["PICKY_AGENTD_PARENT_PID"] == nil)
+        #expect(background["PICKY_AGENTD_TOKEN"] == fixture.token)
+
+        var appChild = fixture.configuration
+        appChild.hostLifetime = .appChild
+        #expect(appChild.environment["PICKY_HOST_LIFETIME"] == "app")
+        #expect(appChild.environment["PICKY_AGENTD_PARENT_PID"] == String(ProcessInfo.processInfo.processIdentifier))
+    }
+
+    @Test func theHostTokenIsCreatedOncePrivatelyAndThenKept() throws {
+        let fixture = try BackgroundFixture()
+        let first = try #require(PickyHostTokenFile.readOrCreate(appSupportRoot: fixture.root, makeToken: { "made-1" }))
+        #expect(first == "made-1")
+        let url = PickyHostTokenFile.url(appSupportRoot: fixture.root)
+        let mode = try #require(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)
+        #expect(mode.intValue & 0o777 == 0o600)
+        #expect(PickyHostTokenFile.readOrCreate(appSupportRoot: fixture.root, makeToken: { "made-2" }) == "made-1")
+    }
+
+    @Test func theBackgroundConfigurationUsesTheHostsTokenForEveryClient() throws {
+        let fixture = try BackgroundFixture()
+        try FileManager.default.createDirectory(at: fixture.root.appendingPathComponent("Host"), withIntermediateDirectories: true)
+        try "kept-token\n".write(to: PickyHostTokenFile.url(appSupportRoot: fixture.root), atomically: true, encoding: .utf8)
+        var base = fixture.configuration
+        base.hostLifetime = .appChild
+        base.token = "per-run"
+
+        let background = base.applyingHostLifetime(.background, environment: [:], bundleResourceURL: nil)
+        #expect(background.hostLifetime == .background)
+        #expect(background.token == "kept-token")
+        #expect(base.applyingHostLifetime(.appChild, environment: [:], bundleResourceURL: nil) == base)
+    }
+
+    @Test func theExpectedBuildIsTheOneOfTheHostTheAppWouldStart() throws {
+        let fixture = try BackgroundFixture()
+        let dist = fixture.agentd.appendingPathComponent("dist", isDirectory: true)
+        try FileManager.default.createDirectory(at: dist, withIntermediateDirectories: true)
+        try #"{"buildId":"0.30.0+bbb"}"#.write(to: dist.appendingPathComponent("build-info.json"), atomically: true, encoding: .utf8)
+
+        #expect(PickyHostBuildIdentity.expected(location: .bundled(fixture.agentd), infoPlistBuildId: "0.30.0+aaa") == "0.30.0+aaa")
+        #expect(PickyHostBuildIdentity.expected(location: .bundled(fixture.agentd), infoPlistBuildId: nil) == "0.30.0+bbb")
+        // PICKY_AGENTD_ROOT names another agentd: its build, not the app's.
+        #expect(PickyHostBuildIdentity.expected(location: .externalCompiled(fixture.agentd), infoPlistBuildId: "0.30.0+aaa") == "0.30.0+bbb")
+        #expect(PickyHostBuildIdentity.expected(location: .externalSource(fixture.agentd), infoPlistBuildId: "0.30.0+aaa") == "dev")
+    }
+
+    @Test func buildsMatchExactlyAndDevelopmentRunsMatchEachOther() {
+        #expect(PickyHostBuildIdentity.matches(appBuildId: "0.30.0+aaa", hostBuildId: "0.30.0+aaa"))
+        #expect(!PickyHostBuildIdentity.matches(appBuildId: "0.30.0+aaa", hostBuildId: "0.30.0+aab"))
+        #expect(!PickyHostBuildIdentity.matches(appBuildId: "0.30.0+aaa", hostBuildId: "dev-123"))
+        #expect(PickyHostBuildIdentity.matches(appBuildId: "dev", hostBuildId: "dev-123"))
+    }
+
+    @Test func aConnectionFileOthersCanReadIsNotTrusted() throws {
+        let fixture = try BackgroundFixture()
+        #expect(PickyHostConnectionRecordReader.read(appSupportRoot: fixture.root) == .failure(.missing))
+        try fixture.writeRecord(pid: 42, port: 19100, mode: 0o644)
+        #expect(PickyHostConnectionRecordReader.read(appSupportRoot: fixture.root) == .failure(.insecurePermissions))
+        try fixture.writeRecord(pid: 42, port: 19100)
+        #expect(PickyHostConnectionRecordReader.read(appSupportRoot: fixture.root) == .success(PickyHostConnectionRecord(
+            token: fixture.token, port: 19100, pid: 42, hostBuildId: fixture.appBuild, hostLifetime: "background", hostRunId: "run-42"
+        )))
+    }
+
+    @Test func theDecisionFollowsTheFileTheProcessTheTokenAndTheBuild() {
+        let record = PickyHostConnectionRecord(token: "t", port: 1, pid: 9)
+        let same = PickyHostStatusEvent(commandId: "c", buildId: "b1", lifetime: .background, pid: 9, runId: "r")
+        func decide(_ record: PickyHostConnectionRecord?, alive: Bool = true, token: String = "t", status: PickyHostStatusEvent?) -> PickyBackgroundHostDecision {
+            PickyBackgroundHostDecision.decide(record: record, processAlive: alive, appToken: token, status: status, appBuildId: "b1")
+        }
+        #expect(decide(nil, status: nil) == .launch)
+        #expect(decide(record, alive: false, status: same) == .launch)
+        #expect(decide(record, status: same) == .attach)
+        #expect(decide(record, token: "other", status: nil) == .terminateUnreachable)
+        #expect(decide(record, status: nil) == .launch)
+        var other = same
+        other.buildId = "b2"
+        #expect(decide(record, status: other) == .replace(.otherBuild("b2")))
+        var appOwned = same
+        appOwned.lifetime = .app
+        #expect(decide(record, status: appOwned) == .replace(.notBackground))
+    }
+}
+
+// MARK: - Launcher in background mode
+
+@MainActor
+struct PickyBackgroundHostLauncherTests {
+    @Test func attachesToARunningHostOfTheSameBuildAndLeavesItRunningWhenStopped() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 501, port: 19100)
+        harness.processes.alive = [501]
+        harness.querier.statuses[19100] = fixture.status(pid: 501)
+
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+        #expect(harness.launcher.hostEndpoint == PickyHostEndpoint(port: 19100))
+        #expect(harness.spawner.spawns.isEmpty)
+        #expect(harness.runner.launches == 0)
+        #expect(Set(harness.querier.tokens) == [fixture.token])
+
+        // App quit: the Host keeps running and is neither asked nor signalled to stop.
+        harness.launcher.stopAndWaitForExit()
+        #expect(harness.launcher.state == .stopped)
+        #expect(harness.launcher.hostEndpoint == nil)
+        #expect(harness.querier.stopRequests.isEmpty)
+        #expect(harness.processes.signals.isEmpty)
+        #expect(harness.processes.alive == [501])
+        #expect(harness.runner.terminations == 0)
+        // The app no longer writes the daemon logs: the Host does.
+        #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("Logs/agentd.stdout.log").path))
+    }
+
+    @Test func startsADetachedHostWhenNoneRunsAndAttachesOnceItAnswers() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        harness.hostStarts(port: 19100)
+
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+        let spawn = try #require(harness.spawner.spawns.first)
+        #expect(harness.spawner.spawns.count == 1)
+        #expect(spawn.arguments == ["node", "dist/host/index.js"])
+        #expect(spawn.environment["PICKY_HOST_LIFETIME"] == "background")
+        #expect(spawn.environment["PICKY_AGENTD_PARENT_PID"] == nil)
+        #expect(harness.launcher.hostEndpoint == PickyHostEndpoint(port: 19100))
+    }
+
+    @Test func aStaleFileOfAHostThatIsGoneStartsANewHost() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 499, port: 19100)
+        harness.hostStarts(port: 19101)
+
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+        #expect(harness.spawner.spawns.count == 1)
+        #expect(harness.launcher.hostEndpoint == PickyHostEndpoint(port: 19101))
+    }
+
+    @Test func aHostOfAnotherBuildIsStoppedAndReplaced() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 600, port: 19100, build: "0.29.0+old")
+        harness.processes.alive = [600]
+        harness.querier.statuses[19100] = fixture.status(pid: 600, build: "0.29.0+old")
+        harness.querier.onStop = { [processes = harness.processes, querier = harness.querier] port in
+            processes.alive.remove(600)
+            querier.statuses[port] = nil
+            fixture.removeRecord()
+        }
+        harness.hostStarts(port: 19100)
+
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+        #expect(harness.querier.stopRequests == [19100])
+        #expect(harness.spawner.spawns.count == 1)
+        let attachedPid = try #require(PickyHostConnectionRecordReader.read(appSupportRoot: fixture.root).get().pid)
+        #expect(attachedPid != 600)
+        #expect(harness.processes.signals.isEmpty, "a Host that stops when asked is not signalled")
+    }
+
+    @Test func aHostThatIsGoneIsLookedForAgainAndReplaced() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 501, port: 19100)
+        harness.processes.alive = [501]
+        harness.querier.statuses[19100] = fixture.status(pid: 501)
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+
+        var states: [PickyDaemonLifecycleState] = []
+        let observation = harness.launcher.$state.sink { states.append($0) }
+        defer { observation.cancel() }
+        // The Host crashes and leaves its file behind.
+        harness.hostStarts(port: 19102)
+        harness.processes.alive.remove(501)
+
+        try await waitUntil { harness.launcher.state == .running && harness.launcher.hostEndpoint?.port == 19102 }
+        #expect(harness.spawner.spawns.count == 1)
+        #expect(states.contains(.crashed(exitCode: -1)))
+        #expect(states.contains { if case .restarting = $0 { true } else { false } })
+    }
+
+    @Test func aHostThatKeepsEndingBeforeItIsReadyEndsInAFailureTheHealthPanelShows() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture, maxRestartAttempts: 2)
+        harness.spawner.onSpawn = { _, onExit in onExit(1) }
+
+        harness.launcher.start()
+        try await waitUntil {
+            if case .failedToStart = harness.launcher.state { true } else { false }
+        }
+        #expect(harness.spawner.spawns.count == 3)
+        #expect(harness.launcher.terminalFailure?.cause == .repeatedCrash)
+        #expect(harness.launcher.terminalFailure?.lastExitCode == 1)
+    }
+
+    @Test func aNodeTooOldIsReadFromTheLogTheHostWrites() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        let logs = fixture.root.appendingPathComponent("Logs", isDirectory: true)
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        let stderrLog = logs.appendingPathComponent("agentd.stderr.log")
+        // An earlier run's line must not decide this one.
+        try "old PICKY_UNSUPPORTED_NODE:v18.0.0:required=22.19.0\n".write(to: stderrLog, atomically: true, encoding: .utf8)
+        var spawned = 0
+        harness.spawner.onSpawn = { _, onExit in
+            spawned += 1
+            if spawned == 2, let handle = try? FileHandle(forWritingTo: stderrLog) {
+                handle.seekToEndOfFile()
+                handle.write(Data("PICKY_UNSUPPORTED_NODE:v20.1.0:required=22.19.0\n".utf8))
+                try? handle.close()
+            }
+            onExit(1)
+        }
+
+        harness.launcher.start()
+        try await waitUntil {
+            if case .failedToStart = harness.launcher.state { true } else { false }
+        }
+        #expect(spawned == 2)
+        #expect(harness.launcher.terminalFailure?.cause == .nodeUnsupported)
+        #expect(harness.launcher.terminalFailure?.message.contains("v20.1.0") == true)
+    }
+
+    @Test func beforeAnUpdateTheAttachedHostIsStopped() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 501, port: 19100)
+        harness.processes.alive = [501]
+        harness.querier.statuses[19100] = fixture.status(pid: 501)
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+
+        harness.launcher.stopHostAndWaitForExit()
+        #expect(harness.processes.signals.map(\.signal) == [SIGTERM])
+        #expect(harness.processes.alive.isEmpty)
+        #expect(harness.launcher.state == .stopped)
+        // Stopped on purpose: nothing starts it again.
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(harness.spawner.spawns.isEmpty)
+    }
+}
+
+// MARK: - Detached start
+
+/// The one real process here: what the detached start promises the Host (its own session, the environment it was given,
+/// no descriptor of the app's) and that its exit is reported.
+struct PickyDetachedHostSpawnerTests {
+    @Test func theHostRunsInItsOwnSessionWithTheGivenEnvironmentAndItsExitIsReported() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("picky-detached-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let output = folder.appendingPathComponent("out.txt")
+        let exitCodes = AsyncStream<Int32>.makeStream()
+
+        let pid = try PickyPosixDetachedHostSpawner().spawn(
+            executableURL: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", #"echo "$(ps -o sess= -p $$) $(ps -o pgid= -p $$) $PICKY_HOST_LIFETIME $(pwd -P)" > out.txt; echo noise; exit 7"#],
+            environment: ["PICKY_HOST_LIFETIME": "background", "PATH": "/usr/bin:/bin"],
+            workingDirectory: folder,
+            onExit: { code in exitCodes.continuation.yield(code) }
+        )
+        var iterator = exitCodes.stream.makeAsyncIterator()
+        let code = await iterator.next()
+        #expect(code == 7)
+
+        let fields = try String(contentsOf: output, encoding: .utf8).split(separator: " ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        #expect(fields.count == 4)
+        // A new session led by the process itself: its process group is its own pid, not the test's.
+        #expect(fields[1] == String(pid))
+        #expect(Int32(fields[1]) != getpgrp())
+        #expect(fields[2] == "background")
+        #expect(fields[3].hasSuffix("/" + folder.lastPathComponent))
+    }
+}

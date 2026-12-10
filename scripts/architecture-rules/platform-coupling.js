@@ -361,6 +361,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Whether an arriving inbox item shows in this Mac's dock or as a macOS banner (inbox.arrivalNotices). Only the Mac app draws those notices; the Host keeps the items and the menu bar count does not depend on it.",
   }],
+  ["settings:backgroundHost", {
+    owner: "mac-app",
+    reason: "Whether this Mac's app starts the Host as its child or attaches to one that keeps running on its own (backgroundHost.enabled, docs/host-background-mode.md). Only the Mac app launches or attaches to the Host; the Host itself does not read it.",
+  }],
   ["userDefaults:Picky/Hub/Statistics/PickyHubActivityLedger.swift", {
     owner: "mac-app",
     reason: "Daily counts of this Mac's own Picky activity (voice, Quick Input, overlays, spoken replies) behind the Hub badges, next to the earned medals PickyHubStatisticsStore already keeps.",

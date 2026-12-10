@@ -38,6 +38,8 @@ final class PickyHostClient {
         var releaseTimeout: TimeInterval = 20
         var releaseAllTimeout: TimeInterval = 20
         var listTimeout: TimeInterval = 10
+        var statusTimeout: TimeInterval = 5
+        var stopTimeout: TimeInterval = 5
         var reconnectDelay: TimeInterval = 0.25
         var maxReconnectDelay: TimeInterval = 2
     }
@@ -46,7 +48,12 @@ final class PickyHostClient {
         let command: String
         let continuation: CheckedContinuation<PickyHostEvent, Error>
         let timeoutTask: Task<Void, Never>
+        /// `stopHost`: a Host that is exiting may close the socket before its answer arrives, which answers the command too.
+        let answeredByDrop: Bool
     }
+
+    /// What a command that `answeredByDrop` returns when the socket dropped under it.
+    static let connectionClosedAnswer = PickyHostEvent.unknown(type: "connectionClosed")
 
     private let configuration: Configuration
     private let socketFactory: PickyWebSocketTaskMaking
@@ -137,7 +144,7 @@ final class PickyHostClient {
         receiveTask = nil
         isConnected = false
         connectionEpoch += 1
-        failAllPending(.notConnected("The connection to the Host dropped."))
+        failAllPending(.notConnected("The connection to the Host dropped."), droppedUnderCommands: true)
         guard endpoint != nil else { return }
         let delay = min(configuration.reconnectDelay * pow(2, Double(min(consecutiveFailures, 16))), max(configuration.maxReconnectDelay, configuration.reconnectDelay))
         consecutiveFailures += 1
@@ -172,7 +179,13 @@ final class PickyHostClient {
             consecutiveFailures = 0
             pickyHostClientLog("connected")
         case .unknown(let type):
-            pickyHostClientLog("ignoring event type=\(type)")
+            // A newer Host may answer a lifecycle command with a type this app does not know; it still answers that command.
+            guard let commandId = envelope.commandId, let waiting = pending.removeValue(forKey: commandId) else {
+                pickyHostClientLog("ignoring event type=\(type)")
+                return
+            }
+            waiting.timeoutTask.cancel()
+            waiting.continuation.resume(returning: envelope.event)
         default:
             guard let commandId = envelope.event.commandId, let waiting = pending.removeValue(forKey: commandId) else { return }
             waiting.timeoutTask.cancel()
@@ -211,7 +224,21 @@ final class PickyHostClient {
         return list
     }
 
-    private func request(_ command: PickyHostCommand, timeout: TimeInterval) async throws -> PickyHostEvent {
+    /// Which build the Host runs, how it was started, and what work it still has (docs/host-background-mode.md).
+    func hostStatus() async throws -> PickyHostStatusEvent {
+        let event = try await request(.hostStatus, timeout: configuration.statusTimeout)
+        guard case .hostStatus(let status) = event else { throw PickyHostClientError.malformedResponse("hostStatus was answered with \(event)") }
+        return status
+    }
+
+    /// Asks the Host to stop every daemon and exit. Returns once the Host acknowledged it, or once the connection dropped
+    /// after the command went out (a Host that is exiting may close the socket before its answer arrives); the caller
+    /// confirms the exit from the Host's process.
+    func stopHost() async throws {
+        _ = try await request(.stopHost, timeout: configuration.stopTimeout, answeredByDrop: true)
+    }
+
+    private func request(_ command: PickyHostCommand, timeout: TimeInterval, answeredByDrop: Bool = false) async throws -> PickyHostEvent {
         let name = Self.name(of: command)
         try await waitUntilConnected(command: name)
         guard let socket else { throw PickyHostClientError.notConnected("No connection to the Host.") }
@@ -224,7 +251,7 @@ final class PickyHostClient {
                 guard !Task.isCancelled else { return }
                 self?.expire(commandId: envelope.id, command: name, seconds: timeout)
             }
-            pending[envelope.id] = Pending(command: name, continuation: continuation, timeoutTask: timeoutTask)
+            pending[envelope.id] = Pending(command: name, continuation: continuation, timeoutTask: timeoutTask, answeredByDrop: answeredByDrop)
             Task { [weak self] in
                 do {
                     try await socket.send(.string(text))
@@ -258,12 +285,16 @@ final class PickyHostClient {
         waiting.continuation.resume(throwing: error)
     }
 
-    private func failAllPending(_ error: PickyHostClientError) {
+    private func failAllPending(_ error: PickyHostClientError, droppedUnderCommands: Bool = false) {
         let waiting = pending
         pending.removeAll()
         for entry in waiting.values {
             entry.timeoutTask.cancel()
-            entry.continuation.resume(throwing: error)
+            if droppedUnderCommands && entry.answeredByDrop {
+                entry.continuation.resume(returning: Self.connectionClosedAnswer)
+            } else {
+                entry.continuation.resume(throwing: error)
+            }
         }
     }
 
@@ -273,6 +304,9 @@ final class PickyHostClient {
         case .releasePickleDaemon: "releasePickleDaemon"
         case .releaseAllPickleDaemons: "releaseAllPickleDaemons"
         case .listPickleDaemons: "listPickleDaemons"
+        case .hostStatus: "hostStatus"
+        case .stopHost: "stopHost"
+        case .retireHost: "retireHost"
         }
     }
 }

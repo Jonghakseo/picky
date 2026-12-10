@@ -59,7 +59,21 @@ struct PickyDaemonTerminalFailure: Equatable {
                 restartAttempts: attempts
             )
         }
-        let exitDetail = lastExitCode.map { " (last exit code \($0))" } ?? ""
+        if lastFailureKind == "hostNotReady" {
+            return PickyDaemonTerminalFailure(
+                cause: .launchFailed,
+                message: "The background picky-agentd Host did not answer after \(attempts) restart attempts. See agentd.stderr.log for the cause.",
+                restartAttempts: attempts
+            )
+        }
+        if lastFailureKind == "hostBuildMismatch" {
+            return PickyDaemonTerminalFailure(
+                cause: .launchFailed,
+                message: "The background picky-agentd Host that started runs another build than this app after \(attempts) restart attempts. Reinstall Picky.",
+                restartAttempts: attempts
+            )
+        }
+                let exitDetail = lastExitCode.map { " (last exit code \($0))" } ?? ""
         return PickyDaemonTerminalFailure(
             cause: .repeatedCrash,
             message: "picky-agentd kept exiting right after it started and was not restarted again after \(attempts) attempts\(exitDetail). See agentd.stderr.log for the cause.",

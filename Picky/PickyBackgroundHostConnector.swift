@@ -1,0 +1,313 @@
+//
+//  PickyBackgroundHostConnector.swift
+//  Picky
+//
+//  The app's side of a background Host (docs/host-background-mode.md, U2): finds the Host that is already running through
+//  `agentd-connection.json`, its process, and `hostStatus`; attaches to it when it runs this app's build; replaces it when
+//  it runs another (until the version handover exists); and starts one apart from the app when none runs. While attached it
+//  watches the Host's process, so the launcher can decide again once the Host is gone. The launcher keeps the restart
+//  backoff and the failure classification it has for a Host it starts as its child.
+//
+
+import Darwin
+import Foundation
+
+/// A running Host the app attached to.
+struct PickyBackgroundHostAttachment: Equatable {
+    var record: PickyHostConnectionRecord
+    var status: PickyHostStatusEvent
+
+    var endpoint: PickyHostEndpoint { record.endpoint }
+}
+
+enum PickyBackgroundHostError: Error, Equatable {
+    /// The agentd package or Node is not where the launcher expects it; nothing was started.
+    case preflight(PickyDaemonLaunchPreflightError)
+    /// The process could not be started at all.
+    case spawnFailed(String)
+    /// The Host the app started ended before it wrote its connection file.
+    case exitedBeforeReady(exitCode: Int32)
+    /// No usable Host answered within the bound after one was started.
+    case notReady(seconds: TimeInterval)
+    /// The Host the app started reports another build: starting it again would not help.
+    case buildMismatchAfterLaunch(hostBuildId: String)
+
+    var diagnosticsKind: String {
+        switch self {
+        case .preflight(let error): error.diagnosticsKind
+        case .spawnFailed: "launchError"
+        case .exitedBeforeReady: "hostExitedBeforeReady"
+        case .notReady: "hostNotReady"
+        case .buildMismatchAfterLaunch: "hostBuildMismatch"
+        }
+    }
+}
+
+/// What the app should do about the Host the connection file names. Pure, so the rules are tested without processes.
+enum PickyBackgroundHostDecision: Equatable {
+    case attach
+    /// A Host runs but this app may not attach to it: stop it, then start this app's own.
+    case replace(Reason)
+    /// The Host does not accept this app's token, so it cannot be asked to stop: signal its process, then start one.
+    case terminateUnreachable
+    /// No Host runs (no file, an unreadable file, or a process that is gone): start one.
+    case launch
+
+    enum Reason: Equatable {
+        case otherBuild(String)
+        /// A Host the app started as its child, or one of a lifetime this app does not know.
+        case notBackground
+    }
+
+    static func decide(
+        record: PickyHostConnectionRecord?,
+        processAlive: Bool,
+        appToken: String,
+        status: PickyHostStatusEvent?,
+        appBuildId: String
+    ) -> PickyBackgroundHostDecision {
+        guard let record, processAlive else { return .launch }
+        guard record.token == appToken else { return .terminateUnreachable }
+        // Alive and holding the token, but not answering: most likely a pid some other process reuses now. A Host started
+        // now either binds the port or finds the running one and leaves it.
+        guard let status else { return .launch }
+        guard status.lifetime == .background else { return .replace(.notBackground) }
+        guard PickyHostBuildIdentity.matches(appBuildId: appBuildId, hostBuildId: status.buildId) else {
+            return .replace(.otherBuild(status.buildId))
+        }
+        return .attach
+    }
+}
+
+/// Asks a Host for its status or to stop, over its `/host` endpoint. A seam for tests.
+protocol PickyHostLifecycleQuerying {
+    func status(endpoint: PickyHostEndpoint, token: String) async throws -> PickyHostStatusEvent
+    func stop(endpoint: PickyHostEndpoint, token: String) async throws
+}
+
+/// Opens a short-lived `PickyHostClient` per question.
+struct PickyHostClientLifecycleQuerier: PickyHostLifecycleQuerying {
+    var connectionWait: TimeInterval = 3
+
+    func status(endpoint: PickyHostEndpoint, token: String) async throws -> PickyHostStatusEvent {
+        let client = makeClient(token: token)
+        client.setEndpoint(endpoint)
+        defer { client.stop() }
+        return try await client.hostStatus()
+    }
+
+    func stop(endpoint: PickyHostEndpoint, token: String) async throws {
+        let client = makeClient(token: token)
+        client.setEndpoint(endpoint)
+        defer { client.stop() }
+        try await client.stopHost()
+    }
+
+    private func makeClient(token: String) -> PickyHostClient {
+        var configuration = PickyHostClient.Configuration(token: token)
+        configuration.connectionWait = connectionWait
+        return PickyHostClient(configuration: configuration)
+    }
+}
+
+final class PickyBackgroundHostConnector {
+    struct Timing {
+        /// How long a Host the app started has to write its connection file and answer `hostStatus`. Generous: a source
+        /// run through pnpm and tsx compiles first.
+        var readinessTimeout: TimeInterval = 45
+        var readinessPollInterval: TimeInterval = 0.25
+        /// How long a Host that was asked to stop has before it is signalled, and then killed.
+        var stopGrace: TimeInterval = 5
+        var killGrace: TimeInterval = 2
+        var exitPollInterval: TimeInterval = 0.1
+        /// How often an attached Host's process is checked.
+        var watchInterval: TimeInterval = 1
+    }
+
+    let appSupportRoot: URL
+    let token: String
+    let appBuildId: String
+    private let fileManager: FileManager
+    private let querier: PickyHostLifecycleQuerying
+    private let spawner: PickyDetachedHostSpawning
+    private let processes: PickyProcessProbing
+    private let timing: Timing
+    private let sleep: (TimeInterval) async -> Void
+    private var watchTask: Task<Void, Never>?
+
+    init(
+        appSupportRoot: URL,
+        token: String,
+        appBuildId: String,
+        fileManager: FileManager = .default,
+        querier: PickyHostLifecycleQuerying = PickyHostClientLifecycleQuerier(),
+        spawner: PickyDetachedHostSpawning = PickyPosixDetachedHostSpawner(),
+        processes: PickyProcessProbing = PickyDarwinProcessProbe(),
+        timing: Timing = Timing(),
+        sleep: @escaping (TimeInterval) async -> Void = { delay in
+            try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000))
+        }
+    ) {
+        self.appSupportRoot = appSupportRoot
+        self.token = token
+        self.appBuildId = appBuildId
+        self.fileManager = fileManager
+        self.querier = querier
+        self.spawner = spawner
+        self.processes = processes
+        self.timing = timing
+        self.sleep = sleep
+    }
+
+    /// Attaches to the running Host, or replaces or starts one first. `preflight` runs only before a start; `launch` gives
+    /// what to start. Cancelling the task stops waiting; a Host already started keeps running.
+    func establish(
+        preflight: () throws -> Void,
+        launch: () -> (executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL)
+    ) async -> Result<PickyBackgroundHostAttachment, PickyBackgroundHostError> {
+        let record = readRecord()
+        let alive = record.map { processes.isAlive(pid: $0.pid) } ?? false
+        var status: PickyHostStatusEvent?
+        if let record, alive, record.token == token {
+            status = try? await querier.status(endpoint: record.endpoint, token: token)
+        }
+        let decision = PickyBackgroundHostDecision.decide(record: record, processAlive: alive, appToken: token, status: status, appBuildId: appBuildId)
+        pickyBackgroundHostLog("decision=\(decision) pid=\(record.map { String($0.pid) } ?? "none") hostBuild=\(status?.buildId ?? "unknown") appBuild=\(appBuildId)")
+        switch decision {
+        case .attach:
+            guard let record, let status else { return .failure(.notReady(seconds: 0)) }
+            return .success(PickyBackgroundHostAttachment(record: record, status: status))
+        case .replace:
+            guard let record else { break }
+            try? await querier.stop(endpoint: record.endpoint, token: token)
+            await waitForExit(pid: record.pid)
+        case .terminateUnreachable:
+            guard let record else { break }
+            processes.signal(pid: record.pid, SIGTERM)
+            await waitForExit(pid: record.pid)
+        case .launch:
+            break
+        }
+        guard !Task.isCancelled else { return .failure(.notReady(seconds: 0)) }
+        return await startHost(preflight: preflight, launch: launch, replacedPid: record?.pid)
+    }
+
+    private func startHost(
+        preflight: () throws -> Void,
+        launch: () -> (executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL),
+        replacedPid: Int32?
+    ) async -> Result<PickyBackgroundHostAttachment, PickyBackgroundHostError> {
+        do {
+            try preflight()
+        } catch let error as PickyDaemonLaunchPreflightError {
+            return .failure(.preflight(error))
+        } catch {
+            return .failure(.spawnFailed(error.localizedDescription))
+        }
+        let command = launch()
+        let exit = PickySpawnedHostExit()
+        let pid: Int32
+        do {
+            pid = try spawner.spawn(
+                executableURL: command.executableURL,
+                arguments: command.arguments,
+                environment: command.environment,
+                workingDirectory: command.workingDirectory,
+                onExit: { code in exit.record(code) }
+            )
+        } catch {
+            return .failure(.spawnFailed(error.localizedDescription))
+        }
+        pickyBackgroundHostLog("started detached host pid=\(pid)")
+        let deadline = Date().addingTimeInterval(timing.readinessTimeout)
+        while Date() < deadline, !Task.isCancelled {
+            if let record = readRecord(), record.pid != replacedPid, record.token == token, processes.isAlive(pid: record.pid),
+               let status = try? await querier.status(endpoint: record.endpoint, token: token) {
+                guard status.lifetime == .background, PickyHostBuildIdentity.matches(appBuildId: appBuildId, hostBuildId: status.buildId) else {
+                    return .failure(.buildMismatchAfterLaunch(hostBuildId: status.buildId))
+                }
+                return .success(PickyBackgroundHostAttachment(record: record, status: status))
+            }
+            // Code 0 is a second Host that found one running and left it: keep looking for that one's file.
+            if let code = exit.code, code != 0 {
+                return .failure(.exitedBeforeReady(exitCode: code))
+            }
+            await sleep(timing.readinessPollInterval)
+        }
+        return .failure(.notReady(seconds: timing.readinessTimeout))
+    }
+
+    /// Calls `onLost` once, when the attached Host's process is gone. Replaces an earlier watch.
+    func watch(_ attachment: PickyBackgroundHostAttachment, onLost: @escaping () -> Void) {
+        stopWatching()
+        let pid = attachment.record.pid
+        let processes = processes
+        let interval = timing.watchInterval
+        let sleep = sleep
+        watchTask = Task {
+            while !Task.isCancelled {
+                if !processes.isAlive(pid: pid) {
+                    pickyBackgroundHostLog("attached host is gone pid=\(pid)")
+                    onLost()
+                    return
+                }
+                await sleep(interval)
+            }
+        }
+    }
+
+    func stopWatching() {
+        watchTask?.cancel()
+        watchTask = nil
+    }
+
+    /// For the moment before the app's bundle is replaced, where the caller cannot wait on the main actor for an answer:
+    /// signals the Host, which runs the same stop as `stopHost` (every daemon signalled, killed after 1.5 s, exit 0), and
+    /// blocks until its process is gone, killing it after the grace.
+    func stopHostSynchronously() {
+        stopWatching()
+        guard let record = readRecord(), processes.isAlive(pid: record.pid) else { return }
+        pickyBackgroundHostLog("stopping host before relaunch pid=\(record.pid)")
+        processes.signal(pid: record.pid, SIGTERM)
+        let deadline = Date().addingTimeInterval(timing.stopGrace)
+        while processes.isAlive(pid: record.pid), Date() < deadline { Thread.sleep(forTimeInterval: timing.exitPollInterval) }
+        guard processes.isAlive(pid: record.pid) else { return }
+        processes.signal(pid: record.pid, SIGKILL)
+    }
+
+    private func waitForExit(pid: Int32) async {
+        if await waitWhileAlive(pid: pid, seconds: timing.stopGrace) { return }
+        pickyBackgroundHostLog("host did not stop in time pid=\(pid); signalling")
+        processes.signal(pid: pid, SIGTERM)
+        if await waitWhileAlive(pid: pid, seconds: timing.killGrace) { return }
+        processes.signal(pid: pid, SIGKILL)
+        _ = await waitWhileAlive(pid: pid, seconds: timing.killGrace)
+    }
+
+    /// True once the process is gone, false when it still runs after `seconds`.
+    private func waitWhileAlive(pid: Int32, seconds: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while processes.isAlive(pid: pid) {
+            if Date() >= deadline || Task.isCancelled { return false }
+            await sleep(timing.exitPollInterval)
+        }
+        return true
+    }
+
+    private func readRecord() -> PickyHostConnectionRecord? {
+        try? PickyHostConnectionRecordReader.read(appSupportRoot: appSupportRoot, fileManager: fileManager).get()
+    }
+}
+
+/// The exit code of the Host the app started, written from the reaper thread.
+nonisolated private final class PickySpawnedHostExit: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Int32?
+
+    func record(_ code: Int32) { lock.withLock { value = code } }
+    var code: Int32? { lock.withLock { value } }
+}
+
+private func pickyBackgroundHostLog(_ message: String) {
+    PickyLog.notice(.daemonLauncher, prefix: "🛠️ Picky background host —", message: message)
+}

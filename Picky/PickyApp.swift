@@ -117,6 +117,13 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     let fontScaleStore: PickyAppFontScaleStore
     private lazy var daemonConfiguration: PickyAgentDaemonConfiguration = {
         let settings = settingsStore.load().normalizedPaths()
+        // Background mode (docs/host-background-mode.md) takes the running Host's own token, so it is decided here, before
+        // any client below reads `token`.
+        let hostLifetime = PickyHostLifetimeMode.resolve(
+            environment: ProcessInfo.processInfo.environment,
+            settings: settings.backgroundHost,
+            isRunningUnitTests: PickyRuntimeEnvironment.isRunningUnitTests
+        )
         return PickyAgentDaemonConfiguration.development(
             defaultCwd: settings.defaultCwd,
             mainAgentCwd: settings.mainAgentCwd,
@@ -126,7 +133,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             pickleAgentModelPattern: settings.pickleAgentModelPattern,
             piBinaryPath: settings.piBinaryPath,
             piCodingAgentDir: settings.piCodingAgentDir
-        )
+        ).applyingHostLifetime(hostLifetime)
     }()
     private lazy var daemonLauncher = PickyAgentDaemonLauncher(configuration: daemonConfiguration)
     /// Daemon restart/failure state for the HUD status panel and the Hub dashboard card.
@@ -140,8 +147,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         controller.willRelaunchApplication = { [weak self] in
             // Sparkle is about to swap the .app bundle. Stopping the Host stops every daemon it
             // started (it signals them all and kills what is left after 1.5 s, inside the 2 s the
-            // launcher gives it), so their Node processes don't crash on cwd.
-            self?.daemonLauncher.stopAndWaitForExit()
+            // launcher gives it), so their Node processes don't crash on cwd. A background Host runs
+            // from the bundle too until the version handover, so it stops here as well.
+            self?.daemonLauncher.stopHostAndWaitForExit()
             self?.lifecycleDiagnosticsStore.markCurrentRunClean(reason: .update)
         }
         controller.confirmReadyUpdateInstall = { [weak self] trigger in
@@ -1051,7 +1059,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         chromeAutoAllow.stop()
         deviceControlCoordinator.stopForTermination()
         hudOverlayManager.stop()
-        // Stopping the Host is what stops the children; see the update relaunch hook above.
+        // Stopping the Host is what stops the children; see the update relaunch hook above. A background
+        // Host keeps running with its Pickles: the launcher only lets go of it.
         daemonLauncher.stopAndWaitForExit()
         _ = lifecycleDiagnosticsStore.markCurrentRunClean(reason: .normal)
     }

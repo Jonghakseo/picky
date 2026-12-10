@@ -699,7 +699,15 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 dictation: transcriber
             ),
             dictationReadiness: { transcriber.readiness() },
-            mainAgentDisplayName: mainAgentIdentity.displayName
+            mainAgentDisplayName: mainAgentIdentity.displayName,
+            // `picky telegram-*` writes the switch through the Hub's own settings model, as the switch does,
+            // so the Hub never shows a value the file no longer has.
+            setTelegramEnabled: { [weak self] enabled in
+                guard let model = self?.hubSettingsViewModel else { return }
+                model.settings.remoteAccess.telegram.enabled = enabled
+                model.save()
+            },
+            showRemoteAccessPage: { [weak self] in self?.hubWindowController?.show(page: .remote) }
         )
     }
 
@@ -812,7 +820,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         router.feedbackSubmissionRequests = { responder.answer($0) }
     }
 
-    /// `picky open`, `picky stop`, and `picky main-new`: the same paths as a clicked link, the Stop pill, and New conversation.
+    /// `picky open`, `picky stop`, `picky main-new`, and `picky telegram-*`: the same paths as a clicked link, the Stop pill,
+    /// New conversation, and the Telegram row of Hub > Remote access.
     private func wireAppControl(on router: PickyAgentClientRouter) {
         let responder = PickyAppControlResponder(
             actions: PickyAppControlResponder.Actions(
@@ -832,6 +841,12 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                         return (false, "Picky is already starting a new main conversation.")
                     }
                     return (await manager.resetMainAgentSession(), manager.directMessageError)
+                },
+                messenger: { [weak self] operation in
+                    guard let remote = self?.remoteAccessController else {
+                        return .failure(PickyAppControlFailure.messengerUnavailable)
+                    }
+                    return await remote.runMessengerControl(operation)
                 }
             ),
             send: { [weak router] in try await router?.send($0) }

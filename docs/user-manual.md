@@ -1873,21 +1873,36 @@ Picky keeps remote access data in `~/Library/Application Support/Picky/Remote/`:
 
 Under **Messengers** on the **Remote access** page, a Telegram bot carries the Picky conversation to Telegram: what you send the bot goes to Picky on this Mac, and Picky's reply comes back to the chat. It reaches only the Picky conversation, not Pickle rooms. The Mac only opens outgoing connections to Telegram, so no Tailscale or Cloudflare setup is needed, and the web app can stay off. Picky has to be running and the Mac awake.
 
+#### Ask Picky to connect it
+
+The quickest way is to tell Picky "connect Telegram" (or "Telegram 연결해 줘"). Picky checks the state, walks you through the parts only you can do, and connects the rest with the `picky telegram-*` commands:
+
+- **Create the bot**: Picky opens @BotFather for you. Send `/newbot`, choose a name and a username ending in `bot`, and tap the token BotFather sends to copy it. Don't paste the token into the conversation; tell Picky it is copied, and Picky reads it from the clipboard on this Mac.
+- **Confirm on the Mac**: Picky opens **Remote access** with the confirmation below. Telegram turns on only when you press **Turn on** there, and a new token replaces the one in use only when you press **Replace**; until then nothing is saved. The token is kept in the Keychain. Picky can't do this for you, and a request from your phone or from Telegram can't connect Telegram or make a connection link.
+- **Press Start**: the **Remote access** page shows a one-time connection link as a QR code. Scan it with your phone's camera, open it in Telegram, and press **Start**. If the Telegram app is installed on this Mac, Picky can also open the link in it for you (never in a browser). Picky itself never sees the link, so it can't pass it on. Picky waits until the account is connected and tells you.
+
+If you ask Picky to do every step and Telegram Web is signed in in Chrome, Picky can create the bot in its chat with @BotFather, without opening your other chats; you still confirm on the Mac and press Start.
+
+#### Connect it yourself
+
 1. In Telegram, message **@BotFather**, send `/newbot`, and copy the token it gives you.
 2. On the Mac, turn on **Telegram**. Picky asks you to confirm: the account you approve uses Picky with the same permissions as typing on the Mac (it can read files, run commands, and create Pickles), bot chats go through Telegram's servers and are not end-to-end encrypted, and a leaked token or account lets someone else operate this Mac.
 3. Paste the token into **Bot token** and press **Save**. It is stored only in this Mac's Keychain, never in the settings file.
-4. In Telegram, send your bot any message (for example `/start`). The bot answers with an 8-character connection code that works for 10 minutes.
-5. Under **Connect an account**, enter that code and press **Connect**. Five wrong codes cancel every code the bot sent; message the bot again for a new one.
+4. While Telegram waits for an account, the page shows a QR code and a connection link. Scan the QR code with your phone, or open the link in Telegram on this Mac, and press **Start** in the chat with your bot. The link works once, for 10 minutes; whoever opens it becomes the account Picky answers, so don't send it to anyone.
+5. Without the link: send your bot any message (for example `/start`). The bot answers with an 8-character connection code that works for 10 minutes. On the Mac, choose to connect with the code from the bot, enter it, and press **Connect**. Five wrong codes cancel every code the bot sent and the link; message the bot again for a new code.
 
 From then on the bot answers only that account, and only in its private chat with the bot; messages from other people, groups, channels, and forwarded messages are ignored. **Disconnect** on the Mac removes the account; nobody can change it from Telegram.
 
 In the chat:
 
-- Text and photos go to Picky like a message typed on the Mac, without screen context. Voice messages and other files are not accepted yet.
-- Messages are sent one at a time. While Picky is working on something from the Mac, the bot says it will send yours once that finishes. A message you type on the Mac interrupts a Telegram request, and the bot says so. Long replies arrive in numbered parts.
-- When Picky asks a question, the bot shows buttons (pick one, or pick several and **Submit**) or asks you to answer with a message; several questions come one at a time. Questions Picky draws as its own approval card (such as a Vault or Gmail approval) have to be answered on the Mac or in the web app.
-- `/status` shows whether the Mac is connected, whether Picky is busy, and how many Pickles are running or waiting, without asking the AI. `/stop` stops the current reply and drops messages still waiting. `/help` lists these. Other `/` commands are refused rather than passed to Pi.
-- **Pickle notifications** tell you in Telegram when a Pickle finishes, stops, or waits for an answer. By default they are not sent while the Mac had keyboard or mouse input in the last 2 minutes; turn on **Also while using the Mac** to always get them. A completion report Picky writes within 30 minutes of a message you sent from Telegram also comes to the chat.
+- Text and photos go to Picky like a message typed on the Mac, without screen context.
+- Voice messages up to 10 minutes are written out on this Mac, and the bot quotes what it heard before Picky answers (🎙️ "…"). A caption is added after the words. If the Mac can't write it out (speech recognition isn't allowed, or nothing was said), the bot says so; send it as text. Other audio, video messages, and other files are not accepted.
+- Messages are sent one at a time, in the order you sent them. While Picky is working on something from the Mac, the bot says it will send yours once that finishes. A message you type on the Mac interrupts a Telegram request, and the bot says so. Long replies arrive in numbered parts.
+- When Picky asks a question, the bot shows buttons (pick one, or pick several and **Submit**) or asks you to answer with a message; several questions come one at a time. Vault and Gmail approvals show their choices as buttons too: Vault offers **Allow once**, **Allow in this conversation**, and **Don't allow** (**Always allow** only on the Mac), and Gmail **Allow** and **Don't allow**. Other approval cards Picky draws itself have to be answered on the Mac or in the web app.
+- `/new` starts a new Picky conversation, like **New conversation** on the Mac. It is refused while Picky is working or a message is waiting; stop it first with `/stop`. `/status` shows whether the Mac is connected, whether Picky is busy, and how many Pickles are running or waiting, without asking the AI. `/stop` stops the current reply and drops messages still waiting. `/help` lists these, and the bot's command menu in Telegram shows them. Other `/` commands are refused rather than passed to Pi.
+- **Telegram notifications** tell you in Telegram when a Pickle finishes, stops, or waits for an answer, when a new [inbox](#29-inbox) item arrives (📬 with its title only, and how many attachments it has; ask Picky in the chat to read it), and when an alarm rings. By default they are not sent while the Mac had keyboard or mouse input in the last 2 minutes; turn on **Also while using the Mac** to always get them. A completion report Picky writes within 30 minutes of a message you sent from Telegram also comes to the chat.
+
+Other commands for the terminal: `picky telegram-status` (add `--wait-owner <seconds>` to wait for an account), `picky telegram-link` (a new connection link, shown on the **Remote access** page; `--open-here` also opens it in the Telegram app on this Mac, if it is installed), and `picky telegram-off`.
 
 The page shows the connection: connecting, waiting for an account, connected, reconnecting (with why, such as Telegram limiting requests), or failed (such as a refused token, or the bot being used by a webhook or another program). The audit log in `Remote/` records codes sent, approvals, disconnects, and what each message did on the Mac (its length, not its text), never the token.
 

@@ -404,14 +404,34 @@ struct PickyRemoteAccessControllerTests {
         var readiness: PickyRemoteDictationReadiness = .ready
         var rememberedQuickTunnelURL: String?
         var openedURLs: [URL] = []
+        /// The app that handles `tg://` links; nil: no Telegram app on this Mac.
+        var telegramApp: URL? = URL(fileURLWithPath: "/Applications/Telegram.app")
         let secrets = PickyInMemorySecretStore()
+        var clipboard: String?
+        var remotePageShown = 0
+        weak var controller: PickyRemoteAccessController?
     }
 
     private func make(
         _ harness: Harness,
         settings: PickyRemoteAccessSettings = PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareURL: "https://picky.example.com"),
         mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
-        tailscale: PickyTailscaleService = PickyTailscaleService(executableURL: nil)
+        tailscale: PickyTailscaleService = PickyTailscaleService(executableURL: nil),
+        timeouts: PickyRemoteMessengerControlTimeouts = PickyRemoteMessengerControlTimeouts(
+            confirmation: .seconds(5), channel: .seconds(5), ownerLink: .seconds(5), settings: .seconds(5), poll: .milliseconds(10)
+        )
+    ) -> PickyRemoteAccessController {
+        let controller = makeController(harness, settings: settings, mainAgentDisplayName: mainAgentDisplayName, tailscale: tailscale, timeouts: timeouts)
+        harness.controller = controller
+        return controller
+    }
+
+    private func makeController(
+        _ harness: Harness,
+        settings: PickyRemoteAccessSettings,
+        mainAgentDisplayName: String,
+        tailscale: PickyTailscaleService,
+        timeouts: PickyRemoteMessengerControlTimeouts
     ) -> PickyRemoteAccessController {
         PickyRemoteAccessController(
             settings: settings,
@@ -436,7 +456,18 @@ struct PickyRemoteAccessControllerTests {
             macName: "Test Mac",
             tokenFactory: { "test-token" },
             openURL: { harness.openedURLs.append($0) },
-            secretStore: harness.secrets
+            applicationForURL: { $0.scheme == "tg" ? harness.telegramApp : nil },
+            secretStore: harness.secrets,
+            // What the app wires: the Hub's settings model saves, and the save comes back through `apply`.
+            setTelegramEnabled: { [weak harness] enabled in
+                guard let controller = harness?.controller else { return }
+                var updated = controller.settings
+                updated.telegram.enabled = enabled
+                controller.apply(settings: updated)
+            },
+            showRemoteAccessPage: { harness.remotePageShown += 1 },
+            readClipboard: { harness.clipboard },
+            messengerControlTimeouts: timeouts
         )
     }
 
@@ -670,6 +701,249 @@ struct PickyRemoteAccessControllerTests {
         #expect(harness.transport.sent.last == .messengerResetOwner(channel: .telegram))
         controller.apply(settings: .defaults)
         #expect(controller.telegramStatus == nil)
+    }
+
+    // MARK: picky telegram-*
+
+    private static let token = "123456789:AAH-example_token_not_real_000000"
+    private static let bot = PickyRemoteMessengerPerson(name: "Picky Bot", username: "my_picky_bot")
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(5)
+        while !condition() {
+            guard Date() < deadline else {
+                Issue.record("timed out waiting")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// decision 14: the token comes off the clipboard, reaches the Keychain and Telegram turns on only after the
+    /// user confirms in the Hub, and the Hub shows the owner link the gateway made. The CLI's answer says only
+    /// until when the link is good: the link itself never reaches the model.
+    @Test func connectFromTheClipboardWaitsForTheHubThenShowsTheOwnerLinkOnlyInTheApp() async throws {
+        let harness = Harness()
+        harness.clipboard = "  \(Self.token)\n"
+        let controller = make(harness, settings: .defaults)
+        let run = Task { await controller.runMessengerControl(.connect(token: nil, fromClipboard: true)) }
+
+        try await waitUntil { controller.telegramEnableRequest != nil }
+        #expect(controller.telegramEnableRequest?.kind == .turnOn)
+        #expect(harness.secrets.secret(for: .telegramBotToken) == nil)
+        #expect(harness.remotePageShown == 1)
+        #expect(!controller.settings.telegram.enabled)
+        #expect(harness.gateway.startCalls.isEmpty)
+
+        controller.answerTelegramEnableRequest(confirmed: true)
+        #expect(harness.secrets.secret(for: .telegramBotToken) == Self.token)
+        #expect(controller.settings.telegram.enabled)
+        #expect(harness.gateway.webEnabledCalls == [false])
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        #expect(lastMessengerConfig(harness)?.credential == Self.token)
+        harness.transport.onMessage?(.messengerStatus(PickyRemoteMessengerStatus(
+            channel: .telegram, state: .awaitingOwner, account: Self.bot, owner: nil, candidates: [], failure: nil
+        )))
+
+        try await waitUntil { harness.transport.sent.contains(.messengerOwnerLink(channel: .telegram)) }
+        let link = PickyRemoteMessengerOwnerLink(url: "https://t.me/my_picky_bot?start=pk_abc", expiresAt: Date().addingTimeInterval(600))
+        harness.transport.onMessage?(.messengerOwnerLink(channel: .telegram, answer: .link(link)))
+
+        let snapshot = try (await run.value).get()
+        #expect(snapshot.enabled && snapshot.tokenSaved)
+        #expect(snapshot.state == .awaitingOwner)
+        #expect(snapshot.account == PickyAppControlMessengerSnapshot.Person(name: "Picky Bot", username: "my_picky_bot"))
+        #expect(snapshot.ownerLink == PickyAppControlMessengerSnapshot.OwnerLink(expiresAt: link.expiresAt, openedOnMac: false))
+        let encoded = try String(decoding: JSONEncoder.pickyAgentProtocolEncoder().encode(snapshot), as: UTF8.self)
+        #expect(!encoded.contains("pk_abc") && !encoded.contains("t.me"))
+        // The Hub shows the link as a QR code, on the page the CLI brought forward; nothing opened it here.
+        #expect(controller.telegramOwnerLink == link)
+        #expect(harness.remotePageShown == 2)
+        #expect(harness.openedURLs.isEmpty)
+
+        // The owner pressing Start ends the link.
+        harness.transport.onMessage?(.messengerStatus(PickyRemoteMessengerStatus(
+            channel: .telegram, state: .connected, account: Self.bot,
+            owner: PickyRemoteMessengerOwner(name: "종학", username: "jong", approvedAt: Date()), candidates: [], failure: nil
+        )))
+        #expect(controller.telegramOwnerLink == nil)
+        #expect(controller.telegramControlSnapshot().state == .connected)
+    }
+
+    @Test func connectEndsWithoutTurningTelegramOnWhenTheUserDeclinesOrNobodyAnswers() async throws {
+        let harness = Harness()
+        let controller = make(harness, settings: .defaults)
+        let declined = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
+        try await waitUntil { controller.telegramEnableRequest != nil }
+        // A second connect while the first waits is refused, not queued behind a dialog.
+        let second = await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false))
+        #expect(second.failureCode == "MESSENGER_BUSY")
+        controller.answerTelegramEnableRequest(confirmed: false)
+        #expect(await declined.value.failureCode == "MESSENGER_NOT_CONFIRMED")
+        // The token waited for the answer, so a decline leaves the Keychain as it was.
+        #expect(harness.secrets.secret(for: .telegramBotToken) == nil)
+        #expect(!controller.settings.telegram.enabled)
+        #expect(controller.telegramEnableRequest == nil)
+        #expect(harness.gateway.startCalls.isEmpty)
+
+        let quick = Harness()
+        let unanswered = make(quick, settings: .defaults, timeouts: PickyRemoteMessengerControlTimeouts(
+            confirmation: .milliseconds(50), channel: .seconds(1), ownerLink: .seconds(1), settings: .seconds(1), poll: .milliseconds(10)
+        ))
+        let result = await unanswered.runMessengerControl(.connect(token: Self.token, fromClipboard: false))
+        #expect(result.failureCode == "MESSENGER_CONFIRM_TIMEOUT")
+        #expect(quick.secrets.secret(for: .telegramBotToken) == nil)
+        #expect(unanswered.telegramEnableRequest == nil)
+        #expect(!unanswered.settings.telegram.enabled)
+    }
+
+    /// While Telegram is on, a token other than the saved one replaces the bot, so it waits for the Hub too:
+    /// declining or no answer leaves the old token, the owner, and the gateway's bot as they were.
+    @Test func aNewTokenOnAChannelThatIsOnWaitsForTheHubAndADeclineKeepsTheOldBot() async throws {
+        let harness = Harness()
+        let oldToken = "987654321:AAH-old_token_not_real_00000000000"
+        harness.secrets.setSecret(oldToken, for: .telegramBotToken)
+        var settings = PickyRemoteAccessSettings.defaults
+        settings.telegram.enabled = true
+        let controller = make(harness, settings: settings)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        let owner = PickyRemoteMessengerOwner(name: "종학", username: "jong", approvedAt: Date())
+        let connected = PickyRemoteMessengerStatus(
+            channel: .telegram, state: .connected, account: Self.bot, owner: owner, candidates: [], failure: nil
+        )
+        harness.transport.onMessage?(.messengerStatus(connected))
+        let configsBefore = harness.transport.sent.count
+
+        let declined = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
+        try await waitUntil { controller.telegramEnableRequest != nil }
+        #expect(controller.telegramEnableRequest?.kind == .replaceBot)
+        #expect(harness.remotePageShown == 1)
+        controller.answerTelegramEnableRequest(confirmed: false)
+        #expect(await declined.value.failureCode == "MESSENGER_NOT_CONFIRMED")
+        #expect(harness.secrets.secret(for: .telegramBotToken) == oldToken)
+        #expect(controller.telegramStatus?.owner == owner)
+        #expect(controller.settings.telegram.enabled)
+        #expect(harness.transport.sent.count == configsBefore)
+
+        let quick = Harness()
+        quick.secrets.setSecret(oldToken, for: .telegramBotToken)
+        let unanswered = make(quick, settings: settings, timeouts: PickyRemoteMessengerControlTimeouts(
+            confirmation: .milliseconds(50), channel: .seconds(1), ownerLink: .seconds(1), settings: .seconds(1), poll: .milliseconds(10)
+        ))
+        #expect(await unanswered.runMessengerControl(.connect(token: Self.token, fromClipboard: false)).failureCode == "MESSENGER_CONFIRM_TIMEOUT")
+        #expect(quick.secrets.secret(for: .telegramBotToken) == oldToken)
+
+        // Confirmed: the new token is saved and handed to the gateway, which reports the new bot from here on.
+        let replaced = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
+        try await waitUntil { controller.telegramEnableRequest != nil }
+        controller.answerTelegramEnableRequest(confirmed: true)
+        #expect(harness.secrets.secret(for: .telegramBotToken) == Self.token)
+        #expect(lastMessengerConfig(harness)?.credential == Self.token)
+        harness.transport.onMessage?(.messengerStatus(connected))
+        #expect(try (await replaced.value).get().state == .connected)
+    }
+
+    /// The saved token again, or no token at all, on a channel that is on changes nothing, so nobody is asked.
+    @Test func connectWithTheSavedTokenOnAChannelThatIsOnNeedsNoConfirmation() async throws {
+        let harness = Harness()
+        harness.secrets.setSecret(Self.token, for: .telegramBotToken)
+        harness.clipboard = Self.token
+        var settings = PickyRemoteAccessSettings.defaults
+        settings.telegram.enabled = true
+        let controller = make(harness, settings: settings)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.transport.onMessage?(.messengerStatus(PickyRemoteMessengerStatus(
+            channel: .telegram, state: .connected, account: Self.bot,
+            owner: PickyRemoteMessengerOwner(name: "종학", username: "jong", approvedAt: Date()), candidates: [], failure: nil
+        )))
+        for operation in [PickyAppControlMessengerOperation.connect(token: nil, fromClipboard: true), .connect(token: nil, fromClipboard: false)] {
+            #expect(try (await controller.runMessengerControl(operation)).get().state == .connected)
+        }
+        #expect(harness.remotePageShown == 0)
+        #expect(controller.telegramEnableRequest == nil)
+    }
+
+    /// A clipboard without a bot token changes nothing: no Keychain write, no dialog.
+    @Test func connectRefusesAClipboardOrTokenThatIsNotABotTokenAndNeedsOneSomewhere() async {
+        let harness = Harness()
+        harness.clipboard = "hello"
+        let controller = make(harness, settings: .defaults)
+        let clipboard = await controller.runMessengerControl(.connect(token: nil, fromClipboard: true))
+        #expect(clipboard.failureCode == "MESSENGER_TOKEN_INVALID")
+        #expect(clipboard.failureMessage?.contains("clipboard") == true)
+        let given = await controller.runMessengerControl(.connect(token: "nope", fromClipboard: false))
+        #expect(given.failureCode == "MESSENGER_TOKEN_INVALID")
+        #expect(given.failureMessage?.contains("nope") == false)
+        let none = await controller.runMessengerControl(.connect(token: nil, fromClipboard: false))
+        #expect(none.failureCode == "MESSENGER_TOKEN_REQUIRED")
+        #expect(harness.secrets.secret(for: .telegramBotToken) == nil)
+        #expect(controller.telegramEnableRequest == nil)
+        #expect(harness.remotePageShown == 0)
+    }
+
+    @Test func openHereOpensNothingWithoutATelegramAppAndSaysSo() async throws {
+        let harness = Harness()
+        harness.telegramApp = nil
+        harness.secrets.setSecret(Self.token, for: .telegramBotToken)
+        var settings = PickyRemoteAccessSettings.defaults
+        settings.telegram.enabled = true
+        let controller = make(harness, settings: settings)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.transport.onMessage?(.messengerStatus(PickyRemoteMessengerStatus(
+            channel: .telegram, state: .awaitingOwner, account: Self.bot, owner: nil, candidates: [], failure: nil
+        )))
+        let linked = Task { await controller.runMessengerControl(.ownerLink(openLinkOnMac: true)) }
+        try await waitUntil { controller.isRequestingTelegramOwnerLink }
+        let link = PickyRemoteMessengerOwnerLink(url: "https://t.me/my_picky_bot?start=pk_ghi", expiresAt: Date().addingTimeInterval(600))
+        harness.transport.onMessage?(.messengerOwnerLink(channel: .telegram, answer: .link(link)))
+        #expect(try (await linked.value).get().ownerLink == PickyAppControlMessengerSnapshot.OwnerLink(expiresAt: link.expiresAt, openedOnMac: false))
+        // No browser fallback: the link stays in the Hub's QR code only.
+        #expect(harness.openedURLs.isEmpty)
+        #expect(controller.telegramOwnerLink == link)
+        // The Hub button the user presses may still hand the https link to the browser.
+        #expect(controller.openTelegramOwnerLinkOnThisMac())
+        #expect(harness.openedURLs.map(\.absoluteString) == [link.url])
+    }
+
+    @Test func ownerLinkStatusAndOffAnswerWithTheChannelsSnapshot() async throws {
+        let harness = Harness()
+        harness.secrets.setSecret(Self.token, for: .telegramBotToken)
+        var settings = PickyRemoteAccessSettings.defaults
+        settings.telegram.enabled = true
+        let controller = make(harness, settings: settings)
+        // No gateway yet: the settings and the Keychain imply the state.
+        #expect(try (await controller.runMessengerControl(.status)).get().state == .connecting)
+
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.transport.onMessage?(.messengerStatus(PickyRemoteMessengerStatus(
+            channel: .telegram, state: .awaitingOwner, account: Self.bot, owner: nil, candidates: [], failure: nil
+        )))
+        // `--open-here`: the link also opens in Telegram on this Mac, and the answer says so.
+        let linked = Task { await controller.runMessengerControl(.ownerLink(openLinkOnMac: true)) }
+        try await waitUntil { controller.isRequestingTelegramOwnerLink }
+        let link = PickyRemoteMessengerOwnerLink(url: "https://t.me/my_picky_bot?start=pk_def", expiresAt: Date().addingTimeInterval(600))
+        harness.transport.onMessage?(.messengerOwnerLink(channel: .telegram, answer: .link(link)))
+        #expect(try (await linked.value).get().ownerLink == PickyAppControlMessengerSnapshot.OwnerLink(expiresAt: link.expiresAt, openedOnMac: true))
+        // In the Telegram app, never as the https link a browser tab would show.
+        #expect(harness.openedURLs.map(\.absoluteString) == ["tg://resolve?domain=my_picky_bot&start=pk_def"])
+        #expect(harness.remotePageShown == 1)
+        // Status alone never hands the link out.
+        #expect(try (await controller.runMessengerControl(.status)).get().ownerLink == nil)
+
+        let refused = Task { await controller.runMessengerControl(.ownerLink()) }
+        try await waitUntil { controller.isRequestingTelegramOwnerLink }
+        harness.transport.onMessage?(.messengerOwnerLink(channel: .telegram, answer: .unavailable(.hasOwner)))
+        #expect(try (await refused.value).get().ownerLink == nil)
+        #expect(controller.telegramOwnerLinkUnavailable == .hasOwner)
+
+        let off = try (await controller.runMessengerControl(.off)).get()
+        #expect(off.state == .off && !off.enabled && off.tokenSaved)
+        #expect(!controller.settings.telegram.enabled)
     }
 
     private func lastMessengerConfig(_ harness: Harness) -> PickyRemoteMessengerConfig? {
@@ -1241,5 +1515,17 @@ struct PickyRemoteDictationHintsTests {
         _ = try await transcriber.transcribe(filePath: writeRecording().path, mime: "audio/wav")
 
         #expect(provider.receivedHints.first?.mainAgentDisplayName == "Picky")
+    }
+}
+
+private extension Result where Success == PickyAppControlMessengerSnapshot, Failure == PickyAppControlFailure {
+    var failureCode: String? {
+        if case .failure(let failure) = self { return failure.code }
+        return nil
+    }
+
+    var failureMessage: String? {
+        if case .failure(let failure) = self { return failure.message }
+        return nil
     }
 }

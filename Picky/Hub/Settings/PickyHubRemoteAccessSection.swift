@@ -62,26 +62,19 @@ private struct PickyHubRemoteAccessControls: View {
         )
     }
 
+    private var overall: PickyHubRemoteOverallStatus {
+        PickyHubRemoteOverallStatus.resolve(needsGateway: remote.needsGateway, gatewayState: controller.gatewayState)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            // The access server as a whole: it runs while the web or a messenger is on.
+            overallLine
             PickyHubSettingsList {
-                toggleRow
                 keepAwakeRow
-                if speechPermission != .hidden {
-                    speechRow
-                }
             }
-            statusLine
-            // One web server, two ways in: this Mac's browser is always there,
-            // and remote access only chooses the path a phone takes.
-            thisMacSection
-                .disabled(!remote.enabled)
-                .opacity(remote.enabled ? 1 : 0.45)
-            entranceSection
-            PickyHubRemoteDevicesSection(controller: controller, modalHost: modalHost)
-                .disabled(!remote.enabled)
-                .opacity(remote.enabled ? 1 : 0.45)
-            PickyHubSettingsNotice(text: "settings.remote.notice")
+            webSection
+            PickyHubRemoteMessengerSection(settingsViewModel: settingsViewModel, controller: controller, modalHost: modalHost)
         }
         .onAppear {
             speechAuthorization = SFSpeechRecognizer.authorizationStatus()
@@ -91,6 +84,44 @@ private struct PickyHubRemoteAccessControls: View {
         // in, should not need a "check again" press.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             controller.recheckEntranceTools()
+        }
+    }
+
+    // MARK: - Web
+
+    /// One web server, two ways in: this Mac's browser is always there, and
+    /// "from other devices" only chooses the path a phone takes.
+    private var webSection: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            VStack(alignment: .leading, spacing: 0) {
+                PickyHubSubsectionTitle(title: "settings.remote.web")
+                PickyHubSettingsList {
+                    toggleRow
+                    if speechPermission != .hidden {
+                        speechRow
+                    }
+                }
+            }
+            // A gateway failure is the line at the top; saying it twice adds nothing.
+            if remote.enabled, overall.retryTitle == nil { statusLine }
+            thisMacSection
+                .disabled(!remote.enabled)
+                .opacity(remote.enabled ? 1 : 0.45)
+            entranceSection
+            PickyHubRemoteDevicesSection(controller: controller, modalHost: modalHost)
+                .disabled(!remote.enabled)
+                .opacity(remote.enabled ? 1 : 0.45)
+            PickyHubSettingsNotice(text: "settings.remote.notice")
+        }
+    }
+
+    @ViewBuilder
+    private var overallLine: some View {
+        let current = overall
+        if let retryTitle = current.retryTitle {
+            PickyHubInlineStatus(tone: current.tone, message: current.message, actionTitle: retryTitle, action: { controller.restartGateway() })
+        } else {
+            PickyHubInlineStatus(tone: current.tone, message: current.message)
         }
     }
 

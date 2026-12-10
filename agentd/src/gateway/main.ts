@@ -19,6 +19,7 @@ logGateway("startup", {
   port: config.port,
   dataDir: config.dataDir,
   webRoot: config.webRoot,
+  web: config.webEnabled,
   parentPid: config.parentPid ?? null,
 });
 

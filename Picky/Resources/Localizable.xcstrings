@@ -24504,13 +24504,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Web access is running"
+            "value": "Remote access is running"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 접속 실행 중"
+            "value": "원격 접속 실행 중"
           }
         }
       }
@@ -24520,13 +24520,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Starting web access"
+            "value": "Starting remote access"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 접속을 시작하고 있어요"
+            "value": "원격 접속을 시작하고 있어요"
           }
         }
       }
@@ -24536,13 +24536,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Web access couldn't start"
+            "value": "Remote access couldn't start"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 접속을 시작하지 못했어요"
+            "value": "원격 접속을 시작하지 못했어요"
           }
         }
       }
@@ -37426,13 +37426,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keeps the Mac from sleeping on its own while web access runs. Closing the lid still puts it to sleep."
+            "value": "Keeps the Mac from sleeping on its own while remote access runs. Closing the lid still puts it to sleep."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 접속이 실행되는 동안 Mac이 저절로 잠자기에 들지 않게 해요. 덮개를 닫으면 그래도 잠자기에 들어가요."
+            "value": "원격 접속이 실행되는 동안 Mac이 저절로 잠자기에 들지 않게 해요. 덮개를 닫으면 그래도 잠자기에 들어가요."
           }
         }
       }
@@ -37618,13 +37618,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn web access on first."
+            "value": "Turn the web app on first."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 접속을 먼저 켜 주세요."
+            "value": "웹 앱을 먼저 켜 주세요."
           }
         }
       }
@@ -37922,13 +37922,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Web access is off. No server runs until you turn it on."
+            "value": "The web app is off. No web server runs until you turn it on."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 접속이 꺼져 있어요. 켜기 전에는 웹 서버를 실행하지 않아요."
+            "value": "웹 앱이 꺼져 있어요. 켜기 전에는 웹 서버를 실행하지 않아요."
           }
         }
       }
@@ -37970,13 +37970,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The web server is running, but there's no address for your phone yet. Set it up under Remote access below."
+            "value": "The web server is running, but there's no address for your phone yet. Set it up under From other devices below."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 서버는 실행 중이지만 폰에서 열 주소가 아직 없어요. 아래 원격 접속에서 접속 방법을 설정해 주세요."
+            "value": "웹 서버는 실행 중이지만 폰에서 열 주소가 아직 없어요. 아래 ‘다른 기기에서’에서 접속 방법을 설정해 주세요."
           }
         }
       }
@@ -38146,13 +38146,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use web access"
+            "value": "Use the web app"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 접속 사용"
+            "value": "웹 앱 사용"
           }
         }
       }
@@ -38178,13 +38178,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Web access isn't available in this build."
+            "value": "Remote access isn't available in this build."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 빌드에서는 웹 접속을 쓸 수 없어요."
+            "value": "이 빌드에서는 원격 접속을 쓸 수 없어요."
           }
         }
       }
@@ -38194,17 +38194,16 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Another app is using port %@. Quit it, then turn web access on again."
+            "value": "Another app is using port %@. Quit it, then choose Restart."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 앱이 %@ 포트를 쓰고 있어요. 그 앱을 끈 뒤 웹 접속을 다시 켜 주세요."
+            "value": "다른 앱이 %@ 포트를 쓰고 있어요. 그 앱을 끈 뒤 ‘다시 시작’을 눌러 주세요."
           }
         }
-      },
-      "comment": "Gateway failed to start because the port was taken. %@ is the port number."
+      }
     },
     "settings.remote.pair.disabledDisconnected": {
       "localizations": {
@@ -38258,18 +38257,17 @@
       }
     },
     "settings.remote.error.missingExecutable": {
-      "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The %@ command wasn't found. Install it, then turn web access on again."
+            "value": "The %@ command wasn't found. Install it, then choose Restart."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 명령을 찾지 못했어요. 설치한 뒤 웹 접속을 다시 켜 주세요."
+            "value": "%@ 명령을 찾지 못했어요. 설치한 뒤 ‘다시 시작’을 눌러 주세요."
           }
         }
       }
@@ -38466,13 +38464,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Web access"
+            "value": "Remote access"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 접속"
+            "value": "원격 접속"
           }
         }
       }
@@ -38482,13 +38480,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Picky in a browser on this Mac or on a paired phone."
+            "value": "Use Picky from a browser on this Mac, a paired phone, or a messenger."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac의 브라우저나 연결한 폰에서 Picky를 열어요."
+            "value": "이 Mac의 브라우저, 연결한 폰, 메신저에서 Picky를 써요."
           }
         }
       }
@@ -38642,13 +38640,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You get a temporary address when web access is on."
+            "value": "You get a temporary address when the web app is on."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 접속을 켜면 임시 주소를 받아요."
+            "value": "웹 앱을 켜면 임시 주소를 받아요."
           }
         }
       }
@@ -38722,13 +38720,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can open it in a browser on this Mac. Remote access is off."
+            "value": "You can open it in a browser on this Mac. Other devices don't connect."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac의 브라우저에서 열 수 있어요. 원격 접속은 사용하지 않아요."
+            "value": "이 Mac의 브라우저에서 열 수 있어요. 다른 기기에서는 접속하지 않아요."
           }
         }
       }
@@ -38786,13 +38784,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remote access"
+            "value": "From other devices"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "원격 접속"
+            "value": "다른 기기에서"
           }
         }
       }
@@ -79009,6 +79007,870 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 뒤에 초기화돼요."
+          }
+        }
+      }
+    },
+    "hub.dashboard.remote.telegram": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 사용 중"
+          }
+        }
+      }
+    },
+    "settings.remote.web": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹"
+          }
+        }
+      }
+    },
+    "settings.remote.messenger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messengers"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메신저"
+          }
+        }
+      }
+    },
+    "settings.remote.overall.off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off. Turn on the web app or a messenger to run the access server on this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "꺼져 있어요. 웹 앱이나 메신저를 켜면 이 Mac에서 접속 서버를 실행해요."
+          }
+        }
+      }
+    },
+    "settings.remote.overall.starting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting the access server."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접속 서버를 시작하고 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.overall.running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The access server is running."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접속 서버가 실행 중이에요."
+          }
+        }
+      }
+    },
+    "settings.remote.messenger.notice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messengers reach only the main conversation. Open Pickle conversations on the Mac or in the web app. The Mac must be awake with Picky running."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메신저로는 메인 대화만 할 수 있어요. 피클 대화는 Mac이나 웹 앱에서 열어요. Mac이 깨어 있고 Picky가 실행 중이어야 해요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue the main conversation through a Telegram bot and get Pickle notifications. It uses only outgoing connections from the Mac, so there's no address to set up."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 봇으로 메인 대화를 이어가고 피클 알림을 받아요. Mac에서 밖으로 나가는 연결만 써서 접속 방법을 설정하지 않아도 돼요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.botFallback": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the bot"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "봇"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot token"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "봇 토큰"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a bot with @BotFather in Telegram and paste its token. It's stored only in this Mac's Keychain."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram의 @BotFather에서 봇을 만들고 받은 토큰을 붙여 넣어요. 이 Mac의 키체인에만 저장해요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token.placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "123456789:AA…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "123456789:AA…"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token.saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장됨"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token.replace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾸기"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token.remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token.remove.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the bot token?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "봇 토큰을 삭제할까요?"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token.remove.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram stops. To use it again, paste the token again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 연결이 멈춰요. 다시 쓰려면 토큰을 다시 붙여 넣어야 해요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token.invalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That isn't a bot token. Paste the whole token @BotFather gave you."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "봇 토큰 형식이 아니에요. @BotFather가 준 토큰 전체를 붙여 넣어 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.token.saveFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save to the Keychain. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키체인에 저장하지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.status.off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "꺼져 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.status.tokenRequired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a bot token to connect."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "봇 토큰을 저장하면 연결해요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.status.connecting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to Telegram."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram에 연결하고 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.status.awaitingOwner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected to %@. Connect the account you'll use below."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 연결했어요. 아래에서 쓸 계정을 연결해 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.status.connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to use from %@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 계정에서 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.status.reconnecting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lost the connection to Telegram. Reconnecting."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 연결이 끊겨 다시 연결하고 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.status.rateLimited": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram is limiting requests for now. Trying again shortly."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram이 요청을 잠시 막았어요. 곧 다시 시도해요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.status.conflict": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This bot is in use elsewhere (a webhook or another program). Turn that off and Picky reconnects."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 봇을 다른 곳(웹훅이나 다른 프로그램)에서 쓰고 있어요. 그쪽을 끄면 다시 연결해요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.status.unauthorized": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram refused this token. Check it with @BotFather and save it again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram이 이 토큰을 거절했어요. @BotFather에서 토큰을 확인하고 다시 저장해 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.status.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Telegram connection stopped. Restart it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 연결이 멈췄어요. 다시 시작해 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.owner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결한 계정"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.owner.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only messages %@ sends in a private chat with the bot reach Picky."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 계정이 봇과의 개인 대화에서 보낸 메시지만 Picky에 전달해요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.owner.disconnect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 해제"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.owner.disconnect.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect %@?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 계정의 연결을 해제할까요?"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.owner.disconnect.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages from this account no longer reach Picky. To use it again, connect with a new code."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정에서 보내는 메시지는 더 이상 Picky에 전달되지 않아요. 다시 쓰려면 새 연결 코드로 연결해야 해요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect an account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 연결"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send any message to %@ in Telegram to get a connection code, then enter it here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram에서 %@에게 아무 메시지나 보내면 연결 코드를 받아요. 그 코드를 여기에 입력해요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair.placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XXXX-XXXX"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XXXX-XXXX"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair.approve": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair.candidates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code sent to: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드를 받은 계정: %@"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair.result.approved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결했어요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair.result.wrongCode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That code doesn't match. Check the code in Telegram."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드가 맞지 않아요. Telegram에 온 코드를 다시 확인해 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair.result.expired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The code expired. Message the bot again for a new code."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드가 만료됐어요. 봇에게 다시 메시지를 보내 새 코드를 받아 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair.result.exhausted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many wrong tries, so every code was cancelled. Message the bot again for a new code."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여러 번 틀려서 보낸 코드를 모두 없앴어요. 봇에게 다시 메시지를 보내 새 코드를 받아 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair.result.noCandidate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No code has been sent yet. Message the bot in Telegram first."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 보낸 코드가 없어요. 먼저 Telegram에서 봇에게 메시지를 보내 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.pair.result.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't connect right now. Check the Telegram connection."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금은 연결할 수 없어요. Telegram 연결 상태를 확인해 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.notifyPickles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle notifications"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 알림"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.notifyPickles.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tells you in Telegram when a Pickle finishes, stops, or waits for an answer."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이 끝나거나, 멈추거나, 답을 기다리면 Telegram으로 알려요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.notifyWhileMacInUse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also while using the Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac을 쓰는 중에도 받기"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.notifyWhileMacInUse.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, nothing is sent if the Mac had input in the last 2 minutes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끄면 Mac에서 최근 2분 안에 입력이 있었을 때는 보내지 않아요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.confirm.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Telegram?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 연결을 켤까요?"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.confirm.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Telegram account you approve uses Picky with the same permissions as typing on the Mac. It can read files, run commands, and create Pickles.\n\nBot chats go through Telegram's servers and aren't end-to-end encrypted.\n\nIf the bot token or the Telegram account is compromised, someone else can operate this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "승인한 Telegram 계정은 Mac에서 직접 입력할 때와 같은 권한으로 Picky를 써요. 파일을 읽고, 명령을 실행하고, 피클을 만들 수 있어요.\n\n봇 대화는 Telegram 서버를 거치고 종단간 암호화가 아니에요.\n\n봇 토큰이나 Telegram 계정이 털리면 다른 사람이 이 Mac을 조작할 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.confirm.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜기"
           }
         }
       }

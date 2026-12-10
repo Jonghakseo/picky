@@ -1,6 +1,6 @@
 {
   "type": "hub.hello",
-  "protocolVersion": 2,
+  "protocolVersion": 3,
   "appVersion": "0.60.0",
   "macName": "piki의 MacBook Pro"
 }

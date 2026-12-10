@@ -57,6 +57,17 @@ describe("hub wire examples", () => {
     expect(HubMacPresenceSchema.parse(data)).toEqual({ idleSeconds: 42.5, locked: false });
   });
 
+  it("takes a messenger's context id only in the gateway's own shape", () => {
+    expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi", contextId: "context-3f2b8c1e-9d4a" }).success).toBe(true);
+    expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi" }).success).toBe(true);
+    expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi", contextId: "../../etc" }).success).toBe(false);
+  });
+
+  it("refuses a messenger the gateway has no adapter for", () => {
+    const config = fixtureNamed("messenger-config.json") as Record<string, unknown>;
+    expect(HubToGatewayMessageSchema.safeParse({ ...config, channel: "slack" }).success).toBe(false);
+  });
+
   it("rejects a Host url that is not loopback", () => {
     const parsed = HubToGatewayMessageSchema.safeParse({ type: "hub.host", token: "t", url: "ws://10.0.0.5:17631" });
     expect(parsed.success).toBe(false);

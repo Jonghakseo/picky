@@ -20,7 +20,7 @@ class PackageBundleIdentityTests(unittest.TestCase):
             root = Path(temporary)
             scripts = root / "scripts"
             scripts.mkdir()
-            for name in ("package-signed-app.sh", "release-version-policy.py"):
+            for name in ("package-signed-app.sh", "release-version-policy.py", "check-host-launch-agent.sh"):
                 shutil.copy2(REPO / "scripts" / name, scripts / name)
             shutil.copytree(REPO / "scripts/lib", scripts / "lib")
             (root / "agentd").mkdir()
@@ -29,6 +29,8 @@ class PackageBundleIdentityTests(unittest.TestCase):
                 shutil.copy2(REPO / notice, root / notice)
             shutil.copytree(REPO / "licenses", root / "licenses")
             shutil.copytree(REPO / "Picky.xcodeproj", root / "Picky.xcodeproj")
+            # The background Host's launcher, which packaging builds, and its LaunchAgent plist, which Xcode copies.
+            shutil.copytree(REPO / "Picky/BackgroundHost", root / "Picky/BackgroundHost")
             source = root / "fixture.c"
             source.write_text("int main(void) { return 0; }\n")
             executable = root / "fixture"
@@ -47,6 +49,8 @@ bundle_id = next(a.split("=", 1)[1] for a in args if a.startswith("PRODUCT_BUNDL
 app = pathlib.Path(args[args.index("-derivedDataPath") + 1]) / "Build/Products/Release/Picky.app"
 (app / "Contents/MacOS").mkdir(parents=True, exist_ok=True)
 shutil.copy2(os.environ["FIXTURE_EXECUTABLE"], app / "Contents/MacOS/Picky")
+(app / "Contents/Library/LaunchAgents").mkdir(parents=True, exist_ok=True)
+shutil.copy2(os.environ["FIXTURE_LAUNCH_AGENT_PLIST"], app / "Contents/Library/LaunchAgents/com.jonghakseo.picky.host.plist")
 with (app / "Contents/Info.plist").open("wb") as f:
     plistlib.dump({"CFBundleIdentifier": bundle_id, "CFBundleExecutable": "Picky", "CFBundlePackageType": "APPL", "CFBundleVersion": "1"}, f)
 helper = app / "Contents/Helpers/FixtureHelper.app"
@@ -63,6 +67,7 @@ subprocess.run(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(app
             environment.update({
                 "PATH": str(tools) + ":" + environment["PATH"],
                 "FIXTURE_EXECUTABLE": str(executable),
+                "FIXTURE_LAUNCH_AGENT_PLIST": str(root / "Picky/BackgroundHost/com.jonghakseo.picky.host.plist"),
                 "PICKY_PACKAGE_BUILD_DIR": str(build),
                 "PICKY_BUNDLE_ID": bundle_id,
                 "PICKY_CONFIGURATION": "Release",

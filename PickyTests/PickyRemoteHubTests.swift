@@ -22,9 +22,12 @@ private final class FakeRemoteMainAgent: PickyRemoteMainAgentActions {
     var answers: [(String, JSONValue)] = []
     var sendError: Error?
 
-    func submitMainFromRemote(text: String) async throws {
+    var sentContextIDs: [String?] = []
+
+    func submitMainFromRemote(text: String, contextId: String?) async throws {
         if let sendError { throw sendError }
         sentText.append(text)
+        sentContextIDs.append(contextId)
     }
     func abortMainFromRemote() async throws { abortCount += 1 }
     func answerMainQuestionFromRemote(requestID: String, value: JSONValue) async throws {
@@ -230,7 +233,7 @@ struct PickyRemoteHubRequestHandlerTests {
     @Test func everyRequestReachesTheAppActionThatOwnsIt() async throws {
         let (handler, mainAgent, dictation) = make()
 
-        _ = await handler.handle(requestId: "r2", request: .mainSend(text: "hello"))
+        _ = await handler.handle(requestId: "r2", request: .mainSend(text: "hello", contextId: nil))
         _ = await handler.handle(requestId: "r3", request: .mainAbort)
         _ = await handler.handle(requestId: "r4", request: .mainAnswer(requestId: "q1", value: .string("yes")))
         #expect(mainAgent.sentText == ["hello"])
@@ -255,13 +258,13 @@ struct PickyRemoteHubRequestHandlerTests {
 
         struct Boom: Error, LocalizedError { var errorDescription: String? { "boom" } }
         mainAgent.sendError = Boom()
-        let failed = await handler.handle(requestId: "r2", request: .mainSend(text: "hi"))
+        let failed = await handler.handle(requestId: "r2", request: .mainSend(text: "hi", contextId: nil))
         #expect(failed == .failure(requestId: "r2", code: PickyRemoteHubErrorCode.failed, message: "boom"))
     }
 
     @Test func requestsAreRefusedWhenTheAppSideIsGone() async throws {
         let handler = PickyRemoteHubRequestHandler(mainAgent: nil, dictation: nil)
-        let response = await handler.handle(requestId: "r1", request: .mainSend(text: "hi"))
+        let response = await handler.handle(requestId: "r1", request: .mainSend(text: "hi", contextId: nil))
         guard case .failure(_, let code, _) = response else {
             Issue.record("Expected a failure, got \(response)")
             return

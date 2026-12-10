@@ -33,6 +33,8 @@ export type HubOverlay = Extract<HubToGatewayMessage, { type: "hub.overlay" }>;
 export type HubConfig = Extract<HubToGatewayMessage, { type: "hub.config" }>;
 export type HubHello = Extract<HubToGatewayMessage, { type: "hub.hello" }>;
 export type HubHost = Extract<HubToGatewayMessage, { type: "hub.host" }>;
+export type HubMessengerConfig = Extract<HubToGatewayMessage, { type: "hub.messenger.config" }>;
+export type HubMessengerChannel = HubMessengerConfig["channel"];
 
 export class HubRequestError extends Error {
   constructor(readonly code: string, message: string) {
@@ -50,6 +52,9 @@ export interface HubLinkListener {
   onLocalOpen: () => void;
   onRevoke: (deviceId: string) => void;
   onRename: (deviceId: string, name: string) => void;
+  onMessengerConfig: (config: HubMessengerConfig) => void;
+  onMessengerApprove: (channel: HubMessengerChannel, code: string) => void;
+  onMessengerResetOwner: (channel: HubMessengerChannel) => void;
   onConnectionChange: (connected: boolean) => void;
 }
 
@@ -155,6 +160,15 @@ export class HubLink {
         return;
       case "hub.devices.rename":
         this.listener.onRename(message.deviceId, message.name);
+        return;
+      case "hub.messenger.config":
+        this.listener.onMessengerConfig(message);
+        return;
+      case "hub.messenger.approve":
+        this.listener.onMessengerApprove(message.channel, message.code);
+        return;
+      case "hub.messenger.resetOwner":
+        this.listener.onMessengerResetOwner(message.channel);
         return;
       case "hub.response":
         this.settle(message);

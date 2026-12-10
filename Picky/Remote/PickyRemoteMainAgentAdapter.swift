@@ -61,7 +61,7 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
         })
     }
 
-    func submitMainFromRemote(text: String) async throws {
+    func submitMainFromRemote(text: String, contextId: String? = nil) async throws {
         let host = try requireHost()
         let transcript = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !transcript.isEmpty else {
@@ -70,7 +70,7 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
                 message: L10n.t("settings.remote.error.emptyMessage")
             )
         }
-        let context = Self.remoteContext(transcript: transcript)
+        let context = Self.remoteContext(transcript: transcript, id: contextId)
         host.noteSubmission(context)
         try await host.submit(PickyAgentSubmission(transcript: transcript, context: context))
         // The main-agent message itself is counted where every submission passes, in the client router.
@@ -101,9 +101,9 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
     /// screenshot, no window, no selection: the desktop is not the subject.
     /// `source` stays inside the daemon's accepted set; `remote=true` is the
     /// marker, mirroring how a manually created Pickle tags its own context.
-    nonisolated static func remoteContext(transcript: String) -> PickyContextPacket {
+    nonisolated static func remoteContext(transcript: String, id requestedID: String? = nil) -> PickyContextPacket {
         PickyContextPacket(
-            id: "context-\(UUID().uuidString)",
+            id: requestedID.flatMap(validatedContextID) ?? "context-\(UUID().uuidString)",
             source: "text",
             capturedAt: Date(),
             transcript: transcript,
@@ -115,6 +115,16 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
             screenshots: [],
             warnings: ["remote=true"]
         )
+    }
+
+    /// The gateway's own shape (`MAIN_CONTEXT_ID_PATTERN` in agentd's hub protocol); anything else gets a fresh id.
+    nonisolated static func validatedContextID(_ candidate: String) -> String? {
+        guard candidate.hasPrefix("context-") else { return nil }
+        let rest = candidate.dropFirst("context-".count)
+        guard (8...80).contains(rest.count),
+              rest.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") })
+        else { return nil }
+        return candidate
     }
 
     private func requireHost() throws -> Host {

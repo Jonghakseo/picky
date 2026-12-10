@@ -1,0 +1,12 @@
+{
+  "type": "gateway.messenger.status",
+  "status": {
+    "channel": "telegram",
+    "state": "awaitingOwner",
+    "account": { "name": "Picky Bot", "username": "my_picky_bot" },
+    "candidates": [
+      { "name": "종학", "username": "jong", "expiresAt": "2026-12-10T09:22:00.000Z" },
+      { "name": "Someone" , "expiresAt": "2026-12-10T09:25:00.000Z" }
+    ]
+  }
+}

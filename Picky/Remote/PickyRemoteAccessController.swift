@@ -389,6 +389,9 @@ final class PickyRemoteAccessController: ObservableObject {
                 let response = await requestHandler.handle(requestId: requestId, request: request)
                 transport.send(.response(response))
             }
+        case .messengerStatus, .messengerApproval:
+            // The gateway sends each channel's status ("off" until configured) on every hub connect; this app shows no messenger yet.
+            break
         }
     }
 

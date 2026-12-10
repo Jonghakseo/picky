@@ -12,7 +12,7 @@
  */
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
-import { HUB_PROTOCOL_VERSION, type GatewayToHubMessage, type HubRequest } from "../../remote/hub-protocol.js";
+import { HUB_PROTOCOL_VERSION, type GatewayToHubMessage, type HubRequest, type MessengerChannelStatus } from "../../remote/hub-protocol.js";
 import { DaemonLink } from "../daemon-link.js";
 import { randomId } from "../storage.js";
 import { HostControl, type DevHost } from "./host-process.js";
@@ -29,6 +29,11 @@ export interface StandInHubOptions {
   publicUrl?: string;
   cwd: string;
   print: (line: string) => void;
+  /**
+   * Answers `main.*` requests instead of the daemon. The mock runtime has no main agent, so a test that needs the
+   * main conversation to answer stands in for it here.
+   */
+  mainRequests?: (request: Extract<HubRequest, { type: "main.send" | "main.abort" | "main.answer" }>) => Promise<unknown>;
 }
 
 const DICTATION_DEMO_TEXT = "받아쓰기 데모 문장이에요";
@@ -44,6 +49,9 @@ export class StandInHub {
   private localOpenWaiters: Array<(url: string) => void> = [];
   /** The last device list the gateway published. */
   devices: Array<{ id: string; name: string; local?: boolean }> = [];
+  /** Every messenger status and approval result the gateway sent, oldest first. */
+  readonly messengerStatuses: MessengerChannelStatus[] = [];
+  readonly messengerApprovals: string[] = [];
 
   constructor(private readonly options: StandInHubOptions) {
     this.daemon = new DaemonLink(options.host.url, options.daemonToken, {
@@ -82,6 +90,26 @@ export class StandInHub {
   /** Asks the gateway for a pairing code, like the Mac's "connect a phone" sheet. */
   startPairing(): void {
     this.send({ type: "hub.pairing.start" });
+  }
+
+  /** Sends `hub.config` again, as the app does when its address or dictation changes. */
+  sendConfig(config: { publicUrl?: string }): void {
+    this.send({ type: "hub.config", ...(config.publicUrl ? { publicUrl: config.publicUrl } : {}), dictation: { available: true } });
+  }
+
+  /** Like the Hub's messenger row: the token and switches the app keeps, sent to the gateway. */
+  configureMessenger(config: { enabled: boolean; credential?: string; pickles?: boolean; whileMacInUse?: boolean }): void {
+    this.send({
+      type: "hub.messenger.config",
+      channel: "telegram",
+      enabled: config.enabled,
+      ...(config.credential ? { credential: config.credential } : {}),
+      notifications: { pickles: config.pickles ?? true, whileMacInUse: config.whileMacInUse ?? false },
+    });
+  }
+
+  approveMessenger(code: string): void {
+    this.send({ type: "hub.messenger.approve", channel: "telegram", code });
   }
 
   /** Like "Open in browser" on the Mac: resolves with the one-time loopback link. */
@@ -197,6 +225,14 @@ export class StandInHub {
       this.options.print(`stand-in hub: open ${message.url}`);
       return;
     }
+    if (message.type === "gateway.messenger.status") {
+      this.messengerStatuses.push(message.status);
+      return;
+    }
+    if (message.type === "gateway.messenger.approval") {
+      this.messengerApprovals.push(message.result);
+      return;
+    }
     if (message.type !== "gateway.request") return;
     await this.answer(message.requestId, message.request);
   }
@@ -216,11 +252,14 @@ export class StandInHub {
   }
 
   private async run(request: HubRequest): Promise<unknown> {
+    if (this.options.mainRequests && (request.type === "main.send" || request.type === "main.abort" || request.type === "main.answer")) {
+      return this.options.mainRequests(request);
+    }
     switch (request.type) {
       case "main.send":
         // The mock runtime has no main agent, so this is the daemon's plain
         // submit path with a context that carries no screen capture.
-        await this.daemon.send({ type: "routeTask", context: this.context(request.text) });
+        await this.daemon.send({ type: "routeTask", context: { ...this.context(request.text), ...(request.contextId ? { id: request.contextId } : {}) } });
         return undefined;
       case "main.abort":
         await this.daemon.send({ type: "abortMainAgent" });

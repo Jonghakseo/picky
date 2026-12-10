@@ -20,6 +20,9 @@ function quietListener(): HubLinkListener {
     onLocalOpen: () => {},
     onRevoke: () => {},
     onRename: () => {},
+    onMessengerConfig: () => {},
+    onMessengerApprove: () => {},
+    onMessengerResetOwner: () => {},
     onConnectionChange: () => {},
   };
 }

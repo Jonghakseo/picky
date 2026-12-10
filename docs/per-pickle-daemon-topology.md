@@ -130,8 +130,10 @@ running, so the app's launcher restart and failure handling apply as before. A
 restarted Host binds its port first, then adopts a recorded daemon only when its
 `hello.instance` matches the recorded pid, mode, and session, terminates one that never
 became ready, and leaves anything it cannot verify alone. If another Host holds the support
-folder (`Host/host.pid`) or the port is taken, the Host exits with 73 and a
-`picky-host-already-running` line on stderr before opening anything, and the launcher's restart backoff retries; a daemon left
+folder (`Host/host.pid`, or the port with a live Host in the connection file), the Host exits with 73 and a
+`picky-host-already-running` line on stderr before opening anything; a port held by another program is the plain
+`EADDRINUSE` failure (exit 1), found by a probe before anything is opened (a Host that wins the port between the probe
+and the listen is found only at the listen). The launcher's restart backoff retries; a daemon left
 by an earlier app exits on its own once that app's pid is gone. On SIGTERM (app quit, update relaunch) it signals
 every daemon at once and kills what is left after 1.5 s.
 

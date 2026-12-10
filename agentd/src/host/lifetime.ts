@@ -100,7 +100,7 @@ export function hostPidPath(appSupportDir: string): string {
 
 export type HostLock =
   | { acquired: true; release: () => void }
-  /** Another Host runs for this support folder: this one exits with 0 and touches nothing. */
+  /** Another Host runs for this support folder: this one opens nothing and exits (0 in the background, 73 in the app's lifetime). */
   | { acquired: false; holderPid: number };
 
 export interface HostLockEffects {
@@ -141,7 +141,7 @@ export function acquireHostLock(appSupportDir: string, pid: number, effects: Hos
 }
 
 /**
- * Whether nothing listens on 127.0.0.1:`port` now, checked by binding it for a moment. A background Host asks before it opens the
+ * Whether nothing listens on 127.0.0.1:`port` now, checked by binding it for a moment. Every Host asks before it opens the
  * database: the port may be held by a Host that takes no pid file (one the app started, or another build's), and a Host that will
  * fail to bind must not change that Host's state first. Port 0 is always free.
  */
@@ -179,17 +179,17 @@ function readTrimmed(file: string): string | undefined {
 // MARK: Another Host holds the folder
 
 /**
- * The exit code of an app-lifetime Host that found another Host holding its support folder (its `host.pid`, or the port). It opened
- * nothing. The app reads it, with the stderr line below, as "another Picky Host is already running", not as a crash. A background Host in
+ * The exit code of an app-lifetime Host that found another Host holding its support folder (its `host.pid`, or the port with a live Host
+ * named in the connection file). It opened nothing. A port held by anything else stays the old `EADDRINUSE` failure (exit 1). The app reads it, with the stderr line below, as "another Picky Host is already running", not as a crash. A background Host in
  * the same case exits with 0 instead, so launchd does not start it again.
  */
 export const HOST_ALREADY_RUNNING_EXIT_CODE = 73;
 /** The first word of the one stderr line such a Host writes, followed by a space and a JSON `HostHolder`. */
 export const HOST_ALREADY_RUNNING_MARKER = "picky-host-already-running";
 
-/** What is known of the Host that holds the folder. Lifetime, build, and run id come from its connection file when it is that Host's. */
+/** What is known of the Host that holds the folder. Lifetime and build come from its connection file when it is that Host's. */
 export interface HostHolder {
-  /** Unknown when only the port said so (a Host that took no pid file, or not a Host at all). */
+  /** Unknown when only the port said so; an app-lifetime Host then reports a plain port conflict instead of the marker. */
   pid?: number;
   lifetime?: HostLifetime;
   /** Set for a background holder. */

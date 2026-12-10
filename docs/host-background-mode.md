@@ -50,7 +50,7 @@
 다른 Host가 폴더를 쥐고 있으면 아무것도 열지 않고 끝난다.
 
 - background Host: `host already running`을 로그 파일에 남기고 **종료 코드 0**. launchd의 `KeepAlive={SuccessfulExit=false}`가 다시 띄우지 않게 하려는 것이다.
-- app 모드 Host: **종료 코드 73**(`HOST_ALREADY_RUNNING_EXIT_CODE`)과 stderr 한 줄 `picky-host-already-running <JSON>`을 남긴다. 앱은 이것을 크래시가 아니라 "다른 Picky Host가 이미 실행 중"으로 분류한다(앱 쪽 처리는 U2). JSON은 `{ "pid"?, "lifetime"?, "buildId"? }`다. `pid`는 pid 파일이 이름을 댄 Host이고, 포트만 알려 준 경우에는 없을 수 있다. `lifetime`과 `buildId`는 그 Host가 쓴 `agentd-connection.json`이 같은 PID를 가리킬 때만 채우며, `buildId`는 background Host일 때만 넣는다. 읽는 함수는 `parseHostAlreadyRunningLine`이다. 예: `picky-host-already-running {"pid":4242,"lifetime":"background","buildId":"0.21.0+beta.812-abc1234-20261210T070000Z"}`.
+- app 모드 Host: 쥔 Host를 알아본 경우(pid 파일, 또는 포트가 막혔고 연결 파일이 살아 있는 Host를 가리킴) **종료 코드 73**(`HOST_ALREADY_RUNNING_EXIT_CODE`)과 stderr 한 줄 `picky-host-already-running <JSON>`을 남긴다. 앱은 이것을 크래시가 아니라 "다른 Picky Host가 이미 실행 중"으로 분류한다(앱 쪽 처리는 U2). 포트만 막혔고 Host를 알아보지 못하면(다른 프로그램일 가능성이 크다) 예전과 같이 `Error: listen EADDRINUSE: address already in use 127.0.0.1:<port>` 한 줄과 종료 코드 1로 끝나, 지금 앱의 포트 충돌 안내가 그대로 나온다. 어느 경우든 아무것도 열지 않는다. JSON은 `{ "pid", "lifetime"?, "buildId"? }`다. `lifetime`과 `buildId`는 그 Host가 쓴 `agentd-connection.json`이 같은 PID를 가리킬 때만 채우며, `buildId`는 background Host일 때만 넣는다. 읽는 함수는 `parseHostAlreadyRunningLine`이다. 예: `picky-host-already-running {"pid":4242,"lifetime":"background","buildId":"0.21.0+beta.812-abc1234-20261210T070000Z"}`.
 
 ## 이어받기와 데몬 수명
 
@@ -97,4 +97,7 @@ background 모드에서는 앱이 데몬 출력 파이프를 쥐지 않는다(`a
 ## 확인하지 못한 것
 
 - launchd가 띄운 Host(U3)와 실제 앱의 붙기(U2)는 이 단위에서 돌려 보지 않았다.
+- **U2 전 릴리즈.** 이 변경이 U2보다 먼저 나가면, 다른 Host가 폴더를 계속 쥐고 있는 경우(같은 지원 폴더를 쓰는 개발 빌드와 릴리즈 앱) 지금 앱은 73을 모르므로 재시작 다섯 번 뒤 일반 크래시로 보인다. 예전에도 그 경우는 포트 충돌로 실패했다. 짧은 겹침(앱 종료, 업데이트)은 재시도 안에 풀린다.
+- **pid 파일과 PID 재사용.** 남은 `host.pid`의 PID를 다른 지원 폴더의 Host가 재사용하면 그 Host가 폴더를 쥔 것으로 본다(명령줄만 확인한다). 드물지만 파일을 지우기 전까지 풀리지 않는다.
+- 같은 빌드라도 background Host가 죽은 뒤 app 모드 Host가 뜨면 background 데몬을 이어받지 않으므로(`other-app`), 고아 규칙으로 끝날 때까지 아래와 같은 겹침이 생길 수 있다.
 - **이어받지 않은 데몬과 겹치기.** 옛 Host가 죽은 뒤 다른 빌드의 Host가 뜨면(개발 빌드는 컴파일마다 빌드 ID가 바뀌어 흔하다), 이어받지 않은 옛 데몬은 고아 규칙으로 끝날 때까지(10분, 일하는 중이면 일이 끝날 때까지) 남는다. 그동안 새 Host가 자기 primary를 띄우므로 primary 둘이 같은 저장소에 붙고, 앱이 그 Pickle에 메시지를 보내거나 예약 메시지가 깨우면 같은 세션 홈에 child가 하나 더 뜰 수 있다. 같은 빌드라도 3초 안에 `hello`에 답하지 못한 child(`unverified`)는 같은 길을 탄다. 새 Host가 레지스트리를 다시 쓰면 이 엔트리는 사라진다. 정상 흐름에서는 옛 Host가 살아 있어 U4의 교체를 거친다. 이 겹침을 막는 일(레지스트리에 남겨 두기, 그 세션의 child와 primary 시작 미루기)은 U4에서 정한다.

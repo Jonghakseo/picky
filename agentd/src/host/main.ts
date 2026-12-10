@@ -94,7 +94,8 @@ let logFiles: HostLogFiles | undefined;
 const lock = acquireHostLock(appSupportDir, process.pid, { isPidAlive, isHostProcess });
 if (!lock.acquired) exitBesideRunningHost(lock.holderPid);
 else process.on("exit", lock.release);
-if (!(await isPortFree(resolveHostPort(lifetime === "background" ? { ...env, PICKY_AGENTD_PORT: env.PICKY_AGENTD_PORT?.trim() || DEFAULT_HOST_PORT } : env)))) exitBesideRunningHost(undefined);
+const probedPort = resolveHostPort(lifetime === "background" ? { ...env, PICKY_AGENTD_PORT: env.PICKY_AGENTD_PORT?.trim() || DEFAULT_HOST_PORT } : env);
+if (!(await isPortFree(probedPort))) exitBesideRunningHost(undefined, probedPort);
 if (lifetime === "background") {
   logFiles = HostLogFiles.open(appSupportDir);
   logFiles.redirectProcessOutput();
@@ -425,7 +426,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => vo
 
 const boundPort = await server.start().catch((error: unknown) => {
   // The port is the last lock: a Host that took a stale `host.pid` at the same moment as another one still cannot bind beside it.
-  if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") exitBesideRunningHost(undefined);
+  if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") exitBesideRunningHost(undefined, hostPort);
   throw error;
 });
 hostUrl = `ws://127.0.0.1:${boundPort}`;
@@ -513,12 +514,22 @@ function repositoryWorkerTuning(environment: NodeJS.ProcessEnv): { idleMs?: numb
 }
 
 /**
- * Another Host already holds this support folder (`holderPid`, when the pid file named it). Nothing was opened. A background Host exits
- * 0, so launchd's KeepAlive (`SuccessfulExit=false`) does not start it again, and notes it in the log file. An app-lifetime Host exits
- * `HOST_ALREADY_RUNNING_EXIT_CODE` with one marker line on stderr naming the holder, which the app reads instead of a crash.
+ * Another Host already holds this support folder (`holderPid`, when the pid file named it), or something holds `port`. Nothing was
+ * opened. A background Host exits 0, so launchd's KeepAlive (`SuccessfulExit=false`) does not start it again, and notes it in the log
+ * file. An app-lifetime Host beside an identified Host exits `HOST_ALREADY_RUNNING_EXIT_CODE` with one marker line on stderr naming it,
+ * which the app reads instead of a crash. When only the port says so and no Host answers for it (another program, most likely), it
+ * fails as it did before the lock existed: Node's `EADDRINUSE` line and exit 1, which the app reports as a port conflict.
  */
-function exitBesideRunningHost(holderPid: number | undefined): never {
+function exitBesideRunningHost(holderPid: number | undefined, port?: number): never {
   const holder = describeHostHolder(appSupportDir, holderPid, { isPidAlive, isHostProcess });
+  if (lifetime === "app" && holder.pid === undefined) {
+    try {
+      writeSync(2, `Error: listen EADDRINUSE: address already in use 127.0.0.1:${port ?? hostPortForMessage()}\n`);
+    } catch {
+      // Nobody reads stderr.
+    }
+    process.exit(1);
+  }
   if (lifetime === "app") {
     // Written straight to fd 2: a pipe's stream write is asynchronous on macOS, and nothing after this call may run.
     try {
@@ -535,6 +546,14 @@ function exitBesideRunningHost(holderPid: number | undefined): never {
     // Nothing to report to.
   }
   process.exit(0);
+}
+
+function hostPortForMessage(): number {
+  try {
+    return resolveHostPort(env);
+  } catch {
+    return 0;
+  }
 }
 
 /** Makes `target` hold exactly `next`, keeping the object (`process.env`) every module already reads. */

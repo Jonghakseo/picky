@@ -226,15 +226,16 @@ describe("a background Host", () => {
     expect(readFileSync(registryPath(supportDir), "utf8")).toBe(registryBefore);
     expect(readFileSync(join(supportDir, "Host", "host.pid"), "utf8").trim()).toBe(String(host.process.pid));
 
-    // Only the port tells (a Host of an older build takes no pid file): the same exit, and still nothing opened.
+    // Another program holds the port: the plain port conflict the app has always reported, and still nothing opened.
     const fresh = await supportFolder();
     const port = await freePort();
     const holder = createServer();
     await new Promise<void>((done) => holder.listen(port, "127.0.0.1", () => done()));
     cleanups.push(() => new Promise<void>((done) => holder.close(() => done())));
     const portOnly = await runAppHost(fresh, port);
-    expect(portOnly.code).toBe(HOST_ALREADY_RUNNING_EXIT_CODE);
-    expect(portOnly.stderr.split("\n").map(parseHostAlreadyRunningLine).find(Boolean)).toEqual({});
+    expect(portOnly.code).toBe(1);
+    expect(portOnly.stderr).toContain(`EADDRINUSE: address already in use 127.0.0.1:${port}`);
+    expect(portOnly.stderr).not.toContain("picky-host-already-running");
     expect(existsSync(join(fresh, "Host", "picky.db"))).toBe(false);
     expect(existsSync(join(fresh, "Host", "host.pid"))).toBe(false);
   }, 300_000);

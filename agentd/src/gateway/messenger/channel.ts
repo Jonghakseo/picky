@@ -638,6 +638,8 @@ export class MessengerChannel {
     }
     const echo = [...transcript.text];
     await this.say(event.chatId, copy.voiceQuote(echo.length > VOICE_ECHO_MAX_CHARS ? `${echo.slice(0, VOICE_ECHO_MAX_CHARS - 1).join("")}…` : transcript.text));
+    // A `/stop` or an owner reset can land while the quote is on its way.
+    if (!wanted()) return;
     const text = caption ? `${transcript.text}\n\n${caption}` : transcript.text;
     if (this.question) {
       await this.applyQuestionEffect(this.question, this.question.session.text(text));

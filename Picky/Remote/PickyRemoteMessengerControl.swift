@@ -153,11 +153,11 @@ extension PickyRemoteAccessController {
     }
 
     /// Asks the gateway for an owner link and shows it where it may be read: the Hub's Telegram row (as a QR
-    /// code) and, when asked, Telegram on this Mac. The snapshot says only until when it is good.
+    /// code) and, when asked, the Telegram app on this Mac (never a browser tab). The snapshot says only until when it is good.
     private func telegramOwnerLinkSnapshot(openLinkOnMac: Bool) async -> PickyAppControlMessengerSnapshot {
         guard let link = await fetchTelegramOwnerLink() else { return telegramControlSnapshot() }
         showRemoteAccessPage()
-        let openedOnMac = openLinkOnMac && openTelegramOwnerLinkOnThisMac()
+        let openedOnMac = openLinkOnMac && openTelegramOwnerLinkInTelegramApp()
         return telegramControlSnapshot(ownerLink: link, openedOnMac: openedOnMac)
     }
 

@@ -404,6 +404,8 @@ struct PickyRemoteAccessControllerTests {
         var readiness: PickyRemoteDictationReadiness = .ready
         var rememberedQuickTunnelURL: String?
         var openedURLs: [URL] = []
+        /// The app that handles `tg://` links; nil: no Telegram app on this Mac.
+        var telegramApp: URL? = URL(fileURLWithPath: "/Applications/Telegram.app")
         let secrets = PickyInMemorySecretStore()
         var clipboard: String?
         var remotePageShown = 0
@@ -454,6 +456,7 @@ struct PickyRemoteAccessControllerTests {
             macName: "Test Mac",
             tokenFactory: { "test-token" },
             openURL: { harness.openedURLs.append($0) },
+            applicationForURL: { $0.scheme == "tg" ? harness.telegramApp : nil },
             secretStore: harness.secrets,
             // What the app wires: the Hub's settings model saves, and the save comes back through `apply`.
             setTelegramEnabled: { [weak harness] enabled in
@@ -881,6 +884,31 @@ struct PickyRemoteAccessControllerTests {
         #expect(harness.remotePageShown == 0)
     }
 
+    @Test func openHereOpensNothingWithoutATelegramAppAndSaysSo() async throws {
+        let harness = Harness()
+        harness.telegramApp = nil
+        harness.secrets.setSecret(Self.token, for: .telegramBotToken)
+        var settings = PickyRemoteAccessSettings.defaults
+        settings.telegram.enabled = true
+        let controller = make(harness, settings: settings)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.transport.onMessage?(.messengerStatus(PickyRemoteMessengerStatus(
+            channel: .telegram, state: .awaitingOwner, account: Self.bot, owner: nil, candidates: [], failure: nil
+        )))
+        let linked = Task { await controller.runMessengerControl(.ownerLink(openLinkOnMac: true)) }
+        try await waitUntil { controller.isRequestingTelegramOwnerLink }
+        let link = PickyRemoteMessengerOwnerLink(url: "https://t.me/my_picky_bot?start=pk_ghi", expiresAt: Date().addingTimeInterval(600))
+        harness.transport.onMessage?(.messengerOwnerLink(channel: .telegram, answer: .link(link)))
+        #expect(try (await linked.value).get().ownerLink == PickyAppControlMessengerSnapshot.OwnerLink(expiresAt: link.expiresAt, openedOnMac: false))
+        // No browser fallback: the link stays in the Hub's QR code only.
+        #expect(harness.openedURLs.isEmpty)
+        #expect(controller.telegramOwnerLink == link)
+        // The Hub button the user presses may still hand the https link to the browser.
+        #expect(controller.openTelegramOwnerLinkOnThisMac())
+        #expect(harness.openedURLs.map(\.absoluteString) == [link.url])
+    }
+
     @Test func ownerLinkStatusAndOffAnswerWithTheChannelsSnapshot() async throws {
         let harness = Harness()
         harness.secrets.setSecret(Self.token, for: .telegramBotToken)
@@ -901,7 +929,8 @@ struct PickyRemoteAccessControllerTests {
         let link = PickyRemoteMessengerOwnerLink(url: "https://t.me/my_picky_bot?start=pk_def", expiresAt: Date().addingTimeInterval(600))
         harness.transport.onMessage?(.messengerOwnerLink(channel: .telegram, answer: .link(link)))
         #expect(try (await linked.value).get().ownerLink == PickyAppControlMessengerSnapshot.OwnerLink(expiresAt: link.expiresAt, openedOnMac: true))
-        #expect(harness.openedURLs.map(\.absoluteString) == [link.url])
+        // In the Telegram app, never as the https link a browser tab would show.
+        #expect(harness.openedURLs.map(\.absoluteString) == ["tg://resolve?domain=my_picky_bot&start=pk_def"])
         #expect(harness.remotePageShown == 1)
         // Status alone never hands the link out.
         #expect(try (await controller.runMessengerControl(.status)).get().ownerLink == nil)

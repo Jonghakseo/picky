@@ -1188,6 +1188,57 @@ struct PickyReviewStoreTests {
         #expect(store.canSend)
     }
 
+    /// Quitting right after typing in the open sheet saves what was typed, though it had not reached the store yet. A
+    /// deleted Pickle's sheet, closing after the review was discarded, saves nothing.
+    @Test func quittingWithTheSheetOpenSavesItsTypingAndADiscardedReviewStaysGone() async throws {
+        let suiteName = "PickyReviewDraftTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let persistence = PickyReviewDraftPersistence.userDefaults(defaults)
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            draftPersistence: persistence
+        )
+        await store.open(.changes(.uncommitted)).value
+        let sheet = PickyReviewOverallNoteEditor(store: store)
+
+        sheet.text = "Typed just before quitting"
+        store.flushDraft() // quit
+        #expect(persistence.load("pickle")?.overallComment == "Typed just before quitting")
+
+        sheet.text = "Typed while the Pickle was deleted"
+        store.discardDraft() // the Pickle is deleted
+        sheet.push() // then its window and sheet close
+        store.flushDraft()
+        try await Task.sleep(for: PickyReviewStore.draftSaveDelay + .milliseconds(200))
+        #expect(persistence.load("pickle") == nil)
+    }
+
+    /// A failed send is about what it carried. Once the reviewer deletes all of it, a new comment is shown as pending
+    /// instead of under the old failure.
+    @Test func deletingEverythingAFailedSendCarriedForgetsTheFailure() async throws {
+        let store = makeStore(
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            send: { _ in throw FakeSendError.offline }
+        )
+        await store.open(.changes(.uncommitted)).value
+        let anchor = PickyReviewLineAnchor(path: Self.changedFile.path, side: .new, startLine: 1, endLine: 1)
+        store.beginDraft(anchor: anchor, excerpt: "new", origin: .changes)
+        store.submitDraft(text: "Please rename")
+        await store.send()
+        if case .failed = store.sendState {} else { Issue.record("expected a failed send state") }
+
+        store.deleteComment(id: try #require(store.comments.first).id)
+        store.beginDraft(anchor: anchor, excerpt: "new", origin: .changes)
+        store.submitDraft(text: "A new thought")
+
+        #expect(store.sendState == .idle)
+        #expect(PickyReviewSendBarPresentation.make(pendingCount: store.pendingCommentCount, hasOverallComment: store.hasOverallComment,
+                                                    sendState: store.sendState)
+            == PickyReviewSendBarPresentation(status: .summary(L10n.t("hud.review.send.summary.comments", Int64(1))), action: .send(isEnabled: true)))
+    }
+
     // MARK: Sending while writing
 
     @Test func aSendCountsOnlyWhatItCarriedWhileTheReviewerKeepsWriting() async throws {

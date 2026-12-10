@@ -380,6 +380,7 @@ struct PickyFormFieldKeys {
 
     /// Return by itself (the keypad's Enter too) submits and Option-Return starts a line. Shift-Return submits a box that has a
     /// submit of its own and does nothing in one that has not; any other modifier does nothing. All as in a text field.
+    /// With `returnStartsLine`, Return, Shift-Return, and Option-Return start a line and Command-Return submits.
     static func returnAction(_ modifiers: NSEvent.ModifierFlags, returnStartsLine: Bool = false) -> ReturnAction {
         let modifiers = modifiers.intersection([.option, .shift, .command, .control])
         if returnStartsLine {

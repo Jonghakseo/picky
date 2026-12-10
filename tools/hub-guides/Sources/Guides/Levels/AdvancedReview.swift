@@ -174,8 +174,8 @@ extension AdvancedGuides {
         var s = DesktopState()
         s.showBrowser = false
         s.mascot = nil
-        // The sheet's send button, measured on the rendered sheet.
-        s.cursor = CGPoint(x: 995, y: 528)
+        // The lower right of the sheet's send button, measured on the rendered sheet, so the pointer leaves its label readable.
+        s.cursor = CGPoint(x: 1050, y: 549)
         s.windows = [StageOverlay(name: "ar-review", origin: CGPoint(x: reviewOrigin.x - 30, y: reviewOrigin.y - 30))]
         let sheet = StageLayers.load("ar-review-sheet")
         s.aboveHUD = [StageOverlay(name: "ar-review-sheet",

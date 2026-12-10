@@ -46,6 +46,17 @@ extension PickyReviewStore {
     func canSend(overallComment note: String) -> Bool {
         (pendingCommentCount > 0 || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) && sendState != .sending
     }
+
+    /// The message a send would deliver; `overallComment` is the note the send sheet holds before the store has it.
+    func pendingMessage(overallComment note: String? = nil) -> String? {
+        PickyReviewPromptBuilder.message(
+            scopeDescription: scopeDescription(scope),
+            scope: scope,
+            comments: comments,
+            overallComment: note ?? overallComment,
+            shortHash: shortHash
+        )
+    }
 }
 
 /// The overall note while the send sheet is open. Keystrokes stay here, so only the sheet redraws; the store, which the
@@ -73,6 +84,8 @@ final class PickyReviewOverallNoteEditor: ObservableObject {
         storeChanges = store.$overallComment
             .dropFirst()
             .sink { [weak self] value in self?.storeChanged(to: value) }
+        // Quitting or closing the window saves the draft; typing still waiting on the push goes with it.
+        store.flushOverallNoteEditor = { [weak self] in self?.push() }
     }
 
     var canSend: Bool { store.canSend(overallComment: text) }

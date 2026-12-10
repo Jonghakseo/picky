@@ -54,7 +54,7 @@ export const PICKY_DEEP_LINK_ROUTES: ReadonlyArray<readonly [string, string]> = 
   ["picky://hub/integrations", "Hub Integrations: GitHub, Notion, Google Workspace, and Gmail cards, MCP servers."],
   ["picky://hub/memory", "Hub Memory: saved memories and memory cleanup."],
   ["picky://hub/calendar", "Hub Calendar: meetings, Google Calendar events, scheduled jobs."],
-  ["picky://hub/remote", "Hub Web access: this Mac's browser and paired phones."],
+  ["picky://hub/remote", "Hub Remote access: the web app (this Mac's browser, paired phones) and messengers (Telegram)."],
   ["picky://hub/settings", "Hub Settings, at the top."],
   ["picky://settings/general", "Settings, General: language, open at login, appearance, text size, updates."],
   ["picky://settings/accounts", "Settings, Accounts and agents: Connected accounts (AI sign-ins)."],

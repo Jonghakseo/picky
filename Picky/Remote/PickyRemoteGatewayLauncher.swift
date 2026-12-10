@@ -123,14 +123,19 @@ enum PickyRemoteGatewayCommandResolver {
 
     /// Environment handed to the gateway. The hub token never touches disk or
     /// the command line; it exists only here and in the hub client.
+    /// `webEnabled` false closes every web route; the gateway then serves only the
+    /// hub socket for the messenger channels (docs/remote-messenger-plan.md decision 4).
+    /// The messenger bot token is never here: it goes over the hub socket.
     static func environment(
         port: Int,
         hubToken: String,
         appSupportRoot: URL,
+        webEnabled: Bool = true,
         base: [String: String] = ProcessInfo.processInfo.environment
     ) -> [String: String] {
         var env = base
         env["PICKY_GATEWAY_PORT"] = String(port)
+        env["PICKY_GATEWAY_WEB"] = webEnabled ? "1" : "0"
         env["PICKY_GATEWAY_HUB_TOKEN"] = hubToken
         env["PICKY_APP_SUPPORT_DIR"] = appSupportRoot.path
         env["PICKY_AGENTD_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
@@ -240,6 +245,7 @@ final class PickyRemoteGatewayLauncher {
     private var desiredPort: Int?
     private var desiredToken: String?
     private var desiredAppSupportRoot: URL?
+    private var desiredWebEnabled = true
     private var stdoutPipe: Pipe?
     private var stderrPipe: Pipe?
     /// Set from the gateway's own stderr marker. Cleared on every `start`, so a
@@ -260,7 +266,8 @@ final class PickyRemoteGatewayLauncher {
 
     var isRunning: Bool { process?.isRunning == true }
 
-    func start(port: Int, hubToken: String, appSupportRoot: URL) {
+    func start(port: Int, hubToken: String, appSupportRoot: URL, webEnabled: Bool) {
+        desiredWebEnabled = webEnabled
         desiredPort = port
         desiredToken = hubToken
         desiredAppSupportRoot = appSupportRoot
@@ -341,7 +348,8 @@ final class PickyRemoteGatewayLauncher {
         process.environment = PickyRemoteGatewayCommandResolver.environment(
             port: port,
             hubToken: token,
-            appSupportRoot: appSupportRoot
+            appSupportRoot: appSupportRoot,
+            webEnabled: desiredWebEnabled
         )
 
         let stdoutPipe = Pipe()

@@ -47,7 +47,7 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Scheduled jobs](scheduled-jobs.md): Create a recurring job by asking, then check its runs and plan in the Hub calendar.
 - [Connect an MCP server](mcp-servers.md): Add an MCP server and choose whether only the main agent can use it.
 - [Watch GitHub pull requests](github-pr.md): Check reviews and CI for the PRs your Pickles open on the Pickle's card, and hand a new review or CI failure to the Pickle.
-- [Continue on your phone](phone-access.md): Turn on web access and pair your phone to continue the same conversations you see on your Mac. The Mac must be awake with Picky running.
+- [Continue on your phone](phone-access.md): Turn on the web app in Remote access and pair your phone to continue the same conversations you see on your Mac. The Mac must be awake with Picky running.
 - [Hand a Pi session to Picky](pi-handoff.md): Hand the work from a Pi terminal to a new Pickle and keep going.
 - [Let Picky tidy memories](memory-cleanup.md): Picky finds duplicate and outdated memories and tidies them up. Apart from masking secrets and merging exact duplicates, you choose what changes.
 - [Review changes in the review window](review-window.md): Read what a Pickle changed in one window, and send your line comments back together.

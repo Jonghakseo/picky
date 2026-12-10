@@ -97,10 +97,12 @@ private final class FakeGateway: PickyRemoteGatewayControlling {
     private(set) var state: PickyRemoteGatewayState = .stopped
     var onStateChange: ((PickyRemoteGatewayState) -> Void)?
     private(set) var startCalls: [(port: Int, token: String)] = []
+    private(set) var webEnabledCalls: [Bool] = []
     private(set) var stopCount = 0
 
-    func start(port: Int, hubToken: String, appSupportRoot: URL) {
+    func start(port: Int, hubToken: String, appSupportRoot: URL, webEnabled: Bool) {
         startCalls.append((port, hubToken))
+        webEnabledCalls.append(webEnabled)
         transition(to: .starting)
     }
 
@@ -376,6 +378,7 @@ struct PickyRemoteAccessControllerTests {
         var readiness: PickyRemoteDictationReadiness = .ready
         var rememberedQuickTunnelURL: String?
         var openedURLs: [URL] = []
+        let secrets = PickyInMemorySecretStore()
     }
 
     private func make(
@@ -406,7 +409,8 @@ struct PickyRemoteAccessControllerTests {
             appVersion: "1.2.3",
             macName: "Test Mac",
             tokenFactory: { "test-token" },
-            openURL: { harness.openedURLs.append($0) }
+            openURL: { harness.openedURLs.append($0) },
+            secretStore: harness.secrets
         )
     }
 
@@ -552,6 +556,103 @@ struct PickyRemoteAccessControllerTests {
         #expect(harness.transport.disconnectCount == 1)
     }
 
+    /// docs/remote-messenger-plan.md decision 4: a messenger alone runs the gateway
+    /// with the web closed, and the web switch is part of the process, so flipping it restarts.
+    @Test func theGatewayRunsForEitherChannelAndRestartsWhenTheWebSwitchChanges() {
+        let harness = Harness()
+        let controller = make(harness, settings: .defaults)
+        #expect(harness.gateway.startCalls.isEmpty)
+
+        var messengerOnly = PickyRemoteAccessSettings.defaults
+        messengerOnly.telegram.enabled = true
+        controller.apply(settings: messengerOnly)
+        #expect(harness.gateway.webEnabledCalls == [false])
+
+        var both = messengerOnly
+        both.enabled = true
+        controller.apply(settings: both)
+        #expect(harness.gateway.webEnabledCalls == [false, true])
+        #expect(harness.gateway.stopCount == 1)
+
+        // A notification switch is pushed over the socket, not by a restart.
+        var quieter = both
+        quieter.telegram.notifyPickles = false
+        controller.apply(settings: quieter)
+        #expect(harness.gateway.webEnabledCalls.count == 2)
+
+        var webOnly = quieter
+        webOnly.telegram.enabled = false
+        controller.apply(settings: webOnly)
+        #expect(harness.gateway.webEnabledCalls.count == 2)
+
+        controller.apply(settings: .defaults)
+        #expect(harness.gateway.stopCount == 2)
+    }
+
+    /// The token goes from the Keychain to the gateway over the hub socket only,
+    /// and only while the channel is on.
+    @Test func theTelegramTokenReachesTheGatewayOnlyWhileTheChannelIsOn() throws {
+        let harness = Harness()
+        var settings = PickyRemoteAccessSettings.defaults
+        settings.telegram.enabled = true
+        let controller = make(harness, settings: settings)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        #expect(lastMessengerConfig(harness)?.credential == nil)
+        #expect(!controller.hasTelegramToken)
+
+        #expect(!controller.saveTelegramToken("not a token"))
+        #expect(harness.secrets.secret(for: .telegramBotToken) == nil)
+        #expect(controller.saveTelegramToken("  123456789:AAH-example_token_not_real_000000 "))
+        #expect(harness.secrets.secret(for: .telegramBotToken) == "123456789:AAH-example_token_not_real_000000")
+        #expect(lastMessengerConfig(harness)?.credential == "123456789:AAH-example_token_not_real_000000")
+
+        settings.telegram.enabled = false
+        settings.enabled = true
+        controller.apply(settings: settings)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        #expect(lastMessengerConfig(harness)?.enabled == false)
+        #expect(lastMessengerConfig(harness)?.credential == nil)
+
+        controller.removeTelegramToken()
+        #expect(!controller.hasTelegramToken)
+    }
+
+    @Test func messengerStatusAndApprovalAnswersReachTheHub() {
+        let harness = Harness()
+        var settings = PickyRemoteAccessSettings.defaults
+        settings.telegram.enabled = true
+        let controller = make(harness, settings: settings)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        let status = PickyRemoteMessengerStatus(channel: .telegram, state: .awaitingOwner, account: nil, owner: nil, candidates: [], failure: nil)
+        harness.transport.onMessage?(.messengerStatus(status))
+        #expect(controller.telegramStatus == status)
+
+        controller.approveTelegram(code: " K7QM-2XRT ")
+        #expect(controller.isApprovingTelegram)
+        guard case .messengerApprove(.telegram, "K7QM-2XRT") = harness.transport.sent.last else {
+            Issue.record("expected an approve message")
+            return
+        }
+        harness.transport.onMessage?(.messengerApproval(channel: .telegram, result: .wrongCode))
+        #expect(controller.telegramApproval == .wrongCode)
+        #expect(!controller.isApprovingTelegram)
+
+        controller.resetTelegramOwner()
+        #expect(harness.transport.sent.last == .messengerResetOwner(channel: .telegram))
+        controller.apply(settings: .defaults)
+        #expect(controller.telegramStatus == nil)
+    }
+
+    private func lastMessengerConfig(_ harness: Harness) -> PickyRemoteMessengerConfig? {
+        for message in harness.transport.sent.reversed() {
+            if case .messengerConfig(let config) = message { return config }
+        }
+        return nil
+    }
+
     @Test func theHandshakeTellsTheGatewayEverythingItNeedsToServeAPhone() throws {
         let harness = Harness()
         harness.overlay.snapshot = PickyRemoteOverlaySnapshot(
@@ -564,7 +665,7 @@ struct PickyRemoteAccessControllerTests {
         harness.gateway.transition(to: .running(port: 17640))
         harness.transport.simulateConnected()
 
-        #expect(harness.transport.sentTypes == ["hub.hello", "hub.host", "hub.overlay", "hub.config"])
+        #expect(harness.transport.sentTypes == ["hub.hello", "hub.host", "hub.overlay", "hub.config", "hub.messenger.config"])
         let config = try #require(harness.transport.lastConfig())
         #expect(config.publicUrl == "https://picky.example.com")
         #expect(config.dictation == .availableNow)
@@ -817,13 +918,13 @@ struct PickyRemoteAccessControllerTests {
         _ = make(harness)
         harness.gateway.transition(to: .running(port: 17640))
         harness.transport.simulateConnected()
-        #expect(harness.transport.sentTypes == ["hub.hello", "hub.host", "hub.overlay", "hub.config"])
+        #expect(harness.transport.sentTypes == ["hub.hello", "hub.host", "hub.overlay", "hub.config", "hub.messenger.config"])
 
         harness.transport.simulateDisconnected()
         harness.transport.simulateConnected()
         #expect(harness.transport.sentTypes == [
-            "hub.hello", "hub.host", "hub.overlay", "hub.config",
-            "hub.hello", "hub.host", "hub.overlay", "hub.config"
+            "hub.hello", "hub.host", "hub.overlay", "hub.config", "hub.messenger.config",
+            "hub.hello", "hub.host", "hub.overlay", "hub.config", "hub.messenger.config"
         ])
     }
 

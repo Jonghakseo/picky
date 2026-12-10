@@ -320,15 +320,15 @@ struct PickyHubDashboardBadgeHighlight: Equatable {
     }
 }
 
-// MARK: - Web access
+// MARK: - Remote access
 
-/// Shown only while web access is on, so the dashboard never advertises it.
+/// Shown only while remote access runs (the web or a messenger), so the dashboard never advertises it.
 struct PickyHubDashboardRemoteRow: View {
     @ObservedObject var controller: PickyRemoteAccessController
     let onManage: () -> Void
 
     var body: some View {
-        if controller.settings.enabled {
+        if controller.settings.needsGateway {
             HStack(spacing: PickyHubTheme.Spacing.field) {
                 Image(systemName: "iphone.radiowaves.left.and.right")
                     .pickyFont(size: 15, weight: .semibold)
@@ -343,7 +343,7 @@ struct PickyHubDashboardRemoteRow: View {
                             .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
                             .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     }
-                    Text(L10n.t("hub.dashboard.remote.devices", controller.devices.count, controller.onlineDeviceCount))
+                    Text(detail)
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 }
@@ -356,6 +356,18 @@ struct PickyHubDashboardRemoteRow: View {
             .pickyHubCard()
             .padding(.top, PickyHubTheme.Layout.sectionSpacing)
         }
+    }
+
+    /// Paired devices for the web, and whether Telegram is on: what the page below holds.
+    private var detail: String {
+        var parts: [String] = []
+        if controller.settings.enabled {
+            parts.append(L10n.t("hub.dashboard.remote.devices", controller.devices.count, controller.onlineDeviceCount))
+        }
+        if controller.settings.telegram.enabled {
+            parts.append(L10n.t("hub.dashboard.remote.telegram"))
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var statusTitle: String {

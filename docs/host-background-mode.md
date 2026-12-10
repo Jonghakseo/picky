@@ -243,7 +243,7 @@ launchd가 `picky-host`를 실행하면 `execv`로 같은 PID가 `node …/Resou
 | 출처 | 그 Pickle(`kind: pickle`, `sessionId`). 수신함의 "피클 열기"가 그 Pickle로 간다 |
 | 키 | `pickle-completion:<완료 id>`. `InboxService.postOnce`는 같은 출처에 같은 키의 항목이 어떤 상태로든 있으면 넣지 않는다. 같은 완료가 다시 보고되어도(Host 재시작 뒤 포함) 항목은 하나다. Picky가 넣는 항목이라 그 Pickle의 시간당 게시 한도에 세지 않는다 |
 | 다시 붙을 때 | 수신함이 클라이언트 없이 도착한 항목을 처음 붙는 클라이언트에 알린다(`pendingArrivals`, 최대 20개, Host 메모리). 앱은 잇달아 오는 도착을 알림 하나로 접는다. 수신함에 남긴 완료는 배너로는 다시 보내지 않는다 |
-| 읽으면 | 어느 클라이언트든(Mac, 폰) 그 Pickle에 `markSessionRead`를 보내면 Host가 그 Pickle의 아직 처리하지 않은 `pickle-completion:` 항목을 처리함으로 바꾼다(`SessionEndpoint.onSessionRead`). 메뉴 막대 숫자에서도 빠진다 |
+| 읽으면 | 어느 클라이언트든(Mac, 폰) 그 Pickle에 `markSessionRead`를 보내면 Host가 그 Pickle의 아직 처리하지 않은 `pickle-completion:` 항목을 처리함으로 바꾼다(`SessionEndpoint.onSessionRead`). 메뉴 막대 숫자에서도 빠진다. 앱과 폰은 읽음 점이 있을 때만 이 명령을 보내므로, 그 Pickle의 "안 읽음으로 표시"(`muteCompletionUnread`)가 꺼져 있으면 열어도 항목이 남고 사용자가 수신함에서 처리한다. 카드를 열 때마다 Host에 신호를 보내는 길은 후속 후보로 남긴다 |
 | 실패하면 | 수신함이 없거나(`picky.db`를 못 엶) 넣기를 거절하면 예전처럼 held notice로 든다 |
 
 이것으로 버전 교체를 기다리는 동안 끝난 Pickle의 배너가 옛 Host와 함께 사라지던 한계([host-version-handover.md](host-version-handover.md))도 풀린다. 마무리 중인 옛 Host도 백그라운드 Host라 그 완료를 수신함에 남긴다.

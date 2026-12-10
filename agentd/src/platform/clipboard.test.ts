@@ -39,3 +39,27 @@ describe("the clipboard adapter", () => {
     expect(createClipboardWriter({ platform: "linux" })).toBeUndefined();
   });
 });
+
+describe("copies asked in a row", () => {
+  it("run one at a time, in order, so the last text asked is the one left on the clipboard", async () => {
+    const children: Array<EventEmitter & { stdin: PassThrough; text: string }> = [];
+    const start = (() => {
+      const child = new EventEmitter() as EventEmitter & { stdin: PassThrough; text: string };
+      child.stdin = new PassThrough();
+      child.text = "";
+      child.stdin.on("data", (chunk: Buffer) => { child.text += chunk.toString(); });
+      children.push(child);
+      return child;
+    }) as unknown as typeof spawn;
+    const copy = createClipboardWriter({ platform: "darwin", spawnProcess: start })!;
+
+    copy("first, long");
+    copy("second");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(children.map((child) => child.text)).toEqual(["first, long"]);
+
+    children[0]!.emit("exit", 0);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(children.map((child) => child.text)).toEqual(["first, long", "second"]);
+  });
+});

@@ -1,6 +1,7 @@
 import type { PickleCompletionNotice } from "./completion-router.js";
 import type { HostTextLanguage } from "./app-language.js";
 import type { InboxPostRequest } from "./inbox-service.js";
+import { INBOX_LIMITS } from "./inbox-policy.js";
 
 /**
  * A finished Pickle's banner that had no desktop client to go to, kept as an inbox item instead (docs/host-background-mode.md,
@@ -9,7 +10,6 @@ import type { InboxPostRequest } from "./inbox-service.js";
  */
 export const COMPLETION_INBOX_KEY_PREFIX = "pickle-completion:";
 
-const TITLE_MAX_CHARS = 120;
 
 /** The text in the app's language (`hostTextLanguage`); stored as written, so it stays in the language it arrived in. */
 const TEXT: Record<HostTextLanguage, { titleSuffix: string; untitled: string; body: string }> = {
@@ -25,7 +25,7 @@ export function completionInboxKey(completionId: string): string {
 export function completionInboxPost(notice: PickleCompletionNotice, language: HostTextLanguage = "en"): InboxPostRequest & { key: string } {
   const text = TEXT[language];
   const pickleTitle = notice.title.replace(/\s+/g, " ").trim() || text.untitled;
-  const room = TITLE_MAX_CHARS - [...text.titleSuffix].length;
+  const room = INBOX_LIMITS.titleMaxChars - [...text.titleSuffix].length;
   const characters = [...pickleTitle];
   const head = characters.length > room ? `${characters.slice(0, room - 1).join("")}…` : pickleTitle;
   const summary = notice.summary?.trim();

@@ -19,16 +19,21 @@ export function createClipboardWriter(options: ClipboardWriterOptions = {}): Cli
   const platform = options.platform ?? process.platform;
   if (platform !== "darwin") return undefined;
   const start = options.spawnProcess ?? spawn;
+  // One copy at a time, in the order asked: two pbcopy processes at once could leave the earlier text on the clipboard.
+  let previous: Promise<void> = Promise.resolve();
   return (text) => {
-    try {
-      // The text goes on stdin, never in argv.
-      const child = start("/usr/bin/pbcopy", [], { stdio: ["pipe", "ignore", "ignore"] });
-      child.once("error", (error) => options.onError?.(error));
-      child.once("exit", (code) => { if (code !== 0) options.onError?.(new Error(`pbcopy exited with ${String(code)}`)); });
-      child.stdin?.on("error", () => {});
-      child.stdin?.end(text, "utf8");
-    } catch (error) {
-      options.onError?.(error instanceof Error ? error : new Error(String(error)));
-    }
+    previous = previous.then(() => new Promise<void>((done) => {
+      try {
+        // The text goes on stdin, never in argv.
+        const child = start("/usr/bin/pbcopy", [], { stdio: ["pipe", "ignore", "ignore"] });
+        child.once("error", (error) => { options.onError?.(error); done(); });
+        child.once("exit", (code) => { if (code !== 0) options.onError?.(new Error(`pbcopy exited with ${String(code)}`)); done(); });
+        child.stdin?.on("error", () => {});
+        child.stdin?.end(text, "utf8");
+      } catch (error) {
+        options.onError?.(error instanceof Error ? error : new Error(String(error)));
+        done();
+      }
+    }));
   };
 }

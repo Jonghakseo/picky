@@ -469,13 +469,14 @@ server = new HostServer({
 });
 
 // A background Host keeps the Mac from idle sleep while it has work (docs/host-background-mode.md, "잠자기 방지"): the app is not there to.
-// The work is what `hostStatus` reports, so a retiring Host and this agree on what "work" is. Remote access does not count yet: its gateway
+// The work is what `hostStatus` reports, so a retiring Host and this agree on what "work" is. It is read strictly while a primary
+// runs, as a retiring Host reads it: a primary slow to answer keeps the last decision instead of reading as idle. Remote access does not count yet: its gateway
 // is still the app's child, so it is gone with the app (A2 U6 moves it here). The two variables are test stand-ins only.
 const sleepPreventer = lifetime === "background"
   ? createSleepPreventer({ watchPid: process.pid, ...(env.PICKY_HOST_CAFFEINATE_PATH?.trim() ? { command: env.PICKY_HOST_CAFFEINATE_PATH.trim() } : {}), log: logHost })
   : undefined;
 const keepAwake = sleepPreventer
-  ? new KeepAwake({ preventer: sleepPreventer, readWork: () => readWork(), remoteEnabled: () => false, ...(positiveInteger(env.PICKY_HOST_KEEP_AWAKE_INTERVAL_MS) ? { intervalMs: positiveInteger(env.PICKY_HOST_KEEP_AWAKE_INTERVAL_MS) } : {}), log: logHost })
+  ? new KeepAwake({ preventer: sleepPreventer, readWork: () => readWork({ strict: supervisor.primaryPort() !== undefined }), remoteEnabled: () => false, ...(positiveInteger(env.PICKY_HOST_KEEP_AWAKE_INTERVAL_MS) ? { intervalMs: positiveInteger(env.PICKY_HOST_KEEP_AWAKE_INTERVAL_MS) } : {}), log: logHost })
   : undefined;
 
 let shuttingDown = false;

@@ -477,6 +477,43 @@ struct PickyReviewDiffTableTests {
         #expect(anchor.startLine == 3 && anchor.endLine == 3)
     }
 
+    /// The buttons sit on the card, which takes a double-click to edit. The card used to win every click,
+    /// so Edit only opened on a double-click and Delete did nothing.
+    @Test func oneClickOnACommentsEditOrDeleteButtonActsWhileTheCardWaitsForADoubleClick() throws {
+        let cell = PickyReviewCommentCell(frame: NSRect(x: 0, y: 0, width: 880, height: 80))
+        let anchor = PickyReviewLineAnchor(path: "a.swift", side: .new, startLine: 27, endLine: 27)
+        cell.configure(PickyReviewComment(anchor: anchor, excerpt: "let a = 1", text: "note"), placement: .fixed(leading: PickyReviewDiffGutter.textX))
+        var clicked: [String] = []
+        cell.onEdit = { clicked.append("edit") }
+        cell.onDelete = { clicked.append("delete") }
+        // Regions are recorded while the cell draws.
+        let bitmap = try #require(cell.bitmapImageRepForCachingDisplay(in: cell.bounds))
+        cell.cacheDisplay(in: cell.bounds, to: bitmap)
+
+        func click(_ point: NSPoint, count: Int = 1) throws {
+            let event = try #require(NSEvent.mouseEvent(
+                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                eventNumber: 0, clickCount: count, pressure: 1
+            ))
+            cell.handleClick(region: cell.region(at: point), event: event)
+        }
+        func center(of id: String) throws -> NSPoint {
+            let rect = try #require(cell.regions.first { $0.id == id }).rect
+            return NSPoint(x: rect.midX, y: rect.midY)
+        }
+        let card = try #require(cell.regions.first { $0.id == "card" }).rect
+        let body = NSPoint(x: card.minX + 20, y: card.maxY - 10)
+
+        try click(center(of: "edit"))
+        #expect(clicked == ["edit"])
+        try click(center(of: "delete"))
+        #expect(clicked == ["edit", "delete"])
+        try click(body)
+        #expect(clicked == ["edit", "delete"], "one click on the comment's text does nothing")
+        try click(body, count: 2)
+        #expect(clicked == ["edit", "delete", "edit"])
+    }
+
     @Test func draggingTheGutterButtonOverLinesCommentsOnAllOfThem() async throws {
         let (store, table, window) = try await Self.selectionViewer(layout: .unified)
         defer { window.close() }

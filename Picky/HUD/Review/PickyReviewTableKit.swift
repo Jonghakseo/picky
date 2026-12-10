@@ -154,6 +154,7 @@ class PickyReviewInteractiveCell: PickyReviewFlippedView {
         NSBezierPath(roundedRect: rect, xRadius: DS.CornerRadius.compact, yRadius: DS.CornerRadius.compact).fill()
     }
 
+    /// The region under a point. Regions may overlap (a button on a card): the one recorded last is on top.
     func region(at point: NSPoint) -> String? {
         regions.last { $0.rect.contains(point) }?.id
     }
@@ -734,6 +735,8 @@ final class PickyReviewCommentCell: PickyReviewInteractiveCell {
         (comment.isSent ? PickyReviewPalette.successText : PickyReviewPalette.separator).setStroke()
         path.lineWidth = 1
         path.stroke()
+        // Before the buttons: where regions overlap, the one recorded last takes the click.
+        if !comment.isSent { addRegion("card", card) }
 
         let padding = DS.Spacing.space3
         let title = NSMutableAttributedString(
@@ -774,7 +777,6 @@ final class PickyReviewCommentCell: PickyReviewInteractiveCell {
             options: [.usesLineFragmentOrigin],
             attributes: [.font: PickyReviewFonts.commentBody, .foregroundColor: comment.isSent ? PickyReviewPalette.textSecondary : PickyReviewPalette.textBody]
         )
-        if !comment.isSent { addRegion("card", card) }
     }
 
     override func handleClick(region: String?, event: NSEvent) {

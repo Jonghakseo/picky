@@ -72,6 +72,9 @@ function storedStateBlocker(session: PickyAgentSession): string | undefined {
  * starts this child again anyway), and whether it is archived. A working Pickle, a question, queued or scheduled input, and a completion on its way all keep it.
  */
 export function orphanExitBlocker(facts: IdleReleaseFacts): string | undefined {
+  // The rule runs only once the daemon serves, after its load: a child with no session by then (its Host died between starting it and
+  // sending the creation, or its session file could not be read) has nothing to finish.
+  if (facts.session() === undefined) return undefined;
   return idleReleaseBlocker({
     ...facts,
     // An archived Pickle's child is not at work: in the app's lifetime it ended with the app, so here it ends by this rule.

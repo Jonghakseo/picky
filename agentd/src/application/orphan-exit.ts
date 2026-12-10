@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { logAgentd } from "../local-log.js";
 
 /**
@@ -23,7 +25,10 @@ export interface OrphanExitDeps {
   isPidAlive: (pid: number) => boolean;
   /** Whether the live pid still runs a Host, so a pid the system gave to another process does not keep the daemon up. */
   isHostProcess: (pid: number) => boolean;
-  /** A Host holds this daemon's completion link now. */
+  /**
+   * A Host owns this daemon now: one holds its completion link, or a background Host of the daemon's own build holds the support folder
+   * (`sameBuildHostHoldsFolder`), which will link as soon as it has adopted it.
+   */
   hostLinked: () => boolean;
   /** The first reason the daemon is not idle, or undefined. */
   blocker: () => string | undefined;
@@ -84,6 +89,21 @@ export class OrphanExitWatch {
 
   private log(event: string, fields: Record<string, string | number | undefined>): void {
     (this.deps.log ?? logAgentd)(event, fields);
+  }
+}
+
+/**
+ * Whether a live background Host of `buildId` holds the support folder, by its connection file. A Host that restarted writes the file
+ * before it adopts anything, so a daemon it is about to adopt does not end in the moment before the Host links to it. A Host of another
+ * build does not count: it leaves this daemon alone, and the orphan rule is what ends it.
+ */
+export function sameBuildHostHoldsFolder(appSupportDir: string, buildId: string | undefined, effects: { isPidAlive: (pid: number) => boolean; isHostProcess: (pid: number) => boolean }): boolean {
+  if (!buildId) return false;
+  try {
+    const file = JSON.parse(readFileSync(path.join(appSupportDir, "agentd-connection.json"), "utf8")) as { pid?: unknown; hostLifetime?: unknown; hostBuildId?: unknown };
+    return typeof file.pid === "number" && file.hostLifetime === "background" && file.hostBuildId === buildId && effects.isPidAlive(file.pid) && effects.isHostProcess(file.pid);
+  } catch {
+    return false;
   }
 }
 

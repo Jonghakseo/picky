@@ -210,6 +210,12 @@ const supervisor: HostSupervisor = new HostSupervisor({
 // which sessions already have a child.
 let finishAdoption!: () => void;
 const adoptionDone = new Promise<void>((resolve) => { finishAdoption = resolve; });
+// Settles once every recorded daemon is decided (adopted, stopped, or left). A shutdown waits for it, so a daemon this Host would have
+// adopted is stopped with the others instead of being dropped from the registry while still running.
+let finishAdoptionPlan!: () => void;
+const adoptionPlanned = new Promise<void>((resolve) => { finishAdoptionPlan = resolve; });
+/** Probing a recorded daemon takes 3 s at most; a shutdown waits a little longer for the plan, never forever. */
+const ADOPTION_PLAN_WAIT_MS = 4_000;
 // The session endpoint (the root path) is the one place clients see sessions: it relays to every daemon
 // and takes ownership from the supervisor alone.
 const directory = new SessionDirectory();
@@ -478,6 +484,14 @@ try {
 if (!shuttingDown && !supervisor.hasPrimary()) supervisor.startPrimary();
 
 async function adoptRecordedDaemons(): Promise<void> {
+  try {
+    await adoptRecorded();
+  } finally {
+    finishAdoptionPlan();
+  }
+}
+
+async function adoptRecorded(): Promise<void> {
   if (!recorded) return;
   const decisions = await planAdoption(recorded, { parentPid, ...(lifetime === "background" ? { backgroundBuildId: build.buildId } : {}) }, {
     isPidAlive,
@@ -487,14 +501,18 @@ async function adoptRecordedDaemons(): Promise<void> {
   const terminations: Promise<void>[] = [];
   for (const decision of decisions) {
     if (decision.action === "terminate") {
-      if (!shuttingDown) terminations.push(supervisor.terminateUnadopted(decision.entry));
+      terminations.push(supervisor.terminateUnadopted(decision.entry));
       continue;
     }
     if (decision.action === "drop") {
       logHost("recorded daemon dropped", { role: decision.entry.role, pid: decision.entry.pid, reason: decision.reason });
       continue;
     }
-    if (shuttingDown) continue;
+    // A Host that is stopping does not adopt, but it does not leave a daemon of its own run behind either: it stops it like the rest.
+    if (shuttingDown) {
+      terminations.push(supervisor.terminateUnadopted(decision.entry));
+      continue;
+    }
     if (decision.entry.role === "primary") supervisor.adoptPrimary(decision.entry);
     else supervisor.adoptChild(decision.entry);
   }
@@ -597,6 +615,8 @@ async function shutdown(exitCode = 0): Promise<void> {
   const chromeStopped = stopChromeEngine();
   // First: a CLI that reads the file after this point is told the Host is not running, not sent to a port about to close.
   await connectionFile?.remove();
+  // The adoption plan first (bounded): the daemons it finds must be among those the shutdown stops and waits for.
+  await Promise.race([adoptionPlanned, new Promise<void>((resolve) => setTimeout(resolve, ADOPTION_PLAN_WAIT_MS).unref())]);
   await supervisor.shutdown();
   pickyDatabase?.close();
   await repositoryStopped;

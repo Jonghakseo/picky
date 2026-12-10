@@ -1,4 +1,5 @@
 import type { Alarm } from "../features/alarms/schema.js";
+import { isUnfinishedMainTaskStatus } from "../features/main-tasks/schema.js";
 import type { MeetingSummary } from "../domain/meeting.js";
 import type { InboxItemSummary } from "../domain/inbox.js";
 import type { EventEnvelope, PickyAgentSession } from "../protocol.js";
@@ -7,7 +8,6 @@ import type { EventEnvelope, PickyAgentSession } from "../protocol.js";
 
 export const STATUS_PICKLES_SHOWN = 10;
 export const STATUS_INBOX_TITLES_SHOWN = 5;
-const ACTIVE_TASK_STATUSES = new Set(["queued", "evaluating", "running", "waiting", "stopping"]);
 
 type MainAgentStatus = Extract<EventEnvelope, { type: "mainAgentStatus" }>;
 
@@ -26,7 +26,7 @@ export function summarizeMain(status: Omit<MainAgentStatus, "id" | "protocolVers
     name: status.name,
     working: status.working,
     ...(question ? { question } : {}),
-    activeTasks: status.tasks.filter((task) => ACTIVE_TASK_STATUSES.has(task.status)).length,
+    activeTasks: status.tasks.filter((task) => isUnfinishedMainTaskStatus(task.status)).length,
     pendingDecisions: status.decisions.filter((decision) => decision.state === "pending").length,
   };
 }

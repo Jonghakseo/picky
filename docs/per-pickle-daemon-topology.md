@@ -42,6 +42,7 @@ own endpoint and no `primaryHttpUrl`.
 | `PICKY_AGENTD_PORT` | 0, a random port (the Host listens on the app's 17631) | omitted; child binds a random port |
 | `PICKY_AGENTD_PARENT_PID` | app pid, daemon exits with the app | same; daemons watch the app, not the Host, so a Host crash leaves them running |
 | `PICKY_AGENTD_HOST_PID` | background Host only, instead of `PICKY_AGENTD_PARENT_PID`: the Host's pid; the daemon outlives the Host and ends by the orphan rule ([background mode](./host-background-mode.md)) | same |
+| `PICKY_AGENTD_BUILD_ID` | background Host only: its build; a live background Host of this build named in the connection file also stops the orphan clock | same |
 | `PICKY_AGENTD_READY_FD` | set by the Host: the ready line also goes to fd 3 | set by the Host: the ready line goes only to fd 3, nothing on stdout |
 | `PICKY_AGENTD_SESSION_ID` | – | required; the only session id the child may create |
 | `PICKY_AGENTD_SESSION_CWD` | – | required; initial default cwd |

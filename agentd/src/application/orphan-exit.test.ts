@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { OrphanExitWatch, parseOrphanExitMs } from "./orphan-exit.js";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { OrphanExitWatch, parseOrphanExitMs, sameBuildHostHoldsFolder } from "./orphan-exit.js";
 import { orphanExitBlocker, type IdleReleaseFacts } from "./child-idle-eligibility.js";
 import type { PickyAgentSession } from "../protocol.js";
 
@@ -93,11 +96,32 @@ describe("what keeps an orphaned Pickle child up", () => {
     piSessionFileExists: () => false,
   });
 
+  it("is nothing for a child that never got its session", () => {
+    expect(orphanExitBlocker({ ...facts({}), session: () => undefined })).toBeUndefined();
+  });
+
   it("is its work, not its archive state, its async tracking, or its Pi session file", () => {
     expect(orphanExitBlocker(facts({ archived: true }))).toBeUndefined();
     expect(orphanExitBlocker(facts({}, "not async-tracked"))).toBeUndefined();
     expect(orphanExitBlocker(facts({ status: "running" }))).toBe("status running");
     expect(orphanExitBlocker(facts({ archived: true, status: "running" }))).toBe("status running");
     expect(orphanExitBlocker(facts({}, "runtime busy or async work outstanding"))).toBe("runtime busy or async work outstanding");
+  });
+});
+
+describe("a Host of the daemon's own build holding the folder", () => {
+  const effects = { isPidAlive: (pid: number) => pid === 100, isHostProcess: (pid: number) => pid === 100 };
+  const folder = (fields: Record<string, unknown>): string => {
+    const dir = mkdtempSync(join(tmpdir(), "picky-orphan-owner-"));
+    writeFileSync(join(dir, "agentd-connection.json"), JSON.stringify(fields));
+    return dir;
+  };
+
+  it("counts only a live background Host of the same build", () => {
+    expect(sameBuildHostHoldsFolder(folder({ pid: 100, hostLifetime: "background", hostBuildId: "b1" }), "b1", effects)).toBe(true);
+    expect(sameBuildHostHoldsFolder(folder({ pid: 100, hostLifetime: "background", hostBuildId: "b2" }), "b1", effects)).toBe(false);
+    expect(sameBuildHostHoldsFolder(folder({ pid: 100, hostLifetime: "app", hostBuildId: "b1" }), "b1", effects)).toBe(false);
+    expect(sameBuildHostHoldsFolder(folder({ pid: 200, hostLifetime: "background", hostBuildId: "b1" }), "b1", effects)).toBe(false);
+    expect(sameBuildHostHoldsFolder(folder({ pid: 100, hostLifetime: "background", hostBuildId: "b1" }), undefined, effects)).toBe(false);
   });
 });

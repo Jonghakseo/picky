@@ -20,6 +20,9 @@ export const HOST_LIFETIME_ENV = "PICKY_HOST_LIFETIME";
  */
 export const HOST_PID_ENV = "PICKY_AGENTD_HOST_PID";
 
+/** Set by a background Host on every daemon it starts: the Host's build, which the daemon's orphan rule compares a new Host against. */
+export const HOST_BUILD_ID_ENV = "PICKY_AGENTD_BUILD_ID";
+
 /** Only the exact word turns background on; anything else, or nothing, is the app's lifetime. */
 export function parseHostLifetime(raw: string | undefined): HostLifetime {
   return raw?.trim() === "background" ? "background" : "app";

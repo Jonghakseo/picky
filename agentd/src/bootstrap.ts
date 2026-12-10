@@ -97,6 +97,7 @@ import { CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, NEW_PICKLE_
 import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_ENV, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./application/child-idle-release.js";
 import { idleReleaseBlocker, orphanExitBlocker, piSessionFileExists } from "./application/child-idle-eligibility.js";
 import { primaryOrphanBlocker } from "./application/orphan-exit.js";
+import { isUnfinishedMainTaskStatus } from "./features/main-tasks/schema.js";
 import { RequiredPackageScheduler, shouldEnsureRequiredPackages } from "./application/required-package-scheduler.js";
 
 /**
@@ -897,10 +898,9 @@ function createOrphanBlocker(config: AgentdConfig, supervisor: SessionSupervisor
       piSessionFileExists: () => true,
     });
   }
-  const unfinished = new Set(["queued", "evaluating", "running", "waiting", "stopping"]);
   return () => primaryOrphanBlocker({
     mainTurnRunning: () => supervisor.mainActiveActivity() !== undefined,
-    tasksRunning: () => (mainTasks?.service.snapshot().tasks.some((task) => unfinished.has(task.status)) ?? false)
+    tasksRunning: () => (mainTasks?.service.snapshot().tasks.some((task) => isUnfinishedMainTaskStatus(task.status)) ?? false)
       || (mainTasks?.scheduled.hasActiveRuns() ?? false)
       || (mainTasks?.meetings.hasActiveRuns() ?? false),
   });

@@ -6,7 +6,7 @@ import type { LogField } from "../local-log.js";
 import { READY_FD, type DaemonProcess, type DaemonProcessLauncher, type ProcessExit } from "./process.js";
 import type { RegistryEntry, RegistryState } from "./registry.js";
 import type { HostErrorCode } from "./protocol.js";
-import { HOST_PID_ENV, type HostLifetime } from "./lifetime.js";
+import { HOST_BUILD_ID_ENV, HOST_PID_ENV, type HostLifetime } from "./lifetime.js";
 
 export const DEFAULT_SPAWN_TIMEOUT_MS = 30_000;
 export const DEFAULT_CHILD_KILL_GRACE_MS = 10_000;
@@ -526,8 +526,10 @@ export class HostSupervisor {
     if (this.options.lifetime === "background") {
       delete next.PICKY_AGENTD_PARENT_PID;
       next[HOST_PID_ENV] = String(this.options.hostPid);
+      if (this.options.buildId !== undefined) next[HOST_BUILD_ID_ENV] = this.options.buildId;
     } else {
       delete next[HOST_PID_ENV];
+      delete next[HOST_BUILD_ID_ENV];
     }
     return next;
   }

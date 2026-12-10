@@ -9,6 +9,7 @@ import { MeetingMaterialReadResultSchema, type MeetingMaterialReadRequest, type 
 import type { PickleCreationRequest, PickleCreationResult } from "../application/pickle-completion-bridge.js";
 import type { PickyAgentSession } from "../protocol.js";
 import { PRIMARY_DAEMON } from "./session-directory.js";
+import { isUnfinishedMainTaskStatus } from "../features/main-tasks/schema.js";
 import { UpstreamLink, type BackoffOptions, type UpstreamConnector } from "./upstream-link.js";
 
 /** What new Pickles get from the user's core settings (`pickleAgent.model`, `pickleAgent.thinkingLevel`). */
@@ -119,9 +120,6 @@ interface MeetingRequestSpec<T> {
 }
 
 const MEETING_REPLY_TYPES = ["meetingSummaryResult", "meetingCalendarEventsResult", "meetingBriefingResult", "meetingMaterialResult", "meetingCandidatesResult", "mainAgentStatus"] as const;
-
-/** Main-agent Task states that have not ended (`MainTaskStatusSchema`). */
-const UNFINISHED_TASK_STATES: ReadonlySet<string> = new Set(["queued", "evaluating", "running", "waiting", "stopping"]);
 
 export interface PrimaryClientLinkOptions {
   connector: UpstreamConnector;
@@ -251,7 +249,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
       noOk: true,
       parse: (frame) => {
         if (typeof frame.working !== "boolean" || !Array.isArray(frame.tasks)) return undefined;
-        const runningTasks = frame.tasks.filter((task: unknown) => typeof task === "object" && task !== null && UNFINISHED_TASK_STATES.has(String((task as { status?: unknown }).status))).length;
+        const runningTasks = frame.tasks.filter((task: unknown) => typeof task === "object" && task !== null && isUnfinishedMainTaskStatus(String((task as { status?: unknown }).status))).length;
         return { mainTurnRunning: frame.working, runningTasks };
       },
     });

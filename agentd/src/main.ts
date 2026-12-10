@@ -6,8 +6,8 @@ import { PROTOCOL_VERSION } from "./protocol.js";
 import { logAgentd } from "./local-log.js";
 import { parseReadyFd, READY_FD_ENV, reportReadyOnFd } from "./ready-fd.js";
 import { parseParentPid, startParentExitWatcher } from "./parent-watchdog.js";
-import { OrphanExitWatch, ORPHAN_EXIT_ENV, parseOrphanExitMs } from "./application/orphan-exit.js";
-import { HOST_PID_ENV } from "./host/lifetime.js";
+import { OrphanExitWatch, ORPHAN_EXIT_ENV, parseOrphanExitMs, sameBuildHostHoldsFolder } from "./application/orphan-exit.js";
+import { HOST_BUILD_ID_ENV, HOST_PID_ENV } from "./host/lifetime.js";
 import { isHostProcess, isPidAlive } from "./host/process.js";
 import { CRON_SESSION_RESERVATION_ENV } from "./domain/cron-session-delegate.js";
 import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_WRITE_BARRIER_MS } from "./domain/shutdown-policy.js";
@@ -85,7 +85,7 @@ const orphanWatch = hostPid === undefined ? undefined : new OrphanExitWatch({
   orphanMs: parseOrphanExitMs(process.env[ORPHAN_EXIT_ENV]),
   isPidAlive,
   isHostProcess,
-  hostLinked: () => services.server.hostLinked(),
+  hostLinked: () => services.server.hostLinked() || sameBuildHostHoldsFolder(config.appSupportDir, process.env[HOST_BUILD_ID_ENV], { isPidAlive, isHostProcess }),
   blocker: services.orphanBlocker,
   onOrphaned: () => void shutdown(0, { forceExitAfterMs: PARENT_EXIT_FORCE_SHUTDOWN_MS }),
 });

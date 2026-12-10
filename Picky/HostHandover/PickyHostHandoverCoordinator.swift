@@ -150,6 +150,8 @@ extension PickyHostHandoverCoordinator {
                 try await host.retireHost(when: .now, runId: retiringRunId)
             } catch {
                 pickyHostHandoverLog("retireHost now failed: \(error)")
+                // The button comes back so the user can try again, as after a failed "Switch now".
+                if isHostAlive(), case .waiting(let left, true) = phase { phase = .waiting(remaining: left, switchingNow: false) }
             }
         } catch {
             pickyHostHandoverLog("retireHost idle failed: \(error)")

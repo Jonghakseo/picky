@@ -21,6 +21,7 @@ private final class FakeOldHost: PickyHostHandoverControlling {
     var nextRun = false
     /// A Host built before the version handover.
     var idleNotSupported = false
+    var nowFails = false
 
     func hostStatus() async throws -> PickyHostStatusEvent {
         guard alive else { throw PickyHostClientError.notConnected("gone") }
@@ -31,6 +32,7 @@ private final class FakeOldHost: PickyHostHandoverControlling {
         // The real Host refuses another run's id.
         if runId != status().runId { throw PickyHostClientError.host(code: .unknown("hostRunMismatch"), message: "another run") }
         if when == .idle, idleNotSupported { throw PickyHostClientError.host(code: .unknown("notSupported"), message: "too old") }
+        if when == .now, nowFails { throw PickyHostClientError.timedOut(command: "retireHost", seconds: 1) }
         retires.append(when)
         retiring = true
         if when == .now { alive = false }
@@ -165,6 +167,22 @@ struct PickyHostHandoverOlderHostTests {
         for _ in 0..<40 { await Task.yield() }
         #expect(host.retires == [.now])
         #expect(attached == 1)
+    }
+
+    /// When even `now` does not get through, "Switch now" comes back so the user is never left without a way out.
+    @Test func aFailedRetireNowBringsSwitchNowBack() async {
+        let host = FakeOldHost()
+        host.idleNotSupported = true
+        host.nowFails = true
+        let coordinator = PickyHostHandoverCoordinator(host: host, isHostAlive: { host.alive }, attach: {}, sleep: { _ in await Task.yield() })
+        coordinator.begin(found: host.status(), appBuildId: "0.21.0+new")
+        for _ in 0..<40 { await Task.yield() }
+        guard case .waiting(_, false) = coordinator.phase else {
+            Issue.record("expected the wait with Switch now, got \(String(describing: coordinator.phase))")
+            return
+        }
+        #expect(PickyDaemonHealthPresentation.handover(coordinator.phase!).allActions == [.switchNow])
+        coordinator.cancel()
     }
 }
 

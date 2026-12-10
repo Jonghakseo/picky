@@ -30,12 +30,17 @@ enum PickyHUDNoticeDisplayPolicy {
         return hudDisplayIDs.first.map { [$0] } ?? []
     }
 
-    /// The preferred display when it carries notices, otherwise the first one that does.
-    static func errorToastDisplay(
+    /// The one display a single notice card goes to, the same for every card: the display it is on (`current`) while that
+    /// display still carries notices, so a card on screen does not follow the pointer; otherwise the display where the user
+    /// is (`preferredDisplayID`: the pointer's, or where the failed action happened) when it carries notices; otherwise the
+    /// first display that does.
+    static func cardDisplay(
+        current: CGDirectDisplayID? = nil,
         preferredDisplayID: CGDirectDisplayID?,
         noticeDisplays: [CGDirectDisplayID]
     ) -> CGDirectDisplayID? {
-        preferredDisplayID.flatMap { noticeDisplays.contains($0) ? $0 : nil } ?? noticeDisplays.first
+        if let current, noticeDisplays.contains(current) { return current }
+        return preferredDisplayID.flatMap { noticeDisplays.contains($0) ? $0 : nil } ?? noticeDisplays.first
     }
 }
 
@@ -111,7 +116,8 @@ final class PickyHUDNoticePanelsController {
     /// on the first display that does (see `PickyHUDNoticeDisplayPolicy`). A newer
     /// toast replaces an older one; toasts never stack.
     func showError(_ failure: PickySessionActionFailure, preferredDisplayID: CGDirectDisplayID?) {
-        guard let displayID = PickyHUDNoticeDisplayPolicy.errorToastDisplay(
+        // No `current`: a newer toast is a new card and goes where its action happened.
+        guard let displayID = PickyHUDNoticeDisplayPolicy.cardDisplay(
             preferredDisplayID: preferredDisplayID, noticeDisplays: noticeDisplayIDs()
         ), let screen = environment.screen(displayID) else { return }
         for other in errorToastsByDisplayID.keys where other != displayID { hideError(on: other) }
@@ -298,7 +304,7 @@ final class PickyHUDNoticePanelsController {
 
     // MARK: - Chrome auto-allow card
 
-    /// Shows the card on the display of Chrome's dialog (else the notice display), below the daemon notice and the
+    /// Shows the card on the display of Chrome's dialog (else the notice card display, `cardDisplay`), below the daemon notice and the
     /// alarm card in that corner. Each countdown tick replaces the content; nil takes the card away.
     func setChromeAutoAllow(_ presentation: PickyChromeAutoAllowPresentation?, onAction: @escaping (PickyChromeAutoAllowAction) -> Void) {
         guard let presentation else {
@@ -324,6 +330,7 @@ final class PickyHUDNoticePanelsController {
     }
 
     /// The display showing Chrome's dialog when a HUD display does; the dialog's frame is in global top-left coordinates.
+    /// Otherwise the card display every notice card uses: where the card already is, else the pointer's display.
     private func chromeAutoAllowDisplayID() -> CGDirectDisplayID? {
         if let frame = chromeAutoAllowDialogFrame, let primaryHeight = NSScreen.screens.first?.frame.height {
             let point = CGPoint(x: frame.midX, y: primaryHeight - frame.midY)
@@ -331,7 +338,7 @@ final class PickyHUDNoticePanelsController {
                 return match
             }
         }
-        return noticeDisplayIDs().first
+        return cardDisplay(current: chromeAutoAllowPanel?.displayID)
     }
 
     private func positionChromeAutoAllowPanel() {
@@ -354,6 +361,7 @@ final class PickyHUDNoticePanelsController {
 
     /// Shows a card for each Vault use that waits out its seconds, below the daemon notice, the alarm card, and the Chrome card in
     /// that corner. Every waiting use has a card, so the user can stop any of them; an empty list takes the panel away.
+    /// The panel opens on the display under the pointer (`cardDisplay`) and stays there while that display carries notices.
     func setVaultNotices(
         _ notices: [PickyVaultNotice],
         resolutions: [String: PickyVaultNoticeResolution] = [:],
@@ -369,7 +377,7 @@ final class PickyHUDNoticePanelsController {
             vaultNoticePanel = nil
             return
         }
-        guard let displayID = noticeDisplayIDs().first else { return }
+        guard let displayID = cardDisplay(current: vaultNoticePanel?.displayID) else { return }
         if let current = vaultNoticePanel, current.displayID != displayID {
             current.panel.orderOut(nil)
             current.panel.contentView = nil
@@ -441,11 +449,10 @@ final class PickyHUDNoticePanelsController {
         }
         positionAlarmPanels()
         positionChromeAutoAllowPanel()
-        if vaultNoticePanel == nil, !vaultNotices.isEmpty, let onAction = vaultNoticeAction {
-            // Cards that had no display when they arrived.
+        if !vaultNotices.isEmpty, let onAction = vaultNoticeAction {
+            // Shows cards that had no display when they arrived, and moves the panel only when its display stopped carrying
+            // notices; otherwise this repositions it in place.
             setVaultNotices(vaultNotices, resolutions: vaultNoticeResolutions, onAction: onAction)
-        } else {
-            positionVaultNoticePanel()
         }
     }
 
@@ -487,6 +494,15 @@ final class PickyHUDNoticePanelsController {
             || (chromeAutoAllowPanel.map { $0.panel.isVisible && $0.panel.frame.contains(screenPoint) } ?? false)
             || (vaultNoticePanel.map { $0.panel.isVisible && $0.panel.frame.contains(screenPoint) } ?? false)
             || meetingCardContains(screenPoint)
+    }
+
+    /// The display of the Vault card panel, nil while it has none.
+    var vaultNoticeDisplayID: CGDirectDisplayID? { vaultNoticePanel?.displayID }
+
+    private func cardDisplay(current: CGDirectDisplayID?) -> CGDirectDisplayID? {
+        PickyHUDNoticeDisplayPolicy.cardDisplay(
+            current: current, preferredDisplayID: environment.pointerDisplayID(), noticeDisplays: noticeDisplayIDs()
+        )
     }
 
     private func noticeDisplayIDs() -> [CGDirectDisplayID] {

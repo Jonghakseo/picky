@@ -24,14 +24,20 @@ protocol PickyBackgroundHostAgentService: AnyObject {
     func start() async throws
 }
 
-/// The running Host, as far as turning background lifetime off and restarting it need.
+/// The app's launcher, as far as turning background lifetime off and restarting it need (`PickyAgentDaemonLauncher`).
 @MainActor
 protocol PickyBackgroundHostLink: AnyObject {
-    var isHostRunning: Bool { get }
-    /// Asks the Host to stop for good (exit 0, so launchd does not start it again) and
-    /// waits up to `timeout` for it to be gone. Returns whether it is gone.
-    func stopHost(timeout: TimeInterval) async -> Bool
+    /// Lets go of the background Host first (the launcher watches it and would start it again), asks it to stop for good
+    /// (`stopHost`, exit 0, so launchd does not start it again either), and waits until it is gone. True when no Host of this
+    /// app is left running.
+    func stopBackgroundHost() async -> Bool
+    /// Attaches again, waking the Host through launchd.
+    func start()
+    /// For the rest of this run the Host is the app's own child.
+    func continueAsAppChild()
 }
+
+extension PickyAgentDaemonLauncher: PickyBackgroundHostLink {}
 
 @MainActor
 final class PickySMAppServiceHostAgent: PickyBackgroundHostAgentService {
@@ -106,17 +112,16 @@ final class PickyBackgroundHostController: ObservableObject {
     var isAvailable: Bool { availability == .available }
 
     private let service: PickyBackgroundHostAgentService
-    private let host: PickyBackgroundHostLink
+    /// The launcher, which the app makes after this controller decided the launch mode (`connect`).
+    private weak var host: PickyBackgroundHostLink?
     /// Writes `backgroundHost.enabled`. The app writes it through the Hub's settings view
     /// model, so the restart requirement sees the change at once.
     private let saveEnabled: (Bool) -> Void
     private let environment: [String: String]
     private let isRunningUnitTests: Bool
-    static let stopTimeout: TimeInterval = 5
-
     init(
         service: PickyBackgroundHostAgentService? = nil,
-        host: PickyBackgroundHostLink,
+        host: PickyBackgroundHostLink? = nil,
         isEnabled: Bool,
         saveEnabled: @escaping (Bool) -> Void,
         availability: PickyBackgroundHostAvailability,
@@ -136,19 +141,27 @@ final class PickyBackgroundHostController: ObservableObject {
         self.isEnabled = isEnabled
     }
 
-    /// The Host lifetime of this launch. Call once, before the launcher starts.
-    func resolveLaunchMode() -> PickyHostLaunchMode {
+    /// The Host lifetime of this launch (`PickyHostLifetimeMode.resolve`). Call once, before the launcher is made.
+    func resolveLaunchMode(settings: PickyBackgroundHostSettings? = nil) -> PickyHostLifetimeMode {
         refresh()
-        let mode = PickyHostLaunchModePolicy.mode(
-            isRunningUnitTests: isRunningUnitTests,
+        let mode = PickyHostLifetimeMode.resolve(
             environment: environment,
-            settingEnabled: isEnabled,
+            settings: settings ?? PickyBackgroundHostSettings(enabled: isEnabled),
             availability: availability,
-            agentStatus: agentStatus
+            agentStatus: agentStatus,
+            isRunningUnitTests: isRunningUnitTests
         )
-        hostRunsInBackground = mode.isBackground
+        hostRunsInBackground = mode == .background
         isWiredToLauncher = true
         return mode
+    }
+
+    /// How a background Host that is not running starts.
+    var hostStart: PickyBackgroundHostStart { .resolve(availability) }
+
+    /// The launcher this controller stops, restarts, and moves to an app-child Host.
+    func connect(_ launcher: PickyBackgroundHostLink) {
+        host = launcher
     }
 
     /// The launcher gave up on the background Host (launchd did not start it in time, or waking
@@ -162,7 +175,7 @@ final class PickyBackgroundHostController: ObservableObject {
     func applyLaunchPolicy() {
         guard isAvailable, !isRunningUnitTests else { return }
         // PICKY_BACKGROUND_HOST decides this run without changing what the user chose.
-        guard PickyHostLaunchModePolicy.environmentOverride(environment) == nil else { return }
+        guard PickyHostLifetimeMode.environmentOverride(environment) == nil else { return }
         refresh()
         if !isEnabled, agentStatus == .enabled || agentStatus == .requiresApproval {
             do { try service.unregister() } catch { print("⚠️ Picky: Failed to unregister the background Host: \(error)") }
@@ -212,8 +225,9 @@ final class PickyBackgroundHostController: ObservableObject {
         isBusy = true
         defer { isBusy = false }
         save(enabled: false)
-        if hostRunsInBackground, host.isHostRunning {
-            _ = await host.stopHost(timeout: Self.stopTimeout)
+        let wasBackground = hostRunsInBackground
+        if wasBackground, await host?.stopBackgroundHost() == false {
+            lastError = L10n.t("hub.menu.stopBackgroundFailed.title")
         }
         hostRunsInBackground = false
         do {
@@ -222,6 +236,8 @@ final class PickyBackgroundHostController: ObservableObject {
             lastError = error.localizedDescription
         }
         refresh()
+        // The rest of this run starts the Host as the app's child; later runs choose it from the setting.
+        if wasBackground { host?.continueAsAppChild() }
     }
 
     /// "Restart background": stops the background Host and has launchd start it again,
@@ -231,24 +247,22 @@ final class PickyBackgroundHostController: ObservableObject {
         isBusy = true
         defer { isBusy = false }
         lastError = nil
-        if host.isHostRunning {
-            _ = await host.stopHost(timeout: Self.stopTimeout)
+        guard let host else { return }
+        if await host.stopBackgroundHost() == false {
+            lastError = L10n.t("hub.menu.stopBackgroundFailed.title")
         }
-        switch await wakeHost() {
-        case .starting: break
-        case .unavailable(let status): lastError = Self.unavailableMessage(status)
-        case .failed(let message): lastError = message
-        }
+        // The launcher attaches again: no Host runs, so it wakes the LaunchAgent (or runs its own if launchd will not).
+        host.start()
     }
 
     /// Stops the background Host before Picky quits or relaunches, so nothing keeps
     /// running. True when nothing is left running (also when this run's Host ends with
     /// the app anyway); false when the Host did not stop in time.
     func stopBackgroundHostForQuit() async -> Bool {
-        guard hostRunsInBackground, host.isHostRunning else { return true }
+        guard hostRunsInBackground, let host else { return true }
         isBusy = true
         defer { isBusy = false }
-        return await host.stopHost(timeout: Self.stopTimeout)
+        return await host.stopBackgroundHost()
     }
 
     /// Re-reads macOS's state, for example after the user returns from System Settings.
@@ -266,88 +280,27 @@ final class PickyBackgroundHostController: ObservableObject {
         isEnabled = enabled
         saveEnabled(enabled)
     }
-
-    private static func unavailableMessage(_ status: PickyBackgroundHostAgentStatus) -> String {
-        status == .requiresApproval
-            ? L10n.t("settings.general.backgroundHost.requiresApproval")
-            : L10n.t("settings.general.backgroundHost.notFound")
-    }
 }
 
 /// For unit tests and renders of views that only show the controller: no agent, no Host.
 @MainActor
-final class PickyInertBackgroundHost: PickyBackgroundHostAgentService, PickyBackgroundHostLink {
+final class PickyInertBackgroundHost: PickyBackgroundHostAgentService {
     var status: PickyBackgroundHostAgentStatus { .notRegistered }
     func register() throws {}
     func unregister() throws {}
     func start() async throws {}
-    var isHostRunning: Bool { false }
-    func stopHost(timeout: TimeInterval) async -> Bool { true }
 }
 
 extension PickyBackgroundHostController {
     /// A development-build controller that never touches macOS or a Host.
     static func inert() -> PickyBackgroundHostController {
-        let inert = PickyInertBackgroundHost()
-        return PickyBackgroundHostController(
-            service: inert,
-            host: inert,
+        PickyBackgroundHostController(
+            service: PickyInertBackgroundHost(),
             isEnabled: false,
             saveEnabled: { _ in },
             availability: .developmentBuild,
             environment: [:],
             isRunningUnitTests: true
         )
-    }
-}
-
-/// Reads the running Host from `agentd-connection.json` (its `pid`) and stops it with
-/// SIGTERM, which the Host handles as its ordinary shutdown and ends with exit 0.
-/// The Host's own `stopHost` command (docs/host-background-mode.md, section 7) replaces
-/// the signal once the app's Host client speaks it.
-@MainActor
-final class PickyConnectionFileHostLink: PickyBackgroundHostLink {
-    private let connectionFileURL: URL
-    private let sleep: (TimeInterval) async -> Void
-
-    init(
-        appSupportRoot: URL,
-        sleep: @escaping (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
-    ) {
-        self.connectionFileURL = appSupportRoot.appendingPathComponent("agentd-connection.json")
-        self.sleep = sleep
-    }
-
-    var isHostRunning: Bool {
-        guard let pid = hostPid() else { return false }
-        return Self.isNode(pid)
-    }
-
-    func stopHost(timeout: TimeInterval) async -> Bool {
-        // A file a crashed Host left behind can name a pid macOS has given to another
-        // process; only a Node process is signalled.
-        guard let pid = hostPid(), Self.isNode(pid) else { return true }
-        kill(pid, SIGTERM)
-        let step: TimeInterval = 0.1
-        var waited: TimeInterval = 0
-        while waited < timeout {
-            if kill(pid, 0) != 0 { return true }
-            await sleep(step)
-            waited += step
-        }
-        return kill(pid, 0) != 0
-    }
-
-    static func isNode(_ pid: pid_t) -> Bool {
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
-        return URL(fileURLWithPath: String(cString: buffer)).lastPathComponent == "node"
-    }
-
-    private func hostPid() -> pid_t? {
-        guard let data = try? Data(contentsOf: connectionFileURL),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let pid = json["pid"] as? Int, pid > 1 else { return nil }
-        return pid_t(pid)
     }
 }

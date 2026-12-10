@@ -15,7 +15,7 @@ import Testing
 @testable import Picky
 
 @MainActor
-private final class FakeHostAgent: PickyBackgroundHostAgentService, PickyBackgroundHostLink {
+private final class FakeHostAgent: PickyBackgroundHostAgentService {
     var agentStatus: PickyBackgroundHostAgentStatus
     /// What a registration leaves: `.enabled`, or `.requiresApproval` when macOS asks the user first.
     var statusAfterRegister: PickyBackgroundHostAgentStatus = .enabled
@@ -24,7 +24,9 @@ private final class FakeHostAgent: PickyBackgroundHostAgentService, PickyBackgro
     var stopSucceeds = true
     var failure: Error?
     var startFailure: Error?
-    private(set) var events: [String] = []
+    var events: [String] = []
+    /// The app's launcher, kept here because the controller holds it weakly.
+    lazy var launcher = FakeLauncher(agent: self)
     private(set) var statusReads = 0
 
     init(status: PickyBackgroundHostAgentStatus) { agentStatus = status }
@@ -52,14 +54,24 @@ private final class FakeHostAgent: PickyBackgroundHostAgentService, PickyBackgro
         hostRunning = true
     }
 
-    var isHostRunning: Bool { hostRunning }
+}
 
-    func stopHost(timeout: TimeInterval) async -> Bool {
-        events.append("stopHost")
-        guard stopSucceeds else { return false }
-        hostRunning = false
+/// The launcher side: what turning off, restarting, and quitting ask of it.
+@MainActor
+private final class FakeLauncher: PickyBackgroundHostLink {
+    weak var agent: FakeHostAgent?
+    init(agent: FakeHostAgent) { self.agent = agent }
+
+    func stopBackgroundHost() async -> Bool {
+        guard let agent else { return true }
+        agent.events.append("stopHost")
+        guard agent.stopSucceeds else { return false }
+        agent.hostRunning = false
         return true
     }
+
+    func start() { agent?.events.append("attach") }
+    func continueAsAppChild() { agent?.events.append("appChild") }
 }
 
 private struct FakeError: LocalizedError {
@@ -77,7 +89,7 @@ struct PickyBackgroundHostControllerTests {
     ) -> PickyBackgroundHostController {
         PickyBackgroundHostController(
             service: agent,
-            host: agent,
+            host: agent.launcher,
             isEnabled: isEnabled,
             saveEnabled: saved,
             availability: availability,
@@ -89,38 +101,41 @@ struct PickyBackgroundHostControllerTests {
     // MARK: - Launch mode
 
     @Test func aReleaseWithTheSwitchOnRunsItsHostUnderLaunchdOnceMacOSAllowsIt() {
-        func mode(_ status: PickyBackgroundHostAgentStatus, enabled: Bool = true, env: [String: String] = [:]) -> PickyHostLaunchMode {
-            PickyHostLaunchModePolicy.mode(
-                isRunningUnitTests: false,
+        func mode(_ status: PickyBackgroundHostAgentStatus, enabled: Bool = true, env: [String: String] = [:]) -> PickyHostLifetimeMode {
+            PickyHostLifetimeMode.resolve(
                 environment: env,
-                settingEnabled: enabled,
+                settings: PickyBackgroundHostSettings(enabled: enabled),
                 availability: .available,
-                agentStatus: status
+                agentStatus: status,
+                isRunningUnitTests: false
             )
         }
-        #expect(mode(.enabled) == .background(.launchAgent))
+        #expect(mode(.enabled) == .background)
         // Waking a Host that is not registered registers it.
-        #expect(mode(.notRegistered) == .background(.launchAgent))
+        #expect(mode(.notRegistered) == .background)
         // launchd will not run it yet, so this run keeps a Host of its own.
         #expect(mode(.requiresApproval) == .appChild)
         #expect(mode(.notFound) == .appChild)
         #expect(mode(.enabled, enabled: false) == .appChild)
         #expect(mode(.enabled, enabled: true, env: ["PICKY_BACKGROUND_HOST": "0"]) == .appChild)
-        #expect(mode(.notRegistered, enabled: false, env: ["PICKY_BACKGROUND_HOST": "1"]) == .background(.launchAgent))
+        #expect(mode(.notRegistered, enabled: false, env: ["PICKY_BACKGROUND_HOST": "1"]) == .background)
+        #expect(PickyBackgroundHostStart.resolve(.available) == .launchAgent)
     }
 
     @Test func developmentBuildsAndTheTestHostStayInAppLifetimeUnlessTheVariableAsks() {
-        func mode(_ availability: PickyBackgroundHostAvailability, tests: Bool = false, env: [String: String] = [:]) -> PickyHostLaunchMode {
-            PickyHostLaunchModePolicy.mode(
-                isRunningUnitTests: tests,
+        func mode(_ availability: PickyBackgroundHostAvailability, tests: Bool = false, env: [String: String] = [:]) -> PickyHostLifetimeMode {
+            PickyHostLifetimeMode.resolve(
                 environment: env,
-                settingEnabled: true,
+                settings: PickyBackgroundHostSettings(enabled: true),
                 availability: availability,
-                agentStatus: .enabled
+                agentStatus: .enabled,
+                isRunningUnitTests: tests
             )
         }
+        // A development build shares the support folder with the release: a switch turned on there does not move it.
         #expect(mode(.developmentBuild) == .appChild)
-        #expect(mode(.developmentBuild, env: ["PICKY_BACKGROUND_HOST": "1"]) == .background(.detachedProcess))
+        #expect(mode(.developmentBuild, env: ["PICKY_BACKGROUND_HOST": "1"]) == .background)
+        #expect(PickyBackgroundHostStart.resolve(.developmentBuild) == .detachedProcess)
         #expect(mode(.available, tests: true, env: ["PICKY_BACKGROUND_HOST": "1"]) == .appChild)
     }
 
@@ -222,13 +237,13 @@ struct PickyBackgroundHostControllerTests {
         agent.hostRunning = true
         var saved: [Bool] = []
         let controller = makeController(agent, isEnabled: true, saved: { saved.append($0) })
-        #expect(controller.resolveLaunchMode() == .background(.launchAgent))
+        #expect(controller.resolveLaunchMode() == .background)
         #expect(PickyQuitCommands(backgroundHost: controller).items(requiresRestart: false) == [.quitKeepingBackground, .quitStoppingBackground])
 
         await controller.setEnabled(false)
 
         // stopHost ends with exit 0, so launchd does not start it again while the agent is removed.
-        #expect(agent.events == ["stopHost", "unregister"])
+        #expect(agent.events == ["stopHost", "unregister", "appChild"])
         #expect(!agent.hostRunning)
         #expect(saved == [false])
         #expect(!controller.hostRunsInBackground)
@@ -239,7 +254,7 @@ struct PickyBackgroundHostControllerTests {
     @Test func aFallbackToTheAppsOwnHostEndsTheBackgroundQuitChoices() {
         let agent = FakeHostAgent(status: .enabled)
         let controller = makeController(agent, isEnabled: true)
-        #expect(controller.resolveLaunchMode() == .background(.launchAgent))
+        #expect(controller.resolveLaunchMode() == .background)
         controller.hostFellBackToAppChild()
         #expect(PickyQuitCommands(backgroundHost: controller).items(requiresRestart: false) == [.quit])
     }
@@ -277,8 +292,7 @@ struct PickyBackgroundHostControllerTests {
 
         await controller.restartHost()
 
-        #expect(agent.events == ["stopHost", "start"])
-        #expect(agent.hostRunning)
+        #expect(agent.events == ["stopHost", "attach"])
         #expect(controller.lastError == nil)
     }
 
@@ -406,52 +420,6 @@ struct PickyBackgroundHostControllerTests {
         #expect(agent["StandardOutPath"] as? String == "/dev/null")
         // Only the agent's own copy: the plist is not also a bundle resource.
         #expect(Bundle.main.url(forResource: PickySMAppServiceHostAgent.label, withExtension: "plist") == nil)
-    }
-
-    @Test func theConnectionFileLinkStopsOnlyANodeProcessItNames() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-bg-host-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let link = PickyConnectionFileHostLink(appSupportRoot: root)
-        #expect(!link.isHostRunning)
-        let connectionFile = root.appendingPathComponent("agentd-connection.json")
-        func name(_ process: Process) throws {
-            let info: [String: Any] = ["pid": Int(process.processIdentifier), "port": 1, "token": "t"]
-            try JSONSerialization.data(withJSONObject: info).write(to: connectionFile)
-        }
-
-        // A pid the file names but that is not Node, as after a crash and pid reuse, is left alone.
-        let other = Process()
-        other.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        other.arguments = ["30"]
-        try other.run()
-        defer { if other.isRunning { other.terminate() } }
-        try name(other)
-        #expect(!link.isHostRunning)
-        #expect(await link.stopHost(timeout: 1))
-        #expect(other.isRunning)
-
-        // A stand-in Host: sleep copied under the name node, signed again so the copy may run.
-        let node = root.appendingPathComponent("node")
-        try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: node)
-        let sign = Process()
-        sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-        sign.arguments = ["--force", "--sign", "-", node.path]
-        try sign.run()
-        sign.waitUntilExit()
-        try #require(sign.terminationStatus == 0)
-        let host = Process()
-        host.executableURL = node
-        host.arguments = ["30"]
-        try host.run()
-        defer { if host.isRunning { host.terminate() } }
-        try name(host)
-        #expect(link.isHostRunning)
-
-        #expect(await link.stopHost(timeout: 5))
-        host.waitUntilExit()
-        #expect(host.terminationReason == .uncaughtSignal)
-        #expect(host.terminationStatus == SIGTERM)
     }
 
     private func waitUntil(_ condition: @escaping @MainActor () -> Bool) async throws {

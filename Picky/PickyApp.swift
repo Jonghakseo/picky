@@ -47,7 +47,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private lazy var loginItemController = PickyLoginItemController(settingsStore: settingsStore)
     /// "Keep running after Picky quits": the Host's LaunchAgent and the quit choices it adds.
     private lazy var backgroundHostController = PickyBackgroundHostController(
-        host: PickyConnectionFileHostLink(appSupportRoot: PickyAppSupport.defaultRoot()),
         isEnabled: settingsStore.load().backgroundHost.enabled,
         saveEnabled: { [weak self] enabled in
             // Through the Hub's view model, so the restart requirement sees the change at once.
@@ -135,14 +134,22 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         let settings = settingsStore.load().normalizedPaths()
         // Background mode (docs/host-background-mode.md) takes the running Host's own token, so it is decided here, before
         // any client below reads `token`.
-        let hostLifetime = PickyHostLifetimeMode.resolve(
-            environment: ProcessInfo.processInfo.environment,
-            settings: settings.backgroundHost,
-            isRunningUnitTests: PickyRuntimeEnvironment.isRunningUnitTests
-        )
+        let hostLifetime = backgroundHostController.resolveLaunchMode(settings: settings.backgroundHost)
         return PickyAgentDaemonConfiguration.app(settings: settings).applyingHostLifetime(hostLifetime)
     }()
-    private lazy var daemonLauncher = PickyAgentDaemonLauncher(configuration: daemonConfiguration)
+    private lazy var daemonLauncher: PickyAgentDaemonLauncher = {
+        let launcher = PickyAgentDaemonLauncher(configuration: daemonConfiguration)
+        let backgroundHost = backgroundHostController
+        backgroundHost.connect(launcher)
+        // A token file that cannot be written leaves the launcher in appChild whatever the mode said.
+        if launcher.hostLifetime == .appChild { backgroundHost.hostFellBackToAppChild() }
+        launcher.onContinueAsAppChild = { [weak backgroundHost] in backgroundHost?.hostFellBackToAppChild() }
+        // A release wakes the LaunchAgent's Host; a development build starts its own detached.
+        if backgroundHost.hostStart == .launchAgent {
+            launcher.useLaunchAgent { [weak backgroundHost] in await backgroundHost?.wakeHost() ?? .failed("no controller") }
+        }
+        return launcher
+    }()
     /// Daemon restart/failure state for the HUD status panel and the Hub dashboard card.
     private lazy var daemonHealthStore = PickyDaemonHealthStore(launcher: daemonLauncher)
     private lazy var updaterController: PickyUpdaterController = {

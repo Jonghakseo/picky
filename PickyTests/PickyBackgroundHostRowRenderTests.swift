@@ -14,14 +14,12 @@ import Testing
 @testable import Picky
 
 @MainActor
-private final class StaticHostAgent: PickyBackgroundHostAgentService, PickyBackgroundHostLink {
+private final class StaticHostAgent: PickyBackgroundHostAgentService {
     let status: PickyBackgroundHostAgentStatus
     init(_ status: PickyBackgroundHostAgentStatus) { self.status = status }
     func register() throws {}
     func unregister() throws {}
     func start() async throws {}
-    var isHostRunning: Bool { true }
-    func stopHost(timeout: TimeInterval) async -> Bool { true }
 }
 
 @MainActor
@@ -35,7 +33,6 @@ struct PickyBackgroundHostRowRenderTests {
         let agent = StaticHostAgent(status)
         let controller = PickyBackgroundHostController(
             service: agent,
-            host: agent,
             isEnabled: enabled,
             saveEnabled: { _ in },
             availability: availability,

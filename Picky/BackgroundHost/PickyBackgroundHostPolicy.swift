@@ -51,54 +51,11 @@ enum PickyBackgroundHostAvailability: Equatable {
 enum PickyBackgroundHostStart: Equatable {
     /// launchd runs it from the registered LaunchAgent (release builds).
     case launchAgent
-    /// The app starts it in its own session, detached from the app (development builds).
+    /// The app starts it in its own session, detached from the app (development builds, `PICKY_BACKGROUND_HOST=1`).
     case detachedProcess
-}
 
-/// Which Host a launch of Picky uses (docs/host-background-mode.md, section 8).
-enum PickyHostLaunchMode: Equatable {
-    /// The app starts the Host as its child, and the Host ends with the app.
-    case appChild
-    /// The Host outlives the app; the app attaches to it.
-    case background(PickyBackgroundHostStart)
-
-    var isBackground: Bool {
-        if case .background = self { return true }
-        return false
-    }
-}
-
-enum PickyHostLaunchModePolicy {
-    /// `PICKY_BACKGROUND_HOST=1` or `0` overrides the setting, for development and checks.
-    static let environmentOverrideKey = "PICKY_BACKGROUND_HOST"
-
-    /// The variable's answer, when it is one of the two values it takes; anything else is no override.
-    static func environmentOverride(_ environment: [String: String]) -> Bool? {
-        switch environment[environmentOverrideKey] {
-        case "1": true
-        case "0": false
-        default: nil
-        }
-    }
-
-    static func mode(
-        isRunningUnitTests: Bool,
-        environment: [String: String],
-        settingEnabled: Bool,
-        availability: PickyBackgroundHostAvailability,
-        agentStatus: PickyBackgroundHostAgentStatus
-    ) -> PickyHostLaunchMode {
-        guard !isRunningUnitTests else { return .appChild }
-        // A development build stays in app lifetime unless the variable asks otherwise (decision D6).
-        let wanted = environmentOverride(environment) ?? (settingEnabled && availability == .available)
-        guard wanted else { return .appChild }
-        guard availability == .available else { return .background(.detachedProcess) }
-        switch agentStatus {
-        // Not registered yet: waking the Host registers it, and RunAtLoad starts it.
-        case .enabled, .notRegistered: return .background(.launchAgent)
-        // launchd will not run it until the user allows it, so this run keeps its own Host.
-        case .requiresApproval, .notFound: return .appChild
-        }
+    static func resolve(_ availability: PickyBackgroundHostAvailability) -> Self {
+        availability == .available ? .launchAgent : .detachedProcess
     }
 }
 

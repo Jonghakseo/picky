@@ -36,6 +36,9 @@ enum PickyBackgroundHostError: Error, Equatable {
     /// A Host that does not hold this app's token runs here: another Picky's (a development build's own child Host, for
     /// example). The app never stops it by itself; the user decides.
     case otherHostRunning(PickyHostConnectionRecord)
+    /// launchd did not run the Host: the agent needs the user's approval, `launchctl kickstart` failed, or no Host showed up
+    /// in time. The launcher runs a Host of its own for the rest of this run.
+    case launchAgentUnavailable(String)
 
     var diagnosticsKind: String {
         switch self {
@@ -46,6 +49,7 @@ enum PickyBackgroundHostError: Error, Equatable {
         case .buildMismatchAfterLaunch: "hostBuildMismatch"
         case .otherHostRunning: "otherHostRunning"
         case .portInUse: "portConflict"
+        case .launchAgentUnavailable: "launchAgentUnavailable"
         }
     }
 }
@@ -134,6 +138,8 @@ final class PickyBackgroundHostConnector {
         /// How long after the started Host exited 0 a Host it left the folder to must show itself (its pid file or its
         /// connection file) before the port is taken to be held by something else.
         var holderGrace: TimeInterval = 3
+        /// The same for a Host launchd starts, whose exit the app does not see: from the wake on.
+        var launchAgentHolderGrace: TimeInterval = 10
     }
 
     let appSupportRoot: URL
@@ -151,6 +157,9 @@ final class PickyBackgroundHostConnector {
     private var startingProcessGroup: Int32?
     let hostPort: Int
     private let portIsInUse: (Int) -> Bool
+    /// Release builds (docs/host-background-mode.md, U3): launchd starts the Host from the registered LaunchAgent, and this
+    /// wakes it. Without it the connector starts the Host itself, detached (development builds).
+    var wakeLaunchAgent: (() async -> PickyBackgroundHostWakeResult)?
 
     init(
         appSupportRoot: URL,
@@ -229,6 +238,7 @@ final class PickyBackgroundHostConnector {
         } catch {
             return .failure(.spawnFailed(error.localizedDescription))
         }
+        if let wakeLaunchAgent { return await startThroughLaunchAgent(wakeLaunchAgent, replacedPid: replacedPid) }
         let command = launch()
         let exit = PickySpawnedHostExit()
         let pid: Int32
@@ -252,13 +262,7 @@ final class PickyBackgroundHostConnector {
         let deadline = Date().addingTimeInterval(timing.readinessTimeout)
         var exitedAt: Date?
         while Date() < deadline, !Task.isCancelled {
-            if let record = readRecord(), record.pid != replacedPid, record.token == token, processes.isRunningHost(pid: record.pid),
-               let status = try? await querier.status(endpoint: record.endpoint, token: token) {
-                guard status.lifetime == .background, PickyHostBuildIdentity.matches(appBuildId: appBuildId, hostBuildId: status.buildId) else {
-                    return .failure(.buildMismatchAfterLaunch(hostBuildId: status.buildId))
-                }
-                return .success(PickyBackgroundHostAttachment(record: record, status: status))
-            }
+            if let ready = await startedHost(replacedPid: replacedPid) { return ready }
             // Code 0 is a second Host that found one running and left it: keep looking for that one's file, unless that one is
             // another Picky's (another token), which this app does not wait for.
             if let code = exit.code, code != 0 {
@@ -280,6 +284,52 @@ final class PickyBackgroundHostConnector {
             await sleep(timing.readinessPollInterval)
         }
         return .failure(.notReady(seconds: timing.readinessTimeout))
+    }
+
+    /// The Host this connector started (or woke), once it wrote its connection file and answered.
+    private func startedHost(replacedPid: Int32?) async -> Result<PickyBackgroundHostAttachment, PickyBackgroundHostError>? {
+        guard let record = readRecord(), record.pid != replacedPid, record.token == token, processes.isRunningHost(pid: record.pid),
+              let status = try? await querier.status(endpoint: record.endpoint, token: token) else { return nil }
+        guard status.lifetime == .background, PickyHostBuildIdentity.matches(appBuildId: appBuildId, hostBuildId: status.buildId) else {
+            return .failure(.buildMismatchAfterLaunch(hostBuildId: status.buildId))
+        }
+        return .success(PickyBackgroundHostAttachment(record: record, status: status))
+    }
+
+    /// Wakes the LaunchAgent's Host and waits for it like a Host this connector started. launchd's Host exits 0 beside
+    /// something that is no Host holding the port, which the app cannot see: a port still taken once the grace is over with no
+    /// Host in the pid file is that case.
+    private func startThroughLaunchAgent(
+        _ wake: () async -> PickyBackgroundHostWakeResult,
+        replacedPid: Int32?
+    ) async -> Result<PickyBackgroundHostAttachment, PickyBackgroundHostError> {
+        switch await wake() {
+        case .starting: break
+        case .unavailable(let status): return .failure(.launchAgentUnavailable("agent \(status)"))
+        case .failed(let message): return .failure(.launchAgentUnavailable(message))
+        }
+        pickyBackgroundHostLog("woke the launch agent's host")
+        let since = Date()
+        while Date().timeIntervalSince(since) < timing.readinessTimeout, !Task.isCancelled {
+            if let ready = await startedHost(replacedPid: replacedPid) { return ready }
+            if let record = readRecord(), record.token != token, processes.isRunningHost(pid: record.pid) {
+                return .failure(.otherHostRunning(record))
+            }
+            if Date().timeIntervalSince(since) >= timing.launchAgentHolderGrace, !hostPidFileNamesRunningHost(), portIsInUse(hostPort) {
+                return .failure(.portInUse(port: hostPort))
+            }
+            await sleep(timing.readinessPollInterval)
+        }
+        return .failure(.launchAgentUnavailable("no Host within \(Int(timing.readinessTimeout)) s"))
+    }
+
+    /// Lets go of the attached Host and stops it: `stopHost` with its run id, then signals after the grace. True when this
+    /// app's Host is gone (or none ran).
+    func stopRunningHost() async -> Bool {
+        stopWatching()
+        guard let record = readRecord(), record.token == token, processes.isRunningHost(pid: record.pid) else { return true }
+        await stopper.stop(record)
+        return !processes.isAlive(pid: record.pid)
     }
 
     /// Calls `onLost` once, when the attached Host's process is gone. Replaces an earlier watch.

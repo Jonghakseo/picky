@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The Host's LaunchAgent, registered with SMAppService.agent(plistName:) by
+  PickyBackgroundHostController in release builds when "Keep running after
+  Picky quits" is on. The Copy Files phase "Embed LaunchAgents" puts it in
+  Contents/Library/LaunchAgents. Keys and why: docs/host-background-mode.md,
+  section U3. The label is in Picky's bundle namespace; do not change it.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.jonghakseo.picky.host</string>
+	<key>BundleProgram</key>
+	<string>Contents/Helpers/picky-host</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>AbandonProcessGroup</key>
+	<true/>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PICKY_HOST_LIFETIME</key>
+		<string>background</string>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>/dev/null</string>
+	<key>StandardErrorPath</key>
+	<string>/dev/null</string>
+</dict>
+</plist>

@@ -514,13 +514,27 @@ rm -rf "${step_license_dst}/licenses"
 # Bundle the watchdog alert helper. Kept as a tiny standalone executable so
 # the watchdog can spawn a recovery dialog without depending on the main
 # process (which is unresponsive by definition when the watchdog fires).
+# Helpers are built for the app's deployment target, not the build Mac's
+# macOS: a helper whose minimum macOS is newer than the user's Mac does not
+# run there (the watchdog's recovery dialog would never show, and launchd
+# could not start picky-host).
+HELPER_MIN_OS="$(read_project_setting MACOSX_DEPLOYMENT_TARGET)"
+build_helper() {
+  local src="$1" out="$2"
+  mkdir -p "$(dirname "${out}")"
+  /usr/bin/xcrun swiftc -O -target "arm64-apple-macos${HELPER_MIN_OS}" "${src}" -o "${out}"
+}
+
 WATCHDOG_HELPER_SRC="${ROOT_DIR}/Picky/Watchdog/PickyWatchdogAlertHelper/main.swift"
 if [[ -f "${WATCHDOG_HELPER_SRC}" ]]; then
-  WATCHDOG_HELPER_DIR="${PACKAGED_APP}/Contents/Helpers"
-  mkdir -p "${WATCHDOG_HELPER_DIR}"
-  /usr/bin/xcrun swiftc -O "${WATCHDOG_HELPER_SRC}" \
-    -o "${WATCHDOG_HELPER_DIR}/picky-watchdog-alert"
+  build_helper "${WATCHDOG_HELPER_SRC}" "${PACKAGED_APP}/Contents/Helpers/picky-watchdog-alert"
 fi
+
+# Bundle the Host launcher, the BundleProgram of the background Host's
+# LaunchAgent (Contents/Library/LaunchAgents/com.jonghakseo.picky.host.plist,
+# copied by Xcode). It execs the bundled Node with the Host entry point;
+# docs/host-background-mode.md, section U3.
+build_helper "${ROOT_DIR}/Picky/BackgroundHost/PickyHostLauncher/main.swift" "${PACKAGED_APP}/Contents/Helpers/picky-host"
 
 step_end
 
@@ -623,6 +637,18 @@ else
 fi
 step_end
 
+step_start "codesign_host_launcher"
+# Like cua-driver: the launcher needs none of the app's entitlements. It execs
+# Node, which runs under Node's own signature and JIT entitlements.
+HOST_LAUNCHER_PATH="${PACKAGED_APP}/Contents/Helpers/picky-host"
+HOST_LAUNCHER_CODESIGN_ARGS=(--force --options runtime --identifier "${BUNDLE_ID}.host" --sign "${CODE_SIGN_IDENTITY}")
+if [[ "${CODE_SIGN_IDENTITY}" == "-" ]]; then
+  HOST_LAUNCHER_CODESIGN_ARGS+=(--timestamp=none)
+fi
+/usr/bin/codesign "${HOST_LAUNCHER_CODESIGN_ARGS[@]}" "${HOST_LAUNCHER_PATH}"
+/usr/bin/codesign --verify --strict "${HOST_LAUNCHER_PATH}"
+step_end
+
 step_start "reseal_app_bundle"
 # Re-signing the nested Node and cua-driver binaries changes the outer app resource seal. Refresh
 # only the app bundle signature here (without --deep) so Node keeps its dedicated
@@ -638,6 +664,28 @@ if [[ "${CODE_SIGN_IDENTITY}" == "-" ]]; then
 fi
 /usr/bin/codesign "${APP_SEAL_CODESIGN_ARGS[@]}" "${PACKAGED_APP}"
 /usr/bin/codesign --verify --deep --strict "${PACKAGED_APP}"
+step_end
+
+step_start "check_helper_min_os"
+# Every helper built above must run on the oldest macOS the app supports.
+for helper in picky-watchdog-alert picky-host; do
+  helper_path="${PACKAGED_APP}/Contents/Helpers/${helper}"
+  [[ -f "${helper_path}" ]] || continue
+  helper_min="$(/usr/bin/xcrun vtool -show-build "${helper_path}" 2>/dev/null | /usr/bin/awk '$1 == "minos" { print $2; exit }' || true)"
+  if [[ "${helper_min}" != "${HELPER_MIN_OS}" ]]; then
+    echo "❌ ${helper} needs macOS ${helper_min:-unknown}; the app's deployment target is ${HELPER_MIN_OS}" >&2
+    exit 1
+  fi
+done
+step_end
+
+step_start "check_host_launch_agent"
+# The launcher's dry run needs a Node to name; without the bundled one only the plist is checked.
+if [[ -f "${PACKAGED_APP}/Contents/Resources/agentd-runtime/bin/node" ]]; then
+  "${ROOT_DIR}/scripts/check-host-launch-agent.sh" "${PACKAGED_APP}" --require-program
+else
+  "${ROOT_DIR}/scripts/check-host-launch-agent.sh" "${PACKAGED_APP}"
+fi
 step_end
 
 if [[ "${CREATE_ZIP}" == "1" ]]; then

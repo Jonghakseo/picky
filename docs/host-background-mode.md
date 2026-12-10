@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | U1 | 수명 모드, Host 토큰과 신원, Host 하나만, 이어받기와 데몬 수명(고아 규칙), 실행 환경, 로그, 생명주기 명령 | 구현됨(2026-12) |
 | U2 | 앱 런처의 실행 모드(`appChild`, `background`), 붙기, 상태 표시 | 구현됨(2026-12) |
-| U3 | LaunchAgent 등록과 끄는 길 | 계획 |
+| U3 | LaunchAgent 등록과 끄는 길 | 구현됨(2026-12) |
 | U4 | 실행본 복사(`<app support>/Runtime/<buildId>/`)와 버전 교체(`retireHost idle`) | 계획 |
 | U5 | 앱이 없는 동안의 기능 점검, 잠자기 방지, 기본값 켜기 | 계획 |
 | U6 | Host가 띄우는 원격 게이트웨이 | 계획 |
@@ -104,14 +104,14 @@ fixture는 **버전을 넘어 고정**이다. 다른 `protocolVersion`으로 보
 
 앱의 런처(`Picky/PickyAgentDaemonLauncher.swift`)는 두 모드로 돈다(`PickyHostLifetimeMode`, `Picky/PickyHostLifetime.swift`).
 
-- **모드 고르기.** 환경 변수 `PICKY_BACKGROUND_HOST=1`(켜기)·`0`(끄기)이 한 번의 실행에 한해 앱 설정 `backgroundHost.enabled`(기본 꺼짐, 화면은 U3)보다 앞선다. 단위 테스트 호스트(VM UI 게이트 포함)는 언제나 `appChild`다. U2까지는 아무도 켜지 않으므로 사용자에게 바뀌는 것은 아래 "`appChild`에서 바뀐 것" 뿐이다.
+- **모드 고르기.** 환경 변수 `PICKY_BACKGROUND_HOST=1`(켜기)·`0`(끄기)이 한 번의 실행에 한해 앱 설정 `backgroundHost.enabled`(기본 꺼짐, 화면은 U3)보다 앞선다. 설정은 U3부터 릴리즈 빌드에서만 본다(아래 U3 절). 단위 테스트 호스트(VM UI 게이트 포함)는 언제나 `appChild`다. U2까지는 아무도 켜지 않으므로 사용자에게 바뀌는 것은 아래 "`appChild`에서 바뀐 것" 뿐이다.
 - **`appChild`**: 지금과 같다. Host를 자식으로 띄우고(`PICKY_HOST_LIFETIME=app`, `PICKY_AGENTD_PARENT_PID`, 실행마다 새 토큰), 출력 파이프를 `agentd.*.log`에 쓰고, 앱이 끝날 때 Host를 내린다.
 - **`background`**: 앱이 클라이언트를 하나라도 만들기 전에 `Host/host-token`을 읽는다. 없거나 Host가 쓰지 않을 값(agentd의 `TOKEN_PATTERN`에 맞지 않음)이면 같은 규칙으로 새로 만든다(O_EXCL, 0600). 그래서 이 실행의 모든 클라이언트가 처음부터 Host와 같은 토큰을 쓴다. 그다음 `PickyBackgroundHostConnector`가 정한다.
   - 연결 파일(0600이 아니면 믿지 않음)의 pid가 살아 있고 **그 프로세스가 Host 진입점(`…/host/index.js|ts`)을 실행 중일 때만** Host가 있다고 본다. 인자는 `KERN_PROCARGS2`로 읽으며 agentd의 `isHostProcess`와 같은 규칙이다. 크래시한 Host가 남긴 파일의 pid를 다른 프로그램이 쓰고 있으면 Host가 없는 것이고, 그 프로그램에는 신호를 보내지 않는다.
   - 토큰이 다르면 다른 Picky의 Host다(예: 개발 빌드가 띄운 app 모드 Host). **멈추지 않고** 아래 실패 상태로 끝난다.
   - `hostStatus`가 `background`이고 빌드가 같으면 붙는다(`hostEndpoint`를 내면 기존 `PickyHostClient`와 세션 연결이 그대로 따라온다).
   - `app` 모드 Host이거나 빌드가 다르면 `stopHost { runId }`로 멈추고 새로 띄운다. **U4 전까지의 임시 처리다**(계약 8절). 응답이 없으면 5초 뒤 SIGTERM, 다시 2초 뒤 SIGKILL을 보낸다. 앱이 끝나면서 기다림이 취소되면 신호로 넘어가지 않고 기다림만 그만둔다(Host가 자기 종료 절차를 끝내게).
-  - Host가 없으면 개발용 분리 실행으로 띄운다(`PickyDetachedHostSpawner`): `posix_spawn`의 `SETSID`와 `CLOEXEC_DEFAULT`, 표준 입력은 `/dev/null`, 표준 출력과 오류는 `Logs/agentd.stdout.log`·`agentd.stderr.log`에 덧붙임(Host가 자기 로그로 돌리기 전에 쓰는 줄, 예를 들어 Node가 너무 오래됐다는 줄도 남게), `PICKY_HOST_LIFETIME=background`, 앱 PID 없음. 앱이 도는 동안은 앱이 거두고, 앱이 끝나면 launchd가 거둔다. 그 Host가 연결 파일을 쓰고 `hostStatus`에 답할 때까지(최대 45초) 기다린다. 띄운 Host가 0으로 끝났는데 3초 안에 `Host/host.pid`나 연결 파일로 다른 Host가 보이지 않으면, 포트를 Host 아닌 프로그램이 쥔 것이다. 그때는 기다리지 않고 포트 충돌로 분류한다(재시작 한도 뒤 지금의 포트 충돌 안내). U3가 이 자리를 LaunchAgent 깨우기로 바꾼다.
+  - Host가 없으면 개발용 분리 실행으로 띄운다(`PickyDetachedHostSpawner`): `posix_spawn`의 `SETSID`와 `CLOEXEC_DEFAULT`, 표준 입력은 `/dev/null`, 표준 출력과 오류는 `Logs/agentd.stdout.log`·`agentd.stderr.log`에 덧붙임(Host가 자기 로그로 돌리기 전에 쓰는 줄, 예를 들어 Node가 너무 오래됐다는 줄도 남게), `PICKY_HOST_LIFETIME=background`, 앱 PID 없음. 앱이 도는 동안은 앱이 거두고, 앱이 끝나면 launchd가 거둔다. 그 Host가 연결 파일을 쓰고 `hostStatus`에 답할 때까지(최대 45초) 기다린다. 띄운 Host가 0으로 끝났는데 3초 안에 `Host/host.pid`나 연결 파일로 다른 Host가 보이지 않으면, 포트를 Host 아닌 프로그램이 쥔 것이다. 그때는 기다리지 않고 포트 충돌로 분류한다(재시작 한도 뒤 지금의 포트 충돌 안내). 릴리즈 빌드는 이 자리에서 LaunchAgent를 깨운다(아래 U3 절).
   - 붙은 뒤에는 Host 프로세스를 1초마다 본다. 사라지면 기존 재시작 백오프를 거쳐 위 판단을 처음부터 다시 한다. `/host` 연결이 끊기면 `PickyHostClient`가 지금처럼 다시 붙는다.
   - 앱 종료(`applicationWillTerminate`)는 Host를 내리지 않는다. Sparkle 업데이트 직전(`willRelaunchApplication`)에는 토큰이 이 앱의 것이고 프로세스가 Host일 때만 SIGTERM을 보내고 끝나기를 기다린다(5초 뒤 SIGKILL). 막 띄워 아직 연결 파일이 없는 Host는 띄운 프로세스의 그룹 전체에 같은 신호를 보낸다. Host는 SIGTERM에 `stopHost`와 같은 종료 절차를 밟고 0으로 끝난다. 메인 액터를 막고 있는 자리라 WebSocket 답을 기다릴 수 없어 신호를 쓴다. U4가 이 자리를 바꾼다.
   - 앱은 `agentd.*.log`를 쓰지 않는다(Host가 쓴다). "로그 보기"는 같은 파일을 연다. Node가 너무 오래됐다는 줄이나 포트 충돌은 Host가 쓴 stderr 로그에서 이번 실행이 더한 부분만 읽어 지금과 같은 실패로 분류한다. OSC 52 클립보드 가로채기는 background에는 없다(U5).
@@ -146,12 +146,82 @@ primary의 실행 환경은 두 곳이 만든다. 앱이 띄우는 Host에는 Sw
 ### U2에서 남긴 것
 
 - U4 전까지 `background` 앱은 빌드가 다른 background Host를 묻지 않고 멈춘다. 개발 빌드를 `PICKY_BACKGROUND_HOST=1`로 켜면 릴리즈 Host의 작업이 끊길 수 있다. 빌드가 다른 `background` 앱 둘이 함께 열려 있으면 서로의 Host를 바꿔 띄운다.
-- `background` 앱은 붙어 있던 Host가 사라진 이유를 모른다. 다른 곳에서 `stopHost`로 멈춰도 다시 띄운다. U3가 끄는 길("백그라운드 작업까지 종료" 등)을 만들 때는 런처를 먼저 멈춰야 한다.
+- `background` 앱은 붙어 있던 Host가 사라진 이유를 모른다. 다른 곳에서 `stopHost`로 멈춰도 다시 띄운다. U3의 끄는 길은 런처를 먼저 놓는다(`stopBackgroundHost`).
 - 그 Host를 띄운 `background` 앱이 아직 열려 있으면, 사용자가 멈춘 뒤 그 앱이 다시 띄운다. 그러면 이 앱은 다시 같은 실패를 보인다. 두 앱이 함께 열려 있을 때의 정리는 U3의 끄는 길과 U4의 교체가 정한다.
 - 확인한 뒤 그 Host를 멈추고 다시 띄우는 동안 상태는 `시작 중`이라 상태 패널에 따로 진행 표시가 없다.
 - 사용자가 `kill`로 Host나 primary에 SIGTERM을 보내도 종료 코드가 0이라 `appChild` 앱은 "멈췄어요"를 보이고 다시 시도를 기다린다.
 - 이 앱의 토큰을 가진 Host가 살아 있는데 `hostStatus`에 답하지 않으면 멈추지 않고(빌드를 모른다) 결국 재시작 한도 뒤 실패로 끝난다.
 - Host 진입점 판별 규칙이 Swift와 agentd에 따로 있다. U3·U4에서 Host 진입점 경로가 바뀌면 두 곳을 함께 고친다.
+
+## LaunchAgent와 끄는 길 (U3)
+
+릴리즈 빌드에서 "Picky를 종료해도 계속 실행"(`backgroundHost.enabled`, 기본 꺼짐, 결정 D6)이 켜져 있으면 Host는 launchd가 띄운다. 앱은 `SMAppService.agent(plistName:)`로 등록만 하고, Host가 없을 때 깨운다.
+
+### 번들에 들어가는 것
+
+| 위치 | 무엇 | 누가 넣나 |
+|---|---|---|
+| `Contents/Library/LaunchAgents/com.jonghakseo.picky.host.plist` | LaunchAgent plist. 원본은 `Picky/BackgroundHost/com.jonghakseo.picky.host.plist` | Xcode의 Copy Files 단계 "Embed LaunchAgents"(동기화 그룹의 build phase 예외로 Resources에는 들어가지 않는다). 모든 빌드에 있다 |
+| `Contents/Helpers/picky-host` | `BundleProgram`. `PICKY_NODE_PATH`나 번들의 Node(`Resources/agentd-runtime/bin/node`)로 `Resources/agentd/dist/host/index.js`를 `execv`한다. 원본은 `Picky/BackgroundHost/PickyHostLauncher/main.swift` | `scripts/package-signed-app.sh`가 앱의 배포 대상(`MACOSX_DEPLOYMENT_TARGET`)으로 `swiftc -target` 빌드하고, 앱 권한 없이 hardened runtime으로 따로 서명한다(cua-driver와 같은 방식). Xcode 빌드에는 없다 |
+
+plist의 키와 이유:
+
+| 키 | 값 | 이유 |
+|---|---|---|
+| `Label` | `com.jonghakseo.picky.host` | 번들 ID 네임스페이스. 바꾸면 설치된 등록과 어긋난다 |
+| `BundleProgram` | `Contents/Helpers/picky-host` | 번들 안 상대 경로. U4가 이 진입점이 `Runtime/current`를 실행하도록 바꾼다 |
+| `RunAtLoad` | `true` | 등록하는 순간 Host가 뜬다 |
+| `KeepAlive` | `{SuccessfulExit: false}` | 종료 코드 0(`stopHost`, 두 번째 Host, 고칠 수 없는 설치 문제)은 다시 띄우지 않고, 그 밖(오류, `retireHost`의 75)은 다시 띄운다 |
+| `AbandonProcessGroup` | `true` | Host가 끝나도 launchd가 데몬들을 함께 죽이지 않는다(계약 4절) |
+| `ProcessType` | `Interactive` | `Background`는 CPU·IO가 조여져 Pickle 작업이 느려진다 |
+| `EnvironmentVariables.PICKY_HOST_LIFETIME` | `background` | 진입점도 같은 값을 넣는다 |
+| `StandardOutPath`, `StandardErrorPath` | `/dev/null` | Host가 로그를 직접 쓴다(계약 6절) |
+
+진입점은 셸 스크립트가 아니라 작은 Mach-O다. `Contents/Helpers`의 스크립트는 서명이 확장 속성에 들어가 zip·공증에서 깨지기 쉽고, launchd가 실행 권한과 서명을 그대로 볼 수 있어야 하기 때문이다. `execv`라서 launchd가 보는 프로세스와 종료 코드는 Node(Host) 자신이다. PATH의 Node는 찾지 않는다: 버전이 다른 Node는 Host의 버전 검사에서 종료 코드 2로 끝나 KeepAlive가 계속 되살린다. Node나 Host 진입점이 없으면 `<지원 폴더>/Logs/agentd.stderr.log`에 한 줄을 남기고 **0으로** 끝난다: 다시 띄워도 고쳐지지 않으니 launchd가 10초마다 되살리지 않게 한다. 앱은 Host가 답하지 않는 것을 보고(최대 45초) 그 실행에서는 자기 자식 Host를 쓴다.
+
+검사: `scripts/check-host-launch-agent.sh <Picky.app> [--require-program]`가 plist의 키와 값, 그리고(`--require-program`) 진입점의 실행 권한·서명·최소 macOS(앱의 `LSMinimumSystemVersion` 이하)·`PICKY_HOST_LAUNCHER_DRY_RUN=1`로 본 실행 대상을 확인한다. 패키징 스크립트가 서명 뒤에 이 검사를 돌린다. `PickyBackgroundHostControllerTests.theAppBundleCarriesTheLaunchAgentPlist`는 Xcode 빌드 산출물의 plist를 읽는다.
+
+설정 파일에는 사용자가 스위치를 직접 바꿨을 때만 `"backgroundHost": { "enabled": Bool, "userChose": true }`를 쓴다(`PickyBackgroundHostSettings`). 고른 적이 없으면 값이 없고(`{}`) 빌드 기본값(지금은 꺼짐)을 따른다. `userChose` 없는 `enabled: false`는 고른 적 없음으로 읽으므로, 기본값을 켜는 빌드(U5)에서도 이 단위에서 스위치를 끈 사용자는 꺼진 채로 남는다.
+
+### 누가 무엇을 정하나
+
+모두 `Picky/BackgroundHost/`에 있다.
+
+- `PickyBackgroundHostAvailability`: 등록해도 되는 Picky인가. 번들 ID가 `com.jonghakseo.picky`이고, `PICKY_AGENTD_ROOT`가 없고, 번들에 `picky-host`가 있을 때만 `available`. 개발 빌드(`com.jonghakseo.picky.dev`, `com.jonghakseo.n`, Xcode 빌드, 외부 agentd)는 등록하지 않고 macOS에 상태를 묻지도 않는다. 설정 화면의 스위치도 숨는다. 스위치는 앱이 시작할 때 런처의 모드를 정한 뒤(`resolveLaunchMode()`, `isWiredToLauncher`)에만 보인다.
+- `PickyHostLifetimeMode.resolve`(U2의 모드 판단에 합쳤다): 이번 실행의 Host 수명. 단위 테스트 호스트(VM UI 게이트 포함)는 언제나 `appChild`. `PICKY_BACKGROUND_HOST=1`/`0`이 설정보다 앞선다. 설정은 등록해도 되는 Picky에서만 본다: 개발 빌드는 릴리즈와 지원 폴더와 `settings.json`을 함께 쓰므로, 릴리즈에서 켠 스위치가 개발 빌드를 background로 만들지 않는다(D6). 개발 빌드가 `1`로 켜면 U2의 분리 실행을 쓴다(`PickyBackgroundHostStart.detachedProcess`). 릴리즈는 설정이 켜져 있고 등록 상태가 `enabled`나 `notRegistered`면 `background`이고 Host가 없으면 LaunchAgent를 깨운다(`launchAgent`). `requiresApproval`·`notFound`면 launchd가 돌려 주지 않으니 그 실행은 `appChild`.
+- `PickyBackgroundHostWakeAction`: `background(.launchAgent)`에서 Host가 없을 때. `notRegistered` → 등록(RunAtLoad로 바로 뜸). `enabled` → `launchctl kickstart gui/<uid>/com.jonghakseo.picky.host`. 등록된 job이 돌지 않는 경우는 `stopHost`나 두 번째 Host의 종료 코드 0(KeepAlive가 다시 띄우지 않음), launchd가 포기한 크래시 반복이다. SMAppService에는 load된 job을 시작하는 API가 없고, 해제 후 재등록은 macOS의 "백그라운드 항목 추가됨" 알림을 다시 띄우므로 kickstart를 쓴다. kickstart는 돌고 있는 job에는 아무것도 하지 않는다. `requiresApproval`·`notFound` → 깨우지 않고 앱이 그 실행에서 자식 Host를 쓴다. kickstart의 종료 코드가 0이 아니면(macOS는 enabled라고 하지만 launchd가 job을 load하지 않은 경우 등) 실패로 돌려준다. 런처가 자식 Host로 물러나면 `hostFellBackToAppChild()`로 종료 선택지도 하나로 돌아간다.
+- `PickyBackgroundHostController`: 위 판단을 macOS(`PickySMAppServiceHostAgent`)와 런처(`PickyBackgroundHostLink`, `PickyAgentDaemonLauncher`)에 적용한다. 테스트는 두 프로토콜을 가짜로 바꾼다.
+- 런처와 연결(`PickyApp.daemonLauncher`): 릴리즈의 `background`면 `PickyBackgroundHostConnector`의 "Host 없음 → 분리 실행" 자리에서 `wakeHost()`를 부른다(`useLaunchAgent`). 그다음은 분리 실행과 같이 연결 파일과 `hostStatus`를 기다린다. 깨우기가 `.unavailable`이나 `.failed`로 끝나거나 45초 안에 Host가 답하지 않으면 `launchAgentUnavailable`이고, 런처는 그 실행의 남은 동안 앱 자식 Host로 물러난다(`continueAsAppChild`: 수명을 `appChild`로 바꾸고, 이미 모든 클라이언트가 쥔 `host-token` 값을 그대로 넘긴다). 그러면 종료 선택지도 하나로 돌아간다.
+
+### 끄고 켜는 길
+
+| 행동 | 결과 |
+|---|---|
+| 설정 > 일반 "Picky를 종료해도 계속 실행" 켜기 | 바로 등록한다(macOS 알림·승인이 스위치 옆에서 나온다). 이번 실행의 Host는 앱 자식 그대로라 일하던 것이 끊기지 않고, 다음 시작부터 launchd Host를 쓴다. 그때까지 종료 버튼이 **재시작**이 되고(`PickyRestartRequirement`의 `backgroundHostTurnedOn`), 행은 "다음에 Picky를 시작할 때부터 적용돼요"를 보인다. 재시작이 필요한지는 설정값이 아니라 이번 실행의 실제 상태로 정한다(`PickyBackgroundHostRestartPolicy`): 스위치가 켜져 있고, macOS가 agent를 돌려 줄 수 있고(승인 대기는 재시작해도 그대로라 뺀다), 이번 실행의 Host가 앱 자식일 때다. 그래서 껐다 다시 켰을 때와 앱 자식으로 물러난 실행에서도 **재시작**이 나온다. 등록 시 RunAtLoad로 뜬 Host는 이미 Host가 있으니 종료 코드 0으로 끝난다(계약 3절) |
+| 끄기 | 이번 실행의 Host가 백그라운드면 확인 뒤 **런처를 먼저 놓고**(U2 런처는 1초마다 Host를 보다 사라지면 다시 띄운다), 등록을 해제한 다음 `stopHost { runId }`를 보내 끝나기를 기다린다(`PickyRunningHostStopper`: 5초 뒤 SIGTERM, 다시 2초 뒤 SIGKILL). 해제를 느린 멈춤보다 먼저 하므로, 그사이 Picky가 끝나도 launchd가 사용자가 끈 Host를 다음 로그인에 띄우지 않는다. 그다음 런처는 그 실행의 남은 동안 앱 자식 Host를 띄운다(`continueAsAppChild`). Host가 멈추지 않으면 행에 "백그라운드 작업을 멈추지 못했어요"를 따로 보인다(등록 오류 문구와 섞지 않는다) |
+| 백그라운드 작업 다시 시작 | 확인 뒤 같은 순서로 멈추고 런처를 다시 시작한다. Host가 없으니 런처가 LaunchAgent를 깨운다(대개 kickstart). Pi 폴더처럼 Host·primary가 시작할 때만 읽는 설정을 반영한다(계약 5절) |
+| 메뉴 막대·Hub 사이드바의 종료 | 이번 실행의 Host가 백그라운드면 둘로 나뉜다. "Picky 종료"는 Host를 남기고, "백그라운드 작업까지 종료"는 런처를 놓고 `stopHost` 뒤 종료한다. Host가 멈추지 않으면 Picky를 닫지 않고 그렇다고 알린다. 끄기·다시 시작·이 종료가 Host를 멈추는 동안(수 초)은 메뉴 막대와 사이드바의 종료 항목이 꺼진다. 다시 시작 도중의 종료가 launchd가 막 다시 띄운 Host를 남기지 않게 하려는 것이다. 재시작이 필요하면 그 사이에 **재시작**이 더해지고, 재시작은 Host를 먼저 내린 뒤 다시 연다(설정 화면 위쪽의 재시작 안내도 같은 길). "Picky 종료"는 재시작이 필요할 때도 남는다(계약 5절: 백그라운드 Host를 자동으로 내리지 않는다) |
+| 앱 시작 때 설정이 꺼져 있는데 등록이 남아 있음 | 해제한다(`applyLaunchPolicy`). 사용자가 끈 Host를 launchd가 띄우지 않게. `PICKY_BACKGROUND_HOST`가 있으면 그 실행만 정하고 등록은 건드리지 않는다 |
+| 시스템 설정 > 로그인 항목에서 Picky를 끔 | 상태가 `requiresApproval`이 되고, 다음 실행은 앱 자식 Host. 행이 이유와 **로그인 항목 열기**를 보인다 |
+
+**launchd가 띄우는 중이거나 다시 띄울 Host.** 멈출 때(`PickyBackgroundHostConnector.stopRunningHost`) 연결 파일에 Host가 없어도, LaunchAgent를 쓰는 실행이면 두 경우를 더 본다. 막 깨워 아직 연결 파일을 쓰지 않은 Host는 `Host/host.pid`로 찾아 SIGTERM을 보낸다(Host가 `stopHost`와 같이 처리하고 0으로 끝나 launchd가 다시 띄우지 않는다). Host가 아예 없으면(크래시 직후) launchd가 KeepAlive로 다시 띄울 수 있으므로 throttle(10초)을 넘는 11초 동안 나타나는 Host를 기다렸다가 멈춘다. 업데이트 직전의 정지도 `host.pid`만 있는 Host를 멈춘다.
+
+Sparkle 업데이트 직전은 U2의 `stopHostAndWaitForExit`(SIGTERM, 종료 코드 0이라 launchd가 다시 띄우지 않음) 그대로다. 새 앱이 켜지면 Host가 없으니 LaunchAgent를 깨운다. U4가 이 자리를 교체로 바꾼다.
+
+### 포트를 Host가 아닌 프로그램이 쥐었을 때
+
+background Host는 종료 코드 0으로 끝나고(U1), launchd는 다시 띄우지 않는다. 그대로 둔다: 다른 프로그램이 포트를 놓을 때까지 10초마다 되살려도 같은 결과이고, 그동안 로그만 쌓인다. 앱 쪽에서는 이렇게 보인다. 깨운 뒤 10초(`launchAgentHolderGrace`)가 지나도 `Host/host.pid`에 살아 있는 Host가 없고 포트가 막혀 있으면 포트 충돌(`portInUse`)로 분류하고, 재시작 백오프 끝에 지금의 포트 충돌 안내(포트를 쥔 앱 이름과 **다시 시도**)가 나온다. 다시 시도는 다시 깨운다. 앱이 꺼져 있는 동안에는 아무도 다시 띄우지 않으므로, 그동안 Pickle과 예약 작업의 Picky 쪽 실행은 멈춰 있다. 다음에 앱을 열면 다시 깨운다.
+
+### Host 진입점 판별
+
+launchd가 `picky-host`를 실행하면 `execv`로 같은 PID가 `node …/Resources/agentd/dist/host/index.js`가 된다. U2의 Swift `isHostEntry`(인자에 `/host/index.js`)와 agentd의 `isHostProcess`(`ps` 명령줄)가 그대로 Host로 알아본다. 가짜 번들에서 런처를 실행해 `ps -o command=`가 `…/bin/node …/agentd/dist/host/index.js`로 바뀌고 agentd의 `HOST_ENTRY`에 맞는 것을 확인했다(번들 경로의 Host 진입점은 `PickyHostProcessIdentityTests`가 이미 다룬다). 두 규칙은 고치지 않았다.
+
+### U3에서 확인하지 못한 것
+
+- 이 Mac에서는 실제 등록을 하지 않았다(계약 9절). 런처와의 연결은 가짜 launchd·가짜 Host로만 확인했다. macOS 26+의 백그라운드 항목 알림·승인 흐름, `launchctl kickstart`가 SMAppService로 등록된 job에 듣는지, launchd가 띄운 Host와 그 데몬이 받는 파일 접근 권한(TCC의 책임 프로세스가 앱인지 Node인지, 문서·데스크톱 폴더 접근)은 VM(`scripts/vm-ui-gate/`)에서 확인해야 한다.
+- 시스템 설정 > 로그인 항목에 보이는 이름과 아이콘.
+- 실행 중인 job에 `unregister()`를 했을 때 launchd가 Host에 SIGTERM을 보내는지. 끄기는 `stopHost`를 먼저 하므로 영향이 없지만, 시작 때 설정이 꺼져 있는데 등록이 남은 경우(`applyLaunchPolicy`)에는 돌던 Host가 확인 없이 끝날 수 있다.
+- `stopHost`가 5초 안에 끝나지 않아 SIGKILL로 넘어가면 launchd는 비정상 종료로 보고 Host를 다시 띄운다. "백그라운드 작업까지 종료"와 끄기에서 그런 Host는 앱이 닫힌 뒤에도 남을 수 있다(끄기는 이어서 등록을 해제하므로 해제가 그 Host를 끝내는지에 달렸다).
 
 ## 검증
 

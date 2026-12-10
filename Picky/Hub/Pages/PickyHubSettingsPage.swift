@@ -10,6 +10,8 @@ struct PickyHubSettingsPage: View {
     let dependencies: PickyHubDependencies
     @ObservedObject private var settingsViewModel: PickySettingsViewModel
     @ObservedObject private var permissions: PickyPermissionMonitor
+    /// The restart notice also follows this run's background Host state, not only the settings.
+    @ObservedObject private var backgroundHost: PickyBackgroundHostController
     @EnvironmentObject private var modalHost: PickyHubModalHost
     @State private var statisticsResetState: PickyHubStatisticsResetState = .idle
     @State private var settingsNavigationState = PickyHubSettingsNavigationState()
@@ -29,6 +31,7 @@ struct PickyHubSettingsPage: View {
         self.dependencies = dependencies
         _settingsViewModel = ObservedObject(wrappedValue: dependencies.settingsViewModel)
         _permissions = ObservedObject(wrappedValue: dependencies.permissions)
+        _backgroundHost = ObservedObject(wrappedValue: dependencies.backgroundHost)
     }
 
     var body: some View {
@@ -50,7 +53,7 @@ struct PickyHubSettingsPage: View {
                                         tone: .warning,
                                         message: L10n.t("hub.settings.restart.message"),
                                         actionTitle: "hub.settings.restart.action",
-                                        action: { PickyRelauncher.relaunchAndTerminate() }
+                                        action: { PickyQuitCommands(backgroundHost: dependencies.backgroundHost).perform(.restart) }
                                     )
                                     .padding(.bottom, PickyHubTheme.Spacing.field)
                                 }
@@ -173,6 +176,7 @@ struct PickyHubSettingsPage: View {
                 fontScaleStore: dependencies.fontScaleStore,
                 updaterController: dependencies.updaterController,
                 loginItemController: dependencies.loginItemController,
+                backgroundHost: dependencies.backgroundHost,
                 settingsStore: dependencies.settingsStore
             )
         case .agents:
@@ -580,6 +584,7 @@ private struct PickyHubGeneralControls: View {
     @ObservedObject var fontScaleStore: PickyAppFontScaleStore
     @ObservedObject var updaterController: PickyUpdaterController
     let loginItemController: PickyLoginItemController?
+    let backgroundHost: PickyBackgroundHostController
     let settingsStore: PickySettingsStore
 
     var body: some View {
@@ -605,6 +610,7 @@ private struct PickyHubGeneralControls: View {
                 if let loginItemController {
                     PickyHubLoginItemRow(controller: loginItemController)
                 }
+                PickyHubBackgroundHostRow(controller: backgroundHost)
                 PickyHubSettingsRow(title: "hub.settings.appearance") {
                     PickyHubMenuPicker(
                         title: menuTitle("hub.settings.appearance"),

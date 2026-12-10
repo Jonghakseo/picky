@@ -17,6 +17,7 @@ struct PickyAppliedRestartSettingsSnapshot: Equatable {
 struct PickyRestartRequirement: Equatable {
     enum Reason: Equatable {
         case piCodingAgentDir(desiredPath: String, appliedPath: String)
+        case backgroundHostTurnedOn
     }
 
     var reasons: [Reason]
@@ -66,7 +67,6 @@ enum PickyRestartRequirementDetector {
                 appliedPath: snapshot.piCodingAgentDirPath
             ))
         }
-
         return PickyRestartRequirement(reasons: reasons)
     }
 
@@ -84,8 +84,15 @@ enum PickyRestartSettingsSnapshotStore {
         appliedSnapshot = PickyRestartRequirementDetector.snapshot(from: settings)
     }
 
+    /// Whether a restart would move this run's Host to launchd. The settings alone cannot tell: the run may have fallen back
+    /// to an app-child Host, or the switch may have been turned off and on again. The app sets it to its
+    /// `PickyBackgroundHostController.needsRestartToRunInBackground`.
+    static var backgroundHostNeedsRestart: () -> Bool = { false }
+
     static func requirement(for settings: PickySettings) -> PickyRestartRequirement {
         let snapshot = appliedSnapshot ?? PickyRestartRequirementDetector.snapshot(from: settings)
-        return PickyRestartRequirementDetector.requirement(for: settings, applied: snapshot)
+        var requirement = PickyRestartRequirementDetector.requirement(for: settings, applied: snapshot)
+        if backgroundHostNeedsRestart() { requirement.reasons.append(.backgroundHostTurnedOn) }
+        return requirement
     }
 }

@@ -21,6 +21,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     private let settingsViewModel: PickySettingsViewModel
     private let navigator: PickyHubNavigator
     private let modalHost: PickyHubModalHost
+    private let quitCommands: PickyQuitCommands
     private let contextMenu = NSMenu()
     /// New inbox items and unread meeting notes, drawn together as one badge on the icon.
     private var newInboxCount = 0
@@ -36,6 +37,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         settingsViewModel: PickySettingsViewModel,
         navigator: PickyHubNavigator,
         modalHost: PickyHubModalHost,
+        quitCommands: PickyQuitCommands,
         inbox: PickyInboxStore,
         meetings: PickyMeetingStore
     ) {
@@ -45,8 +47,11 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         self.settingsViewModel = settingsViewModel
         self.navigator = navigator
         self.modalHost = modalHost
+        self.quitCommands = quitCommands
         super.init()
         contextMenu.delegate = self
+        // Items keep the enabled state they are built with (the quit choices wait while the background Host stops).
+        contextMenu.autoenablesItems = false
         createStatusItem()
         themeCancellable = NotificationCenter.default.publisher(for: .pickyThemeDidChange)
             .sink { [weak self] _ in
@@ -190,13 +195,15 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         contextMenu.addItem(.separator())
 
         let requiresRestart = PickyRestartSettingsSnapshotStore.requirement(for: settingsViewModel.settings).isRequired
-        let quit = NSMenuItem(
-            title: L10n.t(requiresRestart ? "common.restart" : "common.quit"),
-            action: requiresRestart ? #selector(relaunch) : #selector(quit),
-            keyEquivalent: "q"
-        )
-        quit.target = self
-        contextMenu.addItem(quit)
+        // While the Host runs in the background, quitting offers to leave it running or stop it too.
+        for (index, item) in quitCommands.items(requiresRestart: requiresRestart).enumerated() {
+            let menuItem = NSMenuItem(title: L10n.t(item.titleKey), action: #selector(performQuitItem(_:)), keyEquivalent: index == 0 ? "q" : "")
+            menuItem.target = self
+            menuItem.representedObject = item.rawValue
+            // Stopping or restarting the background Host takes a few seconds; the quit choices wait for it.
+            menuItem.isEnabled = !quitCommands.isBusy
+            contextMenu.addItem(menuItem)
+        }
     }
 
     private var dockDisplayID: CGDirectDisplayID? {
@@ -229,9 +236,10 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         }
     }
 
-    @objc private func quit() { NSApp.terminate(nil) }
-
-    @objc private func relaunch() { PickyRelauncher.relaunchAndTerminate() }
+    @objc private func performQuitItem(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let item = PickyQuitMenuItem(rawValue: raw) else { return }
+        quitCommands.perform(item)
+    }
 
     // MARK: - Icon
 

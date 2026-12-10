@@ -178,6 +178,8 @@ private struct Harness {
         timing.exitPollInterval = 0.01
         timing.watchInterval = 0.01
         timing.holderGrace = 0.05
+        timing.launchAgentHolderGrace = 0.05
+        timing.launchAgentRespawnWait = 0.3
         let port = port
         let connector = PickyBackgroundHostConnector(
             appSupportRoot: fixture.root,
@@ -221,12 +223,12 @@ struct PickyHostLifetimeModeTests {
     @Test func theEnvironmentSwitchDecidesOverTheSetting() {
         let on = PickyBackgroundHostSettings(enabled: true)
         let off = PickyBackgroundHostSettings.defaults
-        #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: off, isRunningUnitTests: false) == .appChild)
-        #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: on, isRunningUnitTests: false) == .background)
-        #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "1"], settings: off, isRunningUnitTests: false) == .background)
-        #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "0"], settings: on, isRunningUnitTests: false) == .appChild)
+        #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: off, availability: .available, agentStatus: .enabled, isRunningUnitTests: false) == .appChild)
+        #expect(PickyHostLifetimeMode.resolve(environment: [:], settings: on, availability: .available, agentStatus: .enabled, isRunningUnitTests: false) == .background)
+        #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "1"], settings: off, availability: .available, agentStatus: .enabled, isRunningUnitTests: false) == .background)
+        #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "0"], settings: on, availability: .available, agentStatus: .enabled, isRunningUnitTests: false) == .appChild)
         // The unit test host never leaves a Host running, whatever the switches say.
-        #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "1"], settings: on, isRunningUnitTests: true) == .appChild)
+        #expect(PickyHostLifetimeMode.resolve(environment: ["PICKY_BACKGROUND_HOST": "1"], settings: on, availability: .available, agentStatus: .enabled, isRunningUnitTests: true) == .appChild)
     }
 
     @Test func theSettingIsOffInOlderFilesAndRoundTrips() throws {
@@ -910,4 +912,129 @@ struct PickyHostProcessIdentityTests {
 
 private extension PickyDaemonLifecycleState {
     var isFailedToStart: Bool { if case .failedToStart = self { true } else { false } }
+}
+
+// MARK: - Release builds: the LaunchAgent starts the Host (U3)
+
+@MainActor
+struct PickyLaunchAgentHostLauncherTests {
+    @Test func aReleaseWakesTheLaunchAgentInsteadOfStartingTheHostItself() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        var wakes = 0
+        harness.launcher.useLaunchAgent { [processes = harness.processes, querier = harness.querier] in
+            wakes += 1
+            // launchd's Host comes up and writes its file.
+            processes.alive.insert(8100)
+            querier.statuses[19100] = fixture.status(pid: 8100)
+            try? fixture.writeRecord(pid: 8100, port: 19100)
+            return .starting
+        }
+
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+        #expect(wakes == 1)
+        #expect(harness.spawner.spawns.isEmpty)
+        #expect(harness.runner.launches == 0)
+        #expect(harness.launcher.hostEndpoint == PickyHostEndpoint(port: 19100))
+    }
+
+    @Test func whenLaunchdWillNotRunTheHostThisRunStartsItsOwnChild() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        var fellBack = 0
+        harness.launcher.onContinueAsAppChild = { fellBack += 1 }
+        harness.launcher.useLaunchAgent { .unavailable(.requiresApproval) }
+
+        harness.launcher.start()
+        try await waitUntil { harness.runner.launches == 1 }
+        #expect(fellBack == 1)
+        #expect(harness.spawner.spawns.isEmpty)
+        #expect(harness.launcher.hostLifetime == .appChild)
+        // The app's own Host ends with the app and keeps this run's token, which every client already holds.
+        #expect(harness.launcher.configuration.environment["PICKY_HOST_LIFETIME"] == "app")
+        #expect(harness.launcher.configuration.environment["PICKY_AGENTD_PARENT_PID"] != nil)
+        #expect(harness.launcher.configuration.token == fixture.token)
+    }
+
+    @Test func aPortHeldByAnotherProgramWhileLaunchdStartsTheHostIsAPortConflict() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture, maxRestartAttempts: 0)
+        harness.port.inUse = true
+        // launchd's Host found the port taken and exited 0: no file, no pid file.
+        harness.launcher.useLaunchAgent { .starting }
+
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.terminalFailure != nil }
+        #expect(harness.launcher.terminalFailure?.cause == .portInUse)
+        #expect(harness.runner.launches == 0)
+    }
+
+    @Test func stoppingTheBackgroundHostLetsGoOfItFirstAndAsksTheRunItAttachedTo() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 501, port: 19100)
+        harness.processes.alive = [501]
+        harness.querier.statuses[19100] = fixture.status(pid: 501)
+        harness.querier.onStop = { [processes = harness.processes] _ in processes.alive.remove(501) }
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+
+        #expect(await harness.launcher.stopBackgroundHost())
+        #expect(harness.querier.stopRunIds == ["run-501"])
+        #expect(harness.launcher.state == .stopped)
+        // Let go of first: the Host that is gone now is not looked for and started again.
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(harness.launcher.state == .stopped)
+        #expect(harness.spawner.spawns.isEmpty)
+    }
+
+    @Test func stoppingWaitsForAHostLaunchdIsStartingAndStopsItThroughItsPidFile() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        harness.launcher.useLaunchAgent { .starting }
+        // launchd started a Host that took the folder but has not written its connection file.
+        let hostDir = fixture.root.appendingPathComponent("Host", isDirectory: true)
+        try FileManager.default.createDirectory(at: hostDir, withIntermediateDirectories: true)
+        try "8200\n".write(to: hostDir.appendingPathComponent("host.pid"), atomically: true, encoding: .utf8)
+        harness.processes.alive = [8200]
+
+        #expect(await harness.launcher.stopBackgroundHost())
+        #expect(harness.processes.signals.first.map { [$0.pid, $0.signal] } == [8200, SIGTERM])
+        #expect(!harness.processes.alive.contains(8200))
+    }
+
+    @Test func stoppingRightAfterACrashWaitsForTheHostLaunchdStartsAgain() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        harness.launcher.useLaunchAgent { .starting }
+        harness.querier.onStop = { [processes = harness.processes] _ in processes.alive.remove(8300) }
+        // No Host now; launchd brings one back a moment later (KeepAlive after the crash).
+        Task { [processes = harness.processes, querier = harness.querier] in
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            processes.alive.insert(8300)
+            querier.statuses[19100] = fixture.status(pid: 8300)
+            try? fixture.writeRecord(pid: 8300, port: 19100)
+        }
+
+        #expect(await harness.launcher.stopBackgroundHost())
+        #expect(harness.querier.stopRunIds == ["run-8300"])
+    }
+
+    @Test func anotherPickysHostThatHoldsTheFolderIsNeverSignalled() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        harness.launcher.useLaunchAgent { .starting }
+        // A development build's own Host holds the folder: its pid file and its file with another token.
+        let hostDir = fixture.root.appendingPathComponent("Host", isDirectory: true)
+        try FileManager.default.createDirectory(at: hostDir, withIntermediateDirectories: true)
+        try "8400\n".write(to: hostDir.appendingPathComponent("host.pid"), atomically: true, encoding: .utf8)
+        try fixture.writeRecord(pid: 8400, port: 19100, token: "another-picky", lifetime: "app")
+        harness.processes.alive = [8400]
+
+        #expect(await harness.launcher.stopBackgroundHost())
+        #expect(harness.processes.signals.isEmpty)
+        #expect(harness.querier.stopRequests.isEmpty)
+        #expect(harness.processes.alive == [8400])
+    }
 }

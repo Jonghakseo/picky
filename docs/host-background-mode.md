@@ -1,0 +1,93 @@
+# Host 백그라운드 모드
+
+[하네스 고도화 전략](./harness-upgrade-plan.md) 4.5절 "Host를 앱과 따로 켜 두기"(단계 A2)의 구현 계약과 진행 상태다. 앱을 끝내도 Host와 실행 중인 Pickle이 남고, Host가 다시 떠도 같은 빌드의 데몬을 이어받게 한다. 2026-12-10 지휘 세션이 A2를 6개 PR(U1~U6)로 나눴다. 이 문서는 U1(agentd 쪽 코어)에서 만들었고, 뒤 단위가 자기 절을 "구현됨"으로 고치고 실제와 다른 점을 적는다.
+
+## 진행 상태
+
+| 단위 | 범위 | 상태 |
+| --- | --- | --- |
+| U1 | 수명 모드, Host 토큰과 신원, Host 하나만, 이어받기와 데몬 수명(고아 규칙), 실행 환경, 로그, 생명주기 명령 | 구현됨(2026-12) |
+| U2 | 앱 런처의 실행 모드(`appChild`, `background`), 붙기, 상태 표시 | 계획 |
+| U3 | LaunchAgent 등록과 끄는 길 | 계획 |
+| U4 | 실행본 복사(`<app support>/Runtime/<buildId>/`)와 버전 교체(`retireHost idle`) | 계획 |
+| U5 | 앱이 없는 동안의 기능 점검, 잠자기 방지, 기본값 켜기 | 계획 |
+| U6 | Host가 띄우는 원격 게이트웨이 | 계획 |
+
+지휘 세션이 정한 결정(사용자가 뒤집을 수 있음):
+
+| # | 결정 |
+| --- | --- |
+| D1 | Host와 데몬은 번들 밖 `<app support>/Runtime/<buildId>/`의 복사본에서 돈다(U4). 그 전까지는 번들에서 바로 돈다 |
+| D2 | 빌드가 다른 새 앱은 옛 Host에 `retireHost idle`을 보내고, 실행 중인 일이 끝나면 새 Host로 바뀐다. "지금 바꾸기"는 `retireHost now` |
+| D3 | 원격 게이트웨이도 A2에 넣는다(U6) |
+| D4 | 단계 A(Host 시계)를 기다리지 않고 A2를 먼저 한다. 코드상 의존이 없다 |
+| D5 | 앱이 없을 때 Vault "매번 묻기" 승인은 앱이나 폰이 붙을 때까지 기다린다 |
+| D6 | U1~U4 동안 백그라운드 모드는 기본 꺼짐이다. U5가 릴리즈 빌드의 기본값을 켠다. 개발 빌드는 계속 꺼짐 |
+
+## 두 가지 수명
+
+`PICKY_HOST_LIFETIME` 환경 변수가 정한다(`agentd/src/host/lifetime.ts`).
+
+- `app`(값이 없거나 다른 값일 때): 지금과 같다. 앱이 Host를 자식으로 띄우고, Host와 데몬은 `PICKY_AGENTD_PARENT_PID`(앱 PID)를 보고 앱과 함께 끝난다. 앱이 준 `PICKY_AGENTD_TOKEN`과 `PICKY_APP_RUN_ID`를 쓴다.
+- `background`: Host는 앱 PID를 보지 않는다(환경에 있어도 무시하고 데몬에도 넘기지 않는다). 앱은 붙었다 떨어지는 클라이언트일 뿐이다. Host가 끝나는 경우는 `stopHost`, `retireHost`, 신호(SIGTERM, SIGINT), 오류다.
+
+## 신원
+
+- **토큰.** background Host는 `<app support>/Host/host-token`(0600)의 토큰을 쓴다. 없거나 쓸 수 없는 값이면 새로 만들고, 있으면 다시 쓴다. 그래서 다시 뜬 Host도 이어받을 데몬과 같은 토큰을 가진다.
+- **빌드 ID.** 같은 빌드의 앱과 agentd가 같은 문자열을 가진다. 호환 판단은 문자열 완전 일치뿐이다.
+  - 패키지 앱: `scripts/package-signed-app.sh`가 `<MARKETING_VERSION>+<빌드 라벨>`(빌드 라벨은 채널, 빌드 번호, git SHA, 시각)을 만들어 번들 안 `agentd/dist/build-info.json`(`{ "buildId", "appVersion" }`)과 앱 Info.plist의 `PickyBuildId`에 같이 쓴다. 패키징마다 다른 ID다.
+  - 로컬 컴파일: `agentd/scripts/build.mjs`가 `dist/build-info.json`에 `dev-<package version>+<git sha>.<시각>`을 쓴다.
+  - tsx로 소스를 바로 돌리면 파일이 없어 `dev`다.
+- **연결 파일.** `agentd-connection.json`(0600)에 `hostBuildId`, `hostLifetime`(`app`|`background`), `hostRunId`(Host 프로세스마다 새 값)를 더했다. 두 수명 모두 쓴다. background Host는 `appVersion`을 `build-info.json`에서 읽는다.
+
+## Host 하나만
+
+지원 폴더 하나에 Host 하나만 돈다. background Host는 무엇보다 먼저 `<app support>/Host/host.pid`를 배타적으로 만든다. 파일이 있고 그 PID가 살아 있는 Host 프로세스(명령줄이 `host/index.js` 또는 `host/index.ts`)면, 두 번째 Host는 데이터베이스도 파일도 데몬도 건드리지 않고 `host already running`을 로그에 남긴 뒤 **종료 코드 0**으로 끝난다. launchd의 `KeepAlive={SuccessfulExit=false}`가 다시 띄우지 않게 하려는 것이다. 죽은 Host가 남긴 파일은 바꿔 쓴다. 듣는 포트(기본 17631)가 마지막 잠금이다. 같은 순간 둘이 오래된 파일을 가져가도 포트를 둘이 열 수는 없고, 포트가 이미 쓰이면(`EADDRINUSE`) 역시 0으로 끝난다. Host가 끝날 때 파일이 자기 PID면 지운다.
+
+`app` 모드는 이 잠금을 쓰지 않는다. 앱의 런처가 지금처럼 Host의 종료 코드로 실패를 분류한다.
+
+## 이어받기와 데몬 수명
+
+- **레지스트리.** `Host/daemons.json`의 데몬마다 `buildId`(그 데몬을 띄운 Host의 빌드)를 기록하고, 파일 머리에 `hostLifetime`과 `hostBuildId`를 둔다.
+- **이어받기.** background Host는 앱 PID 비교(`other-app`) 대신, 레지스트리 엔트리의 `buildId`가 자기 빌드와 같고 데몬의 `hello.instance`가 기록과 맞을 때만 이어받는다(`host/adoption.ts`). 빌드가 다르거나 빌드가 기록되지 않은 데몬은 이어받지 않고 신호도 보내지 않는다(`other-build`). 이런 데몬은 버전 교체(U4)가 다루며, 아무 Host도 붙지 않으면 아래 고아 규칙으로 스스로 끝난다. 새 Host는 레지스트리를 다시 쓰므로 그 엔트리는 레지스트리에서 사라진다.
+- **child 재시작 기록.** `app` 모드는 지금처럼 `PICKY_APP_RUN_ID`로 묶는다(`respawnRecordsFor`). background 모드는 같은 빌드의 background Host가 쓴 기록만 쓴다(`backgroundRespawnRecords`).
+- **데몬 환경.** background Host가 띄우는 데몬은 `PICKY_AGENTD_PARENT_PID` 대신 `PICKY_AGENTD_HOST_PID`(Host PID)를 받는다(`HostSupervisor.daemonEnvironment`). Host가 죽어도 데몬은 남는다. launchd가 Host를 다시 띄울 때 데몬이 함께 죽지 않도록 U3의 plist는 `AbandonProcessGroup=true`를 쓴다.
+- **고아 규칙**(`agentd/src/application/orphan-exit.ts`). `PICKY_AGENTD_HOST_PID`를 받은 데몬은 그 PID가 살아 있지 않고 어떤 Host도 완료 링크(`pickleCompletion`)를 쥐고 있지 않은 상태가 10분(`PICKY_AGENTD_ORPHAN_EXIT_MS`, 테스트용) 이어지면, 쉬고 있을 때 스스로 끝난다. 일하는 중이면 기다렸다가 같은 판단을 다시 한다. 새 Host가 링크를 붙이면 시계는 처음으로 돌아간다.
+  - child: `child-idle-eligibility.ts`의 `orphanExitBlocker`. 쉬는 Pickle 내려놓기와 같은 규칙에서 두 가지만 뺐다. 비동기 추적을 하지 않는 Pickle도 저장된 상태로 판단하고, Pi 세션 파일이 있는지는 보지 않는다. 턴 실행, 대기 중인 질문, 대기열과 예약 메시지, 보내는 중인 완료는 그대로 남게 한다.
+  - primary: 메인 턴이 돌거나 끝나지 않은 Task(메인 Task, 예약 실행, 회의 Task)가 있으면 남는다.
+
+## 실행 환경
+
+background Host는 앱이 넘기던 환경을 스스로 만든다(`agentd/src/host/background-environment.ts`). 앱 쪽 원본은 `Picky/PickyAgentDaemonLauncher.swift`의 `baseLaunchEnvironment`, `applyPrimaryEnvironment`, `applyPersistedSettingsEnvironment`, `augmentedExecutablePATH`다.
+
+- `PATH`: 있던 값 뒤에 `~/Library/pnpm`, `PNPM_HOME`, `/opt/homebrew/bin`, `/usr/local/bin`, 시스템 경로를 없는 것만 붙인다(`agentd/src/platform/tool-path.ts`의 `launchPathFallbacks`). 그다음 Pi의 `bin`을 맨 앞에 둔다.
+- Pi: `PickyPiInstallation.resolve`와 같은 순서로 `PI_CODING_AGENT_DIR`과 `PICKY_PI_BINARY_PATH`를 정한다.
+- 앱 설정 값: `<app support>/Settings/settings.json`을 읽기만 한다(주인은 앱). 쓰는 키는 `PickySettings`의 Codable 키 `defaultCwd`, `mainAgentCwd`, `piBinaryPath`, `piCodingAgentDir`, `mainAgentModelPattern`, `mainAgentThinkingLevel`, `pickleAgentModelPattern`, `pickleAgentThinkingLevel`, `mainAgentDisplayName`, `archivedPickleAutoDeleteEnabled`다. 값마다 따로 읽어, 없거나 타입이 다른 키는 Host를 띄운 환경의 값을, 그것도 없으면 앱의 기본값을 쓴다. 이미 코어 설정(primary)으로 옮겨 간 값은 primary가 읽는다.
+- 포트는 `PICKY_AGENTD_PORT`가 없으면 17631이다.
+- Pi 경로처럼 Host와 primary를 다시 띄워야 바뀌는 설정은 background 모드에서는 앱이 "백그라운드 다시 시작"(U3)으로 반영한다. Host가 스스로 내려가지 않는다.
+
+## 로그
+
+background 모드에서는 앱이 데몬 출력 파이프를 쥐지 않는다(`agentd/src/host/log-files.ts`). Host가 `Logs/agentd.stdout.log`, `Logs/agentd.stderr.log`를 append로 열어 자기 `process.stdout`·`process.stderr`를 그쪽으로 돌리고, 같은 파일을 데몬의 stdout·stderr로 준다. 데몬은 Host가 사라져도 그 파일에 계속 쓴다. 크기와 개수는 앱의 `PickyRotatingLogFile`과 같다(50MB, 3개). 회전은 Host가 시작할 때와 5분마다 하며, 데몬이 쥔 파일 설명자가 그대로 쓰이도록 이름을 바꾸지 않고 `.1`로 복사한 뒤 비운다. 준비 신호는 지금처럼 fd 3이다.
+
+## 생명주기 명령 (버전과 상관없이 고정)
+
+`/host` 엔드포인트에 세 명령을 더했다(`agentd/src/host/lifecycle-protocol.ts`, fixture는 `contracts/host-lifecycle/`). 새 앱이 다른 빌드의 Host에 보내는 유일한 말이므로 **모양을 바꾸지 않는다**. 필드는 더할 수만 있고 지우거나 이름·뜻을 바꾸지 않는다. 명령은 어떤 `protocolVersion`이든 받고, 이어받기가 끝나기를 기다리지 않고 바로 답한다. 응답을 읽는 쪽도 `protocolVersion`을 따지지 않아야 한다. 두 수명 모두 받는다.
+
+| 명령 | 응답 | 동작 |
+| --- | --- | --- |
+| `hostStatus` | `hostStatusReport { buildId, lifetime, pid, runId, retiring, work: { runningPickles, mainTurnRunning, runningTasks } }` | `runningPickles`는 살아 있는 child 중 저장된 상태가 `running`이나 `queued`인 수다. 메인 값은 primary의 `getMainAgentStatus`이며 2초 안에 답이 없으면 `false`, `0`이다. `retiring`은 U4 전까지 늘 `false` |
+| `stopHost` | `hostStopping` | 답을 보낸 뒤 지금의 종료 절차(모든 데몬에 신호, 1.5초 뒤 강제)로 끝나고 **종료 코드 0** |
+| `retireHost { when: "now" }` | `hostRetiring` | `stopHost`와 같지만 **종료 코드 75**(launchd가 다시 띄운다) |
+| `retireHost { when: "idle" }` | `error` `notSupported` | U4가 구현한다 |
+
+앱의 디코딩 모델(`PickyHostProtocolContractTests`)은 U2가 단다. 그래서 fixture를 `contracts/host/`가 아닌 `contracts/host-lifecycle/`에 두었다.
+
+## 검증
+
+`agentd/src/host/host-background-e2e.test.ts`가 임시 지원 폴더와 임의 포트로 실제 Host(mock runtime)를 띄워 확인한다: 앱 클라이언트가 끊기고 부모로 준 PID가 사라져도 Host·primary·child가 남는다. Host만 SIGKILL하고 다시 띄우면 같은 빌드의 primary·child를 이어받고 일하던 Pickle이 그대로 일한다. 빌드가 다른 엔트리는 이어받지 않고 프로세스도 건드리지 않는다. 두 번째 Host는 0으로 끝나고 데몬과 파일을 건드리지 않는다. Host가 없어진 뒤 쉬는 child와 primary는 고아 시간 뒤 끝나고 일하는 child는 일이 끝난 뒤 끝난다. `stopHost`는 0, `retireHost now`는 75로 끝난다. `app` 모드의 기존 e2e는 그대로 통과한다.
+
+## 확인하지 못한 것
+
+- launchd가 띄운 Host(U3)와 실제 앱의 붙기(U2)는 이 단위에서 돌려 보지 않았다.
+- 빌드가 다른 primary가 살아 있는 채로 새 Host가 자기 primary를 띄우면, 고아 규칙으로 옛 primary가 끝날 때까지(최대 10분과 그 일이 끝날 때까지) primary 둘이 같은 저장소에 붙어 있다. 정상 흐름에서는 옛 Host가 살아 있어 U4의 교체를 거치므로 이 상황은 옛 Host가 죽은 뒤 다른 빌드가 뜰 때만 생긴다. U4에서 다룬다.

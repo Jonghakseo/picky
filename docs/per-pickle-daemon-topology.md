@@ -41,6 +41,7 @@ own endpoint and no `primaryHttpUrl`.
 | `PICKY_AGENTD_TOKEN` | shared bearer token | same token |
 | `PICKY_AGENTD_PORT` | 0, a random port (the Host listens on the app's 17631) | omitted; child binds a random port |
 | `PICKY_AGENTD_PARENT_PID` | app pid, daemon exits with the app | same; daemons watch the app, not the Host, so a Host crash leaves them running |
+| `PICKY_AGENTD_HOST_PID` | background Host only, instead of `PICKY_AGENTD_PARENT_PID`: the Host's pid; the daemon outlives the Host and ends by the orphan rule ([background mode](./host-background-mode.md)) | same |
 | `PICKY_AGENTD_READY_FD` | set by the Host: the ready line also goes to fd 3 | set by the Host: the ready line goes only to fd 3, nothing on stdout |
 | `PICKY_AGENTD_SESSION_ID` | – | required; the only session id the child may create |
 | `PICKY_AGENTD_SESSION_CWD` | – | required; initial default cwd |
@@ -132,6 +133,12 @@ became ready, and leaves anything it cannot verify alone. If the port is taken, 
 exits before adopting anything and the launcher's restart backoff retries; a daemon left
 by an earlier app exits on its own once that app's pid is gone. On SIGTERM (app quit, update relaunch) it signals
 every daemon at once and kills what is left after 1.5 s.
+
+A background Host (`PICKY_HOST_LIFETIME=background`, [Host background mode](./host-background-mode.md)) changes
+three of these: it opens the log files itself and hands them to its daemons, it adopts a recorded daemon only when the
+daemon's recorded build matches its own (not by the app pid), and a second Host for the same support folder exits
+with 0 before touching anything. Its daemons get `PICKY_AGENTD_HOST_PID` and end by themselves only after no Host has
+owned them for 10 minutes and they are idle.
 
 ### Legacy flat Pickles move into child homes
 

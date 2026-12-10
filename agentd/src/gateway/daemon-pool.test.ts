@@ -141,6 +141,8 @@ function listener(recorder: Recorder): DaemonPoolListener {
       recorder.sessionsChanged += 1;
     },
     onMainEvent: () => {},
+    onInboxArrival: () => {},
+    onAlarms: () => {},
     onAutoRetry: (sessionId, retry) => {
       recorder.autoRetries.push([sessionId, retry]);
     },

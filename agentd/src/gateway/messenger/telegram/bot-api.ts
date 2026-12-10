@@ -100,7 +100,8 @@ export interface TelegramMessage {
   text?: string;
   caption?: string;
   photo?: TelegramPhotoSize[];
-  voice?: unknown;
+  /** A voice memo: OGG Opus. */
+  voice?: { file_id?: string; duration?: number; file_size?: number; mime_type?: string };
   audio?: unknown;
   video_note?: unknown;
   forward_origin?: unknown;

@@ -170,3 +170,20 @@ describe("Telegram from pairing to a Pickle notification", () => {
     await until(() => ownerTexts().some((text) => text.startsWith("✅ 피클 완료")), "completion notice", 30_000);
   }, 60_000);
 });
+
+describe("Telegram owner link", () => {
+  it("connects whoever opens the Mac's owner link and presses Start", async () => {
+    // The Mac lets the earlier owner go, asks for a link, and someone opens it on their phone.
+    hub.resetMessengerOwner();
+    await until(() => hub.messengerStatuses.at(-1)?.state === "awaitingOwner", "awaiting owner again");
+    const answer = await hub.requestMessengerOwnerLink();
+    if (!("link" in answer)) throw new Error(`no link: ${JSON.stringify(answer)}`);
+    expect(answer.link.url).toMatch(/^https:\/\/t\.me\/picky_test_bot\?start=pk_[A-Za-z0-9_-]{32}$/);
+    const newOwner = { id: 4040, first_name: "Phone", username: "phone_owner", language_code: "en" };
+    telegram.message(newOwner, `/start ${new URL(answer.link.url).searchParams.get("start")}`);
+    await until(() => hub.messengerStatuses.at(-1)?.state === "connected", "connected by link");
+    expect(hub.messengerStatuses.at(-1)?.owner).toMatchObject({ name: "Phone", username: "phone_owner" });
+    await until(() => telegram.sent(newOwner.id).some((message) => message.text.includes("This account is connected to Picky")), "welcome");
+    expect(await hub.requestMessengerOwnerLink()).toEqual({ unavailable: "hasOwner" });
+  });
+});

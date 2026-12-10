@@ -1,0 +1,8 @@
+{
+  "type": "gateway.request",
+  "requestId": "req-012",
+  "deviceId": "messenger:telegram",
+  "request": {
+    "type": "main.new"
+  }
+}

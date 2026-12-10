@@ -8,6 +8,7 @@
  */
 import { TELEGRAM_CALL_TIMEOUT_MS, TelegramApiError, TelegramBotApi, type TelegramCallbackQuery, type TelegramChat, type TelegramFetch, type TelegramMessage, type TelegramUpdate, type TelegramUser } from "./bot-api.js";
 import { markdownToTelegramHtml } from "./format.js";
+import { errorMessage, logGateway } from "../../log.js";
 import type {
   MessengerAdapter,
   MessengerAdapterHost,
@@ -15,6 +16,7 @@ import type {
   MessengerCapabilities,
   MessengerChatType,
   MessengerDownload,
+  MessengerDownloadable,
   MessengerInbound,
   MessengerOutbound,
   MessengerSender,
@@ -100,6 +102,8 @@ export class TelegramAdapter implements MessengerAdapter {
     const me = await this.untilSuccess(host, () => this.api.call<TelegramUser>("getMe", {}, this.abort.signal));
     if (!me || this.stopped) return;
     await host.account({ id: String(me.id), name: displayName(me), ...(me.username ? { username: me.username } : {}) });
+    if (this.stopped) return;
+    void this.setCommandMenu(host);
     let offset = parseCursor(host.readCursor());
     host.connection({ state: "connected" });
     let backoff = this.backoffStartMs;
@@ -142,6 +146,22 @@ export class TelegramAdapter implements MessengerAdapter {
         if (this.stopped) return;
         const event = normalizeUpdate(update);
         if (event) await host.receive(event).catch(() => {});
+      }
+    }
+  }
+
+  /** Lists the commands in Telegram's menu, once per start. A failure only means the menu stays as it was. */
+  private async setCommandMenu(host: MessengerAdapterHost): Promise<void> {
+    for (const menu of host.commandMenu()) {
+      if (this.stopped) return;
+      try {
+        await this.api.call("setMyCommands", {
+          commands: menu.commands.map((command) => ({ command: command.name, description: command.description })),
+          ...(menu.language ? { language_code: menu.language } : {}),
+        }, this.callSignal());
+      } catch (error) {
+        // TelegramApiError never carries the token or the URL.
+        logGateway("messenger command menu failed", { channel: this.channel, ...(menu.language ? { language: menu.language } : {}), error: errorMessage(error) });
       }
     }
   }
@@ -254,14 +274,14 @@ export class TelegramAdapter implements MessengerAdapter {
     await this.api.call("sendChatAction", { chat_id: chatId, action: "typing" }, this.callSignal()).catch(() => {});
   }
 
-  async download(attachment: Extract<MessengerAttachment, { kind: "photo" }>, maxBytes: number): Promise<MessengerDownload> {
+  async download(attachment: MessengerDownloadable, maxBytes: number): Promise<MessengerDownload> {
     const limit = Math.min(maxBytes, TELEGRAM_DOWNLOAD_MAX_BYTES);
     const file = await this.withRetry("getFile", () => this.api.call<{ file_path?: string; file_size?: number }>("getFile", { file_id: attachment.ref }, this.callSignal()));
     if (!file.file_path) throw new TelegramApiError("getFile", "badRequest", undefined, "no file path");
     if (file.file_size !== undefined && file.file_size > limit) throw new TelegramApiError("getFile", "badRequest", undefined, "file too large");
     const bytes = await this.api.downloadFile(file.file_path, limit, this.callSignal());
     const name = file.file_path.split("/").pop();
-    return { bytes, ...(name ? { name } : {}), mime: mimeFor(file.file_path) };
+    return { bytes, ...(name ? { name } : {}), mime: attachment.kind === "voice" ? "audio/ogg" : mimeFor(file.file_path) };
   }
 }
 
@@ -339,7 +359,17 @@ function attachmentsOf(message: TelegramMessage): MessengerAttachment[] {
     const largest = (fitting.length > 0 ? fitting : message.photo).reduce((best, size) => (size.width * size.height > best.width * best.height ? size : best));
     return [{ kind: "photo", ref: largest.file_id, ...(largest.file_size !== undefined ? { bytes: largest.file_size } : {}) }];
   }
-  if (message.voice !== undefined || message.audio !== undefined || message.video_note !== undefined) return [{ kind: "voice" }];
+  const voice = message.voice;
+  if (voice && typeof voice.file_id === "string" && voice.file_id.length > 0) {
+    return [{
+      kind: "voice",
+      ref: voice.file_id,
+      ...(typeof voice.duration === "number" && voice.duration >= 0 ? { durationSeconds: voice.duration } : {}),
+      ...(typeof voice.file_size === "number" && voice.file_size >= 0 ? { bytes: voice.file_size } : {}),
+    }];
+  }
+  // Music files and round videos are not voice memos; the common layer says what it takes.
+  if (message.voice !== undefined || message.audio !== undefined || message.video_note !== undefined) return [{ kind: "other" }];
   if (message.text === undefined) return [{ kind: "other" }];
   return [];
 }

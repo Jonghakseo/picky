@@ -79592,13 +79592,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connect an account"
+            "value": "Connect with the bot's code"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "계정 연결"
+            "value": "봇이 보낸 코드로 연결"
           }
         }
       }
@@ -79871,6 +79871,198 @@
           "stringUnit": {
             "state": "translated",
             "value": "켜기"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.askPicky": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can also ask Picky to “connect Telegram.”"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky에게 “Telegram 연결해 줘”라고 말해도 돼요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect in Telegram"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram에서 연결"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.link.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the connection link with the Telegram account you'll use and press Start."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쓸 Telegram 계정에서 연결 링크를 열고 시작을 누르면 연결돼요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.link.create": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create link"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크 만들기"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.link.renew": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New link"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 링크"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.link.steps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan the QR code with your phone's camera, open it in Telegram, and press Start."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "휴대폰 카메라로 QR 코드를 찍어 Telegram에서 열고 시작을 눌러 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.link.warning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whichever Telegram account opens the link can use this Mac. Don't send it to anyone."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크를 연 Telegram 계정이 이 Mac을 쓸 수 있게 돼요. 다른 사람에게 보내지 마세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.link.openHere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Telegram on this Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac의 Telegram에서 열기"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.link.qr.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR code with the Telegram connection link"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 연결 링크가 담긴 QR 코드"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.link.unavailable.hasOwner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An account is already connected."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 연결한 계정이 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.link.unavailable.notConnected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can make a link once Picky is connected to Telegram."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram에 연결된 뒤에 링크를 만들 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.error.newConversationFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start a new conversation. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 대화를 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요."
           }
         }
       }

@@ -354,10 +354,7 @@ struct PickyReportMarkdownRenderer {
     private func computeInlineAttributedString(for markdown: String) -> AttributedString {
         let markdown = PickyMarkdownLineBreakTag.normalizedInline(markdown)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        if var attributed = try? AttributedString(
-            markdown: PickyInlineMarkdownSource.prepared(markdown),
-            options: options
-        ) {
+        if var attributed = PickyInlineMarkdownSource.parsed(markdown, options: options) {
             PickyInlineMarkdownSource.removeJoiners(from: &attributed)
             return attributed
         }

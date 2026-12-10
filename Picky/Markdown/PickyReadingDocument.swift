@@ -365,7 +365,7 @@ enum PickyReadingDocumentBuilder {
     private static func inline(_ raw: String, font: NSFont, color: NSColor, style: PickyReadingStyle) -> NSAttributedString {
         let text = PickyMarkdownLineBreakTag.normalizedInline(raw)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        let parsed = (try? AttributedString(markdown: PickyInlineMarkdownSource.prepared(text), options: options)) ?? AttributedString(text)
+        let parsed = PickyInlineMarkdownSource.parsed(text, options: options) ?? AttributedString(text)
         let result = NSMutableAttributedString()
         for run in parsed.runs {
             let piece = PickyInlineMarkdownSource.removingJoiners(String(parsed[run.range].characters))

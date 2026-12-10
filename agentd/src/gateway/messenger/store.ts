@@ -79,7 +79,13 @@ export class MessengerStore {
     try {
       await this.save();
     } catch (error) {
-      if (owner && this.record === next) this.record = previous ? { ...rest, owner: previous } : rest;
+      // A cursor saved meanwhile copied this owner into its own record (and may have written it), so the owner is taken
+      // back from whatever the record is now, and that state is written again.
+      if (owner && this.record.owner === owner) {
+        const { owner: _failed, ...current } = this.record;
+        this.record = previous ? { ...current, owner: previous } : current;
+        void this.save().catch(() => {});
+      }
       throw error;
     }
   }

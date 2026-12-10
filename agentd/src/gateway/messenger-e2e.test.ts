@@ -216,7 +216,7 @@ describe("Telegram owner link", () => {
     telegram.message(newOwner, `/start ${new URL(answer.link.url).searchParams.get("start")}`);
     await until(() => hub.messengerStatuses.at(-1)?.state === "connected", "connected by link");
     expect(hub.messengerStatuses.at(-1)?.owner).toMatchObject({ name: "Phone", username: "phone_owner" });
-    await until(() => telegram.sent(newOwner.id).some((message) => message.text.includes("This account is connected to Picky")), "welcome");
+    await until(() => telegram.sent(newOwner.id).some((message) => message.text.includes("This account is now connected to Picky.")), "welcome");
     expect(await hub.requestMessengerOwnerLink()).toEqual({ unavailable: "hasOwner" });
   });
 });

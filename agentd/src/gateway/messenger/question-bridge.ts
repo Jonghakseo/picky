@@ -136,6 +136,15 @@ export class QuestionSession {
     return title ? clip(title, MAX_QUESTION_LINE) : undefined;
   }
 
+  /**
+   * What to say when a message cannot answer the current step: point to the Skip button only where the step has one
+   * (a confirm's Yes and No, and Picky's Vault and Gmail confirmations, are answered with their own buttons).
+   */
+  get answerFirstNotice(): string {
+    const hasSkip = this.request.method !== "confirm" && this.display.skipLabel === undefined;
+    return hasSkip ? this.copy.answerQuestionFirst : this.copy.answerWithButtonsFirst;
+  }
+
   /** The current step as a message. */
   render(): MessengerOutbound {
     return { text: this.lines().join("\n\n"), format: this.display.plain ? "plain" : "markdown", buttons: this.buttons() };
@@ -238,11 +247,11 @@ export class QuestionSession {
     const answer = input.trim();
     const request = this.request;
     if (request.method === "input" || request.method === "editor") return this.finish(answer, answer);
-    if (request.method !== "askUserQuestion") return { kind: "reject", notice: this.copy.answerQuestionFirst };
+    if (request.method !== "askUserQuestion") return { kind: "reject", notice: this.answerFirstNotice };
     const current = (request.questions ?? [])[this.step];
     if (!current) return { kind: "stale" };
     const typed = current.type === "text" || (current.type === "radio" && current.allowOther !== false);
-    if (!typed) return { kind: "reject", notice: this.copy.answerQuestionFirst };
+    if (!typed) return { kind: "reject", notice: this.answerFirstNotice };
     this.answers[questionKey(current, this.step)] = answer;
     return this.advance();
   }

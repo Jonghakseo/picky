@@ -15,7 +15,8 @@ const ko = {
   pairingCode: (code: string, minutes: number) =>
     `Picky 연결 코드: ${code}\n\nMac의 Picky Hub > 원격 접속 > 메신저에서 이 코드를 입력하면 이 계정이 연결돼요. ${minutes}분 동안 쓸 수 있어요.`,
   pairingRepeated: (code: string) => `이미 보낸 연결 코드예요: ${code}\nMac의 Picky Hub에서 입력해 주세요.`,
-  paired: (agentName: string) => `이 계정을 Picky에 연결했어요. 이제 여기서 보내는 메시지는 Mac의 ${agentName}에게 가요. /help 로 할 수 있는 일을 볼 수 있어요.`,
+  /** Sent right before the help, which already says where messages go and lists the commands. */
+  paired: "이 계정을 Picky에 연결했어요.",
   help: (agentName: string) => [
     `여기서 보낸 메시지는 Mac의 ${agentName}에게 가고, 답이 오면 이 대화로 보내 드려요.`,
     "",
@@ -52,7 +53,7 @@ const ko = {
   voiceFailed: "이 Mac에서 음성 메모를 받아쓰지 못했어요. 글로 보내 주세요.",
   newStarted: "새 대화를 시작했어요.",
   newFailed: "새 대화를 시작하지 못했어요. 잠시 뒤 다시 보내 주세요.",
-  newBusy: "진행 중인 일이 있어요. 끝나거나 /stop으로 멈춘 뒤 다시 보내 주세요.",
+  newBusy: "진행 중인 일이 있어요. 끝나거나 /stop 으로 멈춘 뒤 다시 보내 주세요.",
   photoFailed: "사진을 받지 못했어요. 다시 보내 주세요.",
   staleMessage: "Mac에 연결되지 않은 동안 온 메시지라 실행하지 않았어요. 필요하면 다시 보내 주세요.",
   status: (lines: { mac: boolean; mainBusy: boolean; queued: number; question: boolean; running: number; waiting: number }) => [
@@ -80,6 +81,8 @@ const ko = {
   questionAnswerFailed: "답을 보내지 못했어요. 다시 눌러 주세요.",
   questionUnsupported: "이 질문은 여기서 답할 수 없어요. Mac이나 웹에서 답해 주세요.",
   answerQuestionFirst: "먼저 위 질문에 답해 주세요. 건너뛰려면 ‘건너뛰기’를 눌러요.",
+  /** For a question answered only with buttons and without a Skip button (a confirm, a Vault or Gmail confirmation). */
+  answerWithButtonsFirst: "먼저 위 질문에 버튼으로 답해 주세요.",
   // Notifications
   notifyCompleted: (title: string) => `✅ 피클 완료: ${title}`,
   notifyFailed: (title: string) => `⚠️ 피클이 멈췄어요: ${title}`,
@@ -103,7 +106,7 @@ const en: Copy = {
   pairingCode: (code, minutes) =>
     `Picky connection code: ${code}\n\nEnter this code in Picky Hub > Remote access > Messengers on your Mac to connect this account. It works for ${minutes} minutes.`,
   pairingRepeated: (code) => `This is the code we already sent: ${code}\nEnter it in Picky Hub on your Mac.`,
-  paired: (agentName) => `This account is connected to Picky. Messages you send here go to ${agentName} on your Mac. Send /help to see what you can do.`,
+  paired: "This account is now connected to Picky.",
   help: (agentName) => [
     `Messages you send here go to ${agentName} on your Mac, and the reply comes back to this chat.`,
     "",
@@ -169,6 +172,7 @@ const en: Copy = {
   questionAnswerFailed: "Couldn't send the answer. Tap again.",
   questionUnsupported: "This question can't be answered here. Answer it on the Mac or the web.",
   answerQuestionFirst: "Answer the question above first, or tap Skip.",
+  answerWithButtonsFirst: "Answer the question above with its buttons first.",
   notifyCompleted: (title) => `✅ Pickle finished: ${title}`,
   notifyFailed: (title) => `⚠️ Pickle stopped: ${title}`,
   notifyQuestion: (title) => `❓ Pickle is waiting for your answer: ${title}\nAnswer it on the Mac or the web.`,

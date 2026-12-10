@@ -65,7 +65,8 @@ const ko = {
   enrollPickleUnnamed: (target: string) => `피클이 ${target} 페이지의 QR을 읽어 OTP를 등록하려고 해요. 설정 키는 Picky가 이 Mac의 키체인에 보관해요.`,
   enrollWarning: "이미 인증 앱을 쓰고 있다면 사이트가 새 QR을 만들면서 그 앱의 코드가 멈출 수 있어요.",
   scopeOnce: "이번만 허용",
-  scopeSession: "이 대화에서 허용",
+  // A grant for that Pickle until it is removed or Picky restarts; only a Pickle's request offers it (`approvalScopes` in vault-policy.ts).
+  scopeSession: "이 피클에서는 계속 허용",
   scopeAlways: "항상 허용",
   alwaysOnMac: "항상 허용은 Mac에서 할 수 있어요.",
   deadline: (seconds: number) => `답이 없으면 ${seconds}초 뒤 거절돼요.`,
@@ -106,7 +107,7 @@ const en: ConfirmationCopy = {
   enrollPickleUnnamed: (target) => `A Pickle wants to read the QR code on the page at ${target} and register an OTP. Picky keeps the setup key in this Mac's Keychain.`,
   enrollWarning: "If you already use an authenticator app, the site may issue a new QR code and that app's codes can stop working.",
   scopeOnce: "Allow once",
-  scopeSession: "Allow in this conversation",
+  scopeSession: "Keep allowing this Pickle",
   scopeAlways: "Always allow",
   alwaysOnMac: "You can choose Always allow on the Mac.",
   deadline: (seconds) => `Denied if there's no answer within ${seconds} seconds.`,

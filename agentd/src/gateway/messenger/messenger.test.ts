@@ -1230,6 +1230,51 @@ describe("voice memos", () => {
     expect(mainSends(harness)).toHaveLength(0);
   });
 
+  it("shows typing while a voice memo is transcribed", async () => {
+    const harness = await startHarness({ timing: { typingRefreshMs: 20 } });
+    await pairOwner(harness);
+    const release = holdTranscripts(harness, "받아쓰는 동안");
+    const typing = () => harness.telegram.calls.filter((call) => call.method === "sendChatAction" && call.params.action === "typing").length;
+    harness.telegram.voice(OWNER, "voice-9", OGG);
+    await until(() => transcribes(harness).length === 1, "transcribing");
+    // Shown at once and refreshed while the Mac works, before anything reaches the main conversation.
+    await until(() => typing() >= 3, "typing refreshed");
+    expect(mainSends(harness)).toHaveLength(0);
+    release();
+    await until(() => mainSends(harness).length === 1, "sent");
+  });
+
+  it("queues a voice memo when a question opens while it is transcribed, instead of answering that question", async () => {
+    const harness = await connected();
+    const release = holdTranscripts(harness, "이건 새 요청이야");
+    harness.telegram.voice(OWNER, "voice-10", OGG);
+    await until(() => transcribes(harness).length === 1, "transcribing");
+    const request = question({ id: "q-late", method: "input", title: "폴더 이름은?" } as Partial<PickyExtensionUiRequest>);
+    harness.pendingQuestion.value = request;
+    harness.service.handleMainEvent({ type: "mainExtensionUiRequested", request });
+    await until(() => sentTexts(harness).some((text) => text.includes("폴더 이름은?")), "question shown");
+    release();
+    await until(() => sentTexts(harness).includes("🎙️ “이건 새 요청이야”"), "quoted");
+    await until(() => harness.service.channel("telegram")?.queuedCount === 1, "queued behind the question");
+    expect(harness.hubRequests.some((item) => item.type === "main.answer")).toBe(false);
+    // Once the question is answered on the Mac, the memo goes to the main conversation as a message of its own.
+    harness.pendingQuestion.value = undefined;
+    harness.service.handleMainEvent({ type: "mainExtensionUiCancelled", requestId: "q-late" });
+    await until(() => mainSends(harness).length === 1, "sent as a message");
+    expect(mainSends(harness)[0].text).toBe("이건 새 요청이야");
+  });
+
+  it("counts a voice memo still being transcribed among the messages not sent when the channel stops", async () => {
+    const harness = await connected();
+    holdTranscripts(harness, "보내지 못할 받아쓰기");
+    harness.telegram.voice(OWNER, "voice-11", OGG);
+    await until(() => transcribes(harness).length === 1, "transcribing");
+    harness.telegram.message(OWNER, "그 뒤에 쓴 글");
+    await sleep(40);
+    await harness.service.stop();
+    expect(harness.telegram.calls.some((call) => call.method === "sendMessage" && String(call.params.text).includes("보내지 못한 메시지가 2개"))).toBe(true);
+  });
+
   it("drops a voice memo still being transcribed when the Mac lets the owner go", async () => {
     const harness = await connected();
     const release = holdTranscripts(harness, "주인이 바뀐 뒤의 받아쓰기");
@@ -1284,12 +1329,26 @@ describe("/new", () => {
 });
 
 describe("Picky's own confirmations", () => {
-  function vaultRequest(timeoutSeconds?: number): PickyExtensionUiRequest {
+  /** The request the Host sends: a main agent is offered "once" and "always", a Pickle "session" too (`approvalScopes`). */
+  function vaultRequest(options: { timeoutSeconds?: number; requester?: "main" | "pickle" } = {}): PickyExtensionUiRequest {
+    const requester = options.requester ?? "main";
+    const scopes = requester === "pickle" ? ["once", "session", "always"] : ["once", "always"];
+    const labels: Record<string, string> = { once: "Allow once", session: "Keep allowing this Pickle", always: "Always allow (stop asking for this item)" };
     return question({
       id: "vault-1",
       title: "Let Picky use \"GitHub\"?",
-      presentation: { code: "vaultUseApproval", params: { item: "GitHub", requesterKind: "main", target: "GET api.github.com/user", scopes: ["once", "session", "always"], ...(timeoutSeconds ? { timeoutSeconds } : {}) } },
-      questions: [{ id: "scope", type: "radio", prompt: "Let Picky use \"GitHub\"?", required: true, allowOther: false, options: [{ value: "once", label: "Allow once" }, { value: "session", label: "Keep allowing this Pickle" }, { value: "always", label: "Always allow (stop asking for this item)" }] }],
+      presentation: {
+        code: "vaultUseApproval",
+        params: {
+          item: "GitHub",
+          requesterKind: requester,
+          ...(requester === "pickle" ? { requesterLabel: "Release notes" } : {}),
+          target: "GET api.github.com/user",
+          scopes,
+          ...(options.timeoutSeconds ? { timeoutSeconds: options.timeoutSeconds } : {}),
+        },
+      },
+      questions: [{ id: "scope", type: "radio", prompt: "Let Picky use \"GitHub\"?", required: true, allowOther: false, options: scopes.map((value) => ({ value, label: labels[value] })) }],
     } as Partial<PickyExtensionUiRequest>);
   }
 
@@ -1312,19 +1371,29 @@ describe("Picky's own confirmations", () => {
     return harness.telegram.calls.find((call) => call.method === "sendMessage" && call.params.reply_markup !== undefined)?.sentMessageId ?? 0;
   }
 
-  it("shows a Vault approval with its scopes and answers with the scope the owner picked", async () => {
-    const harness = await asked(vaultRequest(60));
+  it("shows a Vault approval with the scopes the Host offers and answers with the scope the owner picked", async () => {
+    const harness = await asked(vaultRequest({ timeoutSeconds: 60 }));
     const message = shown(harness);
     expect(message?.text).toContain("‘GitHub’ 토큰을 써도 될까요?");
     expect(message?.text).toContain("GET api.github.com/user");
     expect(message?.text).toContain("답이 없으면 60초 뒤 거절돼요.");
-    // "Always allow" stays a choice made at the Mac.
-    expect(message?.buttons?.flat().map((button) => button.text)).toEqual(["이번만 허용", "이 대화에서 허용", "허용 안 함"]);
+    // The main agent is offered "once" and "always"; "Always allow" stays a choice made at the Mac.
+    expect(message?.buttons?.flat().map((button) => button.text)).toEqual(["이번만 허용", "허용 안 함"]);
     expect(message?.text).toContain("항상 허용은 Mac에서 할 수 있어요.");
-    harness.telegram.press(OWNER, messageId(harness), message?.buttons?.flat().find((button) => button.text === "이 대화에서 허용")?.callback_data ?? "");
+    harness.telegram.press(OWNER, messageId(harness), message?.buttons?.flat().find((button) => button.text === "이번만 허용")?.callback_data ?? "");
+    await until(() => harness.hubRequests.some((request) => request.type === "main.answer"), "answer");
+    expect(harness.hubRequests.find((request) => request.type === "main.answer")).toEqual({ type: "main.answer", requestId: "vault-1", value: { value: { scope: "once" } } });
+    expect(sentTexts(harness).some((text) => text.includes("Mac이나 웹에서 답해 주세요"))).toBe(false);
+  });
+
+  it("offers a Pickle's request the Mac's \"keep allowing this Pickle\" scope", async () => {
+    const harness = await asked(vaultRequest({ requester: "pickle" }));
+    const message = shown(harness);
+    expect(message?.text).toContain("‘Release notes’ 피클이");
+    expect(message?.buttons?.flat().map((button) => button.text)).toEqual(["이번만 허용", "이 피클에서는 계속 허용", "허용 안 함"]);
+    harness.telegram.press(OWNER, messageId(harness), message?.buttons?.flat().find((button) => button.text === "이 피클에서는 계속 허용")?.callback_data ?? "");
     await until(() => harness.hubRequests.some((request) => request.type === "main.answer"), "answer");
     expect(harness.hubRequests.find((request) => request.type === "main.answer")).toEqual({ type: "main.answer", requestId: "vault-1", value: { value: { scope: "session" } } });
-    expect(sentTexts(harness).some((text) => text.includes("Mac이나 웹에서 답해 주세요"))).toBe(false);
   });
 
   it("sends what the agent wrote in a confirmation literally, never as a link or formatting", async () => {
@@ -1347,6 +1416,8 @@ describe("Picky's own confirmations", () => {
     await until(() => harness.hubRequests.some((request) => request.type === "main.answer"), "denied");
     expect(harness.hubRequests.find((request) => request.type === "main.answer")).toMatchObject({ requestId: "vault-1", value: { cancelled: true } });
     await until(() => sentTexts(harness).some((text) => text.endsWith("답했어요: 허용 안 함")), "denied line");
+    // The answered message keeps the title the owner saw, in their language, above how it ended.
+    expect(sentTexts(harness)).toContain("‘GitHub’ 토큰을 써도 될까요?\n답했어요: 허용 안 함");
 
     harness.pendingQuestion.value = question({
       id: "gmail-1",
@@ -1359,6 +1430,10 @@ describe("Picky's own confirmations", () => {
     expect(gmail?.text).toContain("검색어: from:boss");
     expect(gmail?.parseMode).toBeUndefined();
     expect(gmail?.buttons?.flat().map((button) => button.text)).toEqual(["허용", "허용 안 함"]);
+    // A message does not answer it, and the owner is not told to tap a Skip button it does not have.
+    harness.telegram.message(OWNER, "그냥 해");
+    await until(() => sentTexts(harness).includes("먼저 위 질문에 버튼으로 답해 주세요."), "buttons first");
+    expect(sentTexts(harness).some((text) => text.includes("건너뛰기"))).toBe(false);
   });
 });
 

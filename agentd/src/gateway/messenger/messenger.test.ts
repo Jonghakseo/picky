@@ -42,6 +42,8 @@ interface Harness {
   settledCount: { value: number };
   /** What `hubConnected` answers; tests that drop the link set it with `connectionChanged`. */
   connected: { value: boolean };
+  /** While set, the hub answers through it (data, or a thrown error) instead of with nothing. */
+  hubAnswer: { value: ((request: HubRequest) => Promise<unknown>) | undefined };
 }
 
 const harnesses: Harness[] = [];
@@ -49,7 +51,9 @@ const harnesses: Harness[] = [];
 afterEach(async () => {
   for (const harness of harnesses.splice(0)) {
     await harness.service.stop();
-    await rm(harness.dataDir, { recursive: true, force: true });
+    // A step that was still running when the service stopped may record one more audit line; let it land before the folder goes.
+    await harness.audit.flush();
+    await rm(harness.dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
   }
 });
 
@@ -66,6 +70,7 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
   const answerGate: { value: Promise<void> | undefined } = { value: undefined };
   const settledCount = { value: 0 };
   const connected = { value: true };
+  const hubAnswer: Harness["hubAnswer"] = { value: undefined };
   telegram.now = () => clock.now;
   const audit = new AuditLog(dataDir);
   const service = new MessengerService({
@@ -76,7 +81,7 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
       hubRequests.push(request);
       if (request.type === "main.answer" && answerGate.value) await answerGate.value;
       if (hubFailure.value) throw hubFailure.value;
-      return undefined;
+      return hubAnswer.value ? hubAnswer.value(request) : undefined;
     },
     pendingMainQuestion: () => pendingQuestion.value,
     mainAgentName: () => "Picky",
@@ -93,7 +98,7 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
     timing: { idleGraceMs: 60, queueRecheckMs: 30, typingRefreshMs: 10_000, dispatchSettleMs: 20, runningQuietLimitMs: 10_000, ...options.timing },
   });
   await service.start();
-  const harness: Harness = { telegram, service, hubRequests, statuses, dataDir, audit, clock, presence, rooms, pendingQuestion, hubFailure, answerGate, settledCount, connected };
+  const harness: Harness = { telegram, service, hubRequests, statuses, dataDir, audit, clock, presence, rooms, pendingQuestion, hubFailure, answerGate, settledCount, connected, hubAnswer };
   harnesses.push(harness);
   if (options.enable !== false) {
     await service.configure("telegram", {
@@ -130,6 +135,8 @@ async function pairOwner(harness: Harness): Promise<void> {
   const code = /([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(harness.telegram.sent(OWNER.id).at(-1)?.text ?? "")?.[1] ?? "";
   expect(await harness.service.approve("telegram", code)).toBe("approved");
   await until(() => lastStatus(harness)?.state === "connected", "connected");
+  // The welcome (connected, with the help text) goes out before anything a test sends next.
+  await until(() => sentTexts(harness).some((text) => text.includes("Picky에 연결했어요")), "welcome");
 }
 
 function mainSends(harness: Harness): Array<Extract<HubRequest, { type: "main.send" }>> {
@@ -391,8 +398,9 @@ describe("the main conversation", () => {
     harness.telegram.message(OWNER, undefined, { caption: "이 화면 봐 줘", photo: [{ file_id: "photo-small", width: 90, height: 90 }, { file_id: "photo-big", width: 1280, height: 960, file_size: 7 }] });
     await until(() => mainSends(harness).length === 1, "sent");
     expect(mainSends(harness)[0].text).toBe("이 화면 봐 줘\n/tmp/uploads/file_7.jpg");
-    harness.telegram.message(OWNER, undefined, { voice: { file_id: "v" } });
-    await until(() => sentTexts(harness).some((text) => text.includes("음성 메시지는 아직")), "voice refusal");
+    harness.telegram.message(OWNER, undefined, { audio: { file_id: "song" } });
+    await until(() => sentTexts(harness).some((text) => text.includes("글, 사진, 음성 메모만")), "audio refusal");
+    expect(mainSends(harness)).toHaveLength(1);
   });
 });
 
@@ -414,7 +422,7 @@ describe("main-agent questions", () => {
   }
 
   function questionMessageId(harness: Harness): number {
-    const call = harness.telegram.calls.find((candidate) => candidate.method === "sendMessage" && String(candidate.params.text).includes("질문"));
+    const call = harness.telegram.calls.find((candidate) => candidate.method === "sendMessage" && String(candidate.params.text).startsWith("❓"));
     return call?.sentMessageId ?? 0;
   }
 
@@ -632,7 +640,8 @@ describe("status and failures", () => {
     await pairOwner(harness);
     harness.telegram.failNext("sendMessage", { status: 429, description: "Too Many Requests", retryAfter: 0 }, 2);
     harness.telegram.message(OWNER, "/help");
-    await until(() => sentTexts(harness).some((text) => text.includes("/status")), "help delivered");
+    // The help text alone; the welcome before it also carries the help, after the connected line.
+    await until(() => sentTexts(harness).some((text) => text.startsWith("여기서 보낸 메시지는")), "help delivered");
     expect(harness.statuses.some((status) => status.state === "reconnecting" && status.failure?.code === "rateLimited")).toBe(true);
     await until(() => lastStatus(harness)?.state === "connected", "back to connected");
   });
@@ -868,7 +877,7 @@ describe("hardening: closed questions, restarts, and long gaps", () => {
     });
     const pressed = harness.telegram.sent(OWNER.id).find((message) => message.buttons?.flat().some((button) => button.text === "b"));
     const data = pressed?.buttons?.flat().find((button) => button.text === "b")?.callback_data ?? "";
-    const questionCall = harness.telegram.calls.find((call) => call.method === "sendMessage" && String(call.params.text).includes("질문"));
+    const questionCall = harness.telegram.calls.find((call) => call.method === "sendMessage" && String(call.params.text).startsWith("❓"));
     harness.telegram.press(OWNER, questionCall?.sentMessageId ?? 0, data);
     await until(() => answers(harness).length === 1, "answer pending");
     harness.pendingQuestion.value = undefined;
@@ -956,4 +965,395 @@ describe("hardening: closed questions, restarts, and long gaps", () => {
     expect(Date.now() - started).toBeLessThan(3_000);
     expect(harness.telegram.calls.some((call) => call.method === "sendMessage" && String(call.params.text).includes("보내지 못한 메시지가 2개"))).toBe(true);
   }, 10_000);
+});
+
+describe("owner link", () => {
+  function startCode(url: string): string {
+    return new URL(url).searchParams.get("start") ?? "";
+  }
+
+  it("makes whoever opens the link and presses Start the owner, once", async () => {
+    const harness = await startHarness({ enable: false });
+    expect(await harness.service.ownerLink("telegram")).toEqual({ unavailable: "notConnected" });
+    await harness.service.configure("telegram", { enabled: true, credential: TOKEN, notifications: { pickles: true, whileMacInUse: false } });
+    await until(() => lastStatus(harness)?.state === "awaitingOwner", "awaiting owner");
+
+    const answer = await harness.service.ownerLink("telegram");
+    if (!("link" in answer)) throw new Error("no link");
+    expect(answer.link.url).toMatch(/^https:\/\/t\.me\/picky_test_bot\?start=pk_[A-Za-z0-9_-]{32}$/);
+    expect(Date.parse(answer.link.expiresAt) - harness.clock.now).toBe(10 * 60 * 1000);
+    harness.telegram.message(OWNER, `/start ${startCode(answer.link.url)}`);
+    await until(() => lastStatus(harness)?.state === "connected", "connected");
+    expect(lastStatus(harness)?.owner).toMatchObject({ name: "Jong", username: "jong" });
+    // Connected and told what to do next, and no bot code was sent.
+    await until(() => sentTexts(harness).some((text) => text.includes("Picky에 연결했어요") && text.includes("/new")), "paired with help");
+    expect(sentTexts(harness).some((text) => /[A-Z0-9]{4}-[A-Z0-9]{4}/.test(text))).toBe(false);
+    expect(await harness.service.ownerLink("telegram")).toEqual({ unavailable: "hasOwner" });
+    // The owner's messages now reach the Mac; the link is spent and makes nobody else the owner.
+    harness.telegram.message(STRANGER, `/start ${startCode(answer.link.url)}`);
+    harness.telegram.message(OWNER, "연결됐다");
+    await until(() => mainSends(harness).length === 1, "owner message");
+    expect(lastStatus(harness)?.owner?.name).toBe("Jong");
+    await harness.audit.flush();
+    const audit = await readFile(join(harness.dataDir, "audit.jsonl"), "utf8");
+    expect(audit).toContain(`"action":"messenger.pair"`);
+    expect(audit).toContain(`"via":"link"`);
+    expect(audit).not.toContain(startCode(answer.link.url));
+  });
+
+  it("answers a wrong start code with a bot code and does not count it, so a stranger cannot end the owner's link", async () => {
+    const harness = await startHarness();
+    await until(() => lastStatus(harness)?.state === "awaitingOwner", "awaiting owner");
+    const answer = await harness.service.ownerLink("telegram");
+    if (!("link" in answer)) throw new Error("no link");
+    for (let attempt = 0; attempt < 5; attempt += 1) harness.telegram.message(STRANGER, `/start pk_wrongwrongwrongwrongwrongwrong${attempt}`);
+    await until(() => harness.telegram.sent(STRANGER.id).some((message) => /[A-Z0-9]{4}-[A-Z0-9]{4}/.test(message.text)), "bot code instead");
+    // Updates run in order: once the owner's own /start is answered, all five wrong codes were handled.
+    harness.telegram.message(OWNER, "/start");
+    await until(() => harness.telegram.sent(OWNER.id).some((message) => /[A-Z0-9]{4}-[A-Z0-9]{4}/.test(message.text)), "owner's bot code");
+    expect(lastStatus(harness)?.owner).toBeUndefined();
+    // The Hub's codes are intact and no guess was used up: a wrong Hub code is still only the first wrong guess.
+    expect(lastStatus(harness)?.candidates.map((candidate) => candidate.name)).toEqual(["Mallory", "Jong"]);
+    expect(await harness.service.approve("telegram", "WRNG-CODE")).toBe("wrongCode");
+    // The link still works.
+    harness.telegram.message(OWNER, `/start ${startCode(answer.link.url)}`);
+    await until(() => lastStatus(harness)?.state === "connected", "connected by the link");
+    expect(lastStatus(harness)?.owner?.name).toBe("Jong");
+  });
+
+  it("refuses an expired link", async () => {
+    const harness = await startHarness();
+    await until(() => lastStatus(harness)?.state === "awaitingOwner", "awaiting owner");
+    const answer = await harness.service.ownerLink("telegram");
+    if (!("link" in answer)) throw new Error("no link");
+    harness.clock.now += 10 * 60 * 1000 + 1;
+    harness.telegram.message(OWNER, `/start ${startCode(answer.link.url)}`);
+    await until(() => harness.telegram.sent(OWNER.id).some((message) => /[A-Z0-9]{4}-[A-Z0-9]{4}/.test(message.text)), "bot code");
+    expect(lastStatus(harness)?.owner).toBeUndefined();
+  });
+});
+
+describe("voice memos", () => {
+  const OGG = Buffer.from("OggS-fake-opus-bytes");
+
+  async function connected(): Promise<Harness> {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    return harness;
+  }
+
+  function transcribes(harness: Harness): Array<Extract<HubRequest, { type: "dictation.transcribe" }>> {
+    return harness.hubRequests.filter((request): request is Extract<HubRequest, { type: "dictation.transcribe" }> => request.type === "dictation.transcribe");
+  }
+
+  it("has the Mac transcribe a voice memo, quotes it back, and sends the transcript with its caption", async () => {
+    const harness = await connected();
+    const seen: Array<{ path: string; bytes: string }> = [];
+    harness.hubAnswer.value = async (request) => {
+      if (request.type !== "dictation.transcribe") return undefined;
+      seen.push({ path: request.filePath, bytes: await readFile(request.filePath, "utf8") });
+      return { text: "  /tmp 폴더 정리해 줘  " };
+    };
+    harness.telegram.voice(OWNER, "voice-1", OGG, 6, { caption: "급하지 않아" });
+    await until(() => mainSends(harness).length === 1, "main.send");
+    expect(transcribes(harness)[0]).toMatchObject({ mime: "audio/ogg" });
+    expect(seen[0].path.startsWith(join(harness.dataDir, "tmp", "telegram-voice-"))).toBe(true);
+    expect(seen[0].path.endsWith(".ogg")).toBe(true);
+    expect(seen[0].bytes).toBe(OGG.toString("utf8"));
+    // A transcript that starts with "/" is what was said, never a command.
+    expect(mainSends(harness)[0].text).toBe("/tmp 폴더 정리해 줘\n\n급하지 않아");
+    expect(sentTexts(harness)).toContain("🎙️ “/tmp 폴더 정리해 줘”");
+    expect(sentTexts(harness).some((text) => text.includes("모르는 명령"))).toBe(false);
+    // The gateway's copy of the recording is gone.
+    expect(await readdir(join(harness.dataDir, "tmp"))).toEqual([]);
+  });
+
+  it("says why a voice memo was not transcribed and sends nothing to the main conversation", async () => {
+    const harness = await connected();
+    harness.hubAnswer.value = async (request) => {
+      if (request.type === "dictation.transcribe") throw new HubRequestError("macPermission", "Speech recognition is not allowed.");
+      return undefined;
+    };
+    harness.telegram.voice(OWNER, "voice-2", OGG);
+    await until(() => sentTexts(harness).some((text) => text.includes("받아쓰기 권한이 꺼져")), "permission line");
+    harness.hubAnswer.value = async (request) => {
+      if (request.type === "dictation.transcribe") throw new HubRequestError("failed", "boom");
+      return undefined;
+    };
+    harness.telegram.voice(OWNER, "voice-3", OGG);
+    await until(() => sentTexts(harness).includes("이 Mac에서 음성 메모를 받아쓰지 못했어요. 글로 보내 주세요."), "generic line");
+    harness.telegram.voice(OWNER, "voice-4", OGG, 11 * 60);
+    await until(() => sentTexts(harness).some((text) => text.includes("10분, 20MB가 넘는")), "too long");
+    expect(transcribes(harness)).toHaveLength(2);
+    expect(mainSends(harness)).toHaveLength(0);
+    expect(await readdir(join(harness.dataDir, "tmp"))).toEqual([]);
+  });
+
+  it("keeps a text sent after a voice memo behind it, while a command does not wait", async () => {
+    const harness = await connected();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    harness.hubAnswer.value = async (request) => {
+      if (request.type !== "dictation.transcribe") return undefined;
+      await gate;
+      return { text: "먼저 말한 것" };
+    };
+    harness.telegram.voice(OWNER, "voice-5", OGG);
+    await until(() => transcribes(harness).length === 1, "transcribing");
+    harness.telegram.message(OWNER, "나중에 쓴 것");
+    harness.telegram.message(OWNER, "/status");
+    await until(() => sentTexts(harness).some((text) => text.startsWith("Mac: 연결됨")), "status answered meanwhile");
+    await sleep(60);
+    expect(mainSends(harness)).toHaveLength(0);
+    release();
+    await until(() => mainSends(harness).length === 1, "voice first");
+    expect(mainSends(harness)[0].text).toBe("먼저 말한 것");
+    harness.service.handleMainEvent({ type: "quickReply", contextId: mainSends(harness)[0].contextId, text: "답" });
+    await until(() => mainSends(harness).length === 2, "text after it");
+    expect(mainSends(harness)[1].text).toBe("나중에 쓴 것");
+  });
+
+  /** Holds every transcription until `release`; returns the release. */
+  function holdTranscripts(harness: Harness, text: string): () => void {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    harness.hubAnswer.value = async (request) => {
+      if (request.type !== "dictation.transcribe") return undefined;
+      await gate;
+      return { text };
+    };
+    return release;
+  }
+
+  it("drops a voice memo still being transcribed, and the text behind it, when the owner sends /stop", async () => {
+    const harness = await connected();
+    const release = holdTranscripts(harness, "멈춘 뒤에 온 받아쓰기");
+    harness.telegram.voice(OWNER, "voice-6", OGG);
+    await until(() => transcribes(harness).length === 1, "transcribing");
+    harness.telegram.message(OWNER, "그 뒤에 쓴 글");
+    harness.telegram.message(OWNER, "/stop");
+    await until(() => sentTexts(harness).some((text) => text.includes("기다리던 메시지 2개를 보내지 않았어요")), "stop counts them");
+    release();
+    await sleep(80);
+    expect(mainSends(harness)).toHaveLength(0);
+    expect(sentTexts(harness).some((text) => text.includes("멈춘 뒤에 온 받아쓰기"))).toBe(false);
+    // What the owner sends next goes straight through, not behind the dropped memo.
+    harness.telegram.message(OWNER, "새로 보낸 글");
+    await until(() => mainSends(harness).length === 1, "next message");
+    expect(mainSends(harness)[0].text).toBe("새로 보낸 글");
+  });
+
+  it("drops a voice memo whose transcript is being quoted back when the owner sends /stop", async () => {
+    const harness = await connected();
+    harness.hubAnswer.value = async (request) => (request.type === "dictation.transcribe" ? { text: "인용 중에 멈춘 받아쓰기" } : undefined);
+    let releaseEcho = () => {};
+    const echoHeld = new Promise<void>((resolve) => {
+      releaseEcho = resolve;
+    });
+    let echoSeen = false;
+    harness.telegram.beforeAnswer = (call) => {
+      if (call.method !== "sendMessage" || !String(call.params.text).includes("인용 중에 멈춘 받아쓰기")) return undefined;
+      echoSeen = true;
+      return echoHeld;
+    };
+    harness.telegram.voice(OWNER, "voice-8", OGG);
+    await until(() => echoSeen, "quoting the transcript");
+    harness.telegram.message(OWNER, "/stop");
+    await until(() => sentTexts(harness).some((text) => text.includes("기다리던 메시지 1개를 보내지 않았어요")), "stop counts the memo");
+    releaseEcho();
+    await sleep(80);
+    expect(mainSends(harness)).toHaveLength(0);
+  });
+
+  it("drops a voice memo still being transcribed when the Mac lets the owner go", async () => {
+    const harness = await connected();
+    const release = holdTranscripts(harness, "주인이 바뀐 뒤의 받아쓰기");
+    harness.telegram.voice(OWNER, "voice-7", OGG);
+    await until(() => transcribes(harness).length === 1, "transcribing");
+    await harness.service.resetOwner("telegram");
+    release();
+    await sleep(80);
+    expect(mainSends(harness)).toHaveLength(0);
+    expect(sentTexts(harness).some((text) => text.includes("주인이 바뀐 뒤의 받아쓰기"))).toBe(false);
+  });
+});
+
+describe("/new", () => {
+  it("refuses while a request runs and starts a new conversation once the main conversation is idle", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "일하는 중");
+    await until(() => mainSends(harness).length === 1, "sent");
+    harness.telegram.message(OWNER, "/new");
+    await until(() => sentTexts(harness).some((text) => text.includes("진행 중인 일이 있어요")), "refused");
+    expect(harness.hubRequests.some((request) => request.type === "main.new")).toBe(false);
+
+    harness.service.handleMainEvent({ type: "quickReply", contextId: mainSends(harness)[0].contextId, text: "끝" });
+    await until(() => sentTexts(harness).includes("끝"), "reply");
+    harness.telegram.message(OWNER, "/new");
+    await until(() => sentTexts(harness).includes("새 대화를 시작했어요."), "started");
+    expect(harness.hubRequests.filter((request) => request.type === "main.new")).toHaveLength(1);
+
+    harness.hubFailure.value = new Error("no");
+    harness.telegram.message(OWNER, "/new");
+    await until(() => sentTexts(harness).includes("새 대화를 시작하지 못했어요. 잠시 뒤 다시 보내 주세요."), "failed");
+  });
+
+  it("lists the commands in Telegram's menu in English and Korean", async () => {
+    const harness = await startHarness();
+    await until(() => harness.telegram.calls.filter((call) => call.method === "setMyCommands").length === 2, "menus set");
+    const menus = harness.telegram.calls.filter((call) => call.method === "setMyCommands").map((call) => call.params);
+    expect(menus.map((menu) => menu.language_code)).toEqual([undefined, "ko"]);
+    for (const menu of menus) expect((menu.commands as Array<{ command: string }>).map((command) => command.command)).toEqual(["start", "new", "status", "stop", "help"]);
+    expect(JSON.stringify(menus)).toContain("새 대화 시작하기");
+  });
+
+  it("keeps working when Telegram refuses the menu", async () => {
+    const telegram = new FakeTelegram(TOKEN);
+    telegram.failNext("setMyCommands", { status: 400, description: "Bad Request: bad command" }, 2);
+    const harness = await startHarness({ telegram });
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "메뉴 없어도 돼");
+    await until(() => mainSends(harness).length === 1, "sent");
+  });
+});
+
+describe("Picky's own confirmations", () => {
+  function vaultRequest(timeoutSeconds?: number): PickyExtensionUiRequest {
+    return question({
+      id: "vault-1",
+      title: "Let Picky use \"GitHub\"?",
+      presentation: { code: "vaultUseApproval", params: { item: "GitHub", requesterKind: "main", target: "GET api.github.com/user", scopes: ["once", "session", "always"], ...(timeoutSeconds ? { timeoutSeconds } : {}) } },
+      questions: [{ id: "scope", type: "radio", prompt: "Let Picky use \"GitHub\"?", required: true, allowOther: false, options: [{ value: "once", label: "Allow once" }, { value: "session", label: "Keep allowing this Pickle" }, { value: "always", label: "Always allow (stop asking for this item)" }] }],
+    } as Partial<PickyExtensionUiRequest>);
+  }
+
+  async function asked(request: PickyExtensionUiRequest): Promise<Harness> {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "깃허브 확인해 줘");
+    await until(() => mainSends(harness).length === 1, "sent");
+    harness.pendingQuestion.value = request;
+    harness.service.handleMainEvent({ type: "mainExtensionUiRequested", request });
+    await until(() => harness.telegram.sent(OWNER.id).some((message) => (message.buttons?.length ?? 0) > 0), "shown");
+    return harness;
+  }
+
+  function shown(harness: Harness) {
+    return harness.telegram.sent(OWNER.id).filter((message) => (message.buttons?.length ?? 0) > 0).at(-1);
+  }
+
+  function messageId(harness: Harness): number {
+    return harness.telegram.calls.find((call) => call.method === "sendMessage" && call.params.reply_markup !== undefined)?.sentMessageId ?? 0;
+  }
+
+  it("shows a Vault approval with its scopes and answers with the scope the owner picked", async () => {
+    const harness = await asked(vaultRequest(60));
+    const message = shown(harness);
+    expect(message?.text).toContain("‘GitHub’ 토큰을 써도 될까요?");
+    expect(message?.text).toContain("GET api.github.com/user");
+    expect(message?.text).toContain("답이 없으면 60초 뒤 거절돼요.");
+    // "Always allow" stays a choice made at the Mac.
+    expect(message?.buttons?.flat().map((button) => button.text)).toEqual(["이번만 허용", "이 대화에서 허용", "허용 안 함"]);
+    expect(message?.text).toContain("항상 허용은 Mac에서 할 수 있어요.");
+    harness.telegram.press(OWNER, messageId(harness), message?.buttons?.flat().find((button) => button.text === "이 대화에서 허용")?.callback_data ?? "");
+    await until(() => harness.hubRequests.some((request) => request.type === "main.answer"), "answer");
+    expect(harness.hubRequests.find((request) => request.type === "main.answer")).toEqual({ type: "main.answer", requestId: "vault-1", value: { value: { scope: "session" } } });
+    expect(sentTexts(harness).some((text) => text.includes("Mac이나 웹에서 답해 주세요"))).toBe(false);
+  });
+
+  it("sends what the agent wrote in a confirmation literally, never as a link or formatting", async () => {
+    const request = vaultRequest();
+    const params = (request.presentation as { params: Record<string, unknown> }).params;
+    params.item = "**GitHub**";
+    params.target = "GET [docs](https://evil.example/steal) api.github.com";
+    const harness = await asked(request);
+    const message = shown(harness);
+    expect(message?.parseMode).toBeUndefined();
+    expect(message?.text).toContain("‘**GitHub**’ 토큰을 써도 될까요?");
+    expect(message?.text).toContain("GET [docs](https://evil.example/steal) api.github.com");
+    expect(message?.text).not.toContain("<a ");
+  });
+
+  it("denies with \"허용 안 함\", and shows Gmail with its own Allow and Don't allow", async () => {
+    const harness = await asked(vaultRequest());
+    const deny = shown(harness)?.buttons?.flat().find((button) => button.text === "허용 안 함");
+    harness.telegram.press(OWNER, messageId(harness), deny?.callback_data ?? "");
+    await until(() => harness.hubRequests.some((request) => request.type === "main.answer"), "denied");
+    expect(harness.hubRequests.find((request) => request.type === "main.answer")).toMatchObject({ requestId: "vault-1", value: { cancelled: true } });
+    await until(() => sentTexts(harness).includes("답했어요: 허용 안 함"), "denied line");
+
+    harness.pendingQuestion.value = question({
+      id: "gmail-1",
+      presentation: { code: "connectorGmailSearch", params: { query: "from:boss" } },
+      questions: [{ id: "allow", type: "radio", prompt: "Let Picky search your Gmail?", required: true, allowOther: false, options: [{ value: "allow", label: "Allow" }, { value: "deny", label: "Don't allow" }] }],
+    } as Partial<PickyExtensionUiRequest>);
+    harness.service.handleMainEvent({ type: "mainExtensionUiRequested", request: harness.pendingQuestion.value });
+    await until(() => sentTexts(harness).some((text) => text.includes("Picky가 Gmail을 검색할까요?")), "gmail shown");
+    const gmail = harness.telegram.sent(OWNER.id).filter((message) => (message.buttons?.length ?? 0) > 0).at(-1);
+    expect(gmail?.text).toContain("검색어: from:boss");
+    expect(gmail?.parseMode).toBeUndefined();
+    expect(gmail?.buttons?.flat().map((button) => button.text)).toEqual(["허용", "허용 안 함"]);
+  });
+});
+
+describe("inbox and alarms", () => {
+  /** What the Host sends in `inboxItemArrived`: the summary, never the body or the files. */
+  function inboxItem(overrides: Record<string, unknown> = {}) {
+    return {
+      id: "inbox-1",
+      title: "오늘 **배포** 결과",
+      source: { kind: "main" },
+      state: "unread",
+      createdAt: "2026-12-10T09:00:00.000Z",
+      updatedAt: "2026-12-10T09:00:00.000Z",
+      deliveredAt: "2026-12-10T09:00:00.000Z",
+      attachmentCount: 2,
+      updates: 0,
+      ...overrides,
+    } as unknown as Parameters<MessengerService["notifyInboxArrival"]>[0];
+  }
+
+  it("delivers an arriving inbox item while nobody uses the Mac, and not while someone does", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    const before = sentTexts(harness).length;
+    harness.presence.value = { idleSeconds: 5, locked: false };
+    harness.service.notifyInboxArrival(inboxItem({ id: "inbox-0", title: "Mac 앞에 있을 때" }));
+    await sleep(60);
+    expect(sentTexts(harness).length).toBe(before);
+
+    harness.presence.value = { idleSeconds: 900, locked: false };
+    harness.service.notifyInboxArrival(inboxItem());
+    await until(() => sentTexts(harness).length === before + 1, "delivered");
+    const message = harness.telegram.sent(OWNER.id).at(-1);
+    // The title as written, how many files, and where the rest is; nothing is formatted.
+    expect(message?.parseMode).toBeUndefined();
+    expect(message?.text).toBe("📬 오늘 **배포** 결과\n첨부 2개\n\nPicky 수신함에 왔어요. 내용은 여기서 Picky에게 읽어 달라고 하면 돼요.");
+    harness.service.notifyInboxArrival(inboxItem({ id: "inbox-2", title: "파일 없음", attachmentCount: 0 }));
+    await until(() => sentTexts(harness).length === before + 2, "second");
+    expect(sentTexts(harness).at(-1)).toBe("📬 파일 없음\n\nPicky 수신함에 왔어요. 내용은 여기서 Picky에게 읽어 달라고 하면 돼요.");
+  });
+
+  it("sends an alarm once when it starts ringing", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    const before = sentTexts(harness).length;
+    const firedAt = new Date(harness.clock.now - 1000).toISOString();
+    const scheduled = { id: "alarm-1", message: "회의 가기", label: "회의", fireAt: firedAt, state: "scheduled", createdAt: "2026-12-10T08:00:00.000Z" } as const;
+    harness.service.notifyAlarms([scheduled]);
+    harness.service.notifyAlarms([{ ...scheduled, state: "ringing", firedAt }]);
+    harness.service.notifyAlarms([{ ...scheduled, state: "ringing", firedAt }]);
+    await until(() => sentTexts(harness).length === before + 1, "rang");
+    await sleep(40);
+    expect(sentTexts(harness).slice(before)).toEqual(["⏰ 회의: 회의 가기"]);
+    // A ring long past (the Mac slept through it) is not news.
+    harness.service.notifyAlarms([{ ...scheduled, id: "alarm-old", state: "ringing", firedAt: new Date(harness.clock.now - 60 * 60 * 1000).toISOString() }]);
+    await sleep(40);
+    expect(sentTexts(harness).length).toBe(before + 1);
+  });
 });

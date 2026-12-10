@@ -142,6 +142,11 @@ const HubEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hub.messenger.approve"), channel: MessengerChannelIdSchema, code: z.string().min(1).max(40) }),
   /** Disconnects the owner. Only the Mac can do this; the channel goes back to waiting for an owner. */
   z.object({ type: z.literal("hub.messenger.resetOwner"), channel: MessengerChannelIdSchema }),
+  /**
+   * The Mac asks for a one-time owner link (docs/remote-messenger-plan.md decision 13). Whoever opens it in the messenger and
+   * presses Start becomes the owner. The gateway answers with `gateway.messenger.ownerLink`.
+   */
+  z.object({ type: z.literal("hub.messenger.ownerLink"), channel: MessengerChannelIdSchema }),
 ]);
 
 export const HubToGatewayMessageSchema = z.union([HubEventSchema, HubResponseSchema]);
@@ -168,6 +173,8 @@ export const HubRequestSchema = z.discriminatedUnion("type", [
     contextId: z.string().regex(MAIN_CONTEXT_ID_PATTERN).optional(),
   }),
   z.object({ type: z.literal("main.abort") }),
+  /** Starts a new main conversation, as the app's New conversation control does. Reply: ok with no data, or an error. */
+  z.object({ type: z.literal("main.new") }),
   z.object({ type: z.literal("main.answer"), requestId: IdSchema, value: z.unknown() }),
   /**
    * Transcribe a recording with the Mac's current speech recognition service.
@@ -234,6 +241,17 @@ export interface MessengerChannelStatus {
 
 export type MessengerApprovalResult = "approved" | "wrongCode" | "expired" | "exhausted" | "noCandidate" | "unavailable";
 
+/** A one-time owner link: `https://t.me/<bot>?start=<code>` on Telegram, valid until `expiresAt`. */
+export interface MessengerOwnerLink {
+  url: string;
+  expiresAt: string;
+}
+
+/** Why no owner link was made: an owner is already connected, or the channel is not running with a known bot account. */
+export type MessengerOwnerLinkUnavailable = "hasOwner" | "notConnected";
+
+export type MessengerOwnerLinkAnswer = { link: MessengerOwnerLink } | { unavailable: MessengerOwnerLinkUnavailable };
+
 export type GatewayToHubMessage =
   | { type: "gateway.hello"; protocolVersion: number; version: string; port: number }
   | { type: "gateway.pairing"; code: string; expiresAt: string; url?: string }
@@ -245,4 +263,6 @@ export type GatewayToHubMessage =
   | { type: "gateway.request"; requestId: string; deviceId?: string; request: HubRequest }
   /** Sent whenever a channel's state, account, owner, or candidates change, and once after the hub connects. */
   | { type: "gateway.messenger.status"; status: MessengerChannelStatus }
-  | { type: "gateway.messenger.approval"; channel: MessengerChannelIdWire; result: MessengerApprovalResult };
+  | { type: "gateway.messenger.approval"; channel: MessengerChannelIdWire; result: MessengerApprovalResult }
+  /** The answer to `hub.messenger.ownerLink`. */
+  | ({ type: "gateway.messenger.ownerLink"; channel: MessengerChannelIdWire } & MessengerOwnerLinkAnswer);

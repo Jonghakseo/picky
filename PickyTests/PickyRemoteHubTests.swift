@@ -33,6 +33,8 @@ private final class FakeRemoteMainAgent: PickyRemoteMainAgentActions {
     func answerMainQuestionFromRemote(requestID: String, value: JSONValue) async throws {
         answers.append((requestID, value))
     }
+    var newConversationCount = 0
+    func startNewMainConversationFromRemote() async throws { newConversationCount += 1 }
 }
 
 @MainActor
@@ -238,6 +240,9 @@ struct PickyRemoteHubRequestHandlerTests {
         _ = await handler.handle(requestId: "r2", request: .mainSend(text: "hello", contextId: nil))
         _ = await handler.handle(requestId: "r3", request: .mainAbort)
         _ = await handler.handle(requestId: "r4", request: .mainAnswer(requestId: "q1", value: .string("yes")))
+        // A messenger's `/new`.
+        #expect(await handler.handle(requestId: "r5", request: .mainNew) == .ok(requestId: "r5", data: nil))
+        #expect(mainAgent.newConversationCount == 1)
         #expect(mainAgent.sentText == ["hello"])
         #expect(mainAgent.abortCount == 1)
         #expect(mainAgent.answers.map(\.0) == ["q1"])
@@ -286,6 +291,7 @@ struct PickyRemoteMainAgentAdapterTests {
         var cancelSources: [PickyMainTurnCancellationSource] = []
         var cancelResult = true
         var answerError: Error?
+        var newConversation: (started: Bool, error: String?) = (true, nil)
     }
 
     private func make(_ recorder: Recorder) -> PickyRemoteMainAgentAdapter {
@@ -303,7 +309,11 @@ struct PickyRemoteMainAgentAdapterTests {
                     recorder.cancelSources.append(source)
                     return recorder.cancelResult
                 },
-                answerQuestion: { _, _ in recorder.answerError }
+                answerQuestion: { _, _ in recorder.answerError },
+                startNewConversation: {
+                    recorder.steps.append("new")
+                    return recorder.newConversation
+                }
             )
         })
     }
@@ -353,6 +363,22 @@ struct PickyRemoteMainAgentAdapterTests {
         recorder.answerError = Boom()
         await #expect(throws: PickyRemoteHubError.self) {
             try await make(recorder).answerMainQuestionFromRemote(requestID: "q1", value: .string("yes"))
+        }
+    }
+
+    /// `/new` from Telegram is the app's New conversation; a refusal reaches the messenger with the app's reason.
+    @Test func aNewConversationFromAMessengerRunsTheAppControlAndReportsARefusal() async throws {
+        let recorder = Recorder()
+        try await make(recorder).startNewMainConversationFromRemote()
+        #expect(recorder.steps == ["new"])
+
+        recorder.newConversation = (false, "The daemon is not connected.")
+        do {
+            try await make(recorder).startNewMainConversationFromRemote()
+            Issue.record("expected a failure")
+        } catch let error as PickyRemoteHubError {
+            #expect(error.code == PickyRemoteHubErrorCode.failed)
+            #expect(error.message == "The daemon is not connected.")
         }
     }
 

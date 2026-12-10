@@ -17,6 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PROTOCOL_VERSION } from "../protocol-base.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import { parseGatewayConfig } from "./config.js";
 import { GatewayServer } from "./server.js";
@@ -169,4 +170,53 @@ describe("Telegram from pairing to a Pickle notification", () => {
     await hub.settle(pickle?.id ?? "");
     await until(() => ownerTexts().some((text) => text.startsWith("✅ 피클 완료")), "completion notice", 30_000);
   }, 60_000);
+
+  it("tells Telegram the title of an item that reaches the Host's inbox, and nothing of its body", async () => {
+    await postInboxItem({ title: "주간 보고 정리", body: "비밀 본문은 Mac에만 있어요." });
+    await until(() => ownerTexts().some((text) => text.startsWith("📬 주간 보고 정리")), "inbox notice");
+    const notice = telegram.sent(owner.id).find((message) => message.text.startsWith("📬 주간 보고 정리"));
+    expect(notice?.text).toBe("📬 주간 보고 정리\n\nPicky 수신함에 왔어요. 내용은 여기서 Picky에게 읽어 달라고 하면 돼요.");
+    expect(ownerTexts().some((text) => text.includes("비밀 본문"))).toBe(false);
+  }, 30_000);
+});
+
+/** `picky inbox-add` without a caller: one command on the Host's session endpoint, answered with its ack. */
+async function postInboxItem(item: { title: string; body: string }): Promise<void> {
+  const socket = new WebSocket(host.url, { headers: { Authorization: `Bearer ${daemonToken}` } });
+  try {
+    await new Promise<void>((resolveOpen, rejectOpen) => {
+      socket.once("open", () => resolveOpen());
+      socket.once("error", rejectOpen);
+    });
+    const id = `inbox-e2e-${randomBytes(4).toString("hex")}`;
+    const answered = new Promise<void>((resolveAck, rejectAck) => {
+      socket.on("message", (data) => {
+        const frame = JSON.parse(data.toString()) as { type?: string; commandId?: string; message?: string };
+        if (frame.commandId !== id) return;
+        if (frame.type === "ack") resolveAck();
+        else if (frame.type === "error") rejectAck(new Error(frame.message));
+      });
+    });
+    socket.send(JSON.stringify({ id, protocolVersion: PROTOCOL_VERSION, type: "addInboxItem", ...item }));
+    await answered;
+  } finally {
+    socket.terminate();
+  }
+}
+
+describe("Telegram owner link", () => {
+  it("connects whoever opens the Mac's owner link and presses Start", async () => {
+    // The Mac lets the earlier owner go, asks for a link, and someone opens it on their phone.
+    hub.resetMessengerOwner();
+    await until(() => hub.messengerStatuses.at(-1)?.state === "awaitingOwner", "awaiting owner again");
+    const answer = await hub.requestMessengerOwnerLink();
+    if (!("link" in answer)) throw new Error(`no link: ${JSON.stringify(answer)}`);
+    expect(answer.link.url).toMatch(/^https:\/\/t\.me\/picky_test_bot\?start=pk_[A-Za-z0-9_-]{32}$/);
+    const newOwner = { id: 4040, first_name: "Phone", username: "phone_owner", language_code: "en" };
+    telegram.message(newOwner, `/start ${new URL(answer.link.url).searchParams.get("start")}`);
+    await until(() => hub.messengerStatuses.at(-1)?.state === "connected", "connected by link");
+    expect(hub.messengerStatuses.at(-1)?.owner).toMatchObject({ name: "Phone", username: "phone_owner" });
+    await until(() => telegram.sent(newOwner.id).some((message) => message.text.includes("This account is connected to Picky")), "welcome");
+    expect(await hub.requestMessengerOwnerLink()).toEqual({ unavailable: "hasOwner" });
+  });
 });

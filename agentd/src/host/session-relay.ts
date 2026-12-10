@@ -16,7 +16,7 @@ import type { VaultService } from "./vault-service.js";
 import { RelayVault, unservedVaultProtocols } from "./session-relay-vault.js";
 import type { MeetingService } from "./meeting-service.js";
 import { isRemoteRegistration, RelayMeetings, unservedMeetingProtocols } from "./session-relay-meetings.js";
-import { INBOX_CAPABILITY, InboxCommandSchema } from "./inbox-protocol.js";
+import { INBOX_ARRIVALS_CAPABILITY, INBOX_CAPABILITY, InboxCommandSchema } from "./inbox-protocol.js";
 import { VAULT_CAPABILITY } from "./vault-protocol.js";
 import type { AlarmService } from "../features/alarms/alarm-service.js";
 import { RelayAlarms } from "./session-relay-alarms.js";
@@ -377,7 +377,7 @@ export class SessionRelay {
         handle: (command) => void options.pickleFolders?.handle(this.pickleFoldersClient, command as PickleFoldersCommand),
       },
       // Without a mailbox (a `picky.db` that would not open) the capability is still the Host's own: a client that lists it is not turned away by a daemon.
-      this.inbox?.hostProtocol ?? { capability: INBOX_CAPABILITY, types: new Set<string>(), notRegisteredCode: "inboxNotRegistered", schema: InboxCommandSchema, served: false, handle: () => undefined },
+      ...(this.inbox?.hostProtocols ?? [INBOX_CAPABILITY, INBOX_ARRIVALS_CAPABILITY].map((capability) => ({ capability, types: new Set<string>(), notRegisteredCode: "inboxNotRegistered", schema: InboxCommandSchema, served: false, handle: () => undefined }))),
       ...(this.meetings?.hostProtocols ?? unservedMeetingProtocols()),
       ...(this.vault?.hostProtocols ?? unservedVaultProtocols()),
       this.github?.hostProtocol ?? unservedGithubProtocol(),

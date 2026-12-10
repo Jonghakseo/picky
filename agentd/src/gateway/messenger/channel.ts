@@ -7,30 +7,49 @@
  * asking main-agent questions, notifications, and the status the Hub shows.
  * The adapter it drives only moves text and buttons.
  */
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import type { InboxItemSummary } from "../../domain/inbox.js";
+import type { Alarm } from "../../features/alarms/schema.js";
 import type { PickyExtensionUiRequest } from "../../protocol.js";
-import type { HubRequest, MessengerApprovalResult, MessengerChannelStatus, MessengerFailureCode } from "../../remote/hub-protocol.js";
+import type { HubRequest, MessengerApprovalResult, MessengerChannelStatus, MessengerFailureCode, MessengerOwnerLinkAnswer } from "../../remote/hub-protocol.js";
 import { MAIN_ROOM_ID } from "../../remote/constants.js";
 import type { RemoteRoom } from "../../remote/protocol.js";
 import type { AuditLog } from "../audit.js";
 import { HubRequestError } from "../hub-link.js";
 import { errorMessage, logGateway } from "../log.js";
+import { dataPath, ensureDirectory, writeFileAtomic } from "../storage.js";
 import { isMacInUse, isWithinMainReplyWindow, PushThrottle, type MacPresence, type PushEvent } from "../push/triggers.js";
 import { submissionTextWithAttachments } from "../submission-text.js";
 import { messengerCopy, messengerLanguage, type MessengerCopy, type MessengerLanguage } from "./copy.js";
 import { MainTurnWatcher, type MainTurnOutcome } from "./main-turns.js";
 import { OWNER_CODE_TTL_MS, OwnerPairing } from "./owner-pairing.js";
 import { classifyInbound, type InboundDropReason, type MessengerOwner } from "./policy.js";
-import { isMessengerAnswerable, isQuestionRequest, QuestionSession, type QuestionEffect } from "./question-bridge.js";
+import { isMessengerAnswerable, isQuestionRequest, questionSession, type QuestionEffect, type QuestionSession } from "./question-bridge.js";
 import { MessengerStore } from "./store.js";
 import { labelPieces, splitMessageText } from "./text.js";
-import type { MessengerAccount, MessengerAdapter, MessengerAdapterHost, MessengerChannelId, MessengerConnection, MessengerInbound, MessengerOutbound } from "./types.js";
+import type { MessengerAccount, MessengerAdapter, MessengerAdapterHost, MessengerAttachment, MessengerChannelId, MessengerCommandMenu, MessengerConnection, MessengerInbound, MessengerOutbound } from "./types.js";
 
-/** Voice and other files are not taken yet (docs/remote-messenger-plan.md, "첨부"). */
-function attachmentRefusal(event: Extract<MessengerInbound, { kind: "message" }>, copy: MessengerCopy): string | undefined {
-  if (event.attachments.some((attachment) => attachment.kind === "voice")) return copy.voiceUnsupported;
+type InboundMessage = Extract<MessengerInbound, { kind: "message" }>;
+type VoiceAttachment = Extract<MessengerAttachment, { kind: "voice" }>;
+
+/** Files other than photos and voice memos are not taken (docs/remote-messenger-plan.md, "첨부"). */
+function attachmentRefusal(event: InboundMessage, copy: MessengerCopy): string | undefined {
   if (event.attachments.some((attachment) => attachment.kind === "other")) return copy.unsupportedAttachment;
   return undefined;
+}
+
+function voiceOf(event: InboundMessage): VoiceAttachment | undefined {
+  return event.attachments.find((attachment): attachment is VoiceAttachment => attachment.kind === "voice");
+}
+
+/** `/start <code>` from an owner link: the code, or undefined for a plain `/start` or any other text. */
+function startPayload(text: string | undefined): string | undefined {
+  const trimmed = text?.trim() ?? "";
+  if (!trimmed.startsWith("/") || commandName(trimmed) !== "start") return undefined;
+  const payload = trimmed.split(/\s+/)[1];
+  return payload && payload.length > 0 ? payload : undefined;
 }
 
 /** At most this many messages wait for the main conversation. */
@@ -50,7 +69,14 @@ export const DISPATCH_SETTLE_MS = 3_000;
 /** Stopping the channel says goodbye (unsent messages, the open question) for at most this long before the adapter stops. */
 export const STOP_NOTICE_TIMEOUT_MS = 2_000;
 /** While a question takes a typed answer, only these stay commands; any other `/...` text is the answer (a path, say). */
-const QUESTION_TIME_COMMANDS = new Set(["stop", "status", "help", "start"]);
+const QUESTION_TIME_COMMANDS = new Set(["stop", "status", "help", "start", "new"]);
+/** Telegram keeps voice memos for bots up to 20 MB; longer than this is refused before downloading. */
+export const VOICE_MAX_SECONDS = 10 * 60;
+export const VOICE_MAX_BYTES = 20 * 1024 * 1024;
+/** The transcript quoted back to the owner is cut here; the main agent gets all of it. */
+export const VOICE_ECHO_MAX_CHARS = 300;
+/** A ringing alarm older than this when the gateway first hears of it rang while nobody could be told. */
+export const ALARM_FORWARD_WINDOW_MS = 2 * 60 * 1000;
 const DEDUPE_LIMIT = 1_000;
 const CANCELLED_UNSHOWN_LIMIT = 50;
 const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
@@ -176,6 +202,16 @@ export class MessengerChannel {
   private readonly notifyThrottle = new PushThrottle();
   private candidateTimer?: NodeJS.Timeout;
   private lastPublished?: string;
+  /** Owner messages behind a voice memo wait here, so a text sent after it never overtakes it. */
+  private intake: Promise<void> = Promise.resolve();
+  private intakePending = 0;
+  /**
+   * Bumped by `/stop`, an owner reset, a long disconnect, and stopping the adapter: a voice memo or a message still on its way in
+   * (transcribing, a photo downloading) then drops its result instead of quoting or sending it.
+   */
+  private intakeGeneration = 0;
+  /** Alarm rings (`id@firedAt`) already forwarded, so a list sent again does not ring twice. */
+  private readonly forwardedRings = new Set<string>();
   private readonly timing: MessengerTiming;
 
   constructor(private readonly deps: MessengerChannelDeps) {
@@ -304,21 +340,41 @@ export class MessengerChannel {
       return outcome.result;
     }
     const candidate = outcome.candidate;
-    const owner: MessengerOwner = {
+    this.deps.audit.record({ action: "messenger.approve", channel: this.channel, result: "approved", userId: candidate.userId });
+    await this.makeOwner({
       userId: candidate.userId,
       chatId: candidate.chatId,
       name: candidate.name,
       ...(candidate.username ? { username: candidate.username } : {}),
       ...(candidate.languageCode ? { languageCode: candidate.languageCode } : {}),
-      approvedAt: new Date(this.now()).toISOString(),
-    };
+    }, "hubCode");
+    return "approved";
+  }
+
+  /** Stores the new owner and tells them; the same for a code typed into the Hub and an owner link opened in the messenger. */
+  private async makeOwner(person: Omit<MessengerOwner, "approvedAt">, via: "hubCode" | "link"): Promise<void> {
+    const owner: MessengerOwner = { ...person, approvedAt: new Date(this.now()).toISOString() };
     this.ownerLanguage = messengerLanguage(owner.languageCode);
     await this.store.setOwner(owner);
-    this.deps.audit.record({ action: "messenger.approve", channel: this.channel, result: "approved", userId: candidate.userId });
-    logGateway("messenger owner approved", { channel: this.channel });
+    this.deps.audit.record({ action: "messenger.pair", channel: this.channel, via, userId: owner.userId });
+    logGateway("messenger owner approved", { channel: this.channel, via });
     this.publish(true);
-    void this.say(owner.chatId, this.copy().paired(this.deps.mainAgentName()));
-    return "approved";
+    const copy = messengerCopy(this.ownerLanguage);
+    void this.say(owner.chatId, `${copy.paired(this.deps.mainAgentName())}\n\n${copy.help(this.deps.mainAgentName())}`);
+  }
+
+  /**
+   * A one-time owner link for the Hub to show as a link and a QR code (decision 13). Only while the channel runs with a known bot
+   * account and has no owner; a new link replaces the old one. The code stays in memory.
+   */
+  async ownerLink(): Promise<MessengerOwnerLinkAnswer> {
+    await this.load();
+    if (this.store.owner) return { unavailable: "hasOwner" };
+    const username = this.store.account?.username;
+    if (!this.adapter || !this.adapterCredential || this.connection.state !== "connected" || !username) return { unavailable: "notConnected" };
+    const link = this.pairing.issueLink();
+    this.deps.audit.record({ action: "messenger.link", channel: this.channel });
+    return { link: { url: `https://t.me/${username}?start=${link.code}`, expiresAt: new Date(link.expiresAtMs).toISOString() } };
   }
 
   async resetOwner(): Promise<void> {
@@ -327,6 +383,7 @@ export class MessengerChannel {
     await this.store.setOwner(undefined);
     this.pairing.clear();
     this.dropQueue();
+    this.dropIntake();
     this.closeQuestion();
     if (this.running) this.finishRunning();
     if (hadOwner) this.deps.audit.record({ action: "messenger.owner.reset", channel: this.channel });
@@ -358,6 +415,7 @@ export class MessengerChannel {
     this.connection = { state: "connecting" };
     this.pairing.clear();
     this.dropQueue();
+    this.dropIntake();
     this.question = undefined;
     if (this.running) this.finishRunning();
     if (!adapter) return;
@@ -396,6 +454,7 @@ export class MessengerChannel {
         this.publish();
       },
       readCursor: () => this.store.cursor,
+      commandMenu: () => commandMenus(),
       // A stopped adapter must not move the position the next one starts from; the refusal also ends its loop.
       writeCursor: (cursor) => (current() ? this.store.setCursor(cursor) : Promise.reject(new Error("adapter stopped"))),
       receive: async (event) => {
@@ -429,7 +488,10 @@ export class MessengerChannel {
     }
     const language = messengerLanguage(event.sender.languageCode);
     if (decision.kind === "pairing") {
-      if (event.kind === "message") await this.sendCode(event, language);
+      if (event.kind !== "message") return;
+      const payload = startPayload(event.text);
+      if (payload !== undefined && (await this.redeemOwnerLink(event, payload))) return;
+      await this.sendCode(event, language);
       return;
     }
     this.ownerLanguage = language;
@@ -452,6 +514,24 @@ export class MessengerChannel {
     await this.say(event.chatId, messengerCopy(messengerLanguage(event.sender.languageCode)).staleMessage);
   }
 
+  /** `/start <code>` from an owner link. True when it made the sender the owner; a wrong code is not counted as a guess. */
+  private async redeemOwnerLink(event: InboundMessage, payload: string): Promise<boolean> {
+    if (!this.adapter || this.store.owner) return false;
+    const outcome = this.pairing.redeemLink(payload);
+    if (outcome.result !== "approved") {
+      this.deps.audit.record({ action: "messenger.link.redeem", channel: this.channel, result: "refused", userId: event.sender.id });
+      return false;
+    }
+    await this.makeOwner({
+      userId: event.sender.id,
+      chatId: event.chatId,
+      name: event.sender.displayName,
+      ...(event.sender.username ? { username: event.sender.username } : {}),
+      ...(event.sender.languageCode ? { languageCode: event.sender.languageCode } : {}),
+    }, "link");
+    return true;
+  }
+
   private async sendCode(event: Extract<MessengerInbound, { kind: "message" }>, language: MessengerLanguage): Promise<void> {
     if (!this.adapter) return;
     const issued = this.pairing.issue(event.sender, event.chatId);
@@ -463,12 +543,14 @@ export class MessengerChannel {
     this.scheduleCandidateRefresh();
   }
 
-  private async ownerMessage(event: Extract<MessengerInbound, { kind: "message" }>, language: MessengerLanguage): Promise<void> {
+  private async ownerMessage(event: InboundMessage, language: MessengerLanguage): Promise<void> {
     this.lastOwnerMessageMs = this.now();
     this.staleNoticeSent = false;
     const copy = messengerCopy(language);
     const text = event.text?.trim() ?? "";
-    if (text.startsWith("/") && !this.answersQuestion(text)) {
+    const voice = voiceOf(event);
+    // A voice memo's caption is not a command; a command never waits behind a voice memo.
+    if (!voice && text.startsWith("/") && !this.answersQuestion(text)) {
       await this.command(event.chatId, text, language);
       return;
     }
@@ -477,7 +559,50 @@ export class MessengerChannel {
       await this.say(event.chatId, unsupported);
       return;
     }
+    const wanted = this.intakeStillWanted(event);
+    if (voice || this.intakePending > 0) {
+      // Transcribing takes a while and must not hold up the next update (a /stop, a button), but what the owner sent after
+      // the memo goes in after it.
+      this.intakePending += 1;
+      const generation = this.intakeGeneration;
+      // `/stop`, an owner reset, or a channel that stopped or changed bot meanwhile drops what was waiting, as it drops its queue.
+      const step = async () => {
+        if (!wanted()) return;
+        if (voice) await this.voiceMessage(event, voice, text, language, wanted);
+        else await this.contentMessage(event, text, language, wanted);
+      };
+      this.intake = this.intake.then(step).catch((error: unknown) => {
+        logGateway("messenger receive failed", { channel: this.channel, error: errorMessage(error) });
+      }).finally(() => {
+        // A drop already reset the count for this generation.
+        if (generation === this.intakeGeneration) this.intakePending -= 1;
+      });
+      return;
+    }
+    await this.contentMessage(event, text, language, wanted);
+  }
+
+  /** Whether what `event` brings in may still be quoted and sent: nothing dropped intake since, and its sender is still the owner. */
+  private intakeStillWanted(event: InboundMessage): () => boolean {
+    const generation = this.intakeGeneration;
+    const adapter = this.adapter;
+    return () => generation === this.intakeGeneration && this.adapter === adapter && this.store.owner?.userId === event.sender.id;
+  }
+
+  /** Drops every voice memo and message still on its way in; returns how many there were. */
+  private dropIntake(): number {
+    const dropped = this.intakePending;
+    this.intakeGeneration += 1;
+    this.intakePending = 0;
+    this.intake = Promise.resolve();
+    return dropped;
+  }
+
+  /** Text and photos for the open question or the queue. */
+  private async contentMessage(event: InboundMessage, text: string, language: MessengerLanguage, wanted: () => boolean): Promise<void> {
+    const copy = messengerCopy(language);
     const paths = await this.savePhotos(event);
+    if (!wanted()) return;
     if (!paths) {
       await this.say(event.chatId, copy.photoFailed);
       return;
@@ -489,6 +614,61 @@ export class MessengerChannel {
       return;
     }
     this.enqueue({ chatId: event.chatId, text: submissionTextWithAttachments(text, paths), language, queuedNoticeSent: false });
+  }
+
+  /**
+   * A voice memo: the Mac transcribes it (`dictation.transcribe`, the phone's dictation path), the owner sees what was heard, and
+   * the transcript goes on as if it had been typed. A transcript is never a command, even when it starts with `/`.
+   */
+  private async voiceMessage(event: InboundMessage, voice: VoiceAttachment, caption: string, language: MessengerLanguage, wanted: () => boolean): Promise<void> {
+    const copy = messengerCopy(language);
+    if ((voice.durationSeconds ?? 0) > VOICE_MAX_SECONDS || (voice.bytes ?? 0) > VOICE_MAX_BYTES) {
+      await this.say(event.chatId, copy.voiceTooLong);
+      return;
+    }
+    if (!this.deps.hubConnected()) {
+      await this.say(event.chatId, copy.macOffline);
+      return;
+    }
+    const transcript = await this.transcribe(voice, copy);
+    if (!wanted()) return;
+    if (transcript.kind === "failed") {
+      await this.say(event.chatId, transcript.line);
+      return;
+    }
+    const echo = [...transcript.text];
+    await this.say(event.chatId, copy.voiceQuote(echo.length > VOICE_ECHO_MAX_CHARS ? `${echo.slice(0, VOICE_ECHO_MAX_CHARS - 1).join("")}…` : transcript.text));
+    // A `/stop` or an owner reset can land while the quote is on its way.
+    if (!wanted()) return;
+    const text = caption ? `${transcript.text}\n\n${caption}` : transcript.text;
+    if (this.question) {
+      await this.applyQuestionEffect(this.question, this.question.session.text(text));
+      return;
+    }
+    this.enqueue({ chatId: event.chatId, text, language, queuedNoticeSent: false });
+  }
+
+  private async transcribe(voice: VoiceAttachment, copy: MessengerCopy): Promise<{ kind: "text"; text: string } | { kind: "failed"; line: string }> {
+    const adapter = this.adapter;
+    if (!adapter) return { kind: "failed", line: copy.voiceFailed };
+    let filePath: string | undefined;
+    try {
+      const download = await adapter.download(voice, VOICE_MAX_BYTES);
+      const directory = dataPath(this.deps.dataDir, "tmp");
+      await ensureDirectory(directory);
+      filePath = join(directory, `${this.channel}-voice-${randomBytes(9).toString("base64url")}.ogg`);
+      await writeFileAtomic(filePath, download.bytes);
+      this.deps.audit.record({ action: "messenger.command", channel: this.channel, type: "dictation.transcribe", bytes: download.bytes.byteLength });
+      const data = await this.deps.hubRequest(this.deviceId(), { type: "dictation.transcribe", filePath, mime: "audio/ogg" });
+      const text = (data as { text?: unknown } | undefined)?.text;
+      return typeof text === "string" && text.trim() ? { kind: "text", text: text.trim() } : { kind: "failed", line: copy.voiceNoSpeech };
+    } catch (error) {
+      logGateway("messenger voice failed", { channel: this.channel, error: errorMessage(error) });
+      return { kind: "failed", line: voiceFailureLine(error, copy) };
+    } finally {
+      // The hub deletes the file when it is done; this covers a request that never went out or failed.
+      if (filePath) await rm(filePath, { force: true }).catch(() => {});
+    }
   }
 
   /** A `/...` text that is the answer to the open question rather than a command. */
@@ -544,13 +724,40 @@ export class MessengerChannel {
       case "stop":
         await this.stopCommand(chatId, copy);
         return;
+      case "new":
+        await this.newCommand(chatId, copy);
+        return;
       default:
         await this.say(chatId, copy.unknownCommand);
     }
   }
 
+  /** Starts a new main conversation, only while nothing from here or the Mac is under way. */
+  private async newCommand(chatId: string, copy: MessengerCopy): Promise<void> {
+    const busy = this.running !== undefined || this.dispatching || this.queue.length > 0 || this.intakePending > 0 || this.question !== undefined
+      || this.deps.pendingMainQuestion() !== undefined || !this.watcher.isIdle();
+    if (busy) {
+      await this.say(chatId, copy.newBusy);
+      return;
+    }
+    if (!this.deps.hubConnected()) {
+      await this.say(chatId, copy.macOffline);
+      return;
+    }
+    try {
+      this.deps.audit.record({ action: "messenger.command", channel: this.channel, type: "main.new" });
+      await this.deps.hubRequest(this.deviceId(), { type: "main.new" });
+    } catch (error) {
+      logGateway("messenger new conversation failed", { channel: this.channel, error: errorMessage(error) });
+      await this.say(chatId, copy.newFailed);
+      return;
+    }
+    await this.say(chatId, copy.newStarted);
+  }
+
   private async stopCommand(chatId: string, copy: MessengerCopy): Promise<void> {
-    const dropped = this.queue.length;
+    // Voice memos still being transcribed (and what waits behind them) count as waiting messages too.
+    const dropped = this.queue.length + this.dropIntake();
     this.dropQueue();
     const mainBusy = this.running !== undefined || !this.watcher.isIdle();
     if (!mainBusy) {
@@ -585,6 +792,8 @@ export class MessengerChannel {
   /* --------------------------------------------------------------- */
 
   private enqueue(request: QueuedRequest): void {
+    // Nothing reaches the Mac without an owner, whatever path brought it here.
+    if (!this.store.owner) return;
     const copy = messengerCopy(request.language);
     if (this.queue.length >= MESSENGER_QUEUE_LIMIT) {
       void this.say(request.chatId, copy.queueFull);
@@ -636,6 +845,10 @@ export class MessengerChannel {
   }
 
   private async dispatch(request: QueuedRequest): Promise<void> {
+    if (!this.store.owner) {
+      this.dropQueue();
+      return;
+    }
     this.dispatching = true;
     const contextId = this.newContextId();
     const running: RunningRequest = { ...request, contextId };
@@ -706,7 +919,10 @@ export class MessengerChannel {
   private dropQueueAfterLongDisconnect(): void {
     const since = this.disconnectedAtMs;
     this.disconnectedAtMs = undefined;
-    if (since === undefined || this.now() - since <= this.timing.maxMessageAgeMs || this.queue.length === 0) return;
+    if (since === undefined || this.now() - since <= this.timing.maxMessageAgeMs) return;
+    // A voice memo that waited out the gap is as old as the queue.
+    this.dropIntake();
+    if (this.queue.length === 0) return;
     const dropped = this.queue;
     this.dropQueue();
     for (const request of dropped) this.recordDrop("stale", this.store.owner?.userId ?? request.chatId);
@@ -848,7 +1064,7 @@ export class MessengerChannel {
       return;
     }
     this.questionSerial += 1;
-    const open: OpenQuestion = { session: new QuestionSession(request, this.questionSerial, copy), chatId: owner.chatId, language };
+    const open: OpenQuestion = { session: questionSession(request, this.questionSerial, language), chatId: owner.chatId, language };
     this.question = open;
     const adapter = this.adapter;
     open.shown = adapter.sendText(owner.chatId, open.session.render()).then((sent) => {
@@ -992,6 +1208,45 @@ export class MessengerChannel {
     }
   }
 
+  /**
+   * An item that just reached the inbox (`inboxItemArrived`), under the same switches and presence rule as Pickle events. Only its
+   * title and how many files it carries, as plain text, like a Pickle notification's "title and status only"
+   * (docs/remote-messenger-plan.md, "알림"): the owner asks Picky here to read the rest.
+   */
+  async notifyInboxArrival(item: InboxItemSummary): Promise<void> {
+    const owner = this.store.owner;
+    if (!owner || !(await this.mayNotify())) return;
+    const copy = messengerCopy(this.ownerLanguage);
+    const head = [copy.inboxItem(item.title), ...(item.attachmentCount > 0 ? [copy.inboxAttachments(item.attachmentCount)] : [])];
+    await this.say(owner.chatId, `${head.join("\n")}\n\n${copy.inboxWhere}`, "plain");
+  }
+
+  /** The alarm list (`alarmsUpdated`); each alarm that has just started ringing is sent once. */
+  async notifyAlarms(alarms: readonly Alarm[]): Promise<void> {
+    const nowMs = this.now();
+    const ringing = alarms.filter((alarm) => alarm.state === "ringing" && alarm.firedAt !== undefined);
+    const keys = new Set(ringing.map((alarm) => `${alarm.id}@${alarm.firedAt}`));
+    // A ring the list no longer shows (dismissed, snoozed) is forgotten; a later ring has a new `firedAt` anyway.
+    for (const key of [...this.forwardedRings]) if (!keys.has(key)) this.forwardedRings.delete(key);
+    const fresh = ringing.filter((alarm) => {
+      const key = `${alarm.id}@${alarm.firedAt}`;
+      if (this.forwardedRings.has(key)) return false;
+      this.forwardedRings.add(key);
+      return nowMs - Date.parse(alarm.firedAt ?? "") <= ALARM_FORWARD_WINDOW_MS;
+    });
+    const owner = this.store.owner;
+    if (fresh.length === 0 || !owner || !(await this.mayNotify())) return;
+    const copy = messengerCopy(this.ownerLanguage);
+    for (const alarm of fresh) await this.say(owner.chatId, copy.alarmRang(alarm.label ? `${alarm.label}: ${alarm.message}` : alarm.message));
+  }
+
+  /** Notifications are on, and the Mac is not in use unless the Hub says to send anyway. */
+  private async mayNotify(): Promise<boolean> {
+    if (!this.store.owner || !this.adapter || !this.config.enabled || !this.config.notifications.pickles) return false;
+    if (this.config.notifications.whileMacInUse) return true;
+    return !isMacInUse(await this.deps.macPresence().catch(() => undefined));
+  }
+
   /* --------------------------------------------------------------- */
   /* Outbound                                                         */
   /* --------------------------------------------------------------- */
@@ -1062,4 +1317,29 @@ export class MessengerChannel {
   get failureCode(): MessengerFailureCode | undefined {
     return this.status().failure?.code;
   }
+}
+
+/** The line for a voice memo the Mac could not transcribe, by the hub's error code. */
+function voiceFailureLine(error: unknown, copy: MessengerCopy): string {
+  const code = error instanceof HubRequestError ? error.code : (error as { code?: unknown } | undefined)?.code;
+  switch (code) {
+    case "macPermission": return copy.voiceMacPermission;
+    case "macService": return copy.voiceMacService;
+    case "macUnavailable": return copy.voiceMacUnavailable;
+    case "noSpeech": return copy.voiceNoSpeech;
+    case "macOffline": return copy.macOffline;
+    default: return copy.voiceFailed;
+  }
+}
+
+/** The command menu in English (every other language) and Korean. */
+function commandMenus(): MessengerCommandMenu[] {
+  const menu = (copy: MessengerCopy) => [
+    { name: "start", description: copy.menuStart },
+    { name: "new", description: copy.menuNew },
+    { name: "status", description: copy.menuStatus },
+    { name: "stop", description: copy.menuStop },
+    { name: "help", description: copy.menuHelp },
+  ];
+  return [{ commands: menu(messengerCopy("en")) }, { language: "ko", commands: menu(messengerCopy("ko")) }];
 }

@@ -132,6 +132,28 @@ describe("scheduled items", () => {
     expect(second.arrivals).toEqual([]);
   });
 
+  it("tells an arrivals observer only what arrives while it listens, and keeps arrivals for the app while only an observer listens", async () => {
+    service.start();
+    const before = (await service.post({ title: "게이트웨이가 오기 전", source: pickle })).item;
+    const gateway: InboxItemSummary[] = [];
+    const observer = { sendInboxArrival: (item: InboxItemSummary) => { gateway.push(item); } };
+    service.observe(observer);
+    const during = (await service.post({ title: "게이트웨이가 듣는 동안", source: pickle })).item;
+    // The observer gets no replay of what arrived before it came, and nothing is taken from the app's replay.
+    expect(gateway.map((item) => item.id)).toEqual([during.id]);
+    expect(gateway[0]).not.toHaveProperty("body");
+
+    const app = new RecordingClient();
+    service.attach(app);
+    expect(app.arrivals.map((arrival) => arrival.id)).toEqual([before.id, during.id]);
+    expect(gateway.map((item) => item.id)).toEqual([during.id]);
+
+    service.unobserve(observer);
+    const after = (await service.post({ title: "게이트웨이가 떠난 뒤", source: pickle })).item;
+    expect(gateway.map((item) => item.id)).toEqual([during.id]);
+    expect(app.arrivals.at(-1)?.id).toBe(after.id);
+  });
+
   it("keeps only the twenty latest unannounced arrivals", async () => {
     service.start();
     const posted: string[] = [];

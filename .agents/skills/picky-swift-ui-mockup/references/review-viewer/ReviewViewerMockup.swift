@@ -262,7 +262,7 @@ struct ReviewSendBar: View {
                     .font(PickyHUDTypography.supportingMedium)
                     .foregroundColor(DS.Colors.textSecondary)
                     .fixedSize()
-                PickyReviewFilterField(text: .constant(state.overall), placeholderKey: "hud.review.overall.placeholder", systemImage: nil)
+                PickyReviewFilterField(text: .constant(state.overall), placeholderKey: "hud.review.send.confirm.overallHeading", systemImage: nil)
                 PickyReviewSendButton(isEnabled: state.canSend, action: {})
             }
             Text(L10n.t("hud.review.hint"))
@@ -841,7 +841,7 @@ struct OverallNoteArea: View {
     var isFocused = false
 
     var body: some View {
-        Text(verbatim: text.isEmpty ? L10n.t("hud.review.overall.placeholder") : text)
+        Text(verbatim: text.isEmpty ? L10n.t("hud.review.send.confirm.overallHeading") : text)
             .font(PickyHUDTypography.supporting)
             .foregroundColor(text.isEmpty ? DS.Colors.textTertiary : DS.Colors.textPrimary)
             .fixedSize(horizontal: false, vertical: true)
@@ -892,7 +892,7 @@ struct VersionABar: View {
                     .foregroundColor(DS.Colors.textTertiary)
                     .lineLimit(1)
                 Spacer(minLength: DS.Spacing.space3)
-                Button("전체 의견만 보내기") {}
+                Button(L10n.t("hud.review.send.overallOnly")) {}
                     .buttonStyle(PickyReviewTextButtonStyle(color: DS.Colors.textSecondary))
                     .fixedSize()
             }
@@ -924,7 +924,7 @@ struct VersionASendSheet: View {
                 }
             }
             .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface2))
-            Text(L10n.t("hud.review.overall.placeholder"))
+            Text(L10n.t("hud.review.send.confirm.overallHeading"))
                 .font(PickyHUDTypography.labelSemibold)
                 .foregroundColor(DS.Colors.textSecondary)
             OverallNoteArea(text: Fx.overall, minHeight: PickyComposerToolbarMetrics.controlSize * 3, isFocused: true)

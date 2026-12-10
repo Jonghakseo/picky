@@ -98,10 +98,14 @@ final class PickyReviewStore: ObservableObject {
     @Published private(set) var viewedPaths = Set<String>()
     @Published private(set) var comments: [PickyReviewComment] = []
     @Published private(set) var draft: PickyReviewDraft?
-    /// Typed into a text field, so it is saved on a debounce, not per keystroke.
+    /// Typed in the send sheet, so it is saved on a debounce, not per keystroke.
     @Published var overallComment = "" {
-        didSet { if overallComment != oldValue { scheduleDraftSave() } }
+        didSet { if overallComment != oldValue { scheduleDraftSave(); forgetFailureOfNothing() } }
     }
+    /// Hands the send sheet's typing to `overallComment` now; set by the open sheet, run before a flush.
+    var flushOverallNoteEditor: (() -> Void)?
+    /// Set when the Pickle is deleted: nothing is saved for it any more, whatever a closing sheet still writes.
+    private var isDraftDiscarded = false
     @Published private(set) var sendState: SendState = .idle
     /// The diff file at the top of the viewport, highlighted in the sidebar.
     @Published var currentDiffPath: String?
@@ -266,7 +270,7 @@ final class PickyReviewStore: ObservableObject {
     /// Unsent comments in the order they were written, wherever they are.
     var pendingComments: [PickyReviewComment] { comments.filter { !$0.isSent } }
     var hasOverallComment: Bool { !overallComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var canSend: Bool { (pendingCommentCount > 0 || hasOverallComment) && sendState != .sending }
+    var canSend: Bool { canSend(overallComment: overallComment) }
     var isPickleRunning: Bool { context.isRunning() }
     var hasUnsavedDraftText: Bool {
         draft != nil && !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1295,8 +1299,14 @@ final class PickyReviewStore: ObservableObject {
             draft = nil
             draftText = ""
         }
+        forgetFailureOfNothing()
         saveDraft()
         rebuildRows()
+    }
+
+    /// The failure stays while anything is pending, so a retry is in view; with nothing pending it says nothing any more.
+    private func forgetFailureOfNothing() {
+        if case .failed = sendState, pendingCommentCount == 0, !hasOverallComment { sendState = .idle }
     }
 
     // MARK: - Unsent work
@@ -1304,6 +1314,7 @@ final class PickyReviewStore: ObservableObject {
     /// Writes the unsent comments and the overall note now. Window close and
     /// app quit call it so a pending debounced save is not lost.
     func flushDraft() {
+        flushOverallNoteEditor?()
         guard draftSaveTask != nil else { return }
         saveDraft()
     }
@@ -1311,12 +1322,15 @@ final class PickyReviewStore: ObservableObject {
     /// Drops the saved review of this session and cancels a pending debounced save,
     /// so a later `flushDraft()` writes nothing. Called when the Pickle is deleted.
     func discardDraft() {
+        isDraftDiscarded = true
+        flushOverallNoteEditor = nil
         draftSaveTask?.cancel()
         draftSaveTask = nil
         draftPersistence.save(sessionID, nil)
     }
 
     private func scheduleDraftSave() {
+        guard !isDraftDiscarded else { return }
         draftSaveTask?.cancel()
         draftSaveTask = Task { [weak self] in
             try? await Task.sleep(for: Self.draftSaveDelay)
@@ -1328,25 +1342,12 @@ final class PickyReviewStore: ObservableObject {
     private func saveDraft() {
         draftSaveTask?.cancel()
         draftSaveTask = nil
+        guard !isDraftDiscarded else { return }
         let saved = PickyReviewSavedDraft(comments: comments.filter { !$0.isSent }, overallComment: overallComment)
         draftPersistence.save(sessionID, saved.isEmpty ? nil : saved)
     }
 
     // MARK: - Sending
-
-    var sendSummary: String {
-        PickyReviewPromptBuilder.summary(pendingCount: pendingCommentCount, hasOverallComment: hasOverallComment)
-    }
-
-    func pendingMessage() -> String? {
-        PickyReviewPromptBuilder.message(
-            scopeDescription: scopeDescription(scope),
-            scope: scope,
-            comments: comments,
-            overallComment: overallComment,
-            shortHash: shortHash
-        )
-    }
 
     /// Sends what is pending now. The reviewer may keep writing while the
     /// message is on its way (the sheet can be dismissed), so only the comments
@@ -1379,6 +1380,7 @@ final class PickyReviewStore: ObservableObject {
             rebuildRows()
         } catch {
             sendState = .failed(error.localizedDescription)
+            forgetFailureOfNothing() // everything was deleted while it was on its way
         }
     }
 

@@ -67,6 +67,11 @@ export interface SessionEndpointOptions {
   onClientBootstrapped?: (send: (notice: PickleCompletionNotice) => boolean) => void;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
+  /**
+   * A client marked a session read (`markSessionRead`, from the Mac or the phone), whatever its owner then answers. A background Host
+   * settles that Pickle's completions it kept in the inbox while no app was connected (docs/host-background-mode.md).
+   */
+  onSessionRead?: (sessionId: string) => void;
   /** The Host is retiring: every connection refuses commands that start new work (`host-retirement.ts`). */
   retiring?: () => boolean;
   /** Where the commands that start work are kept until they are answered (`AcceptedWork`). */
@@ -158,6 +163,7 @@ export class SessionEndpoint {
     return {
       receive: (text) => {
         if (this.refuseWhileRetiring(client, text, key)) return;
+        this.noteSessionRead(text);
         if (relay) relay.handleClientMessage(text);
         else early.push(text);
       },
@@ -169,6 +175,20 @@ export class SessionEndpoint {
         this.relays.delete(relay);
       },
     };
+  }
+
+  private noteSessionRead(text: string): void {
+    const listener = this.options.onSessionRead;
+    // Only frames that can be one are parsed here.
+    if (!listener || !text.includes("markSessionRead")) return;
+    try {
+      const frame: unknown = JSON.parse(text);
+      if (typeof frame !== "object" || frame === null) return;
+      const { type, sessionId } = frame as Record<string, unknown>;
+      if (type === "markSessionRead" && typeof sessionId === "string" && sessionId) listener(sessionId);
+    } catch {
+      // The relay answers a frame it cannot read.
+    }
   }
 
   /**

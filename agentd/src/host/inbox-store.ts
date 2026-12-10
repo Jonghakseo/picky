@@ -146,6 +146,20 @@ export class InboxStore {
     return row ? fromRow(row) : undefined;
   }
 
+  /** Whether the source has an item with this key, in any state. */
+  hasKey(sourceKey: string, dedupeKey: string): boolean {
+    return this.database.db.prepare("SELECT 1 FROM inbox_items WHERE source_key = ? AND dedupe_key = ? LIMIT 1").get(sourceKey, dedupeKey) !== undefined;
+  }
+
+  /** Ids of the source's arrived items that are not handled yet and whose key starts with `prefix`. */
+  openIdsWithKeyPrefix(sourceKey: string, prefix: string): string[] {
+    const pattern = `${prefix.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+    return this.database.db
+      .prepare("SELECT id FROM inbox_items WHERE source_key = ? AND dedupe_key LIKE ? ESCAPE '\\' AND delivered_at IS NOT NULL AND done_at IS NULL")
+      .all(sourceKey, pattern)
+      .map((row) => String((row as { id: unknown }).id));
+  }
+
   /** Every item without its body. */
   listSummaries(): InboxRecord[] {
     return this.database.db.prepare(`SELECT ${SUMMARY_COLUMNS} FROM inbox_items`).all().map(fromRow);

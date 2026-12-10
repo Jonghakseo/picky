@@ -13,7 +13,7 @@ import { isAuthorized } from "./auth.js";
 import { pickyCliCallerTurn, validatePickyCliContext } from "./runtime/picky-cli-context.js";
 import { isAsyncTracked } from "./domain/async-work-aggregate.js";
 import { archivePickleForCli } from "./application/cli-pickle-archive.js";
-import { buildNeutralCliContext, chosenCompletionNotifications, externalPickleContent, type ExternalEntryPayload, type ExternalEntryPending } from "./application/external-entry.js";
+import { chosenCompletionNotifications, externalEntryContext, externalPickleContent, type ExternalEntryPayload, type ExternalEntryPending } from "./application/external-entry.js";
 import { compareByRecentActivity, pickleListSummary, pickleSummaryWithConversation } from "./domain/pickle-list-summary.js";
 import { FOLLOWUP_PREFIX, HANDOFF_PREFIX, STEER_PREFIX } from "./domain/log-prefixes.js";
 import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket } from "./protocol.js";
@@ -1232,16 +1232,13 @@ export class AgentdServer {
       return;
     }
     let context: PickyContextPacket;
-    if (payload.captureContext) {
-      try {
-        context = await this.requestExternalEntryContext(kind, payload);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        this.send(ws, { type: "externalEntryAck", commandId, kind, errorMessage: message });
-        return;
-      }
-    } else {
-      context = buildNeutralCliContext({ cwd: payload.cwd, transcript: kind === "submitMain" ? payload.text : undefined });
+    let ackFields: { contextOmitted?: true };
+    try {
+      ({ context, ackFields } = await externalEntryContext({ commandId, kind, payload, hasApp: this.firstClientWithCapability("externalEntry") !== undefined, capture: () => this.requestExternalEntryContext(kind, payload) }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.send(ws, { type: "externalEntryAck", commandId, kind, errorMessage: message });
+      return;
     }
     const finalContext: PickyContextPacket = {
       ...context,
@@ -1268,6 +1265,7 @@ export class AgentdServer {
           kind,
           contextId: finalContext.id,
           ...(session ? { sessionId: session.id } : {}),
+          ...ackFields,
         });
       } else {
         // The Host creates the Pickle in a child daemon. A notification channel the caller did not choose takes the default the primary
@@ -1291,6 +1289,7 @@ export class AgentdServer {
           kind,
           sessionId: session.sessionId,
           contextId: finalContext.id,
+          ...ackFields,
         });
       }
     } catch (error) {

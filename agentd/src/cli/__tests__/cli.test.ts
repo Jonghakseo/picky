@@ -238,6 +238,16 @@ describe("picky cli", () => {
     expect(server.received[0]).toMatchObject({ captureContext: true });
   });
 
+  it("submit says on stderr that no screen context went with it when the app was not open", async () => {
+    server.onCommand("submitMainFromExternal", (command, send) => {
+      send({ type: "externalEntryAck", commandId: (command as { id: string }).id, kind: "submitMain", sessionId: "main-1", contextOmitted: true });
+    });
+    const result = await runCli(["submit", "hi"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Submitted to main session");
+    expect(result.stderr).toContain("sent without screen context");
+  });
+
   it("submit prints raw ack JSON when --json is passed", async () => {
     server.onCommand("submitMainFromExternal", (command, send) => {
       send({ type: "externalEntryAck", commandId: (command as { id: string }).id, kind: "submitMain", sessionId: "main-9" });

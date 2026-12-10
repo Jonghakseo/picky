@@ -67,6 +67,7 @@ struct PickyHubRootView: View {
                     inbox: dependencies.inbox,
                     meetings: dependencies.meetings,
                     restartRequirement: restartRequirement,
+                    backgroundHost: dependencies.backgroundHost,
                     dockDisplayIDProvider: dockDisplayIDProvider,
                     focusedControl: $focusedSidebarControl,
                     onFeedbackTapped: presentFeedback

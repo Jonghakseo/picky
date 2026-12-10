@@ -522,6 +522,18 @@ if [[ -f "${WATCHDOG_HELPER_SRC}" ]]; then
     -o "${WATCHDOG_HELPER_DIR}/picky-watchdog-alert"
 fi
 
+# Bundle the Host launcher, the BundleProgram of the background Host's
+# LaunchAgent (Contents/Library/LaunchAgents/com.jonghakseo.picky.host.plist,
+# copied by Xcode). It execs the bundled Node with the Host entry point;
+# docs/host-background-mode.md, section U3.
+# Built for the app's deployment target, not the build Mac's macOS: launchd
+# cannot run a program whose minimum macOS is newer than the Mac's.
+HOST_LAUNCHER_SRC="${ROOT_DIR}/Picky/BackgroundHost/PickyHostLauncher/main.swift"
+HOST_LAUNCHER_MIN_OS="$(read_project_setting MACOSX_DEPLOYMENT_TARGET)"
+mkdir -p "${PACKAGED_APP}/Contents/Helpers"
+/usr/bin/xcrun swiftc -O -target "arm64-apple-macos${HOST_LAUNCHER_MIN_OS}" "${HOST_LAUNCHER_SRC}" \
+  -o "${PACKAGED_APP}/Contents/Helpers/picky-host"
+
 step_end
 
 if [[ "${PICKY_SKIP_NODE_BUNDLE:-0}" == "1" ]]; then
@@ -623,6 +635,18 @@ else
 fi
 step_end
 
+step_start "codesign_host_launcher"
+# Like cua-driver: the launcher needs none of the app's entitlements. It execs
+# Node, which runs under Node's own signature and JIT entitlements.
+HOST_LAUNCHER_PATH="${PACKAGED_APP}/Contents/Helpers/picky-host"
+HOST_LAUNCHER_CODESIGN_ARGS=(--force --options runtime --identifier "${BUNDLE_ID}.host" --sign "${CODE_SIGN_IDENTITY}")
+if [[ "${CODE_SIGN_IDENTITY}" == "-" ]]; then
+  HOST_LAUNCHER_CODESIGN_ARGS+=(--timestamp=none)
+fi
+/usr/bin/codesign "${HOST_LAUNCHER_CODESIGN_ARGS[@]}" "${HOST_LAUNCHER_PATH}"
+/usr/bin/codesign --verify --strict "${HOST_LAUNCHER_PATH}"
+step_end
+
 step_start "reseal_app_bundle"
 # Re-signing the nested Node and cua-driver binaries changes the outer app resource seal. Refresh
 # only the app bundle signature here (without --deep) so Node keeps its dedicated
@@ -638,6 +662,15 @@ if [[ "${CODE_SIGN_IDENTITY}" == "-" ]]; then
 fi
 /usr/bin/codesign "${APP_SEAL_CODESIGN_ARGS[@]}" "${PACKAGED_APP}"
 /usr/bin/codesign --verify --deep --strict "${PACKAGED_APP}"
+step_end
+
+step_start "check_host_launch_agent"
+# The launcher's dry run needs a Node to name; without the bundled one only the plist is checked.
+if [[ -f "${PACKAGED_APP}/Contents/Resources/agentd-runtime/bin/node" ]]; then
+  "${ROOT_DIR}/scripts/check-host-launch-agent.sh" "${PACKAGED_APP}" --require-program
+else
+  "${ROOT_DIR}/scripts/check-host-launch-agent.sh" "${PACKAGED_APP}"
+fi
 step_end
 
 if [[ "${CREATE_ZIP}" == "1" ]]; then

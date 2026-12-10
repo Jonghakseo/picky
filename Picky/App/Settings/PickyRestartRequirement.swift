@@ -12,11 +12,15 @@ import Foundation
 
 struct PickyAppliedRestartSettingsSnapshot: Equatable {
     var piCodingAgentDirPath: String
+    /// `backgroundHost.enabled` as this run started. Turning it on moves the Host to
+    /// launchd at the next start; turning it off applies at once.
+    var backgroundHostEnabled = false
 }
 
 struct PickyRestartRequirement: Equatable {
     enum Reason: Equatable {
         case piCodingAgentDir(desiredPath: String, appliedPath: String)
+        case backgroundHostTurnedOn
     }
 
     var reasons: [Reason]
@@ -41,7 +45,8 @@ enum PickyRestartRequirementDetector {
             fileManager: fileManager
         )
         return PickyAppliedRestartSettingsSnapshot(
-            piCodingAgentDirPath: standardizedPath(resolved.codingAgentDirURL.path)
+            piCodingAgentDirPath: standardizedPath(resolved.codingAgentDirURL.path),
+            backgroundHostEnabled: settings.backgroundHost.enabled
         )
     }
 
@@ -65,6 +70,9 @@ enum PickyRestartRequirementDetector {
                 desiredPath: desired.piCodingAgentDirPath,
                 appliedPath: snapshot.piCodingAgentDirPath
             ))
+        }
+        if desired.backgroundHostEnabled, !snapshot.backgroundHostEnabled {
+            reasons.append(.backgroundHostTurnedOn)
         }
 
         return PickyRestartRequirement(reasons: reasons)

@@ -749,7 +749,7 @@ struct PickySettings: Codable, Equatable {
     var inbox: PickyInboxSettings
     /// The virtual meeting start sheet's last choices; see `PickyVirtualMeetingSettings`. Files from before decode to the defaults.
     var virtualMeeting = PickyVirtualMeetingSettings.defaults
-    /// Whether the Host runs apart from the app; see `PickyBackgroundHostSettings`. Files from before decode to the defaults (off).
+    /// Whether the Host keeps running after Picky quits; see `PickyBackgroundHostSettings`. Files from before decode to off.
     var backgroundHost = PickyBackgroundHostSettings.defaults
     /// User-chosen display name of the always-on main agent. Picky stays the
     /// product name; this value is display data only (never an identifier).

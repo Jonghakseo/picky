@@ -17,6 +17,7 @@ struct PickyHubSidebarView: View {
     /// For the meetings page badge: finished notes the user has not opened.
     @ObservedObject var meetings: PickyMeetingStore
     let restartRequirement: PickyRestartRequirement
+    let backgroundHost: PickyBackgroundHostController
     let dockDisplayIDProvider: () -> CGDirectDisplayID?
     @FocusState.Binding var focusedControl: String?
     let onFeedbackTapped: () -> Void
@@ -85,6 +86,7 @@ struct PickyHubSidebarView: View {
 
             PickyHubSidebarFooter(
                 restartRequirement: restartRequirement,
+                backgroundHost: backgroundHost,
                 dockDisplayIDProvider: dockDisplayIDProvider,
                 focusedControl: $focusedControl,
                 onFeedbackTapped: onFeedbackTapped
@@ -177,6 +179,7 @@ private struct PickyHubNavRow: View {
 /// points expose the same actions.
 struct PickyHubSidebarFooter: View {
     let restartRequirement: PickyRestartRequirement
+    @ObservedObject var backgroundHost: PickyBackgroundHostController
     let dockDisplayIDProvider: () -> CGDirectDisplayID?
     @FocusState.Binding var focusedControl: String?
     let onFeedbackTapped: () -> Void
@@ -188,6 +191,8 @@ struct PickyHubSidebarFooter: View {
     @State private var screens = PickyHubDockControl.connectedScreens()
 
     private var requiresRestart: Bool { restartRequirement.isRequired }
+    private var quitCommands: PickyQuitCommands { PickyQuitCommands(backgroundHost: backgroundHost) }
+    private var quitItems: [PickyQuitMenuItem] { quitCommands.items(requiresRestart: requiresRestart) }
 
     private var dockDisplayID: CGDirectDisplayID? {
         let cursorDisplayID = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.pickyDisplayID
@@ -288,16 +293,20 @@ struct PickyHubSidebarFooter: View {
         }
         .alert(L10n.t(requiresRestart ? "footer.restart.title" : "footer.quit.title"), isPresented: $isQuitConfirmationPresented) {
             Button(L10n.t("common.cancel"), role: .cancel) {}
-            Button(L10n.t(requiresRestart ? "common.restart" : "common.quit"), role: requiresRestart ? nil : .destructive) {
-                if requiresRestart {
-                    PickyRelauncher.relaunchAndTerminate()
-                } else {
-                    NSApp.terminate(nil)
+            ForEach(quitItems, id: \.titleKey) { item in
+                Button(L10n.t(item.titleKey), role: item == .restart ? nil : .destructive) {
+                    quitCommands.perform(item)
                 }
             }
         } message: {
-            Text(LocalizedStringKey(requiresRestart ? "footer.restart.body" : "footer.quit.body"))
+            Text(LocalizedStringKey(quitConfirmationBodyKey))
         }
+    }
+
+    /// While the Host runs in the background, the message says what each quit leaves running.
+    private var quitConfirmationBodyKey: String {
+        if requiresRestart { return backgroundHost.hostRunsInBackground ? "footer.restart.backgroundBody" : "footer.restart.body" }
+        return backgroundHost.hostRunsInBackground ? "footer.quit.backgroundBody" : "footer.quit.body"
     }
 
     private func footerRow(

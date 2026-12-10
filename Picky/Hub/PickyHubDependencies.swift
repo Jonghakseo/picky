@@ -35,6 +35,9 @@ struct PickyHubDependencies {
     var daemonHealthStore: PickyDaemonHealthStore? = nil
     /// Open-at-login switch. Absent under unit tests, which hides it.
     var loginItemController: PickyLoginItemController? = nil
+    /// "Keep running after Picky quits" and the quit choices it adds. The default never
+    /// touches macOS or a Host (unit tests, renders) and hides the switch.
+    var backgroundHost: PickyBackgroundHostController = .inert()
     var onboarding: PickyOnboardingStore? = nil
     var onboardingCoordinator: PickyOnboardingCoordinator? = nil
     var onOpenVoicePractice: (() -> Void)? = nil

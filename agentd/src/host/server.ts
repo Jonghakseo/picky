@@ -12,6 +12,16 @@ import {
   type HostEventBody,
 } from "./protocol.js";
 import { HostError, type ChildExitEvent, type HostSupervisor } from "./supervisor.js";
+import { HOST_RETIRE_EXIT_CODE, HostLifecycleCommandSchema, HostLifecycleEventSchema, type HostLifecycleCommand, type HostLifecycleEventBody, type HostStatus } from "./lifecycle-protocol.js";
+
+/** What the lifecycle commands (`lifecycle-protocol.ts`) act on. */
+export interface HostLifecycleHandler {
+  status(): Promise<HostStatus>;
+  /** This Host process's run id, which a `stopHost` or `retireHost` naming another run is refused against. */
+  runId: string;
+  /** Stops every daemon and exits the Host with this code. Called once the reply has been written. */
+  stop(exitCode: number): void;
+}
 
 export interface HostServerOptions {
   /** 0 picks a free port. */
@@ -26,11 +36,13 @@ export interface HostServerOptions {
   ready?: Promise<void>;
   /** Serves the session connections on the root path; without it that path is refused. */
   sessions?: Pick<SessionEndpoint, "connect" | "stop" | "accepting">;
+  /** Answers `hostStatus`, `stopHost`, and `retireHost`; without it they are invalid commands. */
+  lifecycle?: HostLifecycleHandler;
 }
 
 /**
  * The Host's control socket: 127.0.0.1 only, authorized with the same token as the daemons. It
- * answers the four Host commands on `/host` and broadcasts `pickleDaemonExited` to every client
+ * answers the four Host commands and the three lifecycle commands on `/host` and broadcasts `pickleDaemonExited` to every client
  * there. WebSocket upgrades on the root path are session connections and speak the agentd protocol
  * (see `SessionEndpoint`) and are refused with 503 until the primary is ready; any other path is refused.
  */
@@ -141,6 +153,12 @@ export class HostServer {
       this.send(ws, { type: "error", code: "invalidCommand", message: "Message is not valid JSON." });
       return;
     }
+    // First, and without waiting for adoption: a lifecycle command may come from an app of another build (any protocol version).
+    const lifecycle = this.options.lifecycle ? HostLifecycleCommandSchema.safeParse(json) : undefined;
+    if (lifecycle?.success) {
+      await this.executeLifecycle(ws, lifecycle.data);
+      return;
+    }
     const parsed = HostCommandEnvelopeSchema.safeParse(json);
     if (!parsed.success) {
       const id = typeof (json as { id?: unknown } | null)?.id === "string" ? (json as { id: string }).id : undefined;
@@ -187,6 +205,49 @@ export class HostServer {
         return;
       }
     }
+  }
+
+  private async executeLifecycle(ws: WebSocket, command: HostLifecycleCommand): Promise<void> {
+    const lifecycle = this.options.lifecycle;
+    if (!lifecycle) return;
+    switch (command.type) {
+      case "hostStatus": {
+        this.sendLifecycle(ws, { type: "hostStatusReport", commandId: command.id, ...(await lifecycle.status()) });
+        return;
+      }
+      case "stopHost": {
+        if (this.refuseOtherRun(ws, command.id, command.runId, lifecycle.runId)) return;
+        logHost("stop requested");
+        this.sendLifecycle(ws, { type: "hostStopping", commandId: command.id }, () => lifecycle.stop(0));
+        return;
+      }
+      case "retireHost": {
+        if (this.refuseOtherRun(ws, command.id, command.runId, lifecycle.runId)) return;
+        if (command.when === "idle") {
+          this.sendLifecycle(ws, { type: "error", code: "notSupported", message: "This Host cannot finish its work before it retires; retire it now instead.", commandId: command.id });
+          return;
+        }
+        logHost("retire requested", { when: command.when });
+        this.sendLifecycle(ws, { type: "hostRetiring", commandId: command.id, when: command.when }, () => lifecycle.stop(HOST_RETIRE_EXIT_CODE));
+        return;
+      }
+    }
+  }
+
+  private refuseOtherRun(ws: WebSocket, commandId: string, wanted: string | undefined, current: string): boolean {
+    if (wanted === undefined || wanted === current) return false;
+    this.sendLifecycle(ws, { type: "error", code: "hostRunMismatch", message: "This command was meant for another run of the Host, which is no longer running.", commandId });
+    return true;
+  }
+
+  /** `then` runs once the frame is written, or at once when the client is gone. */
+  private sendLifecycle(ws: WebSocket, body: HostLifecycleEventBody, then?: () => void): void {
+    if (ws.readyState !== ws.OPEN) {
+      then?.();
+      return;
+    }
+    const envelope = HostLifecycleEventSchema.parse({ id: `host-event-${randomUUID()}`, protocolVersion: PROTOCOL_VERSION, timestamp: new Date().toISOString(), ...body });
+    ws.send(JSON.stringify(envelope), () => then?.());
   }
 
   private broadcast(body: HostEventBody): void {

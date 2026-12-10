@@ -81,6 +81,38 @@ describe("adoption decision", () => {
   });
 });
 
+describe("adoption by a background Host", () => {
+  const background = { parentPid: undefined, recordedParentPid: 99, backgroundBuildId: "build-a", recordedHostLifetime: "background" as const };
+  const instance = { pid: 11, mode: "child" as const, sessionId: "s1" };
+
+  it("adopts a verified daemon of its own build, whatever app pid the registry names", () => {
+    expect(decideAdoption({ ...child, buildId: "build-a" }, alive(instance), background).action).toBe("adopt");
+  });
+
+  it("takes nothing an app-run Host recorded, even of its own build: those daemons end with that app", () => {
+    expect(decideAdoption({ ...child, buildId: "build-a" }, alive(instance), { ...background, recordedHostLifetime: "app" })).toMatchObject({ action: "drop", reason: "other-app" });
+    expect(decideAdoption({ ...child, buildId: "build-a" }, alive(instance), { ...background, recordedHostLifetime: undefined })).toMatchObject({ action: "drop", reason: "other-app" });
+  });
+
+  it("leaves alone a daemon of another build, or one recorded without a build, even one that never became ready", () => {
+    expect(decideAdoption({ ...child, buildId: "build-b" }, alive(instance), background)).toMatchObject({ action: "drop", reason: "other-build" });
+    expect(decideAdoption(child, alive(instance), background)).toMatchObject({ action: "drop", reason: "other-build" });
+    expect(decideAdoption({ ...startingChild, buildId: "build-b" }, { pidAlive: true, isDaemonProcess: true }, background)).toMatchObject({ action: "drop", reason: "other-build" });
+  });
+
+  it("does not probe a daemon of another build", async () => {
+    const probed: number[] = [];
+    const state: RegistryState = { hostPid: 1, hostLifetime: "background", children: [{ sessionId: "s1", cwd: "/w", pid: 11, port: 5000, generation: 1, buildId: "build-b" }], generations: {} };
+    const decisions = await planAdoption(state, { backgroundBuildId: "build-a" }, {
+      isPidAlive: () => true,
+      probeInstance: async (entry) => { probed.push(entry.pid); return instance; },
+      isDaemonProcess: () => true,
+    });
+    expect(decisions).toMatchObject([{ action: "drop", reason: "other-build" }]);
+    expect(probed).toEqual([]);
+  });
+});
+
 describe("adoption plan", () => {
   const state: RegistryState = {
     hostPid: 1,

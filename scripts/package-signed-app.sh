@@ -460,6 +460,23 @@ if [[ "${PACKAGE_AGENTD}" == "1" ]]; then
   fi
 fi
 
+# One build id for the app and its agentd (docs/host-background-mode.md): a background Host adopts only
+# daemons of its own build, and the app talks to a Host of another build through the fixed lifecycle
+# commands only. Written after the agentd copy, so a reused agentd tree still carries this package's id.
+PICKY_BUILD_ID="${MARKETING_VERSION}+${SAFE_BUILD_LABEL}"
+if [[ "${PACKAGE_AGENTD}" == "1" ]]; then
+  /usr/bin/python3 - "${PACKAGED_APP}/Contents/Resources/agentd/dist/build-info.json" "${PICKY_BUILD_ID}" "${MARKETING_VERSION}" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+Path(sys.argv[1]).write_text(json.dumps({"buildId": sys.argv[2], "appVersion": sys.argv[3]}) + "\n", encoding="utf-8")
+PY
+fi
+/usr/libexec/PlistBuddy -c "Delete :PickyBuildId" "${PACKAGED_APP}/Contents/Info.plist" >/dev/null 2>&1 || true
+/usr/libexec/PlistBuddy -c "Add :PickyBuildId string ${PICKY_BUILD_ID}" "${PACKAGED_APP}/Contents/Info.plist"
+echo "🏷️  Build id: ${PICKY_BUILD_ID}"
+
 # Bundle Pi resources so Picky installers can copy them into ~/.pi/agent on
 # demand. Run outside Xcode's user-script sandbox because recursive directory
 # writes under Resources are restricted when declared as a single script output

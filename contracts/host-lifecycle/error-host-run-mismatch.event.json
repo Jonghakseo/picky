@@ -1,0 +1,9 @@
+{
+  "id": "host-event-5",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-10T07:00:00.000Z",
+  "type": "error",
+  "code": "hostRunMismatch",
+  "message": "This command was meant for another run of the Host, which is no longer running.",
+  "commandId": "cmd-retire-host-2"
+}

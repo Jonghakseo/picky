@@ -95,7 +95,7 @@ describe("connection info store", () => {
 });
 
 describe("the Host's connection file", () => {
-  const options = (root: string, primaryPort: () => number | undefined) => ({ appSupportDir: root, token: "host-token", port: 17631, pid: 4242, startedAt: "2026-05-02T00:00:00.000Z", primaryPort });
+  const options = (root: string, primaryPort: () => number | undefined) => ({ appSupportDir: root, token: "host-token", port: 17631, pid: 4242, startedAt: "2026-05-02T00:00:00.000Z", hostBuildId: "0.21.0+812.abc1234", hostLifetime: "background" as const, hostRunId: "run-1", primaryPort });
 
   it("names the Host's endpoint, and says where the primary's HTTP is only once the primary is ready", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-host-connection-"));
@@ -108,7 +108,7 @@ describe("the Host's connection file", () => {
     await file.publish();
     const ready = await readConnectionInfo(root);
 
-    expect(early).toMatchObject({ url: "ws://127.0.0.1:17631", token: "host-token", port: 17631, pid: 4242, defaultCwd: "/launch/folder" });
+    expect(early).toMatchObject({ url: "ws://127.0.0.1:17631", token: "host-token", port: 17631, pid: 4242, defaultCwd: "/launch/folder", hostBuildId: "0.21.0+812.abc1234", hostLifetime: "background", hostRunId: "run-1" });
     expect(early).not.toHaveProperty("primaryHttpUrl");
     expect(ready.primaryHttpUrl).toBe("http://127.0.0.1:50123");
     expect((await stat(connectionInfoPath(root))).mode & 0o777).toBe(0o600);

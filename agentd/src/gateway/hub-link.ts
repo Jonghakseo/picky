@@ -55,6 +55,7 @@ export interface HubLinkListener {
   onMessengerConfig: (config: HubMessengerConfig) => void;
   onMessengerApprove: (channel: HubMessengerChannel, code: string) => void;
   onMessengerResetOwner: (channel: HubMessengerChannel) => void;
+  onMessengerOwnerLink: (channel: HubMessengerChannel) => void;
   onConnectionChange: (connected: boolean) => void;
 }
 
@@ -169,6 +170,9 @@ export class HubLink {
         return;
       case "hub.messenger.resetOwner":
         this.listener.onMessengerResetOwner(message.channel);
+        return;
+      case "hub.messenger.ownerLink":
+        this.listener.onMessengerOwnerLink(message.channel);
         return;
       case "hub.response":
         this.settle(message);

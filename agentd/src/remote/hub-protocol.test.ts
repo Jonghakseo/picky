@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
 import { HubMacPresenceSchema, HubRequestSchema, HubToGatewayMessageSchema } from "./hub-protocol.js";
 import { RemoteClientMessageSchema } from "./protocol.js";
+import { OWNER_LINK_CODE_PATTERN } from "../gateway/messenger/owner-pairing.js";
 
 const fixtureRoot = fileURLToPath(new URL("../../../contracts/remote/hub/", import.meta.url));
 
@@ -61,6 +62,23 @@ describe("hub wire examples", () => {
     expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi", contextId: "context-3f2b8c1e-9d4a" }).success).toBe(true);
     expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi" }).success).toBe(true);
     expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi", contextId: "../../etc" }).success).toBe(false);
+  });
+
+  it("shows the owner link answers in the shape the gateway makes them", () => {
+    const answers = fixtures("gateway-to-hub").filter(([name]) => name.startsWith("messenger-owner-link")).map(([, message]) => message as Record<string, unknown>);
+    expect(answers).toHaveLength(2);
+    for (const answer of answers) {
+      expect(answer).toMatchObject({ type: "gateway.messenger.ownerLink", channel: "telegram" });
+      const link = answer.link as { url: string; expiresAt: string } | undefined;
+      if (!link) {
+        expect(["hasOwner", "notConnected"]).toContain(answer.unavailable);
+        continue;
+      }
+      const url = new URL(link.url);
+      expect(url.origin).toBe("https://t.me");
+      expect(url.searchParams.get("start")).toMatch(OWNER_LINK_CODE_PATTERN);
+      expect(Number.isNaN(Date.parse(link.expiresAt))).toBe(false);
+    }
   });
 
   it("refuses a messenger the gateway has no adapter for", () => {

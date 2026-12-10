@@ -483,6 +483,9 @@ final class PickyRemoteAccessController: ObservableObject {
             guard channel == .telegram else { return }
             telegramApproval = result
             finishApproving()
+        case .messengerOwnerLink:
+            // The app asks for no owner link yet (it sends no `hub.messenger.ownerLink`), so none arrives.
+            break
         case .request(let requestId, _, let request):
             Task { [weak self] in
                 guard let self else { return }

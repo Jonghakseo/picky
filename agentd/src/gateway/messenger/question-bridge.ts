@@ -12,7 +12,8 @@
  * bytes Telegram allows, and carries nothing but numbers.
  */
 import type { PickyExtensionUiRequest } from "../../protocol.js";
-import type { MessengerCopy } from "./copy.js";
+import { messengerConfirmation } from "./confirmation-copy.js";
+import { messengerCopy, type MessengerCopy, type MessengerLanguage } from "./copy.js";
 import type { MessengerButton, MessengerOutbound } from "./types.js";
 
 export const MAX_QUESTIONS = 20;
@@ -42,8 +43,8 @@ export type QuestionEffect =
 
 /** Whether this request can be answered in a messenger at all. */
 export function isMessengerAnswerable(request: PickyExtensionUiRequest): boolean {
-  // Picky draws these itself (Vault and Gmail approvals): the Mac or the web shows what is approved.
-  if (request.presentation) return false;
+  // Picky draws these itself (Vault and Gmail approvals); the messenger shows the ones it has words for.
+  if (request.presentation) return messengerConfirmation(request, "en") !== undefined;
   if (request.method === "confirm" || request.method === "input" || request.method === "editor") return true;
   if (request.method === "select") return fitsOptions(request.options?.length ?? 0);
   if (request.method !== "askUserQuestion") return false;
@@ -76,6 +77,28 @@ function clip(text: string, max: number): string {
   return characters.length <= max ? text : `${characters.slice(0, max - 1).join("")}…`;
 }
 
+/** How a question looks here beyond the request itself (a confirmation Picky authored). */
+export interface QuestionDisplay {
+  /** The Skip button's label; `false` leaves the button out. Defaults to the copy's Skip. */
+  skipLabel?: string | false;
+  /** A line under the instruction. */
+  note?: string;
+  /** Sends the question as plain text, so nothing in it becomes a link or formatting (Picky's own confirmations). */
+  plain?: boolean;
+}
+
+/** The session for `request` in `language`: Picky's own confirmations get their messenger wording first. */
+export function questionSession(request: PickyExtensionUiRequest, serial: number, language: MessengerLanguage): QuestionSession {
+  const copy = messengerCopy(language);
+  const confirmation = request.presentation ? messengerConfirmation(request, language) : undefined;
+  if (!confirmation) return new QuestionSession(request, serial, copy);
+  return new QuestionSession(confirmation.request, serial, copy, {
+    skipLabel: confirmation.skipLabel ?? false,
+    ...(confirmation.note ? { note: confirmation.note } : {}),
+    plain: true,
+  });
+}
+
 export class QuestionSession {
   private step = 0;
   private readonly answers: Record<string, string | string[] | null> = {};
@@ -86,6 +109,7 @@ export class QuestionSession {
     readonly request: PickyExtensionUiRequest,
     readonly serial: number,
     private readonly copy: MessengerCopy,
+    private readonly display: QuestionDisplay = {},
   ) {
     (request.questions ?? []).forEach((question, index) => {
       if (question.type !== "checkbox") return;
@@ -112,9 +136,18 @@ export class QuestionSession {
     return title ? clip(title, MAX_QUESTION_LINE) : undefined;
   }
 
+  /**
+   * What to say when a message cannot answer the current step: point to the Skip button only where the step has one
+   * (a confirm's Yes and No, and Picky's Vault and Gmail confirmations, are answered with their own buttons).
+   */
+  get answerFirstNotice(): string {
+    const hasSkip = this.request.method !== "confirm" && this.display.skipLabel === undefined;
+    return hasSkip ? this.copy.answerQuestionFirst : this.copy.answerWithButtonsFirst;
+  }
+
   /** The current step as a message. */
   render(): MessengerOutbound {
-    return { text: this.lines().join("\n\n"), format: "markdown", buttons: this.buttons() };
+    return { text: this.lines().join("\n\n"), format: this.display.plain ? "plain" : "markdown", buttons: this.buttons() };
   }
 
   private currentFormQuestion(): FormQuestion | undefined {
@@ -135,6 +168,7 @@ export class QuestionSession {
     if (stepPrompt && stepPrompt !== heading) lines.push(`**${clip(stepPrompt, MAX_QUESTION_LINE)}**`);
     const instruction = this.instruction(current);
     if (instruction) lines.push(instruction);
+    if (this.display.note) lines.push(this.display.note);
     return lines;
   }
 
@@ -158,18 +192,20 @@ export class QuestionSession {
 
   private buttons(): MessengerButton[][] {
     const method = this.request.method;
-    const skip = [{ label: this.copy.questionSkip, data: this.buttonData("x") }];
+    const skipLabel = this.display.skipLabel ?? this.copy.questionSkip;
+    const skip = skipLabel === false ? [] : [{ label: skipLabel, data: this.buttonData("x") }];
     if (method === "confirm") return [[{ label: this.copy.questionYes, data: this.buttonData("y") }, { label: this.copy.questionNo, data: this.buttonData("x") }]];
-    if (method === "select") return [...(this.request.options ?? []).map((option, index) => [{ label: buttonLabel(option), data: this.buttonData("o", index) }]), skip];
+    const skipRow = skip.length > 0 ? [skip] : [];
+    if (method === "select") return [...(this.request.options ?? []).map((option, index) => [{ label: buttonLabel(option), data: this.buttonData("o", index) }]), ...skipRow];
     const current = this.currentFormQuestion();
-    if (!current || current.type === "text") return [skip];
+    if (!current || current.type === "text") return skipRow;
     const options = current.options ?? [];
-    if (current.type === "radio") return [...options.map((option, index) => [{ label: buttonLabel(option.label), data: this.buttonData("o", index) }]), skip];
+    if (current.type === "radio") return [...options.map((option, index) => [{ label: buttonLabel(option.label), data: this.buttonData("o", index) }]), ...skipRow];
     const checked = this.checked.get(this.step) ?? new Set<number>();
     return [
       ...options.map((option, index) => [{ label: buttonLabel(`${checked.has(index) ? "☑" : "☐"} ${option.label}`), data: this.buttonData("o", index) }]),
       [{ label: this.copy.questionSubmit, data: this.buttonData("s") }],
-      skip,
+      ...skipRow,
     ];
   }
 
@@ -180,7 +216,12 @@ export class QuestionSession {
     if (!match || Number(match[1]) !== this.serial || Number(match[2]) !== this.step) return { kind: "stale" };
     const action = match[3];
     const index = match[4] === undefined ? undefined : Number(match[4]);
-    if (action === "x") return this.finish(CANCELLED_ANSWER, this.copy.questionSkipped, true);
+    if (action === "x") {
+      if (this.display.skipLabel === false) return { kind: "stale" };
+      // A named "no" (a confirmation's "Don't allow") reads as that answer, not as a skip.
+      if (this.display.skipLabel !== undefined) return this.finish(CANCELLED_ANSWER, this.display.skipLabel);
+      return this.finish(CANCELLED_ANSWER, this.copy.questionSkipped, true);
+    }
     const method = this.request.method;
     if (method === "confirm") return action === "y" ? this.finish(true, this.copy.questionYes) : { kind: "stale" };
     if (method === "select") {
@@ -206,11 +247,11 @@ export class QuestionSession {
     const answer = input.trim();
     const request = this.request;
     if (request.method === "input" || request.method === "editor") return this.finish(answer, answer);
-    if (request.method !== "askUserQuestion") return { kind: "reject", notice: this.copy.answerQuestionFirst };
+    if (request.method !== "askUserQuestion") return { kind: "reject", notice: this.answerFirstNotice };
     const current = (request.questions ?? [])[this.step];
     if (!current) return { kind: "stale" };
     const typed = current.type === "text" || (current.type === "radio" && current.allowOther !== false);
-    if (!typed) return { kind: "reject", notice: this.copy.answerQuestionFirst };
+    if (!typed) return { kind: "reject", notice: this.answerFirstNotice };
     this.answers[questionKey(current, this.step)] = answer;
     return this.advance();
   }

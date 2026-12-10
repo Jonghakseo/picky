@@ -53,6 +53,14 @@ export interface InboxClient {
   sendInboxArrival(item: InboxItemSummary): void;
 }
 
+/**
+ * A connection that only listens for live arrivals (the gateway, which forwards them to a messenger). It gets no snapshot and no
+ * replay, and it does not count as an attached client: arrivals still wait for the app while only observers listen.
+ */
+export interface InboxArrivalObserver {
+  sendInboxArrival(item: InboxItemSummary): void;
+}
+
 export interface InboxServiceOptions {
   store: InboxStore;
   attachmentsDir: string;
@@ -102,6 +110,7 @@ function compareSummaries(a: InboxRecord, b: InboxRecord): number {
  */
 export class InboxService {
   private readonly clients = new Set<InboxClient>();
+  private readonly observers = new Set<InboxArrivalObserver>();
   /** Items that arrived while no client was attached (the Mac app was quit), announced to the next one. */
   private pendingArrivals: string[] = [];
   private tail: Promise<unknown> = Promise.resolve();
@@ -143,6 +152,15 @@ export class InboxService {
 
   detach(client: InboxClient): void {
     this.clients.delete(client);
+  }
+
+  /** Starts telling `observer` about arrivals from now on; what arrived before is not replayed to it. */
+  observe(observer: InboxArrivalObserver): void {
+    this.observers.add(observer);
+  }
+
+  unobserve(observer: InboxArrivalObserver): void {
+    this.observers.delete(observer);
   }
 
   snapshot(): InboxSnapshot {
@@ -478,12 +496,13 @@ export class InboxService {
   }
 
   private announce(record: InboxRecord): void {
+    const summary = toInboxSummary(record);
+    for (const observer of [...this.observers]) observer.sendInboxArrival(summary);
     if (this.clients.size === 0) {
       // Nobody is listening (the app is quit, or the Host has not accepted a client yet): the next client to attach is told.
       this.pendingArrivals = [...this.pendingArrivals.filter((id) => id !== record.id), record.id].slice(-MAX_PENDING_ARRIVALS);
       return;
     }
-    const summary = toInboxSummary(record);
     for (const client of [...this.clients]) client.sendInboxArrival(summary);
   }
 

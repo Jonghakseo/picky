@@ -80066,6 +80066,22 @@
           }
         }
       }
+    },
+    "settings.remote.error.newConversationFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start a new conversation. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 대화를 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

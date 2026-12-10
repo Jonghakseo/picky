@@ -3,8 +3,8 @@
  *
  * It answers the calls the adapter makes the way Telegram documents them
  * (`getMe`, long-polling `getUpdates` with `offset`, `sendMessage`,
- * `editMessageText`, `answerCallbackQuery`, `sendChatAction`, `getFile`, file
- * downloads) and records every call. Failures are queued per method. Nothing
+ * `editMessageText`, `answerCallbackQuery`, `sendChatAction`, `setMyCommands`,
+ * `getFile`, file downloads) and records every call. Failures are queued per method. Nothing
  * here touches the network.
  */
 import type { TelegramFetch, TelegramUpdate } from "../telegram/bot-api.js";
@@ -43,6 +43,8 @@ export class FakeTelegram {
   readonly hanging = new Set<string>();
   /** When set, getUpdates ignores `offset` and hands everything over again, as a confused server would. */
   redeliver = false;
+  /** Runs before a call is answered; a promise it returns holds the answer until it settles. */
+  beforeAnswer?: (call: FakeCall) => Promise<void> | void;
   private updates: TelegramUpdate[] = [];
   private nextUpdateId = 500;
   private nextMessageId = 1;
@@ -76,6 +78,9 @@ export class FakeTelegram {
         ...(failure.retryAfter !== undefined ? { parameters: { retry_after: failure.retryAfter } } : {}),
       });
     }
+    // Only a held call waits: an extra tick on every call would change the order other tests rely on.
+    const held = this.beforeAnswer?.(call);
+    if (held) await held;
     const result = await this.answer(method, params, init.signal);
     if (method === "sendMessage") call.sentMessageId = (result as { message_id: number }).message_id;
     return reply(200, { ok: true, result });
@@ -104,6 +109,12 @@ export class FakeTelegram {
         ...extra,
       },
     });
+  }
+
+  /** A voice memo from `from`: an OGG file Telegram holds as `fileId`, `duration` seconds long. */
+  voice(from: FakeUser, fileId: string, bytes: Buffer, duration = 4, extra: Record<string, unknown> = {}): number {
+    this.addFile(fileId, `voice/${fileId}.oga`, bytes);
+    return this.message(from, undefined, { voice: { file_id: fileId, duration, mime_type: "audio/ogg", file_size: bytes.byteLength }, ...extra });
   }
 
   edited(from: FakeUser, text: string): number {
@@ -173,6 +184,7 @@ export class FakeTelegram {
       case "editMessageText":
       case "answerCallbackQuery":
       case "sendChatAction":
+      case "setMyCommands":
         return true;
       case "getFile": {
         const file = this.files.get(String(params.file_id));

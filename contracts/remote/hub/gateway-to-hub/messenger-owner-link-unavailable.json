@@ -1,0 +1,5 @@
+{
+  "type": "gateway.messenger.ownerLink",
+  "channel": "telegram",
+  "unavailable": "hasOwner"
+}

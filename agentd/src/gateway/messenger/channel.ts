@@ -362,7 +362,7 @@ export class MessengerChannel {
     logGateway("messenger owner approved", { channel: this.channel, via });
     this.publish(true);
     const copy = messengerCopy(this.ownerLanguage);
-    void this.say(owner.chatId, `${copy.paired(this.deps.mainAgentName())}\n\n${copy.help(this.deps.mainAgentName())}`);
+    void this.say(owner.chatId, `${copy.paired}\n\n${copy.help(this.deps.mainAgentName())}`);
   }
 
   /**
@@ -411,7 +411,8 @@ export class MessengerChannel {
   private async stopAdapter(): Promise<void> {
     const adapter = this.adapter;
     const open = this.question;
-    const unsent = this.queue.length + (this.running ? 1 : 0);
+    // Voice memos still being transcribed, and what waits behind them, are not sent either.
+    const unsent = this.queue.length + (this.running ? 1 : 0) + this.intakePending;
     this.adapter = undefined;
     this.adapterCredential = undefined;
     this.connection = { state: "connecting" };
@@ -562,6 +563,9 @@ export class MessengerChannel {
       return;
     }
     const wanted = this.intakeStillWanted(event);
+    // Whether this answers a question is decided now: a question that opens while a voice memo is transcribed, or while a
+    // message waits behind one, does not take it as its answer.
+    const asked = this.question;
     if (voice || this.intakePending > 0) {
       // Transcribing takes a while and must not hold up the next update (a /stop, a button), but what the owner sent after
       // the memo goes in after it.
@@ -570,8 +574,8 @@ export class MessengerChannel {
       // `/stop`, an owner reset, or a channel that stopped or changed bot meanwhile drops what was waiting, as it drops its queue.
       const step = async () => {
         if (!wanted()) return;
-        if (voice) await this.voiceMessage(event, voice, text, language, wanted);
-        else await this.contentMessage(event, text, language, wanted);
+        if (voice) await this.voiceMessage(event, voice, text, language, wanted, asked);
+        else await this.contentMessage(event, text, language, wanted, asked);
       };
       this.intake = this.intake.then(step).catch((error: unknown) => {
         logGateway("messenger receive failed", { channel: this.channel, error: errorMessage(error) });
@@ -581,7 +585,7 @@ export class MessengerChannel {
       });
       return;
     }
-    await this.contentMessage(event, text, language, wanted);
+    await this.contentMessage(event, text, language, wanted, asked);
   }
 
   /** Whether what `event` brings in may still be quoted and sent: nothing dropped intake since, and its sender is still the owner. */
@@ -600,8 +604,8 @@ export class MessengerChannel {
     return dropped;
   }
 
-  /** Text and photos for the open question or the queue. */
-  private async contentMessage(event: InboundMessage, text: string, language: MessengerLanguage, wanted: () => boolean): Promise<void> {
+  /** Text and photos for `asked` (the question open when the message arrived) while it is still open, or the queue. */
+  private async contentMessage(event: InboundMessage, text: string, language: MessengerLanguage, wanted: () => boolean, asked: OpenQuestion | undefined): Promise<void> {
     const copy = messengerCopy(language);
     const paths = await this.savePhotos(event);
     if (!wanted()) return;
@@ -610,9 +614,9 @@ export class MessengerChannel {
       return;
     }
     if (!text && paths.length === 0) return;
-    if (this.question) {
-      if (text && paths.length === 0) await this.applyQuestionEffect(this.question, this.question.session.text(text));
-      else await this.say(event.chatId, copy.answerQuestionFirst);
+    if (asked && this.question === asked) {
+      if (text && paths.length === 0) await this.applyQuestionEffect(asked, asked.session.text(text));
+      else await this.say(event.chatId, asked.session.answerFirstNotice);
       return;
     }
     this.enqueue({ chatId: event.chatId, text: submissionTextWithAttachments(text, paths), language, queuedNoticeSent: false });
@@ -622,7 +626,7 @@ export class MessengerChannel {
    * A voice memo: the Mac transcribes it (`dictation.transcribe`, the phone's dictation path), the owner sees what was heard, and
    * the transcript goes on as if it had been typed. A transcript is never a command, even when it starts with `/`.
    */
-  private async voiceMessage(event: InboundMessage, voice: VoiceAttachment, caption: string, language: MessengerLanguage, wanted: () => boolean): Promise<void> {
+  private async voiceMessage(event: InboundMessage, voice: VoiceAttachment, caption: string, language: MessengerLanguage, wanted: () => boolean, asked: OpenQuestion | undefined): Promise<void> {
     const copy = messengerCopy(language);
     if ((voice.durationSeconds ?? 0) > VOICE_MAX_SECONDS || (voice.bytes ?? 0) > VOICE_MAX_BYTES) {
       await this.say(event.chatId, copy.voiceTooLong);
@@ -632,7 +636,14 @@ export class MessengerChannel {
       await this.say(event.chatId, copy.macOffline);
       return;
     }
-    const transcript = await this.transcribe(voice, copy);
+    // Transcribing can take a couple of minutes; "typing" shows the memo was received, so it is not sent again.
+    const stopTyping = this.typingWhileTranscribing(event.chatId);
+    let transcript: Awaited<ReturnType<MessengerChannel["transcribe"]>>;
+    try {
+      transcript = await this.transcribe(voice, copy);
+    } finally {
+      stopTyping();
+    }
     if (!wanted()) return;
     if (transcript.kind === "failed") {
       await this.say(event.chatId, transcript.line);
@@ -643,11 +654,24 @@ export class MessengerChannel {
     // A `/stop` or an owner reset can land while the quote is on its way.
     if (!wanted()) return;
     const text = caption ? `${transcript.text}\n\n${caption}` : transcript.text;
-    if (this.question) {
-      await this.applyQuestionEffect(this.question, this.question.session.text(text));
+    if (asked && this.question === asked) {
+      await this.applyQuestionEffect(asked, asked.session.text(text));
       return;
     }
     this.enqueue({ chatId: event.chatId, text, language, queuedNoticeSent: false });
+  }
+
+  /** Shows "typing" in `chatId` until the returned function is called, where the platform has it. */
+  private typingWhileTranscribing(chatId: string): () => void {
+    const adapter = this.adapter;
+    if (!adapter?.capabilities.typingIndicator) return () => {};
+    void adapter.sendTyping(chatId);
+    const timer = setInterval(() => {
+      if (this.adapter !== adapter) return;
+      void adapter.sendTyping(chatId);
+    }, this.timing.typingRefreshMs);
+    timer.unref?.();
+    return () => clearInterval(timer);
   }
 
   private async transcribe(voice: VoiceAttachment, copy: MessengerCopy): Promise<{ kind: "text"; text: string } | { kind: "failed"; line: string }> {

@@ -134,6 +134,11 @@ export class ScheduledTaskRunner {
     return this.runOf(taskId)?.jobId;
   }
 
+  /** A run is in flight. */
+  hasActiveRuns(): boolean {
+    return this.running.size > 0;
+  }
+
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;

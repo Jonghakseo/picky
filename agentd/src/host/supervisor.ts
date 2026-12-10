@@ -6,6 +6,7 @@ import type { LogField } from "../local-log.js";
 import { READY_FD, type DaemonProcess, type DaemonProcessLauncher, type ProcessExit } from "./process.js";
 import type { RegistryEntry, RegistryState } from "./registry.js";
 import type { HostErrorCode } from "./protocol.js";
+import { HOST_PID_ENV, type HostLifetime } from "./lifetime.js";
 
 export const DEFAULT_SPAWN_TIMEOUT_MS = 30_000;
 export const DEFAULT_CHILD_KILL_GRACE_MS = 10_000;
@@ -86,6 +87,13 @@ export interface HostSupervisorOptions {
   hostPid: number;
   parentPid?: number | undefined;
   /**
+   * `background`: the daemons get `PICKY_AGENTD_HOST_PID` instead of the app pid and outlive this Host (docs/host-background-mode.md).
+   * Default `app`.
+   */
+  lifetime?: HostLifetime | undefined;
+  /** This Host's build (`host/lifetime.ts`), recorded with every daemon it starts. */
+  buildId?: string | undefined;
+  /**
    * The id the app made once for this launch. It is recorded with `childSessions` so a restarted Host of the same run
    * can tell them from an earlier run's (a restarted Host returns the write leases of this run's children).
    */
@@ -122,6 +130,8 @@ type Phase = "starting" | "ready" | "stopping";
 
 interface ChildRecord {
   sessionId: string;
+  /** The build the daemon runs: this Host's for one it started, the recorded one for one it adopted. */
+  buildId?: string | undefined;
   cwd: string;
   generation: number;
   process: DaemonProcess;
@@ -138,6 +148,7 @@ interface ChildRecord {
 
 interface PrimaryRecord {
   process: DaemonProcess;
+  buildId?: string | undefined;
   /** The port it bound, known once it reports ready. */
   port?: number;
   ready: boolean;
@@ -195,7 +206,7 @@ export class HostSupervisor {
     const processHandle = this.options.launcher.spawn({
       env: this.daemonEnvironment(buildPrimaryEnvironment(this.options.baseEnvironment, [...this.children.keys()], this.options.hostUrl?.())),
     });
-    const record = this.trackPrimary(processHandle);
+    const record = this.trackPrimary(processHandle, this.options.buildId);
     processHandle.onReady((port) => {
       record.port = port;
       record.ready = true;
@@ -213,8 +224,8 @@ export class HostSupervisor {
   }
 
   /** Takes over a primary found still running, and announces it the way a fresh one would. */
-  adoptPrimary(entry: { pid: number; port: number }): void {
-    const record = this.trackPrimary(this.options.launcher.attach(entry.pid));
+  adoptPrimary(entry: { pid: number; port: number; buildId?: string | undefined }): void {
+    const record = this.trackPrimary(this.options.launcher.attach(entry.pid), entry.buildId);
     record.port = entry.port;
     record.ready = true;
     this.persist();
@@ -223,12 +234,12 @@ export class HostSupervisor {
     this.options.onPrimaryReady?.(entry.port);
   }
 
-  private trackPrimary(processHandle: DaemonProcess): PrimaryRecord {
+  private trackPrimary(processHandle: DaemonProcess, buildId: string | undefined): PrimaryRecord {
     let markExited!: () => void;
     const exited = new Promise<void>((resolve) => { markExited = resolve; });
     let markSettled!: () => void;
     const settled = new Promise<void>((resolve) => { markSettled = resolve; });
-    const record: PrimaryRecord = { process: processHandle, ready: false, stopping: false, exited, markExited, settled, markSettled };
+    const record: PrimaryRecord = { process: processHandle, buildId, ready: false, stopping: false, exited, markExited, settled, markSettled };
     this.primary = record;
     processHandle.onExit((exit) => {
       record.markSettled();
@@ -245,9 +256,9 @@ export class HostSupervisor {
   // MARK: Children
 
   /** Takes over a child that was ready when the last Host died and still answers as itself. */
-  adoptChild(entry: { sessionId: string; cwd: string; pid: number; port: number; generation: number }): void {
+  adoptChild(entry: { sessionId: string; cwd: string; pid: number; port: number; generation: number; buildId?: string | undefined }): void {
     if (this.children.has(entry.sessionId)) return;
-    const record = this.makeChild(entry.sessionId, entry.cwd, entry.generation, this.options.launcher.attach(entry.pid));
+    const record = this.makeChild(entry.sessionId, entry.cwd, entry.generation, this.options.launcher.attach(entry.pid), entry.buildId);
     record.phase = "ready";
     record.port = entry.port;
     this.generations[entry.sessionId] = Math.max(this.generations[entry.sessionId] ?? 0, entry.generation);
@@ -321,7 +332,7 @@ export class HostSupervisor {
     const generation = (this.generations[request.sessionId] ?? 0) + 1;
     this.generations[request.sessionId] = generation;
     const env = this.daemonEnvironment({ ...buildChildEnvironment(this.options.baseEnvironment, { sessionId: request.sessionId, cwd: request.cwd, resume: request.resume === true, launch: this.launchValues(request.resume === true) }), ...extraEnvironment });
-    const record = this.makeChild(request.sessionId, request.cwd, generation, this.options.launcher.spawn({ env }));
+    const record = this.makeChild(request.sessionId, request.cwd, generation, this.options.launcher.spawn({ env }), this.options.buildId);
     this.persist();
     this.options.log?.("child spawned", { sessionId: request.sessionId, generation, pid: record.process.pid });
 
@@ -499,15 +510,25 @@ export class HostSupervisor {
 
   // MARK: Internals
 
-  /** Every daemon the Host spawns reports ready over the extra pipe, never through its stdout. */
+  /**
+   * Every daemon the Host spawns reports ready over the extra pipe, never through its stdout. A background Host's daemons watch no app:
+   * they get the Host's pid for their orphan rule instead.
+   */
   private daemonEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-    return { ...env, PICKY_AGENTD_READY_FD: String(READY_FD) };
+    const next: NodeJS.ProcessEnv = { ...env, PICKY_AGENTD_READY_FD: String(READY_FD) };
+    if (this.options.lifetime === "background") {
+      delete next.PICKY_AGENTD_PARENT_PID;
+      next[HOST_PID_ENV] = String(this.options.hostPid);
+    } else {
+      delete next[HOST_PID_ENV];
+    }
+    return next;
   }
 
-  private makeChild(sessionId: string, cwd: string, generation: number, processHandle: DaemonProcess): ChildRecord {
+  private makeChild(sessionId: string, cwd: string, generation: number, processHandle: DaemonProcess, buildId: string | undefined): ChildRecord {
     let markExited!: () => void;
     const exited = new Promise<void>((resolve) => { markExited = resolve; });
-    const record: ChildRecord = { sessionId, cwd, generation, process: processHandle, phase: "starting", releaseRequested: false, exited, markExited };
+    const record: ChildRecord = { sessionId, cwd, generation, buildId, process: processHandle, phase: "starting", releaseRequested: false, exited, markExited };
     this.children.set(sessionId, record);
     processHandle.onExit((exit) => this.handleChildExit(record, exit));
     return record;
@@ -578,7 +599,9 @@ export class HostSupervisor {
       hostPid: this.options.hostPid,
       parentPid: this.options.parentPid,
       ...(this.options.appRunId !== undefined ? { appRunId: this.options.appRunId } : {}),
-      ...(this.primary ? { primary: { pid: this.primary.process.pid, ...(this.primary.port !== undefined ? { port: this.primary.port } : {}), ready: this.primary.ready } } : {}),
+      ...(this.options.lifetime !== undefined ? { hostLifetime: this.options.lifetime } : {}),
+      ...(this.options.buildId !== undefined ? { hostBuildId: this.options.buildId } : {}),
+      ...(this.primary ? { primary: { pid: this.primary.process.pid, ...(this.primary.port !== undefined ? { port: this.primary.port } : {}), ready: this.primary.ready, ...(this.primary.buildId !== undefined ? { buildId: this.primary.buildId } : {}) } } : {}),
       // A child is recorded from the moment its process exists, and stays recorded while it is being
       // stopped, until it is really gone: if the Host dies meanwhile, the next one can still find it.
       children: [...this.children.values()].map((record) => ({
@@ -587,6 +610,7 @@ export class HostSupervisor {
         pid: record.process.pid,
         generation: record.generation,
         ...(record.port !== undefined ? { port: record.port } : {}),
+        ...(record.buildId !== undefined ? { buildId: record.buildId } : {}),
       })),
       generations: { ...this.generations },
       childSessions: Object.fromEntries(this.childSessions),

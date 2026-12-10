@@ -39,7 +39,12 @@ import { SessionCommands } from "./session-commands.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
-import { isDaemonProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
+import { isDaemonProcess, isHostProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
+import { acquireHostLock, HOST_LIFETIME_ENV, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
+import { buildBackgroundLaunchEnvironment, readAppLaunchSettings } from "./background-environment.js";
+import { AGENTD_STDOUT_LOG, HostLogFiles, logsDir } from "./log-files.js";
+import { collectHostWork, isTurnStatus, MAIN_AGENT_WORK_TIMEOUT_MS } from "./host-status.js";
+import { appendFileSync, mkdirSync } from "node:fs";
 import { ChildLifecycle } from "./child-lifecycle.js";
 import { CompletionLinks } from "./completion-links.js";
 import { CompletionRouter } from "./completion-router.js";
@@ -48,8 +53,9 @@ import { HostConnectionFile } from "./connection-file.js";
 import { PrimaryLeaseClient } from "./lease-client.js";
 import { PickleCreator } from "./pickle-creator.js";
 import { PrimaryClientLink } from "./primary-client-link.js";
-import { hasChildHome, hasFlatSessionFile, isExistingFolder, readAnyStoredSessionFile, readStoredSessionFile, readStoredSessionRun } from "./session-cwd.js";
-import { RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
+import { hasChildHome, hasFlatSessionFile, isExistingFolder, readAnyStoredSessionFile, readStoredSessionFile, readStoredSessionRun, readStoredSessionStatus } from "./session-cwd.js";
+import { formatHostLogLine } from "./log.js";
+import { backgroundRespawnRecords, RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
 import { listChildSessionHomes, readScheduledDueTimes, ScheduledMessageWake } from "./scheduled-message-wake.js";
 import { HostServer } from "./server.js";
 import { SessionDirectory } from "./session-directory.js";
@@ -66,6 +72,9 @@ import { createWsUpstreamConnector } from "./ws-upstream-connector.js";
  *
  * It never loads the Pi SDK. Daemons keep watching the app pid themselves, so a Host crash does not
  * stop a running Pickle.
+ *
+ * With `PICKY_HOST_LIFETIME=background` (docs/host-background-mode.md) it watches no app: it builds the launch environment itself,
+ * keeps its own token, writes its own log files, refuses to run beside another Host (exit 0), and adopts the daemons of its own build.
  */
 // Swift gives a terminated Host 2 s before SIGKILL. The supervisor SIGKILLs daemons at 1.5 s; this
 // is the last resort for the Host itself, just inside the 2 s.
@@ -74,21 +83,40 @@ const SHUTDOWN_DEADLINE_MS = 1_900;
 const RECONCILE_GATE_MS = 5_000;
 
 const env = process.env;
+const lifetime = parseHostLifetime(env[HOST_LIFETIME_ENV]);
+const appSupportDir = env.PICKY_APP_SUPPORT_DIR ?? defaultPickyAppSupportDir({ env });
+// `dist/build-info.json` next to `dist/index.js`; a source run has none and is `dev`.
+const build = readBuildInfo(join(dirname(fileURLToPath(import.meta.url)), ".."));
+const hostRunId = randomUUID();
+let logFiles: HostLogFiles | undefined;
+if (lifetime === "background") {
+  // Before anything else: a second Host must not open the database, write the files, or touch a daemon.
+  const lock = acquireHostLock(appSupportDir, process.pid, { isPidAlive, isHostProcess });
+  if (!lock.acquired) exitBesideRunningHost(lock.holderPid);
+  else process.on("exit", lock.release);
+  logFiles = HostLogFiles.open(appSupportDir);
+  logFiles.redirectProcessOutput();
+  logFiles.startRotation();
+  replaceEnvironment(env, buildBackgroundLaunchEnvironment({ env, appSupportDir, token: readOrCreateHostToken(appSupportDir), settings: readAppLaunchSettings(appSupportDir), build, homeDir: homedir() }));
+}
 const token = env.PICKY_AGENTD_TOKEN ?? "";
 if (!token) throw new Error("PICKY_AGENTD_TOKEN is required");
-const appSupportDir = env.PICKY_APP_SUPPORT_DIR ?? defaultPickyAppSupportDir({ env });
 // Before the repository worker starts: it copies this PATH, and its `git` must not open Apple's developer-tools dialog.
 exposeGitShim(appSupportDir, env);
-const parentPid = parseParentPid(env.PICKY_AGENTD_PARENT_PID);
+// A background Host watches no app.
+const parentPid = lifetime === "background" ? undefined : parseParentPid(env.PICKY_AGENTD_PARENT_PID);
 const hostPort = resolveHostPort(env);
 // Made once per app launch (not per Host launch), so a Host restarted inside the same app run still recognizes its sessions.
-const appRunId = env.PICKY_APP_RUN_ID?.trim() || undefined;
+// A background Host has no app run: its records belong to the Hosts of its build.
+const appRunId = lifetime === "background" ? undefined : env.PICKY_APP_RUN_ID?.trim() || undefined;
 
 // Resolved next to this module: `src/index.ts` under tsx, `dist/index.js` when built.
+// A background Host's daemons write to its log files, which they keep after the Host is gone.
+const daemonOutput = logFiles ? { stdout: logFiles.stdout, stderr: logFiles.stderr } : undefined;
 const daemonEntry = join(dirname(fileURLToPath(import.meta.url)), "..", `index${extname(fileURLToPath(import.meta.url))}`);
 const registry = new RegistryStore(registryPath(appSupportDir));
 const recorded = registry.read();
-const recordedForThisApp = respawnRecordsFor(recorded, appRunId);
+const recordedForThisApp = lifetime === "background" ? backgroundRespawnRecords(recorded, build.buildId) : respawnRecordsFor(recorded, appRunId);
 
 // The Host's one client connection to the primary: it holds `pickleCreation` (the primary asks the Host to create Pickles) and reads the
 // core settings that decide a new Pickle's model and thinking level.
@@ -130,7 +158,7 @@ const cronSessionDelegates = new CronSessionDelegates({
   log: logHost,
 });
 const supervisor: HostSupervisor = new HostSupervisor({
-  launcher: new NodeDaemonLauncher(daemonEntry),
+  launcher: new NodeDaemonLauncher(daemonEntry, undefined, daemonOutput ? () => daemonOutput : undefined),
   baseEnvironment: env,
   hostUrl: () => hostUrl,
   persist: (state) => registry.write(state),
@@ -139,6 +167,8 @@ const supervisor: HostSupervisor = new HostSupervisor({
   hostPid: process.pid,
   parentPid,
   appRunId,
+  lifetime,
+  buildId: build.buildId,
   initialGenerations: recorded?.generations,
   // The sessions a child was spawned for are valid for the app run they were recorded in.
   initialChildSessions: recordedForThisApp.childSessions,
@@ -358,7 +388,29 @@ if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
 const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
 sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
-server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
+server = new HostServer({
+  port: hostPort,
+  token,
+  supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() },
+  ready: adoptionDone,
+  sessions,
+  // The lifecycle commands are the same in both lifetimes (docs/host-background-mode.md); their shape never changes.
+  lifecycle: {
+    status: async () => ({
+      buildId: build.buildId,
+      lifetime,
+      pid: process.pid,
+      runId: hostRunId,
+      retiring: false,
+      work: await collectHostWork({
+        liveChildSessionIds: () => supervisor.liveChildren().map((child) => child.sessionId),
+        isPickleRunning: async (sessionId) => isTurnStatus(await readStoredSessionStatus(appSupportDir, sessionId)),
+        mainAgentWork: () => pickleAgentSettings.mainAgentWork(MAIN_AGENT_WORK_TIMEOUT_MS),
+      }),
+    }),
+    stop: (exitCode) => void shutdown(exitCode),
+  },
+});
 
 let shuttingDown = false;
 const parentWatcher = startParentExitWatcher({
@@ -368,7 +420,11 @@ const parentWatcher = startParentExitWatcher({
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void shutdown());
 
-const boundPort = await server.start();
+const boundPort = await server.start().catch((error: unknown) => {
+  // The port is the last lock: a Host that took a stale `host.pid` at the same moment as another one still cannot bind beside it.
+  if (lifetime === "background" && (error as NodeJS.ErrnoException).code === "EADDRINUSE") exitBesideRunningHost(undefined);
+  throw error;
+});
 hostUrl = `ws://127.0.0.1:${boundPort}`;
 // Before the app is told where the Host is: whatever file an earlier run left behind is replaced now, not when the primary is ready.
 connectionFile = new HostConnectionFile({
@@ -380,11 +436,14 @@ connectionFile = new HostConnectionFile({
   ...(env.PICKY_DEFAULT_CWD?.trim() ? { fallbackCwd: env.PICKY_DEFAULT_CWD.trim() } : {}),
   // The app names its version when it starts the Host; `picky status` prints it.
   ...(env.PICKY_APP_VERSION?.trim() ? { appVersion: env.PICKY_APP_VERSION.trim().slice(0, 100) } : {}),
+  hostBuildId: build.buildId,
+  hostLifetime: lifetime,
+  hostRunId,
   primaryPort: () => supervisor.primaryPort(),
   log: logHost,
 });
 await connectionFile.publish();
-logHost("startup", { port: boundPort, parentPid, appSupportDir });
+logHost("startup", { port: boundPort, parentPid, appSupportDir, lifetime, buildId: build.buildId });
 // The app reads this line to learn where to reach the Host; the primary's own listening line follows.
 writeHostStdout(`picky-host listening on 127.0.0.1:${boundPort}`);
 
@@ -413,7 +472,7 @@ if (!shuttingDown && !supervisor.hasPrimary()) supervisor.startPrimary();
 
 async function adoptRecordedDaemons(): Promise<void> {
   if (!recorded) return;
-  const decisions = await planAdoption(recorded, { parentPid }, {
+  const decisions = await planAdoption(recorded, { parentPid, ...(lifetime === "background" ? { backgroundBuildId: build.buildId } : {}) }, {
     isPidAlive,
     probeInstance: (entry) => probeDaemonInstance({ port: entry.port, token }),
     isDaemonProcess: (pid) => isDaemonProcess(pid, daemonEntry),
@@ -450,13 +509,37 @@ function repositoryWorkerTuning(environment: NodeJS.ProcessEnv): { idleMs?: numb
   return { ...(idleMs === undefined ? {} : { idleMs }), ...(maxHeapMb === undefined ? {} : { maxHeapMb }) };
 }
 
-async function shutdown(): Promise<void> {
+/**
+ * Another Host already runs for this support folder (`holderPid`, when the pid file named it). Exit 0 without touching anything, so
+ * launchd's KeepAlive (`SuccessfulExit=false`) does not start this one again. Only a background Host gets here.
+ */
+function exitBesideRunningHost(holderPid: number | undefined): never {
+  try {
+    mkdirSync(logsDir(appSupportDir), { recursive: true });
+    appendFileSync(join(logsDir(appSupportDir), AGENTD_STDOUT_LOG), `${formatHostLogLine("host already running", { holderPid, pid: process.pid }, new Date())}\n`);
+  } catch {
+    // Nothing to report to.
+  }
+  process.exit(0);
+}
+
+/** Makes `target` hold exactly `next`, keeping the object (`process.env`) every module already reads. */
+function replaceEnvironment(target: NodeJS.ProcessEnv, next: NodeJS.ProcessEnv): void {
+  for (const key of Object.keys(target)) if (!(key in next)) delete target[key];
+  Object.assign(target, next);
+}
+
+/**
+ * `exitCode`: 0 for a signal, the app's pid going away, and `stopHost`; `HOST_RETIRE_EXIT_CODE` for `retireHost now`, so launchd starts
+ * the Host again.
+ */
+async function shutdown(exitCode = 0): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   parentWatcher?.stop();
   // Every daemon is signalled at once and killed after 1.5 s (see HostSupervisor.shutdown), so the
   // update that replaces this bundle finds nothing running from it.
-  const forceExit = setTimeout(() => process.exit(0), SHUTDOWN_DEADLINE_MS);
+  const forceExit = setTimeout(() => process.exit(exitCode), SHUTDOWN_DEADLINE_MS);
   forceExit.unref();
   logHost("shutting down");
   scheduledMessageWake.stop();
@@ -485,5 +568,5 @@ async function shutdown(): Promise<void> {
   await chromeStopped;
   await cronLeasesReleased;
   await server?.stop();
-  process.exit(0);
+  process.exit(exitCode);
 }

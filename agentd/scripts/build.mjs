@@ -6,9 +6,9 @@
 // the pre-push gateway test and PICKY_AGENTD_ROOT runs start from dist while another session may be building, and an
 // emptied dist would fail them for the whole compile.
 //
-// A step that puts other files in dist must run after the prune, or the prune deletes them.
+// A step that puts other files in dist must run after the prune, or the prune deletes them (build-info.json is written after it).
 import { spawnSync } from "node:child_process";
-import { readdirSync, rmdirSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,6 +56,18 @@ function prune(dir) {
 }
 prune(distDir);
 if (removed > 0) console.log(`build: removed ${removed} file${removed === 1 ? "" : "s"} from dist that no source compiles to any more`);
+
+// The build id a Host of this compile reports and records with its daemons (docs/host-background-mode.md). A local compile gets a `dev-`
+// id of its own; scripts/package-signed-app.sh replaces the file in the bundled copy with the release's id, which it also writes into
+// the app's Info.plist (`PickyBuildId`).
+writeFileSync(join(distDir, "build-info.json"), `${JSON.stringify({ buildId: localBuildId() })}\n`);
+
+function localBuildId() {
+  const version = JSON.parse(readFileSync(join(agentdDir, "package.json"), "utf8")).version;
+  const sha = spawnSync("git", ["rev-parse", "--short", "HEAD"], { cwd: agentdDir, encoding: "utf8" });
+  const commit = sha.status === 0 && sha.stdout.trim() ? sha.stdout.trim() : "nogit";
+  return `dev-${version}+${commit}.${Date.now()}`;
+}
 
 const web = spawnSync(process.execPath, [join(agentdDir, "web", "build.mjs")], { cwd: agentdDir, stdio: "inherit" });
 if (web.error) throw web.error;

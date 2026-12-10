@@ -1,0 +1,9 @@
+{
+  "id": "host-event-4",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-10T07:00:00.000Z",
+  "type": "error",
+  "code": "notSupported",
+  "message": "This Host cannot finish its work before it retires; retire it now instead.",
+  "commandId": "cmd-retire-host-1"
+}

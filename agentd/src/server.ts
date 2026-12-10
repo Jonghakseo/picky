@@ -1157,6 +1157,11 @@ export class AgentdServer {
     this.projectionSubscribers.add(ws);
     await this.v2ProjectionBroadcaster.register(ws, this.options.supervisor, bootstrapId);
   }
+  /** A Host holds this daemon's completion link (`pickleCompletion`): the orphan rule's sign that a Host owns it. */
+  hostLinked(): boolean {
+    return this.firstClientWithCapability("pickleCompletion") !== undefined;
+  }
+
   private firstClientWithCapability(capability: string): WebSocket | undefined {
     for (const client of this.clients) {
       if (this.appCapabilities.get(client)?.has(capability)) return client;

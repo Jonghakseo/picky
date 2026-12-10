@@ -1,0 +1,5 @@
+{
+  "id": "cmd-stop-host-1",
+  "protocolVersion": "2026-08-25",
+  "type": "stopHost"
+}

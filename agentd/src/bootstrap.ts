@@ -95,7 +95,8 @@ import { createMainDirectWorkExtension } from "./runtime/main-direct-work-extens
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
 import { CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, NEW_PICKLE_NOTIFY_MACOS_ENV, NEW_PICKLE_NOTIFY_MAIN_ENV } from "./host/environment.js";
 import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_ENV, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./application/child-idle-release.js";
-import { idleReleaseBlocker, piSessionFileExists } from "./application/child-idle-eligibility.js";
+import { idleReleaseBlocker, orphanExitBlocker, piSessionFileExists } from "./application/child-idle-eligibility.js";
+import { primaryOrphanBlocker } from "./application/orphan-exit.js";
 import { RequiredPackageScheduler, shouldEnsureRequiredPackages } from "./application/required-package-scheduler.js";
 
 /**
@@ -203,6 +204,8 @@ interface ComposeResult {
   onDefaultCwdChange: (listener: (cwd: string) => void) => void;
   /** Child only: the idle clock. The caller starts it once the daemon serves and stops it at shutdown. */
   childIdle?: ChildIdleRelease;
+  /** The first reason this daemon must stay up when no Host owns it (`application/orphan-exit.ts`), or undefined. */
+  orphanBlocker: () => string | undefined;
 }
 
 export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
@@ -828,7 +831,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     coreSettingsTargets,
     onDefaultCwdChange: (listener) => { defaultCwdListeners.push(listener); },
     onRuntimeReleaseReplied: (listener) => { releaseRepliedListeners.push(listener); },
-    childIdle: childIdleRef.current,
+    childIdle: childIdleRef.current, orphanBlocker: createOrphanBlocker(config, supervisor, server, mainTaskBundle, childIdleRef.current),
     runtime,
     mainRuntime,
     cwdStabilization,
@@ -879,6 +882,28 @@ function createChildIdleRelease(config: AgentdConfig, supervisor: SessionSupervi
     commitRelease: () => supervisor.commitIdleRuntimeRelease(sessionId),
   });
   return idle;
+}
+
+function createOrphanBlocker(config: AgentdConfig, supervisor: SessionSupervisor, server: AgentdServer, mainTasks: MainTaskBundle | undefined, childIdle: ChildIdleRelease | undefined): () => string | undefined {
+  const sessionId = config.mode === "child" ? config.sessionId : undefined;
+  if (sessionId) {
+    return () => orphanExitBlocker({
+      session: () => supervisor.get(sessionId),
+      asyncBlocker: () => supervisor.asyncControls.idleReleaseBlocker(sessionId),
+      inputInFlight: () => supervisor.hasInputInFlight(sessionId),
+      terminalTailEnabled: () => supervisor.hasTerminalTail(sessionId),
+      completionForwardInFlight: () => childIdle?.completionForwardInFlight() ?? false,
+      reloadInFlight: () => server.reloadInFlight(),
+      piSessionFileExists: () => true,
+    });
+  }
+  const unfinished = new Set(["queued", "evaluating", "running", "waiting", "stopping"]);
+  return () => primaryOrphanBlocker({
+    mainTurnRunning: () => supervisor.mainActiveActivity() !== undefined,
+    tasksRunning: () => (mainTasks?.service.snapshot().tasks.some((task) => unfinished.has(task.status)) ?? false)
+      || (mainTasks?.scheduled.hasActiveRuns() ?? false)
+      || (mainTasks?.meetings.hasActiveRuns() ?? false),
+  });
 }
 
 function createCoreSettingsTargets(supervisor: SessionSupervisor, setDefaultCwd: (cwd: string) => void, mainTasks: MainTaskBundle | undefined): CoreSettingsTargets {

@@ -100,6 +100,8 @@ interface PendingMeetingRequest {
   reject: (error: Error) => void;
   /** The primary's reason when it answers `ok: false`. */
   failed: string;
+  /** The answer carries no `ok` (a status read): any frame of the reply type is the answer. */
+  noOk?: boolean;
 }
 
 interface MeetingRequestSpec<T> {
@@ -113,9 +115,13 @@ interface MeetingRequestSpec<T> {
   timeoutMs: number;
   parse: (frame: Record<string, unknown>) => T | undefined;
   signal?: AbortSignal | undefined;
+  noOk?: boolean;
 }
 
-const MEETING_REPLY_TYPES = ["meetingSummaryResult", "meetingCalendarEventsResult", "meetingBriefingResult", "meetingMaterialResult", "meetingCandidatesResult"] as const;
+const MEETING_REPLY_TYPES = ["meetingSummaryResult", "meetingCalendarEventsResult", "meetingBriefingResult", "meetingMaterialResult", "meetingCandidatesResult", "mainAgentStatus"] as const;
+
+/** Main-agent Task states that have not ended (`MainTaskStatusSchema`). */
+const UNFINISHED_TASK_STATES: ReadonlySet<string> = new Set(["queued", "evaluating", "running", "waiting", "stopping"]);
 
 export interface PrimaryClientLinkOptions {
   connector: UpstreamConnector;
@@ -220,6 +226,27 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
         return typeof frame.connected === "boolean" && events.success ? { connected: frame.connected, events: events.data } : undefined;
       },
       signal,
+    });
+  }
+
+  /**
+   * Whether the main agent is in a turn and how many of its Tasks have not ended, from the primary's `getMainAgentStatus`, for the
+   * Host's `hostStatus`. Rejects when the primary is not reachable or does not answer within `timeoutMs`.
+   */
+  mainAgentWork(timeoutMs: number): Promise<{ mainTurnRunning: boolean; runningTasks: number }> {
+    return this.askMeeting({
+      command: { type: "getMainAgentStatus" },
+      reply: "mainAgentStatus",
+      noun: "main agent status",
+      unreachable: "The primary is not reachable.",
+      failed: "The primary could not report the main agent's status.",
+      timeoutMs,
+      noOk: true,
+      parse: (frame) => {
+        if (typeof frame.working !== "boolean" || !Array.isArray(frame.tasks)) return undefined;
+        const runningTasks = frame.tasks.filter((task: unknown) => typeof task === "object" && task !== null && UNFINISHED_TASK_STATES.has(String((task as { status?: unknown }).status))).length;
+        return { mainTurnRunning: frame.working, runningTasks };
+      },
     });
   }
 
@@ -345,6 +372,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
       this.meetingRequests.set(id, {
         reply: spec.reply,
         failed: spec.failed,
+        ...(spec.noOk ? { noOk: true } : {}),
         accept: (frame) => {
           const result = spec.parse(frame);
           if (result === undefined) settle(() => reject(new Error(`The primary's ${spec.noun} was not in the expected shape.`)));
@@ -443,7 +471,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     if (typeof frame.commandId !== "string") return;
     const pending = this.meetingRequests.get(frame.commandId);
     if (!pending || frame.type !== pending.reply) return;
-    if (frame.ok !== true) pending.reject(new Error(typeof frame.error === "string" && frame.error ? frame.error : pending.failed));
+    if (pending.noOk !== true && frame.ok !== true) pending.reject(new Error(typeof frame.error === "string" && frame.error ? frame.error : pending.failed));
     else pending.accept(frame);
   }
 

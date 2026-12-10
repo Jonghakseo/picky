@@ -23,6 +23,12 @@ const PickyAgentdConnectionInfoSchema = z.object({
   startedAt: z.string().datetime({ offset: true }),
   /** The version of the app that started the Host (`PICKY_APP_VERSION`), for `picky status`. Absent when nothing passed one. */
   appVersion: z.string().min(1).max(100).optional(),
+  /** The Host's build (`host/lifetime.ts`). A client of another build talks to it through the fixed lifecycle commands only. Absent for a primary no Host started. */
+  hostBuildId: z.string().min(1).max(200).optional(),
+  /** How the Host lives: `app` (ends with the app) or `background`. */
+  hostLifetime: z.enum(["app", "background"]).optional(),
+  /** New for every Host process: a client that saw another one knows the Host restarted. */
+  hostRunId: z.string().min(1).optional(),
 });
 
 export type PickyAgentdConnectionInfo = z.infer<typeof PickyAgentdConnectionInfoSchema>;

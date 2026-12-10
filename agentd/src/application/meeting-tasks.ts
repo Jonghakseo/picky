@@ -120,6 +120,11 @@ export class MeetingTaskRunner {
     return await result;
   }
 
+  /** A run is in flight. */
+  hasActiveRuns(): boolean {
+    return this.waiters.size > 0;
+  }
+
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;

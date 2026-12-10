@@ -102,6 +102,11 @@ struct PickyAgentDaemonConfiguration: Equatable {
     /// re-reads `ProcessInfo.processInfo.environment` on every launch (a launcher restart picks
     /// up env changes).
     var baseEnvironment: [String: String]? = nil
+    /// Whether the Host ends with the app or runs on its own (docs/host-background-mode.md). `development` leaves it at
+    /// `appChild`; the app sets it from `PickyHostLifetimeMode.resolve` together with the background Host's own token.
+    var hostLifetime: PickyHostLifetimeMode = .appChild
+    /// The build id a running background Host must report for the app to attach to it (`PickyHostBuildIdentity`).
+    var expectedHostBuildId: String = PickyHostBuildIdentity.developmentPrefix
 
     /// Made once per app launch, not per Host launch: a Host the launcher restarts during this run gets the same
     /// value, a later app run (even one that reuses this pid) gets another. The Host uses it to tell which
@@ -319,7 +324,14 @@ struct PickyAgentDaemonConfiguration: Equatable {
         var env = baseEnvironment ?? ProcessInfo.processInfo.environment
         env["PATH"] = Self.augmentedExecutablePATH(from: env)
         env["PICKY_AGENTD_TOKEN"] = token
-        env["PICKY_AGENTD_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
+        env["PICKY_HOST_LIFETIME"] = hostLifetime.hostLifetimeValue
+        switch hostLifetime {
+        case .appChild:
+            env["PICKY_AGENTD_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
+        case .background:
+            // A background Host must not end with this app.
+            env.removeValue(forKey: "PICKY_AGENTD_PARENT_PID")
+        }
         env["PICKY_APP_RUN_ID"] = Self.appRunID
         // The Host writes it into agentd-connection.json as `appVersion`, which `picky status` shows.
         env["PICKY_APP_VERSION"] = AppBundleConfiguration.stringValue(forKey: "CFBundleShortVersionString")
@@ -460,144 +472,6 @@ struct PickyAgentDaemonConfiguration: Equatable {
     }
 }
 
-enum PickyAgentdRuntimeLocation: Equatable {
-    case externalSource(URL)
-    case externalCompiled(URL)
-    case bundled(URL)
-    case missingExternal(URL)
-    case missingBundled(URL)
-}
-
-struct PickyAgentdRootResolver {
-    static func resolveRuntimeLocation(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        bundleResourceURL: URL? = Bundle.main.resourceURL,
-        fileManager: FileManager = .default
-    ) -> PickyAgentdRuntimeLocation {
-        if let override = environment["PICKY_AGENTD_ROOT"], !override.isEmpty {
-            let url = URL(fileURLWithPath: NSString(string: override).expandingTildeInPath, isDirectory: true)
-            if containsSourceAgentdPackage(url, fileManager: fileManager) { return .externalSource(url) }
-            if containsCompiledAgentdPackage(url, fileManager: fileManager) { return .externalCompiled(url) }
-            return .missingExternal(url)
-        }
-
-        let resourceURL = bundleResourceURL ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-        let bundledRoot = resourceURL.appendingPathComponent("agentd", isDirectory: true)
-        if containsCompiledAgentdPackage(bundledRoot, fileManager: fileManager) { return .bundled(bundledRoot) }
-        return .missingBundled(bundledRoot)
-    }
-
-    static func containsAgentdPackage(_ url: URL, fileManager: FileManager = .default) -> Bool {
-        fileManager.fileExists(atPath: url.appendingPathComponent("package.json").path)
-    }
-
-    static func containsSourceAgentdPackage(_ url: URL, fileManager: FileManager = .default) -> Bool {
-        containsAgentdPackage(url, fileManager: fileManager)
-            && fileManager.fileExists(atPath: url.appendingPathComponent("src/index.ts").path)
-    }
-
-    static func containsCompiledAgentdPackage(_ url: URL, fileManager: FileManager = .default) -> Bool {
-        containsAgentdPackage(url, fileManager: fileManager)
-            && fileManager.fileExists(atPath: url.appendingPathComponent("dist/index.js").path)
-    }
-}
-
-enum PickyDaemonLaunchPreflightError: LocalizedError, Equatable {
-    case missingAgentdPackage(String)
-    case missingAgentdEntryPoint(String)
-    case missingRequiredExecutable(String)
-    case missingExecutableAtPath(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .missingAgentdPackage(let message), .missingAgentdEntryPoint(let message), .missingExecutableAtPath(let message):
-            message
-        case .missingRequiredExecutable(let name):
-            "\(name) not found in PATH. Install \(name) or launch Picky with a PATH that includes it."
-        }
-    }
-
-    var diagnosticsKind: String {
-        switch self {
-        case .missingAgentdPackage: return "missingAgentdPackage"
-        case .missingAgentdEntryPoint: return "missingAgentdEntryPoint"
-        case .missingRequiredExecutable: return "missingRequiredExecutable"
-        case .missingExecutableAtPath: return "missingExecutableAtPath"
-        }
-    }
-}
-
-enum PickyExecutableVersionProbeResult: Equatable {
-    case version(String)
-    case timedOut(seconds: TimeInterval)
-    case failed(exitCode: Int32, output: String)
-    case emptyOutput
-    case launchFailed(String)
-
-    var versionString: String? {
-        if case let .version(version) = self { return version }
-        return nil
-    }
-
-    var diagnosticsStatus: String {
-        switch self {
-        case .version: return "version"
-        case .timedOut: return "timedOut"
-        case .failed: return "failed"
-        case .emptyOutput: return "emptyOutput"
-        case .launchFailed: return "launchFailed"
-        }
-    }
-
-    var failureReason: String? {
-        switch self {
-        case .version:
-            return nil
-        case let .timedOut(seconds):
-            return "node --version timed out after \(Self.formatSeconds(seconds))s"
-        case let .failed(exitCode, _):
-            return "node --version exited with code \(exitCode)"
-        case .emptyOutput:
-            return "node --version produced no output"
-        case let .launchFailed(message):
-            return "node --version could not be launched: \(message)"
-        }
-    }
-
-    var outputPreview: String? {
-        switch self {
-        case let .failed(_, output):
-            let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            return String(trimmed.prefix(500))
-        default:
-            return nil
-        }
-    }
-
-    private static func formatSeconds(_ seconds: TimeInterval) -> String {
-        if seconds.rounded() == seconds { return String(Int(seconds)) }
-        return String(format: "%.1f", seconds)
-    }
-}
-
-struct PickyNodePreflightSnapshot: Codable, Equatable {
-    var checkedAt: String
-    var command: [String]
-    var requiredNodeVersion: String
-    var nodePath: String?
-    var nodeSource: String?
-    var agentdRuntimeOverride: String?
-    var executablePath: String?
-    var workingDirectory: String?
-    var status: String
-    var version: String?
-    var failureReason: String?
-    var exitCode: Int32?
-    var timeoutSeconds: TimeInterval?
-    var outputPreview: String?
-}
-
 protocol PickyProcessRunning: AnyObject {
     var terminationHandler: ((Int32) -> Void)? { get set }
     /// PID of the running child, or `nil` when no process is alive. Used
@@ -619,83 +493,6 @@ protocol PickyProcessRunning: AnyObject {
 extension PickyProcessRunning {
     var processIdentifier: Int32? { nil }
     func terminateAndWaitForExit() { terminate() }
-}
-
-protocol PickyExecutableChecking {
-    func executableExists(named name: String, environment: [String: String]) -> Bool
-    func executablePath(named name: String, environment: [String: String]) -> String?
-    func executableVersion(named name: String, environment: [String: String], workingDirectory: URL) -> String?
-    func executableVersionProbe(named name: String, environment: [String: String], workingDirectory: URL) -> PickyExecutableVersionProbeResult
-}
-
-extension PickyExecutableChecking {
-    func executablePath(named name: String, environment: [String: String]) -> String? { nil }
-    func executableVersion(named name: String, environment: [String: String], workingDirectory: URL) -> String? { nil }
-
-    func executableVersionProbe(named name: String, environment: [String: String], workingDirectory: URL) -> PickyExecutableVersionProbeResult {
-        guard let version = executableVersion(named: name, environment: environment, workingDirectory: workingDirectory),
-              !version.isEmpty else { return .emptyOutput }
-        return .version(version)
-    }
-}
-
-struct PATHPickyExecutableChecker: PickyExecutableChecking {
-    private static let versionProbeTimeout: TimeInterval = 5.0
-
-    func executableExists(named name: String, environment: [String: String]) -> Bool {
-        executablePath(named: name, environment: environment) != nil
-    }
-
-    func executablePath(named name: String, environment: [String: String]) -> String? {
-        if name.contains("/") {
-            let expanded = NSString(string: name).expandingTildeInPath
-            return FileManager.default.isExecutableFile(atPath: expanded) ? expanded : nil
-        }
-        let path = environment["PATH"] ?? "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        for directory in path.split(separator: ":") {
-            let candidate = URL(fileURLWithPath: String(directory)).appendingPathComponent(name).path
-            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
-        }
-        return nil
-    }
-
-    func executableVersion(named name: String, environment: [String: String], workingDirectory: URL) -> String? {
-        executableVersionProbe(named: name, environment: environment, workingDirectory: workingDirectory).versionString
-    }
-
-    func executableVersionProbe(named name: String, environment: [String: String], workingDirectory: URL) -> PickyExecutableVersionProbeResult {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = [name, "--version"]
-        process.environment = environment
-        process.currentDirectoryURL = workingDirectory
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        do {
-            try process.run()
-            let finished = DispatchSemaphore(value: 0)
-            DispatchQueue.global(qos: .utility).async {
-                process.waitUntilExit()
-                finished.signal()
-            }
-            if finished.wait(timeout: .now() + Self.versionProbeTimeout) == .timedOut {
-                process.terminate()
-                process.waitUntilExit()
-                return .timedOut(seconds: Self.versionProbeTimeout)
-            }
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(data: data, encoding: .utf8) ?? ""
-            guard process.terminationStatus == 0 else {
-                return .failed(exitCode: process.terminationStatus, output: output)
-            }
-            let version = output.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !version.isEmpty else { return .emptyOutput }
-            return .version(version)
-        } catch {
-            return .launchFailed(error.localizedDescription)
-        }
-    }
 }
 
 @MainActor
@@ -791,6 +588,30 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     /// immediately while Node is still shutting down, and a Pickle daemon keeps
     /// writing its session file until the process is really gone.
     private var liveProcessGeneration: Int?
+    /// Set in background mode (`configuration.hostLifetime`): the Host is not this launcher's child, and the connector finds,
+    /// starts, and watches it instead of the process runner.
+    private let backgroundConnector: PickyBackgroundHostConnector?
+    private var backgroundTask: Task<Void, Never>?
+    /// The background Host this launcher is attached to, for the status snapshot.
+    private var backgroundAttachment: PickyBackgroundHostAttachment?
+    /// App-child mode: finds another Picky's background Host and stops it once the user confirmed it.
+    private let processProbe: PickyProcessProbing
+    private let otherHostStopper: PickyRunningHostStopper
+    private var otherHostStopTask: Task<Void, Never>?
+    /// How long a Host that holds the folder and is not known to be a background Host may take to go away by itself before
+    /// the launcher reports it: an app-mode Host of this app's previous run (a crash, Xcode's relaunch) holds the folder for a
+    /// moment while it notices its app is gone and stops its daemons.
+    private let otherHostSettle: TimeInterval
+    private var otherHostSettleTask: Task<Void, Never>?
+    /// The Host's exit codes for a requested end (agentd `host/main.ts`): 0 for `stopHost` and a signal, 75 for `retireHost now`.
+    nonisolated static let hostStoppedExitCode: Int32 = 0
+    nonisolated static let hostRetiredExitCode: Int32 = 75
+    /// A Host that keeps retiring right after it starts goes through the ordinary backoff after this many immediate restarts.
+    private static let maxConsecutiveRetireRestarts = 3
+    private var consecutiveRetireRestarts = 0
+    private var retireCountResetTask: Task<Void, Never>?
+
+    var hostLifetime: PickyHostLifetimeMode { configuration.hostLifetime }
 
     init(
         configuration: PickyAgentDaemonConfiguration,
@@ -806,7 +627,12 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         now: @escaping () -> Date = Date.init,
         restartSleep: @escaping (TimeInterval) async -> Void = { delay in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-        }
+        },
+        backgroundConnector: PickyBackgroundHostConnector? = nil,
+        processProbe: PickyProcessProbing = PickyDarwinProcessProbe(),
+        hostLifecycleQuerier: PickyHostLifecycleQuerying = PickyHostClientLifecycleQuerier(),
+        hostStopTiming: PickyBackgroundHostConnector.Timing = PickyBackgroundHostConnector.Timing(),
+        otherHostSettle: TimeInterval = 5
     ) {
         self.configuration = configuration
         self.runner = runner
@@ -821,6 +647,21 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         self.maxRestartAttempts = maxRestartAttempts
         self.now = now
         self.restartSleep = restartSleep
+        self.processProbe = processProbe
+        self.otherHostSettle = otherHostSettle
+        self.otherHostStopper = PickyRunningHostStopper(
+            querier: hostLifecycleQuerier, processes: processProbe, timing: hostStopTiming,
+            sleep: { delay in try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000)) }
+        )
+        self.backgroundConnector = configuration.hostLifetime == .background
+            ? backgroundConnector ?? PickyBackgroundHostConnector(
+                appSupportRoot: configuration.appSupportRoot,
+                token: configuration.token,
+                appBuildId: configuration.expectedHostBuildId,
+                hostPort: configuration.port,
+                fileManager: fileManager
+            )
+            : nil
     }
 
     func start() {
@@ -849,33 +690,152 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     /// Stops without waiting for Node to exit, so callers on the main actor
     /// stay responsive. Use `stopAndWaitForExit()` when the process must be gone
     /// before the caller continues (app quit, bundle replacement).
+    /// In background mode this only lets go of the Host: it keeps running.
     func stop() {
         pickyDaemonLog("stop requested")
         prepareForIntentionalStop()
         hostEndpoint = nil
-        runner.terminate()
+        if backgroundConnector == nil { runner.terminate() }
         updateState(.stopped)
     }
 
+    /// For app quit. In background mode the Host keeps running and nothing is waited for.
     func stopAndWaitForExit() {
         pickyDaemonLog("stop requested wait=1")
         prepareForIntentionalStop()
         hostEndpoint = nil
-        runner.terminateAndWaitForExit()
+        if backgroundConnector == nil { runner.terminateAndWaitForExit() }
         // The runner only returns once the process is reaped, so exit is
         // confirmed here even if the termination callback has not run yet.
         liveProcessGeneration = nil
         updateState(.stopped)
     }
 
+    /// For the moment before the app's bundle is replaced: the Host stops in either mode, and this returns once its process
+    /// is gone. A background Host is stopped too until the version handover lets it finish on its own copy.
+    func stopHostAndWaitForExit() {
+        guard let backgroundConnector else {
+            stopAndWaitForExit()
+            return
+        }
+        pickyDaemonLog("stop host requested wait=1")
+        prepareForIntentionalStop()
+        hostEndpoint = nil
+        backgroundConnector.stopHostSynchronously()
+        backgroundAttachment = nil
+        updateState(.stopped)
+    }
+
+    /// The user confirmed stopping another Picky's background Host that kept this app's Host from starting: stop it (its
+    /// running Pickles stop with it), then start. Does nothing unless the launcher ended in that failure. Another app's own
+    /// Host is never stopped from here: that app would start it again, and quitting that app is the way out.
+    func stopOtherHostAndStart() {
+        guard case .failedToStart = state, terminalFailure?.cause == .otherHostRunning,
+              terminalFailure?.otherHost?.isBackground == true, otherHostStopTask == nil else { return }
+        let record = runningHost().flatMap { PickyHostHolder($0).isBackground ? $0 : nil }
+        pickyDaemonLog("stopping another background host pid=\(record.map { String($0.pid) } ?? "none")")
+        terminalFailure = nil
+        updateState(.starting)
+        let stopper = otherHostStopper
+        otherHostStopTask = Task { [weak self] in
+            if let record { await stopper.stop(record) }
+            guard let self, !Task.isCancelled else { return }
+            self.otherHostStopTask = nil
+            self.updateState(.stopped)
+            self.start()
+        }
+    }
+
+    /// Who holds the support folder after this app's Host exited with 73: the Host's marker line, completed from the connection
+    /// file when the line lacks the lifetime (the holder had not written its file yet when the line was written).
+    private func currentFolderHolder() -> PickyHostHolder? {
+        let marker = PickyAppChildHostGuard.holder(fromStderr: stderrDiagnosticBuffer)
+        let file = runningHost().map(PickyHostHolder.init)
+        guard let marker else { return file }
+        guard marker.lifetime == nil, let file, marker.pid == nil || marker.pid == file.pid else { return marker }
+        return file
+    }
+
+    /// A run that stays up as long as the backoff reset counts as stable: a later `retireHost now` restarts at once again.
+    private func scheduleRetireCountReset() {
+        retireCountResetTask?.cancel()
+        let generation = launchGeneration
+        retireCountResetTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.restartBackoffResetUptime * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.launchGeneration == generation, self.state == .running else { return }
+            self.consecutiveRetireRestarts = 0
+        }
+    }
+
+    private func runningHost() -> PickyHostConnectionRecord? {
+        PickyAppChildHostGuard.runningHost(appSupportRoot: configuration.appSupportRoot, fileManager: fileManager, processes: processProbe)
+    }
+
+    /// Another Host holds the folder. A background Host stays, so that is reported at once; any other Host is given
+    /// `otherHostSettle` to go away first (it may be this app's previous run going down), and the launch is tried again then.
+    private func handleAnotherHost(_ holder: PickyHostHolder?, exitCode: Int32?) {
+        if holder?.isBackground == true || otherHostSettle <= 0 {
+            failBecauseAnotherHostRuns(holder)
+            return
+        }
+        // A holder already gone is tried again now. One not known yet (the exit came before the Host's marker line, or the
+        // marker names only a pid) is waited for like a live one: the line follows within moments.
+        if let pid = holder?.pid, !processProbe.isAlive(pid: pid) {
+            scheduleRestart(afterExitCode: exitCode ?? -1)
+            return
+        }
+        pickyDaemonLog("another host holds the support folder pid=\(holder?.pid.map { String($0) } ?? "unknown"); waiting for it to go away")
+        if let exitCode { updateState(.crashed(exitCode: exitCode)) }
+        let generation = launchGeneration
+        let deadline = now().addingTimeInterval(otherHostSettle)
+        otherHostSettleTask?.cancel()
+        otherHostSettleTask = Task { [weak self] in
+            while let self, !Task.isCancelled, generation == self.launchGeneration, !self.intentionallyStopped {
+                let current = self.currentFolderHolder() ?? holder
+                if current?.isBackground == true {
+                    self.failBecauseAnotherHostRuns(current)
+                    return
+                }
+                if let pid = current?.pid, !self.processProbe.isAlive(pid: pid) {
+                    pickyDaemonLog("the other host went away; starting again")
+                    self.scheduleRestart(afterExitCode: exitCode ?? -1)
+                    return
+                }
+                if self.now() >= deadline {
+                    self.failBecauseAnotherHostRuns(current)
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+    }
+
+    private func failBecauseAnotherHostRuns(_ holder: PickyHostHolder?) {
+        recordLastFailure(kind: "otherHostRunning")
+        pickyDaemonLog("another host holds the support folder pid=\(holder?.pid.map { String($0) } ?? "unknown") lifetime=\(holder?.lifetime ?? "unknown")")
+        failTerminally(.otherHostRunning(holder))
+    }
+
     private func prepareForIntentionalStop() {
+        otherHostSettleTask?.cancel()
+        otherHostSettleTask = nil
+        otherHostStopTask?.cancel()
+        otherHostStopTask = nil
         intentionallyStopped = true
         terminalFailure = nil
         restartTask?.cancel()
         restartTask = nil
+        backgroundTask?.cancel()
+        backgroundTask = nil
+        backgroundConnector?.stopWatching()
+        backgroundAttachment = nil
     }
 
     private func launch() {
+        if backgroundConnector != nil {
+            launchBackground()
+            return
+        }
         clearLastFailureClassification()
         hostEndpoint = nil
         pickyDaemonLog("launching executable=\(configuration.executableURL.path) args=\(configuration.arguments.joined(separator: " "))")
@@ -894,6 +854,11 @@ final class PickyAgentDaemonLauncher: ObservableObject {
             stdoutInterceptor = PickyTerminalOutputInterceptor(clipboardWriter: clipboardWriter)
             try fileManager.createDirectory(at: logDirectory, withIntermediateDirectories: true)
             try preflightConfiguration()
+            // Never next to another Picky's background Host: stopping it would cut the user's running work.
+            if let other = runningHost() {
+                handleAnotherHost(PickyHostHolder(other), exitCode: nil)
+                return
+            }
             // The runner reads pipes on a background queue. The relay is the only thing those
             // closures touch; it moves the bytes onto the main actor in batches.
             let stdoutRelay = PickyDaemonOutputRelay { [weak self] data in self?.appendStdout(data, generation: generation) }
@@ -910,6 +875,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
             }
             lastRunningAt = now()
             updateState(.running)
+            scheduleRetireCountReset()
             pickyDaemonLog("running pid=\(runner.processIdentifier.map(String.init) ?? "unknown") logDir=\(logDirectory.path)")
         } catch let error as PickyDaemonLaunchPreflightError {
             recordLastFailure(kind: error.diagnosticsKind)
@@ -996,6 +962,107 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         }
     }
 
+    // MARK: - Background Host
+
+    /// Background mode's launch: the connector attaches to the running Host, or replaces or starts one first, and then
+    /// watches it. A failure, or a Host that is gone later, goes through the same restart backoff and classification as a
+    /// Host this launcher starts as its child; each restart decides again.
+    private func launchBackground() {
+        guard let backgroundConnector else { return }
+        clearLastFailureClassification()
+        hostEndpoint = nil
+        backgroundAttachment = nil
+        updateState(.starting)
+        launchGeneration += 1
+        let generation = launchGeneration
+        // The Host writes its own stderr log; what it adds from here on is this launch's.
+        let stderrOffset = logFileSize(named: "agentd.stderr.log")
+        let configuration = configuration
+        backgroundTask?.cancel()
+        backgroundTask = Task { [weak self] in
+            let result = await backgroundConnector.establish(
+                preflight: { try self?.preflightConfiguration() },
+                launch: { (configuration.executableURL, configuration.arguments, configuration.environment, configuration.workingDirectory) }
+            )
+            guard let self, generation == self.launchGeneration, !self.intentionallyStopped, !Task.isCancelled else { return }
+            self.finishBackgroundLaunch(result, generation: generation, stderrOffset: stderrOffset)
+        }
+    }
+
+    private func finishBackgroundLaunch(_ result: Result<PickyBackgroundHostAttachment, PickyBackgroundHostError>, generation: Int, stderrOffset: UInt64) {
+        backgroundTask = nil
+        switch result {
+        case .success(let attachment):
+            backgroundAttachment = attachment
+            hostEndpoint = attachment.endpoint
+            lastRunningAt = now()
+            updateState(.running)
+            pickyDaemonLog("attached to background host pid=\(attachment.record.pid) port=\(attachment.record.port) build=\(attachment.status.buildId)")
+            backgroundConnector?.watch(attachment) { [weak self] in self?.backgroundHostLost(generation: generation) }
+        case .failure(let error):
+            recordLastFailure(kind: error.diagnosticsKind)
+            pickyDaemonLog("background host unavailable kind=\(error.diagnosticsKind)")
+            switch error {
+            case .preflight(let preflightError):
+                failTerminally(PickyDaemonTerminalFailure(
+                    cause: preflightError.failureCause,
+                    message: preflightError.localizedDescription,
+                    restartAttempts: attempts
+                ))
+            case .exitedBeforeReady(let exitCode):
+                if classifyBackgroundHostStderr(since: stderrOffset) { return }
+                updateState(.crashed(exitCode: exitCode))
+                scheduleRestart(afterExitCode: exitCode)
+            case .otherHostRunning(let record):
+                handleAnotherHost(PickyHostHolder(record), exitCode: nil)
+            case .portInUse(let port):
+                // As in app-child mode: the restart limit ends it in the port-in-use failure, which names the app holding it.
+                recordLastFailure(kind: "portConflict", port: port)
+                scheduleRestart(afterExitCode: -1)
+            case .spawnFailed, .notReady, .buildMismatchAfterLaunch:
+                scheduleRestart(afterExitCode: -1)
+            }
+        }
+    }
+
+    /// The attached Host's process is gone (it crashed, or something stopped it): decide again after the backoff.
+    private func backgroundHostLost(generation: Int) {
+        guard generation == launchGeneration, !intentionallyStopped else { return }
+        hostEndpoint = nil
+        backgroundAttachment = nil
+        recordLastFailure(kind: "hostGone")
+        updateState(.crashed(exitCode: -1))
+        if let lastRunningAt, now().timeIntervalSince(lastRunningAt) >= Self.restartBackoffResetUptime {
+            attempts = 0
+        }
+        scheduleRestart(afterExitCode: -1)
+    }
+
+    /// A Host that ended before it was ready said why on its stderr, which it writes to the log itself in background mode.
+    /// Returns true when that ended the launcher's tries (a Node too old).
+    private func classifyBackgroundHostStderr(since offset: UInt64) -> Bool {
+        let url = logDirectory.appendingPathComponent("agentd.stderr.log")
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard (try? handle.seek(toOffset: offset)) != nil,
+              let data = try? handle.read(upToCount: Self.stderrDiagnosticBufferLimit * 8),
+              let text = String(data: data, encoding: .utf8), !text.isEmpty else { return false }
+        if let message = Self.unsupportedNodeFailureMessage(from: text) {
+            recordLastFailure(kind: "unsupportedNode")
+            failTerminally(PickyDaemonTerminalFailure(cause: .nodeUnsupported, message: message, restartAttempts: attempts))
+            return true
+        }
+        if let port = Self.eaddrinusePort(from: text, fallbackPort: configuration.port) {
+            recordLastFailure(kind: "portConflict", port: port)
+        }
+        return false
+    }
+
+    private func logFileSize(named fileName: String) -> UInt64 {
+        let path = logDirectory.appendingPathComponent(fileName).path
+        return (try? fileManager.attributesOfItem(atPath: path)[.size] as? NSNumber)?.uint64Value ?? 0
+    }
+
     /// Records the real process exit first, then runs the state machine. The
     /// liveness bookkeeping must survive the `intentionallyStopped` early
     /// return below, because a stopped daemon is exactly the case callers ask
@@ -1010,6 +1077,32 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         guard generation == launchGeneration else { return }
         guard !intentionallyStopped else { return }
         pickyDaemonLog("terminated exitCode=\(exitCode)")
+        // Another Host came up between the check before the launch and the Host's own start: restarting finds it again.
+        if exitCode == PickyAppChildHostGuard.supportFolderBusyExitCode {
+            handleAnotherHost(currentFolderHolder(), exitCode: exitCode)
+            return
+        }
+        if exitCode == Self.hostStoppedExitCode, terminalLaunchFailureMessage == nil {
+            // `stopHost` or a signal: something stopped this Host on purpose. Starting it again on our own would fight that
+            // (the Picky that stopped it to start its own would find this one holding the folder); the user starts it again.
+            recordLastFailure(kind: "hostStopped")
+            failTerminally(PickyDaemonTerminalFailure(
+                cause: .hostStopped,
+                message: "picky-agentd's Host was asked to stop (exit code 0) and was not started again.",
+                lastExitCode: exitCode,
+                restartAttempts: attempts
+            ))
+            return
+        }
+        if exitCode == Self.hostRetiredExitCode, terminalLaunchFailureMessage == nil,
+           consecutiveRetireRestarts < Self.maxConsecutiveRetireRestarts {
+            // `retireHost now` asks for a new Host right away: not a crash, so no backoff and no count toward the limit.
+            consecutiveRetireRestarts += 1
+            updateState(.crashed(exitCode: exitCode))
+            pickyDaemonLog("host retired; starting it again")
+            launch()
+            return
+        }
         if let terminalLaunchFailureMessage {
             pickyDaemonLog("terminal launch failure detected error=\(terminalLaunchFailureMessage)")
             updateState(.failedToStart(terminalLaunchFailureMessage))
@@ -1045,7 +1138,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     private func giveUpRestarting(afterExitCode exitCode: Int32) {
         restartTask?.cancel()
         restartTask = nil
-        if lastFailureKind != "portConflict", lastFailureKind != "launchError" {
+        if !["portConflict", "launchError", "hostNotReady", "hostBuildMismatch"].contains(lastFailureKind ?? "") {
             recordLastFailure(kind: "repeatedCrash")
         }
         let failure = PickyDaemonTerminalFailure.restartLimitReached(
@@ -1075,6 +1168,13 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         stderrDiagnosticBuffer.append(text)
         if stderrDiagnosticBuffer.count > Self.stderrDiagnosticBufferLimit {
             stderrDiagnosticBuffer = String(stderrDiagnosticBuffer.suffix(Self.stderrDiagnosticBufferLimit))
+        }
+        // The exit and the Host's last stderr reach the main actor in either order: a marker line that arrives after the 73
+        // still names the holder.
+        if terminalFailure?.cause == .otherHostRunning {
+            let holder = currentFolderHolder()
+            if let holder, holder != terminalFailure?.otherHost { failTerminally(.otherHostRunning(holder)) }
+            return
         }
         if let port = Self.eaddrinusePort(from: stderrDiagnosticBuffer, fallbackPort: configuration.port) {
             recordLastFailure(kind: "portConflict", port: port)
@@ -1227,7 +1327,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         let snapshot = PickyDaemonStatusSnapshot(
             state: state.diagnosticsLabel,
             detail: stateDetail(state),
-            pid: state == .running ? runner.processIdentifier : nil,
+            pid: state == .running ? (backgroundAttachment.map { $0.record.pid } ?? runner.processIdentifier) : nil,
             role: roleLabel,
             port: configuration.port,
             attempts: attempts,
